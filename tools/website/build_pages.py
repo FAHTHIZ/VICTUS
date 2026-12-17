@@ -38,7 +38,7 @@ def head(title, desc, base, current):
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:image" content="{base}assets/img/og.jpg">
-<link rel="icon" href="{base}assets/img/vix.svg" type="image/svg+xml">
+<link rel="icon" href="{base}assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,7 +50,7 @@ def head(title, desc, base, current):
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="{base}index.html"><img src="{base}assets/img/vix.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <a class="brand" href="{base}index.html"><img src="{base}assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main">{''.join(nav)}</nav>
   </div>
