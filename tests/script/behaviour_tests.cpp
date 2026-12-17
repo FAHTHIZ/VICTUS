@@ -887,7 +887,12 @@ TEST_CASE("behaviours: press-to-use triggers wait for the interact key") {
     tc.message = "Click";
     tc.message_time = 0;
     int fired = 0;
-    gameplay::listen(g.scene, "triggered", [&](Scene&, const gameplay::GameplayEvent&) { ++fired; });
+    std::string by, by_name;
+    gameplay::listen(g.scene, "triggered", [&](Scene&, const gameplay::GameplayEvent& ev) {
+        ++fired;
+        by = ev.payload["by"].as_string_or("");
+        by_name = ev.payload["by_name"].as_string_or("");
+    });
     const auto message = [&]() -> std::string {
         const Entity m = g.scene.find_by_name("Message (Trigger)");
         if (m.is_null() || g.scene.children(m).empty()) return {};
@@ -903,6 +908,8 @@ TEST_CASE("behaviours: press-to-use triggers wait for the interact key") {
     CHECK(message() == "Press E");
     g.hold("E", 5);
     CHECK(fired == 1);
+    CHECK(by == g.scene.uuid(p).to_string()); // ADR-0298: who set it off
+    CHECK(by_name == g.scene.world().get<scene::Name>(p)->value);
     CHECK(message() == "Click");
     g.hold("E", 5); // once per visit
     CHECK(fired == 1);
