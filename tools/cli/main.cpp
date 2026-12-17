@@ -49,6 +49,7 @@
 #include "victus/scene/scene.hpp"
 #include "victus/script/dap.hpp"
 #include "victus/script/script.hpp"
+#include "victus/script/strings.hpp"
 #include "victus/world/world.hpp"
 
 #include <algorithm>
@@ -107,6 +108,7 @@ constexpr const char* kUsage =
     "  migrate <project> [--write]                                upgrade files written by an older VICTUS (keeps originals)\n"
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
+    "  strings extract <project> [--write] [--check] [--json] [--locale L]  localization keys: missing, unused (ADR-0272)\n"
     "  plugins <project> [--load] [--new NAME]                    list, load or create native plugins\n"
     "  export <project> --out DIR [--name EXE] [--player PATH]    package a runnable game folder\n"
     "         [--sign-key FILE] [--no-compress] [--compression-level N]  ...sign / compress game.vpak\n"
@@ -1131,6 +1133,96 @@ int cmd_check(const std::vector<std::string>& a) {
     return report->ok() ? 0 : 1;
 }
 
+// Localization string extraction (ADR-0272): keys used by scenes, prefabs, scripts and visual
+// scripts against the base locale's string table.
+int cmd_strings(const std::vector<std::string>& a) {
+    cli::Parser p("victus strings", "extract: list localization keys used by scenes, prefabs, scripts and visual scripts that "
+                                    "the base locale's string table lacks, and table keys nothing uses");
+    p.positional("action", "extract", true)
+        .positional("project", "project folder", true)
+        .option("locale", "base locale (default: the project's default_locale)")
+        .flag("write", "add the missing keys to the base table (created when absent)")
+        .flag("check", "exit 1 when keys are missing, loc.plural names a plain string, or a file cannot be read (CI)")
+        .flag("json", "print the report as JSON");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message);
+    if (p.get("action") != "extract") return error("unknown strings action '" + p.get("action") + "' (expected extract)");
+    auto proj = project::Project::open(p.get("project"));
+    if (!proj) return error(proj.error().message);
+    const std::string locale = p.get("locale").empty() ? proj->settings().default_locale : p.get("locale");
+    auto report = script::extract_strings(proj->root(), locale);
+    if (!report) return error(report.error().message);
+    std::size_t added = 0;
+    if (p.has("write")) {
+        auto n = script::write_missing_strings(proj->root(), *report);
+        if (!n) return error(n.error().message);
+        added = *n;
+    }
+    const auto places = [&](const std::string& key) {
+        std::string out;
+        for (const script::StringUse& u : report->uses) {
+            if (u.key != key) continue;
+            out += (out.empty() ? "" : ", ") + u.file + (u.line ? ":" + std::to_string(u.line) : std::string());
+        }
+        return out;
+    };
+    if (p.has("json")) {
+        json::Value doc = json::Value::object();
+        doc.set("base_locale", report->base_locale);
+        doc.set("table", report->table_path);
+        doc.set("table_exists", report->table_exists);
+        json::Value uses = json::Value::array();
+        for (const script::StringUse& u : report->uses) {
+            json::Value v = json::Value::object();
+            v.set("key", u.key);
+            v.set("file", u.file);
+            v.set("line", u.line);
+            v.set("plural", u.plural);
+            uses.push(std::move(v));
+        }
+        doc.set("uses", std::move(uses));
+        const auto list = [](const std::vector<std::string>& items) {
+            json::Value v = json::Value::array();
+            for (const std::string& s : items) v.push(s);
+            return v;
+        };
+        doc.set("missing", list(report->missing));
+        doc.set("unused", list(report->unused));
+        doc.set("not_plural", list(report->not_plural));
+        json::Value dynamic = json::Value::array();
+        for (const script::DynamicUse& d : report->dynamic) {
+            json::Value v = json::Value::object();
+            v.set("file", d.file);
+            v.set("line", d.line);
+            v.set("call", d.call);
+            dynamic.push(std::move(v));
+        }
+        doc.set("dynamic", std::move(dynamic));
+        doc.set("errors", list(report->errors));
+        if (p.has("write")) doc.set("added", static_cast<std::uint64_t>(added));
+        std::printf("%s\n", json::stringify(doc, true).c_str());
+    } else {
+        std::set<std::string> keys;
+        for (const script::StringUse& u : report->uses) keys.insert(u.key);
+        std::printf("base table: %s%s\n", report->table_path.c_str(), report->table_exists ? "" : " (does not exist)");
+        std::printf("used keys: %zu in %zu places\n", keys.size(), report->uses.size());
+        for (const std::string& e : report->errors) std::printf("error: %s\n", e.c_str());
+        for (const std::string& k : report->missing) std::printf("missing: %s (%s)\n", k.c_str(), places(k).c_str());
+        for (const std::string& k : report->not_plural)
+            std::printf("not plural: %s is a plain string but loc.plural uses it (%s)\n", k.c_str(), places(k).c_str());
+        for (const std::string& k : report->unused)
+            std::printf("unused%s: %s\n", report->dynamic.empty() ? "" : " (maybe)", k.c_str());
+        for (const script::DynamicUse& d : report->dynamic)
+            std::printf("dynamic: %s:%u %s with a key that is not a string literal\n", d.file.c_str(), d.line, d.call.c_str());
+        if (p.has("write")) std::printf("added %zu keys to %s\n", added, report->table_path.c_str());
+        std::printf("%zu missing, %zu unused, %zu dynamic calls, %zu unreadable files\n", report->missing.size(),
+                    report->unused.size(), report->dynamic.size(), report->errors.size());
+    }
+    if (!report->errors.empty()) return 1;
+    if (p.has("check") && !report->clean()) return 1;
+    return 0;
+}
+
 int cmd_migrate(const std::vector<std::string>& a) {
     cli::Parser p("victus migrate",
                   "Report project files written by an older VICTUS (project, scenes, prefabs, worlds) and, with --write, "
@@ -2053,6 +2145,7 @@ int main(int argc, char** argv) {
     if (cmd == "serve") return cmd_serve(args);
     if (cmd == "debug-adapter") return cmd_debug_adapter(args);
     if (cmd == "check") return cmd_check(args);
+    if (cmd == "strings") return cmd_strings(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
     if (cmd == "photo") return cmd_photo(args);
