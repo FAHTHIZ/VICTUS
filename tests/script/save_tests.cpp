@@ -487,3 +487,72 @@ TEST_CASE("script: checkpoints keep rigid body velocities (3D and 2D)") {
     CHECK(s.world().get<Transform>(rdisc)->position.y == doctest::Approx(y0 + 1.0f).epsilon(0.02));
     CHECK(host->stats().errors == 0);
 }
+
+TEST_CASE("script: checkpoints keep character controller velocities mid-jump (3D and 2D)") {
+    TempDir d("victus_save_character");
+    script::register_components();
+    d.write("scripts/noop.luau", "local M = {}\nreturn M\n");
+    Scene s;
+    const Entity ground = s.create("Ground");
+    s.world().get<Transform>(ground)->scale = {40, 1, 40};
+    s.world().get<Transform>(ground)->position = {0, -0.5f, 0};
+    s.world().add<physics::ColliderComponent>(ground);
+    const Entity hero = s.create("Hero");
+    s.world().add<physics::CharacterControllerComponent>(hero);
+    const Entity floor2 = s.create("Floor2D");
+    s.world().get<Transform>(floor2)->position = {100, -0.5f, 0};
+    s.world().get<Transform>(floor2)->scale = {40, 1, 1};
+    s.world().add<physics::Collider2DComponent>(floor2);
+    const Entity hero2 = s.create("Hero2D");
+    s.world().get<Transform>(hero2)->position = {100, 0.6f, 0};
+    s.world().add<physics::CharacterController2DComponent>(hero2);
+    scripted(s, "Logic", "scripts/noop.luau");
+    auto host = make_host(d);
+    auto world = physics::PhysicsWorld::create();
+    REQUIRE(world.ok());
+    gameplay::Simulation sim(1.0f / 60.0f);
+    script::add_script_systems(sim, *host);
+    physics::add_physics_systems(sim, **world);
+    physics::PhysicsWorld& w = **world;
+    for (int i = 0; i < 30; ++i) sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(w.character_state(s.find_by_name("Hero")).grounded);
+    REQUIRE(w.character_state(s.find_by_name("Hero2D")).grounded);
+    w.move_character(s.find_by_name("Hero"), {2, 0, 0});
+    w.move_character(s.find_by_name("Hero2D"), {-1.5f, 0, 0});
+    for (int i = 0; i < 10; ++i) sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(w.jump_character(s.find_by_name("Hero"), 8));
+    REQUIRE(w.jump_character(s.find_by_name("Hero2D"), 8));
+    for (int i = 0; i < 6; ++i) sim.tick(s, 1.0f / 60.0f);
+    const math::Vec3 v3 = w.character_state(s.find_by_name("Hero")).velocity;
+    const math::Vec3 v2 = w.character_state(s.find_by_name("Hero2D")).velocity;
+    REQUIRE(v3.y > 4.0f); // rising
+    REQUIRE(v2.y > 4.0f);
+    const float y3 = s.world().get<Transform>(s.find_by_name("Hero"))->position.y;
+    const float y2 = s.world().get<Transform>(s.find_by_name("Hero2D"))->position.y;
+    REQUIRE(host->checkpoint(s, "jump").ok());
+    // The live components keep their authored (zero) start velocity.
+    CHECK(s.world().get<physics::CharacterControllerComponent>(s.find_by_name("Hero"))->velocity == math::Vec3{});
+
+    for (int i = 0; i < 120; ++i) sim.tick(s, 1.0f / 60.0f); // land
+    CHECK(w.character_state(s.find_by_name("Hero")).grounded);
+    REQUIRE(host->restore(s, "jump").ok());
+    const Entity r3 = s.find_by_name("Hero"), r2 = s.find_by_name("Hero2D");
+    CHECK(s.world().get<physics::CharacterControllerComponent>(r3)->velocity.y == doctest::Approx(v3.y));
+    CHECK(s.world().get<physics::CharacterController2DComponent>(r2)->velocity.x == doctest::Approx(v2.x));
+    CHECK(s.world().get<Transform>(r3)->position.y == doctest::Approx(y3));
+    sim.tick(s, 1.0f / 60.0f);
+    // The restored characters continue the jump: still rising, moving sideways, in the air.
+    const physics::CharacterState c3 = w.character_state(r3), c2 = w.character_state(r2);
+    CHECK_FALSE(c3.grounded);
+    CHECK_FALSE(c2.grounded);
+    CHECK(c3.velocity.y > 3.0f);
+    CHECK(c2.velocity.y > 3.0f);
+    CHECK(s.world().get<Transform>(r3)->position.y > y3 + 0.03f);
+    CHECK(s.world().get<Transform>(r2)->position.y > y2 + 0.03f);
+    // Sideways momentum carries on; with no move input this frame, air control eases it off
+    // (by about 10 % in one 2D frame), it does not drop to zero.
+    CHECK(c3.velocity.x == doctest::Approx(v3.x).epsilon(0.15));
+    CHECK(c2.velocity.x == doctest::Approx(v2.x).epsilon(0.15));
+    CHECK(c2.velocity.x < -1.0f);
+    CHECK(host->stats().errors == 0);
+}

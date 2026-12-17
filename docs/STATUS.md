@@ -3965,6 +3965,17 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Checkpoints keep character controller velocity (ADR-0276)
+
+Built:
+- `velocity` on `CharacterController` (3D) and `CharacterController2D`: the start velocity of a new character. `save.checkpoint` stamps each character's live velocity into the saved scene, so a restored character continues its jump or fall. Rebuilding a live character keeps its velocity unless the field itself changed.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_script_tests` "script: checkpoints keep character controller velocities mid-jump (3D and 2D)": after restoring a checkpoint taken while rising, both characters are airborne, still rising (vy > 3 m/s) and keep their sideways speed within 15 % one frame later (the 2D one eases off about 10 % under air control with no input that frame); the live components keep their authored zero velocity.
+- `victus_physics_tests` 106/106.
+
+Not verified: move input held at save time is not saved (it is per-frame input); not tried in a moderated play session.
+
 ## 2026-12-17 — Compressed save games (ADR-0275)
 
 Built:
