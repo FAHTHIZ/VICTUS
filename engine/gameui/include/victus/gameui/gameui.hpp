@@ -32,6 +32,9 @@ enum class VerticalAlign : std::uint8_t { Top, Middle, Bottom };
 // Paragraph base direction for the Unicode Bidirectional Algorithm (ADR-0224). Auto takes it from
 // the first strong character, so Arabic or Hebrew text lays out right to left by itself.
 enum class TextDirection : std::uint8_t { Auto, LeftToRight, RightToLeft };
+// How a keyed UiText uses its `count` (ADR-0296): not at all, or to pick a cardinal ("3 coins")
+// or ordinal ("3rd") plural form of the key and fill its {count} placeholder.
+enum class TextCount : std::uint8_t { None, Cardinal, Ordinal };
 enum class LayoutDirection : std::uint8_t { Vertical, Horizontal };
 enum class LayoutAlign : std::uint8_t { Start, Center, End, Stretch };
 
@@ -81,6 +84,10 @@ struct UiTextComponent {
     // Localization key (e.g. "menu.start"): when set and the scene's string tables have it, the
     // translation is shown instead of `text`, which stays the fallback shown in the editor.
     std::string key;
+    // With a key and plural != None, the key's plural forms are chosen for `count` and `{count}`
+    // is filled with it, as loc.plural / loc.ordinal do (ADR-0296).
+    TextCount plural{TextCount::None};
+    float count{0};
     float font_size{28};             // canvas units
     math::Color color{1, 1, 1, 1};
     TextAlign align{TextAlign::Center};
@@ -100,6 +107,13 @@ struct UiTextComponent {
 
 // Clickable element: draws its background in the state colour (keeping a UiPanel's radius and
 // border) and sends `on_click(button, action)` to scripts on the button and its ancestors.
+class Localization;
+// The string a UiText shows: its key's translation (choosing the plural form for `count` and
+// filling {count} when `plural` is set) or, without a key, a table or translation, its `text`.
+[[nodiscard]] std::string shown_text(const UiTextComponent& t, const Localization* loc);
+// `count` as shown in {count}: the shortest decimal that reads back as the same float ("3", "2.5").
+[[nodiscard]] std::string format_count(float count);
+
 struct UiButtonComponent {
     bool interactable{true};
     std::string action;

@@ -94,6 +94,38 @@ int entity_set_text_key(lua_State* L) {
     return 0;
 }
 
+// entity:set_text_count(n, kind?) (ADR-0296): a keyed UiText shows the key's plural form for n
+// with {count} filled. kind is "cardinal" (default) or "ordinal"; "none" stops using the count.
+int entity_set_text_count(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    auto* t = s.world().get<gameui::UiTextComponent>(e);
+    if (!t) luaL_error(L, "entity has no UiText component");
+    const auto n = static_cast<float>(luaL_checknumber(L, 2));
+    gameui::TextCount kind = t->plural == gameui::TextCount::None ? gameui::TextCount::Cardinal : t->plural;
+    if (!lua_isnoneornil(L, 3)) {
+        const std::string_view k = luaL_checkstring(L, 3);
+        if (k == "cardinal") kind = gameui::TextCount::Cardinal;
+        else if (k == "ordinal") kind = gameui::TextCount::Ordinal;
+        else if (k == "none") kind = gameui::TextCount::None;
+        else luaL_error(L, "set_text_count: kind must be \"cardinal\", \"ordinal\" or \"none\"");
+    }
+    t->count = n;
+    t->plural = kind;
+    return 0;
+}
+
+// entity:shown_text() -> the string a UiText displays now (translation, plural form, or text).
+int entity_shown_text(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const auto* t = s.world().get<gameui::UiTextComponent>(e);
+    if (!t) luaL_error(L, "entity has no UiText component");
+    const std::string out = gameui::shown_text(*t, &host_of(L).loc());
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+
 int entity_text(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
