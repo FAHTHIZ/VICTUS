@@ -334,6 +334,39 @@ TEST_CASE("library: assets round-trip through JSON (provenance records)") {
     CHECK_FALSE(LibraryAsset::from_json(json::parse("{}").value()).ok());
 }
 
+TEST_CASE("library: first-party vegetation OBJ assets are searchable and installable") {
+    FixtureHttp http;
+    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
+    http.responses[base + "catalogue.json"] = R"({"format":"victus-library","version":1,"assets":[
+        {"id":"victus_veg_grass_tuft","name":"Grass Tuft (Starter)","type":"model","category":"Vegetation",
+         "description":"CC0 grass starter mesh.","tags":["vegetation","foliage","grass"],"author":"VICTUS","licence":"CC0-1.0",
+         "files":[{"path":"vegetation/models/grass_tuft.obj","bytes":240}],"triangles":5},
+        {"id":"victus_veg_fern_starter","name":"Fern (Starter)","type":"model","category":"Vegetation",
+         "description":"CC0 fern starter mesh.","tags":["vegetation","foliage","fern"],"author":"VICTUS","licence":"CC0-1.0",
+         "files":[{"path":"vegetation/models/fern_starter.obj","bytes":300}],"triangles":12}]})";
+    auto v = std::make_unique<Victus>(base);
+    SearchQuery q;
+    q.text = "grass";
+    q.type = static_cast<int>(AssetType::Model);
+    auto page = v->search(http, q);
+    REQUIRE(page.ok());
+    REQUIRE(page->assets.size() == 1);
+    const LibraryAsset& grass = page->assets[0];
+    CHECK(grass.id == "victus_veg_grass_tuft");
+    CHECK(grass.category == "Vegetation");
+    CHECK(grass.licence.installable());
+    REQUIRE(grass.variants.size() == 1);
+    CHECK(grass.variants[0].id == "obj");
+    CHECK(grass.variants[0].label.starts_with("OBJ ("));
+    auto plan = v->plan(http, grass, "obj");
+    REQUIRE(plan.ok());
+    REQUIRE(plan->files.size() == 1);
+    CHECK(plan->files[0].url == base + "vegetation/models/grass_tuft.obj");
+    CHECK(plan->files[0].relative == "grass_tuft.obj");
+    CHECK(plan->files[0].bytes == 240);
+    CHECK(plan->primary == "grass_tuft.obj");
+}
+
 TEST_CASE("library: VICTUS first-party catalogue search and plan") {
     FixtureHttp http;
     const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
