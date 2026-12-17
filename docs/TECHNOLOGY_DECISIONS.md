@@ -3047,6 +3047,19 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0272: UI Editor multi-select and arrange tools
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The UI Editor (ADR-0193) moved, resized and anchored one element at a time. Laying out a menu of buttons meant typing coordinates in the Inspector to line them up.
+
+**Decision:** The UI Editor uses the Studio's existing multi-selection. Ctrl or Shift+click toggles an element, a box dragged from an empty spot selects the outermost elements it touches, and pressing any selected element drags them all (the pressed one snaps to the grid; the rest keep their offsets). `Editor::move_ui_elements`, `align_ui_elements` (six edges and centres), `distribute_ui_elements` (equal gaps, outermost two fixed) and `match_ui_element_size` work in canvas units: each element's rectangle is its local rectangle plus its ancestors' offsets, so elements with different parents line up on screen. Each call is one undo step. Elements placed by a parent's Layout are counted for the bounds but not moved, and an element whose ancestor is also selected moves with it rather than twice.
+
+**Consequences:**
+- One selected element aligns with its parent; two or more align with their combined bounds.
+- Resize handles and the Anchors picker still act on one element; with several selected they are hidden or disabled.
+- Scroll offsets of a scroll view are not added to the canvas position of its children, so aligning a child of a scrolled view with an element outside it is off by the scroll amount.
+
 ### ADR-0271: Link conditioner profiles, view time in input and server-side rewind for hits
 
 **Status:** Accepted (2026-12-17).
