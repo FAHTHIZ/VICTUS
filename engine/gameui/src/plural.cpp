@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cmath>
+#include <initializer_list>
 
 namespace victus::gameui {
 
@@ -243,6 +244,136 @@ PluralCategory apply(Rule rule, const Operands& o) noexcept {
     return C::Other;
 }
 
+// CLDR 44 ordinal rules (ordinals.xml). Every other language has "other" only.
+enum class Ordinal : std::uint8_t {
+    English,     // en: 1st 2nd 3rd, 11th-13th
+    OneN1,       // fr fil tl ga hy lo ms ro mo vi: one n = 1
+    Hungarian,   // hu: one n = 1,5
+    Italian,     // it sc scn: many n = 11,8,80,800
+    Swedish,     // sv: one n % 10 = 1,2 and n % 100 != 11,12
+    Catalan,     // ca: one 1,3; two 2; few 4
+    Welsh,       // cy
+    Georgian,    // ka
+    Kazakh,      // kk
+    Macedonian,  // mk
+    Albanian,    // sq
+    Azerbaijani, // az
+    Belarusian,  // be
+    Ukrainian,   // uk
+    Turkmen,     // tk
+    Hindi,       // hi gu
+    Bengali,     // bn as
+    Marathi,     // mr
+    Nepali,      // ne
+    Odia,        // or
+    Gaelic,      // gd
+};
+
+struct LangOrdinal {
+    std::string_view lang;
+    Ordinal rule;
+};
+
+constexpr std::array kOrdinals{
+    LangOrdinal{"as", Ordinal::Bengali},  LangOrdinal{"az", Ordinal::Azerbaijani}, LangOrdinal{"be", Ordinal::Belarusian},
+    LangOrdinal{"bn", Ordinal::Bengali},  LangOrdinal{"ca", Ordinal::Catalan},     LangOrdinal{"cy", Ordinal::Welsh},
+    LangOrdinal{"en", Ordinal::English},  LangOrdinal{"fil", Ordinal::OneN1},      LangOrdinal{"fr", Ordinal::OneN1},
+    LangOrdinal{"ga", Ordinal::OneN1},    LangOrdinal{"gd", Ordinal::Gaelic},      LangOrdinal{"gu", Ordinal::Hindi},
+    LangOrdinal{"hi", Ordinal::Hindi},    LangOrdinal{"hu", Ordinal::Hungarian},   LangOrdinal{"hy", Ordinal::OneN1},
+    LangOrdinal{"it", Ordinal::Italian},  LangOrdinal{"ka", Ordinal::Georgian},    LangOrdinal{"kk", Ordinal::Kazakh},
+    LangOrdinal{"lo", Ordinal::OneN1},    LangOrdinal{"mk", Ordinal::Macedonian},  LangOrdinal{"mo", Ordinal::OneN1},
+    LangOrdinal{"mr", Ordinal::Marathi},  LangOrdinal{"ms", Ordinal::OneN1},       LangOrdinal{"ne", Ordinal::Nepali},
+    LangOrdinal{"or", Ordinal::Odia},     LangOrdinal{"ro", Ordinal::OneN1},       LangOrdinal{"sc", Ordinal::Italian},
+    LangOrdinal{"scn", Ordinal::Italian}, LangOrdinal{"sq", Ordinal::Albanian},    LangOrdinal{"sv", Ordinal::Swedish},
+    LangOrdinal{"tk", Ordinal::Turkmen},  LangOrdinal{"tl", Ordinal::OneN1},       LangOrdinal{"uk", Ordinal::Ukrainian},
+    LangOrdinal{"vi", Ordinal::OneN1},
+};
+
+bool any_of(std::uint64_t x, std::initializer_list<std::uint64_t> values) noexcept {
+    for (const std::uint64_t v : values)
+        if (x == v) return true;
+    return false;
+}
+
+PluralCategory apply_ordinal(Ordinal rule, std::uint64_t n) noexcept {
+    const std::uint64_t n10 = n % 10, n100 = n % 100;
+    switch (rule) {
+    case Ordinal::English:
+        if (n10 == 1 && n100 != 11) return C::One;
+        if (n10 == 2 && n100 != 12) return C::Two;
+        if (n10 == 3 && n100 != 13) return C::Few;
+        return C::Other;
+    case Ordinal::OneN1: return n == 1 ? C::One : C::Other;
+    case Ordinal::Hungarian: return n == 1 || n == 5 ? C::One : C::Other;
+    case Ordinal::Italian: return any_of(n, {11, 8, 80, 800}) ? C::Many : C::Other;
+    case Ordinal::Swedish: return (n10 == 1 || n10 == 2) && n100 != 11 && n100 != 12 ? C::One : C::Other;
+    case Ordinal::Catalan:
+        if (n == 1 || n == 3) return C::One;
+        if (n == 2) return C::Two;
+        if (n == 4) return C::Few;
+        return C::Other;
+    case Ordinal::Welsh:
+        if (any_of(n, {0, 7, 8, 9})) return C::Zero;
+        if (n == 1) return C::One;
+        if (n == 2) return C::Two;
+        if (n == 3 || n == 4) return C::Few;
+        if (n == 5 || n == 6) return C::Many;
+        return C::Other;
+    case Ordinal::Georgian:
+        if (n == 1) return C::One;
+        if (n == 0 || in(n100, 2, 20) || any_of(n100, {40, 60, 80})) return C::Many;
+        return C::Other;
+    case Ordinal::Kazakh: return n10 == 6 || n10 == 9 || (n10 == 0 && n != 0) ? C::Many : C::Other;
+    case Ordinal::Macedonian:
+        if (n10 == 1 && n100 != 11) return C::One;
+        if (n10 == 2 && n100 != 12) return C::Two;
+        if ((n10 == 7 || n10 == 8) && n100 != 17 && n100 != 18) return C::Many;
+        return C::Other;
+    case Ordinal::Albanian:
+        if (n == 1) return C::One;
+        if (n10 == 4 && n100 != 14) return C::Many;
+        return C::Other;
+    case Ordinal::Azerbaijani:
+        if (any_of(n10, {1, 2, 5, 7, 8}) || any_of(n100, {20, 50, 70, 80})) return C::One;
+        if (n10 == 3 || n10 == 4 || any_of(n % 1000, {100, 200, 300, 400, 500, 600, 700, 800, 900})) return C::Few;
+        if (n == 0 || n10 == 6 || any_of(n100, {40, 60, 90})) return C::Many;
+        return C::Other;
+    case Ordinal::Belarusian: return (n10 == 2 || n10 == 3) && n100 != 12 && n100 != 13 ? C::Few : C::Other;
+    case Ordinal::Ukrainian: return n10 == 3 && n100 != 13 ? C::Few : C::Other;
+    case Ordinal::Turkmen: return n10 == 6 || n10 == 9 || n == 10 ? C::Few : C::Other;
+    case Ordinal::Hindi:
+        if (n == 1) return C::One;
+        if (n == 2 || n == 3) return C::Two;
+        if (n == 4) return C::Few;
+        if (n == 6) return C::Many;
+        return C::Other;
+    case Ordinal::Bengali:
+        if (any_of(n, {1, 5, 7, 8, 9, 10})) return C::One;
+        if (n == 2 || n == 3) return C::Two;
+        if (n == 4) return C::Few;
+        if (n == 6) return C::Many;
+        return C::Other;
+    case Ordinal::Marathi:
+        if (n == 1) return C::One;
+        if (n == 2 || n == 3) return C::Two;
+        if (n == 4) return C::Few;
+        return C::Other;
+    case Ordinal::Nepali: return in(n, 1, 4) ? C::One : C::Other;
+    case Ordinal::Odia:
+        if (n == 1 || n == 5 || in(n, 7, 9)) return C::One;
+        if (n == 2 || n == 3) return C::Two;
+        if (n == 4) return C::Few;
+        if (n == 6) return C::Many;
+        return C::Other;
+    case Ordinal::Gaelic:
+        if (n == 1 || n == 11) return C::One;
+        if (n == 2 || n == 12) return C::Two;
+        if (n == 3 || n == 13) return C::Few;
+        return C::Other;
+    }
+    return C::Other;
+}
+
 } // namespace
 
 std::string_view plural_category_name(PluralCategory c) noexcept {
@@ -266,6 +397,20 @@ std::optional<PluralCategory> parse_plural_category(std::string_view name) noexc
 PluralCategory plural_category(std::string_view locale, double n) noexcept {
     if (!std::isfinite(n)) return C::Other;
     return apply(rule_for(locale), operands(n));
+}
+
+PluralCategory ordinal_category(std::string_view locale, double n) noexcept {
+    if (!std::isfinite(n)) return C::Other;
+    const Operands o = operands(n);
+    if (!o.integer()) return C::Other;
+    const std::string_view lang = language_of(locale).view();
+    for (const LangOrdinal& r : kOrdinals)
+        if (r.lang == lang) return apply_ordinal(r.rule, o.i);
+    return C::Other;
+}
+
+PluralCategory plural_category(std::string_view locale, double n, PluralType type) noexcept {
+    return type == PluralType::Ordinal ? ordinal_category(locale, n) : plural_category(locale, n);
 }
 
 } // namespace victus::gameui

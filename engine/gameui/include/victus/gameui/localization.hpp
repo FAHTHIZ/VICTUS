@@ -76,6 +76,8 @@ public:
     // The plural form of `key` for `count` (see the header comment): the current locale with its
     // own plural rule, then the fallback locale with its rule; nullptr when neither has any form.
     [[nodiscard]] const std::string* find_plural(std::string_view key, double count) const;
+    // The same with the ordinal categories (ADR-0294): "place.one" = "{count}st" and so on.
+    [[nodiscard]] const std::string* find_plural(std::string_view key, double count, PluralType type) const;
     // True when find(key) or find_plural(key, ...) can find something.
     [[nodiscard]] bool has(std::string_view key) const;
     // Increases whenever the current locale or a table changes.
