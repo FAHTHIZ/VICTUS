@@ -104,8 +104,11 @@ void Editor::draw_export_dialog() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(620.0f, vp->WorkSize.x - 40.0f), 0), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal(kExportPopup, nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    // Fixed width, height that follows the content: the dialog grows when the result or an error
+    // appears instead of hiding the Export button behind a scrollbar.
+    const float export_w = std::min(620.0f, vp->WorkSize.x - 40.0f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(export_w, 0.0f), ImVec2(export_w, vp->WorkSize.y - 40.0f));
+    if (!ImGui::BeginPopupModal(kExportPopup, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
     const bool running = exporting();
     kit::heading("Export your game", tk::kTypeHeading);
     ImGui::PushTextWrapPos(0);
