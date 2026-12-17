@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/animation/animation.hpp"
 #include "victus/animation/crowd.hpp"
+#include "victus/animation/hand_pose.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/animation/retarget.hpp"
 #include "victus/animation/spring.hpp"
@@ -66,6 +67,7 @@ void register_components() {
     register_ik_components();
     register_foot_placement_components();
     register_spring_bone_components();
+    register_hand_pose_components();
     register_crowd_components();
 }
 
@@ -142,6 +144,12 @@ struct AnimatorState {
     std::vector<NodePose> base_out; // base layer output before layers (frozen-fade source)
     RootMotion motion; // latest update
     float detail{1.0f}; // skeleton LOD (ADR-0221): weight of the detail nodes' animation (0 = at rest, not sampled)
+    struct Hands {
+        const AnimationSet* set{nullptr}; // the set `rig` was built for
+        HandRig rig;
+        std::array<HandShape, 2> shape{};
+        std::array<bool, 2> active{};
+    } hands; // HandPose (hand_pose.hpp)
 };
 
 struct SystemBinding {
@@ -754,6 +762,38 @@ void update_detail(Work& w, float dt) {
     for (LayerRun& lr : s.layers) lr.run.max_lod = s.ctl.max_lod;
 }
 
+// HandPose (hand_pose.hpp): bends the fingers toward each hand's preset, easing between presets.
+void apply_hands(Scene& scene, Work& w, float dt) {
+    AnimatorState& s = *w.s;
+    if (!s.set) return;
+    const auto* hp = scene.world().get<HandPoseComponent>(w.entity);
+    if (!hp || !hp->enabled) return;
+    if (s.hands.set != s.set.get()) {
+        s.hands = {};
+        s.hands.set = s.set.get();
+        s.hands.rig = build_hand_rig(*s.set);
+    }
+    if (!s.hands.rig.valid()) return;
+    for (int side = 0; side < 2; ++side) {
+        const std::string& name = side == 0 ? hp->left : hp->right;
+        const float weight = side == 0 ? hp->left_weight : hp->right_weight;
+        const std::optional<HandShape> target = name == "custom" ? std::optional(custom_hand_shape(*hp)) : hand_preset(name);
+        const auto i = static_cast<std::size_t>(side);
+        if (!target) {
+            s.hands.active[i] = false;
+            continue;
+        }
+        if (!s.hands.active[i]) {
+            s.hands.shape[i] = *target;
+            s.hands.active[i] = true;
+        } else {
+            const float k = hp->transition > 0.0f ? std::min(1.0f, std::abs(dt) / hp->transition) : 1.0f;
+            s.hands.shape[i] = blend(s.hands.shape[i], *target, k);
+        }
+        (void)apply_hand_shape(s.hands.rig, *s.set, side, s.hands.shape[i], weight, s.pose, &s.animated);
+    }
+}
+
 void ease_detail(AnimatorState& s) {
     if (s.detail >= 1.0f || !s.set) return;
     const std::size_t n = std::min(s.pose.size(), s.set->nodes.size());
@@ -958,6 +998,7 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
             evaluate_layer(s, s.layers[i], r.ctrl->layers[i], a, dt, w);
     }
     apply_twists(s);
+    apply_hands(scene, w, dt);
     ease_detail(s);
     write_pose(scene, w);
 }
@@ -1004,6 +1045,7 @@ void evaluate(Scene& scene, Work& w, float dt) {
         }
     }
 
+    apply_hands(scene, w, dt);
     ease_detail(s);
     write_pose(scene, w);
 }

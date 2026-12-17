@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Luau scripting: lifecycle, entity/scene/input API, sandboxing, budgets, errors, hot reload.
+#include "victus/animation/hand_pose.hpp"
 #include "victus/ai/ai.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/particles/particles.hpp"
@@ -908,6 +909,42 @@ return { grounded = cs.grounded, ground = cs.ground and cs.ground.name or "", ac
     CHECK(q.value()["active"].as_bool());
     CHECK(q.value()["spin"].as_number() == doctest::Approx(3.14159).epsilon(0.02));
     CHECK_FALSE(q.value()["floor"].as_bool());
+}
+
+TEST_CASE("script: hand pose API") {
+    TempDir d("victus_script_hands");
+    auto host = make_host(d);
+    Scene s;
+    const Entity root = s.create("Hero");
+    const Entity model = s.create("Model", root);
+    s.world().add<animation::AnimatorComponent>(model);
+    (void)s.create("Prop");
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local ok1 = h:set_hand_pose("right", "point")
+local ok2 = h:set_hand_pose("left", "grip", 0.5)
+local bad = h:set_hand_pose("both", "jazz_hands")
+local none = scene.find("Prop"):set_hand_pose("both", "fist")
+local curl = h:set_hand_curl({ index = 0.2, pinky = 1 }, "left")
+local hp = h:hand_pose()
+return { ok1 = ok1, ok2 = ok2, bad = bad, none = none, curl = curl, left = hp.left, right = hp.right,
+         lw = hp.left_weight, nohp = scene.find("Prop"):hand_pose() == nil }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["ok1"].as_bool());
+    CHECK(q.value()["ok2"].as_bool());
+    CHECK_FALSE(q.value()["bad"].as_bool());
+    CHECK_FALSE(q.value()["none"].as_bool()); // no Animator on or below Prop
+    CHECK(q.value()["curl"].as_bool());
+    CHECK(q.value()["left"].as_string() == "custom");
+    CHECK(q.value()["right"].as_string() == "point");
+    CHECK(q.value()["lw"].as_number() == doctest::Approx(0.5));
+    CHECK(q.value()["nohp"].as_bool());
+    const auto* hp = s.world().get<animation::HandPoseComponent>(model); // on the Animator, not the root
+    REQUIRE(hp);
+    CHECK(hp->index == doctest::Approx(0.2f));
+    CHECK(hp->pinky == doctest::Approx(1.0f));
+    CHECK_FALSE(s.world().has<animation::HandPoseComponent>(root));
 }
 
 TEST_CASE("script: animation playback API") {
