@@ -1154,7 +1154,7 @@ void Editor::draw_viewport() {
             ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !lmb_dragged_) {
             const ImVec2 m = ImGui::GetMousePos();
             const Entity hit = pick({m.x - origin.x, m.y - origin.y}, {avail.x, avail.y});
-            select(hit, ImGui::GetIO().KeyCtrl);
+            select(hit, ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper);
         }
         // Box select: a left drag that starts on the viewport (not on a gizmo handle, not
         // painting tiles, no Alt orbit). Ctrl/Shift add to the selection.
@@ -1290,7 +1290,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
     }
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
         if (ImGui::GetIO().KeyShift) select_range(e);
-        else select(e, ImGui::GetIO().KeyCtrl);
+        else select(e, ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper);
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) frame_selected();
     if ((prefab_root || nested_root) && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {

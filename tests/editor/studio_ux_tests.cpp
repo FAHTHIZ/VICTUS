@@ -2950,21 +2950,21 @@ TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resiz
         CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(pb_x));
         h.frames(2);
 
-        // Mouse: Ctrl+click picks two elements, dragging one moves both as one undo step.
+        // Mouse: Shift+click picks (Ctrl+left click is a right click on macOS) two elements, dragging one moves both as one undo step.
         h.ed->select(pa);
         h.frames(2);
         const auto sa = h.ed->ui_editor_element_screen(pa);
         const auto sc = h.ed->ui_editor_element_screen(pc);
         REQUIRE(sa);
         REQUIRE(sc);
-        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(ImGuiMod_Shift, true);
         io.AddMousePosEvent(sc->x + sc->z * 0.5f, sc->y + sc->w * 0.5f);
         h.frames(1);
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
         h.frames(1);
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
         h.frames(1);
-        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        io.AddKeyEvent(ImGuiMod_Shift, false);
         h.frames(1);
         REQUIRE(h.ed->ui_editor_selection().size() == 2);
         const auto ra = *h.ed->ui_element_rect(pa);
