@@ -58,6 +58,16 @@ end
 return Spin
 ~~~
 
+### Visual scripts
+
+A `.vgraph` file is a script made of nodes instead of text (Assets > New Visual Script, then double-click it). It runs wherever a Luau script can: point an entity's Script component at it. Right-click the canvas to add nodes, drag from a pin to link it, and press Save; a running game reloads the graph.
+
+- Variables in the side panel become per-entity fields in the Inspector when Exposed is on.
+- Functions: + Function adds one with its Function node. Give it inputs and outputs, build its body from the Function node to a Return node, and use Call (in the side panel) to run it from anywhere in the graph. Functions can call themselves.
+- Events: On Event runs when Send Event (or `events.emit` from Luau) sends its name to the entity. Delay waits a number of seconds and then continues from Completed. While, Flip Flop, Select, timers, tags, attributes, UI and network messages are in the palette.
+- Comments: right-click the canvas > Add Comment Here, or right-click a node > Add Comment Around. Drag a frame's header to move it and every node inside it; drag its corner to resize it. Edit the text and colour in the side panel.
+- Breakpoints: select a node and press F9 (or right-click > Toggle Breakpoint). A red dot marks it. In Play mode the game stops before the node runs, the node gets a yellow outline and arrow, and the values on its pins and the graph's variables appear on the canvas and in the side panel. Continue (F5) or step (F10) in the Script Debugger.
+
 ### Debugging scripts
 
 In the Studio, open Window > Script Debugger (it is part of the Scripting and Debugging layouts). Pick a script, click a line number to set a breakpoint, and press Play. When a script reaches it, the game stops and the panel shows the line, the call stack, locals and upvalues (expand tables), watches and an evaluate box for the selected frame. Continue with F5, Step Over with F10, Step Into with F11 and Step Out with Shift+F11; Stop Game ends play once the stopped call returns. The Breakpoints tab adds conditions and log messages. "Break on errors" stops on script errors before they unwind. The rest of the Studio is read-only while stopped. Breakpoints are saved in the project's `.victus/breakpoints.json`.

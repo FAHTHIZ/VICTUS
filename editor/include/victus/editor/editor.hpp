@@ -737,6 +737,31 @@ public:
     [[nodiscard]] float graph_node_heat(std::uint32_t node) const;
     [[nodiscard]] std::uint64_t graph_node_runs(std::uint32_t node) const;
     [[nodiscard]] const std::optional<script::GraphRuntimeError>& graph_runtime_error() const noexcept { return graph_error_; }
+    // User functions (ADR-0269). Adding one also places its Function Entry node; renaming
+    // updates the Entry, Return and Call nodes that name it. Each is one undo step.
+    bool graph_add_function(std::string_view name, float x = 0.0f, float y = 0.0f);
+    bool graph_update_function(std::string_view name, graph::GraphFunction function);
+    bool graph_remove_function(std::string_view name); // its nodes stay (and report errors)
+    // Comment frames: editor-only boxes drawn behind nodes. Moving a frame by its header
+    // also moves the nodes inside it. 0 / false when rejected.
+    std::uint32_t graph_add_comment(std::string text, float x, float y, float width, float height);
+    // A frame around the given nodes (the selection), with a margin. 0 when the list is empty.
+    std::uint32_t graph_add_comment_around(const std::vector<std::uint32_t>& nodes, std::string text = "Comment");
+    bool graph_update_comment(std::uint32_t id, const graph::GraphComment& comment);
+    bool graph_remove_comment(std::uint32_t id);
+    // Node breakpoints (saved in the graph). The play session stops before the node runs and
+    // the Graph Editor shows the paused node and the values on its pins. Returns the new state.
+    bool graph_toggle_breakpoint(std::uint32_t node);
+    // While a script is stopped inside the open graph: the node it stopped at (0 otherwise)
+    // and the values of the pins whose locals are in scope.
+    struct GraphWatch {
+        std::uint32_t node{0};
+        std::string pin;
+        std::string value;
+        std::string type;
+    };
+    [[nodiscard]] std::uint32_t graph_paused_node() const;
+    [[nodiscard]] std::vector<GraphWatch> graph_watches() const;
     // Writes the instance's current content to its prefab and updates every instance in the scene.
     Status apply_prefab(scene::Entity instance);
     // Discards the instance's overrides and brings it back in line with its prefab.
@@ -1853,6 +1878,15 @@ private:
     void sync_graph_from_disk();
     // Follows the play session's graph trace: highlights and the last runtime error.
     void update_graph_debug(float dt);
+    // Pushes the graph's node breakpoints (as generated Luau lines, merged with any line
+    // breakpoints of the file) to the play session.
+    void sync_graph_breakpoints(const std::string& path, const graph::ScriptGraph& graph);
+    void sync_all_graph_breakpoints();
+    std::optional<std::uint32_t> graph_comment_drag_; // frame being moved by its header
+    std::optional<std::uint32_t> graph_comment_resize_; // frame being resized by its corner
+    std::uint32_t graph_comment_selected_{0};
+    std::vector<std::uint32_t> graph_comment_drag_nodes_; // nodes inside the frame being moved
+    bool graph_comment_moved_{false};
     std::unordered_map<std::uint32_t, float> graph_heat_;
     std::unordered_map<std::uint32_t, std::uint64_t> graph_hits_seen_;
     std::optional<script::GraphRuntimeError> graph_error_;
