@@ -3965,6 +3965,23 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Plural forms and string extraction (ADR-0272)
+
+Built:
+- `engine/gameui` plural rules (`src/plural.cpp`): a data table of CLDR 44 cardinal rule strings for 52 languages (en, fr, de, es, pt and pt-PT, ru, uk, pl, cs, ar, bn, hi, ja, zh, ko, tr, it and others) and an evaluator for the CLDR rule syntax; `plural_category`, `plural_categories`, `has_plural_rules`, `format_count`. Regions use their language's rules (`pt-BR` uses `pt`); unknown locales use `other`.
+- `.vstrings` plural entries: an object of category names with `other`. `StringTable::find_plural`, `keys`, `plural_keys`; `Localization::find_plural` (current form, current `other`, fallback form by the fallback's rules, fallback `other`, plain string) and `has_plural`; `missing_plural_forms`. The forms still flatten to dotted keys as before.
+- Luau `loc.plural(key, n, params?)` with `{count}`, added to script API 1.2 in place (`victus_script_api_1.2.json`); `loc.has` is true for plural keys. `UiText` gains `count`, used only for keys with plural forms.
+- `victus check` (`validate_project`): category `localization`; string tables that do not load are errors, missing plural forms and plural entries in locales without rules are warnings. The Studio Problems panel shows the category with the globe icon.
+- `script::extract_strings` / `write_missing_strings` (`engine/script/src/strings.cpp`) and `victus strings extract <project> [--write] [--check] [--json] [--locale L]`: UiText keys in scenes and prefabs, string-literal keys of `loc.text`, `loc.plural`, `loc.has` and `entity:set_text_key` in Luau (token scanner that skips comments and strings), visual scripts compiled to Luau; reports missing keys, unused keys, `loc.plural` on plain strings, computed-key calls and unreadable files; `--write` adds missing keys to the base table (into existing groups, creating the file if needed).
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_script_tests`: 144/144 cases (3602 assertions), including 9 new cases in `tests/script/plural_strings_tests.cpp`: categories for the listed locales (for example ru 1/2/5/11/21/1.5, pl 22/12, ar 0/2/3/11/100, fr 0/1.5/1000000, cs 1.5, pt-BR and pt-PT, ja/zh/ko), every rule in the table matches some count, malformed rules are false, plural entries parse while old dotted keys still work, fallback order, `loc.plural` with parameters and argument errors, keyed `UiText` with `count` set from a script, the Luau scanner (comments, strings, long brackets, computed keys, `x.loc`), extraction with missing/unused/not-plural results and `--write`, a missing table, unreadable scene, graph and table files (a broken table is never overwritten). The API snapshot test passes with `loc.plural` in 1.2.
+- `victus_gameui_tests`: 17/17. Full headless `ctest -j2`: 22/22 passed after these docs.
+- The extraction library run on `samples/arena` reports `hud.controls` as missing (the sample has no string table and its `tr()` helper calls `loc.text` with a variable, reported as dynamic).
+- `tools/cli/main.cpp`, `engine/player/src/validate.cpp`, `editor/src/problems.cpp` and the new validate test compile with `-fsyntax-only` against the graphical build's flags.
+
+Not verified: the `victus strings` command and the new `validate` case were not run here (the CLI, player and export tests need the graphical build); the `UiText` `count` field in the Studio inspector was not looked at; translation editor UI (not implemented); ordinal plurals, gender and select (not implemented); MSVC and macOS builds (CI checks them).
+
 ## 2026-12-17 — Networking under emulated links and lag-compensated hits (ADR-0271)
 
 Built:

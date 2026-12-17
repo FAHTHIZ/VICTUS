@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0272: CLDR plural rules in string tables and string extraction
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** String tables (ADR-0224 and earlier) held one string per key, so "1 coins" or a script choosing between its own keys was the only way to show counts, and Slavic, Baltic and Arabic counts need three to six forms. There was also no way to find keys a scene or script uses that the base table lacks, or table keys nothing uses. The Unicode CLDR defines the plural categories and cardinal rules per language (https://cldr.unicode.org/index/cldr-spec/plural-rules, https://www.unicode.org/cldr/charts/44/supplemental/language_plural_rules.html); ICU MessageFormat, gettext `ngettext`, Unity Localization's smart strings and Godot's `tr_n` all select forms this way.
+
+**Decision:**
+- Plural rules are data, not code: `gameui::plural_rules()` holds the CLDR 44 cardinal rule strings per locale group (52 languages, including en, fr, de, es, pt, ru, uk, pl, cs, ar, bn, hi, ja, zh, ko, tr and it), and a small evaluator (`plural_rule_matches`) handles the CLDR rule syntax: operands n, i, v, w, f, t, c and e, `%`, `=`, `!=`, ranges, comma lists, `and` and `or`. A locale with a region uses its own row when there is one (`pt-PT`), else its language (`pt-BR` uses `pt`); unknown locales have only `other`. Counts are formatted with the shortest decimal form, which fixes the visible fraction digits (v, f, t) the rules read.
+- A `.vstrings` entry whose value is an object holding only category names, with `other`, is a plural entry. Nothing else changes in the format, so existing tables read the same, and the forms remain reachable as dotted keys (`hud.coins.one`) as they were before.
+- Lookup order for `loc.plural(key, n, params?)`, `Localization::find_plural` and keyed `UiText`: the current locale's form for its category, its `other`, the fallback locale's form for the fallback's own category, its `other`, then a plain string under the key. `{count}` is filled with the count unless `params` has `count`.
+- `UiText` gains a `count` field used only when the key has plural forms, so plain keyed text that contains `{count}` shows as before.
+- `victus check` loads the string tables: tables that do not parse are errors (category `localization`), plural entries without a form their locale's rules need are warnings, since the `other` form is shown instead.
+- `victus strings extract <project> [--write] [--check] [--json] [--locale L]` (`script::extract_strings`) reads UiText keys in scenes and prefabs, string-literal keys of `loc.text`, `loc.plural`, `loc.has` and `entity:set_text_key` in Luau (a token scanner that skips comments and strings), and visual scripts compiled to Luau. It reports missing keys, unused keys (marked uncertain while computed-key calls exist) and `loc.plural` on plain strings; `--write` adds missing keys to the base table without reordering it; `--check` exits 1 for CI.
+- `loc.plural` is added to script API 1.2 in place, which is allowed before the first release (docs/SCRIPT_API.md).
+
+**Alternatives considered:** ICU MessageFormat strings (`{n, plural, one {...} other {...}}`) inside one value: more general (select, nested plurals), but a translator edits syntax inside a string and VICTUS would need a full parser; objects keep each form a separate JSON string. Linking ICU: tens of megabytes for one feature. Hand-written per-language functions: shorter for a few languages, but harder to compare with CLDR and to extend; the rule strings are copied from CLDR unchanged. gettext `.po` files and `ngettext`: the formula covers counts but not the CLDR categories translators and tools use today, and it would be a second string table format.
+
+**Consequences:** Projects can show correct counts in every listed language; translators add only the forms their language needs and `victus check` names the ones missing. CI can fail on missing keys with `victus strings extract --check`. Limits: only cardinal rules (no ordinals such as "2nd", no ranges such as "1-3 days"); no gender or select; compact decimal operands (`c`, `e`) are always 0 because counts are never formatted as "1.2M"; the current visual-script node library has no localization nodes, so graphs contribute keys only through code they generate; extraction cannot follow computed keys; there is still no translation editor in Studio.
+
 ### ADR-0271: Link conditioner profiles, view time in input and server-side rewind for hits
 
 **Status:** Accepted (2026-12-17).
