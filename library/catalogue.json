@@ -2,7 +2,7 @@
  "format": "victus-library",
  "version": 1,
  "name": "VICTUS Library",
- "description": "First-party CC0 assets built by the VICTUS asset pipelines (tools/library).",
+ "description": "First-party CC0 assets built by the VICTUS asset pipelines (tools/library), including animation packs, props and vegetation starter models.",
  "assets": [
   {
    "id": "victus_anim_combat",
