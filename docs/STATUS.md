@@ -1215,7 +1215,6 @@ Full-repository audit against the code (not the checkboxes), then foundation fix
 - Built: `crash::Session` (victus/core/crash.hpp): fatal-signal, unhandled-exception and `std::terminate` handlers writing `crashes/crash-<time>-<pid>-<app>.txt` (reason, fault address, version/revision/platform, module+offset frames with GNU build-ids, last 64 log lines) from static buffers; per-session log files flushed per line; `.running` markers that report an unclean previous exit; pruning (5 logs per app, 20 reports). Started by `victus` (log files only for run/serve/simulate) and `victus_player`. `player::create_diagnostics_bundle` (victus/player/diagnostics.hpp) and `victus diagnose [project] --out FILE.zip` (+ `--list`, `--keep-paths`, `--no-*` opt-outs): crash reports, newest logs (tails capped at 4 MiB), system facts (no host name), `victus.project`, `victus check` text + JSON, README and manifest; home, user name and project path redacted by default. Stored-only ZIP writer/reader (victus/core/zip.hpp). `tools/crash/symbolize.py`. Hidden `victus crash-test segv|abort|terminate|assert`. ADR-0072, docs/DIAGNOSTICS.md.
 - Verified (Linux, GCC 15, Debug): `victus_core_tests` crash/zip cases (8 cases, 79 assertions), `victus_export_tests` diagnostics cases (4 cases, 98 assertions), new `victus_cli_diagnostics` ctest (SIGSEGV, uncaught exception, failed VICTUS_VERIFY each leave a report with frames; `diagnose` bundles 3 reports, the zip extracts with `cmake -E tar`, no project path left). Symbolizer by hand: a `-g -O0` program crashing through `crash::trigger` resolved all 10 frames to function and line (`inner_crash() at t.cpp:3`, `outer_call()`, `main`), resolved again from a split `objcopy --only-keep-debug` file after stripping, and refused a mismatched `.debug` file ("build-id mismatch").
 - Not verified here: Windows and macOS crash paths (compiled by CI only), Android, and the editor (it does not start a session yet; /root owns editor/app).
-- Next: release process (changelog, release workflow with separate symbol archives), then the editor's "Create diagnostics bundle" entry (/root).
 
 ### 2026-11-18 — Studio Export Game dialog (roadmap 6c, slice 5)
 - `editor/src/export_dialog.cpp`: File > Export Game..., a toolbar export button and the command "File: Export Game..." open a dialog with the game name, folder (default `<project>/build/<GameName>`, Browse) and readiness lines (unsaved changes, project errors from the Problems check with Show Problems, or "No problems found"). Export runs `player::export_game` on a worker thread after importing stale assets on the UI thread; folders that are files or hold other files are refused up front (a previous export is replaced); one export at a time, not while playing; Save and Export saves first. The result shows file count, pack size, folder, warnings and Copy folder path. `Editor::open_export_dialog`, `default_export_dir`, `start_export`, `exporting`, `wait_for_export`, `last_export`, `export_error`; `EditorOptions::player_executable`; `victus_editor --show export`. The Learn page now points at File > Export Game.
@@ -1235,13 +1234,11 @@ Full-repository audit against the code (not the checkboxes), then foundation fix
 - Built: `IKConstraint` component (victus/animation/ik.hpp, ADR-0073): analytic two-bone with pole and max extension, FABRIK chains (`chain_length`, iterations, tolerance), look-at with aim axis and angle cone; weight blending, target entity or position, `match_rotation`; solved in `AnimationSystem::update` after sampling, parents first; `AnimationStats::ik` (constraints, solved, unreachable, invalid); input-pose cache so procedural rigs do not drift; `ik_lines` debug lines. Luau `entity:set_ik_target`, `entity:ik_state`. Docs: docs/ANIMATION.md "Inverse kinematics".
 - Verified (Linux, GCC, Debug): `victus_animation_tests -tc="ik*"` 9 cases / 75 assertions; `victus_script_tests -tc="*IK*"` passes; full ctest (see commit).
 - Not verified: visual check on a skinned model in the editor (no gizmo; editor is the Studio session's), joint limits.
-- Next (backend): animation layers with bone masks and additive blending.
 
 ### 2026-11-18 — Animation controller layers, masks and additive blending (roadmap 6b, animation depth; backend session)
 - Built: `.vanim` `"layers"` (ADR-0074, docs/ANIMATION.md "Layers"): per-layer state machines over the shared parameters, `weight`, `weight_parameter`, `blend` override/additive, additive `reference` first_frame/rest, `mask`/`exclude` node subtrees, empty layer states; nested validation (`layers[i].…`), JSON round trip, `clip_names` covers layers. Runtime: layers after the base layer and before IK; override samples over the base pose; additive deltas cross-faded in delta space; shared trigger consumption; `set_layer_weight`/`layer_weight` (kept across hot reload); `ControllerStatus::layers`. Luau `set_anim_layer_weight`, `anim_layer_weight`, `anim_controller().layers`; visual-script nodes Set Anim Layer Weight and Set IK Target.
 - Verified (Linux, GCC, Debug): `victus_animation_tests` 46/46 (6 new layer cases), `victus_script_tests -tc="*layer*"`; full ctest before commit.
 - Not verified: a real skinned character with an upper-body layer on screen (templates do not use layers yet); editor display (Studio session).
-- Next (backend): retargeting between rigs with matching names, then morph targets.
 
 ### 2026-11-18 — Studio Hierarchy: search, grouped Add menu, tidy trees (roadmap 6c, slice 7)
 - `editor/src/panels.cpp`: one categorised create menu (`draw_create_entity_items`: Basic, 3D Shapes, Lights and Camera, 2D, World and Effects incl. Terrain, with icons and hover descriptions) used by the Hierarchy Add button, the Entity menu, right-click on empty Hierarchy space and a Create Child submenu (Terrain only at the root). Hierarchy search (`kit::search_input`: magnifier, clear button, Esc) filters by name case-insensitively and keeps ancestors (dimmed); results use their own tree state so clearing restores what was open. Only roots start expanded (the 3D template lists 32 rows instead of every bone); a changed selection opens its parents and scrolls to it. Empty scene and no-match states. `Editor::set_hierarchy_filter`, `hierarchy_filter`, `hierarchy_rows`, `hierarchy_matches`, `open_add_menu`; `kit::contains_icase`; `victus_editor --search TEXT`, `--show add-menu`.
@@ -1251,7 +1248,6 @@ Full-repository audit against the code (not the checkboxes), then foundation fix
 - Built: `victus/animation/retarget.hpp` (ADR-0075, docs/ANIMATION.md "Retargeting"): `normalize_bone_name`, `map_bones` (explicit map, exact, normalized; one target per source bone), `retarget_clip` (world-space rest-relative rotation bake at source key times, 60 Hz cap; root travel scaled by rest height and carried through unmapped parents), `retarget_set` with `RetargetReport`. `AnimatorComponent::clip_source` (reflected, serialized): retargeted clips merged with the model's own, cached per (model, source), rebuilt on reload. `victus check`: missing clip_source model is an error, no matching bones a warning, controller clips checked against the merged set; export fails on a missing clip_source.
 - Verified (Linux, GCC, Debug): `victus_animation_tests` 51/51 (5 new retarget cases); full ctest before commit; clang-tidy clean on the changed files.
 - Not verified: a real Mixamo clip on a non-Mixamo character on screen (no such assets in the repo); editor field display (Studio session).
-- Next (backend): morph targets, then the plugin SDK ADR.
 
 ### 2026-11-18 — Studio Inspector: Add Component picker, readable labels (roadmap 6c, slice 8)
 - `editor/src/add_component.cpp`: `Editor::component_choices(entity)` (id, plain name, category, one-line description, already-present flag for every registered component), `add_component(entity, id)` as one undo step, and the Inspector's full-width Add Component button with a search popup grouped in beginner order (Rendering, Scripting, Motion, Physics 3D/2D, Animation, Audio, Effects, AI, Navigation, UI, Cinematics, Networking); Enter adds the first match; no-match text. `kit::humanize` (widgets) turns code names into words ("linear_damping" -> "Linear Damping", "RigidBody2D" -> "Rigid Body 2D", "UiButton" -> "UI Button") for component headers, reflected field labels, enum choices and script properties; ImGui IDs and saved data keep the original names. No-selection empty state. `victus_editor --show add-component`.
@@ -1262,7 +1258,6 @@ Full-repository audit against the code (not the checkboxes), then foundation fix
 - Built (ADR-0076, docs/ANIMATION.md "Morph targets"): `render::MorphTarget` (sparse POSITION/NORMAL deltas) and `MeshData::morphs`/`morph_weights` with `validate_morphs` and `apply_morphs` (normals renormalized, tangents re-orthogonalized); `optimize_mesh` remaps target vertices. Importer reads `primitive.targets` (sparse accessors included), `mesh.extras.targetNames`, `mesh.weights`, `node.weights` and `weights` animation channels (`Path::Weights`, `Channel::width`); exporter writes them back (dense targets, per-component POSITION bounds). Cooked format v7 stores targets, default and node weights, channel widths. `make_animation_set` adds one weight node per target (`<node>/<target>`, child of the mesh node) through `expand_morph_weights`, so cross-fades, blend spaces, layers and masks blend weights like transforms; the Animator writes them into runtime-only `MorphWeightsComponent` on the node entity. Renderer: `GpuContext` vertex variants (own vertex buffer, shared index/LOD/skin buffers); `GpuAssetCache::morphed` keeps one morphed copy per drawing entity, re-uploaded only when weights change, collected when unused, dropped on evict; weights from the entity, else its parent, else static `node.weights`, else `mesh.weights`; skinned meshes skin the morphed copy. `AnimationSystem::morph_targets`/`set_morph_weight`/`morph_weight` (name or index); Luau `entity:morph_targets()`, `entity:set_morph_weight(name|index, w)`, `entity:morph_weight(name|index)` (1-based); visual-script node Set Morph Weight.
 - Verified (Linux, GCC, Debug, lavapipe): new `victus_animation_tests` morph cases (4), `victus_asset_tests` morph cases (3: cooked round trip and 6 corruption cases, glTF export -> import with optimisation remap and node weights, apply/optimise math), `victus_script_tests` morph case, `victus_gpu_tests` morph case (copy moves the mesh on screen, re-upload only on change, parent weights, node weights, release on zero/unused/evict); full ctest 31/31; clang-tidy clean on the changed files.
 - Not verified: a real ARKit-style face rig on screen (no such asset in the repo); performance of many morphed characters (CPU morphing, see KNOWN_LIMITATIONS); editor display of weights (Studio session).
-- Next (backend): plugin/module SDK ADR, then 6d robustness items.
 
 ### 2026-11-18 — Studio Console: filters, search, merged repeats, copy (roadmap 6c, slice 9)
 - `editor/src/console.cpp` (Console code moved out of panels.cpp): error / warning / message checkboxes with counts in their colours, `kit::search_input` over message and category (case-insensitive), consecutive identical lines merged into one row with an xN pill (toggle), rows with a severity icon, muted category and coloured message, hover tooltip with local time, level and category, right-click Copy Line / Copy Message / Show Only "<category>", Ctrl+C on the selected row, Copy (all visible lines) and Clear buttons, follow-output that pauses when the user scrolls up with a Jump to latest button, empty and nothing-matches states (Show everything resets the filters). `focus_console()` now holds focus for a few frames so it wins over a layout being docked. `Editor::set_console_filter`, `set_console_levels`, `set_console_collapse`, `console_rows`, `console_text`; `victus_editor --show console`.
@@ -1278,15 +1273,12 @@ Full-repository audit against the code (not the checkboxes), then foundation fix
 - Built (ADR-0078, docs/PLUGINS.md): `engine/plugin` (layer 4). `victus_plugin.h` is a self-contained C header: `victus_plugin_entry(host, out)`, `VICTUS_PLUGIN_API_MAJOR/MINOR` (1.0), interfaces by name (`victus.log.1`, `victus.systems.1`, `victus.scene.1`, `victus.functions.1`) as frozen structs with `struct_size`. `.vplugin` JSON manifests (name, semver, required API, entry, per-platform sandboxed library paths, dependencies with minimum versions, targets, enabled). `plugin::PluginManager`: discovery, topological dependency resolution (missing/old dependencies, cycles, duplicates and incompatible APIs rejected transitively), `dlopen(RTLD_LOCAL)`/`LoadLibraryW`, built-against API check, init in order with per-plugin failure isolation (registrations dropped, dependents skipped), systems attached to the Simulation as `plugin.<plugin>.<name>`, reverse-order shutdown with systems disabled before unloading. JSON functions callable from Luau (`plugins.call`, `plugins.has`) via `HostOptions::plugin_call` (script does not link the plugin module). Wired into `victus run`/the exported player, `simulate` and `serve`; `victus plugins <project> [--load] [--new NAME]` (scaffold embeds the SDK header and a CMake file); `victus check` reports manifest, dependency, API and missing-library problems; `victus export` copies host-platform libraries to `game/plugins/` and lists them in `export.json`.
 - Verified (Linux, GCC, Debug): `victus_plugin_tests` 6 cases / 102 assertions with four real test libraries built from `tests/plugin/test_plugin.c`; `victus_script_tests` `plugins.call` case; new `victus_cli_plugins` CTest (scaffold, CMake build of the template, list/check/load, Luau call during `simulate`, missing-dependency error, export layout); full ctest and clang-tidy on the changed files (see commit).
 - Not verified: Windows (`LoadLibraryW`) and macOS loading (compiled paths only), Android packaging, the exported player loading a plugin on screen (export layout is tested, the GPU player run is not), editor loading (Studio session).
-- Next (backend): 6d Workstream G runtime gaps.
 
 ### 2026-11-18 — Studio: import by drag and drop or Import button (roadmap 6c, slice 11)
 - `editor/src/import_files.cpp`: `Editor::import_files(paths)` copies files or whole folders into assets/ (the folder selected in the Assets panel, else textures/, models/, audio/, scripts/, materials/, shaders/, scenes/, prefabs/ by type), never overwrites (" 2", " 3"...), copies a .gltf's relative buffer and image URIs into a folder of its own (data: URIs, URLs, absolute and `..` paths ignored; %20 decoded), refreshes and imports the new records, clears Assets filters that would hide them and notifies; skips with plain reasons: unknown types (FBX/OBJ/Blend: export glTF; PSD/GIF/WebP/TIFF/EXR: save as PNG/JPG; AIFF/M4A/AAC: WAV/OGG/MP3/FLAC), missing files, files already in the project, no project open. `victus_editor` collects `FileDropped` events per frame and imports them as one batch. Assets toolbar Import button -> `Editor::open_import_dialog()` -> new `Platform::show_open_files_dialog` (SDL_ShowOpenFileDialog, multiple selection, same async contract as `show_folder_dialog`).
 - Verified: `victus_editor_tests` 52/52 on lavapipe, including a new import test (a script lands in scripts/, a dropped folder keeps its subfolders, a .gltf lands in models/ship/ with its %20-named .bin and tex/hull.png while a data: URI and a ../ path are ignored, an .fbx is skipped with the glTF advice, a missing file is reported, a second copy becomes "hello 2.luau", a file already in assets/ is refused, a selected Assets folder receives the import). Screenshot of the Assets toolbar with Import reviewed.
 - Not verified: a real OS drag and drop and the native file picker (no desktop session here; the event path is the existing SDL `FileDropped` mapping), Windows and macOS.
 
-## Next task
-Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy gate, GPU-instanced foliage, 2D platformer sample; then animation IK/layers, the plugin SDK ADR and 6d (ROADMAP "Parallel sessions"); then the optional H items, per docs/audits/COMPETITOR_BENCHMARK.md. Then 6c (Studio UX plan, Phase 0 audit first), 6d (Workstream G audit, docs/audits/ENGINE_CAPABILITY_AND_ROBUSTNESS_AUDIT.md), priority 1 (full clang-tidy gate), priority 8 (GPU-instanced foliage), the 2D platformer sample.
 
 ### 2026-11-18 — Mobile image quality: spatial upscale, sharpening, alpha-tested shadows
 - `RenderSettings::spatial_upscale` / `sharpen` (ADR-0066): tonemap at render resolution into an sRGB texture, Catmull-Rom resample clamped to source texels, RCAS sharpening, FXAA afterwards at output resolution.
@@ -1318,31 +1310,26 @@ Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy ga
 - Built: `Collider.shape` `convex` and `mesh`, with `mesh_asset`/`mesh_index` (nil = the entity's `ProceduralMesh`, else its MeshRenderer model mesh, else its primitive). `physics::CollisionMesh` (validated positions/indices/bounds), `CollisionMeshProvider` and `CollisionMeshCache` (one load per source; procedural meshes by identity); `assets::collision_mesh_provider(db)` and shared `primitive_collision_mesh`. The Jolt world builds one `ConvexHullShape`/`MeshShape` per mesh and shares it, wrapping per-entity signed scale and offset in `ScaledShape`/`RotatedTranslatedShape`; dynamic bodies with `mesh` simulate the hull; missing geometry creates no body (warned once). `PhysicsWorld::set_mesh_provider`/`invalidate_mesh`, `PhysicsStats::mesh_shapes_built`. Wired into the player, `victus simulate`, editor Play and network clients, and hot reload (reimported models rebuild their bodies). Navigation rasterizes static convex/mesh colliders' source triangles when a physics world is bound. The collider overlay draws triangle edges (editor cache, reset on reimport). `victus check` reports colliders without geometry, missing models, out-of-range mesh indices, unknown primitives, and warns on dynamic mesh colliders. Assets now depends on physics (layer 6 over 4, allowed).
 - Verified (Debug, -Werror, this host): full `ctest --preset dev` 33/33 under Xvfb with lavapipe (`VICTUS_REQUIRE_GPU=1`); after the mirrored-scale fix, physics, navigation, assets, export, project, script, robustness and CLI smoke re-run green. New: `victus_physics_tests` 56 cases (11 new in `mesh_collider_tests.cpp`), navigation concave mesh floor case, asset provider case on a cooked glTF, `victus check` mesh-collider case.
 - Limits: no convex decomposition; Jolt simplifies hulls above 256 points; shapes build synchronously on first use; the editor's edit-mode navmesh preview skips mesh colliders; kinematic mesh bodies do not collide with static meshes or height fields (Jolt rule). Not profiled with large imported levels.
-- Next: 2D polygon/chain colliders for Box2D (`Collider2D` `polygon`/`chain`), then 6l save reliability.
 
 ### 2026-11-18 — Physics: 2D polygon and chain colliders (ADR-0080)
 - Built: `Collider2D.shape` `polygon` and `chain`, fields `points`, `loop`, `inside`; reflected `FieldKind::Vec2List` (JSON `[[x, y], ...]`, at most `scene::kMaxListLength` = 4 096 entries, validated on load) with an inspector row editor. `physics::decompose_polygon` (cleanup, crossing check, ear clipping, Hertel-Mehlhorn merge to at most 8 points per piece), `signed_area2`, `self_intersects`. The Box2D world keeps several shapes per body, builds polygon pieces through `b2ComputeHull`, chains through `b2CreateChain` with VICTUS side rules (open: solid on the left, mirroring kept; loop: outside, or inside with `inside`; ghost points at the ends), fills dynamic/trigger chains as polygons, and caches invalid outlines so they are not rebuilt every step. Debug overlay draws outlines and solid-side ticks; `victus check` reports bad outlines and dynamic/trigger chains.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_physics_tests` 63/63 (7 new cases), `victus_export_tests` validate cases; full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33 passed.
 - Limits: no polygon rounding, 256-point polygons, Hertel-Mehlhorn is not minimal, tilemaps still build boxes, no viewport point handles.
-- Next: tilemap colliders as merged edge chains (removes ghost bumps between tiles), then 6l save reliability.
 
 ### 2026-11-18 — Tilemaps: solid tiles as edge outlines (ADR-0081)
 - Built: `tilemap::collision_outlines` (boundary edges with solid on the left, left-turn walk, split at repeated vertices, collinear points removed), `collision_boxes(map, tileset, solid)` to skip solids, `Tilemap.edge_collision` (default on, reflected), `TilemapStats/TilemapRuntime::outlines`. `physics::StaticShapes2DComponent::loops` built as Box2D chain loops on the compound body (scale applied, points closer than 7.5 mm merged, layers/mask/friction shared). Editor test hook accepts loops or boxes.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_tilemap_tests` 9/9 (2 new cases, 204 assertions); full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33, including the dungeon-crawler and platformer samples.
 - Limits: no push-out from inside solid tiles with outlines; whole-map retrace per edit.
-- Next: 6l save reliability (transactional generations/journal), then 6k audio items.
 
 ### 2026-11-18 — 6l: durable verified writes and save generations (ADR-0082)
 - Built: `fs::write_atomic` now writes natively with `fsync` (`F_FULLFSYNC` on Apple, `FlushFileBuffers` on Windows), reads the temporary back, renames and flushes the directory; hidden temporaries; OS error text (e.g. "No space left on device"). New `fs::write_safely`, `read_with_recovery`, `generations`, `restore_generation`, `history_path`, `damaged_path`, `fs::testing::inject_write_fault`, `json::document_validator`. Scenes, prefabs and `victus.project` save/load through them (2 generations); `SaveStore` backups written with the durable path instead of a non-atomic `copy_file`; project `.gitignore` template ignores `.*.vbak*`, `.*.damaged`, `.*.tmp*`.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_core_tests` 66/66 (2 new `fs:` cases), `victus_scene_tests` 11/11 (1 new); full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33. The read-only-directory case ran (non-root user).
 - Limits: no history UI; editor layout/materials/tile sets/cooked assets use durable writes without history; Windows directory entries are not flushed; migrations and safe mode remain.
-- Next: 6l explicit versioned migrators for scene/prefab/project, then editor safe mode after repeated startup failures.
 
 ### 2026-11-18 — 6k: voice budget, priorities, virtual voices and fades (ADR-0083)
 - Built: `EngineOptions::max_voices` (96) shared by entity sources and one-shots; `AudioSourceComponent::priority` (0..255, reflected) and `OneShot::priority`/`max_instances`; ranking by priority, audibility (volume × bus gain × distance model) and age after every `update()`/`play_one_shot()`. Losing or inaudible (< −60 dB) sources go virtual (stopped, cursor tracked from engine time) and resume in place with a fade-in, or stop if a non-looping clip ended meanwhile; losing one-shots are stolen. All reclaims and the `max_one_shots` cap use 10 ms fades. `is_virtual(Entity)`; `AudioStats::real/virtual_voices/stolen/virtualised`; Luau `audio.play{priority=, max_instances=}`.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_audio_tests` 14/14 (5 new cases: budget virtualisation and swap by priority, virtual playhead ending while virtual, muted/zero-volume sources virtualised and restored, `max_instances`/budget stealing and a click test — max sample step < 0.08 across a mid-cycle steal, priority serialization); script audio case passes the new options; full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33.
 - Limits: audibility ignores clip loudness, filters and reverb sends; streamed virtual clips seek on resume; no per-bus voice limits, ducking or Studio voice view; not listened to on hardware.
-- Next: 6k audio occlusion/zones research, particle trails/flipbooks, background Jolt mesh-shape building.
 
 ### 2026-11-18 — Fix: clang-tidy use-after-move in `fs` recovery (after ADR-0082)
 - Hosted clang-tidy on 9af681d (run 44349065483) reported `bugprone-use-after-move` in `write_safely` and `read_with_recovery` (the error was moved out of a `Result` that was dereferenced later in the same branch/loop). Fixed by copying the error. Local clang-tidy 21 over every source this session touched (fs, audio, particles, physics, project, scene, script audio binding, tilemap, runtime scene rendering): 0 diagnostics.
@@ -1352,63 +1339,52 @@ Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy ga
 - Built: `ParticleEmitter` `flipbook_columns/rows/frames/fps/random_start` and `velocity_stretch`; `particles::flipbook_frame`, `flipbook_frame_count`, `flipbook_uv`, `aim_stretched`; `Billboard` frame/grid/aspect replace the reserved floats (same 48-byte layout as `render::ParticleInstance`); `EmitterView::velocities` for stretched emitters; bounds cover streaks. `extract_scene` re-aims stretched billboards per camera (perspective-correct screen direction, foreshortened length); `extract_sprites` maps flipbook frames to sprite UVs and stretches sprite height.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_particles_tests` 14/14 (4 new: frame over life/fps/start offset/frame count/UVs, emitted frames with unchanged motion and varied random starts, stretch aspect/rotation/velocities/bounds, camera aiming incl. top view, view-axis motion and off-centre perspective); `victus_gpu_tests -tc="gpu particles*"` 5/5 (new: one stretched particle renders 28 x 4 px in 3D and 40 x 6 px in 2D, screenshots reviewed); full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33; clang-tidy clean on particles/runtime.
 - Limits: no frame blending, frame curves or ribbon trails; templates do not use flipbooks yet (no flipbook textures shipped).
-- Next: ribbon trails, then background Jolt mesh-shape building or 6k audio occlusion research.
 
 ### 2026-11-19 — Particles: ribbon trails (ADR-0085)
 - Built: `ParticleEmitter` `trail_lifetime/min_distance/max_points/width/width_end/alpha_end/billboards`; per-particle trail history (simulation space, moved on swap-removal, restarted on cap change); `particles::RibbonPoint` and `EmitterView::ribbon_points/ribbon_strips`; bounds include trails. Renderer: `RibbonPoint`, `SceneRenderer::submit_ribbons`, new `ribbon.vert` (camera-facing edge expansion with eye-axis fallback) sharing `particle.frag` and the particle pass via `ribbons_alpha/additive` pipelines; `SceneStats::ribbon_vertices`, `ExtractStats::particle_trails`. `extract_scene` submits trails per emitter; `extract_sprites` draws one sprite per segment. Shader library regenerated (45 shaders, `--check` passes).
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_particles_tests` 16/16 (2 new: distance sampling, lifetime expiry, width/alpha taper, ordering, bounds, cap resize, switch-off; local-space following, trails-only, swap-removal — the swap case fails when the history copy is disabled); `victus_gpu_tests -tc="gpu particles*"` 7/7 (new: a 4 m strip renders 68 x 6 px from the front and stays visible from above, sub-2-point and view-axis strips handled, hidden behind a wall; emitter trail 63 x 4 px in 3D and 76 x 6 px in 2D, screenshots reviewed — overlapping 2D segments beaded under additive blending and were changed to end-to-end); clang-tidy 21 clean on particles, runtime scene rendering, scene renderer and both test files; full `VICTUS_REQUIRE_GPU=1 xvfb-run -a ctest --preset dev -j2 -E perf_budgets` 33/33.
 - Limits: trails die with their particles; no Ribbon mode, texture tiling, curves or lit trails; strips within an emitter are not sorted; 2D wedge gaps at sharp bends.
-- Next: background Jolt mesh-shape building, 6k audio occlusion/zones, flipbook frame blending, particle collision.
 
 ### 2026-11-19 — Physics: background mesh-shape building (ADR-0086)
 - Built: `PhysicsSettings::async_mesh_triangles` (4096); convex/mesh shapes for larger meshes build on the job system (`Background` priority) and their bodies are created on the first step after the build finishes; `PhysicsStats::mesh_shapes_pending`; the world waits for in-flight builds on destruction.
 - Verified (Debug, -Werror): `victus_physics_tests` 65/65 (2 new: a 7200-triangle mesh and hull pend on the first step, appear later (58 steps here), are raycastable and shared by a twin entity at once, a box dropped afterwards rests on the floor; threshold 0 and small meshes stay synchronous; removing a collider and destroying the world with two builds in flight is safe); clang-tidy clean on the touched files; full ctest 33/33.
 - Limits: bodies over a still-building mesh are absent (things can fall through); no progress reporting to the editor.
-- Next: whole-engine gap audit, ranked by impact (user request).
 
 ### 2026-11-19 — V.A.U.L.T. stage 1: asynchronous texture/model loading (ADR-0087)
 - Built: ranked gap audit (since removed: every ranked gap was delivered); `assets::AsyncLoader` (per-asset deduplicated slots, priority dispatch with `max_in_flight`, byte-budgeted `take`, cached failures, `forget` cancellation, synchronous fallback without jobs); `GpuAssetCache::set_async_loading/pump/finish_loads/wait_loads/prefetch/async_stats`; `ErrorCode::Pending`; `ExtractStats::loading_assets` (meshes, sprites, decals and particle emitters wait for their asset instead of drawing untextured); `AssetHotReloader::set_before_refresh`; `JobSystem::wait` on non-pool threads skips Background jobs; player streams in interactive runs (`--sync-assets`, `PlayerReport::assets_streamed`).
 - Verified (Debug, -Werror): `victus_asset_tests` async loader 6/6 (dedup, priority order with promotion under a 1-decode limit, byte budget with large-asset progress, cached failures and retry after forget, discard of a forgotten running load, forget_all of queued work, synchronous mode, upload byte accounting); `victus_core_tests` jobs 6/6 (new case fails when the change is reverted); `victus_gpu_tests` "gpu async loading*" 2/2 (texture + glTF model pending, one upload per pump under a 1-byte budget, texel and mesh correct, mesh skipped as loading after evict, unknown asset failure cached then retried after evict, sprite not drawn while pending, detaching restores synchronous loads); full ctest 33/33; clang-tidy clean on the touched files.
 - Limits: no CPU/GPU residency budgets or eviction yet, no mip streaming or prefetch by distance, editor and environment maps still synchronous; the interactive player path was exercised through the cache API and tests, not by a timed play session.
-- Next: V.A.U.L.T. stage 2 — residency accounting with byte budgets and reference-aware LRU eviction.
 
 ### 2026-11-19 — V.A.U.L.T. stage 2: residency budget and LRU eviction (ADR-0088)
 - Built: `runtime::ResidencySettings{budget_bytes, min_idle_frames}` and `ResidencyStats`; `GpuAssetCache::set_residency/residency`; per-asset resident bytes (`assets::upload_bytes(CookedModel)`) and last-used frame; texture/model hits and cached-material hits (through their recorded texture references) mark use; `pump()` advances the frame and evicts idle assets LRU-first until under budget, flagging `over_budget` when everything left is in use; project setting `rendering.asset_budget_mb` (0..1048576) applied by the player.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_gpu_tests` "gpu residency*" 1/1 (exactly the idle texture evicted at the expected frame, bytes/assets/device texture bytes drop, nothing in use evicted under a 1-byte budget, a material keeps its texture resident while two idle textures are evicted, evicted texture reloads); `victus_project_tests` 22/22 (round-trip and rejection of a negative budget); full ctest 33/33; clang-tidy clean on scene_rendering, async_loader and project.
 - Limits: budget covers cache-owned textures and models only; eviction is whole-asset (no mip dropping); no CPU-side cooked-data budget; editor not budgeted.
-- Next: V.A.U.L.T. stage 3 — texture-mip streaming and distance prefetch hints.
 
 ### 2026-11-19 — V.A.U.L.T. stage 3: texture mip streaming by on-screen footprint (ADR-0089)
 - Built: `ResidencySettings::mip_streaming/screen_height/min_streamed_size/mip_drop_frames/restreams_per_pump`; `runtime::projected_pixels`; `GpuAssetCache::note_footprint/note_material_footprint/texture_level`; `upload_cooked_texture(..., base_level)` uploads a mip-chain suffix (RGBA8 and block-compressed); extraction notes footprints for `.vmat` mesh materials (scaled by UV tiling, skinned meshes by their joint bounds) and decals; `pump()` raises levels immediately (largest footprint first, only as far as the budget allows), drops after the hysteresis, and under budget pressure drops one top level of the largest in-use textures per pump; level changes re-decode through the async loader (synchronously without one) and swap the handle; `ResidencyStats::streamed_textures/restreams/budget_drops`; project setting `rendering.texture_streaming`, player measures against its window height.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_gpu_tests` "gpu mip*" 2/2 (256 px texture: pre-noted 32 px footprint uploads a 32 px top level; close-up raises to 256 on the next pump; far drops to the 16 px floor only after the hysteresis; budget-limited raise stops at 64 px; budget shrink drops 2 levels one per pump; re-upload after eviction starts small; 16 px textures never stream; scene extraction with a cube material and a decal, sync and async: 200 m -> level 4, 2 m -> level 0, 30 m -> level 2, exact restream counts); "gpu residency*"/"gpu async*" still pass; `victus_project_tests` 22/22 (texture_streaming round-trip); full ctest 33/33; clang-tidy clean on scene_rendering, project and player.
 - Limits: glTF-embedded model textures, sprites, terrain layers and particles are not streamed; each level change re-reads the cooked texture; footprints assume UVs span a mesh once (no per-mesh UV density); resizing the player window does not update `screen_height`.
-- Next: stream glTF-embedded textures, then 6h world/scene streaming on V.A.U.L.T.
 
 ### 2026-11-19 — World streaming stage 1: grid cells around streaming sources (ADR-0090)
 - Built: `engine/world` (layer 3): `.vworld` descriptor parse/validate/save; `StreamingSource`/`WorldStreaming` components; `WorldStreamer` (AABB-distance load radius, unload hysteresis, nearest-first background reads capped by `max_loading`, cancellation, dependency-gated one-step activation with a bounded wait, unload snapshots, `save_state`/`load_state`); `partition_scene`; `Scene::load_additive` (all-or-nothing, persistent parents); `runtime::world_dependencies` + `GpuAssetCache::settled`; player streaming (`PlayerReport::world_cells_peak/world_cell_loads`); `victus world <project> --out DIR [--cell-size N]`; export packs worlds; `victus check` validates cells.
 - Verified (Debug, -Werror, lavapipe + Xvfb): `victus_world_tests` 9/9 (105 assertions: descriptor round-trip/validation, load_additive rollback, hysteresis and nearest-first, state kept across unload/reload and through a save, dependency wait and timeout, job-system reads and cancellation, missing-cell failure, partition round-trip, sources); `victus_cli_smoke` partitions the 3D template into cells, checks, runs (`world: N cells streamed in`) and runs the exported game, whose session log shows the world streaming from the pack; full ctest 34/34.
 - Limits: see ROADMAP 6h Remaining; partition cell ids are new uuids on every run (re-partitioning discards saved cell state).
-- Next: glTF-embedded texture streaming (V.A.U.L.T.), then 6f A.R.C. ragdolls.
 
 ### 2026-11-19 — A.R.C. stage 1: articulated ragdolls (ADR-0091)
 - Built: `RagdollComponent`/`RagdollBoneComponent` (reflected, saved, inspector-editable), `make_humanoid_ragdoll`, `PhysicsWorld::ragdoll_state/set_ragdoll_mode/ragdoll_of/update_ragdoll_poses`, Jolt backend (`RagdollSettings` + `SwingTwistConstraint`, `GroupFilterTable` self/owner filtering, kinematic/motor/passive drive, inertia-aware motor gains, internal gravity-compensation torques, PostUpdate pose write-back with blend), ragdoll wireframes in collider debug lines, Luau `set_ragdoll`/`ragdoll_state`/`ragdoll_root`.
 - Verified (Debug, -Werror): `victus_physics_tests` 76/76 including 11 ragdoll cases (humanoid mapping and naming schemes, passive fall onto ground without self-explosion, kinematic following and query ownership, powered pinned arm reaching a lowered target within 2 cm, 1 Hz motors sagging > 8 cm without compensation and holding with it, blend 0/1, kinematic-to-passive without snap, character ignoring its own ragdoll, live mode switching, removal cleanup); `victus_script_tests` ragdoll case.
 - Found and fixed: Jolt frequency-mode motors only see the two connected bodies (limb response ~0.6 Hz at "8 Hz"); bones along local X got a random swing-plane axis (elbow limits on the wrong axis).
 - Limits: no get-up/root follow, no Studio ragdoll wizard, no ragdoll networking, no 2D ragdolls; motor frequencies above ~6 Hz can chatter on long chains.
-- Next: glTF-embedded texture streaming (V.A.U.L.T.), then 6j destruction.
-
 
 ### 2026-11-19 — V.A.U.L.T. stage 4: glTF-embedded texture mip streaming (ADR-0092)
 - Built: `assets::deserialize_model_texture`, `AssetDatabase::load_model_texture`; `GpuAssetCache::note_model_footprint/note_reloading_model/model_texture_level/embedded_texture_key`; embedded textures share the ADR-0089 streaming state, budget and restream limits; level swaps patch the model's texture slot, resolved mesh materials and residency bytes; extraction notes model-mesh footprints (static, morphed and skinned); reloads after eviction use bounds kept at eviction.
 - Verified (Debug, -Werror, lavapipe + Xvfb): new `victus_gpu_tests` case "textures embedded in glTF models follow their mesh footprints" in sync and async modes (one-texture decode equals the full decode, 200 m -> 16 px, 2 m -> 256 px with bytes accounted to the model, 25 m -> 64 px, three restreams, reload after eviction uploads the far level directly); full ctest 34/34; clang-tidy clean.
 - Limits: a re-stream reads the cooked model file (decoding stops at the texture); sprites, terrain layers and particles are not streamed.
-- Next: 6j destruction (fracture), then gameplay framework primitives.
 
 ### 2026-11-19 — Destruction stage 1: Voronoi fracture, impulse breaking and support graphs (ADR-0093)
 - Built: `physics::fracture_convex` (convex-hull or 90-direction polytope source, seeded Voronoi cell clipping, connection graph), `Destructible`/`DestructibleFragment` components (reflected, saved), `ContactEvent::speed/impulse` from Jolt `OnContactAdded`, `PhysicsWorld::damage/restore_fragments`, the destruction pass at the end of each physics step (break, free near the hit, support pass, debris lifetime/cap), broken originals skipped by the Jolt sync; Luau `entity:damage`, `entity:destructible_state`, collision info `speed`/`impulse`.
 - Verified (Debug, -Werror): 8 new `victus_physics_tests` cases (box fracture determinism, volume conservation and symmetric adjacency; exact tetrahedron hull and sphere polytope; a 20 kg crate breaking on landing with a 100-400 N*s impulse estimate, mass conserved, fragments settling; under-strength damage ignored; wall hit freeing a minority of pieces with the rest staying static and no cascade from settling debris, then the bottom row knocked out dropping everything; a 5 kg ball at 20 m/s breaking a wall through its contact; lifetime and cap retirement; save/load regenerating identical fragment geometry and bodies) and the script test "damaging a destructible breaks it into fragments"; full ctest green.
 - Limits: convex-hull fracture only; fragments lose model textures; no clusters, strain, replication or Studio preview yet.
-- Next: gameplay framework primitives, then water rendering and buoyancy.
 
 ## 2026-11-19 — Gameplay framework primitives (ADR-0094)
 
@@ -1422,7 +1398,6 @@ Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy ga
 - Built: `engine/gameplay/water.{hpp,cpp}` (`Water` component, four Gerstner waves with deep-water dispersion and double-precision phases, inverse-displacement height/normal queries, `WaterClock` advanced by FixedUpdate `gameplay.water`); `water.vert`/`water.frag` and SceneRenderer passes `water_scene_copy` → `water` → `water_depth` (refraction, Beer-Lambert absorption, Fresnel environment reflection, GGX glint, foam, fog, underwater view, soft edges; 16 surfaces, culled and sorted); runtime extraction of `Water`; Jolt buoyancy with physical density, currents, linear wave damping, `water_entered`/`water_exited` events and `PhysicsWorld::water_contact`; Luau `water.query`, `water.height`, `entity:water_state()`.
 - Verified (Debug, -Werror, llvmpipe Vulkan): `victus_script_tests` 4 water cases (dispersion, Σ Q k A = steepness, phase wrap after 3 days, height within 2 cm of the displaced grid, unit normals, bounds/nearest volume/current/clock, save/load) and a Luau case (query, height, floating state, `water_entered` from the Pool); `victus_physics_tests` 4 buoyancy cases (500 kg/m³ cube rests at y = 0.006 with 0.50 submerged; 3000 kg/m³ sinks; 2 x 0.5 x 2 m rafts at 25 %/75 % density settle at +0.124/-0.132 m against Archimedes' ±0.125 m; denser fluid lifts like a lighter body; a 1.5 m/s current carries a crate 1.97 m in 3 s; waves bob it; enter/exit events once each); `victus_gpu_tests` 3 water cases (clear water shows the floor, murky water absorbs it, an opaque block in front stays untouched, culling behind the camera, underwater view, component extraction and `visible`). Full ctest green.
 - Limits: axis-aligned volumes, environment-only reflections, no shadows or motion vectors on water, one plane per body, no 2D/ragdoll buoyancy (see KNOWN_LIMITATIONS).
-- Next: acoustic occlusion and reverb zones (6k).
 
 ### 2026-11-19 — Studio guidance, interface size and ragdoll bodies (roadmap 6c, slice 12)
 - Interface size: View > Interface Size and the start screen (Compact 90 % to Presentation 175 %), Ctrl+= / Ctrl+- / Ctrl+0; fonts and spacing rescale from the unscaled theme on each change (no compounding) and the choice is saved in `studio_preferences.json`; the Studio starts at Large (115 %); `victus_editor --ui-scale`.
@@ -1436,155 +1411,132 @@ Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy ga
 - Built: `PhysicsWorld::raycast_all` (Jolt all-hit collector, sorted, triggers excluded); `gameplay/queries.hpp` segment-query hook installed/cleared by `physics::bind`; `audio/acoustics.{hpp,cpp}` (Steam Audio material table, closed-form first-order tilt cutoff, oriented zone weight, smoothing); `AcousticMaterial` and `ReverbZone` components; `AudioSource.occlusion`/`occlusion_radius`; per-voice low-pass nodes inserted only while occluded; round-robin ray budget; zone/underwater layer over user bus settings; `AudioEngine::update(scene, dt)`, `acoustics()`, `occlusion()`; Luau `audio.acoustics()`, `entity:audio_occlusion()`. Fixed: spatial sources with Attenuation None ignored their volume and panning (miniaudio bypass).
 - Verified (Debug, -Werror, null device + real Jolt world): `victus_audio_tests` 7 acoustics cases — 200 Hz tone behind concrete at 0.131 of open (model 0.134), wood 0.276, generic 0.319; 6 kHz behind concrete at 0.020 (muffled); partial cover with a 1 m radius reports 0.8 blocked and more than twice the gain; own colliders ignored; no physics = no change; budget of 3 rays covers 7 sources in 3 updates; reverb zone fades in, nested higher-priority booth wins with its low-pass, 1 m outside = 0.5 weight, far away restores the user's values exactly, blip tail 0 outside vs 0.081 inside; underwater 6 kHz at 0.009 of above-water and fully restored; serialization. `victus_physics_tests` raycast_all order/limits/triggers and the segment hook; `victus_script_tests` Luau acoustics. Full ctest green.
 - Limits: transmission only (no diffraction, reflections or portals), no thickness, global zone effects, first-order tilt (see KNOWN_LIMITATIONS).
-- Next: GPU particles.
 
 ## 2026-11-19 — GPU particle simulation, curl-noise turbulence and depth collision (ADR-0097)
 
 - Built: `ParticleEmitterComponent::gpu/turbulence/turbulence_frequency/turbulence_speed/collision/bounce/friction/collision_thickness` (reflected, saved); CPU-owned GPU bookkeeping in `engine/particles` (shared emission schedule, min-heap of deaths + free-slot stack, deterministic spawn records with spread spawn times and interpolated emitter motion, exact alive/finished/status, conservative bounds, reset/capacity generations); `turbulence_at`/`turbulence_phase` (exactly divergence-free two-octave curl field, also applied to CPU emitters when nonzero); reference kernel `gpu_integrate`/`gpu_billboard`; `particle_sim.comp` (spawn and update modes, substepped integration, turbulence, flipbook and stretch aiming, depth-buffer collision with bounce/friction); `SceneRenderer::submit_gpu_particles/read_gpu_particles`, per-emitter GPU state (zeroed on reset, catch-up by spawn index, released after 300 unsubmitted frames), `gpu_particles` compute pass before the particle pass, draws straight from the instance buffer; `SceneStats::gpu_particle_emitters/gpu_particles/gpu_particle_spawns`; runtime extraction (3D) and 2D skip.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_particles_tests` 20/20 (4 new: bookkeeping determinism across two runs with distinct live slots, the 64-slot cap and exact alive counts; reset/resize generations, non-looping finish, switching back to CPU; turbulence mean |a| 2.80 m/s² with max finite-difference divergence 0.002; ballistic reference kernel and billboards); `victus_gpu_tests -tc="*particle*"` 9/9 (2 new: 40 frames at 300/s with gravity, drag, turbulence and spin — GPU readback matches the CPU reference to 2.4e-7 m with 182/182 alive, 190 pixels brightened against an emitter-free frame and none near the edges, 2D skip; 200 particles dropped on a floor: lowest y -0.899 with collision (floor top -0.9) and 200 resting, -9.74 without; reset clears every GPU slot); full ctest 35/35 after re-baselining `sim.systems` in tests/perf/budgets.json (27 systems since ADR-0091/0094/0095; the budget had not been updated); clang-tidy clean on particles.cpp, scene_renderer.cpp, scene_rendering.cpp; `compile_shaders.py --check` passes.
 - Limits: GPU emitters are 3D only, without trails or sorting; collision is screen-space; each renderer simulates its own copy (see KNOWN_LIMITATIONS). No GPU timing is claimed (lavapipe only).
-- Next: volumetric fog (froxel scattering with shadowed sun and local lights), then script debugging (breakpoints/stepping).
 
 ## 2026-11-19 — Froxel volumetric fog and fog volumes (ADR-0098)
 
 - Built: `VolumetricFog` in `Environment`, `FogVolume` + `SceneRenderer::add_fog_volume` (8 max, invalid ignored), `RenderSettings::volumetric_fog/_tile/_slices` with presets (Low off, Medium 48 slices, High 64, Ultra tile 8 / 96 slices), `SceneStats` fog fields; shaders `fog_inject.comp` (height fog + box volumes, HG-phase sun with cascade shadow, mean sky ambient, clustered local lights with local shadows, R1 depth jitter, reprojected trilinear history), `fog_integrate.comp` (Hillaire energy-conserving march), `fog_apply.frag` (premultiplied composite after blended geometry, before particles); `EnvironmentComponent::volumetric_*` and `FogVolumeComponent` (reflected, saved), runtime mapping/extraction, editor Create > Fog Volume with box selection bounds and an Add Component description.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_gpu_tests -tc="*volumetric fog*"` 7/7 cases, 90/90 assertions — uniform medium within 3/255 of the analytic L·T + A·(1−T) at σ = 0.1 and 0.2, the 8 m distance limit, off/settings/Low gates, 10×6×48 grid stats; height falloff (bottom rows > top rows by more than 30); sun shafts (roofed half darker by more than 25); point light glow muted at local scale 0; red fog volume only inside its box, invalid volume ignored; temporal convergence after camera motion and reset; runtime components (anisotropy clamp 0.95, red volume lowers green by more than 40, fog off gives 0 volumes). Full ctest 35/35; clang-tidy clean on the 5 changed C++ files; `compile_shaders.py --check` passes. Images in build/dev/test_output/fog_*.png reviewed.
 - Limits: see KNOWN_LIMITATIONS (transparents/particles fogged by opaque depth, no self-shadowing, box volumes only, no clouds/weather). No GPU timing claimed (lavapipe only).
-- Next: script debugging (breakpoints, stepping), then versioned format migrators + editor safe mode.
-
 
 ## 2026-11-19 — Luau source debugger and `victus debug-adapter` (ADR-0099)
 
 - Built: `HostOptions::debugger` (debug level 2 plus VM callbacks); `victus/script/debugger.hpp`, which gives breakpoints with line resolution, conditions, hit conditions and logpoints, stop on uncaught errors, step over/in/out, a thread-safe pause, frames, locals, upvalues, table children, evaluate and set_variable, and budget compensation. Single-step mode is on only while stepping or pausing, and breakpoints are flooded onto every line for steps started from a breakpoint. Also built: `victus/script/dap.hpp` (`DapSession`, `DapDecoder`, `dap_encode`); `victus debug-adapter` (DAP on stdio, protocol-only stdout, reader thread, headless launch at 60 Hz, script logs in the debug console); `ChildProcess::read_bytes`; the VS Code extension `tools/vscode-victus`.
 - Verified (Debug, -Werror): `victus_script_tests -tc="script debugger*"` 8/8 cases, 340 assertions. These cover resolution, inspection, stepping, pause across calls, conditions/hit counts/logpoints, exceptions plus set_variable, budget compensation, debugger off, DAP framing byte by byte, and a DAP session stopped at a breakpoint. `victus_cli_debug_adapter` (new) runs over stdio on the 3D template: breakpoint at crate.luau:14 verified on load, stack, locals, `self` expansion, evaluate, setVariable, step to 15, pause, exited/terminated, exit 0. `victus_core_tests -tc="process*"` 7/7. Full ctest 36/36. clang-tidy is clean on process.cpp, dap.cpp, debugger.cpp, script.cpp and tools/cli/main.cpp.
 - Limits: headless game only, with no Studio play or attach; a stop freezes the game; table fields are read-only (see KNOWN_LIMITATIONS).
-- Next: versioned format migrators plus editor safe mode (gap rank 11), then debugger integration into Studio play.
 
 ## 2026-11-19 — Versioned format migrators and `victus migrate` (ADR-0100)
 
 - Built: `victus/core/migration.hpp` (`Format`, `Step`, `Report`, transactional `upgrade`, `component_version`); `fs::premigration_path`/`keep_premigration_copy`; `scene_format`, `prefab_format`, `project_format`, `world_format` used by every loader of those files; `SerializerRegistry::set_version`/`add_former_name`, `scene::migrate_components`, `$version` on save, newer component data kept as unknown; `Scene::migrations()`, `Prefab::migrations`, `.premigration` kept on the first save of migrated data; `player::migrate_project` and `victus migrate <project> [--write]` (exit 3 pending, 1 errors).
 - Verified (Debug, -Werror): `victus_core_tests -tc="migration*"` 3/3 cases, 34 assertions; `victus_scene_tests` 14/14 (3 new migration cases); `victus_export_tests -tc="migrate*"` 1/1, 29 assertions; manual CLI run on a fresh 3D template: "3 files scanned, 0 to migrate", exit 0; a version-7 scene gives "written by a newer VICTUS", exit 1. Full ctest 36/36; clang-tidy clean on migration.cpp, fs.cpp, scene.cpp, prefab.cpp, project.cpp, world.cpp, migrate.cpp and tools/cli/main.cpp.
 - Limits: all formats still at version 1; prefab overrides, save games and other file types not covered (see KNOWN_LIMITATIONS).
-- Next: editor safe mode (ADR-0101), then debugger integration into Studio play.
 
 ## 2026-11-19 — Editor safe mode (ADR-0101)
 
 - Built: `editor::startup_marker_path`/`unfinished_startups`/`safe_mode_skipped`; `EditorOptions::safe_mode`/`safe_mode_after` (2)/`startup_frames` (120); the per-project opening record in `.victus/editor_startup.json` (written on open, removed after the startup frames, on close and on a normal quit); safe mode skipping the startup scene, the edit-time script host, asset re-import, thumbnails, the automatic project check, autosave recovery and writes, and play; `Editor::safe_mode()`, `safe_mode_reason()`, `open_project_safe`, `reopen_normally`; the safe mode card (Restart Normally, Report a problem, Hide), " - Safe Mode" in the window title; launcher Open in Safe Mode, Help > Reopen in Safe Mode / Restart Normally; `victus_editor --safe-mode`.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_editor_tests -tc="studio safe mode*"` 2/2 cases, 71 assertions; `victus_editor --safe-mode --frames 6 --screenshot` on a 3D project, card reviewed (no clipping or overlap). Full ctest 36/36; clang-tidy clean on safe_mode.cpp, editor.cpp, autosave.cpp, launcher.cpp, panels.cpp and editor/app/main.cpp.
 - Limits: see KNOWN_LIMITATIONS (failures before a project opens are not counted; fixed skip list; layout kept).
-- Next: debugger integration into Studio play (needs the game loop off the UI thread), then roadmap 6h/6f/6j depth, GPU particle trails/sorting, volumetric clouds and weather.
 
 ## 2026-11-19 — Perceptual capture/compare harness and deterministic renders (ADR-0102)
 
 - Built: vendored NVIDIA FLIP (`third_party/flip`, BSD-3-Clause, static `victus_flip`); `victus/render/image_compare.hpp` (`compare_images`, `compare_sequences`, `flip_heatmap`, `check_limits`, `pixels_per_degree`) with LDR-FLIP mean/p95/max, SSIM (Wang 2004), PSNR, visible fraction, worst ~64 px tile by FLIP and SSIM, and a temporal error; `PlayerOptions::capture_dir/capture_every`, `PlayerReport::frames_captured`, `victus run --capture-dir/--capture-every`; `victus compare <ref> <test>` (PNG or folders, `--heatmap`, `--json`, `--ppd`, `--tile`, tolerance options, exit 4 outside tolerance). Fix: the player now drives surface-shader time from game time; before, two identical `victus run --frames` runs differed (low: PSNR 56 dB, worst tile FLIP 0.03; ultra: up to 0.15 on the crate) because time followed the wall clock.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_render_tests` 5 new cases, 45 assertions (identical = FLIP 0 / SSIM 1; heavier noise scores worse; blur SSIM < 0.99; a 16×16 defect in 256×256 keeps mean FLIP < 0.01 while the worst tile is > 0.03 and contains it; alternating ±6 flicker gives temporal error > 0.005 while identical sequences give 0; bad inputs rejected; PPD 67.0). New `victus_cli_render_compare` (GPU): two ultra runs of the 3D template compare identical with all limits 0; low vs ultra mean FLIP 0.037 and exit 4 at `--max-tile-flip 0.0001`, JSON and heatmap written. Manual 640×360 run, ultra vs low over 3 frames: mean FLIP 0.038, worst tile 0.41 (the emissive barrel/crate region), SSIM 0.967, temporal 0.006. Full ctest 37/37 (Debug, lavapipe); clang-tidy clean on image_compare.cpp, player.cpp and tools/cli/main.cpp after fixing four widening casts in the Gaussian filter.
 - Limits: see KNOWN_LIMITATIONS (LDR only, CPU, no validated thresholds, lavapipe only).
-- Next: rendering-path/cost diagnostics with reason codes (plan Slice 1), deterministic reference scenes, then debugger integration into Studio play.
 
 ## 2026-11-19 — Rendering-path diagnostics with reason codes (ADR-0103)
 
 - Built: `victus/render/render_path.hpp` (`PathState`, `PathReason`, `PathFeature`, `RenderPathFacts`, `RenderPathReport` with `find`/`to_json`/`to_text`/`reduced_summary`, pure `describe_render_path`); `SceneRenderer` fills the facts at its existing decision points and exposes `path_report()`; `PlayerReport::render_path`; `victus run --render-report F.json`; "below ultra: ..." line in the editor viewport overlay. 18 features against the Ultra reference; GPU timing reported unavailable (SDL_GPU has no timestamp queries, libsdl-org/SDL#11696).
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_render_tests -tc="render path*"` 4/4 cases, 82 assertions (ultra all active with replaced/not_needed/scene reasons; low attributed to quality_tier, overrides to setting; light and shadow-atlas budgets; no_history; render scale with temporal upscale replacing spatial; capture mode; no compute = unsupported; JSON/text). `victus_cli_render_compare` extended: real frames report ssao `off/quality_tier` at low and `active/none` at ultra. Manual 640×360 run on the 3D template: ultra 4 cascades 2048 px, SSAO 16 samples full, 23 instances occlusion-tested; low 480×270 of 640×360, 1 cascade 1024 px, SSAO/bloom/local shadows off by tier, occlusion culling off (requires pre-pass). Editor screenshot reviewed: overlay line "below ultra: sun_shadows, ssao, bloom, lods" fits without overlap. Full ctest 37/37; clang-tidy clean on render_path.cpp, scene_renderer.cpp, player.cpp, tools/cli/main.cpp, editor/src/panels.cpp.
 - Limits: no GPU cost per pass; decals, water, particles and reflection probes not in the report yet (see KNOWN_LIMITATIONS).
-- Next: deterministic exterior/interior reference scenes for the compare harness (plan Slice 0), then debugger integration into Studio play.
 
 ## 2026-11-19 — Deterministic perceptual reference scenes (ADR-0104)
 
 - Built: `samples/reference_scenes` (generated by `tools/generate_reference.py`): `exterior.vscene` (sun shadows, physical sky, height + volumetric fog, dielectric/metal roughness ramp, thin posts and rails, stairs, emissive bar, rotating cube) and `interior.vscene` (closed room, shadowed point and spot, emissive panel, FogVolume, glossy floor, rotating metal cylinder); lavapipe goldens `golden/lavapipe_ultra_320x180/{exterior,interior}/frame_000{15,30}.png`; `tests/cli/reference_scenes.cmake` as CTest `victus_reference_scenes` (gpu), with `VICTUS_UPDATE_GOLDENS=1` to regenerate; sample README.
 - Verified (Debug, lavapipe + offscreen SDL): `victus check samples/reference_scenes` 0 problems; two ultra runs per scene identical (FLIP 0, temporal 0); `victus_reference_scenes` passes (golden FLIP 0; low-vs-ultra mean FLIP 0.118 exterior, 0.215 interior); interior render-path report: local_shadows 2 lights / 7 tiles, volumetric fog 40x23x96 froxels, SSAO 16 samples. Negative checks: interior with spot shadows off: worst tile 0.019, exit 4; exterior with bloom off: mean 0.025, worst tile 0.043, outside the limits. Both scenes reviewed at 640x360. Full ctest 38/38.
 - Limits: software-renderer goldens only, tight limits are rasteriser-specific, no per-tier tolerance (see KNOWN_LIMITATIONS).
-- Next: decals, water, particles and reflection probes in the render-path report, then debugger integration into Studio play.
 
 ## 2026-11-19 — Render-path report for decals, water, particles and probes; water pass fix (ADR-0105)
 
 - Built: `RenderPathFacts` counts (submitted / in view / drawn / budget) for decals, water, CPU particle batches and ribbons, GPU emitters (submitted vs simulated), reflection probes (requested / not captured / over budget / used, draws in a probe box); `SceneRenderer::add_reflection_probe` counts rejections; five new report features (decals, water, particles, gpu_particles, reflection_probes); third reference scene `samples/reference_scenes/scenes/effects.vscene` with goldens, required to show all five active. Fixed the water passes capturing the block-local `water_scene` render-graph handle by reference (Debug: `vector::at` out-of-range throw on the first frame with water, index 2771602000 of 14; seen with a temporary scene adding Water before the fix).
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): `victus_render_tests -tc="render path*"` 5/5 cases, 142 assertions (new case: scene/active/budget/not_needed/unbaked/unsupported reasons and summary); effects scene renders, report "decals 2 of 2 in view; water 1 surface; particles 230 in 3 batches, 726 ribbon vertices; gpu_particles 200 alive in 1 emitter; reflection_probes 1 probe, 4 of 9 draws"; two runs identical (FLIP 0, temporal 0); `victus_reference_scenes` passes for all three (effects low-vs-ultra mean FLIP 0.072); screenshot reviewed. Full ctest 38/38; clang-tidy clean on render_path.cpp and scene_renderer.cpp.
 - Limits: the quality tier does not scale these passes yet, so no tier reasons; budgets are fixed constants.
-- Next: debugger integration into Studio play (needs the game loop off the UI thread), then GPU particle sorting/trails.
 
 ## 2026-11-19 — Script Debugger in Studio play mode (ADR-0106)
 
 - Built: `editor/src/script_debugger.cpp`: Script Debugger panel (`Panel::ScriptDebugger`, Window menu, Scripting and Debugging layouts) with Continue (F5), Step Over (F10), Step Into (F11), Step Out (Shift+F11), Pause, Stop Game and Break on errors; read-only source view with a breakpoint gutter and the current line; call stack, locals, upvalues and expandable tables; watches and evaluate in the selected frame; breakpoint list with condition and log message. `Editor::FramePump` and a nested frame loop in the stop handler; `victus_editor` main loop refactored into one `run_frame` used by both the outer and nested loops. Studio play enables `HostOptions::debugger` and applies breakpoints, which persist in `.victus/breakpoints.json`. While stopped, play, autosave, asset polling, previews and shortcuts are off and every other panel is disabled; Stop while stopped is deferred until the call returns. The Scripting layout now focuses the Graph Editor explicitly (the debugger appearing in the same frame took focus otherwise).
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_editor_tests` case (65 assertions): a breakpoint on line 14 of the 3D template's `crate.luau` stops Studio play inside `Crate:update`; the nested pump runs real Studio frames; the stop reports reason Breakpoint, line 14, source `scripts/crate.luau`, a `self` local and `self.min_speed` evaluating to 1.5; Step Over stops with reason Step on a later line; the breakpoint verifies at line 14 while playing; Stop while stopped ends play after the call; breakpoints and break-on-error reload with the project; without a pump stops are counted and play continues. Full `victus_editor_tests` 57/57. `victus_editor --play --frames 8` with a breakpoint file exits normally. A temporary capture of the stopped Studio was reviewed (panel docked under the viewport, line 14 highlighted, locals listed, the rest of the Studio dimmed). Full ctest 38/38; clang-tidy clean on main.cpp, script_debugger.cpp, editor.cpp, panels.cpp and workspace.cpp.
 - Limits: see KNOWN_LIMITATIONS (whole game stops; no single-frame step; read-only source; no attach to a running player).
-- Next: GPU particle sorting, trails and sub-emitters; per-tier scaling of decals, water and particles.
 
 ## 2026-11-19 — GPU depth sorting of alpha-blended GPU particles (ADR-0107)
 
 - Built: `engine/render/shaders/particle_sort.comp` (bitonic sort of (key, slot) pairs: key, shared-memory local sort, global step, shared merge, gather modes), one compute pass per step after the GPU particle simulation for visible alpha-material GPU emitters; sorted instance buffer used for the draw; `SceneStats::gpu_particle_sorted_emitters` and `gpu_particle_sort_passes`; `SceneRenderer::read_gpu_particle_draw`; render-path detail ", N depth-sorted"; particle inspector tooltip and header comment updated.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case (65 assertions): capacity 700 padded to 1024, 450 live particles drawn in non-increasing distance with the live ones first; 1 sorted emitter and 8 passes; moving the camera re-sorts without a simulation step; an additive emitter gives 0 sorted emitters and 0 passes. All `gpu particles*` cases pass; render-path test checks "600 alive in 1 emitter, 1 depth-sorted". Full ctest 38/38; clang-tidy clean on scene_renderer.cpp, render_path.cpp and particles.cpp.
 - Limits: sorting is per emitter and by distance to the eye; GPU emitters still have no trails or sub-emitters (see KNOWN_LIMITATIONS).
-- Next: GPU particle trails and sub-emitters; per-tier scaling of decals, water and particles with tier reasons.
 
 ## 2026-11-19 — Particle sub-emitters (ADR-0108)
 
 - Built: `sub_emitter`, `sub_emitter_trigger` (death/birth), `sub_emitter_count`, `sub_emitter_inherit_velocity` on `ParticleEmitterComponent` (inspector fields, serialized, prefab-remapped); per-update event queues on CPU sources, serial delivery after the parallel pass, target spawns from its own shape at the event position on CPU and GPU targets, local-space targets supported; `ParticleStats::sub_emitter_events` / `sub_emitter_dropped`.
 - Verified (Debug, -Werror): two new `victus_particles_tests` cases. 10 source particles dying 1 m out deliver 10 events and 30 sparks on the next update, all at distance 1.000 within the 30-degree cone, moving a further 0.1 m in 0.1 s from the inherited velocity; a birth-triggered chain plus a self-referencing emitter (dropped, counted) gives identical billboards serially and on 2 job threads; a GPU target gets 20 spawn records at the event position; a local-space target stores particles relative to itself and follows it; a missing target drops 4 events. Full `victus_particles_tests` 22/22.
 - Limits: no collision trigger, GPU emitters cannot be sources, one-update delay (see KNOWN_LIMITATIONS).
-- Next: GPU particle trails; per-tier scaling of decals, water and particles with tier reasons.
 
 ## 2026-11-19 — Per-tier effect budgets for decals, water and CPU particles (ADR-0109)
 
 - Built: `RenderSettings::max_decals` / `max_water_surfaces` / `max_particles` in every tier preset and `sanitized()`; the renderer keeps the nearest decals and water surfaces within them and keeps whole CPU particle batches from the nearest (cutting only the nearest batch when it alone is over); `RenderPathFacts::particle_batches_in_view`, `particles_in_view`, `particle_budget`; decals, water and particles report `quality_tier`, `setting` or `budget` for a cut.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_render_tests` case (presets 128/4/16384 on Low, 256 decals on Medium, 262144 particles on High, Ultra equal to the hard caps, sanitize clamps; tier, setting and budget attribution; "12000 particles in 2 batches; nearest 12000 of 30000 CPU particles in view (max_particles 16384)"); render-path cases 6/6, 171 assertions. New `victus_gpu_tests` case on real frames: 3 batches of 100 particles, 6 decals, 3 water surfaces all drawn at Medium; with budgets 150/2/1: 1 batch of 100 particles, 2 decals, 1 surface, all three `reduced (setting)`; budget 40 cuts the nearest batch to 40; Low draws all 300. GPU particle cases 11/11, 675 assertions.
 - Limits: distance is the only significance; dropped far batches pop; culled emitters still simulate (see KNOWN_LIMITATIONS).
-- Next: GPU particle trails; then volumetric clouds and weather.
 
 ## 2026-11-19 — GPU particle trails (ADR-0110)
 
 - Built: `particle_sim.comp` records each GPU particle's trail into a per-slot ring (birth point and pre-aged point on spawn, one point per frame after collision; CPU rule: append after `trail_min_distance`, drop the oldest when full, expire after `trail_lifetime`), with count/oldest/points-per-slot in the particle's spare `meta.yzw` (a new point count restarts histories without dropping particles), and writes each slot's strip as (points + 1) edge-vertex pairs in `ribbon.vert`'s layout (unused pairs collapse to zero width). `SceneRenderer` allocates rings, ribbon vertices and a static index buffer per trailed emitter, draws the ribbons with one `draw_indexed` before the heads (trails-only when `trail_billboards` is off), caps memory with `kMaxGpuTrailSegments` (2^18; `gpu_trail_points()` reduces points per particle, none below two) and reports `gpu_particle_trail_emitters`, `gpu_particle_trail_vertices`, `gpu_particle_trails_reduced`; the render path says "N with trails" and marks `gpu_particles` Reduced (budget) when points were cut. `GpuParticleParams` carries the trail settings from `runtime::extract_scene`; GPU emitter bounds include the trail width; `read_gpu_particle_trails()` / `gpu_particle_trail_points()` for tests and tooling. Inspector tooltip, user guide, KNOWN_LIMITATIONS and ROADMAP updated.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case (≈1430 assertions): 12 particles in two groups on straight paths; every strip point lies on its particle's path (worst 3e-7 m), the head pair sits on the particle (0 m), spacing ≥ 0.05 m, alpha and half width fall linearly with age along the strip, older particles keep ~0.5 s (0.85–1.05 m) of trail with ≥ 14 ring points, younger ones still start at their birth point; dead and unused pairs are zero width; 2 batches (ribbons + heads); trails-only draws 1 batch and lights 91 pixels, none below the emitter or near the frame edges; changing `trail_max_points` 16 → 4 restarts all 12 histories; `gpu_trail_points` 64×16 → 16, 32768×16 → 8, 2^18 → 0; a 32768-slot emitter gets 8 points and the report says Reduced (budget). All `gpu particles*` cases 12/12. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` the reference scenes, CLI render compare, device loss and perf budgets also pass. clang-tidy clean on scene_renderer.cpp, render_path.cpp, particles.cpp, scene_rendering.cpp; `compile_shaders.py --check` up to date.
 - Limits: vertex work scales with capacity × points, not live particles; ribbons within an emitter are unsorted; 3D only (see KNOWN_LIMITATIONS).
-- Next: volumetric clouds and weather, then collision-triggered/GPU-source sub-emitters.
 
 ## 2026-11-19 — Volumetric clouds (ADR-0111)
 
 - Built: `engine/render/shaders/clouds.frag` (reduced-resolution ray march of a flat cloud layer: value-noise fBm shape thresholded by coverage × height profile, detail erosion, sun light march with three multiple-scattering octaves of a dual-lobe Henyey-Greenstein phase, sky ambient, energy-conserving integration, per-frame IGN jitter under TAA, distance fade, clipped at the farthest scene depth of each footprint) and `clouds_apply.frag` (full-resolution premultiplied composite that keeps geometry nearer than the layer entry untouched). `render::VolumetricClouds` on `Environment::clouds`; `RenderSettings::volumetric_clouds`, `cloud_downsample`, `cloud_steps`, `cloud_light_steps` in every tier (Low off, Medium 4/32/4, High 2/48/6, Ultra 2/64/8) and `sanitized()`; `SceneStats::volumetric_clouds/cloud_width/cloud_height/cloud_steps`; `volumetric_clouds` render-path feature; the scene depth target is now sampleable when clouds run. `EnvironmentComponent` gains 12 `cloud_*` fields (inspector, serialized) mapped by `runtime::apply_environment`.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `gpu_volumetric_cloud_tests.cpp` (6 cases, 84 assertions): the upper sky is cloud-lit while rays below the horizon stay exactly black; High gives an 80×48 target with 48 steps and Medium 40×24 with 32; off/degenerate/zero-coverage layers draw nothing; more coverage hides more background and adds light, lower density shows more, unlit clouds only absorb, the sun brightens the tops seen from 6 km by > 20 levels; a wall 50 m away is pixel-identical with and without clouds while the sky beside it changes; ground seen from above the layer is covered; the same time renders identically and 60 s of 50 m/s wind changes the image; Low preset, the setting and capture mode turn clouds off with the matching report reason; component clamping. New render-path unit case (Active / Reduced by tier / Reduced by setting / Off by tier / capture mode / sanitize). Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` the reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on the changed sources; `compile_shaders.py --check` up to date. Visual check of 640×360 renders from the ground and from above the layer.
 - Limits: no cloud shadows, no clouds in probes or physical-sky IBL, no temporal reprojection of the cloud target, flat layer, value noise, cost unmeasured on real GPUs (see KNOWN_LIMITATIONS).
-- Next: cloud shadows on the ground (and into the sun light for fog), then weather (rain/snow emitters around the camera, wetness, wind driving clouds).
 
 ## 2026-11-19 — Cloud shadows (ADR-0112)
 
 - Built: `pbr.frag` multiplies the sun term by an analytic cloud transmittance (`cloud_shadow(L)`): the sun ray meets the layer 30% up, two octaves of the clouds' value-noise shape with the same wind offset and coverage give a density, optical depth over half the thickness / sun elevation, blended by strength. Three new `LightingUniforms` vectors; `VolumetricClouds::shadow_strength`, `SceneStats::cloud_shadows`, `EnvironmentComponent::cloud_shadows` (inspector, serialized, clamped 0..1). Surface-shader variants inherit it.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case viewed from 300 m above the ground (below the layer): with clouds no pixel gets brighter, over 5% are darker and over 5% unchanged; strength 0 is pixel-identical to no clouds; overcast lowers the mean by more than 30 levels; 60 s of wind moves the shadows; Low tier reports no shadows and component mapping checks; all 7 cloud cases pass. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp, render_path.cpp, scene_rendering.cpp, gameplay.cpp; `compile_shaders.py --check` up to date. Visual check of a ground render with patchy shadows.
 - Limits: one-height approximation, PBR surfaces only, not in fog shafts or probes (see KNOWN_LIMITATIONS).
-- Next: weather (rain/snow around the camera, wetness, wind).
 
 ## 2026-11-19 — Weather: rain, snow and wet surfaces (ADR-0113)
 
 - Built: `precipitation.vert`/`.frag` and a `precipitation` pass after particles: drops placed from a hash of the instance index in a camera-wrapped cube (world-fixed, deterministic in renderer time, no buffers), rain as velocity-stretched streaks, snow as fluttering discs, edge and near fades, one-pixel minimum width with alpha compensation, soft depth test against the scene depth. `render::Precipitation` / `Environment::precipitation`, `Environment::wetness` (Lagarde porous darkening and gloss plus an up-facing water film in `pbr.frag`, before coverage), `RenderSettings::precipitation` / `max_precipitation` per tier (2048 / 8192 / 16384 / 32768, sanitised to 65536), `SceneStats::precipitation_drops` / `surface_wetness`, render-path feature `precipitation`. `EnvironmentComponent` gains `precipitation` (none/rain/snow), nine `precipitation_*` fields and `wetness` (inspector, serialized), mapped and clamped by `runtime::apply_environment`.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `gpu_weather_tests.cpp` (5 cases, 102 assertions): no precipitation draws nothing (report: scene); rain lights between 2% and 75% of a black view with 16384 drops on High, Reduced (quality tier) below Ultra; snow is brighter than rain; intensity 0.25 gives 4096 drops and fewer lit pixels; Low/Medium/Ultra give 2048/8192/32768 (Ultra Active); the setting and capture mode turn it off with matching reasons; a wall 1.7 m ahead hides over 75% of the streaks behind it while the other half of the image is pixel-identical; identical frames at the same time, different 0.5 s later; a camera moved by exactly one box (20 m) sees the same drops (fewer than 0.5% of pixels differ by more than 8 levels), a 0.5 m move or wind changes the image; wetness 1 darkens rough grey ground by more than 20 levels, 0.5 lands in between, polished metal changes by at most 1 level; presets, sanitising and component mapping. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp, render_path.cpp, scene_rendering.cpp, gameplay.cpp; `compile_shaders.py --check` up to date. Visual check of rain, slanted rain, snow and dry/wet renders.
 - Limits: no roof occlusion, splashes, puddles or ripples; uniform wetness; drops not fogged or cloud-shadowed (see KNOWN_LIMITATIONS).
-- Next: rain occlusion map (top-down depth) and splashes; then collision-triggered / GPU-source sub-emitters and 3D texture uploads.
 
 ## 2026-11-19 — Rain occlusion under roofs (ADR-0114)
 
 - Built: a `rain_occlusion` depth pass (orthographic along the fall velocity, texel-snapped, 200 m above to 2 x half + 10 m below the camera, casters culled to its frustum) whenever precipitation is drawn; `precipitation.frag` hides drops behind it and `pbr.frag` keeps sheltered surfaces dry. `RenderSettings::precipitation_occlusion` (Low 256, Medium 512, High/Ultra 1024, 0 off, sanitised to 64..4096), `SceneStats::precipitation_occlusion` / `precipitation_occluders`; `LightingUniforms` gains `rain_vp`, `pbr.frag` storage buffers moved to bindings 10/11.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case: a roof 6 m up over the left half removes over 90% of the drops on that side while the right side keeps over 60%; with occlusion off the roof shelters nothing; under rain with wetness 1 the exposed ground darkens by more than 15 levels and the sheltered ground changes by less than 2, and without the map both halves darken; preset and sanitise checks. All 6 weather cases pass. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp; `compile_shaders.py --check` up to date. Visual check of the roof renders.
 - Limits: hard edges, wetness only masked while it rains, far geometry beyond the map is exposed (see KNOWN_LIMITATIONS).
-- Next: splashes and ripples, fog on transparents and particles, collision-triggered / GPU-source sub-emitters, 3D texture uploads.
 
 ## 2026-11-19 — 3D texture uploads (ADR-0115)
 
 - Built: `CommandBuffer::upload_texture` uploads the whole mip volume of `Tex3D` textures and `Device::read_texture` reads every slice back; uploads with a mip or layer the texture lacks, or with fewer bytes than the region needs (uncompressed formats), are logged and skipped; staging-buffer creation and map failures no longer dereference null.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `gpu_texture_3d_tests.cpp` (2 cases): a 4x3x5 RGBA8 volume round-trips byte for byte including the last slice; a one-slice upload, a missing mip and a layer on a volume are refused (no upload counted, contents unchanged); a 2D upload still round-trips. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on rhi_sdl.cpp.
 - Limits: no partial (single-slice) volume uploads.
-- Next: baked noise volumes for clouds, splashes and ripples, fog on transparents and particles.
 
 ## 2026-11-19 — Distance fog on particles and precipitation (ADR-0116)
 
 - Built: `particle.frag` and `precipitation.frag` apply `Environment` distance fog per fragment with the range along the pixel's ray (rebuilt from view depth and the inverse projection scale): alpha particles, trails and drops fade to the fog colour, additive particles dim. `ParticleUniforms` and the precipitation fragment block carry the fog colour, parameters and view scale.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `gpu_effect_fog_tests.cpp` (2 cases): a white alpha billboard 15 m into 0..20 m red linear fog keeps red above 200 while green drops below 60% of the unfogged value, a 2 m billboard stays more than 60 levels greener, additive billboards dim in every channel, exponential fog works, an off-axis billboard at the same view depth is foggier than one on the axis (range, not depth); snow in red fog has a mean red above 1.5x green while unfogged snow is grey. Existing particle and weather cases pass. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp; `compile_shaders.py --check` up to date. Visual check of fogged snow.
 - Limits: volumetric fog still composited after transparents by the opaque depth (see KNOWN_LIMITATIONS).
-- Next: volumetric fog before transparents with froxel sampling in transparent shaders, splashes and ripples, sub-emitters.
 
 ## 2026-11-19 — Puddles and rain ripples (ADR-0117)
 
 - Built: `pbr.frag` puddles on flat upward faces from 2D value noise (`Environment::puddles`, `puddle_size`): fully wet, flat-normal, mirror-smooth standing water; rain ripples from expanding rings per 0.35 m cell, full on puddles and a quarter of the wetness elsewhere, scaled by rain intensity and `Precipitation::ripples`, faded by pixel footprint; both masked under roofs by the rain occlusion map. `SceneStats::surface_puddles` / `rain_ripples`; `EnvironmentComponent` `puddles`, `puddle_size`, `precipitation_ripples` (inspector, serialized, clamped).
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case: puddles 0.5 change between 10% and 90% of the ground pixels and leave a wall pixel-identical, puddles 1 change more, a 1 m size moves them; with rain identical frames at the same time, more than 1% of pixels change 0.3 s later and against ripples 0, while snow, ripples 0 keep consecutive frames identical and the precipitation setting off reports no ripples; component clamping. All 7 weather cases pass. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp, scene_rendering.cpp, gameplay.cpp; `compile_shaders.py --check` up to date. Visual check of puddle and ripple renders (glint broken up by rings).
 - Limits: procedural placement only, puddles reflect sky/probes only, no splashes (see KNOWN_LIMITATIONS).
-- Next: splashes, volumetric fog on transparents, sub-emitters.
 
 ## 2026-11-19 — Rain splashes (ADR-0118)
 
@@ -1592,21 +1544,18 @@ Roadmap 6b Competitive Maturity Gap Closure plan: next is the full clang-tidy ga
 - Fixed (CI): MSVC C4267/C4244 conversions in `scene_rendering.cpp` (ribbon strip index) and `gameplay_framework_tests.cpp`; `compare_images` snaps FLIP of pixel-identical images and sub-1e-6 residue to exactly 0 (Release builds left tiny residue that failed the zero-tolerance determinism check in `victus_cli_render_compare`); the background mesh-collider test drops its late box away from the first box, which a fast build could leave above the floor to catch it.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case: on High 4096 splashes, more than 30 pixels brighter below the horizon and none in the sky against splashes 0, no change with no ground below, frames 1.15 s apart differ, snow and occlusion off report 0. All 8 weather cases pass. Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp, scene_rendering.cpp, image_compare.cpp; `compile_shaders.py --check` up to date (57). Visual check of the splash render. MSVC and Release fixes are verified by CI only.
 - Limits: splashes follow occlusion-map resolution and range; no droplets (see KNOWN_LIMITATIONS).
-- Next: volumetric fog before transparents, puddle masks, sub-emitters.
 
 ## 2026-11-19 — Volumetric fog on transparents and particles (ADR-0119)
 
 - Built: clouds and volumetric fog are composited between the opaque and blended passes (the forward pass splits whenever either is on); `pbr.frag`, `particle.frag` and `precipitation.frag` fetch the integrated froxel grid at their own view depth (alpha: colour x T + in-scattering, additive: colour x T). `LightingUniforms::volumetric`, `MaterialUniforms::blend`, a `volumetric` vector in the particle and precipitation blocks; a placeholder buffer when fog is off.
 - Verified (Debug, -Werror, lavapipe + offscreen SDL): new `victus_gpu_tests` case: an unlit alpha pane 2 m away in 0.1/m fog with 0.2 sky radiance matches `T(2 m) + 0.2 (1 - T)` within 4 levels and is more than 30 levels brighter than compositing by the 10 m wall gave; the wall around it is unchanged against a render without the pane; an additive 0.5 billboard 3 m away matches `wall + 0.5 T(3 m)` and an alpha one `0.5 T + 0.2 (1 - T)` within 4; with fog off the pane is white. All volumetric fog, weather, particle, cloud and fog cases pass (45). Full ctest 38/38; with `VICTUS_REQUIRE_GPU=1` reference scenes, CLI render compare, device loss and perf budgets pass. clang-tidy clean on scene_renderer.cpp; `compile_shaders.py --check` up to date. Visual check of the fogged pane.
 - Limits: one fog value per fragment; water still fogged by its depth (see KNOWN_LIMITATIONS).
-- Next: puddle masks, collision-triggered / GPU-source sub-emitters, cloud temporal reprojection or baked noise volumes.
 
 ## 2026-11-19 — Behaviours and the No-Code Platformer (ADR-0120)
 
 - Built: fifteen Behaviour components (`victus/script/behaviours.hpp`) run by the script host; Add Component lists them second with a description each; the `nocode` template ("No-Code Platformer") is a full 2D level built only from behaviours, with synthesized jump, coin and music clips.
 - Verified (Debug, -Werror): `victus_script_tests -tc='behaviours*'` (10 cases, 140 assertions: movement, double jump, hazards, stomps, respawn, pickups, checkpoints, goals, spawners, shooters, game rules and events); `victus_project_tests` new case plays the template headlessly with no scripts: running collects a coin and scores, a jump plays its sound, falling into a pit costs a life and respawns at the start, touching the flag wins; `victus_editor_tests` checks the Behaviours category order and descriptions. Full `ctest --preset dev` passes.
 - Limits: bounds-overlap touch, projectiles pass through walls, score resets on scene load, Patrol ignores walls (see KNOWN_LIMITATIONS).
-- Next: a 3D no-code template, wall-aware patrols, behaviour quick-add in the Studio.
 
 ## 2026-11-19 — 2D sprites and UI show sRGB textures at their authored colours
 
@@ -1862,8 +1811,6 @@ Verified (Release, clang 21, lavapipe): `victus_render_tests -tc="*probe*,*light
 
 Not covered: no adaptive density or virtual offset; dilation can leak through walls thinner than the spacing; no baked sun occlusion for dynamic objects past the realtime shadow distance; not measured on a phone GPU or on a large scene.
 
-Next task: ROADMAP Priority 0 "Baked lighting v2" remaining items (lightmapped templates, probe sun occlusion), then FP16 shading behind a capability check.
-
 ## 2026-11-20 — Background navmesh builds and script budget accounting
 
 Found by: SPECIAL OPS `story_op01` (a 1024 m terrain chapter). The first `nav.available()` call built the navmesh synchronously inside a script call: 24.6 s on this 2 vCPU VM (voxel grid capped at 4096 x 4096), so the calling script died with "exceeded its time budget of 250 ms" and the frame stalled for the whole build.
@@ -1882,8 +1829,6 @@ Verified (Release, clang 21, lavapipe, 2 cores): `victus_export_tests -tc="bake 
 
 Not covered: each lightmapped renderer owns an atlas-space lightmap UV stream, so identical lightmapped meshes stop instancing (the multiplayer arena's walls and pillars: 13 main batches instead of 8); no automatic re-bake when the scene changes (Unity 6 also dropped Auto Generate); not measured on a phone GPU.
 
-Next task: per-instance lightmap scale/offset so lightmapped copies of one mesh batch again, then probe sun occlusion and FP16 shading behind a capability check.
-
 ## 2026-11-20 — Lightmapped copies batch again (ADR-0135)
 
 Built: `unwrap_lightmaps` groups congruent receivers (identical mesh, transforms that differ by rotation and translation only; `LightmapSettings::share_uvs`, on by default), unwraps each group once and places one copy per member; unique receivers still pack together through xatlas, and the blocks are shelf-packed. Scenes without congruent copies take the old single xatlas pass unchanged. `render::lightmap_uv_offset` recognises an entry that is another's unwrap shifted by a constant; `GpuAssetCache::lightmapped_mesh` then reuses that GPU mesh and returns the offset, `SceneRenderer::submit(..., lightmap_uv_offset)` puts it in the instance data (`normal[1].w`, `normal[2].w`), and `mesh_lightmap.vert` adds it to the atlas uv. `.vlightmap` is unchanged.
@@ -1891,8 +1836,6 @@ Built: `unwrap_lightmaps` groups congruent receivers (identical mesh, transforms
 Verified (Release, clang 21, lavapipe): `victus_render_tests -tc="lightmap*"` 13/13, including the new case (a cube, an identical cube rotated 90 degrees and a stretched cube: the rotated copy shares with a non-zero offset, the stretched one does not, no texel claimed by two receivers, matching points on the copies within 0.03 of each other); `victus_gpu_tests -tc="*lightmap*"` 5/5, including the new case (three baked cubes drawn from one mesh: 2 main batches instead of 4, worst channel difference 0 against separate meshes, 720 channels change by more than 8 without the offsets). `victus new --template multiplayer` then `victus run --frames 120 --width 640 --height 360 --quality medium`: main batches 13 to 9, live buffers 53 to 38, draw calls 84 to 73; perf budgets tightened to match. `tools/shaders/compile_shaders.py` regenerated `mesh_lightmap.vert` only (glslang + SPIRV-Cross from Ubuntu packages), `--check` up to date. Full `ctest --test-dir build -j2` 39/39.
 
 Not covered: copies with different scales (the arena's north/south vs west/east walls) still get separate unwraps; shelf packing of many groups wastes more atlas area than xatlas chart packing; not measured on a phone GPU or Metal (the MSL was regenerated but not run).
-
-Next task: probe sun occlusion (Unity's probe occlusion) so dynamic objects past the realtime shadow distance are shadowed, then FP16 shading behind a capability check.
 
 ## 2026-11-20 — Probe sun occlusion (ADR-0136)
 
@@ -1902,8 +1845,6 @@ Verified (Release, clang 21, lavapipe, 2 cores): `victus_render_tests -tc="*ligh
 
 Not covered: one occlusion channel (the first shadow-casting directional light); shadow softness follows the 2 m probe spacing; the Low tier has irradiance volumes off, so it uses neither baked probes nor their occlusion; not measured on a phone GPU or Metal.
 
-Next task: FP16 shading behind a capability check, held to `victus compare` goldens; consider enabling the baked-probe volume on Low after measuring it.
-
 ## 2026-11-20 — FP16 shading (ADR-0137)
 
 Built: pbr.frag has an explicit half-precision variant, `pbr.frag#fp16` (`GL_EXT_shader_explicit_arithmetic_types_float16`; F, GGX in Filament's |n x h|^2 form, G and the diffuse weight in `float16_t` with the 0.089 roughness clamp, multiplied by the FP32 radiance). `tools/shaders/compile_shaders.py` builds a `#fp16` unit for every shader with the `VICTUS_FP16_VARIANT` marker. The RHI requests Vulkan 1.2 `shaderFloat16` through `SDL_GPUVulkanOptions`, falls back without it, and reports `DeviceCapabilities::shader_float16` (`DeviceDesc::shader_float16`, `VICTUS_NO_FP16=1`). `SceneRendererOptions::half_precision` / `SceneRenderer::half_precision()`, `player::half_precision_by_default` (phones, Low, Medium), `victus run --fp16 on|off|auto`, and a `shading_precision` render path feature.
@@ -1912,8 +1853,6 @@ Verified (Release, clang 21, lavapipe with shaderFloat16, 2 cores): `python3 too
 
 Not covered: the speed-up is not measured (no phone GPU or Mali/Adreno offline compiler here); Metal stays FP32 (the MSL variant compiles but is not run on Apple hardware); post-processing passes and surface shaders are still FP32; the effects reference scene shows a pre-existing deterministic FLIP of 0.0017 against its golden with the unchanged default shader (inside the limits, not caused by this change); the intermittent particle-sort check needs a look.
 
-Next task: investigate the GPU particle depth-sort flake, then give the Low tier the baked probes (ambient and sun occlusion) cheaply, then the photoreal CC0 reference scene.
-
 ## 2026-11-20 — Particle depth-sort check tolerates CPU/GPU rounding
 
 Built: the GPU particle depth-sort test (ADR-0107) now allows a relative 1e-5 when it recomputes squared distances on the CPU (the GPU's `dot(d, d)` may be contracted to FMA and round differently on near-ties), and reports the worst order violation so a future failure shows whether it is rounding or a real sort error.
@@ -1921,8 +1860,6 @@ Built: the GPU particle depth-sort test (ADR-0107) now allows a relative 1e-5 wh
 Verified (Release, clang 21, lavapipe): `victus_gpu_tests -tc="*particle*"` 14/14 three times; the depth-sort case 9/9 in three batches of three parallel runs, with the worst violation 0 in every run.
 
 Not covered: the single `out_of_order == 1` failure seen in the ADR-0137 full run did not reproduce, so the rounding cause is a hypothesis, not confirmed; a real sort error would still fail the check.
-
-Next task: give the Low tier the baked probes (ambient and sun occlusion) cheaply, then the photoreal CC0 reference scene.
 
 ## 2026-11-20 — `victus simulate` streams world cells
 
@@ -1951,8 +1888,6 @@ Verified (Release, clang 21, lavapipe, 2 cores): `python3 tools/shaders/compile_
 
 Not covered: no measurement of the 8-fetch cost on a phone GPU; L1 has no ringing or deringing control; hand-placed volumes remain unavailable on Low.
 
-Next task: photoreal reference scene with CC0 scanned materials (ROADMAP Priority 0), then the Arm ASR evaluation.
-
 ## 2026-11-20 — Material occlusion from the ORM red channel (ADR-0139)
 
 Built: `.vmat` `occlusion_strength` (field, instance override, clamped 0..1, omitted at default); pbr.frag reads occlusion from the red channel of the metallic-roughness texture (`material.blend.y`); runtime material conversion for `.vmat` and model materials; cooked model format 8; glTF `occlusionTexture` import (shared ORM image, separate image merged into R, AO-only image, size-mismatch warning); Studio Material Editor Occlusion slider.
@@ -1960,8 +1895,6 @@ Built: `.vmat` `occlusion_strength` (field, instance override, clamped 0..1, omi
 Verified (Release, clang 21, lavapipe, 2 cores): `python3 tools/shaders/compile_shaders.py` then `--check` up to date (59). `victus_asset_tests` 37/37 (2486 assertions) including the new glTF occlusion case (packed, separate, AO-only, mismatch, cooked round trip) and the `.vmat` occlusion case. New `victus_gpu_tests -tc="gpu orm*"`: ambient-only output 166 / 133 / 72 at strength 0 / 0.5 / 1 with ORM red 64; with the sun 226 / 216. Full `ctest --test-dir build -j2` 39/39 (perf budgets and reference scenes pass); after adding the Studio slider, `victus_editor_tests` 65/65.
 
 Not covered: occlusion uses the metallic-roughness uv set (no `texCoord` 1); mismatched occlusion images are skipped rather than resampled.
-
-Next task: photoreal reference scene with CC0 scanned materials (ROADMAP Priority 0), then the Arm ASR evaluation.
 
 ## 2026-11-20 — Photoreal reference scene from CC0 scanned materials (ADR-0140)
 
@@ -1971,8 +1904,6 @@ Verified (Release, clang 21, lavapipe, 2 cores): regenerating the scenes leaves 
 
 Not covered: the goldens are lavapipe only; cube faces other than the camera-facing ones are not tiled to scale; no hardware-GPU or phone capture.
 
-Next task: Arm ASR (Accuracy Super Resolution) evaluation for the Low/Medium temporal upscaler (ROADMAP Priority 0), then the OpenGL ES 3 fallback ADR.
-
 ## 2026-11-20 — Texture mip bias for temporal upscaling; Arm ASR evaluation (ADR-0141)
 
 Built: material textures in pbr.frag are sampled with LOD bias `log2(render/output) + upscale_mip_bias` while temporally upscaling (`RenderSettings::upscale_mip_bias`, default 0, clamped -2..0; `SceneStats::texture_mip_bias`). `victus run --render-scale <0.25..2>` and `--taa on|off|auto` override the project settings. The Arm ASR evaluation is recorded in ADR-0141: not vendored, because SDL_GPU exposes no native Vulkan handles and its graphics storage textures are read-only.
@@ -1980,8 +1911,6 @@ Built: material textures in pbr.frag are sampled with LOD bias `log2(render/outp
 Verified (Release, clang 21, lavapipe, 2 cores): `python3 tools/shaders/compile_shaders.py --check` up to date (59). Photoreal 640x360 Ultra, 60 frames, mean FLIP against native: scale 0.5 drops from 0.0705 to 0.0515 (log2 - 1 gives 0.0532, log2 - 0.5 gives 0.0510 but 6 % more temporal error); scale 0.67 drops from 0.0461 to 0.0333. New `victus_gpu_tests` case "temporal upscaling biases texture mips by the upscale ratio" checks a bias of -1 at scale 0.5, 0 at native, bilinear and no TAA, -1.5 with offset -0.5, and the clamping. `-tc="*taa*,*upscal*"` gives 11/11. Full `ctest --test-dir build -j2` 39/39 (perf budgets and reference scenes pass, goldens unchanged).
 
 Not covered: lavapipe only; no phone capture; ASR's reactive mask, locks and Lanczos filter are not ported yet.
-
-Next task: port ASR/FSR2 reconstruction ideas (reactive mask, thin-feature locks, depth clip) into taa_upscale.frag, measured on the photoreal scene, then the OpenGL ES 3 fallback ADR.
 
 ## 2026-11-20 — Temporal upscaler tuning (ADR-0142)
 
@@ -2001,18 +1930,13 @@ The effects worst tile rose from 0.082 to 0.089. Other knob values are tabulated
 
 Not covered: lavapipe only; particles and water have no reactive mask, so they ghost slightly more under the wider box.
 
-Next task: a reactive mask (particles, water, alpha-blended surfaces write a per-pixel "trust current frame" value the upscaler reads), then the OpenGL ES 3 fallback ADR.
-
-
 ## 2026-11-20 — VICTUS Library and contextual-audio plan
 
-Built: VICTUS_LIBRARY_AND_CONTEXTUAL_AUDIO records the repository-audited product boundaries, current asset/audio foundations, offline-first catalogue and pack architecture, transactional Add-to-Project flow, licensing/provenance requirements, environment-aware ambience design, explicit override modes, platform boundaries, phased agent instructions and acceptance tests. ROADMAP.md now queues this work under Priority 1 Creator experience, after the active Priority 0 photoreal/mobile-rendering track. RESEARCH_REGISTER.md records the upstream and dependency findings.
+Built: a plan that records the repository-audited product boundaries, current asset/audio foundations, offline-first catalogue and pack architecture, transactional Add-to-Project flow, licensing/provenance requirements, environment-aware ambience design, explicit override modes, platform boundaries and acceptance tests. ROADMAP.md now queues this work under Priority 1 Creator experience, after the active Priority 0 photoreal/mobile-rendering track. RESEARCH_REGISTER.md records the upstream and dependency findings.
 
-Verified: inspected the current main tree and existing asset database/importers, audio API/acoustics, Studio asset/import/thumbnail panels, platform configuration, dependency pins, licence register, roadmap and existing Studio handoff. Checked the new handoff and roadmap/research links on main. This is documentation and handoff work only; no engine/editor feature code changed. No build or tests were run because no executable code changed.
+Verified: inspected the current main tree and existing asset database/importers, audio API/acoustics, Studio asset/import/thumbnail panels, platform configuration, dependency pins, licence register, and roadmap. Checked the roadmap and research links on main. This is documentation work only; no engine/editor feature code changed. No build or tests were run because no executable code changed.
 
 Not covered: the Library catalogue, installed packs, transactional import queue, dependency inspector and contextual ambience resolver have not been implemented. KTX2/Basis, Assimp and Steam Audio remain optional evaluations, not newly adopted dependencies.
-
-Next task: continue the currently active Priority 0 workstream (reactive-mask work followed by the OpenGL ES 3 fallback decision). The Library/contextual-audio plan is queued under Priority 1.
 
 ## 2026-11-20 — TAA reactive mask for particles, water and rain (ADR-0143)
 
@@ -2022,8 +1946,6 @@ Verified (Release, clang 21, lavapipe, 2 cores): `compile_shaders.py --check` up
 
 Not covered: lavapipe only. Alpha-blended meshes have no per-material responsive flag; no auto-generated reactive mask; main's macOS CI also fails `gpu_compact_hdr_tests` on Metal (mean diff 0.78 to 2.5 levels against 0.75, negative bias), which cannot be reproduced here.
 
-Next task: the macOS Metal compact-HDR failure (bias of the stochastic R11G11B10 rounding), then thin-feature locks / depth-clip disocclusion in the upscaler, then the OpenGL ES 3 fallback ADR.
-
 ## 2026-11-20 — Compact HDR rounding exact under Metal fast math (ADR-0129 amendment)
 
 Built: the stochastic R11G11B10 rounding in `pbr.frag` (and `#fp16`), `sky.frag`, `taa.frag` and `taa_upscale.frag` scales with `ldexp(floor(ldexp(c, -k) + n), k)` instead of `exp2` and a division. main's macOS CI (Metal, Debug and Release) failed `gpu_compact_hdr_tests` with mean |difference| 0.78 / 0.89 / 2.55 / 2.43 steps and a blue bias about twice red/green, the signature of truncating stores of values that are not exactly representable; Metal compiles with fast math by default, where `exp2` and division are approximate.
@@ -2031,8 +1953,6 @@ Built: the stochastic R11G11B10 rounding in `pbr.frag` (and `#fp16`), `sky.frag`
 Verified (Release, clang 21, lavapipe): `compile_shaders.py --check` up to date (62). `victus_gpu_tests -tc="*compact hdr*"` 2/2 with the ADR-0129 numbers unchanged (0.152 / 0.264 / 0.416 / 0.414). `VICTUS_REQUIRE_GPU=1 ctest -R "reference|render_tests|gpu"` 3/3.
 
 Not covered: the Metal fix is verified only by the macOS CI run on this commit; there is no Mac here.
-
-Next task: confirm the macOS CI result, then thin-feature locks / depth-clip disocclusion in the upscaler, then the OpenGL ES 3 fallback ADR.
 
 ## 2026-11-20 — OpenGL ES 3.0 fallback decision (ADR-0144)
 
@@ -2042,8 +1962,6 @@ Verified: with the pinned glslang and SPIRV-Cross, all 51 built-in graphics shad
 
 Not covered: no backend code yet; how many of the ~11 % of handhelds without Vulkan 1.1 are arm64 Android 9+ devices (the ones VICTUS can reach) is not published.
 
-Next task: ADR-0144 phase 1 (GLES RHI backend with a draw-and-readback test), after confirming the macOS CI result for the compact-HDR fix.
-
 ## 2026-11-20 — OpenGL ES 3.0 RHI backend (ADR-0144 phase 1)
 
 Built: `engine/rhi/src/rhi_gles.cpp` / `rhi_gles.hpp`, a second implementation of the RHI on OpenGL ES 3.0, selected with `DeviceDesc::preferred_driver = "gles"` or `VICTUS_GPU_DRIVER=gles`; every public Device/CommandBuffer/RenderPass call in `rhi_sdl.cpp` forwards to it when set (`Backend::GLES`, `capabilities().compute` false, compute pipelines rejected). Own entry-point loader through SDL (no GL link dependency), hidden 1x1 context window, `ShaderDesc::glsl_es` with `//! sampler` / `//! ubo` slot comments, streaming uniform ring for push uniforms, MSAA renderbuffers with blit resolve, base vertex/instance emulation, CPU replay of indirect draws, flipped present. The slot map moved to `rhi_slotmap.hpp` for both backends. CI installs `libgles2`.
@@ -2051,8 +1969,6 @@ Built: `engine/rhi/src/rhi_gles.cpp` / `rhi_gles.hpp`, a second implementation o
 Verified (Release, clang 21, Mesa 26.0.8 llvmpipe, OpenGL ES 3.2 context): new `gpu_gles_tests.cpp`, 7 cases / 98 assertions: capabilities, clear + draw orientation (row 0 is the top, as on Vulkan), sampled texture round trip keeps row order, depth test, RGBA16F readback as exact halves (1.5, 0.25, -2, 1), indexed instanced draw with vertex_offset 4 and first_instance 1, alpha blend. `VICTUS_REQUIRE_GPU=1 ctest --test-dir build -j2` 39/39; clang-tidy clean on the new and changed files.
 
 Not covered: the scene renderer and built-in shaders do not have ESSL yet (phase 2); window presentation, MSAA resolve, cube/3D/array textures and compressed uploads are implemented but untested; no mobile GPU or real Android device. The macOS CI result for the compact-HDR fix (4a37cbb) is still to be confirmed.
-
-Next task: ADR-0144 phase 2 — ESSL output in `compile_shaders.py` (spirv-cross `--es --version 300 --fixup-clipspace --flip-vert-y`, reflection-driven `//!` headers), the 11 shader fixes, and the scene renderer on Low against the Vulkan golden.
 
 ## 2026-11-20 — GLSL ES 3.00 for the built-in shaders (ADR-0144 phase 2a)
 
@@ -2062,8 +1978,6 @@ Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): `compile_shaders.py --check`
 
 Not covered: 14 graphics shaders have no GLSL ES yet (storage buffers in skinning, PBR clustered lights, fog apply, particles, precipitation; `frexp`/`ldexp` in sky and TAA). The scene renderer has not run on GLES.
 
-Next task: a `VICTUS_ESSL` compile define so shaders can choose ES 3.00 code paths, portable exponent extraction for sky/TAA (floatBitsToInt), then the storage-buffer rewrites and the scene renderer on Low against the Vulkan golden.
-
 ## 2026-11-20 — VICTUS_ESSL shader define and portable compact-HDR rounding (ADR-0144 phase 2b)
 
 Built: `compile_shaders.py` compiles the GLSL ES output from source with `VICTUS_ESSL=1` and stamps it `// essl rev=2`, regenerating only the ESSL of cached shaders when the converter changes. `pbr.frag`, `sky.frag`, `taa.frag` and `taa_upscale.frag` take an ES 3.00 path for the R11G11B10 stochastic rounding (exponent from the float bits, exact power-of-two scales from bits).
@@ -2071,8 +1985,6 @@ Built: `compile_shaders.py` compiles the GLSL ES output from source with `VICTUS
 Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): `compile_shaders.py --check` up to date (62); Vulkan SPIR-V and MSL bytes unchanged (only hashes and ESSL differ in the generated file). `gpu_gles_tests` 10 cases: 44 built-in GLSL ES shaders compile; built-in sky with quantisation is bit-identical to Vulkan (3072/3072 channels) and R11G11B10-representable; FXAA still byte-identical. `VICTUS_REQUIRE_GPU=1 ctest --test-dir build -j2` 39/39; clang-tidy clean.
 
 Not covered: 11 graphics shaders still need storage-buffer rewrites (skinning palettes, PBR clustered lights, fog apply, particles, precipitation). Mobile GLES drivers and their `highp` support are untested.
-
-Next task: move the storage-buffer reads of those shaders to uniform blocks or data textures under `VICTUS_ESSL`, then the scene renderer on Low against the Vulkan golden.
 
 ## 2026-11-20 — Storage buffers on GLES as data textures; skinning shaders (ADR-0144 phase 2c)
 
@@ -2082,8 +1994,6 @@ Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): `compile_shaders.py --check`
 
 Not covered: `pbr.frag` (clustered lights), `fog_apply.frag`, `particle.frag`, `precipitation.frag` (and their variants) still lack ESSL; storage textures are unsupported on GLES; mobile drivers untested.
 
-Next task: the same data-texture reads for PBR clustered lights, fog apply, particles and precipitation, then the scene renderer on Low against the Vulkan golden.
-
 ## 2026-11-20 — GLSL ES for PBR clustered lights, fog apply, particles, precipitation (ADR-0144 phase 2d)
 
 Built: `pbr.frag`, `fog_apply.frag`, `particle.frag` and `precipitation.frag` read local lights, light clusters and fog grids from RGBA32UI data textures under `VICTUS_ESSL` (index macros keep one source for every backend).
@@ -2091,8 +2001,6 @@ Built: `pbr.frag`, `fog_apply.frag`, `particle.frag` and `precipitation.frag` re
 Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): `compile_shaders.py --check` up to date (62); generated SPIR-V and MSL identical to the previous commit apart from source hashes; `gpu_gles_tests`: 54 of 55 built-in graphics shaders compile on the GLES device (`pbr.frag#fp16` excluded by design). `VICTUS_REQUIRE_GPU=1 ctest --test-dir build -j2` 39/39.
 
 Not covered: the converted PBR/fog/particle paths have not rendered on GLES yet (compile only); the scene renderer has not run on GLES.
-
-Next task: run the scene renderer on the Low tier through GLES and compare against the Vulkan result.
 
 ## 2026-11-20 — Lightmap bounce colour from the albedo texture mean (ADR-0145)
 
@@ -2102,8 +2010,6 @@ Verified: `victus_gpu_tests -tc="scene lightmap*"` 2/2 cases, 10/10 assertions (
 
 Not covered: `.vmat` textures still bake with the constant factor only; no per-texel albedo.
 
-Next task: per-texel albedo for `.vmat` materials if bakes of textured `.vmat` scenes show it matters.
-
 ## 2026-11-20 — Camera-lens imperfections: barrel, chromatic aberration, film grain (ADR-0146)
 
 Built: `Environment::lens_distortion`, `chromatic_aberration`, `film_grain` (and the reflected `EnvironmentComponent` fields, clamped in `apply_environment`), implemented in `tonemap.frag` with a fourth `PostUniforms` vector and a per-render grain seed. Off by default.
@@ -2111,9 +2017,6 @@ Built: `Environment::lens_distortion`, `chromatic_aberration`, `film_grain` (and
 Verified (Release, gcc 15.2.0, lavapipe): `compile_shaders.py --check` up to date (62); `victus_gpu_tests` new lens case 22/22 assertions; `gles*`, `gpu quality*`, golden and reference cases 29/29 (814 assertions); `victus_scene_tests` and `victus_render_tests` pass. Viewed in the game's prologue at night (grain first tried in linear light was far too strong; moved to square-root space).
 
 Not covered: no phone measurement of the extra cost; Metal output not run here.
-
-Next task: none queued for this feature.
-
 
 ## 2026-11-20 — Scene renderer on OpenGL ES; GLSL ES from the run-time shader compiler (ADR-0144 phase 2e)
 
@@ -2123,8 +2026,6 @@ Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): new `gpu_gles_tests` case re
 
 Not covered: compute-dependent GPU tests do not yet skip on GLES (they fail when the whole suite is forced onto GLES; CI runs them on Vulkan); no mobile driver or Android device; window presentation through GLES is untested.
 
-Next task: ADR-0144 phase 3 — Android manifest with Vulkan optional and `glEsVersion` 0x30000, the player falling back to GLES when SDL_GPU has no device (with an OpenGL-capable window), then make compute-only GPU tests skip cleanly on devices without compute.
-
 ## 2026-11-20 — Android and desktop fall back to OpenGL ES (ADR-0144 phase 3)
 
 Built: `rhi::DeviceDesc::gles_fallback` (SDL_GPU first, then OpenGL ES 3.0; both errors reported when neither works) and `platform::WindowDesc::opengl`. `victus run` / the Android player create the device before the window and open an OpenGL window when the device is GLES. `AndroidManifest.xml` requires `glEsVersion` 0x30000 and makes `android.hardware.vulkan.version` / `.level` optional. `VICTUS_REQUIRE_COMPUTE_OR_SKIP()` in the GPU fixture for the 14 compute-feature cases; the High-tier pass count accepts 16 passes without compute. CI (Linux) runs `victus_gpu_tests` with `VICTUS_GPU_DRIVER=gles` and a GLES player smoke test. `docs/ANDROID.md` describes the fallback.
@@ -2132,8 +2033,6 @@ Built: `rhi::DeviceDesc::gles_fallback` (SDL_GPU first, then OpenGL ES 3.0; both
 Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): `VICTUS_GPU_DRIVER=gles victus_gpu_tests` 198/198 cases, 24 339 assertions; new `gpu_gles_tests` case (fallback from an unknown SDL_GPU driver, plain window refused, three frames presented to an OpenGL window and read back). 3D template through `victus run`, GLES vs Vulkan, `victus compare`: Low FLIP mean 0.0031, Medium 0.0057, High 0.0148 (worst tile: the campfire, GPU particles off without compute). Full ctest green.
 
 Not covered: no Android device or emulator run; no GLES timing on phones; GPU particles, occlusion culling and volumetric fog stay off on GLES (no CPU fallback for GPU emitters).
-
-Next task: CI check for the GLES steps; then the TAA upscaler depth-clip disocclusion and thin-feature locks (ROADMAP ASR/FSR2 item).
 
 ## 2026-11-20 — Depth-based disocclusion in the TAA resolves (ADR-0147)
 
@@ -2143,8 +2042,6 @@ Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): new `gpu: taa depth disocclu
 
 Not covered: no phone timing of the extra R16F target (2 bytes/pixel written and 9 taps read); depth disocclusion for surfaces with object motion (needs FSR2's scattered previous depth, compute); Metal not run here.
 
-Next task: CI check for the GLES steps, then TAA thin-feature locks (ROADMAP ASR/FSR2 item).
-
 ## 2026-11-20 — CI fixes: gcc shadow error, Metal shadow-LOD edge budget
 
 Built: the reactive-mask pipeline lambda's `out` parameter (shadowing the render target `out` under gcc's `-Wshadow=local`, which broke both Ubuntu builds) is renamed; the per-cascade shadow LOD test's edge budget is 64 channels over 8 (was 40; Metal measured 41 on High, lavapipe 17), the mean-difference bound is unchanged.
@@ -2152,8 +2049,6 @@ Built: the reactive-mask pipeline lambda's `out` parameter (shadowing the render
 Verified: `g++ 15.2 -fsyntax-only -Wall -Wshadow=local -Werror` on `scene_renderer.cpp` and `gpu_taa_tests.cpp`; the LOD case passes locally (lavapipe).
 
 Not covered: the macOS run itself is only checked by the next CI run.
-
-Next task: confirm CI green on main including the GLES steps, then TAA thin-feature locks.
 
 ## 2026-11-20 — Thin-feature locks in the TAA resolves (ADR-0148)
 
@@ -2163,8 +2058,6 @@ Verified (Release, clang 21, Mesa 26.0.8 llvmpipe): new `gpu: taa keeps sub-pixe
 
 Not covered: no shading-change unlock (FSR2 compares luma at lock time), so a lit wire whose lighting jumps keeps its old history for up to 8 frames at 10 % per frame; no phone timing; Metal not run here; natively the luminance-weighted blend over-darkens a dark wire (1.44x the true darkness).
 
-Next task: refresh docs/audits/COMPETITOR_BENCHMARK.md for ADR-0144 to 0148, then the Priority 1 VICTUS Library and contextual audio plan.
-
 ## 2026-11-20 — Competitor benchmark refresh
 
 Built: refreshed `docs/audits/COMPETITOR_BENCHMARK.md` from `a61b143` to `f814aab`. Rows changed: 3D authoring (instanced foliage, world streaming, baked lighting), rendering (TAA reactive/disocclusion/thin-feature locks compared with UE TSR thin-geometry detection, GLES 3.0 backend), real-device (Android GLES fallback), animation (IK, layers, retargeting, morphs), physics (ragdolls, destruction, mesh colliders), audio (occlusion, reverb zones), debugging (crash reports), plugin SDK (was "missing", now implemented for runtime), and release process. Pre-releases noted: Godot 4.8 beta 4, UE 5.9 Preview 2, Unity 6.7 LTS announced. Also fixed the stale "no GLES fallback" cell in `KNOWN_LIMITATIONS.md`.
@@ -2172,8 +2065,6 @@ Built: refreshed `docs/audits/COMPETITOR_BENCHMARK.md` from `a61b143` to `f814aa
 Verified: each changed cell cites an ADR or a KNOWN_LIMITATIONS row; competitor stable versions checked on 2026-11-20 (Godot 4.7.2, Unity 6.3 LTS, UE 5.8.4). Docs only.
 
 Not covered: no side-by-side measurements; competitor pages for Chaos/MetaSounds/UMG still not re-fetched.
-
-Next task: Priority 1 plan Victus Library And Contextual Audio plan.
 
 ## 2026-11-20 — Per-platform texture profiles in exports (ADR-0149)
 
@@ -2183,8 +2074,6 @@ Verified: Linux gcc Release build; `victus_asset_tests` 38/38 (new case: android
 
 Not covered: no GPU test of the CPU-decode upload path; no device run. Pack-size numbers for a real project are in the game's BUILD_AND_TEST_LOG once measured.
 
-Next task: Android APK of the Special Ops showcase (`--target android`), then mobile performance.
-
 ## 2026-11-20 — Android orientation, tier foliage range, faster visibility (ADR-0150)
 
 Built: `VictusActivity` keeps the manifest orientation (`victus.orientation`, default `sensorLandscape`) when SDL creates the window, so phones with rotation locked upright start in landscape. Allocation-free LOD hysteresis history and a single LOD pick per draw. `RenderSettings::foliage_distance_scale` / `foliage_shadow_fraction` (Low 0.7 / 0.5, Medium 0.85 / 0.75). Per-stage `render.cpu.*` profiler zones in `SceneRenderer::render`; `frame.submitted`, `frame.culled`, `frame.shadow_casters`, `frame.reflection_probes` profile counters.
@@ -2192,8 +2081,6 @@ Built: `VictusActivity` keeps the manifest orientation (`victus.orientation`, de
 Verified: Linux gcc Release build; `victus_gpu_tests` 200/200 (foliage case extended), `victus_robustness_tests` 15/15. Special Ops forest at Low on lavapipe: visibility 2.41 to 0.97 ms, renderer CPU 4.69 to 3.48 ms per frame, same draws and triangles.
 
 Not covered: no device run of the orientation fix; phone frame times are not measurable here.
-
-Next task: Low-tier image stability on phones (foliage and rain shimmer), GPU triangle budget of the forest scenes.
 
 ## 2026-11-20 — Card LODs for leaf canopies, Low foliage LOD bias (ADR-0151)
 
@@ -2203,8 +2090,6 @@ Verified: Linux gcc Release build; `victus_render_tests` 66/66 (two new card-LOD
 
 Not covered: no phone frame times; the specular AA experiment was measured worse and not shipped (see the ADR).
 
-Next task: impostors for far trees; prologue camp image quality at Low; script and physics CPU time.
-
 ## 2026-11-21 — 4x MSAA with alpha to coverage on Low (ADR-0152)
 
 Built: `RenderSettings::msaa_samples` (Low 4) and `alpha_to_coverage`; multisampled forward pass with a resolve into the HDR target (`RenderGraph::write_color_resolved`, `write_depth(..., keep)`); `rhi::PipelineDesc::alpha_to_coverage` on SDL_GPU and GLES; `rhi::Device::supports_samples`; coverage ramp for alpha-tested materials in `pbr.frag`; `SceneStats::msaa_samples`; `msaa` line in the render-path report; `victus run --msaa`.
@@ -2212,8 +2097,6 @@ Built: `RenderSettings::msaa_samples` (Low 4) and `alpha_to_coverage`; multisamp
 Verified: Linux gcc Release build; `victus_render_tests` 67/67 (render-graph resolve case), `victus_gpu_tests` 202/202 (new `gpu_msaa_tests.cpp`: edge error 0.697 to 0.342, cut-out error 16.43 to 10.80 against a 4x4 supersampled reference; Low quality case), `victus_robustness_tests` 15/15.
 
 Not covered: no phone run; the cost of the multisampled pass on a Mali GPU is not measured. Vulkan sample-count support comes from SDL_GPU's format query and is not tested on a device here.
-
-Next task: prologue camp at night on Low (terrain cut, ambient fill, ground noise).
 
 ## 2026-11-21 — FP16 PBR: Lambert and environment BRDF in FP32; CI reference gate (ADR-0153)
 
@@ -2225,8 +2108,6 @@ Verified (Release, GCC 15.2, lavapipe, Ubuntu 26.04, 2 vCPU): `python3 tools/sha
 
 Not covered: CI's Mesa numbers are confirmed only by the CI run of this commit.
 
-Next task: confirm CI green; then the next production blocker in docs/PRODUCTION_READINESS_ROADMAP.md.
-
 ## 2026-11-21 — `.vpak` v2: zstd compression, BLAKE2b digests, Ed25519 signing (ADR-0154)
 
 Built: pack format version 2 (`engine/core/src/pack.cpp`): per-entry zstd frames with a 3 % minimum saving, BLAKE2b-256 per entry and over the TOC, optional Ed25519 signature trailer, strict end-of-file checks, parallel deterministic compression, per-read file handles (no reader mutex), version 1 read compatibility. `pack::generate/save/load_signing_key`, `pack::OpenOptions{trusted_keys, require_signature}`. Export: compression on by default, `--sign-key`, `--no-compress`, `--compression-level`; `export.json` gains `pack_version`, `payload_bytes`, `signing_public_key` and per-file `stored_bytes`, `codec`, `blake2b256` (replacing `fnv1a64`). Player: `player::pack_open_options` trusts the manifest's signer (or `--pack-key`). New `victus pack keygen|verify|list`. Zstandard 1.5.7 added to the fetched, pinned dependencies; `victus::os_random_bytes` moved to core.
@@ -2235,8 +2116,6 @@ Verified (Release, GCC 15.2, lavapipe, Ubuntu 26.04, 2 vCPU): `victus_core_tests
 
 Not covered: decode cost on a phone; Windows `BCryptGenRandom` path of `os_random_bytes` compiled only in CI; installers, OS code signing and patches remain open (B6).
 
-Next task: confirm CI; then the next blocker in docs/PRODUCTION_READINESS_ROADMAP.md (B7 script API versioning or B3 device loss).
-
 ## 2026-11-21 — Versioned script API 1.0 (ADR-0155, blocker B7)
 
 Built: `victus/script/api.hpp` (`kScriptApiVersion` 1.0, `parse_api_version`, `check_api_requirement`, `describe_api`, `api_symbols`, `diff_api`, `check_compatibility`, `check_snapshot_folder`); frozen snapshot `engine/script/api/victus_script_api_1.0.json` (20 globals, 126 Entity methods, 14 Entity members, 6 Bridge methods, 15 callbacks); `Entity` members moved from `strcmp` chains to one property table shared by `__index`/`__newindex` and the description; `HostOptions::script_api` (create() returns `VersionMismatch` when incompatible); `victus.project` `"script_api"` (new projects stamp 1.0, files without it read as 1.0, malformed values rejected), passed by the player, CLI and the three Studio script hosts; `victus check` project error; `victus script-api [--out|--write|--check]`; `victus info`/`version` print it; docs/SCRIPT_API.md. Also fixed the pack v2 test use-after-free that kept CI red after 8649027 (c444772).
@@ -2244,8 +2123,6 @@ Built: `victus/script/api.hpp` (`kScriptApiVersion` 1.0, `parse_api_version`, `c
 Verified (Release, GCC 15.2, lavapipe, Ubuntu 26.04, 2 vCPU): `victus_script_tests` 6 new cases (88 assertions: version parsing, compatibility rules incl. narrowing rw to r, live description includes VICTUS bindings and excludes Luau libraries, snapshot match, folder error messages, host refusal); `victus_project_tests` new script_api case (25 assertions); `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build/release -j2` 39/39; `victus script-api --check engine/script/api` passes; clang-tidy clean on api.cpp, script_lua.cpp, project.cpp. `victus_core_tests` 75/75 under ASan+UBSan for c444772.
 
 Not covered: argument lists and return-table shapes; deprecation warnings.
-
-Next task: confirm CI on this commit; then B3 (GPU device-loss recovery design) or generated Luau type definitions.
 
 ## 2026-11-21 — Script budgets charge CPU time (ADR-0156)
 
@@ -2256,8 +2133,6 @@ Built: `detail::CallBudget` replaces the call deadline. Budget checks stay on `s
 Verified (Release, GCC, 2 vCPU): `victus_script_tests` 126/126; new case: 50 ms budget, a native call that blocks 300 ms followed by a 200 000-iteration loop succeeds (the old wall-clock budget failed it); `while true do end` still fails with "time budget" in under 2 s, also right after a blocking call. Full `ctest` under `VICTUS_REQUIRE_GPU=1` before push.
 
 Not covered: CPU clock granularity on Windows (`GetThreadTimes` ticks at about 15.6 ms) was not measured here; Windows/macOS behaviour is verified only by CI.
-
-Next task: confirm CI; then B3 (GPU device-loss recovery design) or generated Luau type definitions.
 
 ## 2026-11-21 — Weighted bone masks, layer sync, FABRIK joint limits and the Studio Layers view (ADR-0159-0161)
 
@@ -2271,8 +2146,6 @@ Also built: FABRIK cone joint limits (ADR-0161): `solve_fabrik(..., max_bend)` a
 
 Not covered: the window shows masks read-only (edit the .vanim); no sync markers (foot-contact events); no reusable mask assets; IK limits are one symmetric cone per chain (no per-joint, elliptical or twist limits); no foot locking.
 
-Next task: foot locking / automatic foot placement, or Studio front-end (curve editor).
-
 ## 2026-11-21 — Ragdoll get-up (ADR-0158)
 
 Built: `PhysicsWorld::begin_ragdoll_get_up(scene, root, blend_seconds)` returns `RagdollGetUp {started, face_up, position, rotation, reason}`. A passive/powered ragdoll's hips orientation tells whether it lies on its back (new serialized `RagdollComponent::front`, default -Z); the root moves to the ground under the hips (raycast ignoring the character) and turns towards the feet (face up) or head (face down), the mode switches to Kinematic and the bones and kinematic bodies blend (smoothstep, parent-local lerp/slerp) from the lying pose to the animation over `blend_seconds`; the last frame writes the animated pose exactly. `RagdollState::getting_up`, `get_up_progress`. Luau `entity:ragdoll_get_up([blend])` returns `{face_up, position, rotation}` or `nil, reason`; script API raised to 1.1 with a new frozen snapshot. Studio: the Ragdoll card shows "Get Up" in play mode (`Editor::ragdoll_get_up`).
@@ -2280,8 +2153,6 @@ Built: `PhysicsWorld::begin_ragdoll_get_up(scene, root, blend_seconds)` returns 
 Verified (Release, GCC, 2 vCPU): two new `victus_physics_tests` cases (back and front falls of the 16-bone humanoid; values in ADR-0158) and the existing 89 pass; `victus_script_tests` ragdoll case extended (binding, rejection with reason, blend ends); `victus_editor_tests` Ragdoll Lab case: Get Up in play raises Orion's head more than 0.5 m after 60 frames and is refused in edit mode. Full `ctest` under `VICTUS_REQUIRE_GPU=1` before push.
 
 Not covered: no get-up animation clips ship (the caller plays its own); feet may slide during long blends; no pose matching against clip first frames; ragdolls still do not move their root while simulating.
-
-Next task: Studio front-end maturity (curve editor / dependency inspector) or editor device recovery.
 
 ## 2026-11-21 — GPU device-loss recovery in the player (ADR-0157, blocker B3 partial)
 
@@ -2291,15 +2162,11 @@ Verified (Release, GCC, lavapipe, 2 vCPU): `victus_device_loss` extended: with `
 
 Not covered: a real driver reset or GPU removal (none available); sanitizer lanes run without a GPU, so recovery has no ASan run; the editor still autosaves and exits; models added with `add_model` are not restored; Android surface loss is a separate path (lifecycle suspend).
 
-Next task: editor device recovery (UI renderer, thumbnails, viewport) or generated Luau type definitions.
-
 ## 2026-11-21 — Engine landscape and gap audit (docs only)
 
 Built: [docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md): what an engine must provide, the market, a comparison with Unreal 5.8, Unity 6.3, Godot 4.7, O3DE 25.05, Bevy 0.18, Defold, Flax, Stride and CRYENGINE, and a register of 37 gaps (GAP-01 to GAP-37) with severity and fix direction. ROADMAP gains a "City-scale simulation" item for the maintainer's 2026-11-21 showcase direction; RESEARCH_REGISTER records the sources.
 
 Verified: documentation only; no code changed, nothing built. Competitor rows come from vendor documentation; no side-by-side measurement exists.
-
-Next task: GAP-08 (persistent GPU instance buffers and culling) measured with `victus_render_bench` before and after.
 
 ## 2026-11-21 — Retained instance groups with cluster culling (ADR-0162, GAP-08 slice 1)
 
@@ -2312,15 +2179,11 @@ Verified (Release, GCC, lavapipe, 2 vCPU):
 
 Not covered: no real GPU or phone; foliage, terrain scatter and world scenes still use the per-frame path; no compute culling inside clusters; no editing of individual copies.
 
-Next task: move foliage scatter onto instance groups (GAP-08 slice 2), then the simulation scheduler (GAP-09).
-
 ### 2026-11-21 — Foot placement and foot locking (ADR-0163)
 
 Built: `FootPlacement`/`FootContact` components (engine/animation/foot_placement), evaluated by the animation system between sampling and IK: ground probes under each foot, pelvis drop for the lower foot, smoothing, tilt to the ground normal, foot locking with release distance. `runtime::physics_ground_probe` connects them to the physics world in the player, CLI and Studio play mode. Studio: Inspector "Feet on the ground" card (add, locking toggle, remove; undoable), command search entry, View > IK and Foot Placement overlay.
 
 Verified: `victus_animation_tests` (7 foot placement cases, Release), `victus_editor_tests` "studio feet" (GPU, offscreen), full ctest and clang-tidy on the changed files. Not verified: visual inspection on an animated walk over stairs (the template Robot has no walk clip on stairs); Windows/macOS builds rely on CI.
-
-Next task: GAP-24 wheeled vehicles behind the physics interface, or sync markers for the animation row.
 
 ## 2026-11-21 — Foliage on cached instance groups (ADR-0164, GAP-08 slice 2)
 
@@ -2334,8 +2197,6 @@ Verified (Release, GCC, lavapipe, 2 vCPU):
 
 Not covered: no real GPU or phone frame capture; no compute culling; the draw-distance edge is cluster-granular; painting a chunk rebuilds the entity's whole group.
 
-Next task: simulation schedule with phases and LOD tick rates (GAP-09, ADR-0165).
-
 ## 2026-11-21 — Ordered systems and simulation LOD (ADR-0165, GAP-09 slice 1)
 
 Built: `Simulation::add_system(name, phase, fn, SystemOptions{after, before, interval, offset})` with a stable depth-first order per phase, cycle and unknown-name reporting (`schedule_diagnostics()`, logged by the player), interval systems that receive the summed delta of skipped passes, and `schedule(phase)` for tools. `SimulationLod` / `SimulationLodSource` components, `SimulationLodSettings` resource (30/80/200 m, every 1/2/4/8 frames, 10 % hysteresis, camera fallback) and the built-in `simlod.assign` PreUpdate system with staggered due frames. Consumers: behaviour trees (component and `set_tree` trees; `AiStats::lod_skipped`), animators (`AnimationStats::lod_skipped`), Rotator, Oscillator. Player profile counters `sim.lod_entities`, `sim.lod_due`, `sim.lod_tier0..3`.
@@ -2348,8 +2209,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 
 Not covered: no parallel execution of independent systems; physics, scripts and particles ignore LOD; no screen-size or visibility term; no city-scale frame capture yet.
 
-Next task: GAP-24 wheeled vehicles on Jolt's `VehicleConstraint` (ADR-0166).
-
 ## 2026-11-21 — Wheeled vehicles (ADR-0166, GAP-24)
 
 Built: `Vehicle` and `VehicleWheel` components (engine, gearbox, differentials, anti-roll, per-wheel suspension, steering, brakes, grip) driving Jolt's `WheeledVehicleController` through `VehicleConstraint`; `make_vehicle(scene, chassis)` for a 4-wheel default; `PhysicsWorld::set_vehicle_input` / `vehicle_input` / `vehicle_state`; `vehicle_input_from(InputSource*, speed)` and the `physics.vehicle_input` PreUpdate system for player-driven cars (honours input routing). Wheel transforms are written back each step. Luau `entity:set_vehicle_input(forward, steer, brake, handbrake)` and `entity:vehicle_state()` (script API 1.1, unreleased). Studio "Drivable vehicle" card with undoable `Editor::make_vehicle` and a player-input toggle.
@@ -2361,8 +2220,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - full build, 0 warnings; `ctest --test-dir build -j2`: 40/40 pass; 4 GPU reference suites skipped as before.
 
 Not covered: no tracked vehicles or motorcycles; no tyre-model tuning against real data; no network replication of vehicle state; no AI drivers yet (traffic is next).
-
-Next task: GAP-22 lane-graph traffic with signals and IDM agents (ADR-0167).
 
 ## 2026-11-21 — Lane-graph traffic (ADR-0167, GAP-22 slice 1)
 
@@ -2377,8 +2234,6 @@ Verified (Release, GCC 15.2, 2 vCPU):
 
 Not covered: no lane changes, protected turns, pedestrians or routing; agents ignore physics bodies; no Studio road editor or lane overlay; no rendered city capture yet.
 
-Next task: GAP-20 procedural city (road graph, blocks, lots, buildings) feeding this lane graph.
-
 ## 2026-11-21 — Tiled navmesh (ADR-0168, GAP-23)
 
 Built: `NavMeshSurfaceComponent::tile_size` (reflected, serialized); automatic tiling above 1,048,576 voxel columns; snapped tile grid with up to 4,096 tiles at full voxel detail; per-source content hashes and per-tile hashes; parallel tile cooking (`NavigationSettings::build_threads`); incremental installs with `removeTile`/`addTile` and agent re-registration; `NavStats::tiles` and `tiles_rebuilt`.
@@ -2389,8 +2244,6 @@ Verified (Release, GCC 15.2, 2 vCPU):
 - cross-tile diagonal path 254.6 m within 3 % of the straight line; an agent crosses tile borders through an incremental rebuild and arrives within 0.6 m.
 
 Not covered: no TileCache obstacle carving, no streaming of tiles with world cells, no off-mesh links; gather still visits all colliders on every change check.
-
-Next task: GAP-29 UI widgets (slider, text input, rich text) and a UI editor canvas.
 
 ## 2026-11-21 — UI widgets, text input and rich text (ADR-0169, GAP-29 slice 1)
 
@@ -2403,8 +2256,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 
 Not covered: visual UI editor canvas, text selection/clipboard/multi-line, key repeat, Studio play-mode text input.
 
-Next task: GAP-17 custom shaders beyond the surface-shader limits (UI editor canvas follows later in GAP-29).
-
 ## 2026-11-21 — Surface shader vertex functions (ADR-0170, GAP-17 slice 1)
 
 Built: optional `void vertex(VertexInput i, inout Vertex v)` in `.vshader` files; embedded vertex template compiled per shader in five variants (static, skinned, lightmapped, shadow, skinned shadow); vertex uniform slot `VertexMaterial`; per-shader forward and shadow pipelines (sun cascades, local lights, rain occlusion); `GpuAssetCache::surface_vertex_stage`; `compile_surface_shader` validates the vertex stage for Studio, `victus check` and `victus export`.
@@ -2414,8 +2265,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - `victus_gpu_tests -tc="gpu: surface shader*"` 2 cases / 89 assertions: function detection and stripping, vertex-only compile, error at `wave.vshader:3`, extra sampler refused; plane moved 10 m covers one half of the view only; shadow-pass-only offset of 2 m moves the cube's shadow beside it (floor red 237 under the cube vs 175 moved; `surface_vertex_shift.png`, `surface_vertex_shadow.png` inspected).
 
 Not covered: vertex functions in the depth prepass and motion vectors (no SSAO, static TAA reprojection), culling bounds growth, texture sampling in `vertex()`, named textures/uniforms; no per-frame cost benchmark yet (one extra pipeline per shader, no extra draws).
-
-Next task: GAP-17 slice 2 (named textures and uniforms in `.vshader`), then GAP-30 FBX import and glTF cameras/lights.
 
 ## 2026-11-21 — Named surface shader parameters and textures (ADR-0171, GAP-17 slice 2)
 
@@ -2427,8 +2276,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 
 Not covered: more than four parameter slots, int/bool/array uniforms, per-texture samplers or sRGB hints; vertex functions still skip the depth prepass and motion vectors and do not grow bounds; no per-frame cost benchmark (one extra descriptor per custom texture, no extra draws).
 
-Next task: GAP-30 FBX import (ufbx) and glTF cameras/lights, then GAP-27 audio effects and HRTF.
-
 ## 2026-11-21 — glTF lights and cameras (ADR-0172, GAP-30 slice 1)
 
 Built: `KHR_lights_punctual` (directional, point, spot) and glTF `cameras` (perspective, orthographic) in the importer, cooked model format 10 (`ModelLight`, `ModelCamera`, `ModelNode::light/camera`, index validation), importer version 8; `ModelImportSettings::import_lights`, `import_cameras` and `light_intensity_scale` (default 1/683: lux and candela to VICTUS units, as Blender's exporter's 683 lm/W); `instantiate` adds `LightComponent` (range derived from intensity when unlimited, cone radians to degrees) and non-primary `CameraComponent` on the node entities, including mesh-less nodes; `export_gltf` writes both back (intensity x683) so models round-trip.
@@ -2438,8 +2285,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - `victus_asset_tests` new `model_scene_objects_tests.cpp`: 69 assertions (parse of all three light types and both camera types, scale applied to ranges and clip planes, intensity scale and opt-out settings, cooked round trip, bad indices refused, instantiated components, export/re-import round trip).
 
 Not covered: FBX import, light cookies/IES, physical camera properties (aperture, sensor), animated light/camera properties.
-
-Next task: GAP-30 slice 2, FBX and OBJ import through ufbx.
 
 ## 2026-11-21 — FBX and OBJ import through ufbx (ADR-0173, GAP-30 slice 2)
 
@@ -2453,8 +2298,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 
 Not covered: separate roughness/metalness texture packing, bump-to-normal conversion, layered/procedural textures, animated light/camera/material properties, more than one skin deformer per mesh, a Studio UI for model import settings; no large-file import benchmark yet.
 
-Next task: GAP-27 audio effects and HRTF.
-
 ## 2026-11-21 — Asset Store providers and installs (ADR-0174)
 
 Built: new module `engine/library` (`VICTUS::Library`): `Provider` interface with Poly Haven, ambientCG, Smithsonian Open Access 3D, Sketchfab (user token), BigSoundBank, NPS Sound Gallery and Kenney (browse + downloaded-ZIP import); `HttpClient` over the system `curl` program (https only for requests and redirects, unique User-Agent) with a user-dir response cache; licence model and install gate (commercial use + modification + in-game redistribution); two-phase `stage()`/`commit()` installs into `assets/library/<provider>/<slug>` with MD5 checks, size caps, cancellation and ZIP filtering; material sets become a `.vmat` with DX→GL normal flip, ORM packing and opacity merge; `provenance.json`, `LICENSE.txt` and a regenerated project `CREDITS.md`, which `victus export` now copies next to the game. `zip::read` gained `ReadOptions` (inflate callback for deflated entries, total-size budget, directory skipping). CLI `victus library providers|search|install|import-zip|list|remove|credits`. Also fixed: `.gitignore` ignored `*.obj`, so ADR-0173's reference `tests/data/fbx/blender_293_half_skinned.obj` was never committed and `victus_asset_tests` failed on a clean checkout; the file (unmodified, ufbx v0.23.1 `data/`) is now tracked.
@@ -2466,8 +2309,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - clang-tidy (LLVM 23.1, `tools/lint/run_clang_tidy.py`) on `engine/library`, `zip.cpp`, `export.cpp` and `tools/cli/main.cpp`: 0 diagnostics in changed code (LLVM 23's new `bugprone-signed-bitwise` reports pre-existing `1u << n` constants in other headers; CI pins the Ubuntu clang-tidy).
 
 Not covered: the Studio Asset Store window (next), offline starter pack, height maps in `.vmat`, EXR HDRIs, Draco models, one-click Kenney.
-
-Next task: Studio Asset Store window.
 
 ## 2026-11-21 — Studio Asset Store window (ADR-0174)
 
@@ -2546,14 +2387,12 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - **Built:** reusable character pipeline in `tools/characters` (MakeHuman CC0 base meshes fitted and reworked, 60-joint skeleton keeping the 21 core joints and asset IDs, baked PBR maps, procedural clip library, LOD chain), replacing the old SDF generator and the `.blend` source; Orion and Nova GLBs in the engine and arena sample; `KHR_mesh_quantization` import; `rgba8_max_size` import setting; machine-wide shared cooked-asset cache (`VICTUS_SHARED_CACHE`, `VICTUS_SHARED_CACHE_MB`); CI job `character-pipeline`.
 - **Verified:** `ninja -C build/release` OK; `victus_asset_tests -tc="starter characters*,shared cooked*,model import settings*,texture compression*"` 10 cases / 912 assertions passed; `tools/characters/test_pipeline.py` 7/7 earlier in the session; `victus new --template 3d` 24.4 s first project, 1.3 s second; runtime screenshot of the idle pose checked in `victus run --screenshot`.
 - **Not covered:** the full `ctest` suite was not rerun on this exact tree (earlier run failed only on cases since fixed: upstream FBX fixture, LOD threshold, perf budgets re-baselined). The committed GLBs predate the idle-arm fix in `anim.py`; Idle still holds the arms near the bind A-pose until the regenerated GLBs land in the next commit.
-- **Next task:** commit regenerated GLBs with the idle-arm regression test, runtime screenshots, full ctest; then equipment parts and attach API.
 
 ## 2026-11-21 — Starter characters: natural idle arms (ADR-0179 follow-up)
 
 - **Built:** `tools/characters/anim.py` measures arm angles from the rest A-pose and rotates the upper arms down before the clip bends (children conjugated), so Idle, Walk, Run and Interact hold the arms at the sides instead of in the bind A-pose. Regenerated `victus_orion.glb` and `victus_nova.glb` (engine data and arena sample; asset IDs unchanged). New regression check in `tests/assets/template_character_tests.cpp`: during Idle the shoulder-to-wrist vector stays within about 25 degrees of vertical.
 - **Verified:** `build_characters.py --out /tmp/full` (Nova 128,816 triangles, 60 joints, 44 blend shapes, 41 clips); `victus_asset_tests -tc="starter characters*"` 3 cases / 727 assertions passed; `victus run --frames 90 --quality high --screenshot` for an Orion and a Nova project, crops saved as `docs/images/characters/victus_runtime_{orion,nova}.jpg` (VICTUS runtime renders).
 - **Not covered:** full `ctest` not rerun on this tree.
-- **Next task:** full ctest; equipment parts and attach API.
 
 ## 2026-11-21 — Character validation, socket attachment and twist drivers (ADR-0181, ADR-0182)
 
@@ -2561,7 +2400,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - **Verified:** full `ctest --test-dir build/release -j2` before these changes on main 52922f6: 42/42 passed (526 s). After them: `victus_animation_tests` 66 cases passed (new "twist drivers"), `victus_scene_tests` and `victus_script_tests` all passed, `victus_asset_tests -tc="starter characters*,character validation*"` 4 cases / 749 assertions passed, `victus_editor_tests -tc="*nim*,*ontroller*,*script api*,*character*"` passed, `ctest -R "cli_smoke|tools|script|scene"` passed; `victus character-check orion` and `nova`: OK, 0 errors, 0 warnings (60 joints, 8/8 sockets, 125,184 / 128,816 triangles, 3 LODs, 41 clips).
 - **Not covered:** full ctest not rerun after these changes; no visual before/after of the forearm twist in a render.
 - **Commit:** f3194ce on main.
-- **Next task:** authored equipment parts on the sockets; Studio character validation panel.
 
 ## 2026-11-21 — Sun contact shadows (ADR-0183)
 
@@ -2584,8 +2422,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - Mid-fade screenshot of the test sphere (`test_output/lod_fade_mid.png`) checked by eye against the snapped coarse level: identical silhouette, no holes.
 
 Not covered: instanced foliage groups and blended draws still snap; no geomorphing; cost on real GPUs unmeasured.
-
-Next task: volumetric fog noise and self-shadowing (ENGINE_BENCHMARK gap 3).
 
 ## 2026-11-21 — Starter character equipment (ADR-0185)
 
@@ -2614,7 +2450,6 @@ Next task: volumetric fog noise and self-shadowing (ENGINE_BENCHMARK gap 3).
 - **Not covered:**
   - No numerical clearance check in animated poses; the rigid pack and the boot toe box under strong spine or toe bends were judged only from the runtime screenshots.
   - No close-up runtime review of the gear.
-- **Next task:** Studio character workbench and validation panel; posed clearance check over the clip library.
 ## 2026-11-21 — Heterogeneous volumetric fog and self-shadowing (ADR-0186)
 
 Follows the LOD cross-fade (ADR-0184). Environments can break volumetric fog and fog volumes into drifting noise patches (`volumetric_noise`, `volumetric_noise_scale`, `volumetric_wind`) and let thick fog shade the sun light behind it (`volumetric_self_shadow`); both default off.
@@ -2625,8 +2460,6 @@ Verified (Release, GCC 15.2, 2 vCPU, lavapipe under xvfb):
 - `VICTUS_REQUIRE_GPU=1 ctest --preset release -j2`: 42/42 passed (reference scenes and perf budgets unchanged: both features default off).
 
 Not covered: no scene or template enables the new fields yet; fog does not shadow ambient or local lights; cost on real GPUs unmeasured.
-
-Next task: clouds in reflection probes and temporal reprojection of the cloud target (ENGINE_BENCHMARK gap 3, second half).
 
 ## 2026-11-22 — CI repair, asset `.meta` race and LOD test search (commits b21cefe and following)
 
@@ -2653,8 +2486,6 @@ Verified (Release, clang 21, 2 vCPU, lavapipe):
 
 Not covered: lavapipe only; materials with custom vertex stages are skipped; no project or template sets the flag yet.
 
-Next task: TAAU on Low (measured), then Studio dependency inspector and import queue.
-
 ## 2026-11-22 — Low tier switches to TAAU below 0.65 render scale (ADR-0188)
 
 `RenderSettings::taa_below_scale` (0 = never; the Low preset uses 0.65): with `taa` off and `temporal_upscale` on, TAA with temporal upscaling replaces MSAA and FXAA while `render_scale` is below the threshold, and turns off again at 0.05 above it. `SceneStats::taa_by_scale` and the render-path report show the switch; `victus run --taa off` disables it.
@@ -2666,8 +2497,6 @@ Verified (Release, clang 21, 2 vCPU, lavapipe):
 
 Not covered: phone GPUs (Adreno, Mali, Apple) are not measured; the threshold may move there.
 
-Next task: Studio background import queue (ADR-0189).
-
 ## 2026-11-22 — Background import queue in the Studio (ADR-0189)
 
 `assets::ImportQueue` cooks textures and models on worker threads with its own `AssetDatabase`, with per-file state, messages, errors and timings, de-duplication, pause, cancel and retry. The Studio queues everything on project open, on Reimport All and for dropped files instead of importing synchronously; finished items are swapped in each frame through the hot-reload path. New Import Queue panel (Assets > Import Queue..., Window > Content, status-bar "Importing n/m").
@@ -2678,8 +2507,6 @@ Verified (Release, clang 21, 2 vCPU, lavapipe):
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 passed (541.57 sec).
 
 Not covered: running imports cannot be interrupted; the viewport still cooks assets it needs immediately on the main thread; import throughput on large real projects is not measured.
-
-Next task: sequencer curve editor.
 
 ## 2026-11-22 — LOD cross-fade test: compare against both levels
 
@@ -2701,8 +2528,6 @@ Verified (Release, gcc, 2 vCPU, lavapipe):
 
 Not covered: multi-key/box selection, rotation curves (timeline only), per-component tangent modes; the curve view was exercised by automated input, not by a person.
 
-Next task: Studio drag-and-drop reparenting in the behaviour-tree editor, then editor plugin loading.
-
 ## 2026-11-22 — Drag-and-drop reparenting in the behaviour-tree editor (ADR-0191)
 
 `BehaviorTreeDocument::reparent(node, new_parent, index)` moves a node with its subtree under another parent or to another position (one undo step, none for a no-op); `reparent_problem` explains refusals (the root, into its own subtree, a leaf, a full decorator). The canvas drags a node onto another: the middle makes it the last child, the left/right edge places it before/after among the target's siblings, with a ghost, outline or insertion bar, red with a tooltip reason for invalid drops, Escape to cancel. Dragging the background still pans.
@@ -2713,8 +2538,6 @@ Verified (Release, gcc, 2 vCPU, lavapipe):
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 passed (564 s).
 
 Not covered: multi-node drag, auto-scroll at the canvas edge; the drag was exercised by automated input, not by a person.
-
-Next task: editor plugin loading, then the visual UI editor canvas.
 
 ## 2026-11-22 — Native plugins in the Studio with editor commands (ADR-0192)
 
@@ -2728,8 +2551,6 @@ Verified (Release, gcc, 2 vCPU, lavapipe):
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 passed (622 s).
 
 Not covered: Windows DLL locking during Reload (only Linux was run), plugin panels or inspectors, selection access for commands; the panel was exercised by automated frames, not by a person.
-
-Next task: the visual UI editor canvas.
 
 ## 2026-11-22 — CI: main runs are no longer cancelled by the next push
 
@@ -2746,7 +2567,6 @@ Verified:
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 pass (577 s).
 
 Not verified: use by a person (moderated test). Limits in KNOWN_LIMITATIONS (single selection, no alignment or style tools).
-Next task: rendering gaps (area lights and cookies, GAP-13).
 
 ## 2026-11-22 — CI fixes: racy import queue test, missing GPU skip in the Studio plugin test
 
@@ -2773,7 +2593,6 @@ Verified:
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 pass (729 s).
 
 Not verified: real GPUs (lavapipe only). No real-time area shadows (documented in KNOWN_LIMITATIONS).
-Next task: light cookies for spot lights (remaining half of GAP-13).
 
 ## 2026-11-22 — Documentation drift lint (GAP-42)
 
@@ -2853,7 +2672,6 @@ Verified:
 - `VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen ctest --test-dir build -j2`: 42/42 pass (683 s).
 
 Not verified: real GPUs (lavapipe only). Point and directional cookies, mip maps for cookies (documented in KNOWN_LIMITATIONS).
-Next task: screen-space / planar reflections (GAP-16).
 
 ## 2026-11-22 — Screen-space reflections on water (ADR-0196)
 
@@ -2867,7 +2685,6 @@ Verified:
 - Full ctest before the golden and changelog update: 41/43, failing only `victus_reference_scenes` (the expected water change, worst tile FLIP 0.027) and `victus_docs_lint` (ADR-0196 not yet in CHANGELOG); both pass when rerun after the fix (`ctest -R "victus_reference_scenes|victus_docs_lint"`); no code changed between the runs.
 
 Not verified: real GPUs (lavapipe only).
-Next task: screen-space reflections on opaque glossy surfaces.
 
 ## 2026-11-22 — World-space triplanar materials and CC0 starter content (ADR-0197)
 
@@ -2881,7 +2698,6 @@ Verified:
 - Full `VICTUS_REQUIRE_GPU=1 ctest -j2`: 42/43; only `victus_perf_budgets` failed (template-3d live textures 61 > 60, the HDR sky); re-baselined to 67 and `ctest -R victus_perf_budgets` passes.
 
 Not verified: real GPUs (lavapipe only); the full ctest run; reference-scene goldens (no reference scene uses triplanar, so none should change).
-Next task: object-space triplanar for moving objects; starter materials in samples/arena.
 
 ## 2026-11-22 — GLES: per-device texture unit limits (fixes CI)
 
@@ -2932,14 +2748,12 @@ Not verified: real GPUs. The 3D template's crates and moving platforms keep flat
   - Runtime screenshots (`victus_runtime_*.jpg`, `template_3d.jpg`) still show the previous characters.
   - Plate overlap at extreme poses has not been checked numerically.
   - Real GPUs.
-- **Next task:** Recapture the runtime screenshots and the head close-up; posed plate clearance check over the clip library.
 
 ## 2026-11-22 — Runtime screenshots of the Frame mannequins
 
 - **Built:** recaptured `docs/images/characters/victus_runtime_orion.jpg` and `victus_runtime_nova.jpg` (600x600 crops) and `docs/images/template_3d.jpg` (1280x720) with the ADR-0198 characters.
 - **Verified:** `victus new --template 3d [--character nova]`, then `victus run --frames 40|90 --width 1280 --height 720 --quality ultra --screenshot` on lavapipe. For the close-ups the follow camera was replaced by a fixed camera 4.3 m in front and the HUD was removed. Checked by eye: Orion's cyan visor eyes and chevron, Nova's amber trim; no missing textures or skinning errors in the bind pose.
 - **Not verified:** real GPUs; moving poses up close.
-- **Next task:** Blender head close-up (`blender_render_heads.jpg`) and `nocode_3d.jpg`.
 
 ## 2026-11-22 — Screen-space reflections on opaque glossy surfaces (ADR-0199)
 
@@ -2982,7 +2796,6 @@ Not verified: real GPUs.
   - Phone frame times.
   - The CPU gap for 60-joint characters (Orion/Nova); only the 2-joint test rig was timed.
   - A scene with thousands of agents in the Studio.
-- **Next task:** GAP-10 slice 2: a crowd spawner, animation LOD (Animator hand-off near the camera) and impostor cards far away, sharing GAP-11's impostor baker.
 
 ## 2026-11-22 — Point and directional light cookies (ADR-0201)
 
@@ -3012,7 +2825,6 @@ Not verified: real GPUs, Metal and D3D12 (compiled only); `victus_editor_tests` 
   - Real GPUs and phones.
   - A city with thousands of pedestrians *and* vehicles in the player (each was tested separately at small counts).
   - Physics cost of the static colliders at large city sizes.
-- **Next task:** GAP-14 emissive night windows and street lights for the generated city, then GAP-11 HLOD/impostors for distant cells.
 
 ## 2026-11-22 — Clear coat materials and helmeted Frame redesign (ADR-0203, ADR-0204)
 
@@ -3043,7 +2855,6 @@ Not verified: real GPUs, Metal, D3D12 and GLES devices; posed plate clearance ac
   - `victus_script_tests -tc="*cloth*"`: 9 assertions; script API JSON tests pass.
   - Timing (Release, 2-core sandbox, wind on, mean over 120 steps): 16×16 sheet 0.17 ms/step; 16 such sheets 2.65 ms; 32×32 sheet 0.62 ms; 16 such sheets 11.0 ms.
 - **Not verified:** rendering of cloth on a GPU (the mesh path is the existing procedural-mesh path); the Studio viewport outside Play; real devices.
-- **Next task:** stream cloth vertices into a reused GPU buffer instead of a new mesh per frame, and add "Add Cloth" to the Studio.
 
 ## 2026-11-22 — Dual quaternion skinning and skeleton extension (ADR-0206)
 
@@ -3063,7 +2874,6 @@ Verified (Release, 2-core sandbox):
   - `victus_asset_tests -tc="skeleton*"`: 8 cases, 276 assertions, including import from a file with a migration (applied, compatible, listed as a dependency), the same migration listed twice (fails naming the file), escaping and missing paths (fail), memory import (warns, skips).
   - `victus_editor_tests -tc="studio skeleton*"` (Vulkan lavapipe): 36 assertions. On the 3D template's Orion: DQS on every skinned mesh and back with one undo step; LowerArm.R rolled 150 and bent 110 degrees: 15 collapsed triangles with LBS, 0 with DQS (of 182,096); a `Socket.Visor` bone added as `orion.glb.rig2.vrig` re-imports with every existing bone compatible; a duplicate bone writes nothing.
   - `victus skeleton orion --deformation` (ctest `victus_cli_skeleton`): 69 bones, 60 joints, 8 sockets, layout d833069a902c6d93; LowerLeg.L rolled 150 and bent 115 degrees: 36 collapsed triangles with LBS, 7 with DQS.
-- Next task: creature and complex humanoid test rigs with runtime-renderer deformation captures and CPU/GPU/memory measurements (done, ADR-0207), then viewport bone and weight heatmap overlays in the Studio.
 
 ## 2026-11-22 — Skin weight import warnings
 
@@ -3090,7 +2900,6 @@ Verified (Release, 2-core sandbox):
 - Memory: palette 64 B per joint per skinned instance (quadruped 2,432 B, mech 832 B, Orion 3,840 B, complex humanoid 4,736 B); skin stream 24 B per vertex (quadruped 108,384 B).
 - `victus skeleton quadruped --deformation`: 40 bones, 38 joints, layout 83bccaeb875432a0; FrontUpperLeg.L rolled 150 and bent 115 degrees: 5 collapsed triangles with LBS, 0 with DQS.
 - Not verified: GPU cost on real hardware; Metal and D3D12.
-- Next task: Studio viewport bone and weight heatmap overlays, pose editing and socket editing (done, ADR-0208), then corrective shapes driven by joint angles.
 
 ## 2026-11-22 — Studio skeleton overlays, pose editing and socket moves (ADR-0208)
 
@@ -3103,7 +2912,6 @@ Verified (Release, 2-core sandbox):
 - `victus_editor_tests -tc="studio skeleton*"` (Vulkan lavapipe): 2 cases pass. On the 3D template's Orion: 92 overlay lines, one highlighted, at least 32 socket lines; the centre of the vertices weighted above 0.5 to Hand.R lies 0.06 m from the joint ((-0.488, 0.813, 0.513) vs (-0.453, 0.857, 0.517)) and follows it when LowerArm.R is posed, and undo restores it to 1e-4 m; reset pose restores two posed bones in one step; a socket moved 4 cm in the scene is saved as a `.vrig` migration and the re-imported model has the new transform; Hand.R is refused.
 - Overlay cost on Orion (CPU, measured in the test, 10 calls averaged, one run): bones 0.61 ms for 92 lines; weights 3.50 ms for 3,859 points (it skins all of Orion's vertices; CPU LBS alone measured 1.69 ms under ADR-0207).
 - Not verified: the overlay on a real display (the tests run offscreen); IK preview in the card (the existing View > IK overlay still covers IK chains).
-- Next task: corrective blend shapes driven by joint angles (done, ADR-0220), then skeleton and animation LOD.
 
 ## 2026-11-22 — Particle colour gradients and size curves (ADR-0209)
 
@@ -3119,7 +2927,6 @@ Verified (dev build, 2-core sandbox):
 - `victus_editor_tests -tc="studio inspector*"` (Vulkan, lavapipe): 3 cases pass, including the Inspector drawing a gradient and a curve for a selected emitter and the component saving and loading them.
 - `victus_scene_tests`, `victus_sequencer_tests` pass; `compile_shaders.py --check`: up to date (63 shaders).
 - Not verified: Metal and D3D12 (shader text translated by SPIRV-Cross, not run); GLES has no GPU particle path; GPU cost of the curve lookups on real hardware.
-- Next task: speed and rotation over life and per-emitter LOD (distance and visibility based update rates), then the reference effects scene.
 
 ## 2026-11-22 — Particle simulation LOD (ADR-0210)
 
@@ -3134,7 +2941,6 @@ Verified (dev build, 2-core sandbox):
 - `victus_particles_tests`: 29 cases, 75,219 assertions pass. New cases: an emitter 100 m away with `lod_distance` 50 and `lod_rate` 10 ran 20 updates and skipped 100 of 120 frames, emitted 122 particles against 242 for the near one (half rate) and kept the expected live count for 0.5 s lifetimes; a 40-particle burst gave exactly 20 at half scale; `cull_distance` cleared every particle, stopped emission while away and restarted with the burst on return, and a culled GPU emitter changed generation with 0 alive; with a real scene camera, an emitter behind it paused (0 particles) while one in front ran, the `Throttle` mode throttled, turning the camera swapped them and froze the now-hidden particles in place, and a non-primary camera gave no viewers; 12 emitters with a moving viewer gave byte-identical particles serially and on two worker threads; the five fields survive scene save/load.
 - Existing particle cases unchanged (defaults are bit-identical). `victus_scene_tests` (16 cases), `victus_gpu_tests -tc="gpu particles*"` (Vulkan, lavapipe, 13 cases), `victus_editor_tests -tc="studio inspector*"` (3 cases) and `ctest -R "project_tests|cli_smoke|docs"` pass.
 - Not verified: frame-time savings in a real scene or on hardware (only skipped-update counts are measured); throttled GPU emitters were not read back on the GPU (they follow the same emitter clock); the automatic viewers assume a 2.4 aspect rather than the window's.
-- Next task: speed and rotation over life, then overdraw diagnostics.
 
 ## 2026-11-22 — Particle speed and spin curves over life (ADR-0211)
 
@@ -3148,7 +2954,6 @@ Verified (dev build, 2-core sandbox):
 - `victus_gpu_tests -tc="*particle*"` (Vulkan, lavapipe): 18 cases pass. New case: a GPU emitter with speed and spin curves, gravity, drag and velocity stretch; 138 live particles after 36 frames, worst position error 0 m, rotation error 0 rad and stretch error 2.4e-7 against `gpu_integrate` / `gpu_billboard`, with the stretch visibly reduced by the curve.
 - `victus_scene_tests`, `victus_editor_tests -tc="studio inspector*"`, `ctest -R "project_tests|cli_smoke|docs"` pass; `compile_shaders.py --check`: up to date (63 shaders).
 - Not verified: Metal and D3D12 (translated shader text, not run); GPU cost on real hardware.
-- Next task: overdraw diagnostics for particles.
 
 ## 2026-11-22 — Particle overdraw in the overdraw debug view (ADR-0212)
 
@@ -3162,7 +2967,6 @@ Verified (dev build, 2-core sandbox, Vulkan on lavapipe):
 - `victus_gpu_tests`: new case through runtime extraction. A dense GPU emitter (66 particles) gave 128 pixels, 35.8 particle layers on average and 66 at worst; the same emitter on the CPU path gave 135 pixels, 34.3 average and 67 at worst. 20 particle and overdraw cases pass.
 - `victus_editor_tests -tc="*overdraw*,studio inspector*"` (4 cases), `ctest -R "project_tests|cli_smoke|docs"` pass; `compile_shaders.py --check`: up to date (64 shaders).
 - Not verified: Metal and D3D12 (translated shader text, not run); precipitation and water are not counted; the Studio shows the heat map but not the particle numbers.
-- Next task: a global particle budget, then lit and mesh particles.
 ## 2026-11-22 — Corrective shapes driven by joint angles (ADR-0220)
 
 Built:
@@ -3179,7 +2983,6 @@ Verified (Release, 2-core sandbox):
 - CPU cost per frame while the forearm correctives are active (75 degrees, mean of 20 runs, one run): 2.23 ms for weights plus morphing 89,889 vertices (both meshes are morphed whole; no cost when weights are unchanged).
 - `victus_editor_tests -tc="*corrective*"`: on the 3D template's Orion, Bake corrective writes the import settings, the re-imported model has 3 drivers, residual 0.00036 mm; the same corrective again and a socket joint are refused without changing the settings.
 - Not verified: GPU morphing (morphs are applied on the CPU); Metal and D3D12; shoulder correctives driven by two axes.
-- Next task: skeleton and animation LOD (done, ADR-0221), then facial-expression and equipment attachment tests.
 
 ## 2026-11-22 — Particle simulation budget, nearest emitters first (ADR-0213)
 
@@ -3192,7 +2995,6 @@ Verified (dev build, 2-core sandbox):
 - `victus_particles_tests`: 32 cases, 75,262 assertions pass. New cases: with a budget of 120 and two CPU emitters that each want 150, the near one held 120 and the far one 0, the CPU total never exceeded 120 over 60 frames, and a GPU emitter kept 150; after the viewer moved to the other emitter the roles swapped within a second, still never above 120; without a budget both reached 150. Ten emitters with a moving viewer and a budget of 300 never exceeded it and gave byte-identical particles serially and on two worker threads.
 - `victus_scene_tests` (16 cases), `victus_gpu_tests -tc="*particle*"` (19 cases, lavapipe), `victus_editor_tests -tc="studio inspector*"` (3 cases), `ctest -R "project_tests|cli_smoke|docs"` pass.
 - Not verified: CPU time saved in a real scene or on hardware; the player and Studio do not yet set the budget from the quality tier.
-- Next task: lit particles, then mesh particles and particle events.
 
 ## 2026-11-22 — Lit particles: sun, shadows and sky ambient (ADR-0214)
 
@@ -3213,7 +3015,6 @@ Verified (dev build, 2-core sandbox, lavapipe):
   - Cost on physical hardware.
   - Visual quality in a full scene; the reference effects scene does not use `lit` yet.
 - Not implemented: local lights, irradiance volumes and reflection probes on particles, self-shadowing, lit 2D sprite particles.
-- Next task: mesh particles, then particle events.
 
 ## 2026-11-22 — Skeleton LOD for distant animators (ADR-0221)
 
@@ -3227,7 +3028,6 @@ Verified (Release, 2-core sandbox):
 - Cost (measured in the test, 64 Orions, single thread, one run): animation update 0.389 ms full detail, 0.270 ms reduced (31% less); channels 8,064 to 2,304.
 - `victus_animation_tests` 71/71, `victus_asset_tests` 85/85, `victus_gameplay_tests`, `victus_gpu_tests` and `victus_editor_tests` pass.
 - Not verified: a pixel comparison of a distant Orion in the GPU renderer (the reduced pose is measured on CPU-skinned vertices); GPU skinning cost is unchanged because the palette still holds every joint.
-- Next task: facial-expression and equipment attachment tests on Orion and Nova (done, ADR-0222), then Studio IK configuration and retargeting.
 ## 2026-11-22 — Mesh particles (ADR-0215)
 
 Seventh piece of the VFX audit. Before this, every particle was a billboard.
@@ -3249,7 +3049,6 @@ Verified (dev build, 2-core sandbox, lavapipe):
 - `victus_gpu_tests -tc="*particle*,*overdraw*,*instanc*"`, `victus_scene_tests`, `victus_editor_tests -tc="studio inspector*"` and `ctest -R "project_tests|cli_smoke|docs"` pass.
 - Not verified: cost with thousands of mesh particles, physical hardware, model-asset meshes in a GPU test (only the primitive path ran on the GPU).
 - Not implemented: GPU-simulated mesh particles, per-particle colour or alpha over life on meshes, motion vectors for mesh particles.
-- Next task: particle events, then a node-based effect graph.
 
 ## 2026-11-22 — Orion and Nova base body and muscle-panelled undersuit (ADR-0223)
 
@@ -3266,7 +3065,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests -tc="*character*"` (Release): 8 cases, 52,951 assertions pass; heights 1.777 m and 1.685 m.
 - Blender renders `docs/images/characters/blender_render_bodies.jpg` checked by eye against the design sheet.
 - Not verified: the VICTUS runtime close-ups were not recaptured for this change.
-- Next task: the plates one at a time (chest and emblem, abdomen and belt, hips, back and core, shoulders, arms, legs, boots, helmet and visor).
 
 ## 2026-11-22 — Facial expressions and equipment verified on Orion and Nova (ADR-0222)
 
@@ -3287,7 +3085,6 @@ Verified (Release, 2-core sandbox):
   - A 10 cm green cube in `Socket.Hand.R` of GPU-skinned Orion at four times of `Run`: 97 to 200 green pixels within 12 px of the projected socket and none elsewhere; the socket moves up to 30 px between poses.
 - `victus_animation_tests` 71/71, `victus_asset_tests` 89/89, `victus_render_tests` 76/76, `victus_gpu_tests` 245/245 on Vulkan and GLES, `victus_editor_tests`, script, export, project, scene, gameplay and robustness suites pass.
 - Not verified: expressions on physical GPUs; props with their own physics or cloth; mesh intersection between a worn prop and the armour (only the distance to the carrying surface is measured).
-- Next task: Studio IK configuration and retargeting, then sparse or GPU morphing.
 
 ## 2026-11-22 — CI: macOS shader literal length and Windows skinning test
 
@@ -3295,7 +3092,6 @@ Main had been failing on macOS and Windows since a4bc30d and 2aa3a69 (Linux jobs
 - macOS (Debug and Release): `engine/render/generated/builtin_shaders.cpp` failed with `-Werror,-Woverlength-strings`: the Metal source of `pbr.frag` is 70,294 characters (`pbr.frag#fp16` 70,912), over the 65,536 that C++ requires compilers to accept. Clang accepts it; the warning is now off for that generated file only (not MSVC, whose per-literal limit the generator's 12,000-character chunks already respect).
 - Windows (Debug and Release): `skinning_tests.cpp` read the scale written by `to_dual_quat` in the same call expression, so MSVC's right-to-left argument order passed it uninitialised. The test now converts first. The skinning code was not at fault.
 - Verified: local Release build with GCC, `victus_render_tests -tc="skinning*"` 5/5; the macOS and Windows results are in the CI run of this commit.
-- Next task: Studio IK configuration and retargeting.
 
 ## 2026-11-22 — Text shaping and bidirectional layout (ADR-0224)
 
@@ -3311,8 +3107,6 @@ Verified (Release, 2-core sandbox):
 - Draw calls unchanged (template-2d 3, sample-platformer 3, sample-dungeon_crawler 2, sample-arena 56). Texture bytes rose by the 256 KiB atlas; budgets rebaselined in `tests/perf/budgets.json`.
 - Full `ctest`: 47/48 passed before the CHANGELOG entry; the only failure was `victus_docs_lint` for the then-missing ADR-0224 citation, which now passes.
 - Not verified: physical GPUs, line breaking per UAX #14, CJK fonts; Studio's own UI still uses ImGui fonts.
-- Next task: Studio MCP server for agent-driven editing (GAP-38), then iteration times (GAP-40).
-
 
 ## 2026-11-22 — Orion and Nova armour architecture: torso, helmet and visor (ADR-0225)
 
@@ -3330,7 +3124,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests -tc="*character*"` (Release): 8 cases, 52,951 assertions pass.
 - Blender renders from front, three-quarter, side and back views and head close-ups compared by eye with the design sheet (`docs/images/characters/blender_render_bodies.jpg`, `blender_render_heads.jpg`). Matches the sheet: Orion's white breastplate over a segmented black abdomen with cyan lines, Nova's bust over a smooth black corset, the face-shaped visor with a coloured rim. Still short of the sheet: rounded pauldrons rather than layered angular ones, plain white thigh plates without panel cuts, knees without the white cap and black frame, slim boots, a back that is the same on both characters, and the visor's glow is a rim line rather than the sheet's soft inner light.
 - Not verified: extreme poses and armour intersections, the VICTUS runtime close-ups.
-- Next task: shoulders, then back and spine, arms, hips and thighs, knees, shins and boots (ADR-0225).
 
 ## 2026-11-22 — Orion and Nova armour: hard-surface plates and component rebuild (ADR-0225)
 
@@ -3347,7 +3140,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests -tc="*character*"` (Release, rebuilt so the embedded GLBs are the new ones): 8 cases, 138,913 assertions pass. A first run failed on Nova's `eyeWide_L` 173 against `eyeWide_R` 172 moving vertices; fixed as above.
 - Blender renders (front, three-quarter, side, back, head; textured and clay) compared by eye with the design sheet; `docs/images/characters/blender_render_bodies.jpg` and `blender_render_heads.jpg` updated. Better than before: crisp plate rims instead of rounded cushions, a smooth breastplate without pectoral folds, Orion's split thigh plates and white kneecaps, the back reactor. Squat, reach and Run at 0.15 s: plates follow the skin with no explosions. Still short of the sheet: Orion's pauldrons still read as rounded masses rather than layered angular shells, the graphite plates are too close in tone to the undersuit, the visor is black rather than the sheet's blue-tinted glass with inner light, Nova lacks the violet lines on her thighs.
 - Not verified: the VICTUS runtime close-ups.
-- Next task: material separation (graphite composite, undersuit, visor glow), then Nova details (ADR-0225).
 
 ## 2026-11-22 — Orion and Nova materials: graphite composite and visor inner light (ADR-0225)
 
@@ -3363,7 +3155,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests -tc="*character*"` (Release, rebuilt with the new GLBs): 8 cases, 139,054 assertions pass.
 - Blender renders compared by eye with the design sheet (`docs/images/characters/blender_render_bodies.jpg`, `blender_render_heads.jpg` updated): the visors now read as the sheet's tinted glass instead of black, and the abdominal lames, knee frames and Lame plates read as a separate satin composite over the darker suit. Still short: Orion's pauldrons are single masses rather than the sheet's layered shells; Nova's thigh light lines are faint at full-body distance.
 - Not verified: the VICTUS runtime close-ups.
-- Next task: layered pauldrons and Nova's thigh details (ADR-0225).
 
 ## 2026-11-22 — Orion layered pauldrons and Nova thigh panels (ADR-0225)
 
@@ -3377,7 +3168,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests -tc="*character*"` (Release, rebuilt with the new GLBs): 8 cases, 139,054 assertions pass.
 - Blender renders: rest front and three-quarter (`docs/images/characters/blender_render_bodies.jpg` updated) and the squat stress pose from three-quarter and back for both, checked by eye: the new layers follow the skin, no plate leaves its limb; the thigh and knee plates overlap in the deep squat, as overlapping plates do. Still short of the sheet: Orion's shoulder layers read as one rounded mass at full-body distance, and Orion has only 1,048 triangles of budget left.
 - Not verified: the VICTUS runtime close-ups.
-- Next task: runtime close-up review of both characters in the arena sample (ADR-0225).
 
 ## 2026-11-22 — Orion armour in the runtime renderer (ADR-0225)
 
@@ -3385,8 +3175,6 @@ Verified (2-core sandbox, lavapipe Vulkan):
 - `victus_gpu_tests -tc="gpu character lods*"` against the new `victus_orion.glb` (commit 2c7a1ba): 1 case, 155 assertions pass; LOD images match LOD 0 within the test's one-pixel tolerance in Idle, Run, Jump and Interact at 2.5, 8 and 20 m.
 - Captures `build/release/test_output/charlod_{Idle,Run,Jump}_02_full.png` (256 px, 2.5 m) checked by eye: the creased plates, layered pauldrons, graphite lames and cyan lines render in the runtime renderer, and no plate separates from the body in Run or Jump.
 - Not verified: a high-resolution runtime close-up, Nova in the runtime renderer after these changes, physical GPUs.
-- Next task: Nova runtime close-up and a high-resolution runtime review (ADR-0225).
-
 
 ## 2026-11-23 — Change-driven transform propagation and batch-claiming parallel_for (ADR-0226)
 
@@ -3405,7 +3193,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, `-DVICTUS_WITH_GRAPHICS=OFF`):
 - `victus_bench_scene --reps 40` p50, before (76e162d) → after: `scene/update_transforms_10k` (static) 0.562 → 0.033 ms; `scene/update_transforms_10k_all_moving` 0.158-0.251 ms (two runs; the old algorithm always recomputed everything, 0.56 ms); `scene/update_transforms_10k_component_churn` 0.178 ms.
 - `victus_bench_core --reps 40`, three alternating runs of the before and after binaries: `jobs/parallel_for_integrate_1M` allocations per call 7.6 → 0.075; p50 within ±20 % run-to-run noise on 2 vCPUs (0.40-0.51 vs 0.42-0.43 ms); `jobs/submit_wait_100k_empty` 40-44 vs 38-43 ms. A spin-before-sleep variant was measured slower here and dropped.
 - Not verified: graphics build (render, runtime, editor, animation tests) in this session; physical multi-core machines.
-- Next task: retained draw records for unchanged mesh renderers in scene extraction (CPU frame architecture item 3).
 
 ## 2026-11-23 — Design-sheet proportions and detail pass (ADR-0225)
 
@@ -3422,7 +3209,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests` (Release, rebuilt with the new GLBs): 89 cases, 144,435 assertions pass (the 8 character cases 139,614).
 - Blender renders in the stand pose compared side by side with the design sheet; `docs/images/characters/blender_render_bodies.jpg` and `blender_render_heads.jpg` updated. Closer: Nova's slender, long-legged silhouette, dark knees and white boots; Orion's six-pack and boot straps. Still short of the sheet: Nova's bust plate is flatter than the sheet's sculpted bust, the neck reads ribbed grey rather than slim black, Orion's thighs carry less dark gap detail.
 - Not verified: the VICTUS runtime renderer with these GLBs.
-- Next task: neck, bust and thigh detail, then the runtime close-up review (ADR-0225).
 
 ## 2026-11-23 — Inline hot math, CI fixes, full graphics verification (ADR-0226 follow-up)
 
@@ -3434,7 +3220,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release):
 - Headless `build/rel`: all 20 `bin/victus_*_tests` SUCCESS.
 - Graphics `build/gfx` (`-DVICTUS_WITH_GRAPHICS=ON`, lavapipe, `SDL_VIDEO_DRIVER=offscreen VICTUS_REQUIRE_GPU=1`): all 30 `bin/victus_*_tests` SUCCESS, including gpu, render, animation, asset, editor and gameui suites; this also covers the ADR-0226 transform changes.
 - `victus_bench_core --reps 40`, two alternating runs: `math/trs_compose_100k` p50 4.16/4.18 → 3.55/3.61 ms (−14 %); `serial/integrate_1M` and `jobs/parallel_for_integrate_1M` unchanged within noise. `scene/update_transforms_*` unchanged within noise.
-- Next task: per-frame draw path in `SceneRenderer` (CPU frame architecture items 3-4).
 
 ## 2026-11-23 — Slim dark neck column (ADR-0225)
 
@@ -3448,7 +3233,6 @@ Verified (2-core sandbox):
 - `victus_asset_tests` (Release, rebuilt with the new GLBs): 89 cases, 145,109 assertions pass.
 - Blender head renders compared with the sheet's head crops (`docs/images/characters/blender_render_heads.jpg` updated): the neck reads as a slim dark column under the helmet. Still short: the sheet's helmets are a darker brushed silver with more panel lines.
 - Not verified: the VICTUS runtime renderer with these GLBs.
-- Next task: helmet panel detail, Nova's bust, then the runtime close-up review (ADR-0225).
 
 ## 2026-11-23 — Per-frame material interning and state-ranked radix draw sorting (ADR-0227)
 
@@ -3464,7 +3248,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, lavapipe, `SDL_VIDEO_DRIVER=offscre
 - GPU-bound `scene/frame_*` cases (lavapipe) within run-to-run noise; an apparent +93 % on `frame_4096_cubes_low_320p_instanced_gpu` in one full run did not reproduce (isolated 66-71 ms both; full sequence 66.3 vs 67.4 ms).
 - Not verified: physical GPUs, multi-core machines.
 - Commit: 134d1d5.
-- Next task: parallel per-draw visibility (JobSystem) and retained draw records in runtime extraction.
 
 ## 2026-11-23 — Two-phase per-draw visibility on the job system (ADR-0228)
 
@@ -3478,7 +3261,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, lavapipe, `SDL_VIDEO_DRIVER=offscre
 - 16,384 per-frame cubes, steady state, three runs, serial → one worker (`JobSystem(0)` = 1 worker here): `render()` 3.11/3.47/3.29 → 2.70/2.54/2.60 ms; visibility stage 1.82/1.97/1.81 → 1.32/1.24/1.23 ms. Serial path unchanged versus ADR-0227 (1.8-1.9 ms).
 - Not verified: ThreadSanitizer on the graphics build (the TSan build is headless); machines with more than 2 vCPUs.
 - Commit: 095e225.
-- Next task: runtime frame benchmark for a 10k static mesh-renderer scene, then retained draw records in `extract_scene`.
 
 ## 2026-11-23 — Packed material signatures and runtime frame benchmark (ADR-0229)
 
@@ -3492,7 +3274,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, lavapipe):
 - `victus_bench_runtime --reps 10` (13 frames averaged), serial: before (one run) transforms 0.087, extract 1.763, render 2.167, total 4.017 ms; after (three runs) extract 1.46/1.36/1.53 ms, render 1.94/1.97/1.97 ms, total 3.49/3.43/3.60 ms. With a one-worker job system render is 1.67-1.78 ms.
 - Not verified: other compilers; machines with more than 2 vCPUs.
 - Commit: 3004b6f.
-- Next task: retained static draws (`SceneRenderer::submit_static`, auto instance groups for unchanged renderers) to bring the 10k static scene under 1 ms.
 
 ## 2026-11-23 — Retained static draws (ADR-0230)
 
@@ -3507,7 +3288,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, lavapipe, `SDL_VIDEO_DRIVER=offscre
 - Rejected first attempt (one run): 32 m cells gave 800 groups and 752 batches, render 2.23 ms and total 3.71 ms, worse than not retaining.
 - Not verified: GPU cost of drawing whole clusters (no per-instance frustum culling inside a group) on physical GPUs; the 1 ms accept target is not reached yet (extraction still about 1.4 ms).
 - Commit: b41ec42.
-- Next task: cut extraction cost (per-entity component lookups, material compare per retained object), then parallel batching.
 
 ## 2026-11-23 — Smaller retained static records (ADR-0230 follow-up)
 
@@ -3520,7 +3300,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release, lavapipe):
 - `victus_bench_runtime --reps 20 --filter retained`, five runs each, b41ec42 → this change: extract 1.35/1.40/1.55/1.37/1.34 → 1.49 (first-run outlier)/0.91/0.92/0.82/0.86 ms; total 1.75/1.79/1.95/1.76/1.72 → 1.90/1.29/1.30/1.20/1.24 ms.
 - Rejected: an open-addressing map for key → record, extract 1.07-1.28 ms against 0.86-1.03 ms with `std::unordered_map` (five runs each).
 - Not verified: the 1 ms accept target (transforms + extraction + submission about 1.0-1.1 ms; render adds 0.3 ms).
-- Next task: per-entity extraction work for unchanged renderers (component lookups, material assembly), then a measured LTO build.
 
 ## 2026-11-23 — Sheen materials (ADR-0231)
 
@@ -3536,7 +3315,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Mesa lavapipe Vulkan, `SD
 - `victus_gpu_tests -tc="gpu clear coat*"` unchanged (peaks 117 / 226 / 174).
 - Full `ctest -j2` (48 suites): 47 passed on the first run; `victus_docs_lint` failed on the earlier ADR-0226 to ADR-0230 missing from CHANGELOG.md, fixed in this commit with a Changed entry (`python3 tools/lint/check_docs.py` passes).
 - Not verified: physical GPUs, Metal, GLES device runs (the ESSL output compiled through the shader tool only).
-- Next task: anisotropic specular (`KHR_materials_anisotropy`) for brushed metal and hair, then subsurface scattering for skin.
 
 ## 2026-11-23 — Anisotropic specular (ADR-0232)
 
@@ -3551,7 +3329,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Mesa lavapipe Vulkan, `SD
 - `victus_gpu_tests -tc="gpu sheen*,gpu clear coat*"` unchanged (clear coat peaks 117 / 226 / 174).
 - Full `ctest -j2`: 48/48 passed (762 s).
 - Not verified: physical GPUs, Metal, GLES device runs.
-- Next task: subsurface scattering for skin, wax and leaves (wrapped diffuse with a subsurface colour and thickness-based transmission).
 
 ## 2026-11-23 — Subsurface scattering (ADR-0233)
 
@@ -3565,7 +3342,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Mesa lavapipe Vulkan, `SD
 - `victus_gpu_tests -tc="gpu subsurface*"` (skin-tone sphere, roughness 0.6, sun 4): back-lit centre red/blue plain 142.9/141.7, thin (colour 1/0.25/0.12, thickness 0.1) 238.8/179.9, thick (1.0) 142.9/141.7; side-lit band just past the terminator red plain 142.5, wrapped 183.4; black subsurface identical at any thickness. `build/rel/test_output/sss_*.png` checked by eye.
 - Full `ctest -j2`: 47/48 passed; `victus_perf_budgets` failed under the parallel load and passed when re-run alone (86 s; worst frame p95 195.6 ms against its 400 ms ceiling).
 - Not verified: physical GPUs, Metal, GLES device runs; sun transmission through a shadow-casting thin card.
-- Next task: AgX tonemapper (Blender/Godot/three.js filmic view with better highlight desaturation than the ACES fit).
 
 ## 2026-11-23 — AgX tonemapper (ADR-0234)
 
@@ -3578,7 +3354,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Mesa lavapipe Vulkan):
 - `victus_gpu_tests -tc="gpu quality: tonemappers*"`: HDR lamp (4, 1, 0.25) displays as rgb 252/232/165 with ACES and 246/206/165 with AgX; (g - b) / (r - b) is 0.77 for ACES and 0.51 for AgX against 0.2 at the source (AgX skews the hue less).
 - The curve on grey (computed from the same polynomial): 0.01 to 0.006, 0.18 to 0.215, 1 to 0.59, 4 to 0.861, 16 to 0.995 display-linear.
 - Full `ctest -j2`: 48/48 passed.
-- Next task: IES light profiles for point and spot lights (GAP-13 remainder).
 
 ## 2026-11-23 — IES light profiles (ADR-0235)
 
@@ -3590,7 +3365,6 @@ Built:
 Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`):
 - `victus_asset_tests -tc="ies*"`: 4 cases, 49 assertions passed. A rotational downlight (peak 500 cd x multiplier 2) samples 1000 cd at nadir, 900 cd at 15 degrees, 500 cd at 45 degrees and 0 at 90 and 135 degrees; its cookie bottom row is above 250 grey and the rows above the horizon are 0. Quadrant, bilateral and full tables fold and wrap as LM-63 specifies (for example 30 cd halfway at 270 degrees in a 0-180 table); a full table with its peak at 90 degrees is brighter on the light's right than in front or on the left by over 100 grey. Missing TILT, TILT=<file>, Type B, truncated and descending tables are rejected; a `.ies` file imports as a 256 x 256 sRGB texture.
 - Full `ctest -j2`: 48/48 passed.
-- Next task: FFT ocean (GAP-16 remainder).
 
 ## 2026-11-23 — Sun extraction from HDR skies (ADR-0236)
 
@@ -3605,7 +3379,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`):
 - `victus_gpu_tests` under Xvfb on lavapipe: 251 cases, 29305 assertions passed.
 - `ctest -j2 -E gpu` under Xvfb: all tests passed (4 opt-in tests skipped as usual).
 - `victus new --template 3d` bakes and `victus run --quality high --screenshot` renders the starter scene with the HDR sky.
-- Next task: calibrate template lighting (sun intensity and elevation, exposure) against the sun-free sky.
 
 ## 2026-11-23 — Template lighting calibration (ADR-0237)
 
@@ -3615,7 +3388,6 @@ Built:
 Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`):
 - `victus new` + `victus run --quality high --frames 40 --screenshot` for `3d`, `nocode3d` and `multiplayer` under Xvfb on lavapipe: 0 script errors; long readable shadows, distinct lit and shadow sides and no clipped paving (compared with sun 3 / 4 / 5, elevation 35 / 40 / 62 degrees, exposure 1 / 0.6 / auto).
 - `ctest -j2 -R "project|cli|export|editor"` under Xvfb: all passed (`victus_cli_render_compare` skipped as usual).
-- Next task: lava surface (domain-warped noise with HDR emissive cracks) in the no-code 3D template.
 
 ## 2026-11-23 — Cracked-crust lava (ADR-0238)
 
@@ -3625,7 +3397,6 @@ Built:
 Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`):
 - `victus new --template nocode3d` then `victus check`: 1 shader, 8 materials, 0 problems; `victus run --quality high --frames 40 --screenshot` under Xvfb on lavapipe: mostly dark crust with bright, blooming cracks instead of pastel blobs.
 - `ctest -R "victus_project_tests|victus_export_tests"`: passed.
-- Next task: distance fog and aerial perspective in the HDR-sky templates so the ground no longer ends in a hard edge.
 
 ## 2026-11-23 — clang-tidy gate green again
 
@@ -3635,7 +3406,6 @@ Built:
 Verified:
 - CI run 45149629682 (ADR-0235) failed only in the clang-tidy job on those three lines.
 - Local clang-tidy 21.1.8 (`tools/lint/run_clang_tidy.py -p build/tidy --changed-since ea1e329`): 0 of 6 files with diagnostics.
-- Next task: distance fog and aerial perspective in the HDR-sky templates.
 
 ## 2026-11-23 — Sky-coloured fog and horizon backdrop (ADR-0239)
 
@@ -3648,7 +3418,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - Template renders (`victus run --quality high --frames 40`): the ground and lava fade into the sky at the horizon with no visible edge; 0 script errors.
 - `VICTUS_REQUIRE_GPU=1 ctest -R "reference_scenes|render_compare|cli_smoke|perf_budgets"`: reference scenes, render compare and CLI smoke passed; perf budgets passed when run alone (sample-arena frame p95 exceeded the coarse 400 ms ceiling only while running two GPU tests in parallel).
 - Full `ctest -j2` (other tests): 44 of 44 passed (device loss skipped as usual).
-- Next task: anti-tiling for the starter materials (the grass backdrop shows repetition).
 
 ## 2026-11-23 — Anti-tiling for repeating materials (ADR-0240)
 
@@ -3661,8 +3430,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - Asset test: 10 assertions passed. GPU test: with anti-tiling off two renders match exactly; at 1.0, 40 % (mesh UVs) and 39 % (triplanar) of red-cell texels move by more than 6 levels with a 23-level range.
 - A low camera over the 3D template's grass backdrop: the uniform grid of repeats becomes irregular light and dark patches.
 - Full `VICTUS_REQUIRE_GPU=1 ctest -j2 -E perf_budgets`: 47/47 passed; `perf_budgets` alone: passed.
-- Next task: procedural city materials (windows, facade variation) and foliage.
-
 
 ## 2026-11-23 — Procedural city facades, glass and trees; SSR fallback (ADR-0241)
 
@@ -3677,7 +3444,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - Grazing-angle SSR test: mean difference between horizontal neighbours on the mirror wall 0.96 levels with the fallback, 12.3 with it disabled (mutation check, the test fails); 1653 green reflected pixels against 0 without SSR. The other opaque SSR, water SSR and reflection probe tests pass.
 - Reference scene goldens regenerated for the SSR change (reviewed side by side): interior FLIP mean 0.0096, worst tile 0.070 (the glossy floor now mirrors the red wall where it reflected the sky); exterior 0.0013, effects 0.0007, photoreal 0.0007 (mirror-sphere reflections only). `reference_scenes`, `render_compare` and `cli_smoke` pass against them.
 - Full `VICTUS_REQUIRE_GPU=1 ctest -j2 -E perf_budgets`: 46/47 passed before the golden update (only `reference_scenes`); `perf_budgets` alone passed (frame p95 224 ms against the 400 ms ceiling).
-- Next task: Studio New Scene keeps the template's HDR-calibrated sun without the HDR sky, exposure and fog (ADR-0237 regression); then foliage wind.
 
 ## 2026-11-23 — Studio New Scene keeps the HDR environment (ADR-0242)
 
@@ -3688,7 +3454,6 @@ Built:
 Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - The new test passes: in a 3D project one Environment with the starter sky, exposure 0.6, sky fog and no lightmap, sun 5, no ground or backdrop, 0 % clipped pixels in the viewport; in a 2D project no Environment and sun 3. With the old behaviour forced (Environment dropped, sun kept), 5 of its checks fail.
 - `victus_editor_tests` (whole binary): 84 cases, 6449 assertions passed.
-- Next task: foliage wind (done in ADR-0243).
 
 ## 2026-11-23 — Procedural trees and foliage wind (ADR-0243)
 
@@ -3728,7 +3493,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
   - Frame p95: template-3d 267 ms (ceiling 400), multiplayer 246 ms (ceiling 350).
   - Counters re-baselined: template-3d 60,312 triangles and 19 surface-shader draws; multiplayer 124 draw calls.
 - clang-tidy: 0 diagnostics in tree.cpp, panels.cpp, city_scene.cpp, starter_materials.cpp and templates.cpp.
-- Next task: motion vectors and a depth prepass for vertex-function materials, so swaying foliage reprojects under TAA.
 
 ## 2026-11-23 — Vertex functions in the depth prepass and motion vectors (ADR-0244)
 
@@ -3754,7 +3518,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - `ctest -R perf_budgets` (alone): passed with no re-baseline.
 - `tools/shaders/compile_shaders.py --check`: built-in shaders up to date (64).
 - clang-tidy on scene_renderer.cpp, both surface_shader.cpp files and the new test: 0 diagnostics. The only message is the GCC-only `-Wshadow=local` flag being unknown to clang.
-- Next task: culling-bounds growth for vertex functions (a per-material maximum vertex offset, like Unreal's Max World Position Offset Displacement).
 
 ## 2026-11-24 — Culling-bounds growth for vertex functions (ADR-0245)
 
@@ -3777,7 +3540,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - Full `VICTUS_REQUIRE_GPU=1 ctest -j2 -E perf_budgets`: 100 % passed, including `victus_editor_tests`.
 - `ctest -R perf_budgets`: all budgets met. Frame p95 values were 218, 5.8, 11.2, 11.4, 283, 240 and 85 ms, in the budget file's scene order.
 - clang-tidy on material.cpp, material_panel.cpp, starter_materials.cpp, scene_renderer.cpp and gpu_vertex_motion_tests.cpp: 0 diagnostics. The only message is the GCC-only `-Wshadow=local` flag being unknown to clang.
-- Next task: object-space triplanar mapping for moving objects (Rendering gaps).
 
 ## 2026-11-24 — Object-space triplanar mapping (ADR-0246)
 
@@ -3802,11 +3564,10 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - `ctest -R perf_budgets`: all budgets met. Frame p95 values were 217, 5.4, 11.6, 12.6, 276, 254 and 69 ms, in the budget file's scene order.
 - clang-tidy on material.cpp, material_panel.cpp, scene_rendering.cpp and the new test: 0 diagnostics. The only error is clang not knowing the GCC-only `-Wshadow=local` flag.
 - Not verified: mirrored (negative-scale) objects and skinned meshes in object space, and real GPUs.
-- Next task: investigate the intermittent `victus_editor_tests` SIGSEGV, then continue with Rendering gaps (clear coat on area lights).
 
 ## 2026-11-24 — Orion and Nova from the design sheet: helmet and bare-head variants (ADR-0247)
 
-Built (maintainer direction: match the Orion/Nova character sheet, and offer each character with and without the helmet):
+Built (goal: match the Orion/Nova character sheet, with and without the helmet):
 - `tools/characters` (pipeline version 6):
   - New `human.py` and `human_materials.py`: a MakeHuman (CC0) head fitted to each mannequin's neck. Nova's face is sculpted towards the sheet (fuller, narrower lips; larger eyes; a lifted lower face and a V-shaped jaw). Both get brows, lashes and eyes, and hair as layered strand cards on an eight-tile atlas: Nova a three-layer side-swept bob, Orion a close crop.
   - `mannequin.py` and `mannequin_materials.py` restyled:
@@ -3858,7 +3619,6 @@ Not covered:
   - Nova's black shoulder and armpit panels are missing.
   - Studio and the launcher have no helmet choice yet.
   - MakeHuman's `mouthFrown` pose units are lopsided at the source: about 28 % more vertices on one side.
-- Next: hair shape and shading, then the material details above.
 
 ## 2026-11-24 — Nova's bob: jaw-length face framing, swept fringe and sharper sheen (ADR-0247 follow-up)
 
@@ -3899,7 +3659,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, Xvfb + lavapipe):
 - Full `VICTUS_REQUIRE_GPU=1 ctest -j2 -E perf_budgets`: 46/47 passed. The one failure was the intermittent `victus_editor_tests` SIGSEGV, this time in `studio feet: Add Foot Placement...`; see the next entry. The whole editor binary passed 84/84 under the Khronos validation layer with this tree.
 - `ctest -R perf_budgets`: all budgets met. Frame p95 values were 217, 6.0, 10.6, 15.5, 270, 260 and 86 ms.
 - clang-tidy on gpu_clearcoat_tests.cpp: 0 diagnostics apart from the GCC-only flag.
-- Next task: the intermittent editor-test SIGSEGV (see the following entry), then SSR on Medium/GLES.
 
 ## 2026-11-24 — Lightmapped draws no longer bind a null vertex buffer
 
@@ -3916,7 +3675,6 @@ Verified:
   - On the main thread inside lavapipe's descriptor-set allocation, reached from SDL_GPU's `VULKAN_DispatchCompute` in a SceneRenderer compute pass (`studio feet: Add Foot Placement...`).
   - Crash sites that differ each time suggest heap corruption. lavapipe keeps GPU memory in the process heap, so a GPU-side out-of-bounds write is one candidate.
   - GPU-assisted validation (`VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT`) on `studio feet*` reported no out-of-bounds access in a passing run. The cause is still open.
-- Next task: keep narrowing the editor SIGSEGV (GPU-assisted validation over the whole editor binary; an AddressSanitizer build), then SSR on Medium/GLES.
 
 ## 2026-11-24 — Editor test crash: headless submits bounded, tests split (ADR-0249)
 
@@ -3947,7 +3705,6 @@ Verified (Release, lavapipe, Xvfb):
 - Full `ctest -j2` with `VICTUS_REQUIRE_GPU=1` before `RUN_SERIAL`, run twice: every functional test passed both times, including the three editor groups (34, 41 and 9 cases). `victus_perf_budgets` failed both times because it ran next to an editor group: frame p95 of 613/482/454 ms and 440/495/440 ms for sample-arena, template-3d and template-multiplayer, against ceilings of 400, 400 and 350.
 - `ctest -R perf_budgets` alone: p95 242, 302 and 300 ms, all budgets met. `victus run` attaches a window, so the submit bound does not apply to it.
 - Full `ctest -j2` with `RUN_SERIAL`: 100% of 50 passed in 1,043 s (victus_editor_tests 525 s, victus_studio_tests 407 s, victus_editor_tools_tests 14 s, victus_perf_budgets 112 s with p95 228, 5.8–15.5, 301, 259 and 80 ms). The only core files came from the deliberate `crash::trigger` test.
-- Next task: Rendering gaps — SSR on Medium (without TAA) and GLES.
 
 ## 2026-11-24 — Screen-space reflections without TAA (ADR-0250)
 
@@ -3970,7 +3727,6 @@ Verified (Release, lavapipe, Xvfb):
 - `ctest -R perf_budgets`: template-simulation had 20 live textures against a budget of 17 (the four history textures), so its budget is now 22. Its texture bytes are 21,713,264, within the 24,221,033 budget. In the final full run, frame p95 in ms: sample-arena 248, dungeon_crawler 5.8, platformer 18.0, template-2d 20.0, template-3d 287, multiplayer 284 and simulation 87, all within budget.
 - `clang-tidy` on scene_renderer.cpp, render_path.cpp and the three changed GPU test files: only the expected unknown `-Wshadow=local` flag.
 - Full `ctest -j2` with `VICTUS_REQUIRE_GPU=1`: 100% of 50 passed in 1,028 s (victus_gpu_tests 496 s, victus_editor_tests 512 s, victus_studio_tests 397 s, victus_perf_budgets 113 s).
-- Next task: Rendering gaps — SSR on GLES, then LOD cross-fade and planar reflections.
 
 ## 2026-11-24 — LOD cross-fade for retained-group clusters (ADR-0251)
 
@@ -3984,7 +3740,6 @@ Verified (Release, lavapipe, Xvfb):
 - The cross-fade case now runs its checks a second time on a one-copy instance group: the same frames fade, the done frame and the snap behave as for the tracked draw, and a rebuilt group starts fresh. Pixels matching neither level in fade frames 1–4: 0, 0, 2 and 0 (limit 40). The mid-fade image (`lod_fade_group_mid.png`) matches the tracked draw's.
 - `clang-tidy` on scene_renderer.cpp and gpu_lod_tests.cpp: only the expected unknown `-Wshadow=local` flag.
 - Full `ctest -j2 --output-on-failure` with `VICTUS_REQUIRE_GPU=1`: 49 of 50 passed in 1,060 s (victus_gpu_tests 515 s, victus_editor_tests 546 s, victus_perf_budgets 113 s). The one failure was `victus_docs_lint`, which requires this ADR in CHANGELOG.md; it passes with the entry below. Perf frame p95 in ms: sample-arena 254, dungeon_crawler 6.2, platformer 11.7, template-2d 14.3, template-3d 284, multiplayer 266 and simulation 81, all within budget.
-- Next task: 2D shadows and normal maps (GAP-19).
 
 ## 2026-11-24 — Nova sheet-fidelity pass (ADR-0252)
 
@@ -4011,7 +3766,6 @@ Verified:
 - `docs/images/characters/blender_render_{bodies,heads}.jpg`: the Nova tiles were regenerated.
 - The C++ suites were not run in this pass.
 - The `mannequin.Head` fix only removes detached pockets. Orion's GLB was not rebuilt and is confirmed in the Orion pass.
-- Next task: Orion from the same sheet.
 
 ## 2026-11-24 — Nova cybernetic detail, satin plates and skin (ADR-0253)
 
@@ -4029,7 +3783,6 @@ Verified:
 - `tools/characters/test_pipeline.py`: 14/14 passed. `tools/lint/check_docs.py` passes.
 - `docs/images/characters/blender_render_{bodies,heads}.jpg`: the Nova tiles were regenerated.
 - The C++ suites were not run in this pass.
-- Next task: Orion from the same sheet.
 
 ## 2026-11-24 — Nova sheet close-up pass (ADR-0254)
 
@@ -4058,7 +3811,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - `victus_bench_runtime --reps 20 --filter retained`, before (3 runs) -> after (5 runs): extract 0.929/0.900/0.946 -> 0.724/0.704/0.679/0.681/0.664 ms; total 1.343/1.274/1.338 -> 1.104/1.100/1.089/1.069/1.050 ms. Transforms (about 0.09 ms) and render (about 0.30 ms) are unchanged.
 - Not verified: the 1 ms accept target (total about 1.05-1.10 ms), physical hardware.
 - Commit: 0130abd.
-- Next task: a measured IPO/LTO Release build, then parallel batching.
 
 ## 2026-11-24 — IPO/LTO Release build measured
 
@@ -4072,7 +3824,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - `victus_bench_scene`, runs 2-3 of each: `ecs/each_integrate_1M` p50 0.833/0.841 ms without LTO, 0.797/0.763 ms with (about 5% faster). `update_transforms_10k_all_moving` 0.211 ms both ways; `parse_load_10k` 60.1-60.6 against 58.5-60.7 ms.
 - Conclusion: LTO stays opt-in. The remaining CPU-plan work is structural (parallel batching, ECS change versions), not compiler flags.
 - Not verified: Clang ThinLTO, physical hardware.
-- Next task: commit 2D normal maps and shadow casters (GAP-19, ADR-0255), then parallel batching.
 
 ## 2026-11-24 — 2D normal maps and shadow casters (ADR-0255)
 
@@ -4092,7 +3843,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - Full `ctest -j2 --output-on-failure`: 50/50 passed in 1,003 s.
 - Not verified: physical GPUs, soft shadow penumbrae (masks are hard-edged).
 - Commit: d9aac01.
-- Next task: tilemap camera culling (ADR-0256), then parallel batching.
 
 ## 2026-11-24 — Tilemap camera culling (ADR-0256)
 
@@ -4108,7 +3858,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - Full `ctest -j2 --output-on-failure`: 49/50 in 1,017 s; the one failure was `perf_budgets` with `sample-platformer` `frame.sprites` = 70 below the old floor of 126 (about 252 before culling). Re-baselined to [35, 77] in `tests/perf/budgets.json`; `ctest -R perf_budgets` then passed.
 - Not verified: a frame-time benchmark for large tilemaps (none exists yet), physical hardware.
 - Commit: a04b02f.
-- Next task: parallel sprite and draw batching toward the 1 ms CPU target.
 
 ## 2026-11-24 — Reused material for plain renderers (ADR-0257)
 
@@ -4123,7 +3872,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - Full `ctest -j2 --output-on-failure`: 50/50 passed in 1,029 s.
 - Not verified: the 1 ms accept target holds in every run (it does in some, not in others), physical hardware.
 - Commit: f6e124a.
-- Next task: cheaper retained-record checks in `submit_static`, then parallel batching.
 
 ## 2026-11-24 — Replicated gameplay components (ADR-0258)
 
@@ -4141,7 +3889,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - Full `ctest -j2 --output-on-failure`: 50/50 passed in 1,028 s.
 - Not verified: bandwidth with large inventories (each change resends the whole component), real UDP links.
 - Commit: 58ca8f4.
-- Next task: game session and level lifecycle (networked level travel).
 
 ## 2026-11-24 — Networked level travel (ADR-0259)
 
@@ -4158,7 +3905,6 @@ Verified (2-vCPU sandbox, GCC 15.2, Release `-Werror`, lavapipe, `SDL_VIDEO_DRIV
 - Full `ctest -j2 --output-on-failure`: 48/50 passed in 991 s. The two failures (`victus_render_tests` shader-source check and `victus_docs_lint`) came from the next unit's uncommitted shader and ADR edits in the working tree while ctest ran. With those set aside, `victus_render_tests` passes 78/78 cases (58,218 assertions) and `check_docs.py` is consistent.
 - Not verified: the player and Studio wiring end to end (compiled, not run), the `level_changed` script message (scripts consume the net inbox, so the test cannot read it), real UDP links.
 - Commit: aa403a2.
-- Next task: planar reflections for water.
 
 ## 2026-11-25 — CI fixes on main (MSVC, macOS clang, GLES)
 
@@ -4172,7 +3918,6 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - `victus_net_tests`: 30/30 cases, 1,117 assertions.
 - Not verified: the MSVC build itself (no Windows here; CI checks it).
 - Commit: d4c1dc5.
-- Next task: planar reflections for water.
 
 ## 2026-11-25 — Planar reflections for water (ADR-0260)
 
@@ -4194,7 +3939,6 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not run: the full `ctest` (the other test binaries do not render water; CI runs them).
 - Not verified: real GPUs, the cost of the extra pass on a phone, MSVC and macOS builds (CI checks them).
 - Commit: 5005b45.
-- Next task: FFT ocean spectrum for water.
 
 ## 2026-11-25 — FFT ocean spectrum for water (ADR-0261)
 
@@ -4213,7 +3957,6 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Full `ctest -j2` (clang Debug): 50/50 passed (2636 s).
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
-- Next task: impostors for foliage (Rendering gaps).
 
 ## 2026-12-17 — Photo to mesh, spring bones and inertialized transitions (ADR-0262-0264)
 
