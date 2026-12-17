@@ -22,6 +22,7 @@
 #include "victus/assets/importers.hpp"
 #include "victus/assets/material.hpp"
 #include "victus/audio/audio.hpp"
+#include "victus/core/compress.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/core/json.hpp"
 #include "victus/core/pack.hpp"
@@ -608,7 +609,8 @@ TEST_CASE("fuzz: input maps, saves and captures") {
     data.set("name", "hero");
     data.set("inventory", json::Value(json::Array{json::Value("sword"), json::Value(2)}));
     const std::string save = json::stringify(gameplay::make_save_document(data, 2, 1700000000, "Slot 1"), true);
-    fuzz_bytes("save", {to_bytes(save)}, [](const Bytes& b, bool& ok) {
+    const auto packed_save = zstd_compress(save);
+    fuzz_bytes("save", {to_bytes(save), Bytes(packed_save.begin(), packed_save.end())}, [](const Bytes& b, bool& ok) {
         auto s = gameplay::parse_save_document(as_text(b));
         ok = s.ok();
         return verdict(s);
