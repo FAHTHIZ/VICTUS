@@ -148,6 +148,9 @@ struct CharacterControllerComponent {
     float air_control{0.3f};     // 0 = no steering in the air, 1 = full ground control
     std::uint32_t layer{0};
     std::uint32_t mask{kAllLayers};
+    // Velocity (m/s, world space) the character starts with when it is created; save.checkpoint
+    // stores the live velocity here so a restored jump or fall continues (ADR-0276).
+    math::Vec3 velocity;
     friend bool operator==(const CharacterControllerComponent&, const CharacterControllerComponent&) = default;
 };
 
@@ -371,6 +374,7 @@ struct CharacterController2DComponent {
     bool top_down{false};         // walk in the X/Y plane (move_character x and y), no gravity or ground
     std::uint32_t layer{0};
     std::uint32_t mask{kAllLayers};
+    math::Vec2 velocity;          // start velocity (m/s), as on CharacterController (ADR-0276)
     friend bool operator==(const CharacterController2DComponent&, const CharacterController2DComponent&) = default;
 };
 

@@ -919,10 +919,10 @@ private:
             const Pose pose = world_pose(scene, e);
             b2Vec2 p{pose.position.x, pose.position.y};
             auto it = chars_.find(e.bits());
-            b2Vec2 velocity{};
+            b2Vec2 velocity{comp.velocity.x, comp.velocity.y}; // see the 3D sync_characters
             float desired = 0, desired_y = 0;
             if (it != chars_.end() && !(it->second.comp == comp)) {
-                velocity = it->second.velocity;
+                if (it->second.comp.velocity == comp.velocity) velocity = it->second.velocity;
                 desired = it->second.desired;
                 desired_y = it->second.desired_y;
                 // Resizing keeps the feet where they were instead of burying the new capsule in the ground.

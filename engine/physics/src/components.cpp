@@ -49,6 +49,8 @@ void register_components() {
             .field(&CharacterControllerComponent::air_control, "air_control", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&CharacterControllerComponent::layer, "layer", {.min = 0, .max = 15})
             .field(&CharacterControllerComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&CharacterControllerComponent::velocity, "velocity",
+                   {.speed = 0.05f, .tooltip = "m/s the character starts with (checkpoints store the live velocity)"})
             .commit();
         scene::Schema<JointComponent>("Joint", "Physics 3D")
             .enumeration(&JointComponent::type, "type", {"fixed", "point", "hinge", "slider", "distance"})
@@ -207,6 +209,8 @@ void register_components() {
                    {.tooltip = "walk in the X/Y plane with move_character(x, y): no gravity, ground or jumps"})
             .field(&CharacterController2DComponent::layer, "layer", {.min = 0, .max = 15})
             .field(&CharacterController2DComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&CharacterController2DComponent::velocity, "velocity",
+                   {.speed = 0.05f, .tooltip = "m/s the character starts with (checkpoints store the live velocity)"})
             .commit();
         scene::Schema<Joint2DComponent>("Joint2D", "Physics 2D")
             .enumeration(&Joint2DComponent::type, "type", {"weld", "revolute", "prismatic", "distance", "wheel"})

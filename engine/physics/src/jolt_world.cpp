@@ -1419,10 +1419,12 @@ private:
         scene.world().each<CharacterControllerComponent>([&](Entity e, CharacterControllerComponent& comp) {
             const Pose pose = world_pose(scene, e);
             auto it = chars_.find(e.bits());
-            JPH::Vec3 velocity = JPH::Vec3::sZero();
+            // A new character starts at the component's velocity; one rebuilt for a component edit
+            // keeps its live velocity unless the edit was to `velocity` itself.
+            JPH::Vec3 velocity = to_jolt(comp.velocity);
             JPH::Vec3 desired = JPH::Vec3::sZero();
             if (it != chars_.end() && !(it->second.comp == comp)) {
-                velocity = it->second.ch->GetLinearVelocity();
+                if (it->second.comp.velocity == comp.velocity) velocity = it->second.ch->GetLinearVelocity();
                 desired = it->second.desired;
                 destroy_character(it->second);
                 chars_.erase(it);
