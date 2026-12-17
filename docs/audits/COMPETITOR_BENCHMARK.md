@@ -1,6 +1,6 @@
-# Competitor benchmark (Workstream F)
+# Competitor benchmark
 
-Dated: **2026-11-18**, rows refreshed **2026-11-20** and **2026-11-22** (2D, navigation and AI, physics, UI, asset import, extensibility; competitor versions in [UNITY_UNREAL_2026_11.md](UNITY_UNREAL_2026_11.md)). Scope: Competitive Maturity Gap Closure plan, Workstream F.
+Dated: **2026-11-18**, rows refreshed **2026-11-20** and **2026-11-22** (2D, navigation and AI, physics, UI, asset import, extensibility; competitor versions in [UNITY_UNREAL_2026_11.md](UNITY_UNREAL_2026_11.md)). Scope: feature-by-feature comparison.
 VICTUS revision: `main` at `a61b143`; refreshed at `f814aab` (168 commits later). The refresh changes only rows with new evidence in `docs/STATUS.md` / `docs/KNOWN_LIMITATIONS.md`.
 
 This is a comparison by workflow. It uses primary documentation for the other engines and VICTUS's own recorded evidence (`docs/KNOWN_LIMITATIONS.md`, `docs/PLATFORM_SUPPORT.md`, `docs/STATUS.md`). There is **no overall score**: one number would hide the rows where VICTUS is far behind.
@@ -41,22 +41,22 @@ This is a comparison by workflow. It uses primary documentation for the other en
 
 ## Highest-impact gaps (evidence-ordered)
 
-1. **Real-hardware proof (rendering, performance, Android).** Every performance claim is unmeasured. Mobile is a primary target, yet the APK has never been installed. This is blocked on hardware (Workstream A) and must stay explicit until a device run is recorded. Engineering prep that does not need hardware, such as a device-run checklist and on-device stats overlay export, should be kept ready.
-2. **Diagnostics: GPU timings (Workstream D).** All three competitors document GPU-level profiling. VICTUS has crash reports, diagnostics bundles and a release process since the first revision, but still no GPU pass timings because SDL_GPU exposes no timestamp queries; this needs an ADR (backend extension or CPU-side fence timing).
+1. **Real-hardware proof (rendering, performance, Android).** Every performance claim is unmeasured. Mobile is a primary target, yet the APK has never been installed. This is blocked on hardware and must stay explicit until a device run is recorded. Engineering prep that does not need hardware, such as a device-run checklist and on-device stats overlay export, should be kept ready.
+2. **Diagnostics: GPU timings.** All three competitors document GPU-level profiling. VICTUS has crash reports, diagnostics bundles and a release process since the first revision, but still no GPU pass timings because SDL_GPU exposes no timestamp queries; this needs an ADR (backend extension or CPU-side fence timing).
 3. **Editor extensibility.** The runtime plugin SDK now exists (ADR-0078), but competitors also extend their editors (Godot editor plugins, Unity packages, UE editor modules). VICTUS's editor does not load plugins.
 4. **Platform export breadth.** iOS, Web, consoles and D3D12 are missing, and Android is unverified. Web and iOS need their own ADRs. Consoles need platform-holder agreements, which is a business decision that must be escalated.
 5. **Character animation tooling.** IK, retargeting and layers now exist at runtime, but without joint limits, editor gizmos or a bone-map editor; Unreal ships Control Rig and IK Retargeter tooling.
 
-Editor UX (Workstreams B/C, Studio UX plan) is also behind. It is ranked just below these because its most important evidence, usability with real users, cannot be measured here. Its Phase 0 audit is still scheduled.
+Editor UX is also behind. It is ranked just below these because its most important evidence, usability with real users, cannot be measured here. Its Phase 0 audit is still scheduled.
 
 ## Roadmap ordering changes
 
-- Workstream D (crash/diagnostics bundle, then release process) moves ahead of the optional Workstream H render items (hashed alpha, phone-wire AA, secondary-camera budget).
+- Crash/diagnostics bundles, then the release process, move ahead of the optional render items (hashed alpha, phone-wire AA, secondary-camera budget).
 - The plugin SDK foundation research and ADR are added to the queue after D, before the 6c Studio UX Phase 0 audit.
 - Animation depth (IK first, then layers/masks) is queued after the plugin SDK ADR.
 - Hardware proof stays first in importance but remains **blocked**. It is not reordered away; it is reported as blocked.
 
-- **2026-11-20 refresh:** Workstream D's crash bundle and release process, the plugin SDK foundation (ADR-0078) and animation IK/layers/retargeting have landed. The next unblocked items are GPU pass timing (needs an ADR) and editor plugin loading. Hardware proof is still blocked.
+- **2026-11-20 refresh:** The crash bundle and release process, the plugin SDK foundation (ADR-0078) and animation IK/layers/retargeting have landed. The next unblocked items are GPU pass timing (needs an ADR) and editor plugin loading. Hardware proof is still blocked.
 
 ## Re-run conditions
 

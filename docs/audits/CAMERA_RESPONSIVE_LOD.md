@@ -1,9 +1,7 @@
-# Camera-responsive LOD audit (Workstream H1/H3)
+# Camera-responsive LOD audit
 
 Scope: how the current renderer picks mesh levels of detail when the camera FOV, viewport size, render
-scale or view type changes. This covers the first evidence slice of the camera-responsive work in
-COMPETITIVE_MATURITY_GAP_CLOSURE (Workstream H)
-and the camera-responsive visual fidelity plan.
+scale or view type changes. This is the first evidence slice of the camera-responsive work.
 It describes the code as it is. It does not claim A.E.G.I.S. behaviour, which is a separate system
 (ROADMAP 6e).
 
