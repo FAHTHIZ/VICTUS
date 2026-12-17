@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Perceptual image and sequence comparison (ADR-0102): how different a rendered frame looks from
-// a reference, for the perceptual-equivalence goal (docs/handoff/VICTUS_PERCEPTUAL_EQUIVALENCE_RENDERING.md).
+// a reference, for the perceptual-equivalence goal.
 //
 // FLIP (NVIDIA, HPG 2020) approximates the difference a viewer sees when flipping between two
 // images at a given viewing distance; SSIM (Wang et al. 2004) measures structural change; PSNR

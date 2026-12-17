@@ -1,6 +1,6 @@
 # Unity and Unreal in November 2026: what moved and what it means for VICTUS
 
-Dated **2026-11-22**. VICTUS revision: `main` at `11f4fac`. Requested by the owner: research Unity and Unreal Engine as deeply as possible and keep the documents current.
+Dated **2026-11-22**. VICTUS revision: `main` at `11f4fac`. Requested by the maintainer: research Unity and Unreal Engine as deeply as possible and keep the documents current.
 
 This audit **extends** two existing documents and does not replace them:
 
@@ -37,7 +37,7 @@ Rules are the same as the rest of the repository: competitor claims come from ve
 - **Unreal 6:** plans to expose "a broad set of engine capabilities through the MCP protocol" so developers can choose their own model ([The road to UE6](https://www.unrealengine.com/news/the-road-to-ue-6)).
 - **Unity:** a free **Unity CLI** and **Unity MCP server** for everyone without a subscription; MSBuild support so code compiles outside the Editor "enabling faster agentic workflows"; the CLI validated an asset and pushed content bundles to a running Nintendo Switch 2 in the keynote demo ([Unite Seoul recap](https://unity.com/blog/unite-seoul-keynote-2026-recap)).
 
-**VICTUS today:** VICTUS itself is developed by coding agents (AGENTS.md), and its `victus` CLI already covers project creation, import, run, headless `simulate` and `serve`, `check`, `migrate`, `compare`, `export`, `pack`, `diagnose`, `bake-lighting`, `library`, `character-check`, `script-api` and a debug adapter (`tools/cli/main.cpp`). But there is **no protocol through which an agent can drive a running Studio**: inspect the scene, run a command, enter Play, take a screenshot, read the Problems panel. Editor plugins (ADR-0192) gained commands, but only native C ABI code can call them.
+**VICTUS today:** VICTUS's `victus` CLI already covers project creation, import, run, headless `simulate` and `serve`, `check`, `migrate`, `compare`, `export`, `pack`, `diagnose`, `bake-lighting`, `library`, `character-check`, `script-api` and a debug adapter (`tools/cli/main.cpp`). But there is **no protocol through which an agent can drive a running Studio**: inspect the scene, run a command, enter Play, take a screenshot, read the Problems panel. Editor plugins (ADR-0192) gained commands, but only native C ABI code can call them.
 
 **New gap, GAP-38 (S2):** *No agent/automation interface to the Studio.* Fix direction: an opt-in local MCP server inside the Studio (localhost only, off by default, per-project allow-list in the spirit of Unreal's Toolset Registry), whose tools reuse the existing undoable command layer, the command palette and ADR-0192 editor commands, so every agent edit is one undo step. Start read-only (scene tree, Problems, screenshots, `victus check` output), then add edits. Treat this as a security-sensitive feature: it executes actions on the user's machine.
 
@@ -123,7 +123,7 @@ Apply these to [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](ENGINE_LANDSCAPE_AND_GAP_AUDI
 1. **Agent access through the undo system (GAP-38).** Both vendors route agents through the same editor actions people use. VICTUS's undoable command layer and ADR-0192 commands are the right seam; an MCP front end is small compared with what already exists.
 2. **A browser build of the showcase (GAP-34a)** through the GLES path first. Both leaders now use the web to let people try games without installing anything.
 3. **Measured iteration (GAP-40).** Unity's whole 2026 message is iteration speed. VICTUS should publish its own numbers before claiming anything.
-4. **Text shaping (GAP-41).** HarfBuzz (MIT) plus SheenBidi or ICU's bidi for right-to-left; required before any release outside Latin, Cyrillic and Greek scripts, which matters for the owner's home market (Bengali needs shaping).
+4. **Text shaping (GAP-41).** HarfBuzz (MIT) plus SheenBidi or ICU's bidi for right-to-left; required before any release outside Latin, Cyrillic and Greek scripts, which matters for the maintainer's home market (Bengali needs shaping).
 
 **Do not take:**
 

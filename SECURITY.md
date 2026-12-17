@@ -2,7 +2,7 @@
 
 VICTUS is early-stage; do not assume production security guarantees.
 
-Report suspected vulnerabilities privately through GitHub private vulnerability reporting if enabled, or another private contact published by the owner. Do not publish exploit details for unpatched issues.
+Report suspected vulnerabilities privately through GitHub private vulnerability reporting if enabled, or another private contact published by the maintainer. Do not publish exploit details for unpatched issues.
 
 Include affected commit/platform, safe reproduction steps, expected/actual behavior, impact and whether project files/user data may be affected.
 

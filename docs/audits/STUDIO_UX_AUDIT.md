@@ -1,6 +1,6 @@
 # VICTUS Studio UX audit (Phase 0)
 
-Dated: **2026-11-18**. Scope: `docs/handoff/STUDIO_UX_AND_WORKSPACE_MATURITY.md`, Phase 0.
+Dated: **2026-11-18**. Scope: Studio Ux And Workspace Maturity plan, Phase 0.
 Revision audited: `main` at `9c65fd2`.
 
 ## What was inspected
@@ -33,7 +33,7 @@ Not inspected in depth: the internals of the specialised panels' drawing code be
 
 ## Gap matrix
 
-Status labels follow the handoff: **implemented / partial / missing / blocked / needs validation**. Severity: **S1** blocks a beginner workflow, **S2** serious friction, **S3** polish.
+Status labels follow the plan: **implemented / partial / missing / blocked / needs validation**. Severity: **S1** blocks a beginner workflow, **S2** serious friction, **S3** polish.
 
 ### Phase 1: design system and workspace shell
 
@@ -50,7 +50,7 @@ Status labels follow the handoff: **implemented / partial / missing / blocked / 
 | Window menu, panel close/reopen | partial | core panels (Hierarchy, Inspector, Assets, Console, Viewport) cannot be closed **or reopened**: they are always drawn, so there is no menu toggle. Tool windows are split between View and Assets menus (Graph Editor and Sequencer live under Assets) | panels are hard to find | S2 |
 | Command palette shows shortcuts and categories | partial | `EditorCommand::shortcut` exists; categories are a name prefix ("View: …") | needs validation of coverage | S3 |
 | Status bar: project, scene, save state, background work, errors, target | partial | scene path, `*` dirty marker, entity count and fps. There is no project name, error count, background-task indicator or quality/target | errors are easy to miss | S2 |
-| Light/dark theme | not planned | one dark theme; the handoff forbids a half-finished switch | — | — |
+| Light/dark theme | not planned | one dark theme; the plan forbids a half-finished switch | — | — |
 
 ### Phase 2: onboarding
 
@@ -157,6 +157,6 @@ Each slice gets an editor test, a user-guide update and a screenshot review befo
 
 ## Blocked or not measurable here
 
-- **External usability tests (Phase 8)** need people who did not build VICTUS. They cannot be run by an agent and are **blocked on the owner**. No participant results will be invented.
+- **External usability tests (Phase 8)** need people who did not build VICTUS. They cannot be run by an agent and are **blocked on the maintainer**. No participant results will be invented.
 - **Windows and macOS editor sessions** need those machines interactively. CI only builds them.
 - **High-DPI behaviour** can be checked only by forcing a scale in tests; real HiDPI displays have not been used.

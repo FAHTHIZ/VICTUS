@@ -2,7 +2,7 @@
 
 The 3D and multiplayer templates ship two VICTUS characters, **Orion** and **Nova**: Frame
 mannequins - armoured sci-fi test dummies in the spirit of Unreal's Manny and Quinn - built by the
-VICTUS character pipeline (`tools/characters`, ADR-0198; helmeted redesign ADR-0204; the owner's design sheet with helmet and bare-head variants, ADR-0247) from the CC0 MakeHuman base mesh. They
+VICTUS character pipeline (`tools/characters`, ADR-0198; helmeted redesign ADR-0204; the maintainer's design sheet with helmet and bare-head variants, ADR-0247) from the CC0 MakeHuman base mesh. They
 share one skeleton layout, one clip library, one animation controller and one set of gameplay
 scripts; swapping one for the other changes the look and proportions, not the behaviour. They
 replace the realistic human pilots of ADR-0179 (which replaced the signed-distance-field androids
@@ -30,7 +30,7 @@ Why a mannequin with an optional bare head: the armour shows what the engine doe
 PBR with clear-coated plates, composite fabric, brushed metal and glass; emissive trims with bloom;
 normal-mapped detail; skinning and blend shapes) and reads as a deliberate design. The bare heads
 (ADR-0247) use the renderer's subsurface diffuse transmission for skin (ADR-0233), anisotropic
-specular for the hair cards (ADR-0232), and alpha-tested, double-sided hair. They follow the owner's
+specular for the hair cards (ADR-0232), and alpha-tested, double-sided hair. They follow the maintainer's
 design sheet: Nova is shown bare-headed by default, Orion helmeted.
 
 ## What a character contains
