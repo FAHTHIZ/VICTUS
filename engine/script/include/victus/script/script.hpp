@@ -90,7 +90,7 @@
 // / `mesh()`; `set_color(vector, alpha?)` / `color() -> vector, alpha` (MeshRenderer tint or
 // Sprite tint); `set_sprite(texture_path|nil)`; `set_visible(bool)` / `visible()` also cover
 // MeshRenderers; `set_cast_shadows(bool)`; `set_render_layer("all"|"reflection_only"|"main_only")` /
-// `render_layer()` (ADR-0282: drawn only in mirrors and water reflections, or never in them); `set_uv_offset(v)`, `set_uv_scroll(v)` (UV units per
+// `render_layer()` (ADR-0282: drawn only in mirrors and water reflections, or never in them); `set_peripheral(inner_deg, outer_deg)` / `peripheral()` (ADR-0284: hidden when looked at directly); `set_uv_offset(v)`, `set_uv_scroll(v)` (UV units per
 // second) and `set_emissive(v|nil, strength?)` edit the entity's MaterialOverrides.
 // Tilemaps: `set_tile(x, y, tile|nil, flip_x?, flip_y?)`, `tile(x, y) -> tile|nil, flip_x, flip_y`,
 // `fill_tiles(x0, y0, x1, y1, tile|nil) -> changed`, `clear_tiles()`, `paint_terrain(x, y,

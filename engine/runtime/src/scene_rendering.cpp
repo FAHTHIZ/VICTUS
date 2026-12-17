@@ -2029,6 +2029,8 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     const auto apply_layer = [](const scene::MeshRendererComponent& mr, render::Material& m) {
         m.reflection_only = mr.layer == scene::RenderLayer::ReflectionOnly;
         m.main_only = mr.layer == scene::RenderLayer::MainOnly;
+        m.peripheral_inner_deg = mr.peripheral_inner; // ADR-0284
+        m.peripheral_outer_deg = mr.peripheral_outer;
     };
     const auto apply_overrides = [&](Entity entity, render::Material& m) {
         const auto* o = w.get<gameplay::MaterialOverridesComponent>(entity);

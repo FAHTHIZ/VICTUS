@@ -870,3 +870,66 @@ TEST_CASE("gpu mirror: Mirror components render through runtime extraction (ADR-
     CHECK(st2.mirrors == 0);
     CHECK(hidden.stats.mirror_surfaces == 0);
 }
+
+TEST_CASE("gpu peripheral visibility: hidden when looked at, dithered in towards the edge of view (ADR-0284)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    MirrorRoom room(ctx);
+    Material green;
+    green.base_color = {0, 0, 0, 1};
+    green.emissive = {0.1f, 1.0f, 0.1f, 1};
+    green.emissive_strength = 1.0f;
+    Material intruder = green;
+    intruder.peripheral_inner_deg = 10.0f;
+    intruder.peripheral_outer_deg = 30.0f;
+    const math::Vec3 eye{0, 1.5f, 3.0f};
+    const math::Mat4 block = math::Mat4::trs({0, 1.5f, 0.5f}, {}, {0.4f, 0.4f, 0.4f});
+    // The camera turns away from the block by `deg` (yaw), so the block sits `deg` off centre.
+    const auto view = [&](float deg) {
+        const float a = math::radians(deg);
+        return Camera3D::look_at(eye, eye + math::Vec3{std::sin(a), 0, -std::cos(a)});
+    };
+    const auto scene_with = [&](const Material& m) {
+        return [&, m](SceneRenderer& rr) {
+            room.submit_wall(rr);
+            rr.submit(room.cube, m, block);
+        };
+    };
+    const RenderSettings settings = mirror_settings(false);
+    // Summed green excess, so a dithered pixel that shows darker green through the holes weighs less.
+    const auto green_energy = [](const Shot& sh) {
+        long n = 0;
+        for (std::uint32_t y = 0; y < H; ++y)
+            for (std::uint32_t x = 0; x < W; ++x) {
+                const std::uint32_t c = sh.at(x, y);
+                n += std::max(0, int(channel(c, 1)) - std::max(int(channel(c, 0)), int(channel(c, 2))));
+            }
+        return n;
+    };
+    long ref[3] = {}, got[3] = {};
+    Shot shots[3] = {mirror_shot(r, view(0), settings, scene_with(intruder), "peripheral_0"),
+                     mirror_shot(r, view(20), settings, scene_with(intruder), "peripheral_20"),
+                     mirror_shot(r, view(35), settings, scene_with(intruder), "peripheral_35")};
+    const float angles[3] = {0, 20, 35};
+    for (int i = 0; i < 3; ++i) {
+        ref[i] = green_energy(mirror_shot(r, view(angles[i]), settings, scene_with(green), "peripheral_ref"));
+        got[i] = green_energy(shots[i]);
+    }
+    MESSAGE("green energy (peripheral / plain): 0 deg " << got[0] << "/" << ref[0] << ", 20 deg " << got[1] << "/" << ref[1]
+                                                     << ", 35 deg " << got[2] << "/" << ref[2]);
+    CHECK(ref[0] > 10000);
+    CHECK(got[0] == 0);
+    CHECK(shots[0].stats.peripheral_hidden == 1);
+    CHECK(ref[1] > 10000);
+    CHECK(got[1] > ref[1] * 3 / 10);
+    CHECK(got[1] < ref[1] * 7 / 10); // about half the light at the middle of the band
+    CHECK(shots[1].stats.peripheral_faded == 1);
+    CHECK(ref[2] > 10000);
+    CHECK(got[2] == ref[2]);
+    CHECK(shots[2].stats.peripheral_hidden == 0);
+    CHECK(shots[2].stats.peripheral_faded == 0);
+    ctx.destroy(room.cube);
+}

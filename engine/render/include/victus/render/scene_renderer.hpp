@@ -121,6 +121,13 @@ struct Material {
     // Shadows follow cast_shadows as usual.
     bool reflection_only{false};
     bool main_only{false};
+    // Peripheral visibility (ADR-0284): seen only out of the corner of the eye. With
+    // peripheral_outer_deg > 0, a draw whose bounds centre lies within peripheral_inner_deg of the
+    // main camera's view direction is not drawn; beyond peripheral_outer_deg it is solid; between,
+    // a screen-door dither keeps a growing share of its pixels (TAA turns it into a soft fade).
+    // The same fade applies where the draw is reflected; shadows are unaffected (cast_shadows).
+    float peripheral_inner_deg{0.0f};
+    float peripheral_outer_deg{0.0f};
     // Project surface shader: a fragment shader compiled from surface_shader_source() (see
     // below); invalid = the built-in PBR shader. `shader_params` reach it as material.custom[].
     rhi::ShaderHandle surface_shader;
@@ -957,6 +964,8 @@ struct SceneStats {
     std::uint32_t ocean_surfaces{0};   // of those, FFT ocean surfaces (ADR-0261)
     std::uint32_t ocean_uploads{0};    // ocean tiles uploaded this frame (ADR-0261)
     std::uint32_t mirror_surfaces{0};  // ADR-0282: mirrors drawn (after culling)
+    std::uint32_t peripheral_hidden{0}; // ADR-0284: draws in view but hidden near the view centre
+    std::uint32_t peripheral_faded{0};  // ADR-0284: draws partly dithered out by peripheral visibility
     bool mirror_reflection{false};     // ADR-0282: a mirror (not water) owns the planar reflection
     std::uint32_t planar_reflection_draws{0}; // ADR-0260: opaque draws in the planar reflection (0: none rendered)
     std::uint32_t reflection_probes{0}, probe_draws{0}; // probes used / visible draws lit by a probe
@@ -1233,7 +1242,7 @@ public:
     // Every Material field packed as 32-bit words (floats by bit pattern); equal signatures mean
     // identical materials (ADR-0229). Public so file-local helpers in the renderer can fill it.
     struct MaterialSignature {
-        std::array<std::uint32_t, 72> words; // all 72 used: nine whole 32-byte hash blocks
+        std::array<std::uint32_t, 80> words; // 74 used, padded to ten whole 32-byte hash blocks
         bool operator==(const MaterialSignature&) const noexcept = default;
     };
 private:
@@ -1636,6 +1645,7 @@ private:
         std::uint8_t fade_from{0}, fade_step{0}, fade_lod{0};
         bool held{false}, rain{false}, in_view{false};
         bool reflected{false}; // ADR-0260: drawn into this frame's planar water reflection
+        std::uint8_t peripheral{0}; // ADR-0284: 1 hidden near the view centre, 2 faded (lod_fade carries it)
         std::uint32_t receiver_culled{0}; // cascades skipped by shadow receiver culling
     };
     struct FrameScratch;
