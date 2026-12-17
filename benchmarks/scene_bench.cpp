@@ -101,6 +101,15 @@ int main(int argc, char** argv) {
         h.run("scene/save_10k", s.size(), [&] { doc = s.save(); });
         const std::string text = json::stringify(doc);
         h.run("scene/stringify_10k", s.size(), [&] { bench::do_not_optimize(json::stringify(doc)); });
+        h.run("scene/parse_10k", s.size(), [&] { bench::do_not_optimize(json::parse(text).ok()); });
+        {
+            const auto parsed = json::parse(text);
+            h.run("scene/load_10k", s.size(), [&] {
+                scene::Scene t;
+                auto st = t.load(*parsed);
+                bench::do_not_optimize(st.ok());
+            });
+        }
         h.run("scene/parse_load_10k", s.size(), [&] {
             auto parsed = json::parse(text);
             scene::Scene t;

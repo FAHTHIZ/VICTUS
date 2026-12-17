@@ -73,5 +73,36 @@ int main(int argc, char** argv) {
         h.run("json/parse_20k_entities", text.size(), [&] { (void)json::parse(text); });
         h.run("json/stringify_20k_entities", text.size(), [&] { (void)json::stringify(doc, false); });
     }
+    {
+        // Shaped like the 10 MB, 63k-item shop catalogue whose quadratic parse slowed GTA Online's
+        // loading (https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/): parse time
+        // must grow linearly with the item count. items/s is bytes per second here.
+        json::Value items = json::Value::array();
+        for (int i = 0; i < 63000; ++i) {
+            json::Value e = json::Value::object();
+            e.set("key", "WP_WCT_TINT_" + std::to_string(i) + "_t2_v9_n2");
+            e.set("price", 45000 + i);
+            e.set("statName", "CHAR_KIT_FM_PURCHASE" + std::to_string(i % 40));
+            e.set("storageType", "BITFIELD");
+            e.set("bitShift", i % 64);
+            e.set("bitSize", 1);
+            json::Value cat = json::Value::array();
+            cat.push("CATEGORY_WEAPON_MOD");
+            e.set("category", cat);
+            items.push(e);
+        }
+        json::Value catalog = json::Value::object();
+        catalog.set("items", items);
+        const std::string text = json::stringify(catalog, true);
+        h.run("json/parse_catalog_63k_items", text.size(), [&] { (void)json::parse(text); });
+        const std::string half = json::stringify([&] {
+            json::Value c = json::Value::object();
+            json::Value a = json::Value::array();
+            for (std::size_t i = 0; i < items.size() / 2; ++i) a.push(items[i]);
+            c.set("items", a);
+            return c;
+        }(), true);
+        h.run("json/parse_catalog_31k_items", half.size(), [&] { (void)json::parse(half); });
+    }
     return h.finish();
 }

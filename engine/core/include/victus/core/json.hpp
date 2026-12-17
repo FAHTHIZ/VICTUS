@@ -24,18 +24,18 @@ class Value {
 public:
     Value() = default;
     Value(std::nullptr_t) {}
-    Value(bool b) : type_(Type::Bool), bool_(b) {}
+    Value(bool b) : type_(Type::Bool), number_(b ? 1.0 : 0.0) {}
     Value(int v) : type_(Type::Number), number_(v) {}
     Value(std::int64_t v) : type_(Type::Number), number_(static_cast<double>(v)) {}
     Value(std::uint64_t v) : type_(Type::Number), number_(static_cast<double>(v)) {}
     Value(std::uint32_t v) : type_(Type::Number), number_(v) {}
     Value(double v) : type_(Type::Number), number_(v) {}
     Value(float v) : type_(Type::Number), number_(v) {}
-    Value(const char* s) : type_(Type::String), string_(std::make_shared<std::string>(s)) {}
-    Value(std::string s) : type_(Type::String), string_(std::make_shared<std::string>(std::move(s))) {}
-    Value(std::string_view s) : type_(Type::String), string_(std::make_shared<std::string>(s)) {}
-    Value(Array a) : type_(Type::Array), array_(std::make_shared<Array>(std::move(a))) {}
-    Value(Object o) : type_(Type::Object), object_(std::make_shared<Object>(std::move(o))) {}
+    Value(const char* s) : type_(Type::String), ptr_(std::make_shared<std::string>(s)) {}
+    Value(std::string s) : type_(Type::String), ptr_(std::make_shared<std::string>(std::move(s))) {}
+    Value(std::string_view s) : type_(Type::String), ptr_(std::make_shared<std::string>(s)) {}
+    Value(Array a) : type_(Type::Array), ptr_(std::make_shared<Array>(std::move(a))) {}
+    Value(Object o) : type_(Type::Object), ptr_(std::make_shared<Object>(std::move(o))) {}
 
     Value(const Value& other) { *this = other; }
     Value& operator=(const Value& other);
@@ -53,7 +53,7 @@ public:
     [[nodiscard]] bool is_array() const noexcept { return type_ == Type::Array; }
     [[nodiscard]] bool is_object() const noexcept { return type_ == Type::Object; }
 
-    [[nodiscard]] bool as_bool(bool fallback = false) const noexcept { return is_bool() ? bool_ : fallback; }
+    [[nodiscard]] bool as_bool(bool fallback = false) const noexcept { return is_bool() ? number_ != 0.0 : fallback; }
     [[nodiscard]] double as_number(double fallback = 0.0) const noexcept { return is_number() ? number_ : fallback; }
     [[nodiscard]] float as_float(float fallback = 0.0f) const noexcept {
         return is_number() ? static_cast<float>(number_) : fallback;
@@ -68,7 +68,7 @@ public:
     }
     [[nodiscard]] const std::string& as_string() const noexcept;
     [[nodiscard]] std::string as_string_or(std::string_view fallback) const {
-        return is_string() ? *string_ : std::string(fallback);
+        return is_string() ? *static_cast<const std::string*>(ptr_.get()) : std::string(fallback);
     }
 
     [[nodiscard]] const Array& as_array() const noexcept;
@@ -90,12 +90,14 @@ public:
 
 private:
     void ensure_unique();
+    [[nodiscard]] const std::string& str() const noexcept { return *static_cast<const std::string*>(ptr_.get()); }
+    [[nodiscard]] const Array& arr() const noexcept { return *static_cast<const Array*>(ptr_.get()); }
+    [[nodiscard]] const Object& obj() const noexcept { return *static_cast<const Object*>(ptr_.get()); }
+    // 32 bytes: the type, a number (bools are 0 or 1) and one shared pointer to the string, array
+    // or object. Copies share that storage until one of them is mutated (copy-on-write).
     Type type_{Type::Null};
-    bool bool_{false};
     double number_{0.0};
-    std::shared_ptr<std::string> string_;
-    std::shared_ptr<Array> array_;
-    std::shared_ptr<Object> object_;
+    std::shared_ptr<void> ptr_;
 };
 
 struct ParseLimits {

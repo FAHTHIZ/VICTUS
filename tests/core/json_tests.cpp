@@ -93,3 +93,40 @@ TEST_CASE("json: as_int saturates out-of-range numbers instead of overflowing") 
         (void)(*parsed)[1].as_int();
     }
 }
+
+TEST_CASE("json: escaped and plain runs round trip; Value stays compact") {
+    static_assert(sizeof(json::Value) <= 32, "json::Value grew: documents use one per number");
+    const std::string tricky = std::string("plain \"quoted\" back\\slash\ttab\nline ") + '\x01' + " end\x7f caf\xc3\xa9";
+    json::Value doc = json::Value::object();
+    doc.set("s", tricky);
+    doc.set("t", true);
+    doc.set("f", false);
+    doc.set("n", -1234567.0);
+    doc.set("big", 9007199254740991.0);
+    doc.set("x", 0.1);
+    for (const bool pretty : {true, false}) {
+        const std::string text = json::stringify(doc, pretty);
+        CHECK(text.find("\\u0001") != std::string::npos);
+        auto back = json::parse(text);
+        REQUIRE(back.ok());
+        CHECK((*back)["s"].as_string() == tricky);
+        CHECK((*back)["t"].as_bool());
+        CHECK_FALSE((*back)["f"].as_bool(true));
+        CHECK((*back)["n"].as_int() == -1234567);
+        CHECK((*back)["big"].as_int() == 9007199254740991);
+        CHECK((*back)["x"].as_number() == 0.1);
+        CHECK(*back == doc);
+    }
+    // Strings that are only an escape, or end with one, keep every character.
+    auto only = json::parse(R"(["\n", "a\\", "\"b\"", ""])");
+    REQUIRE(only.ok());
+    CHECK((*only)[0].as_string() == "\n");
+    CHECK((*only)[1].as_string() == "a\\");
+    CHECK((*only)[2].as_string() == "\"b\"");
+    CHECK((*only)[3].as_string().empty());
+    // A copy is equal to its source and still isolated from later edits.
+    json::Value copy = doc;
+    CHECK(copy == doc);
+    copy.set("s", "changed");
+    CHECK(doc["s"].as_string() == tricky);
+}
