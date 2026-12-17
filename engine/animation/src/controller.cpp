@@ -336,6 +336,11 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
             if (!a->is_bool()) return fail(where, "\"allow_self\" must be true or false");
             t.allow_self = a->as_bool();
         }
+        std::string tblend = "crossfade";
+        if (st = read_string(tv, "blend", where, tblend, false); !st) return std::move(st).error();
+        if (tblend == "inertial") t.inertial = true;
+        else if (tblend != "crossfade") return fail(where, "unknown blend \"" + tblend + "\" (crossfade or inertial)");
+        if (t.inertial && in_layer) return fail(where, "inertial blending is only supported on the base layer");
         const json::Value* conds = nullptr;
         if (st = read_array(tv, "conditions", where, Controller::kMaxConditions, conds); !st) return std::move(st).error();
         for (std::size_t k = 0; conds && k < conds->size(); ++k) {
@@ -537,6 +542,7 @@ json::Value Controller::to_json() const {
         if (t.exit_time >= 0) o.set("exit_time", t.exit_time);
         if (t.offset != 0) o.set("offset", t.offset);
         if (t.allow_self) o.set("allow_self", true);
+        if (t.inertial) o.set("blend", std::string("inertial"));
         json::Value cs = json::Value::array();
         for (const Condition& cond : t.conditions) {
             json::Value co = json::Value::object();

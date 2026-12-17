@@ -110,6 +110,10 @@ struct ControllerTransition {
     float exit_time{-1.0f};
     float offset{0.0f};    // normalized start time in the destination state
     bool allow_self{false}; // any-state transitions only: may restart the state it is already in
+    // Inertialization (ADR-0262): instead of sampling and blending both states for `duration`,
+    // only the destination is sampled and the difference from the last output pose (and its
+    // velocity) decays to zero with a critically damped spring. Base layer only.
+    bool inertial{false};
     std::vector<Condition> conditions; // all must hold
     friend bool operator==(const ControllerTransition&, const ControllerTransition&) = default;
 };
@@ -182,6 +186,12 @@ class Controller {
     [[nodiscard]] json::Value to_json() const;
 
     [[nodiscard]] std::int32_t find_state(std::string_view name) const noexcept;
+    // True when any base-layer transition uses inertial blending (ADR-0262).
+    [[nodiscard]] bool has_inertial_transitions() const noexcept {
+        for (const ControllerTransition& t : transitions)
+            if (t.inertial) return true;
+        return false;
+    }
     [[nodiscard]] std::int32_t find_parameter(std::string_view name) const noexcept;
     [[nodiscard]] std::int32_t find_layer(std::string_view name) const noexcept;
     // Every distinct clip name the controller (and its layers) references, in first-use order.
