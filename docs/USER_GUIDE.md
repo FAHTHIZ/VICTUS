@@ -1,6 +1,6 @@
 # VICTUS User Guide
 
-How to use what VICTUS ships today. Every feature described here is implemented and covered by automated tests; limitations are stated where they matter. For setup see [Getting started](GETTING_STARTED.md); for what is verified and how, see [STATUS.md](STATUS.md); for subsystem maturity see [Known limitations](KNOWN_LIMITATIONS.md).
+How to use what VICTUS ships today. Every feature described here is implemented and covered by automated tests; limitations are stated where they matter. For setup see [Getting started](GETTING_STARTED.md); for subsystem maturity see [Known limitations](KNOWN_LIMITATIONS.md).
 
 Contents: [Make a game without code](#make-a-game-without-code) · [Scripting and gameplay systems](#scripting) · [Regression captures](#regression-captures) · [Multiplayer](#multiplayer) · [Editor and authoring](#editor) · [Shipping](#shipping)
 

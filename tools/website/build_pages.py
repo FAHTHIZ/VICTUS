@@ -367,11 +367,8 @@ docs = [
     ]),
     ('How it works', [
         ('docs/ARCHITECTURE.md', 'Architecture', 'Modules and how they fit together'),
-        ('docs/RENDERING_SPEC.md', 'Rendering', 'The renderer, pass by pass'),
         ('docs/PERFORMANCE_STRATEGY.md', 'Performance', 'Budgets and how they are measured'),
-        ('docs/ENGINE_BENCHMARK.md', 'Benchmarks', 'Measured numbers'),
         ('docs/TECHNOLOGY_DECISIONS.md', 'Decision records', 'Why each choice was made'),
-        ('docs/RESEARCH_REGISTER.md', 'Research register', 'Papers and engines studied'),
         ('CHANGELOG.md', 'Changelog', 'What changed, release by release'),
     ]),
 ]
@@ -464,7 +461,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">What you get</div><h2>Easy to start, deep when you need it</h2></div>
     <div class="facts">{facts}</div>
-    <p style="margin-top: var(--space-8); color: var(--muted); font-size: var(--text-sm)">VICTUS is in active development and there is no prebuilt download yet: you build it from source, which the first lesson walks through. What works and what does not is listed in <a href="{BLOB}docs/STATUS.md">Status</a> and <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>
+    <p style="margin-top: var(--space-8); color: var(--muted); font-size: var(--text-sm)">VICTUS is in active development and there is no prebuilt download yet: you build it from source, which the first lesson walks through. What works and what does not is listed in <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>
   </div>
 </section>
 ''' + foot(base)

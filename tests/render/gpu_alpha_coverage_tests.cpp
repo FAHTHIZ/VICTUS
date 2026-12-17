@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Alpha-tested surfaces during zoom (docs/audits/CAMERA_RESPONSIVE_LOD.md, case 8): a cutout
+// Alpha-tested surfaces during zoom : a cutout
 // "foliage" texture (random 2x2 speckles, ~30% opaque) on a plane seen from above at increasing
 // distances. With box-filtered alpha mips the coarser levels average below the cutoff and the
 // surface vanishes; with coverage-preserving mips (render::preserve_alpha_coverage) it keeps about

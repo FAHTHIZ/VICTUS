@@ -1,6 +1,6 @@
 # Platform support matrix
 
-What has actually been executed on each platform, as of 2026-11-22 (rows checked against `.github/workflows/ci.yml` at `d160c0c`). "CI" means the GitHub-hosted runners in `.github/workflows/ci.yml`; none of them has a physical GPU. "Local" means the maintainer's Ubuntu 26.04 machine (GCC 15.2, Mesa lavapipe software Vulkan). No physical Android or Apple device has been used. The intended target order and requirements are in [PLATFORM_STRATEGY.md](PLATFORM_STRATEGY.md).
+What has actually been executed on each platform, as of 2026-11-22 (rows checked against `.github/workflows/ci.yml` at `d160c0c`). "CI" means the GitHub-hosted runners in `.github/workflows/ci.yml`; none of them has a physical GPU. "Local" means the maintainer's Ubuntu 26.04 machine (GCC 15.2, Mesa lavapipe software Vulkan). No physical Android or Apple device has been used. The intended target order and requirements are in PLATFORM_STRATEGY.md.
 
 | | Linux x64 | Windows x64 | macOS arm64 | Android arm64 | iOS / Web / consoles |
 |---|---|---|---|---|---|
@@ -22,7 +22,7 @@ Status labels used in docs: **verified** (executed and checked on that platform)
 ## Known platform gaps
 
 - Windows rendering has never been executed: CI runners have no GPU driver, and no Windows machine with a GPU was available. Treat the Windows editor and player as **builds, untested**.
-- macOS rendering runs in CI on a virtualised Apple GPU; results differ slightly from lavapipe, so GPU test thresholds were measured on both (see STATUS.md, "Fix: Metal storage-buffer slots").
+- macOS rendering runs in CI on a virtualised Apple GPU; results differ slightly from lavapipe, so GPU test thresholds were measured on both.
 - Android: the APK is built and packaged in CI. It has never been installed on an emulator or phone, so frame rate, thermals, memory, input feel and lifecycle on real devices are unknown. The roadmap's mobile performance targets are unmeasured.
 - GPU device loss: SDL_GPU 3.4 exposes no device-lost or device-reset notification, so the RHI infers loss. The RHI counts failed command-buffer acquisitions, swapchain acquisitions and submissions; 30 consecutive failures of one kind (about half a second) mark the device lost. The player then recreates the device, its GPU context, cached assets and scene view on the same window and keeps the game running (ADR-0157); after `--device-recoveries` losses (default 3), or when recreation fails, it stops with `GPU device lost: <operation> failed N times in a row (<driver message>)`, exit code 3 and an error dialog; the editor first writes unsaved scene edits to the autosave slot, which the next session offers to recover. Detection is verified with injected failures (`VICTUS_GPU_FAIL`) only; no real driver reset has been tested. On suspend/resume the player pauses the simulation and avoids a time jump; nothing is recreated.
 - No GPU timestamp queries in SDL_GPU, so per-pass GPU timings are not available on any platform (CPU timings are).

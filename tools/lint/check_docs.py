@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Documentation drift checks (GAP-42, docs/audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md).
+"""Documentation drift checks.
 
 1. Every engine module (engine/<name>/CMakeLists.txt) is named as `<name>` in the module map of
    docs/ARCHITECTURE.md.
@@ -8,7 +8,7 @@
    unless it is listed in INTERNAL_ADRS below with the reason it is not user-visible.
 3. No ADR number is used twice in docs/TECHNOLOGY_DECISIONS.md except the known historical
    duplicates (cite those with their topic).
-4. Every Markdown file in docs/audits/ is listed in docs/audits/README.md.
+4. Every relative Markdown link in the top-level and docs/ Markdown files points at a file that exists.
 
 Usage: check_docs.py [repo_root]. Exits 1 and lists every problem when a check fails.
 """
@@ -62,13 +62,13 @@ def check(root: Path) -> list[str]:
             f"ADR-{number:04d} is not cited in CHANGELOG.md (add it to the matching entry, or to "
             "INTERNAL_ADRS in tools/lint/check_docs.py with the reason it is not user-visible)")
 
-    audits = root / "docs/audits"
-    index = audits / "README.md"
-    if index.exists():
-        listed = index.read_text(encoding="utf-8")
-        for md in sorted(audits.glob("*.md")):
-            if md.name != "README.md" and f"({md.name})" not in listed:
-                problems.append(f"docs/audits/{md.name} is not listed in docs/audits/README.md")
+    link = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+    for md in sorted(list(root.glob("*.md")) + list((root / "docs").glob("*.md"))):
+        for target in link.findall(md.read_text(encoding="utf-8")):
+            if "://" in target or target.startswith("mailto:"):
+                continue
+            if not (md.parent / target).exists():
+                problems.append(f"{md.relative_to(root)} links to missing {target}")
     return problems
 
 
@@ -79,7 +79,7 @@ def main() -> int:
         print(f"check_docs: {p}")
     if problems:
         return 1
-    print("check_docs: module map, ADR numbering and CHANGELOG citations are consistent")
+    print("check_docs: module map, ADR numbering, CHANGELOG citations and links are consistent")
     return 0
 
 
