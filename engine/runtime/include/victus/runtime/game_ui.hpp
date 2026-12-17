@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct ImDrawList;
@@ -83,6 +84,7 @@ private:
     std::unordered_map<std::string, CachedLayout> layouts_; // by font stack, size, wrap, direction and text
     std::uint64_t frame_{0};
     std::vector<gameui::TextRun> runs_;
+    std::vector<std::pair<scene::Entity, std::vector<gameui::CaretStop>>> caret_stops_; // this frame's text fields
     std::vector<gameui::DrawItem> items_;
 };
 
