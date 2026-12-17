@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0283: VICTUS Library prop pack modelled in Blender
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The VICTUS Library (ADR-0279) had character animation only. The interaction clips (doors, levers, valves, chests, drawers) had nothing in the store to play against, and the third-party providers offer few CC0 props that animate, none with matching pivots and clip names.
+
+**Decision:**
+- `tools/library/textures.py` generates 23 tileable PBR texture sets (wood, painted and bare metals, cast and rusty iron, brass, concrete, three stones, rubber, fabric, tile) as 512 px base colour, normal and ORM JPEGs from seeded noise, grain, scratches, rust and edge wear.
+- `tools/library/blender_props.py` models every prop headlessly in Blender 4.2+ / 5.x: bevelled and weighted-normal boxes, cylinders, tori and spheres with world-space box UVs on the textured materials, meshes joined per moving part, and empties as pivots. Each interaction is keyed on the pivot nodes, baked to one NLA track per clip and exported as a glTF animation (node animation, no skin). Sockets (`Socket_*` empties) mark where a hand or the player stands, so the ADR-0279 clips line up. Metadata goes in `extras.victus`. Every prop gets a Cycles preview.
+- `tools/library/build_props.py` runs both steps and merges one `model` entry per prop into `library/catalogue.json`. Each entry has its clips, triangles, materials, sockets and size, and the animation entries are kept.
+- 28 props ship in five categories: Doors (9), Containers (8), Interactive (3), Furniture (4) and Nature (4). Together they have 58 clips and 216,814 triangles, and take 15.4 MB of GLB with embedded textures.
+
+**Consequences:**
+- Props are hard-surface models with procedural textures, not photogrammetry. Close up, the wood and stone are believable but not film quality.
+- The GLBs carry no collision shapes. Colliders come from the engine's mesh or primitive colliders, set up by the user.
+- Glass is exported with alpha blending, which the importer currently renders alpha-tested, so the glass panes render invisible until the transparency pass lands.
+- Unlike the animation packs, the Blender output is not byte-reproducible, so there is no `--check`.
+
 ### ADR-0282: Mirrors and render layers
 
 **Status:** Accepted (2026-12-17).
