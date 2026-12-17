@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0273: Diffuse stereo reverb (Freeverb arrangement with early reflections)
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The shared reverb send (ADR-0083) was four `ma_delay_node`s at Freeverb comb lengths, averaged into Master. A plain feedback delay is a comb with no damping and no diffusion: an impulse came back as a train of distinct echoes 30-37 ms apart (normalized echo density 0.007 at 150 ms, where a diffuse tail is about 1), both channels were identical, the tail stayed as bright as the dry sound, and there were no early reflections. KNOWN_LIMITATIONS listed it ("a simple comb network, no all-pass diffusion, early reflections or convolution"). Freeverb (Jezar at Dreampoint, public domain) is the standard cheap fix and the arrangement used by many engines' built-in reverbs; Schroeder (1962) and Moorer (1979) are the underlying designs.
+
+**Decision:**
+- `engine/audio/src/reverb.hpp` (`detail::Reverb`): a VICTUS-owned stereo reverberator, no new dependency. The input is summed to mono, then: a tapped delay line with six early reflections (7.1-41.3 ms, falling gains, alternately panned); eight parallel low-pass-feedback combs per side (Freeverb's 1116-1617 sample tunings at 44.1 kHz, scaled to the engine rate, the right side 23 samples longer); four series all-pass diffusers per side (556, 441, 341, 225; feedback 0.5). Width mixes the two sides (1 = decorrelated, 0 = mono). Denormals are flushed in the feedback paths.
+- The engine runs it in one custom miniaudio node (continuous processing, null input allowed, so the tail rings after the sends go quiet). Every bus send attaches to the node's input bus, replacing the splitter that fanned out to four combs; it returns into Master as before.
+- Parameters are atomics read once per block, so the game thread never blocks the audio thread. `decay` keeps its meaning and range (comb feedback, [0, 0.95]). New: `damping` ([0, 1], default 0.25) on `AudioEngine::set_reverb_damping`, the `ReverbZone` component (blended like decay, shown in `AcousticState` and `audio.acoustics()`), and Luau `audio.set_reverb_damping` / `audio.reverb_damping` (script API 1.2, extended in place before any release).
+- The late-tail input gain (0.021) was calibrated so a 50 ms blip's tail is within 0.94-1.18x of the old reverb's level at decays 0.3, 0.7 and 0.9: existing mixes and the 3D template's send keep their balance.
+
+**Consequences:**
+- Cost: 24 delay-line reads and writes per stereo frame plus 6 taps. Measured on the 2-vCPU Linux VM (GCC 15.2, 48 kHz stereo, 10 ms blocks): 2.6 ms of CPU per second of audio at `-O2` (0.26 % of one core), 45 ms at `-O0`. Memory: about 118 KB of delay lines at 48 kHz.
+- Still no convolution, per-source rooms or HRTF; one reverb is shared by all buses and zones, so two zones cannot ring at once. Width and early-reflection level are C++-only (not on zones or in Luau).
+- Not listened to on Android or through speakers by a person; verified by measurement only.
+
 ### ADR-0272: UI Editor multi-select and arrange tools
 
 **Status:** Accepted (2026-12-17).

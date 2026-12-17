@@ -394,6 +394,12 @@ TEST_CASE("audio: bus low-pass filters and the reverb send") {
     CHECK(a->bus_reverb_send(audio::Bus::Master) == 0.0f);
     a->set_reverb_decay(5.0f);
     CHECK(a->reverb_decay() == doctest::Approx(0.95f));
+    // Damping darkens the tail; it is clamped and reset by stop_all like the other effects.
+    CHECK(a->reverb_damping() == doctest::Approx(0.25f));
+    a->set_reverb_damping(3.0f);
+    CHECK(a->reverb_damping() == 1.0f);
+    CHECK(a->acoustics().damping == 1.0f);
+    a->set_reverb_damping(0.6f);
     a->set_bus_lowpass(audio::Bus::Ui, -3.0f);
     CHECK(a->bus_lowpass(audio::Bus::Ui) == 0.0f);
     a->set_bus_lowpass(audio::Bus::Music, 900.0f);
@@ -404,6 +410,7 @@ TEST_CASE("audio: bus low-pass filters and the reverb send") {
     CHECK(a->bus_reverb_send(audio::Bus::Sfx) == 0.0f);
     CHECK(a->reverb_decay() == doctest::Approx(0.7f));
     CHECK(a->bus_volume(audio::Bus::Sfx) == doctest::Approx(0.5f));
+    CHECK(a->reverb_damping() == doctest::Approx(0.25f));
     a.reset(); // tears the effect graph down before the engine
     std::error_code ec;
     sfs::remove_all(dir, ec);

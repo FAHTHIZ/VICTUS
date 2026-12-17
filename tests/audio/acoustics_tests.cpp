@@ -289,6 +289,7 @@ TEST_CASE("acoustics: reverb zones drive the reverb from the listener's position
     b.size = {2, 3, 2};
     b.fade = 0.0f;
     b.decay = 0.2f;
+    b.damping = 0.9f; // a padded booth: dark tail
     b.wet = 0.1f;
     b.lowpass = 2000.0f;
     b.priority = 1;
@@ -304,6 +305,7 @@ TEST_CASE("acoustics: reverb zones drive the reverb from the listener's position
     CHECK(st.zone == hall);
     CHECK(st.zone_weight == doctest::Approx(1.0f).epsilon(0.005));
     CHECK(st.decay == doctest::Approx(0.9f).epsilon(0.005));
+    CHECK(st.damping == doctest::Approx(0.25f).epsilon(0.005)); // the hall's default damping
     CHECK(st.send[static_cast<std::size_t>(audio::Bus::Sfx)] == doctest::Approx(0.6f).epsilon(0.005));
     CHECK(st.send[static_cast<std::size_t>(audio::Bus::Music)] == 0.0f);
     CHECK(st.send[static_cast<std::size_t>(audio::Bus::Ui)] == 0.0f);
@@ -316,6 +318,7 @@ TEST_CASE("acoustics: reverb zones drive the reverb from the listener's position
     st = r.a->acoustics();
     CHECK(st.zone == booth);
     CHECK(st.decay == doctest::Approx(0.2f).epsilon(0.02));
+    CHECK(st.damping == doctest::Approx(0.9f).epsilon(0.02));
     CHECK(st.lowpass[static_cast<std::size_t>(audio::Bus::Sfx)] == doctest::Approx(2000.0f).epsilon(0.03));
 
     // One metre outside the hall: half weight. Far away: exactly the user's settings again.
@@ -329,6 +332,7 @@ TEST_CASE("acoustics: reverb zones drive the reverb from the listener's position
     CHECK(st.zone.is_null());
     CHECK(st.zone_weight == 0.0f);
     CHECK(st.decay == 0.7f);
+    CHECK(st.damping == 0.25f);
     CHECK(st.send[static_cast<std::size_t>(audio::Bus::Sfx)] == 0.0f);
     CHECK(st.lowpass[static_cast<std::size_t>(audio::Bus::Sfx)] == 0.0f);
 
@@ -389,6 +393,7 @@ TEST_CASE("acoustics: components serialize") {
     audio::ReverbZoneComponent zone;
     zone.size = {3, 4, 5};
     zone.decay = 0.85f;
+    zone.damping = 0.6f;
     zone.lowpass = 900.0f;
     zone.priority = -2;
     zone.enabled = false;
