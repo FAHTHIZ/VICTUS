@@ -983,20 +983,11 @@ void Editor::mark_prefab_overrides(Entity e, const std::vector<EntityState>& bef
         if (st.uuid == id && st.snapshot) old = &*st.snapshot;
     if (!old) return;
     const json::Value now = s.save_entity(e);
-    std::vector<std::string> changed;
-    if (!(now["name"] == (*old)["name"])) changed.emplace_back("name");
-    const json::Value& oc = (*old)["components"];
-    const json::Value& nc = now["components"];
-    if (nc.is_object())
-        for (const auto& [k, v] : nc.as_object())
-            if (const json::Value* o = oc.find(k); !o || !(*o == v)) changed.push_back(k);
-    if (oc.is_object())
-        for (const auto& [k, v] : oc.as_object())
-            if (!nc.find(k)) changed.push_back(k);
+    const auto changed = scene::override_changes(*old, now);
     if (changed.empty()) return;
     auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab);
     if (!prefab) return; // missing prefab: the instance keeps its content anyway
-    for (const auto& k : changed) (void)mark_override(s, e, k, *prefab);
+    for (const auto& [k, f] : changed) (void)mark_override(s, e, k, *prefab, f);
 }
 
 void Editor::undo() {

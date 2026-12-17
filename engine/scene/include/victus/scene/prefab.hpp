@@ -46,6 +46,10 @@ inline constexpr std::string_view kPrefabExtension = ".vprefab";
 struct PrefabOverride {
     Uuid part;             // local uuid of the prefab entity (the prefab root's uuid for the root)
     std::string component; // serializer name, or "name" for the entity name
+    // One top-level field of the component (ADR-0292); empty = the whole component. A field
+    // override keeps only that field when the instance is updated, so the prefab's changes to the
+    // component's other fields still reach the instance.
+    std::string field;
     friend bool operator==(const PrefabOverride&, const PrefabOverride&) = default;
 };
 
@@ -144,9 +148,23 @@ struct InstantiateOptions {
 [[nodiscard]] Uuid part_source(const Scene& scene, Entity e, const Prefab& prefab);
 
 // Records that `component` (serializer name or "name") of `e` differs from the prefab on purpose.
-// No-op when `e` is not part of an instance. Returns true when an override was added.
-bool mark_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab);
+// No-op when `e` is not part of an instance. Returns true when an override was added. With
+// `field`, only that top-level field of the component is overridden (ignored when the whole
+// component already is); a whole-component override replaces the component's field overrides.
+bool mark_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab, std::string_view field = {});
+// What an edit of an entity changed, as {component, field} pairs from two `save_entity`
+// snapshots: "name" for the name; a component whose fields changed gives one pair per changed
+// field; a component added, removed or whose set of fields changed gives {component, ""}.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> override_changes(const json::Value& before, const json::Value& after);
+// True when the component (whole or any of its fields) is overridden.
 [[nodiscard]] bool is_overridden(const Scene& scene, Entity e, std::string_view component, const Prefab& prefab);
+// True when `field` of the component is overridden, on its own or with the whole component.
+[[nodiscard]] bool is_field_overridden(const Scene& scene, Entity e, std::string_view component, std::string_view field,
+                                       const Prefab& prefab);
+// The fields of the component that are overridden one by one (empty when none or when the whole
+// component is overridden).
+[[nodiscard]] std::vector<std::string> overridden_fields(const Scene& scene, Entity e, std::string_view component,
+                                                         const Prefab& prefab);
 
 // Brings the instance rooted at `root` in line with `prefab` (see the header comment). With
 // `keep_overrides` false every override is dropped first ("revert").
@@ -195,8 +213,9 @@ struct PrefabEdit {
 // reference other entities can only be applied to level 0.
 [[nodiscard]] Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component,
                                                              std::size_t level, const PrefabLoader& load);
-// Drops the scene override of `component` on `e` (the caller updates the instance afterwards).
-bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab);
+// Drops the scene override of `component` on `e`, whole and per field, or with `field` only that
+// field's override (the caller updates the instance afterwards).
+bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab, std::string_view field = {});
 
 namespace detail {
 void register_prefab_serializers(SerializerRegistry& registry);
