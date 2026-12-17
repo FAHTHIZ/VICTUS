@@ -3047,6 +3047,17 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0295: `victus check` reports joints the engine will never create
+
+**Context:** a 3D joint is only built between physics bodies: its own entity and, when `connected` is set, the other entity both need a Collider, and at least one must be dynamic. Otherwise the physics world skips it every frame without a message. A game (Mary) hinged ten doors to empty marker entities; the scene loaded, the doors had motors and scripts, and none of them ever swung. `joint_state().valid` was the only clue.
+
+- `player::validate_project` (and so `victus check` and the export gate) checks every `Joint` and `Joint2D`: an error when its own entity has no Collider (Collider2D in 2D; a CharacterController does not count), when `connected` names an entity that does not exist, or names one with no collider; a warning when neither body is dynamic.
+- The messages say the joint "is never created" and the fix: clear `connected` to attach to the world, or give the connected entity a collider.
+
+**Consequences:**
+- The silent case becomes a load-time error with the entity named. No run-time behaviour changes.
+- Joints whose connected body is added later by a script are reported as errors; such a scene should author the body.
+
 ### ADR-0294: CLDR ordinal rules for localized text
 
 **Context:** ADR-0286 gave counts the right grammar but left ordinals out. Race positions, leaderboard ranks, floor numbers and "3rd attempt" messages still needed English-only `n % 10` code in scripts, which is wrong in French (only 1 is special), Italian (8, 11, 80, 800 are special), Welsh, Swedish and the Indic languages.
