@@ -198,14 +198,33 @@ struct CityStats {
     std::uint32_t crossings{0};                   // crosswalks in the city
     std::uint32_t crossing_now{0}, waiting_now{0}; // pedestrians on a crossing / at the kerb (last update)
     std::uint32_t crossed{0};                     // crossings completed
+    std::uint32_t signal_crossings{0};            // crossings at a signalled junction (ADR-0300)
+    std::uint32_t waiting_for_light{0};           // of waiting_now: held by the signal (last update)
     double generate_ms{0}, mesh_ms{0};
 };
+
+// The traffic signal that controls a crossing (ADR-0300): the approach whose cars cross it on
+// their way into the junction. signal = traffic::kNone when the junction has no signal.
+struct CrossingSignal {
+    std::uint32_t signal{traffic::kNone};
+    std::uint32_t phase{0};
+};
+// Finds, for each crossing, the driving lane that ends just before it heading into a signalled
+// junction and returns that lane's signal phase. Crossings away from signals get kNone.
+[[nodiscard]] std::vector<CrossingSignal> crossing_signals(const City& city, const traffic::LaneGraph& graph);
+// Seconds a pedestrian may still start crossing under `cs` at traffic time `t`: while the
+// approach is red, the time until it turns green; 0 while it is green or amber; +inf without a
+// signal.
+[[nodiscard]] float walk_time_left(const traffic::LaneGraph& graph, const CrossingSignal& cs, double t);
 
 // Scene resource: the generated city of the scene (for scripts, debugging, spawning).
 struct CityWorld {
     std::shared_ptr<const City> city;
     scene::Entity owner{};
     CityStats stats;
+    // crossing_signals() for the scene's traffic graph, recomputed when the graph changes.
+    std::vector<CrossingSignal> signals;
+    const traffic::LaneGraph* signals_graph{nullptr};
 };
 
 void register_components();
