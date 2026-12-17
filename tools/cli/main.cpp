@@ -143,7 +143,7 @@ bool wants_help(const std::vector<std::string>& a) {
 int cmd_new(const std::vector<std::string>& a) {
     cli::Parser p("victus new", "Create a project from a template");
     p.positional("folder", "new project folder", true)
-        .option("template", "3d, 2d, nocode, nocode3d, simulation or multiplayer", "3d")
+        .option("template", "3d, 2d, hybrid, nocode, nocode3d, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
         .option("character", "starter character for 3d/multiplayer: orion, nova or none", "orion")
         .option("helmet", "player character's head: auto (Orion helmeted, Nova bare-headed), on or off", "auto")

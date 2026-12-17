@@ -13,6 +13,22 @@
 
 namespace victus::scene {
 
+std::string_view sprite_billboard_name(SpriteComponent::Billboard b) noexcept {
+    switch (b) {
+    case SpriteComponent::Billboard::Upright: return "upright";
+    case SpriteComponent::Billboard::Full: return "full";
+    case SpriteComponent::Billboard::None: break;
+    }
+    return "none";
+}
+
+std::optional<SpriteComponent::Billboard> parse_sprite_billboard(std::string_view name) noexcept {
+    if (name == "none") return SpriteComponent::Billboard::None;
+    if (name == "upright") return SpriteComponent::Billboard::Upright;
+    if (name == "full") return SpriteComponent::Billboard::Full;
+    return std::nullopt;
+}
+
 using json::Value;
 
 // ---- json helpers ------------------------------------------------------------------------------
@@ -278,6 +294,9 @@ SerializerRegistry::SerializerRegistry() {
             v.set("flip_y", s.flip_y);
             if (s.unlit) v.set("unlit", true);
             if (!s.normal_map_asset.is_nil()) v.set("normal_map", uuid_value(s.normal_map_asset));
+            if (s.billboard != SpriteComponent::Billboard::None) v.set("billboard", std::string(sprite_billboard_name(s.billboard)));
+            if (!s.cast_shadows) v.set("cast_shadows", false);
+            if (s.alpha_cutoff != 0.5f) v.set("alpha_cutoff", s.alpha_cutoff);
             if (!(s.uv.x == 0 && s.uv.y == 0 && s.uv.z == 1 && s.uv.w == 1)) {
                 Value uv = Value::array();
                 for (const float c : {s.uv.x, s.uv.y, s.uv.z, s.uv.w}) uv.push(c);
@@ -295,6 +314,15 @@ SerializerRegistry::SerializerRegistry() {
             s.flip_x = v["flip_x"].as_bool(false);
             s.flip_y = v["flip_y"].as_bool(false);
             s.unlit = v["unlit"].as_bool(false);
+            s.billboard = SpriteComponent::Billboard::None;
+            if (const Value* p = v.find("billboard"); p && !p->is_null()) {
+                const auto b = p->is_string() ? parse_sprite_billboard(p->as_string()) : std::nullopt;
+                if (!b) return bad("Sprite.billboard");
+                s.billboard = *b;
+            }
+            s.cast_shadows = v["cast_shadows"].as_bool(true);
+            s.alpha_cutoff = v["alpha_cutoff"].as_float(0.5f);
+            if (!std::isfinite(s.alpha_cutoff) || s.alpha_cutoff < 0.0f || s.alpha_cutoff > 1.0f) return bad("Sprite.alpha_cutoff");
             s.uv = {0, 0, 1, 1};
             if (const Value* p = v.find("uv"); p && !p->is_null()) {
                 if (!p->is_array() || p->size() != 4) return bad("Sprite.uv");
