@@ -324,6 +324,53 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                            std::to_string(cooked->meshes.size()) + " meshes",
                        "Lower mesh_index to an existing mesh.", model);
         });
+        // A joint is only created between bodies: its own entity and the connected one (when set)
+        // need a collider, and one of them must be dynamic. Otherwise the joint silently does
+        // nothing at run time (a door hinged to an empty marker never swings).
+        const auto joint_bodies = [&](scene::Entity e, const Uuid& connected, bool two_d) {
+            const auto has_body = [&](scene::Entity x) {
+                return two_d ? scene.world().has<physics::Collider2DComponent>(x)
+                             : scene.world().has<physics::ColliderComponent>(x) &&
+                                   !scene.world().has<physics::CharacterControllerComponent>(x);
+            };
+            const auto dynamic = [&](scene::Entity x) {
+                if (two_d) {
+                    const auto* rb = scene.world().get<physics::RigidBody2DComponent>(x);
+                    return rb && rb->type == physics::BodyType::Dynamic;
+                }
+                const auto* rb = scene.world().get<physics::RigidBodyComponent>(x);
+                return rb && rb->type == physics::BodyType::Dynamic;
+            };
+            const char* jname = two_d ? "Joint2D" : "Joint";
+            const char* cname = two_d ? "Collider2D" : "Collider";
+            if (!has_body(e)) {
+                entity(Severity::Error, e, who(e) + " has a " + jname + " but no " + cname + ", so the joint is never created",
+                       std::string("Add a ") + cname + " and a dynamic RigidBody" + (two_d ? "2D" : "") + " to the jointed entity.");
+                return;
+            }
+            scene::Entity other;
+            if (!connected.is_nil()) {
+                other = scene.find(connected);
+                if (other.is_null()) {
+                    entity(Severity::Error, e, who(e) + ": " + jname + ".connected names an entity that does not exist",
+                           "Pick an entity in this scene, or clear connected to attach to the world.");
+                    return;
+                }
+                if (!has_body(other)) {
+                    entity(Severity::Error, e, who(e) + ": " + jname + " is connected to '" + entity_name(scene, other) + "', which has no " +
+                                                   cname + ", so the joint is never created",
+                           std::string("Clear connected to attach to the world, or give the connected entity a ") + cname + ".");
+                    return;
+                }
+            }
+            if (!dynamic(e) && (other.is_null() || !dynamic(other)))
+                entity(Severity::Warning, e, who(e) + ": neither body of its " + jname + " is dynamic, so the joint is never created",
+                       "Make one of the two bodies dynamic.");
+        };
+        scene.world().each<physics::JointComponent>(
+            [&](scene::Entity e, physics::JointComponent& j) { joint_bodies(e, j.connected, false); });
+        scene.world().each<physics::Joint2DComponent>(
+            [&](scene::Entity e, physics::Joint2DComponent& j) { joint_bodies(e, j.connected, true); });
         // Polygon and chain Collider2D outlines must be buildable.
         scene.world().each<physics::Collider2DComponent>([&](scene::Entity e, physics::Collider2DComponent& c) {
             using S = physics::Collider2DComponent::Shape;
