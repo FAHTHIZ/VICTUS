@@ -215,6 +215,11 @@ enum class UiAnchorPreset : std::uint8_t {
 [[nodiscard]] const char* ui_anchor_preset_label(UiAnchorPreset preset) noexcept;
 // Anchor min/max and pivot of a preset.
 void ui_anchor_preset_values(UiAnchorPreset preset, math::Vec2& anchor_min, math::Vec2& anchor_max, math::Vec2& pivot) noexcept;
+// UI Editor arrange tools: edges or centres to line up, the axis to space evenly, sizes to copy.
+enum class UiAlign : std::uint8_t { Left, CenterX, Right, Top, CenterY, Bottom };
+enum class UiDistribute : std::uint8_t { Horizontal, Vertical };
+enum class UiMatchSize : std::uint8_t { Width, Height, Both };
+[[nodiscard]] const char* ui_align_label(UiAlign align) noexcept;
 struct UiPreviewSize {
     const char* name;
     std::uint32_t width, height;
@@ -697,6 +702,20 @@ public:
     [[nodiscard]] std::optional<gameui::Rect> ui_element_rect(scene::Entity element);
     // Applies an anchor preset without moving the element (one undo step).
     bool apply_ui_anchor_preset(scene::Entity element, UiAnchorPreset preset);
+    // Selected elements of the edited canvas in selection order (the canvas itself excluded).
+    [[nodiscard]] std::vector<scene::Entity> ui_editor_selection();
+    // Moves elements by dx, dy canvas units as one undo step. Elements placed by a parent's
+    // UiLayout and elements whose ancestor is also listed (they move with it) are skipped.
+    bool move_ui_elements(std::span<const scene::Entity> elements, float dx, float dy);
+    // Lines up edges or centres: two or more elements to their combined bounds, one element to its
+    // parent. Layout-placed elements count for the bounds but do not move. One undo step; false
+    // when nothing could move.
+    bool align_ui_elements(std::span<const scene::Entity> elements, UiAlign align);
+    // Three or more movable elements: keeps the first and last along the axis and makes the gaps
+    // between neighbours equal. One undo step.
+    bool distribute_ui_elements(std::span<const scene::Entity> elements, UiDistribute axis);
+    // Gives every other element the width and/or height of the first one (top-left stays put).
+    bool match_ui_element_size(std::span<const scene::Entity> elements, UiMatchSize what);
     // Last UI Editor render: the preview texture and each element's rect in preview pixels.
     [[nodiscard]] rhi::TextureHandle ui_editor_texture() const noexcept { return ui_tex_; }
     [[nodiscard]] std::optional<gameui::Rect> ui_editor_preview_rect(scene::Entity element) const;
@@ -1651,6 +1670,14 @@ private:
     bool ui_snap_{true};
     float ui_grid_{10};
     int ui_drag_mode_{-1};    // -1 none, 0 move, 1..8 handles (N, NE, E, SE, S, SW, W, NW)
+    struct UiDragItem {
+        Uuid uuid;
+        gameui::Rect start{}; // local rect, canvas units
+    };
+    std::vector<UiDragItem> ui_drag_group_; // move mode: every selected movable element
+    bool ui_marquee_{false};
+    bool ui_marquee_additive_{false};
+    math::Vec2 ui_marquee_from_{0, 0};
     bool ui_drag_live_{false};
     Uuid ui_drag_target_;
     gameui::Rect ui_drag_start_{};

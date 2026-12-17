@@ -2877,6 +2877,114 @@ TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resiz
     CHECK(w.get<gameui::UiRectComponent>(text)->position.x == doctest::Approx(0));
     h.frames(2);
 
+    // Several elements: align, distribute, match size and move together, each one undo step.
+    {
+        REQUIRE(h.ed->set_ui_element_rect(list, {900, 20, 320, 400})); // out of the way of the boxes below
+        const auto pa = h.ed->create_ui_element(editor::UiElementKind::Panel, c2);
+        const auto pb = h.ed->create_ui_element(editor::UiElementKind::Panel, c2);
+        const auto pc = h.ed->create_ui_element(editor::UiElementKind::Panel, c2);
+        REQUIRE(h.ed->set_ui_element_rect(pa, {100, 500, 100, 40}));
+        REQUIRE(h.ed->set_ui_element_rect(pb, {300, 560, 60, 60}));
+        REQUIRE(h.ed->set_ui_element_rect(pc, {700, 520, 140, 30}));
+        h.frames(2);
+        const std::array<scene::Entity, 3> group{pa, pb, pc};
+        const std::size_t u0 = h.ed->undo_stack().position();
+        REQUIRE(h.ed->align_ui_elements(group, editor::UiAlign::Top));
+        CHECK(h.ed->ui_element_rect(pb)->y == doctest::Approx(500));
+        CHECK(h.ed->ui_element_rect(pc)->y == doctest::Approx(500));
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(700)); // the other axis stays
+        CHECK(h.ed->undo_stack().position() == u0 + 1);
+        REQUIRE(h.ed->align_ui_elements(group, editor::UiAlign::Right));
+        CHECK(h.ed->ui_element_rect(pa)->x == doctest::Approx(740));
+        CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(780));
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pa)->x == doctest::Approx(100));
+        REQUIRE(h.ed->align_ui_elements(group, editor::UiAlign::CenterY));
+        // Bounds 500..540 (pb is 60 high: 500..560): centre 530.
+        CHECK(h.ed->ui_element_rect(pa)->y == doctest::Approx(510));
+        CHECK(h.ed->ui_element_rect(pb)->y == doctest::Approx(500));
+        // Distribute: the outer two stay, the gaps become equal ((840 - 100 - 300) / 2 = 220).
+        REQUIRE(h.ed->distribute_ui_elements(group, editor::UiDistribute::Horizontal));
+        CHECK(h.ed->ui_element_rect(pa)->x == doctest::Approx(100));
+        CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(420));
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(700));
+        CHECK_FALSE(h.ed->distribute_ui_elements(std::span(group).first(2), editor::UiDistribute::Horizontal));
+        // Match size copies the first element's size; the top-left stays.
+        REQUIRE(h.ed->match_ui_element_size(group, editor::UiMatchSize::Width));
+        CHECK(h.ed->ui_element_rect(pb)->w == doctest::Approx(100));
+        CHECK(h.ed->ui_element_rect(pb)->h == doctest::Approx(60));
+        CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(420));
+        REQUIRE(h.ed->match_ui_element_size(group, editor::UiMatchSize::Both));
+        CHECK(h.ed->ui_element_rect(pc)->h == doctest::Approx(40));
+        // One element aligns with its parent (the 1280 x 720 canvas).
+        REQUIRE(h.ed->align_ui_elements(std::span(group).first(1), editor::UiAlign::Right));
+        CHECK(h.ed->ui_element_rect(pa)->x == doctest::Approx(1180));
+        REQUIRE(h.ed->align_ui_elements(std::span(group).first(1), editor::UiAlign::Left));
+        CHECK(h.ed->ui_element_rect(pa)->x == doctest::Approx(0));
+        // Layout-placed elements do not move; a group of only those is refused.
+        const std::array<scene::Entity, 1> only_text{text};
+        CHECK_FALSE(h.ed->align_ui_elements(only_text, editor::UiAlign::Left));
+        CHECK_FALSE(h.ed->move_ui_elements(only_text, 5, 5));
+        // A listed child moves with its listed parent, not twice.
+        const auto child = h.ed->create_ui_element(editor::UiElementKind::Image, pb);
+        REQUIRE_FALSE(child.is_null());
+        REQUIRE(h.ed->set_ui_element_rect(child, {10, 10, 20, 20})); // inside pb
+        h.frames(2);
+        const float child_x = h.ed->ui_element_rect(child)->x;
+        const float pb_x = h.ed->ui_element_rect(pb)->x;
+        const std::array<scene::Entity, 2> parent_child{pb, child};
+        const std::size_t u1 = h.ed->undo_stack().position();
+        REQUIRE(h.ed->move_ui_elements(parent_child, 30, 0));
+        CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(pb_x + 30));
+        CHECK(h.ed->ui_element_rect(child)->x == doctest::Approx(child_x));
+        CHECK(h.ed->undo_stack().position() == u1 + 1);
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pb)->x == doctest::Approx(pb_x));
+        h.frames(2);
+
+        // Mouse: Ctrl+click picks two elements, dragging one moves both as one undo step.
+        h.ed->select(pa);
+        h.frames(2);
+        const auto sa = h.ed->ui_editor_element_screen(pa);
+        const auto sc = h.ed->ui_editor_element_screen(pc);
+        REQUIRE(sa);
+        REQUIRE(sc);
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddMousePosEvent(sc->x + sc->z * 0.5f, sc->y + sc->w * 0.5f);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        h.frames(1);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        h.frames(1);
+        REQUIRE(h.ed->ui_editor_selection().size() == 2);
+        const auto ra = *h.ed->ui_element_rect(pa);
+        const auto rcx = *h.ed->ui_element_rect(pc);
+        const std::size_t u2 = h.ed->undo_stack().position();
+        drag(sa->x + sa->z * 0.5f, sa->y + sa->w * 0.5f, 0.0f, -100.0f * z);
+        CHECK(h.ed->ui_element_rect(pa)->y == doctest::Approx(ra.y - 100).epsilon(0.02));
+        CHECK(h.ed->ui_element_rect(pc)->y == doctest::Approx(rcx.y - 100).epsilon(0.02));
+        CHECK(h.ed->ui_element_rect(pc)->x == doctest::Approx(rcx.x));
+        CHECK(h.ed->undo_stack().position() == u2 + 1);
+        h.ed->undo();
+        CHECK(h.ed->ui_element_rect(pc)->y == doctest::Approx(rcx.y));
+        h.frames(2);
+
+        // A box dragged from an empty spot selects what it touches (outermost elements only).
+        const auto sb = h.ed->ui_editor_element_screen(pb);
+        const auto sc2 = h.ed->ui_editor_element_screen(pc);
+        REQUIRE(sb);
+        REQUIRE(sc2);
+        const float bx0 = sb->x - 6.0f, by0 = std::min(sb->y, sc2->y) - 6.0f;
+        drag(bx0, by0, (sc2->x + 4.0f) - bx0, (std::max(sb->y + sb->w, sc2->y + sc2->w) + 4.0f) - by0);
+        auto picked = h.ed->ui_editor_selection();
+        CHECK(picked.size() == 2);
+        CHECK(std::ranges::find(picked, pb) != picked.end());
+        CHECK(std::ranges::find(picked, pc) != picked.end());
+        CHECK(std::ranges::find(picked, child) == picked.end());
+    }
+
     // Every kind can be added and the window draws with it; Play makes the editor view-only.
     for (int k = static_cast<int>(editor::UiElementKind::Panel); k <= static_cast<int>(editor::UiElementKind::ScrollView); ++k)
         CHECK_FALSE(h.ed->create_ui_element(static_cast<editor::UiElementKind>(k), c2).is_null());

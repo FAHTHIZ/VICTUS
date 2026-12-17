@@ -3965,6 +3965,17 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — UI Editor: multi-select, align, distribute and match size (ADR-0272)
+
+Built:
+- UI Editor selection of several elements: Ctrl/Shift+click toggles, a box dragged from an empty spot selects the outermost touched elements, dragging a selected element moves the group as one undo step (snapping the pressed one), arrow keys nudge the group.
+- Arrange menu and `Editor` API: align left, horizontal centre, right, top, vertical centre, bottom; distribute horizontally or vertically; match width, height or size of the first selected element. Layout-placed elements are not moved; listed descendants move with their ancestor.
+
+Verified (2-vCPU Linux VM, GCC 15.2, Mesa lavapipe):
+- `victus_editor_tests -tc="studio UI editor*"`: the case now aligns three panels (top, right with undo, vertical centre), distributes them (x 100, 420, 700), matches width and size, aligns one panel to the canvas edges, refuses layout-placed elements, moves a parent and its listed child once, selects two panels with Ctrl+click and drags both by 100 units as one undo step, and box-selects two panels without their child.
+
+Not verified: no screenshot of the Arrange menu; scroll-view offsets are not part of the canvas-space position.
+
 ## 2026-12-17 — Networking under emulated links and lag-compensated hits (ADR-0271)
 
 Built:
