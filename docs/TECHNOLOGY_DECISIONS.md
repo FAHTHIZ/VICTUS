@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0285: World-space axes for scripts
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** `entity.forward`, `right` and `up` turn the axes by the entity's own (parent-relative) rotation. For a camera parented to a character body, which is how first-person controllers are built, `eyes.forward` ignores the body's yaw. The MARY game aimed its interaction ray and its peripheral figure with it and both pointed the wrong way whenever the player had turned.
+
+**Decision:** Read-only Luau properties `world_forward`, `world_right` and `world_up`: the local -Z, +X and +Y axes through the entity's world matrix, normalised (the local axis when a zero scale collapses it). The parent-relative properties keep their meaning, since changing it would break existing scripts. Script API 1.2, extended in place while unreleased.
+
+**Consequences:** Non-uniform parent scale skews the world axes the same way it skews the rendered mesh; they are then not exactly orthogonal.
+
 ### ADR-0284: Peripheral visibility
 
 **Status:** Accepted (2026-12-17).

@@ -14,6 +14,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- World-space axes for scripts (ADR-0285): `entity.world_forward`, `world_right` and `world_up` include every parent's rotation, so a first-person camera parented to a turning body aims where it looks (`forward`, `right` and `up` stay parent-relative). (evidence)
 - Peripheral visibility (ADR-0284): a mesh can be hidden when the camera looks straight at it and dither in towards the edge of view (`MeshRenderer.peripheral_inner` / `peripheral_outer` in degrees, "Peripheral Only" in the inspector, `entity:set_peripheral(inner, outer)` in Luau, script API 1.2), for figures seen only from the corner of the eye. (evidence)
 - VICTUS Library props (ADR-0283): 28 CC0 props modelled in Blender with PBR textures. They are nine animated doors (panel, security, double, sliding glass, garage, elevator, trapdoor, gate, vault), lockers, a chest, drawers, crates, barrels, a lever, a button, a valve, furniture and rocks, with 58 interaction clips and hand and stand sockets that match the ADR-0279 animations. They are in the Asset Store under VICTUS Library. (evidence)
 - More mirrors per frame (ADR-0282): up to 64 mirrors can be submitted and the nearest 16 in view are drawn, so a house full of night windows keeps the mirror in front of you. (evidence)
