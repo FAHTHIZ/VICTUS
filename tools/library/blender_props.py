@@ -56,6 +56,19 @@ CONSTANT = {
     "chrome": dict(color=(0.9, 0.9, 0.92, 1), rough=0.08, metal=1.0),
     "gold": dict(color=(1.0, 0.77, 0.34, 1), rough=0.18, metal=1.0),
     "paper": dict(color=(0.86, 0.82, 0.72, 1), rough=0.85, metal=0.0),
+    # Vehicles: automotive paints (metallic flake approximated by a low metalness), tinted glass
+    # (opaque, glossy black: game cars rarely model interiors), lamps.
+    "paint_red": dict(color=(0.42, 0.015, 0.02, 1), rough=0.18, metal=0.35),
+    "paint_blue": dict(color=(0.02, 0.09, 0.32, 1), rough=0.2, metal=0.4),
+    "paint_white": dict(color=(0.82, 0.83, 0.84, 1), rough=0.22, metal=0.05),
+    "paint_black": dict(color=(0.012, 0.012, 0.014, 1), rough=0.16, metal=0.25),
+    "paint_silver": dict(color=(0.55, 0.57, 0.6, 1), rough=0.24, metal=0.85),
+    "paint_orange": dict(color=(0.75, 0.2, 0.01, 1), rough=0.2, metal=0.3),
+    "paint_green": dict(color=(0.04, 0.16, 0.08, 1), rough=0.22, metal=0.35),
+    "glass_car": dict(color=(0.015, 0.018, 0.022, 1), rough=0.04, metal=0.0),
+    "glow_white": dict(color=(1.0, 0.97, 0.9, 1), rough=0.1, metal=0.0, emit=(1.0, 0.95, 0.85), strength=8.0),
+    "glow_blue": dict(color=(0.1, 0.3, 1.0, 1), rough=0.3, metal=0.0, emit=(0.1, 0.3, 1.0), strength=8.0),
+    "lens_amber": dict(color=(0.9, 0.42, 0.05, 1), rough=0.1, metal=0.0, emit=(1.0, 0.45, 0.05), strength=1.5),
     "book_red": dict(color=(0.42, 0.07, 0.06, 1), rough=0.6, metal=0.0),
     "book_blue": dict(color=(0.07, 0.15, 0.36, 1), rough=0.6, metal=0.0),
     "book_green": dict(color=(0.08, 0.26, 0.12, 1), rough=0.6, metal=0.0),
@@ -1437,6 +1450,356 @@ def rock_small_set():
 
 
 # ---- build --------------------------------------------------------------------------------------
+
+
+
+# ---- vehicles ----------------------------------------------------------------------------------
+#
+# Cars are one sculpted shell each: a closed side profile (y forward is -Y, z up) smoothed by
+# Chaikin corner cutting and swept across the width through stations whose half-width follows the
+# height (tumblehome above the belt line, tuck under the sills) and rounds off toward the nose and
+# tail in plan view. A bevel rounds the shoulders; wheel arches are cut with exact booleans whose
+# faces take the cutter's black liner material. Glass, lamps, grille, bumpers, mirrors, handles and
+# panel seams are separate trim pieces on the shell. Each wheel is an empty named Wheel_FL/FR/RL/RR
+# (tyre, rim, spokes, hub, brake disc) so physics::make_vehicle finds it by name.
+
+
+def _chaikin(pts, iterations=3):
+    for _ in range(iterations):
+        out = []
+        n = len(pts)
+        for i in range(n):
+            p, q = pts[i], pts[(i + 1) % n]
+            out.append((0.75 * p[0] + 0.25 * q[0], 0.75 * p[1] + 0.25 * q[1]))
+            out.append((0.25 * p[0] + 0.75 * q[0], 0.25 * p[1] + 0.75 * q[1]))
+        pts = out
+    return pts
+
+
+class CarShape:
+    def __init__(self, profile, width, belt, roof, tumble=0.17, tuck=0.07, plan=0.12, ends=0.75):
+        self.raw = profile
+        self.pts = _chaikin(profile, 3)
+        ys = [p[0] for p in profile]
+        self.y0, self.y1 = min(ys), max(ys)
+        self.W, self.belt, self.roof = width, belt, roof
+        self.tumble, self.tuck, self.plan, self.ends = tumble, tuck, plan, ends
+
+    def hw(self, y, z):
+        h = self.W / 2
+        t = min(max((z - self.belt) / max(self.roof - self.belt, 1e-3), 0.0), 1.0)
+        h *= 1 - self.tumble * t ** 1.3
+        h *= 1 - self.tuck * min(max((0.5 - z) / 0.35, 0.0), 1.0)
+        d = min(y - self.y0, self.y1 - y)
+        if d < self.ends:
+            h *= 1 - self.plan * ((self.ends - d) / self.ends) ** 2
+        return h
+
+
+def car_shell(name, shape: CarShape, mat, parent=None, stations=16, bevel=0.045):
+    bm = bmesh.new()
+    rows = []
+    for k in range(stations):
+        u = -1 + 2 * k / (stations - 1)
+        rows.append([bm.verts.new((u * shape.hw(y, z), y, z)) for y, z in shape.pts])
+    n = len(shape.pts)
+    for k in range(stations - 1):
+        for i in range(n):
+            bm.faces.new((rows[k][i], rows[k][(i + 1) % n], rows[k + 1][(i + 1) % n], rows[k + 1][i]))
+    caps = [bm.faces.new(rows[0]), bm.faces.new(rows[-1])]
+    bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="BEAUTY")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish(bm, name, mat, (0, 0, 0), (0, 0, 0), parent, bevel, 4)
+
+
+def cut_arches(body, wheels, radius, liner="black_plastic"):
+    for i, (x, y) in enumerate(wheels):
+        cutter = cyl(f"{body.name}_Arch_{i}", radius, 3.0, (0, y, radius * 0.0 + x), liner, None, (0, math.pi / 2, 0), 48, 0)
+        m = body.modifiers.new("arch", "BOOLEAN")
+        m.object = cutter
+        m.operation = "DIFFERENCE"
+        m.solver = "EXACT"
+        m.use_self = True
+        m.use_hole_tolerant = True
+        if hasattr(m, "material_mode"):
+            m.material_mode = "TRANSFER"
+        _apply(body)
+        bpy.data.objects.remove(cutter, do_unlink=True)
+        if not body.data.polygons:
+            raise RuntimeError(f"{body.name}: wheel arch {i} removed the whole shell")
+    _uv(body, 1.0)
+
+
+def glass_panel(name, poly, shape: CarShape, side, parent=None, mat="glass_car", lift=0.004):
+    """A side window: polygon (y, z) placed just outside the shell's side at x = side * hw."""
+    bm = bmesh.new()
+    pts = _chaikin(poly, 2)
+    vs = [bm.verts.new((side * (shape.hw(y, z) + lift), y, z)) for y, z in pts]
+    f = bm.faces.new(vs if side < 0 else vs[::-1])
+    bmesh.ops.triangulate(bm, faces=[f], quad_method="BEAUTY", ngon_method="BEAUTY")
+    return _finish(bm, name, mat, (0, 0, 0), (0, 0, 0), parent, 0, 0, smooth=False)
+
+
+def glass_strip(name, a, b, shape: CarShape, inset=0.10, t0=0.1, t1=0.92, mat="glass_car", parent=None, lift=0.006, cols=10):
+    """Windscreen / rear window on the profile segment a -> b (y, z), across the width."""
+    bm = bmesh.new()
+    ay, az = a
+    by, bz = b
+    dy, dz = by - ay, bz - az
+    ln = math.hypot(dy, dz)
+    ny, nz = -dz / ln, dy / ln  # profile normal; flip to point away from the car's centre
+    cy, cz = (shape.y0 + shape.y1) / 2, shape.belt
+    if ny * ((ay + by) / 2 - cy) + nz * ((az + bz) / 2 - cz) < 0:
+        ny, nz = -ny, -nz
+    rows = []
+    for r in range(5):
+        t = t0 + (t1 - t0) * r / 4
+        y, z = ay + dy * t + ny * lift, az + dz * t + nz * lift
+        h = shape.hw(y, z) - inset - 0.02 * (r / 4)
+        rows.append([bm.verts.new((-h + 2 * h * c / cols, y, z + 0.012 * (1 - (2 * c / cols - 1) ** 2))) for c in range(cols + 1)])
+    for r in range(4):
+        for c in range(cols):
+            bm.faces.new((rows[r][c], rows[r][c + 1], rows[r + 1][c + 1], rows[r + 1][c]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish(bm, name, mat, (0, 0, 0), (0, 0, 0), parent, 0, 0)
+
+
+def surface_z(shape: CarShape, y, top=True):
+    """Height of the shell's upper (or lower) profile at y."""
+    best = None
+    pts = shape.pts
+    for i in range(len(pts)):
+        (y0, z0), (y1, z1) = pts[i], pts[(i + 1) % len(pts)]
+        if (y0 - y) * (y1 - y) <= 0 and y0 != y1:
+            z = z0 + (z1 - z0) * (y - y0) / (y1 - y0)
+            if best is None or (z > best if top else z < best):
+                best = z
+    return best
+
+
+def wheel(name, x, y, r, width, rim="steel_brushed", spokes=5, parent=None, sport=False):
+    w = empty(name, (x, y, r), parent)
+    side = 1 if x > 0 else -1
+    rot = (0, math.pi / 2, 0)
+    cyl(f"{name}_Tyre", r, width, (0, 0, 0), "rubber", w, rot, 48, bevel=r * 0.22, segs=4)
+    rr = r * (0.70 if sport else 0.64)
+    cyl(f"{name}_Barrel", rr, width * 0.9, (side * 0.004, 0, 0), "steel_dark", w, rot, 40, bevel=0.004)
+    cyl(f"{name}_Face", rr * 0.98, 0.02, (side * width * 0.40, 0, 0), rim, w, rot, 40, bevel=0.006)
+    cyl(f"{name}_Hub", rr * 0.22, 0.05, (side * width * 0.46, 0, 0), "chrome", w, rot, 24, bevel=0.008)
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        cyl(f"{name}_Nut_{k}", 0.009, 0.02, (side * (width * 0.47 + 0.012), math.cos(a) * rr * 0.13, math.sin(a) * rr * 0.13),
+            "chrome", w, rot, 10, bevel=0.002)
+    for k in range(spokes):
+        a = 2 * math.pi * k / spokes
+        box(f"{name}_Spoke_{k}", (0.045, rr * 0.80, rr * (0.16 if sport else 0.24)),
+            (side * width * 0.45, math.cos(a) * rr * 0.5, math.sin(a) * rr * 0.5), rim, w, (a, 0, 0), bevel=0.008)
+    cyl(f"{name}_Disc", rr * 0.82, 0.025, (side * width * 0.2, 0, 0), "steel_brushed", w, rot, 32, bevel=0.003)
+    box(f"{name}_Caliper", (0.05, 0.12, 0.08), (side * width * 0.25, -rr * 0.55, rr * 0.25),
+        "red_plastic" if sport else "steel_dark", w, bevel=0.01)
+    return w
+
+
+def car(spec):
+    """Common car assembly from a parameter dict."""
+    shape = CarShape(spec["profile"], spec["width"], spec["belt"], spec["roof"], tumble=spec.get("tumble", 0.17),
+                     tuck=spec.get("tuck", 0.07), plan=spec.get("plan", 0.12), ends=spec.get("ends", 0.75))
+    b = empty("Body")
+    body = car_shell("Shell", shape, spec["paint"], b, stations=spec.get("stations", 16))
+    r, wb, track = spec["wheel_r"], spec["wheelbase"], spec["track"]
+    yf, yr = spec.get("front_axle", -wb / 2), spec.get("front_axle", -wb / 2) + wb
+    cut_arches(body, [(r, yf), (r, yr)], r + spec.get("arch_gap", 0.05))
+    if spec.get("bed"):
+        y0, y1, zf = spec["bed"]
+        cutter = box("BedCut", (shape.W - 0.16, y1 - y0, 1.0), (0, (y0 + y1) / 2, zf + 0.5), "steel_dark", None, bevel=0)
+        m = body.modifiers.new("bed", "BOOLEAN")
+        m.object = cutter
+        m.operation = "DIFFERENCE"
+        m.solver = "EXACT"
+        if hasattr(m, "material_mode"):
+            m.material_mode = "TRANSFER"
+        _apply(body)
+        bpy.data.objects.remove(cutter, do_unlink=True)
+        _uv(body, 1.0)
+        for k in range(6):
+            box(f"Bed_Rib_{k}", (shape.W - 0.2, 0.03, 0.012), (0, y0 + 0.1 + k * (y1 - y0 - 0.2) / 5, zf + 0.006), "rubber", b, bevel=0.003)
+    # Glass.
+    for side in (-1, 1):
+        glass_panel(f"Window_{'L' if side > 0 else 'R'}", spec["side_window"], shape, side, b)
+    glass_strip("Windscreen", *spec["windscreen"], shape, parent=b)
+    if spec.get("rear_window"):
+        glass_strip("Rear_Window", *spec["rear_window"], shape, inset=0.12, parent=b)
+    # B-pillar in the body colour over the side glass.
+    if spec.get("b_pillar") is not None:
+        yb = spec["b_pillar"]
+        for side in (-1, 1):
+            z0, z1 = spec["belt"] + 0.02, surface_z(shape, yb) - 0.04
+            zc = (z0 + z1) / 2
+            box(f"B_Pillar_{side}", (0.012, 0.07, z1 - z0), (side * (shape.hw(yb, zc) + 0.008), yb, zc), "black_plastic", b, bevel=0.003)
+    # Lamps, grille and bumpers.
+    yn, yt = shape.y0, shape.y1
+    zl = spec["lamp_z"]
+    for side in (-1, 1):
+        x = side * (shape.hw(yn + 0.12, zl) - 0.2)
+        box(f"Headlamp_{side}", (0.34, 0.05, 0.09), (x, yn + 0.07, zl), "glow_white", b, (spec.get("lamp_tilt", 0.25), 0, 0), bevel=0.02)
+        box(f"Indicator_{side}", (0.09, 0.04, 0.035), (side * (shape.hw(yn + 0.12, zl) - 0.04), yn + 0.1, zl - 0.07), "lens_amber", b, bevel=0.01)
+        box(f"Taillamp_{side}", (0.38, 0.05, 0.08), (side * (shape.hw(yt - 0.1, spec["tail_z"]) - 0.22), spec.get("tail_y", yt - 0.06), spec["tail_z"]),
+            "glow_red", b, (-0.15, 0, 0), bevel=0.02)
+        box(f"Mirror_{side}", (0.06, 0.2, 0.11), (side * (shape.hw(spec["mirror_y"], spec["belt"]) + 0.07), spec["mirror_y"], spec["belt"] + 0.07),
+            spec.get("mirror", spec["paint"]), b, (0, 0, side * 0.1), bevel=0.025)
+        box(f"Mirror_Glass_{side}", (0.008, 0.16, 0.08), (side * (shape.hw(spec["mirror_y"], spec["belt"]) + 0.07), spec["mirror_y"] + 0.101,
+                                                       spec["belt"] + 0.07), "chrome", b, bevel=0.003)
+        # Door seams and handles on each side.
+        for k, (ys, zs0, zs1) in enumerate(spec["seams"]):
+            zc = (zs0 + zs1) / 2
+            box(f"Seam_{side}_{k}", (0.006, 0.006, zs1 - zs0), (side * (shape.hw(ys, zc) + 0.002), ys, zc), "black_plastic", b, bevel=0)
+        for k, yh in enumerate(spec["handles"]):
+            zh = spec["belt"] - 0.07
+            box(f"Handle_{side}_{k}", (0.02, 0.16, 0.035), (side * (shape.hw(yh, zh) + 0.008), yh, zh), spec.get("handle", "chrome"), b, bevel=0.01)
+        box(f"Sill_{side}", (0.05, wb - 2 * r - 0.25, 0.08),
+            (side * (shape.hw((yf + yr) / 2, 0.3) - 0.01), (yf + yr) / 2, spec["sill_z"]), "black_plastic", b, bevel=0.015)
+    box("Grille", (spec["grille_w"], 0.04, spec["grille_h"]), (0, yn + 0.05, spec["grille_z"]), "black_plastic", b, (0.15, 0, 0), bevel=0.02)
+    for k in range(4):
+        box(f"Grille_Bar_{k}", (spec["grille_w"] - 0.04, 0.012, 0.012),
+            (0, yn + 0.03, spec["grille_z"] - spec["grille_h"] * 0.35 + k * spec["grille_h"] * 0.23), "chrome", b, bevel=0.004)
+    box("Bumper_Front", (shape.W - 0.12, 0.12, 0.14), (0, yn + 0.08, spec["bumper_z"]), spec.get("bumper", "black_plastic"), b, bevel=0.05)
+    box("Bumper_Rear", (shape.W - 0.12, 0.12, 0.14), (0, yt - 0.08, spec["bumper_z"] + 0.04), spec.get("bumper", "black_plastic"), b, bevel=0.05)
+    box("Plate_Front", (0.52, 0.01, 0.12), (0, yn + 0.015, spec["bumper_z"]), "paper", b, bevel=0.004)
+    box("Plate_Rear", (0.52, 0.01, 0.12), (0, yt - 0.015, spec["tail_z"] - 0.18), "paper", b, bevel=0.004)
+    box("Underbody", (shape.W - 0.3, (yr - yf) + 0.6, 0.05), (0, (yf + yr) / 2, spec["sill_z"] - 0.03), "steel_dark", b, bevel=0.01)
+    for side in (-1, 1):
+        cyl(f"Exhaust_{side}", 0.04, 0.2, (side * 0.35 if spec.get("twin_exhaust") else 0.45, yt - 0.06, spec["bumper_z"] - 0.08),
+            "chrome", b, (math.pi / 2, 0, 0), 20, bevel=0.004)
+        if not spec.get("twin_exhaust"):
+            break
+    if spec.get("extra"):
+        spec["extra"](b, shape)
+    for name, x, y in (("Wheel_FL", 1, yf), ("Wheel_FR", -1, yf), ("Wheel_RL", 1, yr), ("Wheel_RR", -1, yr)):
+        wheel(name, x * track / 2, y, r, spec["tyre_w"], spec.get("rim", "steel_brushed"), spec.get("spokes", 5), None, spec.get("sport", False))
+    socket("Driver_Seat", (0.37, spec["seat_y"], spec["seat_z"]))
+    socket("Door_L", (shape.hw(spec["seat_y"], 0.9) + 0.45, spec["seat_y"] - 0.2, 0.0), None, (0, 0, math.pi / 2))
+    socket("Exit_L", (shape.hw(spec["seat_y"], 0.9) + 0.9, spec["seat_y"], 0.0), None, (0, 0, math.pi / 2))
+    _root["vehicle"] = json.dumps(dict(mass=spec["mass"], wheel_radius=r, wheelbase=wb, track=track,
+                                       drive=spec.get("drive", "rear"), max_speed_kmh=spec.get("vmax", 180)))
+
+
+_SEDAN = dict(
+    profile=[(-2.36, 0.24), (-2.40, 0.48), (-2.32, 0.70), (-2.02, 0.80), (-1.15, 0.93), (-0.48, 1.40), (0.52, 1.45),
+             (1.30, 1.36), (1.86, 1.03), (2.30, 1.00), (2.40, 0.74), (2.36, 0.26), (1.85, 0.22), (-1.80, 0.22)],
+    width=1.84, belt=0.95, roof=1.45, wheel_r=0.33, wheelbase=2.78, track=1.58, tyre_w=0.23, front_axle=-1.42,
+    paint="paint_blue", side_window=[(-1.0, 0.99), (-0.46, 1.36), (0.5, 1.40), (1.2, 1.33), (1.62, 1.02)],
+    windscreen=((-1.15, 0.93), (-0.48, 1.40)), rear_window=((1.86, 1.03), (1.30, 1.36)), b_pillar=0.25,
+    lamp_z=0.72, tail_z=0.86, mirror_y=-0.92, seams=[(-0.98, 0.32, 0.93), (0.22, 0.32, 0.93), (1.42, 0.32, 0.93)],
+    handles=[(-0.1, ), (1.1, )], sill_z=0.30, grille_w=0.62, grille_h=0.2, grille_z=0.6, bumper_z=0.42,
+    seat_y=0.15, seat_z=0.55, mass=1450, vmax=210)
+_SEDAN["handles"] = [-0.1, 1.1]
+
+
+@prop("car_sedan", "Sedan", "Vehicles", ["car", "sedan", "vehicle", "drivable", "city", "traffic", "static"],
+      "Four-door mid-size sedan in metallic blue: sculpted body shell with tumblehome and cut wheel arches, tinted glass, LED head and "
+      "tail lamps, chrome grille, mirrors, door seams and handles, five-spoke alloys with brake discs. Wheels are Wheel_FL/FR/RL/RR "
+      "for the physics vehicle (Add > Vehicle or physics::make_vehicle); driver seat and door sockets.")
+def car_sedan():
+    car(_SEDAN)
+
+
+@prop("car_police", "Police Cruiser", "Vehicles", ["car", "police", "sedan", "vehicle", "drivable", "emergency", "city", "static"],
+      "Black-and-white police sedan with a roof light bar (red and blue lamps), push bar and steel wheels. Same chassis, wheel "
+      "names and sockets as the Sedan.")
+def car_police():
+    spec = dict(_SEDAN, paint="paint_black", rim="steel_dark", spokes=8, mirror="paint_black", handle="black_plastic")
+
+    def extra(b, shape):
+        zr = surface_z(shape, 0.0) + 0.03
+        box("Lightbar_Base", (1.1, 0.26, 0.05), (0, 0.0, zr), "black_plastic", b, bevel=0.015)
+        for side, m in ((-1, "glow_red"), (1, "glow_blue")):
+            box(f"Lightbar_{side}", (0.5, 0.22, 0.08), (side * 0.27, 0.0, zr + 0.06), m, b, bevel=0.03)
+        for side in (-1, 1):
+            for y0, y1 in ((-1.0, 0.22), (0.22, 1.4)):
+                yc = (y0 + y1) / 2
+                box(f"Door_White_{side}_{y0}", (0.006, y1 - y0 - 0.04, 0.42), (side * (shape.hw(yc, 0.68) + 0.004), yc, 0.68),
+                    "paint_white", b, bevel=0.002)
+        box("Push_Bar", (0.9, 0.06, 0.35), (0, shape.y0 - 0.08, 0.5), "steel_dark", b, bevel=0.02)
+    spec["extra"] = extra
+    car(spec)
+
+
+@prop("car_sports", "Sports Coupe", "Vehicles", ["car", "sports", "coupe", "vehicle", "drivable", "racing", "static"],
+      "Low two-door sports coupe in red: long hood, fastback roof, wide rear haunches, twin exhausts, rear wing, big multi-spoke "
+      "alloys with red calipers. Wheel names and sockets as the Sedan.")
+def car_sports():
+    spec = dict(
+        profile=[(-2.18, 0.20), (-2.24, 0.38), (-2.12, 0.55), (-1.75, 0.66), (-0.85, 0.80), (-0.22, 1.20), (0.40, 1.24),
+                 (1.20, 1.00), (2.10, 0.86), (2.25, 0.72), (2.22, 0.24), (1.75, 0.18), (-1.70, 0.18)],
+        width=1.92, belt=0.84, roof=1.24, tumble=0.26, tuck=0.05, plan=0.16, ends=0.9, wheel_r=0.34, wheelbase=2.55, track=1.66,
+        tyre_w=0.27, front_axle=-1.30, paint="paint_red", sport=True, spokes=10, rim="chrome",
+        side_window=[(-0.70, 0.87), (-0.22, 1.17), (0.38, 1.20), (0.95, 0.98), (0.80, 0.87)],
+        windscreen=((-0.85, 0.80), (-0.22, 1.20)), rear_window=((1.20, 1.00), (0.40, 1.24)), b_pillar=None,
+        lamp_z=0.6, lamp_tilt=0.5, tail_z=0.76, mirror_y=-0.65, seams=[(-0.75, 0.3, 0.84), (0.75, 0.3, 0.84)], handles=[0.55],
+        sill_z=0.26, grille_w=0.9, grille_h=0.14, grille_z=0.36, bumper_z=0.32, twin_exhaust=True, seat_y=0.25, seat_z=0.42,
+        mass=1320, vmax=290)
+
+    def extra(b, shape):
+        for side in (-1, 1):
+            box(f"Wing_Strut_{side}", (0.04, 0.08, 0.16), (side * 0.6, 1.95, 0.95), "black_plastic", b, bevel=0.01)
+        box("Wing", (1.6, 0.28, 0.035), (0, 2.0, 1.04), "black_plastic", b, (0.12, 0, 0), bevel=0.012)
+        box("Splitter", (1.7, 0.2, 0.025), (0, shape.y0 + 0.08, 0.2), "black_plastic", b, bevel=0.008)
+        for side in (-1, 1):
+            box(f"Side_Vent_{side}", (0.01, 0.4, 0.12), (side * (shape.hw(0.95, 0.55) + 0.004), 0.95, 0.55), "black_plastic", b, bevel=0.004)
+    spec["extra"] = extra
+    car(spec)
+
+
+@prop("car_pickup", "Pickup Truck", "Vehicles", ["car", "truck", "pickup", "vehicle", "drivable", "offroad", "static"],
+      "Full-size crew-cab pickup in white with an open cargo bed, tall grille, chrome bumpers, side steps and chunky all-terrain "
+      "tyres. Wheel names and sockets as the Sedan.")
+def car_pickup():
+    spec = dict(
+        profile=[(-2.75, 0.42), (-2.80, 0.75), (-2.70, 1.08), (-2.30, 1.16), (-1.15, 1.20), (-0.75, 1.82), (0.45, 1.86),
+                 (0.60, 1.80), (0.64, 1.22), (0.70, 0.86), (2.62, 0.86), (2.70, 0.80), (2.68, 0.48), (2.1, 0.40), (-2.2, 0.40)],
+        width=2.0, belt=1.22, roof=1.86, tumble=0.12, tuck=0.04, plan=0.06, ends=0.5, wheel_r=0.42, wheelbase=3.55, track=1.72,
+        tyre_w=0.31, front_axle=-1.85, arch_gap=0.07, paint="paint_white", rim="steel_brushed", spokes=6,
+        side_window=[(-1.0, 1.27), (-0.72, 1.76), (0.42, 1.78), (0.52, 1.27)],
+        windscreen=((-1.15, 1.20), (-0.75, 1.82)), rear_window=None, b_pillar=-0.12,
+        lamp_z=1.0, lamp_tilt=0.0, tail_z=0.98, mirror_y=-0.95, seams=[(-1.05, 0.5, 1.2), (-0.12, 0.5, 1.2), (0.6, 0.5, 1.2)],
+        handles=[-0.3, 0.4], tail_y=2.66, sill_z=0.45, grille_w=1.2, grille_h=0.42, grille_z=0.9, bumper_z=0.6, bumper="chrome",
+        seat_y=-0.45, seat_z=0.9, mass=2300, vmax=170, drive="all")
+
+    def extra(b, shape):
+        for side in (-1, 1):
+            box(f"Step_{side}", (0.16, 1.7, 0.05), (side * (shape.hw(-0.3, 0.5) + 0.06), -0.4, 0.5), "steel_dark", b, bevel=0.01)
+            box(f"Bed_Side_{side}", (0.07, 1.98, 0.40), (side * (shape.hw(1.6, 1.0) - 0.035), 1.66, 1.03), "paint_white", b, bevel=0.02)
+            box(f"Bed_Rail_{side}", (0.09, 1.98, 0.03), (side * (shape.hw(1.6, 1.0) - 0.035), 1.66, 1.245), "black_plastic", b, bevel=0.01)
+        box("Tailgate", (shape.W - 0.12, 0.07, 0.44), (0, 2.62, 1.0), "paint_white", b, bevel=0.02)
+        box("Tailgate_Handle", (0.25, 0.02, 0.05), (0, 2.66, 1.12), "chrome", b, bevel=0.008)
+        for k in range(6):
+            box(f"Bed_Rib_{k}", (shape.W - 0.3, 0.03, 0.012), (0, 0.85 + k * 0.33, 0.866), "rubber", b, bevel=0.003)
+    spec["extra"] = extra
+    car(spec)
+
+
+@prop("car_suv", "SUV", "Vehicles", ["car", "suv", "vehicle", "drivable", "offroad", "family", "static"],
+      "Five-door SUV in dark green: tall glasshouse, roof rails, black wheel-arch cladding, skid plates and six-spoke alloys. "
+      "Wheel names and sockets as the Sedan.")
+def car_suv():
+    spec = dict(
+        profile=[(-2.38, 0.36), (-2.44, 0.66), (-2.34, 0.95), (-2.0, 1.04), (-1.2, 1.12), (-0.62, 1.70), (1.6, 1.74),
+                 (2.22, 1.62), (2.40, 1.20), (2.40, 0.40), (1.8, 0.34), (-1.8, 0.34)],
+        width=1.95, belt=1.12, roof=1.74, tumble=0.13, tuck=0.05, plan=0.1, ends=0.6, wheel_r=0.38, wheelbase=2.86, track=1.66,
+        tyre_w=0.27, front_axle=-1.45, arch_gap=0.06, paint="paint_green", rim="steel_brushed", spokes=6,
+        side_window=[(-1.05, 1.16), (-0.6, 1.64), (1.6, 1.68), (2.12, 1.58), (2.2, 1.16)],
+        windscreen=((-1.2, 1.12), (-0.62, 1.70)), rear_window=((2.40, 1.20), (2.22, 1.62)), b_pillar=0.35,
+        lamp_z=0.92, lamp_tilt=0.1, tail_z=1.2, mirror_y=-0.98, seams=[(-1.08, 0.45, 1.12), (0.32, 0.45, 1.12), (1.55, 0.45, 1.12)],
+        handles=[0.05, 1.25], sill_z=0.42, grille_w=0.95, grille_h=0.3, grille_z=0.75, bumper_z=0.55, seat_y=-0.05, seat_z=0.85,
+        mass=2050, vmax=190, drive="all")
+
+    def extra(b, shape):
+        zr = surface_z(shape, 0.5) + 0.04
+        for side in (-1, 1):
+            box(f"Roof_Rail_{side}", (0.04, 2.2, 0.04), (side * (shape.hw(0.5, 1.74) - 0.12), 0.55, zr), "black_plastic", b, bevel=0.012)
+        box("Skid_Front", (1.0, 0.35, 0.03), (0, shape.y0 + 0.2, 0.33), "steel_brushed", b, (0.3, 0, 0), bevel=0.01)
+    spec["extra"] = extra
+    car(spec)
 
 
 def clear():
