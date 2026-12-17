@@ -467,6 +467,8 @@ void add_character_files(std::vector<TemplateFile>& files, const TemplateOptions
 // The other starter character (the 3D template's companion is the player's counterpart).
 std::string companion_character(const std::string& player) {
     if (player == kNoCharacter) return player;
+    if (player == "mannequin_m") return "mannequin_f";
+    if (player == "mannequin_f") return "mannequin_m";
     return player == "nova" ? "orion" : "nova";
 }
 

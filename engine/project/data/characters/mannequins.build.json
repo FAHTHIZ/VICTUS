@@ -1,0 +1,23 @@
+{
+  "characters": {
+    "mannequin_f": {
+      "blendShapes": 0,
+      "bytes": 2864792,
+      "clips": 41,
+      "file": "victus_mannequin_f.glb",
+      "joints": 60,
+      "sha256": "f251129b062ae62c3c04a12fca2fd9617f1da7a323f4bc0db3df890166cbca49",
+      "triangles": 24408
+    },
+    "mannequin_m": {
+      "blendShapes": 0,
+      "bytes": 2828944,
+      "clips": 41,
+      "file": "victus_mannequin_m.glb",
+      "joints": 60,
+      "sha256": "fde75dfe38f02fa9257dc0ba5bc142f71a186ed61d05f51c257430f5d976b8b6",
+      "triangles": 24436
+    }
+  },
+  "pipelineVersion": 1
+}
