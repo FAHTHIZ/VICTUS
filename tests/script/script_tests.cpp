@@ -1208,6 +1208,30 @@ return { st.zone ~= nil, st.zone_weight, st.decay, st.zone:audio_occlusion() == 
     CHECK(ac.value()[std::size_t{1}].as_number() > 0.9);
     CHECK(ac.value()[std::size_t{2}].as_number() > 0.6);
     CHECK(ac.value()[std::size_t{3}].as_bool());
+    // Sidechain ducking (ADR-0281): set, read back, refuse bad rules, remove.
+    auto duck = host->eval(R"lua(
+audio.set_ducking("Music", "Voice", { depth = 0.6, attack = 0.1, release = 0.5 })
+local d = audio.ducking("Music")
+return { d.trigger, d.depth, d.attack, d.release, d.gain, audio.ducking("Sfx") == nil }
+)lua", &s);
+    REQUIRE(duck.ok());
+    CHECK(duck.value()[std::size_t{0}].as_string() == "Voice");
+    CHECK(duck.value()[std::size_t{1}].as_number() == doctest::Approx(0.6));
+    CHECK(duck.value()[std::size_t{2}].as_number() == doctest::Approx(0.1));
+    CHECK(duck.value()[std::size_t{3}].as_number() == doctest::Approx(0.5));
+    CHECK(duck.value()[std::size_t{4}].as_number() == doctest::Approx(1.0)); // no voice playing
+    CHECK(duck.value()[std::size_t{5}].as_bool());
+    CHECK((*a)->bus_ducking(audio::Bus::Music).enabled);
+    CHECK((*a)->bus_ducking(audio::Bus::Music).trigger == audio::Bus::Voice);
+    auto self = host->eval("audio.set_ducking('Music', 'Music')", &s);
+    REQUIRE_FALSE(self.ok());
+    CHECK(self.error().message.find("cannot duck itself") != std::string::npos);
+    auto master = host->eval("audio.set_ducking('Master', 'Voice')", &s);
+    REQUIRE_FALSE(master.ok());
+    auto off = host->eval("audio.set_ducking('Music', nil) return audio.ducking('Music') == nil", &s);
+    REQUIRE(off.ok());
+    CHECK(off.value().as_bool());
+    CHECK_FALSE((*a)->bus_ducking(audio::Bus::Music).enabled);
     auto bad = host->eval("audio.set_volume('Nope', 1)", &s);
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().message.find("unknown audio bus") != std::string::npos);

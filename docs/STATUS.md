@@ -3965,7 +3965,20 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
-## 2026-12-17 — Pointer selection in text fields (ADR-0280)
+## 2026-12-17 — Sidechain ducking for audio buses (ADR-0281)
+
+Built:
+- `audio::DuckSettings` (`trigger`, `depth`, `attack`, `release`) with `AudioEngine::set_bus_ducking` / `bus_ducking`: each update counts the audible (non-virtual, non-paused, non-silent) voices and one-shots per bus, and a ducked bus eases towards `1 - depth` while its trigger bus has one, back to 1 when it has none (one-pole smoothing with the attack and release times). The gain multiplies the bus volume in miniaudio and in `bus_gain`, so voice budgets see the ducked loudness; the stored bus volume is untouched. Master cannot be ducked or trigger, a bus cannot duck itself, values are clamped, `stop_all` clears the rules like the other scene effects. `AcousticState::duck` reports the gains.
+- Script API 1.2: `audio.set_ducking(target, trigger|nil, {depth, attack, release})`, `audio.ducking(target)` (`trigger`, `depth`, `attack`, `release`, `gain`, or nil); added to `victus_script_api_1.2.json` and docs/SCRIPT_API.md.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_audio_tests` 29/29, new case "audio: ducking turns a bus down while its trigger bus plays": a looping Music tone mixed at 0.354 RMS alone and 0.089 under a Voice one-shot with depth 0.75 (25 %, as set); three updates in, the gain was 0.53 (smoothed, no jump); it returned to 1 after the line ended and the release ran; Sfx was not ducked; a muted Voice bus did not duck; invalid rules were refused and depth clamped; `stop_all` lifted the gain and cleared the rule.
+- `victus_script_tests` 138/138: the audio case sets, reads back and removes a rule from Luau and checks the errors for self-ducking and Master.
+- `check_docs.py`: consistent.
+
+Not verified: not listened to on any device or headphones; no Studio mixer UI for the rules yet (script and C++ only); no look-ahead, so the first few milliseconds of a voice line play over full music.
+
+
 
 Built:
 - `gameui::CaretStop`, `set_caret_stops` and `caret_at_point`: the game UI renderer reports each drawn text field's caret positions (one per code point boundary, with the scroll it drew), and a press, drag, Shift+click, double-click (word) or triple-click (all) on a field uses them. Password fields map `*` offsets back to bytes and never select by word. Drags inside drag-to-scroll views select instead of scrolling.

@@ -166,8 +166,20 @@ struct AcousticState {
     float damping{0.25f};
     std::array<float, kBusCount> send{};
     std::array<float, kBusCount> lowpass{}; // 0 = bypassed
+    std::array<float, kBusCount> duck{1, 1, 1, 1, 1, 1}; // current ducking gain per bus (ADR-0281), 1 = none
     std::uint32_t rays{0};               // occlusion rays traced in the latest update
     std::uint32_t occluded{0};           // sources currently attenuated by occlusion
+};
+
+// Sidechain ducking (ADR-0281): while any sound is audibly playing on `trigger`, the bus it is set
+// on is turned down to `1 - depth` of its volume, reaching it with time constant `attack` seconds
+// and recovering with `release` once the trigger bus is silent (e.g. music under dialogue).
+struct DuckSettings {
+    bool enabled{false};
+    Bus trigger{Bus::Voice};
+    float depth{0.5f};    // fraction removed, [0, 1] (0.5 is about -6 dB)
+    float attack{0.08f};  // seconds
+    float release{0.6f};  // seconds
 };
 
 class AudioEngine {
@@ -186,7 +198,7 @@ public:
     // `dt` (seconds) drives the acoustic smoothing.
     void update(scene::Scene& scene, float dt = 1.0f / 60.0f);
     // Stops and releases every sound (e.g. when a play session ends or the scene changes) and
-    // turns the bus effects off (low-pass, reverb sends, decay back to 0.7): they belong to the
+    // turns the bus effects off (low-pass, reverb sends, ducking, decay back to 0.7): they belong to the
     // scene being left. Bus volumes and mutes (game settings) and clip caches are kept.
     void stop_all();
 
@@ -223,6 +235,12 @@ public:
     // 1 dark. Reset by stop_all like the other effects.
     void set_reverb_damping(float damping);
     [[nodiscard]] float reverb_damping() const;
+
+    // Ducks bus `target` while `d.trigger` plays (see DuckSettings); `d.enabled` false removes it.
+    // Master cannot be ducked or trigger, and a bus cannot duck itself (ignored). Like the low-pass and
+    // reverb sends, rules are scene effects: stop_all clears them and lifts any ducking in progress.
+    void set_bus_ducking(Bus target, const DuckSettings& d);
+    [[nodiscard]] DuckSettings bus_ducking(Bus target) const;
 
     // Pulls mixed interleaved float frames (only without a device). Returns frames written.
     std::size_t render(float* out, std::size_t frames);
