@@ -10,6 +10,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 
 using namespace victus;
@@ -121,4 +122,143 @@ TEST_CASE("script: loc starts at the first locale when the fallback has no table
     auto none = host_for(empty, "de");
     CHECK(eval_str(*none, "return loc.locale()") == "de");
     CHECK(eval_str(*none, "return loc.text('menu.start')") == "menu.start");
+}
+
+TEST_CASE("localization: CLDR plural categories for representative languages") {
+    using enum gameui::PluralCategory;
+    const auto cat = [](const char* locale, double n) { return gameui::plural_category(locale, n); };
+    // English and German: one only for exactly 1 without visible decimals.
+    CHECK(cat("en", 1) == One);
+    CHECK(cat("en", 0) == Other);
+    CHECK(cat("en", 2) == Other);
+    CHECK(cat("en", 1.5) == Other);
+    CHECK(cat("en-GB", 1) == One);
+    CHECK(cat("de", 1) == One);
+    // French and Brazilian Portuguese: 0 and 1 (and 1.5) are one; millions are many.
+    CHECK(cat("fr", 0) == One);
+    CHECK(cat("fr", 1.5) == One);
+    CHECK(cat("fr", 2) == Other);
+    CHECK(cat("fr", 1000000) == Many);
+    CHECK(cat("pt-BR", 0) == One);
+    CHECK(cat("pt-PT", 0) == Other);
+    CHECK(cat("pt_PT", 1) == One);
+    CHECK(cat("es", 2000000) == Many);
+    CHECK(cat("es", 1) == One);
+    // Russian: one / few / many, decimals other.
+    CHECK(cat("ru", 1) == One);
+    CHECK(cat("ru", 21) == One);
+    CHECK(cat("ru", 11) == Many);
+    CHECK(cat("ru", 3) == Few);
+    CHECK(cat("ru", 22) == Few);
+    CHECK(cat("ru", 12) == Many);
+    CHECK(cat("ru", 5) == Many);
+    CHECK(cat("ru", 0) == Many);
+    CHECK(cat("ru", 1.5) == Other);
+    CHECK(cat("uk", 104) == Few);
+    // Polish: 1 is one, 22 few, 12 and 25 many.
+    CHECK(cat("pl", 1) == One);
+    CHECK(cat("pl", 22) == Few);
+    CHECK(cat("pl", 12) == Many);
+    CHECK(cat("pl", 25) == Many);
+    CHECK(cat("pl", 21) == Many);
+    // Czech: decimals are many.
+    CHECK(cat("cs", 3) == Few);
+    CHECK(cat("cs", 5) == Other);
+    CHECK(cat("cs", 0.5) == Many);
+    // Arabic: all six.
+    CHECK(cat("ar", 0) == Zero);
+    CHECK(cat("ar", 1) == One);
+    CHECK(cat("ar", 2) == Two);
+    CHECK(cat("ar", 7) == Few);
+    CHECK(cat("ar", 103) == Few);
+    CHECK(cat("ar", 11) == Many);
+    CHECK(cat("ar", 100) == Other);
+    // Bengali and Hindi: 0 and 1 are one, as is any fraction below 1.
+    CHECK(cat("bn", 0) == One);
+    CHECK(cat("bn", 1) == One);
+    CHECK(cat("bn", 0.5) == One);
+    CHECK(cat("bn", 2) == Other);
+    CHECK(cat("hi-IN", 1) == One);
+    // Languages without plural forms.
+    CHECK(cat("ja", 1) == Other);
+    CHECK(cat("zh-Hans", 1) == Other);
+    // Others with dual or larger systems.
+    CHECK(cat("he", 2) == Two);
+    CHECK(cat("sl", 102) == Two);
+    CHECK(cat("sl", 3) == Few);
+    CHECK(cat("ga", 7) == Many);
+    CHECK(cat("cy", 6) == Many);
+    CHECK(cat("lt", 11) == Other);
+    CHECK(cat("lt", 2) == Few);
+    CHECK(cat("lv", 0) == Zero);
+    CHECK(cat("lv", 21) == One);
+    CHECK(cat("ro", 15) == Few);
+    CHECK(cat("ro", 20) == Other);
+    CHECK(cat("sr", 21) == One);
+    CHECK(cat("hr", 3) == Few);
+    // Unknown languages use the English rule; non-finite numbers are other; sign is ignored.
+    CHECK(cat("xx", 1) == One);
+    CHECK(cat("", 1) == One);
+    CHECK(cat("en", -1) == One);
+    CHECK(cat("en", std::numeric_limits<double>::infinity()) == Other);
+    CHECK(cat("en", std::numeric_limits<double>::quiet_NaN()) == Other);
+    CHECK(cat("ru", 1e18) == Many);
+    CHECK(gameui::plural_category_name(Few) == "few");
+    CHECK(gameui::parse_plural_category("many") == Many);
+    CHECK_FALSE(gameui::parse_plural_category("lots").has_value());
+}
+
+TEST_CASE("localization: plural messages pick exact, category, other and fallback forms") {
+    gameui::Localization loc("en");
+    auto en = gameui::StringTable::parse(
+        R"({"strings":{"coins":{"=0":"No coins","one":"{count} coin","other":"{count} coins"},"lives":"{count} lives",)"
+        R"("only_en":{"one":"one thing","other":"things"}}})");
+    REQUIRE(en.ok());
+    auto ru = gameui::StringTable::parse(
+        R"({"strings":{"coins":{"one":"{count} монета","few":"{count} монеты","many":"{count} монет","other":"{count} монеты"}}})");
+    REQUIRE(ru.ok());
+    loc.add("en", std::move(*en));
+    loc.add("ru", std::move(*ru));
+    REQUIRE(loc.find_plural("coins", 0));
+    CHECK(*loc.find_plural("coins", 0) == "No coins");
+    CHECK(*loc.find_plural("coins", 1) == "{count} coin");
+    CHECK(*loc.find_plural("coins", 7) == "{count} coins");
+    CHECK(*loc.find_plural("lives", 3) == "{count} lives"); // plain string serves every count
+    CHECK(loc.find_plural("missing", 1) == nullptr);
+    CHECK(loc.has("coins"));
+    CHECK(loc.has("lives"));
+    CHECK_FALSE(loc.has("missing"));
+    REQUIRE(loc.set_locale("ru"));
+    CHECK(*loc.find_plural("coins", 0) == "{count} монет"); // Russian has no =0 form; 0 is many
+    CHECK(*loc.find_plural("coins", 21) == "{count} монета");
+    CHECK(*loc.find_plural("coins", 3) == "{count} монеты");
+    CHECK(*loc.find_plural("coins", 1.5) == "{count} монеты"); // other
+    // Missing in Russian: the fallback locale answers with its own (English) rule.
+    CHECK(*loc.find_plural("only_en", 21) == "things");
+    CHECK(*loc.find_plural("only_en", 1) == "one thing");
+}
+
+TEST_CASE("script: loc.plural fills {count} and loc.plural_category reports the rule") {
+    LocDir d;
+    d.write("localization/en.vstrings",
+            R"j({"strings":{"hud":{"coins":{"=0":"No coins","one":"{count} coin","other":"{count} coins of {who}"}}}})j");
+    d.write("localization/pl.vstrings",
+            R"j({"strings":{"hud":{"coins":{"one":"{count} moneta","few":"{count} monety","many":"{count} monet","other":"{count} monety"}}}})j");
+    auto host = host_for(d);
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 0)") == "No coins");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 1)") == "1 coin");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 5, {who = 'Ada'})") == "5 coins of Ada");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 2.5, {who = 'Ada'})") == "2.5 coins of Ada");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 5, {count = 'five', who = 'Ada'})") == "five coins of Ada");
+    CHECK(eval_str(*host, "return loc.plural('hud.none', 3)") == "hud.none");
+    CHECK(eval_str(*host, "return tostring(loc.has('hud.coins'))") == "true");
+    CHECK(eval_str(*host, "return loc.plural_category(1) .. ',' .. loc.plural_category(3, 'ru') .. ',' .. loc.plural_category(0, 'ar')") ==
+          "one,few,zero");
+    REQUIRE(eval_str(*host, "return tostring(loc.set_locale('pl'))") == "true");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 22)") == "22 monety");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 25)") == "25 monet");
+    CHECK(eval_str(*host, "return loc.plural('hud.coins', 1)") == "1 moneta");
+    CHECK(eval_str(*host, "return loc.plural_category(12)") == "many");
+    CHECK_FALSE(host->eval("return loc.plural('hud.coins')").ok());
+    CHECK_FALSE(host->eval("return loc.plural('hud.coins', 1, 5)").ok());
 }

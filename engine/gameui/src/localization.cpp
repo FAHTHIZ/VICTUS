@@ -4,6 +4,7 @@
 #include "victus/core/json.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace victus::gameui {
@@ -140,6 +141,43 @@ const std::string* Localization::find(std::string_view key) const {
         if (const StringTable* t = table(fallback_))
             if (const std::string* s = t->find(key)) return s;
     return nullptr;
+}
+
+namespace {
+
+const std::string* find_plural_in(const StringTable& t, std::string_view locale, std::string_view key, double count) {
+    std::string probe;
+    probe.reserve(key.size() + 24);
+    const auto form = [&](std::string_view suffix) -> const std::string* {
+        probe.assign(key);
+        probe += '.';
+        probe += suffix;
+        return t.find(probe);
+    };
+    if (std::isfinite(count) && count == std::trunc(count) && std::fabs(count) < 1e15) {
+        const std::string exact = std::format("={}", static_cast<long long>(count));
+        if (const std::string* s = form(exact)) return s;
+    }
+    if (const std::string* s = form(plural_category_name(plural_category(locale, count)))) return s;
+    if (const std::string* s = form("other")) return s;
+    return t.find(key);
+}
+
+} // namespace
+
+const std::string* Localization::find_plural(std::string_view key, double count) const {
+    if (const StringTable* t = table(current_))
+        if (const std::string* s = find_plural_in(*t, current_, key, count)) return s;
+    if (current_ != fallback_)
+        if (const StringTable* t = table(fallback_))
+            if (const std::string* s = find_plural_in(*t, fallback_, key, count)) return s;
+    return nullptr;
+}
+
+bool Localization::has(std::string_view key) const {
+    if (find(key)) return true;
+    const std::string other = std::string(key) + ".other";
+    return find(other) != nullptr;
 }
 
 void bind_localization(scene::Scene& scene, std::shared_ptr<Localization> loc) {

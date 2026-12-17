@@ -64,6 +64,8 @@
       "locale": "function",
       "locales": "function",
       "name": "function",
+      "plural": "function",
+      "plural_category": "function",
       "set_locale": "function",
       "text": "function"
     },
