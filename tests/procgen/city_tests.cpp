@@ -7,9 +7,11 @@
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/scene/scene.hpp"
+#include "victus/traffic/traffic.hpp"
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -255,6 +257,122 @@ TEST_CASE("procgen city: builds into a scene with transient content, traffic and
     REQUIRE(city_stats(s2) != nullptr);
     CHECK(city_stats(s2)->buildings == st->buildings);
     CHECK(city_stats(s2)->triangles == st->triangles);
+}
+
+TEST_CASE("procgen city: zebra crossings link the sidewalks of neighbouring blocks (ADR-0293)") {
+    CitySettings cs;
+    cs.columns = 3;
+    cs.rows = 2;
+    auto city = generate_city(cs);
+    REQUIRE(city);
+    // Two crossings per road segment between two blocks: X roads 3 x 1, Z roads 2 x 2.
+    CHECK(city->crossings.size() == 2 * (3 * 1 + 2 * 2));
+    REQUIRE(city->loop_crossings.size() == city->walks.size());
+    for (std::size_t i = 0; i < city->crossings.size(); ++i) {
+        const Crosswalk& x = city->crossings[i];
+        CHECK(x.loop[0] != x.loop[1]);
+        for (int end = 0; end < 2; ++end) {
+            const WalkLoop& wl = city->walks[x.loop[end]];
+            CHECK(math::length(wl.point_at(x.s[end]) - x.path[end == 0 ? 0 : 3]) < 1e-3f);
+            const auto& list = city->loop_crossings[x.loop[end]];
+            CHECK(std::find(list.begin(), list.end(), static_cast<std::uint32_t>(i)) != list.end());
+        }
+        // The road part is at street level and spans the road kerb to kerb, across it.
+        CHECK(x.path[1].y == doctest::Approx(0.0f));
+        CHECK(x.path[2].y == doctest::Approx(0.0f));
+        const float road = math::length(x.path[2] - x.path[1]);
+        CHECK(road >= 2.0f * cs.lanes * cs.lane_width - 1e-3f);
+        CHECK(road <= 2.0f * cs.avenue_lanes * cs.lane_width + 1e-3f);
+        CHECK(x.length > road);
+        CHECK(math::length(x.point_at(x.length) - x.path[3]) < 1e-3f);
+    }
+}
+
+TEST_CASE("procgen city: pedestrians wait for a gap, cross as traffic obstacles and join the next block (ADR-0293)") {
+    register_components();
+    scene::Scene s;
+    const scene::Entity owner = s.create("City");
+    CityComponent cc;
+    cc.columns = 2;
+    cc.rows = 1;
+    cc.vehicles = 0;
+    cc.pedestrians = 1;
+    cc.cross_chance = 1.0f;
+    cc.colliders = false;
+    cc.pedestrian_model = Uuid{1, 2};
+    s.world().add<CityComponent>(owner, cc);
+    gameplay::Simulation sim;
+    add_procgen_systems(sim);
+    sim.tick(s, 1.0f / 30.0f);
+    const City* city = scene_city(s);
+    REQUIRE(city);
+    REQUIRE(city->crossings.size() == 2);
+    CHECK(city_stats(s)->crossings == 2);
+    scene::Entity ped{};
+    s.world().each<PedestrianComponent>([&](scene::Entity e, PedestrianComponent&) { ped = e; });
+    REQUIRE(s.world().has<traffic::TrafficObstacleComponent>(ped));
+    CHECK_FALSE(s.world().get<traffic::TrafficObstacleComponent>(ped)->enabled);
+
+    // Put the walker just before crossing 0 on its loop; a stopped car sits on the crossing.
+    const Crosswalk& x = city->crossings[0];
+    auto* p = s.world().get<PedestrianComponent>(ped);
+    p->loop = x.loop[0];
+    p->speed = 1.4f;
+    p->distance = x.s[0] - 0.3f;
+    if (p->distance < 0) p->distance += city->walks[x.loop[0]].length;
+    const scene::Entity car = s.create("Car");
+    s.world().add<traffic::TrafficAgentComponent>(car).speed = 0.0f;
+    s.world().get<scene::Transform>(car)->position = x.center();
+    const auto tick = [&](int n) {
+        for (int i = 0; i < n; ++i) sim.tick(s, 1.0f / 30.0f);
+    };
+    tick(5 * 30);
+    p = s.world().get<PedestrianComponent>(ped);
+    CHECK(p->crossing == 0);
+    CHECK(p->waited > 2.0f);
+    CHECK(city_stats(s)->waiting_now == 1);
+    CHECK_FALSE(s.world().get<traffic::TrafficObstacleComponent>(ped)->enabled);
+    const Vec3 kerb = s.world().get<scene::Transform>(ped)->position;
+    CHECK(math::length(kerb - x.path[1]) < 0.1f); // waiting on the kerb
+
+    // A car driving towards the crossing fast keeps it waiting too; far away or gone, it goes.
+    s.world().get<scene::Transform>(car)->position = x.center() + Vec3{30.0f, 0, 30.0f};
+    s.world().get<traffic::TrafficAgentComponent>(car)->speed = 12.0f; // 42 m away < 4 s
+    tick(30);
+    CHECK(s.world().get<PedestrianComponent>(ped)->waited > 3.0f);
+    s.world().get<traffic::TrafficAgentComponent>(car)->speed = 3.0f; // 42 m > 12 m
+    bool obstacle_seen = false;
+    for (int i = 0; i < 30 * 30 && s.world().get<PedestrianComponent>(ped)->crossing >= 0; ++i) {
+        tick(1);
+        if (s.world().get<traffic::TrafficObstacleComponent>(ped)->enabled) {
+            obstacle_seen = true;
+            CHECK(s.world().get<scene::Transform>(ped)->position.y < 0.05f); // on the road (or stepping off the kerb)
+        }
+    }
+    CHECK(obstacle_seen);
+    p = s.world().get<PedestrianComponent>(ped);
+    CHECK(p->crossing == -1);
+    CHECK(p->loop == x.loop[1]);
+    CHECK(city_stats(s)->crossed == 1);
+    CHECK_FALSE(s.world().get<traffic::TrafficObstacleComponent>(ped)->enabled);
+    // It walks on along the other block's sidewalk.
+    p->cross_chance = 0.0f;
+    const Vec3 a = s.world().get<scene::Transform>(ped)->position;
+    tick(30);
+    CHECK(math::length(s.world().get<scene::Transform>(ped)->position - a) > 1.0f);
+    CHECK(s.world().get<PedestrianComponent>(ped)->loop == x.loop[1]);
+
+    // A walker that never gets a gap gives up after a while and walks on.
+    p = s.world().get<PedestrianComponent>(ped);
+    p->cross_chance = 1.0f;
+    p->loop = x.loop[0];
+    p->distance = x.s[0] - 0.3f;
+    if (p->distance < 0) p->distance += city->walks[x.loop[0]].length;
+    s.world().get<scene::Transform>(car)->position = x.center();
+    s.world().get<traffic::TrafficAgentComponent>(car)->speed = 0.0f;
+    tick(25 * 30);
+    CHECK(s.world().get<PedestrianComponent>(ped)->loop == x.loop[0]);
+    CHECK(city_stats(s)->crossed == 1);
 }
 
 TEST_CASE("procgen city: generation time") {

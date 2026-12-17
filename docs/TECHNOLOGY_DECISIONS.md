@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0293: Pedestrians cross at zebra crossings
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The procedural city (ADR-0202) painted zebra crossings at every junction, but pedestrians only walked loops around their own block and cars never met them. The lane graph's junction clearance also ended inside the stripes, so cars waiting at a red light stood on the crossing.
+
+**Decision:**
+- `generate_city` records a `Crosswalk` where each pair of stripes is painted, 2 m into each road segment between two blocks. A crosswalk is a four-point path: the loop point of one block (`WalkLoop::nearest`), the kerb, the far kerb and the other block's loop point. `City::loop_crossings` indexes them per walking loop.
+- A pedestrian passing a crossing end on its loop takes it with probability `cross_chance` (City and Pedestrian, default 0.3), decided by a hash of its id and a decision counter, so runs are deterministic. It walks to the kerb and waits until no traffic agent is within 3 m of the road part or moving (over 0.5 m/s) closer than max(8 m, 4 s of travel). Then it commits and crosses, and on the far side joins the other loop, walking either way. After 20 s without a gap it walks on.
+- Each pedestrian carries a `TrafficObstacle` (radius 0.5 m) that is enabled only while it is on the road, so cars stop for it through ADR-0290's obstacle handling.
+- The city builds its lane graph with `intersection_radius` = half the widest road + 4 m, so lanes end before the stripes.
+- `CityStats` gains `crossings`, `crossing_now`, `waiting_now` and `crossed`.
+
+**Consequences:**
+- Cars and pedestrians now interact at junctions without signal phases. Pedestrians do not follow traffic lights, and a turning car can still meet one mid-crossing, in which case it brakes. Wider junction clearance makes turning connectors a few metres longer.
+
 ### ADR-0292: Prefab overrides per field
 
 **Status:** Accepted (2026-12-17).

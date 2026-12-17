@@ -86,6 +86,20 @@ struct WalkLoop {
     std::vector<math::Vec3> points;
     float length{0};
     [[nodiscard]] math::Vec3 point_at(float s, math::Vec3* tangent = nullptr) const;
+    // Distance along the loop of the loop point nearest to `p` (XZ).
+    [[nodiscard]] float nearest(math::Vec3 p) const;
+};
+
+// A zebra crossing between the walking loops of the two blocks on either side of a road
+// (ADR-0293). `path` runs from the loop point of end 0 to the kerb, across the road to the other
+// kerb and on to the loop point of end 1; the middle segment (path[1] to path[2]) is the road.
+struct Crosswalk {
+    std::uint32_t loop[2]{0, 0};
+    float s[2]{0, 0};           // where each end leaves its loop
+    math::Vec3 path[4];
+    float length{0};            // along the path
+    [[nodiscard]] math::Vec3 point_at(float d) const; // 0 = end 0, length = end 1
+    [[nodiscard]] math::Vec3 center() const noexcept { return (path[1] + path[2]) * 0.5f; }
 };
 
 inline constexpr std::uint32_t kStyleCount = 6;
@@ -99,6 +113,8 @@ struct City {
     std::vector<Building> buildings;
     std::vector<Prop> props;
     std::vector<WalkLoop> walks;
+    std::vector<Crosswalk> crossings;                  // at both ends of every road between two blocks
+    std::vector<std::vector<std::uint32_t>> loop_crossings; // per walk loop: crossings with an end on it
     math::Aabb bounds;
     [[nodiscard]] std::uint32_t floors() const noexcept;
 };
@@ -153,6 +169,7 @@ struct CityComponent {
     std::string pedestrian_clip{"Walk"};
     float walk_speed{1.4f};       // m/s average; each pedestrian varies +-20%
     float clip_speed{1.4f};       // m/s the clip was authored at (playback scales with speed)
+    float cross_chance{0.3f};     // chance a pedestrian crosses the road at each crossing it passes (ADR-0293)
     bool built{false};            // runtime
     [[nodiscard]] CitySettings settings() const;
 };
@@ -164,11 +181,23 @@ struct PedestrianComponent {
     float speed{1.4f};  // negative walks the loop clockwise
     float offset{0};    // m to the right of the loop direction
     bool enabled{true};
+    float cross_chance{0.3f}; // chance of crossing the road at each crossing passed (ADR-0293)
+    // Runtime (not saved): the crossing being used (-1 = none), from which end, how far along,
+    // how long it has waited at the kerb for a gap in traffic, and a counter for the decisions.
+    std::int32_t crossing{-1};
+    std::uint8_t from_end{0};
+    float cross_distance{0};
+    float waited{0};
+    std::uint32_t decisions{0};
+    std::uint32_t id{0};
 };
 
 struct CityStats {
     std::uint32_t blocks{0}, buildings{0}, props{0}, meshes{0}, triangles{0}, colliders{0};
     std::uint32_t vehicles{0}, pedestrians{0};
+    std::uint32_t crossings{0};                   // crosswalks in the city
+    std::uint32_t crossing_now{0}, waiting_now{0}; // pedestrians on a crossing / at the kerb (last update)
+    std::uint32_t crossed{0};                     // crossings completed
     double generate_ms{0}, mesh_ms{0};
 };
 
@@ -185,7 +214,10 @@ void register_components();
 bool build_city(scene::Scene& scene);
 [[nodiscard]] const City* scene_city(const scene::Scene& scene);
 [[nodiscard]] const CityStats* city_stats(const scene::Scene& scene);
-// Advances every PedestrianComponent along its loop and writes its Transform.
+// Advances every PedestrianComponent along its loop and writes its Transform. At a crossing a
+// pedestrian may cross to the next block (cross_chance): it waits at the kerb until no car is
+// on the crossing or about to reach it (or gives up after 20 s), and while on the road it is a
+// TrafficObstacle that cars stop for.
 void update_pedestrians(scene::Scene& scene, float dt);
 
 // Registers "procgen.update" in Phase::Update (before traffic, which it feeds).
