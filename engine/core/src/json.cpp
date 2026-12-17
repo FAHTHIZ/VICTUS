@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <iterator>
 
 namespace victus::json {
 
@@ -19,40 +20,41 @@ const Value kNull;
 Value& Value::operator=(const Value& other) {
     if (this == &other) return *this;
     type_ = other.type_;
-    bool_ = other.bool_;
     number_ = other.number_;
-    string_ = other.string_;
-    array_ = other.array_;
-    object_ = other.object_;
+    ptr_ = other.ptr_;
     return *this;
 }
 
 // Copy-on-write: copies share storage until mutated.
 void Value::ensure_unique() {
-    if (string_ && string_.use_count() > 1) string_ = std::make_shared<std::string>(*string_);
-    if (array_ && array_.use_count() > 1) array_ = std::make_shared<Array>(*array_);
-    if (object_ && object_.use_count() > 1) object_ = std::make_shared<Object>(*object_);
+    if (!ptr_ || ptr_.use_count() == 1) return;
+    switch (type_) {
+    case Type::String: ptr_ = std::make_shared<std::string>(str()); break;
+    case Type::Array: ptr_ = std::make_shared<Array>(arr()); break;
+    case Type::Object: ptr_ = std::make_shared<Object>(obj()); break;
+    default: break;
+    }
 }
 
-const std::string& Value::as_string() const noexcept { return is_string() ? *string_ : kEmptyString; }
-const Array& Value::as_array() const noexcept { return is_array() ? *array_ : kEmptyArray; }
-const Object& Value::as_object() const noexcept { return is_object() ? *object_ : kEmptyObject; }
+const std::string& Value::as_string() const noexcept { return is_string() ? str() : kEmptyString; }
+const Array& Value::as_array() const noexcept { return is_array() ? arr() : kEmptyArray; }
+const Object& Value::as_object() const noexcept { return is_object() ? obj() : kEmptyObject; }
 
 Array& Value::as_array() {
     if (!is_array()) *this = Value(Array{});
     ensure_unique();
-    return *array_;
+    return *static_cast<Array*>(ptr_.get());
 }
 
 Object& Value::as_object() {
     if (!is_object()) *this = Value(Object{});
     ensure_unique();
-    return *object_;
+    return *static_cast<Object*>(ptr_.get());
 }
 
 const Value* Value::find(std::string_view key) const noexcept {
     if (!is_object()) return nullptr;
-    for (const auto& [k, v] : *object_)
+    for (const auto& [k, v] : obj())
         if (k == key) return &v;
     return nullptr;
 }
@@ -75,8 +77,8 @@ Value& Value::set(std::string_view key, Value value) {
 }
 
 const Value& Value::operator[](std::size_t index) const noexcept {
-    if (!is_array() || index >= array_->size()) return kNull;
-    return (*array_)[index];
+    if (!is_array() || index >= arr().size()) return kNull;
+    return arr()[index];
 }
 
 Value& Value::push(Value value) {
@@ -86,8 +88,8 @@ Value& Value::push(Value value) {
 }
 
 std::size_t Value::size() const noexcept {
-    if (is_array()) return array_->size();
-    if (is_object()) return object_->size();
+    if (is_array()) return arr().size();
+    if (is_object()) return obj().size();
     return 0;
 }
 
@@ -95,11 +97,11 @@ bool operator==(const Value& a, const Value& b) {
     if (a.type_ != b.type_) return false;
     switch (a.type_) {
     case Type::Null: return true;
-    case Type::Bool: return a.bool_ == b.bool_;
+    case Type::Bool:
     case Type::Number: return a.number_ == b.number_;
-    case Type::String: return *a.string_ == *b.string_;
-    case Type::Array: return *a.array_ == *b.array_;
-    case Type::Object: return *a.object_ == *b.object_;
+    case Type::String: return a.ptr_ == b.ptr_ || a.str() == b.str();
+    case Type::Array: return a.ptr_ == b.ptr_ || a.arr() == b.arr();
+    case Type::Object: return a.ptr_ == b.ptr_ || a.obj() == b.obj();
     }
     return false;
 }
@@ -264,6 +266,18 @@ private:
                 set_error("string exceeds size limit");
                 return false;
             }
+            // Copy the run of plain characters up to the next quote, backslash or control byte at once.
+            std::size_t run = pos_;
+            while (run < text_.size()) {
+                const auto u = static_cast<unsigned char>(text_[run]);
+                if (u == '"' || u == '\\' || u < 0x20) break;
+                ++run;
+            }
+            if (run != pos_) {
+                out.append(text_.data() + pos_, run - pos_);
+                pos_ = run;
+                continue; // re-checks the end of input and the size limit
+            }
             const char c = text_[pos_++];
             if (c == '"') return true;
             if (static_cast<unsigned char>(c) < 0x20) {
@@ -312,8 +326,11 @@ private:
         }
     }
 
+    // Arrays and objects collect their elements on a scratch stack shared by every nesting level
+    // and are then moved into a vector of exactly the right size, instead of growing each one.
     bool parse_array(Value& out, std::size_t depth) {
         ++pos_;
+        const std::size_t base = values_.size();
         Array arr;
         skip_ws();
         if (pos_ < text_.size() && text_[pos_] == ']') {
@@ -324,7 +341,7 @@ private:
         while (true) {
             Value v;
             if (!parse_value(v, depth + 1)) return false;
-            arr.push_back(std::move(v));
+            values_.push_back(std::move(v));
             skip_ws();
             if (pos_ >= text_.size()) {
                 set_error("unterminated array");
@@ -338,12 +355,16 @@ private:
                 return false;
             }
         }
+        arr.reserve(values_.size() - base);
+        std::move(values_.begin() + static_cast<std::ptrdiff_t>(base), values_.end(), std::back_inserter(arr));
+        values_.resize(base);
         out = Value(std::move(arr));
         return true;
     }
 
     bool parse_object(Value& out, std::size_t depth) {
         ++pos_;
+        const std::size_t base = members_.size();
         Object obj;
         skip_ws();
         if (pos_ < text_.size() && text_[pos_] == '}') {
@@ -367,7 +388,7 @@ private:
             ++pos_;
             Value v;
             if (!parse_value(v, depth + 1)) return false;
-            obj.emplace_back(std::move(key), std::move(v));
+            members_.emplace_back(std::move(key), std::move(v));
             skip_ws();
             if (pos_ >= text_.size()) {
                 set_error("unterminated object");
@@ -381,12 +402,17 @@ private:
                 return false;
             }
         }
+        obj.reserve(members_.size() - base);
+        std::move(members_.begin() + static_cast<std::ptrdiff_t>(base), members_.end(), std::back_inserter(obj));
+        members_.resize(base);
         out = Value(std::move(obj));
         return true;
     }
 
     std::string_view text_;
     ParseLimits limits_;
+    std::vector<Value> values_;
+    Object members_;
     std::size_t pos_{0};
     std::string error_;
     std::size_t error_pos_{0};
@@ -394,7 +420,13 @@ private:
 
 void write_string(std::string& out, const std::string& s) {
     out += '"';
-    for (const char c : s) {
+    const char* plain = s.data(); // start of the run of characters that need no escaping
+    const char* const end = s.data() + s.size();
+    for (const char* p = s.data(); p != end; ++p) {
+        const char c = *p;
+        if (c != '"' && c != '\\' && static_cast<unsigned char>(c) >= 0x20) continue;
+        out.append(plain, p);
+        plain = p + 1;
         switch (c) {
         case '"': out += "\\\""; break;
         case '\\': out += "\\\\"; break;
@@ -404,19 +436,18 @@ void write_string(std::string& out, const std::string& s) {
         case '\b': out += "\\b"; break;
         case '\f': out += "\\f"; break;
         default:
-            if (static_cast<unsigned char>(c) < 0x20) {
-                out += std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(c)));
-            } else {
-                out += c;
-            }
+            out += std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(c)));
         }
     }
+    out.append(plain, end);
     out += '"';
 }
 
 void write_number(std::string& out, double d) {
     if (std::floor(d) == d && std::fabs(d) < 9.007199254740992e15) {
-        out += std::format("{}", static_cast<std::int64_t>(d));
+        char buf[24];
+        const auto res = std::to_chars(buf, buf + sizeof buf, static_cast<std::int64_t>(d));
+        out.append(buf, res.ptr);
     } else {
         // Shortest round-trip representation.
         char buf[64];
