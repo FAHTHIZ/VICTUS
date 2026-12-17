@@ -751,6 +751,8 @@ int loc_locales(lua_State* L);
 int loc_name(lua_State* L);
 int loc_plural(lua_State* L);
 int loc_plural_category(lua_State* L);
+int loc_ordinal(lua_State* L);
+int loc_ordinal_category(lua_State* L);
 int entity_play_animation(lua_State* L);
 int entity_animation(lua_State* L);
 int entity_animation_clips(lua_State* L);

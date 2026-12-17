@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS plural rules (ADR-0286): CLDR cardinal plural categories for the languages games ship in.
+// VICTUS plural rules (ADR-0286): CLDR cardinal plural categories for the languages games ship in,
+// and ordinal categories (ADR-0294).
 // - plural_category("ru", 3) == PluralCategory::Few, plural_category("en", 1) == One, ...
 // - The locale is matched on its language subtag ("pt-BR" -> "pt", "sr_Latn" -> "sr"); "pt-PT"
 //   has its own rule. Unknown languages use the English rule (one for exactly 1, else other).
@@ -22,7 +23,16 @@ enum class PluralCategory : std::uint8_t { Zero, One, Two, Few, Many, Other };
 [[nodiscard]] std::string_view plural_category_name(PluralCategory c) noexcept;
 [[nodiscard]] std::optional<PluralCategory> parse_plural_category(std::string_view name) noexcept;
 
+// Cardinal numbers count things ("3 apples"); ordinal numbers rank them ("3rd place", ADR-0294).
+enum class PluralType : std::uint8_t { Cardinal, Ordinal };
+
 // The category of `n` in `locale`. Non-finite numbers are "other".
 [[nodiscard]] PluralCategory plural_category(std::string_view locale, double n) noexcept;
+// The CLDR ordinal category of `n` (English: 1st "one", 2nd "two", 3rd "few", 4th "other"; 11th,
+// 12th and 13th "other"). Only integers have ordinal forms: fractions and non-finite numbers are
+// "other". Languages without ordinal rules (most, such as German, Russian or Japanese) and
+// unknown languages use "other" for every number.
+[[nodiscard]] PluralCategory ordinal_category(std::string_view locale, double n) noexcept;
+[[nodiscard]] PluralCategory plural_category(std::string_view locale, double n, PluralType type) noexcept;
 
 } // namespace victus::gameui

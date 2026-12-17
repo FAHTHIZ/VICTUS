@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0294: CLDR ordinal rules for localized text
+
+**Context:** ADR-0286 gave counts the right grammar but left ordinals out. Race positions, leaderboard ranks, floor numbers and "3rd attempt" messages still needed English-only `n % 10` code in scripts, which is wrong in French (only 1 is special), Italian (8, 11, 80, 800 are special), Welsh, Swedish and the Indic languages.
+
+- `victus::gameui::ordinal_category(locale, n)` implements the CLDR 44 ordinal rules in code for the languages that have more than `other`: English; one-at-1 (French, Filipino, Irish, Armenian, Lao, Malay, Romanian, Vietnamese); Hungarian; Italian/Sardinian/Sicilian; Swedish; Catalan; Welsh; Georgian; Kazakh; Macedonian; Albanian; Azerbaijani; Belarusian; Ukrainian; Turkmen; Hindi/Gujarati; Bengali/Assamese; Marathi; Nepali; Odia; Scottish Gaelic. Every other language, and any non-integer or non-finite number, is `other`, which is CLDR's ordinal rule for German, Russian, Spanish, Japanese and most languages (unlike cardinals, unknown languages do not use the English rule).
+- `plural_category(locale, n, PluralType)` and `Localization::find_plural(key, n, PluralType)` select cardinal or ordinal; the lookup order (`=<n>`, category, `other`, key; current then fallback locale) is unchanged, so one form object serves both.
+- Luau gains `loc.ordinal(key, n, params?)` and `loc.ordinal_category(n, locale?)`. Script API 1.2 is extended in place (no release has shipped it).
+
+**Consequences:**
+- "1st/2nd/3rd" and "1er/2e" read correctly without ICU or script arithmetic.
+- Plural ranges, ordinal gender (Spanish 1.º/1.ª) and spelled-out ordinals ("first") are not covered; a project uses separate keys for those.
+
 ### ADR-0293: Pedestrians cross at zebra crossings
 
 **Status:** Accepted (2026-12-17).

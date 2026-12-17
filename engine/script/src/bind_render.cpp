@@ -471,7 +471,7 @@ int loc_text(lua_State* L) {
 // the current locale (`key.=N`, then the locale's CLDR category such as `key.few`, then
 // `key.other`, then `key`; the fallback locale after that), with `{count}` filled from `count`
 // unless `params` sets it. Unknown keys return the key itself.
-int loc_plural(lua_State* L) {
+static int loc_plural_of(lua_State* L, gameui::PluralType type) {
     const std::string_view key = luaL_checkstring(L, 1);
     const double count = luaL_checknumber(L, 2);
     if (!lua_isnoneornil(L, 3)) luaL_checktype(L, 3, LUA_TTABLE);
@@ -480,22 +480,29 @@ int loc_plural(lua_State* L) {
     const char* count_str = luaL_tolstring(L, -1, &len);
     const std::string count_text(count_str, len);
     lua_pop(L, 2);
-    const std::string* s = host_of(L).loc().find_plural(key, count);
+    const std::string* s = host_of(L).loc().find_plural(key, count, type);
     const std::string_view pattern = s ? std::string_view(*s) : key;
     const std::string out = loc_format(L, pattern, lua_isnoneornil(L, 3) ? 0 : 3, &count_text);
     lua_pushlstring(L, out.data(), out.size());
     return 1;
 }
+int loc_plural(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Cardinal); }
+// loc.ordinal(key, count, params?) -> string (ADR-0294): as loc.plural with the locale's ordinal
+// categories, for ranks such as "{count}st" / "{count}nd" / "{count}rd" / "{count}th".
+int loc_ordinal(lua_State* L) { return loc_plural_of(L, gameui::PluralType::Ordinal); }
 
 // loc.plural_category(count, locale?) -> "zero" | "one" | "two" | "few" | "many" | "other": the
 // CLDR cardinal category of `count` in `locale` (default: the current locale).
-int loc_plural_category(lua_State* L) {
+static int loc_category_of(lua_State* L, gameui::PluralType type) {
     const double count = luaL_checknumber(L, 1);
     const std::string locale = lua_isnoneornil(L, 2) ? host_of(L).loc().locale() : std::string(luaL_checkstring(L, 2));
-    const std::string_view name = gameui::plural_category_name(gameui::plural_category(locale, count));
+    const std::string_view name = gameui::plural_category_name(gameui::plural_category(locale, count, type));
     lua_pushlstring(L, name.data(), name.size());
     return 1;
 }
+int loc_plural_category(lua_State* L) { return loc_category_of(L, gameui::PluralType::Cardinal); }
+// loc.ordinal_category(count, locale?) -> category name (ADR-0294): the CLDR ordinal category.
+int loc_ordinal_category(lua_State* L) { return loc_category_of(L, gameui::PluralType::Ordinal); }
 
 int loc_has(lua_State* L) {
     lua_pushboolean(L, host_of(L).loc().has(luaL_checkstring(L, 1)));
