@@ -3047,6 +3047,61 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0264: Photo to mesh without machine learning
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Users asked for a way to turn one picture into a 3D model inside the engine, offline and without a trained network. One photo has no depth, so an exact metric replica is impossible from it alone. What is possible is a model whose front reproduces the photo pixel for pixel from the photo's camera, with plausible depth: the approach of Teddy (Igarashi et al. 1999) and Monster Mash (Dvoroznak et al. 2020) for silhouettes, plus a luminance bump map for surface detail. Unity, Unreal and Godot ship nothing like this; Blender users get it from add-ons that inflate image planes.
+
+**Decision:**
+- `assets/photo_mesh.hpp`: `photo_to_mesh(image, PhotoMeshSettings)` returns a `PhotoMesh` with a `CookedModel` (one node, mesh and material), the subject mask, a depth preview and statistics.
+- Subject mask: alpha when at least 0.5% of the pixels are transparent. For a plain backdrop (nine in ten border pixels within `background_tolerance` of the border's median colour), a flood fill from the image border through backdrop-coloured pixels, so enclosed pixels that match the backdrop stay subject. Otherwise GrabCut (Rother et al. 2004): a border band (3% of the longer side) is fixed background, five-component full-covariance colour mixtures for background and subject, 8-neighbour contrast-sensitive smoothness (gamma 50), the Boykov-Kolmogorov max-flow, up to five rounds at up to 512 pixels, upsampled bilinearly. A frame with no separable subject becomes a relief panel. Pieces smaller than `min_island` of the image are dropped.
+- Grid: `resolution` vertices along the longer side (16-2048). Only fully covered cells make triangles, and edges used by one triangle define the outline.
+- Depth: the Poisson equation lap(u) = -1 on the interior with u = 0 on the outline, solved coarse to fine with red-black SOR (40 sweeps per level, 600 on the coarsest). The height is `inflation` x sqrt(4u) cells: a disc becomes a hemisphere and a strip a half-cylinder. High-passed luminance (mask-weighted box blur of radius `detail_radius`) times `detail` metres is added, faded to zero over three cells at the outline.
+- Back: the same triangles reversed, at -sqrt(4u) x `back_depth`, sharing the outline vertices, so the mesh is closed (every edge has two triangles). `back = false` keeps the front shell.
+- Material: the photo as base colour, with subject colours padded 16 pixels past the outline so filtering and mips never show the backdrop. A tangent-space normal map from the same relief at photo resolution (`normal_strength`). `unlit` shows the photo's own shading instead of relighting it.
+- Placement: Y up, the front facing +Z, centred in X, the lowest point on y = 0, `width` metres along the longer side. Normals and tangents are computed, LODs generated and the mesh is optimised as the importers do.
+- `encode_textured_glb` / `save_textured_glb` write a model as a binary glTF with positions, normals, tangents, UVs, 32-bit indices and PNG images, adding `KHR_materials_unlit` when needed. The existing `export_gltf` writes no images.
+
+**Consequences:**
+- Seen from the front the model matches the photo exactly; from the side the shape is a guess. Hair, thin parts and overlapping limbs inflate as one blob, and lighting baked into the photo is read as relief (dark means deep). Shapes with holes keep the holes.
+- A real replica of a person or object needs many photos and photogrammetry (COLMAP, Meshroom); that is not part of this ADR.
+- The work is CPU work. On the sandbox (one core of a 2-vCPU VM, Release), a 600 x 600 photo takes 0.6 s with a plain backdrop and 3 s with the graph cut; a 512 grid takes 1.9 s.
+- GrabCut fails when the subject touches the frame edge or matches its surroundings in colour, and it keeps cast shadows next to the subject. `--mask-png` shows the result; a transparent PNG always wins.
+
+### ADR-0263: Spring bones for secondary motion
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Hair, tails, cloth strips and accessories either stayed rigid or needed baked animation. Unreal has AnimDynamics and Rigid Body nodes, Unity has the VRM spring bone and Magica Cloth packages, Godot 4.3 added SkeletonModifier3D spring bones. VRM's spring bone (verlet tail per joint, stiffness back to the rest direction, drag, gravity, sphere colliders) is simple, cheap and widely understood by artists.
+
+**Decision:**
+- `SpringBone` component on the root joint of a chain: blend weight, stiffness, drag, gravity (strength and direction), wind, tail radius, collider mask, maximum depth, tip length (a virtual tail after leaf joints) and teleport reset distance. Naming follows VRM 1.0 `VRMC_springBone` (stiffnessForce, dragForce, gravityPower). `SpringCollider` components (sphere radius, offset, group bits) push tails out.
+- `step_spring_tail` is the pure per-joint solver: verlet inertia times (1 - drag), stiffness toward the rest direction in the parent's current frame, gravity and wind, then length and collider constraints. The joint rotation is the shortest arc from rest to the new tail direction.
+- `apply_spring_bones` runs after animation, IK and foot placement, at a fixed 60 Hz with up to four substeps per frame. Chains reset when their root moves more than `reset_distance` in a frame or the hierarchy changes, and the animated local rotation is restored before each step so springs never accumulate on themselves.
+- `AnimationStats::springs` reports chains, joints, colliders, steps and resets; `spring_bone_lines` draws chains and colliders for the debug overlay.
+
+**Consequences:**
+- Secondary motion needs no physics bodies; bone lengths never change, so skinning stays rigid.
+- Collisions are spheres only (no capsules or planes yet), and chains do not collide with each other.
+- With the fixed 60 Hz substep, frames longer than four substeps (under 15 fps) run the simulation slower than real time instead of exploding.
+
+### ADR-0262: Inertialized transitions
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Controller transitions cross-fade: both states are sampled and blended for the whole duration. That doubles sampling cost during transitions and reads as floaty on fast actions. Inertialization (Bollo, "Inertialization: High-Performance Animation Transitions in Gears of War", GDC 2018; used by Unreal's Inertialization node) switches to the new pose at once and decays the difference to the old pose's motion over the transition.
+
+**Decision:**
+- Transitions take `"blend": "crossfade"` (default) or `"inertial"`. Inertial blending is only allowed on the base layer.
+- `spring.hpp`: critically damped spring helpers (Holden's exact `decay_spring`, half-life to damping), scaled-axis rotation conversions and the `Inertializer`, which takes the last two output poses before the switch, stores per-joint translation and rotation offsets and their velocities, and decays them with a half-life of 0.2 x the transition duration. It stops when offsets are under 1e-4 at the duration, and in any case at twice the duration.
+- The animator records the previous output poses only for controllers that have inertial transitions, and the controller status shows the blend progress and an "(inertial)" previous state.
+
+**Consequences:**
+- An inertial transition samples one state, so it is cheaper than a cross-fade, and it keeps the velocity of the old motion instead of easing out of it.
+- An interruption during an inertial transition starts a new one from the current output, so it never pops.
+- Very different poses with long durations can overshoot slightly, as with any spring; short durations (0.1-0.3 s) behave best.
+
 ### ADR-0261: FFT ocean spectrum for water
 
 **Status:** Accepted (2026-11-25).
