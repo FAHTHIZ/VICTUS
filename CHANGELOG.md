@@ -1,5 +1,11 @@
 # Changelog
 
+
+## Unreleased
+
+### Added
+- Vegetation architecture and engine-comparison brief; records the existing terrain foliage baseline and the staged path to species assets, hybrid 2D/3D representations, wind, biome authoring and a first-party vegetation library.
+
 All notable changes to VICTUS are recorded here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html); before 1.0.0 a minor version may change public C++ APIs (see "Compatibility" in [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)). Project, scene and asset file formats carry their own version numbers and are migrated on load; any format change is listed under "Changed".
 
 Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
