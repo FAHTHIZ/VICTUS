@@ -100,6 +100,7 @@ struct Lane {
     std::vector<float> distance;     // cumulative distance at each point
     float length{0};
     float speed_limit{13.9f};
+    float width{3.5f};               // m (the road's lane width; connectors take their entry lane's)
     std::vector<std::uint32_t> next; // lanes reachable from the end
     std::vector<std::uint32_t> prev;
     std::uint32_t road{kNone};       // driving lanes: the road; connectors: kNone
@@ -179,13 +180,28 @@ struct TrafficStats {
     std::uint32_t waiting_at_light{0}; // stopped by a red or amber light
     std::uint32_t lane_changes{0};     // lane transitions this frame (driving onto the next lane)
     std::uint32_t overtakes{0};        // sideways lane changes started this frame (ADR-0289)
+    std::uint32_t obstacles{0};        // TrafficObstacle entities considered this frame (ADR-0290)
+    std::uint32_t held_by_obstacle{0}; // agents whose nearest leader is an obstacle
     float mean_speed{0};               // m/s over agents
     double update_ms{0};
+};
+
+// Something traffic brakes for (ADR-0290): the player's car, a pedestrian, a roadblock. Agents
+// whose path ahead (their lane and the lanes after it) passes within `radius` plus 1 m (half a
+// car's width) of the entity treat it as a vehicle ahead at its position, moving at its speed along
+// the lane, so they slow down, queue behind it and stop rather than drive through it.
+struct TrafficObstacleComponent {
+    float radius{1.5f}; // m around the entity's world position
+    bool enabled{true};
+    // Runtime (not saved): last position in graph space, for the speed estimate.
+    math::Vec3 last{};
+    bool seen{false};
 };
 
 // Scene resource holding the active graph and the simulation clock for signals.
 struct TrafficWorld {
     std::shared_ptr<const LaneGraph> graph;
+    Entity frame;      // entity whose local space the graph is in (null = world space)
     double time{0};
     TrafficStats stats;
 };
@@ -193,7 +209,8 @@ struct TrafficWorld {
 void register_components();
 
 // Makes `graph` the scene's traffic network (replacing any previous one) and resets the clock.
-void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> graph);
+// `frame` is the entity whose local space the graph is in (its agents' parent); null = world.
+void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> graph, Entity frame = {});
 [[nodiscard]] const LaneGraph* traffic_graph(const scene::Scene& scene);
 [[nodiscard]] const TrafficStats* traffic_stats(const scene::Scene& scene);
 

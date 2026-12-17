@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0290: Traffic obstacles
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Traffic agents are kinematic (ADR-0167) and only saw each other, so the player's car, a character on the road or a roadblock was driven straight through. Querying physics from the traffic system would tie it to one physics backend and to body shapes, while a game usually needs only a handful of things traffic must respect.
+
+**Decision:**
+- `TrafficObstacleComponent` (`radius`, `enabled`) marks an entity traffic brakes for. Each update reads obstacles' world positions, takes them into the graph's space (`TrafficWorld::frame`, the entity the graph and agents live under, now passed to `set_traffic_graph` by `TrafficNetwork` and the city generator) and estimates their velocity from the previous update.
+- `Lane::width` records the road's lane width. An agent looks for obstacles along its path within reach (its current lane from the rear bumper on, then the chosen next lane and single successors, up to the leader horizon): the first lane whose polyline passes within the obstacle's radius plus 1 m (half a car's width; heights within 4 m) gives a leader at that distance minus the radius, moving at the obstacle's speed along the lane. The IDM car-following then brakes, queues and follows as for a car ahead.
+- MOBIL lane changes (ADR-0289) include obstacles in the leaders of the current and target lanes, refuse a target lane with an obstacle alongside, and let a car stopped by an obstacle (but not one waiting in a queue) pull out, so traffic passes a broken-down truck on a multi-lane road.
+- `TrafficStats` gains `obstacles` and `held_by_obstacle`. With no obstacles in the scene nothing extra runs.
+
+**Consequences:**
+- Traffic stops for the player and follows a slow player car without any physics coupling. Agents do not swerve within a lane (single-lane roads stay blocked until the obstacle moves), and an obstacle that rams a car from the side only stops it.
+
 ### ADR-0289: MOBIL lane changes for traffic
 
 **Status:** Accepted (2026-12-17).

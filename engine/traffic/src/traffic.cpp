@@ -33,6 +33,7 @@ constexpr float kSafeBraking = 4.0f;     // m/s^2 the car cut in front of may ha
 constexpr float kChangeThreshold = 0.2f; // m/s^2 gain a change must bring
 constexpr float kKerbBias = 0.3f;        // m/s^2 preference for the kerb-side lane
 constexpr float kChangeGap = 1.0f;       // m bumper gap needed in the target lane, front and back
+constexpr float kAgentHalfWidth = 1.0f;  // m: an obstacle closer than this plus its radius to a lane is in the way (ADR-0290)
 
 Vec3 flat(Vec3 v) noexcept { return {v.x, 0, v.z}; }
 
@@ -323,6 +324,7 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
                 lane.node = to;
                 lane.index = k;
                 lane.speed_limit = r.speed_limit;
+                lane.width = r.lane_width;
                 const Vec3 a0 = pa + d3 * (ra / len) + right * off;
                 const Vec3 b0 = pb - d3 * (rb / len) + right * off;
                 lane.points = {a0, b0};
@@ -393,6 +395,7 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
                     c.connector = true;
                     c.node = n;
                     c.index = li.index;
+                    c.width = li.width;
                     c.points.reserve(static_cast<std::size_t>(steps) + 1);
                     for (int s = 0; s <= steps; ++s)
                         c.points.push_back(cubic(p0, c1, c2, p3, static_cast<float>(s) / static_cast<float>(steps)));
@@ -454,6 +457,11 @@ void register_components() {
             .field(&C::change_from, "change_from")
             .field(&C::change_progress, "change_progress")
             .commit();
+        using O = TrafficObstacleComponent;
+        scene::Schema<O>("TrafficObstacle", "Gameplay")
+            .field(&O::radius, "radius", {.min = 0, .max = 50, .speed = 0.05f, .tooltip = "Metres around this object that traffic cars keep clear of"})
+            .field(&O::enabled, "enabled")
+            .commit();
         using N = TrafficNetworkComponent;
         scene::Schema<N>("TrafficNetwork", "Gameplay")
             .field(&N::network, "network", {.tooltip = "Road network (.vroads) relative to the assets folder; empty generates a grid"})
@@ -512,17 +520,48 @@ float smoothstep01(float t) noexcept {
     return t * t * (3.0f - 2.0f * t);
 }
 
+// Closest point of `p` to `lane` (flat distance; heights within 4 m count): distance along the
+// lane and sideways distance. False when the lane is out of reach.
+bool project_on_lane(const Lane& lane, Vec3 p, float& s, float& lateral) noexcept {
+    float best = std::numeric_limits<float>::infinity();
+    for (std::size_t i = 1; i < lane.points.size(); ++i) {
+        const Vec3 a = lane.points[i - 1], ab = flat(lane.points[i] - a);
+        const float len2 = math::dot(ab, ab);
+        const float t = len2 > 0 ? std::clamp(math::dot(flat(p - a), ab) / len2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 q = a + (lane.points[i] - a) * t;
+        if (std::abs(p.y - q.y) > 4.0f) continue;
+        const Vec3 d = flat(p - q);
+        const float d2 = math::dot(d, d);
+        if (d2 < best) {
+            best = d2;
+            s = lane.distance[i - 1] + t * (lane.distance[i] - lane.distance[i - 1]);
+        }
+    }
+    if (!std::isfinite(best)) return false;
+    lateral = std::sqrt(best);
+    return true;
+}
+
+struct Obstacle {
+    Entity entity;
+    Vec3 position; // graph space
+    Vec3 velocity;
+    float radius;
+};
+
 struct Leader {
     float gap{std::numeric_limits<float>::infinity()};
     float speed{0};
     bool light{false};
+    bool obstacle{false};
 };
 
 } // namespace
 
-void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> graph) {
+void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> graph, Entity frame) {
     TrafficWorld& tw = traffic_world(scene);
     tw.graph = std::move(graph);
+    tw.frame = frame;
     tw.time = 0;
     tw.stats = {};
     // Agents placed on the previous graph re-attach to the nearest lane on the next update.
@@ -624,6 +663,26 @@ void update_traffic(scene::Scene& scene, float dt) {
     });
     stats.agents = static_cast<std::uint32_t>(agents.size());
 
+    // Obstacles (ADR-0290), in graph space.
+    std::vector<Obstacle> obstacles;
+    if (w.count<TrafficObstacleComponent>() > 0) {
+        const bool framed = !tw.frame.is_null() && w.alive(tw.frame);
+        const math::Mat4 to_graph = framed ? math::inverse(scene.world_matrix(tw.frame)) : math::Mat4::identity();
+        w.each<TrafficObstacleComponent>([&](Entity e, TrafficObstacleComponent& o) {
+            if (!o.enabled) {
+                o.seen = false;
+                return;
+            }
+            const Vec3 p = to_graph.transform_point(scene.world_matrix(e).transform_point({}));
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return;
+            const Vec3 vel = o.seen && dt > 1e-5f ? (p - o.last) * (1.0f / dt) : Vec3{};
+            o.last = p;
+            o.seen = true;
+            obstacles.push_back({e, p, vel, std::max(o.radius, 0.0f)});
+        });
+    }
+    stats.obstacles = static_cast<std::uint32_t>(obstacles.size());
+
     // Per-lane occupancy sorted by distance (snapshot at frame start).
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> on_lane;
     on_lane.reserve(agents.size());
@@ -651,9 +710,35 @@ void update_traffic(scene::Scene& scene, float dt) {
         const Snap& me = snap[self];
         const Lane& lane = g.lanes[me.lane];
         Leader best;
-        auto consider = [&](float gap, float v, bool light) {
-            if (gap < best.gap) best = {gap, v, light};
+        auto consider = [&](float gap, float v, bool light, bool obstacle = false) {
+            if (gap < best.gap) best = {gap, v, light, obstacle};
         };
+        // Obstacles on the path: this lane from the front bumper on, then the lanes after it.
+        if (!obstacles.empty()) {
+            const float reach = std::max(60.0f, me.speed * me.speed / 2.0f + 30.0f);
+            const Vec3 front = g.point_at(me.lane, me.distance);
+            for (const Obstacle& o : obstacles) {
+                if (o.entity == agents[self].entity) continue;
+                const Vec3 d = flat(o.position - front);
+                if (math::dot(d, d) > (reach + o.radius) * (reach + o.radius)) continue; // beyond any path in reach
+                float offset = -me.distance;
+                std::uint32_t l = me.lane;
+                for (int hop = 0; hop < 4 && l != kNone && offset < reach; ++hop) {
+                    const Lane& ln = g.lanes[l];
+                    float s = 0, lateral = 0;
+                    if (project_on_lane(ln, o.position, s, lateral) && lateral <= kAgentHalfWidth + o.radius &&
+                        (hop > 0 || s > me.distance - me.length)) {
+                        Vec3 tangent;
+                        (void)g.point_at(l, s, &tangent);
+                        const float along = std::max(0.0f, math::dot(o.velocity, tangent));
+                        consider(offset + s - o.radius, along, false, true);
+                        break;
+                    }
+                    offset += ln.length;
+                    l = hop == 0 ? me.next : (ln.next.size() == 1 ? ln.next[0] : kNone);
+                }
+            }
+        }
         // Same lane, ahead.
         const auto& list = on_lane[me.lane];
         const auto pos = std::find(list.begin(), list.end(), self);
@@ -748,17 +833,42 @@ void update_traffic(scene::Scene& scene, float dt) {
         const Snap& os = snap[static_cast<std::size_t>(o)];
         return idm_accel(oc, os.speed, desired(oc, os.lane), open ? std::numeric_limits<float>::infinity() : rear - os.distance, v);
     };
+    // Nearest obstacle on `lane` ahead of the rear bumper at `rear` (this lane only): the gap from
+    // `front` and its speed along the lane. Lets lane changes steer around obstacles (ADR-0290).
+    auto obstacle_on = [&](std::uint32_t lane, float front, float rear, std::uint32_t self, float& gap, float& speed) {
+        const Lane& ln = g.lanes[lane];
+        for (const Obstacle& o : obstacles) {
+            if (o.entity == agents[self].entity) continue;
+            float s = 0, lateral = 0;
+            if (!project_on_lane(ln, o.position, s, lateral) || lateral > kAgentHalfWidth + o.radius || s <= rear) continue;
+            const float og = s - o.radius - front;
+            if (og < gap) {
+                Vec3 tangent;
+                (void)g.point_at(lane, s, &tangent);
+                gap = og;
+                speed = std::max(0.0f, math::dot(o.velocity, tangent));
+            }
+        }
+    };
     // MOBIL (ADR-0289): picks the neighbouring lane worth changing to, or kNone.
     auto choose_change = [&](std::uint32_t self) -> std::uint32_t {
         const auto& c = *agents[self].c;
         const Snap& me = snap[self];
         const Lane& lane = g.lanes[me.lane];
-        if (lane.connector || (lane.inner == kNone && lane.outer == kNone) || me.speed < 1.0f || lane.length - me.distance < me.speed * kChangeTime + 10.0f) return kNone;
+        if (lane.connector || (lane.inner == kNone && lane.outer == kNone) || lane.length - me.distance < me.speed * kChangeTime + 10.0f) return kNone;
         const float v0 = desired(c, me.lane);
         const Around own = around(me.lane, me.distance, self);
-        const float own_gap = gap_ahead(me.distance, own.lead);
-        const float a_old = idm_accel(c, me.speed, v0, own_gap, speed_of(own.lead));
         const float rear = me.distance - me.length;
+        float own_gap = gap_ahead(me.distance, own.lead), own_speed = speed_of(own.lead);
+        bool blocked = false; // held up by an obstacle rather than a car
+        if (!obstacles.empty()) {
+            const float car_gap = own_gap;
+            obstacle_on(me.lane, me.distance, rear, self, own_gap, own_speed);
+            blocked = own_gap < car_gap;
+        }
+        // Cars waiting in a queue stay in it; only an obstacle makes a stopped car pull out.
+        if (me.speed < 1.0f && !blocked) return kNone;
+        const float a_old = idm_accel(c, me.speed, v0, own_gap, own_speed);
         float old_follower_gain = 0;
         if (own.follow >= 0) {
             // The car behind loses us as its leader and gets ours instead.
@@ -775,7 +885,16 @@ void update_traffic(scene::Scene& scene, float dt) {
         for (const std::uint32_t target : {lane.outer, lane.inner}) {
             if (target == kNone || target >= g.lanes.size()) continue;
             const Around there = around(target, me.distance, self);
-            const float lead_gap = gap_ahead(me.distance, there.lead);
+            float lead_gap = gap_ahead(me.distance, there.lead), lead_speed = speed_of(there.lead);
+            if (!obstacles.empty()) {
+                float og = std::numeric_limits<float>::infinity(), os = 0;
+                obstacle_on(target, me.distance, rear, self, og, os);
+                if (og < kChangeGap) continue; // an obstacle alongside
+                if (og < lead_gap) {
+                    lead_gap = og;
+                    lead_speed = os;
+                }
+            }
             if (lead_gap < kChangeGap) continue;
             float new_follower_gain = 0;
             if (there.follow >= 0) {
@@ -789,7 +908,7 @@ void update_traffic(scene::Scene& scene, float dt) {
                                                                      speed_of(there.lead), false);
                 new_follower_gain = after - before;
             }
-            const float a_new = idm_accel(c, me.speed, desired(c, target), lead_gap, speed_of(there.lead));
+            const float a_new = idm_accel(c, me.speed, desired(c, target), lead_gap, lead_speed);
             const float gain = a_new - a_old + p * (new_follower_gain + old_follower_gain) +
                                (target == lane.outer ? kKerbBias : -kKerbBias);
             if (gain > best_gain) {
@@ -878,6 +997,7 @@ void update_traffic(scene::Scene& scene, float dt) {
             }
         }
         if (lead.light && c.speed < 0.5f) ++stats.waiting_at_light;
+        if (lead.obstacle && std::isfinite(lead.gap)) ++stats.held_by_obstacle;
         if (c.speed < 0.5f) ++stats.stopped;
         stats.mean_speed += c.speed;
         if (auto* tr = w.get<scene::Transform>(a.entity)) {
@@ -948,7 +1068,7 @@ bool build_authored_network(scene::Scene& scene, const NetworkLoader& loader) {
     settings.left_hand = net_c->left_hand;
     settings.green = std::max(net_c->green, 1.0f);
     const std::uint32_t vehicles = net_c->vehicles, seed = net_c->seed;
-    set_traffic_graph(scene, std::make_shared<LaneGraph>(build_lane_graph(net, settings)));
+    set_traffic_graph(scene, std::make_shared<LaneGraph>(build_lane_graph(net, settings)), owner);
     // Copy the template before spawning so the agents become its siblings' children (not its).
     const std::vector<Entity> kids = scene.children(owner);
     const Entity templ = kids.empty() ? Entity{} : kids.front();
