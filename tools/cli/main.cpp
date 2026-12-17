@@ -36,6 +36,7 @@
 #include "victus/project/characters.hpp"
 #include "victus/assets/correctives.hpp"
 #include "victus/assets/importers.hpp"
+#include "victus/assets/photo_mesh.hpp"
 #include "victus/assets/reference_rigs.hpp"
 #include "victus/assets/skeleton.hpp"
 #include "victus/render/skinning.hpp"
@@ -116,6 +117,7 @@ constexpr const char* kUsage =
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
     "  character-check <model|orion|nova> [--json] [--any-joints] check a model can stand in for a starter character\n"
     "  skeleton <model|orion|nova|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
+    "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
     "\n"
@@ -1176,6 +1178,67 @@ Result<std::vector<std::pair<std::string, render::Image>>> load_frames(const fs:
     return out;
 }
 
+int cmd_photo(const std::vector<std::string>& a) {
+    cli::Parser p("victus photo",
+                  "Build a textured, watertight 3D model from one photo (ADR-0264). The front matches the photo\n"
+                  "pixel for pixel; depth comes from silhouette inflation and shading relief, not from a network.");
+    p.positional("image", "PNG, JPEG, TGA or BMP; a transparent background or a plain backdrop gives the best outline", true)
+        .option("out", "output binary glTF (.glb) with the photo and normal map embedded")
+        .option("resolution", "grid vertices along the longer side (16-2048)", "256")
+        .option("width", "model size along the longer side, metres", "1")
+        .option("inflation", "silhouette roundness: 1 round, 0 flat", "0.8")
+        .option("detail", "shading relief depth, metres", "0.015")
+        .option("detail-radius", "relief high-pass radius, fraction of the image", "0.02")
+        .option("back-depth", "back thickness relative to the front", "0.6")
+        .option("mask", "subject mask: auto, alpha, border, segment (graph cut) or none", "auto")
+        .option("tolerance", "border mask: background colour tolerance 0-1", "0.12")
+        .option("mask-png", "also write the subject mask to this PNG")
+        .option("depth-png", "also write the depth preview to this PNG")
+        .flag("invert-detail", "lit areas sink instead of rising")
+        .flag("no-back", "front shell only (not closed)")
+        .flag("no-normal-map", "skip the relief normal map")
+        .flag("unlit", "show the photo's own shading instead of relighting it");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    if (!p.has("out")) return error("--out MODEL.glb is required\n" + p.help());
+    auto photo = render::load_image(p.get("image"));
+    if (!photo) return error(photo.error().message);
+    assets::PhotoMeshSettings s;
+    s.resolution = static_cast<std::uint32_t>(std::clamp(p.get_number("resolution", 256), 0.0, 1e6));
+    s.width = static_cast<float>(p.get_number("width", 1));
+    s.inflation = static_cast<float>(p.get_number("inflation", 0.8));
+    s.detail = static_cast<float>(p.get_number("detail", 0.015));
+    s.detail_radius = static_cast<float>(p.get_number("detail-radius", 0.02));
+    s.back_depth = static_cast<float>(p.get_number("back-depth", 0.6));
+    s.background_tolerance = static_cast<float>(p.get_number("tolerance", 0.12));
+    const std::string mask = p.get("mask");
+    if (mask == "auto") s.mask = assets::PhotoMask::Auto;
+    else if (mask == "alpha") s.mask = assets::PhotoMask::Alpha;
+    else if (mask == "border") s.mask = assets::PhotoMask::Border;
+    else if (mask == "none") s.mask = assets::PhotoMask::None;
+    else if (mask == "segment") s.mask = assets::PhotoMask::Segment;
+    else return error("--mask must be auto, alpha, border, segment or none");
+    s.invert_detail = p.has("invert-detail");
+    s.back = !p.has("no-back");
+    s.normal_map = !p.has("no-normal-map");
+    s.unlit = p.has("unlit");
+    s.name = fs::Path(p.get("out")).stem().string();
+    if (s.name.empty()) s.name = "Photo";
+    auto r = assets::photo_to_mesh(*photo, s);
+    if (!r) return error(r.error().message);
+    if (auto st = assets::save_textured_glb(r->model, p.get("out")); !st) return error(st.error().message);
+    if (p.has("mask-png"))
+        if (auto st = render::save_png(p.get("mask-png"), r->mask); !st) return error(st.error().message);
+    if (p.has("depth-png"))
+        if (auto st = render::save_png(p.get("depth-png"), r->depth); !st) return error(st.error().message);
+    static constexpr const char* kMasks[] = {"auto", "alpha", "border", "none", "segment"};
+    const auto& mesh = r->model.meshes[0].data;
+    std::printf("%s: %ux%u photo, %s mask, %.1f%% subject, %ux%u grid, %zu vertices, %zu triangles, %zu LODs, depth %.3f m\n",
+                p.get("out").c_str(), photo->width, photo->height, kMasks[static_cast<int>(r->mask_used)], 100.0 * r->coverage,
+                r->grid_width, r->grid_height, mesh.vertices.size(), mesh.triangle_count(), mesh.lods.size(), r->max_depth);
+    return 0;
+}
+
 int cmd_compare(const std::vector<std::string>& a) {
     cli::Parser p("victus compare",
                   "Compare a rendered image or frame sequence with a reference (FLIP, SSIM, worst tile, temporal)");
@@ -1992,6 +2055,7 @@ int main(int argc, char** argv) {
     if (cmd == "check") return cmd_check(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
+    if (cmd == "photo") return cmd_photo(args);
     if (cmd == "plugins") return cmd_plugins(args);
     if (cmd == "export") return cmd_export(args);
     if (cmd == "pack") return cmd_pack(args);
