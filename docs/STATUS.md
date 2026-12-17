@@ -3965,6 +3965,24 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Networking under emulated links and lag-compensated hits (ADR-0271)
+
+Built:
+- Link conditioner (`engine/net/src/transport.cpp`): `LinkConditions` gains `duplicate`, `reorder` and `reorder_ms`; `parse_conditions` accepts `profile=lan|good|average|poor|terrible` with overrides; `PeerStats` counts duplicated and reordered packets. Seeded runs without the new keys repeat exactly as before. `--conditions` help in the CLI and the Link conditions hint in Window > Network list the new keys.
+- Protocol 5: client input packets carry the client's view time. The server keeps per-tick poses of networked roots for `ServerOptions::max_rewind` (default 0.25 s), exposes `NetContext::lag_view` / `rewind_delta`, and counts rewinds, clamped claims, input holds, merges and view lag in the diagnostics.
+- `net::raycast_hitboxes` and `net::rewind_raycast` (`engine/net/src/hitbox.cpp`): rays against sphere, box, capsule and character-controller hitboxes of networked entities, at their rewound pose, with static colliders blocking. Luau `net.rewind_raycast` and `net.stats().rewinds/rewinds_clamped` in script API 1.2 (`victus_script_api_1.2.json`). The Shooter behaviour's projectiles test networked targets at the shooter's view time plus the projectile's age.
+- Fixes found under emulated links: remote entities that stop moving no longer extrapolate past their last pose or jump when they move again (the interpolator treats an entity missing from a delta snapshot as still at that time); a player whose spawn message arrives after newer snapshots is placed at the newest snapshot state instead of staying at the spawn pose; input merging keeps the newest key state with the presses of skipped frames.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_net_tests`: 38/38 cases, 1325 assertions. New cases: the 50/100/200 ms RTT matrix with 5-20 ms jitter and 1-10 % loss and a duplicate/reorder matrix (thresholds on corrections, interpolation error, proxy jumps and bandwidth); a spawn that arrives late; reconnect over a 100 ms, 5 % loss, jittery link; condition profiles, duplication and reordering; lag compensation hits only with rewind, bounded and forged view times clamped, and Shooter bullets. The matrix case (max interpolation error 0.131 m at 50 ms before the fix, limit 0.06 m) and the late-spawn case (proxy stuck 0.8 m away) failed before the fixes.
+- Measured (seed 1234, both ends conditioned): 50 ms RTT, 1 % loss: 0 corrections, interpolation error max 0.032 m (0.131 m before), 8.9 kbit/s and 37 B per snapshot to each client, 46.5 kbit/s of input upstream. 100 ms, 5 % loss: 0 corrections, max 0.023 m (0.107 m before), 8.6 kbit/s. 200 ms, 10 % loss: 10 corrections (1.1/s, max prediction error 0.067 m), max 0.228 m, 3 proxy jumps (5 before), 8.3 kbit/s. 100 ms with 40 ms jitter, 2 % duplication and reordering: 5 corrections, max 0.152 m. Full table in [NETWORKING_SPEC.md](NETWORKING_SPEC.md#measured-under-emulated-links).
+- Lag compensation at 100 ms RTT: 6/6 hitscan hits with rewind (175 ms rewound), 0/6 without; 200 ms RTT: 6/6 (225 ms); a view time forged 1 s into the past was clamped to 250 ms in 6/6 queries; a future claim gives no rewind; Shooter bullets 4/4 with rewind, 0/4 without.
+- A skew-accounting input queue was measured and rejected (28 corrections instead of 0 at 100 ms RTT with 40 ms jitter); see ADR-0271.
+- `victus_script_tests`: 135/135 cases (API snapshot 1.2 matches the live bindings). Full headless `ctest -j2`: 22/22 passed.
+- `tc netem`: `sudo` works, but `tc qdisc add dev lo root netem delay 100ms loss 5%` fails with "Specified qdisc kind is unknown" and `modprobe sch_netem` finds no module (kernel 6.1 without netem), so no run across two processes with OS-level impairment was possible.
+
+Not verified: real-socket sessions across processes or machines under real latency or loss (only in-process emulation; ENet sockets on loopback); the CLI and Studio hint changes were not compiled (the `victus` CLI and Studio need the graphical build); NAT traversal and host migration (not implemented); rewind of animation poses (not implemented); MSVC and macOS builds (CI checks them).
+
 ## 2026-12-17 — Nested prefabs and prefab variants (ADR-0270)
 
 Built:
