@@ -382,6 +382,14 @@ int entity_look_at(lua_State* L) {
 namespace {
 using PropertyGet = void (*)(lua_State*, scene::Scene&, Entity);
 using PropertySet = void (*)(lua_State*, scene::Scene&, Entity, int value);
+// `local_axis` turned into world space by the entity's world matrix, unit length (the local axis
+// itself when the matrix collapses it, e.g. under a zero scale).
+math::Vec3 world_axis(scene::Scene& s, Entity e, math::Vec3 local_axis) {
+    const math::Vec3 v = s.world_matrix(e).transform_vector(local_axis);
+    const float len = math::length(v);
+    return len > 1e-8f ? v / len : local_axis;
+}
+
 struct EntityPropertyImpl {
     EntityProperty info;
     PropertyGet get;
@@ -401,6 +409,11 @@ const EntityPropertyImpl kEntityPropertyImpls[] = {
     {{"right", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, s.world().get<scene::Transform>(e)->rotation.rotate({1, 0, 0})); }, nullptr},
     {{"up", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, s.world().get<scene::Transform>(e)->rotation.rotate({0, 1, 0})); }, nullptr},
     {{"world_position", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, s.world_matrix(e).transform_point({0, 0, 0})); }, nullptr},
+    // World-space axes (ADR-0285): forward/right/up are relative to the parent; these include
+    // every ancestor's rotation (and are normalised, so parent scale does not shorten them).
+    {{"world_forward", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, world_axis(s, e, {0, 0, -1})); }, nullptr},
+    {{"world_right", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, world_axis(s, e, {1, 0, 0})); }, nullptr},
+    {{"world_up", false}, [](lua_State* L, scene::Scene& s, Entity e) { push_vec3(L, world_axis(s, e, {0, 1, 0})); }, nullptr},
     {{"name", true},
      [](lua_State* L, scene::Scene& s, Entity e) {
          const auto* n = s.world().get<scene::Name>(e);

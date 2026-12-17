@@ -155,6 +155,38 @@ return Mover
     CHECK(host->stats().instances == 1);
 }
 
+TEST_CASE("script: world_forward, world_right and world_up include the parent's rotation (ADR-0285)") {
+    TempDir d("victus_script_world_axes");
+    d.write("scripts/axes.luau", R"lua(
+local M = {}
+local function near(a, b) return vector.magnitude(a - b) < 1e-4 end
+function M:update()
+    local e = self.entity
+    -- The parent turns 90 degrees left (yaw +90) and is scaled 3x; the child has no rotation.
+    assert(near(e.forward, vector.create(0, 0, -1)), "local forward")
+    assert(near(e.world_forward, vector.create(-1, 0, 0)), "world forward " .. tostring(e.world_forward))
+    assert(near(e.world_right, vector.create(0, 0, -1)), "world right " .. tostring(e.world_right))
+    assert(near(e.world_up, vector.create(0, 1, 0)), "world up")
+    e.name = "ok"
+end
+return M
+)lua");
+    Scene s;
+    script::register_components();
+    const Entity parent = s.create("Body");
+    s.world().get<Transform>(parent)->rotation = math::Quat::axis_angle({0, 1, 0}, math::radians(90.0f));
+    s.world().get<Transform>(parent)->scale = {3, 3, 3};
+    const Entity child = scripted(s, "Eyes", "scripts/axes.luau");
+    s.set_parent(child, parent);
+    auto host = make_host(d);
+    gameplay::Simulation sim(1.0f / 50.0f);
+    script::add_script_systems(sim, *host);
+    sim.tick(s, 0.02f);
+    for (const auto& err : host->recent_errors()) MESSAGE(err);
+    CHECK(host->stats().errors == 0);
+    CHECK(s.world().get<scene::Name>(child)->value == "ok");
+}
+
 TEST_CASE("script: scene, entity and input API") {
     TempDir d("victus_script_api");
     d.write("scripts/api.luau", R"lua(
