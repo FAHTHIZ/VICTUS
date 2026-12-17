@@ -62,6 +62,7 @@ A state needs exactly one of `clip`, `blend1d` or `blend2d`. Blend spaces are ph
 | `from` | Source state, or `*` for any state. Any-state transitions are checked first, then the current state's, each in file order; the first that can fire wins (one per frame). |
 | `to` | Destination state. |
 | `duration` | Cross-fade in seconds (default 0.2; 0 cuts). |
+| `blend` | `crossfade` (default) samples both states and blends them over `duration`. `inertial` switches to the destination at once and decays the difference from the old motion over `duration` (see [Inertialized transitions](#inertialized-transitions)). Base layer only. |
 | `exit_time` | Optional normalized time of the source state (1 = one cycle). On looping states an exit time below 1 is checked every cycle on the frame that point is crossed; otherwise it holds once reached, and the conditions may become true later. Non-looping states cannot use an exit time above 1. |
 | `offset` | Normalized start time in the destination state, 0–1 (default 0). |
 | `allow_self` | Any-state transitions only: may restart the state they lead to. Otherwise an any-state transition never re-enters the current state. |
@@ -133,6 +134,21 @@ end
 ```
 
 Visual scripts have matching nodes in the Animation category: Play Animation, Set Anim Parameter, Fire Anim Trigger, Anim State and Get Anim Parameter.
+
+## Inertialized transitions
+
+An inertial transition (`"blend": "inertial"`, ADR-0262) samples only the destination state. When it fires, the animator compares the destination's first pose with the last two output poses and keeps the difference per joint, translation and rotation, with its velocity. That offset is decayed by a critically damped spring with a half-life of 0.2 x `duration`, so the character carries the old motion's momentum into the new one instead of easing out of it. Bollo's GDC 2018 talk on Gears of War and Unreal's Inertialization node use the same idea.
+
+```json
+{ "from": "run", "to": "stop", "duration": 0.25, "blend": "inertial",
+  "conditions": [{ "parameter": "speed", "op": "<", "value": 0.1 }] }
+```
+
+- It costs one state sample instead of two, so it is cheaper than a cross-fade.
+- Interrupting it starts a new inertial blend from the current output; nothing pops.
+- Keep durations short (0.1-0.3 s). Long durations between very different poses can overshoot slightly.
+- Layers cannot use it; a layer transition with `"blend": "inertial"` is a load error.
+- `Animator` status shows the blend progress and the previous state as `name (inertial)`.
 
 ## Layers
 
@@ -374,6 +390,27 @@ Distant characters do not need finger curls, toe roll, eye and jaw motion or fac
 - Orion and Nova: 35 of 96 animation nodes are detail joints (30 finger joints, both toes, jaw and eyes) plus 26 face morph weights; the reference quadruped has 6 of 41, the mechanical loader none.
 - Body joints are unchanged by the reduction; `AnimationStats::channels_sampled` counts only the channels actually sampled and `detail_reduced` the animators currently reduced.
 - This is separate from mesh LOD (fewer vertices) and from the update-rate throttling of distant animators; all three combine.
+
+## Spring bones
+
+Spring bones (ADR-0263) give hair, tails, ears, cloth strips and antennae secondary motion without physics bodies. Put a `SpringBone` component on the first joint of a chain; that joint and its descendants (up to `max_depth`) then follow the animated pose loosely. Each bone's tail is a Verlet particle that is pulled back toward its animated direction, slowed by drag, pushed by gravity and wind, kept at the bone's length and pushed out of `SpringCollider` spheres. The bone is then rotated toward the tail, so lengths never change. Parameter names follow VRM 1.0 (`VRMC_springBone`).
+
+| SpringBone field | Meaning |
+|---|---|
+| `enabled`, `weight` | On/off, and the blend between the animated pose (0) and the simulation (1). |
+| `stiffness` | Pull back toward the animated direction (VRM stiffnessForce). |
+| `drag` | 0 keeps all velocity, 1 keeps none (VRM dragForce). |
+| `gravity`, `gravity_dir` | Gravity strength and world direction (VRM gravityPower). |
+| `wind` | Constant world-space force, same units as gravity. |
+| `radius` | Collision radius of each tail, metres. |
+| `collider_mask` | Collider groups this chain collides with (bit mask). |
+| `max_depth` | Descendant levels simulated below the joint. |
+| `tip_length` | Virtual tail after leaf joints, metres (0: leaves do not swing). |
+| `reset_distance` | A root jump larger than this in one frame (a teleport) resets the chain. |
+
+`SpringCollider` is a sphere: `radius`, `offset` (local space) and `groups` (bit mask). Put them on the head, shoulders or hips.
+
+The simulation runs after the controller, IK and foot placement, at a fixed 60 Hz with up to four substeps per frame. A changed hierarchy resets the chain; call `animation::reset_spring_bones(scene)` after a cut. `AnimationStats::springs` reports chains, joints, colliders, steps and resets, and `spring_bone_lines` draws chains and colliders.
 
 ## Editor
 
