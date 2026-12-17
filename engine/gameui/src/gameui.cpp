@@ -27,6 +27,24 @@ Rect Rect::intersect(const Rect& o) const noexcept {
 
 namespace {
 
+// Undo history of the text field being edited (ADR-0287). Typing and Backspace/Delete runs
+// coalesce into one step each (a typed space starts a new step), so Ctrl+Z removes a word at a
+// time. The history belongs to one field and is dropped when another field is edited or the
+// text is changed from outside (a script, the inspector, a reload).
+struct TextSnapshot {
+    std::string text;
+    std::size_t caret{0}, anchor{0};
+};
+enum class EditKind : std::uint8_t { None, Typing, Deleting, Other };
+struct TextHistory {
+    static constexpr std::size_t kMaxSteps = 100;
+    Entity field;
+    std::string last; // text after the last edit this history saw
+    std::vector<TextSnapshot> undo, redo;
+    EditKind last_kind{EditKind::None};
+    std::size_t caret_after{0}; // caret after the last edit, to coalesce only contiguous runs
+};
+
 struct UiFrame {
     math::Vec2 screen{1280, 720};
     std::vector<ClickEvent> events;
@@ -45,6 +63,7 @@ struct UiFrame {
     std::size_t anchor{0};        // other end of the selection (== caret: nothing selected)
     std::array<std::uint32_t, 4> held{}; // updates Backspace/Delete/Left/Right have been held (key repeat)
     std::uint32_t blink{0};       // updates since the last edit (caret blink phase)
+    TextHistory history;          // undo / redo for the edited field (ADR-0287)
     // Pointer selection (ADR-0280): caret stops reported by the renderer per field, whether the
     // pointer is dragging a selection, and multi-click detection (updates, position, count).
     std::unordered_map<std::uint64_t, std::vector<CaretStop>> stops;
@@ -355,6 +374,16 @@ void edit_text(Scene& scene, UiFrame& f, const gameplay::InputSource& in) {
         f.held[k] = h;
         fire[k] = h == 0 || (h >= kRepeatDelay && (h - kRepeatDelay) % kRepeatEvery == 0);
     }
+    TextHistory& hist = f.history;
+    if (hist.field != f.editing || hist.last != t) { // another field, or the text changed from outside
+        hist.field = f.editing;
+        hist.last = t;
+        hist.undo.clear();
+        hist.redo.clear();
+        hist.last_kind = EditKind::None;
+    }
+    const TextSnapshot before{t, c, a};
+    bool typed = false, other_edit = false;
     const auto sel_lo = [&] { return std::min(a, c); };
     const auto sel_hi = [&] { return std::max(a, c); };
     const auto erase_selection = [&] {
@@ -369,7 +398,7 @@ void edit_text(Scene& scene, UiFrame& f, const gameplay::InputSource& in) {
         const std::size_t have = codepoints(t) - sel;
         const std::string add = sanitize(raw, ti->max_length > have ? ti->max_length - have : 0);
         if (add.empty()) return;
-        changed |= erase_selection();
+        if (erase_selection()) other_edit = true;
         t.insert(c, add);
         c += add.size();
         a = c;
@@ -377,32 +406,59 @@ void edit_text(Scene& scene, UiFrame& f, const gameplay::InputSource& in) {
     };
     // Typed text is taken even with Ctrl held: AltGr arrives as Ctrl+Alt on Windows, and the platform
     // sends no text for Ctrl+letter shortcuts.
-    insert(in.text_input());
-    if (ctrl) {
+    const std::string_view typed_text = in.text_input();
+    insert(typed_text);
+    typed = changed;
+    // Undo (Ctrl+Z) and redo (Ctrl+Y, Ctrl+Shift+Z) restore text, caret and selection.
+    bool restored = false;
+    if (ctrl && !changed) {
+        const bool redo = in.key_pressed("Y") || (shift && in.key_pressed("Z"));
+        const bool undo = !redo && in.key_pressed("Z");
+        auto& from = undo ? hist.undo : hist.redo;
+        auto& to = undo ? hist.redo : hist.undo;
+        if ((undo || redo) && !from.empty()) {
+            to.push_back({t, c, a});
+            t = std::move(from.back().text);
+            c = from.back().caret;
+            a = from.back().anchor;
+            from.pop_back();
+            hist.last_kind = EditKind::None;
+            changed = restored = true;
+        }
+    }
+    if (ctrl && !restored) {
         // Clipboard and select-all. Password fields never copy their text out.
         if (in.key_pressed("A")) a = 0, c = t.size(), moved = true;
         if ((in.key_pressed("C") || in.key_pressed("X")) && a != c && !ti->password)
             in.set_clipboard_text(std::string_view(t).substr(sel_lo(), sel_hi() - sel_lo()));
-        if (in.key_pressed("X") && !ti->password) changed |= erase_selection();
-        if (in.key_pressed("V")) insert(in.clipboard_text());
+        if (in.key_pressed("X") && !ti->password && erase_selection()) changed = other_edit = true;
+        if (in.key_pressed("V")) {
+            const bool had = changed;
+            changed = false;
+            insert(in.clipboard_text());
+            other_edit |= changed;
+            changed |= had;
+        }
     }
+    if (restored) fire = {};
+    bool deleted = false, deleted_selection = false;
     if (fire[0]) { // Backspace: the selection, else the code point (word with Ctrl) before the caret
         if (erase_selection()) {
-            changed = true;
+            changed = deleted_selection = true;
         } else if (c > 0) {
             const std::size_t p = ctrl ? prev_word(t, c) : prev_cp(t, c);
             t.erase(p, c - p);
             c = a = p;
-            changed = true;
+            changed = deleted = true;
         }
     }
     if (fire[1]) { // Delete: the selection, else the code point (word with Ctrl) after the caret
         if (erase_selection()) {
-            changed = true;
+            changed = deleted_selection = true;
         } else if (c < t.size()) {
             t.erase(c, (ctrl ? next_word(t, c) : next_cp(t, c)) - c);
             a = c;
-            changed = true;
+            changed = deleted = true;
         }
     }
     const auto move_to = [&](std::size_t p) {
@@ -420,6 +476,26 @@ void edit_text(Scene& scene, UiFrame& f, const gameplay::InputSource& in) {
     }
     if (in.key_pressed("Home")) move_to(0);
     if (in.key_pressed("End")) move_to(t.size());
+    if (changed && !restored) {
+        // One kind of edit per step: plain typing, or single-character Backspace/Delete. Word
+        // deletes (Ctrl), selection replacement, cut and paste are steps of their own.
+        EditKind kind = EditKind::Other;
+        const bool plain = !other_edit && !deleted_selection;
+        if (plain && typed && !deleted) kind = EditKind::Typing;
+        else if (plain && !typed && deleted && !ctrl) kind = EditKind::Deleting;
+        const bool starts_word = kind == EditKind::Typing && !typed_text.empty() && typed_text.front() == ' ';
+        const bool coalesce = kind != EditKind::Other && kind == hist.last_kind && before.caret == hist.caret_after && !starts_word;
+        if (!coalesce) {
+            if (hist.undo.size() >= TextHistory::kMaxSteps) hist.undo.erase(hist.undo.begin());
+            hist.undo.push_back(before);
+        }
+        hist.redo.clear();
+        hist.last_kind = kind;
+        hist.caret_after = c;
+    } else if (moved && !changed) {
+        hist.last_kind = EditKind::None; // moving the caret ends a typing or deleting run
+    }
+    if (changed) hist.last = t;
     if (changed || moved) f.blink = 0;
     const Entity field = f.editing;
     if (changed) emit(scene, field, ti->action, UiEventKind::Changed, 0, t);
