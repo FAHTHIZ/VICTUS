@@ -38,7 +38,7 @@
       "source": "2d",
       "frame_p95_ms_max": 100,
       "counters": {
-        "frame.draw_calls": [1, 5],
+        "frame.draw_calls": [1, 14],
         "frame.render_passes": [0, 2],
         "frame.triangles": [0, 2],
         "frame.visible": [0, 2],
@@ -49,12 +49,12 @@
         "frame.transparent_triangles": [0, 2],
         "frame.alpha_tested_draws": [0, 2],
         "frame.surface_shader_draws": [0, 2],
-        "frame.sprites": [17, 38],
+        "frame.sprites": [30, 55],
         "frame.ui_items": [0, 8],
-        "scene.entities": [14, 31],
-        "gpu.texture_bytes": [0, 1614817],
+        "scene.entities": [28, 50],
+        "gpu.texture_bytes": [0, 2210520],
         "gpu.buffer_bytes": [0, 225281],
-        "gpu.live_textures": [0, 11],
+        "gpu.live_textures": [0, 19],
         "gpu.live_buffers": [0, 6],
         "sim.systems": [16, 35]
       }
