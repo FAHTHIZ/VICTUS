@@ -207,7 +207,7 @@ void register_behaviour_components() {
             .field(&GR::win_message, "win_message")
             .field(&GR::lose_message, "lose_message")
             .field(&GR::carry_over, "carry_over",
-                   {.tooltip = "Keep score, lives and time when a Goal loads the next level"})
+                   {.tooltip = "Keep score, lives and time when a Goal or a script loads the next level"})
             .field(&GR::allow_pause, "allow_pause", {.tooltip = "Escape or the gamepad's Start button pauses and resumes"})
             .field(&GR::pause_message, "pause_message")
             .field(&GR::title, "title", {.tooltip = "A title screen shown before the game starts; empty = start straight away"})
@@ -452,6 +452,25 @@ void ensure_start_snapshot(ScriptHost::Impl& h, Scene& s) {
     h.behaviours.start_doc = s.save();
 }
 
+} // namespace
+
+void behaviours_carry_for_load(ScriptHost::Impl& h, Scene& s, CarryMode mode) {
+    h.behaviours.carry.reset();
+    if (mode == CarryMode::Fresh) return;
+    const Entity r = rules_entity(s);
+    if (r.is_null()) return;
+    const auto* g = s.world().get<GameRulesComponent>(r);
+    if (!g->carry_over || !g->initialised) return;
+    if (mode == CarryMode::Restart) { // as the GameRules restart: the entry score, fresh lives
+        h.behaviours.carry = h.behaviours.entry;
+        if (h.behaviours.carry) h.behaviours.carry->lives_left = 0;
+        return;
+    }
+    h.behaviours.carry = ScriptHost::Impl::Behaviours::Carry{g->score, g->lives_left, g->elapsed};
+}
+
+namespace {
+
 void request_restart(ScriptHost::Impl& h) {
     if (h.pending_scene || !h.behaviours.has_start) return;
     h.pending_restore.reset();
@@ -468,11 +487,7 @@ void request_scene(ScriptHost::Impl& h, Scene& s, Entity from, const std::string
     }
     h.pending_restore.reset();
     h.pending_scene = ScriptHost::Impl::SceneRequest{path, std::move(*doc), Value::object()};
-    h.behaviours.carry.reset();
-    if (const Entity r = rules_entity(s); !r.is_null()) {
-        const auto* g = s.world().get<GameRulesComponent>(r);
-        if (g->carry_over && g->initialised) h.behaviours.carry = ScriptHost::Impl::Behaviours::Carry{g->score, g->lives_left, g->elapsed};
-    }
+    behaviours_carry_for_load(h, s);
 }
 
 void end_game(Scene& s, Entity rules, bool won) {
