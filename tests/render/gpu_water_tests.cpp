@@ -753,6 +753,40 @@ TEST_CASE("gpu mirror: reflects what is behind the camera, honours render layers
     ctx.destroy(room.cube);
 }
 
+TEST_CASE("gpu mirror: many submitted mirrors draw the nearest ones in view (ADR-0282)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    MirrorRoom room(ctx);
+    Material green;
+    green.base_color = {0, 0, 0, 1};
+    green.emissive = {0.1f, 1.0f, 0.1f, 1};
+    green.emissive_strength = 1.0f;
+    const math::Mat4 behind = math::Mat4::trs({0, 1.5f, 5.0f}, {}, {1.0f, 1.0f, 0.4f});
+    // Thirty small panes far behind the wall, all facing the camera, submitted first: a house
+    // with a window in every wall. The near mirror comes last and must still be drawn and own
+    // the planar reflection.
+    const auto content = [&](SceneRenderer& rr) {
+        room.submit_wall(rr);
+        rr.submit(room.cube, green, behind);
+        for (int i = 0; i < 30; ++i) {
+            MirrorSurface pane = room.mirror;
+            pane.center = {static_cast<float>(i % 6) - 2.5f, 1.0f + static_cast<float>(i / 6) * 0.4f, -12.0f};
+            pane.half_extent = {0.2f, 0.15f};
+            rr.add_mirror(pane);
+        }
+        rr.add_mirror(room.mirror);
+    };
+    const Shot shot = mirror_shot(r, room.cam, mirror_settings(true), content, "mirror_many");
+    MESSAGE("31 submitted: " << shot.stats.mirror_surfaces << " drawn, green " << count_dominant(shot, 1) << " px");
+    CHECK(shot.stats.mirror_surfaces == kMaxDrawnMirrors);
+    CHECK(shot.stats.mirror_reflection);
+    CHECK(count_dominant(shot, 1) > 60);
+    ctx.destroy(room.cube);
+}
+
 TEST_CASE("gpu mirror: local lights outside the main view light the reflection (ADR-0282)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;

@@ -434,7 +434,10 @@ struct MirrorSurface {
     math::Color fallback{0.05f, 0.05f, 0.055f, 1}; // shown when this mirror has no planar view
     bool planar_reflection{true}; // false: always the fallback
 };
-inline constexpr std::size_t kMaxMirrorSurfaces = 16;
+// Submitted per frame (a house with a window in every wall needs dozens); of those the camera
+// can see, the nearest kMaxDrawnMirrors are drawn.
+inline constexpr std::size_t kMaxMirrorSurfaces = 64;
+inline constexpr std::size_t kMaxDrawnMirrors = 16;
 
 // Planar reflections (ADR-0260): the camera mirrored about the horizontal plane y = height.
 // view_proj renders the mirrored scene with an oblique near plane on the water (Lengyel 2005), so
@@ -1189,7 +1192,8 @@ public:
     void add_decal(const Decal& decal);
     // Water surface for this frame (see WaterSurface). At most kMaxWaterSurfaces (nearest first).
     void add_water(const WaterSurface& water);
-    // ADR-0282: at most kMaxMirrorSurfaces per frame (extra ones are ignored).
+    // ADR-0282: at most kMaxMirrorSurfaces per frame (extra ones are ignored); the nearest
+    // kMaxDrawnMirrors in view are drawn.
     void add_mirror(const MirrorSurface& mirror);
     // Fog volume for this frame (see FogVolume), used while the environment's volumetric fog is on.
     // At most kMaxFogVolumes (nearest first).
