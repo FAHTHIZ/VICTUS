@@ -119,7 +119,10 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         const std::string rel = std::filesystem::relative(it->path(), assets).generic_string();
         if (it->path().extension() == scene::kPrefabExtension) {
             prefab_files.push_back(rel);
-            if (auto src = script::read_prefab(assets, rel); src && !src->asset.is_nil()) prefab_uuids.insert(src->asset);
+            // The UUID only (resolving nested prefabs here would hide a file that has a cycle).
+            if (auto text = fs::read_text(it->path().string() + ".meta", 1u << 20))
+                if (auto doc = json::parse(*text); doc && (*doc)["uuid"].is_string())
+                    if (Uuid u; Uuid::parse((*doc)["uuid"].as_string(), u)) prefab_uuids.insert(u);
             continue;
         }
         if (it->path().extension() != ".luau" && it->path().extension() != ".vgraph") continue;
@@ -425,12 +428,29 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                        "Unpack the instance or restore the prefab file.", pi.prefab);
         });
     };
+    const scene::PrefabLoader prefab_loader = script::meta_prefab_loader(assets);
     for (const auto& rel : prefab_files) {
         ++report.prefabs;
-        auto src = script::read_prefab(assets, rel);
+        auto src = script::read_prefab(assets, rel, prefab_loader);
         if (!src) {
-            sink.error(Category::Prefab, rel, src.error().message, "Fix or restore the prefab file.");
+            // A reference cycle between prefabs (ADR-0270) is reported with its own advice.
+            const bool cycle = src.error().message.find("prefab reference cycle") != std::string::npos;
+            sink.error(Category::Prefab, rel, src.error().message,
+                       cycle ? "Unpack or delete the nested instance that refers back to this prefab." : "Fix or restore the prefab file.");
             continue;
+        }
+        if (src->prefab.has_links()) {
+            // Nested prefabs and variant bases that no longer exist: the saved content is used.
+            scene::PrefabResolveReport links;
+            if (auto raw = scene::load_prefab_file(assets / rel))
+                (void)scene::resolve_prefab(*raw, prefab_loader, src->asset, &links);
+            for (const Uuid& missing : links.missing)
+                sink.error(Category::Prefab, rel,
+                           std::format("{}: uses prefab {} that no longer exists (as a nested instance or variant base); "
+                                       "its saved content is used",
+                                       rel, missing.to_string()),
+                           "Restore the missing prefab file, or unpack the nested instance.")
+                    .asset = src->asset;
         }
         scene::Scene scene;
         if (auto e = scene::instantiate(scene, src->prefab, src->asset); !e) {

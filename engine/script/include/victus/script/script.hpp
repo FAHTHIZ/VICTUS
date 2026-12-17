@@ -323,7 +323,15 @@ void add_script_systems(gameplay::Simulation& sim, ScriptHost& host);
 
 // Reads the prefab `<assets_root>/<path>` and its asset UUID from the `.meta` sidecar (nil when
 // there is none). The default HostOptions::prefab_loader.
+// Nested prefabs and variant bases are resolved (ADR-0270), found by the UUIDs in `.meta` files.
 [[nodiscard]] Result<PrefabSource> read_prefab(const std::filesystem::path& assets_root, std::string_view path);
+// The same, finding referenced prefabs with `load` (players pass one backed by the asset index,
+// since exported games have no .meta files). An empty `load` falls back to meta_prefab_loader.
+[[nodiscard]] Result<PrefabSource> read_prefab(const std::filesystem::path& assets_root, std::string_view path,
+                                               const scene::PrefabLoader& load);
+// Loads unresolved prefabs under `assets_root` by asset UUID, from the `.meta` sidecars (the
+// folder is scanned once, on the first call).
+[[nodiscard]] scene::PrefabLoader meta_prefab_loader(const std::filesystem::path& assets_root);
 
 // Compiles source to Luau bytecode without running it; returns the compile error message on
 // failure (used by import validation and tests).

@@ -206,8 +206,15 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                         : packaged      ? gameplay::default_save_directory(proj->settings().name)
                                         : proj->dev_save_directory();
     // Exported games have no .meta files; prefab UUIDs come from the asset index.
+    // Nested prefabs and variant bases are found by UUID in the same index (ADR-0270).
     so.prefab_loader = [assets = db->get()](std::string_view prefab_path) -> Result<script::PrefabSource> {
-        auto src = script::read_prefab(assets->assets_dir(), prefab_path);
+        const scene::PrefabLoader by_uuid = [assets](const Uuid& asset) -> Result<scene::Prefab> {
+            const assets::AssetRecord* rec = assets->find(asset);
+            if (!rec || rec->kind != assets::AssetKind::Prefab)
+                return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
+            return scene::load_prefab_file(assets->source_path(*rec));
+        };
+        auto src = script::read_prefab(assets->assets_dir(), prefab_path, by_uuid);
         if (src && src->asset.is_nil())
             if (const auto* rec = assets->find_path(prefab_path)) src->asset = rec->uuid;
         return src;
