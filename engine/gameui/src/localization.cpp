@@ -13,6 +13,18 @@ namespace {
 constexpr std::size_t kMaxDepth = 16;
 constexpr std::uint64_t kMaxTableBytes = 16ull << 20;
 
+// An object of strings keyed only by CLDR plural categories, with "other": a plural entry.
+std::optional<PluralForms> plural_object(const json::Value& node) {
+    PluralForms forms;
+    for (const auto& [key, value] : node.as_object()) {
+        const std::optional<PluralCategory> c = parse_plural_category(key);
+        if (!c || !value.is_string()) return std::nullopt;
+        forms.forms[static_cast<std::size_t>(*c)] = value.as_string();
+    }
+    if (!forms.get(PluralCategory::Other)) return std::nullopt;
+    return forms;
+}
+
 Status flatten(const json::Value& node, const std::string& prefix, std::size_t depth, StringTable& out) {
     if (depth > kMaxDepth) return make_error(ErrorCode::LimitExceeded, std::format("'{}' is nested too deeply", prefix));
     for (const auto& [key, value] : node.as_object()) {
@@ -21,6 +33,7 @@ Status flatten(const json::Value& node, const std::string& prefix, std::size_t d
         if (value.is_string()) {
             out.set(std::move(full), value.as_string());
         } else if (value.is_object()) {
+            if (std::optional<PluralForms> forms = plural_object(value)) out.set_plural(full, std::move(*forms));
             VICTUS_TRY_STATUS(flatten(value, full, depth + 1, out));
         } else {
             return make_error(ErrorCode::ParseError, std::format("'{}' must be a string or an object of strings", full));
@@ -53,6 +66,29 @@ Result<StringTable> StringTable::parse(std::string_view text) {
 const std::string* StringTable::find(std::string_view key) const {
     const auto it = strings_.find(std::string(key));
     return it == strings_.end() ? nullptr : &it->second;
+}
+
+const PluralForms* StringTable::find_plural(std::string_view key) const {
+    const auto it = plurals_.find(std::string(key));
+    return it == plurals_.end() ? nullptr : &it->second;
+}
+
+std::vector<std::string> StringTable::keys() const {
+    std::vector<std::string> out;
+    out.reserve(strings_.size() + plurals_.size());
+    for (const auto& [k, v] : strings_) out.push_back(k);
+    for (const auto& [k, v] : plurals_) out.push_back(k);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::vector<std::string> StringTable::plural_keys() const {
+    std::vector<std::string> out;
+    out.reserve(plurals_.size());
+    for (const auto& [k, v] : plurals_) out.push_back(k);
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 std::string format_text(std::string_view pattern, const std::function<std::optional<std::string>(std::string_view)>& param) {
@@ -140,6 +176,47 @@ const std::string* Localization::find(std::string_view key) const {
         if (const StringTable* t = table(fallback_))
             if (const std::string* s = t->find(key)) return s;
     return nullptr;
+}
+
+const std::string* Localization::find_plural(std::string_view key, double n) const {
+    const auto pick = [&](const std::string& locale) -> const std::string* {
+        const StringTable* t = table(locale);
+        const PluralForms* forms = t ? t->find_plural(key) : nullptr;
+        if (!forms) return nullptr;
+        if (const std::string* s = forms->get(plural_category(locale, n))) return s;
+        return forms->get(PluralCategory::Other);
+    };
+    if (const std::string* s = pick(current_)) return s;
+    if (current_ != fallback_)
+        if (const std::string* s = pick(fallback_)) return s;
+    return find(key);
+}
+
+bool Localization::has_plural(std::string_view key) const {
+    for (const std::string* code : {&current_, &fallback_})
+        if (const StringTable* t = table(*code); t && t->find_plural(key)) return true;
+    return false;
+}
+
+std::vector<std::string> missing_plural_forms(const Localization& loc) {
+    std::vector<std::string> out;
+    for (const std::string& code : loc.locales()) {
+        const StringTable* t = loc.table(code);
+        const std::vector<PluralCategory> needed = plural_categories(code);
+        std::string uses;
+        for (const PluralCategory c : needed) uses += (uses.empty() ? "" : ", ") + std::string(to_string(c));
+        if (!has_plural_rules(code) && !t->plural_keys().empty())
+            out.push_back(std::format("{}/{}{}: VICTUS has no plural rules for '{}'; every count uses the 'other' form",
+                                      kLocalizationFolder, code, kStringTableExtension, code));
+        for (const std::string& key : t->plural_keys()) {
+            const PluralForms* forms = t->find_plural(key);
+            for (const PluralCategory c : needed)
+                if (!forms->get(c))
+                    out.push_back(std::format("{}/{}{}: '{}' has no '{}' form ({} uses {})", kLocalizationFolder, code,
+                                              kStringTableExtension, key, to_string(c), code, uses));
+        }
+    }
+    return out;
 }
 
 void bind_localization(scene::Scene& scene, std::shared_ptr<Localization> loc) {

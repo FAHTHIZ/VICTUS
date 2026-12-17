@@ -458,8 +458,44 @@ int loc_text(lua_State* L) {
     return 1;
 }
 
+// loc.plural(key, n, params?) -> string: the key's plural form for count `n` under the current
+// locale's CLDR rules (ADR-0272), with `{count}` filled from `n` and other `{name}` placeholders
+// from `params`. Missing forms fall back to 'other', then to the fallback locale; a key without
+// plural forms is looked up like loc.text; unknown keys return the key itself.
+int loc_plural(lua_State* L) {
+    const std::string_view key = luaL_checkstring(L, 1);
+    const double n = luaL_checknumber(L, 2);
+    const bool has_params = !lua_isnoneornil(L, 3);
+    if (has_params) luaL_checktype(L, 3, LUA_TTABLE);
+    const std::string* s = host_of(L).loc().find_plural(key, n);
+    const std::string_view pattern = s ? std::string_view(*s) : key;
+    const std::string count = gameui::format_count(n);
+    const std::string out = gameui::format_text(pattern, [&](std::string_view name) -> std::optional<std::string> {
+        std::optional<std::string> v;
+        if (has_params) {
+            lua_pushlstring(L, name.data(), name.size());
+            lua_rawget(L, 3);
+            if (lua_type(L, -1) == LUA_TSTRING || lua_type(L, -1) == LUA_TNUMBER) {
+                size_t len = 0;
+                const char* str = luaL_tolstring(L, -1, &len);
+                v.emplace(str, len);
+                lua_pop(L, 1);
+            } else if (lua_isboolean(L, -1)) {
+                v.emplace(lua_toboolean(L, -1) ? "true" : "false");
+            }
+            lua_pop(L, 1);
+        }
+        if (!v && name == "count") v = count;
+        return v;
+    });
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+
 int loc_has(lua_State* L) {
-    lua_pushboolean(L, host_of(L).loc().find(luaL_checkstring(L, 1)) != nullptr);
+    const char* key = luaL_checkstring(L, 1);
+    const gameui::Localization& loc = host_of(L).loc();
+    lua_pushboolean(L, loc.find(key) != nullptr || loc.has_plural(key));
     return 1;
 }
 
