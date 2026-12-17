@@ -1,8 +1,8 @@
 # CPU frame architecture: why VICTUS trails Unity and Unreal
 
-Owner direction (2026-11-23): find out why VICTUS is not "disgustingly optimized" next to Unity and Unreal, and fix it continuously on `main`. This audit covers the CPU side of a frame (simulation bookkeeping, transforms, ECS queries, render extraction and submission, the job system). GPU-side gaps (GPU culling, bindless, async compute) are in [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](ENGINE_LANDSCAPE_AND_GAP_AUDIT.md) and [VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md](../VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md).
+Started 2026-11-23 to find out where VICTUS loses CPU time per frame compared with Unity and Unreal, with fixes landing on `main` as they are measured. This audit covers the CPU side of a frame (simulation bookkeeping, transforms, ECS queries, render extraction and submission, the job system). GPU-side gaps (GPU culling, bindless, async compute) are in [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](ENGINE_LANDSCAPE_AND_GAP_AUDIT.md) and [VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md](../VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md).
 
-All VICTUS figures are from the 2-vCPU sandbox (Intel Xeon @ 2.90 GHz, GCC 15.2, Release) recorded in [STATUS.md](../STATUS.md); none are vendor numbers for Unity or Unreal, which are not reproduced here.
+All VICTUS figures are from the 2-vCPU Linux test VM (Intel Xeon @ 2.90 GHz, GCC 15.2, Release) recorded in [STATUS.md](../STATUS.md); none are vendor numbers for Unity or Unreal, which are not reproduced here.
 
 ## Summary
 
@@ -27,12 +27,12 @@ VICTUS's algorithms are mostly sound; what it lacks is the *retained, change-dri
 
 ## Measured so far
 
-See the ADR-0226 entry in [STATUS.md](../STATUS.md) for the commands. `victus_bench_scene` p50 on the sandbox:
+See the ADR-0226 entry in [STATUS.md](../STATUS.md) for the commands. `victus_bench_scene` p50 on the test VM:
 
 - `scene/update_transforms_10k` (static scene): 0.562 ms → 0.033 ms.
 - `scene/update_transforms_10k_all_moving` (every root moves, so every matrix is recomputed; new case): 0.16-0.25 ms against the old algorithm's 0.56 ms, which always recomputed everything.
 - `scene/update_transforms_10k_component_churn` (a component added or removed every frame; new case): 0.18 ms.
-- `jobs/parallel_for_integrate_1M`: heap allocations per call 7.6 → 0.075; time unchanged within the 2-vCPU sandbox's noise (±20%).
+- `jobs/parallel_for_integrate_1M`: heap allocations per call 7.6 → 0.075; time unchanged within the test VM's noise (±20%).
 - `math/trs_compose_100k` (inline math): 4.17 → 3.58 ms.
 - 16,384 per-frame cube draws, steady-state CPU per frame (ADR-0227, `victus_bench_render` "steady state" line, three alternating runs): submit 1.24-1.45 → 0.63-0.68 ms, `render()` 5.9-7.0 → 3.19-3.25 ms (visibility stage 3.2-3.7 → 1.8-1.9 ms). The retained instance-group path stays at about 0.4 ms.
 

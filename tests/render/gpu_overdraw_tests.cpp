@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Overdraw debug view (roadmap 6b, Workstream H2): stacked planes seen from above give known
-// per-pixel layer counts, the heat ramp shows them, and blended, alpha-tested, double-sided and
-// back-facing surfaces count the way the main passes rasterise them.
+// Overdraw debug view: stacked planes seen from above give known per-pixel layer counts, the heat
+// ramp shows them, and blended, alpha-tested, double-sided and back-facing surfaces count the way
+// the main passes rasterise them.
 #include "gpu_fixture.hpp"
 #include "victus/render/scene_renderer.hpp"
 

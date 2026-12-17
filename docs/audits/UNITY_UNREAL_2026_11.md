@@ -1,6 +1,6 @@
 # Unity and Unreal in November 2026: what moved and what it means for VICTUS
 
-Dated **2026-11-22**. VICTUS revision: `main` at `11f4fac`. Requested by the maintainer: research Unity and Unreal Engine as deeply as possible and keep the documents current.
+Dated **2026-11-22**. VICTUS revision: `main` at `11f4fac`. Scope: what Unity and Unreal shipped, previewed or announced between the last benchmark refresh and this date, and how each change affects the VICTUS gap register.
 
 This audit **extends** two existing documents and does not replace them:
 
@@ -48,7 +48,7 @@ Rules are the same as the rest of the repository: competitor claims come from ve
 
 **VICTUS today:** no web target (GAP-34). SDL3 supports Emscripten, and SDL_GPU's backend list does not include WebGPU, so a web port needs a new RHI backend or a WebGPU path outside SDL_GPU.
 
-**Register change:** GAP-34 is split. **GAP-34a Web (S2, raised from part of a mixed row):** both leaders now treat a browser as a first-class way to let players try a game, which is exactly the "let people try the showcase" argument already in GAP-34. Fix direction: a feasibility ADR comparing (1) a WebGPU RHI backend behind the existing RHI interface, (2) WebGL2 via the GLES 3.0 path that already passes the GPU suite on Mesa, and (3) waiting for upstream SDL_GPU WebGPU work. Option (2) is likely the shortest path because the GLES fallback exists. **GAP-34b iOS, consoles, XR** keeps the old severity.
+**Register change:** GAP-34 is split. **GAP-34a Web (S2, raised from part of a mixed row):** both leaders now treat a browser as a supported way to let players try a game, which is exactly the "let people try the showcase" argument already in GAP-34. Fix direction: a feasibility ADR comparing (1) a WebGPU RHI backend behind the existing RHI interface, (2) WebGL2 via the GLES 3.0 path that already passes the GPU suite on Mesa, and (3) waiting for upstream SDL_GPU WebGPU work. Option (2) is likely the shortest path because the GLES fallback exists. **GAP-34b iOS, consoles, XR** keeps the old severity.
 
 ### 2.3 Dynamic global illumination reached phones
 
@@ -131,7 +131,7 @@ Apply these to [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](ENGINE_LANDSCAPE_AND_GAP_AUDI
 2. **Generative content inside the editor** (Unreal Canvas, Unity's AI generation). It depends on paid external services and raises licence questions the Asset Store work (ADR-0174) deliberately avoided. Revisit only after GAP-01 (a shipped game).
 3. **A second gameplay language.** Unreal is moving to Verse and Unity to CoreCLR; both are multi-year migrations by large teams. Luau plus visual graphs is enough for VICTUS's audience.
 
-**Observe:** Epic shipped 5.9 Preview "built primarily with agentic workflows" and still marked the web renderer a prototype to be refactored, gave it a shorter QA pass and published a known-issues list ([Epic forum announcement via Patchbot](https://patchbot.io/games/unreal-engine/articles/2151-59-megajam-preview)). That is the same trade-off VICTUS makes every day: agents produce breadth quickly; proof on hardware and shipped games still decides trust (GAP-01, GAP-02).
+**Observe:** Epic shipped 5.9 Preview "built primarily with agentic workflows" and still marked the web renderer a prototype to be refactored, gave it a shorter QA pass and published a known-issues list ([Epic forum announcement via Patchbot](https://patchbot.io/games/unreal-engine/articles/2151-59-megajam-preview)). VICTUS faces the same trade-off: features can be added quickly, but proof on hardware and shipped games is what earns trust (GAP-01, GAP-02).
 
 ---
 
@@ -153,7 +153,7 @@ Commits on `main` since each document was last changed, measured at `11f4fac`:
 | docs/ARCHITECTURE.md | 2026-11-19 | 179 |
 | docs/GETTING_STARTED.md | 2026-11-19 | 137 |
 
-"Commits behind" is not the same as "wrong": a strategy document can stay valid. Each one is being re-read against the code; corrections land as separate `docs:` commits. Fix direction for the long term: a `tools/lint` check that every `ADR-NNNN` in TECHNOLOGY_DECISIONS.md with a user-visible change appears in CHANGELOG.md, and that every `engine/<module>` appears in the ARCHITECTURE module map (the changelog was eight entries behind and the module map was missing `traffic` and `library` on 2026-11-22).
+"Commits behind" is not the same as "wrong": a strategy document can stay valid. Each one is re-read against the code, and corrections land as separate `docs:` commits. Fix direction for the long term: a `tools/lint` check that every `ADR-NNNN` in TECHNOLOGY_DECISIONS.md with a user-visible change appears in CHANGELOG.md, and that every `engine/<module>` appears in the ARCHITECTURE module map (the changelog was eight entries behind and the module map was missing `traffic` and `library` on 2026-11-22).
 
 ## 7. Re-run conditions
 

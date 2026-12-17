@@ -1,8 +1,10 @@
-# VICTUS Showcase Game — Research & Production Blueprint
+# VICTUS Showcase Game: Research and Production Blueprint
 
 Prepared: 2026-11-21  
 Repository: FAHTHIZ/VICTUS, main  
-Purpose: select and produce one original, complete game that demonstrates VICTUS through real gameplay—not a renderer demo or disconnected feature tests.
+Purpose: select and produce one original, complete game that demonstrates VICTUS through real gameplay, rather than a renderer demo or a set of disconnected feature tests.
+
+> **Status: not the chosen direction.** On 2026-11-21 the maintainer chose a simulation-heavy city showcase with stylised realism instead of *The Hollow Current* (see [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md §6](audits/ENGINE_LANDSCAPE_AND_GAP_AUDIT.md#6-coordination-with-other-work)). This blueprint is kept as a design reference. The capability audit in §2 describes the engine as of 2026-11-21 and is out of date in places (for example, in-game UI now has rich text, sliders and text fields); [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) has the current state.
 
 ## Executive decision
 
@@ -26,22 +28,22 @@ Research combined primary developer material, conference presentations, speciali
 
 ### 1.1 Developer and production references
 
-1. **CD PROJEKT RED — “Paths and Possibilities: The Art of Level Design” (AnsweRED Podcast, 2 July 2026).** Level Design Lead Miles Tost and Senior Level Designer Marta Dobińska describe level design as the canvas where gameplay, environment, narrative and quest elements converge. They discuss early location pitches, cross-discipline alignment, player emotional arcs and sandbox opportunities.  
+1. **CD PROJEKT RED: “Paths and Possibilities: The Art of Level Design” (AnsweRED Podcast, 2 July 2026).** Level Design Lead Miles Tost and Senior Level Designer Marta Dobińska describe level design as the canvas where gameplay, environment, narrative and quest elements converge. They discuss early location pitches, cross-discipline alignment, player emotional arcs and sandbox opportunities.  
    https://www.cdprojektred.com/en/blog/188/paths-and-possibilities-the-art-of-level-design-transcript-included
 
-2. **Arkane / GDC — “What Happened Here? Environmental Storytelling” (Harvey Smith and Matthias Worch, 2010).** Spaces can imply history through props, scripted events, textures, lighting and composition. Reactive systems can make player agency part of the narrative.  
+2. **Arkane / GDC: “What Happened Here? Environmental Storytelling” (Harvey Smith and Matthias Worch, 2010).** Spaces can imply history through props, scripted events, textures, lighting and composition. Reactive systems can make player agency part of the narrative.  
    https://gdcvault.com/play/1012696/What-Happened-Here-Environmental
 
-3. **Arkane / GDC — “Great Level Design is a Studio-Wide Effort” (Dana Nightingale, 2021).** Great levels depend on communication and contributions across the studio, not only the level designer.  
+3. **Arkane / GDC: “Great Level Design is a Studio-Wide Effort” (Dana Nightingale, 2021).** Great levels depend on communication and contributions across the studio, not only the level designer.  
    https://gdcvault.com/play/1027369/Great-Level-Design-is-a
 
-4. **Naughty Dog / GDC — Uncharted 4 animation workflow and prototyping (Jeremy Yates and Almudena Soria, 2017).** The session overview covers previs, motion capture, transitions, asset tracking and feedback; it also describes how animation prototypes help settle design questions early.  
+4. **Naughty Dog / GDC: Uncharted 4 animation workflow and prototyping (Jeremy Yates and Almudena Soria, 2017).** The session overview covers previs, motion capture, transitions, asset tracking and feedback; it also describes how animation prototypes help settle design questions early.  
    https://gdcvault.com/play/1024309/Animation-Bootcamp-Uncharted-4-Naughty
 
-5. **Ubisoft Montreal / GDC — “Motion Matching and the Road to Next-Gen Animation” (Simon Clavet, 2016).** The talk describes searching a motion-capture database at runtime for a pose and future trajectory matching player intent, rather than manually expanding a transition graph. This is an advanced reference, not a VICTUS feature.  
+5. **Ubisoft Montreal / GDC: “Motion Matching and the Road to Next-Gen Animation” (Simon Clavet, 2016).** The talk describes searching a motion-capture database at runtime for a pose and future trajectory matching player intent, rather than manually expanding a transition graph. This is an advanced reference, not a VICTUS feature.  
    https://gdcvault.com/play/1023280/Motion-Matching-and-The-Road
 
-6. **Playdead — INSIDE presentations.** The studio links talks on rendering, audio, character sound and immersion. “The Playdead Approach to Audio” describes audio integrated with animation and gameplay; the rendering presentation focuses on a carefully controlled visual system rather than feature accumulation.  
+6. **Playdead: INSIDE presentations.** The studio links talks on rendering, audio, character sound and immersion. “The Playdead Approach to Audio” describes audio integrated with animation and gameplay; the rendering presentation focuses on a carefully controlled visual system rather than feature accumulation.  
    https://blog.playdead.com/articles/inside_presentations/inside_publications.html  
    Rendering: https://www.youtube.com/watch?v=FMfC47xsImU  
    Audio: https://www.youtube.com/watch?v=Dnd74MQMQ-E
@@ -50,7 +52,7 @@ Research combined primary developer material, conference presentations, speciali
    https://www.youtube.com/watch?v=IjpRG98kRF4  
    https://www.gamedeveloper.com/design/half-life-2-s-animated-architecture
 
-8. **Outer Wilds — interview with creative director Alex Beachum.** Discovery changes the player's understanding of the world; fragments can be found in different orders if they enrich rather than invalidate one another.  
+8. **Outer Wilds: interview with creative director Alex Beachum.** Discovery changes the player's understanding of the world; fragments can be found in different orders if they enrich rather than invalidate one another.  
    https://medium.com/@cordialkobold/interview-with-alex-beachum-creative-director-of-outer-wilds-a01bb9631e20
 
 ### 1.2 Books and visual storytelling
@@ -61,9 +63,9 @@ These are craft references, not works to imitate.
 - **Scott McCloud, Understanding Comics: The Invisible Art:** closure, time, motion and the audience's active role in connecting moments. In games, what players infer between events can matter as much as what a cutscene states.  
   https://scottmccloud.com/2-print/1-uc/
 - **Jessica Abel and Matt Madden, Drawing Words and Writing Pictures:** visual sequencing, thumbnailing, page rhythm and deliberate composition.
-- **The Level Design Book — Worldbuilding:** avoid encyclopedic lore before proving the playable experience. Start with three functional questions: who made this place, who inhabits it now, and how can the player affect it?  
+- **The Level Design Book, Worldbuilding:** avoid encyclopedic lore before proving the playable experience. Start with three functional questions: who made this place, who inhabits it now, and how can the player affect it?  
   https://book.leveldesignbook.com/process/preproduction/worldbuilding
-- **Emily Short — “Books on Worldbuilding”:** curated entry point for fiction and game-design worldbuilding references.  
+- **Emily Short, “Books on Worldbuilding”:** curated entry point for fiction and game-design worldbuilding references.  
   https://emshort.blog/2018/03/06/books-on-worldbuilding/
 
 ### 1.3 Principles derived from the research
@@ -125,7 +127,7 @@ Engine references:
 **Genre:** third-person exploration-adventure with physical puzzles and light, readable encounters.  
 **Tone:** wondrous, mysterious, melancholic, ultimately hopeful.  
 **Player fantasy:** become a wayfinder who understands and awakens a vast place by observing it, moving through it and physically changing it.  
-**Core promise:** the environment is not a backdrop; it is the central character and the main gameplay instrument.
+**Core idea:** the environment is the main character and the main gameplay instrument.
 
 ### Premise
 
@@ -157,14 +159,14 @@ Avoid repetitive key hunts and arbitrary switches. Each puzzle teaches a rule, t
 
 ## 4. Game structure
 
-### Chapter 0 — Arrival (3–5 minutes)
+### Chapter 0: Arrival (3–5 minutes)
 - Playable opening, not a long movie.
 - Establish scale with a staged vista and immediately controllable character.
 - Teach movement, camera, interaction and one simple physical manipulation.
 - One short sequencer event shows the world reacting.
 - End with the first mechanism awakening.
 
-### Chapter 1 — The Dryworks (8–12 minutes)
+### Chapter 1: The Dryworks (8–12 minutes)
 - Compact exterior-to-interior route with a landmark visible from several locations.
 - Water-routing puzzle using channels, gates and counterweights. Water is visual/environmental presentation, not fluid simulation.
 - One inhabitant/guardian with a readable routine and behaviour-tree reaction.
@@ -172,14 +174,14 @@ Avoid repetitive key hunts and arbitrary switches. Each puzzle teaches a rule, t
 - Environmental reveal through props, wear, sound and composition.
 - A major mechanism moves, changes the skyline and opens the next route.
 
-### Chapter 2 — The Suspended Quarter (8–12 minutes)
+### Chapter 2: The Suspended Quarter (8–12 minutes)
 - Vertically layered space around lifts, bridges and counterweights.
 - Combine learned mechanics rather than introducing unrelated systems.
 - Controlled set piece: a support fails, objects move, the player escapes and a route changes. Use supported convex objects and authored replacement geometry.
 - One character interaction changes the player's understanding of the inhabitants.
 - Lighting and spatial audio make the location feel different before and after activation.
 
-### Chapter 3 — The Heartway (6–10 minutes)
+### Chapter 3: The Heartway (6–10 minutes)
 - Bring earlier visual and mechanical motifs together.
 - Final multi-step interaction using observation, traversal and physical manipulation.
 - One cinematic transformation using sequencer, animation, camera and audio.
@@ -252,7 +254,7 @@ Build one complete, polished 8–12 minute slice before the rest of the game:
 
 ## 8. Production gates
 
-### Gate A — Technical preflight
+### Gate A: Technical preflight
 - Build current main from a clean checkout; run full CTest and sample tests.
 - Run victus check on a minimal project.
 - Verify exact public APIs/editor workflows for controller, interaction, AI, sequencer, save/load and export.
@@ -261,7 +263,7 @@ Build one complete, polished 8–12 minute slice before the rest of the game:
 
 Exit: no content production until the core loop is proven with graybox assets.
 
-### Gate B — Graybox gameplay
+### Gate B: Graybox gameplay
 - Build the arrival overlook, causeway room and connected route with primitive geometry.
 - Implement camera, movement, interaction, puzzle state, mechanism animation, one AI reaction and checkpoint.
 - Test the complete loop with placeholder visuals.
@@ -269,7 +271,7 @@ Exit: no content production until the core loop is proven with graybox assets.
 
 Exit: the slice is fun and understandable without final art.
 
-### Gate C — Art and animation target
+### Gate C: Art and animation target
 - Lock protagonist model, skeleton, scale, materials and import settings.
 - Produce the minimum complete animation set.
 - Create one representative exterior, interior and causeway set piece.
@@ -278,7 +280,7 @@ Exit: the slice is fun and understandable without final art.
 
 Exit: art direction and character performance are achievable on target hardware.
 
-### Gate D — Complete vertical slice
+### Gate D: Complete vertical slice
 - Add audio, particles, interaction feedback, sequencer beat, UI, save/load, failure recovery and export.
 - Playtest with people who did not build the level.
 - Fix causes of confusion, not merely add instructions.
@@ -286,13 +288,13 @@ Exit: art direction and character performance are achievable on target hardware.
 
 Exit: all slice criteria pass.
 
-### Gate E — Full game
+### Gate E: Full game
 Only after Gate D: expand the same visual language and mechanic grammar; add story only where it deepens understanding or changes play; keep new features reusable through public engine systems; add automated smoke coverage as chapters are added.
 
-### Gate F — Release candidate
+### Gate F: Release candidate
 Clean clone/build/export; full automated tests and manual playthrough; platform claims only for validated platforms; asset licenses and notices; controls, accessibility basics, credits, known issues and README; gameplay capture with exact hardware/settings.
 
-## 9. Non-negotiable engineering rules
+## 9. Engineering rules
 
 1. No fake proof: screenshots, video and performance claims come from a real VICTUS build.
 2. No external engine substitution. External content tools are acceptable; runtime renderer substitution is not.
@@ -305,7 +307,7 @@ Clean clone/build/export; full automated tests and manual playthrough; platform 
 9. No building-scale collapse dependency. Use supported convex destruction and authored set pieces.
 10. No untested platform promises.
 11. Every major interaction gets tests for start, state transition, interruption, reload and completion.
-12. Work directly in main as requested, with small tested reversible commits. Never force-push or overwrite unrelated work.
+12. Work on `main` in small, tested, reversible commits. Never force-push or overwrite unrelated work.
 
 ## 10. Risks and mitigations
 
@@ -363,4 +365,4 @@ Clean clone/build/export; full automated tests and manual playthrough; platform 
 
 The first release excludes open-world streaming, multiplayer, procedural narrative, motion matching, full-body contact IK, building-scale destruction, simulated fluid dynamics, photorealistic facial capture, a large cast, branching dialogue trees and unvalidated Android performance.
 
-These exclusions protect the goal: one finished game that makes VICTUS's real capabilities visible and its limitations honestly measurable.
+They keep the first release to one finished game that uses only what VICTUS can do today, so its limits can be measured.

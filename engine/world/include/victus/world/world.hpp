@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// World streaming (ROADMAP 6h): a world is a persistent scene plus streamable cells. Each cell is
+// World streaming (ADR-0090): a world is a persistent scene plus streamable cells. Each cell is
 // an ordinary victus.scene file whose entities are added to the running scene when a streaming
 // source comes within its load radius and removed when every source has moved beyond the radius
 // plus a hysteresis margin. Cell files are read and parsed on background jobs; a parsed cell

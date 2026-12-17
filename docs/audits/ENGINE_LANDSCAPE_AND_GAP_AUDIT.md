@@ -160,7 +160,7 @@ Each step lands as an engine feature with tests and a sample, not as game-side c
 
 ## 6. Coordination with other work
 
-- Another session is active on `main` (ADR-0155 to 0161 and `docs/SHOWCASE_GAME_BLUEPRINT.md` landed on 2026-11-21). This audit adds files and appends to ROADMAP/STATUS only; it does not edit that session's ADRs or code.
+- Other work landed on `main` the same day (ADR-0155 to 0161 and `docs/SHOWCASE_GAME_BLUEPRINT.md`, 2026-11-21). This audit only adds files and appends to ROADMAP and STATUS; it does not change those ADRs or their code.
 - `docs/SHOWCASE_GAME_BLUEPRINT.md` proposes *The Hollow Current* (third-person exploration adventure). On 2026-11-21 the maintainer chose a simulation-heavy *Matrix Awakens*-style showcase instead, with stylised realism (not photorealism) and assets made in Blender. Both blueprints share the S1 engine work above except GAP-20/22/24; the choice of game is the maintainer's and is recorded here, not decided by this audit.
 - Priority 0 in ROADMAP ("photoreal on low-end hardware") predates the maintainer's 2026-11-21 move to stylised realism. Its finished items (baked lighting, packed HDR, FP16, upscaler) all still serve the new direction; no item needs to be reverted.
 

@@ -51,6 +51,6 @@ A sample multiplayer game must run with at least two clients and a dedicated aut
 | Test and debug | Network condition decorator (latency, jitter, loss, bandwidth; parsed from `latency=80,jitter=10,...`), replication inspector and per-client diagnostics (ADR-0032), and play-in-editor clients over loopback UDP (ADR-0033). | Tests run on loopback only. No packet capture or replay of network sessions. |
 | Sessions | Encryption (ADR-0028), listen server (ADR-0029) and reconnect with tokens (ADR-0030). | NAT traversal, relays, matchmaking, lobbies and host migration. |
 
-This is the "Networking (ENet) — Experimental" row in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+This is the "Networking (ENet)" row (Experimental) in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 Comparison with Unity Netcode 7.2 and Unreal Iris, and the recommended order of the missing pieces: [audits/NETCODE_RESEARCH_2026_11.md](audits/NETCODE_RESEARCH_2026_11.md).
