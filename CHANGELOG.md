@@ -19,6 +19,8 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Collaboration architecture proposal: define real-time Studio sessions, presence, scene-operation synchronization, concurrent document editing, asset transfer, permissions and recovery in [docs/COLLABORATION.md](docs/COLLABORATION.md). This is design groundwork, not an implemented feature.
+
 - `victus check` reports joints that can never be created (ADR-0295): a `Joint` or `Joint2D` on an entity without a collider, connected to a missing entity or to one without a collider is an error, and a joint with no dynamic body is a warning. Before, the physics world skipped them silently. Tested in victus_export_tests (`validate: joints need bodies on both ends`). (evidence)
 - Library vehicles: five drivable CC0 cars (Sedan, Police Cruiser with a red and blue light bar, Sports Coupe, Pickup Truck, SUV), each a sculpted body with cut wheel arches, glass, lamps, grille, mirrors and detailed wheels named `Wheel_FL/FR/RL/RR` so Make Vehicle turns them into a working car, plus driver-seat and door sockets.
 - Hand poses: a `HandPose` component bends each hand's fingers toward a preset (relaxed, open, spread, fist, point, grip, pinch, thumbs up, peace, rock, claw, ok) or a custom per-finger curl and spread, blended over the animation by a per-hand weight and eased between presets. It works on every VICTUS humanoid. See [docs/ANIMATION.md](docs/ANIMATION.md#hand-poses). Scripts use `entity:set_hand_pose(side, preset, weight?)`, `entity:set_hand_curl{...}` and `entity:hand_pose()`.
