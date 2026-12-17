@@ -10,6 +10,9 @@
 #include "victus/core/json.hpp"
 #include "victus/platform/platform.hpp"
 #include "victus/project/characters.hpp"
+#include "victus/render/gpu_context.hpp"
+#include "victus/render/image.hpp"
+#include "victus/ui/ui.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -20,46 +23,75 @@
 #include <filesystem>
 #include <cmath>
 #include <format>
+#include <span>
 #include <system_error>
 
 namespace victus::editor {
+
+namespace embedded {
+// Generated from editor/data/template_previews/<id>.jpg (editor/CMakeLists.txt).
+std::span<const std::uint8_t> kPreview_3d();
+std::span<const std::uint8_t> kPreview_2d();
+std::span<const std::uint8_t> kPreview_nocode();
+std::span<const std::uint8_t> kPreview_nocode3d();
+std::span<const std::uint8_t> kPreview_hybrid();
+std::span<const std::uint8_t> kPreview_simulation();
+std::span<const std::uint8_t> kPreview_multiplayer();
+} // namespace embedded
 
 namespace sfs = std::filesystem;
 namespace tk = ui::tokens;
 
 namespace {
 
+// Filter categories on the New Project page.
+enum TemplateKind : unsigned { k2D = 1u, k3D = 2u, kHybrid = 4u, kNoCode = 8u };
+constexpr const char* kTemplateFilters[] = {"All", "2D", "3D", "Hybrid", "No code"};
+constexpr unsigned kTemplateFilterBits[] = {~0u, k2D, k3D, kHybrid, kNoCode};
+
 struct TemplateLook {
     kit::Icon icon;
     const char* tagline;
     const char* tags;
+    unsigned kinds{0};
 };
+
+std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
+    if (id == "3d") return embedded::kPreview_3d();
+    if (id == "2d") return embedded::kPreview_2d();
+    if (id == "nocode") return embedded::kPreview_nocode();
+    if (id == "nocode3d") return embedded::kPreview_nocode3d();
+    if (id == "hybrid") return embedded::kPreview_hybrid();
+    if (id == "simulation") return embedded::kPreview_simulation();
+    if (id == "multiplayer") return embedded::kPreview_multiplayer();
+    return {};
+}
 
 TemplateLook template_look(std::string_view id) {
     if (id == "3d")
         return {kit::Icon::Cube, "Walk Orion through a lit 3D level with physics, a companion and a follow camera.",
-                "3D  -  Character  -  Physics"};
+                "3D  -  Character  -  Physics", k3D};
     if (id == "2d")
         return {kit::Icon::Sprite, "Run and jump through a side-scrolling platformer with coins, music and sound.",
-                "2D  -  Platformer  -  Physics"};
+                "2D  -  Platformer  -  Physics", k2D};
     if (id == "nocode")
         return {kit::Icon::Sprite, "Build a whole platformer level from ready-made behaviours, with no code at all.",
-                "2D  -  No code  -  Beginner"};
+                "2D  -  No code  -  Beginner", k2D | kNoCode};
     if (id == "nocode3d")
         return {kit::Icon::Cube, "Jump across lava, collect coins and beat a robot in 3D, all from behaviours and no code.",
-                "3D  -  No code  -  Beginner"};
+                "3D  -  No code  -  Beginner", k3D | kNoCode};
     if (id == "hybrid")
         return {kit::Icon::Sprite, "Pixel-art sprites in a lit 3D world with real shadows: a side-on platformer, no code needed.",
-                "Hybrid  -  2D + 3D  -  No code"};
+                "Hybrid  -  2D + 3D  -  No code", kHybrid | kNoCode};
     if (id == "simulation")
         return {kit::Icon::Particles,
                 "Hundreds of animated objects and an orbiting camera: a base for visual or data-heavy work.",
-                "3D  -  Systems  -  Camera"};
+                "3D  -  Systems  -  Camera", k3D};
     if (id == "multiplayer")
         return {kit::Icon::Network,
                 "Collect coins in an arena you can host and join over the network, or play offline.",
-                "3D  -  Online  -  Character"};
-    return {kit::Icon::File, nullptr, ""};
+                "3D  -  Online  -  Character", k3D};
+    return {kit::Icon::File, nullptr, "", 0};
 }
 
 bool reserved_windows_name(std::string_view name) {
@@ -135,6 +167,66 @@ bool card(const char* id, kit::Icon icon, const char* title, const char* body, c
     if (footer && *footer)
         dl->AddText(ImGui::GetFont(), fs * tk::kTypeCaption, ImVec2(x, q.y - pad - fs * tk::kTypeCaption),
                     ImGui::GetColorU32(selected ? tk::kAccent : tk::kTextDisabled), footer, nullptr, 0.0f, &clip);
+    ImGui::PopID();
+    return clicked;
+}
+
+// Draws `tex` cropped to fill [a, b) (centre crop), with the given corner rounding.
+void draw_cover(ImDrawList* dl, rhi::TextureHandle tex, std::uint32_t tw, std::uint32_t th, ImVec2 a, ImVec2 b,
+                float rounding, ImDrawFlags corners) {
+    const float bw = b.x - a.x, bh = b.y - a.y;
+    const float ta = th ? static_cast<float>(tw) / static_cast<float>(th) : 1.0f;
+    const float ba = bh > 0 ? bw / bh : 1.0f;
+    ImVec2 uv0(0, 0), uv1(1, 1);
+    if (ta > ba) {
+        const float k = ba / ta;
+        uv0.x = (1 - k) * 0.5f, uv1.x = 1 - uv0.x;
+    } else if (ta < ba) {
+        const float k = ta / ba;
+        uv0.y = (1 - k) * 0.5f, uv1.y = 1 - uv0.y;
+    }
+    dl->AddImageRounded(ImTextureRef(ui::UiContext::texture_id(tex)), a, b, uv0, uv1, IM_COL32_WHITE, rounding, corners);
+}
+
+// A template card with a 16:9 picture of the running game on top, then the title, a two-line
+// tagline and the tags. Returns true when clicked.
+bool preview_card(const char* id, rhi::TextureHandle tex, std::uint32_t tw, std::uint32_t th, kit::Icon icon, const char* title,
+                  const char* body, const char* footer, bool selected, ImVec2 size) {
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##card", size);
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 q(p.x + size.x, p.y + size.y);
+    const float r = tk::kRadiusLarge;
+    dl->AddRectFilled(p, q, ImGui::GetColorU32(selected ? tk::kAccentSubtle : hovered ? tk::kSurfaceHover : tk::kSurfaceRaised), r);
+    const float img_h = std::floor(size.x * 9.0f / 16.0f);
+    const ImVec2 i1(q.x, p.y + img_h);
+    if (tex) {
+        draw_cover(dl, tex, tw, th, p, i1, r, ImDrawFlags_RoundTop);
+        if (!hovered && !selected) dl->AddRectFilled(p, i1, IM_COL32(0, 0, 0, 40), r, ImDrawFlags_RoundTop);
+    } else {
+        dl->AddRectFilled(p, i1, ImGui::GetColorU32(ui::with_alpha(tk::kAccent, 0.10f)), r, ImDrawFlags_RoundTop);
+        const float s = img_h * 0.35f;
+        kit::draw_icon(dl, icon, ImVec2((p.x + q.x - s) * 0.5f, p.y + (img_h - s) * 0.5f), s, ImGui::GetColorU32(tk::kAccent));
+    }
+    dl->AddRect(p, q, ImGui::GetColorU32(selected ? tk::kAccent : hovered ? tk::kSurfaceActive : tk::kBorder), r,
+                selected ? 2.0f : 1.0f);
+    const float pad = tk::kSpace4;
+    const float x = p.x + pad;
+    const float wrap = size.x - pad * 2.0f;
+    ImFont* bold = kit::bold_font() ? kit::bold_font() : ImGui::GetFont();
+    const float fs = ImGui::GetStyle().FontSizeBase;
+    float y = i1.y + tk::kSpace3;
+    const ImVec4 clip(p.x, i1.y, q.x - pad * 0.5f, q.y - pad - fs * tk::kTypeCaption - tk::kSpace1);
+    dl->AddText(bold, fs * tk::kTypeHeading, ImVec2(x, y), ImGui::GetColorU32(tk::kText), title, nullptr, 0.0f, &clip);
+    y += fs * tk::kTypeHeading + tk::kSpace1;
+    if (body && *body)
+        dl->AddText(ImGui::GetFont(), fs * tk::kTypeCaption, ImVec2(x, y), ImGui::GetColorU32(tk::kTextMuted), body,
+                    nullptr, wrap, &clip);
+    if (footer && *footer)
+        dl->AddText(ImGui::GetFont(), fs * tk::kTypeCaption, ImVec2(x, q.y - pad - fs * tk::kTypeCaption),
+                    ImGui::GetColorU32(selected ? tk::kAccent : tk::kTextDisabled), footer);
     ImGui::PopID();
     return clicked;
 }
@@ -358,37 +450,124 @@ void Editor::draw_launcher() {
     ImGui::End();
 }
 
+const Editor::TemplatePreview* Editor::template_preview(const std::string& id) {
+    auto [it, inserted] = template_previews_.try_emplace(id);
+    TemplatePreview& pv = it->second;
+    if (inserted) {
+        const auto bytes = template_preview_bytes(id);
+        auto img = bytes.empty() ? Result<render::Image>(make_error(ErrorCode::NotFound, "no preview"))
+                                 : render::decode_image(bytes);
+        if (img) {
+            render::TextureOptions o;
+            o.srgb = false; // the UI draws the stored bytes as they are
+            o.mipmaps = true;
+            o.name = "template preview";
+            if (auto tex = gpu_.create_texture(*img, o)) pv = {tex.value(), img->width, img->height, false};
+            else pv.failed = true;
+        } else {
+            pv.failed = true;
+        }
+    }
+    return pv.texture ? &pv : nullptr;
+}
+
+void Editor::release_template_previews() {
+    for (auto& [id, pv] : template_previews_)
+        if (pv.texture) gpu_.device().destroy(pv.texture);
+    template_previews_.clear();
+}
+
 void Editor::draw_launcher_new() {
     kit::heading("Create a new project", tk::kTypeTitle);
     kit::subtitle("Pick a starting point. Each one is a small game that runs the moment it opens, and you can change "
                   "everything.");
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+
+    // Filter: All, 2D, 3D, Hybrid, No code.
+    for (int f = 0; f < static_cast<int>(std::size(kTemplateFilters)); ++f) {
+        if (f > 0) ImGui::SameLine(0, tk::kSpace2);
+        const bool on = template_filter_ == f;
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? tk::kAccentSubtle : tk::kSurfaceRaised);
+        ImGui::PushStyleColor(ImGuiCol_Text, on ? tk::kAccentHover : tk::kTextMuted);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 999.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tk::kSpace5, tk::kSpace2 + 1));
+        if (ImGui::Button(kTemplateFilters[f])) template_filter_ = f;
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(2);
+    }
     ImGui::Dummy(ImVec2(0, tk::kSpace4));
 
-    const float width = std::min(ImGui::GetContentRegionAvail().x, 980.0f);
+    const auto& tpls = project::templates();
+    const unsigned want = kTemplateFilterBits[std::clamp(template_filter_, 0, static_cast<int>(std::size(kTemplateFilters)) - 1)];
+    const auto visible = [&](const project::TemplateInfo& t) { return (template_look(t.id).kinds & want) != 0; };
+
+    // Wide windows: cards on the left, the chosen template and the form on the right (as the
+    // Unity Hub and Godot's project manager do). Narrow windows stack them.
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const bool split = avail >= 900.0f;
+    const float details_w = split ? std::clamp(avail * 0.32f, 320.0f, 440.0f) : avail;
+    const float grid_w = split ? avail - details_w - tk::kSpace6 : avail;
     const float gap = tk::kSpace4;
-    const int columns = width > 620.0f ? 2 : 1;
-    const float cw = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-    const ImVec2 size(cw, 118.0f);
+    const int columns = grid_w >= 720.0f ? 3 : grid_w >= 460.0f ? 2 : 1;
+    // Leave room for the grid's scrollbar so the last column is never clipped.
+    const float inner_w = grid_w - (split ? ImGui::GetStyle().ScrollbarSize + tk::kSpace2 : 0.0f);
+    const float cw = std::floor((inner_w - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+    const float fs = ImGui::GetStyle().FontSizeBase;
+    const ImVec2 size(cw, std::floor(cw * 9.0f / 16.0f) + fs * (tk::kTypeHeading + tk::kTypeCaption * 4.2f) + tk::kSpace4 * 2.0f + tk::kSpace3 + 6.0f);
+
+    if (split) ImGui::BeginChild("##templates", ImVec2(grid_w, 0), ImGuiChildFlags_None, ImGuiWindowFlags_None);
     int col = 0;
-    for (const auto& t : project::templates()) {
+    const project::TemplateInfo* chosen = nullptr;
+    for (const auto& t : tpls) {
+        if (t.id == new_template_) chosen = &t;
+        if (!visible(t)) continue;
         const TemplateLook look = template_look(t.id);
         if (col > 0) ImGui::SameLine(0, gap);
-        const bool sel = new_template_ == t.id;
-        if (card(t.id.c_str(), look.icon, t.display_name.c_str(), look.tagline ? look.tagline : t.description.c_str(),
-                 look.tags, sel, size))
+        const TemplatePreview* pv = template_preview(t.id);
+        if (preview_card(t.id.c_str(), pv ? pv->texture : rhi::TextureHandle{}, pv ? pv->width : 0, pv ? pv->height : 0,
+                         look.icon, t.display_name.c_str(), look.tagline ? look.tagline : t.description.c_str(), look.tags,
+                         new_template_ == t.id, size))
             new_template_ = t.id;
-        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) new_template_ = t.id;
-        if (look.tagline) kit::tooltip(t.description.c_str());
         col = (col + 1) % columns;
+        if (col == 0) ImGui::Dummy(ImVec2(0, gap - ImGui::GetStyle().ItemSpacing.y));
     }
+    if (split) ImGui::EndChild();
+    if (!chosen && !tpls.empty()) chosen = &tpls.front();
+    if (!chosen) return;
+    if (split) {
+        ImGui::SameLine(0, tk::kSpace6);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, tk::kSurfaceBase);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tk::kSpace5, tk::kSpace5));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, tk::kRadiusLarge);
+        ImGui::BeginChild("##details", ImVec2(details_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PushItemWidth(-1);
+        draw_launcher_template_details(*chosen);
+        ImGui::PopItemWidth();
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+    } else {
+        ImGui::Dummy(ImVec2(0, tk::kSpace4));
+        draw_launcher_template_details(*chosen);
+    }
+}
 
+void Editor::draw_launcher_template_details(const project::TemplateInfo& t) {
+    const TemplateLook look = template_look(t.id);
+    const float w = ImGui::GetContentRegionAvail().x;
+    if (const TemplatePreview* pv = template_preview(t.id)) {
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const ImVec2 b(a.x + w, a.y + std::floor(w * 9.0f / 16.0f));
+        draw_cover(ImGui::GetWindowDrawList(), pv->texture, pv->width, pv->height, a, b, tk::kRadius, ImDrawFlags_RoundAll);
+        ImGui::Dummy(ImVec2(w, b.y - a.y));
+        ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    }
+    kit::heading(t.display_name, tk::kTypeTitle);
+    if (look.tags && *look.tags) ImGui::TextColored(tk::kAccent, "%s", look.tags);
     ImGui::Dummy(ImVec2(0, tk::kSpace5));
     ImGui::SeparatorText("Project");
     ImGui::Dummy(ImVec2(0, tk::kSpace2));
-    const auto& tpls = project::templates();
-    const auto tpl =
-        std::find_if(tpls.begin(), tpls.end(), [&](const project::TemplateInfo& t) { return t.id == new_template_; });
-    const bool has_character = tpl != tpls.end() && tpl->characters;
+    const bool has_character = t.characters;
     const auto label = [](const char* text, const char* hint) {
         ImGui::TextUnformatted(text);
         if (hint) {
@@ -400,6 +579,10 @@ void Editor::draw_launcher_new() {
     ImGui::InputTextWithHint("##name", "My Game", &new_name_);
     ImGui::Dummy(ImVec2(0, tk::kSpace2));
     label("Location", "where the project folder is created");
+    {
+        const float browse_w = ImGui::CalcTextSize("Browse...").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 3.0f;
+        ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - browse_w - ImGui::GetStyle().ItemSpacing.x));
+    }
     ImGui::InputText("##location", &new_location_);
     ImGui::SameLine();
     if (kit::icon_text_button("Browse...", kit::Icon::Folder, false, platform_ != nullptr)) {
@@ -430,15 +613,19 @@ void Editor::draw_launcher_new() {
     if (problem.empty()) {
         kit::icon(kit::Icon::Check, tk::kSuccess);
         ImGui::SameLine();
-        ImGui::TextColored(tk::kTextMuted, "Will be created in %s", target.string().c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kTextMuted);
+        ImGui::TextWrapped("Will be created in %s", target.string().c_str());
+        ImGui::PopStyleColor();
     } else {
         kit::icon(kit::Icon::Info, tk::kWarning);
         ImGui::SameLine();
-        ImGui::TextColored(tk::kWarning, "%s", problem.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, tk::kWarning);
+        ImGui::TextWrapped("%s", problem.c_str());
+        ImGui::PopStyleColor();
     }
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     if (kit::icon_text_button("Create Project", kit::Icon::Plus, true, problem.empty(),
-                              ImVec2(200, ImGui::GetFrameHeight() + tk::kSpace3))) {
+                              ImVec2(-1, ImGui::GetFrameHeight() + tk::kSpace3))) {
         launcher_error_.clear();
         project::TemplateOptions options;
         options.character = has_character ? new_character_ : std::string(project::kDefaultCharacter);
@@ -449,6 +636,11 @@ void Editor::draw_launcher_new() {
         ImGui::Dummy(ImVec2(0, tk::kSpace2));
         ImGui::TextColored(tk::kDanger, "%s", launcher_error_.c_str());
     }
+    ImGui::Dummy(ImVec2(0, tk::kSpace5));
+    ImGui::SeparatorText("About this template");
+    ImGui::PushStyleColor(ImGuiCol_Text, tk::kTextMuted);
+    ImGui::TextWrapped("%s", t.description.c_str());
+    ImGui::PopStyleColor();
 }
 
 void Editor::draw_launcher_recent() {
