@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -156,7 +157,17 @@ struct SpriteComponent {
     bool unlit{false};
     // Tangent-space normal map (green up) shaded by 2D lights (ADR-0255). Nil = flat.
     Uuid normal_map_asset;
+    // Hybrid 2D/3D (ADR-0265). In a 3D view the sprite is a double-sided card in the XY plane
+    // of its transform, lit by 3D lights (unless `unlit`), depth-tested, alpha-tested at
+    // `alpha_cutoff` and casting shadows. Upright turns the card about world Y to face the
+    // camera (HD-2D characters, trees); Full also tilts it (particles, signs).
+    enum class Billboard : std::uint8_t { None, Upright, Full };
+    Billboard billboard{Billboard::None};
+    bool cast_shadows{true};
+    float alpha_cutoff{0.5f};
 };
+[[nodiscard]] std::string_view sprite_billboard_name(SpriteComponent::Billboard b) noexcept;
+[[nodiscard]] std::optional<SpriteComponent::Billboard> parse_sprite_billboard(std::string_view name) noexcept;
 // Components present in a scene file whose type is not registered in this build are kept
 // verbatim so saving never destroys data authored with plugins or newer engine versions.
 struct UnknownComponents {

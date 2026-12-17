@@ -37,7 +37,7 @@ struct TemplateLook {
 
 TemplateLook template_look(std::string_view id) {
     if (id == "3d")
-        return {kit::Icon::Cube, "Walk a robot through a lit 3D level with physics, a companion and a follow camera.",
+        return {kit::Icon::Cube, "Walk Orion through a lit 3D level with physics, a companion and a follow camera.",
                 "3D  -  Character  -  Physics"};
     if (id == "2d")
         return {kit::Icon::Sprite, "Run and jump through a side-scrolling platformer with coins, music and sound.",
@@ -48,6 +48,9 @@ TemplateLook template_look(std::string_view id) {
     if (id == "nocode3d")
         return {kit::Icon::Cube, "Jump across lava, collect coins and beat a robot in 3D, all from behaviours and no code.",
                 "3D  -  No code  -  Beginner"};
+    if (id == "hybrid")
+        return {kit::Icon::Sprite, "Pixel-art sprites in a lit 3D world with real shadows: a side-on platformer, no code needed.",
+                "Hybrid  -  2D + 3D  -  No code"};
     if (id == "simulation")
         return {kit::Icon::Particles,
                 "Hundreds of animated objects and an orbiting camera: a base for visual or data-heavy work.",

@@ -54,7 +54,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/stats-dark.svg" />
-    <img src="./assets/readme/stats-light.svg" alt="VICTUS in numbers: 1,242 automated test cases run by CTest on Linux, Windows and macOS; 32 engine modules from rendering to networking; 259 architecture decision records; 6 ready-made templates, two of them with no code." width="100%" />
+    <img src="./assets/readme/stats-light.svg" alt="VICTUS in numbers: 1,242 automated test cases run by CTest on Linux, Windows and macOS; 32 engine modules from rendering to networking; 259 architecture decision records; 7 ready-made templates, three of them with no code." width="100%" />
   </picture>
 </p>
 
@@ -82,7 +82,7 @@
 
 You can make a game three ways and mix them freely: drop ready-made **Behaviours** onto objects with no code at all, write **Luau** scripts or **visual graphs** when you want custom logic, or extend the engine in **C++** and native plugins.
 
-<kbd>32</kbd> engine modules · <kbd>15</kbd> no-code Behaviours · <kbd>6</kbd> templates · <kbd>4</kbd> finished sample games · <kbd>4</kbd> GPU backends · <kbd>4</kbd> target platforms · <kbd>1,242</kbd> test cases
+<kbd>32</kbd> engine modules · <kbd>15</kbd> no-code Behaviours · <kbd>7</kbd> templates · <kbd>4</kbd> finished sample games · <kbd>4</kbd> GPU backends · <kbd>4</kbd> target platforms · <kbd>1,242</kbd> test cases
 
 | | |
 |---|---|
@@ -109,6 +109,9 @@ You can make a game three ways and mix them freely: drop ready-made **Behaviours
 <td width="50%"><img src="docs/images/template_3d.jpg" alt="The 3D template: the Orion and Nova starter characters, a fire, physics crates and a controls panel"><br><sub><b>3D template</b>: character controller, physics, particles, prefabs, save games</sub></td>
 <td width="50%"><img src="docs/images/procgen_city_street.png" alt="A procedurally generated city street with buildings, roads and traffic"><br><sub><b>Procedural city</b>: generated streets, buildings and traffic</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/images/template_hybrid.jpg" alt="The Hybrid 2.5D template: a 2D sprite player, coins and a slime standing on lit 3D islands with trees, casting shadows on the grass"><br><sub><b>Hybrid 2.5D</b>: 2D sprites lit and shadowed in a 3D world, no scripts</sub></td>
+</tr>
 </table>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/readme/divider-dark.svg"><img src="./assets/readme/divider-light.svg" alt="" aria-hidden="true" width="100%"></picture></p>
@@ -129,7 +132,7 @@ python3 tools/setup/check_env.py     # verify the toolchain
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 
 B=build/dev/bin
-$B/victus new MyGame --template nocode   # or nocode3d, 3d, 2d, simulation, multiplayer
+$B/victus new MyGame --template nocode   # or nocode3d, hybrid, 3d, 2d, simulation, multiplayer
 $B/victus_editor MyGame                  # open it in VICTUS Studio
 $B/victus run MyGame                     # or play it directly
 $B/victus export MyGame --out MyGame-export && ./MyGame-export/MyGame
@@ -228,6 +231,7 @@ Every behaviour sends events (`collected`, `died`, `bounced`, `triggered`, `talk
 |---|---|---|
 | No-Code Platformer | `victus new MyGame --template nocode` | A complete 2D level made only from Behaviours |
 | No-Code 3D Adventure | `victus new MyGame --template nocode3d` | A 3D island level with an animated character, made only from Behaviours |
+| Hybrid 2.5D | `victus new MyGame --template hybrid` | 2D sprite characters on lit 3D islands with real shadows, made only from Behaviours |
 | 2D platformer | `victus new MyGame --template 2d` | Box2D platformer in Luau: one-way ledge, swinging lantern, coins, music |
 | 3D | `victus new MyGame --template 3d` | Third-person Orion (or Nova) with a 60-joint rig, a blend-shape face and 41 clips, physics crates, fire, prefabs, save and load |
 | Simulation | `victus new MyGame --template simulation` | 576 entities animated by native systems, with a scripted orbiting camera |
