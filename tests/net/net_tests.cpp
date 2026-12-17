@@ -12,6 +12,7 @@
 #include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/physics/physics.hpp"
+#include "victus/script/behaviours.hpp"
 #include "victus/script/script.hpp"
 
 #include <doctest.h>
@@ -20,9 +21,13 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <sstream>
 #include <thread>
+#include <tuple>
 
 using namespace victus;
 using namespace victus::net;
@@ -148,12 +153,13 @@ struct Peer {
     gameplay::ManualInput input;
     gameplay::Simulation sim;
 
-    explicit Peer(int extra = 0) {
+    explicit Peer(int extra = 0) : Peer(arena_file(extra)) {}
+    explicit Peer(const fs::Path& file) {
         physics::register_components();
         script::register_components();
         net::register_components();
         gameplay::register_components();
-        REQUIRE(scene.load_file(arena_file(extra)).ok());
+        REQUIRE(scene.load_file(file).ok());
         script::HostOptions so;
         so.assets_root = script_dir();
         host = std::move(script::ScriptHost::create(so)).value();
@@ -285,19 +291,26 @@ std::size_t fuzz_frames() {
 // A server and clients on one in-memory network, stepped in lock-step at 60 Hz.
 struct Session {
     MemoryNetwork network;
+    fs::Path file; // the scene every machine loads
     Peer server_peer;
     std::unique_ptr<NetServer> server;
     std::vector<std::unique_ptr<Peer>> peers;
     std::vector<std::unique_ptr<NetClient>> clients;
 
     int extra;
-    explicit Session(ServerOptions so = {}, int extra_ = 0) : server_peer(extra_), extra(extra_) {
+    // `server_link` conditions what the server sends (with a client's own link: a symmetric link).
+    explicit Session(ServerOptions so = {}, int extra_ = 0, LinkConditions server_link = {})
+        : Session(arena_file(extra_), std::move(so), server_link) {
+        extra = extra_;
+    }
+    Session(fs::Path scene_file, ServerOptions so, LinkConditions server_link = {})
+        : file(std::move(scene_file)), server_peer(file), extra(0) {
         so.game_id = so.game_id.empty() ? "arena" : so.game_id;
-        server = std::make_unique<NetServer>(std::move(network.listen(7777)).value(), so);
+        server = std::make_unique<NetServer>(with_conditions(std::move(network.listen(7777)).value(), server_link), so);
         server->install(server_peer.sim);
     }
     NetClient& add_client(const char* name, LinkConditions link = {}, std::string game_id = "arena") {
-        peers.push_back(std::make_unique<Peer>(extra));
+        peers.push_back(std::make_unique<Peer>(file));
         std::unique_ptr<Transport> t = network.endpoint();
         if (link.active()) t = with_conditions(std::move(t), link);
         auto o = client_options(7777, name);
@@ -314,7 +327,7 @@ struct Session {
     }
     // A client with a link the test can cut; fast timeouts so drops are noticed in half a second.
     NetClient& add_flaky_client(const char* name, FlakyTransport*& link) {
-        peers.push_back(std::make_unique<Peer>(extra));
+        peers.push_back(std::make_unique<Peer>(file));
         auto t = std::make_unique<FlakyTransport>(network.endpoint());
         link = t.get();
         auto o = client_options(7777, name);
@@ -1795,4 +1808,591 @@ TEST_CASE("session: a client without a level loader keeps its connection but war
     CHECK(a.connected());
     CHECK(a.level_changes() == 1);
     CHECK(s.peers[0]->find("Level2 Marker") == scene::kNullEntity); // not loaded
+}
+
+// ---- behaviour under simulated network conditions ----------------------------------------------
+
+namespace {
+
+// Server positions of one entity per server tick, for comparing what clients show.
+struct Truth {
+    std::vector<std::pair<double, math::Vec3>> samples; // (server time, position)
+    void add(double t, math::Vec3 p) { samples.emplace_back(t, p); }
+    // Position at server time `t` (linear between ticks); nullopt outside the recorded range.
+    std::optional<math::Vec3> at(double t) const {
+        if (samples.size() < 2 || t < samples.front().first || t > samples.back().first) return std::nullopt;
+        const auto it = std::lower_bound(samples.begin(), samples.end(), t, [](const auto& s, double k) { return s.first < k; });
+        if (it == samples.begin()) return it->second;
+        const auto& a = *(it - 1);
+        const auto& b = *it;
+        const double u = (t - a.first) / std::max(1e-9, b.first - a.first);
+        return math::lerp(a.second, b.second, static_cast<float>(u));
+    }
+};
+
+struct LinkReport {
+    double corrections_per_s{0};
+    std::uint64_t corrections{0};
+    float max_prediction_error{0};
+    double mean_interp_error{0}, max_interp_error{0}; // bob's view of alice vs the server at bob's view time
+    int interp_samples{0};
+    int proxy_jumps{0};      // frames where bob's view of alice moved more than twice her top speed
+    double snapshot_kbps{0}; // server -> alice
+    double bytes_per_snapshot{0};
+    float final_local_error{0}, final_proxy_error{0};
+    std::uint64_t dropped{0};
+    std::uint64_t holds{0}, merges{0};
+    double input_kbps{0}; // alice -> server
+};
+
+// Alice walks a fixed pattern over a symmetric link (both directions conditioned), bob watches
+// with the same link. Everything is deterministic for a given seed.
+LinkReport run_link(float rtt_ms, float jitter_ms, float loss, std::uint64_t seed, LinkConditions extra = {}) {
+    LinkConditions up = extra;
+    up.latency_ms = rtt_ms * 0.5f;
+    up.jitter_ms = jitter_ms;
+    up.loss = loss;
+    up.seed = seed;
+    LinkConditions down = up;
+    down.seed = seed * 7919 + 13;
+    Session s({}, 0, down);
+    NetClient& a = s.add_client("alice", up);
+    LinkConditions up_b = up;
+    up_b.seed = seed * 104729 + 5;
+    NetClient& b = s.add_client("bob", up_b);
+    s.step(150);
+    REQUIRE(a.connected());
+    REQUIRE(b.connected());
+    Peer& pa = *s.peers[0];
+    Peer& pb = *s.peers[1];
+    const Entity srv_a = s.server_player(a.local_id());
+    Entity b_view_of_a;
+    for (const auto& c : b.clients())
+        if (c.id == a.local_id()) b_view_of_a = c.player;
+    REQUIRE(!srv_a.is_null());
+    REQUIRE(!b_view_of_a.is_null());
+    Truth truth;
+    LinkReport r;
+    const auto c0 = a.diagnostics().corrections;
+    std::uint64_t sent0 = 0, snaps0 = 0, recv0 = 0;
+    for (const auto& c : s.server->client_diagnostics())
+        if (c.id == a.local_id()) sent0 = c.bytes_sent, snaps0 = c.snapshot_seq, recv0 = c.bytes_received;
+    const char* phases[][2] = {{"D", nullptr}, {"D", "S"}, {"S", nullptr}, {nullptr, nullptr},
+                               {"A", nullptr}, {"A", "W"}, {"W", nullptr}, {nullptr, nullptr}};
+    constexpr int kPhase = 45;
+    const float top = 4.0f * std::sqrt(2.0f); // diagonal walking speed (player.luau)
+    math::Vec3 last_view = pb.position(b_view_of_a);
+    double sum = 0;
+    const int frames = static_cast<int>(std::size(phases)) * kPhase + 180;
+    for (int f = 0; f < frames; ++f) {
+        if (f % kPhase == 0) {
+            for (const char* k : {"W", "A", "S", "D"}) pa.input.set_key(k, false);
+            const int ph = f / kPhase;
+            if (ph < static_cast<int>(std::size(phases)))
+                for (const char* k : phases[ph])
+                    if (k) pa.input.set_key(k, true);
+        }
+        s.server_peer.tick();
+        truth.add(static_cast<double>(s.server->diagnostics().tick) * kDt, s.server_peer.position(srv_a));
+        for (auto& p : s.peers) p->tick();
+        r.max_prediction_error = std::max(r.max_prediction_error, a.diagnostics().prediction_error);
+        const math::Vec3 view = pb.position(b_view_of_a);
+        if (horizontal(view, last_view) > 2.0f * top * kDt) ++r.proxy_jumps;
+        last_view = view;
+        if (const auto t = truth.at(b.diagnostics().view_time)) {
+            const double e = horizontal(view, *t);
+            sum += e;
+            r.max_interp_error = std::max(r.max_interp_error, e);
+            ++r.interp_samples;
+        }
+    }
+    r.mean_interp_error = r.interp_samples ? sum / r.interp_samples : 0;
+    r.corrections = a.diagnostics().corrections - c0;
+    r.corrections_per_s = static_cast<double>(r.corrections) / (frames * kDt);
+    for (const auto& c : s.server->client_diagnostics())
+        if (c.id == a.local_id()) {
+            r.snapshot_kbps = static_cast<double>(c.bytes_sent - sent0) * 8.0 / 1000.0 / (frames * kDt);
+            r.bytes_per_snapshot = static_cast<double>(c.bytes_sent - sent0) / std::max<double>(1, c.snapshot_seq - snaps0);
+            r.dropped = c.packets_dropped;
+            r.input_kbps = static_cast<double>(c.bytes_received - recv0) * 8.0 / 1000.0 / (frames * kDt);
+            r.holds = c.input_holds;
+            r.merges = c.input_merges;
+        }
+    const math::Vec3 rest = s.server_peer.position(srv_a);
+    r.final_local_error = horizontal(pa.position(a.local_player()), rest);
+    r.final_proxy_error = horizontal(pb.position(b_view_of_a), rest);
+    return r;
+}
+
+void report(const char* label, const LinkReport& r) {
+    std::ostringstream o;
+    o << label << ": corrections " << r.corrections << " (" << r.corrections_per_s << "/s), max prediction error "
+                  << r.max_prediction_error << " m, interpolation error mean " << r.mean_interp_error << " max "
+                  << r.max_interp_error << " m (" << r.interp_samples << " frames), proxy jumps " << r.proxy_jumps
+                  << ", server->client " << r.snapshot_kbps << " kbit/s (" << r.bytes_per_snapshot
+                  << " B/snapshot), client->server " << r.input_kbps << " kbit/s, final error local " << r.final_local_error << " proxy " << r.final_proxy_error
+      << ", input holds " << r.holds << " merges " << r.merges;
+    MESSAGE(o.str());
+}
+
+} // namespace
+
+TEST_CASE("conditions matrix: prediction, interpolation and bandwidth at 50/100/200 ms RTT with loss and jitter") {
+    struct Row {
+        const char* label;
+        float rtt, jitter, loss;
+    };
+    const Row rows[] = {{"50 ms RTT, 5 ms jitter, 1% loss", 50, 5, 0.01f},
+                        {"100 ms RTT, 10 ms jitter, 5% loss", 100, 10, 0.05f},
+                        {"200 ms RTT, 20 ms jitter, 10% loss", 200, 20, 0.10f}};
+    for (const Row& row : rows) {
+        const LinkReport r = run_link(row.rtt, row.jitter, row.loss, 1234);
+        report(row.label, r);
+        CHECK(r.interp_samples > 400);
+        CHECK(r.final_local_error < 0.02f);
+        CHECK(r.final_proxy_error < 0.01f);
+        CHECK(r.mean_interp_error < 0.01);
+        CHECK(r.bytes_per_snapshot < 60);
+        CHECK(r.snapshot_kbps < 16);
+        CHECK(r.input_kbps < 60);
+        if (row.rtt <= 100) {
+            // Before the "unchanged = still there" rule a proxy resuming after a stop slid over the
+            // whole pause: 0.131 / 0.107 m here (ADR-0271).
+            CHECK(r.max_interp_error < 0.06);
+            CHECK(r.corrections == 0);
+            CHECK(r.proxy_jumps == 0);
+        } else {
+            CHECK(r.max_interp_error < 0.4);
+            CHECK(r.corrections_per_s < 2.0);
+            CHECK(r.max_prediction_error < 0.1f);
+            CHECK(r.proxy_jumps <= 5);
+        }
+    }
+}
+
+TEST_CASE("conditions matrix: duplicated and reordered packets at 100 ms RTT with heavy jitter") {
+    LinkConditions x;
+    x.duplicate = 0.02f;
+    x.reorder = 0.02f;
+    x.reorder_ms = 30;
+    for (const float jitter : {20.0f, 40.0f}) {
+        const LinkReport r = run_link(100, jitter, 0.05f, 99, x);
+        std::ostringstream label;
+        label << "100 ms RTT, " << jitter << " ms jitter, 5% loss, 2% duplicate, 2% reorder";
+        report(label.str().c_str(), r);
+        CHECK(r.dropped > 0);
+        CHECK(r.final_local_error < 0.02f);
+        CHECK(r.final_proxy_error < 0.01f);
+        CHECK(r.max_interp_error < 0.2);
+        CHECK(r.corrections_per_s < 1.0);
+        CHECK(r.proxy_jumps == 0);
+    }
+}
+
+// ---- spawn ordering under reliable delay --------------------------------------------------
+
+namespace {
+
+// Holds back reliable messages a client receives by `delay` seconds (in order) while unreliable
+// snapshots pass at once: the order a lossy link produces when a reliable spawn is retransmitted.
+class SlowReliableTransport final : public Transport {
+public:
+    SlowReliableTransport(std::unique_ptr<Transport> inner, double delay) : inner_(std::move(inner)), delay_(delay) {}
+    bool slow{false};
+    Result<PeerId> connect(std::string_view host, std::uint16_t port) override { return inner_->connect(host, port); }
+    void send(PeerId peer, Channel channel, std::span<const std::uint8_t> data) override { inner_->send(peer, channel, data); }
+    void disconnect(PeerId peer) override { inner_->disconnect(peer); }
+    void poll(double now, std::vector<TransportEvent>& out) override {
+        std::vector<TransportEvent> got;
+        inner_->poll(now, got);
+        for (auto& e : got) {
+            if (slow && e.type == TransportEvent::Type::Received && e.channel == Channel::Reliable) held_.emplace_back(now + delay_, std::move(e));
+            else out.push_back(std::move(e));
+        }
+        while (!held_.empty() && held_.front().first <= now) {
+            out.push_back(std::move(held_.front().second));
+            held_.pop_front();
+        }
+    }
+    PeerStats stats(PeerId peer) const override { return inner_->stats(peer); }
+    std::string_view name() const override { return "slow-reliable"; }
+
+private:
+    std::unique_ptr<Transport> inner_;
+    double delay_;
+    std::deque<std::pair<double, TransportEvent>> held_;
+};
+
+// Rewrites the view time (last 8 bytes) of every input packet a client sends by `shift` seconds.
+class ForgedViewTransport final : public Transport {
+public:
+    ForgedViewTransport(std::unique_ptr<Transport> inner, double shift) : inner_(std::move(inner)), shift_(shift) {}
+    Result<PeerId> connect(std::string_view host, std::uint16_t port) override { return inner_->connect(host, port); }
+    void send(PeerId peer, Channel channel, std::span<const std::uint8_t> data) override {
+        if (channel != Channel::Unreliable || data.size() < 9) return inner_->send(peer, channel, data);
+        std::vector<std::uint8_t> d(data.begin(), data.end());
+        ByteReader r(std::span<const std::uint8_t>(d).subspan(d.size() - 8));
+        const double view = r.f64();
+        ByteWriter w;
+        w.f64(view > 0 ? view + shift_ : view);
+        std::copy(w.data().begin(), w.data().end(), d.end() - 8);
+        inner_->send(peer, channel, d);
+    }
+    void disconnect(PeerId peer) override { inner_->disconnect(peer); }
+    void poll(double now, std::vector<TransportEvent>& out) override { inner_->poll(now, out); }
+    PeerStats stats(PeerId peer) const override { return inner_->stats(peer); }
+    std::string_view name() const override { return "forged-view"; }
+
+private:
+    std::unique_ptr<Transport> inner_;
+    double shift_;
+};
+
+Entity child_named(Scene& s, Entity parent, std::string_view name) {
+    for (const Entity c : s.children(parent))
+        if (const auto* n = s.world().get<scene::Name>(c); n && n->value == name) return c;
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("a player that moves before its spawn reaches another client is shown where it stopped") {
+    // Before protocol 5 the snapshot that carried bob's new position arrived before his spawn;
+    // alice acknowledged it, the server never repeated the unchanged state and alice kept bob at
+    // the spawn point for good.
+    Session s;
+    auto slow = std::make_unique<SlowReliableTransport>(s.network.endpoint(), 0.3);
+    SlowReliableTransport* link = slow.get();
+    s.peers.push_back(std::make_unique<Peer>(s.file));
+    s.clients.push_back(std::make_unique<NetClient>(std::move(slow), client_options(7777, "alice")));
+    s.clients.back()->install(s.peers.back()->sim);
+    NetClient& a = *s.clients.back();
+    s.step(60);
+    REQUIRE(a.connected());
+    link->slow = true;
+    NetClient& b = s.add_client("bob");
+    Peer& pb = *s.peers[1];
+    for (int f = 0; f < 120 && !b.connected(); ++f) s.step();
+    REQUIRE(b.connected());
+    pb.input.set_key("D", true);
+    s.step(12);
+    pb.input.set_key("D", false);
+    s.step(60);
+    link->slow = false;
+    s.step(60);
+    const Entity srv_b = s.server_player(b.local_id());
+    REQUIRE(!srv_b.is_null());
+    Entity a_view_of_b;
+    for (const auto& c : a.clients())
+        if (c.id == b.local_id()) a_view_of_b = c.player;
+    REQUIRE(!a_view_of_b.is_null());
+    const math::Vec3 rest = s.server_peer.position(srv_b);
+    const math::Vec3 seen = s.peers[0]->position(a_view_of_b);
+    CHECK(horizontal(rest, s.peers[1]->position(b.local_player())) < 0.02f);
+    CHECK(horizontal(rest, seen) < 0.02f);
+}
+
+// ---- lag compensation (ADR-0271) ---------------------------------------------------------------
+
+namespace {
+
+constexpr const char* kGunScript = R"lua(
+local G = {}
+function G:update(dt)
+    if net.authority() and input.action_pressed("fire") then
+        local hit = net.rewind_raycast(vector.create(0, 1, 0), vector.create(0, 0, -1), 50, nil, self.entity)
+        self.entity:set_net("shots", (self.entity:get_net("shots") or 0) + 1)
+        if hit and hit.entity.name == "Target" then
+            self.entity:set_net("hits", (self.entity:get_net("hits") or 0) + 1)
+            self.entity:set_net("rewind_ms", hit.rewind_ms)
+        end
+    end
+end
+return G
+)lua";
+
+constexpr float kBulletSpeed = 30.0f;
+
+// The arena plus a networked target crossing x = 0 at z = -8 (5.65 m/s at the centre) and a
+// gun script on the player template's badge that shoots along -z from (0, 1, 0).
+fs::Path lag_arena_file() {
+    const fs::Path f = script_dir() / "lag_arena.vscene";
+    static bool written = false; // rewritten once per run (the temp folder outlives runs)
+    if (!written) {
+        written = true;
+        std::ofstream(script_dir() / "scripts" / "gun.luau", std::ios::binary) << kGunScript;
+        Scene s;
+        build_arena(s);
+        const Entity target = s.create("Target");
+        s.world().get<Transform>(target)->position = {0, 1, -8};
+        s.world().add<NetworkIdentityComponent>(target);
+        s.world().add<physics::RigidBodyComponent>(target).type = physics::BodyType::Kinematic;
+        s.world().add<physics::ColliderComponent>(target).size = {0.5f, 2.0f, 0.5f};
+        s.world().add<gameplay::OscillatorComponent>(target) = {{3, 0, 0}, 0.3f, 0.0f, {}, false};
+        auto& hp = s.world().add<script::HealthComponent>(target);
+        hp.max = hp.current = 1000;
+        hp.invulnerable_time = 0;
+        hp.blink = false;
+        s.world().add<gameplay::TagsComponent>(target).tags = "Enemy";
+        attach(s, s.find_by_name("Badge"), "scripts/gun.luau");
+        // The built-in Shooter behaviour on the same player: bullets along -z from 1 m up.
+        const Entity gun = s.create("Gun", s.find_by_name("Player"));
+        s.world().get<Transform>(gun)->position = {0, 1, 0};
+        auto& sh = s.world().add<script::ShooterComponent>(gun);
+        sh.direction = {0, 0, -1};
+        sh.speed = kBulletSpeed;
+        sh.cooldown = 0.05f;
+        sh.target_tag = "Enemy";
+        s.update_transforms();
+        REQUIRE(s.save_file(f).ok());
+    }
+    return f;
+}
+
+struct LagResult {
+    double bullet_hits{0}; // damage the target took from Shooter bullets
+    int shots{0};
+    double hits{0};
+    double rewind_ms{0};
+    ClientDiagnostics diag;
+    LagView view; // the server's view for alice's badge at the end
+};
+
+// Alice clicks whenever her view of the target crosses the ray of the script gun (x = 0), or with
+// `bullets`, when her view of it will cross her Shooter's line as the bullet gets there.
+LagResult shoot_at_target(ServerOptions so, float rtt_ms, double forged_shift = 0, int want_shots = 6, bool bullets = false) {
+    LinkConditions down;
+    down.latency_ms = rtt_ms * 0.5f;
+    down.jitter_ms = 4;
+    down.seed = 77;
+    LinkConditions up = down;
+    up.seed = 78;
+    Session s(lag_arena_file(), std::move(so), down);
+    std::unique_ptr<Transport> t = with_conditions(s.network.endpoint(), up);
+    if (forged_shift != 0) t = std::make_unique<ForgedViewTransport>(std::move(t), forged_shift);
+    s.peers.push_back(std::make_unique<Peer>(s.file));
+    s.clients.push_back(std::make_unique<NetClient>(std::move(t), client_options(7777, "alice")));
+    s.clients.back()->install(s.peers.back()->sim);
+    NetClient& a = *s.clients.back();
+    Peer& pa = *s.peers.back();
+    s.step(180);
+    REQUIRE(a.connected());
+    const Entity target_view = pa.find("Target");
+    const Entity srv_player = s.server_player(a.local_id());
+    REQUIRE(!target_view.is_null());
+    REQUIRE(!srv_player.is_null());
+    const Entity srv_badge = child_named(s.server_peer.scene, srv_player, "Badge");
+    REQUIRE(!srv_badge.is_null());
+    LagResult r;
+    const Entity srv_target = s.server_peer.find("Target");
+    float last_raw = pa.position(target_view).x, last_aimed = last_raw;
+    int cooldown = 0;
+    for (int f = 0; f < 60 * 30 && r.shots < want_shots; ++f) {
+        const float raw = pa.position(target_view).x;
+        float aimed = raw, line = 0;
+        if (bullets) { // lead the target by the bullet's flight time
+            const math::Vec3 gun = pa.position(a.local_player());
+            aimed = raw + (raw - last_raw) / kDt * ((gun.z - 0.7f + 8.0f) / kBulletSpeed);
+            line = gun.x;
+        }
+        const bool fire = cooldown <= 0 && (last_aimed < line) != (aimed < line) && std::fabs(aimed - line) < 0.15f;
+        cooldown = fire ? 30 : cooldown - 1;
+        last_raw = raw;
+        last_aimed = aimed;
+        pa.input.set_mouse(0, fire);
+        r.shots += fire;
+        s.step();
+        pa.input.set_mouse(0, false);
+    }
+    s.step(60);
+    const json::Value hits = get_var(s.server_peer.scene, srv_badge, "hits");
+    r.hits = hits.is_number() ? hits.as_number() : 0;
+    const json::Value rw = get_var(s.server_peer.scene, srv_badge, "rewind_ms");
+    r.rewind_ms = rw.is_number() ? rw.as_number() : 0;
+    for (const auto& c : s.server->client_diagnostics())
+        if (c.id == a.local_id()) r.diag = c;
+    r.view = s.server->lag_view(srv_badge);
+    if (const auto* hp = s.server_peer.scene.world().get<script::HealthComponent>(srv_target)) r.bullet_hits = 1000 - hp->current;
+    const json::Value shots = get_var(s.server_peer.scene, srv_badge, "shots");
+    CHECK(shots.is_number());
+    if (shots.is_number()) CHECK(static_cast<int>(shots.as_number()) == r.shots);
+    return r;
+}
+
+} // namespace
+
+TEST_CASE("lag compensation: a shot aimed at what the client saw hits only with rewind (100 ms RTT)") {
+    ServerOptions with;
+    const LagResult hit = shoot_at_target(with, 100);
+    ServerOptions without;
+    without.max_rewind = 0;
+    const LagResult miss = shoot_at_target(without, 100);
+    MESSAGE("rewind on: " << hit.hits << "/" << hit.shots << " hits, rewind " << hit.rewind_ms << " ms, view lag "
+                          << hit.diag.view_lag_ms << " ms; rewind off: " << miss.hits << "/" << miss.shots << " hits");
+    REQUIRE(hit.shots == 6);
+    CHECK(hit.hits == hit.shots);
+    CHECK(miss.shots == 6);
+    CHECK(miss.hits == 0);
+    CHECK(hit.rewind_ms > 100);
+    CHECK(hit.rewind_ms < 250);
+    CHECK(hit.diag.rewinds >= 6);
+    CHECK(hit.diag.rewinds_clamped == 0);
+    CHECK(miss.diag.rewinds == 0);
+}
+
+TEST_CASE("lag compensation: rewind is bounded and forged view times are clamped") {
+    SUBCASE("200 ms RTT still within the 250 ms window") {
+        const LagResult r = shoot_at_target({}, 200);
+        MESSAGE("200 ms RTT: " << r.hits << "/" << r.shots << " hits, rewind " << r.rewind_ms << " ms");
+        CHECK(r.hits == r.shots);
+        CHECK(r.rewind_ms <= 250.0);
+        CHECK(r.diag.rewinds_clamped == 0);
+    }
+    SUBCASE("a client claiming to see one second into the past gets at most max_rewind") {
+        const LagResult r = shoot_at_target({}, 100, -1.0, 3);
+        MESSAGE("forged -1 s: rewinds " << r.diag.rewinds << ", clamped " << r.diag.rewinds_clamped << ", view rewind "
+                                        << r.view.rewind_ms << " ms");
+        CHECK(r.diag.rewinds_clamped == r.diag.rewinds);
+        CHECK(r.diag.rewinds >= 3);
+        CHECK(r.view.clamped);
+        CHECK(r.view.rewind_ms == doctest::Approx(250.0).epsilon(0.001));
+        CHECK(r.hits < r.shots); // clamped to 250 ms the target is no longer where the ray goes
+    }
+    SUBCASE("a client claiming a future view time gets no rewind") {
+        const LagResult r = shoot_at_target({}, 100, +1.0, 3);
+        CHECK(r.view.clamped);
+        CHECK(r.view.rewind_ms == 0.0f);
+        CHECK(r.hits == 0);
+    }
+    SUBCASE("a smaller window bounds it further") {
+        ServerOptions so;
+        so.max_rewind = 0.05f;
+        const LagResult r = shoot_at_target(so, 200, 0, 3);
+        CHECK(r.view.rewind_ms <= 50.0f + 0.01f);
+        CHECK(r.view.clamped);
+        CHECK(r.hits == 0);
+    }
+}
+
+TEST_CASE("conditions: profiles, duplication and reordering") {
+    auto p = parse_conditions("profile=poor");
+    REQUIRE(p.ok());
+    CHECK(p->latency_ms == 100.0f);
+    CHECK(p->loss == 0.05f);
+    CHECK(p->duplicate > 0.0f);
+    CHECK(p->reorder > 0.0f);
+    auto o = parse_conditions("profile=good, loss=0.2, duplicate=0.1, reorder=0.3, reorder_ms=40");
+    REQUIRE(o.ok());
+    CHECK(o->latency_ms == 25.0f); // from the profile
+    CHECK(o->loss == 0.2f);        // overridden
+    CHECK(o->duplicate == 0.1f);
+    CHECK(o->reorder == 0.3f);
+    CHECK(o->reorder_ms == 40.0f);
+    CHECK_FALSE(parse_conditions("loss=0.1,profile=lan").ok()); // profile must come first
+    CHECK_FALSE(parse_conditions("profile=mars").ok());
+    CHECK_FALSE(parse_conditions("duplicate=1.5").ok());
+    CHECK(condition_profiles().size() == 5);
+
+    // Over a link that duplicates and reorders, unreliable packets arrive more than once and out
+    // of order, deterministically for a seed; reliable ones exactly once, in order.
+    auto run = [](std::uint64_t seed) {
+        MemoryNetwork net;
+        auto server = std::move(net.listen(1)).value();
+        LinkConditions lc;
+        lc.latency_ms = 20;
+        lc.duplicate = 0.2f;
+        lc.reorder = 0.2f;
+        lc.reorder_ms = 30;
+        lc.seed = seed;
+        auto client = with_conditions(net.endpoint(), lc);
+        const PeerId sp = client->connect("memory", 1).value();
+        std::vector<TransportEvent> ev, cev;
+        double now = 0;
+        for (int i = 0; i < 10; ++i, now += 0.01) {
+            client->poll(now, cev);
+            server->poll(now, ev);
+        }
+        ev.clear();
+        for (int i = 0; i < 100; ++i) {
+            const std::uint8_t b = static_cast<std::uint8_t>(i);
+            client->send(sp, Channel::Unreliable, std::span(&b, 1));
+            client->send(sp, Channel::Reliable, std::span(&b, 1));
+            client->poll(now, cev);
+            server->poll(now, ev);
+            now += 0.005;
+        }
+        for (int i = 0; i < 100; ++i, now += 0.005) {
+            client->poll(now, cev);
+            server->poll(now, ev);
+        }
+        std::vector<int> unreliable, reliable;
+        for (const auto& e : ev)
+            if (e.type == TransportEvent::Type::Received) (e.channel == Channel::Reliable ? reliable : unreliable).push_back(e.data[0]);
+        const PeerStats st = client->stats(sp);
+        return std::tuple(unreliable, reliable, st.packets_duplicated, st.packets_reordered);
+    };
+    const auto [u, r, dup, reo] = run(5);
+    CHECK(dup > 5);
+    CHECK(reo > 5);
+    CHECK(u.size() == 100 + dup);
+    CHECK_FALSE(std::is_sorted(u.begin(), u.end()));
+    REQUIRE(r.size() == 100);
+    CHECK(std::is_sorted(r.begin(), r.end()));
+    CHECK(run(5) == run(5));
+    CHECK(run(5) != run(6));
+}
+
+TEST_CASE("session: reconnect over a delayed, lossy, jittery link") {
+    ServerOptions so;
+    so.reconnect_grace = 5.0f;
+    LinkConditions down = *parse_conditions("latency=50,jitter=10,loss=0.05,seed=3");
+    Session s(so, 0, down);
+    s.peers.push_back(std::make_unique<Peer>(s.file));
+    LinkConditions up = *parse_conditions("latency=50,jitter=10,loss=0.05,duplicate=0.02,reorder=0.02,seed=4");
+    auto flaky = std::make_unique<FlakyTransport>(with_conditions(s.network.endpoint(), up));
+    FlakyTransport* link = flaky.get();
+    auto o = client_options(7777, "alice");
+    o.timeout = 0.5;
+    o.reconnect_window = 4.0;
+    o.reconnect_interval = 0.25;
+    s.clients.push_back(std::make_unique<NetClient>(std::move(flaky), o));
+    s.clients.back()->install(s.peers.back()->sim);
+    NetClient& a = *s.clients.back();
+    Peer& pa = *s.peers.back();
+    s.step(120);
+    REQUIRE(a.connected());
+    const std::uint16_t id = a.local_id();
+    const Entity srv_a = s.server_player(id);
+    pa.input.set_key("D", true);
+    s.step(40);
+    pa.input.set_key("D", false);
+    s.step(40);
+    link->cut(true);
+    s.step(60);
+    CHECK_FALSE(a.connected());
+    link->down = false;
+    for (int f = 0; f < 240 && !a.connected(); ++f) s.step();
+    REQUIRE(a.connected());
+    CHECK(a.local_id() == id);
+    CHECK(a.diagnostics().reconnects == 1);
+    CHECK(s.server_player(id) == srv_a);
+    pa.input.set_key("W", true);
+    s.step(40);
+    pa.input.set_key("W", false);
+    s.step(90);
+    const math::Vec3 rest = s.server_peer.position(srv_a);
+    CHECK(horizontal(pa.position(a.local_player()), rest) < 0.02f);
+    CHECK(rest.z < -1.0f); // the walk after the rejoin reached the server
+}
+
+TEST_CASE("lag compensation: Shooter bullets fired by a client hit what it saw (100 ms RTT)") {
+    const LagResult with = shoot_at_target({}, 100, 0, 4, true);
+    ServerOptions off;
+    off.max_rewind = 0;
+    const LagResult without = shoot_at_target(off, 100, 0, 4, true);
+    MESSAGE("bullets with rewind: " << with.bullet_hits << "/" << with.shots << ", without: " << without.bullet_hits << "/" << without.shots);
+    REQUIRE(with.shots == 4);
+    CHECK(with.bullet_hits == with.shots);
+    CHECK(without.shots == 4);
+    CHECK(without.bullet_hits == 0);
 }

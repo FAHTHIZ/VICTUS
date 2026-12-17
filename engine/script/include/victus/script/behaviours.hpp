@@ -240,6 +240,9 @@ struct ProjectileComponent {
     bool stop_at_walls{true};     // destroyed when it hits something solid
     // runtime
     float age{0};
+    // Server lag compensation (ADR-0271): the session time the shooter's owner was looking at
+    // when it fired (< 0 = none). Targets are tested where that client saw them, `age` later.
+    double view_time{-1};
 };
 
 // Fires projectiles when an input action is pressed (or automatically every cooldown).

@@ -124,8 +124,46 @@ int net_stats(lua_State* L) {
     num("delta_snapshots", static_cast<double>(d.delta_snapshots));
     num("prediction_error", d.prediction_error);
     num("corrections", static_cast<double>(d.corrections));
+    num("rewinds", static_cast<double>(d.rewinds));
+    num("rewinds_clamped", static_cast<double>(d.rewinds_clamped));
     lua_pushlstring(L, d.status.data(), d.status.size());
     lua_setfield(L, -2, "status");
+    return 1;
+}
+
+// net.rewind_raycast(origin, direction, max_distance = 1000, mask = all, shooter = nil)
+// -> {entity, root, point, normal, distance, rewind_ms, clamped} or nil (ADR-0271). Tests the
+// colliders of networked entities; on the server they are first moved back to where `shooter`'s
+// owner saw them (bounded by ServerOptions::max_rewind). Static colliders block the ray.
+int net_rewind_raycast(lua_State* L) {
+    auto& s = scene_of(L);
+    net::RewindQuery q;
+    q.origin = check_vec3(L, 1);
+    q.direction = check_vec3(L, 2);
+    q.max_distance = static_cast<float>(luaL_optnumber(L, 3, 1000.0));
+    q.mask = static_cast<std::uint32_t>(luaL_optinteger(L, 4, physics::kAllLayers));
+    q.shooter = opt_entity(L, 5);
+    q.world = physics::world_of(s);
+    const auto hit = net::rewind_raycast(s, q);
+    if (!hit) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 7);
+    push_entity(L, hit->entity);
+    lua_setfield(L, -2, "entity");
+    push_entity(L, hit->root);
+    lua_setfield(L, -2, "root");
+    push_vec3(L, hit->point);
+    lua_setfield(L, -2, "point");
+    push_vec3(L, hit->normal);
+    lua_setfield(L, -2, "normal");
+    lua_pushnumber(L, hit->distance);
+    lua_setfield(L, -2, "distance");
+    lua_pushnumber(L, hit->rewind_ms);
+    lua_setfield(L, -2, "rewind_ms");
+    lua_pushboolean(L, hit->clamped);
+    lua_setfield(L, -2, "clamped");
     return 1;
 }
 
