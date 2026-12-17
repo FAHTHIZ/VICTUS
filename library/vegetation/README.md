@@ -1,28 +1,21 @@
 # VICTUS Vegetation Library
 
-**Status: asset pack not yet generated.** This directory is the target location for first-party vegetation assets. The architecture and build requirements are in [docs/VEGETATION.md](../../docs/VEGETATION.md).
+**Status: starter source assets committed; runtime integration is not yet complete.**
 
-## Requirements
+This folder now contains a small, original CC0 starter set: three low-poly OBJ blockout meshes and three scalable SVG foliage cards. They are intentionally modest prototypes for validating import, pivot, material and representation workflows. They are not being presented as finished high-definition vegetation.
 
-- First-party assets are CC0-1.0, with the licence and source/provenance recorded per catalogue entry.
-- Each model ships with a preview image, useful LODs, sane pivots and scale in metres, and material names that communicate their purpose.
-- Where relevant, ship 3D near/mid meshes, 2D cards or impostors, alpha masks, wind masks and lightweight variants.
-- Reuse shared texture atlases and materials where possible. Avoid one unique 4K texture set per small plant.
-- All outputs must be reproducible from a script under `tools/library`, and `--check` must detect drift.
-- Generated assets must be imported by VICTUS, appear in the Studio Asset Store, and be usable by the terrain foliage workflow.
+## Contents
 
-## Initial pack
+- `models/grass_tuft.obj`: ground-contact grass clump.
+- `models/fern_starter.obj`: fern silhouette blockout.
+- `models/sapling_starter.obj`: stylised young broadleaf tree blockout.
+- `cards/grass_card.svg`, `fern_card.svg`, `broadleaf_card.svg`: transparent 2D source cards.
+- `catalogue.json`: stable IDs, formats, categories, representation tiers, bounds and licence metadata.
 
-Ground cover: meadow grass, tall grass, dry grass, sedge, clover, small wildflowers.
+All source assets in this starter pack are original VICTUS work and CC0-1.0. The SVGs are source artwork, not yet engine-ready texture atlases. OBJ meshes have no final PBR texture sets, authored LODs or production wind masks.
 
-Plants: fern, broadleaf ground plant, weed, sapling.
+## Required next asset tiers
 
-Shrubs: low shrub, dense branching bush, flowering shrub, dead bush.
+Expand coverage to meadow/tall/dry grass, sedge, clover, flowers, weeds, broadleaf ground plants, multiple fern types, saplings, dense and flowering shrubs, mature broadleaf trees, conifers, palms, dead trees, vines, roots, leaf litter, twigs, logs, rocks, moss and forest debris. Each species should include appropriate near/mid/far representations, material maps, preview, collision policy, wind mask, scale/bounds and provenance.
 
-Trees: young broadleaf, mature broadleaf, conifer and palm.
-
-Forest floor: leaf litter, twigs, roots, fallen branches, logs, mossy rocks and small stones.
-
-2D library: grass cards, crossed-card clumps, broadleaf cards, shrub cards, tree impostor atlases.
-
-Do not mark an item as shipped until its source, generated files, preview, catalogue entry and import validation are committed.
+See [VEGETATION.md](../../docs/VEGETATION.md) and [VEGETATION_PRODUCTION_SPEC.md](../../docs/VEGETATION_PRODUCTION_SPEC.md).
