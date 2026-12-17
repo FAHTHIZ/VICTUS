@@ -194,10 +194,14 @@ struct JumpPadComponent {
     float cooldown{0};
 };
 
-enum class TriggerAction : std::uint8_t { None, Start, Remove, Win };
+enum class TriggerAction : std::uint8_t { None, Start, Remove, Win, Animate };
 
 // Something happens when the player walks into it: signs show a message, switches start a Moving
 // Platform, doors open (Remove) once the player carries the required item, and finish lines win.
+// Animate (ADR-0288) plays `animation` on the target's Animator (the target or its first animated
+// descendant), then `animation_back` the next time, so a door, chest or lever from the VICTUS
+// Library opens and closes with Press To Use; with passable_when_open its solid colliders let the
+// player through while it is open.
 struct TriggerComponent {
     std::string player_tag{"Player"};
     std::string message;          // shown at the bottom of the screen; with Press To Use, "Hi!|Bye" is a
@@ -212,7 +216,12 @@ struct TriggerComponent {
     bool once{false};             // fires only the first time
     bool press_to_use{false};     // waits for the "interact" action (E) while the player touches it
     std::string prompt;           // shown while waiting; empty = "Press E"
+    std::string animation{"Open"};      // Animate: clip played on the target
+    std::string animation_back{"Close"}; // Animate: clip played on every second use; empty = no toggle
+    bool passable_when_open{true};      // Animate: the target's solid colliders become triggers while open
     // runtime
+    bool open{false};             // Animate: `animation` played last
+    std::vector<Uuid> opened_colliders; // colliders made passable on opening, made solid again on closing
     bool inside{false};
     bool fired{false};
     bool used{false};             // pressed during this visit
