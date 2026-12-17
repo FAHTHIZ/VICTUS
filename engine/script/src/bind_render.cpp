@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: In-game UI (ui.*), materials, colours, sprites, tilemaps, animation and particle entity methods.
 #include "script_internal.hpp"
+#include "victus/animation/hand_pose.hpp"
 
 namespace victus::script::detail {
 
@@ -565,6 +566,109 @@ int entity_play_animation(lua_State* L) {
     return 1;
 }
 
+
+// --- Hand poses (animation/hand_pose.hpp) ---------------------------------------------------
+
+namespace {
+// The entity's Animator, or the first one below it (a character's root holds its model).
+Entity hand_target(scene::Scene& s, Entity e) {
+    if (s.world().has<animation::AnimatorComponent>(e)) return e;
+    for (const Entity c : s.children(e)) {
+        const Entity a = hand_target(s, c);
+        if (a != Entity{}) return a;
+    }
+    return Entity{};
+}
+} // namespace
+
+// entity:set_hand_pose(side, preset, weight?) -> bool. `side` is "left", "right" or "both";
+// `preset` a hand preset ("relaxed", "open", "spread", "fist", "point", "grip", "pinch",
+// "thumbs_up", "peace", "rock", "claw", "ok"), "custom" or "none". Adds a HandPose to the entity's
+// Animator if it has none. False when there is no Animator or the preset is unknown.
+int entity_set_hand_pose(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const std::string side = luaL_checkstring(L, 2);
+    const std::string preset = luaL_checkstring(L, 3);
+    const float weight = std::clamp(static_cast<float>(luaL_optnumber(L, 4, 1.0)), 0.0f, 1.0f);
+    if (side != "left" && side != "right" && side != "both") luaL_error(L, "set_hand_pose: side must be \"left\", \"right\" or \"both\"");
+    if (preset != "custom" && preset != "none" && !animation::hand_preset(preset)) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    const Entity a = hand_target(s, e);
+    if (a == Entity{}) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    if (!s.world().has<animation::HandPoseComponent>(a)) s.world().add<animation::HandPoseComponent>(a);
+    auto* hp = s.world().get<animation::HandPoseComponent>(a);
+    hp->enabled = true;
+    if (side != "right") {
+        hp->left = preset;
+        hp->left_weight = weight;
+    }
+    if (side != "left") {
+        hp->right = preset;
+        hp->right_weight = weight;
+    }
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// entity:set_hand_curl({thumb, index, middle, ring, pinky, spread}, side?) -> bool. Sets the
+// "custom" shape (curl 0 = straight, 1 = closed) and switches `side` (default "both") to it.
+int entity_set_hand_curl(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    const std::string side = luaL_optstring(L, 3, "both");
+    const Entity a = hand_target(s, e);
+    if (a == Entity{}) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    if (!s.world().has<animation::HandPoseComponent>(a)) s.world().add<animation::HandPoseComponent>(a);
+    auto* hp = s.world().get<animation::HandPoseComponent>(a);
+    auto field = [&](const char* k, float& out) {
+        lua_getfield(L, 2, k);
+        if (lua_isnumber(L, -1)) out = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+    };
+    field("thumb", hp->thumb);
+    field("index", hp->index);
+    field("middle", hp->middle);
+    field("ring", hp->ring);
+    field("pinky", hp->pinky);
+    field("spread", hp->spread);
+    hp->enabled = true;
+    if (side != "right") hp->left = "custom";
+    if (side != "left") hp->right = "custom";
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// entity:hand_pose() -> {left, right, left_weight, right_weight} or nil without a HandPose.
+int entity_hand_pose(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const Entity a = hand_target(s, e);
+    const auto* hp = a == Entity{} ? nullptr : s.world().get<animation::HandPoseComponent>(a);
+    if (!hp) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 4);
+    lua_pushstring(L, hp->left.c_str());
+    lua_setfield(L, -2, "left");
+    lua_pushstring(L, hp->right.c_str());
+    lua_setfield(L, -2, "right");
+    lua_pushnumber(L, hp->left_weight);
+    lua_setfield(L, -2, "left_weight");
+    lua_pushnumber(L, hp->right_weight);
+    lua_setfield(L, -2, "right_weight");
+    return 1;
+}
 
 // entity:animation() -> {valid, clip, time, duration, playing, looping, finished, blend,
 // controlled, state, normalized_time}

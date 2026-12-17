@@ -213,6 +213,7 @@
         "get",
         "get_net",
         "give_item",
+        "hand_pose",
         "has",
         "has_authority",
         "has_tag",
@@ -268,6 +269,8 @@
         "set_destination",
         "set_emissive",
         "set_emitting",
+        "set_hand_curl",
+        "set_hand_pose",
         "set_ik_target",
         "set_material",
         "set_mesh",
@@ -362,4 +365,3 @@
     "update"
   ]
 }
-
