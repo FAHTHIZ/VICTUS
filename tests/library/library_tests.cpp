@@ -344,7 +344,7 @@ TEST_CASE("library: first-party vegetation OBJ assets are searchable and install
         {"id":"victus_veg_fern_starter","name":"Fern (Starter)","type":"model","category":"Vegetation",
          "description":"CC0 fern starter mesh.","tags":["vegetation","foliage","fern"],"author":"VICTUS","licence":"CC0-1.0",
          "files":[{"path":"vegetation/models/fern_starter.obj","bytes":300}],"triangles":12}]})";
-    auto v = std::make_unique<Victus>(base);
+    auto v = provider("victus");
     SearchQuery q;
     q.text = "grass";
     q.type = static_cast<int>(AssetType::Model);
