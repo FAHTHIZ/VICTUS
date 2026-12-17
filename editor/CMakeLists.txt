@@ -49,6 +49,27 @@ add_library(victus_editor_core STATIC
     src/bt_document.cpp
     src/bt_editor.cpp)
 add_library(VICTUS::EditorCore ALIAS victus_editor_core)
+
+# Template preview pictures for the New Project page (captured with `victus run --screenshot`,
+# see editor/data/template_previews/README.md), embedded like the starter characters (ADR-0069).
+if(MSVC)
+    set(_victus_preview_mode hex)
+else()
+    set(_victus_preview_mode incbin)
+endif()
+set(_victus_previews ${CMAKE_CURRENT_SOURCE_DIR}/data/template_previews)
+foreach(_t 3d 2d nocode nocode3d hybrid simulation multiplayer)
+    set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/template_preview_${_t}.cpp)
+    add_custom_command(OUTPUT ${_out}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${_victus_previews}/${_t}.jpg -DOUTPUT=${_out}
+                -DSYMBOL=kPreview_${_t} -DNAMESPACE=victus::editor::embedded -DMODE=${_victus_preview_mode}
+                -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+        DEPENDS ${_victus_previews}/${_t}.jpg ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+        COMMENT "Embedding template preview ${_t}.jpg"
+        VERBATIM)
+    set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_victus_previews}/${_t}.jpg)
+    target_sources(victus_editor_core PRIVATE ${_out})
+endforeach()
 target_include_directories(victus_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(victus_editor_core PUBLIC VICTUS::Scene VICTUS::Project VICTUS::Runtime VICTUS::Ui VICTUS::Gameplay VICTUS::Player VICTUS::Script VICTUS::Physics VICTUS::Audio VICTUS::Net VICTUS::Tilemap VICTUS::Library)
 victus_configure_target(victus_editor_core)

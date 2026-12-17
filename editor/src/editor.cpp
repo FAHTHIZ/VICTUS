@@ -105,6 +105,7 @@ Editor::~Editor() {
     editor_plugins_.reset();
     if (log_sink_) log::logger().remove_sink(log_sink_);
     thumbnails_.reset();
+    release_template_previews();
     cache_.reset();
     if (viewport_tex_) gpu_.device().destroy(viewport_tex_);
     if (ui_tex_) gpu_.device().destroy(ui_tex_);

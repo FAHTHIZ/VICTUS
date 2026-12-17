@@ -3958,6 +3958,21 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Studio: template previews, filters and a compact viewport overlay (ADR-0266)
+
+Built:
+- `editor/src/launcher.cpp`: New Project cards with an embedded picture of each template (`editor/data/template_previews/*.jpg`, embedded by `editor/CMakeLists.txt`), All / 2D / 3D / Hybrid / No code filters, and a details panel with the picture, tags, project form and description. The Location field leaves room for Browse; the target path and problems wrap.
+- `editor/src/panels.cpp`: viewport statistics as one line in the bottom-left corner, full list on hover (and always in the overdraw view).
+- `editor/src/widgets.cpp`: tooltips wrap.
+- `victus_editor --template X` selects that card on the launcher.
+
+Verified (2-vCPU sandbox, GCC Release, Mesa lavapipe 26.2.4):
+- Screenshots at 1600 x 900 of the launcher (`--page new`) and of the 3D template open in the Studio, reviewed by eye: three columns of cards, nothing clipped, the Create Project button visible without scrolling, and no overlap between the statistics line and the game's Controls panel.
+- `victus_editor_tests`: all cases passed.
+- clang-tidy 21 on launcher.cpp, panels.cpp and widgets.cpp: no diagnostics.
+- Not verified: Windows and macOS builds, high-DPI displays.
+- Commit: see git log.
+
 ## 2026-12-17 — Sprites in 3D scenes and a Hybrid 2.5D template (ADR-0265)
 
 Built:

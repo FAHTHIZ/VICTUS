@@ -403,8 +403,14 @@ void icon(Icon ic, ImVec4 col) {
 }
 
 void tooltip(const char* text) {
-    if (text && *text && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
-        ImGui::SetTooltip("%s", text);
+    if (!text || !*text || !ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) return;
+    // Long hints wrap at about 60 characters instead of running off the screen.
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
 }
 
 bool icon_button(const char* id, Icon ic, const char* tip, bool selected, bool enabled, ImVec4 tint) {
