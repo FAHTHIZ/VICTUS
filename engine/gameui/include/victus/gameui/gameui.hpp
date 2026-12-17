@@ -142,7 +142,9 @@ struct UiToggleComponent {
 // Shift with Left/Right/Home/End selects, Ctrl+A selects all, Ctrl (Cmd) with Left/Right and
 // Backspace/Delete works a word at a time, typing replaces the selection, Ctrl+C/X/V use the
 // system clipboard (never copying out of password fields) and held Backspace/Delete/Left/Right
-// repeat (ADR-0274).
+// repeat (ADR-0274). Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes, restoring the caret and
+// selection; a run of typing (until a space or a caret move) or of Backspace/Delete is one step,
+// up to 100 steps per field being edited. Changing `text` from outside clears the history (ADR-0287).
 struct UiTextInputComponent {
     std::string text;
     std::string placeholder{"Type here"};
