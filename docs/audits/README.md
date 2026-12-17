@@ -4,11 +4,11 @@ These notes are point-in-time research and audits. Each one records its date and
 
 ## Standing audits
 
-- [COMPETITOR_BENCHMARK.md](COMPETITOR_BENCHMARK.md): feature table comparing VICTUS with Godot, Unity and Unreal (Workstream F).
+- [COMPETITOR_BENCHMARK.md](COMPETITOR_BENCHMARK.md): feature table comparing VICTUS with Godot, Unity and Unreal.
 - [ENGINE_LANDSCAPE_AND_GAP_AUDIT.md](ENGINE_LANDSCAPE_AND_GAP_AUDIT.md): the gap register (GAP-xx rows).
 - [STUDIO_UX_AUDIT.md](STUDIO_UX_AUDIT.md): Studio UX audit (Phase 0).
 - [PHOTOREAL_LOW_END_AUDIT.md](PHOTOREAL_LOW_END_AUDIT.md): photoreal rendering on low-end hardware.
-- [CAMERA_RESPONSIVE_LOD.md](CAMERA_RESPONSIVE_LOD.md): camera-responsive LOD (Workstream H1/H3).
+- [CAMERA_RESPONSIVE_LOD.md](CAMERA_RESPONSIVE_LOD.md): camera-responsive LOD.
 - [LOW_TIER_AA.md](LOW_TIER_AA.md): anti-aliasing for the low tier (ADR-0188).
 
 ## Research notes, November 2026
