@@ -63,8 +63,8 @@ Status: **open** · **partly** (some of it exists) · **blocked** (needs hardwar
 | ID | Gap | Leaders | VICTUS today | Sev. | Status | Fix direction |
 |---|---|---|---|---|---|---|
 | GAP-01 | **No shipped game / external user** | Thousands of shipped titles (GameDiscoverCo data) | None; Special Ops is internal and unfinished | S1 | open | Finish one short showcase and release it; collect external feedback |
-| GAP-02 | **Never rendered on a real GPU** | Device-class render paths (UE mobile docs) | lavapipe, Mesa GLES, CI virtual Apple GPU only | S1 | blocked (hardware) | Record captures on the owner's Hot 10S; keep `docs/PLATFORM_SUPPORT.md` explicit |
-| GAP-03 | **Android APK never installed by VICTUS's own process** | Standalone Android export in Godot 4.7; Defold deploys without Android Studio | APK builds in CI; the game's APKs were sideloaded by the owner, but no frame-time capture exists | S1 | blocked (device) | Device-run checklist + on-device stats overlay export (ready before the device run) |
+| GAP-02 | **Never rendered on a real GPU** | Device-class render paths (UE mobile docs) | lavapipe, Mesa GLES, CI virtual Apple GPU only | S1 | blocked (hardware) | Record captures on the maintainer's Hot 10S; keep `docs/PLATFORM_SUPPORT.md` explicit |
+| GAP-03 | **Android APK never installed by VICTUS's own process** | Standalone Android export in Godot 4.7; Defold deploys without Android Studio | APK builds in CI; the game's APKs were sideloaded by the maintainer, but no frame-time capture exists | S1 | blocked (device) | Device-run checklist + on-device stats overlay export (ready before the device run) |
 | GAP-04 | **No GPU timings** | Godot, Unity, Unreal all document GPU profiling | SDL_GPU has no timestamp queries | S1 | open | ADR: backend extension for Vulkan/GLES timestamp queries behind the RHI, or fence-based per-pass CPU timing as a fallback. Unity's Highlights module and Unreal Insights compared in [PROFILING_AND_MOVEMENT_RESEARCH_2026_11.md](PROFILING_AND_MOVEMENT_RESEARCH_2026_11.md) |
 | GAP-05 | **No empty-project size / startup baseline** | Defold publishes 2.56 MB empty Android build; Unity 31.75 MB; Godot 25.29 MB | Not measured | S2 | open | Measure empty-template APK size and cold start; add to `docs/PERFORMANCE_STRATEGY.md` |
 
@@ -145,7 +145,7 @@ Evidence and fix directions are in [UNITY_UNREAL_2026_11.md](UNITY_UNREAL_2026_1
 
 ## 5. The showcase-critical path
 
-For the owner's chosen showcase (a living stylised city, simulated, on an entry phone), the **S1 gaps form one dependency chain**. Closing them is the work plan:
+For the maintainer's chosen showcase (a living stylised city, simulated, on an entry phone), the **S1 gaps form one dependency chain**. Closing them is the work plan:
 
 1. **GAP-08 persistent GPU instancing + GPU culling.** Without it, thousands of buildings, props, cars and people cost CPU per instance per frame on a phone with a weak CPU.
 2. **GAP-09 simulation scheduler with LOD.** Thousands of agents need phases and tiered tick rates; off-screen agents keep living at a low rate (the Matrix Awakens "whether you are looking or not" property, [Epic](https://www.unrealengine.com/en-US/blog/introducing-the-matrix-awakens-an-unreal-engine-5-experience)).
@@ -156,13 +156,13 @@ For the owner's chosen showcase (a living stylised city, simulated, on an entry 
 7. **GAP-14 emissive night lighting** for the day/night toggle.
 8. **GAP-04 GPU timings + GAP-02/03 device captures**, so every claim in the showcase is measured on the Hot 10S.
 
-Each step lands as an engine feature with tests and a sample, not as game-side code (the AGENTS.md rule against hard-coded showcase behaviour).
+Each step lands as an engine feature with tests and a sample, not as game-side code (the project rule against hard-coded showcase behaviour).
 
 ## 6. Coordination with other work
 
 - Another session is active on `main` (ADR-0155 to 0161 and `docs/SHOWCASE_GAME_BLUEPRINT.md` landed on 2026-11-21). This audit adds files and appends to ROADMAP/STATUS only; it does not edit that session's ADRs or code.
-- `docs/SHOWCASE_GAME_BLUEPRINT.md` proposes *The Hollow Current* (third-person exploration adventure). On 2026-11-21 the owner chose a simulation-heavy *Matrix Awakens*-style showcase instead, with stylised realism (not photorealism) and assets made in Blender. Both blueprints share the S1 engine work above except GAP-20/22/24; the choice of game is the owner's and is recorded here, not decided by this audit.
-- Priority 0 in ROADMAP ("photoreal on low-end hardware") predates the owner's 2026-11-21 move to stylised realism. Its finished items (baked lighting, packed HDR, FP16, upscaler) all still serve the new direction; no item needs to be reverted.
+- `docs/SHOWCASE_GAME_BLUEPRINT.md` proposes *The Hollow Current* (third-person exploration adventure). On 2026-11-21 the maintainer chose a simulation-heavy *Matrix Awakens*-style showcase instead, with stylised realism (not photorealism) and assets made in Blender. Both blueprints share the S1 engine work above except GAP-20/22/24; the choice of game is the maintainer's and is recorded here, not decided by this audit.
+- Priority 0 in ROADMAP ("photoreal on low-end hardware") predates the maintainer's 2026-11-21 move to stylised realism. Its finished items (baked lighting, packed HDR, FP16, upscaler) all still serve the new direction; no item needs to be reverted.
 
 ## 7. Re-run conditions
 
