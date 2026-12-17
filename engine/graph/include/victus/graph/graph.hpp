@@ -115,7 +115,7 @@ struct GraphFunction {
     // Function-local variables: Get/Set Variable nodes inside the function read and write a fresh
     // copy on every call (so recursion is safe). They shadow graph variables of the same name.
     std::vector<GraphVariable> locals;
-    [[nodiscard]] const GraphVariable* local(std::string_view name) const noexcept;
+    [[nodiscard]] const GraphVariable* local(std::string_view local_name) const noexcept;
 };
 
 // An editor-only frame drawn behind nodes, with a title. Never affects the compiled script.

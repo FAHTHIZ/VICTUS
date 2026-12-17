@@ -463,9 +463,9 @@ const GraphVariable* ScriptGraph::variable(std::string_view name) const noexcept
     return nullptr;
 }
 
-const GraphVariable* GraphFunction::local(std::string_view name) const noexcept {
+const GraphVariable* GraphFunction::local(std::string_view local_name) const noexcept {
     for (const auto& v : locals)
-        if (v.name == name) return &v;
+        if (v.name == local_name) return &v;
     return nullptr;
 }
 
