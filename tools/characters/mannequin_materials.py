@@ -553,7 +553,8 @@ def armor_maps(tx, P, N, L: Landmarks, style, kind, cuff, trim, attrs, seed, ton
     if L.key == "nova":
         vz, vw, vh, vt = zt(0.875), 0.040, 0.032, 0.0085
     else:
-        vz, vw, vh, vt = zt(0.80), 0.050, 0.044, 0.0105
+        # The sheet's Orion: a bold block V, its strokes about a third of its width.
+        vz, vw, vh, vt = zt(0.80), 0.046, 0.042, 0.0165
     fr_ = (plate & (N[:, 1] < -0.35) & (np.abs(P[:, 0]) < vw + 0.01) & (np.abs(P[:, 2] - vz) < vh)).astype(float)
     if fr_.any():
         x_ = np.abs(P[:, 0])
@@ -579,20 +580,27 @@ def armor_maps(tx, P, N, L: Landmarks, style, kind, cuff, trim, attrs, seed, ton
         h += vmask * 0.0008 - bev * 0.0002
         cavity -= bev * 0.4
 
-    if L.key == "nova":
-        # The sheet's small "NOVA" lettering under the V (ADR-0252): a stroke font painted black.
-        th_, lw_, gap_ = 0.0095, 0.0068, 0.0032  # letter height, width, spacing (metres)
+    if True:
+        # The sheet's small lettering under the V: "NOVA" painted black on Nova (ADR-0252),
+        # "VICTUS" in brushed silver on Orion. A stroke font.
+        word = "NOVA" if L.key == "nova" else "VICTUS"
+        th_, lw_, gap_ = (0.0095, 0.0068, 0.0032) if L.key == "nova" else (0.0085, 0.0060, 0.0026)
         glyphs = {"N": [((0, 0), (0, 1)), ((0, 1), (1, 0)), ((1, 0), (1, 1))],
                   "O": [((0, 0), (1, 0)), ((1, 0), (1, 1)), ((1, 1), (0, 1)), ((0, 1), (0, 0))],
                   "V": [((0, 1), (0.5, 0)), ((0.5, 0), (1, 1))],
-                  "A": [((0, 0), (0.5, 1)), ((0.5, 1), (1, 0)), ((0.22, 0.42), (0.78, 0.42))]}
-        tw_ = 4 * lw_ + 3 * gap_
+                  "A": [((0, 0), (0.5, 1)), ((0.5, 1), (1, 0)), ((0.22, 0.42), (0.78, 0.42))],
+                  "I": [((0.5, 0), (0.5, 1))],
+                  "C": [((1, 1), (0, 1)), ((0, 1), (0, 0)), ((0, 0), (1, 0))],
+                  "T": [((0, 1), (1, 1)), ((0.5, 1), (0.5, 0))],
+                  "U": [((0, 1), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, 1))],
+                  "S": [((1, 1), (0, 1)), ((0, 1), (0, 0.5)), ((0, 0.5), (1, 0.5)), ((1, 0.5), (1, 0)), ((1, 0), (0, 0))]}
+        tw_ = len(word) * lw_ + (len(word) - 1) * gap_
         tz0 = vz - vh * 0.5 - 0.010 - th_
         tsel = plate & (N[:, 1] < -0.35) & (np.abs(P[:, 0]) < tw_) & (np.abs(P[:, 2] - tz0 - th_ * 0.5) < th_)
         if tsel.any():
             Q = np.stack([P[tsel, 0], P[tsel, 2]], 1)
             dmin = np.full(len(Q), 1.0)
-            for i, ch in enumerate("NOVA"):
+            for i, ch in enumerate(word):
                 # She faces -Y, so the viewer's left is -X: letters run from -X to +X.
                 x0 = -tw_ * 0.5 + i * (lw_ + gap_)
                 for (ax0, az0), (ax1, az1) in glyphs[ch]:
@@ -603,8 +611,43 @@ def armor_maps(tx, P, N, L: Landmarks, style, kind, cuff, trim, attrs, seed, ton
                     dmin = np.minimum(dmin, np.linalg.norm(Q - a0 - u[:, None] * dv[None], axis=1))
             tm = np.zeros(len(P))
             tm[tsel] = soft(dmin, 0.00085 - 0.0004, 0.00085)
-            col = col * (1 - tm[:, None]) + accent * tm[:, None]
-            rough = rough * (1 - tm) + 0.3 * tm
+            if L.key == "nova":
+                col = col * (1 - tm[:, None]) + accent * tm[:, None]
+                rough = rough * (1 - tm) + 0.3 * tm
+            else:
+                col = col * (1 - tm[:, None]) + np.array([0.62, 0.63, 0.65]) * tm[:, None]
+                rough = rough * (1 - tm) + 0.35 * tm
+                metal = np.maximum(metal, tm * 0.5)
+
+    if L.key != "nova":
+        # The sheet's Orion: small red indicator lights set into the armour (both sides of the
+        # breastplate under the arms, the ribs beside the abdominal plates, the front of the
+        # pauldrons, the belt and the outer thighs), each a lit lens in a dark bezel.
+        lamps = []
+        for sx in (1.0, -1.0):
+            for t_, x_ in ((0.86, 0.150), (0.80, 0.152), (0.66, 0.135), (0.58, 0.125), (0.50, 0.118), (0.42, 0.112),
+                           (0.17, 0.148)):
+                lamps.append(np.array([sx * x_, 0.0, zt(t_)]))
+        sel_ = plate & (N[:, 1] < -0.15) & (P[:, 1] < J["Hips"][0][1])
+        if sel_.any():
+            Q = P[sel_]
+            lit = np.zeros(len(Q))
+            bez = np.zeros(len(Q))
+            for c_ in lamps:
+                # Nearest front-facing point at this height and lateral offset.
+                d_ = np.hypot(Q[:, 0] - c_[0], Q[:, 2] - c_[2])
+                lit = np.maximum(lit, soft(d_, 0.0040, 0.0050))
+                bez = np.maximum(bez, np.exp(-((d_ - 0.0062) / 0.0010) ** 2))
+            m_ = np.zeros(len(P))
+            b_ = np.zeros(len(P))
+            m_[sel_] = lit
+            b_[sel_] = bez
+            lamp_c = np.asarray(style.glow, float)
+            em += m_[:, None] * lamp_c[None] * 2.5
+            col = col * (1 - m_[:, None]) + lamp_c[None] * 0.35 * m_[:, None]
+            rough = rough * (1 - m_) + 0.1 * m_
+            h += m_ * 0.0004 - b_ * 0.0003
+            cavity -= b_ * 0.4
 
     if L.key == "nova":
         # The sheet's Nova (ADR-0252): every graphite piece (corset, spine, lames, knee and elbow
