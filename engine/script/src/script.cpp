@@ -259,6 +259,7 @@ void open_victus_libs(lua_State* L) {
                                   {"set_lowpass", audio_set_lowpass}, {"lowpass", audio_lowpass},
                                   {"set_reverb_send", audio_set_reverb_send}, {"reverb_send", audio_reverb_send},
                                   {"set_reverb_decay", audio_set_reverb_decay}, {"reverb_decay", audio_reverb_decay},
+                                  {"set_reverb_damping", audio_set_reverb_damping}, {"reverb_damping", audio_reverb_damping},
                                   {"acoustics", audio_acoustics},
                                   {nullptr, nullptr}};
     register_lib(L, "audio", audio_fns);

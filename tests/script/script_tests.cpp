@@ -1183,8 +1183,9 @@ return Speaker
 audio.set_lowpass("Sfx", 800)
 audio.set_reverb_send("Ambient", 0.4)
 audio.set_reverb_decay(0.5)
+audio.set_reverb_damping(0.8)
 audio.set_reverb_send("Master", 1)
-return { audio.lowpass("Sfx"), audio.reverb_send("Ambient"), audio.reverb_decay(), audio.reverb_send("Master") }
+return { audio.lowpass("Sfx"), audio.reverb_send("Ambient"), audio.reverb_decay(), audio.reverb_send("Master"), audio.reverb_damping() }
 )lua", &s);
     REQUIRE(fx.ok());
     CHECK((*a)->bus_lowpass(audio::Bus::Sfx) == doctest::Approx(800.0f));
@@ -1192,6 +1193,8 @@ return { audio.lowpass("Sfx"), audio.reverb_send("Ambient"), audio.reverb_decay(
     CHECK((*a)->reverb_decay() == doctest::Approx(0.5f));
     CHECK(fx.value()[std::size_t{0}].as_number() == doctest::Approx(800.0));
     CHECK(fx.value()[std::size_t{3}].as_number() == doctest::Approx(0.0));
+    CHECK((*a)->reverb_damping() == doctest::Approx(0.8f));
+    CHECK(fx.value()[std::size_t{4}].as_number() == doctest::Approx(0.8));
     // Acoustics: the listener (origin) is inside a reverb zone; an entity without a voice has no occlusion.
     const Entity hall = s.create("Hall");
     s.world().add<audio::ReverbZoneComponent>(hall);

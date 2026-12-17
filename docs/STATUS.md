@@ -3965,6 +3965,21 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Diffuse stereo reverb (ADR-0273)
+
+Built:
+- `engine/audio/src/reverb.cpp`: the shared reverb send is now six early-reflection taps (7.1–41.3 ms), eight damped feedback combs per side (Freeverb tunings, right side offset by 23 samples) and four series all-passes, replacing the four undamped combs that rang as a train of discrete echoes. A miniaudio custom node runs it with null-input support so tails keep ringing after a sound stops.
+- `damping` (0..1, default 0.25) on `ReverbZone`, `AcousticState`, `AudioEngine::set_reverb_damping` / `reverb_damping` and Luau `audio.set_reverb_damping` / `audio.reverb_damping` (and `damping` in `audio.acoustics()`); zones blend it like `decay`, `stop_all` resets it.
+- Output level was matched to the old reverb so existing mixes keep their loudness (0.94–1.18x across decays).
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_audio_tests`: 28/28 pass, including the new `tests/audio/reverb_tests.cpp` (echo density of an impulse tail 0.83 against 0.0066 for the old combs, left/right correlation 0.03, first reflection at 7.104 ms, longer decay and higher damping behave as expected, width and parameter clamping, null input, 60 s stability with no NaN or growth, loudness against the old reverb).
+- Engine path: tail RMS 0.140 at decay 0.9 against 0.0156 at 0.3; the hall preset zone tail 0.083.
+- Cost: 2.6 ms of CPU per second of 48 kHz stereo audio at -O2 (45 ms at -O0); about 118 KB of delay lines.
+- `victus_script_tests` including the frozen 1.2 API snapshot; `tools/lint/check_docs.py`.
+
+Not verified: never listened to on speakers or headphones, and not run on Android or Windows hardware; quality was judged only by the measurements above.
+
 ## 2026-12-17 — UI Editor: multi-select, align, distribute and match size (ADR-0272)
 
 Built:

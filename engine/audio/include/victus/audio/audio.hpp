@@ -6,9 +6,9 @@
 //   and all of them feed Master. Bus volumes are per AudioEngine (game settings), not per scene.
 // - Bus effects: each bus has an optional low-pass filter (2nd-order Butterworth, e.g. muffled
 //   sound under water or behind a pause menu), and every bus except Master has a reverb send into
-//   one shared reverb (four parallel feedback comb filters, Freeverb tunings) that returns into
-//   Master. Both are off by default (a bypassed filter is not in the signal path; an unused
-//   reverb still runs its four combs on silence).
+//   one shared stereo reverb that returns into Master (ADR-0273): early reflections, eight damped
+//   comb filters per side and four all-pass diffusers in the Freeverb arrangement. Both are off by
+//   default (a bypassed filter is not in the signal path; an unused reverb still runs on silence).
 // - Spatial sources follow their entity's world transform and are attenuated/panned relative to
 //   the active listener: the first enabled AudioListener, else the primary camera, else the origin.
 // - The engine can run without an output device (`null_device`, or automatically when no device
@@ -99,6 +99,7 @@ struct ReverbZoneComponent {
     math::Vec3 size{10.0f, 4.0f, 10.0f};
     float fade{2.0f};      // metres
     float decay{0.8f};     // reverb comb feedback, [0, 0.95]
+    float damping{0.25f};  // high-frequency absorption of the tail, [0, 1]
     float wet{0.35f};      // reverb send for the Sfx, Ambient and Voice buses, [0, 1]
     float lowpass{0.0f};   // Hz on the same buses, 0 = none
     std::int32_t priority{0};
@@ -162,6 +163,7 @@ struct AcousticState {
     float zone_weight{0};                // smoothed, [0, 1]
     float underwater{0};                 // smoothed weight, [0, 1]
     float decay{0.7f};
+    float damping{0.25f};
     std::array<float, kBusCount> send{};
     std::array<float, kBusCount> lowpass{}; // 0 = bypassed
     std::uint32_t rays{0};               // occlusion rays traced in the latest update
@@ -217,6 +219,10 @@ public:
     // Feedback of the reverb's comb filters, clamped to [0, 0.95]: higher rings longer.
     void set_reverb_decay(float decay);
     [[nodiscard]] float reverb_decay() const;
+    // High-frequency damping of the reverb tail, clamped to [0, 1] (default 0.25): 0 rings bright,
+    // 1 dark. Reset by stop_all like the other effects.
+    void set_reverb_damping(float damping);
+    [[nodiscard]] float reverb_damping() const;
 
     // Pulls mixed interleaved float frames (only without a device). Returns frames written.
     std::size_t render(float* out, std::size_t frames);

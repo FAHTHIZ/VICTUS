@@ -2,6 +2,7 @@
 #include "victus/audio/audio.hpp"
 
 #include "acoustics.hpp"
+#include "reverb.hpp"
 #include "victus/gameplay/queries.hpp"
 #include "victus/gameplay/water.hpp"
 
@@ -80,6 +81,7 @@ void register_components() {
             .field(&ReverbZoneComponent::size, "size", {.min = 0, .max = 1e5f, .speed = 0.05f, .tooltip = "Box size in local space"})
             .field(&ReverbZoneComponent::fade, "fade", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Metres outside the box over which the zone fades"})
             .field(&ReverbZoneComponent::decay, "decay", {.min = 0, .max = 0.95f, .speed = 0.005f})
+            .field(&ReverbZoneComponent::damping, "damping", {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "High-frequency absorption of the tail: 0 bright (tiles, stone), 1 dark (curtains, foliage)"})
             .field(&ReverbZoneComponent::wet, "wet", {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Reverb send of the Sfx, Ambient and Voice buses"})
             .field(&ReverbZoneComponent::lowpass, "lowpass", {.min = 0, .max = 24000, .speed = 10, .tooltip = "Hz, 0 = none"})
             .field(&ReverbZoneComponent::priority, "priority", {.min = -1000, .max = 1000})
@@ -259,6 +261,27 @@ struct PackVfs {
     }
 };
 
+constexpr float kDefaultDamping = 0.25f;
+
+// miniaudio node wrapping the shared reverb. `base` must stay the first member: miniaudio treats
+// the node pointer as an ma_node_base.
+struct ReverbNode {
+    ma_node_base base{};
+    detail::Reverb dsp;
+};
+
+void reverb_process(ma_node* node, const float** in, ma_uint32* in_count, float** out, ma_uint32* out_count) {
+    auto* n = static_cast<ReverbNode*>(node);
+    const ma_uint32 frames = *out_count; // same rate in and out: miniaudio passes equal counts
+    if (in_count != nullptr) *in_count = frames;
+    const float* src = in != nullptr ? in[0] : nullptr;
+    n->dsp.process(src, out[0], frames, ma_node_get_output_channels(node, 0));
+}
+
+// Continuous processing keeps the tail ringing after every send has gone quiet; null input is
+// silence.
+ma_node_vtable kReverbVtable{reverb_process, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT};
+
 struct AudioEngine::Impl {
     EngineOptions options;
     PackVfs vfs; // outlives `engine` (uninitialized explicitly in ~AudioEngine)
@@ -276,12 +299,12 @@ struct AudioEngine::Impl {
     std::array<bool, kBusCount> fx_ok{};
     std::array<float, kBusCount> lowpass{};
     std::array<float, kBusCount> send{};
-    static constexpr std::size_t kCombs = 4;
-    ma_splitter_node reverb_in{};
-    bool reverb_in_ok{false};
-    std::array<ma_delay_node, kCombs> combs{};
-    std::array<bool, kCombs> comb_ok{};
+    // The shared reverb (ADR-0273): one custom node running detail::Reverb. Every bus send
+    // attaches to its single input bus (miniaudio mixes them) and it returns into Master.
+    ReverbNode reverb_node{};
+    bool reverb_ok{false};
     float decay{0.7f};
+    float damping{kDefaultDamping};
     std::unordered_map<Entity, Voice, ecs::EntityHash> voices;
     std::unordered_set<Entity, ecs::EntityHash> autostarted;
     std::deque<OneShotVoice> one_shots;
@@ -299,8 +322,9 @@ struct AudioEngine::Impl {
         float underwater{0};
         std::array<float, kBusCount> send{}, lowpass{};
         float decay{0.7f};
+        float zone_damping{kDefaultDamping}, damping{kDefaultDamping};
         std::array<float, kBusCount> applied_send{}, applied_lowpass{};
-        float applied_decay{0.7f};
+        float applied_decay{0.7f}, applied_damping{kDefaultDamping};
         std::uint32_t rays{0}, occluded{0};
         std::uint64_t cursor{0}; // round-robin position (entity bits) for the ray budget
     } ac;
@@ -446,10 +470,10 @@ struct AudioEngine::Impl {
     }
 
     void apply_send(std::size_t i) {
-        if (!fx_ok[i] || i == 0 || !reverb_in_ok) return;
+        if (!fx_ok[i] || i == 0 || !reverb_ok) return;
         ac.applied_send[i] = ac.send[i];
         ma_node_set_output_bus_volume(&splitters[i], 1, ac.send[i]);
-        if (ac.send[i] > 0.0f) ma_node_attach_output_bus(&splitters[i], 1, &reverb_in, 0);
+        if (ac.send[i] > 0.0f) ma_node_attach_output_bus(&splitters[i], 1, &reverb_node, 0);
         else ma_node_detach_output_bus(&splitters[i], 1);
     }
 
@@ -459,21 +483,15 @@ struct AudioEngine::Impl {
         ma_node_graph* graph = ma_engine_get_node_graph(&engine);
         const ma_uint32 ch = ma_engine_get_channels(&engine);
         const ma_uint32 rate = ma_engine_get_sample_rate(&engine);
-        ma_splitter_node_config rc = ma_splitter_node_config_init(ch);
-        rc.outputBusCount = kCombs;
-        reverb_in_ok = ma_splitter_node_init(graph, &rc, nullptr, &reverb_in) == MA_SUCCESS;
-        // Freeverb comb lengths at 44.1 kHz, scaled to the engine rate.
-        constexpr std::array<double, kCombs> tuning{1557, 1617, 1491, 1422};
-        for (std::size_t c = 0; reverb_in_ok && c < kCombs; ++c) {
-            const auto frames = static_cast<ma_uint32>(tuning[c] * rate / 44100.0);
-            ma_delay_node_config dc = ma_delay_node_config_init(ch, rate, frames, decay);
-            dc.delay.wet = 1.0f; // ma_delay outputs only the delayed signal; `dry` scales the input
-            dc.delay.dry = 1.0f;
-            comb_ok[c] = ma_delay_node_init(graph, &dc, nullptr, &combs[c]) == MA_SUCCESS;
-            if (!comb_ok[c]) continue;
-            ma_node_attach_output_bus(&reverb_in, static_cast<ma_uint32>(c), &combs[c], 0);
-            ma_node_set_output_bus_volume(&combs[c], 0, 1.0f / static_cast<float>(kCombs));
-            ma_node_attach_output_bus(&combs[c], 0, &groups[0], 0);
+        if (reverb_node.dsp.init(rate)) {
+            reverb_node.dsp.set_decay(decay);
+            reverb_node.dsp.set_damping(damping);
+            ma_node_config nc = ma_node_config_init();
+            nc.vtable = &kReverbVtable;
+            nc.pInputChannels = &ch;
+            nc.pOutputChannels = &ch;
+            reverb_ok = ma_node_init(graph, &nc, nullptr, &reverb_node) == MA_SUCCESS;
+            if (reverb_ok) ma_node_attach_output_bus(&reverb_node, 0, &groups[0], 0);
         }
         for (std::size_t i = 0; i < kBusCount; ++i) {
             const ma_splitter_node_config sc = ma_splitter_node_config_init(ch);
@@ -499,11 +517,8 @@ struct AudioEngine::Impl {
             ma_lpf_node_uninit(&lpfs[i], nullptr);
             fx_ok[i] = false;
         }
-        if (reverb_in_ok) ma_splitter_node_uninit(&reverb_in, nullptr);
-        reverb_in_ok = false;
-        for (std::size_t c = 0; c < kCombs; ++c)
-            if (comb_ok[c]) ma_delay_node_uninit(&combs[c], nullptr);
-        comb_ok.fill(false);
+        if (reverb_ok) ma_node_uninit(&reverb_node, nullptr);
+        reverb_ok = false;
     }
 
     Result<fs::Path> resolve(std::string_view clip) const {
@@ -601,8 +616,12 @@ struct AudioEngine::Impl {
         ac.decay = decay + (ac.zone_decay - decay) * ac.zone_w;
         if (ac.decay != ac.applied_decay && (std::abs(ac.decay - ac.applied_decay) > 0.002f || ac.decay == decay)) {
             ac.applied_decay = ac.decay;
-            for (std::size_t c = 0; c < kCombs; ++c)
-                if (comb_ok[c]) ma_delay_node_set_decay(&combs[c], ac.decay);
+            if (reverb_ok) reverb_node.dsp.set_decay(ac.decay);
+        }
+        ac.damping = damping + (ac.zone_damping - damping) * ac.zone_w;
+        if (ac.damping != ac.applied_damping) {
+            ac.applied_damping = ac.damping;
+            if (reverb_ok) reverb_node.dsp.set_damping(ac.damping);
         }
     }
 
@@ -635,14 +654,17 @@ struct AudioEngine::Impl {
         if (best_z) {
             const float zd = std::clamp(std::isfinite(best_z->decay) ? best_z->decay : 0.7f, 0.0f, 0.95f);
             const float zw = std::clamp(std::isfinite(best_z->wet) ? best_z->wet : 0.0f, 0.0f, 1.0f);
+            const float zdamp = std::clamp(std::isfinite(best_z->damping) ? best_z->damping : kDefaultDamping, 0.0f, 1.0f);
             const float zl = best_z->lowpass > 0.0f && std::isfinite(best_z->lowpass) ? std::log2(std::max(20.0f, best_z->lowpass))
                                                                                         : std::log2(detail::kNoFilterHz);
             if (ac.zone_w <= 1e-3f) { // entering from silence: take the zone's character directly
                 ac.zone_decay = zd;
+                ac.zone_damping = zdamp;
                 ac.zone_wet = zw;
                 ac.zone_log_lp = zl;
             } else {
                 ac.zone_decay += (zd - ac.zone_decay) * k;
+                ac.zone_damping += (zdamp - ac.zone_damping) * k;
                 ac.zone_wet += (zw - ac.zone_wet) * k;
                 ac.zone_log_lp += (zl - ac.zone_log_lp) * k;
             }
@@ -1012,6 +1034,7 @@ void AudioEngine::stop_all() {
         set_bus_reverb_send(static_cast<Bus>(i), 0.0f);
     }
     set_reverb_decay(0.7f);
+    set_reverb_damping(kDefaultDamping);
     impl_->reset_acoustics();
 }
 
@@ -1215,6 +1238,11 @@ void AudioEngine::set_reverb_decay(float decay) {
     impl_->refresh_effects();
 }
 float AudioEngine::reverb_decay() const { return impl_->decay; }
+void AudioEngine::set_reverb_damping(float damping) {
+    impl_->damping = std::isfinite(damping) ? std::clamp(damping, 0.0f, 1.0f) : kDefaultDamping;
+    impl_->refresh_effects();
+}
+float AudioEngine::reverb_damping() const { return impl_->damping; }
 
 std::size_t AudioEngine::render(float* out, std::size_t frames) {
     if (impl_->device || !out || frames == 0) return 0;
@@ -1252,6 +1280,7 @@ AcousticState AudioEngine::acoustics() const {
     st.zone_weight = ac.zone_w;
     st.underwater = ac.underwater;
     st.decay = ac.decay;
+    st.damping = ac.damping;
     st.send = ac.send;
     st.lowpass = ac.lowpass;
     st.rays = ac.rays;
