@@ -107,6 +107,8 @@ void open_victus_libs(lua_State* L) {
                                 {"audio_occlusion", entity_audio_occlusion},
                                 {"set_text", entity_set_text},
                                 {"set_text_key", entity_set_text_key},
+                                {"set_text_count", entity_set_text_count},
+                                {"shown_text", entity_shown_text},
                                 {"scroll_to", entity_scroll_to},
                                 {"scroll", entity_scroll},
                                 {"text", entity_text},

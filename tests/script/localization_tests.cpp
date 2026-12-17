@@ -330,3 +330,77 @@ TEST_CASE("script: loc.ordinal picks ordinal forms and loc.ordinal_category repo
     CHECK(eval_str(*host, "return loc.ordinal('race.place', 2)") == "2e");
     CHECK_FALSE(host->eval("return loc.ordinal('race.place')").ok());
 }
+
+TEST_CASE("localization: keyed UiText picks plural forms for its count (ADR-0296)") {
+    gameui::Localization loc("en");
+    auto en = gameui::StringTable::parse(R"j({"strings":{"coins":{"=0":"No coins","one":"{count} coin","other":"{count} coins"},
+        "place":{"one":"{count}st","two":"{count}nd","few":"{count}rd","other":"{count}th"},"title":"Hi {count}"}})j");
+    REQUIRE(en.ok());
+    loc.add("en", std::move(*en));
+    gameui::UiTextComponent t;
+    t.text = "fallback";
+    CHECK(gameui::shown_text(t, &loc) == "fallback");
+    t.key = "coins";
+    CHECK(gameui::shown_text(t, &loc) == "fallback"); // plural keys need a plural mode
+    t.plural = gameui::TextCount::Cardinal;
+    CHECK(gameui::shown_text(t, &loc) == "No coins");
+    t.count = 1;
+    CHECK(gameui::shown_text(t, &loc) == "1 coin");
+    t.count = 2.5f;
+    CHECK(gameui::shown_text(t, &loc) == "2.5 coins");
+    t.count = 1000000;
+    CHECK(gameui::shown_text(t, &loc) == "1000000 coins");
+    t.key = "place";
+    t.plural = gameui::TextCount::Ordinal;
+    t.count = 23;
+    CHECK(gameui::shown_text(t, &loc) == "23rd");
+    t.count = 12;
+    CHECK(gameui::shown_text(t, &loc) == "12th");
+    t.key = "title"; // a plain string: count still fills {count}
+    CHECK(gameui::shown_text(t, &loc) == "Hi 12");
+    t.plural = gameui::TextCount::None;
+    CHECK(gameui::shown_text(t, &loc) == "Hi {count}");
+    t.key = "missing";
+    t.plural = gameui::TextCount::Cardinal;
+    CHECK(gameui::shown_text(t, &loc) == "fallback");
+    CHECK(gameui::shown_text(t, nullptr) == "fallback");
+    CHECK(gameui::format_count(-0.0f) == "0");
+    CHECK(gameui::format_count(0.1f) == "0.1");
+    CHECK(gameui::format_count(-7) == "-7");
+    CHECK(gameui::format_count(1e7f) == "10000000");
+}
+
+TEST_CASE("script: entity:set_text_count drives a keyed UiText's plural form (ADR-0296)") {
+    LocDir d;
+    d.write("localization/en.vstrings",
+            R"j({"strings":{"hud":{"coins":{"one":"{count} coin","other":"{count} coins"},"rank":{"one":"{count}st","two":"{count}nd","few":"{count}rd","other":"{count}th"}}}})j");
+    auto host = host_for(d);
+    gameui::register_components();
+    script::register_components();
+    Scene s;
+    const Entity c = s.create("Canvas");
+    s.world().add<gameui::UiCanvasComponent>(c);
+    const Entity label = s.create("Coins", c);
+    s.world().add<gameui::UiRectComponent>(label).size = {200, 40};
+    auto& t = s.world().add<gameui::UiTextComponent>(label);
+    t.key = "hud.coins";
+    gameplay::FrameTime ft;
+    ft.dt = 1.0f / 60.0f;
+    host->update(s, ft, nullptr);
+    REQUIRE(host->eval("scene.find('Coins'):set_text_count(3)", &s).ok());
+    gameui::layout(s);
+    std::vector<gameui::DrawItem> items;
+    gameui::build_draw_list(s, items);
+    REQUIRE(items.size() == 1);
+    CHECK(items[0].text == "3 coins");
+    CHECK(s.world().get<gameui::UiTextComponent>(label)->plural == gameui::TextCount::Cardinal);
+    REQUIRE(host->eval("scene.find('Coins'):set_text_count(1)", &s).ok());
+    CHECK(eval_str(*host, "return scene.find('Coins'):shown_text()", &s) == "1 coin");
+    REQUIRE(host->eval("local e = scene.find('Coins') e:set_text_key('hud.rank') e:set_text_count(22, 'ordinal')", &s).ok());
+    gameui::build_draw_list(s, items);
+    CHECK(items[0].text == "22nd");
+    REQUIRE(host->eval("scene.find('Coins'):set_text_count(4)", &s).ok()); // keeps ordinal
+    CHECK(eval_str(*host, "return scene.find('Coins'):shown_text()", &s) == "4th");
+    CHECK_FALSE(host->eval("scene.find('Coins'):set_text_count(1, 'dual')", &s).ok());
+    CHECK_FALSE(host->eval("scene.find('Canvas'):set_text_count(1)", &s).ok());
+}

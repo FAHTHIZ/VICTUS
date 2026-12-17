@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <mutex>
@@ -799,6 +800,9 @@ void register_components() {
         scene::Schema<UiTextComponent>("UiText", "UI")
             .field(&UiTextComponent::text, "text")
             .field(&UiTextComponent::key, "key", {.tooltip = "Localization key (assets/localization/<locale>.vstrings); empty = show text"})
+            .enumeration(&UiTextComponent::plural, "plural", {"none", "cardinal", "ordinal"},
+                         {.tooltip = "Pick the key's plural form for count (cardinal: 3 coins, ordinal: 3rd) and fill {count}"})
+            .field(&UiTextComponent::count, "count", {.speed = 1.0f, .tooltip = "Number for the plural form and {count}"})
             .field(&UiTextComponent::font_size, "font_size", {.min = 1, .max = 1000, .speed = 0.5f})
             .field(&UiTextComponent::color, "color")
             .enumeration(&UiTextComponent::align, "align", {"left", "center", "right"})
@@ -1373,17 +1377,15 @@ void build_draw_list(Scene& scene, std::vector<DrawItem>& out) {
             if (d.color.a > 0) out.push_back(std::move(d));
         }
         const UiTextComponent* txt = w.get<UiTextComponent>(e);
-        const std::string* shown = txt ? &txt->text : nullptr;
-        if (txt && !txt->key.empty() && loc)
-            if (const std::string* translated = loc->find(txt->key)) shown = translated;
-        if (txt && !shown->empty()) {
+        const std::string shown = txt ? shown_text(*txt, loc) : std::string();
+        if (txt && !shown.empty()) {
             DrawItem d;
             d.kind = DrawItem::Kind::Text;
             d.entity = e;
             d.rect = st->rect;
             d.clip = st->clip;
             d.color = with_opacity(txt->color, st->opacity);
-            d.text = *shown;
+            d.text = shown;
             d.font = txt->font;
             d.font_size = std::max(1.0f, txt->font_size * st->scale);
             d.align = txt->align;
@@ -1398,6 +1400,30 @@ void build_draw_list(Scene& scene, std::vector<DrawItem>& out) {
             if (d.color.a > 0 || d.rich) out.push_back(std::move(d));
         }
     }
+}
+
+std::string format_count(float count) {
+    if (!std::isfinite(count)) return count != count ? "nan" : (count > 0 ? "inf" : "-inf");
+    if (count == 0) return "0"; // also -0
+    char buf[64]; // fixed notation of the largest float is 39 digits
+    const auto res = std::to_chars(buf, buf + sizeof buf, count, std::chars_format::fixed);
+    return std::string(buf, res.ptr);
+}
+
+std::string shown_text(const UiTextComponent& t, const Localization* loc) {
+    if (t.key.empty() || !loc) return t.text;
+    if (t.plural == TextCount::None) {
+        const std::string* s = loc->find(t.key);
+        return s ? *s : t.text;
+    }
+    const PluralType type = t.plural == TextCount::Ordinal ? PluralType::Ordinal : PluralType::Cardinal;
+    const std::string* s = loc->find_plural(t.key, static_cast<double>(t.count), type);
+    if (!s) return t.text;
+    const std::string n = format_count(t.count);
+    return format_text(*s, [&](std::string_view name) -> std::optional<std::string> {
+        if (name == "count") return n;
+        return std::nullopt;
+    });
 }
 
 // ---- authoring helpers -------------------------------------------------------------------------------
