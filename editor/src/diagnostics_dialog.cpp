@@ -50,7 +50,10 @@ void centre_next_popup(float width) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(width, vp->WorkSize.x - 40.0f), 0), ImGuiCond_Appearing);
+    // Fixed width; the height follows the content (with ImGuiWindowFlags_AlwaysAutoResize) so
+    // buttons never end up behind a scrollbar when a result or an error appears.
+    const float w = std::min(width, vp->WorkSize.x - 40.0f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0.0f), ImVec2(w, vp->WorkSize.y - 40.0f));
 }
 
 } // namespace
@@ -154,7 +157,7 @@ void Editor::draw_diagnostics_dialog() {
         show_bundle_ = false;
     }
     centre_next_popup(600.0f);
-    if (!ImGui::BeginPopupModal(kBundlePopup, nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    if (!ImGui::BeginPopupModal(kBundlePopup, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
     const bool running = creating_bundle();
     kit::heading("Report a problem", tk::kTypeHeading);
     ImGui::PushTextWrapPos(0);
@@ -269,7 +272,7 @@ void Editor::draw_about_dialog() {
         show_about_ = false;
     }
     centre_next_popup(460.0f);
-    if (!ImGui::BeginPopupModal(kAboutPopup, nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    if (!ImGui::BeginPopupModal(kAboutPopup, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::PushFont(kit::bold_font(), ImGui::GetStyle().FontSizeBase * tk::kTypeTitle);
     ImGui::TextColored(tk::kAccent, "VICTUS");
     ImGui::PopFont();

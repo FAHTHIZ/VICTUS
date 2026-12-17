@@ -3962,7 +3962,7 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 
 Built:
 - `editor/src/launcher.cpp`: New Project cards with an embedded picture of each template (`editor/data/template_previews/*.jpg`, embedded by `editor/CMakeLists.txt`), All / 2D / 3D / Hybrid / No code filters, and a details panel with the picture, tags, project form and description. The Location field leaves room for Browse; the target path and problems wrap.
-- `editor/src/panels.cpp`: viewport statistics as one line in the bottom-left corner, full list on hover (and always in the overdraw view).
+- `editor/src/panels.cpp`: viewport statistics as one line in the top-right corner (clear of the gizmo strip and the game HUD along the bottom), full list below it on hover (and always in the overdraw view).
 - `editor/src/widgets.cpp`: tooltips wrap.
 - `victus_editor --template X` selects that card on the launcher.
 
