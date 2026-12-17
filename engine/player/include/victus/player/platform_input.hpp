@@ -18,6 +18,8 @@ public:
     void set_enabled(bool enabled) noexcept { enabled_ = enabled; }
     // Mouse coordinates are reported relative to this origin (e.g. the viewport's top-left).
     void set_mouse_origin(math::Vec2 origin) noexcept { origin_ = origin; }
+    // The platform whose system clipboard text fields copy to and paste from (none: no clipboard).
+    void set_clipboard_platform(platform::Platform* platform) noexcept { platform_ = platform; }
 
     bool key_down(std::string_view key) const override { return enabled_ && state_->key_down(lookup(key)); }
     bool key_pressed(std::string_view key) const override { return enabled_ && state_->key_pressed(lookup(key)); }
@@ -47,6 +49,11 @@ public:
 
     std::string_view text_input() const override { return enabled_ ? std::string_view(state_->text_input()) : std::string_view{}; }
 
+    std::string clipboard_text() const override { return enabled_ && platform_ ? platform_->clipboard() : std::string{}; }
+    void set_clipboard_text(std::string_view utf8) const override {
+        if (enabled_ && platform_) platform_->set_clipboard(std::string(utf8));
+    }
+
     int touch_count() const override { return enabled_ ? static_cast<int>(state_->touches().size()) : 0; }
     gameplay::Touch touch(int i) const override {
         if (i < 0 || i >= touch_count()) return {};
@@ -63,6 +70,7 @@ private:
     // Script button numbering: 0 left, 1 middle, 2 right (matches platform::MouseButton order).
     static platform::MouseButton button_of(int b) noexcept { return static_cast<platform::MouseButton>(b); }
     const platform::InputState* state_;
+    platform::Platform* platform_{nullptr};
     math::Vec2 origin_{};
     bool enabled_{true};
 };

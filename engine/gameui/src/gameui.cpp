@@ -6,6 +6,8 @@
 #include "victus/scene/reflect.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <mutex>
 
@@ -37,6 +39,8 @@ struct UiFrame {
     std::uint32_t modal_order{0}; // elements at or below this order ignore the pointer
     Entity editing;               // text field taking keyboard text
     std::size_t caret{0};         // byte offset into the edited text
+    std::size_t anchor{0};        // other end of the selection (== caret: nothing selected)
+    std::array<std::uint32_t, 4> held{}; // updates Backspace/Delete/Left/Right have been held (key repeat)
     std::uint32_t blink{0};       // updates since the last edit (caret blink phase)
     UiStats stats;
 };
@@ -238,56 +242,173 @@ std::size_t codepoints(std::string_view s) {
     return n;
 }
 
-// Applies this frame's typing to the edited field. Returns true when the text changed.
+bool is_cont(char ch) { return (static_cast<unsigned char>(ch) & 0xC0) == 0x80; }
+
+// Word characters for Ctrl+Left/Right and Ctrl+Backspace: ASCII letters, digits, '_' and every
+// non-ASCII code point (so words in other scripts move as a unit).
+bool word_byte(char ch) {
+    const auto u = static_cast<unsigned char>(ch);
+    return u >= 0x80 || std::isalnum(u) != 0 || ch == '_';
+}
+
+std::size_t prev_cp(std::string_view t, std::size_t p) {
+    if (p == 0) return 0;
+    --p;
+    while (p > 0 && is_cont(t[p])) --p;
+    return p;
+}
+
+std::size_t next_cp(std::string_view t, std::size_t p) {
+    if (p >= t.size()) return t.size();
+    ++p;
+    while (p < t.size() && is_cont(t[p])) ++p;
+    return p;
+}
+
+std::size_t prev_word(std::string_view t, std::size_t p) {
+    while (p > 0 && !word_byte(t[prev_cp(t, p)])) p = prev_cp(t, p);
+    while (p > 0 && word_byte(t[prev_cp(t, p)])) p = prev_cp(t, p);
+    return p;
+}
+
+std::size_t next_word(std::string_view t, std::size_t p) {
+    while (p < t.size() && !word_byte(t[p])) p = next_cp(t, p);
+    while (p < t.size() && word_byte(t[p])) p = next_cp(t, p);
+    return p;
+}
+
+std::size_t snap_cp(std::string_view t, std::size_t p) {
+    p = std::min(p, t.size());
+    while (p > 0 && p < t.size() && is_cont(t[p])) --p;
+    return p;
+}
+
+// Up to `room` code points of `s`, dropping control characters (pasted newlines and tabs become
+// spaces so multi-line clipboard text lands on the single line) and malformed sequences.
+std::string sanitize(std::string_view s, std::size_t room) {
+    std::string out;
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < s.size() && n < room;) {
+        const auto lead = static_cast<unsigned char>(s[i]);
+        std::size_t len = 1;
+        if (lead >= 0xF0) len = 4;
+        else if (lead >= 0xE0) len = 3;
+        else if (lead >= 0xC0) len = 2;
+        else if (lead >= 0x80) { // stray continuation byte
+            ++i;
+            continue;
+        }
+        if (i + len > s.size()) break;
+        bool ok = true;
+        for (std::size_t k = 1; k < len; ++k) ok = ok && is_cont(s[i + k]);
+        if (!ok) {
+            ++i;
+            continue;
+        }
+        if (lead == '\r' && i + 1 < s.size() && s[i + 1] == '\n') {
+            ++i; // CRLF is one break
+            continue;
+        }
+        if (lead == '\n' || lead == '\r' || lead == '\t') out += ' ', ++n;
+        else if (lead >= 0x20 && lead != 0x7F) out.append(s.substr(i, len)), ++n;
+        i += len;
+    }
+    return out;
+}
+
+// Key repeat for held editing keys: a press fires at once, then after kRepeatDelay updates (half a
+// second at 60 Hz) it fires every kRepeatEvery updates, like an OS text box.
+constexpr std::uint32_t kRepeatDelay = 30, kRepeatEvery = 3;
+
+// Applies this frame's typing to the edited field.
 void edit_text(Scene& scene, UiFrame& f, const gameplay::InputSource& in) {
     auto* ti = scene.world().get<UiTextInputComponent>(f.editing);
     if (!ti) return;
     std::string& t = ti->text;
     std::size_t& c = f.caret;
-    c = std::min(c, t.size());
-    while (c > 0 && c < t.size() && (static_cast<unsigned char>(t[c]) & 0xC0) == 0x80) --c;
+    std::size_t& a = f.anchor;
+    c = snap_cp(t, c);
+    a = snap_cp(t, a);
     bool changed = false, moved = false;
-    const std::string_view typed = in.text_input();
-    for (std::size_t i = 0; i < typed.size();) {
-        std::size_t len = 1;
-        const auto lead = static_cast<unsigned char>(typed[i]);
-        if (lead >= 0xF0) len = 4;
-        else if (lead >= 0xE0) len = 3;
-        else if (lead >= 0xC0) len = 2;
-        len = std::min(len, typed.size() - i);
-        if (lead >= 0x20 && lead != 0x7F && codepoints(t) < ti->max_length) {
-            t.insert(c, typed.substr(i, len));
-            c += len;
+    const bool ctrl = in.key_down("LeftCtrl") || in.key_down("RightCtrl") || in.key_down("LeftSuper") ||
+                      in.key_down("RightSuper"); // Super is Cmd on macOS
+    const bool shift = in.key_down("LeftShift") || in.key_down("RightShift");
+    static constexpr std::array<std::string_view, 4> kRepeat{"Backspace", "Delete", "Left", "Right"};
+    std::array<bool, 4> fire{};
+    for (std::size_t k = 0; k < kRepeat.size(); ++k) {
+        if (!in.key_down(kRepeat[k]) && !in.key_pressed(kRepeat[k])) {
+            f.held[k] = 0;
+            continue;
+        }
+        const std::uint32_t h = in.key_pressed(kRepeat[k]) ? 0 : f.held[k] + 1;
+        f.held[k] = h;
+        fire[k] = h == 0 || (h >= kRepeatDelay && (h - kRepeatDelay) % kRepeatEvery == 0);
+    }
+    const auto sel_lo = [&] { return std::min(a, c); };
+    const auto sel_hi = [&] { return std::max(a, c); };
+    const auto erase_selection = [&] {
+        if (a == c) return false;
+        const std::size_t lo = sel_lo();
+        t.erase(lo, sel_hi() - lo);
+        c = a = lo;
+        return true;
+    };
+    const auto insert = [&](std::string_view raw) {
+        const std::size_t sel = codepoints(std::string_view(t).substr(sel_lo(), sel_hi() - sel_lo()));
+        const std::size_t have = codepoints(t) - sel;
+        const std::string add = sanitize(raw, ti->max_length > have ? ti->max_length - have : 0);
+        if (add.empty()) return;
+        changed |= erase_selection();
+        t.insert(c, add);
+        c += add.size();
+        a = c;
+        changed = true;
+    };
+    // Typed text is taken even with Ctrl held: AltGr arrives as Ctrl+Alt on Windows, and the platform
+    // sends no text for Ctrl+letter shortcuts.
+    insert(in.text_input());
+    if (ctrl) {
+        // Clipboard and select-all. Password fields never copy their text out.
+        if (in.key_pressed("A")) a = 0, c = t.size(), moved = true;
+        if ((in.key_pressed("C") || in.key_pressed("X")) && a != c && !ti->password)
+            in.set_clipboard_text(std::string_view(t).substr(sel_lo(), sel_hi() - sel_lo()));
+        if (in.key_pressed("X") && !ti->password) changed |= erase_selection();
+        if (in.key_pressed("V")) insert(in.clipboard_text());
+    }
+    if (fire[0]) { // Backspace: the selection, else the code point (word with Ctrl) before the caret
+        if (erase_selection()) {
+            changed = true;
+        } else if (c > 0) {
+            const std::size_t p = ctrl ? prev_word(t, c) : prev_cp(t, c);
+            t.erase(p, c - p);
+            c = a = p;
             changed = true;
         }
-        i += len;
     }
-    auto prev = [&](std::size_t p) {
-        if (p == 0) return p;
-        --p;
-        while (p > 0 && (static_cast<unsigned char>(t[p]) & 0xC0) == 0x80) --p;
-        return p;
-    };
-    auto next = [&](std::size_t p) {
-        if (p >= t.size()) return t.size();
-        ++p;
-        while (p < t.size() && (static_cast<unsigned char>(t[p]) & 0xC0) == 0x80) ++p;
-        return p;
-    };
-    if (in.key_pressed("Backspace") && c > 0) {
-        const std::size_t p = prev(c);
-        t.erase(p, c - p);
+    if (fire[1]) { // Delete: the selection, else the code point (word with Ctrl) after the caret
+        if (erase_selection()) {
+            changed = true;
+        } else if (c < t.size()) {
+            t.erase(c, (ctrl ? next_word(t, c) : next_cp(t, c)) - c);
+            a = c;
+            changed = true;
+        }
+    }
+    const auto move_to = [&](std::size_t p) {
         c = p;
-        changed = true;
+        if (!shift) a = c;
+        moved = true;
+    };
+    if (fire[2]) { // Left: collapse a selection to its start, else step (a word with Ctrl)
+        if (!shift && a != c) move_to(sel_lo());
+        else move_to(ctrl ? prev_word(t, c) : prev_cp(t, c));
     }
-    if (in.key_pressed("Delete") && c < t.size()) {
-        t.erase(c, next(c) - c);
-        changed = true;
+    if (fire[3]) {
+        if (!shift && a != c) move_to(sel_hi());
+        else move_to(ctrl ? next_word(t, c) : next_cp(t, c));
     }
-    if (in.key_pressed("Left")) c = prev(c), moved = true;
-    if (in.key_pressed("Right")) c = next(c), moved = true;
-    if (in.key_pressed("Home")) c = 0, moved = true;
-    if (in.key_pressed("End")) c = t.size(), moved = true;
+    if (in.key_pressed("Home")) move_to(0);
+    if (in.key_pressed("End")) move_to(t.size());
     if (changed || moved) f.blink = 0;
     const Entity field = f.editing;
     if (changed) emit(scene, field, ti->action, UiEventKind::Changed, 0, t);
@@ -551,6 +672,7 @@ void register_components() {
             .field(&UiTextInputComponent::background, "background")
             .field(&UiTextInputComponent::border, "border")
             .field(&UiTextInputComponent::focused_border, "focused_border")
+            .field(&UiTextInputComponent::selection_color, "selection_color")
             .field(&UiTextInputComponent::corner_radius, "corner_radius", {.min = 0, .max = 1000, .speed = 0.5f})
             .field(&UiTextInputComponent::padding, "padding", {.min = 0, .max = 1000, .speed = 0.5f})
             .enumeration(&UiTextInputComponent::direction, "direction", {"auto", "ltr", "rtl"})
@@ -818,12 +940,27 @@ bool begin_editing(Scene& scene, Entity field) {
     UiFrame& f = frame_of(scene);
     f.editing = field;
     f.focus = field;
-    f.caret = ti->text.size();
+    f.caret = f.anchor = ti->text.size();
+    f.held = {};
     f.blink = 0;
     return true;
 }
 
 void end_editing(Scene& scene) { frame_of(scene).editing = {}; }
+
+TextSelection text_selection(Scene& scene) {
+    const UiFrame& f = frame_of(scene);
+    return {f.anchor, f.caret};
+}
+
+void set_text_selection(Scene& scene, std::size_t anchor, std::size_t caret) {
+    UiFrame& f = frame_of(scene);
+    const auto* ti = f.editing.is_null() ? nullptr : scene.world().get<UiTextInputComponent>(f.editing);
+    if (!ti) return;
+    f.anchor = snap_cp(ti->text, anchor);
+    f.caret = snap_cp(ti->text, caret);
+    f.blink = 0;
+}
 
 std::vector<TextRun> parse_rich_text(std::string_view text, math::Color base, bool bold, float opacity) {
     std::vector<TextRun> runs;
@@ -831,12 +968,16 @@ std::vector<TextRun> parse_rich_text(std::string_view text, math::Color base, bo
     const int bold_floor = bold ? 1 : 0;
     int bold_depth = bold_floor;
     std::string cur;
+    const auto same = [](const math::Color& a, const math::Color& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
     auto flush = [&] {
         if (cur.empty()) return;
         if (!runs.empty() && runs.back().bold == (bold_depth > 0) && runs.back().color.r == colors.back().r &&
             runs.back().color.g == colors.back().g && runs.back().color.b == colors.back().b && runs.back().color.a == colors.back().a)
             runs.back().text += cur;
-        else runs.push_back({cur, colors.back(), bold_depth > 0});
+        else {
+            runs.push_back(style);
+            runs.back().text = cur;
+        }
         cur.clear();
     };
     for (std::size_t i = 0; i < text.size();) {
@@ -977,8 +1118,20 @@ void build_draw_list(Scene& scene, std::vector<DrawItem>& out) {
                 d.text = ti->text;
                 d.color = with_opacity(ti->color, st->opacity);
             }
-            if (is_editing && (f.blink / 30) % 2 == 0)
-                d.caret = static_cast<int>(ti->password ? codepoints(std::string_view(ti->text).substr(0, caret)) : caret);
+            if (is_editing) {
+                // Offsets into the drawn text: password fields draw one '*' per code point.
+                const auto drawn = [&](std::size_t off) {
+                    return static_cast<int>(ti->password ? codepoints(std::string_view(ti->text).substr(0, off)) : off);
+                };
+                const std::size_t anchor = std::min(f.anchor, ti->text.size());
+                d.caret = drawn(caret);
+                d.caret_visible = (f.blink / 30) % 2 == 0;
+                if (anchor != caret) {
+                    d.selection_begin = drawn(std::min(anchor, caret));
+                    d.selection_end = drawn(std::max(anchor, caret));
+                    d.selection_color = with_opacity(ti->selection_color, st->opacity);
+                }
+            }
             if ((!d.text.empty() || d.caret >= 0) && d.color.a > 0) out.push_back(std::move(d));
         }
         if (const auto* img = w.get<UiImageComponent>(e)) {

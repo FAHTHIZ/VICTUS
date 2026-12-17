@@ -1539,6 +1539,7 @@ private:
     rhi::TextureHandle viewport_tex_;
     std::uint32_t viewport_w_{0}, viewport_h_{0}, forced_w_{0}, forced_h_{0};
     bool viewport_focused_{false};
+    bool game_text_input_{false}; // platform text input started for a game text field in play mode
     math::Vec2 drag_origin_;
     bool lmb_dragged_{false};
 

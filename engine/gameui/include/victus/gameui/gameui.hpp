@@ -137,6 +137,10 @@ struct UiToggleComponent {
 // Single-line text field. Click (or Enter/Space when focused) to edit; typing, Backspace, Delete,
 // Left/Right, Home/End edit at the caret; Enter submits (`on_submit(field, action, text)`), Escape
 // or a click elsewhere stops editing. Every edit sends `on_value_changed(field, action, text)`.
+// Shift with Left/Right/Home/End selects, Ctrl+A selects all, Ctrl (Cmd) with Left/Right and
+// Backspace/Delete works a word at a time, typing replaces the selection, Ctrl+C/X/V use the
+// system clipboard (never copying out of password fields) and held Backspace/Delete/Left/Right
+// repeat (ADR-0274).
 struct UiTextInputComponent {
     std::string text;
     std::string placeholder{"Type here"};
@@ -151,6 +155,7 @@ struct UiTextInputComponent {
     math::Color background{0.08f, 0.09f, 0.12f, 0.9f};
     math::Color border{1, 1, 1, 0.2f};
     math::Color focused_border{0.35f, 0.6f, 1.0f, 1.0f};
+    math::Color selection_color{0.35f, 0.6f, 1.0f, 0.45f}; // highlight behind selected text
     float corner_radius{6};
     float padding{10};
     TextDirection direction{TextDirection::Auto}; // right-to-left fields align to the right
@@ -245,7 +250,11 @@ struct DrawItem {
     math::Vec2 shadow_offset;   // pixels
     bool rich{false};           // parse markup with parse_rich_text
     float opacity{1};           // element opacity (rich text multiplies explicit colours by it)
-    int caret{-1};              // text fields: caret byte offset into `text` when drawn, else -1
+    int caret{-1};              // text fields being edited: caret byte offset into `text`, else -1
+    bool caret_visible{false};  // the caret is in its blink-on phase (scrolling follows it either way)
+    int selection_begin{-1};    // text fields: selected byte range [begin, end) of `text`, else -1
+    int selection_end{-1};
+    math::Color selection_color;
     bool scroll_to_caret{false};// single-line field: shift left so the caret stays visible
     TextDirection direction{TextDirection::Auto};
 };
@@ -309,6 +318,15 @@ bool set_value(scene::Scene& scene, scene::Entity widget, float value);
 // interactable, visible text field.
 bool begin_editing(scene::Scene& scene, scene::Entity field);
 void end_editing(scene::Scene& scene);
+// Caret and selection of the field being edited, as byte offsets into its text (`anchor == caret`
+// when nothing is selected). set_text_selection clamps both to code point boundaries; it does
+// nothing when no field is being edited.
+struct TextSelection {
+    std::size_t anchor{0};
+    std::size_t caret{0};
+};
+[[nodiscard]] TextSelection text_selection(scene::Scene& scene);
+void set_text_selection(scene::Scene& scene, std::size_t anchor, std::size_t caret);
 
 // Draw items for every visible element in draw order (requires a current layout()).
 void build_draw_list(scene::Scene& scene, std::vector<DrawItem>& out);

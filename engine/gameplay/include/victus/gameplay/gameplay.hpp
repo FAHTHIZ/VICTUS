@@ -72,6 +72,10 @@ public:
     [[nodiscard]] virtual Touch touch(int /*index*/) const { return {}; }
     // UTF-8 text typed this frame (platform text input events; empty when text input is off).
     [[nodiscard]] virtual std::string_view text_input() const { return {}; }
+    // System clipboard for text fields (Ctrl+C/X/V). Sources without one keep it empty and drop
+    // writes; `set_clipboard_text` is const because UI systems only see a const InputSource.
+    [[nodiscard]] virtual std::string clipboard_text() const { return {}; }
+    virtual void set_clipboard_text(std::string_view /*utf8*/) const {}
 };
 
 // Programmatic input for tests, headless runs, bots and replays. `pressed`/`released` edges are
@@ -119,6 +123,9 @@ public:
     // UTF-8 text typed this frame (cleared by end_frame).
     void add_text(std::string_view utf8) { text_ += utf8; }
     [[nodiscard]] std::string_view text_input() const override { return text_; }
+    // An in-memory clipboard (kept across end_frame).
+    [[nodiscard]] std::string clipboard_text() const override { return clipboard_; }
+    void set_clipboard_text(std::string_view utf8) const override { clipboard_.assign(utf8); }
     // Wheel notches for this frame (cleared by end_frame).
     void add_mouse_wheel(float notches) noexcept { wheel_ += notches; }
     [[nodiscard]] float mouse_wheel() const override { return wheel_; }
@@ -146,6 +153,7 @@ public:
 
 private:
     std::string text_;
+    mutable std::string clipboard_;
     struct Pad {
         bool connected{false};
         std::array<bool, kGamepadButtonCount> buttons{};

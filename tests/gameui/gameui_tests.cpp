@@ -687,6 +687,135 @@ TEST_CASE("ui widgets: toggles, progress bars and change events reach the right 
     CHECK(items.size() == 3);
 }
 
+TEST_CASE("ui widgets: text fields select, use the clipboard, move by words and repeat held keys") {
+    register_components();
+    Scene s;
+    const Entity c = canvas(s);
+    const Entity field = element(s, c, "Name", corner({0, 0}, {0, 0}, {10, 10}, {300, 44}));
+    UiTextInputComponent ti;
+    ti.action = "name";
+    ti.max_length = 16;
+    ti.text = "hello brave world";
+    s.world().add<UiTextInputComponent>(field, ti);
+    gameplay::ManualInput in;
+    auto step = [&] {
+        update(s, &in);
+        in.end_frame();
+    };
+    auto press = [&](const char* key) {
+        in.set_key(key, true);
+        step();
+        in.set_key(key, false);
+        step();
+    };
+    auto chord = [&](const char* mod, const char* key) {
+        in.set_key(mod, true);
+        press(key);
+        in.set_key(mod, false);
+        step();
+    };
+    // Re-fetched each time: the first update adds UI state components, which can move storage.
+    auto text = [&]() -> std::string& { return s.world().get<UiTextInputComponent>(field)->text; };
+    step();
+    REQUIRE(begin_editing(s, field));
+    CHECK(text_selection(s).caret == text().size());
+    CHECK(text_selection(s).anchor == text().size());
+
+    // Ctrl+Left jumps a word at a time; Ctrl+Right back to the end of a word.
+    chord("LeftCtrl", "Left");
+    CHECK(text_selection(s).caret == 12); // before "world"
+    chord("LeftCtrl", "Left");
+    CHECK(text_selection(s).caret == 6); // before "brave"
+    chord("RightCtrl", "Right");
+    CHECK(text_selection(s).caret == 11); // after "brave"
+
+    // Shift+Home selects back to the start; typing replaces the selection.
+    chord("LeftShift", "Home");
+    CHECK(text_selection(s).anchor == 11);
+    CHECK(text_selection(s).caret == 0);
+    std::vector<DrawItem> items;
+    build_draw_list(s, items);
+    int sb = -1, se = -1;
+    for (const auto& d : items)
+        if (d.kind == DrawItem::Kind::Text && d.scroll_to_caret) sb = d.selection_begin, se = d.selection_end;
+    CHECK(sb == 0);
+    CHECK(se == 11);
+    in.add_text("so");
+    step();
+    CHECK(text() == "so world");
+    CHECK(text_selection(s).caret == 2);
+    CHECK(text_selection(s).anchor == 2);
+
+    // Ctrl+A, Ctrl+C copies; Ctrl+X cuts; Ctrl+V pastes, newlines flattened to spaces.
+    chord("LeftCtrl", "A");
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == text().size());
+    chord("LeftCtrl", "C");
+    CHECK(in.clipboard_text() == "so world");
+    CHECK(text() == "so world");
+    chord("LeftCtrl", "X");
+    CHECK(text().empty());
+    in.set_clipboard_text("a\r\nb\tc");
+    chord("LeftCtrl", "V");
+    CHECK(text() == "a b c");
+    // Pastes respect max_length (16 code points, multi-byte safe).
+    in.set_clipboard_text("ééééééééééééééééé");
+    chord("LeftCtrl", "V");
+    CHECK(text() == "a b cééééééééééé");
+
+    // Shift+Left extends; plain Left collapses to the selection start; Backspace deletes a selection.
+    press("End");
+    in.set_key("LeftShift", true);
+    press("Left");
+    press("Left");
+    in.set_key("LeftShift", false);
+    CHECK(text_selection(s).anchor == text().size());
+    CHECK(text_selection(s).caret == text().size() - 4);
+    press("Backspace");
+    CHECK(text() == "a b cééééééééé");
+
+    // Ctrl+Backspace deletes the word before the caret.
+    chord("LeftCtrl", "Backspace");
+    CHECK(text() == "a b ");
+
+    // Held Backspace repeats after the delay: nothing extra for 29 updates, then steady repeats.
+    text() = "abcdefghij";
+    set_text_selection(s, 10, 10);
+    in.set_key("Backspace", true);
+    step(); // press: 1 deleted
+    CHECK(text() == "abcdefghi");
+    for (int i = 0; i < 29; ++i) step();
+    CHECK(text() == "abcdefghi");
+    step(); // held for 30 updates: first repeat
+    CHECK(text() == "abcdefgh");
+    for (int i = 0; i < 6; ++i) step(); // a repeat every 3 updates
+    CHECK(text() == "abcdef");
+    in.set_key("Backspace", false);
+    for (int i = 0; i < 40; ++i) step();
+    CHECK(text() == "abcdef");
+
+    // Password fields never copy or cut their text out.
+    s.world().get<UiTextInputComponent>(field)->password = true;
+    in.set_clipboard_text("keep");
+    chord("LeftCtrl", "A");
+    chord("LeftCtrl", "C");
+    chord("LeftCtrl", "X");
+    CHECK(in.clipboard_text() == "keep");
+    CHECK(text() == "abcdef");
+    // Selection offsets are in the drawn '*' text.
+    text() = "ééé";
+    set_text_selection(s, 2, 6);
+    build_draw_list(s, items);
+    for (const auto& d : items)
+        if (d.kind == DrawItem::Kind::Text && d.scroll_to_caret) sb = d.selection_begin, se = d.selection_end;
+    CHECK(sb == 1);
+    CHECK(se == 3);
+    // A selection offset inside a code point snaps to its start.
+    set_text_selection(s, 1, 5);
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == 4);
+}
+
 TEST_CASE("ui widgets: text fields edit at the caret, submit, cancel and respect limits") {
     register_components();
     Scene s;
@@ -756,7 +885,7 @@ TEST_CASE("ui widgets: text fields edit at the caret, submit, cancel and respect
     int caret = -2;
     for (const auto& d : items)
         if (d.kind == DrawItem::Kind::Text) caret = d.caret;
-    CHECK((caret == 7 || caret == -1)); // -1 during the blink-off phase
+    CHECK(caret == 7); // reported in both blink phases so field scrolling never jumps
     // Enter submits and stops editing.
     in.set_key("Enter", true);
     step();
