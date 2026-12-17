@@ -4214,3 +4214,22 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 - Next task: impostors for foliage (Rendering gaps).
+
+## 2026-12-17 — Photo to mesh, spring bones and inertialized transitions (ADR-0262-0264)
+
+Built:
+- `animation/spring.hpp`: critically damped spring helpers and `Inertializer` (per-joint position and rotation offsets that decay to zero). Controller transitions take `"blend": "crossfade"` (default) or `"inertial"`; inertial switches at once and samples one state. Base layer only.
+- `SpringBone` and `SpringCollider` components (VRM-style chains): stiffness, drag, gravity, wind, hit radius, sphere colliders with optional offsets, teleport reset. Simulated at a fixed 60 Hz after IK; `AnimationStats::springs`.
+- `assets/photo_mesh.hpp`: `photo_to_mesh` builds a closed, textured mesh from one image. Masks: alpha, border colour, GrabCut (`segment_subject`, 5-component GMMs and Boykov-Kolmogorov max-flow at up to 512 px) or none; `auto` picks between them. Depth comes from Poisson inflation of the silhouette (coarse-to-fine SOR) plus luminance relief; the back is a flattened copy. Cell diagonals follow the outline and thin cells are dropped so the shell stays watertight. Output has a normal map, padded colour texture, LODs and an optional unlit material; `encode_textured_glb` / `save_textured_glb` write it with the textures embedded.
+- CLI: `victus photo <image> --out model.glb` with resolution, width, inflation, detail, mask and debug-image options.
+- Tests: `tests/animation/spring_tests.cpp`; `tests/assets/photo_mesh_tests.cpp` (8 cases).
+- Docs: `docs/PHOTO_MESH.md`, `docs/BRAND.md` (the Vix mascot, `docs/images/brand/vix.svg`), animation guide sections.
+
+Verified (2-vCPU sandbox, GCC Release; not clang Debug):
+- `victus_animation_tests`: 80/80 cases. `victus_asset_tests`: 110/110 cases, 642,024 assertions.
+- Full `ctest` without the GPU tests: 46/46 passed; `victus_cli_render_compare`, `victus_reference_scenes`, `device_loss` and `perf_budgets` skipped (no GPU).
+- clang-tidy 21 (`.clang-tidy` profile) on the new and changed sources: no diagnostics.
+- A 600 x 600 character render on a sky and cobblestone backdrop: GrabCut keeps 15.7 % of the image as subject; a 256 grid gives 19,542 vertices and 39,072 triangles in about 3 s. A plain-backdrop image takes 0.57 s; a 512 grid takes 1.9 s (253k vertices, 506k triangles).
+- `check_docs.py`: consistent.
+- Not verified: MSVC and macOS builds, clang Debug `-Werror` for the whole tree, rendering the photo models in the engine on a GPU (checked with an offline rasteriser only). GrabCut keeps cast shadows that touch the subject.
+- Commit: see git log.
