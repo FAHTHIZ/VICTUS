@@ -108,7 +108,7 @@ Third-party libraries are pinned, hash-verified and kept behind VICTUS-owned int
 | No-Code 3D Adventure | `victus new MyGame --template nocode3d` | A 3D island level with an animated character, made only from Behaviours |
 | Hybrid 2.5D | `victus new MyGame --template hybrid` | 2D sprite characters on lit 3D islands, made only from Behaviours |
 | 2D platformer | `victus new MyGame --template 2d` | A Box2D platformer written in Luau |
-| 3D | `victus new MyGame --template 3d` | A third-person Orion or Nova starter character, physics, particles, prefabs and save games |
+| 3D | `victus new MyGame --template 3d` | A third-person Orion, Nova or basic mannequin starter character, physics, particles, prefabs and save games |
 | Simulation | `victus new MyGame --template simulation` | Hundreds of entities driven by native systems |
 | Multiplayer | `victus new MyGame --template multiplayer` | A networked coin arena: host with `victus serve`, join with `victus run --connect` |
 

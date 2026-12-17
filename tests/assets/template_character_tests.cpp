@@ -48,14 +48,15 @@ math::Vec3 model_space(scene::Scene& s, scene::Entity root, scene::Entity e) {
 
 } // namespace
 
-TEST_CASE("starter characters: Orion and Nova import cleanly with one shared skeleton and clip library") {
+TEST_CASE("starter characters: Orion, Nova and the mannequins import cleanly with one shared skeleton and clip library") {
     TempDir dir("victus_tpl_chars");
     project::register_components();
     auto p = project::Project::create(dir.path, "Mannequins", "3d");
+    if (!p.ok()) MESSAGE(p.error().message);
     REQUIRE(p.ok());
     auto db = assets::AssetDatabase::open(dir.path);
     REQUIRE(db.ok());
-    REQUIRE(project::starter_characters().size() == 2);
+    REQUIRE(project::starter_characters().size() == 4);
 
     std::vector<assets::CookedModel> models;
     for (const auto& c : project::starter_characters()) {
@@ -78,63 +79,80 @@ TEST_CASE("starter characters: Orion and Nova import cleanly with one shared ske
         CHECK(messages.empty()); // zero importer warnings
         auto model = (*db)->load_model(rec->uuid);
         REQUIRE(model.ok());
-        // The Frame mannequin (ADR-0186) with both head variants (ADR-0247): Frame (undersuit
-        // body), Armor (plates, collar, boots, back core), the helmet set Visor (faceplate and
-        // face-display glyphs) + Helmet (shell, ear pods), and the bare-head set Skin (face and
-        // neck), Eye (eyes, teeth, tongue) + Hair (scalp, brows, lashes, strand cards). One skinned
-        // primitive each on the body node (docs/CHARACTERS.md#parts), in kCharacter*Mesh order.
-        const char* parts[] = {"Frame", "Armor", "Visor", "Helmet", "Skin", "Eye", "Hair"};
-        static_assert(std::size(parts) == project::kCharacterMeshCount);
-        REQUIRE(model->meshes.size() == std::size(parts));
-        REQUIRE(model->materials.size() == std::size(parts));
-        for (std::size_t i = 0; i < std::size(parts); ++i) {
-            const auto& mat = model->materials[i];
-            INFO(mat.name);
-            CHECK(mat.name == std::string(c.display_name) + "_" + parts[i]);
-            CHECK(model->meshes[i].material == static_cast<std::uint32_t>(i));
-            // Real texture sets, not flat colours: albedo, tangent-space normal, ORM and the
-            // emissive light trims on every part.
+        REQUIRE(model->skins.size() == 1);
+        CHECK(model->skins[0].joints.size() == project::kCharacterJointCount);
+        if (!c.head_variants) {
+            // The basic mannequins: one skinned primitive, one textured material, a low budget.
+            REQUIRE(model->meshes.size() == 1);
+            REQUIRE(model->materials.size() == 1);
+            const auto& mat = model->materials[0];
+            CHECK(mat.name.size() > 6);
+            CHECK(mat.name.ends_with("_Shell"));
             CHECK(mat.base_color_texture >= 0);
             CHECK(mat.normal_texture >= 0);
             CHECK(mat.metallic_roughness_texture >= 0);
-            // Emissive light trims on the suit, armour, visor and helmet; the bare head has none.
-            if (i < project::kCharacterSkinMesh) CHECK(mat.emissive_texture >= 0);
-            if (i == project::kCharacterHairMesh) {
-                // Strand cards: alpha-tested, both faces; Nova's bob has an anisotropic highlight
-                // along the strands (Orion's close crop is isotropic).
-                CHECK(mat.alpha_cutoff == doctest::Approx(0.4f));
-                CHECK(mat.double_sided);
-                CHECK(mat.anisotropy >= 0.0f);
-                if (std::string(c.id) == "nova") CHECK(mat.anisotropy > 0.0f);
-            } else {
-                CHECK(mat.alpha_cutoff == 0.0f); // fully opaque
+            CHECK(model->meshes[0].data.skinned());
+            const std::size_t tris = model->triangle_count();
+            MESSAGE(c.id << ": " << tris << " triangles");
+            CHECK(tris >= 15000);
+            CHECK(tris <= 40000);
+        } else {
+            // The Frame mannequin (ADR-0186) with both head variants (ADR-0247): Frame (undersuit
+            // body), Armor (plates, collar, boots, back core), the helmet set Visor (faceplate and
+            // face-display glyphs) + Helmet (shell, ear pods), and the bare-head set Skin (face and
+            // neck), Eye (eyes, teeth, tongue) + Hair (scalp, brows, lashes, strand cards). One skinned
+            // primitive each on the body node (docs/CHARACTERS.md#parts), in kCharacter*Mesh order.
+            const char* parts[] = {"Frame", "Armor", "Visor", "Helmet", "Skin", "Eye", "Hair"};
+            static_assert(std::size(parts) == project::kCharacterMeshCount);
+            REQUIRE(model->meshes.size() == std::size(parts));
+            REQUIRE(model->materials.size() == std::size(parts));
+            for (std::size_t i = 0; i < std::size(parts); ++i) {
+                const auto& mat = model->materials[i];
+                INFO(mat.name);
+                CHECK(mat.name == std::string(c.display_name) + "_" + parts[i]);
+                CHECK(model->meshes[i].material == static_cast<std::uint32_t>(i));
+                // Real texture sets, not flat colours: albedo, tangent-space normal, ORM and the
+                // emissive light trims on every part.
+                CHECK(mat.base_color_texture >= 0);
+                CHECK(mat.normal_texture >= 0);
+                CHECK(mat.metallic_roughness_texture >= 0);
+                // Emissive light trims on the suit, armour, visor and helmet; the bare head has none.
+                if (i < project::kCharacterSkinMesh) CHECK(mat.emissive_texture >= 0);
+                if (i == project::kCharacterHairMesh) {
+                    // Strand cards: alpha-tested, both faces; Nova's bob has an anisotropic highlight
+                    // along the strands (Orion's close crop is isotropic).
+                    CHECK(mat.alpha_cutoff == doctest::Approx(0.4f));
+                    CHECK(mat.double_sided);
+                    CHECK(mat.anisotropy >= 0.0f);
+                    if (std::string(c.id) == "nova") CHECK(mat.anisotropy > 0.0f);
+                } else {
+                    CHECK(mat.alpha_cutoff == 0.0f); // fully opaque
+                }
             }
-        }
-        // Skin scatters light (KHR_materials_diffuse_transmission -> subsurface).
-        CHECK(model->materials[project::kCharacterSkinMesh].subsurface_color[0] > 0.0f);
-        REQUIRE(model->skins.size() == 1);
-        CHECK(model->skins[0].joints.size() == project::kCharacterJointCount);
-        // High-end budget at LOD0 (with generated coarser LODs): 140k-260k triangles drawn for
-        // either head variant; the file carries both heads.
-        const std::size_t tris = model->triangle_count();
-        std::size_t helmet_tris = 0, head_tris = 0;
-        for (std::size_t i = 0; i < model->meshes.size(); ++i) {
-            const std::size_t t = model->meshes[i].data.indices.size() / 3;
-            if (project::character_mesh_is_helmet(static_cast<std::uint32_t>(i))) helmet_tris += t;
-            if (project::character_mesh_is_head(static_cast<std::uint32_t>(i))) head_tris += t;
-        }
-        MESSAGE(c.id << ": " << tris << " triangles (helmet " << helmet_tris << ", bare head " << head_tris << ")");
-        CHECK(tris - head_tris >= 140000);
-        CHECK(tris - head_tris <= 260000);
-        CHECK(tris - helmet_tris >= 140000);
-        CHECK(tris - helmet_tris <= 260000);
-        for (std::size_t i = 0; i < model->meshes.size(); ++i) {
-            const auto& m = model->meshes[i];
-            CHECK(m.data.skinned());
-            CHECK(m.data.lods.size() >= 1);
-            // Every primitive carries the same 26 face-display blend shapes (jawOpen,
-            // eyeBlink_L ...); the Visor's glyphs, the face, eyes and lashes move.
-            CHECK(m.data.morphs.size() == 26);
+            // Skin scatters light (KHR_materials_diffuse_transmission -> subsurface).
+            CHECK(model->materials[project::kCharacterSkinMesh].subsurface_color[0] > 0.0f);
+            // High-end budget at LOD0 (with generated coarser LODs): 140k-260k triangles drawn for
+            // either head variant; the file carries both heads.
+            const std::size_t tris = model->triangle_count();
+            std::size_t helmet_tris = 0, head_tris = 0;
+            for (std::size_t i = 0; i < model->meshes.size(); ++i) {
+                const std::size_t t = model->meshes[i].data.indices.size() / 3;
+                if (project::character_mesh_is_helmet(static_cast<std::uint32_t>(i))) helmet_tris += t;
+                if (project::character_mesh_is_head(static_cast<std::uint32_t>(i))) head_tris += t;
+            }
+            MESSAGE(c.id << ": " << tris << " triangles (helmet " << helmet_tris << ", bare head " << head_tris << ")");
+            CHECK(tris - head_tris >= 140000);
+            CHECK(tris - head_tris <= 260000);
+            CHECK(tris - helmet_tris >= 140000);
+            CHECK(tris - helmet_tris <= 260000);
+            for (std::size_t i = 0; i < model->meshes.size(); ++i) {
+                const auto& m = model->meshes[i];
+                CHECK(m.data.skinned());
+                CHECK(m.data.lods.size() >= 1);
+                // Every primitive carries the same 26 face-display blend shapes (jawOpen,
+                // eyeBlink_L ...); the Visor's glyphs, the face, eyes and lashes move.
+                CHECK(m.data.morphs.size() == 26);
+            }
         }
         // Feet on the ground plane, arms in an A-pose, the character's own height to the top of the
         // helmet (the taller head variant).

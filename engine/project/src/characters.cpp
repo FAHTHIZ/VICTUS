@@ -15,20 +15,34 @@ namespace victus::project {
 namespace embedded {
 std::span<const std::uint8_t> kOrionGlb();
 std::span<const std::uint8_t> kNovaGlb();
+std::span<const std::uint8_t> kMannequin_mGlb();
+std::span<const std::uint8_t> kMannequin_fGlb();
 } // namespace embedded
 
 const std::vector<StarterCharacter>& starter_characters() {
     static const std::vector<StarterCharacter> list = {
         {"orion", "Orion",
-         "Masculine-build Frame (Frame 01): athletic 1.79 m, black glossy armour over a black composite undersuit, dark "
+         "Masculine-build Frame (Frame 01): athletic 1.80 m, black glossy armour over a black composite undersuit, dark "
          "steel hardware, a silver V on the chest, a red-tinted visor with red slit eyes; helmet on by default, bare head "
          "with a close crop as a variant. 60-joint skeleton, 26 face blend shapes, full PBR + clear coat set.",
-         "assets/models/characters/victus_orion.glb", "8e84eb12-63c8-4aed-aae2-517c038d3071", 1.7931f, true},
+         "assets/models/characters/victus_orion.glb", "8e84eb12-63c8-4aed-aae2-517c038d3071", 1.8021f, true},
         {"nova", "Nova",
          "Feminine-build Frame (Frame 02): slender 1.71 m, white armour over a black high-cut suit with black collar and "
          "gloves, ice-blue light; bare head with a dark side-swept bob by default, a white helmet with a black visor as a "
          "variant. 60-joint skeleton, 26 face blend shapes, full PBR + clear coat, skin and hair shading.",
          "assets/models/characters/victus_nova.glb", "44037d0d-1627-44a8-a225-633971f196b2", 1.7088f, false},
+        {"mannequin_m", "Mannequin M",
+         "Basic masculine mannequin for blockouts, previs and low-end targets: a smooth light-grey shell with graphite "
+         "joint rings and a featureless head, about 24k triangles, one material. Same 60-joint skeleton, sockets and "
+         "clip library as Orion and Nova, so it retargets 1:1.",
+         "assets/models/characters/victus_mannequin_m.glb", "d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60", 1.7989f, false,
+         false},
+        {"mannequin_f", "Mannequin F",
+         "Basic feminine mannequin for blockouts, previs and low-end targets: a smooth light-grey shell with graphite "
+         "joint rings and a featureless head, about 24k triangles, one material. Same 60-joint skeleton, sockets and "
+         "clip library as Orion and Nova, so it retargets 1:1.",
+         "assets/models/characters/victus_mannequin_f.glb", "8723dc0e-5bcb-4620-8d9e-f0d3866cbb23", 1.6981f, false,
+         false},
     };
     return list;
 }
@@ -49,8 +63,12 @@ std::size_t index_of(const StarterCharacter& c) {
 } // namespace
 
 std::span<const std::uint8_t> starter_character_glb(const StarterCharacter& c) {
-    if (index_of(c) == 0) return embedded::kOrionGlb();
-    return embedded::kNovaGlb();
+    switch (index_of(c)) {
+    case 0: return embedded::kOrionGlb();
+    case 1: return embedded::kNovaGlb();
+    case 2: return embedded::kMannequin_mGlb();
+    default: return embedded::kMannequin_fGlb();
+    }
 }
 
 std::string starter_character_meta(const StarterCharacter& c) {
@@ -194,7 +212,7 @@ std::optional<bool> character_helmet(const scene::Scene& s, scene::Entity root) 
 Result<scene::Entity> instantiate_starter_character(scene::Scene& s, const StarterCharacter& c, std::string_view name,
                                                     scene::Entity parent, CharacterHelmet helmet) {
     static std::mutex mutex;
-    static std::array<std::optional<assets::CookedModel>, 2> cache;
+    static std::array<std::optional<assets::CookedModel>, 4> cache;
     const std::size_t i = index_of(c);
     std::lock_guard lock(mutex);
     if (!cache[i]) {
