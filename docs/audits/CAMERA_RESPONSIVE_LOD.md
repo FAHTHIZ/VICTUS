@@ -1,9 +1,8 @@
 # Camera-responsive LOD audit
 
 Scope: how the current renderer picks mesh levels of detail when the camera FOV, viewport size, render
-scale or view type changes. This is the first evidence slice of the camera-responsive work.
-It describes the code as it is. It does not claim A.E.G.I.S. behaviour, which is a separate system
-(ROADMAP 6e).
+scale or view type changes. It describes the code as of its last update (2026-11-22). It does not describe A.E.G.I.S. behaviour, which is a separate system
+(see the A.E.G.I.S. item in [ROADMAP.md](../../ROADMAP.md)).
 
 ## Current selection rule
 
@@ -25,7 +24,7 @@ geometric error, projected to render pixels, stays within `RenderSettings::lod_e
 
 ## Verified behaviour (tests/render/gpu_lod_tests.cpp)
 
-| H3 item | Check | Result |
+| Case | Check | Result |
 | --- | --- | --- |
 | 1. Wide/default/narrow FOV, same position | FOV 100, 60, 30, 10 and 3 degrees: triangles never decrease as FOV narrows, and 3 degrees uses more than 100 | pass |
 | 2. Dolly vs zoom with equal coverage | distance 6 at 60 degrees vs distance 18 at the matching FOV: same level | pass |
@@ -59,7 +58,7 @@ GPU timing.
    for tracked draws: an object breathing 1% around a threshold switches at most once instead of
    every frame (`gpu lods: hysteresis ...`), and the drawn level is never coarser than the
    stateless pick. Pops when a level does change are bounded by the pixel budget but not hidden;
-   dithered cross-fade or geomorphing remains open (6e).
+   dithered cross-fade or geomorphing remains open (A.E.G.I.S.).
 4. **No per-view budget.** `lod_error_pixels` is global to the renderer settings. A secondary view such
    as a minimap or split screen cannot ask for a looser budget than the main view except through a
    separate `SceneRenderer` or settings change.
@@ -69,9 +68,9 @@ GPU timing.
    textures (always), and compressed variants (used only when their level count equals the RGBA8 chain;
    otherwise the RGBA8 chain uploads). `GpuContext::create_texture` builds a chain by default; built-in
    1x1 defaults, UI atlases and sprite-batch internals have none by design. All textures stay resident:
-   there is no mip streaming, eviction or view-prioritised residency, so do not claim it (H2).
-6. **Profiler GPU time.** Frame-time numbers from the profiler's GPU wait are not GPU execution time
-   (H3). These tests report triangle counts and images only.
+   there is no mip streaming, eviction or view-prioritised residency yet.
+6. **Profiler GPU time.** Frame-time numbers from the profiler's GPU wait are not GPU execution time.
+   These tests report triangle counts and images only.
 7. **Alpha-tested foliage vanished with distance (fixed).** Box-filtered alpha mips averaged sparse
    cutout texels below the cutoff. Coverage-preserving mips (ADR-0070) fix this for imported
    textures and glTF `MASK` materials. One-texel features still erode by about 60% at mid
@@ -117,7 +116,7 @@ Checked against the ADRs. The findings above are kept as written; these entries 
 
 ## Not covered yet
 
-- H3 item 8, thin opaque geometry: measured, not solved. `gpu_thin_geometry_tests.cpp` draws a 2 cm
+- Case 8, thin opaque geometry: measured, not solved. `gpu_thin_geometry_tests.cpp` draws a 2 cm
   pole tilted 8 degrees at distances where it is 2, 0.5 and 0.25 px wide (160x120). The LOD picked
   for the distance keeps the LOD 0 coverage exactly (2.41/0.67/0.34 px per row). At 2 px every row
   is covered with or without TAA. Below a pixel the pole breaks into dashes without TAA (52% and

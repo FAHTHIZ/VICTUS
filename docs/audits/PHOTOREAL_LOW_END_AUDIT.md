@@ -13,7 +13,7 @@ An entry-level phone GPU is one to three orders of magnitude weaker than a curre
 | Arm Mali-G52 MP2 | ~38–82 GFLOPS | shared LPDDR4X, ~15 GB/s | 1.1 |
 | Qualcomm Adreno 610 | ~243 GFLOPS | ~15–17 GB/s | 1.1 |
 
-No engine renders Unreal-on-PC images in real time on that budget. What every competitor does instead is **move the expensive light transport off the device**: bake it, store it compactly, and spend the phone's budget on the parts that must stay dynamic. That is exactly VICTUS's perceptual-equivalence goal, and it decides the plan below.
+No engine renders Unreal-on-PC images in real time on that budget. What every competitor does instead is **move the expensive light transport off the device**: bake it, store it compactly, and spend the phone's budget on the parts that must stay dynamic. That matches VICTUS's perceptual-equivalence goal (ROADMAP, Direction) and sets the order of the plan below.
 
 ## What the competitors do
 
@@ -70,7 +70,7 @@ Full-repository facts at `ded1487`: ~75 k lines of engine/editor/tools C++ (excl
 | A9 | **Directional SH lightmaps, shadowmasks, distance-field sun shadows, impostors and a mobile temporal upscaler are all missing.** | — | Follow-ups after A1 |
 | A10 | **CI was red** (clang-tidy cast, two GPU tests without the skip guard, unbounded `make -j`). | fixed in `ded1487` | Fixed |
 
-What is already right and should be kept: SDL_GPU device creation already relaxes clip-distance, depth-clamp and first-instance features for older Android drivers (`rhi_sdl.cpp`); the render graph uses `DontCare` loads where it can; ASTC/BC7 texture compression, meshoptimizer LODs, occlusion culling, dynamic resolution, a Low environment bake and perceptual image comparison (`victus compare`) all exist. The perceptual-equivalence brief already states the right goal.
+What is already right and should be kept: SDL_GPU device creation already relaxes clip-distance, depth-clamp and first-instance features for older Android drivers (`rhi_sdl.cpp`); the render graph uses `DontCare` loads where it can; ASTC/BC7 texture compression, meshoptimizer LODs, occlusion culling, dynamic resolution, a Low environment bake and perceptual image comparison (`victus compare`) all exist. The perceptual-equivalence goal in ROADMAP.md already points in this direction.
 
 ## Status of the findings (2026-11-22)
 

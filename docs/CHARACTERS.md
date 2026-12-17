@@ -1,4 +1,4 @@
-# VICTUS Characters — the character pipeline, Orion and Nova
+# VICTUS Characters: the character pipeline, Orion and Nova
 
 The 3D and multiplayer templates ship two VICTUS characters, **Orion** and **Nova**: Frame
 mannequins - armoured sci-fi test dummies in the spirit of Unreal's Manny and Quinn - built by the

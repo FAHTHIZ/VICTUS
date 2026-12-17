@@ -1,6 +1,6 @@
 # VICTUS Performance Strategy
 
-Performance is a measured property of a specific build, device, driver, workload and quality profile—not a marketing adjective. Scale simulation and rendering from capable desktops to constrained mobile hardware without silently changing authoritative game rules.
+Performance is a measured property of a specific build, device, driver, workload and quality profile, so every performance claim names all five. Scale simulation and rendering from capable desktops to constrained mobile hardware without silently changing authoritative game rules.
 
 The prioritized visual-quality and performance work items are maintained in [VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md](VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md). This document defines measurement discipline, workloads and benchmark evidence; the register defines what to build next.
 
@@ -103,4 +103,4 @@ Peak memory of the exported 3D template, run by the desktop player from the Andr
 - Peak resident set: 760 MB. The 2D template reaches 208 MB.
 - Peak heap: 337 MB. Of that, 239 MB is lavapipe's own allocations (shader compilation), so the engine's heap at peak is about 100 MB.
 - Most of the rest of the resident set is lavapipe device memory, which a phone GPU would hold in its own allocation.
-- **This sandbox cannot say what a phone will use.** GPU memory has to be read on a device (GAP-02, GAP-03).
+- These figures do not predict phone memory use. GPU memory has to be read on a device (GAP-02, GAP-03).

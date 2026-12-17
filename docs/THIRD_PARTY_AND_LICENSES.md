@@ -68,7 +68,7 @@ VICTUS ships no provider content. Studio's Asset Store and `victus library` down
 | BigSoundBank | Website search, direct Ogg files | CC0 1.0 / WTFPL (https://bigsoundbank.com/droit.html) | User-initiated downloads only, one file per click |
 | U.S. National Park Service Sound Gallery | Website pages (https://www.nps.gov/subjects/sound/gallery.htm) | U.S. federal government work, public domain in the U.S. (https://www.nps.gov/aboutus/disclaimer.htm) | Each page's "Credit / Author" is checked; recordings credited to anyone other than the NPS are refused |
 
-## Candidate list — not adopted
+## Candidate list (not adopted)
 Evaluated alternatives that are not dependencies today. Adopted components (Jolt, Box2D, meshoptimizer, cgltf for glTF, miniaudio and the rest) are listed only in the table above.
 
 | Component | Candidate use | License expectation (verify exact version) |

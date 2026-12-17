@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Texture mip selection (roadmap 6b, Workstream H2/H3 item 6): sampled level follows the on-screen
-// texel footprint, independently of mesh LOD, and a close-up after a distant view samples mip 0
-// again (no residency state). Each level of the chain is a distinct solid colour, so the colour on
-// screen identifies the level the GPU sampled.
+// Texture mip selection (docs/audits/CAMERA_RESPONSIVE_LOD.md, case 6): sampled level follows the
+// on-screen texel footprint, independently of mesh LOD, and a close-up after a distant view samples
+// mip 0 again (no residency state). Each level of the chain is a distinct solid colour, so the
+// colour on screen identifies the level the GPU sampled.
 #include "gpu_fixture.hpp"
 #include "victus/render/scene_renderer.hpp"
 

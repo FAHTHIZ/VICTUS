@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Character silhouette across poses and camera distances (roadmap 6b, Workstream H3 item 7): the
-// Orion starter character goes through the real pipeline (GLB → asset database → scene →
-// AnimationSystem → extraction → skinned draws) at several distances and poses, once with
+// Character silhouette across poses and camera distances (docs/audits/CAMERA_RESPONSIVE_LOD.md,
+// case 7): the Orion starter character goes through the real pipeline (GLB → asset database → scene
+// → AnimationSystem → extraction → skinned draws) at several distances and poses, once with
 // automatic mesh LODs and once at LOD 0. The LOD image must keep the silhouette: few pixels may
 // change, and none of the face/hand detail may disappear at the distances where LODs engage.
 #include "gpu_fixture.hpp"

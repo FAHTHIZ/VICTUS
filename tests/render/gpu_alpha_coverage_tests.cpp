@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Alpha-tested surfaces during zoom (roadmap 6b, Workstream H3 item 8): a cutout "foliage" texture
-// (random 2x2 speckles, ~30% opaque) on a plane seen from above at increasing distances. With
-// box-filtered alpha mips the coarser levels average below the cutoff and the surface vanishes;
-// with coverage-preserving mips (render::preserve_alpha_coverage) it keeps about half or more of
-// the close-up's coverage at every distance.
+// Alpha-tested surfaces during zoom (docs/audits/CAMERA_RESPONSIVE_LOD.md, case 8): a cutout
+// "foliage" texture (random 2x2 speckles, ~30% opaque) on a plane seen from above at increasing
+// distances. With box-filtered alpha mips the coarser levels average below the cutoff and the
+// surface vanishes; with coverage-preserving mips (render::preserve_alpha_coverage) it keeps about
+// half or more of the close-up's coverage at every distance.
 #include "gpu_fixture.hpp"
 #include "victus/render/scene_renderer.hpp"
 

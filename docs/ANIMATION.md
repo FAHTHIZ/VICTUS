@@ -352,7 +352,7 @@ glTF morph targets (blend shapes) import with their names (`mesh.extras.targetNa
 
 Animated weights blend like bones: each target becomes a weight node named `<node>/<target>` under its mesh node, so cross-fades, blend spaces, override and additive layers, and masks that include the mesh node all mix morph weights too. The Animator writes them into a `MorphWeights` component on the mesh node's entity. The renderer applies morph targets on the CPU and uploads a morphed copy only of primitives whose weighted targets move vertices: a glTF mesh's targets are shared by all its primitives, so on Orion and Nova only the visor primitive (6,559 vertices) is morphed for a face expression, not the body and armour (ADR-0222). Weights are not clamped (glTF allows negative and above-1 values).
 
-Set weights from code by name or index — they persist until an animation that animates that target overwrites them:
+Set weights from code by name or index. They persist until an animation that animates that target overwrites them:
 
 ```lua
 local face = scene.find("Head")
