@@ -394,3 +394,79 @@ TEST_CASE("procgen city: generation time") {
     CHECK(gen < 500.0);
     CHECK(mesh < 5000.0);
 }
+
+TEST_CASE("procgen city: pedestrians at signalled junctions wait for the walk phase (ADR-0300)") {
+    register_components();
+    scene::Scene s;
+    const scene::Entity owner = s.create("City");
+    CityComponent cc;
+    cc.columns = 2;
+    cc.rows = 1;
+    cc.vehicles = 0;
+    cc.pedestrians = 1;
+    cc.cross_chance = 1.0f;
+    cc.colliders = false;
+    cc.pedestrian_model = Uuid{1, 2};
+    s.world().add<CityComponent>(owner, cc);
+    gameplay::Simulation sim;
+    add_procgen_systems(sim);
+    sim.tick(s, 1.0f / 30.0f);
+    const City* city = scene_city(s);
+    REQUIRE(city);
+    REQUIRE(city->crossings.size() == 2);
+    // The traffic graph the city builds for its cars (same junction clearance); no cars, so the
+    // signal clock only moves when the test sets it.
+    traffic::LaneGraphSettings ls;
+    float widest = 0;
+    for (const float wdt : city->x_width) widest = std::max(widest, wdt);
+    for (const float wdt : city->z_width) widest = std::max(widest, wdt);
+    ls.intersection_radius = widest * 0.5f + 4.0f;
+    ls.stagger_signals = false;
+    auto graph = std::make_shared<traffic::LaneGraph>(traffic::build_lane_graph(city->roads, ls));
+    REQUIRE_FALSE(graph->signals.empty());
+    traffic::set_traffic_graph(s, graph, owner);
+    const std::vector<CrossingSignal> sigs = crossing_signals(*city, *graph);
+    REQUIRE(sigs.size() == 2);
+    for (const CrossingSignal& c : sigs) REQUIRE(c.signal != traffic::kNone); // both are at T-junctions
+    sim.tick(s, 1.0f / 30.0f);
+    CHECK(city_stats(s)->signal_crossings == 2);
+
+    // walk_time_left: 0 during the approach's green and amber, then counts down to its next green.
+    const traffic::Signal& sig = graph->signals[sigs[0].signal];
+    const double slot = sig.green + sig.amber + sig.all_red;
+    const double green_at = sigs[0].phase * slot - sig.offset;
+    CHECK(walk_time_left(*graph, sigs[0], green_at + 1.0) == 0.0f);
+    CHECK(walk_time_left(*graph, sigs[0], green_at + sig.green + 0.5) == 0.0f); // amber
+    CHECK(walk_time_left(*graph, sigs[0], green_at + slot + 1.0) == doctest::Approx(sig.cycle() - slot - 1.0).epsilon(0.001));
+    CHECK(std::isinf(walk_time_left(*graph, CrossingSignal{}, 0.0)));
+
+    scene::Entity ped{};
+    s.world().each<PedestrianComponent>([&](scene::Entity e, PedestrianComponent&) { ped = e; });
+    const Crosswalk& x = city->crossings[0];
+    auto* p = s.world().get<PedestrianComponent>(ped);
+    p->loop = x.loop[0];
+    p->speed = 1.4f;
+    p->distance = x.s[0] - 0.3f;
+    if (p->distance < 0) p->distance += city->walks[x.loop[0]].length;
+    auto& tw = *s.world().resource<traffic::TrafficWorld>();
+    const auto tick = [&](int n) {
+        for (int i = 0; i < n; ++i) sim.tick(s, 1.0f / 30.0f);
+    };
+    // Cars have green: the walker waits at the kerb with an empty road.
+    tw.time = green_at + 0.5;
+    tick(5 * 30);
+    p = s.world().get<PedestrianComponent>(ped);
+    CHECK(p->crossing == 0);
+    CHECK(p->waited > 2.0f);
+    CHECK(city_stats(s)->waiting_for_light == 1);
+    CHECK_FALSE(s.world().get<traffic::TrafficObstacleComponent>(ped)->enabled);
+    // Waiting longer than the 20 s gap limit does not make it give up at a light.
+    tick(22 * 30);
+    CHECK(s.world().get<PedestrianComponent>(ped)->crossing == 0);
+    // The approach turns red with plenty of time left: it crosses.
+    tw.time = green_at + slot + 0.5;
+    for (int i = 0; i < 30 * 30 && s.world().get<PedestrianComponent>(ped)->crossing >= 0; ++i) tick(1);
+    CHECK(s.world().get<PedestrianComponent>(ped)->loop == x.loop[1]);
+    CHECK(city_stats(s)->crossed == 1);
+    CHECK(city_stats(s)->waiting_for_light == 0);
+}
