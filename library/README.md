@@ -88,3 +88,65 @@ Styled walks (casual, brisk, tired, injured, sneak, swagger, old, zombie, drunk,
 </details>
 
 Total: 302 clips in 5 packs.
+
+## Props
+Hard-surface props modelled in Blender by `tools/library/blender_props.py`, with procedural PBR textures from `textures.py` (base colour, normal and ORM at 512 px, embedded in each GLB). Moving parts are separate nodes with their pivot at the hinge or axle, and each interaction is a glTF animation on those nodes. `Socket_*` empties mark the handle and the spot where the player stands, so the interaction clips above line up. Rebuild them with Blender on PATH:
+```sh
+python3 tools/library/build_props.py                # all props
+python3 tools/library/build_props.py door_vault     # one prop
+```
+
+### Containers
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_barrel_explosive.png" width="160"> | **Explosive Barrel** ([`props/victus_prop_barrel_explosive.glb`](props/victus_prop_barrel_explosive.glb), 7,952 triangles, 374 KB). Red steel drum with hazard bands and a warning plate, the classic shoot-to-explode barrel. Clips: static. |
+| <img src="props/victus_prop_barrel_oil.png" width="160"> | **Steel Oil Drum** ([`props/victus_prop_barrel_oil.glb`](props/victus_prop_barrel_oil.glb), 7,024 triangles, 338 KB). 200-litre steel drum with rolling ribs, chime rings and two bungs, in worn blue paint. Clips: static. |
+| <img src="props/victus_prop_barrel_wood.png" width="160"> | **Oak Barrel** ([`props/victus_prop_barrel_wood.glb`](props/victus_prop_barrel_wood.glb), 6,548 triangles, 520 KB). Coopered oak barrel: twenty bulged staves, four iron hoops, inset heads and a bung. Clips: static. |
+| <img src="props/victus_prop_chest_treasure.png" width="160"> | **Treasure Chest** ([`props/victus_prop_chest_treasure.glb`](props/victus_prop_chest_treasure.glb), 12,376 triangles, 678 KB). Barrel-topped plank chest with iron bands, corner brackets, a brass lock plate, side handles and a gold-filled interior. Clips: `Close`, `Locked_Rattle`, `Open`. |
+| <img src="props/victus_prop_crate_military.png" width="160"> | **Military Supply Crate** ([`props/victus_prop_crate_military.glb`](props/victus_prop_crate_military.glb), 3,436 triangles, 535 KB). Olive steel supply crate with ribbed sides, toggle latches, rope handles, stencil plate and a hinged lid. Clips: `Close`, `Open`. |
+| <img src="props/victus_prop_crate_wood.png" width="160"> | **Wooden Crate** ([`props/victus_prop_crate_wood.glb`](props/victus_prop_crate_wood.glb), 7,252 triangles, 468 KB). Framed pine shipping crate with corner battens, diagonal braces and nail heads. Stackable 0.8 m cube. Clips: static. |
+| <img src="props/victus_prop_locker_bank.png" width="160"> | **Steel Locker Bank** ([`props/victus_prop_locker_bank.glb`](props/victus_prop_locker_bank.glb), 8,412 triangles, 456 KB). Three ventilated steel lockers with number plates, recessed handles and padlock hasps, each door animated. Clips: `Close_1`, `Close_2`, `Close_3`, `Open_1`, `Open_2`, `Open_3`, `Slam_1`. |
+
+### Doors
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_door_double_wood.png" width="160"> | **Double Wooden Doors** ([`props/victus_prop_door_double_wood.glb`](props/victus_prop_door_double_wood.glb), 14,596 triangles, 777 KB). Pair of glazed oak doors with brass levers in one frame. Clips: `Close`, `Close_Left`, `Close_Right`, `Open`, `Open_Left`, `Open_Right`. |
+| <img src="props/victus_prop_door_elevator.png" width="160"> | **Elevator Doors** ([`props/victus_prop_door_elevator.glb`](props/victus_prop_door_elevator.glb), 4,616 triangles, 528 KB). Centre-opening brushed steel elevator doors in a stone surround with a call panel (lit up and down buttons) and a floor indicator. Clips: `Call`, `Close`, `Open`. |
+| <img src="props/victus_prop_door_garage_sectional.png" width="160"> | **Sectional Garage Door** ([`props/victus_prop_door_garage_sectional.glb`](props/victus_prop_door_garage_sectional.glb), 9,420 triangles, 845 KB). Four-section insulated garage door with embossed panels, side tracks curving under the ceiling, rollers and a lift handle. Clips: `Close`, `Open`. |
+| <img src="props/victus_prop_door_metal_security.png" width="160"> | **Steel Security Door** ([`props/victus_prop_door_metal_security.glb`](props/victus_prop_door_metal_security.glb), 6,664 triangles, 694 KB). Painted steel door with a wired-glass vision panel, push bar, kick plate, closer arm and pressed frame. Clips: `Close`, `Handle_Press`, `Locked_Rattle`, `Open`, `Slam`. |
+| <img src="props/victus_prop_door_sliding_glass.png" width="160"> | **Sliding Glass Door** ([`props/victus_prop_door_sliding_glass.glb`](props/victus_prop_door_sliding_glass.glb), 2,788 triangles, 235 KB). Aluminium-framed sliding glass door with a fixed side light, top track, rollers and a bar handle. Clips: `Close`, `Open`. |
+| <img src="props/victus_prop_door_vault.png" width="160"> | **Bank Vault Door** ([`props/victus_prop_door_vault.glb`](props/victus_prop_door_vault.glb), 12,556 triangles, 767 KB). Round steel vault door with a spoked wheel, ten locking bolts, a massive hinge and a concrete surround. Clips: `Close`, `Open`, `Wheel_Lock`, `Wheel_Unlock`. |
+| <img src="props/victus_prop_door_wood_panel.png" width="160"> | **Wooden Panel Door** ([`props/victus_prop_door_wood_panel.glb`](props/victus_prop_door_wood_panel.glb), 13,620 triangles, 795 KB). Six-panel oak door in a casing frame with a brass lever handle, escutcheons and three hinges. Clips: `Close`, `Handle_Press`, `Locked_Rattle`, `Open`, `Slam`. |
+| <img src="props/victus_prop_gate_iron.png" width="160"> | **Wrought Iron Gate** ([`props/victus_prop_gate_iron.glb`](props/victus_prop_gate_iron.glb), 10,018 triangles, 656 KB). Wrought iron garden gate with spear finials, scroll collars and a latch between two capped stone pillars. Clips: `Close`, `Latch`, `Open`. |
+| <img src="props/victus_prop_trapdoor_wood.png" width="160"> | **Wooden Trapdoor** ([`props/victus_prop_trapdoor_wood.glb`](props/victus_prop_trapdoor_wood.glb), 3,464 triangles, 736 KB). Plank floor hatch with iron straps, strap hinges, a drop ring pull and a stone-lined frame. Clips: `Close`, `Open`, `Ring_Lift`. |
+
+### Furniture
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_bench_park.png" width="160"> | **Park Bench** ([`props/victus_prop_bench_park.glb`](props/victus_prop_bench_park.glb), 3,764 triangles, 408 KB). Cast iron park bench with scrolled end frames, armrests and seven slatted wooden boards. Clips: static. |
+| <img src="props/victus_prop_bookshelf.png" width="160"> | **Library Bookshelf** ([`props/victus_prop_bookshelf.glb`](props/victus_prop_bookshelf.glb), 13,388 triangles, 1034 KB). Tall oak bookcase with a cornice, five shelves and a hundred-odd books of varied height, thickness and colour, some leaning. Clips: static. |
+| <img src="props/victus_prop_chair_wood.png" width="160"> | **Spindle-Back Chair** ([`props/victus_prop_chair_wood.glb`](props/victus_prop_chair_wood.glb), 3,864 triangles, 202 KB). Windsor-style chair with a shaped seat, splayed legs, stretchers, five spindles and a curved crest rail. Clips: static. |
+| <img src="props/victus_prop_dresser_drawers.png" width="160"> | **Oak Chest of Drawers** ([`props/victus_prop_dresser_drawers.glb`](props/victus_prop_dresser_drawers.glb), 5,552 triangles, 377 KB). Three-drawer oak dresser with a moulded top, plinth, dovetailed drawer boxes and brass knobs. Clips: `Close_Drawer_1`, `Close_Drawer_2`, `Close_Drawer_3`, `Open_Drawer_1`, `Open_Drawer_2`, `Open_Drawer_3`. |
+| <img src="props/victus_prop_table_wood.png" width="160"> | **Farmhouse Table** ([`props/victus_prop_table_wood.glb`](props/victus_prop_table_wood.glb), 4,932 triangles, 326 KB). Plank-top farmhouse table with breadboard ends, aprons and turned legs. Clips: static. |
+
+### Interactive
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_button_panel.png" width="160"> | **Emergency Button Panel** ([`props/victus_prop_button_panel.glb`](props/victus_prop_button_panel.glb), 3,764 triangles, 295 KB). Wall-mounted yellow control box with a red mushroom push button in a guard collar, lit status ring and warning labels. Clips: `Press`, `Press_Hold`. |
+| <img src="props/victus_prop_lever_wall.png" width="160"> | **Wall Lever** ([`props/victus_prop_lever_wall.glb`](props/victus_prop_lever_wall.glb), 2,880 triangles, 376 KB). Heavy industrial wall lever with a bolted housing, slotted guide, rubber grip, red knob and status lamps. Clips: `Pull_Down`, `Push_Up`. |
+| <img src="props/victus_prop_valve_wheel.png" width="160"> | **Pipe Valve** ([`props/victus_prop_valve_wheel.glb`](props/victus_prop_valve_wheel.glb), 6,968 triangles, 542 KB). Flanged gate valve on a pipe run with bolted flanges, a yoke, a rising stem and a five-spoke hand wheel. Clips: `Turn_Close`, `Turn_Loop`, `Turn_Open`. |
+
+### Nature
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_rock_boulder.png" width="160"> | **Granite Boulder** ([`props/victus_prop_rock_boulder.glb`](props/victus_prop_rock_boulder.glb), 5,120 triangles, 318 KB). Weathered granite boulder about 2 m across with a flattened base, cracks and speckle. Clips: static. |
+| <img src="props/victus_prop_rock_mossy.png" width="160"> | **Mossy Rock** ([`props/victus_prop_rock_mossy.glb`](props/victus_prop_rock_mossy.glb), 5,120 triangles, 316 KB). Low, wide forest rock with moss on its upper faces. Clips: static. |
+| <img src="props/victus_prop_rock_sandstone.png" width="160"> | **Sandstone Outcrop** ([`props/victus_prop_rock_sandstone.glb`](props/victus_prop_rock_sandstone.glb), 5,120 triangles, 326 KB). Tall sandstone pillar rock for desert and canyon scenes. Clips: static. |
+| <img src="props/victus_prop_rock_small_set.png" width="160"> | **Small Rocks** ([`props/victus_prop_rock_small_set.glb`](props/victus_prop_rock_small_set.glb), 25,600 triangles, 1088 KB). Five small granite stones for scattering, each its own node. Clips: static. |
+
+Total: 28 props, 58 clips.

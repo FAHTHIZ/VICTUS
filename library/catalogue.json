@@ -478,6 +478,1309 @@
    "clipCount": 78,
    "seconds": 103.0,
    "triangles": 11104
+  },
+  {
+   "id": "victus_prop_barrel_explosive",
+   "name": "Explosive Barrel",
+   "type": "model",
+   "category": "Containers",
+   "description": "Red steel drum with hazard bands and a warning plate, the classic shoot-to-explode barrel.",
+   "tags": [
+    "barrel",
+    "explosive",
+    "hazard",
+    "red",
+    "metal",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_barrel_explosive.glb",
+     "bytes": 383192,
+     "md5": "a3b20dd13e2d5ef9809c97b7b51bb07c",
+     "sha256": "13c9163fcb6164c3f9e8822f85c02ef90f434267ebb963b087d10910015cf1c4"
+    }
+   ],
+   "preview": "props/victus_prop_barrel_explosive.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 7952,
+   "materials": [
+    "black_plastic",
+    "hazard_yellow",
+    "steel_dark",
+    "steel_painted_red"
+   ],
+   "sockets": [],
+   "size": [
+    0.612,
+    0.612,
+    0.887
+   ]
+  },
+  {
+   "id": "victus_prop_barrel_oil",
+   "name": "Steel Oil Drum",
+   "type": "model",
+   "category": "Containers",
+   "description": "200-litre steel drum with rolling ribs, chime rings and two bungs, in worn blue paint.",
+   "tags": [
+    "barrel",
+    "drum",
+    "oil",
+    "metal",
+    "industrial",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_barrel_oil.glb",
+     "bytes": 346412,
+     "md5": "9dfd611adb51bdc673f2f823466568b4",
+     "sha256": "8b4e5438bb1114007bd1de5d7558154eb4caa84bae7926d0074e82c7216fe4ff"
+    }
+   ],
+   "preview": "props/victus_prop_barrel_oil.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 7024,
+   "materials": [
+    "steel_dark",
+    "steel_painted_blue"
+   ],
+   "sockets": [],
+   "size": [
+    0.612,
+    0.612,
+    0.887
+   ]
+  },
+  {
+   "id": "victus_prop_barrel_wood",
+   "name": "Oak Barrel",
+   "type": "model",
+   "category": "Containers",
+   "description": "Coopered oak barrel: twenty bulged staves, four iron hoops, inset heads and a bung.",
+   "tags": [
+    "barrel",
+    "wood",
+    "cask",
+    "tavern",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_barrel_wood.glb",
+     "bytes": 533472,
+     "md5": "922aaa176fe213bade10567d1c99b11d",
+     "sha256": "7a065a23f3c8705a2c8f034708b75e7966750c28216063d24be52261360607dc"
+    }
+   ],
+   "preview": "props/victus_prop_barrel_wood.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 6548,
+   "materials": [
+    "iron_rusty",
+    "wood_dark",
+    "wood_planks"
+   ],
+   "sockets": [],
+   "size": [
+    0.68,
+    0.68,
+    0.88
+   ]
+  },
+  {
+   "id": "victus_prop_bench_park",
+   "name": "Park Bench",
+   "type": "model",
+   "category": "Furniture",
+   "description": "Cast iron park bench with scrolled end frames, armrests and seven slatted wooden boards.",
+   "tags": [
+    "bench",
+    "park",
+    "seat",
+    "outdoor",
+    "iron",
+    "wood",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_bench_park.glb",
+     "bytes": 418660,
+     "md5": "219dcf6bd7974de409de553b7fdd6b2f",
+     "sha256": "f4f2a8a375c791ab5a48ff713424330aa61fbbe935e4cc5f79dbcc51e352e56d"
+    }
+   ],
+   "preview": "props/victus_prop_bench_park.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 3764,
+   "materials": [
+    "iron_cast",
+    "rubber",
+    "wood_planks"
+   ],
+   "sockets": [
+    "Socket_Sit_L",
+    "Socket_Sit_R"
+   ],
+   "size": [
+    1.7,
+    0.873,
+    0.951
+   ]
+  },
+  {
+   "id": "victus_prop_bookshelf",
+   "name": "Library Bookshelf",
+   "type": "model",
+   "category": "Furniture",
+   "description": "Tall oak bookcase with a cornice, five shelves and a hundred-odd books of varied height, thickness and colour, some leaning.",
+   "tags": [
+    "bookshelf",
+    "books",
+    "shelf",
+    "wood",
+    "furniture",
+    "library",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_bookshelf.glb",
+     "bytes": 1059112,
+     "md5": "f37a829c62833eb641fa9792113ca474",
+     "sha256": "62848635fb0c87fa0db0b46595d4a62d8b91758cba348796db7e52b082f6374a"
+    }
+   ],
+   "preview": "props/victus_prop_bookshelf.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 13388,
+   "materials": [
+    "book_blue",
+    "book_green",
+    "book_red",
+    "book_tan",
+    "fabric_grey",
+    "fabric_red",
+    "paper",
+    "wood_dark"
+   ],
+   "sockets": [],
+   "size": [
+    1.06,
+    0.38,
+    2.06
+   ]
+  },
+  {
+   "id": "victus_prop_button_panel",
+   "name": "Emergency Button Panel",
+   "type": "model",
+   "category": "Interactive",
+   "description": "Wall-mounted yellow control box with a red mushroom push button in a guard collar, lit status ring and warning labels. Clips: Press, Press_Hold.",
+   "tags": [
+    "button",
+    "switch",
+    "panel",
+    "emergency",
+    "industrial",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_button_panel.glb",
+     "bytes": 302284,
+     "md5": "dda921edb7ed7e1426f2f516ce4e3152",
+     "sha256": "955dd6106fb8ccfccc66791421e05273028f7da8bfa62f9ab8b974a512e72a83"
+    }
+   ],
+   "preview": "props/victus_prop_button_panel.png",
+   "clips": [
+    "Press",
+    "Press_Hold"
+   ],
+   "clipCount": 2,
+   "triangles": 3764,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glow_green",
+    "hazard_yellow",
+    "paper",
+    "red_plastic",
+    "rubber",
+    "steel_painted_yellow"
+   ],
+   "sockets": [
+    "Socket_Button",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    0.2,
+    0.174,
+    0.26
+   ],
+   "seconds": 1.35
+  },
+  {
+   "id": "victus_prop_chair_wood",
+   "name": "Spindle-Back Chair",
+   "type": "model",
+   "category": "Furniture",
+   "description": "Windsor-style chair with a shaped seat, splayed legs, stretchers, five spindles and a curved crest rail.",
+   "tags": [
+    "chair",
+    "seat",
+    "wood",
+    "furniture",
+    "kitchen",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_chair_wood.glb",
+     "bytes": 206936,
+     "md5": "9b7db136a30c2797596580470b10d88a",
+     "sha256": "88f47e094e16f5d6963038c18392511c563488b777e7acc4ee87918a96c36703"
+    }
+   ],
+   "preview": "props/victus_prop_chair_wood.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 3864,
+   "materials": [
+    "wood_door_oak"
+   ],
+   "sockets": [
+    "Socket_Sit",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    0.44,
+    0.434,
+    0.935
+   ]
+  },
+  {
+   "id": "victus_prop_chest_treasure",
+   "name": "Treasure Chest",
+   "type": "model",
+   "category": "Containers",
+   "description": "Barrel-topped plank chest with iron bands, corner brackets, a brass lock plate, side handles and a gold-filled interior. Clips: Open, Close, Locked_Rattle.",
+   "tags": [
+    "chest",
+    "treasure",
+    "wood",
+    "iron",
+    "loot",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_chest_treasure.glb",
+     "bytes": 695088,
+     "md5": "daca284a0b45640b8b2dbac76a896934",
+     "sha256": "520e9e3d17ef8fcb4f9cd25439bd23ac3f0be5370abcac36e91ccbd51fa06bbf"
+    }
+   ],
+   "preview": "props/victus_prop_chest_treasure.png",
+   "clips": [
+    "Close",
+    "Locked_Rattle",
+    "Open"
+   ],
+   "clipCount": 3,
+   "triangles": 12376,
+   "materials": [
+    "black_plastic",
+    "brass",
+    "gold",
+    "iron_cast",
+    "wood_crate"
+   ],
+   "sockets": [
+    "Socket_Lid_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    0.96,
+    0.748,
+    0.822
+   ],
+   "seconds": 2.8
+  },
+  {
+   "id": "victus_prop_crate_military",
+   "name": "Military Supply Crate",
+   "type": "model",
+   "category": "Containers",
+   "description": "Olive steel supply crate with ribbed sides, toggle latches, rope handles, stencil plate and a hinged lid. Clips: Open, Close.",
+   "tags": [
+    "crate",
+    "military",
+    "ammo",
+    "metal",
+    "loot",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_crate_military.glb",
+     "bytes": 548548,
+     "md5": "bf18eed5ddc61f938514546ee019f772",
+     "sha256": "2b5e137994c39a0119b67736ced323bdc058d9df05124248847c722c1fd8715b"
+    }
+   ],
+   "preview": "props/victus_prop_crate_military.png",
+   "clips": [
+    "Close",
+    "Open"
+   ],
+   "clipCount": 2,
+   "triangles": 3436,
+   "materials": [
+    "black_plastic",
+    "fabric_grey",
+    "paper",
+    "steel_brushed",
+    "steel_dark",
+    "steel_painted_green"
+   ],
+   "sockets": [
+    "Socket_Lid_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.064,
+    0.587,
+    0.499
+   ],
+   "seconds": 2.5
+  },
+  {
+   "id": "victus_prop_crate_wood",
+   "name": "Wooden Crate",
+   "type": "model",
+   "category": "Containers",
+   "description": "Framed pine shipping crate with corner battens, diagonal braces and nail heads. Stackable 0.8 m cube.",
+   "tags": [
+    "crate",
+    "box",
+    "wood",
+    "cargo",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_crate_wood.glb",
+     "bytes": 479908,
+     "md5": "18ed9ec77e1e32b659582aefb7a05fb0",
+     "sha256": "d8ddbb173d05faaa02dd308572570671b9e1e4e716746f325f2a54e07ab2bdc8"
+    }
+   ],
+   "preview": "props/victus_prop_crate_wood.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 7252,
+   "materials": [
+    "iron_cast",
+    "wood_crate"
+   ],
+   "sockets": [],
+   "size": [
+    0.843,
+    0.843,
+    0.82
+   ]
+  },
+  {
+   "id": "victus_prop_door_double_wood",
+   "name": "Double Wooden Doors",
+   "type": "model",
+   "category": "Doors",
+   "description": "Pair of glazed oak doors with brass levers in one frame. Clips: Open, Close (both leaves), Open_Left, Open_Right, Close_Left, Close_Right.",
+   "tags": [
+    "door",
+    "double",
+    "wood",
+    "entrance",
+    "hinged",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_double_wood.glb",
+     "bytes": 795988,
+     "md5": "b9133b0c908d72935221dff78de2cf0a",
+     "sha256": "cb44772c891fea6288f77b50a8538b136d003f37ae1a12331792efb1c4b8960c"
+    }
+   ],
+   "preview": "props/victus_prop_door_double_wood.png",
+   "clips": [
+    "Close",
+    "Close_Left",
+    "Close_Right",
+    "Open",
+    "Open_Left",
+    "Open_Right"
+   ],
+   "clipCount": 6,
+   "triangles": 14596,
+   "materials": [
+    "black_plastic",
+    "brass",
+    "glass",
+    "iron_cast",
+    "wood_dark",
+    "wood_door_oak"
+   ],
+   "sockets": [
+    "Socket_Handle_L_Front",
+    "Socket_Handle_R_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.735,
+    0.212,
+    2.31
+   ],
+   "seconds": 6.75
+  },
+  {
+   "id": "victus_prop_door_elevator",
+   "name": "Elevator Doors",
+   "type": "model",
+   "category": "Doors",
+   "description": "Centre-opening brushed steel elevator doors in a stone surround with a call panel (lit up and down buttons) and a floor indicator. Clips: Open, Close, Call.",
+   "tags": [
+    "door",
+    "elevator",
+    "lift",
+    "sliding",
+    "metal",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_elevator.glb",
+     "bytes": 541488,
+     "md5": "ba1841139492885e78388ab9ed001d68",
+     "sha256": "b0d05ac5f9a0fca4ea888e3dfabc101782779fa79e8bce60b4d8684a2fa50da3"
+    }
+   ],
+   "preview": "props/victus_prop_door_elevator.png",
+   "clips": [
+    "Call",
+    "Close",
+    "Open"
+   ],
+   "clipCount": 3,
+   "triangles": 4616,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glow_amber",
+    "glow_green",
+    "rubber",
+    "steel_brushed",
+    "steel_dark",
+    "stone_granite"
+   ],
+   "sockets": [
+    "Socket_Call_Button",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    2.4,
+    0.36,
+    2.9
+   ],
+   "seconds": 3.35
+  },
+  {
+   "id": "victus_prop_door_garage_sectional",
+   "name": "Sectional Garage Door",
+   "type": "model",
+   "category": "Doors",
+   "description": "Four-section insulated garage door with embossed panels, side tracks curving under the ceiling, rollers and a lift handle. Clips: Open, Close.",
+   "tags": [
+    "door",
+    "garage",
+    "sectional",
+    "metal",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_garage_sectional.glb",
+     "bytes": 866244,
+     "md5": "7ce63b4eca9fa9c0484bffeb11473e09",
+     "sha256": "2151182151d13d2d83435a439baee0ae6cca245255bc450210462d7e29a3ac7e"
+    }
+   ],
+   "preview": "props/victus_prop_door_garage_sectional.png",
+   "clips": [
+    "Close",
+    "Open"
+   ],
+   "clipCount": 2,
+   "triangles": 9420,
+   "materials": [
+    "black_plastic",
+    "concrete",
+    "rubber",
+    "steel_brushed",
+    "steel_dark",
+    "steel_painted_grey"
+   ],
+   "sockets": [
+    "Socket_Handle_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    2.92,
+    3.1,
+    3.162
+   ],
+   "seconds": 6.4
+  },
+  {
+   "id": "victus_prop_door_metal_security",
+   "name": "Steel Security Door",
+   "type": "model",
+   "category": "Doors",
+   "description": "Painted steel door with a wired-glass vision panel, push bar, kick plate, closer arm and pressed frame. Clips: Open, Close, Handle_Press, Locked_Rattle, Slam.",
+   "tags": [
+    "door",
+    "metal",
+    "industrial",
+    "hinged",
+    "animated",
+    "push bar"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_metal_security.glb",
+     "bytes": 711060,
+     "md5": "3cbdbf66d8ad8c2a948fccf90c60a68e",
+     "sha256": "f665256e7bd53e47dbefb41090d062adf9cc79634cbbceb6511deec0be52a677"
+    }
+   ],
+   "preview": "props/victus_prop_door_metal_security.png",
+   "clips": [
+    "Close",
+    "Handle_Press",
+    "Locked_Rattle",
+    "Open",
+    "Slam"
+   ],
+   "clipCount": 5,
+   "triangles": 6664,
+   "materials": [
+    "glass_wired",
+    "iron_cast",
+    "rubber",
+    "steel_brushed",
+    "steel_dark",
+    "steel_painted_blue",
+    "steel_painted_grey"
+   ],
+   "sockets": [
+    "Socket_Handle_Back",
+    "Socket_Handle_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.18,
+    0.245,
+    2.21
+   ],
+   "seconds": 4.65
+  },
+  {
+   "id": "victus_prop_door_sliding_glass",
+   "name": "Sliding Glass Door",
+   "type": "model",
+   "category": "Doors",
+   "description": "Aluminium-framed sliding glass door with a fixed side light, top track, rollers and a bar handle. Clips: Open, Close.",
+   "tags": [
+    "door",
+    "sliding",
+    "glass",
+    "modern",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_sliding_glass.glb",
+     "bytes": 241100,
+     "md5": "cb1f25940256dbce093cc2065f69c213",
+     "sha256": "ffcecb3051931cc572149f099054049feeff4d1f75519de3570f490a7130e68e"
+    }
+   ],
+   "preview": "props/victus_prop_door_sliding_glass.png",
+   "clips": [
+    "Close",
+    "Open"
+   ],
+   "clipCount": 2,
+   "triangles": 2788,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass",
+    "rubber",
+    "steel_brushed"
+   ],
+   "sockets": [
+    "Socket_Handle_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    2.02,
+    0.16,
+    2.18
+   ],
+   "seconds": 2.4
+  },
+  {
+   "id": "victus_prop_door_vault",
+   "name": "Bank Vault Door",
+   "type": "model",
+   "category": "Doors",
+   "description": "Round steel vault door with a spoked wheel, ten locking bolts, a massive hinge and a concrete surround. Clips: Wheel_Unlock, Open, Close, Wheel_Lock.",
+   "tags": [
+    "door",
+    "vault",
+    "bank",
+    "safe",
+    "heavy",
+    "metal",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_vault.glb",
+     "bytes": 785872,
+     "md5": "82204b7a772335870c696958987bae2b",
+     "sha256": "6e00ded13ddc6358f391deb7f405f90dd5ce60a1becbaedbe7f42b2712ab3c78"
+    }
+   ],
+   "preview": "props/victus_prop_door_vault.png",
+   "clips": [
+    "Close",
+    "Open",
+    "Wheel_Lock",
+    "Wheel_Unlock"
+   ],
+   "clipCount": 4,
+   "triangles": 12556,
+   "materials": [
+    "chrome",
+    "concrete",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Stand_Front",
+    "Socket_Wheel"
+   ],
+   "size": [
+    3.76,
+    0.99,
+    3.0
+   ],
+   "seconds": 11.5
+  },
+  {
+   "id": "victus_prop_door_wood_panel",
+   "name": "Wooden Panel Door",
+   "type": "model",
+   "category": "Doors",
+   "description": "Six-panel oak door in a casing frame with a brass lever handle, escutcheons and three hinges. Clips: Open, Close, Handle_Press, Locked_Rattle, Slam.",
+   "tags": [
+    "door",
+    "wood",
+    "interior",
+    "hinged",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_door_wood_panel.glb",
+     "bytes": 815016,
+     "md5": "c7ede44b138ad89ce4493c39a713bed1",
+     "sha256": "a5988c84e7016af01d92fe18907b12ac8c12532f52821ec9a331855f58bec449"
+    }
+   ],
+   "preview": "props/victus_prop_door_wood_panel.png",
+   "clips": [
+    "Close",
+    "Handle_Press",
+    "Locked_Rattle",
+    "Open",
+    "Slam"
+   ],
+   "clipCount": 5,
+   "triangles": 13620,
+   "materials": [
+    "black_plastic",
+    "brass",
+    "iron_cast",
+    "wood_dark",
+    "wood_door_oak",
+    "wood_painted_teal"
+   ],
+   "sockets": [
+    "Socket_Handle_Back",
+    "Socket_Handle_Front",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.13,
+    0.2,
+    2.16
+   ],
+   "seconds": 4.65
+  },
+  {
+   "id": "victus_prop_dresser_drawers",
+   "name": "Oak Chest of Drawers",
+   "type": "model",
+   "category": "Furniture",
+   "description": "Three-drawer oak dresser with a moulded top, plinth, dovetailed drawer boxes and brass knobs. Clips: Open_Drawer_1-3, Close_Drawer_1-3.",
+   "tags": [
+    "dresser",
+    "drawers",
+    "furniture",
+    "wood",
+    "bedroom",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_dresser_drawers.glb",
+     "bytes": 386496,
+     "md5": "afce4a1c63e4e88e94d39dd95c9ff17a",
+     "sha256": "5d969fd6846819efe9dae3dfe714194404292c41c9ba4fe3bc942348e9ea293f"
+    }
+   ],
+   "preview": "props/victus_prop_dresser_drawers.png",
+   "clips": [
+    "Close_Drawer_1",
+    "Close_Drawer_2",
+    "Close_Drawer_3",
+    "Open_Drawer_1",
+    "Open_Drawer_2",
+    "Open_Drawer_3"
+   ],
+   "clipCount": 6,
+   "triangles": 5552,
+   "materials": [
+    "brass",
+    "wood_crate",
+    "wood_dark"
+   ],
+   "sockets": [
+    "Socket_Drawer_1",
+    "Socket_Drawer_2",
+    "Socket_Drawer_3",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.04,
+    0.534,
+    0.86
+   ],
+   "seconds": 3.75
+  },
+  {
+   "id": "victus_prop_gate_iron",
+   "name": "Wrought Iron Gate",
+   "type": "model",
+   "category": "Doors",
+   "description": "Wrought iron garden gate with spear finials, scroll collars and a latch between two capped stone pillars. Clips: Open, Close, Latch.",
+   "tags": [
+    "gate",
+    "iron",
+    "fence",
+    "garden",
+    "stone",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_gate_iron.glb",
+     "bytes": 671972,
+     "md5": "d2f9f9eb97eae9c01cf9fa71a1877a98",
+     "sha256": "f3d611c4026e50ec8bf6447715a8f5423e66dc7ede84ced064452d94a65f3484"
+    }
+   ],
+   "preview": "props/victus_prop_gate_iron.png",
+   "clips": [
+    "Close",
+    "Latch",
+    "Open"
+   ],
+   "clipCount": 3,
+   "triangles": 10018,
+   "materials": [
+    "iron_cast",
+    "stone_sandstone"
+   ],
+   "sockets": [
+    "Socket_Latch",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    2.14,
+    0.44,
+    2.1
+   ],
+   "seconds": 4.15
+  },
+  {
+   "id": "victus_prop_lever_wall",
+   "name": "Wall Lever",
+   "type": "model",
+   "category": "Interactive",
+   "description": "Heavy industrial wall lever with a bolted housing, slotted guide, rubber grip, red knob and status lamps. Clips: Pull_Down, Push_Up.",
+   "tags": [
+    "lever",
+    "switch",
+    "industrial",
+    "wall",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_lever_wall.glb",
+     "bytes": 385564,
+     "md5": "df9ef3637a9c7aa5ec4bbe1626e60d10",
+     "sha256": "5d2e8c4d284edc2144f43f73581a80931a84c106172e85b71efc43f1e8705f74"
+    }
+   ],
+   "preview": "props/victus_prop_lever_wall.png",
+   "clips": [
+    "Pull_Down",
+    "Push_Up"
+   ],
+   "clipCount": 2,
+   "triangles": 2880,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glow_green",
+    "glow_red",
+    "red_plastic",
+    "rubber",
+    "steel_brushed",
+    "steel_dark",
+    "steel_painted_yellow"
+   ],
+   "sockets": [
+    "Socket_Grip",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    0.26,
+    0.225,
+    0.705
+   ],
+   "seconds": 1.65
+  },
+  {
+   "id": "victus_prop_locker_bank",
+   "name": "Steel Locker Bank",
+   "type": "model",
+   "category": "Containers",
+   "description": "Three ventilated steel lockers with number plates, recessed handles and padlock hasps, each door animated. Clips: Open_1-3, Close_1-3, Slam_1.",
+   "tags": [
+    "locker",
+    "metal",
+    "storage",
+    "school",
+    "gym",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_locker_bank.glb",
+     "bytes": 467620,
+     "md5": "315d35eeca5057685051011f7b5a8fac",
+     "sha256": "7c09492f0091e83f519e64ebb0107901aa24a6f4f632cd27cd7410c000a8d076"
+    }
+   ],
+   "preview": "props/victus_prop_locker_bank.png",
+   "clips": [
+    "Close_1",
+    "Close_2",
+    "Close_3",
+    "Open_1",
+    "Open_2",
+    "Open_3",
+    "Slam_1"
+   ],
+   "clipCount": 7,
+   "triangles": 8412,
+   "materials": [
+    "black_plastic",
+    "brass",
+    "chrome",
+    "steel_dark",
+    "steel_painted_green"
+   ],
+   "sockets": [
+    "Socket_Handle_1",
+    "Socket_Handle_2",
+    "Socket_Handle_3",
+    "Socket_Stand_Front"
+   ],
+   "size": [
+    1.16,
+    0.5,
+    1.86
+   ],
+   "seconds": 6.55
+  },
+  {
+   "id": "victus_prop_rock_boulder",
+   "name": "Granite Boulder",
+   "type": "model",
+   "category": "Nature",
+   "description": "Weathered granite boulder about 2 m across with a flattened base, cracks and speckle.",
+   "tags": [
+    "rock",
+    "boulder",
+    "stone",
+    "nature",
+    "granite",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_rock_boulder.glb",
+     "bytes": 325932,
+     "md5": "77cb173c4915f903feffa2d6f0ced10d",
+     "sha256": "f4e3974b3e08102ab7885def44e3c17da784f05383a8f13ce3b8190f8d797ce5"
+    }
+   ],
+   "preview": "props/victus_prop_rock_boulder.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 5120,
+   "materials": [
+    "stone_granite"
+   ],
+   "sockets": [],
+   "size": [
+    2.241,
+    1.735,
+    1.086
+   ]
+  },
+  {
+   "id": "victus_prop_rock_mossy",
+   "name": "Mossy Rock",
+   "type": "model",
+   "category": "Nature",
+   "description": "Low, wide forest rock with moss on its upper faces.",
+   "tags": [
+    "rock",
+    "stone",
+    "moss",
+    "forest",
+    "nature",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_rock_mossy.glb",
+     "bytes": 324084,
+     "md5": "1e693d695c28cf78d9781e4d3b2ac025",
+     "sha256": "6701f7d367a54d20247d754b2193a3c9ab64215b6ae1fe4c98a8e367ccc2662e"
+    }
+   ],
+   "preview": "props/victus_prop_rock_mossy.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 5120,
+   "materials": [
+    "stone_mossy"
+   ],
+   "sockets": [],
+   "size": [
+    1.799,
+    1.422,
+    0.542
+   ]
+  },
+  {
+   "id": "victus_prop_rock_sandstone",
+   "name": "Sandstone Outcrop",
+   "type": "model",
+   "category": "Nature",
+   "description": "Tall sandstone pillar rock for desert and canyon scenes.",
+   "tags": [
+    "rock",
+    "stone",
+    "sandstone",
+    "desert",
+    "cliff",
+    "nature",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_rock_sandstone.glb",
+     "bytes": 334060,
+     "md5": "60d086704bbf6b86328174afc5625bcb",
+     "sha256": "f7f7b1f28ff6ea27722b996811554b2d6c7c839fed025d5f1d2e7e724153662e"
+    }
+   ],
+   "preview": "props/victus_prop_rock_sandstone.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 5120,
+   "materials": [
+    "stone_sandstone"
+   ],
+   "sockets": [],
+   "size": [
+    1.321,
+    1.231,
+    2.138
+   ]
+  },
+  {
+   "id": "victus_prop_rock_small_set",
+   "name": "Small Rocks",
+   "type": "model",
+   "category": "Nature",
+   "description": "Five small granite stones for scattering, each its own node.",
+   "tags": [
+    "rock",
+    "pebble",
+    "stone",
+    "scatter",
+    "nature",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_rock_small_set.glb",
+     "bytes": 1115004,
+     "md5": "6633d76fa86583fcdee6756462f63bec",
+     "sha256": "39984251504f6111a17071f6f36f2d63a074baa4acd41d6210f48ab97a69ef44"
+    }
+   ],
+   "preview": "props/victus_prop_rock_small_set.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 25600,
+   "materials": [
+    "stone_granite",
+    "stone_mossy"
+   ],
+   "sockets": [],
+   "size": [
+    1.209,
+    0.842,
+    0.211
+   ]
+  },
+  {
+   "id": "victus_prop_table_wood",
+   "name": "Farmhouse Table",
+   "type": "model",
+   "category": "Furniture",
+   "description": "Plank-top farmhouse table with breadboard ends, aprons and turned legs.",
+   "tags": [
+    "table",
+    "wood",
+    "furniture",
+    "kitchen",
+    "tavern",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_table_wood.glb",
+     "bytes": 334744,
+     "md5": "c59d507474ab05e99964f05eac4a8953",
+     "sha256": "d9ed9671a3ddf4a63d2539fb7cf279e165a837b990408ef226efbe04e4e01753"
+    }
+   ],
+   "preview": "props/victus_prop_table_wood.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 4932,
+   "materials": [
+    "wood_dark",
+    "wood_planks"
+   ],
+   "sockets": [],
+   "size": [
+    1.6,
+    0.85,
+    0.76
+   ]
+  },
+  {
+   "id": "victus_prop_trapdoor_wood",
+   "name": "Wooden Trapdoor",
+   "type": "model",
+   "category": "Doors",
+   "description": "Plank floor hatch with iron straps, strap hinges, a drop ring pull and a stone-lined frame. Clips: Open, Close, Ring_Lift.",
+   "tags": [
+    "trapdoor",
+    "hatch",
+    "floor",
+    "wood",
+    "iron",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_trapdoor_wood.glb",
+     "bytes": 754292,
+     "md5": "a4cc456090f9a6d8ea7ae02e10d5490c",
+     "sha256": "20ab888f0e21d79d2bd01ac91a8188f5a7f625dc8114b4759fade0797a22e708"
+    }
+   ],
+   "preview": "props/victus_prop_trapdoor_wood.png",
+   "clips": [
+    "Close",
+    "Open",
+    "Ring_Lift"
+   ],
+   "clipCount": 3,
+   "triangles": 3464,
+   "materials": [
+    "concrete",
+    "iron_cast",
+    "stone_granite",
+    "wood_planks"
+   ],
+   "sockets": [
+    "Socket_Ring",
+    "Socket_Stand"
+   ],
+   "size": [
+    1.19,
+    1.19,
+    0.63
+   ],
+   "seconds": 3.6
+  },
+  {
+   "id": "victus_prop_valve_wheel",
+   "name": "Pipe Valve",
+   "type": "model",
+   "category": "Interactive",
+   "description": "Flanged gate valve on a pipe run with bolted flanges, a yoke, a rising stem and a five-spoke hand wheel. Clips: Turn_Open, Turn_Close, Turn_Loop.",
+   "tags": [
+    "valve",
+    "pipe",
+    "wheel",
+    "industrial",
+    "steam",
+    "animated"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_valve_wheel.glb",
+     "bytes": 555424,
+     "md5": "c5c3752a83a58b8f8b0e72b1e6f564b1",
+     "sha256": "d51f3da1682fec7f77b1909ca7f9d2506226618dec79a8ca542675f3d85259e9"
+    }
+   ],
+   "preview": "props/victus_prop_valve_wheel.png",
+   "clips": [
+    "Turn_Close",
+    "Turn_Loop",
+    "Turn_Open"
+   ],
+   "clipCount": 3,
+   "triangles": 6968,
+   "materials": [
+    "iron_cast",
+    "steel_brushed",
+    "steel_dark",
+    "steel_painted_red"
+   ],
+   "sockets": [
+    "Socket_Stand_Front",
+    "Socket_Wheel"
+   ],
+   "size": [
+    2.1,
+    0.372,
+    1.48
+   ],
+   "seconds": 6.0
   }
  ]
 }
