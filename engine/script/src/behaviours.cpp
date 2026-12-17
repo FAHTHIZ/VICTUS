@@ -1359,6 +1359,16 @@ void animate_target(ScriptHost::Impl& h, Scene& s, Entity tr, Entity target) {
     c->open = opening;
 }
 
+// Payload of `triggered` and `talked` (ADR-0298): who set the trigger off, as the entity id
+// (`scene.find_id(payload.by)`) and its name.
+Value trigger_payload(Scene& s, Entity who) {
+    Value p = Value::object();
+    if (who.is_null() || !s.world().alive(who)) return p;
+    p.set("by", s.uuid(who).to_string());
+    p.set("by_name", name_of(s, who));
+    return p;
+}
+
 void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>& doomed) {
     std::vector<Entity> list;
     s.world().each<TriggerComponent>([&](Entity e, TriggerComponent&) { list.push_back(e); });
@@ -1414,7 +1424,7 @@ void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>
             const std::size_t at = static_cast<std::size_t>(std::max(cfg.line, 0));
             const bool last = at + 1 >= lines.size();
             say(tr, last ? cfg.message_time : 0.0f, lines[std::min(at, lines.size() - 1)]);
-            if (at == 0) gameplay::emit_event(s, "talked", Value::object(), tr);
+            if (at == 0) gameplay::emit_event(s, "talked", trigger_payload(s, who), tr);
             if (!last) {
                 c->line = static_cast<int>(at + 1);
                 c->used = false; // the next press shows the next line
@@ -1460,7 +1470,7 @@ void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>
                 o.position = box.c;
                 if (auto st = a->play_one_shot(cfg.sound, o); !st) warn_once(h, tr, std::format("Trigger sound '{}': {}", cfg.sound, st.error().message));
             }
-        gameplay::emit_event(s, "triggered", Value::object(), tr, tr);
+        gameplay::emit_event(s, "triggered", trigger_payload(s, who), tr, tr);
     }
 }
 

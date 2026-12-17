@@ -3047,6 +3047,17 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0298: Trigger events name who set them off
+
+**Context:** A Trigger fires for the player or any tagged entity that walks into it, but its `triggered` and `talked` events had an empty payload. A script reacting to a pressure plate could not tell which player (in multiplayer) or which crate stepped on it without repeating the overlap test itself.
+
+- Both events now carry `by` (the entity's UUID string, which `scene.find_id` resolves) and `by_name`. The payload is an object as before, so `on_event` handlers that ignore it are unchanged; when no entity is known (none today) the fields are absent.
+- The UUID string matches what `spawned` and `fired` use for `entity`, so scripts handle every behaviour event the same way.
+
+**Consequences:**
+- Per-player triggers, "who opened the door" messages and crate-on-plate puzzles work without extra script code.
+- Visual graphs get the fields through the On Event node's `payload` pin; there is no dedicated "triggering entity" output pin yet.
+
 ### ADR-0297: Per-field Revert for prefab overrides
 
 **Context:** ADR-0292 stores overrides per top-level field, but Studio could still only revert a whole component: undoing a lamp's dimmed intensity also threw away its custom range, and nothing in the component sections showed which values were the instance's own.
