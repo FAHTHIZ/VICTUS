@@ -10,6 +10,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- The 2D template is drawn: sky, sun, clouds, hills, an animated player, coins, grassy dirt and wooden platforms, and a windmill spinner. Vix sits beside the VICTUS name on the Studio start screen. ([evidence](docs/STATUS.md#2026-12-17--drawn-art-in-the-2d-template-vix-in-the-studio))
 - Beginner website (ADR-0267): step-by-step lessons with real Studio screenshots, from installing VICTUS to a 2D, 3D or hybrid 2.5D game and shipping it, published to [GitHub Pages](https://fahthiz.github.io/VICTUS/) from `website/`. The Export dialog no longer hides its button behind a scrollbar. ([evidence](docs/STATUS.md#2026-12-17--beginner-website-on-github-pages-adr-0267))
 - Studio New Project page (ADR-0266): every template card shows a picture of the game it makes, filters pick All, 2D, 3D, Hybrid or No code, and the chosen template's picture, description and project form sit in a panel beside the cards. The viewport's statistics are one line in the corner (hover for the full list), and long tooltips wrap. ([evidence](docs/STATUS.md#2026-12-17--studio-template-previews-filters-and-a-compact-viewport-overlay-adr-0266))
 - Sprites in 3D scenes and a Hybrid 2.5D template (ADR-0265): a 3D view draws every Sprite as a lit, double-sided card that casts sun shadows, with `billboard` (`none`, `upright`, `full`), `cast_shadows` and `alpha_cutoff` fields and an "In 3D scenes" section in the Sprite inspector. `victus new MyGame --template hybrid` makes a no-code platformer with sprite characters on 3D islands. ([evidence](docs/STATUS.md#2026-12-17--sprites-in-3d-scenes-and-a-hybrid-25d-template-adr-0265))
@@ -154,6 +155,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Changed
 
+- Faster JSON documents (ADR-0268): `json::Value` is half the size and the reader and writer copy plain text in bulk, so a 10,000-entity scene parses in about 25 ms instead of 33 ms and writes in 14 ms instead of 20 ms. ([evidence](docs/STATUS.md#2026-12-17--faster-json-documents-adr-0268))
 - README rebuilt around generated artwork (`assets/victus-hero.svg`, light and dark tagline, stats, quickstart, icons, badges and footer in `assets/readme/`) produced by `scripts/readme_assets.py` from repository counts; CI's `shaders` job now fails when the artwork is stale (`--check`). Added CODE_OF_CONDUCT.md, SUPPORT.md, CITATION.cff, issue and pull request templates and a Dependabot configuration for workflow actions and the Android Gradle project.
 - Faster scene extraction for plain mesh renderers (ADR-0257): renderers without a material asset reuse one material instead of building a new one each, so the 10,000-cube benchmark spends about 0.58-0.65 ms in extraction instead of 0.71 ms. ([evidence](docs/STATUS.md#2026-11-24--reused-material-for-plain-renderers-adr-0257))
 - Sprite batches sort by a packed key with a radix sort instead of `std::stable_sort`, while the vertex stays at 20 bytes. Building and uploading 20,000 sprites takes about 1.2-1.35 ms instead of 1.6 ms (ADR-0255). ([evidence](docs/STATUS.md#2026-11-24--2d-normal-maps-and-shadow-casters-adr-0255))
@@ -178,6 +180,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- `victus_editor --help` and `victus_player --help` (and `-h`) print their options and exit instead of starting.
 - Headless rendering (tests, offscreen captures) no longer queues an unbounded number of frames on the GPU (ADR-0249). On the lavapipe software driver, that let SDL_GPU's descriptor caches fill Linux's memory-mapping limit and crash the editor tests at random. At most three headless submits are now in flight, and the editor tests run as three processes. ([evidence](docs/STATUS.md#2026-11-24--editor-test-crash-headless-submits-bounded-tests-split-adr-0249))
 - Lightmapped meshes no longer pass an invalid null vertex buffer to Vulkan, which the validation layer reported on every lightmapped draw. ([evidence](docs/STATUS.md#2026-11-24--lightmapped-draws-no-longer-bind-a-null-vertex-buffer))
 - Studio's New Scene keeps the HDR sky, exposure and fog in 3D projects, so its sun is no longer too bright on the plain default sky; in projects without the starter sky it uses the default sun (ADR-0242). ([evidence](docs/STATUS.md#2026-11-23--studio-new-scene-keeps-the-hdr-environment-adr-0242))

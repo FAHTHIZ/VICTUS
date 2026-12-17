@@ -910,20 +910,40 @@ Entity solid_2d(Scene& s, std::string_view name, math::Vec3 at, math::Vec2 size,
     return e;
 }
 
+SpriteComponent& art(SpriteComponent& sp, const char* name);
+
 void build_2d(Scene& s) {
+    constexpr math::Color white{1, 1, 1, 1};
     const Entity cam = add(s, "Main Camera", {0, 0, 10});
     auto& c = s.world().add<CameraComponent>(cam);
     c.projection = CameraComponent::Projection::Orthographic;
     c.ortho_height = 10.0f;
 
-    sprite(s, add(s, "Sky", {0, 1, -1}), {40, 14}, {0.38f, 0.6f, 0.9f, 1}, -10);
-    sprite(s, add(s, "Sun Disc", {5.5f, 3.2f, -0.5f}), {1.6f, 1.6f}, {1.0f, 0.86f, 0.35f, 1}, -9);
-    const math::Color dirt{0.45f, 0.3f, 0.2f, 1}, wall{0.3f, 0.22f, 0.16f, 1};
-    solid_2d(s, "Ground", {0, -4.2f, 0}, {40, 2.4f}, {0.22f, 0.55f, 0.27f, 1}, 0.6f);
+    // Drawn sky, sun, clouds and hills (the same procedural art as the No-Code Platformer,
+    // sprite_art.cpp), so the first 2D project looks like a game and shows textured sprites.
+    art(sprite(s, add(s, "Sky", {0, 1, -1}), {40, 14}, white, -10), "sky");
+    art(sprite(s, add(s, "Sun Disc", {-2.6f, 3.4f, -0.5f}), {1.6f, 1.6f}, {1.0f, 0.9f, 0.45f, 1}, -9), "round").unlit = true;
+    const struct { float x, y, w; } clouds[] = {{-5.3f, 2.4f, 3.0f}, {1.2f, 3.6f, 2.2f}, {7.6f, 1.0f, 2.2f}};
+    int k = 0;
+    for (const auto& cl : clouds)
+        art(sprite(s, add(s, "Cloud " + std::to_string(++k), {cl.x, cl.y, -0.9f}), {cl.w, cl.w * 0.5f}, {1, 1, 1, 0.92f}, -8),
+            "cloud");
+    const struct { float x, r; } hills[] = {{-6.5f, 5.5f}, {3.0f, 4.0f}, {9.0f, 6.0f}};
+    k = 0;
+    for (const auto& hl : hills)
+        art(sprite(s, add(s, "Hill " + std::to_string(++k), {hl.x, -3.0f, -0.8f}), {hl.r * 2, hl.r * 1.3f},
+                   {0.4f, 0.66f, 0.42f, 1}, -7),
+            "round");
+    const math::Color dirt{0.5f, 0.32f, 0.2f, 1}, wall{0.36f, 0.24f, 0.16f, 1}, wood{0.62f, 0.42f, 0.24f, 1},
+        grass{0.36f, 0.72f, 0.3f, 1};
+    const Entity ground = solid_2d(s, "Ground", {0, -4.2f, 0}, {40, 2.4f}, dirt, 0.6f);
+    sprite(s, add(s, "Grass", {0, 1.12f, 0}, ground), {40, 0.3f}, grass, 1);
     // One-way: jump up through it from below, land on top, press S/Down to drop back through.
-    const Entity ledge = solid_2d(s, "Platform", {2.5f, -1.0f, 0}, {3.0f, 0.4f}, {0.62f, 0.44f, 0.26f, 1}, 0.6f);
+    const Entity ledge = solid_2d(s, "Platform", {2.5f, -1.0f, 0}, {3.0f, 0.4f}, wood, 0.6f);
     s.world().get<physics::Collider2DComponent>(ledge)->one_way = true;
-    solid_2d(s, "Platform High", {-1.5f, 1.0f, 0}, {2.5f, 0.4f}, dirt, 0.6f);
+    sprite(s, add(s, "Grass", {0, 0.17f, 0}, ledge), {3.0f, 0.12f}, grass, 1);
+    const Entity high = solid_2d(s, "Platform High", {-1.5f, 1.0f, 0}, {2.5f, 0.4f}, wood, 0.6f);
+    sprite(s, add(s, "Grass", {0, 0.17f, 0}, high), {2.5f, 0.12f}, grass, 1);
     // Frictionless walls keep the player inside the camera view (half width ~8.9 at 16:9)
     // without letting it cling to them mid-air.
     solid_2d(s, "Platform Wall Left", {-9.3f, 1.0f, 0}, {1.0f, 14.0f}, wall, 0.0f);
@@ -943,7 +963,7 @@ void build_2d(Scene& s) {
     hinge.anchor = {0, 0.9f}; // the bracket, 0.9 m above the lantern's centre
 
     const Entity player = add(s, "Player", {-4.0f, -2.55f, 0});
-    sprite(s, player, {0.9f, 0.9f}, {0.95f, 0.45f, 0.15f, 1}, 2);
+    art(sprite(s, player, {0.9f, 0.9f}, white, 2), "player");
     auto& pc = s.world().add<physics::CharacterController2DComponent>(player);
     pc.size = {0.86f, 0.9f};
     pc.gravity_scale = 2.6f; // snappier arcs than real-world gravity
@@ -955,7 +975,7 @@ void build_2d(Scene& s) {
     int n = 0;
     for (const math::Vec3& at : coins) {
         const Entity coin = add(s, "Coin " + std::to_string(++n), at);
-        sprite(s, coin, {0.5f, 0.5f}, {1.0f, 0.78f, 0.12f, 1}, 1);
+        art(sprite(s, coin, {0.5f, 0.5f}, white, 1), "coin").unlit = true;
         auto& rb = s.world().add<physics::RigidBody2DComponent>(coin);
         rb.type = physics::BodyType::Kinematic; // moved by coin.luau
         auto& cc = s.world().add<physics::Collider2DComponent>(coin);
@@ -1010,8 +1030,11 @@ void build_2d(Scene& s) {
     ms.stream = true;
     ms.spatial = false;
 
-    const Entity spinner = add(s, "Spinner", {4.5f, 0.2f, 0});
-    sprite(s, spinner, {1.2f, 1.2f}, {0.95f, 0.85f, 0.2f, 1}, 1);
+    // A wooden windmill cross turned by a Rotator: no physics, just a moving decoration.
+    const Entity spinner = add(s, "Spinner", {4.5f, 0.6f, 0});
+    sprite(s, spinner, {1.6f, 0.22f}, wood, 1);
+    sprite(s, add(s, "Spinner Blade", {}, spinner), {0.22f, 1.6f}, wood, 1);
+    sprite(s, add(s, "Spinner Hub", {0, 0, 0.01f}, spinner), {0.3f, 0.3f}, wall, 2);
     s.world().add<RotatorComponent>(spinner) = {{0, 0, 1}, 90.0f};
 
     // HUD: coin counter (updated by platformer.luau), a hidden win banner and the controls panel.
@@ -2291,14 +2314,21 @@ std::vector<TemplateFile> template_files(std::string_view id, const TemplateOpti
         add_character_files(files, options);
         return files;
     }
-    if (id == "2d")
-        return {{"assets/scripts/platformer.luau", kPlatformer},
+    if (id == "2d") {
+        std::vector<TemplateFile> files{{"assets/scripts/platformer.luau", kPlatformer},
                 {"assets/scripts/coin.luau", kCoin},
                 {"assets/audio/jump.wav", synth_jump()},
                 {"assets/audio/coin.wav", synth_coin()},
                 {"assets/audio/music.wav", synth_music()},
                 {"assets/scripts/hud.luau", kHud},
                 {"assets/localization/en.vstrings", kHudStrings}};
+        for (auto& a : detail::nocode_sprite_art()) {
+            const std::string path = std::string("assets/textures/nocode/") + a.name + ".png";
+            files.push_back({path + ".meta", asset_meta(a.uuid, "texture")});
+            files.push_back({path, std::move(a.png)});
+        }
+        return files;
+    }
     if (id == "nocode") {
         std::vector<TemplateFile> files{
             {"assets/audio/jump.wav", synth_jump()}, {"assets/audio/coin.wav", synth_coin()}, {"assets/audio/music.wav", synth_music()}};

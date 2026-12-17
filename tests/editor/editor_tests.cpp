@@ -370,13 +370,13 @@ TEST_CASE("editor: 2D and simulation templates render in their modes") {
     h.frames(2);
     auto px = h.viewport();
     test::save_output("editor_viewport_2d", Harness::VW, Harness::VH, px);
-    // The ground sprite (green) spans the bottom of the view.
-    int green = 0;
+    // The ground sprite (brown dirt under a grass strip) spans the bottom of the view.
+    int dirt = 0;
     for (std::uint32_t x = 0; x < Harness::VW; x += 4) {
         const auto p = pixel(px, Harness::VW, x, Harness::VH - 20);
-        if (channel(p, 1) > channel(p, 0) + 30 && channel(p, 1) > channel(p, 2) + 30) ++green;
+        if (channel(p, 0) > channel(p, 2) + 30 && channel(p, 0) > channel(p, 1)) ++dirt;
     }
-    CHECK(green > 20);
+    CHECK(dirt > 20);
     // 2D picking hits the player sprite at its projected position.
     Scene& s = h.ed->edit_scene();
     const Entity player = s.find_by_name("Player");
