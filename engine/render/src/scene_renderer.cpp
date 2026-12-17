@@ -2936,6 +2936,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     std::sort(mirror_draws.begin(), mirror_draws.end(), [&](const MirrorSurface* a, const MirrorSurface* b) {
         return distance_to(mirror_bounds(*a), camera_.position) < distance_to(mirror_bounds(*b), camera_.position);
     });
+    if (mirror_draws.size() > kMaxDrawnMirrors) mirror_draws.resize(kMaxDrawnMirrors);
     const MirrorSurface* planar_mirror = nullptr;
     if (S.planar_reflections && !capture_mode_ && S.debug_view == DebugView::None && (!waters_.empty() || !mirror_draws.empty())) {
         float best = std::numeric_limits<float>::max();
