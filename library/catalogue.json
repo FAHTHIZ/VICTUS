@@ -768,7 +768,7 @@
    "preview": "props/victus_prop_car_pickup.png",
    "clips": [],
    "clipCount": 0,
-   "triangles": 28481,
+   "triangles": 28437,
    "materials": [
     "black_plastic",
     "chrome",
@@ -822,7 +822,7 @@
    "preview": "props/victus_prop_car_police.png",
    "clips": [],
    "clipCount": 0,
-   "triangles": 26974,
+   "triangles": 26971,
    "materials": [
     "black_plastic",
     "chrome",
@@ -877,7 +877,7 @@
    "preview": "props/victus_prop_car_sedan.png",
    "clips": [],
    "clipCount": 0,
-   "triangles": 24814,
+   "triangles": 24811,
    "materials": [
     "black_plastic",
     "chrome",
@@ -930,7 +930,7 @@
    "preview": "props/victus_prop_car_sports.png",
    "clips": [],
    "clipCount": 0,
-   "triangles": 27804,
+   "triangles": 27800,
    "materials": [
     "black_plastic",
     "chrome",
@@ -984,7 +984,7 @@
    "preview": "props/victus_prop_car_suv.png",
    "clips": [],
    "clipCount": 0,
-   "triangles": 24764,
+   "triangles": 24762,
    "materials": [
     "black_plastic",
     "chrome",
