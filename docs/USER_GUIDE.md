@@ -98,7 +98,7 @@ Physics: add `RigidBody`/`Collider` (3D) or `RigidBody2D`/`Collider2D` (2D) from
 
 ### Traffic
 
-Traffic: add a `TrafficNetwork` component to an empty entity and give it a child with your car model (the first child is the vehicle template and is hidden). In Play the component generates a grid of `columns` x `rows` intersections `block` metres apart, or loads the road network named in `network` (a `.vroads` file in your assets folder), builds lanes and traffic lights, and spawns `vehicles` cars that follow lanes, keep their distance, stop at red lights and turn at junctions. Tick `left_hand` to drive on the left. A `.vroads` file lists nodes and roads:
+Traffic: add a `TrafficNetwork` component to an empty entity and give it a child with your car model (the first child is the vehicle template and is hidden). In Play the component generates a grid of `columns` x `rows` intersections `block` metres apart, or loads the road network named in `network` (a `.vroads` file in your assets folder), builds lanes and traffic lights, and spawns `vehicles` cars that follow lanes, keep their distance, stop at red lights and turn at junctions. On roads with two or more lanes each way they overtake slower cars and then move back to the kerb lane; each car's `TrafficAgent` has Change Lanes (untick to keep it in lane) and Politeness (0 = cuts in whenever it gains, 1 = holds back when it would make others brake). Tick `left_hand` to drive on the left. A `.vroads` file lists nodes and roads:
 
 ```json
 { "format": "victus.roads", "version": 1,
