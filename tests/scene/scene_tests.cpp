@@ -186,6 +186,7 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     auto& mr = s.world().add<MeshRendererComponent>(cube);
     mr.primitive = "cube";
     mr.roughness = 0.25f;
+    mr.layer = RenderLayer::ReflectionOnly;
     s.world().get<Transform>(cube)->rotation = Quat::euler(0.1f, 0.2f, 0.3f);
     const Entity sprite = s.create("Sprite", group);
     auto& sp = s.world().add<SpriteComponent>(sprite);
@@ -208,6 +209,17 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     REQUIRE(!lcube.is_null());
     CHECK(loaded.uuid(loaded.parent(lcube)) == s.uuid(group));
     CHECK(loaded.world().get<MeshRendererComponent>(lcube)->roughness == doctest::Approx(0.25f));
+    CHECK(loaded.world().get<MeshRendererComponent>(lcube)->layer == RenderLayer::ReflectionOnly);
+    {
+        RenderLayer l{};
+        CHECK(parse_render_layer("main_only", l));
+        CHECK(l == RenderLayer::MainOnly);
+        CHECK_FALSE(parse_render_layer("mirror", l));
+        CHECK(std::string(render_layer_name(RenderLayer::All)) == "all");
+        Scene d;
+        d.world().add<MeshRendererComponent>(d.create("Plain")).primitive = "cube";
+        CHECK(json::stringify(d.save()).find("\"layer\"") == std::string::npos); // default not written
+    }
     const Quat q = loaded.world().get<Transform>(lcube)->rotation;
     const Quat o = s.world().get<Transform>(cube)->rotation;
     CHECK(std::abs(q.x * o.x + q.y * o.y + q.z * o.z + q.w * o.w) == doctest::Approx(1.0f).epsilon(1e-5));

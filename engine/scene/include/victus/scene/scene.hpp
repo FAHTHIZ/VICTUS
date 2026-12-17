@@ -91,6 +91,11 @@ struct LightComponent {
     Uuid cookie;
     float cookie_size{10.0f};
 };
+// Which views draw a mesh (ADR-0282): All, only planar reflections (water, Mirror), or only the
+// main view (left out of reflections).
+enum class RenderLayer : std::uint8_t { All, ReflectionOnly, MainOnly };
+[[nodiscard]] const char* render_layer_name(RenderLayer layer);
+[[nodiscard]] bool parse_render_layer(std::string_view name, RenderLayer& out);
 // References a mesh inside an asset (glTF/model) by asset UUID and sub-mesh index, plus a
 // material override index (-1 = mesh's own material).
 struct MeshRendererComponent {
@@ -108,6 +113,7 @@ struct MeshRendererComponent {
     // Static lighting (ADR-0125): receives baked lighting from the scene's lightmap (Environment
     // `lightmap`) once baked. The object must not move after baking.
     bool lightmapped{false};
+    RenderLayer layer{RenderLayer::All};
 };
 // Geometry built at run time (scripts, simulation bridges, tools) instead of loaded from an
 // asset. Shared and immutable once published: replace the pointer to change it. `id` is unique

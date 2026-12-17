@@ -124,7 +124,8 @@ void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noe
     t(m.base_color_texture), t(m.metallic_roughness_texture), t(m.normal_texture), t(m.emissive_texture);
     w[n++] = (m.double_sided ? 1u : 0u) | (m.unlit ? 2u : 0u) | (m.cast_shadows ? 4u : 0u) | (m.nearest_filter ? 8u : 0u) |
              (m.vertex_alpha_coverage_mask ? 16u : 0u) | (m.shadow_only ? 32u : 0u) | (m.triplanar ? 64u : 0u) | (m.triplanar_object ? 128u : 0u) |
-             (std::uint32_t{static_cast<std::uint8_t>(m.blend)} << 8) | (static_cast<std::uint32_t>(m.shader_texture_count) << 16);
+             (std::uint32_t{static_cast<std::uint8_t>(m.blend)} << 8) | (static_cast<std::uint32_t>(m.shader_texture_count) << 16) |
+             (m.reflection_only ? 1u << 24 : 0u) | (m.main_only ? 1u << 25 : 0u);
     w[n++] = m.surface_shader.index;
     w[n++] = m.surface_shader.generation;
     const auto stage = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(m.vertex_stage));
@@ -175,6 +176,7 @@ bool same_material(const Material& a, const Material& b) noexcept {
                       [](const Vec4& x, const Vec4& y) { return x.x == y.x && x.y == y.y && x.z == y.z && x.w == y.w; }) &&
            a.vertex_alpha_coverage_mask == b.vertex_alpha_coverage_mask && a.coverage_response == b.coverage_response &&
            a.occlusion_strength == b.occlusion_strength && a.blend == b.blend && a.shadow_only == b.shadow_only &&
+           a.reflection_only == b.reflection_only && a.main_only == b.main_only &&
            a.triplanar == b.triplanar && a.triplanar_object == b.triplanar_object && a.triplanar_sharpness == b.triplanar_sharpness && a.clearcoat == b.clearcoat &&
            a.clearcoat_roughness == b.clearcoat_roughness && a.responsive == b.responsive && a.sheen_color == b.sheen_color &&
            a.sheen_roughness == b.sheen_roughness && a.anisotropy == b.anisotropy && a.anisotropy_rotation == b.anisotropy_rotation &&
@@ -354,6 +356,17 @@ struct PostUniforms {
 struct AlphaTestUniforms {
     Vec4 uv, params;
 };
+// ADR-0282: mirror.vert / mirror.frag.
+struct MirrorFrameUniforms {
+    Mat4 view_proj;
+    Vec4 center, right, up; // xyz; right and up already scaled by the half extents
+};
+struct MirrorUniforms {
+    Mat4 planar_vp;
+    Vec4 tint;     // rgb silvering, a reflectance
+    Vec4 fallback; // rgb colour without a planar view, a milky haze
+    Vec4 screen;   // xy 1 / render size, z samples the planar reflection
+};
 // Culling bounds of a water surface: its rest rectangle grown by the waves' reach.
 Aabb water_bounds(const WaterSurface& w) noexcept {
     float amp = 0;
@@ -361,6 +374,11 @@ Aabb water_bounds(const WaterSurface& w) noexcept {
     if (w.ocean) amp += w.ocean->max_height + w.ocean->max_horizontal;
     return {{w.center.x - w.half_extent.x - amp, w.center.y - amp, w.center.z - w.half_extent.y - amp},
             {w.center.x + w.half_extent.x + amp, w.center.y + amp, w.center.z + w.half_extent.y + amp}};
+}
+// ADR-0282: part of the box lies on the reflecting side of the planar view's plane.
+bool in_front_of(const Aabb& box, const PlanarReflectionView& v) noexcept {
+    const Vec3 c = (box.min + box.max) * 0.5f, e = (box.max - box.min) * 0.5f;
+    return dot(v.normal, c) + std::fabs(v.normal.x) * e.x + std::fabs(v.normal.y) * e.y + std::fabs(v.normal.z) * e.z > v.distance;
 }
 float distance_to(const Aabb& box, Vec3 c) noexcept {
     const Vec3 nearest{std::clamp(c.x, box.min.x, box.max.x), std::clamp(c.y, box.min.y, box.max.y), std::clamp(c.z, box.min.z, box.max.z)};
@@ -908,21 +926,38 @@ Mat4 oblique_near_plane(const Mat4& projection, Vec4 view_plane) noexcept {
 }
 
 PlanarReflectionView planar_reflection_view(const Camera3D& camera, float aspect, float height) noexcept {
-    Mat4 mirror; // reflection about y = height
-    mirror.c[1].y = -1.0f;
-    mirror.c[3].y = 2.0f * height;
+    return planar_reflection_view(camera, aspect, Vec3{0.0f, 1.0f, 0.0f}, height);
+}
+
+PlanarReflectionView planar_reflection_view(const Camera3D& camera, float aspect, Vec3 normal, float distance) noexcept {
+    const float len = length(normal);
+    const Vec3 n = len > 1e-20f ? normal * (1.0f / len) : Vec3{0.0f, 1.0f, 0.0f};
+    const float d = len > 1e-20f ? distance / len : distance;
+    // Householder reflection about dot(n, x) = d (ADR-0282): x' = x - 2 (dot(n, x) - d) n.
+    Mat4 mirror;
+    const float nn[3] = {n.x, n.y, n.z};
+    for (int col = 0; col < 3; ++col) {
+        Vec4& c = mirror.c[col];
+        c.x = (col == 0 ? 1.0f : 0.0f) - 2.0f * n.x * nn[col];
+        c.y = (col == 1 ? 1.0f : 0.0f) - 2.0f * n.y * nn[col];
+        c.z = (col == 2 ? 1.0f : 0.0f) - 2.0f * n.z * nn[col];
+    }
+    mirror.c[3] = Vec4{2.0f * d * n.x, 2.0f * d * n.y, 2.0f * d * n.z, 1.0f};
     const Mat4 view = camera.view * mirror;
-    const Vec4 view_plane = transpose(inverse(view)) * Vec4{0.0f, 1.0f, 0.0f, -height};
+    const Vec4 view_plane = transpose(inverse(view)) * Vec4{n.x, n.y, n.z, -d};
     Mat4 flip; // clip y negated: undoes the mirror's change of winding
     flip.c[1].y = -1.0f;
     const Mat4 proj = camera.projection(aspect);
     PlanarReflectionView v;
     v.view_proj = flip * oblique_near_plane(proj, view_plane) * view;
     v.sky_view_proj = flip * proj * view;
-    v.position = {camera.position.x, 2.0f * height - camera.position.y, camera.position.z};
+    const float side = dot(n, camera.position) - d;
+    v.position = camera.position - n * (2.0f * side);
     const Vec3 f = camera.forward();
-    v.forward = {f.x, -f.y, f.z};
-    v.height = height;
+    v.forward = f - n * (2.0f * dot(n, f));
+    v.height = d;
+    v.normal = n;
+    v.distance = d;
     return v;
 }
 
@@ -1230,6 +1265,24 @@ Result<std::unique_ptr<SceneRenderer>> SceneRenderer::create(GpuContext& ctx, co
         r->water_depth_pipeline_ = p.value();
     }
 
+    // Mirrors (ADR-0282): one quad from gl_VertexIndex, alpha-blended by the reflectance, manual
+    // depth test against the opaque depth.
+    {
+        auto mvs = get("mirror.vert");
+        auto mfs = get("mirror.frag");
+        if (!mvs) return std::move(mvs).error();
+        if (!mfs) return std::move(mfs).error();
+        rhi::PipelineDesc pd;
+        pd.name = "mirror";
+        pd.vertex = mvs.value();
+        pd.fragment = mfs.value();
+        pd.cull = rhi::CullMode::None;
+        pd.color_targets = {{r->hdr_format_, rhi::BlendMode::Alpha}};
+        p = dev.create_pipeline(pd);
+        if (!p) return std::move(p).error();
+        r->mirror_pipeline_ = p.value();
+    }
+
     // 1x1 cleared depth texture bound when shadows are disabled (compare always passes).
     rhi::TextureDesc ns;
     ns.name = "no_shadow";
@@ -1516,7 +1569,7 @@ SceneRenderer::~SceneRenderer() {
         if (pl) d.destroy(pl);
     for (auto pl : decal_pipelines_)
         if (pl) d.destroy(pl);
-    for (auto pl : {water_pipeline_, water_depth_pipeline_})
+    for (auto pl : {water_pipeline_, water_depth_pipeline_, mirror_pipeline_})
         if (pl) d.destroy(pl);
     for (const OceanTexture& t : ocean_textures_)
         for (auto tex : {t.displacement, t.normal})
@@ -1972,6 +2025,7 @@ void SceneRenderer::begin(const Camera3D& camera, const DirectionalLight& sun, c
     gpu_emitters_.clear();
     decals_.clear();
     waters_.clear();
+    mirrors_.clear();
     fog_volumes_.clear();
     stats_ = {};
     // Cached instance groups nobody asked for in the last 120 frames are released.
@@ -2161,6 +2215,32 @@ void SceneRenderer::add_water(const WaterSurface& water) {
         w.ocean.reset();
     waters_.push_back(w);
 }
+
+void SceneRenderer::add_mirror(const MirrorSurface& mirror) {
+    if (mirrors_.size() >= kMaxMirrorSurfaces) return;
+    MirrorSurface m = mirror;
+    const auto finite = [](Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    if (!finite(m.center) || !finite(m.normal) || !finite(m.up) || !(length(m.normal) > 1e-6f)) return;
+    m.normal = normalize(m.normal);
+    m.up = m.up - m.normal * dot(m.up, m.normal); // in the plane
+    if (!(length(m.up) > 1e-6f)) m.up = std::fabs(m.normal.y) < 0.9f ? Vec3{0, 1, 0} - m.normal * m.normal.y : Vec3{0, 0, 1} - m.normal * m.normal.z;
+    m.up = normalize(m.up);
+    m.half_extent = {std::isfinite(m.half_extent.x) ? std::max(m.half_extent.x, 0.001f) : 0.5f,
+                     std::isfinite(m.half_extent.y) ? std::max(m.half_extent.y, 0.001f) : 0.5f};
+    m.reflectance = std::isfinite(m.reflectance) ? std::clamp(m.reflectance, 0.0f, 1.0f) : 0.9f;
+    m.fog = std::isfinite(m.fog) ? std::clamp(m.fog, 0.0f, 1.0f) : 0.0f;
+    if (!(m.reflectance > 0.0f)) return;
+    mirrors_.push_back(m);
+}
+
+namespace {
+Aabb mirror_bounds(const MirrorSurface& m) {
+    const Vec3 right = cross(m.up, m.normal);
+    const Vec3 a = right * m.half_extent.x, b = m.up * m.half_extent.y;
+    const Vec3 e{std::fabs(a.x) + std::fabs(b.x) + 0.01f, std::fabs(a.y) + std::fabs(b.y) + 0.01f, std::fabs(a.z) + std::fabs(b.z) + 0.01f};
+    return {m.center - e, m.center + e};
+}
+} // namespace
 
 const Material* SceneRenderer::intern_material(const Material& m, std::uint64_t key) {
     MaterialSignature sig;
@@ -2849,9 +2929,23 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     // camera is above. Chosen before visibility, which also culls draws against the mirrored view.
     std::optional<PlanarReflectionView> planar;
     Frustum planar_frustum{};
-    if (S.planar_reflections && !capture_mode_ && S.debug_view == DebugView::None && !waters_.empty()) {
+    // Mirrors (ADR-0282): those in view whose reflecting side faces the camera, nearest first.
+    std::vector<const MirrorSurface*> mirror_draws;
+    for (const MirrorSurface& m : mirrors_)
+        if (dot(m.normal, camera_.position - m.center) > 0.01f && frustum.intersects(mirror_bounds(m))) mirror_draws.push_back(&m);
+    std::sort(mirror_draws.begin(), mirror_draws.end(), [&](const MirrorSurface* a, const MirrorSurface* b) {
+        return distance_to(mirror_bounds(*a), camera_.position) < distance_to(mirror_bounds(*b), camera_.position);
+    });
+    const MirrorSurface* planar_mirror = nullptr;
+    if (S.planar_reflections && !capture_mode_ && S.debug_view == DebugView::None && (!waters_.empty() || !mirror_draws.empty())) {
         float best = std::numeric_limits<float>::max();
         const WaterSurface* pick = nullptr;
+        for (const MirrorSurface* m : mirror_draws) {
+            if (!m->planar_reflection) continue;
+            best = distance_to(mirror_bounds(*m), camera_.position);
+            planar_mirror = m;
+            break;
+        }
         for (const WaterSurface& w : waters_) {
             if (!w.planar_reflection || camera_.position.y <= w.center.y + 0.01f) continue;
             const Aabb box = water_bounds(w);
@@ -2863,7 +2957,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             }
         }
         if (pick) {
+            planar_mirror = nullptr;
             planar = planar_reflection_view(camera_, aspect, pick->center.y);
+            planar_frustum = Frustum::from_matrix(planar->view_proj);
+        } else if (planar_mirror) {
+            planar = planar_reflection_view(camera_, aspect, planar_mirror->normal, dot(planar_mirror->normal, planar_mirror->center));
             planar_frustum = Frustum::from_matrix(planar->view_proj);
         }
     }
@@ -3164,8 +3262,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             }
             r.rain = rain_occlusion && !blended && rain_frustum.intersects(world);
             if (d.material->shadow_only) continue; // casts, never drawn
-            r.in_view = frustum.intersects(world);
-            r.reflected = planar && !blended && world.max.y > planar->height && planar_frustum.intersects(world);
+            r.in_view = !d.material->reflection_only && frustum.intersects(world);
+            r.reflected = planar && !blended && !d.material->main_only && in_front_of(world, *planar) && planar_frustum.intersects(world);
             if (!r.in_view && !r.reflected) continue;
             const Vec3 c = world.center();
             d.distance = length(c - camera_.position);
@@ -3750,8 +3848,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         for (std::uint32_t i = 0; i < local_lights.size(); ++i) {
             const GpuLight& g = local_lights[i];
             const Vec4 b = light_bounding_sphere(g);
+            const Aabb reach{{b.x - b.w, b.y - b.w, b.z - b.w}, {b.x + b.w, b.y + b.w, b.z + b.w}};
+            // ADR-0282: lights that reach only what the planar reflection shows are kept too.
             if (g.color_intensity.w <= 0.0f ||
-                !frustum.intersects(Aabb{{b.x - b.w, b.y - b.w, b.z - b.w}, {b.x + b.w, b.y + b.w, b.z + b.w}}))
+                !(frustum.intersects(reach) || (planar && in_front_of(reach, *planar) && planar_frustum.intersects(reach))))
                 continue;
             order.emplace_back(length(Vec3{b.x, b.y, b.z} - camera_.position) - b.w, i);
         }
@@ -3785,8 +3885,24 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             area_count += g.spot.y > 1.5f ? 1u : 0u;
         }
     }
-    const LightClusters clusters =
-        build_light_clusters(local_lights, camera_.view, proj_unjittered, camera_.z_near, camera_.z_far);
+    LightClusters clusters = build_light_clusters(local_lights, camera_.view, proj_unjittered, camera_.z_near, camera_.z_far);
+    // ADR-0282: the main view's clusters do not fit the mirrored camera, so the planar reflection
+    // gets one extra cluster after the index list: every kept light that reaches the reflected side
+    // (nearest first, capped like any cluster). Its header sits at reflection_cluster_base.
+    std::uint32_t reflection_cluster_base = 0, reflection_lights = 0;
+    if (planar) {
+        reflection_cluster_base = static_cast<std::uint32_t>(clusters.data.size());
+        clusters.data.push_back(reflection_cluster_base + 2u);
+        clusters.data.push_back(0u);
+        for (std::uint32_t i = 0; i < local_lights.size() && reflection_lights < clusters.grid.max_lights_per_cluster; ++i) {
+            const Vec4 b = light_bounding_sphere(local_lights[i]);
+            const Aabb reach{{b.x - b.w, b.y - b.w, b.z - b.w}, {b.x + b.w, b.y + b.w, b.z + b.w}};
+            if (!in_front_of(reach, *planar) || !planar_frustum.intersects(reach)) continue;
+            clusters.data.push_back(i);
+            ++reflection_lights;
+        }
+        clusters.data[reflection_cluster_base + 1u] = reflection_lights;
+    }
     stats_.point_lights = static_cast<std::uint32_t>(local_lights.size());
     stats_.spot_lights = spot_count;
     stats_.area_lights = area_count;
@@ -4927,7 +5043,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     rhi::TextureDesc depth_desc = hdr_desc;
     depth_desc.format = depth_format_;
     const bool depth_sampled = screen_occlusion || taa || ssr_capture || occlusion || fog || clouds || precip_count > 0 || !particle_draws.empty() ||
-                               !gpu_jobs.empty() || !decal_draws.empty() || !water_draws.empty();
+                               !gpu_jobs.empty() || !decal_draws.empty() || !water_draws.empty() || !mirror_draws.empty();
     depth_desc.usage = rhi::TextureUsageDepthTarget | (depth_sampled ? rhi::TextureUsageSampled : 0u);
     // With MSAA the forward pass has its own multisampled depth, so the pre-pass provides the
     // single-sample scene depth - needed only when a later pass samples or depth-tests it.
@@ -5296,12 +5412,12 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             }
     };
     // Clouds and volumetric fog are composited between the opaque and blended passes (ADR-0119).
-    const bool split_forward = !decal_draws.empty() || !water_draws.empty() || fog || clouds;
+    const bool split_forward = !decal_draws.empty() || !water_draws.empty() || !mirror_draws.empty() || fog || clouds;
     // Planar reflection (ADR-0260): the opaque scene and sky from the mirrored camera, before the
     // main view, at planar_reflection_scale of the render size. Only when water is drawn.
     RGTexture planar_tex{};
     facts_.planar = false;
-    if (planar && !water_draws.empty()) {
+    if (planar && (planar_mirror || !water_draws.empty())) {
         const float scale = S.planar_reflection_scale;
         const auto pw = std::max(1u, static_cast<std::uint32_t>(static_cast<float>(rw) * scale + 0.5f));
         const auto ph = std::max(1u, static_cast<std::uint32_t>(static_cast<float>(rh) * scale + 0.5f));
@@ -5314,6 +5430,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         facts_.planar_height = ph;
         facts_.planar_draws = stats_.planar_reflection_draws;
         facts_.planar_plane = planar->height;
+        facts_.planar_mirror = planar_mirror != nullptr;
         graph.add_pass(
             "planar_reflection",
             [&, planar_tex, planar_depth](PassBuilder& b) {
@@ -5329,7 +5446,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 mp.lighting.camera_forward = Vec4(planar->forward, lighting.camera_forward.w);
                 mp.lighting.screen.x = 1.0f / static_cast<float>(pw);
                 mp.lighting.screen.y = 1.0f / static_cast<float>(ph);
-                mp.lighting.ground_color.w = 0.0f; // the light clusters belong to the main view
+                // ADR-0282: one cluster holding the lights that reach the reflected side.
+                mp.lighting.ground_color.w = reflection_lights > 0 ? 1.0f : 0.0f;
+                mp.lighting.cluster_grid = {1.0f, 1.0f, 1.0f, static_cast<float>(reflection_lights)};
+                mp.lighting.cluster_depth = {lighting.cluster_depth.x, 0.0f, static_cast<float>(reflection_cluster_base), 0.0f};
                 mp.lighting.volumetric.w = 0.0f;
                 mp.lighting.ssr_params.x = 0.0f;
                 forward_body(ctx, true, false, &mp);
@@ -5384,6 +5504,44 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                                       d->nearest_filter ? ctx_.nearest_clamp() : ctx_.linear_clamp());
                     pass.bind_texture(rhi::ShaderStage::Fragment, 1, ctx.texture(depth), ctx_.nearest_clamp());
                     pass.draw(36);
+                }
+            });
+    }
+    // Mirrors (ADR-0282): after opaque geometry and decals, before fog and blended draws, tested
+    // against the opaque depth in the shader. The mirror holding the planar view samples it;
+    // the others show their fallback sheen.
+    stats_.mirror_surfaces = static_cast<std::uint32_t>(mirror_draws.size());
+    stats_.mirror_reflection = planar_mirror != nullptr && planar_tex.valid();
+    facts_.mirrors_drawn = stats_.mirror_surfaces;
+    if (!mirror_draws.empty()) {
+        graph.add_pass(
+            "mirrors",
+            [&](PassBuilder& b) {
+                b.read(depth);
+                if (planar_tex.valid() && planar_mirror) b.read(planar_tex);
+                b.write_color(hdr, rhi::LoadOp::Load);
+            },
+            [&, view_proj, rw, rh, planar_tex](PassContext& ctx) {
+                rhi::RenderPass& pass = *ctx.pass;
+                pass.bind_pipeline(mirror_pipeline_);
+                const bool has_planar = planar_tex.valid() && planar_mirror;
+                pass.bind_texture(rhi::ShaderStage::Fragment, 0, ctx.texture(depth), ctx_.nearest_clamp());
+                pass.bind_texture(rhi::ShaderStage::Fragment, 1, has_planar ? ctx.texture(planar_tex) : ctx_.black(), ctx_.linear_clamp());
+                for (const MirrorSurface* m : mirror_draws) {
+                    MirrorFrameUniforms fu{};
+                    fu.view_proj = view_proj;
+                    fu.center = Vec4(m->center, 0.0f);
+                    fu.right = Vec4(cross(m->up, m->normal) * m->half_extent.x, 0.0f);
+                    fu.up = Vec4(m->up * m->half_extent.y, 0.0f);
+                    ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, fu);
+                    MirrorUniforms mu{};
+                    const bool sampled = has_planar && m == planar_mirror;
+                    mu.planar_vp = sampled ? planar->view_proj : Mat4{};
+                    mu.tint = Vec4(m->tint.r, m->tint.g, m->tint.b, m->reflectance);
+                    mu.fallback = Vec4(m->fallback.r, m->fallback.g, m->fallback.b, m->fog);
+                    mu.screen = {1.0f / static_cast<float>(rw), 1.0f / static_cast<float>(rh), sampled ? 1.0f : 0.0f, 0.0f};
+                    ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, mu);
+                    pass.draw(6);
                 }
             });
     }
@@ -5554,7 +5712,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     u.params.y = w->roughness;
                     u.env.z = w->center.y;
                     // ADR-0260: surfaces at the reflection's height sample it; others keep SSR.
-                    const bool mirrored = planar_tex.valid() && w->planar_reflection && std::fabs(w->center.y - planar->height) < 1e-3f;
+                    const bool mirrored = planar_tex.valid() && !planar_mirror && w->planar_reflection && std::fabs(w->center.y - planar->height) < 1e-3f;
                     u.planar = {mirrored ? 1.0f : 0.0f, 0.5f * w->refraction + 0.01f, 0, 0};
                     u.ocean = f.ocean;
                     for (std::size_t i = 0; i < 4; ++i) {

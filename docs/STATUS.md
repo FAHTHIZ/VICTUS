@@ -4257,3 +4257,20 @@ Verified (2-vCPU Linux VM, GCC Release; not clang Debug):
 - `check_docs.py`: consistent.
 - Not verified: MSVC and macOS builds, clang Debug `-Werror` for the whole tree, rendering the photo models in the engine on a GPU (checked with an offline rasteriser only). GrabCut keeps cast shadows that touch the subject.
 - Commit: see git log.
+
+## 2026-12-17 — Mirrors and render layers (ADR-0282)
+
+Built:
+- `Mirror` component (size, tint, reflectance, haze, fallback colour, planar reflection, visible): a flat rectangle in its entity's local XY plane, facing +Z. The renderer culls mirrors the camera is behind or cannot see and gives the nearest planar-capable mirror or water surface the one shared planar reflection view; other mirrors draw their fallback colour. `RenderStats::mirror_surfaces` and `mirror_reflection`; the render path report names mirrors.
+- `planar_reflection_view` reflects across any plane (Householder matrix), not only horizontal water.
+- Render layers: `MeshRenderer.layer` is `all`, `reflection_only` (seen only in reflections) or `main_only` (hidden from reflections). Script API 1.2 (extended in place): `entity:set_render_layer(name)` and `entity:render_layer()`. Studio inspector: a Render Layer combo.
+- Planar reflections are lit by local lights: lights that reach the reflected side get their own light cluster after the main list.
+- Tests: three GPU mirror cases and a render-layers water case in `tests/render/gpu_water_tests.cpp`, an any-plane case in the planar reflection unit tests, scene round trip and parsing of layers, script binding tests.
+
+Verified (2-vCPU Linux VM, GCC 15.2 Debug `-Werror`, Mesa llvmpipe Vulkan):
+- Mirror in a room facing a green wall: 115 green pixels in the mirror with planar reflection on, 0 with it off (fallback colour).
+- A point lamp seen only in the reflection: 242 red pixels lit in the mirror versus 0 before the reflection light cluster.
+- Water with a reflection-only, main-only and normal object: `all` 932 reflected pixels, `reflection_only` 932, `main_only` 0.
+- `victus_render_tests` 82/82, `victus_scene_tests` 26/26, `victus_script_tests` 135/135 cases; the full `victus_gpu_tests` run (274/274 cases, 30,025 assertions); `compile_shaders.py --check` and `check_docs.py`.
+- Not verified: other GPUs and backends (D3D12, Metal), MSVC and macOS builds, more than one planar mirror per frame (by design only the nearest reflects).
+- Commit: see git log.

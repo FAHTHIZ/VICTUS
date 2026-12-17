@@ -245,6 +245,7 @@
         "remove_effect",
         "remove_item",
         "remove_tag",
+        "render_layer",
         "reset_anim_trigger",
         "reset_particles",
         "root_motion",
@@ -271,6 +272,7 @@
         "set_net",
         "set_parent",
         "set_ragdoll",
+        "set_render_layer",
         "set_sprite",
         "set_text",
         "set_text_key",
@@ -351,3 +353,4 @@
     "update"
   ]
 }
+

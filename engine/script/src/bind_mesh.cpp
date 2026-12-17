@@ -461,6 +461,24 @@ int entity_set_cast_shadows(lua_State* L) {
     return 0;
 }
 
+// entity:set_render_layer("all" | "reflection_only" | "main_only") (ADR-0282)
+int entity_set_render_layer(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    scene::RenderLayer layer{};
+    if (!scene::parse_render_layer(luaL_checkstring(L, 2), layer))
+        luaL_error(L, "set_render_layer: expected \"all\", \"reflection_only\" or \"main_only\"");
+    check_mesh_renderer(L, s, e).layer = layer;
+    return 0;
+}
+
+// entity:render_layer() -> "all" | "reflection_only" | "main_only"
+int entity_render_layer(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    lua_pushstring(L, scene::render_layer_name(check_mesh_renderer(L, s, e).layer));
+    return 1;
+}
 
 gameplay::MaterialOverridesComponent& overrides_of(scene::Scene& s, Entity e) {
     if (auto* o = s.world().get<gameplay::MaterialOverridesComponent>(e)) return *o;

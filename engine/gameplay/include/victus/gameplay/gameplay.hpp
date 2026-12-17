@@ -401,6 +401,19 @@ struct FogVolumeComponent {
     bool visible{true};
 };
 
+// Mirror (ADR-0282): a flat rectangle in the entity's local XY plane, reflecting towards local +Z,
+// sized by `size` times the entity's scale. Place it a few millimetres in front of its backing.
+// The nearest mirror in view takes the frame's planar reflection; others show fallback_color.
+struct MirrorComponent {
+    math::Vec2 size{0.6f, 0.9f};                // width, height (metres)
+    math::Color tint{0.95f, 0.95f, 0.95f, 1};   // silvering colour
+    float reflectance{0.9f};                    // 0..1 over the backing
+    float haze{0.0f};                           // 0 clear .. 1 milky, dirty glass
+    math::Color fallback_color{0.05f, 0.05f, 0.055f, 1}; // linear radiance without a planar view
+    bool planar_reflection{true};
+    bool visible{true};
+};
+
 // Local reflection probe: captures the scene around the entity once (and again when moved or
 // when `revision` changes) into a prefiltered cubemap; objects whose centre is inside the
 // world-aligned box get box-projected reflections and the probe's diffuse light.

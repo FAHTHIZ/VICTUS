@@ -785,6 +785,8 @@ int entity_color(lua_State* L);
 int entity_set_sprite(lua_State* L);
 int entity_sprite(lua_State* L);
 int entity_set_cast_shadows(lua_State* L);
+int entity_set_render_layer(lua_State* L);
+int entity_render_layer(lua_State* L);
 gameplay::MaterialOverridesComponent& overrides_of(scene::Scene& s, Entity e);
 int entity_set_uv_offset(lua_State* L);
 

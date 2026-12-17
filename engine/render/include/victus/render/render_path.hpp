@@ -86,6 +86,8 @@ struct RenderPathFacts {
     bool planar{false};
     std::uint32_t planar_width{0}, planar_height{0}, planar_draws{0};
     float planar_plane{0};
+    std::uint32_t mirrors_drawn{0}; // ADR-0282
+    bool planar_mirror{false};      // ADR-0282: a mirror owns the planar reflection
     std::uint32_t particle_batches_submitted{0}, particle_batches_drawn{0}, particles_drawn{0}, ribbon_vertices{0};
     // CPU batches and their particles (billboards + ribbon vertices) inside the view, before the
     // max_particles budget (ADR-0109).
