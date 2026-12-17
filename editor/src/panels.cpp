@@ -1090,9 +1090,9 @@ void Editor::draw_viewport() {
             }
             if (!two_d && debug_view_ == render::DebugView::Overdraw)
                 lines.push_back("overdraw view: layers per pixel, black 0  blue 1  green 2  yellow 3  orange 4  red 5-7  white 8+");
-            // A one-line summary sits in the bottom-left corner, away from the gizmo strip and the
-            // game's own UI; hovering it opens every line above (Unity's Stats and Godot's
-            // View Information overlays work the same way).
+            // A one-line summary sits in the top-right corner, away from the gizmo strip (top left)
+            // and the game's own HUD and control hints (along the bottom); hovering it opens every
+            // line above (Unity's Stats and Godot's View Information overlays work the same way).
             std::string tier_label = tier;
             if (!tier_label.empty()) tier_label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(tier_label[0])));
             std::string summary = std::format("{}  {}  ·  {} draws  ·  {:.1f}k tris", two_d ? "2D" : "3D", tier_label,
@@ -1102,8 +1102,8 @@ void Editor::draw_viewport() {
             const float lh = ImGui::GetTextLineHeight();
             const float pad = tk::kSpace3;
             const ImVec2 s_size = ImGui::CalcTextSize(summary.c_str());
-            const ImVec2 s0(origin.x + pad, origin.y + avail.y - pad - lh - tk::kSpace2 * 2.0f);
-            const ImVec2 s1(s0.x + s_size.x + pad * 2.0f, s0.y + lh + tk::kSpace2 * 2.0f);
+            const ImVec2 s1(origin.x + avail.x - pad, origin.y + pad + lh + tk::kSpace2 * 2.0f);
+            const ImVec2 s0(std::max(origin.x + pad, s1.x - s_size.x - pad * 2.0f), origin.y + pad);
             const bool show_all = debug_view_ == render::DebugView::Overdraw || ImGui::IsMouseHoveringRect(s0, s1);
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->PushClipRect(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), true);
@@ -1113,8 +1113,8 @@ void Editor::draw_viewport() {
                 float tw = 0;
                 for (const auto& l : lines) tw = std::max(tw, ImGui::CalcTextSize(l.c_str()).x);
                 const float box_h = lh * static_cast<float>(lines.size()) + tk::kSpace2 * 2.0f;
-                const ImVec2 b0(s0.x, s0.y - tk::kSpace2 - box_h);
-                const ImVec2 b1(b0.x + std::min(tw, avail.x - pad * 4.0f) + pad * 2.0f, s0.y - tk::kSpace2);
+                const ImVec2 b1(s1.x, s1.y + tk::kSpace2 + box_h);
+                const ImVec2 b0(std::max(origin.x + pad, b1.x - std::min(tw, avail.x - pad * 4.0f) - pad * 2.0f), s1.y + tk::kSpace2);
                 dl->AddRectFilled(b0, b1, ImGui::GetColorU32(ui::with_alpha(tk::kSurfaceBase, 0.85f)), tk::kRadius);
                 for (std::size_t i = 0; i < lines.size(); ++i)
                     dl->AddText(ImVec2(b0.x + pad, b0.y + tk::kSpace2 + lh * static_cast<float>(i)), ImGui::GetColorU32(tk::kTextMuted),

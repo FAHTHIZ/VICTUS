@@ -3058,7 +3058,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Cards are 16:9 pictures with the title, a short tagline and tags; three columns when there is room, then two or one. Filter buttons above them select All, 2D, 3D, Hybrid or No code.
 - When the window is at least 900 pixels wide, a panel to the right shows the selected template's picture, name, tags, the project form and Create Project, then the full description. Narrow windows stack the panel under the cards.
 - `victus_editor --template X` without `--new` selects that card on the launcher.
-- The viewport statistics become one line in the bottom-left corner (dimension, quality, draws, triangles, and sprites when there are any). Hovering it shows the full lines above it; the overdraw view keeps them open because they hold its colour key.
+- The viewport statistics become one line in the top-right corner, away from the gizmo strip and the game's HUD and control hints along the bottom (dimension, quality, draws, triangles, and sprites when there are any). Hovering it shows the full lines below it; the overdraw view keeps them open because they hold its colour key.
 - `kit::tooltip` wraps text at about 30 font sizes.
 
 **Consequences:**
