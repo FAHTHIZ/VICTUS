@@ -427,6 +427,29 @@ int ui_click(lua_State* L) {
 }
 
 
+// Fills `{name}` placeholders of `pattern` from the table at stack index `params` (0: none).
+// `count`, when given, fills `{count}` unless the table sets it.
+static std::string loc_format(lua_State* L, std::string_view pattern, int params, const std::string* count = nullptr) {
+    return gameui::format_text(pattern, [L, params, count](std::string_view name) -> std::optional<std::string> {
+        std::optional<std::string> v;
+        if (params != 0) {
+            lua_pushlstring(L, name.data(), name.size());
+            lua_rawget(L, params);
+            if (lua_type(L, -1) == LUA_TSTRING || lua_type(L, -1) == LUA_TNUMBER) {
+                size_t len = 0;
+                const char* str = luaL_tolstring(L, -1, &len);
+                v.emplace(str, len);
+                lua_pop(L, 1);
+            } else if (lua_isboolean(L, -1)) {
+                v.emplace(lua_toboolean(L, -1) ? "true" : "false");
+            }
+            lua_pop(L, 1);
+        }
+        if (!v && count && name == "count") v = *count;
+        return v;
+    });
+}
+
 // loc.text(key, params?) -> string: the key's text in the current locale (then the fallback
 // locale) with `{name}` placeholders filled from `params`. Unknown keys return the key itself,
 // so a missing translation is visible on screen.
@@ -439,27 +462,43 @@ int loc_text(lua_State* L) {
         return 1;
     }
     luaL_checktype(L, 2, LUA_TTABLE);
-    const std::string out = gameui::format_text(pattern, [L](std::string_view name) -> std::optional<std::string> {
-        lua_pushlstring(L, name.data(), name.size());
-        lua_rawget(L, 2);
-        std::optional<std::string> v;
-        if (lua_type(L, -1) == LUA_TSTRING || lua_type(L, -1) == LUA_TNUMBER) {
-            size_t len = 0;
-            const char* str = luaL_tolstring(L, -1, &len);
-            v.emplace(str, len);
-            lua_pop(L, 1);
-        } else if (lua_isboolean(L, -1)) {
-            v.emplace(lua_toboolean(L, -1) ? "true" : "false");
-        }
-        lua_pop(L, 1);
-        return v;
-    });
+    const std::string out = loc_format(L, pattern, 2);
     lua_pushlstring(L, out.data(), out.size());
     return 1;
 }
 
+// loc.plural(key, count, params?) -> string (ADR-0286): the plural form of `key` for `count` in
+// the current locale (`key.=N`, then the locale's CLDR category such as `key.few`, then
+// `key.other`, then `key`; the fallback locale after that), with `{count}` filled from `count`
+// unless `params` sets it. Unknown keys return the key itself.
+int loc_plural(lua_State* L) {
+    const std::string_view key = luaL_checkstring(L, 1);
+    const double count = luaL_checknumber(L, 2);
+    if (!lua_isnoneornil(L, 3)) luaL_checktype(L, 3, LUA_TTABLE);
+    size_t len = 0;
+    lua_pushvalue(L, 2);
+    const char* count_str = luaL_tolstring(L, -1, &len);
+    const std::string count_text(count_str, len);
+    lua_pop(L, 2);
+    const std::string* s = host_of(L).loc().find_plural(key, count);
+    const std::string_view pattern = s ? std::string_view(*s) : key;
+    const std::string out = loc_format(L, pattern, lua_isnoneornil(L, 3) ? 0 : 3, &count_text);
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+
+// loc.plural_category(count, locale?) -> "zero" | "one" | "two" | "few" | "many" | "other": the
+// CLDR cardinal category of `count` in `locale` (default: the current locale).
+int loc_plural_category(lua_State* L) {
+    const double count = luaL_checknumber(L, 1);
+    const std::string locale = lua_isnoneornil(L, 2) ? host_of(L).loc().locale() : std::string(luaL_checkstring(L, 2));
+    const std::string_view name = gameui::plural_category_name(gameui::plural_category(locale, count));
+    lua_pushlstring(L, name.data(), name.size());
+    return 1;
+}
+
 int loc_has(lua_State* L) {
-    lua_pushboolean(L, host_of(L).loc().find(luaL_checkstring(L, 1)) != nullptr);
+    lua_pushboolean(L, host_of(L).loc().has(luaL_checkstring(L, 1)));
     return 1;
 }
 

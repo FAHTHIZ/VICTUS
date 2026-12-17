@@ -274,6 +274,7 @@ void open_victus_libs(lua_State* L) {
     register_lib(L, "ui", ui_fns);
     const luaL_Reg loc_fns[] = {{"text", loc_text},           {"has", loc_has},         {"locale", loc_locale},
                                 {"set_locale", loc_set_locale}, {"locales", loc_locales}, {"name", loc_name},
+                                {"plural", loc_plural},         {"plural_category", loc_plural_category},
                                 {nullptr, nullptr}};
     register_lib(L, "loc", loc_fns);
     const luaL_Reg nav_fns[] = {{"available", nav_available},       {"find_path", nav_find_path},
