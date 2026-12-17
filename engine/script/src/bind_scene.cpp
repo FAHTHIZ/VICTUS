@@ -398,18 +398,62 @@ namespace victus::script {
 
 
 
+scene::PrefabLoader meta_prefab_loader(const std::filesystem::path& assets_root) {
+    struct Index {
+        bool scanned{false};
+        std::unordered_map<Uuid, sfs::path, UuidHash> paths;
+    };
+    auto index = std::make_shared<Index>();
+    return [assets_root, index](const Uuid& asset) -> Result<scene::Prefab> {
+        if (!index->scanned) {
+            index->scanned = true;
+            std::error_code ec;
+            for (auto it = sfs::recursive_directory_iterator(assets_root, sfs::directory_options::skip_permission_denied, ec);
+                 !ec && it != sfs::recursive_directory_iterator(); it.increment(ec)) {
+                const std::string name = it->path().filename().string();
+                if (it->is_directory(ec)) {
+                    if (name.starts_with(".")) it.disable_recursion_pending();
+                    continue;
+                }
+                if (!name.ends_with(std::string(scene::kPrefabExtension) + ".meta")) continue;
+                auto text = fs::read_text(it->path(), 1u << 20);
+                if (!text) continue;
+                Uuid u;
+                if (auto doc = json::parse(*text); doc && (*doc)["uuid"].is_string() && Uuid::parse((*doc)["uuid"].as_string(), u)) {
+                    sfs::path file = it->path();
+                    file.replace_extension(); // drop ".meta"
+                    index->paths.emplace(u, file);
+                }
+            }
+        }
+        const auto it = index->paths.find(asset);
+        if (it == index->paths.end()) return make_error(ErrorCode::NotFound, "no prefab with asset UUID " + asset.to_string());
+        return scene::load_prefab_file(it->second);
+    };
+}
+
 Result<PrefabSource> read_prefab(const std::filesystem::path& assets_root, std::string_view path) {
+    return read_prefab(assets_root, path, {});
+}
+
+Result<PrefabSource> read_prefab(const std::filesystem::path& assets_root, std::string_view path, const scene::PrefabLoader& load) {
     auto file = fs::resolve_under(assets_root, path);
     if (!file) return std::move(file).error();
     auto prefab = scene::load_prefab_file(*file);
     if (!prefab) return std::move(prefab).error();
     PrefabSource src;
-    src.prefab = std::move(*prefab);
     sfs::path meta = *file;
     meta += ".meta";
     if (auto text = fs::read_text(meta, 1u << 20)) {
         if (auto doc = json::parse(*text); doc && (*doc)["uuid"].is_string()) (void)Uuid::parse((*doc)["uuid"].as_string(), src.asset);
     }
+    if (prefab->has_links()) {
+        const scene::PrefabLoader fallback = load ? scene::PrefabLoader{} : meta_prefab_loader(assets_root);
+        auto resolved = scene::resolve_prefab(*prefab, load ? load : fallback, src.asset);
+        if (!resolved) return make_error(resolved.error().code, std::format("{}: {}", path, resolved.error().message));
+        prefab = std::move(*resolved);
+    }
+    src.prefab = std::move(*prefab);
     return src;
 }
 

@@ -7,6 +7,8 @@
 #include "victus/physics/physics.hpp"
 #include "victus/project/project.hpp"
 #include "victus/scene/scene.hpp"
+#include "victus/assets/database.hpp"
+#include "victus/scene/prefab.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -251,4 +253,88 @@ TEST_CASE("validate: light cookies must be textures on spot, point or directiona
     const auto* panel = find(*r, "'Panel' has a cookie but is an area light");
     REQUIRE(panel);
     CHECK(panel->severity == player::Severity::Warning);
+}
+
+TEST_CASE("validate: nested prefabs and variants report missing and cyclic references (ADR-0270)") {
+    TempDir tmp("victus_validate_nested");
+    const fs::Path dir = tmp.path / "game";
+    REQUIRE(project::Project::create(dir, "Nested", "2d").ok());
+    const fs::Path pdir = dir / "assets" / "prefabs";
+    std::filesystem::create_directories(pdir);
+    auto db = assets::AssetDatabase::open(dir);
+    REQUIRE(db.ok());
+    const auto uuid_of = [&](const char* rel) {
+        (void)(*db)->refresh();
+        const auto* rec = (*db)->find_path(rel);
+        REQUIRE(rec);
+        return rec->uuid;
+    };
+    // Wheel, a Car holding a Wheel instance, and a variant of the Car.
+    scene::Prefab wheel;
+    {
+        scene::Scene s;
+        const scene::Entity w = s.create("Wheel");
+        s.create("Hub", w);
+        wheel = scene::make_prefab(s, w);
+    }
+    REQUIRE(scene::save_prefab_file(wheel, pdir / "Wheel.vprefab").ok());
+    const Uuid wheel_id = uuid_of("prefabs/Wheel.vprefab");
+    {
+        scene::Scene s;
+        const scene::Entity car = s.create("Car");
+        REQUIRE(scene::instantiate(s, wheel, wheel_id, {.parent = car}));
+        REQUIRE(scene::save_prefab_file(scene::make_prefab(s, car), pdir / "Car.vprefab").ok());
+    }
+    const Uuid car_id = uuid_of("prefabs/Car.vprefab");
+    {
+        auto car = scene::load_prefab_file(pdir / "Car.vprefab");
+        REQUIRE(car);
+        REQUIRE(car->has_links());
+        auto variant = scene::make_variant(*car, car_id);
+        REQUIRE(variant);
+        REQUIRE(scene::save_prefab_file(*variant, pdir / "Car_Variant.vprefab").ok());
+        (void)uuid_of("prefabs/Car_Variant.vprefab");
+    }
+    {
+        auto r = player::validate_project(dir);
+        REQUIRE(r.ok());
+        for (const auto& d : r->diagnostics) MESSAGE(d.line());
+        CHECK(r->ok());
+    }
+
+    // A cycle: the Wheel now holds a Car instance.
+    {
+        auto car = scene::load_prefab_file(pdir / "Car.vprefab");
+        REQUIRE(car);
+        scene::Scene s;
+        auto w = scene::instantiate(s, wheel, wheel_id);
+        REQUIRE(w);
+        REQUIRE(scene::instantiate(s, *car, car_id, {.parent = *w}));
+        scene::unpack_instance(s, *w, wheel); // the Wheel's own content, now with a nested Car
+        REQUIRE(scene::save_prefab_file(scene::make_prefab(s, *w), pdir / "Wheel.vprefab").ok());
+    }
+    {
+        auto r = player::validate_project(dir);
+        REQUIRE(r.ok());
+        for (const auto& d : r->diagnostics) MESSAGE(d.line());
+        CHECK_FALSE(r->ok());
+        const auto* cycle = find(*r, "prefab reference cycle");
+        REQUIRE(cycle);
+        CHECK(cycle->category == player::Category::Prefab);
+        CHECK(cycle->suggested_fix.find("refers back") != std::string::npos);
+    }
+
+    // A missing base and inner prefab: the Wheel is restored, then the Car is deleted.
+    REQUIRE(scene::save_prefab_file(wheel, pdir / "Wheel.vprefab").ok());
+    std::filesystem::remove(pdir / "Car.vprefab");
+    std::filesystem::remove(pdir / "Car.vprefab.meta");
+    {
+        auto r = player::validate_project(dir);
+        REQUIRE(r.ok());
+        for (const auto& d : r->diagnostics) MESSAGE(d.line());
+        const auto* missing = find(*r, "uses prefab " + car_id.to_string() + " that no longer exists");
+        REQUIRE(missing);
+        CHECK(missing->path == "prefabs/Car_Variant.vprefab");
+        CHECK(missing->severity == player::Severity::Error);
+    }
 }

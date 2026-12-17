@@ -169,13 +169,28 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     }
     VICTUS_TRY_STATUS(pw.add_text(".victus/assets.index.json", json::stringify((*db)->index_json(), false)));
 
-    // Prefabs: every prefab must load; its scripts must exist.
+    // Prefabs: every prefab must load, with its nested prefabs and variant base (ADR-0270, all
+    // packed above as ordinary assets); its scripts must exist.
+    const scene::PrefabLoader prefab_loader = [assets = db->get()](const Uuid& asset) -> Result<scene::Prefab> {
+        const assets::AssetRecord* rec = assets->find(asset);
+        if (!rec || rec->kind != assets::AssetKind::Prefab)
+            return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
+        return scene::load_prefab_file(assets->source_path(*rec));
+    };
     for (const assets::AssetRecord& r : (*db)->records()) {
         if (r.kind != assets::AssetKind::Prefab) continue;
-        auto src = script::read_prefab((*db)->assets_dir(), r.path);
+        auto src = script::read_prefab((*db)->assets_dir(), r.path, prefab_loader);
         if (!src) {
             errors.push_back(src.error().message);
             continue;
+        }
+        if (src->prefab.has_links()) {
+            scene::PrefabResolveReport links;
+            if (auto raw = scene::load_prefab_file((*db)->source_path(r)))
+                (void)scene::resolve_prefab(*raw, prefab_loader, r.uuid, &links);
+            for (const Uuid& missing : links.missing)
+                errors.push_back(std::format("{}: uses prefab {} that no longer exists (nested instance or variant base)", r.path,
+                                             missing.to_string()));
         }
         scene::Scene scene;
         if (auto e = scene::instantiate(scene, src->prefab, r.uuid); !e) {
