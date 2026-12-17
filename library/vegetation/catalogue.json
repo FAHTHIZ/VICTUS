@@ -3,7 +3,7 @@
   "version": 1,
   "licence": "CC0-1.0",
   "status": "starter-assets",
-  "note": "These are lightweight starter/blockout assets, not final photoreal production vegetation. OBJ meshes and SVG cards are source assets; convert/import through the VICTUS asset pipeline before claiming runtime support.",
+  "note": "Original CC0 OBJ starter meshes are also published in the first-party VICTUS Asset Store catalogue and can be installed into a project for the existing OBJ importer. SVG cards remain source artwork pending raster/texture import support. These are starter/blockout assets, not final photoreal production vegetation or runtime species integration.",
   "assets": [
     {
       "id": "victus_veg_grass_tuft",
