@@ -1688,6 +1688,16 @@ bool Editor::inspect_components(Entity e) {
         changed |= ImGui::Checkbox("Static Lighting", &m->lightmapped);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Receives baked lighting (lightmap) after Bake Lighting. The object must not move afterwards.");
+        {
+            static const char* kLayers[] = {"All views", "Reflections only", "Main view only"};
+            int layer = static_cast<int>(m->layer);
+            if (ImGui::Combo("Render Layer", &layer, kLayers, 3)) {
+                m->layer = static_cast<RenderLayer>(layer);
+                changed = true;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Reflections only: seen only in mirrors and water. Main view only: never reflected.");
+        }
     }
     if (auto* sp = w.get<SpriteComponent>(e); sp && removable("Sprite", remove_sprite)) {
         ImGui::Text("Texture: %s", asset_label(db_.get(), sp->texture_asset).c_str());

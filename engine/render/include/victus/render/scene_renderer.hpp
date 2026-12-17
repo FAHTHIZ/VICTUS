@@ -115,6 +115,12 @@ struct Material {
     // Drawn only into shadow maps (sun cascades and local lights), never into the frame: an object
     // hidden from the camera (a tree crown cut away to show what is under it) keeps its shadow.
     bool shadow_only{false};
+    // Render layers (ADR-0282): reflection_only draws only into planar reflections (water and
+    // Mirror surfaces), never into the main view, so it exists only in glass; main_only is the
+    // opposite: drawn in the main view and left out of every planar reflection (a vampire).
+    // Shadows follow cast_shadows as usual.
+    bool reflection_only{false};
+    bool main_only{false};
     // Project surface shader: a fragment shader compiled from surface_shader_source() (see
     // below); invalid = the built-in PBR shader. `shader_params` reach it as material.custom[].
     rhi::ShaderHandle surface_shader;
@@ -412,6 +418,24 @@ struct WaterSurface {
 };
 inline constexpr std::size_t kMaxWaterSurfaces = 16;
 
+// Mirror (ADR-0282): a flat rectangle that shows the scene reflected about its plane. The
+// nearest mirror in view that faces the camera takes the frame's planar reflection (shared with
+// water: one planar view per frame, the nearer surface wins); other mirrors draw `fallback`, a
+// dull tinted sheen. Drawn after opaque geometry and decals with a manual depth test against the
+// opaque depth, so the mirror quad should sit a few millimetres in front of its backing.
+struct MirrorSurface {
+    math::Vec3 center{};
+    math::Vec3 normal{0, 0, 1};   // the reflecting side (normalised by the renderer)
+    math::Vec3 up{0, 1, 0};       // in-plane direction of half_extent.y
+    math::Vec2 half_extent{0.5f, 0.5f};
+    math::Color tint{0.95f, 0.95f, 0.95f, 1}; // multiplies the reflection (silvering colour)
+    float reflectance{0.9f};      // 0..1: blend of the reflection over the backing
+    float fog{0.0f};              // 0..1 milky haze mixed over the reflection (old, dirty glass)
+    math::Color fallback{0.05f, 0.05f, 0.055f, 1}; // shown when this mirror has no planar view
+    bool planar_reflection{true}; // false: always the fallback
+};
+inline constexpr std::size_t kMaxMirrorSurfaces = 16;
+
 // Planar reflections (ADR-0260): the camera mirrored about the horizontal plane y = height.
 // view_proj renders the mirrored scene with an oblique near plane on the water (Lengyel 2005), so
 // nothing below the surface reaches the reflection, and clip y negated, which undoes the mirror's
@@ -423,9 +447,15 @@ struct PlanarReflectionView {
     math::Mat4 sky_view_proj;
     math::Vec3 position; // mirrored camera position
     math::Vec3 forward;  // mirrored view direction
-    float height{0};
+    float height{0};     // horizontal planes: y of the plane
+    math::Vec3 normal{0, 1, 0}; // ADR-0282: the plane dot(normal, x) = distance (normal unit)
+    float distance{0};
 };
 [[nodiscard]] PlanarReflectionView planar_reflection_view(const Camera3D& camera, float aspect, float height) noexcept;
+// ADR-0282: the same about any plane dot(normal, x) = distance; normal is normalised and must be
+// non-zero. The camera should be on the positive side.
+[[nodiscard]] PlanarReflectionView planar_reflection_view(const Camera3D& camera, float aspect, math::Vec3 normal,
+                                                          float distance) noexcept;
 // Replaces the depth row of a [0, 1]-depth projection so that its near plane is `view_plane`
 // (a view-space plane, positive on the visible side; the camera must lie on its negative side).
 [[nodiscard]] math::Mat4 oblique_near_plane(const math::Mat4& projection, math::Vec4 view_plane) noexcept;
@@ -923,6 +953,8 @@ struct SceneStats {
     std::uint32_t water_surfaces{0};   // water surfaces drawn (after frustum culling)
     std::uint32_t ocean_surfaces{0};   // of those, FFT ocean surfaces (ADR-0261)
     std::uint32_t ocean_uploads{0};    // ocean tiles uploaded this frame (ADR-0261)
+    std::uint32_t mirror_surfaces{0};  // ADR-0282: mirrors drawn (after culling)
+    bool mirror_reflection{false};     // ADR-0282: a mirror (not water) owns the planar reflection
     std::uint32_t planar_reflection_draws{0}; // ADR-0260: opaque draws in the planar reflection (0: none rendered)
     std::uint32_t reflection_probes{0}, probe_draws{0}; // probes used / visible draws lit by a probe
     std::uint32_t instances_uploaded{0};
@@ -1157,6 +1189,8 @@ public:
     void add_decal(const Decal& decal);
     // Water surface for this frame (see WaterSurface). At most kMaxWaterSurfaces (nearest first).
     void add_water(const WaterSurface& water);
+    // ADR-0282: at most kMaxMirrorSurfaces per frame (extra ones are ignored).
+    void add_mirror(const MirrorSurface& mirror);
     // Fog volume for this frame (see FogVolume), used while the environment's volumetric fog is on.
     // At most kMaxFogVolumes (nearest first).
     void add_fog_volume(const FogVolume& volume);
@@ -1346,6 +1380,7 @@ private:
     rhi::PipelineHandle particle_alpha_, particle_additive_, ribbon_alpha_, ribbon_additive_;
     std::array<rhi::PipelineHandle, 3> decal_pipelines_{}; // by DecalBlend
     rhi::PipelineHandle water_pipeline_, water_depth_pipeline_;
+    rhi::PipelineHandle mirror_pipeline_; // ADR-0282
     rhi::PipelineHandle skin_cull_, skin_double_, skin_prepass_cull_, skin_prepass_double_, skin_shadow_;
     rhi::PipelineHandle lightmap_cull_, lightmap_double_;
     // DebugView::Overdraw: [skinned][double_sided] counters and the persistent RGBA8 count target.
@@ -1573,6 +1608,7 @@ private:
     std::uint32_t probe_requests_{0}, probe_unbaked_{0}, probe_over_budget_{0}; // render-path report (ADR-0105)
     std::vector<Decal> decals_;
     std::vector<WaterSurface> waters_;
+    std::vector<MirrorSurface> mirrors_; // ADR-0282
     // ADR-0261: uploaded ocean tiles, one per drawn spectrum surface (reused across frames).
     struct OceanTexture {
         rhi::TextureHandle displacement, normal;

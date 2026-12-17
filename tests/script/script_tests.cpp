@@ -1602,6 +1602,11 @@ function M:start()
     e:set_visible(false)
     assert(e:visible() == false, "visible")
     e:set_cast_shadows(false)
+    assert(e:render_layer() == "all", "default layer")
+    e:set_render_layer("reflection_only")
+    assert(e:render_layer() == "reflection_only", "layer")
+    ok = pcall(e.set_render_layer, e, "mirror")
+    assert(not ok, "bad layer rejected")
     sp:set_sprite("textures/coin.png")
     assert(sp:sprite() == "textures/coin.png", "sprite")
     sp:set_color(vector.create(1, 0, 0), 1)
@@ -1636,6 +1641,7 @@ return M
     CHECK(m->material_asset.is_nil());
     CHECK_FALSE(m->visible);
     CHECK_FALSE(m->cast_shadows);
+    CHECK(m->layer == scene::RenderLayer::ReflectionOnly);
     CHECK(m->base_color.g == doctest::Approx(1.0f));
     CHECK(m->base_color.a == doctest::Approx(0.5f));
     const auto* spr = s.world().get<scene::SpriteComponent>(sp);

@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0282: Mirrors and render layers
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Planar reflections (ADR-0260) existed only for horizontal water. Interior and horror games need wall mirrors, windows that reflect at night and objects that exist only in reflections (or never appear in them). The MARY game (FAHTHIZ/Mary) builds its central mechanic on this. Its reflections were also lit by the sun and ambient light only, because the clustered local lights are built for the main view: a lamp-lit room went dark in the glass.
+
+**Decision:**
+- `planar_reflection_view(camera, aspect, normal, distance)` mirrors the camera about any plane `dot(n, x) = d` (Householder reflection; the oblique near plane, the clip-y flip and the stored-upside-down image of ADR-0260 are unchanged). The old horizontal overload calls it. The view carries `normal` and `distance`; draws are reflected when their box reaches the plane's positive side (`dot(n, c) + |n|.e > d`), which equals the old `max.y > height` test for water.
+- `MirrorSurface` (centre, normal, up, half extent, tint, reflectance, haze, fallback colour, `planar_reflection`) and `SceneRenderer::add_mirror` (at most 16 per frame). Mirrors whose reflecting side faces the camera and that intersect the frustum are drawn, nearest first. Water and mirrors share one planar view per frame: the nearest candidate wins (mirror distance against water distance).
+- A `mirrors` pass after opaque geometry and decals, before fog, clouds and blended draws: a quad from `gl_VertexIndex`, alpha-blended by the reflectance, with a manual depth test against the opaque depth (as water does). The mirror that owns the planar view samples it; the others show `fallback`. Haze mixes a desaturated reflection with the fallback.
+- The planar reflection gets its own light cluster: lights are kept when they reach the main frustum or the reflected side inside the mirrored frustum, and one extra cluster after the index list lists every kept light that reaches the reflected side (nearest first, capped at `max_lights_per_cluster`). `pbr.frag` reads cluster headers from `cluster_depth.z` (0 for the main view), and the planar pass sets a 1 x 1 x 1 grid there.
+- Render layers: `Material::reflection_only` (left out of the main view, drawn in planar reflections) and `Material::main_only` (left out of planar reflections). `MeshRendererComponent::layer` (`all`, `reflection_only`, `main_only`; saved as `layer`, omitted when `all`), the MeshRenderer inspector's Render Layer combo, and Luau `entity:set_render_layer(name)` / `entity:render_layer()`. Shadows still follow `cast_shadows`.
+- `MirrorComponent` ("Mirror", Rendering): the entity's local XY rectangle facing local +Z, `size` times the entity scale; `tint`, `reflectance`, `haze`, `fallback_color`, `planar_reflection`, `visible`. Extraction counts it in `ExtractStats::mirrors`; `SceneStats` gains `mirror_surfaces` and `mirror_reflection`, and the path report says when a mirror owns the reflection.
+- Script API 1.2 extended in place (`set_render_layer`, `render_layer`); no release has shipped 1.2.
+
+**Consequences:**
+- One planar view per frame. A second mirror in view shows its fallback colour, not a reflection; scenes should keep one important mirror in view at a time or accept the sheen. Several views per frame (a per-view bit on each draw, per-view lists and passes) are the next step.
+- The reflection pass culls against the whole mirrored frustum, not the mirror's rectangle, so a small mirror costs as much as a large one. It renders the opaque scene and sky only, without particles, glass, decals, fog volumes or clouds, like the water reflection. Screen-space ambient occlusion and contact shadows are off in it.
+- Mirrors write no motion vectors or TAA reactive mask, so fast movement of reflected objects can smear slightly under TAA (the neighbourhood clamp limits it).
+- A reflection-only object still casts shadows when `cast_shadows` is on, which can reveal it; that is the author's choice.
+
 ### ADR-0281: Sidechain ducking for audio buses
 
 **Status:** Accepted (2026-12-17).

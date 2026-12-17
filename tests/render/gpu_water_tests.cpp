@@ -421,6 +421,92 @@ TEST_CASE("gpu water: planar reflections mirror objects off screen and clip what
     ctx.destroy(cube);
 }
 
+TEST_CASE("gpu water: render layers keep a mesh out of the main view or out of reflections (ADR-0282)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    auto cube = ctx.create_mesh(make_cube(), "layer_slab").value();
+    Material green;
+    green.base_color = {0, 0, 0, 1};
+    green.emissive = {0.1f, 1.0f, 0.1f, 1};
+    green.emissive_strength = 20.0f;
+    // The slab is above the view (only its reflection can show); the block is in plain view.
+    const math::Mat4 slab = math::Mat4::trs({0, 3.25f, -1.25f}, {}, {3.0f, 0.5f, 1.5f});
+    const math::Mat4 block = math::Mat4::trs({0, 0.6f, -1.0f}, {}, {0.6f, 0.6f, 0.6f});
+    WaterSurface w = calm(0.02f);
+    w.roughness = 0.02f;
+    w.refraction = 0.0f;
+    for (auto& wave : w.waves) wave.amplitude = 0.0f;
+    const math::Vec3 eye{0, 1.0f, 4};
+    const float pitch = math::radians(15.0f);
+    const Camera3D cam = Camera3D::look_at(eye, eye + math::Vec3{0, -std::sin(pitch), -std::cos(pitch)});
+    RenderSettings on = flat_settings();
+    on.screen_space_reflections = false;
+    on.planar_reflections = true;
+    on.planar_reflection_scale = 0.5f;
+    r.set_settings(on);
+    const auto render = [&](const Material& slab_mat, const Material* block_mat, const char* save) {
+        auto& dev = gpu().ctx->device();
+        auto target = test::make_target(W, H);
+        DirectionalLight sun;
+        sun.shadows = false;
+        r.begin(cam, sun, flat_env());
+        r.submit(cube, slab_mat, slab);
+        if (block_mat) r.submit(cube, *block_mat, block);
+        r.add_water(w);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        Shot out{dev.read_texture(target).value(), r.stats()};
+        test::save_output(save, W, H, out.px);
+        dev.destroy(target);
+        return out;
+    };
+    const auto green_pixels = [&](const Shot& s) {
+        int n = 0;
+        for (std::uint32_t y = 0; y < H; ++y)
+            for (std::uint32_t x = 0; x < W; ++x) {
+                const std::uint32_t c = s.at(x, y);
+                const int g = static_cast<int>(channel(c, 1));
+                if (g > 60 && g > std::max(static_cast<int>(channel(c, 0)), static_cast<int>(channel(c, 2))) + 30) ++n;
+            }
+        return n;
+    };
+    Material reflection_only = green, main_only = green;
+    reflection_only.reflection_only = true;
+    main_only.main_only = true;
+    // Baseline: the slab is reflected.
+    const Shot all = render(green, nullptr, "water_layer_all");
+    // A reflection-only slab is still reflected; a main-only one is not.
+    const Shot refl = render(reflection_only, nullptr, "water_layer_reflection_only");
+    const Shot main = render(main_only, nullptr, "water_layer_main_only");
+    // A reflection-only block in plain view is invisible directly; a main-only block shows.
+    const Shot hidden = render(main_only, &reflection_only, "water_layer_block_hidden");
+    const Shot shown = render(main_only, &main_only, "water_layer_block_shown");
+    MESSAGE("green: all " << green_pixels(all) << ", reflection_only " << green_pixels(refl) << ", main_only "
+                          << green_pixels(main) << ", hidden block " << green_pixels(hidden) << ", shown block "
+                          << green_pixels(shown));
+    CHECK(green_pixels(all) > 150);
+    CHECK(green_pixels(refl) == green_pixels(all));
+    CHECK(refl.stats.planar_reflection_draws == all.stats.planar_reflection_draws);
+    CHECK(green_pixels(main) == 0);
+    CHECK(main.stats.planar_reflection_draws == 0);
+    // The block glows hard enough to saturate to white when seen directly, so compare bright pixels
+    // in the upper half: mostly the direct view puts the block there.
+    const auto bright_above = [&](const Shot& s) {
+        int n = 0;
+        for (std::uint32_t y = 0; y < H / 2; ++y)
+            for (std::uint32_t x = 0; x < W; ++x) n += channel(s.at(x, y), 1) > 200 ? 1 : 0;
+        return n;
+    };
+    MESSAGE("bright pixels above the middle: hidden " << bright_above(hidden) << ", shown " << bright_above(shown));
+    CHECK(bright_above(shown) > 20);
+    CHECK(bright_above(hidden) < bright_above(shown) / 3); // only its reflection near the waterline
+    ctx.destroy(cube);
+}
+
 TEST_CASE("gpu water: FFT ocean displaces the grid from the uploaded tile and reuses it (ADR-0261)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
@@ -531,4 +617,222 @@ TEST_CASE("gpu water: spectrum Water components render their ocean through runti
     CHECK(r.stats().water_surfaces == 1);
     CHECK(r.stats().ocean_surfaces == 1);
     CHECK(r.stats().ocean_uploads == 1);
+}
+
+// ---- Mirrors (ADR-0282) ----------------------------------------------------------------------
+
+namespace {
+
+// A dark wall at z = -0.01 .. -0.11 and a 2 x 1.6 m mirror 5 mm in front of it, facing +Z; the
+// camera stands 3 m away looking at it, so whatever is behind the camera can only show in the glass.
+struct MirrorRoom {
+    GpuMesh cube;
+    Material wall;
+    MirrorSurface mirror;
+    Camera3D cam = Camera3D::look_at({0, 1.5f, 3.0f}, {0, 1.5f, 0});
+    explicit MirrorRoom(GpuContext& ctx) : cube(ctx.create_mesh(make_cube(), "mirror_room").value()) {
+        wall.base_color = {0.02f, 0.02f, 0.02f, 1};
+        mirror.center = {0, 1.5f, -0.005f};
+        mirror.normal = {0, 0, 1};
+        mirror.up = {0, 1, 0};
+        mirror.half_extent = {1.0f, 0.8f};
+        mirror.tint = {1, 1, 1, 1};
+        mirror.reflectance = 1.0f;
+        mirror.fallback = {0, 0, 0, 1};
+    }
+    void submit_wall(SceneRenderer& r) const { r.submit(cube, wall, math::Mat4::trs({0, 1.5f, -0.06f}, {}, {6, 4, 0.1f})); }
+};
+
+RenderSettings mirror_settings(bool planar) {
+    RenderSettings s = flat_settings();
+    s.screen_space_reflections = false;
+    s.planar_reflections = planar;
+    s.planar_reflection_scale = 1.0f;
+    return s;
+}
+
+template <typename F>
+Shot mirror_shot(SceneRenderer& r, const Camera3D& cam, const RenderSettings& settings, F&& content, const char* save,
+                 float sun_intensity = 1.0f, Environment env = flat_env()) {
+    auto& dev = gpu().ctx->device();
+    auto target = test::make_target(W, H);
+    r.set_settings(settings);
+    DirectionalLight sun;
+    sun.direction = {0.3f, -1, -0.2f};
+    sun.intensity = sun_intensity;
+    sun.shadows = false;
+    r.begin(cam, sun, env);
+    content(r);
+    auto cmd = dev.begin_commands();
+    REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+    cmd.submit_and_wait();
+    Shot out{dev.read_texture(target).value(), r.stats()};
+    test::save_output(save, W, H, out.px);
+    dev.destroy(target);
+    return out;
+}
+
+int count_dominant(const Shot& s, int ch, int min_value = 60) {
+    int n = 0;
+    for (std::uint32_t y = 0; y < H; ++y)
+        for (std::uint32_t x = 0; x < W; ++x) {
+            const std::uint32_t c = s.at(x, y);
+            const int v = static_cast<int>(channel(c, ch));
+            const int others = std::max(static_cast<int>(channel(c, (ch + 1) % 3)), static_cast<int>(channel(c, (ch + 2) % 3)));
+            if (v > min_value && v > others + 30) ++n;
+        }
+    return n;
+}
+
+} // namespace
+
+TEST_CASE("gpu mirror: reflects what is behind the camera, honours render layers and falls back (ADR-0282)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    MirrorRoom room(ctx);
+    Material green;
+    green.base_color = {0, 0, 0, 1};
+    green.emissive = {0.1f, 1.0f, 0.1f, 1};
+    green.emissive_strength = 1.0f; // no tone mapping in these tests: stronger saturates to white
+    // Behind the camera (z = 5), outside the main view.
+    const math::Mat4 behind = math::Mat4::trs({0, 1.5f, 5.0f}, {}, {1.0f, 1.0f, 0.4f});
+    const auto scene_with = [&](const Material& m) {
+        return [&, m](SceneRenderer& rr) {
+            room.submit_wall(rr);
+            rr.submit(room.cube, m, behind);
+            rr.add_mirror(room.mirror);
+        };
+    };
+    const Shot on = mirror_shot(r, room.cam, mirror_settings(true), scene_with(green), "mirror_on");
+    const Shot off = mirror_shot(r, room.cam, mirror_settings(false), scene_with(green), "mirror_off");
+    Material vampire = green, ghost = green;
+    vampire.main_only = true;
+    ghost.reflection_only = true;
+    const Shot main_only = mirror_shot(r, room.cam, mirror_settings(true), scene_with(vampire), "mirror_main_only");
+    const Shot refl_only = mirror_shot(r, room.cam, mirror_settings(true), scene_with(ghost), "mirror_reflection_only");
+    MESSAGE("green in mirror: planar " << count_dominant(on, 1) << ", off " << count_dominant(off, 1) << ", main_only "
+                                       << count_dominant(main_only, 1) << ", reflection_only " << count_dominant(refl_only, 1)
+                                       << "; draws " << on.stats.planar_reflection_draws);
+    CHECK(on.stats.mirror_surfaces == 1);
+    CHECK(on.stats.mirror_reflection);
+    CHECK(on.stats.planar_reflection_draws >= 1);
+    CHECK(count_dominant(on, 1) > 60); // a 1 m block 8 m away through the glass
+    CHECK(count_dominant(off, 1) == 0); // fallback colour only
+    CHECK_FALSE(off.stats.mirror_reflection);
+    CHECK(off.stats.mirror_surfaces == 1);
+    CHECK(count_dominant(main_only, 1) == 0);
+    CHECK(count_dominant(refl_only, 1) == count_dominant(on, 1));
+    const PathFeature* f = r.path_report().find("planar_reflections");
+    REQUIRE(f != nullptr);
+
+    // A reflection-only object in plain view (between camera and glass) is not drawn directly,
+    // but its mirror image is: the reflection of a block standing at z = 1.5 is smaller than it.
+    const math::Mat4 front = math::Mat4::trs({0, 1.5f, 1.5f}, {}, {0.4f, 0.4f, 0.4f});
+    const auto in_front = [&](const Material& m) {
+        return [&, m](SceneRenderer& rr) {
+            room.submit_wall(rr);
+            rr.submit(room.cube, m, front);
+            rr.add_mirror(room.mirror);
+        };
+    };
+    const Shot direct = mirror_shot(r, room.cam, mirror_settings(false), in_front(green), "mirror_direct");
+    const Shot only_reflected = mirror_shot(r, room.cam, mirror_settings(true), in_front(ghost), "mirror_ghost");
+    MESSAGE("direct block " << count_dominant(direct, 1) << " px, reflection-only block " << count_dominant(only_reflected, 1) << " px");
+    CHECK(count_dominant(direct, 1) > 0);
+    CHECK(count_dominant(only_reflected, 1) > 0);
+    CHECK(count_dominant(only_reflected, 1) < count_dominant(direct, 1));
+
+    // Seen from behind (the camera on the wall's far side) the mirror is culled.
+    const Camera3D back = Camera3D::look_at({0, 1.5f, -3.0f}, {0, 1.5f, 0});
+    const Shot behind_glass = mirror_shot(r, back, mirror_settings(true), scene_with(green), "mirror_back");
+    CHECK(behind_glass.stats.mirror_surfaces == 0);
+    CHECK_FALSE(behind_glass.stats.mirror_reflection);
+    ctx.destroy(room.cube);
+}
+
+TEST_CASE("gpu mirror: local lights outside the main view light the reflection (ADR-0282)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    MirrorRoom room(ctx);
+    Material white;
+    white.base_color = {0.9f, 0.9f, 0.9f, 1};
+    const math::Mat4 behind = math::Mat4::trs({0, 1.5f, 5.0f}, {}, {1.6f, 1.6f, 0.4f});
+    Environment dark = flat_env();
+    dark.ambient_intensity = 0.0f;
+    const auto scene_with = [&](float intensity) {
+        return [&, intensity](SceneRenderer& rr) {
+            room.submit_wall(rr);
+            rr.submit(room.cube, white, behind);
+            rr.add_mirror(room.mirror);
+            PointLight p;
+            p.position = {0, 1.5f, 4.5f}; // between the camera and the block; its reach (z 3.1..5.9) is all behind the camera
+            p.color = {1.0f, 0.2f, 0.2f, 1};
+            p.intensity = intensity;
+            p.range = 1.4f;
+            rr.add_point_light(p);
+        };
+    };
+    const Shot lit = mirror_shot(r, room.cam, mirror_settings(true), scene_with(40.0f), "mirror_lamp_on", 0.0f, dark);
+    const Shot unlit = mirror_shot(r, room.cam, mirror_settings(true), scene_with(0.0f), "mirror_lamp_off", 0.0f, dark);
+    MESSAGE("red pixels in the mirror: lamp on " << count_dominant(lit, 0, 40) << ", off " << count_dominant(unlit, 0, 40)
+                                                 << "; lights " << lit.stats.point_lights);
+    CHECK(lit.stats.point_lights == 1); // kept although it lies outside the main frustum
+    CHECK(count_dominant(lit, 0, 40) > 200);
+    CHECK(count_dominant(unlit, 0, 40) == 0);
+    ctx.destroy(room.cube);
+}
+
+TEST_CASE("gpu mirror: Mirror components render through runtime extraction (ADR-0282)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    gameplay::register_components();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    runtime::GpuAssetCache cache(ctx, nullptr);
+    scene::Scene s;
+    const auto cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam);
+    s.world().get<scene::Transform>(cam)->position = {0, 1.5f, 3};
+    const auto light = s.create("Sun");
+    s.world().add<scene::LightComponent>(light).shadows = false;
+    const auto glass = s.create("Mirror");
+    s.world().get<scene::Transform>(glass)->position = {0, 1.5f, 0};
+    s.world().get<scene::Transform>(glass)->scale = {2, 2, 1};
+    s.world().add<gameplay::MirrorComponent>(glass).size = {1.0f, 0.8f};
+    const auto ghost = s.create("Ghost");
+    s.world().get<scene::Transform>(ghost)->position = {0, 1.5f, 5};
+    auto& mr = s.world().add<scene::MeshRendererComponent>(ghost);
+    mr.primitive = "cube";
+    mr.layer = scene::RenderLayer::ReflectionOnly;
+    const auto frame = [&]() {
+        s.update_transforms();
+        runtime::SceneViewSettings settings;
+        settings.environment = flat_env();
+        const runtime::ExtractStats st = runtime::extract_scene(s, cache, r, settings);
+        r.set_settings(mirror_settings(true));
+        auto& dev = ctx.device();
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        Shot out{dev.read_texture(target).value(), r.stats()};
+        dev.destroy(target);
+        return std::pair{st, out};
+    };
+    const auto [st, shot] = frame();
+    CHECK(st.mirrors == 1);
+    CHECK(shot.stats.mirror_surfaces == 1);
+    CHECK(shot.stats.mirror_reflection);
+    CHECK(shot.stats.planar_reflection_draws == 1); // the reflection-only cube
+    s.world().get<gameplay::MirrorComponent>(glass)->visible = false;
+    const auto [st2, hidden] = frame();
+    CHECK(st2.mirrors == 0);
+    CHECK(hidden.stats.mirror_surfaces == 0);
 }
