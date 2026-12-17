@@ -241,7 +241,7 @@ Selected: Apache-2.0 for original VICTUS code. Third-party components retain the
 
 **Evidence.** STATUS Slice 21: scene, script and editor tests; template runs in the editor-less player and an exported build.
 
-**Risks / revisit triggers.** Component-level overrides discard upstream changes to an overridden component; nested prefabs are flattened (lose their own link). Revisit when variants/nesting are implemented.
+**Risks / revisit triggers.** Component-level overrides discard upstream changes to an overridden component; nested prefabs are flattened (lose their own link). Revisit when variants/nesting are implemented. (Nesting and variants: ADR-0270.)
 
 ## ADR-0024 — Save games and checkpoints (accepted 2026-11-16)
 **Problem.** Games need durable progress/profile data that survives crashes and game updates, and players expect quick save/load of the whole game state, without VICTUS games each inventing a file format.
@@ -3046,6 +3046,30 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Off-screen cells cost nothing in sorting, vertex building or upload.
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
+
+### ADR-0270: Nested prefabs and prefab variants
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** ADR-0023 shipped prefabs with component-level overrides but flattened any prefab placed inside another one: the inner copy lost its link, so a change to a wheel prefab did not reach the cars built from it, and there was no way to make a "red car" that follows the car prefab except where it differs. Unity (nested prefabs and prefab variants, https://docs.unity3d.com/Manual/NestedPrefabs.html, https://docs.unity3d.com/Manual/PrefabVariants.html) and Godot (inherited and instanced scenes, https://docs.godotengine.org/en/stable/tutorials/scripting/nodes_and_scene_instances.html) both keep these links.
+
+**Decision:**
+- A `.vprefab` may contain instances of other prefabs, stored the same way a scene stores one: the nested root carries `PrefabInstance` (the inner prefab's asset UUID and the overrides this prefab makes, keyed by the inner prefab's local uuids) and the inner entities carry `PrefabPart`. The saved inner content is a cache. `scene::resolve_prefab` rebuilds it from the current inner prefab files, depth first, with the overrides of each level, so an edit to the inner prefab reaches every outer prefab and every instance on the next load.
+- A variant is a prefab whose root is an instance of its base. Changes to the base flow into the variant except the components the variant overrides. `make_variant` creates one; Studio has Assets > Create Variant.
+- Precedence: the outermost override wins. Scene overrides win over the outer prefab, whose overrides win over the inner prefab's. Overrides stay component-level, as in ADR-0023.
+- Scene instances stay flat: the scene root has `PrefabInstance`, every other entity `PrefabPart` with its uuid in the outer prefab. `PrefabPart` gains an optional `prefab` field that marks a nested root, written only when set, so the hierarchy can mark it and the inspector can list the levels (`prefab_levels`).
+- Reference cycles (a prefab that contains or is based on itself through any chain) are an error naming the chain, from resolving, from Apply in Studio, from `victus check` and from `victus export`. A missing inner prefab or base keeps the cached content; `victus check` and `victus export` report it.
+- `apply_override` writes one component to a chosen level (the scene instance's prefab or a deeper one) and drops the overrides of that component at outer levels so the value shows through. Values that refer to other entities can only be applied to the outermost level.
+- Prefab format version 2 (a no-op migration from 1). Files without nested instances or a base are still written as version 1, byte for byte as before, as ADR-0269 did for `.vgraph`. Component names in overrides follow the serializer registry's former names.
+- Loaders are passed in (`scene::PrefabLoader`): the asset database in Studio and `victus export`, the `.meta` files in `victus check` and scripts, the pack index in the player. Exports need no new packing step because every prefab is already packed as an asset.
+
+**Consequences:**
+- Each load resolves the referenced prefabs again; deep nesting costs one temporary scene per level.
+- Creating a prefab from an instance root unpacks that root's own instance; instances below it stay nested.
+- The root Transform and name of a nested instance or variant belong to the instance, so a base's root rotation or scale does not reach a variant.
+- Deleting an entity that comes from a nested prefab is not kept as an override; it comes back on the next update.
+- As before (ADR-0023), a scene file keeps the instance content saved in it. Studio updates the instances of the open scene when a prefab changes (Apply, a file change); other scene files pick up the change when they are open in Studio at that time, and the player loads scenes as saved.
+- This meets ADR-0023's revisit trigger for nesting and variants; per-property overrides remain open.
 
 ### ADR-0269: Visual script functions, custom events, latent nodes, comment frames and node breakpoints
 
