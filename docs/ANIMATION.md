@@ -414,6 +414,38 @@ Spring bones (ADR-0263) give hair, tails, ears, cloth strips and antennae second
 
 The simulation runs after the controller, IK and foot placement, at a fixed 60 Hz with up to four substeps per frame. A changed hierarchy resets the chain; call `animation::reset_spring_bones(scene)` after a cut. `AnimationStats::springs` reports chains, joints, colliders, steps and resets, and `spring_bone_lines` draws chains and colliders.
 
+## Hand poses
+
+A `HandPose` component on an Animator entity bends each hand's fingers toward a preset, on top of
+whatever the clips or controller play. Use it to hold a weapon or a tool, point at something, make
+a fist in a cutscene, or pose hands in the editor without authoring finger clips.
+
+| HandPose field | Meaning |
+|---|---|
+| `left`, `right` | `relaxed`, `open`, `spread`, `fist`, `point`, `grip`, `pinch`, `thumbs_up`, `peace`, `rock`, `claw`, `ok`, `custom` (the curl values below) or `none` (the hand keeps its animated pose) |
+| `left_weight`, `right_weight` | 0 = the animated pose, 1 = the preset |
+| `transition` | seconds to ease into a new preset (0 = at once) |
+| `thumb`, `index`, `middle`, `ring`, `pinky` | custom curl per finger: 0 straight, 1 fully closed (up to 1.25) |
+| `spread` | custom knuckle spread: -1 together, 0 rest, 1 fanned out |
+
+It works on any rig whose finger joints are named `Thumb1.L` ... `Pinky3.R` (the VICTUS humanoid,
+so Orion, Nova and both mannequins). The bend axes come from the rest pose: fingers curl toward the
+palm about the axis across each bone and spread about the palm normal, so presets look the same on
+every character. The pose is applied inside the Animator after the controller, layers and twist
+drivers and before skeleton LOD and IK. In C++, `animation::build_hand_rig` and
+`animation::apply_hand_shape` (`victus/animation/hand_pose.hpp`) pose a hand in any `NodePose`
+buffer, for tools and procedural animation.
+
+Scripts drive it directly; each call adds a HandPose to the entity's Animator (or the first one below
+it) if there is none:
+
+```lua
+self.entity:set_hand_pose("right", "point")        -- "left", "right" or "both"
+self.entity:set_hand_pose("both", "grip", 0.8)      -- weight 0..1
+self.entity:set_hand_curl({ index = 0.1, middle = 1, ring = 1, pinky = 1, thumb = 0.6 }, "left")
+local hp = self.entity:hand_pose()                  -- { left, right, left_weight, right_weight }
+```
+
 ## Editor
 
 Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.
