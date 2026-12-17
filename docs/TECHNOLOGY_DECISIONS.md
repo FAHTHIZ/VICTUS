@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0275: zstd-compressed save games
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Save slots (`.vsave`, `gameplay::SaveStore`) were indented JSON. A `save.checkpoint` holds the state of every entity and component in the scene, so checkpoint files grow with the level, and every write also reads back the previous file to keep it as the backup. Phone storage and cloud-sync quotas make that matter; KNOWN_LIMITATIONS listed "No compression". VICTUS already vendors zstd 1.5.7 for `.vpak` packs (ADR-0154), so no new dependency is needed.
+
+**Decision:**
+- `victus/core/compress.hpp`: `zstd_compress` (one frame, content size and zstd's content checksum recorded) and `zstd_decompress` (exactly one frame; refuses frames without a size, trailing bytes, truncation, checksum mismatch, and sizes above a caller limit before allocating), plus `is_zstd_frame`.
+- `SaveStore::write` stores the document as one zstd frame (level 3) once its JSON is at least `kSaveCompressFrom` (4096) bytes and compression is smaller; smaller saves stay plain JSON so settings files remain readable. The file name, format version (1), document checksum, atomic write, verified backup and recovery are unchanged.
+- `parse_save_document` takes the file bytes and decompresses a zstd frame first, with the same 256 MiB limit as text, so saves written before this change still load and tools reading either form keep one entry point. The robustness fuzz test seeds both forms.
+
+**Consequences:**
+- A 600-entity checkpoint-like save is stored more than 8x smaller (checked in `save_tests.cpp`, sizes in STATUS.md). Level 3 is zstd's default speed/size balance.
+- Large `.vsave` files are no longer readable in a text editor; `zstd -d < slot.vsave` shows the JSON.
+- An older engine build cannot read a compressed save (it reports "not a VICTUS save file" and falls back to the backup); no VICTUS version has been released yet, so no shipped game is affected.
+
 ### ADR-0274: Text field selection, clipboard, word editing and key repeat
 
 **Status:** Accepted (2026-12-17).

@@ -3965,6 +3965,18 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Compressed save games (ADR-0275)
+
+Built:
+- `victus/core/compress.hpp`: zstd frame detection, compression with a content checksum, and size-limited decompression.
+- Save slots of 4 KB or more are written as a zstd frame (level 3) when that is smaller; loading accepts both compressed and plain JSON saves, so old saves keep working. Decompressed saves are capped at 256 MiB.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_script_tests` "save store: large saves are zstd-compressed...": a 600-entity save of 61,645 bytes of JSON is stored in 2,190 bytes (28x) and round-trips; small saves stay plain JSON.
+- `victus_robustness_tests` (the save parser fuzz now also mutates a compressed seed, so truncated and corrupted frames are exercised without crashes) and `victus_core_tests`.
+
+Not verified: save sizes of a real shipped game; Android storage speed.
+
 ## 2026-12-17 — Text field selection, clipboard and key repeat (ADR-0274)
 
 Built:

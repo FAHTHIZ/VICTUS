@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Save games: SaveStore files, backups, migrations; the Luau save API and scene checkpoints.
+#include "victus/core/compress.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/gameplay/gameplay.hpp"
@@ -138,6 +139,71 @@ TEST_CASE("save store: damaged files recover from the backup; newer formats are 
     CHECK(gameplay::parse_save_document(json::stringify(doc)).error().code == ErrorCode::VersionMismatch);
     CHECK_FALSE(gameplay::parse_save_document("{}").ok());
     CHECK_FALSE(gameplay::parse_save_document("not json").ok());
+}
+
+TEST_CASE("save store: large saves are zstd-compressed, old text saves still load, damage is detected") {
+    TempDir d("victus_save_compress");
+    SaveStore store(d.path / "saves");
+    // A checkpoint-like document: many similar entities, about 90 KB of JSON.
+    Value entities = Value::array();
+    for (int i = 0; i < 600; ++i)
+        entities.push(obj({{"name", "Coin " + std::to_string(i)}, {"x", i * 0.5}, {"y", 2.0}, {"active", true}}));
+    Value data = obj({{"level", 4}});
+    data.set("entities", entities);
+    const std::string json_text = json::stringify(gameplay::make_save_document(data, 1, 0, "")) + "\n";
+    REQUIRE(json_text.size() >= gameplay::kSaveCompressFrom);
+    REQUIRE(store.write("big", data, "Chapter 4").ok());
+    const auto path = store.slot_path("big");
+    auto bytes = fs::read_text(path);
+    REQUIRE(bytes.ok());
+    CHECK(is_zstd_frame(*bytes));
+    MESSAGE("save JSON " << json_text.size() << " bytes, stored " << bytes->size() << " bytes");
+    CHECK(bytes->size() * 8 < json_text.size()); // at least 8x smaller
+    auto back = store.read("big");
+    REQUIRE(back.ok());
+    CHECK(back->data == data);
+    CHECK(back->label == "Chapter 4");
+    REQUIRE(store.list().size() == 1);
+    CHECK(store.list()[0].bytes == bytes->size());
+    CHECK(store.list()[0].label == "Chapter 4");
+
+    // Small saves stay plain JSON.
+    REQUIRE(store.write("small", obj({{"hp", 3}})).ok());
+    auto small = fs::read_text(store.slot_path("small"));
+    REQUIRE(small.ok());
+    CHECK_FALSE(is_zstd_frame(*small));
+    CHECK(small->front() == '{');
+
+    // A large save written as text before compression existed still loads.
+    REQUIRE(fs::write_text_atomic(store.slot_path("legacy"), json_text).ok());
+    auto legacy = store.read("legacy");
+    REQUIRE(legacy.ok());
+    CHECK(legacy->data == data);
+    CHECK_FALSE(legacy->recovered);
+
+    // A flipped byte or a truncated frame fails and the backup is read.
+    REQUIRE(store.write("big", obj({{"level", 5}, {"entities", entities}})).ok()); // level 4 becomes the backup
+    bytes = fs::read_text(path);
+    REQUIRE(bytes.ok());
+    std::string flipped = *bytes;
+    flipped[flipped.size() / 2] = static_cast<char>(flipped[flipped.size() / 2] ^ 0x40);
+    REQUIRE(fs::write_text_atomic(path, flipped).ok());
+    auto rec = store.read("big");
+    REQUIRE(rec.ok());
+    CHECK(rec->recovered);
+    CHECK(rec->data["level"].as_int() == 4);
+    REQUIRE(fs::write_text_atomic(path, bytes->substr(0, bytes->size() - 7)).ok());
+    rec = store.read("big");
+    REQUIRE(rec.ok());
+    CHECK(rec->recovered);
+    CHECK_FALSE(gameplay::parse_save_document(bytes->substr(0, bytes->size() - 7)).ok());
+    CHECK_FALSE(gameplay::parse_save_document(*bytes + "x").ok()); // trailing bytes
+    CHECK(gameplay::parse_save_document(*bytes).ok());
+
+    // A frame that claims to expand past the limit is refused before allocating.
+    CHECK(zstd_decompress(zstd_compress(std::string(5000, 'a')), 4096).error().code == ErrorCode::LimitExceeded);
+    CHECK(zstd_decompress(zstd_compress(std::string(5000, 'a')), 5000).value() == std::string(5000, 'a'));
+    CHECK_FALSE(zstd_decompress(std::string_view("\x28\xb5\x2f\xfd"), 100).ok());
 }
 
 TEST_CASE("save store: migrations upgrade old data in order; newer data is refused") {

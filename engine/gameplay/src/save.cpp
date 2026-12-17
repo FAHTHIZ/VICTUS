@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/gameplay/save.hpp"
 
+#include "victus/core/compress.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/hash.hpp"
 
@@ -14,6 +15,16 @@ namespace victus::gameplay {
 namespace {
 
 constexpr std::string_view kFormat = "victus.save";
+constexpr std::uint64_t kMaxSaveBytes = 256ull << 20;
+
+// The bytes stored for a document (ADR-0275): one zstd frame once the JSON is at least
+// kCompressFrom bytes and compression saves space; smaller saves stay readable text.
+std::string encode(const std::string& text) {
+    if (text.size() < kSaveCompressFrom) return text;
+    const auto packed = zstd_compress(text, 3);
+    if (packed.empty() || packed.size() >= text.size()) return text;
+    return {reinterpret_cast<const char*>(packed.data()), packed.size()};
+}
 
 std::string checksum(const json::Value& data) {
     return std::format("{:016x}", fnv1a64(std::string_view(json::stringify(data, false))));
@@ -27,7 +38,7 @@ std::int64_t now_seconds() {
 }
 
 Result<SaveFile> read_file(const std::filesystem::path& path) {
-    auto text = fs::read_text(path, 256ull << 20);
+    auto text = fs::read_text(path, kMaxSaveBytes);
     if (!text) return std::move(text).error();
     auto file = parse_save_document(*text);
     if (!file) return bad(std::format("{}: {}", path.filename().string(), file.error().message));
@@ -58,6 +69,13 @@ json::Value make_save_document(const json::Value& data, std::uint32_t data_versi
 }
 
 Result<SaveFile> parse_save_document(std::string_view text) {
+    std::string unpacked;
+    if (is_zstd_frame(text)) {
+        auto raw = zstd_decompress(text, kMaxSaveBytes);
+        if (!raw) return bad(std::format("compressed save: {}", raw.error().message));
+        unpacked = std::move(raw).value();
+        text = unpacked;
+    }
     auto doc = json::parse(text);
     if (!doc) return bad(doc.error().message);
     if (!doc->is_object() || (*doc)["format"].as_string_or("") != kFormat) return bad("not a VICTUS save file");
@@ -99,10 +117,10 @@ Status SaveStore::write(std::string_view slot, const json::Value& data, std::str
     // main file must never replace the last good backup.
     // Both writes are atomic, flushed and read back; the backup is only ever replaced by a
     // previous file that verifies.
-    const std::string text = json::stringify(make_save_document(data, data_version_, now_seconds(), label)) + "\n";
+    const std::string text = encode(json::stringify(make_save_document(data, data_version_, now_seconds(), label)) + "\n");
     std::optional<std::string> previous;
     if (std::filesystem::exists(path, ec))
-        if (auto t = fs::read_text(path, 256ull << 20); t && parse_save_document(*t).ok()) previous = std::move(t).value();
+        if (auto t = fs::read_text(path, kMaxSaveBytes); t && parse_save_document(*t).ok()) previous = std::move(t).value();
     if (previous) {
         if (Status st = fs::write_text_atomic(backup, *previous); !st)
             return make_error(ErrorCode::IoError, std::format("cannot back up {}: {}", path.string(), st.error().message));
