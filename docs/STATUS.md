@@ -3958,6 +3958,25 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Beginner website on GitHub Pages (ADR-0267)
+
+Built:
+- `website/`: home page, six lessons (install, Studio tour, first 2D game, first 3D game, hybrid 2.5D game, ship your game) and a docs index, with real Studio screenshots (WebP, 800-pixel copies for phones), a mobile menu, copy buttons on commands and a picture viewer.
+- `tools/website/build_pages.py` (writes the pages) and `tools/lint/check_website.py` (local links, images, alt text, repository links).
+- `.github/workflows/pages.yml`: checks and publishes the site on pushes to main that touch `website/`.
+- README: a "Learn VICTUS step by step" line with links to the lessons, a Learn row in Documentation and `website/` in the layout.
+
+Fixed in the Studio while taking the screenshots:
+- The Export dialog hid its Export button behind a scrollbar; dialogs now size to their content within the window.
+- The viewport statistics overlapped the game's control hints; they moved to the top-right.
+
+Verified (2-vCPU sandbox):
+- `check_website.py`: 8 pages, 0 problems.
+- Chromium (Playwright) at 1366 and 375 pixels wide: no console errors and no horizontal scrolling on any page.
+- `victus_editor_tests`: 84/84 cases passed after the dialog and overlay changes. clang-tidy 21 on the changed editor sources: no diagnostics.
+- Not verified: Safari and Firefox, the screenshots on GPUs other than lavapipe.
+- Commit: see git log.
+
 ## 2026-12-17 — Studio: template previews, filters and a compact viewport overlay (ADR-0266)
 
 Built:
