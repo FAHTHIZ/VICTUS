@@ -1093,7 +1093,7 @@ bool remove_override(Scene& scene, Entity e, std::string_view component, const P
 }
 
 Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component, std::size_t level,
-                                               const PrefabLoader& load) {
+                                               const PrefabLoader& load, std::string_view field) {
     const Entity root = instance_root(scene, e);
     if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "apply_override: entity is not part of a prefab instance");
     if (e == root && (component == "Transform" || component == "name"))
@@ -1107,7 +1107,13 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
     const Value snap = scene.save_entity(e);
     const bool is_name = component == "name";
     const Value* found = is_name ? &snap["name"] : snap["components"].find(component);
-    Value value = found ? *found : Value();
+    // A field apply (ADR-0299) writes one top-level field of the component and leaves the others
+    // (and their overrides) as they are.
+    const bool one_field = !field.empty() && !is_name;
+    if (one_field && !(found && found->is_object() && found->find(field)))
+        return make_error(ErrorCode::InvalidArgument, std::format("apply_override: {} has no field '{}'", component, field));
+    const Value whole = found ? *found : Value();
+    Value value = one_field ? *found->find(field) : whole;
     std::unordered_map<std::string, std::string> map;
     std::unordered_set<std::string> instance_ids;
     {
@@ -1145,7 +1151,13 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
         {
             Value s = p.entities[at];
             if (is_name) s.set("name", found ? *found : Value("Entity"));
-            else if (found) set_component(s, component, value);
+            else if (one_field) {
+                const Value* have = s["components"].find(component);
+                Value comp = have && have->is_object() ? *have : whole; // a level without it gets all of it
+                if (!(have && have->is_object())) remap_strings(comp, map);
+                comp.set(field, value);
+                set_component(s, component, std::move(comp));
+            } else if (found) set_component(s, component, value);
             else erase_component(s, component);
             p.entities.as_array()[at] = std::move(s);
         }
@@ -1154,6 +1166,16 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
             const Uuid next = (*levels)[j + 1].local;
             if (n != Content::npos) {
                 VICTUS_TRY_STATUS(edit_instance(p, n, [&](PrefabInstance& inst) {
+                    if (one_field) {
+                        const auto same = [&](const PrefabOverride& o) {
+                            return o.part == next && o.component == component && o.field == field;
+                        };
+                        if (j < level) std::erase_if(inst.overrides, same);
+                        else if (find_override(inst.overrides, next, component) == inst.overrides.end() &&
+                                 std::find_if(inst.overrides.begin(), inst.overrides.end(), same) == inst.overrides.end())
+                            inst.overrides.push_back({next, std::string(component), std::string(field)});
+                        return;
+                    }
                     if (j < level) {
                         erase_overrides(inst.overrides, next, component); // the inner value shows through
                     } else if (find_override(inst.overrides, next, component) == inst.overrides.end()) {
@@ -1166,7 +1188,11 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
         edits.push_back({lv.asset, std::move(p)});
     }
     auto& list = scene.world().get<PrefabInstance>(root)->overrides;
-    erase_overrides(list, (*levels)[0].local, component);
+    if (one_field)
+        std::erase_if(list, [&](const PrefabOverride& o) {
+            return o.part == (*levels)[0].local && o.component == component && o.field == field;
+        });
+    else erase_overrides(list, (*levels)[0].local, component);
     return edits;
 }
 
