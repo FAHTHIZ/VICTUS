@@ -618,7 +618,7 @@ void register_components() {
             .field(&UiTextComponent::shadow_color, "shadow_color")
             .field(&UiTextComponent::shadow_offset, "shadow_offset", {.speed = 0.25f})
             .field(&UiTextComponent::font, "font", {.tooltip = "Font asset path under assets/ (.ttf/.otf); empty = built-in"})
-            .field(&UiTextComponent::rich, "rich", {.tooltip = "Markup: <b>bold</b>, <color=#ff8800>colour</color>"})
+            .field(&UiTextComponent::rich, "rich", {.tooltip = "Markup: <b>bold</b>, <i>italic</i>, <u>underline</u>, <s>strike</s>, <color=#ff8800>colour</color>"})
             .enumeration(&UiTextComponent::direction, "direction", {"auto", "ltr", "rtl"})
             .commit();
         scene::Schema<UiButtonComponent>("UiButton", "UI")
@@ -966,19 +966,33 @@ std::vector<TextRun> parse_rich_text(std::string_view text, math::Color base, bo
     std::vector<TextRun> runs;
     std::vector<math::Color> colors{base};
     const int bold_floor = bold ? 1 : 0;
-    int bold_depth = bold_floor;
+    int bold_depth = bold_floor, italic_depth = 0, underline_depth = 0, strike_depth = 0;
     std::string cur;
     const auto same = [](const math::Color& a, const math::Color& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
     auto flush = [&] {
         if (cur.empty()) return;
-        if (!runs.empty() && runs.back().bold == (bold_depth > 0) && runs.back().color.r == colors.back().r &&
-            runs.back().color.g == colors.back().g && runs.back().color.b == colors.back().b && runs.back().color.a == colors.back().a)
+        const TextRun style{{}, colors.back(), bold_depth > 0, italic_depth > 0, underline_depth > 0, strike_depth > 0};
+        if (!runs.empty() && runs.back().bold == style.bold && runs.back().italic == style.italic &&
+            runs.back().underline == style.underline && runs.back().strike == style.strike && same(runs.back().color, style.color))
             runs.back().text += cur;
         else {
             runs.push_back(style);
             runs.back().text = cur;
         }
         cur.clear();
+    };
+    const auto open_close = [&](std::string_view tag, std::string_view name, int& depth, int floor) {
+        if (tag == name) {
+            flush();
+            ++depth;
+            return true;
+        }
+        if (tag.size() == name.size() + 1 && tag[0] == '/' && tag.substr(1) == name) {
+            flush();
+            depth = std::max(floor, depth - 1);
+            return true;
+        }
+        return false;
     };
     for (std::size_t i = 0; i < text.size();) {
         if (text[i] == '<') {
@@ -987,9 +1001,9 @@ std::vector<TextRun> parse_rich_text(std::string_view text, math::Color base, bo
                 const std::string_view tag = text.substr(i + 1, j - i - 1);
                 math::Color c;
                 bool handled = true;
-                if (tag == "b") flush(), ++bold_depth;
-                else if (tag == "/b") flush(), bold_depth = std::max(bold_floor, bold_depth - 1);
-                else if (tag == "/color") {
+                if (open_close(tag, "b", bold_depth, bold_floor) || open_close(tag, "i", italic_depth, 0) ||
+                    open_close(tag, "u", underline_depth, 0) || open_close(tag, "s", strike_depth, 0)) {
+                } else if (tag == "/color") {
                     flush();
                     if (colors.size() > 1) colors.pop_back();
                 } else if (tag.size() > 6 && tag.substr(0, 6) == "color=" && parse_color_name(tag.substr(6), c)) {

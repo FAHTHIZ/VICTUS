@@ -4,6 +4,7 @@
 #include "victus/gameui/gameui.hpp"
 #include "victus/runtime/scene_view.hpp"
 
+#include <algorithm>
 #include <imgui.h>
 
 using namespace victus;
@@ -353,4 +354,75 @@ TEST_CASE("gpu ui: widgets, text field caret and rich text runs draw") {
     CHECK(caret > 10);
     CHECK(caret < 120);
     dev.destroy(target);
+}
+
+// Rich-text decorations: <u> draws a solid bar under the word, <s> one through it, and <i> slants
+// the glyphs (the same text drawn upright and italic covers different pixels).
+TEST_CASE("gpu ui: rich text underline, strikethrough and italic draw") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    gameui::register_components();
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam).projection = scene::CameraComponent::Projection::Orthographic;
+    const scene::Entity canvas = s.create("HUD");
+    s.world().add<gameui::UiCanvasComponent>(canvas).reference_size = {static_cast<float>(W), static_cast<float>(H)};
+    const auto label = [&](const char* name, const char* text, float y) {
+        const scene::Entity e = rect(s, canvas, name, {10, y}, {300, 44});
+        auto& t = s.world().add<gameui::UiTextComponent>(e);
+        t.text = text;
+        t.rich = true;
+        t.font_size = 30;
+        t.align = gameui::TextAlign::Left;
+        t.vertical_align = gameui::VerticalAlign::Top;
+        t.shadow_color = {0, 0, 0, 0};
+    };
+    label("Under", "<u>under</u>", 0);
+    label("Strike", "<s>strike</s>", 45);
+    label("Upright", "Slant", 90);
+    label("Italic", "<i>Slant</i>", 135);
+    s.update_transforms();
+    gameui::layout(s);
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto view = runtime::SceneView::create(ctx, rhi::Format::RGBA8_UNORM);
+    REQUIRE(view.ok());
+    auto target = test::make_target(W, H);
+    runtime::SceneViewOptions o;
+    o.clear_2d = {0, 0, 0, 1};
+    auto cmd = dev.begin_commands();
+    auto st = (*view)->render(cmd, s, assets, target, W, H, o);
+    REQUIRE_MESSAGE(st.ok(), (st.ok() ? "" : st.error().message));
+    cmd.submit_and_wait();
+    auto px = dev.read_texture(target).value();
+    test::save_output("game_ui_decorations", W, H, px);
+    const auto bright = [&](std::uint32_t x, std::uint32_t y) { return channel(test::pixel(px, W, x, y), 0) > 160; };
+    // The longest horizontal bright run in a band: a decoration bar spans the whole word, glyph
+    // strokes alone are much shorter.
+    const auto longest_run = [&](std::uint32_t y0, std::uint32_t y1) {
+        int best = 0;
+        for (std::uint32_t y = y0; y < y1; ++y) {
+            int run = 0;
+            for (std::uint32_t x = 10; x < 310; ++x) {
+                run = bright(x, y) ? run + 1 : 0;
+                best = std::max(best, run);
+            }
+        }
+        return best;
+    };
+    const int under = longest_run(0, 44), strike = longest_run(45, 89), plain = longest_run(90, 134);
+    int differ = 0, upright_px = 0;
+    for (std::uint32_t y = 0; y < 44; ++y)
+        for (std::uint32_t x = 10; x < 310; ++x) {
+            const bool a = bright(x, 90 + y), b = bright(x, 135 + y);
+            upright_px += a ? 1 : 0;
+            differ += a != b ? 1 : 0;
+        }
+    MESSAGE("decorations: underline run " << under << " px, strike run " << strike << " px, plain run " << plain
+                                          << " px; italic differs at " << differ << " of " << upright_px << " px");
+    CHECK(under > 60);
+    CHECK(strike > 60);
+    CHECK(plain < 40);
+    CHECK(differ > upright_px / 4);
 }

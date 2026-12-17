@@ -3965,6 +3965,18 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Italic, underline and strikethrough rich text (ADR-0278)
+
+Built:
+- `parse_rich_text` understands `<i>`, `<u>` and `<s>` with closers, nestable with `<b>`, `<color>` and each other; `TextRun` gains `italic`, `underline` and `strike`.
+- The game UI renderer slants italic glyph quads about the baseline (synthesized oblique, 0.2 px per px) and draws underline and strikethrough bars per visual run of same-styled glyphs on each line, in the run's colour and in the text shadow. `GameUiStats::decorations` counts the bars.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_gameui_tests`: the rich-text case checks nesting, run merging and that unknown tags (`<x>`) still stay literal.
+- `victus_gpu_tests` (lavapipe) "gpu ui: rich text underline, strikethrough and italic draw": the longest bright horizontal run is 69 px under `<u>under</u>` and 66 px through `<s>strike</s>` against 10 px for plain text; the italic word differs from the upright one at 304 of 336 lit pixels. The rendered frame was inspected by eye.
+
+Not verified: no designed italic faces (the slant is synthetic and also leans right-to-left scripts); no per-run size, font or link tags; not run on Android or Windows hardware.
+
 ## 2026-12-17 — GameRules carry-over on script scene loads (ADR-0277)
 
 Built:
