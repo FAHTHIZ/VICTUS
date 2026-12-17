@@ -132,6 +132,8 @@ Ordinals ("1st", "2nd", "3rd"): use the same form object and call `loc.ordinal(k
 
 A keyed `UiText` can choose the form itself: set its `plural` field to `cardinal` or `ordinal` and its `count` field to the number, and it shows the key's form for that count with `{count}` filled ("3 coins", "22nd"), so a HUD counter needs no `loc.plural` call. Scripts call `entity:set_text_count(n, kind?)` (`kind` is `"cardinal"` (the default for a text that has none yet), `"ordinal"` or `"none"`) each time the number changes; `entity:shown_text()` returns what the text currently displays.
 
+Checking translations: `victus check` and the Problems panel load the string tables and warn about keys that a `UiText` or a script uses (as a literal in `loc.text`, `loc.plural`, `loc.ordinal` or `set_text_key`) but the default locale's table lacks, and, for every other locale, how many of the default table's keys it has not translated, naming the first few. A table that does not parse is an error. Keys built at run time, such as `loc.text("item." .. id)`, are not checked.
+
 The built-in fonts cover Latin (including Latin Extended-A/B), Cyrillic, Greek, Bengali and Arabic, and in-game text is shaped and laid out right to left where needed (ADR-0224). CJK and other scripts need a project font in `UiText.font`. There is no gender selection beyond what a script does with its own keys.
 
 ### Rendering from scripts

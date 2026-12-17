@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- `victus check` and the Problems panel report localization problems: string tables that do not parse, `UiText` and script keys (`loc.text`, `loc.plural`, `loc.ordinal`, `set_text_key` with literal keys) missing from the default locale, and how many keys each other locale has not translated (ADR-0301).
 - Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
 
 ### Added

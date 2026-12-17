@@ -1048,11 +1048,13 @@ Status check_syntax(std::string_view source, std::string_view chunk_name) {
     return st;
 }
 
-std::vector<std::string> scene_references(std::string_view source) {
-    std::vector<std::string> out;
-    constexpr std::string_view kCall = "scene.load";
+namespace {
+
+// The first argument of every `call(` in `source` that is a plain string literal. `method` calls
+// (":name") may follow any expression; others must not be part of a longer name.
+void literal_first_args(std::string_view source, std::string_view kCall, bool method, std::vector<std::string>& out) {
     for (std::size_t at = source.find(kCall); at != std::string_view::npos; at = source.find(kCall, at + 1)) {
-        if (at > 0) {
+        if (at > 0 && !method) {
             const char before = source[at - 1];
             if (std::isalnum(static_cast<unsigned char>(before)) || before == '_' || before == '.') continue;
         }
@@ -1066,9 +1068,24 @@ std::vector<std::string> scene_references(std::string_view source) {
         const std::size_t end = source.find(quote, i);
         if (end == std::string_view::npos) continue;
         const std::string_view path = source.substr(i, end - i);
-        if (path.find('\\') != std::string_view::npos || path.empty()) continue; // escapes: leave to runtime
+        if (path.find('\\') != std::string_view::npos || path.find('\n') != std::string_view::npos || path.empty())
+            continue; // escapes: leave to runtime
         if (std::find(out.begin(), out.end(), path) == out.end()) out.emplace_back(path);
     }
+}
+
+} // namespace
+
+std::vector<std::string> scene_references(std::string_view source) {
+    std::vector<std::string> out;
+    literal_first_args(source, "scene.load", false, out);
+    return out;
+}
+
+std::vector<std::string> localization_references(std::string_view source) {
+    std::vector<std::string> out;
+    for (const std::string_view call : {"loc.text", "loc.plural", "loc.ordinal"}) literal_first_args(source, call, false, out);
+    literal_first_args(source, ":set_text_key", true, out);
     return out;
 }
 
