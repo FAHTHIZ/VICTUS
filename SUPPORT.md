@@ -2,8 +2,8 @@
 
 | You want to… | Go here |
 |---|---|
-| Build the engine and make a first game | [Quickstart](README.md#quickstart) · [Getting started](docs/GETTING_STARTED.md) |
-| Make a game without code | [User guide](docs/USER_GUIDE.md) · [Behaviours](README.md#behaviours) |
+| Build the engine and make a first game | [Build from source](README.md#build-from-source) · [Getting started](docs/GETTING_STARTED.md) |
+| Make a game without code | [User guide](docs/USER_GUIDE.md) · [Four ways to build](README.md#four-ways-to-build-one-runtime) |
 | Script gameplay in Luau or graphs | [Script API](docs/SCRIPT_API.md) |
 | Extend the engine or Studio | [Plugins](docs/PLUGINS.md) · [Architecture](docs/ARCHITECTURE.md) |
 | Know what works today | [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Platform support](docs/PLATFORM_SUPPORT.md) · [Status](docs/STATUS.md) |

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <!-- GitHub social preview (1280 x 640). Rendered to social-preview.png. Text uses system sans fonts. -->
+  <rect width="1280" height="640" fill="#131417"/>
+  <g fill="#1C1E22">
+    <rect x="0" y="584" width="1280" height="56"/>
+  </g>
+  <!-- Lockup -->
+  <g transform="translate(120 96) scale(4)">
+    <g transform="scale(.82)">
+    <path fill="#F57A2E" d="M0 0h12v9h4v9h4v9h4v9H12v-9H8v-9H4V9H0z"/>
+    <path fill="#9A3412" d="M48 0l3 3-12 36-3-3z"/>
+    <path fill="#7C2D12" d="M24 36h12l3 3H27z"/>
+    <path fill="#F57A2E" d="M36 0h12L36 36H24z"/>
+    </g>
+    <g fill="#F4F1EC" transform="translate(53 2.75)">
+    <path d="M0 0h5.5L10 14.9 14.5 0H20l-7.25 24h-5.5z"/>
+    <path d="M24 0h5v24h-5z"/>
+    <path d="M38 0h13v5H40l-2 2v10l2 2h11v5H38l-5-5V5z"/>
+    <path d="M54 0h20v5h-7.5v19h-5V5H54z"/>
+    <path d="M77 0h5v17l2 2h6l2-2V0h5v19l-5 5H82l-5-5z"/>
+    <path d="M106 0h13v5h-11l-2 2v2.5h8l5 5V19l-5 5h-13v-5h11l2-2v-2.5h-8l-5-5V5z"/>
+    </g>
+  </g>
+  <g font-family="Noto Sans, Lato, Helvetica, Arial, sans-serif">
+    <text x="120" y="286" fill="#F4F1EC" font-size="40" font-weight="600">One engine, from no-code to native C++.</text>
+    <text x="120" y="338" fill="#A3A9B5" font-size="26">Open-source C++20 game engine and editor for 2D, 3D and 2.5D games.</text>
+    <!-- The four ways to build, as rising steps (they echo the steps in the mark). -->
+    <g font-size="21" font-weight="600">
+      <rect x="120" y="432" width="230" height="56" rx="6" fill="#262930"/>
+      <text x="142" y="467" fill="#F4F1EC">Behaviours</text>
+      <rect x="366" y="416" width="230" height="72" rx="6" fill="#3A2A1F"/>
+      <text x="388" y="467" fill="#F4F1EC">Visual scripting</text>
+      <rect x="612" y="400" width="230" height="88" rx="6" fill="#6B3415"/>
+      <text x="634" y="467" fill="#F4F1EC">Luau</text>
+      <rect x="858" y="384" width="302" height="104" rx="6" fill="#F57A2E"/>
+      <text x="880" y="467" fill="#131417">C++ and native plugins</text>
+    </g>
+    <text x="120" y="620" fill="#7D8390" font-size="20">github.com/FAHTHIZ/VICTUS</text>
+    <text x="1160" y="620" fill="#7D8390" font-size="20" text-anchor="end">Apache-2.0</text>
+  </g>
+</svg>

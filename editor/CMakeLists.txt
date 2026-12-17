@@ -70,15 +70,15 @@ foreach(_t 3d 2d nocode nocode3d hybrid simulation multiplayer)
     set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_victus_previews}/${_t}.jpg)
     target_sources(victus_editor_core PRIVATE ${_out})
 endforeach()
-# Vix, the mascot, beside the wordmark on the start screen (rendered from docs/images/brand/vix.svg).
-set(_victus_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/vix.png)
+# The VICTUS mark beside the wordmark on the start screen (rendered from assets/brand/victus-mark.svg).
+set(_victus_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/victus_mark.png)
 set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/mascot_vix.cpp)
 add_custom_command(OUTPUT ${_out}
     COMMAND ${CMAKE_COMMAND} -DINPUT=${_victus_vix} -DOUTPUT=${_out}
             -DSYMBOL=kMascot_vix -DNAMESPACE=victus::editor::embedded -DMODE=${_victus_preview_mode}
             -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
     DEPENDS ${_victus_vix} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    COMMENT "Embedding mascot vix.png"
+    COMMENT "Embedding brand mark victus_mark.png"
     VERBATIM)
 set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_victus_vix})
 target_sources(victus_editor_core PRIVATE ${_out})
