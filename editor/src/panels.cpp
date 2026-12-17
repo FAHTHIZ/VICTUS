@@ -1883,6 +1883,18 @@ bool Editor::inspect_components(Entity e) {
     }
     // Reflected components (physics and every future schema-driven component).
     const scene::ComponentSchema* remove_schema = nullptr;
+    // The scene overrides of `component` on this prefab entity (ADR-0297): field names, "" for a
+    // whole-component override. Uses the levels the prefab section refreshed this frame.
+    const Entity prefab_root = scene::instance_root(s, e);
+    const auto prefab_overridden_fields = [&](const Scene& sc, Entity ent, const std::string& component) {
+        std::vector<std::string> out;
+        if (prefab_root.is_null() || prefab_levels_cache_.entity != sc.uuid(ent)) return out;
+        const auto& levels = prefab_levels_cache_.levels;
+        const Uuid local = levels.empty() ? Uuid{} : levels.front().local;
+        for (const auto& o : sc.world().get<scene::PrefabInstance>(prefab_root)->overrides)
+            if (o.component == component && ((prefab_root == ent && levels.empty()) || o.part == local)) out.push_back(o.field);
+        return out;
+    };
     for (const scene::ComponentSchema* schema : scene::schemas()) {
         void* comp = w.get_raw(e, schema->id);
         if (!comp) continue;
@@ -1890,7 +1902,26 @@ bool Editor::inspect_components(Entity e) {
         bool remove = false;
         const std::string comp_header = kit::humanize(schema->name) + "###" + schema->name;
         if (removable(comp_header.c_str(), remove)) {
-            for (const auto& f : schema->fields) changed |= field_edit(f, comp, db_.get(), &s);
+            const std::vector<std::string> overridden = prefab_overridden_fields(s, e, schema->name);
+            for (const auto& f : schema->fields) {
+                changed |= field_edit(f, comp, db_.get(), &s);
+                // Overridden prefab fields (ADR-0297): an accent bar at the left edge and a
+                // right-click "Revert to prefab".
+                const bool whole = std::find(overridden.begin(), overridden.end(), std::string()) != overridden.end();
+                if (!whole && std::find(overridden.begin(), overridden.end(), f.name) == overridden.end()) continue;
+                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                const float x = ImGui::GetWindowPos().x + 2.0f;
+                ImGui::GetWindowDrawList()->AddRectFilled({x, lo.y}, {x + 3.0f, hi.y}, ImGui::GetColorU32(ui::tokens::kInfo));
+                if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+                    ImGui::SetTooltip("Overridden in this scene; right-click to take it from the prefab");
+                if (ImGui::BeginPopupContextItem(("##revert_" + f.name).c_str())) {
+                    ImGui::BeginDisabled(play_state_ != PlayState::Editing);
+                    if (ImGui::MenuItem(whole ? "Revert Component to Prefab" : "Revert to Prefab"))
+                        pending_field_revert_ = std::pair{schema->name, whole ? std::string() : f.name};
+                    ImGui::EndDisabled();
+                    ImGui::EndPopup();
+                }
+            }
             // Behaviour tree fields get a shortcut into the Behaviour Tree Editor.
             for (const auto& f : schema->fields) {
                 if (f.kind != scene::FieldKind::String || f.hint != "behavior_tree" || !db_) continue;
@@ -2107,32 +2138,30 @@ void Editor::draw_prefab_section(Entity e) {
                               "An override at an outer level wins over the inner ones; scene overrides win over all.");
     }
     // Scene overrides of this entity (components that differ from the prefab on purpose).
-    // One row per component; field overrides (ADR-0292) list their fields after it.
+    // One row per whole-component override and one per field override (ADR-0292), each with its
+    // own Revert (ADR-0297); Apply always writes the whole component.
     std::vector<std::string> scene_overrides;
     std::vector<std::string> override_fields; // parallel: "" = the whole component
     {
         const Uuid local = cache.levels.empty() ? Uuid{} : cache.levels.front().local;
         for (const auto& o : inst->overrides) {
             if (!(root == e && cache.levels.empty()) && o.part != local) continue;
-            const auto it = std::find(scene_overrides.begin(), scene_overrides.end(), o.component);
-            if (it == scene_overrides.end()) {
-                scene_overrides.push_back(o.component);
-                override_fields.push_back(o.field);
-                continue;
-            }
-            std::string& f = override_fields[static_cast<std::size_t>(it - scene_overrides.begin())];
-            if (!f.empty() && !o.field.empty()) f += ", " + o.field;
-            else f.clear();
+            bool dup = false;
+            for (std::size_t i = 0; i < scene_overrides.size(); ++i)
+                dup = dup || (scene_overrides[i] == o.component && override_fields[i] == o.field);
+            if (dup) continue;
+            scene_overrides.push_back(o.component);
+            override_fields.push_back(o.field);
         }
     }
     if (!scene_overrides.empty() || std::any_of(cache.levels.begin(), cache.levels.end(),
                                                 [](const scene::PrefabLevel& l) { return !l.overrides.empty(); })) {
         if (ImGui::TreeNodeEx("##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen, "Overrides")) {
-            std::string pending_revert, pending_apply;
+            std::string pending_revert, pending_revert_field, pending_apply;
             std::size_t pending_level = 0;
             for (std::size_t oi = 0; oi < scene_overrides.size(); ++oi) {
                 const std::string& c = scene_overrides[oi];
-                ImGui::PushID(c.c_str());
+                ImGui::PushID(static_cast<int>(oi));
                 ImGui::TextColored(ui::tokens::kInfo, "%s", c.c_str());
                 if (!override_fields[oi].empty()) {
                     ImGui::SameLine();
@@ -2142,9 +2171,13 @@ void Editor::draw_prefab_section(Entity e) {
                 ImGui::TextDisabled("(this scene)");
                 ImGui::SameLine();
                 ImGui::BeginDisabled(!editing);
-                if (ImGui::SmallButton("Revert")) pending_revert = c;
+                if (ImGui::SmallButton("Revert")) {
+                    pending_revert = c;
+                    pending_revert_field = override_fields[oi];
+                }
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("Take this value from the prefab again");
+                    ImGui::SetTooltip(override_fields[oi].empty() ? "Take this component from the prefab again"
+                                                                  : "Take this field from the prefab again");
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Apply...")) ImGui::OpenPopup("##apply_level");
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -2169,7 +2202,8 @@ void Editor::draw_prefab_section(Entity e) {
             ImGui::TreePop();
             if (!pending_revert.empty()) {
                 flush();
-                if (auto st = revert_prefab_override(e, pending_revert); !st) notify("Revert failed: " + st.error().message, true);
+                if (auto st = revert_prefab_override(e, pending_revert, pending_revert_field); !st)
+                    notify("Revert failed: " + st.error().message, true);
             }
             if (!pending_apply.empty()) {
                 flush();
@@ -2210,6 +2244,14 @@ void Editor::draw_inspector() {
         if (changed && multi) apply_multi_edit(e, before_frame);
         if (changed) active_scene().update_transforms();
         end_inspector_frame(e, changed);
+        if (auto r = std::exchange(pending_field_revert_, std::nullopt)) {
+            if (pending_dirty_) {
+                record_edit("Edit", std::move(pending_before_));
+                pending_before_.clear();
+                pending_dirty_ = false;
+            }
+            if (auto st = revert_prefab_override(e, r->first, r->second); !st) notify("Revert failed: " + st.error().message, true);
+        }
         if (auto r = std::exchange(pending_role_, std::nullopt)) make_role(e, *r);
         draw_network_section(e);
     }

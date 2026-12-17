@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0297: Per-field Revert for prefab overrides
+
+**Context:** ADR-0292 stores overrides per top-level field, but Studio could still only revert a whole component: undoing a lamp's dimmed intensity also threw away its custom range, and nothing in the component sections showed which values were the instance's own.
+
+- `Editor::revert_prefab_override(e, component, field = {})` passes the field to `scene::remove_override`; with a field only that field's override goes and the instance update takes it from the prefab, other fields keep their values. Undo records "Revert field".
+- The Overrides list shows one row per whole-component or field override, each with its own Revert. Apply... still writes the whole component (applying one field into a prefab level is a separate change to `apply_override`).
+- In the reflected component sections, an overridden field gets a 3-pixel accent bar at the window's left edge, a tooltip and a right-click menu "Revert to Prefab" ("Revert Component to Prefab" for a whole-component override). The choice is deferred to after the inspector frame so a pending drag edit is recorded first. The override list comes from the prefab-levels cache the Prefab section refreshes, so no prefab is loaded per field per frame.
+
+**Consequences:**
+- Instances can be cleaned up one value at a time, the common case when tuning a prefab.
+- Hand-written inspector sections (Transform, Light, Camera, MeshRenderer and others that are not schema-driven) show no per-field marker; their field overrides are still listed and revertible in the Overrides section.
+
 ### ADR-0296: Keyed UiText chooses its plural form
 
 **Context:** After ADR-0286 and ADR-0294 a HUD counter ("3 coins", "2nd place") still needed a script calling `loc.plural` and `set_text` every time the number changed, and the result was literal text that did not follow a locale switch. No-code projects could not show grammatical counts at all.
