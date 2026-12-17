@@ -3958,6 +3958,21 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Sprites in 3D scenes and a Hybrid 2.5D template (ADR-0265)
+
+Built:
+- `extract_scene` draws Sprites in 3D views as cards on the plane primitive: texture region and flips, tint, lit or unlit, normal maps, nearest filtering, double sided, alpha cutoff or blending, sun shadows. `SpriteComponent` gains `billboard` (none, upright, full), `cast_shadows` and `alpha_cutoff`, saved only when not default.
+- Sprite inspector: an "In 3D scenes" section with Facing, Cast Shadows and Alpha Cutoff.
+- Template `hybrid` (Hybrid 2.5D): sprite player, coins, slime, spikes, checkpoint and flag on 3D islands with procedural trees and a perspective side camera, built only from Behaviours. Listed on the Studio's New Project page and in `victus new --help`.
+- Tests: `tests/render/gpu_sprite3d_tests.cpp` (cards, facing modes, texture regions, cutout, and a card's shadow on 3D ground); scene round trip of the new fields; a project test for the template; the template is in the `victus validate` clean list.
+
+Verified (2-vCPU sandbox, GCC Release, Mesa lavapipe 26.2.4 on Vulkan):
+- `victus_gpu_tests -tc="*sprites in 3D*"`: 2/2 cases, 68 assertions. The shadow case measures a floor patch where the card's shadow falls at under 80 % of its brightness with `cast_shadows` off.
+- `victus_scene_tests`, `victus_project_tests` and `victus_export_tests -tc="validate*"`: all passed.
+- `victus run` on a new hybrid project renders the sprite player, coins and slime lit and shadowed on the islands.
+- Not verified: other GPUs and backends (D3D12, Metal), MSVC and macOS builds.
+- Commit: see git log.
+
 ## 2026-12-17 — Photo to mesh, spring bones and inertialized transitions (ADR-0262-0264)
 
 Built:

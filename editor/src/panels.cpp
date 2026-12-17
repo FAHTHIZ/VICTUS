@@ -1700,7 +1700,22 @@ bool Editor::inspect_components(Entity e) {
         ImGui::SameLine();
         changed |= ImGui::Checkbox("Flip Y", &sp->flip_y);
         changed |= ImGui::Checkbox("Unlit", &sp->unlit);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ignore 2D lights (only matters when the scene has a Light2D)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ignore lights: 2D lights in 2D scenes, the sun and lamps in 3D scenes");
+        if (ImGui::TreeNodeEx("In 3D scenes", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+            static constexpr const char* kFacing[] = {"Fixed", "Face camera (upright)", "Face camera (fully)"};
+            int facing = static_cast<int>(sp->billboard);
+            if (ImGui::Combo("Facing", &facing, kFacing, 3)) {
+                sp->billboard = static_cast<SpriteComponent::Billboard>(facing);
+                changed = true;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Fixed keeps the card in its own XY plane. Upright turns it to the camera around the\n"
+                                  "vertical axis (characters, trees); fully also tilts it (signs, effects).");
+            changed |= ImGui::Checkbox("Cast Shadows", &sp->cast_shadows);
+            changed |= ImGui::SliderFloat("Alpha Cutoff", &sp->alpha_cutoff, 0.0f, 1.0f, "%.2f");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pixels more transparent than this are cut out (0 = draw the whole quad)");
+            ImGui::TreePop();
+        }
         if (w.has<animation::SpriteAnimatorComponent>(e)) {
             ImGui::TextDisabled("UV region set by the Sprite Animator");
         } else {

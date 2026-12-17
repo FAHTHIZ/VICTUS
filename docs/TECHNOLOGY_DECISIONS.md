@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0265: Sprites in 3D scenes and a Hybrid 2.5D template
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** A Sprite component was drawn only by the 2D sprite batch, so a perspective (3D) scene skipped sprites entirely and 2D characters could not stand in a 3D world. Hybrid games are a common request: HD-2D (Octopath Traveler, Triangle Strategy, the Dragon Quest remakes) puts pixel-art billboard sprites in fully 3D environments, with lights that make the sprites cast shadows on the 3D ground ([HD-2D](https://en.wikipedia.org/wiki/HD-2D), [Unreal Engine spotlight](https://www.unrealengine.com/en-US/spotlights/octopath-traveler-s-hd-2d-art-style-and-story-make-for-a-jrpg-dream-come-true)). Godot covers this with `Sprite3D`, whose `SpriteBase3D` has billboard modes, alpha scissor (0.5 by default), double-sided drawing and an optional shaded mode ([SpriteBase3D](https://docs.godotengine.org/en/stable/classes/class_spritebase3d.html)). Unreal's Paper 2D sprite is "a texture mapped planar mesh and associated material" with lit and unlit, opaque, masked and translucent materials, used for "2D and 2D/3D hybrid" projects ([Paper 2D sprites](https://dev.epicgames.com/documentation/unreal-engine/paper-2d-sprites-in-unreal-engine?application_version=5.2), [Paper 2D overview](https://dev.epicgames.com/documentation/unreal-engine/paper-2d-overview-in-unreal-engine?lang=en-US)).
+
+**Decision:**
+- In a 3D view, `extract_scene` draws every Sprite as a card: the plane primitive stood up to face +Z, `size` metres wide and high, offset by `pivot`, through the entity's world transform. One shared mesh, so cards batch with other plane draws.
+- The card's material is built per sprite: the texture (nearest filtering when the texture asks for it), `tint`, the `uv` region and flips as a UV scale and offset, double sided, roughness 0.9 and no metal. `unlit` keeps the picture's own colours; lit cards take the 3D lights and an optional normal map.
+- New fields: `billboard` (`none`, `upright` turns about Y toward the camera, as Godot's Y-billboard; `full` copies the camera's orientation), `cast_shadows` (default on) and `alpha_cutoff` (default 0.5, Godot's alpha scissor value). A cutoff above 0 draws the card opaque with discarded pixels, so it writes depth, sorts correctly and casts a cut-out shadow; 0 switches to alpha blending for soft edges, and blended cards cast no shadow (the renderer only draws opaque and alpha-tested casters). Fields are written only when not at their defaults, so existing scenes do not change.
+- Billboarded shadows use the view camera's facing, as Godot does.
+- The 2D path is unchanged: orthographic scenes still go through the sprite batch with 2D lights, so no sprite is drawn twice.
+- Template `hybrid` ("Hybrid 2.5D", no code): the No-Code Platformer's sprite player, coins, slime, spikes and flag on lit 3D islands with procedural trees, a perspective side camera, sun shadows and the same Behaviours (Platformer Movement, Collectible, Patrol, Hazard, Checkpoint, Goal, Game Rules).
+
+**Consequences:**
+- Any 2D character or prop can be used in a 3D scene, and the Studio shows sprites in 3D views.
+- Sprites with a pending texture are skipped for that frame rather than drawn white.
+- Not done: sprite cards are not sorted against particles beyond the normal transparent sort, there is no fixed-pixel-size mode (Godot's `fixed_size`), and 2D lights and `ShadowCaster2D` do not affect cards.
+
 ### ADR-0264: Photo to mesh without machine learning
 
 **Status:** Accepted (2026-12-17).

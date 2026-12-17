@@ -192,6 +192,9 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     sp.texture_asset = Uuid::generate();
     sp.layer = -3;
     sp.flip_x = true;
+    sp.billboard = SpriteComponent::Billboard::Upright;
+    sp.cast_shadows = false;
+    sp.alpha_cutoff = 0.25f;
 
     const json::Value doc = s.save();
     const std::string text = json::stringify(doc);
@@ -211,6 +214,28 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     const Entity lsprite = loaded.find(s.uuid(sprite));
     CHECK(loaded.world().get<SpriteComponent>(lsprite)->texture_asset == sp.texture_asset);
     CHECK(loaded.world().get<SpriteComponent>(lsprite)->layer == -3);
+    CHECK(loaded.world().get<SpriteComponent>(lsprite)->billboard == SpriteComponent::Billboard::Upright);
+    CHECK_FALSE(loaded.world().get<SpriteComponent>(lsprite)->cast_shadows);
+    CHECK(loaded.world().get<SpriteComponent>(lsprite)->alpha_cutoff == doctest::Approx(0.25f));
+    {
+        // Defaults are not written, and bad values are rejected.
+        Scene d;
+        d.world().add<SpriteComponent>(d.create("Plain"));
+        const std::string plain = json::stringify(d.save());
+        CHECK(plain.find("billboard") == std::string::npos);
+        CHECK(plain.find("alpha_cutoff") == std::string::npos);
+        CHECK(sprite_billboard_name(SpriteComponent::Billboard::Full) == "full");
+        CHECK(parse_sprite_billboard("upright") == SpriteComponent::Billboard::Upright);
+        CHECK_FALSE(parse_sprite_billboard("sideways").has_value());
+        std::string bad = plain;
+        const auto at = bad.find('{', bad.find("\"Sprite\""));
+        REQUIRE(at != std::string::npos);
+        bad.insert(at + 1, "\"billboard\":\"sideways\",");
+        auto parsed = json::parse(bad);
+        REQUIRE(parsed.ok());
+        Scene e;
+        CHECK_FALSE(e.load(*parsed).ok());
+    }
     CHECK(loaded.world().get<LightComponent>(loaded.find(s.uuid(sun)))->color.g == doctest::Approx(0.5f));
     CHECK(loaded.world().get<WorldTransform>(lcube) != nullptr);
 

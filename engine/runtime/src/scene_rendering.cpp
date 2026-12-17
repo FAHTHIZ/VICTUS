@@ -2390,6 +2390,72 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         ++stats.crowd_agents;
     });
 
+    // Sprites in 3D views (ADR-0265): double-sided cards on the plane primitive, lit, shadowed
+    // and depth-tested with the rest of the scene. This is what hybrid 2D/3D scenes are made of.
+    if (w.count<SpriteComponent>() > 0) {
+        const render::GpuMesh* card = assets.primitive("plane");
+        const math::Mat4 camera_basis = math::inverse(camera.view);
+        // The plane lies in XZ facing +Y; this turns it into XY facing +Z with v = 0 at the top.
+        const math::Mat4 stand_up = math::Mat4::rotation(math::Quat::axis_angle({1, 0, 0}, math::radians(90.0f)));
+        w.each<SpriteComponent, WorldTransform>([&](Entity entity, const SpriteComponent& sp, const WorldTransform& wt) {
+            if (!card) {
+                ++stats.missing_assets;
+                return;
+            }
+            render::Material m;
+            if (!sp.texture_asset.is_nil()) {
+                auto tex = assets.texture(sp.texture_asset);
+                if (!tex) {
+                    if (tex.error().code == ErrorCode::Pending) ++stats.loading_assets;
+                    else ++stats.missing_assets;
+                    return; // a white card would flash
+                }
+                m.base_color_texture = *tex;
+                m.nearest_filter = assets.texture_nearest(sp.texture_asset);
+            }
+            if (!sp.normal_map_asset.is_nil() && !sp.unlit)
+                if (auto nmap = assets.texture(sp.normal_map_asset)) m.normal_texture = *nmap;
+            m.base_color = sp.tint;
+            m.metallic = 0.0f;
+            m.roughness = 0.9f;
+            m.unlit = sp.unlit;
+            m.double_sided = true;
+            m.cast_shadows = sp.cast_shadows;
+            if (sp.alpha_cutoff > 0.0f) m.alpha_cutoff = sp.alpha_cutoff;
+            else if (sp.tint.a < 1.0f || !sp.texture_asset.is_nil()) m.blend = render::MaterialBlend::Alpha;
+            // Texture region u0, v0 (top) .. u1, v1 (bottom); a flip mirrors it.
+            const float u0 = sp.flip_x ? sp.uv.z : sp.uv.x, u1 = sp.flip_x ? sp.uv.x : sp.uv.z;
+            const float v0 = sp.flip_y ? sp.uv.w : sp.uv.y, v1 = sp.flip_y ? sp.uv.y : sp.uv.w;
+            m.uv_scale = {u1 - u0, v1 - v0};
+            m.uv_offset = {u0, v0};
+            const math::Mat4 local = math::Mat4::translation({(0.5f - sp.pivot.x) * sp.size.x, (0.5f - sp.pivot.y) * sp.size.y, 0}) *
+                                     stand_up * math::Mat4::scale({sp.size.x, 1.0f, sp.size.y});
+            math::Mat4 model = wt.matrix * local;
+            if (sp.billboard != SpriteComponent::Billboard::None) {
+                math::Vec3 pos, scale;
+                math::Quat rot;
+                math::decompose(wt.matrix, pos, rot, scale);
+                math::Mat4 facing;
+                if (sp.billboard == SpriteComponent::Billboard::Upright) {
+                    const math::Vec3 to_camera = camera.position - pos;
+                    const float yaw = std::atan2(to_camera.x, to_camera.z);
+                    facing = math::Mat4::rotation(math::Quat::axis_angle({0, 1, 0}, std::isfinite(yaw) ? yaw : 0.0f));
+                } else {
+                    facing.c[0] = {camera_basis.c[0].xyz(), 0.0f};
+                    facing.c[1] = {camera_basis.c[1].xyz(), 0.0f};
+                    facing.c[2] = {camera_basis.c[2].xyz(), 0.0f};
+                }
+                // Keep the transform's roll about the card's normal (spinning pickups, tilted signs).
+                const float roll = math::to_euler(rot).z;
+                model = math::Mat4::translation(pos) * facing * math::Mat4::rotation(math::Quat::axis_angle({0, 0, 1}, roll)) *
+                        math::Mat4::scale(scale) * local;
+            }
+            const std::uint64_t motion_id = ((entity.bits() + 1) * 0x9E3779B97F4A7C15ull) ^ 0x5157u;
+            renderer.submit(*card, m, model, motion_id ? motion_id : 1);
+            ++stats.sprites;
+        });
+    }
+
     std::vector<particles::EmitterView> emitters;
     std::vector<particles::Billboard> stretched;
     particles::gather(scene, emitters);
