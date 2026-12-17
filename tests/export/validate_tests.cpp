@@ -219,6 +219,52 @@ TEST_CASE("validate: convex and mesh colliders need geometry") {
     CHECK_FALSE(find(*r, "'Ball'"));
 }
 
+TEST_CASE("validate: joints need bodies on both ends, one of them dynamic") {
+    TempDir tmp("victus_validate_joints");
+    const fs::Path dir = tmp.path / "game";
+    auto created = project::Project::create(dir, "Joints", "3d");
+    REQUIRE(created.ok());
+    {
+        using physics::ColliderComponent;
+        scene::Scene s;
+        auto path = created->startup_scene_path();
+        REQUIRE(path.ok());
+        REQUIRE(s.load_file(*path).ok());
+        const auto body = [&](const char* name, bool dynamic) {
+            const scene::Entity e = s.create(name);
+            s.world().add<ColliderComponent>(e);
+            if (dynamic) s.world().add<physics::RigidBodyComponent>(e);
+            return e;
+        };
+        const auto joint = [&](scene::Entity e, scene::Entity to) {
+            auto& j = s.world().add<physics::JointComponent>(e);
+            j.type = physics::JointComponent::Type::Hinge;
+            if (!to.is_null()) j.connected = s.uuid(to);
+        };
+        const scene::Entity post = s.create("Hinge Post"); // a marker: no collider, no body
+        joint(body("Door", true), post);                    // error: never created
+        joint(body("Gate", true), {});                      // fine: hinged to the world
+        joint(body("Lid", true), body("Chest", false));     // fine: dynamic to static
+        joint(body("Sign", false), body("Wall", false));    // warning: nothing dynamic
+        joint(s.create("Ghost"), {});                       // error: no collider on itself
+        REQUIRE(s.save_file(*path).ok());
+    }
+    auto r = player::validate_project(*created);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const auto* door = find(*r, "'Door': Joint is connected to 'Hinge Post', which has no Collider");
+    REQUIRE(door);
+    CHECK(door->severity == player::Severity::Error);
+    const auto* ghost = find(*r, "'Ghost' has a Joint but no Collider");
+    REQUIRE(ghost);
+    CHECK(ghost->severity == player::Severity::Error);
+    const auto* sign = find(*r, "'Sign': neither body of its Joint is dynamic");
+    REQUIRE(sign);
+    CHECK(sign->severity == player::Severity::Warning);
+    CHECK_FALSE(find(*r, "'Gate'"));
+    CHECK_FALSE(find(*r, "'Lid'"));
+}
+
 TEST_CASE("validate: light cookies must be textures on spot, point or directional lights (ADR-0195, ADR-0201)") {
     TempDir tmp("victus_validate_cookies");
     const fs::Path dir = tmp.path / "game";
