@@ -212,7 +212,7 @@ bool build_city(scene::Scene& scene) {
     }
     if (conf.vehicles > 0) {
         traffic::LaneGraphSettings ls;
-        traffic::set_traffic_graph(scene, std::make_shared<traffic::LaneGraph>(traffic::build_lane_graph(city->roads, ls)));
+        traffic::set_traffic_graph(scene, std::make_shared<traffic::LaneGraph>(traffic::build_lane_graph(city->roads, ls)), owner);
         const std::vector<Entity> cars = traffic::spawn_traffic(scene, conf.vehicles, conf.seed, owner);
         for (const Entity car : cars) {
             w.add<scene::TransientComponent>(car);

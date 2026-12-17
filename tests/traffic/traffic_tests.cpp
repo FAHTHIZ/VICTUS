@@ -407,3 +407,98 @@ TEST_CASE("traffic: lane changes in dense multi-lane traffic keep every gap open
         CHECK(std::isfinite(p.z));
     }
 }
+
+TEST_CASE("traffic: cars brake for an obstacle in their lane, follow it when it moves and ignore it beside the road") {
+    RoadNetwork net;
+    net.add_node({0, 0, 0});
+    net.add_node({0, 0, 1000});
+    net.add_road({0, 1, 1, 0, 3.5f, 15.0f});
+    const LaneGraph built = build_lane_graph(net);
+    std::uint32_t lane = kNone;
+    for (std::uint32_t i = 0; i < built.lanes.size(); ++i)
+        if (!built.lanes[i].connector) lane = i;
+    REQUIRE(lane != kNone);
+    CHECK(built.lanes[lane].width == doctest::Approx(3.5f));
+
+    // The graph lives under a moved parent: obstacles are found through world space.
+    scene::Scene s;
+    register_components();
+    const scene::Entity city = s.create("City");
+    s.world().get<scene::Transform>(city)->position = {100, 0, 0};
+    set_traffic_graph(s, std::make_shared<LaneGraph>(built), city);
+    const scene::Entity car = s.create("Car", city);
+    TrafficAgentComponent c;
+    c.lane = lane;
+    c.distance = 50;
+    c.speed = 15;
+    c.max_speed = 15;
+    s.world().add<TrafficAgentComponent>(car, c);
+    const Vec3 on_lane = built.point_at(lane, 250);
+    const scene::Entity block = s.create("Roadblock");
+    s.world().get<scene::Transform>(block)->position = on_lane + Vec3{100, 0, 0};
+    s.world().add<TrafficObstacleComponent>(block);
+    const auto agent = [&] { return s.world().get<TrafficAgentComponent>(car); };
+    for (int f = 0; f < 30 * 40; ++f) update_traffic(s, kDt);
+    CHECK(traffic_stats(s)->obstacles == 1);
+    CHECK(traffic_stats(s)->held_by_obstacle == 1);
+    CHECK(agent()->speed < 0.1f);
+    const float stop = agent()->distance;
+    MESSAGE("stopped with the front bumper " << 250 - stop << " m before the obstacle's centre");
+    CHECK(stop < 250 - 1.5f);           // short of the obstacle's radius
+    CHECK(stop > 250 - 1.5f - 6.0f);    // and queued at about the minimum gap, not far back
+
+    // The obstacle drives off along the road at 6 m/s: the car follows at that speed.
+    for (int f = 0; f < 30 * 30; ++f) {
+        s.world().get<scene::Transform>(block)->position += Vec3{0, 0, 6.0f * kDt};
+        update_traffic(s, kDt);
+    }
+    CHECK(agent()->speed == doctest::Approx(6.0f).epsilon(0.1));
+
+    // Moved beside the road (5 m off the lane centre with a 1.5 m radius): the car drives on.
+    s.world().get<scene::Transform>(block)->position += Vec3{5, 0, 0};
+    for (int f = 0; f < 30 * 10; ++f) update_traffic(s, kDt);
+    CHECK(traffic_stats(s)->held_by_obstacle == 0);
+    CHECK(agent()->speed > 12.0f);
+    CHECK(agent()->distance > s.world().get<scene::Transform>(block)->position.z);
+
+    // Disabled obstacles are ignored entirely.
+    s.world().get<TrafficObstacleComponent>(block)->enabled = false;
+    update_traffic(s, kDt);
+    CHECK(traffic_stats(s)->obstacles == 0);
+}
+
+TEST_CASE("traffic: on a two-lane road cars change lanes around a stopped obstacle") {
+    RoadNetwork net;
+    net.add_node({0, 0, 0});
+    net.add_node({0, 0, 1500});
+    net.add_road({0, 1, 2, 0, 3.5f, 15.0f});
+    const LaneGraph built = build_lane_graph(net);
+    std::uint32_t kerb = kNone;
+    for (std::uint32_t i = 0; i < built.lanes.size(); ++i)
+        if (!built.lanes[i].connector && built.lanes[i].index == 0) kerb = i;
+    REQUIRE(kerb != kNone);
+    scene::Scene s;
+    register_components();
+    set_traffic_graph(s, std::make_shared<LaneGraph>(built));
+    std::vector<scene::Entity> cars;
+    for (int k = 0; k < 3; ++k) {
+        const scene::Entity e = s.create("Car");
+        TrafficAgentComponent c;
+        c.lane = kerb;
+        c.distance = 40.0f + 30.0f * static_cast<float>(k);
+        c.max_speed = 14;
+        c.speed = 10;
+        s.world().add<TrafficAgentComponent>(e, c);
+        cars.push_back(e);
+    }
+    const scene::Entity broken = s.create("Broken-down truck");
+    s.world().get<scene::Transform>(broken)->position = built.point_at(kerb, 300);
+    s.world().add<TrafficObstacleComponent>(broken).radius = 2.0f;
+    for (int f = 0; f < 30 * 90; ++f) update_traffic(s, kDt);
+    for (const scene::Entity e : cars) {
+        const auto* c = s.world().get<TrafficAgentComponent>(e);
+        CHECK(c->distance > 400.0f); // every car got past
+        CHECK(c->speed > 10.0f);
+    }
+    CHECK(min_same_lane_gap(s) > 0.0f);
+}
