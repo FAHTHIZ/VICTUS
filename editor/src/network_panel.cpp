@@ -90,7 +90,7 @@ void Editor::draw_network() {
         changed |= ImGui::InputText("Password", &s.password, ImGuiInputTextFlags_Password);
         changed |= ImGui::Checkbox("Insecure (no encryption)", &s.insecure);
         ImGui::SetNextItemWidth(320);
-        changed |= ImGui::InputTextWithHint("Link conditions", "latency=80,jitter=10,loss=0.05", &s.conditions);
+        changed |= ImGui::InputTextWithHint("Link conditions", "profile=poor or latency=80,jitter=10,loss=0.05,duplicate=0.01,reorder=0.02", &s.conditions);
         if (changed) {
             if (auto st = set_net_settings(s); !st.ok()) net_error_ = st.error().message;
             else net_error_.clear();

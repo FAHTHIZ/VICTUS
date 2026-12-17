@@ -292,6 +292,7 @@ void open_victus_libs(lua_State* L) {
                                 {"send", net_send},
                                 {"clients", net_clients},
                                 {"stats", net_stats},
+                                {"rewind_raycast", net_rewind_raycast},
                                 {nullptr, nullptr}};
     register_lib(L, "net", net_fns);
     const luaL_Reg save_fns[] = {{"available", save_available}, {"version", save_version},

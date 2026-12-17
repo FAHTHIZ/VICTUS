@@ -275,10 +275,14 @@ public:
         double delay = c_.latency_ms * 1e-3 + c_.jitter_ms * 1e-3 * uniform();
         const bool lost = c_.loss > 0 && uniform() < c_.loss;
         if (channel == Channel::Unreliable && lost) {
-            ++dropped_[peer];
+            ++counters_[peer].dropped;
             return;
         }
         if (channel == Channel::Reliable && lost) delay += 2.0 * (c_.latency_ms * 1e-3) + 0.03; // retransmit round trip
+        if (channel == Channel::Unreliable && c_.reorder > 0 && uniform() < c_.reorder) {
+            delay += c_.reorder_ms * 1e-3; // later packets overtake this one
+            ++counters_[peer].reordered;
+        }
         double release = now_ + delay;
         if (c_.bandwidth_kbps > 0) {
             // Serialization delay through a shared outgoing pipe.
@@ -286,7 +290,7 @@ public:
             pipe_free_ = std::max(pipe_free_, now_) + seconds;
             if (channel == Channel::Unreliable && pipe_free_ - now_ > 1.0) { // queue overflow
                 pipe_free_ -= seconds;
-                ++dropped_[peer];
+                ++counters_[peer].dropped;
                 return;
             }
             release = std::max(release, pipe_free_);
@@ -297,6 +301,11 @@ public:
             last = release;
         }
         queue_.push({release, order_++, peer, channel, {data.begin(), data.end()}});
+        if (channel == Channel::Unreliable && c_.duplicate > 0 && uniform() < c_.duplicate) {
+            // A second copy (e.g. a spurious retransmission on the path) shortly after the first.
+            ++counters_[peer].duplicated;
+            queue_.push({release + 1e-3 + c_.jitter_ms * 1e-3 * uniform(), order_++, peer, channel, {data.begin(), data.end()}});
+        }
     }
     void disconnect(PeerId peer) override {
         flush(1e300, peer); // queued reliable data still goes out first
@@ -310,7 +319,11 @@ public:
     }
     PeerStats stats(PeerId peer) const override {
         PeerStats s = inner_->stats(peer);
-        if (const auto it = dropped_.find(peer); it != dropped_.end()) s.packets_dropped = it->second;
+        if (const auto it = counters_.find(peer); it != counters_.end()) {
+            s.packets_dropped = it->second.dropped;
+            s.packets_duplicated = it->second.duplicated;
+            s.packets_reordered = it->second.reordered;
+        }
         return s;
     }
     std::string_view name() const override { return inner_->name(); }
@@ -359,7 +372,10 @@ private:
     std::uint64_t order_{0};
     std::priority_queue<Pending, std::vector<Pending>, std::greater<>> queue_;
     std::unordered_map<PeerId, double> reliable_release_;
-    std::unordered_map<PeerId, std::uint64_t> dropped_;
+    struct Counters {
+        std::uint64_t dropped{0}, duplicated{0}, reordered{0};
+    };
+    std::unordered_map<PeerId, Counters> counters_;
 };
 
 } // namespace
@@ -381,30 +397,70 @@ std::unique_ptr<Transport> with_conditions(std::unique_ptr<Transport> inner, con
     return std::make_unique<ConditionedTransport>(std::move(inner), c);
 }
 
+namespace {
+constexpr std::string_view kProfileNames[] = {"lan", "good", "average", "poor", "terrible"};
+LinkConditions profile(std::size_t i) {
+    LinkConditions c;
+    switch (i) {
+    case 0: c.latency_ms = 1; break;
+    case 1: c.latency_ms = 25, c.jitter_ms = 5, c.loss = 0.01f; break;
+    case 2: c.latency_ms = 50, c.jitter_ms = 10, c.loss = 0.02f; break;
+    case 3: c.latency_ms = 100, c.jitter_ms = 20, c.loss = 0.05f, c.duplicate = 0.01f, c.reorder = 0.02f; break;
+    default: c.latency_ms = 150, c.jitter_ms = 50, c.loss = 0.10f, c.duplicate = 0.02f, c.reorder = 0.05f, c.bandwidth_kbps = 256; break;
+    }
+    return c;
+}
+} // namespace
+
+std::span<const std::string_view> condition_profiles() noexcept { return kProfileNames; }
+
 Result<LinkConditions> parse_conditions(std::string_view text) {
     LinkConditions c;
     std::size_t start = 0;
+    bool first = true;
     while (start < text.size()) {
         std::size_t end = text.find(',', start);
         if (end == std::string_view::npos) end = text.size();
-        const std::string_view item = text.substr(start, end - start);
+        std::string_view item = text.substr(start, end - start);
         start = end + 1;
+        while (!item.empty() && item.front() == ' ') item.remove_prefix(1);
+        while (!item.empty() && item.back() == ' ') item.remove_suffix(1);
         if (item.empty()) continue;
         const std::size_t eq = item.find('=');
         if (eq == std::string_view::npos) return make_error(ErrorCode::InvalidArgument, "expected key=value in '" + std::string(item) + "'");
         const std::string_view key = item.substr(0, eq);
         const std::string value(item.substr(eq + 1));
+        if (key == "profile") {
+            if (!first) return make_error(ErrorCode::InvalidArgument, "profile= must come first (later keys override it)");
+            const auto* it = std::find(std::begin(kProfileNames), std::end(kProfileNames), value);
+            if (it == std::end(kProfileNames))
+                return make_error(ErrorCode::InvalidArgument, "unknown profile '" + value + "' (lan, good, average, poor, terrible)");
+            const std::uint64_t seed = c.seed;
+            c = profile(static_cast<std::size_t>(it - std::begin(kProfileNames)));
+            c.seed = seed;
+            first = false;
+            continue;
+        }
+        first = false;
         char* stop = nullptr;
         const double v = std::strtod(value.c_str(), &stop);
-        if (value.empty() || *stop != '\0' || v < 0) return make_error(ErrorCode::InvalidArgument, "bad value in '" + std::string(item) + "'");
+        if (value.empty() || *stop != '\0' || !(v >= 0) || v > 1e9) return make_error(ErrorCode::InvalidArgument, "bad value in '" + std::string(item) + "'");
+        auto probability = [&](float& out) -> Status {
+            if (v > 1) return make_error(ErrorCode::InvalidArgument, std::string(key) + " must be 0..1");
+            out = static_cast<float>(v);
+            return {};
+        };
         if (key == "latency") c.latency_ms = static_cast<float>(v);
         else if (key == "jitter") c.jitter_ms = static_cast<float>(v);
-        else if (key == "loss") {
-            if (v > 1) return make_error(ErrorCode::InvalidArgument, "loss must be 0..1");
-            c.loss = static_cast<float>(v);
-        } else if (key == "bandwidth") c.bandwidth_kbps = static_cast<float>(v);
+        else if (key == "loss") VICTUS_TRY_STATUS(probability(c.loss));
+        else if (key == "duplicate") VICTUS_TRY_STATUS(probability(c.duplicate));
+        else if (key == "reorder") VICTUS_TRY_STATUS(probability(c.reorder));
+        else if (key == "reorder_ms") c.reorder_ms = static_cast<float>(v);
+        else if (key == "bandwidth") c.bandwidth_kbps = static_cast<float>(v);
         else if (key == "seed") c.seed = static_cast<std::uint64_t>(v);
-        else return make_error(ErrorCode::InvalidArgument, "unknown condition '" + std::string(key) + "' (latency, jitter, loss, bandwidth, seed)");
+        else
+            return make_error(ErrorCode::InvalidArgument, "unknown condition '" + std::string(key) +
+                                                              "' (profile, latency, jitter, loss, duplicate, reorder, reorder_ms, bandwidth, seed)");
     }
     return c;
 }
