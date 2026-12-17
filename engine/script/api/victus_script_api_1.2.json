@@ -60,6 +60,7 @@
       "locale": "function",
       "locales": "function",
       "name": "function",
+      "plural": "function",
       "set_locale": "function",
       "text": "function"
     },

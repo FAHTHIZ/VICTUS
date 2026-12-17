@@ -266,7 +266,7 @@ void open_victus_libs(lua_State* L) {
                                {"focus", ui_focus},             {"focused", ui_focused},
                                {"click", ui_click},             {nullptr, nullptr}};
     register_lib(L, "ui", ui_fns);
-    const luaL_Reg loc_fns[] = {{"text", loc_text},           {"has", loc_has},         {"locale", loc_locale},
+    const luaL_Reg loc_fns[] = {{"text", loc_text}, {"plural", loc_plural}, {"has", loc_has},         {"locale", loc_locale},
                                 {"set_locale", loc_set_locale}, {"locales", loc_locales}, {"name", loc_name},
                                 {nullptr, nullptr}};
     register_lib(L, "loc", loc_fns);

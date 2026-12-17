@@ -488,6 +488,7 @@ void register_components() {
         scene::Schema<UiTextComponent>("UiText", "UI")
             .field(&UiTextComponent::text, "text")
             .field(&UiTextComponent::key, "key", {.tooltip = "Localization key (assets/localization/<locale>.vstrings); empty = show text"})
+            .field(&UiTextComponent::count, "count", {.speed = 1.0f, .tooltip = "Keys with plural forms: the count that picks the form and fills {count}"})
             .field(&UiTextComponent::font_size, "font_size", {.min = 1, .max = 1000, .speed = 0.5f})
             .field(&UiTextComponent::color, "color")
             .enumeration(&UiTextComponent::align, "align", {"left", "center", "right"})
@@ -995,8 +996,20 @@ void build_draw_list(Scene& scene, std::vector<DrawItem>& out) {
         }
         const UiTextComponent* txt = w.get<UiTextComponent>(e);
         const std::string* shown = txt ? &txt->text : nullptr;
-        if (txt && !txt->key.empty() && loc)
-            if (const std::string* translated = loc->find(txt->key)) shown = translated;
+        std::string counted; // a plural entry's form with {count} filled in
+        if (txt && !txt->key.empty() && loc) {
+            if (loc->has_plural(txt->key)) {
+                if (const std::string* form = loc->find_plural(txt->key, txt->count)) {
+                    counted = format_text(*form, [&](std::string_view name) -> std::optional<std::string> {
+                        if (name == "count") return format_count(txt->count);
+                        return std::nullopt;
+                    });
+                    shown = &counted;
+                }
+            } else if (const std::string* translated = loc->find(txt->key)) {
+                shown = translated;
+            }
+        }
         if (txt && !shown->empty()) {
             DrawItem d;
             d.kind = DrawItem::Kind::Text;

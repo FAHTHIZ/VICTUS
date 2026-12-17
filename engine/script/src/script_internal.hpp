@@ -744,6 +744,7 @@ int ui_focus(lua_State* L);
 int ui_focused(lua_State* L);
 int ui_click(lua_State* L);
 int loc_text(lua_State* L);
+int loc_plural(lua_State* L);
 int loc_has(lua_State* L);
 int loc_locale(lua_State* L);
 int loc_set_locale(lua_State* L);

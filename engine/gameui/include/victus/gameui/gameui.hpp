@@ -81,6 +81,8 @@ struct UiTextComponent {
     // Localization key (e.g. "menu.start"): when set and the scene's string tables have it, the
     // translation is shown instead of `text`, which stays the fallback shown in the editor.
     std::string key;
+    // For a key with plural forms (ADR-0272): the number that picks the form and fills {count}.
+    float count{0};
     float font_size{28};             // canvas units
     math::Color color{1, 1, 1, 1};
     TextAlign align{TextAlign::Center};
