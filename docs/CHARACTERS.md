@@ -1,4 +1,4 @@
-# VICTUS Characters: the character pipeline, Orion and Nova
+# VICTUS Characters: the character pipeline, Orion, Nova and the mannequins
 
 The 3D and multiplayer templates ship two VICTUS characters, **Orion** and **Nova**: Frame
 mannequins - armoured sci-fi test dummies in the spirit of Unreal's Manny and Quinn - built by the
@@ -18,10 +18,31 @@ sockets and clips are unchanged, so existing projects keep their references.
 | Build | masculine, heroic athletic (MakeHuman macro: gender 1.0, muscle 0.92, weight 0.46) | feminine, slender (gender 0.0, muscle 0.62, weight 0.38) |
 | Design | Frame 01 | Frame 02 |
 | Look | near-black glossy armour over a black composite undersuit, dark steel hardware, a red-tinted visor with red slit eyes, a satin silver V on the chest | a curvy hourglass figure in pearl silver-white armour over a black undersuit (ADR-0252): black high collar and shoulder straps, a white bust plate with a black V and small "NOVA" lettering, a black corset to the crotch between narrow white hip bands, a black spine column and seat, white sleeves and gauntlets with black segmented forearm inserts, black knee frames around white kneecaps; bare head: porcelain skin, large dark eyes, soft full lips and a glossy black chin-length bob with a long fringe swept to her right |
-| Head (default) | helmet on (`--helmet off` for the bare head: a close dark crop) | bare head (`--helmet on` for the white helmet with the black visor) |
-| Height (floor to the top of the taller head variant) | 1.79 m | 1.71 m |
-| Triangles (LOD 0, as exported: both heads / drawn with the helmet / drawn bare-headed) | 221,216 / 172,752 / 179,120 | 300,096 / 170,160 / 257,824 |
-| GLB size | 17.74 MB | 24.22 MB |
+| Head (default) | helmet on (`--helmet off` for the bare head: fair skin, grey-blue eyes, light stubble and a short dark-brown textured crop of layered strand cards) | bare head (`--helmet on` for the white helmet with the black visor) |
+| Height (floor to the top of the taller head variant) | 1.80 m | 1.71 m |
+| Triangles (LOD 0, as exported: both heads / drawn with the helmet / drawn bare-headed) | 266,720 / 172,816 / 224,592 | 300,096 / 170,160 / 257,824 |
+| GLB size | 21.67 MB | 24.22 MB |
+
+## Basic mannequins
+
+Two plain mannequins, **Mannequin M** (`mannequin_m`, 1.80 m) and **Mannequin F** (`mannequin_f`,
+1.70 m), sit alongside Orion and Nova in the way Unreal's grey mannequins sit alongside its hero
+characters: a smooth light-grey shell with graphite joint rings at the neck, shoulders, elbows,
+wrists, waist, knees and ankles, knuckle grooves, a featureless head and an orange V on the chest.
+Use them for blockouts, previs, crowds and low-end targets.
+
+| | Mannequin M | Mannequin F |
+|---|---|---|
+| Model | `assets/models/characters/victus_mannequin_m.glb` | `assets/models/characters/victus_mannequin_f.glb` |
+| Stable UUID | `d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60` | `8723dc0e-5bcb-4620-8d9e-f0d3866cbb23` |
+| Triangles | 24,436 | 24,408 |
+| GLB size | 2.83 MB | 2.86 MB |
+
+Each is one skinned primitive with one material (`<Name>_Shell`, 1024² base colour, normal and ORM).
+They use the same 60-joint skeleton, sockets and 41 clips as Orion and Nova, so every animation,
+script and ragdoll setup works on them unchanged. They have no head variants and no face blend
+shapes (the face clips only move the jaw). Build them with `tools/characters/basic.py`
+(about 4 minutes, writes `mannequins.build.json`).
 
 Both stand on Y = 0, face +Z with their left on +X, and are authored in the A-pose the earlier
 characters used (arms 40 degrees from vertical), so existing clips and ragdoll setups line up.
@@ -300,10 +321,11 @@ end
 
 ## Choosing a character
 
-- CLI: `victus new MyGame --template 3d --character nova` (`orion`, `nova` or `none`).
+- CLI: `victus new MyGame --template 3d --character nova` (`orion`, `nova`, `mannequin_m`,
+  `mannequin_f` or `none`). With a mannequin as the player, the companion is the other mannequin.
 - Launcher: the New Project form shows a Character choice (Orion, Nova, None) for templates that
   have a player character.
-- Studio: Add > Characters (or the command palette's "Entity: Add Orion/Nova") adds either one at
+- Studio: Add > Characters (or the command palette's "Entity: Add Orion/Nova/Mannequin M/Mannequin F") adds any of them at
   the camera focus; Ragdoll Lab adds both as ragdolls.
 - `none` keeps the capsule body and writes no character files.
 

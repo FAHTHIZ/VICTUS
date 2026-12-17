@@ -55,10 +55,11 @@ class HeadStyle:
 
 
 HEAD_STYLES = {
-    # Orion: the sheet never opens his helmet; a short dark crop and a trimmed beard shadow.
-    "orion": HeadStyle(skin=(0.235, 0.120, 0.074), lips=(0.20, 0.085, 0.07), iris=(0.09, 0.048, 0.020),
-                       hair=(0.010, 0.008, 0.007), hair_style="crop", stubble=0.8, freckles=0.0, brow_thickness=1.1,
-                       hair_rough=0.62),
+    # Orion: the sheet never opens his helmet; the maintainer's brief is a white (fair European)
+    # man: light warm skin, grey-blue eyes, a short dark-brown crop and a light beard shadow.
+    "orion": HeadStyle(skin=(0.48, 0.318, 0.240), lips=(0.36, 0.155, 0.135), iris=(0.080, 0.110, 0.135),
+                       hair=(0.016, 0.010, 0.0065), hair_style="crop", stubble=0.45, freckles=0.0, brow_thickness=1.05,
+                       hair_rough=0.58),
     # Nova (the sheet's head close-up): fair East Asian skin, dark brown eyes, glossy black bob.
     # (ADR-0252: paler porcelain skin and rosier lips, after the close-up.)
     "nova": HeadStyle(skin=(0.46, 0.315, 0.245), lips=(0.38, 0.15, 0.14), iris=(0.040, 0.022, 0.012),
@@ -411,14 +412,78 @@ def bob_strands(env: Envelope, J, chin_z, seed=3):
     return out
 
 
-def strand_cards(strands, env: Envelope, seed=5):
+def crop_strands(shell_v, shell_f, marg, eye_mid, seed=11):
+    """Guide strands of Orion's short textured crop: short pieces rooted over the scalp shell,
+    combed back from the hairline and down over the sides, lifted a few millimetres off the scalp
+    so the cut has volume instead of reading as a painted cap. Strands follow the shell by
+    re-projecting every step onto it (nearest vertex plane), so they never float over the ears.
+    Returns the same tuples as bob_strands: (points, layer, width, azimuth, t)."""
+    from scipy.spatial import cKDTree
+
+    rng = np.random.default_rng(seed)
+    tri = triangulate(shell_f)
+    vn = vertex_normals(shell_v, tri)
+    tree = cKDTree(shell_v)
+    crown = eye_mid + np.array([0.0, 0.045, 0.110])
+
+    def project(p, lift):
+        _, i = tree.query(p)
+        n = vn[i]
+        base = p - n * np.sum((p - shell_v[i]) * n, 1, keepdims=True)
+        return base + n * lift[:, None], n
+
+    # Area-weighted roots over the part of the shell well inside the hairline.
+    a = shell_v[tri]
+    area = 0.5 * np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1)
+    m_tri = marg[tri].mean(1)
+    # Keep the temples and around the ears clean: roots start further inside the hairline there.
+    az_t = np.degrees(np.abs(np.arctan2(a.mean(1)[:, 0] - eye_mid[0], -(a.mean(1)[:, 1] - eye_mid[1] - 0.085))))
+    inset = 0.002 + 0.008 * np.exp(-((az_t - 85.0) / 28.0) ** 2)
+    area = area * (m_tri > inset)
+    out = []
+    for li, count, lift_top, width in ((1, 520, 0.0040, 0.0100), (0, 900, 0.0072, 0.0088)):
+        pick = rng.choice(len(tri), count, p=area / area.sum())
+        w = rng.dirichlet((1, 1, 1), count)
+        roots = (a[pick] * w[:, :, None]).sum(1)
+        d = roots - eye_mid
+        az = np.degrees(np.abs(np.arctan2(d[:, 0], -(d[:, 1] - 0.085))))
+        hz = d[:, 2]
+        # Longer on top (3.6-4.6 cm), short faded sides and back (1.0-1.6 cm).
+        top = _smooth(np.clip((hz - 0.035) / 0.05, 0, 1)) * (1 - _smooth(np.clip((az - 120) / 50, 0, 1)) * 0.5)
+        length = (0.011 + 0.032 * top) * rng.uniform(0.8, 1.15, count)
+        lift = lift_top * (0.35 + 0.65 * top)
+        n_pts = 5
+        P = np.zeros((count, n_pts, 3))
+        P[:, 0], nrm = project(roots, np.full(count, 0.0008))
+        for k in range(1, n_pts):
+            p = P[:, k - 1]
+            # Combed back and up from the forehead, radiating from the crown elsewhere, falling
+            # down over the sides and the nape.
+            away = p - crown
+            back = np.array([0.0, 1.0, 0.25])
+            dz = p[:, 2] - eye_mid[2]
+            flow = away * (1 - top[:, None]) + back[None] * top[:, None]
+            flow = flow + np.array([0.0, 0.0, -1.0])[None] * (np.clip((0.06 - dz) / 0.05, 0, 1) * 0.9)[:, None]
+            flow = flow + rng.normal(0, 0.18, (count, 3))
+            flow = flow - nrm * np.sum(flow * nrm, 1, keepdims=True)
+            flow /= np.maximum(np.linalg.norm(flow, axis=1, keepdims=True), 1e-9)
+            t = k / (n_pts - 1)
+            # Rise off the scalp, then lay the tip back down (the cut's soft texture).
+            h = 0.0008 + lift * np.sin(np.pi * min(t, 0.85) / 1.7) * 1.2
+            P[:, k], nrm = project(p + flow * (length / (n_pts - 1))[:, None], h)
+        t = np.linspace(0, 1, n_pts)
+        for i in range(count):
+            out.append((P[i], li, width * (0.85 + 0.3 * rng.random()), np.radians(az[i]), t))
+    return out
+
+
+def strand_cards(strands, env: Envelope, seed=5, across=3):
     """Ribbon cards along the guide strands: Quads, per-vertex card coordinates (s across,
     t along), per-vertex layer, and the card tile per face."""
     rng = np.random.default_rng(seed)
     vs, fs, uvs, fuvs, S, T, LAY, tile_f = [], [], [], [], [], [], [], []
     nv = 0
     c = env.c
-    across = 3
     for P, li, width, az, t in strands:
         n = len(P)
         tan = np.gradient(P, axis=0)
@@ -522,10 +587,14 @@ def hair_part(body: fit.Body, hs: HeadStyle, head, face_shapes, chin_z):
     gkind = gattrs["kind"][:, 0]
     tile_face = np.full(len(gq.f), -1)
 
-    if hs.hair_style == "bob":
+    if hs.hair_style in ("bob", "crop"):
         env = Envelope(head)
-        strands = bob_strands(env, assemble.joint_map(body), chin_z)
-        cq, S, T, LAY, tile_f = strand_cards(strands, env)
+        if hs.hair_style == "bob":
+            strands = bob_strands(env, assemble.joint_map(body), chin_z)
+        else:
+            _, shell_q, shell_p, _, shell_a = pieces[0]
+            strands = crop_strands(shell_p, shell_q.f, shell_a["margin"][:, 0], assemble.head_frame(body)[3])
+        cq, S, T, LAY, tile_f = strand_cards(strands, env, across=3 if hs.hair_style == "bob" else 2)
         cW = np.zeros((len(cq.v), len(names)))
         cW[:, names.index("Head")] = 1.0
         nvg = len(gq.v)
