@@ -203,6 +203,7 @@ victus_add_test(victus_gpu_tests
 target_compile_definitions(victus_gpu_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
     VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
+if(TARGET VICTUS::EditorCore)
 victus_add_test(victus_editor_tests
     SOURCES
         render/gpu_fixture.cpp
@@ -221,6 +222,7 @@ add_test(NAME victus_editor_tests COMMAND victus_editor_tests "-sf=*editor_tests
 add_test(NAME victus_studio_tests COMMAND victus_editor_tests "-sf=*studio_ux_tests.cpp")
 add_test(NAME victus_editor_tools_tests COMMAND victus_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp")
 set_tests_properties(victus_editor_tests victus_studio_tests victus_editor_tools_tests PROPERTIES LABELS "editor;gpu")
+endif()
 endif()
 
 if(VICTUS_WITH_GRAPHICS AND VICTUS_BUILD_TOOLS)
@@ -245,6 +247,8 @@ victus_add_test(victus_export_tests
     DEPS VICTUS::Player
     LABELS export)
 
+# The CLI, player and editor targets exist only when tools are built.
+if(VICTUS_BUILD_TOOLS)
 add_test(NAME victus_cli_smoke
     COMMAND ${CMAKE_COMMAND}
         -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
@@ -358,6 +362,7 @@ add_test(NAME victus_perf_budgets
 # not share the machine with other tests under ctest -j (ADR-0249).
 set_tests_properties(victus_perf_budgets PROPERTIES LABELS "perf;gpu" SKIP_REGULAR_EXPRESSION "VICTUS_PERF_SKIPPED"
     TIMEOUT 900 RUN_SERIAL TRUE)
+endif() # VICTUS_BUILD_TOOLS
 endif()
 
 victus_add_test(victus_physics_tests
