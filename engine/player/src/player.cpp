@@ -317,6 +317,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     physics_for_scenes = physics_world->get();
     (*physics_world)->set_mesh_provider(assets::collision_mesh_provider(**db));
     PlatformInput input((*plat)->input());
+    input.set_clipboard_platform((*plat).get());
     bool text_input_on = false;
     gameplay::Simulation sim;
     gameplay::add_builtin_systems(sim);

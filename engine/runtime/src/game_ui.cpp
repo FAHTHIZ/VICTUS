@@ -291,8 +291,23 @@ void GameUiRenderer::draw_text(ImDrawList* dl, const gameui::DrawItem& d, const 
         const ImU32 sc = to_imgui(d.shadow_color);
         pass(d.shadow_offset.x, d.shadow_offset.y, &sc);
     }
+    if (d.selection_begin >= 0 && d.selection_end > d.selection_begin && d.selection_color.a > 0) {
+        // Selection highlight under the glyphs: one span per line between the visual caret positions
+        // of the range ends on that line (mixed-direction runs highlight the span between them).
+        const auto b = static_cast<std::uint32_t>(d.selection_begin), e = static_cast<std::uint32_t>(d.selection_end);
+        const std::size_t lb = text::line_of(L, b), le = text::line_of(L, e);
+        const ImU32 sc = to_imgui(d.selection_color);
+        for (std::size_t i = lb; i <= le && i < L.lines.size(); ++i) {
+            const float x0 = i == lb ? text::caret_x(L, i, b) : 0.0f;
+            const float x1 = i == le ? text::caret_x(L, i, e) : L.lines[i].width;
+            const float ly = std::floor(top + L.line_height * static_cast<float>(i) + 0.5f);
+            const float l = std::max(std::floor(xs[i] + std::min(x0, x1) + 0.5f), d.rect.x);
+            const float r = std::min(std::floor(xs[i] + std::max(x0, x1) + 0.5f), d.rect.x + d.rect.w);
+            if (r > l) dl->AddRectFilled({l, ly}, {r, ly + L.line_height}, sc);
+        }
+    }
     pass(0, 0, nullptr);
-    if (d.caret >= 0) {
+    if (d.caret >= 0 && d.caret_visible) {
         const float fs = d.font_size;
         const float ly = std::floor(top + L.line_height * static_cast<float>(caret_line) + 0.5f);
         const float cx = std::floor(xs[caret_line] + caret_px + 0.5f), cw = std::max(1.0f, std::floor(fs * 0.07f));
