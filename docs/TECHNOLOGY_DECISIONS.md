@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0274: Text field selection, clipboard, word editing and key repeat
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** In-game `UiTextInput` fields (ADR-0169) handled typing, Backspace, Delete, Left/Right and Home/End one key press at a time. KNOWN_LIMITATIONS listed "no selection, clipboard, IME composition window or key repeat": holding Backspace deleted one character, a typed name could not be selected and replaced, and pasting a server address or a code was impossible. Two bugs came with it: the draw item dropped the caret offset during the caret's blink-off phase, so a field whose text was wider than its rect scrolled back to the start and jumped twice a second, and Studio play mode never started platform text input, so game text fields received no text there at all. Every desktop OS text box, Unity's `InputField` and Unreal's `UEditableText` have selection, clipboard, word moves and repeat.
+
+**Decision:**
+- `gameui` keeps an `anchor` next to the caret (`anchor == caret`: no selection). Shift with Left/Right/Home/End extends the selection; plain Left/Right collapse it to its start or end; Ctrl+A selects all. Typing, Backspace and Delete replace or delete the selection. Ctrl (or Super, Cmd on macOS) with Left/Right and Backspace/Delete works a word at a time; ASCII letters, digits, `_` and every non-ASCII code point count as word characters, so words in Bengali, Arabic or accented Latin move as a unit.
+- Clipboard: `InputSource` gains `clipboard_text()` and `set_clipboard_text()` with empty defaults, so replays, network inputs and existing implementations are unchanged. `ManualInput` has an in-memory clipboard for tests and bots; `PlatformInput::set_clipboard_platform` connects the player's and the Studio's input to `Platform::clipboard`. Ctrl+C/X/V copy, cut and paste; password fields never copy or cut. Pasted text is sanitized: newlines and tabs become spaces (CRLF is one space), control characters and malformed UTF-8 are dropped, and it is cut at `max_length` code points.
+- Key repeat for Backspace, Delete, Left and Right counts UI updates: the press acts at once, then after 30 updates (0.5 s at 60 Hz) every 3 updates (20 per second), close to the Windows and macOS defaults. Counting updates keeps it deterministic for replays and tests.
+- `DrawItem` gains `caret_visible`, `selection_begin`, `selection_end` and `selection_color`; `caret` is reported in both blink phases, so scrolling follows it continuously. The runtime renderer draws the selection highlight under the glyphs between the visual caret positions of the range ends. `UiTextInput.selection_color` (default translucent blue) sets the colour. `gameui::text_selection` / `set_text_selection` expose the range to C++.
+- The Studio starts platform text input while a game text field is being edited in a focused, running viewport, and stops it afterwards unless one of the Studio's own widgets wants text.
+
+**Consequences:**
+- Text fields behave like an OS text box for keyboard editing. Still single-line, with no mouse drag selection or click-to-place caret (the UI module does not have glyph positions; they live in the renderer), no IME composition window, no undo and no Luau API for the selection.
+- Repeat is tied to the UI update rate: at 30 Hz updates it is half as fast.
+- Mixed-direction text highlights the span between the two visual caret positions, which can include characters outside the logical selection.
+
 ### ADR-0273: Diffuse stereo reverb (Freeverb arrangement with early reflections)
 
 **Status:** Accepted (2026-12-17).

@@ -65,7 +65,10 @@ Result<std::unique_ptr<Editor>> Editor::create(render::GpuContext& gpu, ui::UiCo
     ed->autosave_seconds_ = std::max(options.autosave_seconds, 0.0f);
     ed->crash_notice_ = options.previous_session_crashed;
     project::register_components();
-    if (platform) ed->input_ = std::make_unique<player::PlatformInput>(platform->input());
+    if (platform) {
+        ed->input_ = std::make_unique<player::PlatformInput>(platform->input());
+        ed->input_->set_clipboard_platform(platform);
+    }
     ed->reset_simulation();
     ed->recent_ = std::make_unique<project::RecentProjects>(options.recent_file);
     ed->load_preferences();

@@ -468,6 +468,16 @@ void Editor::frame(float dt) {
         (void)capture_from(*input_);
     }
     if (input_) input_->set_enabled(play_state_ == PlayState::Playing && viewport_focused_ && !stopped);
+    {
+        // A game text field being edited in play mode needs platform text input (ADR-0274); the
+        // ImGui backend only turns it on for the Studio's own widgets. Never stop it under one of those.
+        const bool want_text = window_ && play_scene_ && play_state_ == PlayState::Playing && viewport_focused_ && !stopped &&
+                               !gameui::editing(*play_scene_).is_null();
+        if (want_text != game_text_input_ && (want_text || !ImGui::GetIO().WantTextInput)) {
+            window_->set_text_input(want_text);
+            game_text_input_ = want_text;
+        }
+    }
     if (stopped) {
         // the game is stopped in the debugger
     } else if (play_state_ == PlayState::Playing && play_scene_) {

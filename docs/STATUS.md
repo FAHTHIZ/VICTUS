@@ -3965,6 +3965,18 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Text field selection, clipboard and key repeat (ADR-0274)
+
+Built:
+- `UiTextInput` selection with Shift + arrows/Home/End and Ctrl+A, Ctrl (Cmd on macOS) word moves and word deletes, Ctrl+C/X/V through the platform clipboard (password fields never copy out, pasted newlines and tabs become spaces, pastes respect `max_length` in code points), held-key repeat after 30 updates then every 3, and a `selection_color` highlight drawn under the glyphs. `gameui::text_selection` / `set_text_selection` expose it.
+- The caret blink no longer shifts a scrolled field's text, and the Studio starts platform text input for game fields in play mode.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_gameui_tests` (18/18) including "ui widgets: text fields select, use the clipboard, move by words and repeat held keys".
+- `victus_gpu_tests` (lavapipe) game UI cases including the caret; `victus_editor_tests`.
+
+Not verified: mouse drag selection, click-to-place caret, undo and IME composition are not implemented; not tried with a real keyboard layout using AltGr, or on Android.
+
 ## 2026-12-17 — Diffuse stereo reverb (ADR-0273)
 
 Built:
