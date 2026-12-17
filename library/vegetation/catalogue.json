@@ -1,0 +1,121 @@
+{
+  "format": "victus-vegetation-pack",
+  "version": 1,
+  "licence": "CC0-1.0",
+  "status": "starter-assets",
+  "note": "These are lightweight starter/blockout assets, not final photoreal production vegetation. OBJ meshes and SVG cards are source assets; convert/import through the VICTUS asset pipeline before claiming runtime support.",
+  "assets": [
+    {
+      "id": "victus_veg_grass_tuft",
+      "name": "Grass Tuft (Starter)",
+      "type": "model",
+      "format": "obj",
+      "file": "models/grass_tuft.obj",
+      "representation": "3d-near",
+      "category": "ground-cover",
+      "boundsMetres": [
+        0.07,
+        0.03,
+        0.29
+      ],
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "grass",
+        "ground-cover",
+        "starter",
+        "wind-ready"
+      ]
+    },
+    {
+      "id": "victus_veg_fern_starter",
+      "name": "Fern (Starter)",
+      "type": "model",
+      "format": "obj",
+      "file": "models/fern_starter.obj",
+      "representation": "3d-near",
+      "category": "fern",
+      "boundsMetres": [
+        0.3,
+        0.01,
+        0.38
+      ],
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "fern",
+        "understory",
+        "starter"
+      ]
+    },
+    {
+      "id": "victus_veg_sapling_starter",
+      "name": "Broadleaf Sapling (Starter)",
+      "type": "model",
+      "format": "obj",
+      "file": "models/sapling_starter.obj",
+      "representation": "3d-near",
+      "category": "tree",
+      "boundsMetres": [
+        0.64,
+        0.56,
+        0.9
+      ],
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "sapling",
+        "tree",
+        "starter"
+      ]
+    },
+    {
+      "id": "victus_veg_grass_card",
+      "name": "Grass Card (2D)",
+      "type": "sprite-source",
+      "format": "svg",
+      "file": "cards/grass_card.svg",
+      "representation": "2d-card",
+      "category": "ground-cover",
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "grass",
+        "card",
+        "alpha-ready"
+      ]
+    },
+    {
+      "id": "victus_veg_fern_card",
+      "name": "Fern Card (2D)",
+      "type": "sprite-source",
+      "format": "svg",
+      "file": "cards/fern_card.svg",
+      "representation": "2d-card",
+      "category": "fern",
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "fern",
+        "card",
+        "alpha-ready"
+      ]
+    },
+    {
+      "id": "victus_veg_broadleaf_card",
+      "name": "Broadleaf Card (2D)",
+      "type": "sprite-source",
+      "format": "svg",
+      "file": "cards/broadleaf_card.svg",
+      "representation": "2d-card",
+      "category": "broadleaf",
+      "licence": "CC0-1.0",
+      "author": "VICTUS",
+      "tags": [
+        "broadleaf",
+        "card",
+        "alpha-ready"
+      ]
+    }
+  ]
+}
