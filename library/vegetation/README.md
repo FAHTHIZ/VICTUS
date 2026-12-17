@@ -12,7 +12,7 @@ This folder now contains a small, original CC0 starter set: three low-poly OBJ b
 - `cards/grass_card.svg`, `fern_card.svg`, `broadleaf_card.svg`: transparent 2D source cards.
 - `catalogue.json`: stable IDs, formats, categories, representation tiers, bounds and licence metadata.
 
-All source assets in this starter pack are original VICTUS work and CC0-1.0. The SVGs are source artwork, not yet engine-ready texture atlases. OBJ meshes have no final PBR texture sets, authored LODs or production wind masks.
+All source assets in this starter pack are original VICTUS work and CC0-1.0. The three OBJ meshes are listed in the first-party VICTUS Asset Store catalogue and can be installed into projects through the existing OBJ importer. The SVGs remain source artwork, not yet engine-ready texture atlases. OBJ meshes have no final PBR texture sets, authored LODs or production wind masks.
 
 ## Required next asset tiers
 

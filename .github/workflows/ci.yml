@@ -36,6 +36,14 @@ jobs:
       - name: Generated shader library matches sources
         run: python3 tools/shaders/compile_shaders.py --check
 
+  vegetation-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate vegetation catalogue and source assets
+        run: python3 tools/library/check_vegetation.py
+
   character-pipeline:
     runs-on: ubuntu-latest
     timeout-minutes: 10
