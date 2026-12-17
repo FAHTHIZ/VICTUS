@@ -4,7 +4,11 @@
 // intersection, split-phase traffic signals) and lane-following agents that drive it with the
 // Intelligent Driver Model (Treiber, Hennecke & Helbing 2000): they keep a safe gap to the vehicle
 // ahead, stop at red and amber lights, give way when two lanes merge, and pick a turn at every
-// intersection from a deterministic per-agent sequence. Agents are kinematic (they write their
+// intersection from a deterministic per-agent sequence. On roads with several lanes each way they
+// overtake with MOBIL lane changes (Kesting, Treiber & Helbing 2007, ADR-0289): a car moves to a
+// neighbouring lane when that is safe for the car it cuts in front of and gains enough
+// acceleration, counting the cars it affects, and drifts back towards the kerb lane when the
+// road ahead is clear. Agents are kinematic (they write their
 // Transform; no physics bodies), so thousands can drive a city; a player car uses the physics
 // vehicle (ADR-0166) instead. Agents follow simulation LOD (ADR-0165): far agents update less
 // often with the summed delta, sub-stepped so the model stays stable.
@@ -103,6 +107,11 @@ struct Lane {
     std::uint32_t index{0};          // driving lanes: 0 = kerb side lane
     std::uint32_t signal{kNone};     // connectors at signalled intersections: index into LaneGraph::signals
     std::uint32_t phase{0};          // which signal phase lets this connector go
+    // Driving lanes: the neighbouring lanes on the same road and direction (kNone at the edges),
+    // towards the centre line (index + 1) and towards the kerb (index - 1). Neighbours share
+    // their length, so a distance on one is the same place on the other.
+    std::uint32_t inner{kNone};
+    std::uint32_t outer{kNone};
     bool connector{false};
 };
 
@@ -150,12 +159,16 @@ struct TrafficAgentComponent {
     float length{4.5f};           // m
     std::uint32_t seed{0};        // turn choices; 0 = from the entity index
     bool enabled{true};
+    bool change_lanes{true};      // overtake on roads with more than one lane each way
+    float politeness{0.3f};       // MOBIL p: 0 = selfish, 1 = weighs other cars' braking like its own
     // Runtime
     std::uint32_t lane{kNone};
     float distance{0};            // m along the lane (front bumper)
     float speed{0};               // m/s
     std::uint32_t next{kNone};    // lane chosen after this one
     std::uint32_t turns{0};       // lanes driven (advances the turn sequence)
+    std::uint32_t change_from{kNone}; // lane being left during a lane change
+    float change_progress{1.0f};  // 0..1 sideways progress of the change; 1 = settled in `lane`
     friend bool operator==(const TrafficAgentComponent&, const TrafficAgentComponent&) = default;
 };
 
@@ -164,7 +177,8 @@ struct TrafficStats {
     std::uint32_t updated{0};          // agents simulated this frame (simulation LOD)
     std::uint32_t stopped{0};          // speed < 0.5 m/s
     std::uint32_t waiting_at_light{0}; // stopped by a red or amber light
-    std::uint32_t lane_changes{0};     // lane transitions this frame
+    std::uint32_t lane_changes{0};     // lane transitions this frame (driving onto the next lane)
+    std::uint32_t overtakes{0};        // sideways lane changes started this frame (ADR-0289)
     float mean_speed{0};               // m/s over agents
     double update_ms{0};
 };

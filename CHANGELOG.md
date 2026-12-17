@@ -14,6 +14,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Traffic lane changes (ADR-0289): traffic cars on roads with two or more lanes each way overtake slower cars with the MOBIL model and move back to the kerb lane when the road is clear, sliding across over three seconds. `TrafficAgent` gains Change Lanes and Politeness; `TrafficStats::overtakes` counts changes.
 - Animated doors (ADR-0288): a Trigger's new Animate action plays the Open clip on its target (a VICTUS Library door, chest or lever) and Close on the next use, making the door passable while open. Make it a Door on an animated object sets this up with Press E.
 - Undo and redo in text fields (ADR-0287): in-game text fields undo with Ctrl+Z and redo with Ctrl+Y or Ctrl+Shift+Z (Cmd on macOS), restoring the caret and selection. Typing undoes a word at a time and a run of Backspace or Delete as one step; cut, paste and typing over a selection are steps of their own. Each undo sends `on_value_changed`.
 - Plural rules for localized text (ADR-0286): a `.vstrings` key can hold plural forms (`"=0"`, `zero`, `one`, `two`, `few`, `many`, `other`), and Luau `loc.plural(key, count, params?)` picks the right one with the Unicode CLDR cardinal rules of about 80 languages (Russian, Polish, Arabic, Bengali, French, Japanese, ...) and fills `{count}`; `loc.plural_category(count, locale?)` reports the category and `loc.has` sees plural keys (script API 1.2). A locale without the key falls back to the default locale with that locale's own rule.

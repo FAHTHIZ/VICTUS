@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0289: MOBIL lane changes for traffic
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Traffic agents (ADR-0167) followed their lane for the whole road. On multi-lane roads a slow car held up everything behind it while the next lane stood empty, which looks wrong at once in a city and wastes road capacity. Lane changes were the first item of the city-scale roadmap entry.
+
+**Decision:**
+- Driving lanes record their neighbours on the same road and direction (`Lane::inner`, `Lane::outer`). Neighbours are parallel and trimmed by the same junction radius, so a distance on one is the same place on the other.
+- Each simulated tick, a settled agent on a road with neighbours evaluates MOBIL (Kesting, Treiber & Helbing 2007) with the IDM accelerations the simulation already uses: the change must leave at least 1 m bumper gap ahead and behind, must not make the new follower brake harder than 4 m/s^2, and must gain more than 0.2 m/s^2 counting `politeness` (default 0.3) times the change in acceleration of the old and new followers. A 0.3 m/s^2 bias favours the kerb lane, so cars return to it once the road ahead is clear. Changes are not started within `speed x 3 s + 10 m` of the lane end, below 1 m/s, or on connectors.
+- The agent moves to the target lane in the occupancy lists at once (others see it there the same frame, which keeps two cars from taking the same gap) and its Transform slides across over 3 s along a smoothstep, turned into the move. `change_from` and `change_progress` are saved so a save mid-change resumes.
+- `TrafficAgentComponent` gains `change_lanes` (default on) and `politeness`; `TrafficStats::overtakes` counts changes started per frame. Single-lane roads skip the evaluation.
+
+**Consequences:**
+- Fast cars pass slow ones on multi-lane roads and keep to the kerb lane otherwise; dense two-lane grids keep every gap open. The evaluation costs a binary search per neighbouring lane per updated agent.
+- Changes are discretionary only: without turn lanes there is no mandatory change, and cars do not change lanes inside junctions.
+
 ### ADR-0288: Trigger Animate action for opening doors and chests
 
 
