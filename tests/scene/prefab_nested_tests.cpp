@@ -275,6 +275,7 @@ TEST_CASE("prefab variants: base changes flow in except overridden components") 
     const Value& ov = applied->entities[0]["components"]["PrefabInstance"]["overrides"];
     REQUIRE(ov.size() == 1);
     CHECK(ov[0]["component"].as_string() == "Light");
+    CHECK(ov[0]["field"].as_string() == "intensity"); // only the edited field (ADR-0292)
 
     // The base changes: the mesh change reaches the variant, its light stays.
     {
@@ -282,6 +283,7 @@ TEST_CASE("prefab variants: base changes flow in except overridden components") 
         auto r = instantiate(b, lib.files[coin], coin, {.uuid = Uuid::generate()});
         REQUIRE(r);
         b.world().get<LightComponent>(*r)->intensity = 4.0f;
+        b.world().get<LightComponent>(*r)->shadows = false;
         b.world().get<MeshRendererComponent>(*r)->primitive = "cube";
         lib.files[coin] = apply_instance(b, *r, lib.files[coin]);
     }
@@ -291,6 +293,7 @@ TEST_CASE("prefab variants: base changes flow in except overridden components") 
     REQUIRE(v);
     CHECK(g.world().get<MeshRendererComponent>(*v)->primitive == "cube");
     CHECK(light(g, *v) == doctest::Approx(8.0f));
+    CHECK_FALSE(g.world().get<LightComponent>(*v)->shadows); // the base's other Light fields still flow in
     CHECK_FALSE(child_named(g, *v, "Sparkle").is_null());
     CHECK_FALSE(child_named(g, *v, "Glow").is_null());
     // The variant's levels: the variant, then the coin.

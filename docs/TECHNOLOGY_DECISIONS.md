@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0292: Prefab overrides per field
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** A prefab override named a whole component (ADR-0270), so dimming one lamp's Light kept every Light setting of that instance and later changes to the prefab's colour, range or shadows never reached it. Moving a part of an instance froze its rotation and scale the same way. Other engines record overrides per property.
+
+**Decision:**
+- `PrefabOverride` gains `field`: one top-level field of the component's serialized object; empty means the whole component, as before. It is saved as an optional `"field"` key, so older files load unchanged and new files without field overrides are the same as before.
+- `update_instance` keeps whole-component overrides as before, then writes each field override's value on top of the prefab's current component. If the prefab no longer has the component, the field override does nothing. If the instance no longer has the field, the prefab's value is used.
+- `mark_override(..., field)` records a field override unless the whole component is already overridden; a whole-component override replaces that component's field overrides. `remove_override(..., field)` drops one, or with no field all of them. `is_field_overridden` and `overridden_fields` answer queries, and `is_overridden` is true for either kind.
+- `override_changes(before, after)` turns two entity snapshots into {component, field} pairs: one pair per changed field when the component keeps the same set of fields, otherwise the whole component (added, removed or reshaped). The editor records inspector and gizmo edits with it, and `detect_nested_overrides` (Apply on nested instances and variants) diffs the same way, so prefab levels store field overrides too.
+- Apply-to-level (`apply_override`) and Revert still act on the whole component, and they clear its field overrides at the levels they touch. The Prefab section of the inspector lists each component once, followed by its overridden fields.
+
+**Consequences:**
+- Prefab changes to fields an instance or variant did not touch now reach it. Overrides inside arrays or nested objects (one material slot, one curve key) are still the whole field.
+
 ### ADR-0291: Traffic routing to a destination
 
 **Status:** Accepted (2026-12-17).

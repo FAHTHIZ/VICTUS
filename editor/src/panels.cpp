@@ -2103,14 +2103,22 @@ void Editor::draw_prefab_section(Entity e) {
                               "An override at an outer level wins over the inner ones; scene overrides win over all.");
     }
     // Scene overrides of this entity (components that differ from the prefab on purpose).
+    // One row per component; field overrides (ADR-0292) list their fields after it.
     std::vector<std::string> scene_overrides;
+    std::vector<std::string> override_fields; // parallel: "" = the whole component
     {
         const Uuid local = cache.levels.empty() ? Uuid{} : cache.levels.front().local;
-        if (root == e && cache.levels.empty()) {
-            for (const auto& o : inst->overrides) scene_overrides.push_back(o.component);
-        } else {
-            for (const auto& o : inst->overrides)
-                if (o.part == local) scene_overrides.push_back(o.component);
+        for (const auto& o : inst->overrides) {
+            if (!(root == e && cache.levels.empty()) && o.part != local) continue;
+            const auto it = std::find(scene_overrides.begin(), scene_overrides.end(), o.component);
+            if (it == scene_overrides.end()) {
+                scene_overrides.push_back(o.component);
+                override_fields.push_back(o.field);
+                continue;
+            }
+            std::string& f = override_fields[static_cast<std::size_t>(it - scene_overrides.begin())];
+            if (!f.empty() && !o.field.empty()) f += ", " + o.field;
+            else f.clear();
         }
     }
     if (!scene_overrides.empty() || std::any_of(cache.levels.begin(), cache.levels.end(),
@@ -2118,9 +2126,14 @@ void Editor::draw_prefab_section(Entity e) {
         if (ImGui::TreeNodeEx("##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen, "Overrides")) {
             std::string pending_revert, pending_apply;
             std::size_t pending_level = 0;
-            for (const auto& c : scene_overrides) {
+            for (std::size_t oi = 0; oi < scene_overrides.size(); ++oi) {
+                const std::string& c = scene_overrides[oi];
                 ImGui::PushID(c.c_str());
                 ImGui::TextColored(ui::tokens::kInfo, "%s", c.c_str());
+                if (!override_fields[oi].empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted(override_fields[oi].c_str());
+                }
                 ImGui::SameLine();
                 ImGui::TextDisabled("(this scene)");
                 ImGui::SameLine();

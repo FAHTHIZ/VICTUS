@@ -3,10 +3,12 @@
 #include "victus/core/fs.hpp"
 #include "victus/scene/prefab.hpp"
 
+#include <algorithm>
 #include <filesystem>
 
 using namespace victus;
 using namespace victus::scene;
+using json::Value;
 using math::Vec3;
 
 namespace {
@@ -236,4 +238,95 @@ TEST_CASE("prefab: apply an instance back to the prefab and link existing entiti
     CHECK_FALSE(child_named(s, other_barrel, "Scope").is_null());
     CHECK(s.world().get<LightComponent>(*other)->intensity == doctest::Approx(2.0f));
     CHECK(near(s.world().get<Transform>(*other)->position, {0, 0, 9}));
+}
+
+TEST_CASE("prefab: field overrides keep one field and let the prefab's other fields through (ADR-0292)") {
+    Scene src;
+    const Entity src_root = make_turret(src);
+    Prefab p = make_prefab(src, src_root);
+    const Uuid asset = Uuid::generate();
+    Scene s;
+    auto a = instantiate(s, p, asset);
+    REQUIRE(a);
+    const Entity barrel = child_named(s, *a, "Barrel");
+
+    // Instance: the root light is dimmer and the barrel sits higher; only those fields are kept.
+    s.world().get<LightComponent>(*a)->intensity = 2.0f;
+    CHECK(mark_override(s, *a, "Light", p, "intensity"));
+    CHECK_FALSE(mark_override(s, *a, "Light", p, "intensity")); // already recorded
+    s.world().get<Transform>(barrel)->position = {0, 2, 0};
+    CHECK(mark_override(s, barrel, "Transform", p, "position"));
+    CHECK(is_overridden(s, *a, "Light", p));
+    CHECK(is_field_overridden(s, *a, "Light", "intensity", p));
+    CHECK_FALSE(is_field_overridden(s, *a, "Light", "color", p));
+    CHECK(overridden_fields(s, *a, "Light", p) == std::vector<std::string>{"intensity"});
+
+    // Saved and loaded with the scene.
+    {
+        const Value saved = s.save_entity(*a)["components"]["PrefabInstance"];
+        const Value& ov = saved["overrides"];
+        REQUIRE(ov.size() == 2);
+        CHECK(ov[0]["field"].as_string() == "intensity");
+        Scene t;
+        REQUIRE(t.restore_subtree(s.save_subtree(*a)).ok());
+        const Entity ta = t.find(s.uuid(*a));
+        REQUIRE(t.world().get<PrefabInstance>(ta));
+        CHECK(t.world().get<PrefabInstance>(ta)->overrides == s.world().get<PrefabInstance>(*a)->overrides);
+    }
+
+    // The prefab changes the light's colour and intensity and the barrel's scale and position.
+    src.world().get<LightComponent>(src_root)->intensity = 11.0f;
+    src.world().get<LightComponent>(src_root)->color = {1, 0, 0, 1};
+    const Entity src_barrel = child_named(src, src_root, "Barrel");
+    src.world().get<Transform>(src_barrel)->position = {0, 5, 0};
+    src.world().get<Transform>(src_barrel)->scale = {3, 3, 3};
+    p = make_prefab(src, src_root);
+    REQUIRE(update_instance(s, *a, p).ok());
+    const auto* l = s.world().get<LightComponent>(*a);
+    CHECK(l->intensity == doctest::Approx(2.0f)); // kept
+    CHECK(l->color.g == doctest::Approx(0.0f));   // from the prefab
+    const Entity b2 = child_named(s, *a, "Barrel");
+    CHECK(near(s.world().get<Transform>(b2)->position, {0, 2, 0}));
+    CHECK(near(s.world().get<Transform>(b2)->scale, {3, 3, 3}));
+
+    // A whole-component override replaces the field overrides; removing it goes back to the prefab.
+    CHECK(mark_override(s, *a, "Light", p));
+    CHECK_FALSE(mark_override(s, *a, "Light", p, "range")); // covered by the whole component
+    CHECK(overridden_fields(s, *a, "Light", p).empty());
+    CHECK(is_field_overridden(s, *a, "Light", "range", p));
+    CHECK(remove_override(s, *a, "Light", p));
+    CHECK_FALSE(is_overridden(s, *a, "Light", p));
+    // Removing one field override leaves the others.
+    CHECK(mark_override(s, b2, "Transform", p, "rotation"));
+    CHECK(remove_override(s, b2, "Transform", p, "position"));
+    CHECK(overridden_fields(s, b2, "Transform", p) == std::vector<std::string>{"rotation"});
+    REQUIRE(update_instance(s, *a, p).ok());
+    CHECK(near(s.world().get<Transform>(child_named(s, *a, "Barrel"))->position, {0, 5, 0}));
+    CHECK(s.world().get<LightComponent>(*a)->intensity == doctest::Approx(11.0f));
+}
+
+TEST_CASE("prefab: an edit is recorded per changed field, a reshaped component as a whole (ADR-0292)") {
+    Scene s;
+    const Entity e = s.create("Lamp");
+    s.world().add<LightComponent>(e);
+    s.world().add<MeshRendererComponent>(e);
+    const Value before = s.save_entity(e);
+    s.world().get<LightComponent>(e)->intensity = 9.0f;
+    s.world().get<LightComponent>(e)->range = 4.0f;
+    s.world().get<Transform>(e)->position = {1, 2, 3};
+    s.world().remove<MeshRendererComponent>(e);
+    s.world().get<Name>(e)->value = "Desk lamp";
+    auto changes = override_changes(before, s.save_entity(e));
+    std::sort(changes.begin(), changes.end());
+    using P = std::pair<std::string, std::string>;
+    CHECK(changes == std::vector<P>{{"Light", "intensity"}, {"Light", "range"}, {"MeshRenderer", ""}, {"Transform", "position"}, {"name", ""}});
+    CHECK(override_changes(before, before).empty());
+    // A component whose stored fields differ in shape (older file, unknown data) counts as a whole.
+    Value reshaped = before;
+    Value comps = reshaped["components"];
+    Value light = comps["Light"];
+    light.set("legacy", 1);
+    comps.set("Light", light);
+    reshaped.set("components", comps);
+    CHECK(override_changes(before, reshaped) == std::vector<P>{{"Light", ""}});
 }
