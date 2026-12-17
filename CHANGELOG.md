@@ -7,6 +7,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
+
+### Added
 - Vegetation architecture and engine-comparison brief; records the existing terrain foliage baseline and the staged path to species assets, hybrid 2D/3D representations, wind, biome authoring and a first-party vegetation library.
 
 No VICTUS version has been released yet. The first tagged release will be 0.2.0 (the version in CMakeLists.txt) and will move this section under `## [0.2.0] - YYYY-MM-DD`.
