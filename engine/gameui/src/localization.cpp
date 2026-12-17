@@ -56,6 +56,45 @@ const std::string* StringTable::find(std::string_view key) const {
     return it == strings_.end() ? nullptr : &it->second;
 }
 
+namespace {
+
+// "one", "few", "=0" ... : the suffixes find_plural_in tries after "key.".
+bool is_plural_suffix(std::string_view s) {
+    if (s == "zero" || s == "one" || s == "two" || s == "few" || s == "many" || s == "other") return true;
+    if (s.size() < 2 || s[0] != '=') return false;
+    std::size_t i = 1;
+    if (s[i] == '-') ++i;
+    if (i >= s.size()) return false;
+    for (; i < s.size(); ++i)
+        if (s[i] < '0' || s[i] > '9') return false;
+    return true;
+}
+
+} // namespace
+
+std::vector<std::string> StringTable::message_keys() const {
+    std::vector<std::string> out;
+    out.reserve(strings_.size());
+    for (const auto& [key, value] : strings_) {
+        const std::size_t dot = key.rfind('.');
+        // A plural form only when the table also has the ".other" form, so "menu.one" in a
+        // table without "menu.other" stays a key of its own.
+        if (dot != std::string::npos && dot > 0 && is_plural_suffix(std::string_view(key).substr(dot + 1)) &&
+            strings_.contains(key.substr(0, dot) + ".other"))
+            out.push_back(key.substr(0, dot));
+        else
+            out.push_back(key);
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+bool StringTable::has_message(std::string_view key) const {
+    if (find(key)) return true;
+    return find(std::string(key) + ".other") != nullptr;
+}
+
 std::string format_text(std::string_view pattern, const std::function<std::optional<std::string>(std::string_view)>& param) {
     std::string out;
     out.reserve(pattern.size());

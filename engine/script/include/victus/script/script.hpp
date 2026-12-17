@@ -344,5 +344,9 @@ void add_script_systems(gameplay::Simulation& sim, ScriptHost& host);
 // Scene paths a script passes as string literals to `scene.load("...")` (export and check
 // verify they exist). Computed paths are not found; they are checked when the call runs.
 [[nodiscard]] std::vector<std::string> scene_references(std::string_view source);
+// Localization keys a script passes as string literals to loc.text / loc.plural / loc.ordinal
+// or entity:set_text_key (ADR-0301; `victus check` verifies the string tables have them).
+// Computed keys and loc.has (which asks whether a key exists) are not listed.
+[[nodiscard]] std::vector<std::string> localization_references(std::string_view source);
 
 } // namespace victus::script

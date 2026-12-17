@@ -8,6 +8,8 @@
 #include "victus/animation/retarget.hpp"
 #include "victus/animation/sprite.hpp"
 #include "victus/assets/database.hpp"
+#include "victus/gameui/gameui.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/platform/platform.hpp"
 #include "victus/project/project.hpp"
 #include "victus/runtime/surface_shader.hpp"
@@ -42,6 +44,7 @@ std::string_view to_string(Category c) noexcept {
         case Category::Prefab: return "prefab";
         case Category::Scene: return "scene";
         case Category::Entity: return "entity";
+        case Category::Localization: return "localization";
     }
     return "unknown";
 }
@@ -110,6 +113,15 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                    "Open the project with a VICTUS build that provides this script API, or port the scripts and "
                    "update \"script_api\" (docs/SCRIPT_API.md).");
 
+    // Localization keys used by scripts and UiText (ADR-0301), checked against the tables at the end.
+    struct KeyUse {
+        std::string path;
+        std::string key;
+        std::string entity_name; // UiText only
+        Uuid entity_uuid;
+    };
+    std::vector<KeyUse> key_uses;
+
     std::vector<std::string> prefab_files;
     std::set<Uuid> prefab_uuids;
     std::error_code ec;
@@ -134,6 +146,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         } else if (auto st = script::check_syntax(*text, rel); !st) {
             sink.error(Category::Script, rel, st.error().message, "Fix the syntax error at the reported line.");
         } else {
+            for (std::string& key : script::localization_references(*text)) key_uses.push_back({rel, std::move(key), {}, {}});
             for (const std::string& target : script::scene_references(*text))
                 if (std::find(project_scenes.begin(), project_scenes.end(), target) == project_scenes.end())
                     sink.error(Category::Script, rel,
@@ -369,6 +382,9 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         };
         scene.world().each<physics::JointComponent>(
             [&](scene::Entity e, physics::JointComponent& j) { joint_bodies(e, j.connected, false); });
+        scene.world().each<gameui::UiTextComponent>([&](scene::Entity e, gameui::UiTextComponent& t) {
+            if (!t.key.empty()) key_uses.push_back({rel, t.key, entity_name(scene, e), scene.uuid(e)});
+        });
         scene.world().each<physics::Joint2DComponent>(
             [&](scene::Entity e, physics::Joint2DComponent& j) { joint_bodies(e, j.connected, true); });
         // Polygon and chain Collider2D outlines must be buildable.
@@ -540,6 +556,49 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             for (const world::CellDesc& cell : desc->cells)
                 if (std::find(scenes.begin(), scenes.end(), cell.scene) == scenes.end()) scenes.push_back(cell.scene);
         });
+    }
+    // Localization (ADR-0301): string tables must parse, every key a scene or script uses must be in
+    // the default locale's table (else the fallback text or the key itself shows), and every other
+    // locale should translate everything the default locale has. Projects without tables are skipped.
+    {
+        const auto loc = gameui::Localization::load(assets, proj.settings().default_locale);
+        for (const std::string& msg : loc->errors())
+            sink.error(Category::Localization, "localization", msg, "Fix the string table; the format is in docs/USER_GUIDE.md (Localization).");
+        const std::vector<std::string> locales = loc->locales();
+        const std::string base = loc->table(loc->fallback_locale()) ? loc->fallback_locale() : (locales.empty() ? std::string() : locales.front());
+        if (const gameui::StringTable* def = base.empty() ? nullptr : loc->table(base)) {
+            const std::string def_file = "localization/" + base + ".vstrings";
+            std::set<std::pair<std::string, std::string>> reported;
+            for (const KeyUse& u : key_uses) {
+                if (def->has_message(u.key) || !reported.insert({u.path, u.key}).second) continue;
+                std::string message =
+                    u.entity_name.empty()
+                        ? std::format("{}: localization key '{}' is not in {}, so the key itself is shown", u.path, u.key, def_file)
+                        : std::format("{}: entity '{}' uses localization key '{}', which is not in {}, so its fallback text is shown",
+                                      u.path, u.entity_name, u.key, def_file);
+                Diagnostic& d = sink.add(Severity::Warning, u.entity_name.empty() ? Category::Localization : Category::Entity, u.path,
+                                         std::move(message), std::format("Add \"{}\" to {} or correct the key.", u.key, def_file));
+                d.entity_name = u.entity_name;
+                d.entity_uuid = u.entity_uuid;
+            }
+            const std::vector<std::string> wanted = def->message_keys();
+            for (const std::string& locale : locales) {
+                if (locale == base) continue;
+                const gameui::StringTable* t = loc->table(locale);
+                std::vector<std::string> missing;
+                for (const std::string& k : wanted)
+                    if (!t->has_message(k)) missing.push_back(k);
+                if (missing.empty()) continue;
+                std::string list;
+                for (std::size_t i = 0; i < missing.size() && i < 5; ++i) list += (i ? ", " : "") + missing[i];
+                if (missing.size() > 5) list += std::format(" and {} more", missing.size() - 5);
+                const std::string file = "localization/" + locale + ".vstrings";
+                sink.add(Severity::Warning, Category::Localization, file,
+                         std::format("{}: {} of {} keys in {} are not translated ({}); {} text is shown for them", file,
+                                     missing.size(), wanted.size(), def_file, list, base),
+                         std::format("Translate the missing keys in {}.", file));
+            }
+        }
     }
     // Native plugins (ADR-0078): manifests, dependencies, API versions and built libraries.
     {
