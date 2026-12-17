@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0269: Visual script functions, custom events, latent nodes, comment frames and node breakpoints
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Visual scripts could only react to built-in events and run straight-line logic. A graph could not define a reusable piece of logic, react to a gameplay event sent by another entity, wait without a hand-built timer, or be paused at a node. Unreal Blueprints, Unity Visual Scripting and Godot's former VisualScript all offer functions, custom events and a Delay node, and both Unreal and Unity stop at node breakpoints. Without these, anything beyond a small prototype has to move to Luau, which breaks the promise that one engine covers no-code through professional work.
+
+**Decision:**
+- Graphs gain user functions (`functions`: name, typed inputs and outputs). A Function Entry node starts the body, Return hands back the outputs, and Call Function runs it. Functions compile to `M:<name>(...)` methods of the generated module, so recursion and calls from Luau (`self:<name>()`) work.
+- On Event (`event.custom`) runs when `events.emit` or the Send Event node sends its name; all handlers share one generated `on_event`. Names starting with `vg.` are reserved.
+- Delay starts a one-shot entity timer named `vg.delay.<node>`; its Completed pin runs from `on_event` when the timer fires. While, Flip Flop and Select join the flow nodes, and about 50 nodes cover UI, network messages, tags, attributes, timers, character movement, raycasts, sprites, particles and more math and string functions.
+- Comment frames (`comments`) are editor-only boxes with a title and colour. Dragging a frame's header moves the nodes inside it. They never affect the compiled script.
+- A node's `breakpoint` flag is saved in the graph. In play mode the Studio compiles the graph the same way the play session does (tracing on), turns each flagged node into the first Luau line it generated, and hands those lines to the existing source debugger (ADR-0099/ADR-0106) together with any line breakpoints of the file. When the script stops inside the open graph, the Graph Editor marks the paused node and shows the values of the pins in scope. Pin values come from generated locals named `n<node>_<pin>` (`graph::pin_of_local`) and graph variables from `self`.
+- Graphs that use none of these features are still written as format version 1, byte for byte the same as before, so existing projects do not change. Version 2 files load in this build and later.
+
+**Consequences:**
+- Continue and step happen in the Script Debugger panel (F5/F10); while stopped, the rest of the Studio stays read-only as before.
+- A data pin's value is shown only while its local is in scope at the paused line. Pure nodes such as Add are inlined into expressions, so they have no local of their own; their value shows on the pin that uses them.
+- A Delay restarted before it fires restarts its timer (it does not queue a second run), matching Unreal's Delay.
+- Graph functions have no local variables of their own yet; they use the graph's variables and their inputs.
+
 ### ADR-0268: A 32-byte json::Value and bulk copies in the JSON reader and writer
 
 **Status:** Accepted (2026-12-17).

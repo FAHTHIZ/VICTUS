@@ -3958,6 +3958,21 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Visual scripting: functions, events, Delay, comment frames and node breakpoints (ADR-0269)
+
+Built:
+- Graph model and compiler (`engine/graph`): user functions with typed inputs and outputs (Function, Return and Call Function nodes, compiled to `M:<name>` methods, recursion allowed), On Event and Send Event for named gameplay events, Delay (a one-shot entity timer whose Completed pin runs from the generated `on_event`), While, Flip Flop and Select, and about 50 new nodes (UI clicks and values, network messages, tags, attributes, timers, character movement and jumps, raycasts, sprites, particles, time, more math and string functions). Comment frames and per-node breakpoints are saved in the graph. A graph that uses none of the new features is still written as format version 1, unchanged.
+- Validation: function names and parameters must be Luau identifiers and not clash; a Return outside a function, a duplicate Function node, a missing function and reserved (`vg.`) event names are errors on the node.
+- Studio Graph Editor: a Functions section (add, rename, inputs and outputs with types, Call and Return buttons), function and event pickers on the node, comment frames (Add Comment Here, Add Comment Around, header drag moves the nodes inside, corner resize, text and colour), breakpoints (F9, context menu or checkbox, red dot). The palette groups nodes so each category appears once.
+- Debugging: in play mode the Studio turns node breakpoints into the generated Luau lines (compiled the same way as the play session) and sends them to the source debugger with the file's line breakpoints. When stopped inside the open graph, the paused node gets a yellow outline and arrow, and pin values (generated locals `n<node>_<pin>`) and graph variables show on the canvas and in a Paused section.
+
+Verified (2-vCPU Linux VM, GCC 15.2, Mesa lavapipe):
+- `victus_script_tests` (headless Debug build): all 134 cases pass. New graph cases: recursive user function (factorial 5 sets tag `Fact.120`), version 2 round trip with comments and breakpoints, version 1 output unchanged for old graphs, error cases, a simulated scene where On Event, Send Event, Delay, While, Flip Flop and Select run as expected, and breakpoint line and `pin_of_local` mapping.
+- `victus_editor_tests` "studio: graph functions, comment frames and node breakpoints with pin values while paused": builds `add_one(arg) = arg + 1` through the edit API, renames it (nodes follow, undo restores), drops links when an input is removed, adds, edits and removes comment frames with undo, saves format version 2, then in play mode stops before the Log node with `result = 42` and `count = 7` shown, resumes, and plays again without stopping once the breakpoint is cleared. The existing graph and Script Debugger cases still pass.
+- Screenshot of the Graph Editor with a function, a comment frame and an On Event node, taken with `victus_editor --graph scripts/Adder.vgraph --screenshot` on lavapipe.
+
+Not verified: graph breakpoints from `victus debug-adapter` in VS Code (the adapter sees the generated Luau lines, not nodes).
+
 ## 2026-12-17 — Faster JSON documents (ADR-0268)
 
 Built:

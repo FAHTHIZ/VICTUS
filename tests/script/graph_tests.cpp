@@ -2,6 +2,7 @@
 // Visual scripting graphs (ADR-0058): node library, deterministic serialization, validation,
 // compilation to Luau and running compiled graphs in the ScriptHost.
 #include "victus/core/fs.hpp"
+#include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/graph/graph.hpp"
 #include "victus/script/graph.hpp" // deprecated forwarding header, kept for source compatibility
@@ -110,13 +111,30 @@ TEST_CASE("graph: every library node compiles to valid Luau") {
         if (d.kind == NodeKind::Pure) CHECK(d.output_code.size() == d.outputs.size());
         ScriptGraph g;
         g.variables.push_back({"v", PinType::Number, json::Value(1), true});
-        const auto start = d.kind == NodeKind::Event ? 0u : g.add_node("event.start");
+        g.functions.push_back({"f", "", {{"a", PinType::Number, json::Value(2)}}, {{"r", PinType::Number, {}}}});
+        const bool entry = d.kind == NodeKind::Event || d.kind == NodeKind::CustomEvent || d.kind == NodeKind::FunctionEntry;
+        // Return must run inside a function; Call needs the function to have an entry.
+        std::uint32_t start = 0;
+        if (d.kind == NodeKind::FunctionReturn) {
+            start = g.add_node("function.entry");
+            g.node(start)->config.set("function", "f");
+        } else if (!entry) {
+            start = g.add_node("event.start");
+        }
+        if (d.kind == NodeKind::FunctionCall) {
+            const auto fe = g.add_node("function.entry");
+            g.node(fe)->config.set("function", "f");
+        }
         const auto n = g.add_node(d.type);
         if (d.kind == NodeKind::GetVariable || d.kind == NodeKind::SetVariable) g.node(n)->config.set("variable", "v");
-        if (d.kind == NodeKind::Event) {
+        if (d.kind == NodeKind::FunctionEntry || d.kind == NodeKind::FunctionCall || d.kind == NodeKind::FunctionReturn)
+            g.node(n)->config.set("function", "f");
+        if (d.kind == NodeKind::CustomEvent) g.node(n)->config.set("event", "ping");
+        if (entry) {
             const auto log = g.add_node("debug.log");
             CHECK(g.connect(n, "out", log, "in"));
-            if (d.outputs.size() > 1) CHECK(g.connect(n, d.outputs[1].name, log, "message"));
+            const auto outs = g.output_pins(*g.node(n));
+            if (outs.size() > 1) CHECK(g.connect(n, outs[1].name, log, "message"));
         } else if (d.kind == NodeKind::Pure || d.kind == NodeKind::GetVariable) {
             const auto log = g.add_node("debug.log");
             CHECK(g.connect(start, "out", log, "in"));
@@ -136,7 +154,7 @@ TEST_CASE("graph: every library node compiles to valid Luau") {
         INFO(c.source);
         CHECK(check_syntax(c.source, "test.vgraph").ok());
     }
-    CHECK(types.size() > 60);
+    CHECK(types.size() > 120);
 }
 
 TEST_CASE("graph: serialization is deterministic and round-trips") {
@@ -473,4 +491,309 @@ TEST_CASE("graph: traced hosts count node runs and keep the last error per graph
     REQUIRE(quiet.ok());
     (*quiet)->update(s, t, &keys);
     CHECK((*quiet)->graph_node_hits("scripts/mover.vgraph").empty());
+}
+
+// ---- functions, events, latent flow and breakpoints (ADR-0269) ----
+
+namespace {
+
+std::uint32_t node_of(const ScriptGraph& g, std::string_view type) {
+    for (const auto& n : g.nodes)
+        if (n.type == type) return n.id;
+    return 0;
+}
+
+// fact(n) = n <= 1 ? 1 : n * fact(n - 1), called from On Start into the exposed variable `result`.
+ScriptGraph factorial_graph() {
+    ScriptGraph g;
+    g.variables.push_back({"result", PinType::Number, json::Value(0), true});
+    g.functions.push_back({"fact", "n!", {{"n", PinType::Number, json::Value(1)}}, {{"value", PinType::Number, {}}}});
+    const auto entry = g.add_node("function.entry", 0, 400);
+    g.node(entry)->config.set("function", "fact");
+    const auto le = g.add_node("math.less_equal", 100, 500);
+    g.node(le)->inputs.set("b", 1);
+    const auto branch = g.add_node("flow.branch", 200, 400);
+    const auto ret_one = g.add_node("function.return", 400, 350);
+    g.node(ret_one)->config.set("function", "fact");
+    g.node(ret_one)->inputs.set("value", 1);
+    const auto sub = g.add_node("math.subtract", 300, 550);
+    g.node(sub)->inputs.set("b", 1);
+    const auto call = g.add_node("function.call", 400, 450);
+    g.node(call)->config.set("function", "fact");
+    const auto mul = g.add_node("math.multiply", 500, 550);
+    const auto ret = g.add_node("function.return", 600, 450);
+    g.node(ret)->config.set("function", "fact");
+    REQUIRE(g.connect(entry, "out", branch, "in"));
+    REQUIRE(g.connect(entry, "n", le, "a"));
+    REQUIRE(g.connect(le, "result", branch, "condition"));
+    REQUIRE(g.connect(branch, "true", ret_one, "in"));
+    REQUIRE(g.connect(branch, "false", call, "in"));
+    REQUIRE(g.connect(entry, "n", sub, "a"));
+    REQUIRE(g.connect(sub, "result", call, "n"));
+    REQUIRE(g.connect(call, "out", ret, "in"));
+    REQUIRE(g.connect(entry, "n", mul, "a"));
+    REQUIRE(g.connect(call, "value", mul, "b"));
+    REQUIRE(g.connect(mul, "result", ret, "value"));
+    const auto start = g.add_node("event.start");
+    const auto call5 = g.add_node("function.call", 200, 0);
+    g.node(call5)->config.set("function", "fact");
+    g.node(call5)->inputs.set("n", 5);
+    const auto set = g.add_node("variable.set", 400, 0);
+    g.node(set)->config.set("variable", "result");
+    REQUIRE(g.connect(start, "out", call5, "in"));
+    REQUIRE(g.connect(call5, "out", set, "in"));
+    REQUIRE(g.connect(call5, "value", set, "value"));
+    // Make the result visible to the test: Add Tag "Fact.<result>".
+    const auto tag = g.add_node("tag.add", 600, 0);
+    const auto get = g.add_node("variable.get", 400, 100);
+    g.node(get)->config.set("variable", "result");
+    const auto fmt = g.add_node("string.format_number", 500, 100);
+    const auto join = g.add_node("string.concat", 600, 100);
+    g.node(join)->inputs.set("a", "Fact.");
+    REQUIRE(g.connect(set, "out", tag, "in"));
+    REQUIRE(g.connect(get, "value", fmt, "value"));
+    REQUIRE(g.connect(fmt, "text", join, "b"));
+    REQUIRE(g.connect(join, "text", tag, "tag"));
+    return g;
+}
+
+} // namespace
+
+TEST_CASE("graph: user functions take inputs, return outputs and can recurse") {
+    const ScriptGraph g = factorial_graph();
+    const CompiledGraph c = compile_graph(g, {.source_name = "scripts/fact.vgraph"});
+    INFO(c.error_text());
+    REQUIRE(c.ok());
+    INFO(c.source);
+    CHECK(c.source.find("function M:fact(") != std::string::npos);
+    CHECK(c.source.find("do return 1 end") != std::string::npos);
+    CHECK(check_syntax(c.source, "fact.vgraph").ok());
+
+    // Functions, comments and breakpoints round-trip and need format version 2; plain graphs stay 1.
+    ScriptGraph with_comment = g;
+    with_comment.add_comment("Factorial", -20, 380, 700, 260);
+    with_comment.node(node_of(g, "function.call"))->breakpoint = true;
+    const std::string text = serialize_graph(with_comment);
+    auto back = parse_graph(text);
+    REQUIRE(back.ok());
+    CHECK(serialize_graph(*back) == text);
+    CHECK(back->functions.size() == 1);
+    CHECK(back->functions[0].inputs[0].default_value.as_number() == 1);
+    REQUIRE(back->comments.size() == 1);
+    CHECK(back->comments[0].text == "Factorial");
+    CHECK(back->comments[0].width == doctest::Approx(700));
+    CHECK(text.find("\"version\": 2") != std::string::npos);
+    CHECK(serialize_graph(mover_graph()).find("\"version\": 1") != std::string::npos);
+    // A comment id never collides with node ids.
+    CHECK(back->add_node("debug.log") != back->comments[0].id);
+
+    // Runs in the host: 5! = 120.
+    GraphDir d;
+    d.write("scripts/fact.vgraph", serialize_graph(g));
+    script::register_components();
+    Scene s;
+    const Entity e = s.create("E");
+    s.world().add<ScriptComponent>(e).script = "scripts/fact.vgraph";
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    (*host)->update(s, {}, nullptr);
+    INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
+    CHECK((*host)->stats().errors == 0);
+    CHECK(gameplay::has_tag(s, e, "Fact.120"));
+}
+
+TEST_CASE("graph: function, event and flow errors are reported on their nodes") {
+    {
+        ScriptGraph g;
+        const auto start = g.add_node("event.start");
+        g.functions.push_back({"f", "", {}, {}});
+        const auto ret = g.add_node("function.return");
+        g.node(ret)->config.set("function", "f");
+        REQUIRE(g.connect(start, "out", ret, "in"));
+        CHECK(has_error(compile_graph(g).diagnostics, ret, "only be used inside a function"));
+        const auto call = g.add_node("function.call");
+        g.node(call)->config.set("function", "missing");
+        const auto call2 = g.add_node("function.call");
+        g.node(call2)->config.set("function", "f"); // f has no entry
+        const auto c = compile_graph(g);
+        CHECK(has_error(c.diagnostics, call, "unknown function 'missing'"));
+        CHECK(has_error(c.diagnostics, call2, "has no Function node"));
+    }
+    {
+        ScriptGraph g;
+        g.variables.push_back({"speed", PinType::Number, json::Value(1), true});
+        g.functions.push_back({"speed", "", {}, {}});
+        g.functions.push_back({"update", "", {}, {}});
+        g.functions.push_back({"ok_fn", "", {{"out", PinType::Number, {}}}, {}});
+        g.functions.push_back({"ok_fn", "", {}, {}});
+        const auto c = compile_graph(g);
+        CHECK(has_error(c.diagnostics, 0, "same name as a variable"));
+        CHECK(has_error(c.diagnostics, 0, "function name 'update'"));
+        CHECK(has_error(c.diagnostics, 0, "'out' is not a valid input or output name"));
+        CHECK(has_error(c.diagnostics, 0, "declared twice"));
+    }
+    {
+        ScriptGraph g;
+        g.functions.push_back({"f", "", {}, {}});
+        const auto e1 = g.add_node("function.entry");
+        g.node(e1)->config.set("function", "f");
+        const auto e2 = g.add_node("function.entry");
+        g.node(e2)->config.set("function", "f");
+        const auto ev1 = g.add_node("event.custom");
+        g.node(ev1)->config.set("event", "hit");
+        const auto ev2 = g.add_node("event.custom");
+        g.node(ev2)->config.set("event", "hit");
+        const auto ev3 = g.add_node("event.custom");
+        g.node(ev3)->config.set("event", "vg.delay.1");
+        const auto c = compile_graph(g);
+        CHECK(has_error(c.diagnostics, e2, "more than one Function node"));
+        CHECK(has_error(c.diagnostics, ev2, "appears more than once"));
+        CHECK(has_error(c.diagnostics, ev3, "reserved"));
+    }
+    {
+        // The completed path of a Delay runs later, so it cannot read the event's dt.
+        ScriptGraph g;
+        const auto upd = g.add_node("event.update");
+        const auto delay = g.add_node("flow.delay");
+        const auto log = g.add_node("debug.log");
+        REQUIRE(g.connect(upd, "out", delay, "in"));
+        REQUIRE(g.connect(delay, "completed", log, "in"));
+        REQUIRE(g.connect(upd, "dt", log, "message"));
+        const auto c = compile_graph(g);
+        CHECK(has_error(c.diagnostics, log, "does not run in the same event"));
+    }
+}
+
+TEST_CASE("graph: On Event, Send Event, Delay, While, Flip Flop and Select run in a simulation") {
+    // Sender: On Start -> Send Event "ping" (payload 7, broadcast) -> Delay 0.5 s -> Send Event "late".
+    ScriptGraph sender;
+    {
+        const auto start = sender.add_node("event.start");
+        const auto send = sender.add_node("event.emit");
+        sender.node(send)->inputs.set("event", "ping");
+        sender.node(send)->inputs.set("payload", 7);
+        const auto delay = sender.add_node("flow.delay");
+        sender.node(delay)->inputs.set("seconds", 0.5);
+        const auto late = sender.add_node("event.emit");
+        sender.node(late)->inputs.set("event", "late");
+        REQUIRE(sender.connect(start, "out", send, "in"));
+        REQUIRE(sender.connect(send, "out", delay, "in"));
+        REQUIRE(sender.connect(delay, "completed", late, "in"));
+    }
+    // Receiver: On Event "ping" -> While (i < payload) { i += 1 } -> Flip Flop -> A: Add Tag Got.A;
+    //           On Event "late" -> Add Tag (Select(flag, "Late.Yes", "Late.No")).
+    ScriptGraph receiver;
+    {
+        receiver.variables.push_back({"i", PinType::Number, json::Value(0), true});
+        const auto ping = receiver.add_node("event.custom");
+        receiver.node(ping)->config.set("event", "ping");
+        const auto loop = receiver.add_node("flow.while");
+        const auto get_i = receiver.add_node("variable.get");
+        receiver.node(get_i)->config.set("variable", "i");
+        const auto less = receiver.add_node("math.less");
+        const auto get_i2 = receiver.add_node("variable.get");
+        receiver.node(get_i2)->config.set("variable", "i");
+        const auto inc = receiver.add_node("math.add");
+        receiver.node(inc)->inputs.set("b", 1);
+        const auto set_i = receiver.add_node("variable.set");
+        receiver.node(set_i)->config.set("variable", "i");
+        const auto flip = receiver.add_node("flow.flip_flop");
+        const auto tag_a = receiver.add_node("tag.add");
+        receiver.node(tag_a)->inputs.set("tag", "Got.A");
+        const auto tag_b = receiver.add_node("tag.add");
+        receiver.node(tag_b)->inputs.set("tag", "Got.B");
+        const auto count = receiver.add_node("string.format_number");
+        const auto tag_n = receiver.add_node("tag.add");
+        const auto join = receiver.add_node("string.concat");
+        receiver.node(join)->inputs.set("a", "Count.");
+        REQUIRE(receiver.connect(ping, "out", loop, "in"));
+        REQUIRE(receiver.connect(get_i, "value", less, "a"));
+        REQUIRE(receiver.connect(ping, "payload", less, "b"));
+        REQUIRE(receiver.connect(less, "result", loop, "condition"));
+        REQUIRE(receiver.connect(loop, "body", set_i, "in"));
+        REQUIRE(receiver.connect(get_i2, "value", inc, "a"));
+        REQUIRE(receiver.connect(inc, "result", set_i, "value"));
+        REQUIRE(receiver.connect(loop, "completed", flip, "in"));
+        REQUIRE(receiver.connect(flip, "a", tag_a, "in"));
+        REQUIRE(receiver.connect(flip, "b", tag_b, "in"));
+        REQUIRE(receiver.connect(tag_a, "out", tag_n, "in"));
+        const auto get_i3 = receiver.add_node("variable.get");
+        receiver.node(get_i3)->config.set("variable", "i");
+        REQUIRE(receiver.connect(get_i3, "value", count, "value"));
+        REQUIRE(receiver.connect(count, "text", join, "b"));
+        REQUIRE(receiver.connect(join, "text", tag_n, "tag"));
+        const auto late = receiver.add_node("event.custom");
+        receiver.node(late)->config.set("event", "late");
+        const auto sel = receiver.add_node("flow.select");
+        receiver.node(sel)->inputs.set("a", "Late.Yes");
+        receiver.node(sel)->inputs.set("b", "Late.No");
+        const auto has = receiver.add_node("tag.has");
+        receiver.node(has)->inputs.set("tag", "Got.A");
+        const auto tag_late = receiver.add_node("tag.add");
+        REQUIRE(receiver.connect(late, "out", tag_late, "in"));
+        REQUIRE(receiver.connect(has, "has", sel, "condition"));
+        REQUIRE(receiver.connect(sel, "result", tag_late, "tag"));
+    }
+    const auto cs = compile_graph(sender, {.source_name = "s"});
+    const auto cr = compile_graph(receiver, {.source_name = "r"});
+    INFO(cs.error_text() << cr.error_text());
+    REQUIRE(cs.ok());
+    REQUIRE(cr.ok());
+    INFO(cs.source << "\n----\n" << cr.source);
+    CHECK(cs.source.find("function M:on_event(") != std::string::npos);
+
+    GraphDir d;
+    d.write("scripts/sender.vgraph", serialize_graph(sender));
+    d.write("scripts/receiver.vgraph", serialize_graph(receiver));
+    script::register_components();
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    gameplay::Simulation sim;
+    gameplay::add_builtin_systems(sim);
+    script::add_script_systems(sim, **host);
+    Scene s;
+    const Entity se = s.create("Sender");
+    s.world().add<ScriptComponent>(se).script = "scripts/sender.vgraph";
+    const Entity re = s.create("Receiver");
+    s.world().add<ScriptComponent>(re).script = "scripts/receiver.vgraph";
+    for (int i = 0; i < 10; ++i) sim.tick(s, 1.0f / 60);
+    INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
+    CHECK((*host)->stats().errors == 0);
+    CHECK(gameplay::has_tag(s, re, "Got.A"));
+    CHECK_FALSE(gameplay::has_tag(s, re, "Got.B"));
+    CHECK(gameplay::has_tag(s, re, "Count.7")); // the While loop ran until i reached the payload
+    CHECK_FALSE(gameplay::has_tag(s, re, "Late.Yes")); // Delay has not finished yet
+    for (int i = 0; i < 40; ++i) sim.tick(s, 1.0f / 60);
+    CHECK(gameplay::has_tag(s, re, "Late.Yes"));
+    CHECK_FALSE(gameplay::has_tag(s, re, "Late.No"));
+}
+
+TEST_CASE("graph: breakpoints map to generated lines and debugger locals map to pins") {
+    ScriptGraph g = mover_graph();
+    const auto move = node_of(g, "entity.translate");
+    const auto set = node_of(g, "variable.set");
+    g.node(move)->breakpoint = true;
+    g.node(set)->breakpoint = true;
+    for (const bool trace : {false, true}) {
+        const CompiledGraph c = compile_graph(g, {.source_name = "scripts/mover.vgraph", .trace = trace});
+        REQUIRE(c.ok());
+        const auto lines = c.breakpoint_lines(g);
+        REQUIRE(lines.size() == 2);
+        CHECK(c.node_at_line(lines[0]) == move);
+        CHECK(c.node_at_line(lines[1]) == set);
+        CHECK(c.first_line_of(999) == 0);
+    }
+    std::uint32_t node = 0;
+    std::string pin;
+    REQUIRE(pin_of_local("n12_hit_distance", node, pin));
+    CHECK(node == 12);
+    CHECK(pin == "hit_distance");
+    CHECK_FALSE(pin_of_local("self", node, pin));
+    CHECK_FALSE(pin_of_local("n_x", node, pin));
+    CHECK_FALSE(pin_of_local("n12", node, pin));
+    CHECK_FALSE(pin_of_local("n99999999999_x", node, pin));
 }

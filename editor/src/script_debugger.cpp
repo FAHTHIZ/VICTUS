@@ -158,6 +158,7 @@ void Editor::apply_debugger_to_play() {
     play_scripts_->set_break_on_error(break_on_error_);
     for (const auto& [path, bps] : breakpoints_)
         (void)play_scripts_->set_breakpoints(path, bps);
+    sync_all_graph_breakpoints(); // node breakpoints of visual scripts (ADR-0269)
 }
 
 StepAction Editor::on_debug_stop(script::DebugStop& stop) {
