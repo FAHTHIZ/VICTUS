@@ -63,7 +63,7 @@ STYLES = {
     # carbon-weave undersuit, gunmetal secondary plates, brushed-steel hardware, red light, a red
     # visor and a silver V on the chest; the hardware is dark steel.
     "orion": Style(frame=(0.0075, 0.0078, 0.0085), armor=(0.016, 0.016, 0.018), accent=(0.026, 0.027, 0.029),
-                   metal=(0.17, 0.175, 0.185), glow=(1.0, 0.07, 0.035), visor=(0.010, 0.0012, 0.0010),
+                   metal=(0.17, 0.175, 0.185), glow=(1.0, 0.07, 0.035), visor=(0.0040, 0.0016, 0.0014),
                    armor_rough=0.14, frame_rough=0.48, trim_light=0.0, solid_eyes=True, mouth_glyph=False),
     # Nova (Frame 02): a pearl-white undersuit and white ceramic plates over a glossy black
     # leotard, collar, gloves and joints, silver hardware, ice-blue light.

@@ -2,11 +2,16 @@
 
 All notable changes to VICTUS are recorded here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html); before 1.0.0 a minor version may change public C++ APIs (see "Compatibility" in [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)). Project, scene and asset file formats carry their own version numbers and are migrated on load; any format change is listed under "Changed".
 
-Every entry links to the evidence in docs/STATUS.md; nothing here claims more than STATUS verifies. Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## [Unreleased]
 
 No VICTUS version has been released yet. The first tagged release will be 0.2.0 (the version in CMakeLists.txt) and will move this section under `## [0.2.0] - YYYY-MM-DD`.
+
+### Changed
+
+- Orion's armour follows the design sheet more closely: a bold solid silver V with "VICTUS" lettering under it on the breastplate, small red indicator lights down both sides of the chest and ribs and on the belt, and a near-black visor around the red slit eyes.
+- Orion's bare head now has fair skin, grey-blue eyes and a fuller short crop made of about 2,400 layered strand cards over the scalp shell, instead of a flat painted cap.
 
 ### Removed
 
@@ -14,6 +19,9 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Library vehicles: five drivable CC0 cars (Sedan, Police Cruiser with a red and blue light bar, Sports Coupe, Pickup Truck, SUV), each a sculpted body with cut wheel arches, glass, lamps, grille, mirrors and detailed wheels named `Wheel_FL/FR/RL/RR` so Make Vehicle turns them into a working car, plus driver-seat and door sockets.
+- Hand poses: a `HandPose` component bends each hand's fingers toward a preset (relaxed, open, spread, fist, point, grip, pinch, thumbs up, peace, rock, claw, ok) or a custom per-finger curl and spread, blended over the animation by a per-hand weight and eased between presets. It works on every VICTUS humanoid. See [docs/ANIMATION.md](docs/ANIMATION.md#hand-poses). Scripts use `entity:set_hand_pose(side, preset, weight?)`, `entity:set_hand_curl{...}` and `entity:hand_pose()`.
+- Basic mannequins: Mannequin M and Mannequin F (`--character mannequin_m|mannequin_f`, Studio Add > Characters) are plain grey 24k-triangle, one-material characters on the same 60-joint skeleton with the same 41 clips as Orion and Nova, for blockouts, previs and low-end targets. See [docs/CHARACTERS.md](docs/CHARACTERS.md#basic-mannequins).
 - Localized ordinals: `loc.ordinal(key, n, params?)` and `loc.ordinal_category(n, locale?)` choose "1st"/"2nd"/"3rd"-style forms with the CLDR ordinal rules for about 40 languages (ADR-0294).
 - Pedestrians cross roads (ADR-0293): city pedestrians use the zebra crossings, wait at the kerb for a gap in traffic and are traffic obstacles while on the road, so cars stop for them; cars now wait before the stripes at red lights. `cross_chance` on City and Pedestrian.
 - Prefab overrides per field (ADR-0292): editing one field of a prefab instance (a Light's intensity, a part's position) overrides only that field, so prefab changes to the component's other fields still reach the instance; variants and nested prefabs record their overrides the same way.
