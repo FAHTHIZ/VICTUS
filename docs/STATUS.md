@@ -4285,3 +4285,26 @@ Verified (2-vCPU Linux VM, GCC 15.2 Debug `-Werror`, Mesa llvmpipe Vulkan):
 - 31 submitted: 16 drawn, the near mirror owns the planar reflection (115 green pixels, the same as with one mirror). The other three mirror cases pass unchanged.
 - Not verified: other GPUs and backends.
 - Commit: see git log.
+
+## 2026-12-17 — VICTUS Library: 28 Blender-modelled props (ADR-0283)
+
+Built:
+- `tools/library/textures.py` (23 tileable PBR sets), `tools/library/blender_props.py` (modelling, clip baking, GLB export, Cycles previews) and `tools/library/build_props.py` (catalogue merge).
+- `library/props/victus_prop_*.glb` and `.png`, which hold 28 props:
+  - Doors: wooden panel, metal security, double wooden, sliding glass, sectional garage, elevator, trapdoor, iron gate and bank vault.
+  - Containers: locker bank, treasure chest, chest of drawers, two crates and three barrels.
+  - Interactive: wall lever, button panel and pipe valve.
+  - Furniture: table, chair, bookshelf and park bench.
+  - Nature: three rocks and a small rock set.
+- The props have 58 clips in total, take 15.4 MB and are listed in `library/catalogue.json` as `model` entries.
+
+Verified (2-vCPU Linux VM, GCC 15.2, Python 3.14, Blender 5.0.1):
+- `victus_asset_tests -tc="library props*"` passed 25,646 assertions:
+  - every catalogued prop imports, and its triangle count matches the catalogue (all over 1,000);
+  - each has a material with base, normal and ORM textures;
+  - every listed clip exists, has channels and samples to finite poses near the prop.
+- `victus_library_tests`: 309 assertions passed.
+- All 28 previews were inspected. Defects found there were fixed before export: coplanar casing overlaps that rendered as black squares, hoops cut by barrel staves, button-panel stripes past the housing and floating garage tracks.
+- The GLBs were inspected for clips, animated channels and rest poses. Doors export closed.
+
+Not verified: the props placed and animated in a Studio scene; glass is invisible under the current alpha-tested import; no colliders are embedded.
