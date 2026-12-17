@@ -13,5 +13,6 @@ victus_add_module(library
         src/bigsoundbank.cpp
         src/nps_sounds.cpp
         src/kenney.cpp
+        src/victus.cpp
     DEPS VICTUS::Assets
     PRIVATE_DEPS victus_stb)
