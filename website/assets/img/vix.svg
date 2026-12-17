@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Vix, the VICTUS mascot: a small hovering scout drone with a V-shaped body, swept fins and one cyan visor eye">
+  <title>Vix, the VICTUS mascot</title>
+  <defs>
+    <radialGradient id="halo" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#a855f7" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef6ff"/>
+      <stop offset="0.55" stop-color="#c7d4e8"/>
+      <stop offset="1" stop-color="#8e9bb8"/>
+    </linearGradient>
+    <linearGradient id="shellSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9aa8c4"/>
+      <stop offset="1" stop-color="#5d6a88"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1222"/>
+      <stop offset="1" stop-color="#05070d"/>
+    </linearGradient>
+    <radialGradient id="eye" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ecfeff"/>
+      <stop offset="0.35" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="thrust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9d5ff"/>
+      <stop offset="0.4" stop-color="#a855f7" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#a855f7" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="256" cy="236" r="230" fill="url(#halo)"/>
+
+  <!-- thruster plume -->
+  <path d="M232 384 Q256 486 280 384 Z" fill="url(#thrust)"/>
+  <ellipse cx="256" cy="452" rx="92" ry="12" fill="#22d3ee" fill-opacity="0.12"/>
+
+  <!-- swept fins (the V) -->
+  <path d="M150 196 L62 70 Q58 62 68 64 L196 150 Z" fill="url(#fin)"/>
+  <path d="M362 196 L450 70 Q454 62 444 64 L316 150 Z" fill="url(#fin)"/>
+  <path d="M150 196 L70 76 L118 112 Z" fill="#ffffff" fill-opacity="0.25"/>
+  <path d="M362 196 L442 76 L394 112 Z" fill="#ffffff" fill-opacity="0.10"/>
+
+  <!-- body: a rounded shield that narrows into a V -->
+  <path d="M256 392 C206 392 132 318 124 232 C118 168 170 130 256 130 C342 130 394 168 388 232 C380 318 306 392 256 392 Z"
+        fill="url(#shell)" stroke="#5d6a88" stroke-width="3"/>
+  <path d="M256 392 C306 392 380 318 388 232 C392 200 380 176 358 160 C368 190 362 260 330 310 C306 350 280 380 256 392 Z"
+        fill="url(#shellSide)" fill-opacity="0.55"/>
+  <!-- chest V, as on Orion and Nova -->
+  <path d="M206 300 L256 356 L306 300 L290 300 L256 338 L222 300 Z" fill="#a855f7"/>
+
+  <!-- visor -->
+  <rect x="160" y="188" width="192" height="84" rx="42" fill="url(#visor)" stroke="#22d3ee" stroke-opacity="0.55" stroke-width="3"/>
+  <path d="M178 206 Q256 190 334 206" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6" stroke-linecap="round"/>
+  <!-- eye -->
+  <circle cx="256" cy="230" r="40" fill="url(#eye)"/>
+  <ellipse cx="256" cy="230" rx="15" ry="20" fill="#ecfeff"/>
+  <circle cx="262" cy="222" r="5" fill="#ffffff"/>
+
+  <!-- antenna -->
+  <path d="M256 130 L256 92" stroke="#8e9bb8" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="256" cy="84" r="11" fill="#22d3ee"/>
+  <circle cx="256" cy="84" r="20" fill="#22d3ee" fill-opacity="0.2"/>
+
+  <!-- side lights -->
+  <circle cx="146" cy="250" r="7" fill="#22d3ee"/>
+  <circle cx="366" cy="250" r="7" fill="#a855f7"/>
+</svg>
