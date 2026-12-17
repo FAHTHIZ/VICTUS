@@ -3,6 +3,7 @@
 
 #include "victus/core/fs.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <format>
@@ -57,8 +58,99 @@ Value instance_json(const PrefabInstance& p) {
 Value part_json(const PrefabPart& p) {
     Value v = Value::object();
     v.set("source", p.source.to_string());
+    if (!p.prefab.is_nil()) v.set("prefab", p.prefab.to_string()); // only for nested roots
     return v;
 }
+
+// The current serializer name of a component that may have been renamed (ADR-0100), so an
+// override recorded under the former name keeps matching.
+std::string current_component_name(std::string_view name) {
+    if (name == "name") return std::string(name);
+    if (const ComponentSerializer* s = SerializerRegistry::instance().by_name(name)) return s->name; // follows former names
+    return std::string(name);
+}
+
+Status read_instance(const Value& v, PrefabInstance& p) {
+    if (!v.is_object() || !read_uuid(v["prefab"], p.prefab)) return bad("PrefabInstance.prefab must be a uuid");
+    p.overrides.clear();
+    if (const Value* ov = v.find("overrides"); ov && !ov->is_null()) {
+        if (!ov->is_array()) return bad("PrefabInstance.overrides must be an array");
+        for (std::size_t i = 0; i < ov->size(); ++i) {
+            PrefabOverride o;
+            if (!read_uuid((*ov)[i]["part"], o.part) || !(*ov)[i]["component"].is_string())
+                return bad("PrefabInstance.overrides entries need a part uuid and a component name");
+            o.component = current_component_name((*ov)[i]["component"].as_string());
+            p.overrides.push_back(std::move(o));
+        }
+    }
+    return {};
+}
+
+Status read_part(const Value& v, PrefabPart& p) {
+    if (!v.is_object() || !read_uuid(v["source"], p.source)) return bad("PrefabPart.source must be a uuid");
+    p.prefab = {};
+    if (const Value* n = v.find("prefab"); n && !n->is_null() && !read_uuid(*n, p.prefab)) return bad("PrefabPart.prefab must be a uuid");
+    return {};
+}
+
+// The prefab a snapshot's entity links to: the prefab of its PrefabInstance (a nested root or a
+// variant root inside prefab content) or the nested-root mark of its PrefabPart. Nil otherwise.
+Uuid linked_asset(const Value& comps) {
+    Uuid u;
+    if (const Value* i = comps.find(kInstanceKey); i && i->is_object()) (void)read_uuid((*i)["prefab"], u);
+    else if (const Value* p = comps.find(kPartKey); p && p->is_object()) (void)read_uuid((*p)["prefab"], u);
+    return u;
+}
+
+bool has_component(const Value& snapshot, std::string_view key) {
+    const Value* c = snapshot.find("components");
+    return c && c->find(key) != nullptr;
+}
+
+void set_component(Value& snapshot, std::string_view key, Value value) {
+    Value comps = snapshot["components"].is_object() ? snapshot["components"] : Value::object();
+    comps.set(key, std::move(value));
+    snapshot.set("components", std::move(comps));
+}
+
+void erase_component(Value& snapshot, std::string_view key) {
+    Value comps = snapshot["components"];
+    erase_key(comps, key);
+    snapshot.set("components", std::move(comps));
+}
+
+// Index over prefab content (snapshots, parents first): uuid -> position and parent position.
+struct Content {
+    static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+    const Value& entities;
+    std::unordered_map<Uuid, std::size_t, UuidHash> index;
+    std::vector<std::size_t> parent;
+
+    explicit Content(const Value& e) : entities(e) {
+        parent.assign(e.size(), npos);
+        for (std::size_t i = 0; i < e.size(); ++i) {
+            Uuid id, pid;
+            if (read_uuid(e[i]["uuid"], id)) index.emplace(id, i);
+            if (read_uuid(e[i]["parent"], pid))
+                if (const auto it = index.find(pid); it != index.end()) parent[i] = it->second;
+        }
+    }
+    [[nodiscard]] std::size_t find(const Uuid& u) const {
+        const auto it = index.find(u);
+        return it == index.end() ? npos : it->second;
+    }
+    [[nodiscard]] const Value& comps(std::size_t i) const { return entities[i]["components"]; }
+    [[nodiscard]] bool is_instance(std::size_t i) const {
+        const Value* v = comps(i).find(kInstanceKey);
+        return v && v->is_object();
+    }
+    // Nearest ancestor-or-self that is a nested instance root (or the variant root), else npos.
+    [[nodiscard]] std::size_t nested_root(std::size_t i) const {
+        for (; i != npos; i = parent[i])
+            if (is_instance(i)) return i;
+        return npos;
+    }
+};
 
 // Depth-first, parents first, sibling order (the order of Scene::save_subtree).
 void collect(const Scene& scene, Entity e, std::vector<Entity>& out) {
@@ -67,14 +159,17 @@ void collect(const Scene& scene, Entity e, std::vector<Entity>& out) {
 }
 
 // Builds prefab snapshots for `root`'s subtree, giving `root` the local uuid `root_local` and
-// parts of `root`'s own instance their recorded local uuid.
-Prefab build(const Scene& scene, Entity root, const Uuid& root_local) {
+// parts of `root`'s own instance their recorded local uuid. Instances of other prefabs in the
+// subtree are kept as nested instances. `previous` (the resolved prefab of `root`'s own instance,
+// when applying) supplies the nested-instance marks of the instance's own parts.
+Prefab build(const Scene& scene, Entity root, const Uuid& root_local, const Prefab* previous) {
     Prefab prefab;
     const auto& w = scene.world();
     if (const Name* n = w.get<Name>(root)) prefab.name = n->value;
     std::vector<Entity> order;
     collect(scene, root, order);
     std::unordered_map<std::string, std::string> map;
+    std::vector<Uuid> locals;
     for (const Entity x : order) {
         Uuid local = scene.uuid(x);
         if (x == root) {
@@ -83,9 +178,13 @@ Prefab build(const Scene& scene, Entity root, const Uuid& root_local) {
             local = part->source;
         }
         map.emplace(scene.uuid(x).to_string(), local.to_string());
+        locals.push_back(local);
     }
+    const Value empty = Value::array();
+    const Content prev(previous ? previous->entities : empty);
     Value snapshots = scene.save_subtree(root);
-    for (std::size_t i = 0; i < snapshots.size(); ++i) {
+    for (std::size_t i = 0; i < snapshots.size() && i < order.size(); ++i) {
+        const Entity x = order[i];
         Value s = snapshots[i];
         Value comps = s["components"];
         erase_key(comps, kInstanceKey);
@@ -100,6 +199,19 @@ Prefab build(const Scene& scene, Entity root, const Uuid& root_local) {
             }
         }
         remap_strings(comps, map);
+        // Links to other prefabs (added after the remap: their uuids are local to those prefabs).
+        const Entity owner = x == root ? kNullEntity : instance_root(scene, x);
+        if (x == root || (owner == root && w.has<PrefabPart>(x))) {
+            const std::size_t at = x == root ? (prev.entities.size() > 0 ? 0 : Content::npos) : prev.find(locals[i]);
+            if (at != Content::npos) {
+                if (const Value* v = prev.comps(at).find(kInstanceKey)) comps.set(kInstanceKey, *v);
+                else if (const Value* v2 = prev.comps(at).find(kPartKey); v2 && x != root) comps.set(kPartKey, *v2);
+            }
+        } else if (const PrefabInstance* inst = w.get<PrefabInstance>(x)) {
+            comps.set(kInstanceKey, instance_json(*inst));
+        } else if (const PrefabPart* part = w.get<PrefabPart>(x); part && !owner.is_null() && owner != x && scene.is_descendant(owner, root)) {
+            comps.set(kPartKey, part_json(*part));
+        }
         s.set("components", std::move(comps));
         for (const char* key : {"uuid", "parent", "next"}) {
             if (const Value* v = s.find(key); v && v->is_string()) {
@@ -132,27 +244,10 @@ namespace detail {
 void register_prefab_serializers(SerializerRegistry& registry) {
     registry.add<PrefabInstance>(
         std::string(kInstanceKey), [](const PrefabInstance& p) { return instance_json(p); },
-        [](PrefabInstance& p, const Value& v) -> Status {
-            if (!v.is_object() || !read_uuid(v["prefab"], p.prefab)) return bad("PrefabInstance.prefab must be a uuid");
-            p.overrides.clear();
-            if (const Value* ov = v.find("overrides"); ov && !ov->is_null()) {
-                if (!ov->is_array()) return bad("PrefabInstance.overrides must be an array");
-                for (std::size_t i = 0; i < ov->size(); ++i) {
-                    PrefabOverride o;
-                    if (!read_uuid((*ov)[i]["part"], o.part) || !(*ov)[i]["component"].is_string())
-                        return bad("PrefabInstance.overrides entries need a part uuid and a component name");
-                    o.component = (*ov)[i]["component"].as_string();
-                    p.overrides.push_back(std::move(o));
-                }
-            }
-            return {};
-        });
+        [](PrefabInstance& p, const Value& v) -> Status { return read_instance(v, p); });
     registry.add<PrefabPart>(
         std::string(kPartKey), [](const PrefabPart& p) { return part_json(p); },
-        [](PrefabPart& p, const Value& v) -> Status {
-            if (!v.is_object() || !read_uuid(v["source"], p.source)) return bad("PrefabPart.source must be a uuid");
-            return {};
-        });
+        [](PrefabPart& p, const Value& v) -> Status { return read_part(v, p); });
 }
 } // namespace detail
 
@@ -162,8 +257,39 @@ Uuid Prefab::root() const {
     return u;
 }
 
+Uuid Prefab::base() const {
+    Uuid u;
+    if (entities.size() > 0)
+        if (const Value* i = entities[0]["components"].find(kInstanceKey); i && i->is_object()) (void)read_uuid((*i)["prefab"], u);
+    return u;
+}
+
+std::vector<Uuid> Prefab::dependencies() const {
+    std::vector<Uuid> out;
+    for (std::size_t i = 0; i < entities.size(); ++i) {
+        Uuid u;
+        if (const Value* v = entities[i]["components"].find(kInstanceKey); v && v->is_object() && read_uuid((*v)["prefab"], u) &&
+                                                                        std::find(out.begin(), out.end(), u) == out.end())
+            out.push_back(u);
+    }
+    return out;
+}
+
+bool Prefab::has_links() const {
+    for (std::size_t i = 0; i < entities.size(); ++i)
+        if (has_component(entities[i], kInstanceKey) || has_component(entities[i], kPartKey)) return true;
+    return false;
+}
+
+namespace {
+// Version 2 only allows PrefabInstance/PrefabPart inside the content; version 1 data is valid
+// version 2 data, so the step changes nothing and is not reported as a migration.
+constexpr const char* kVersion2Step = "version 2: nested prefab instances and variants (version 1 data is unchanged)";
+} // namespace
+
 const migration::Format& prefab_format() {
-    static const migration::Format format("victus.prefab", kPrefabFormatVersion);
+    static const migration::Format format("victus.prefab", kPrefabFormatVersion,
+                                          {migration::Step{1, kVersion2Step, [](Value&) -> Status { return {}; }}});
     return format;
 }
 
@@ -196,6 +322,7 @@ Result<Prefab> parse_prefab(const Value& source) {
     p.name = doc["name"].as_string_or(entities[0]["name"].as_string_or("Prefab"));
     p.entities = entities;
     p.migrations = report->applied;
+    std::erase_if(p.migrations, [](const std::string& n) { return n.ends_with(kVersion2Step); });
     for (std::size_t i = 0; i < p.entities.size(); ++i) {
         const Value& e = p.entities[i];
         Value c = e["components"];
@@ -221,7 +348,7 @@ Result<Prefab> load_prefab_file(const std::filesystem::path& path) {
 Value prefab_to_json(const Prefab& prefab) {
     Value doc = Value::object();
     doc.set("format", "victus.prefab");
-    doc.set("version", kPrefabFormatVersion);
+    doc.set("version", prefab.has_links() ? kPrefabFormatVersion : 1); // unchanged files stay version 1
     doc.set("name", prefab.name);
     doc.set("entities", prefab.entities);
     return doc;
@@ -252,18 +379,32 @@ Uuid derive_part_uuid(const Uuid& root, const Uuid& part) noexcept {
     return u;
 }
 
-Prefab make_prefab(const Scene& scene, Entity root) { return build(scene, root, scene.uuid(root)); }
+Prefab make_prefab(const Scene& scene, Entity root) { return build(scene, root, scene.uuid(root), nullptr); }
 
 void link_as_instance(Scene& scene, Entity root, const Uuid& prefab_asset) {
     auto& w = scene.world();
     std::vector<Entity> order;
     collect(scene, root, order);
-    std::vector<bool> keep(order.size(), false);
-    for (std::size_t i = 1; i < order.size(); ++i)
-        keep[i] = w.has<PrefabPart>(order[i]) && instance_root(scene, order[i]) == root;
+    // Decide everything first: instance_root() depends on the components being changed.
+    std::vector<std::optional<PrefabPart>> mark(order.size());
     for (std::size_t i = 1; i < order.size(); ++i) {
+        const Entity x = order[i];
+        const Uuid own = scene.uuid(x);
+        if (const PrefabInstance* inst = w.get<PrefabInstance>(x)) {
+            mark[i] = PrefabPart{own, inst->prefab}; // a nested instance becomes a nested part
+        } else if (const PrefabPart* part = w.get<PrefabPart>(x)) {
+            const Entity owner = instance_root(scene, x);
+            if (owner == root) continue; // already a part of this instance
+            mark[i] = PrefabPart{own, (!owner.is_null() && scene.is_descendant(owner, root)) ? part->prefab : Uuid{}};
+        } else {
+            mark[i] = PrefabPart{own, {}};
+        }
+    }
+    for (std::size_t i = 1; i < order.size(); ++i) {
+        if (!mark[i]) continue;
         w.remove<PrefabInstance>(order[i]);
-        if (!keep[i]) w.add<PrefabPart>(order[i], PrefabPart{scene.uuid(order[i])});
+        w.remove<PrefabPart>(order[i]);
+        w.add<PrefabPart>(order[i], *mark[i]);
     }
     w.remove<PrefabPart>(root);
     w.add<PrefabInstance>(root, PrefabInstance{prefab_asset, {}});
@@ -287,6 +428,9 @@ Result<Entity> instantiate(Scene& scene, const Prefab& prefab, const Uuid& prefa
         Value s = prefab.entities[i];
         const std::string local = s["uuid"].as_string();
         Value comps = s["components"].is_object() ? s["components"] : Value::object();
+        const Uuid nested = linked_asset(comps);
+        erase_key(comps, kInstanceKey);
+        erase_key(comps, kPartKey);
         remap_strings(comps, map);
         for (const char* key : {"uuid", "parent", "next"}) {
             if (const Value* v = s.find(key); v && v->is_string()) {
@@ -307,7 +451,7 @@ Result<Entity> instantiate(Scene& scene, const Prefab& prefab, const Uuid& prefa
         } else {
             Uuid src;
             (void)Uuid::parse(local, src);
-            comps.set(kPartKey, part_json(PrefabPart{src}));
+            comps.set(kPartKey, part_json(PrefabPart{src, nested}));
         }
         s.set("components", std::move(comps));
         auto e = scene.restore_entity(s);
@@ -391,6 +535,8 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         }
         map.emplace(local.to_string(), id.to_string());
     }
+    // Overrides of parts the prefab no longer has are dropped (a deleted inner entity).
+    std::erase_if(inst.overrides, [&](const PrefabOverride& o) { return !locals.contains(o.part); });
 
     // Values the instance keeps.
     struct Kept {
@@ -423,6 +569,7 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         Uuid local;
         (void)read_uuid(s["uuid"], local);
         Value comps = s["components"].is_object() ? s["components"] : Value::object();
+        const Uuid nested = linked_asset(comps);
         erase_key(comps, kInstanceKey);
         erase_key(comps, kPartKey);
         remap_strings(comps, map);
@@ -440,7 +587,7 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
             if (!root_transform.is_null()) comps.set("Transform", root_transform);
             comps.set(kInstanceKey, instance_json(inst));
         } else {
-            comps.set(kPartKey, part_json(PrefabPart{local}));
+            comps.set(kPartKey, part_json(PrefabPart{local, nested}));
         }
         for (const Kept& k : kept) {
             if (k.key.part != local) continue;
@@ -481,21 +628,453 @@ Result<std::size_t> update_instances(Scene& scene, const Uuid& prefab_asset, con
     return n;
 }
 
-Prefab apply_instance(Scene& scene, Entity root, const Prefab& previous) {
-    Prefab p = build(scene, root, previous.root());
+namespace {
+
+// The prefab root keeps its previous placement, not the instance's.
+void keep_previous_root_transform(Prefab& p, const Prefab& previous) {
     p.name = previous.name;
-    if (previous.entities.size() > 0) {
+    if (previous.entities.size() > 0 && p.entities.size() > 0) {
         if (const Value* t = previous.entities[0]["components"].find("Transform")) {
             Value s = p.entities[0];
-            Value comps = s["components"];
-            comps.set("Transform", *t);
-            s.set("components", std::move(comps));
+            set_component(s, "Transform", *t);
             p.entities.as_array()[0] = std::move(s);
         }
     }
+}
+
+// Resolves prefabs recursively with cycle detection; resolved prefabs are memoised per call.
+struct Resolver {
+    const PrefabLoader& load;
+    PrefabResolveReport* report{nullptr};
+    std::vector<std::pair<Uuid, std::string>> stack; // assets being resolved, outermost first
+    std::unordered_map<Uuid, Prefab, UuidHash> done;
+    std::unordered_set<Uuid, UuidHash> missing;
+
+    Error cycle(const Uuid& asset, const std::string& name) const {
+        std::string chain;
+        bool on = false;
+        for (const auto& [id, n] : stack) {
+            if (id == asset) on = true;
+            if (on) chain += n + " -> ";
+        }
+        chain += name;
+        return make_error(ErrorCode::InvalidArgument, std::format("prefab reference cycle: {} (a prefab cannot contain itself)", chain));
+    }
+
+    // Resolved prefab of `asset`; nullptr (and a report entry) when it cannot be loaded.
+    Result<const Prefab*> get(const Uuid& asset, const std::string& from) {
+        for (const auto& [id, n] : stack)
+            if (id == asset) {
+                auto raw = load ? load(asset) : Result<Prefab>(make_error(ErrorCode::NotFound, ""));
+                return cycle(asset, raw ? raw->name : asset.to_string());
+            }
+        if (const auto it = done.find(asset); it != done.end()) return &it->second;
+        if (missing.contains(asset)) return static_cast<const Prefab*>(nullptr);
+        auto raw = load ? load(asset) : Result<Prefab>(make_error(ErrorCode::NotFound, "no prefab loader"));
+        if (!raw) {
+            missing.insert(asset);
+            if (report) {
+                report->missing.push_back(asset);
+                report->problems.push_back(std::format("{}: references prefab {} that cannot be loaded ({})", from,
+                                                       asset.to_string(), raw.error().message));
+            }
+            return static_cast<const Prefab*>(nullptr);
+        }
+        auto r = resolve(*raw, asset);
+        if (!r) return std::move(r).error();
+        return &done.emplace(asset, std::move(*r)).first->second;
+    }
+
+    // Brings every nested instance of the scene copy `tmp` (content of `p`) up to date.
+    Status refresh(Scene& tmp, const Prefab& p, std::vector<Uuid>* roots_out = nullptr) {
+        std::vector<Uuid> roots;
+        for (std::size_t i = 0; i < p.entities.size(); ++i) {
+            Uuid u;
+            if (has_component(p.entities[i], kInstanceKey) && read_uuid(p.entities[i]["uuid"], u)) roots.push_back(u);
+        }
+        for (const Uuid& u : roots) {
+            const Entity e = tmp.find(u);
+            if (e.is_null()) continue; // removed with a part of another nested instance
+            const PrefabInstance* inst = tmp.world().get<PrefabInstance>(e);
+            if (!inst || inst->prefab.is_nil()) continue;
+            auto inner = get(inst->prefab, p.name);
+            if (!inner) return std::move(inner).error();
+            if (!*inner) continue; // missing: keep the cached content
+            VICTUS_TRY_STATUS(update_instance(tmp, e, **inner, /*keep_overrides=*/true));
+        }
+        if (roots_out) *roots_out = std::move(roots);
+        return {};
+    }
+
+    Result<Prefab> resolve(const Prefab& p, const Uuid& self) {
+        if (!p.has_links()) return p;
+        if (!self.is_nil()) stack.emplace_back(self, p.name);
+        Scene tmp;
+        Status st = tmp.restore_subtree(p.entities);
+        if (st) st = refresh(tmp, p);
+        if (!self.is_nil()) stack.pop_back();
+        if (!st) return std::move(st).error();
+        Prefab out = p;
+        const Entity root = tmp.find(p.root());
+        if (root.is_null()) return bad("prefab has no root");
+        out.entities = tmp.save_subtree(root);
+        return out;
+    }
+};
+
+std::vector<PrefabOverride>::iterator find_override(std::vector<PrefabOverride>& list, const Uuid& part, std::string_view component) {
+    return std::find_if(list.begin(), list.end(), [&](const PrefabOverride& o) { return o.part == part && o.component == component; });
+}
+
+// Edits the PrefabInstance of content entity `at`.
+template <typename F>
+Status edit_instance(Prefab& p, std::size_t at, F&& f) {
+    Value s = p.entities[at];
+    PrefabInstance inst;
+    VICTUS_TRY_STATUS(read_instance(s["components"][kInstanceKey], inst));
+    f(inst);
+    set_component(s, kInstanceKey, instance_json(inst));
+    p.entities.as_array()[at] = std::move(s);
+    return {};
+}
+
+bool contains_any_string(const Value& v, const std::unordered_set<std::string>& set) {
+    if (v.is_string()) return set.contains(v.as_string());
+    if (v.is_array()) {
+        for (const Value& x : v.as_array())
+            if (contains_any_string(x, set)) return true;
+    } else if (v.is_object()) {
+        for (const auto& [k, x] : v.as_object())
+            if (contains_any_string(x, set)) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+Result<Prefab> resolve_prefab(const Prefab& prefab, const PrefabLoader& load, const Uuid& self, PrefabResolveReport* report) {
+    Resolver r{load, report};
+    return r.resolve(prefab, self);
+}
+
+Result<Prefab> load_resolved_prefab(const Uuid& asset, const PrefabLoader& load, PrefabResolveReport* report) {
+    if (!load) return make_error(ErrorCode::InvalidArgument, "no prefab loader");
+    auto raw = load(asset);
+    if (!raw) return std::move(raw).error();
+    return resolve_prefab(*raw, load, asset, report);
+}
+
+Result<bool> prefab_depends_on(const Uuid& prefab_asset, const Uuid& dependency, const PrefabLoader& load) {
+    std::unordered_set<Uuid, UuidHash> seen{prefab_asset};
+    std::vector<Uuid> todo{prefab_asset};
+    while (!todo.empty()) {
+        const Uuid a = todo.back();
+        todo.pop_back();
+        auto p = load(a);
+        if (!p) {
+            if (a == prefab_asset) return std::move(p).error();
+            continue;
+        }
+        for (const Uuid& d : p->dependencies()) {
+            if (d == dependency) return true;
+            if (seen.insert(d).second) todo.push_back(d);
+        }
+    }
+    return false;
+}
+
+Result<Prefab> make_variant(const Prefab& base, const Uuid& base_asset, std::string name) {
+    if (base_asset.is_nil()) return make_error(ErrorCode::InvalidArgument, "make_variant: the base prefab needs an asset UUID");
+    Scene tmp;
+    auto root = instantiate(tmp, base, base_asset, {.uuid = Uuid::generate()});
+    if (!root) return std::move(root).error();
+    Prefab v;
+    v.name = name.empty() ? base.name + " Variant" : std::move(name);
+    v.entities = tmp.save_subtree(*root);
+    return v;
+}
+
+Status detect_nested_overrides(Prefab& prefab, const PrefabLoader& load, const Uuid& self) {
+    if (!prefab.has_links()) return {};
+    Resolver res{load, nullptr};
+    if (!self.is_nil()) res.stack.emplace_back(self, prefab.name);
+    Scene actual, expected;
+    VICTUS_TRY_STATUS(actual.restore_subtree(prefab.entities));
+    VICTUS_TRY_STATUS(expected.restore_subtree(prefab.entities));
+    std::vector<Uuid> roots;
+    VICTUS_TRY_STATUS(res.refresh(expected, prefab, &roots)); // also rejects cycles
+    for (const Uuid& u : roots) {
+        const Entity a = actual.find(u);
+        PrefabInstance* inst = a.is_null() ? nullptr : actual.world().get<PrefabInstance>(a);
+        if (!inst) continue;
+        auto inner = res.get(inst->prefab, prefab.name);
+        if (!inner) return std::move(inner).error();
+        if (!*inner) continue; // missing prefab: nothing to compare with
+        std::unordered_map<Uuid, Entity, UuidHash> parts;
+        std::vector<Entity> members{a};
+        collect_parts(actual, a, parts, members);
+        std::vector<PrefabOverride> overrides = inst->overrides;
+        const auto add = [&](const Uuid& part, std::string_view comp) {
+            if (find_override(overrides, part, comp) == overrides.end()) overrides.push_back({part, std::string(comp)});
+        };
+        for (const Entity x : members) {
+            const Entity y = expected.find(actual.uuid(x));
+            if (y.is_null()) continue;
+            const Uuid src = x == a ? (*inner)->root() : actual.world().get<PrefabPart>(x)->source;
+            const Value sa = actual.save_entity(x);
+            const Value sb = expected.save_entity(y);
+            if (x != a && !(sa["name"] == sb["name"])) add(src, "name");
+            std::vector<std::string> keys;
+            for (const Value* c : {&sa["components"], &sb["components"]})
+                if (c->is_object())
+                    for (const auto& [k, v] : c->as_object())
+                        if (std::find(keys.begin(), keys.end(), k) == keys.end()) keys.push_back(k);
+            for (const std::string& k : keys) {
+                if (k == kInstanceKey || k == kPartKey || (x == a && k == "Transform")) continue;
+                const Value* va = sa["components"].find(k);
+                const Value* vb = sb["components"].find(k);
+                if ((va == nullptr) != (vb == nullptr) || (va && !(*va == *vb))) add(src, k);
+            }
+        }
+        inst->overrides = std::move(overrides);
+    }
+    const Entity root = actual.find(prefab.root());
+    if (root.is_null()) return bad("prefab has no root");
+    prefab.entities = actual.save_subtree(root);
+    return {};
+}
+
+Prefab apply_instance(Scene& scene, Entity root, const Prefab& previous) {
+    Prefab p = build(scene, root, previous.root(), &previous);
+    keep_previous_root_transform(p, previous);
     const Uuid asset = scene.world().get<PrefabInstance>(root) ? scene.world().get<PrefabInstance>(root)->prefab : Uuid{};
     link_as_instance(scene, root, asset);
     return p;
+}
+
+Result<Prefab> apply_instance(Scene& scene, Entity root, const Prefab& previous, const Uuid& asset, const PrefabLoader& load) {
+    if (!scene.world().has<PrefabInstance>(root)) return make_error(ErrorCode::InvalidArgument, "apply_instance: entity is not a prefab instance root");
+    Prefab p = build(scene, root, previous.root(), &previous);
+    keep_previous_root_transform(p, previous);
+    VICTUS_TRY_STATUS(detect_nested_overrides(p, load, asset));
+    link_as_instance(scene, root, asset);
+    return p;
+}
+
+void unpack_instance(Scene& scene, Entity root, const Prefab& prefab, const PrefabLoader* load) {
+    auto& w = scene.world();
+    const PrefabInstance* current = w.get<PrefabInstance>(root);
+    if (!current) return;
+    const PrefabInstance old = *current;
+    const Content c(prefab.entities);
+    std::unordered_map<Uuid, Entity, UuidHash> parts;
+    std::vector<Entity> all;
+    collect_parts(scene, root, parts, all);
+    parts.emplace(prefab.root(), root);
+
+    // New marks, decided before anything changes.
+    struct Mark {
+        Entity e;
+        std::optional<PrefabInstance> inst;
+        std::optional<PrefabPart> part;
+    };
+    std::vector<Mark> marks;
+    std::unordered_map<Entity, Uuid, ecs::EntityHash> new_roots; // entity -> prefab it is now an instance of
+    all.insert(all.begin(), root);
+    for (const Entity x : all) {
+        Mark m{x, {}, {}};
+        const Uuid src = x == root ? prefab.root() : w.get<PrefabPart>(x)->source;
+        if (const std::size_t at = c.find(src); at != Content::npos) {
+            if (c.is_instance(at)) {
+                PrefabInstance pi;
+                if (read_instance(c.comps(at)[kInstanceKey], pi)) {
+                    new_roots.emplace(x, pi.prefab);
+                    m.inst = std::move(pi);
+                }
+            } else if (const Value* pv = c.comps(at).find(kPartKey); pv && x != root) {
+                PrefabPart pp;
+                if (read_part(*pv, pp)) m.part = pp;
+            }
+        }
+        marks.push_back(std::move(m));
+    }
+    // Scene overrides on parts of nested instances move to those instances.
+    std::unordered_map<Uuid, Uuid, UuidHash> inner_roots; // prefab -> its root uuid
+    const auto inner_root = [&](const Uuid& asset) -> Uuid {
+        if (const auto it = inner_roots.find(asset); it != inner_roots.end()) return it->second;
+        Uuid r;
+        if (load && *load)
+            if (auto p = load_resolved_prefab(asset, *load)) r = p->root();
+        inner_roots.emplace(asset, r);
+        return r;
+    };
+    std::vector<std::pair<Entity, PrefabOverride>> moved;
+    for (const PrefabOverride& o : old.overrides) {
+        const auto it = parts.find(o.part);
+        if (it == parts.end()) continue;
+        Entity owner = it->second;
+        while (!owner.is_null() && !new_roots.contains(owner) && owner != root) owner = scene.parent(owner);
+        if (owner.is_null() || !new_roots.contains(owner)) continue;
+        Uuid key;
+        if (owner == it->second) key = inner_root(new_roots.at(owner));
+        else
+            for (const Mark& m : marks)
+                if (m.e == it->second && m.part) key = m.part->source;
+        if (!key.is_nil()) moved.emplace_back(owner, PrefabOverride{key, o.component});
+    }
+    for (Mark& m : marks) {
+        w.remove<PrefabInstance>(m.e);
+        w.remove<PrefabPart>(m.e);
+        if (m.inst) w.add<PrefabInstance>(m.e, std::move(*m.inst));
+        else if (m.part) w.add<PrefabPart>(m.e, *m.part);
+    }
+    for (auto& [owner, o] : moved) {
+        auto* inst = w.get<PrefabInstance>(owner);
+        if (inst && find_override(inst->overrides, o.part, o.component) == inst->overrides.end()) inst->overrides.push_back(std::move(o));
+    }
+}
+
+Result<std::vector<PrefabLevel>> prefab_levels(const Scene& scene, Entity e, const PrefabLoader& load) {
+    std::vector<PrefabLevel> levels;
+    const Entity root = instance_root(scene, e);
+    if (root.is_null()) return levels;
+    Resolver res{load, nullptr};
+    Uuid asset = scene.world().get<PrefabInstance>(root)->prefab;
+    auto first = res.get(asset, "scene");
+    if (!first) return std::move(first).error();
+    if (!*first) return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
+    Uuid local = e == root ? (*first)->root() : scene.world().get<PrefabPart>(e)->source;
+    for (int depth = 0; depth < 64; ++depth) {
+        auto got = res.get(asset, levels.empty() ? std::string("scene") : levels.back().name);
+        if (!got) return std::move(got).error();
+        if (!*got) break; // missing inner prefab: stop at the last level that loads
+        const Prefab& p = **got;
+        PrefabLevel level{asset, p.name, local, {}};
+        const Content c(p.entities);
+        const std::size_t at = c.find(local);
+        if (at == Content::npos) {
+            levels.push_back(std::move(level));
+            break;
+        }
+        const std::size_t n = c.nested_root(at);
+        if (n == Content::npos) {
+            levels.push_back(std::move(level));
+            break;
+        }
+        PrefabInstance pi;
+        if (!read_instance(c.comps(n)[kInstanceKey], pi)) {
+            levels.push_back(std::move(level));
+            break;
+        }
+        Uuid next_local;
+        if (n == at) {
+            auto inner = res.get(pi.prefab, p.name);
+            if (!inner) return std::move(inner).error();
+            if (*inner) next_local = (*inner)->root();
+        } else {
+            PrefabPart pp;
+            if (const Value* pv = c.comps(at).find(kPartKey); pv && read_part(*pv, pp)) next_local = pp.source;
+        }
+        if (next_local.is_nil()) {
+            levels.push_back(std::move(level));
+            break;
+        }
+        for (const auto& o : pi.overrides)
+            if (o.part == next_local) level.overrides.push_back(o.component);
+        levels.push_back(std::move(level));
+        asset = pi.prefab;
+        local = next_local;
+    }
+    return levels;
+}
+
+bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab) {
+    const Entity root = instance_root(scene, e);
+    if (root.is_null()) return false;
+    const Uuid src = part_source(scene, e, prefab);
+    auto& list = scene.world().get<PrefabInstance>(root)->overrides;
+    const auto it = find_override(list, src, component);
+    if (it == list.end()) return false;
+    list.erase(it);
+    return true;
+}
+
+Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component, std::size_t level,
+                                               const PrefabLoader& load) {
+    const Entity root = instance_root(scene, e);
+    if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "apply_override: entity is not part of a prefab instance");
+    if (e == root && (component == "Transform" || component == "name"))
+        return make_error(ErrorCode::InvalidArgument, "the instance root's placement and name belong to the instance");
+    if (component == kInstanceKey || component == kPartKey) return make_error(ErrorCode::InvalidArgument, "not an overridable component");
+    auto levels = prefab_levels(scene, e, load);
+    if (!levels) return std::move(levels).error();
+    if (level >= levels->size()) return make_error(ErrorCode::InvalidArgument, std::format("apply_override: no prefab level {}", level));
+
+    // The value, with references to entities of the instance turned into level-0 local uuids.
+    const Value snap = scene.save_entity(e);
+    const bool is_name = component == "name";
+    const Value* found = is_name ? &snap["name"] : snap["components"].find(component);
+    Value value = found ? *found : Value();
+    std::unordered_map<std::string, std::string> map;
+    std::unordered_set<std::string> instance_ids;
+    {
+        std::vector<Entity> members;
+        collect(scene, root, members);
+        Resolver res{load, nullptr};
+        auto top = res.get((*levels)[0].asset, "scene");
+        const Uuid top_root = top && *top ? (*top)->root() : Uuid{};
+        for (const Entity x : members) {
+            if (instance_root(scene, x) != root) continue;
+            const Uuid local = x == root ? top_root : scene.world().get<PrefabPart>(x)->source;
+            map.emplace(scene.uuid(x).to_string(), local.to_string());
+            instance_ids.insert(scene.uuid(x).to_string());
+        }
+    }
+    if (found && !is_name) {
+        if (level > 0 && contains_any_string(value, instance_ids))
+            return make_error(ErrorCode::InvalidArgument,
+                              std::format("{} references other entities; apply it to the outermost prefab ('{}') instead", component,
+                                          (*levels)[0].name));
+        remap_strings(value, map);
+    }
+
+    std::vector<PrefabEdit> edits;
+    Resolver res{load, nullptr};
+    for (std::size_t j = 0; j <= level; ++j) {
+        const PrefabLevel& lv = (*levels)[j];
+        auto got = res.get(lv.asset, "scene");
+        if (!got) return std::move(got).error();
+        if (!*got) return make_error(ErrorCode::NotFound, "prefab " + lv.asset.to_string() + " cannot be loaded");
+        Prefab p = **got;
+        const Content c(p.entities);
+        const std::size_t at = c.find(lv.local);
+        if (at == Content::npos) return make_error(ErrorCode::NotFound, std::format("entity not found in prefab '{}'", lv.name));
+        {
+            Value s = p.entities[at];
+            if (is_name) s.set("name", found ? *found : Value("Entity"));
+            else if (found) set_component(s, component, value);
+            else erase_component(s, component);
+            p.entities.as_array()[at] = std::move(s);
+        }
+        if (j + 1 < levels->size()) {
+            const std::size_t n = c.nested_root(at);
+            const Uuid next = (*levels)[j + 1].local;
+            if (n != Content::npos) {
+                VICTUS_TRY_STATUS(edit_instance(p, n, [&](PrefabInstance& inst) {
+                    const auto it = find_override(inst.overrides, next, component);
+                    if (j < level) {
+                        if (it != inst.overrides.end()) inst.overrides.erase(it); // the inner value shows through
+                    } else if (it == inst.overrides.end()) {
+                        inst.overrides.push_back({next, std::string(component)}); // this level now decides
+                    }
+                }));
+            }
+        }
+        edits.push_back({lv.asset, std::move(p)});
+    }
+    auto& list = scene.world().get<PrefabInstance>(root)->overrides;
+    if (const auto it = find_override(list, (*levels)[0].local, component); it != list.end()) list.erase(it);
+    return edits;
 }
 
 } // namespace victus::scene

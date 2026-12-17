@@ -16,16 +16,29 @@
 //
 // Updating an instance from a changed prefab keeps the root's name, Transform, parent and sibling
 // position, every component listed in its overrides, and entities the user added under the
-// instance; parts the prefab no longer contains are removed. Nested prefab instances inside a
-// prefab are flattened when the prefab is created (they become ordinary parts).
+// instance; parts the prefab no longer contains are removed.
+//
+// Nested prefabs and variants (ADR-0270). A prefab's entities may themselves contain instances
+// of other prefabs, stored the way a scene stores an instance: the nested root carries
+// `PrefabInstance` (the inner prefab and the overrides this prefab makes to it) and the inner
+// entities carry `PrefabPart` with their uuid inside the inner prefab. The stored inner content is
+// a cache: resolve_prefab() rebuilds it from the inner prefab files, so a change to an inner
+// prefab reaches every outer prefab, variant and scene instance, and overrides made at each
+// level are kept. A variant is a prefab whose root is such an instance (of its base). Inside a
+// scene an instance stays flat: one `PrefabInstance` on the outer root and `PrefabPart` on every
+// other entity, with keys local to the outer prefab, so scene overrides are applied last and win
+// over every prefab level. `PrefabPart::prefab` marks entities that are nested instance roots.
+// Files that use none of this are written as format version 1, unchanged.
 #pragma once
 #include "victus/scene/scene.hpp"
 
+#include <functional>
 #include <optional>
 
 namespace victus::scene {
 
-inline constexpr int kPrefabFormatVersion = 1;
+// Version 2 adds nested instances and variants; files without them are still written as 1.
+inline constexpr int kPrefabFormatVersion = 2;
 // The versioned victus.prefab format and its migration chain (ADR-0100).
 [[nodiscard]] const migration::Format& prefab_format();
 inline constexpr std::string_view kPrefabExtension = ".vprefab";
@@ -43,6 +56,7 @@ struct PrefabInstance {
 
 struct PrefabPart {
     Uuid source; // local uuid inside the prefab
+    Uuid prefab; // when this entity is the root of a nested instance: that prefab's asset UUID
 };
 
 struct Prefab {
@@ -52,7 +66,43 @@ struct Prefab {
 
     [[nodiscard]] Uuid root() const;
     [[nodiscard]] std::size_t size() const noexcept { return entities.size(); }
+    // Asset UUID of the prefab this one is a variant of (its root is an instance of it), or nil.
+    [[nodiscard]] Uuid base() const;
+    [[nodiscard]] bool is_variant() const { return !base().is_nil(); }
+    // Prefabs this one references directly (the base, then nested instances), without repeats.
+    [[nodiscard]] std::vector<Uuid> dependencies() const;
+    // True when any entity carries PrefabInstance/PrefabPart (nested instances or a base).
+    [[nodiscard]] bool has_links() const;
 };
+
+// Reads the unresolved prefab file of an asset UUID (an asset database lookup, a pack index...).
+using PrefabLoader = std::function<Result<Prefab>(const Uuid& asset)>;
+
+struct PrefabResolveReport {
+    std::vector<Uuid> missing; // referenced prefabs that could not be loaded (cached content kept)
+    std::vector<std::string> problems; // one line per missing prefab: "<prefab>: <reason>"
+};
+
+// Rebuilds the content of every nested instance (and the base of a variant) from the current
+// inner prefabs, recursively, keeping the overrides recorded at each level. `self` is the asset
+// UUID of `prefab` (nil if unknown) and is used for cycle detection. A reference cycle is an
+// error naming the chain; a missing inner prefab keeps the cached content and is reported in
+// `report`. A prefab without links is returned unchanged.
+[[nodiscard]] Result<Prefab> resolve_prefab(const Prefab& prefab, const PrefabLoader& load, const Uuid& self = {},
+                                            PrefabResolveReport* report = nullptr);
+// Loads `asset` with `load` and resolves it.
+[[nodiscard]] Result<Prefab> load_resolved_prefab(const Uuid& asset, const PrefabLoader& load,
+                                                  PrefabResolveReport* report = nullptr);
+// True when `prefab_asset` references `dependency` directly or through other prefabs.
+[[nodiscard]] Result<bool> prefab_depends_on(const Uuid& prefab_asset, const Uuid& dependency, const PrefabLoader& load);
+
+// A new variant of `base` (resolved, asset UUID `base_asset`): its root is an instance of the
+// base without overrides. `name` empty = "<base name> Variant".
+[[nodiscard]] Result<Prefab> make_variant(const Prefab& base, const Uuid& base_asset, std::string name = {});
+
+// Records as overrides of each nested instance in `prefab` the components that differ from what
+// resolving it would produce (so edits made inside nested instances survive the next resolve).
+[[nodiscard]] Status detect_nested_overrides(Prefab& prefab, const PrefabLoader& load, const Uuid& self = {});
 
 // Parses and validates a prefab document: format/version, unique non-nil uuids, exactly one root
 // (first entity), every parent defined earlier, components an object.
@@ -64,12 +114,14 @@ struct Prefab {
 // Builds a prefab from `root` and its descendants. Entities that are parts of an instance keep
 // their local uuid when they belong to `root`'s own instance (so "apply" keeps identities);
 // other entities use their current uuid. The root's position is stored as zero (an instance's
-// placement belongs to the instance); rotation and scale are kept. PrefabInstance/PrefabPart
-// components are stripped (nested instances are flattened).
+// placement belongs to the instance); rotation and scale are kept. Instances of other prefabs
+// inside the subtree stay linked as nested instances (with their overrides); `root`'s own
+// instance is unpacked (its parts become ordinary entities of the new prefab).
 [[nodiscard]] Prefab make_prefab(const Scene& scene, Entity root);
 
 // Turns `root`'s subtree into an instance of the prefab created from it with make_prefab (adds
-// PrefabInstance to the root and PrefabPart to its descendants; uuids are unchanged).
+// PrefabInstance to the root and PrefabPart to its descendants; uuids are unchanged). Instances
+// of other prefabs in the subtree become nested parts of the new instance.
 void link_as_instance(Scene& scene, Entity root, const Uuid& prefab_asset);
 
 struct InstantiateOptions {
@@ -108,6 +160,43 @@ bool mark_override(Scene& scene, Entity e, std::string_view component, const Pre
 // uuids, entities added under the instance become new parts, the prefab root keeps `previous`'s
 // root Transform. The instance's overrides are cleared and the added entities are linked.
 [[nodiscard]] Prefab apply_instance(Scene& scene, Entity root, const Prefab& previous);
+// The same for prefabs with nested instances or a base: `previous` is the resolved prefab. The
+// nesting is kept, edits inside nested instances become overrides of this prefab, instances of
+// other prefabs added under the instance become nested instances, and a result that would make
+// the prefab reference itself is refused. `asset` is the prefab's asset UUID.
+[[nodiscard]] Result<Prefab> apply_instance(Scene& scene, Entity root, const Prefab& previous, const Uuid& asset,
+                                            const PrefabLoader& load);
+
+// Unpacks one level: the instance rooted at `root` (of resolved `prefab`) stops being an
+// instance, nested instances in it become instances of their own prefabs, and a variant's root
+// becomes an instance of its base. Scene overrides on nested parts move to those instances
+// (overrides of a nested root itself need `load` to find the inner prefab's root uuid).
+void unpack_instance(Scene& scene, Entity root, const Prefab& prefab, const PrefabLoader* load = nullptr);
+
+// The prefabs an entity of an instance comes from, outermost first: level 0 is the scene
+// instance's prefab, each next level the prefab nested in (or the base of) the previous one.
+struct PrefabLevel {
+    Uuid asset;                          // prefab asset UUID
+    std::string name;                    // prefab name
+    Uuid local;                          // the entity's uuid inside that prefab
+    std::vector<std::string> overrides;  // components of the entity this prefab overrides over the next level
+};
+[[nodiscard]] Result<std::vector<PrefabLevel>> prefab_levels(const Scene& scene, Entity e, const PrefabLoader& load);
+
+// A prefab to write back after an edit (unresolved content is fine; it is resolved on load).
+struct PrefabEdit {
+    Uuid asset;
+    Prefab prefab;
+};
+// Applies `component` (serializer name or "name") of `e` to the prefab at `level` of
+// prefab_levels(): the value is written there, recorded as that prefab's override when the entity
+// comes from a deeper prefab, and the overrides of the same component at outer levels and in the
+// scene are removed so the applied value shows through. Returns the prefabs to save. Values that
+// reference other entities can only be applied to level 0.
+[[nodiscard]] Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component,
+                                                             std::size_t level, const PrefabLoader& load);
+// Drops the scene override of `component` on `e` (the caller updates the instance afterwards).
+bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab);
 
 namespace detail {
 void register_prefab_serializers(SerializerRegistry& registry);
