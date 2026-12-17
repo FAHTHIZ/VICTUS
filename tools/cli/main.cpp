@@ -87,7 +87,7 @@ constexpr const char* kUsage =
     "usage: victus <command> [options]\n"
     "\n"
     "commands:\n"
-    "  new <folder> [--template 3d|2d|simulation|multiplayer] [--name NAME] [--character orion|nova|none]\n"
+    "  new <folder> [--template 3d|2d|simulation|multiplayer] [--name NAME] [--character orion|nova|mannequin_m|mannequin_f|none]\n"
     "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare (ADR-0247)\n"
     "  templates                                                  list project templates\n"
     "  info <project>                                             show project settings, scenes, assets\n"
@@ -115,8 +115,8 @@ constexpr const char* kUsage =
     "  bake-lighting <project> [--scene S] [--samples N] [--density T] [--mark-static]  bake lightmaps for Static Lighting meshes\n"
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
-    "  character-check <model|orion|nova> [--json] [--any-joints] check a model can stand in for a starter character\n"
-    "  skeleton <model|orion|nova|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
+    "  character-check <model|orion|nova|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
+    "  skeleton <model|orion|nova|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
@@ -145,7 +145,7 @@ int cmd_new(const std::vector<std::string>& a) {
     p.positional("folder", "new project folder", true)
         .option("template", "3d, 2d, hybrid, nocode, nocode3d, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
-        .option("character", "starter character for 3d/multiplayer: orion, nova or none", "orion")
+        .option("character", "starter character for 3d/multiplayer: orion, nova, mannequin_m, mannequin_f or none", "orion")
         .option("helmet", "player character's head: auto (Orion helmeted, Nova bare-headed), on or off", "auto")
         .flag("no-bake", "do not bake the template's static lighting (victus bake-lighting can do it later)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
@@ -207,7 +207,7 @@ int cmd_script_api(const std::vector<std::string>& a) {
 // linear and dual quaternion skinning of the largest skinned mesh under a twisted-limb pose.
 int cmd_skeleton(const std::vector<std::string>& a) {
     cli::Parser p("victus skeleton", "Inspect a model's skeleton and check skeleton migrations");
-    p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (orion, nova) or a reference rig (quadruped, mech)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (orion, nova, mannequin_m, mannequin_f) or a reference rig (quadruped, mech)", true)
         .option("migration", "a victus.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
         .option("write", "also write the JSON report to this file")
         .flag("deformation", "measure LBS against DQS on a twisted, bent limb")
@@ -412,7 +412,7 @@ int cmd_skeleton(const std::vector<std::string>& a) {
 // controller or socket attachment. Exit 1 when there are errors.
 int cmd_character_check(const std::vector<std::string>& a) {
     cli::Parser p("victus character-check", "Check that a model can replace a VICTUS starter character");
-    p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (orion, nova)", true)
+    p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (orion, nova, mannequin_m, mannequin_f)", true)
         .flag("json", "print the report as JSON")
         .flag("any-joints", "do not warn when the joint count differs from the VICTUS skeleton")
         .flag("strict", "treat warnings as errors (exit 1)");

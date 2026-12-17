@@ -135,6 +135,10 @@ std::vector<EditorCommand> Editor::commands() {
 
     add("Entity: Add Orion (character)", {}, has_db && editing, [this] { (void)add_character("orion", {}, camera_.target); });
     add("Entity: Add Nova (character)", {}, has_db && editing, [this] { (void)add_character("nova", {}, camera_.target); });
+    add("Entity: Add Mannequin M (character)", {}, has_db && editing,
+        [this] { (void)add_character("mannequin_m", {}, camera_.target); });
+    add("Entity: Add Mannequin F (character)", {}, has_db && editing,
+        [this] { (void)add_character("mannequin_f", {}, camera_.target); });
     add("Entity: Add Ragdoll Lab", {}, has_db && editing, [this] { (void)add_ragdoll_lab(); });
     add("Entity: Make Ragdoll", {}, !selection_.empty() && can_make_ragdoll(selected()),
         [this] { (void)make_ragdoll(selected()); });

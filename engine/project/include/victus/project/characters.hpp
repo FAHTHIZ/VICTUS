@@ -23,13 +23,16 @@ struct CookedModel;
 namespace victus::project {
 
 struct StarterCharacter {
-    std::string_view id;           // "orion", "nova" (TemplateOptions::character)
+    std::string_view id;           // "orion", "nova", "mannequin_m", "mannequin_f" (TemplateOptions::character)
     std::string_view display_name; // "Orion"
     std::string_view description;
     std::string_view model_path; // project-relative, "assets/models/characters/victus_orion.glb"
     std::string_view uuid;       // stable asset identity written to the model's .meta
     float height = 1.70f;        // floor to top of the head in the model's own units (metres)
     bool default_helmet = true;  // the head variant shown unless asked otherwise (ADR-0247)
+    // false for the basic mannequins: one featureless shell primitive, no helmet/bare-head split
+    // and no face blend shapes (the skeleton, sockets and clip library are the same).
+    bool head_variants = true;
 };
 
 // TemplateOptions::character value for templates without a starter character.
