@@ -4274,3 +4274,14 @@ Verified (2-vCPU Linux VM, GCC 15.2 Debug `-Werror`, Mesa llvmpipe Vulkan):
 - `victus_render_tests` 82/82, `victus_scene_tests` 26/26, `victus_script_tests` 135/135 cases; the full `victus_gpu_tests` run (274/274 cases, 30,025 assertions); `compile_shaders.py --check` and `check_docs.py`.
 - Not verified: other GPUs and backends (D3D12, Metal), MSVC and macOS builds, more than one planar mirror per frame (by design only the nearest reflects).
 - Commit: see git log.
+
+## 2026-12-17 — More mirrors per frame (ADR-0282 follow-up)
+
+Built:
+- `SceneRenderer::add_mirror` accepts 64 mirrors per frame (was 16) and draws the nearest 16 the camera can see (`kMaxDrawnMirrors`). Before, the 17th submitted mirror was dropped even when it was the only one in view, so a house with night windows in every wall lost its bathroom mirror.
+- Test: `gpu mirror: many submitted mirrors draw the nearest ones in view` submits 30 small panes before the near mirror.
+
+Verified (2-vCPU Linux VM, GCC 15.2 Debug `-Werror`, Mesa llvmpipe Vulkan):
+- 31 submitted: 16 drawn, the near mirror owns the planar reflection (115 green pixels, the same as with one mirror). The other three mirror cases pass unchanged.
+- Not verified: other GPUs and backends.
+- Commit: see git log.
