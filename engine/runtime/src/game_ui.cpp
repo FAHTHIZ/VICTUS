@@ -162,6 +162,10 @@ void add_border(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float radius, float thickn
     }
 }
 
+// Rich-text decorations per run (draw_text's decor span).
+constexpr std::uint8_t kDecorItalic = 1, kDecorUnderline = 2, kDecorStrike = 4;
+constexpr float kItalicSlant = 0.2f; // horizontal shift per pixel above the baseline (about 11 degrees)
+
 } // namespace
 
 const text::FontStack& GameUiRenderer::stack_for(const gameui::DrawItem& item, bool bold, GameUiStats& stats) {
@@ -237,7 +241,7 @@ const text::Layout& GameUiRenderer::layout_for(const gameui::DrawItem& d, GameUi
 }
 
 void GameUiRenderer::draw_text(ImDrawList* dl, const gameui::DrawItem& d, const text::Layout& L, std::span<const std::uint32_t> colors,
-                               GameUiStats& stats) {
+                               std::span<const std::uint8_t> decor, GameUiStats& stats) {
     if (L.lines.empty()) return;
     const float total = L.height();
     float top = d.rect.y;
@@ -275,15 +279,50 @@ void GameUiRenderer::draw_text(ImDrawList* dl, const gameui::DrawItem& d, const 
         for (std::size_t i = 0; i < L.lines.size(); ++i) {
             const float x0 = std::floor(xs[i] + 0.5f);
             const float baseline = std::floor(top + L.line_height * static_cast<float>(i) + 0.5f) + std::round(L.ascent);
-            for (const text::Glyph& g : L.lines[i].glyphs) {
+            const auto& glyphs = L.lines[i].glyphs;
+            for (const text::Glyph& g : glyphs) {
                 const text::AtlasGlyph* a = atlas_.glyph(*L.faces[g.face], g.id, L.em);
                 if (!a || a->empty) continue;
                 const ImU32 col = override_color ? *override_color : (g.style < colors.size() ? colors[g.style] : base);
                 if ((col >> IM_COL32_A_SHIFT & 0xFF) == 0) continue;
                 const float gx = std::floor(x0 + g.x + 0.5f) + ox, gy = std::floor(baseline + g.y + 0.5f) + oy;
                 dl->PrimReserve(6, 4);
-                dl->PrimRectUV({gx + a->x0, gy + a->y0}, {gx + a->x1, gy + a->y1}, {a->u0, a->v0}, {a->u1, a->v1}, col);
+                const ImVec2 p0{gx + a->x0, gy + a->y0}, p1{gx + a->x1, gy + a->y1};
+                if (g.style < decor.size() && (decor[g.style] & kDecorItalic)) {
+                    // Synthesized oblique: shear about the baseline, the top leaning right.
+                    const float t = (gy - p0.y) * kItalicSlant, b = (gy - p1.y) * kItalicSlant;
+                    dl->PrimQuadUV({p0.x + t, p0.y}, {p1.x + t, p0.y}, {p1.x + b, p1.y}, {p0.x + b, p1.y}, {a->u0, a->v0}, {a->u1, a->v0},
+                                   {a->u1, a->v1}, {a->u0, a->v1}, col);
+                } else {
+                    dl->PrimRectUV(p0, p1, {a->u0, a->v0}, {a->u1, a->v1}, col);
+                }
                 ++stats.glyphs;
+            }
+            // Underline and strikethrough: one bar per visual run of glyphs sharing the decoration
+            // and colour, spanning their advances.
+            if (decor.empty()) continue;
+            const float thick = std::max(1.0f, std::round(L.em * 0.06f));
+            for (const std::uint8_t bit : {kDecorUnderline, kDecorStrike}) {
+                const float y = bit == kDecorUnderline ? std::round(baseline + L.em * 0.1f) : std::round(baseline - L.em * 0.28f);
+                for (std::size_t k = 0; k < glyphs.size();) {
+                    const std::uint16_t st = glyphs[k].style;
+                    if (st >= decor.size() || !(decor[st] & bit)) {
+                        ++k;
+                        continue;
+                    }
+                    const ImU32 col = override_color ? *override_color : (st < colors.size() ? colors[st] : base);
+                    const float l = x0 + glyphs[k].x;
+                    float r = l;
+                    while (k < glyphs.size() && glyphs[k].style < decor.size() && (decor[glyphs[k].style] & bit) &&
+                           (override_color || (glyphs[k].style < colors.size() ? colors[glyphs[k].style] : base) == col)) {
+                        r = std::max(r, x0 + glyphs[k].x + glyphs[k].advance);
+                        ++k;
+                    }
+                    if (r > l && (col >> IM_COL32_A_SHIFT & 0xFF) != 0) {
+                        dl->AddRectFilled({std::floor(l + 0.5f) + ox, y + oy}, {std::floor(r + 0.5f) + ox, y + thick + oy}, col);
+                        ++stats.decorations;
+                    }
+                }
             }
         }
     };
@@ -434,13 +473,21 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
         }
         case gameui::DrawItem::Kind::Text: {
             std::vector<std::uint32_t> colors;
+            std::vector<std::uint8_t> decor;
             if (d.rich) {
                 runs_ = gameui::parse_rich_text(d.text, d.color, d.bold, d.opacity);
                 colors.reserve(runs_.size());
-                for (const gameui::TextRun& r : runs_) colors.push_back(to_imgui(r.color));
+                bool any = false;
+                for (const gameui::TextRun& r : runs_) {
+                    colors.push_back(to_imgui(r.color));
+                    decor.push_back(static_cast<std::uint8_t>((r.italic ? kDecorItalic : 0) | (r.underline ? kDecorUnderline : 0) |
+                                                              (r.strike ? kDecorStrike : 0)));
+                    any = any || decor.back() != 0;
+                }
+                if (!any) decor.clear();
             }
             const text::Layout& layout = layout_for(d, stats);
-            draw_text(dl, d, layout, colors, stats);
+            draw_text(dl, d, layout, colors, decor, stats);
             break;
         }
         }

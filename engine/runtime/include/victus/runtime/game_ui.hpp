@@ -32,6 +32,7 @@ struct GameUiStats {
     std::uint32_t fonts{0};      // fonts loaded (built-in + project)
     std::uint32_t missing{0};    // images or fonts that could not be loaded this frame
     std::uint32_t glyphs{0};     // glyph quads drawn (shadows included)
+    std::uint32_t decorations{0}; // rich-text underline / strikethrough bars drawn (shadows included)
     std::uint32_t missing_glyphs{0}; // characters no font in the stack could draw
     std::uint32_t atlas_glyphs{0};   // glyphs resident in the glyph atlas
     std::uint32_t atlas_uploads{0};  // glyph atlas texture uploads this frame (0 or 1)
@@ -59,8 +60,9 @@ private:
     const text::Layout& layout_for(const gameui::DrawItem& item, GameUiStats& stats);
     // Draws `layout` in item.rect (alignment, vertical alignment, caret scrolling); `colors` maps
     // Glyph::style to a colour (rich text), else every glyph uses item.color.
+    // colors / decor: per rich-text run (glyph style index) colour and kDecor* bits; empty for plain text.
     void draw_text(ImDrawList* dl, const gameui::DrawItem& item, const text::Layout& layout, std::span<const std::uint32_t> colors,
-                   GameUiStats& stats);
+                   std::span<const std::uint8_t> decor, GameUiStats& stats);
 
     render::GpuContext* gpu_{nullptr};
     GpuAssetCache* assets_{nullptr}; // set per render (project font lookup)

@@ -927,7 +927,7 @@ TEST_CASE("ui widgets: text fields edit at the caret, submit, cancel and respect
     CHECK(editing(s).is_null());
 }
 
-TEST_CASE("ui rich text: bold and colour tags become styled runs") {
+TEST_CASE("ui rich text: bold, italic, underline, strikethrough and colour tags become styled runs") {
     const math::Color white{1, 1, 1, 1};
     auto runs = parse_rich_text("Score: <b>42</b> <color=#ff8000>hot</color> <color=red><b>!</b></color>", white, false, 0.5f);
     REQUIRE(runs.size() == 6);
@@ -945,10 +945,29 @@ TEST_CASE("ui rich text: bold and colour tags become styled runs") {
     CHECK(runs[5].bold);
     CHECK(runs[5].color.g == doctest::Approx(0.23f));
     // Unknown tags and broken markup stay literal; unbalanced closers are ignored.
-    runs = parse_rich_text("a <i>b</i> </b></color> c < d <color=nope>e", white, true);
+    runs = parse_rich_text("a <x>b</x> </b></i></color> c < d <color=nope>e", white, true);
     REQUIRE(runs.size() == 1);
-    CHECK(runs[0].text == "a <i>b</i>  c < d <color=nope>e");
+    CHECK(runs[0].text == "a <x>b</x>  c < d <color=nope>e");
     CHECK(runs[0].bold);
+    CHECK_FALSE(runs[0].italic);
+    // Italic, underline and strikethrough nest with each other and with bold / colour.
+    runs = parse_rich_text("<i>it <u>both</u></i> <s>gone</s> <u><color=red>red</color></u>", white, false);
+    REQUIRE(runs.size() == 6);
+    CHECK(runs[0].text == "it ");
+    CHECK(runs[0].italic);
+    CHECK_FALSE(runs[0].underline);
+    CHECK(runs[1].text == "both");
+    CHECK(runs[1].italic);
+    CHECK(runs[1].underline);
+    CHECK(runs[2].text == " ");
+    CHECK_FALSE(runs[2].italic);
+    CHECK(runs[3].text == "gone");
+    CHECK(runs[3].strike);
+    CHECK_FALSE(runs[3].underline);
+    CHECK(runs[4].text == " ");
+    CHECK(runs[5].text == "red");
+    CHECK(runs[5].underline);
+    CHECK(runs[5].color.g == doctest::Approx(0.23f));
 
     register_components();
     Scene s;

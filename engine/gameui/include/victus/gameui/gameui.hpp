@@ -90,8 +90,10 @@ struct UiTextComponent {
     math::Color shadow_color{0, 0, 0, 0.45f}; // alpha 0 = no shadow
     math::Vec2 shadow_offset{0, 2};
     std::string font;                // project font asset (.ttf/.otf under assets/); empty = built-in
-    // Inline markup: <b>bold</b>, <color=#ff8800>colour</color> (#rrggbb, #rrggbbaa or a name such
-    // as red, green, blue, yellow, orange, white, black, gray), nestable. Unknown tags stay literal.
+    // Inline markup: <b>bold</b>, <i>italic</i>, <u>underline</u>, <s>strikethrough</s>,
+    // <color=#ff8800>colour</color> (#rrggbb, #rrggbbaa or a name such as red, green, blue, yellow,
+    // orange, white, black, gray), nestable. Italic is a synthesized slant of the same font. Unknown
+    // tags stay literal.
     bool rich{false};
     TextDirection direction{TextDirection::Auto};
 };
@@ -264,6 +266,9 @@ struct TextRun {
     std::string text;
     math::Color color;
     bool bold{false};
+    bool italic{false};    // <i>: drawn slanted (synthesized oblique)
+    bool underline{false}; // <u>
+    bool strike{false};    // <s>: a line through the middle of the text
 };
 // Splits UiText markup into runs (see UiTextComponent::rich). Explicit colours keep their own
 // alpha multiplied by `opacity`; text outside tags uses `base`.
