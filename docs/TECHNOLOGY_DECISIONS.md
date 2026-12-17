@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0276: Checkpoints keep character controller velocity
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** `save.checkpoint` stamps each rigid body's live velocity into the saved scene as its initial velocity, so restored bodies keep moving. Character controllers (3D `CharacterController` on Jolt `CharacterVirtual`, 2D `CharacterController2D` on Box2D) had no initial-velocity field, so a quick save taken mid-jump or mid-fall restored the character hanging in the air at rest: it dropped straight down and lost its momentum. KNOWN_LIMITATIONS listed it.
+
+**Decision:**
+- `CharacterControllerComponent::velocity` (Vec3) and `CharacterController2DComponent::velocity` (Vec2), shown in the Inspector: the velocity a character starts with when its simulation object is created. Default zero, so existing scenes and their saved files are unchanged in behaviour.
+- A character rebuilt because its component was edited keeps its live velocity, unless the edit changed `velocity` itself, which then applies (an editor or script way to launch a character).
+- `save.checkpoint` writes each simulated character's live velocity (`character_state().velocity`) into that field in the saved scene copy only; the live component keeps its authored value, as for rigid bodies.
+
+**Consequences:**
+- A character restored mid-jump keeps rising and drifting sideways and lands where it would have.
+- The walking input set by `move_character` is not saved (it persists in the live world until changed): scripts and Behaviours that call it every update are unaffected; a script that sets it once must set it again after `save.restore`. Pending jumps and drop-through timers are not saved either.
+
 ### ADR-0275: zstd-compressed save games
 
 **Status:** Accepted (2026-12-17).

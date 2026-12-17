@@ -148,11 +148,13 @@ bool multiplayer(scene::Scene& s) { return net::role_of(s) != net::Role::Offline
 
 // save.checkpoint(slot, label?) -> true | nil, error. Also used by ScriptHost::checkpoint.
 // A checkpoint's scene copy stores each simulated rigid body's live velocity as its initial
-// velocity (RigidBody / RigidBody2D `linear_velocity`, `angular_velocity`), so restored bodies
-// continue moving instead of restarting at rest. Characters keep only their position.
+// velocity (RigidBody / RigidBody2D `linear_velocity`, `angular_velocity`) and each simulated
+// character's as CharacterController / CharacterController2D `velocity` (ADR-0276), so restored
+// bodies and characters continue moving instead of restarting at rest.
 void stamp_body_velocities(scene::Scene& s, Value& doc) {
     physics::PhysicsWorld* w = physics::world_of(s);
     if (!w || !doc.is_object()) return;
+    const auto vec3 = [](math::Vec3 v) { return Value(json::Array{Value(v.x), Value(v.y), Value(v.z)}); };
     for (auto& [key, entities] : doc.as_object()) {
         if (key != "entities" || !entities.is_array()) continue;
         for (Value& ent : entities.as_array()) {
@@ -160,18 +162,27 @@ void stamp_body_velocities(scene::Scene& s, Value& doc) {
             Uuid id;
             if (!Uuid::parse(ent["uuid"].as_string_or(""), id)) continue;
             const Entity e = s.find(id);
-            if (e.is_null() || !w->has_body(e)) continue;
+            if (e.is_null()) continue;
+            const bool body = w->has_body(e);
+            const physics::CharacterState ch = w->character_state(e);
+            if (!body && !ch.valid) continue;
             for (auto& [ckey, comps] : ent.as_object()) {
                 if (ckey != "components" || !comps.is_object()) continue;
                 for (auto& [name, comp] : comps.as_object()) {
                     if (!comp.is_object()) continue;
-                    const math::Vec3 v = w->linear_velocity(e), a = w->angular_velocity(e);
-                    if (name == "RigidBody") {
-                        comp.set("linear_velocity", Value(json::Array{Value(v.x), Value(v.y), Value(v.z)}));
-                        comp.set("angular_velocity", Value(json::Array{Value(a.x), Value(a.y), Value(a.z)}));
-                    } else if (name == "RigidBody2D") {
-                        comp.set("linear_velocity", Value(json::Array{Value(v.x), Value(v.y)}));
-                        comp.set("angular_velocity", Value(a.z));
+                    if (body && (name == "RigidBody" || name == "RigidBody2D")) {
+                        const math::Vec3 v = w->linear_velocity(e), a = w->angular_velocity(e);
+                        if (name == "RigidBody") {
+                            comp.set("linear_velocity", vec3(v));
+                            comp.set("angular_velocity", vec3(a));
+                        } else {
+                            comp.set("linear_velocity", Value(json::Array{Value(v.x), Value(v.y)}));
+                            comp.set("angular_velocity", Value(a.z));
+                        }
+                    } else if (ch.valid && name == "CharacterController") {
+                        comp.set("velocity", vec3(ch.velocity));
+                    } else if (ch.valid && name == "CharacterController2D") {
+                        comp.set("velocity", Value(json::Array{Value(ch.velocity.x), Value(ch.velocity.y)}));
                     }
                 }
             }
