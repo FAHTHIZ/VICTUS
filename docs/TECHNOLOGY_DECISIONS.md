@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0300: Pedestrians wait for the walk phase at signalled junctions
+
+**Context:** ADR-0293 pedestrians cross when no car is on or near the crossing. At a signalled junction that meant stepping out during the approach's green whenever a gap appeared, so cars accelerating from the stop line braked hard for them, and a queue of cars at red (stopped, so not "moving towards") did not hold a pedestrian back from walking in front of cars about to go.
+
+- Every crossing is 2 m into a road from its junction, just past the stop line of that road's inbound lane. `procgen::crossing_signals(city, graph)` finds, per crossing, the driving lane that ends within 8 m of it heading towards it into a signalled connector, and stores that connector's signal and phase. It runs once per traffic graph (cached in `CityWorld`).
+- `walk_time_left(graph, cs, t)` uses the same split-phase timing as `LaneGraph::light`: 0 during the approach's green and amber, otherwise the seconds until its next green; infinite without a signal.
+- A waiting pedestrian starts only when the walk time left covers the road width at its walking speed plus 1 s, and the ADR-0293 gap test also passes (cars turning in from other approaches). The give-up time at a light is the longer of 20 s and the signal cycle plus 5 s, so walkers do not abandon a crossing just before their phase. `CityStats` reports `signal_crossings` and `waiting_for_light`.
+
+**Consequences:**
+- Junction crossings follow the lights and cars leaving the stop line are no longer cut off; mid-block behaviour and unsignalled junctions are unchanged.
+- There is no exclusive pedestrian phase or pedestrian signal head; turning cars from other approaches still rely on the obstacle braking.
+
 ### ADR-0299: Per-field Apply for prefab overrides
 
 **Context:** ADR-0297 made Revert per field, but Apply... still wrote the instance's whole component into the prefab. Applying a tuned lamp intensity also pushed that instance's custom range into every other instance, which is the opposite of what a field-level override list suggests.

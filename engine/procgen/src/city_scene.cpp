@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <mutex>
 
 namespace victus::procgen {
@@ -331,6 +332,45 @@ bool passes(float from, float to, float s, float length) {
 
 } // namespace
 
+std::vector<CrossingSignal> crossing_signals(const City& city, const traffic::LaneGraph& graph) {
+    std::vector<CrossingSignal> out(city.crossings.size());
+    for (std::size_t i = 0; i < city.crossings.size(); ++i) {
+        const Crosswalk& x = city.crossings[i];
+        float best = 8.0f; // m from the lane's end to the crossing
+        for (const traffic::Lane& l : graph.lanes) {
+            if (l.connector || l.points.size() < 2 || l.next.empty()) continue;
+            const traffic::Lane& into = graph.lanes[l.next.front()];
+            if (!into.connector || into.signal >= graph.signals.size()) continue;
+            const Vec3 end = l.points.back();
+            const Vec3 dir = end - l.points[l.points.size() - 2];
+            const Vec3 to = x.center() - end;
+            if (dir.x * to.x + dir.z * to.z <= 0.0f) continue; // the crossing must be ahead
+            const float d = distance_to_segment(end, x.path[1], x.path[2]);
+            if (d < best) {
+                best = d;
+                out[i] = {into.signal, into.phase};
+            }
+        }
+    }
+    return out;
+}
+
+float walk_time_left(const traffic::LaneGraph& graph, const CrossingSignal& cs, double t) {
+    if (cs.signal >= graph.signals.size()) return std::numeric_limits<float>::infinity();
+    const traffic::Signal& sig = graph.signals[cs.signal];
+    const double cycle = sig.cycle();
+    if (!(cycle > 0)) return std::numeric_limits<float>::infinity();
+    double local = std::fmod(t + static_cast<double>(sig.offset), cycle);
+    if (local < 0) local += cycle;
+    const double slot = static_cast<double>(sig.green + sig.amber + sig.all_red);
+    const double start = static_cast<double>(cs.phase) * slot; // this approach's green begins
+    const double into = local - start;
+    if (into >= 0 && into < static_cast<double>(sig.green + sig.amber)) return 0.0f; // cars are going
+    double left = start - local;
+    if (left < 0) left += cycle;
+    return static_cast<float>(left);
+}
+
 void update_pedestrians(scene::Scene& scene, float dt) {
     const City* city = scene_city(scene);
     if (!city || city->walks.empty()) return;
@@ -348,7 +388,17 @@ void update_pedestrians(scene::Scene& scene, float dt) {
             cars.push_back({{m[3].x, m[3].y, m[3].z}, a.speed});
         });
     };
-    std::uint32_t crossing_now = 0, waiting_now = 0;
+    std::uint32_t crossing_now = 0, waiting_now = 0, waiting_for_light = 0;
+    // Signals of the crossings (ADR-0300), when the city has traffic.
+    const traffic::LaneGraph* graph = traffic::traffic_graph(scene);
+    if (graph != cw.signals_graph) {
+        cw.signals_graph = graph;
+        cw.signals = graph ? crossing_signals(*city, *graph) : std::vector<CrossingSignal>{};
+        cw.stats.signal_crossings = static_cast<std::uint32_t>(
+            std::count_if(cw.signals.begin(), cw.signals.end(), [](const CrossingSignal& c) { return c.signal != traffic::kNone; }));
+    }
+    const auto* tw = w.resource<traffic::TrafficWorld>();
+    const double traffic_time = tw ? tw->time : 0.0;
     w.each<PedestrianComponent, scene::Transform>([&](Entity e, PedestrianComponent& p, scene::Transform& t) {
         if (!p.enabled || p.loop >= city->walks.size()) return;
         auto* obstacle = w.get<traffic::TrafficObstacleComponent>(e);
@@ -361,10 +411,18 @@ void update_pedestrians(scene::Scene& scene, float dt) {
             float step = speed * dt;
             if (at_kerb) {
                 gather_cars();
-                if (!road_clear(x, cars)) {
+                // At a signalled junction, only start while the approach is red with time to get
+                // across (ADR-0300); wait up to a full cycle for it.
+                const std::size_t xi = static_cast<std::size_t>(p.crossing);
+                const bool signalled = graph && xi < cw.signals.size() && cw.signals[xi].signal != traffic::kNone;
+                const float road = math::length(x.path[2] - x.path[1]);
+                const bool light_ok = !signalled || walk_time_left(*graph, cw.signals[xi], traffic_time) >= road / std::max(speed, 0.1f) + 1.0f;
+                const float give_up = signalled ? std::max(kGiveUp, graph->signals[cw.signals[xi].signal].cycle() + 5.0f) : kGiveUp;
+                if (!light_ok || !road_clear(x, cars)) {
                     p.waited += dt;
                     step = 0.0f;
-                    if (p.waited > kGiveUp) { // give up: back onto the loop it came from
+                    if (!light_ok) ++waiting_for_light;
+                    if (p.waited > give_up) { // give up: back onto the loop it came from
                         p.crossing = -1;
                         p.waited = 0.0f;
                         p.distance = x.s[p.from_end];
@@ -434,6 +492,7 @@ void update_pedestrians(scene::Scene& scene, float dt) {
     });
     cw.stats.crossing_now = crossing_now;
     cw.stats.waiting_now = waiting_now;
+    cw.stats.waiting_for_light = waiting_for_light;
 }
 
 void add_procgen_systems(gameplay::Simulation& sim) {
