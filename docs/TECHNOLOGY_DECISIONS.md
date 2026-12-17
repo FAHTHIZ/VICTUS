@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0268: A 32-byte json::Value and bulk copies in the JSON reader and writer
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Scenes, prefabs, project files and asset metadata are JSON documents read by `core::json`. A `Value` held a string, an array pointer and an object pointer side by side (64 bytes), and the reader and writer handled strings one character at a time. Loading a 10,000-entity scene spent about 33 ms in parsing. An outside analysis of GTA Online's loading (https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/) shows how a JSON catalogue can make a game load slowly when the parser rescans its input.
+
+**Decision:**
+- `Value` stores its type, a `double` (booleans as 0 or 1) and one `std::shared_ptr<void>` for a string, array or object, which shrinks it to 32 bytes and keeps copy-on-write.
+- The reader copies runs of plain string characters in one go and builds arrays and objects on reusable scratch stacks, then moves them into vectors of exactly the right size.
+- The writer appends plain runs in one go and formats integers with `std::to_chars`.
+- Benchmarks `scene/parse_10k`, `scene/load_10k`, `json/parse_catalog_63k_items` and `json/parse_catalog_31k_items` measure the path and show parse time growing linearly with the number of items.
+
+**Consequences:**
+- On the 2-vCPU sandbox: `scene/parse_10k` takes 25.1 ms instead of 32.9 ms, `scene/stringify_10k` 14.0 ms instead of 20.0 ms, and a 16 MB catalogue parses in 78 ms instead of 112 ms and writes in 32 ms instead of 61 ms.
+- Code outside `json.cpp` is unchanged; the public API is the same.
+
 ### ADR-0267: A beginner website on GitHub Pages
 
 **Status:** Accepted (2026-12-17).
@@ -3079,7 +3095,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences:**
 - The pictures add about 120 KB to the editor binary and must be retaken when a template changes how it looks.
-- Some previews are cropped to leave out a template's help panel; the 2D template's still shows part of it.
+- Some previews are cropped to leave out a template's help panel. The 2D preview was retaken with its panel hidden when the template got drawn art.
 
 ### ADR-0265: Sprites in 3D scenes and a Hybrid 2.5D template
 

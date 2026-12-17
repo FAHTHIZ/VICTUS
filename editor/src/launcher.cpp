@@ -37,6 +37,8 @@ std::span<const std::uint8_t> kPreview_nocode3d();
 std::span<const std::uint8_t> kPreview_hybrid();
 std::span<const std::uint8_t> kPreview_simulation();
 std::span<const std::uint8_t> kPreview_multiplayer();
+// Generated from editor/data/brand/vix.png.
+std::span<const std::uint8_t> kMascot_vix();
 } // namespace embedded
 
 namespace sfs = std::filesystem;
@@ -64,6 +66,7 @@ std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
     if (id == "hybrid") return embedded::kPreview_hybrid();
     if (id == "simulation") return embedded::kPreview_simulation();
     if (id == "multiplayer") return embedded::kPreview_multiplayer();
+    if (id == "vix") return embedded::kMascot_vix(); // the mascot, drawn in the sidebar
     return {};
 }
 
@@ -375,10 +378,25 @@ void Editor::draw_launcher() {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tk::kSurfaceBase);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tk::kSpace5, tk::kSpace6));
     ImGui::BeginChild("##side", ImVec2(side_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+    // Vix beside the wordmark; without the picture the wordmark stands alone.
+    const float vix = 52.0f * ui_scale_;
+    const TemplatePreview* mascot = template_preview("vix");
+    const ImVec2 head = ImGui::GetCursorScreenPos();
+    if (mascot) {
+        ImGui::GetWindowDrawList()->AddImage(ImTextureRef(ui::UiContext::texture_id(mascot->texture)), head,
+                                             ImVec2(head.x + vix, head.y + vix));
+        ImGui::SetCursorScreenPos(ImVec2(head.x + vix + tk::kSpace3, head.y + vix * 0.08f));
+        ImGui::BeginGroup();
+    }
     ImGui::PushFont(kit::bold_font(), ImGui::GetStyle().FontSizeBase * tk::kTypeTitle);
     ImGui::TextColored(tk::kAccent, "VICTUS");
     ImGui::PopFont();
     ImGui::TextColored(tk::kTextMuted, "Studio %s", build::version());
+    if (mascot) {
+        ImGui::EndGroup();
+        ImGui::SetCursorScreenPos(ImVec2(head.x, std::max(ImGui::GetCursorScreenPos().y, head.y + vix)));
+        ImGui::Dummy(ImVec2(0, 0));
+    }
     ImGui::Dummy(ImVec2(0, tk::kSpace6));
     const LauncherPage page = launcher_page();
     const std::string recent_count =
