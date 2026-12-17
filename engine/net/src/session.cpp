@@ -54,6 +54,8 @@ constexpr std::size_t kMaxTravelParamsBytes = 16 * 1024;
 constexpr std::size_t kMaxComponentBytes = 64 * 1024;
 enum SpawnKind : std::uint8_t { kSceneEntity = 0, kPlayer = 1 };
 constexpr std::size_t kMaxInputFrames = 8;
+// Session time per server tick, exactly as clients stamp snapshot samples (tick * float(1/60)).
+constexpr double kTickSeconds = static_cast<double>(1.0f / 60.0f);
 constexpr std::size_t kMaxGameId = 256;
 constexpr std::size_t kMaxPlayerName = 32;
 constexpr float kResendInterval = 1.0f; // unchanged transforms are re-sent this often (loss recovery)
@@ -94,6 +96,7 @@ struct InputFrame {
     bool pad{false};
     std::uint16_t pad_buttons{0};
     std::array<std::int16_t, gameplay::kGamepadAxisCount> pad_axes{};
+    double view{-1}; // server: session time the client displayed when it sampled this frame
 };
 
 std::int16_t quantize_axis(float v) {
@@ -141,6 +144,9 @@ public:
         prev_buttons_ = buttons_;
         prev_axes_ = axes_;
     }
+    [[nodiscard]] KeyBits keys() const noexcept { return cur_; }
+    [[nodiscard]] std::uint8_t mouse_bits() const noexcept { return mouse_; }
+    [[nodiscard]] std::uint16_t button_bits() const noexcept { return buttons_; }
     [[nodiscard]] bool key_down(std::string_view k) const override { return cur_.test(key_index(k)); }
     [[nodiscard]] bool key_pressed(std::string_view k) const override {
         const int i = key_index(k);
@@ -538,6 +544,10 @@ struct NetServer::Impl {
         std::uint64_t token{0}; // presented by this client to reclaim its character after a drop
         std::deque<InputFrame> inputs;
         std::uint32_t last_received_seq{0}, last_processed_seq{0};
+        std::uint64_t holds{0}, merges{0};
+        double view_time{-1}; // of the newest applied frame
+        float view_lag_ms{0};
+        std::uint64_t rewinds{0}, rewinds_clamped{0};
         RemoteInput input;
         double echo_time{0}, echo_received{0};
         float snapshot_accum{0};
@@ -616,6 +626,7 @@ struct NetServer::Impl {
         scene = &s;
         begun = true;
         templates = park_templates(s);
+        lag_history.clear();
         auto& routing = s.world().set_resource<gameplay::InputRouting>();
         routing.route = [this](Entity e, const gameplay::InputSource* fallback) -> const gameplay::InputSource* {
             if (!scene || !scene->world().alive(e)) return fallback;
@@ -954,7 +965,9 @@ struct NetServer::Impl {
         }
         const double client_time = r.f64();
         const std::uint32_t snapshot_ack = r.u32();
-        if (!r.done()) return violation(c, "malformed input");
+        const double view_time = r.f64();
+        if (!r.done() || !std::isfinite(view_time)) return violation(c, "malformed input");
+        for (std::uint8_t i = 0; i < count; ++i) frames[i].view = view_time > 0 ? view_time - i * kTickSeconds : -1;
         if (snapshot_ack > c.snapshot_seq) return violation(c, "acknowledged an unsent snapshot");
         c.snapshot_ack = std::max(c.snapshot_ack, snapshot_ack);
         constexpr std::uint64_t kValidHi = kKeyCount > 64 ? (1ull << (kKeyCount - 64)) - 1 : 0;
@@ -1033,6 +1046,141 @@ struct NetServer::Impl {
         }
     }
 
+    // One server tick of client input. An empty queue repeats the last input; the frames that
+    // arrive later then stay queued one tick longer, so the queue grows to absorb the link's
+    // jitter (measured in ADR-0271: paying held ticks back drains it and costs more corrections).
+    // Beyond input_buffer, frames are merged: the newest state plus every press of a skipped frame.
+    void consume_input(Client& c) {
+        if (c.inputs.empty()) {
+            ++c.holds;
+            c.input.hold();
+            return;
+        }
+        InputFrame f = c.inputs.front();
+        c.inputs.pop_front();
+        KeyBits prev = c.input.keys();
+        std::uint8_t prev_mouse = c.input.mouse_bits();
+        std::uint16_t prev_buttons = c.input.button_bits();
+        while (c.inputs.size() > options.input_buffer) {
+            const InputFrame next = c.inputs.front();
+            c.inputs.pop_front();
+            ++c.merges;
+            KeyBits pressed;
+            pressed.lo = f.keys.lo & ~prev.lo;
+            pressed.hi = f.keys.hi & ~prev.hi;
+            const auto mouse_pressed = static_cast<std::uint8_t>(f.mouse & ~prev_mouse);
+            const auto buttons_pressed = static_cast<std::uint16_t>(f.pad_buttons & ~prev_buttons);
+            prev = f.keys;
+            prev_mouse = f.mouse;
+            prev_buttons = f.pad_buttons;
+            InputFrame m = next;
+            m.keys = next.keys | pressed;
+            m.mouse = static_cast<std::uint8_t>(next.mouse | mouse_pressed);
+            m.pad_buttons = static_cast<std::uint16_t>(next.pad_buttons | buttons_pressed);
+            m.pad = next.pad || f.pad;
+            f = m;
+        }
+        c.input.apply(f);
+        c.last_processed_seq = f.seq;
+        if (f.view > 0) {
+            c.view_time = f.view;
+            c.view_lag_ms = static_cast<float>((static_cast<double>(tick) * kTickSeconds - f.view) * 1000.0);
+        }
+    }
+
+    // ---- lag compensation (ADR-0271) ----
+    // Local transforms of every replicated entity at each tick, as sent in that tick's snapshots,
+    // kept for max_rewind (+ two ticks for interpolation). Sorted by entity for lookups.
+    struct Pose {
+        std::uint64_t key{0};
+        Transform local;
+    };
+    struct LagFrame {
+        double t{0};
+        std::vector<Pose> poses;
+    };
+    std::deque<LagFrame> lag_history;
+    std::uint64_t rewinds{0}, rewinds_clamped{0};
+
+    void record_poses(Scene& s) {
+        if (options.max_rewind <= 0) {
+            lag_history.clear();
+            return;
+        }
+        const double t = static_cast<double>(tick) * kTickSeconds;
+        if (!lag_history.empty() && lag_history.back().t >= t) return;
+        LagFrame f;
+        // Reuse the oldest frame's storage once it falls out of the window.
+        while (lag_history.size() > 1 && lag_history[1].t <= t - options.max_rewind - kTickSeconds) {
+            f = std::move(lag_history.front());
+            lag_history.pop_front();
+        }
+        f.t = t;
+        f.poses.clear();
+        for (const auto& [id, tr] : tracked)
+            if (const auto* x = s.world().get<Transform>(tr.e)) f.poses.push_back({tr.e.bits(), *x});
+        std::sort(f.poses.begin(), f.poses.end(), [](const Pose& a, const Pose& b) { return a.key < b.key; });
+        lag_history.push_back(std::move(f));
+    }
+
+    static const Transform* pose_in(const LagFrame& f, Entity e) {
+        const auto it = std::lower_bound(f.poses.begin(), f.poses.end(), e.bits(), [](const Pose& p, std::uint64_t k) { return p.key < k; });
+        return it != f.poses.end() && it->key == e.bits() ? &it->local : nullptr;
+    }
+
+    std::optional<Transform> pose_at(Entity e, double t) const {
+        if (lag_history.empty()) return std::nullopt;
+        const auto after = std::lower_bound(lag_history.begin(), lag_history.end(), t, [](const LagFrame& f, double k) { return f.t < k; });
+        if (after == lag_history.end()) return std::nullopt;
+        const Transform* b = pose_in(*after, e);
+        if (after == lag_history.begin()) return b ? std::optional<Transform>(*b) : std::nullopt;
+        const LagFrame& fa = *(after - 1);
+        const Transform* a = pose_in(fa, e);
+        if (!a || !b) return a ? std::optional<Transform>(*a) : (b ? std::optional<Transform>(*b) : std::nullopt);
+        const float u = static_cast<float>((t - fa.t) / std::max(1e-9, after->t - fa.t));
+        Transform x;
+        x.position = math::lerp(a->position, b->position, u);
+        x.rotation = math::slerp(a->rotation, b->rotation, u);
+        x.scale = math::lerp(a->scale, b->scale, u);
+        return x;
+    }
+
+    std::optional<math::Mat4> rewind_delta(Entity root, double t) const {
+        if (t < 0 || !scene || lag_history.empty() || t >= lag_history.back().t - 1e-9) return std::nullopt;
+        if (!scene->world().alive(root)) return std::nullopt;
+        const auto then = pose_at(root, t);
+        if (!then) return std::nullopt;
+        const Entity parent = scene->parent(root);
+        const math::Mat4 parent_world = parent.is_null() ? math::Mat4::identity() : scene->world_matrix(parent);
+        return parent_world * then->matrix() * math::inverse(scene->world_matrix(root));
+    }
+
+    LagView lag_view(Entity shooter) {
+        if (options.max_rewind <= 0 || !scene || lag_history.empty() || !scene->world().alive(shooter)) return {};
+        const std::uint16_t owner = owner_of(*scene, shooter);
+        if (owner == kServerId) return {}; // the server's own (or the host's) shots see the present
+        Client* c = nullptr;
+        for (auto& [peer, cl] : clients)
+            if (cl.welcomed && cl.id == owner) c = &cl;
+        if (!c || c->view_time <= 0) return {};
+        const double newest = lag_history.back().t;
+        double back = newest - c->view_time;
+        LagView v;
+        // A view ahead of the server (beyond a tick of clock noise) or older than the window is a
+        // claim the server does not honour: it is clamped and counted.
+        v.clamped = back < -kTickSeconds || back > options.max_rewind + 1e-6;
+        back = std::clamp(back, 0.0, static_cast<double>(options.max_rewind));
+        v.time = newest - back;
+        v.rewind_ms = static_cast<float>(back * 1000.0);
+        ++c->rewinds;
+        ++rewinds;
+        if (v.clamped) {
+            ++c->rewinds_clamped;
+            ++rewinds_clamped;
+        }
+        return v;
+    }
+
     void receive(Scene& s, double t) {
         VICTUS_PROFILE_SCOPE("net.server.receive");
         now = t;
@@ -1046,24 +1194,7 @@ struct NetServer::Impl {
         for (auto& [peer, c] : clients) {
             if (!c.welcomed) continue;
             c.tokens = std::min(options.message_rate, c.tokens + options.message_rate / 60.0f);
-            if (c.inputs.empty()) {
-                c.input.hold();
-                continue;
-            }
-            InputFrame f = c.inputs.front();
-            c.inputs.pop_front();
-            while (c.inputs.size() > options.input_buffer) {
-                const InputFrame next = c.inputs.front();
-                c.inputs.pop_front();
-                f.keys = f.keys | next.keys; // keep presses from skipped frames
-                f.mouse |= next.mouse;
-                f.pad_buttons |= next.pad_buttons; // newest axes, merged buttons
-                f.pad = f.pad || next.pad;
-                f.pad_axes = next.pad_axes;
-                f.seq = next.seq;
-            }
-            c.input.apply(f);
-            c.last_processed_seq = f.seq;
+            consume_input(c);
         }
         ++tick;
         in_meter.tick(now);
@@ -1226,6 +1357,7 @@ struct NetServer::Impl {
             last_snapshot_bytes = static_cast<std::uint32_t>(sw.size());
             last_deferred = deferred;
         }
+        record_poses(s);
         out_meter.tick(now);
         // Flush what this tick produced now; anything that arrives meanwhile is handled next tick.
         transport->poll(now, pending);
@@ -1263,6 +1395,9 @@ void NetServer::receive(Scene& scene, double now) {
 }
 
 void NetServer::replicate(Scene& scene, double now, float dt) { impl_->replicate(scene, now, dt); }
+
+LagView NetServer::lag_view(Entity shooter) { return impl_->lag_view(shooter); }
+std::optional<math::Mat4> NetServer::rewind_delta(Entity root, double time) const { return impl_->rewind_delta(root, time); }
 
 void NetServer::shutdown(double now) {
     Impl& m = *impl_;
@@ -1329,6 +1464,8 @@ NetDiagnostics NetServer::diagnostics() const {
     d.snapshot_bytes = m.last_snapshot_bytes;
     d.entities_deferred = m.last_deferred;
     d.rejected_messages = m.rejected;
+    d.rewinds = m.rewinds;
+    d.rewinds_clamped = m.rewinds_clamped;
     d.held_players = static_cast<std::uint32_t>(m.held.size());
     d.encrypted = m.transport->encrypted();
     d.status = "serving " + std::to_string(d.clients) + " client(s) over " + std::string(m.transport->name());
@@ -1396,6 +1533,11 @@ std::vector<ClientDiagnostics> NetServer::client_diagnostics() const {
         d.snapshot_seq = c.snapshot_seq;
         d.snapshot_ack = c.snapshot_ack;
         d.input_queue = static_cast<std::uint32_t>(c.inputs.size());
+        d.input_holds = c.holds;
+        d.input_merges = c.merges;
+        d.view_lag_ms = c.view_lag_ms;
+        d.rewinds = c.rewinds;
+        d.rewinds_clamped = c.rewinds_clamped;
         d.violations = c.violations;
         d.encrypted = ps.encrypted;
         out.push_back(std::move(d));
@@ -1446,6 +1588,9 @@ struct NetClient::Impl {
         std::uint16_t owner{kServerId};
         bool local{false};
         std::deque<Sample> samples;
+        // Newest snapshot time that left this entity out (unchanged since its baseline, so it was
+        // still at its last sample then); -1 = none since the last sample.
+        double still_at{-1};
         bool confirmed{true}; // re-announced by the server since the last rejoin
         bool player{false};
         std::uint64_t updates{0}, bytes{0}, var_updates{0}, var_bytes{0}; // replication()
@@ -1466,6 +1611,7 @@ struct NetClient::Impl {
     float last_error{0};
     std::uint64_t corrections{0};
 
+    double render_time{0};  // server time remote entities were last shown at (sent with input)
     double clock_offset{0}; // estimated server time - local time
     bool clock_valid{false};
     float rtt_ms{0};
@@ -1619,6 +1765,17 @@ struct NetClient::Impl {
         }
         Remote rm{e, owner, st.local, {}};
         rm.player = kind == kPlayer;
+        // Snapshots may have carried this entity before its (reliable, possibly retransmitted)
+        // spawn arrived. They were acknowledged, so the server will not repeat an unchanged state:
+        // start from the newest one instead of the position in the spawn message.
+        if (!st.local && !views.empty())
+            if (const QState* known = find_state(views.back().second, net_id)) {
+                if (auto* tr = scene->world().get<Transform>(e)) {
+                    tr->position = position_of(*known);
+                    tr->rotation = rotation_of(*known);
+                }
+                rm.samples.push_back({static_cast<double>(last_snapshot_tick) * kTickDt, position_of(*known), rotation_of(*known)});
+            }
         entities[net_id] = std::move(rm);
     }
 
@@ -1826,8 +1983,24 @@ struct NetClient::Impl {
                 reconcile(ack, en.p);
                 continue;
             }
+            // Resuming after a pause: it stood at its last sample until `still_at`, so it starts
+            // moving from there instead of sliding over the whole pause.
+            if (!rm.samples.empty() && rm.still_at > rm.samples.back().t + 1e-9) {
+                const Sample last = rm.samples.back();
+                rm.samples.push_back({rm.still_at, last.p, last.q});
+            }
+            rm.still_at = -1;
             rm.samples.push_back({server_time, en.p, en.q});
             while (rm.samples.size() > 32) rm.samples.pop_front();
+        }
+        // Entities a decoded snapshot leaves out did not change since its baseline: still there.
+        if (list.size() < entities.size()) {
+            std::vector<std::uint32_t> sent;
+            sent.reserve(list.size());
+            for (const Entry& en : list) sent.push_back(en.id);
+            std::sort(sent.begin(), sent.end());
+            for (auto& [eid, rm] : entities)
+                if (!rm.local && !rm.samples.empty() && !std::binary_search(sent.begin(), sent.end(), eid)) rm.still_at = server_time;
         }
     }
 
@@ -1970,6 +2143,7 @@ struct NetClient::Impl {
         }
         w.f64(now);
         w.u32(snapshot_ack);
+        w.f64(render_time); // what remote entities looked like on screen (lag compensation)
         send(Channel::Unreliable, w);
     }
 
@@ -1998,6 +2172,7 @@ struct NetClient::Impl {
         }
         // Everything else: interpolate between snapshots `interpolation_delay` in the past.
         const double render = now + clock_offset - options.interpolation_delay;
+        if (clock_valid) render_time = render;
         for (auto& entry : entities) {
             auto& rm = entry.second;
             if (rm.local || rm.samples.empty() || !w.alive(rm.e)) continue;
@@ -2016,7 +2191,7 @@ struct NetClient::Impl {
                 // back onto the newest sample over the next 0.2 s. Entities stop being sent
                 // when they stop changing, so a lasting gap means "it stopped there".
                 const Sample& b = sm.back();
-                if (sm.size() >= 2) {
+                if (sm.size() >= 2 && rm.still_at < b.t) { // not known to have stopped there
                     const Sample& a = sm[sm.size() - 2];
                     const double span = b.t - a.t;
                     const double late = render - b.t;
@@ -2144,6 +2319,7 @@ NetDiagnostics NetClient::diagnostics() const {
     d.snapshot_bytes = m.last_snapshot_bytes;
     d.prediction_error = m.last_error;
     d.corrections = m.corrections;
+    d.view_time = m.render_time;
     d.reconnects = m.reconnects;
     d.encrypted = m.transport->encrypted();
     d.server_key = m.server_key;

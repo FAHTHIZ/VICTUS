@@ -799,6 +799,7 @@ int net_local_player(lua_State* L);
 int net_send(lua_State* L);
 int net_clients(lua_State* L);
 int net_stats(lua_State* L);
+int net_rewind_raycast(lua_State* L);
 int entity_set_net(lua_State* L);
 int entity_get_net(lua_State* L);
 int entity_has_authority(lua_State* L);

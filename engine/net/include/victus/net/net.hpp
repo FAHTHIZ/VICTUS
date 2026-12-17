@@ -24,6 +24,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <memory>
 #include <span>
@@ -31,12 +32,16 @@
 #include <string_view>
 #include <vector>
 
+namespace victus::physics {
+class PhysicsWorld;
+}
+
 namespace victus::net {
 
 using scene::Entity;
 
 // 2: gamepad state in input frames; 3: delta snapshots against acknowledged baselines
-inline constexpr std::uint32_t kProtocolVersion = 4; // 4: reconnect tokens in hello/welcome
+inline constexpr std::uint32_t kProtocolVersion = 5; // 4: reconnect tokens; 5: view time in input (ADR-0271)
 inline constexpr std::uint16_t kDefaultPort = 27960;
 inline constexpr std::uint16_t kServerId = 0;      // sender id of messages from the server
 inline constexpr std::uint16_t kAllClients = 0xFFFF;
@@ -87,6 +92,7 @@ struct PeerStats {
     std::uint64_t bytes_sent{0}, bytes_received{0};
     std::uint64_t packets_sent{0}, packets_received{0};
     std::uint64_t packets_dropped{0}; // emulated drops (LinkConditions)
+    std::uint64_t packets_duplicated{0}, packets_reordered{0}; // emulated (LinkConditions)
     bool encrypted{false};            // an encrypted, authenticated session is open with the peer
     std::string remote_key;           // client: the server's public key (hex) once verified
     std::uint64_t packets_rejected{0}; // forged, corrupted or replayed packets discarded
@@ -135,20 +141,37 @@ private:
     std::shared_ptr<State> state_;
 };
 
-// Network emulation applied to everything a transport sends. Unreliable packets can be lost and
-// reordered by jitter; reliable packets are never lost (a "lost" one is delayed by a retransmit
-// round trip, as a reliable protocol would) and stay in order. Wrap both ends for symmetric links.
+// Network emulation applied to everything a transport sends (a link conditioner, like Unreal's
+// PktLag/PktLoss or Unity Transport's simulator). Unreliable packets can be lost, duplicated and
+// reordered (by jitter or `reorder`); reliable packets are never lost or duplicated (a "lost" one
+// is delayed by a retransmit round trip, as a reliable protocol would) and stay in order. All
+// random choices come from `seed`, so a run repeats exactly. Wrap both ends for symmetric links:
+// the round trip is then twice `latency_ms`.
 struct LinkConditions {
     float latency_ms{0};      // one-way base delay
     float jitter_ms{0};       // uniform extra delay 0..jitter
     float loss{0};            // 0..1 probability per packet
     float bandwidth_kbps{0};  // outgoing cap in kilobits per second; 0 = unlimited
+    float duplicate{0};       // 0..1 probability that an unreliable packet arrives twice
+    float reorder{0};         // 0..1 probability that an unreliable packet is held back by reorder_ms
+    float reorder_ms{20};     // extra delay of a reordered packet (later packets overtake it)
     std::uint64_t seed{1};
-    [[nodiscard]] bool active() const noexcept { return latency_ms > 0 || jitter_ms > 0 || loss > 0 || bandwidth_kbps > 0; }
+    [[nodiscard]] bool active() const noexcept {
+        return latency_ms > 0 || jitter_ms > 0 || loss > 0 || bandwidth_kbps > 0 || duplicate > 0 || reorder > 0;
+    }
 };
 [[nodiscard]] std::unique_ptr<Transport> with_conditions(std::unique_ptr<Transport> inner, const LinkConditions& conditions);
-// Parses "latency=80,jitter=10,loss=0.05,bandwidth=256" (any subset).
+// Parses "latency=80,jitter=10,loss=0.05,bandwidth=256,duplicate=0.01,reorder=0.02,reorder_ms=30,seed=7"
+// (any subset). `profile=NAME` starts from a named preset that later keys override:
+//   lan       latency 1,  jitter 0                                        (~2 ms RTT)
+//   good      latency 25, jitter 5,  loss 0.01                            (~50 ms RTT)
+//   average   latency 50, jitter 10, loss 0.02                            (~100 ms RTT)
+//   poor      latency 100, jitter 20, loss 0.05, duplicate 0.01, reorder 0.02 (~200 ms RTT)
+//   terrible  latency 150, jitter 50, loss 0.10, duplicate 0.02, reorder 0.05, bandwidth 256
+// Latencies are one way: each end conditions what it sends, so the RTT shown needs both ends conditioned.
 [[nodiscard]] Result<LinkConditions> parse_conditions(std::string_view text);
+// Names accepted by `profile=` in order ("lan", "good", ...).
+[[nodiscard]] std::span<const std::string_view> condition_profiles() noexcept;
 
 // ---- session context (scripts, gameplay) ------------------------------------------------------
 
@@ -183,6 +206,9 @@ struct NetDiagnostics {
     std::uint32_t entities_deferred{0}; // server: entities left out of the last snapshot by the budget
     float prediction_error{0};         // client: last reconciliation error of the local player (m)
     std::uint64_t corrections{0};      // client: reconciliations that moved the local player
+    double view_time{0};               // client: server time (s, tick / 60) remote entities are shown at; 0 = none yet
+    std::uint64_t rewinds{0};          // server: lag-compensated hit queries (ADR-0271)
+    std::uint64_t rewinds_clamped{0};  // server: of those, claimed view times clamped to the window
     std::uint64_t rejected_messages{0}; // server: invalid/over-limit client payloads dropped
     std::uint32_t reconnects{0};       // client: times it rejoined after losing the connection
     std::uint32_t held_players{0};     // server: dropped clients whose characters await a reconnect
@@ -224,8 +250,20 @@ struct ClientDiagnostics {
     std::uint32_t snapshot_seq{0};  // newest snapshot sent to this client
     std::uint32_t snapshot_ack{0};  // newest snapshot it acknowledged
     std::uint32_t input_queue{0};   // input frames waiting to be applied
+    std::uint64_t input_holds{0};   // ticks without a fresh input frame (last one held)
+    std::uint64_t input_merges{0};  // input frames merged into another to catch up
+    float view_lag_ms{0};           // how far behind the newest tick this client's view was (last input)
+    std::uint64_t rewinds{0};       // lag-compensated queries for this client's shots
+    std::uint64_t rewinds_clamped{0}; // of those, view times outside [now - max_rewind, now]
     std::uint32_t violations{0};    // malformed or over-limit payloads so far
     bool encrypted{false};
+};
+
+// Lag compensation (ADR-0271): which past moment a shot is tested against.
+struct LagView {
+    double time{-1};     // session time (tick / 60) to rewind to; < 0 = present (no rewind)
+    float rewind_ms{0};  // how far behind the newest recorded tick that is
+    bool clamped{false}; // the client's claimed view time was outside the allowed window
 };
 
 // What scripts and gameplay code see of the session (published on the scene by both sessions).
@@ -245,6 +283,21 @@ public:
     [[nodiscard]] virtual NetDiagnostics diagnostics() const = 0;
     // Replicated entities with their traffic counters, ordered by net id.
     [[nodiscard]] virtual std::vector<ReplicationInfo> replication() const = 0;
+    // Lag compensation (ADR-0271). Server: the time `shooter`'s owner was looking at when it
+    // sent its newest input, clamped to ServerOptions::max_rewind; counted in the diagnostics.
+    // Other roles and server-owned shooters: no rewind (time < 0).
+    [[nodiscard]] virtual LagView lag_view(Entity shooter) {
+        (void)shooter;
+        return {};
+    }
+    // Server: transform from networked root `root`'s current world pose to its recorded pose at
+    // session time `time` (interpolated between ticks). nullopt when not recorded, time < 0 or
+    // not in the past.
+    [[nodiscard]] virtual std::optional<math::Mat4> rewind_delta(Entity root, double time) const {
+        (void)root;
+        (void)time;
+        return std::nullopt;
+    }
 };
 
 inline constexpr std::size_t kMaxMessageBytes = 1024;
@@ -328,6 +381,10 @@ struct ServerOptions {
     // times per second, reliable. Effect timers alone do not count as a change.
     std::vector<std::string> replicated_components{"Attributes", "Inventory", "Tags"};
     float component_rate{20.0f};
+    // Lag compensation (ADR-0271): networked entity poses are kept for this many seconds so a
+    // client's shot can be tested against what that client saw. Older claims are clamped to it,
+    // future ones to the present. 0 = off (shots test the present).
+    float max_rewind{0.25f};
 };
 
 class NetServer final : public NetContext {
@@ -352,6 +409,8 @@ public:
     [[nodiscard]] Entity local_player() const noexcept override; // listen server: the host's character
     [[nodiscard]] NetDiagnostics diagnostics() const override;
     [[nodiscard]] std::vector<ReplicationInfo> replication() const override;
+    [[nodiscard]] LagView lag_view(Entity shooter) override;
+    [[nodiscard]] std::optional<math::Mat4> rewind_delta(Entity root, double time) const override;
     // Network clients (not the host), welcomed and held, ordered by id.
     [[nodiscard]] std::vector<ClientDiagnostics> client_diagnostics() const;
 
@@ -440,5 +499,39 @@ private:
 [[nodiscard]] std::string make_game_id(std::string_view project_name, std::string_view scene_path);
 // Splits "host:port" (port optional, default kDefaultPort).
 [[nodiscard]] Result<std::pair<std::string, std::uint16_t>> parse_address(std::string_view text);
+
+// ---- lag-compensated hits (ADR-0271) -------------------------------------------------------
+
+struct RewindQuery {
+    math::Vec3 origin;
+    math::Vec3 direction;   // need not be normalised
+    float max_distance{1000.0f};
+    Entity shooter;         // its networked hierarchy is never hit; on the server, its owner's view is used
+    const physics::PhysicsWorld* world{nullptr}; // when set, non-networked colliders block the ray
+    std::uint32_t mask{0xFFFFu}; // collider layers that can be hit
+};
+
+struct HitboxHit {
+    Entity entity;           // the collider's entity
+    Entity root;             // its networked root (the entity replicated as a whole)
+    math::Vec3 point, normal; // where the ray met the (rewound) volume
+    float distance{0};
+    float rewind_ms{0};
+    bool clamped{false};
+};
+
+// Ray against the colliders of networked entities as they are now (sphere, box, capsule,
+// cylinder as capsule, character controllers as capsules; triggers, convex and mesh shapes are
+// not hitboxes). Non-networked colliders in `world` block the ray.
+[[nodiscard]] std::optional<HitboxHit> raycast_hitboxes(scene::Scene& scene, const RewindQuery& query);
+// Same, with every networked root moved back to where `query.shooter`'s owner saw it (server
+// with lag compensation); elsewhere identical to raycast_hitboxes.
+[[nodiscard]] std::optional<HitboxHit> rewind_raycast(scene::Scene& scene, const RewindQuery& query);
+
+namespace detail {
+// `pose_delta(root)`: optional transform applied to that root's hierarchy before testing.
+[[nodiscard]] std::optional<HitboxHit> raycast_networked(scene::Scene& scene, const RewindQuery& query,
+                                                         const std::function<std::optional<math::Mat4>(Entity)>& pose_delta);
+} // namespace detail
 
 } // namespace victus::net

@@ -1411,6 +1411,13 @@ void messages(ScriptHost::Impl& h, Scene& s, float dt) {
     show_message(s, show ? b.message : std::string{});
 }
 
+// Nearest ancestor-or-self with a network id (the entity whose poses the server records).
+Entity net_root(Scene& s, Entity e) {
+    for (Entity x = e; !x.is_null() && s.world().alive(x); x = s.parent(x))
+        if (const auto* st = s.world().get<net::NetState>(x); st && st->net_id) return x;
+    return e;
+}
+
 void projectile_hits(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw, TagCache& tags, float dt,
                      std::vector<Entity>& doomed) {
     std::vector<Entity> list;
@@ -1433,9 +1440,14 @@ void projectile_hits(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw, T
                 continue;
             }
         }
+        net::NetContext* ctx = cfg.view_time >= 0 ? net::context_of(s) : nullptr;
         for (const Entity t : tags.get(cfg.target_tag)) {
             if (t == p || !s.world().alive(t) || !s.world().has<HealthComponent>(t)) continue;
-            if (s.world().get<HealthComponent>(t)->dead || !overlaps(pb, bounds_of(s, t))) continue;
+            if (s.world().get<HealthComponent>(t)->dead) continue;
+            Box tb = bounds_of(s, t);
+            if (ctx) // lag compensation: the target where the shooter's client saw it
+                if (const auto d = ctx->rewind_delta(net_root(s, t), cfg.view_time + cfg.age)) tb.c = d->transform_point(tb.c);
+            if (!overlaps(pb, tb)) continue;
             (void)damage(h, s, pw, t, cfg.damage, p, doomed);
             if (cfg.destroy_on_hit) {
                 doomed.push_back(p);
@@ -1567,6 +1579,7 @@ void shooters(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool acti
         pc.velocity = dir * cfg.speed;
         pc.damage = cfg.damage;
         pc.target_tag = cfg.target_tag;
+        if (auto* ctx = net::context_of(s); ctx && ctx->role() == net::Role::Server) pc.view_time = ctx->lag_view(sh).time;
         Value p = Value::object();
         p.set("entity", s.uuid(bullet).to_string());
         gameplay::emit_event(s, "fired", std::move(p), sh, sh);
