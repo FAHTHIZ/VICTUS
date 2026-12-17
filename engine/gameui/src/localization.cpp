@@ -145,7 +145,7 @@ const std::string* Localization::find(std::string_view key) const {
 
 namespace {
 
-const std::string* find_plural_in(const StringTable& t, std::string_view locale, std::string_view key, double count) {
+const std::string* find_plural_in(const StringTable& t, std::string_view locale, std::string_view key, double count, PluralType type) {
     std::string probe;
     probe.reserve(key.size() + 24);
     const auto form = [&](std::string_view suffix) -> const std::string* {
@@ -158,7 +158,7 @@ const std::string* find_plural_in(const StringTable& t, std::string_view locale,
         const std::string exact = std::format("={}", static_cast<long long>(count));
         if (const std::string* s = form(exact)) return s;
     }
-    if (const std::string* s = form(plural_category_name(plural_category(locale, count)))) return s;
+    if (const std::string* s = form(plural_category_name(plural_category(locale, count, type)))) return s;
     if (const std::string* s = form("other")) return s;
     return t.find(key);
 }
@@ -166,11 +166,15 @@ const std::string* find_plural_in(const StringTable& t, std::string_view locale,
 } // namespace
 
 const std::string* Localization::find_plural(std::string_view key, double count) const {
+    return find_plural(key, count, PluralType::Cardinal);
+}
+
+const std::string* Localization::find_plural(std::string_view key, double count, PluralType type) const {
     if (const StringTable* t = table(current_))
-        if (const std::string* s = find_plural_in(*t, current_, key, count)) return s;
+        if (const std::string* s = find_plural_in(*t, current_, key, count, type)) return s;
     if (current_ != fallback_)
         if (const StringTable* t = table(fallback_))
-            if (const std::string* s = find_plural_in(*t, fallback_, key, count)) return s;
+            if (const std::string* s = find_plural_in(*t, fallback_, key, count, type)) return s;
     return nullptr;
 }
 

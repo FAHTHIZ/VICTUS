@@ -262,3 +262,71 @@ TEST_CASE("script: loc.plural fills {count} and loc.plural_category reports the 
     CHECK_FALSE(host->eval("return loc.plural('hud.coins')").ok());
     CHECK_FALSE(host->eval("return loc.plural('hud.coins', 1, 5)").ok());
 }
+
+TEST_CASE("localization: CLDR ordinal categories (ADR-0294)") {
+    using enum gameui::PluralCategory;
+    const auto ord = [](const char* locale, double n) { return gameui::ordinal_category(locale, n); };
+    // English: 1st 2nd 3rd 4th, 11th 12th 13th, 21st 22nd 23rd, 101st, 111th.
+    CHECK(ord("en", 1) == One);
+    CHECK(ord("en", 2) == Two);
+    CHECK(ord("en", 3) == Few);
+    CHECK(ord("en", 4) == Other);
+    CHECK(ord("en-GB", 11) == Other);
+    CHECK(ord("en", 12) == Other);
+    CHECK(ord("en", 13) == Other);
+    CHECK(ord("en", 21) == One);
+    CHECK(ord("en", 22) == Two);
+    CHECK(ord("en", 23) == Few);
+    CHECK(ord("en", 101) == One);
+    CHECK(ord("en", 111) == Other);
+    CHECK(ord("en", 0) == Other);
+    CHECK(ord("en", -2) == Two);
+    CHECK(ord("en", 1.5) == Other); // only integers have ordinals
+    CHECK(ord("en", std::numeric_limits<double>::infinity()) == Other);
+    // Others.
+    CHECK(ord("fr", 1) == One); // 1er
+    CHECK(ord("fr", 2) == Other);
+    CHECK(ord("it", 8) == Many); // l'8°
+    CHECK(ord("it", 11) == Many);
+    CHECK(ord("it", 9) == Other);
+    CHECK(ord("sv", 2) == One);
+    CHECK(ord("sv", 12) == Other);
+    CHECK(ord("hu", 5) == One);
+    CHECK(ord("ca", 3) == One);
+    CHECK(ord("ca", 4) == Few);
+    CHECK(ord("cy", 7) == Zero);
+    CHECK(ord("cy", 5) == Many);
+    CHECK(ord("hi", 3) == Two);
+    CHECK(ord("bn", 10) == One);
+    CHECK(ord("ka", 15) == Many);
+    CHECK(ord("kk", 20) == Many);
+    CHECK(ord("mk", 17) == Other);
+    CHECK(ord("mk", 27) == Many);
+    CHECK(ord("az", 300) == Few);
+    CHECK(ord("uk", 23) == Few);
+    CHECK(ord("uk", 13) == Other);
+    // No ordinal forms: everything is other.
+    for (const char* l : {"de", "ru", "ja", "es", "pl", "zz"})
+        for (double n : {0.0, 1.0, 2.0, 3.0, 11.0, 21.0}) CHECK(ord(l, n) == Other);
+    CHECK(gameui::plural_category("en", 2, gameui::PluralType::Ordinal) == Two);
+    CHECK(gameui::plural_category("en", 2, gameui::PluralType::Cardinal) == Other);
+}
+
+TEST_CASE("script: loc.ordinal picks ordinal forms and loc.ordinal_category reports them (ADR-0294)") {
+    LocDir d;
+    d.write("localization/en.vstrings",
+            R"j({"strings":{"race":{"place":{"one":"{count}st","two":"{count}nd","few":"{count}rd","other":"{count}th"}}}})j");
+    d.write("localization/fr.vstrings", R"j({"strings":{"race":{"place":{"one":"{count}er","other":"{count}e"}}}})j");
+    auto host = host_for(d);
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 1)") == "1st");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 2)") == "2nd");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 3)") == "3rd");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 11)") == "11th");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 22)") == "22nd");
+    CHECK(eval_str(*host, "return loc.plural('race.place', 2)") == "2th"); // cardinal "other"
+    CHECK(eval_str(*host, "return loc.ordinal_category(3) .. ',' .. loc.ordinal_category(8, 'it')") == "few,many");
+    REQUIRE(eval_str(*host, "return tostring(loc.set_locale('fr'))") == "true");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 1)") == "1er");
+    CHECK(eval_str(*host, "return loc.ordinal('race.place', 2)") == "2e");
+    CHECK_FALSE(host->eval("return loc.ordinal('race.place')").ok());
+}

@@ -64,6 +64,8 @@
       "locale": "function",
       "locales": "function",
       "name": "function",
+      "ordinal": "function",
+      "ordinal_category": "function",
       "plural": "function",
       "plural_category": "function",
       "set_locale": "function",
