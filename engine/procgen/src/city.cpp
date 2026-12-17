@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <numbers>
 
 namespace victus::procgen {
@@ -82,6 +83,33 @@ math::Vec3 WalkLoop::point_at(float s, math::Vec3* tangent) const {
         t -= seg;
     }
     return points.front();
+}
+
+float WalkLoop::nearest(math::Vec3 p) const {
+    float best = std::numeric_limits<float>::max(), at = 0, run = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec3 a = points[i], b = points[(i + 1) % points.size()];
+        const Vec2 ab{b.x - a.x, b.z - a.z}, ap{p.x - a.x, p.z - a.z};
+        const float seg2 = ab.x * ab.x + ab.y * ab.y;
+        const float t = seg2 > 1e-12f ? std::clamp((ap.x * ab.x + ap.y * ab.y) / seg2, 0.0f, 1.0f) : 0.0f;
+        const float dx = ap.x - ab.x * t, dz = ap.y - ab.y * t;
+        const float seg = std::sqrt(seg2);
+        if (const float d = dx * dx + dz * dz; d < best) {
+            best = d;
+            at = run + seg * t;
+        }
+        run += seg;
+    }
+    return at;
+}
+
+math::Vec3 Crosswalk::point_at(float d) const {
+    for (int i = 0; i < 3; ++i) {
+        const float seg = math::length(path[i + 1] - path[i]);
+        if (d <= seg || i == 2) return seg > 1e-6f ? path[i] + (path[i + 1] - path[i]) * (std::clamp(d, 0.0f, seg) / seg) : path[i];
+        d -= seg;
+    }
+    return path[3];
 }
 
 std::uint32_t City::floors() const noexcept {
@@ -270,6 +298,42 @@ Result<City> generate_city(const CitySettings& s) {
                 c.buildings.push_back(std::move(bd));
             }
         }
+    // Crosswalks (ADR-0293) where the zebra stripes are painted: 2 m into each road segment from
+    // the junction, linking the sidewalk loops of the blocks on either side.
+    c.loop_crossings.assign(c.walks.size(), {});
+    const auto add_crossing = [&](std::uint32_t la, std::uint32_t lb, Vec3 kerb_a, Vec3 kerb_b, Vec3 walk_a, Vec3 walk_b) {
+        Crosswalk x;
+        x.loop[0] = la;
+        x.loop[1] = lb;
+        x.s[0] = c.walks[la].nearest(walk_a);
+        x.s[1] = c.walks[lb].nearest(walk_b);
+        x.path[0] = c.walks[la].point_at(x.s[0]);
+        x.path[1] = kerb_a;
+        x.path[2] = kerb_b;
+        x.path[3] = c.walks[lb].point_at(x.s[1]);
+        for (int k = 0; k < 3; ++k) x.length += math::length(x.path[k + 1] - x.path[k]);
+        const auto id = static_cast<std::uint32_t>(c.crossings.size());
+        c.crossings.push_back(x);
+        c.loop_crossings[la].push_back(id);
+        c.loop_crossings[lb].push_back(id);
+    };
+    const auto block_at = [&](std::uint32_t i, std::uint32_t j) { return j * s.columns + i; };
+    const float half_walk = s.sidewalk * 0.5f;
+    for (std::uint32_t j = 1; j < s.rows; ++j) // roads along X between block rows j-1 and j
+        for (std::uint32_t i = 0; i < s.columns; ++i) {
+            const std::uint32_t south = block_at(i, j - 1), north = block_at(i, j);
+            const float z0 = c.blocks[south].kerb.max.y, z1 = c.blocks[north].kerb.min.y;
+            for (const float x : {c.xs[i] + c.x_width[i] * 0.5f + 2.0f, c.xs[i + 1] - c.x_width[i + 1] * 0.5f - 2.0f})
+                add_crossing(south, north, {x, 0.0f, z0}, {x, 0.0f, z1}, {x, s.kerb_height, z0 - half_walk}, {x, s.kerb_height, z1 + half_walk});
+        }
+    for (std::uint32_t i = 1; i < s.columns; ++i) // roads along Z between block columns i-1 and i
+        for (std::uint32_t j = 0; j < s.rows; ++j) {
+            const std::uint32_t west = block_at(i - 1, j), east = block_at(i, j);
+            const float x0 = c.blocks[west].kerb.max.x, x1 = c.blocks[east].kerb.min.x;
+            for (const float z : {c.zs[j] + c.z_width[j] * 0.5f + 2.0f, c.zs[j + 1] - c.z_width[j + 1] * 0.5f - 2.0f})
+                add_crossing(west, east, {x0, 0.0f, z}, {x1, 0.0f, z}, {x0 - half_walk, s.kerb_height, z}, {x1 + half_walk, s.kerb_height, z});
+        }
+
     c.bounds.expand({c.xs.front() - c.x_width.front() * 0.5f, 0.0f, c.zs.front() - c.z_width.front() * 0.5f});
     c.bounds.expand({c.xs.back() + c.x_width.back() * 0.5f, top, c.zs.back() + c.z_width.back() * 0.5f});
     return c;
