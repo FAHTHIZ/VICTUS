@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
         .option("device-recoveries", "GPU device losses to recover from before giving up", "3")
         .option("saves", "save games folder (default: the per-user VICTUS saves folder)");
     if (auto st = p.parse(argc, argv); !st) return std::fprintf(stderr, "%s\n%s", st.error().message.c_str(), p.help().c_str()), 2;
+    if (p.help_requested()) return std::fputs(p.help().c_str(), stdout), 0;
     // Crash reports and a session log in the per-user diagnostics folder (ADR-0072).
     victus::crash::Options crash_options;
     crash_options.app = "victus_player";

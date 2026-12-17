@@ -84,6 +84,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s\n%s", st.error().message.c_str(), args.help().c_str());
         return 2;
     }
+    if (args.help_requested()) {
+        std::fputs(args.help().c_str(), stdout);
+        return 0;
+    }
     const auto max_frames = static_cast<std::uint64_t>(args.get_number("frames", 0));
     const fs::Path data_dir = args.has("data-dir") ? fs::Path(args.get("data-dir")) : fs::user_data_dir();
     std::error_code ec;

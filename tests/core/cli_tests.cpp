@@ -28,3 +28,22 @@ TEST_CASE("cli: defaults and errors") {
     CHECK_FALSE(r.parse(std::vector<std::string>{"--unknown"}).ok());
     CHECK_FALSE(r.parse(std::vector<std::string>{"--frames"}).ok());
 }
+
+TEST_CASE("cli: --help and -h are built in") {
+    cli::Parser p("victus_editor");
+    p.option("frames", "count").positional("project", "path", true);
+    REQUIRE(p.parse(std::vector<std::string>{"--help"}).ok()); // missing <project> is fine when asking for help
+    CHECK(p.help_requested());
+    CHECK(p.help().find("--help") != std::string::npos);
+    cli::Parser q("victus_editor");
+    REQUIRE(q.parse(std::vector<std::string>{"-h"}).ok());
+    CHECK(q.help_requested());
+    cli::Parser r("victus_editor");
+    REQUIRE(r.parse(std::vector<std::string>{}).ok());
+    CHECK_FALSE(r.help_requested());
+    cli::Parser own("tool"); // a program that declares --help keeps it
+    own.flag("help", "custom");
+    REQUIRE(own.parse(std::vector<std::string>{"--help"}).ok());
+    CHECK(own.has("help"));
+    CHECK_FALSE(own.help_requested());
+}

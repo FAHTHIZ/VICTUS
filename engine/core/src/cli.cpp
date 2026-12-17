@@ -39,6 +39,16 @@ Status Parser::parse(const std::vector<std::string>& args) {
             only_positionals = true;
             continue;
         }
+        // --help and -h are built in unless the program declares its own --help.
+        if (!only_positionals && (a == "--help" || a == "-h")) {
+            bool declared = false;
+            for (const auto& o : options_)
+                if (o.name == "help") declared = true;
+            if (!declared) {
+                help_requested_ = true;
+                continue;
+            }
+        }
         if (!only_positionals && a.size() > 2 && a.starts_with("--")) {
             std::string name = a.substr(2);
             std::string value;
@@ -70,6 +80,7 @@ Status Parser::parse(const std::vector<std::string>& args) {
             extra_.push_back(a);
         }
     }
+    if (help_requested_) return {}; // a missing positional is not an error when asking for help
     for (std::size_t p = positional_index; p < positionals_.size(); ++p)
         if (positionals_[p].required)
             return make_error(ErrorCode::InvalidArgument, std::format("missing required argument <{}>", positionals_[p].name));
@@ -111,6 +122,7 @@ std::string Parser::help() const {
             if (!o.default_value.empty()) out += std::format(" (default: {})", o.default_value);
             out += '\n';
         }
+        out += std::format("  {:<22} {}\n", "-h, --help", "show this help and exit");
     }
     return out;
 }

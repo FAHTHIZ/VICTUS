@@ -26,6 +26,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s\n%s", st.error().message.c_str(), args.help().c_str());
         return 2;
     }
+    if (args.help_requested()) return std::fputs(args.help().c_str(), stdout), 0;
     const auto max_frames = static_cast<std::uint64_t>(args.get_number("frames", 0));
 
     auto plat = platform::Platform::create({});
