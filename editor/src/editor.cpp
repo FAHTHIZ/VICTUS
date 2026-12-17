@@ -363,6 +363,7 @@ std::size_t Editor::check_asset_changes() {
     }
     for (const auto& p : changes.prefabs) {
         if (play_scripts_) play_scripts_->forget_prefabs();
+        prefab_levels_cache_.time = -1.0;
         const assets::AssetRecord* rec = db_ ? db_->find_path(p) : nullptr;
         if (!rec) continue;
         if (auto text = fs::read_text(db_->source_path(*rec)); text) {
@@ -667,12 +668,34 @@ Entity Editor::instantiate_asset(const Uuid& asset) {
 
 // ---- prefabs -------------------------------------------------------------------------------------
 
+PrefabLoader Editor::prefab_loader() const {
+    return [this](const Uuid& asset) -> Result<Prefab> {
+        if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+        const assets::AssetRecord* rec = db_->find(asset);
+        if (!rec || rec->kind != assets::AssetKind::Prefab)
+            return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
+        return load_prefab_file(db_->source_path(*rec));
+    };
+}
+
 Result<Prefab> Editor::load_prefab(const Uuid& asset) const {
     if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
-    const assets::AssetRecord* rec = db_->find(asset);
-    if (!rec || rec->kind != assets::AssetKind::Prefab)
-        return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
-    return load_prefab_file(db_->source_path(*rec));
+    return load_resolved_prefab(asset, prefab_loader());
+}
+
+Result<std::vector<scene::PrefabLevel>> Editor::prefab_levels(Entity e) {
+    return scene::prefab_levels(active_scene(), e, prefab_loader());
+}
+
+Status Editor::write_prefab_asset(const Uuid& asset, const Prefab& prefab) {
+    const assets::AssetRecord* rec = db_ ? db_->find(asset) : nullptr;
+    if (!rec) return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
+    const std::string text = json::stringify(prefab_to_json(prefab)) + "\n";
+    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), text));
+    written_prefabs_[rec->path] = fnv1a64(text);
+    if (thumbnails_) thumbnails_->invalidate(asset);
+    prefab_levels_cache_.time = -1.0;
+    return {};
 }
 
 Result<Uuid> Editor::create_prefab(Entity e, std::string_view relative_path) {
@@ -735,28 +758,62 @@ Entity Editor::instantiate_prefab(const Uuid& asset, Entity parent) {
     return *root;
 }
 
+namespace {
+// Pads `before`/`after` so undo removes created entities and restores deleted ones.
+void pair_states(std::vector<EntityState>& before, std::vector<EntityState>& after) {
+    for (const auto& st : before)
+        if (std::none_of(after.begin(), after.end(), [&](const EntityState& x) { return x.uuid == st.uuid; }))
+            after.push_back({st.uuid, std::nullopt});
+    for (const auto& st : after)
+        if (std::none_of(before.begin(), before.end(), [&](const EntityState& x) { return x.uuid == st.uuid; }))
+            before.push_back({st.uuid, std::nullopt});
+}
+} // namespace
+
 Result<std::size_t> Editor::update_prefab_instances(const Uuid& asset) {
     auto prefab = load_prefab(asset);
     if (!prefab) return std::move(prefab).error();
     Scene& s = *scene_;
-    std::vector<Uuid> roots;
-    for (const Entity e : find_instances(s, asset)) roots.push_back(s.uuid(e));
+    const PrefabLoader loader = prefab_loader();
+    // Instances of `asset` and of every prefab that nests it or is (indirectly) a variant of it.
+    std::vector<std::pair<Uuid, Prefab>> resolved{{asset, std::move(*prefab)}};
+    std::vector<Uuid> unaffected;
+    std::vector<std::pair<Uuid, std::size_t>> roots; // instance root uuid, index into resolved
+    for (const Entity e : find_instances(s)) {
+        const Uuid a = s.world().get<PrefabInstance>(e)->prefab;
+        if (std::find(unaffected.begin(), unaffected.end(), a) != unaffected.end()) continue;
+        auto it = std::find_if(resolved.begin(), resolved.end(), [&](const auto& r) { return r.first == a; });
+        if (it == resolved.end()) {
+            auto dep = prefab_depends_on(a, asset, loader);
+            if (!dep || !*dep) { // unrelated (or unreadable: left as it is)
+                unaffected.push_back(a);
+                continue;
+            }
+            auto p = load_prefab(a);
+            if (!p) return std::move(p).error();
+            resolved.emplace_back(a, std::move(*p));
+            it = resolved.end() - 1;
+        }
+        roots.emplace_back(s.uuid(e), static_cast<std::size_t>(it - resolved.begin()));
+    }
     if (roots.empty()) return std::size_t{0};
-    auto before = capture_subtrees(s, roots);
-    auto n = update_instances(s, asset, *prefab);
-    if (!n) return std::move(n).error();
+    std::vector<Uuid> ids;
+    for (const auto& r : roots) ids.push_back(r.first);
+    auto before = capture_subtrees(s, ids);
+    std::size_t n = 0;
+    for (const auto& [id, index] : roots) {
+        const Entity root = s.find(id);
+        if (root.is_null() || !s.world().has<PrefabInstance>(root)) continue; // removed by an outer update
+        VICTUS_TRY_STATUS(update_instance(s, root, resolved[index].second));
+        ++n;
+    }
     // Undo restores the previous instance content (entities the update removed come back too).
-    auto after = capture_subtrees(s, roots);
-    std::vector<Uuid> after_ids;
-    for (const auto& st : after) after_ids.push_back(st.uuid);
-    for (const auto& st : before)
-        if (std::find(after_ids.begin(), after_ids.end(), st.uuid) == after_ids.end()) after.push_back({st.uuid, std::nullopt});
-    for (const auto& st : after)
-        if (std::none_of(before.begin(), before.end(), [&](const EntityState& b) { return b.uuid == st.uuid; }))
-            before.push_back({st.uuid, std::nullopt});
+    auto after = capture_subtrees(s, ids);
+    pair_states(before, after);
     undo_.push({"Update prefab instances", std::move(before), std::move(after)});
     s.update_transforms();
     prune_selection();
+    prefab_levels_cache_.time = -1.0;
     update_title();
     return n;
 }
@@ -770,16 +827,97 @@ Status Editor::apply_prefab(Entity instance) {
     auto previous = load_prefab(asset);
     if (!previous) return std::move(previous).error();
     auto before = capture_subtrees(s, {s.uuid(root)});
-    const Prefab applied = apply_instance(s, root, *previous);
-    const assets::AssetRecord* rec = db_->find(asset);
-    const std::string text = json::stringify(prefab_to_json(applied)) + "\n";
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), text));
-    written_prefabs_[rec->path] = fnv1a64(text);
-    if (thumbnails_) thumbnails_->invalidate(asset);
+    auto applied = apply_instance(s, root, *previous, asset, prefab_loader());
+    if (!applied) return std::move(applied).error(); // e.g. it would make the prefab contain itself
+    VICTUS_TRY_STATUS(write_prefab_asset(asset, *applied));
     record_edit("Apply prefab", std::move(before));
     auto n = update_prefab_instances(asset);
     if (!n) return std::move(n).error();
-    notify(std::format("Applied to {} ({} instance{} in this scene)", rec->path, *n, *n == 1 ? "" : "s"));
+    const assets::AssetRecord* rec = db_->find(asset);
+    notify(std::format("Applied to {} ({} instance{} in this scene)", rec ? rec->path : asset.to_string(), *n,
+                       *n == 1 ? "" : "s"));
+    return {};
+}
+
+Result<Uuid> Editor::create_prefab_variant(const Uuid& base, std::string_view relative_path) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    const assets::AssetRecord* base_rec = db_->find(base);
+    if (!base_rec || base_rec->kind != assets::AssetKind::Prefab)
+        return make_error(ErrorCode::NotFound, "prefab asset " + base.to_string() + " not found");
+    auto resolved = load_prefab(base);
+    if (!resolved) return std::move(resolved).error();
+    std::string rel(relative_path);
+    if (rel.empty()) {
+        const sfs::path bp(base_rec->path);
+        const std::string folder = bp.parent_path().generic_string();
+        const std::string stem = bp.stem().string() + "_Variant";
+        const auto make = [&](const std::string& name) { return (folder.empty() ? name : folder + "/" + name) + std::string(kPrefabExtension); };
+        rel = make(stem);
+        for (int i = 2; sfs::exists(db_->assets_dir() / rel); ++i) rel = make(std::format("{}_{}", stem, i));
+    } else if (!rel.ends_with(kPrefabExtension)) {
+        rel += kPrefabExtension;
+    }
+    auto clean = fs::sanitize_relative(rel);
+    if (!clean) return std::move(clean).error();
+    if (sfs::exists(db_->assets_dir() / *clean)) return make_error(ErrorCode::InvalidArgument, *clean + " already exists");
+    auto variant = make_variant(*resolved, base);
+    if (!variant) return std::move(variant).error();
+    const std::string text = json::stringify(prefab_to_json(*variant)) + "\n";
+    std::error_code ec;
+    sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
+    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
+    written_prefabs_[*clean] = fnv1a64(text);
+    (void)db_->refresh();
+    const assets::AssetRecord* rec = db_->find_path(*clean);
+    if (!rec) return make_error(ErrorCode::IoError, "prefab was written but not registered: " + *clean);
+    notify("Created variant " + *clean + " of " + base_rec->path);
+    return rec->uuid;
+}
+
+Status Editor::apply_prefab_override(Entity e, std::string_view component, std::size_t level) {
+    if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop playing to apply prefab changes");
+    Scene& s = *scene_;
+    const Entity root = instance_root(s, e);
+    if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "not a prefab instance");
+    const Uuid scene_asset = s.world().get<PrefabInstance>(root)->prefab;
+    auto before = capture_subtrees(s, {s.uuid(root)});
+    auto edits = apply_override(s, e, component, level, prefab_loader());
+    if (!edits) return std::move(edits).error();
+    for (const auto& edit : *edits) VICTUS_TRY_STATUS(write_prefab_asset(edit.asset, edit.prefab));
+    record_edit("Apply override", std::move(before));
+    // Every edited prefab is the scene instance's prefab or one it depends on.
+    std::vector<Uuid> updated;
+    for (const auto& edit : *edits)
+        if (std::find(updated.begin(), updated.end(), edit.asset) == updated.end()) {
+            auto n = update_prefab_instances(edit.asset);
+            if (!n) return std::move(n).error();
+            updated.push_back(edit.asset);
+        }
+    if (edits->empty()) {
+        auto n = update_prefab_instances(scene_asset);
+        if (!n) return std::move(n).error();
+    }
+    return {};
+}
+
+Status Editor::revert_prefab_override(Entity e, std::string_view component) {
+    Scene& s = active_scene();
+    const Entity root = instance_root(s, e);
+    if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "not a prefab instance");
+    auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab);
+    if (!prefab) return std::move(prefab).error();
+    auto before = capture_subtrees(s, {s.uuid(root)});
+    if (!remove_override(s, e, component, *prefab)) return {};
+    VICTUS_TRY_STATUS(update_instance(s, root, *prefab));
+    if (play_state_ == PlayState::Editing) {
+        auto after = capture_subtrees(s, {s.uuid(root)});
+        pair_states(before, after);
+        undo_.push({"Revert override", std::move(before), std::move(after)});
+        update_title();
+    }
+    s.update_transforms();
+    prune_selection();
+    prefab_levels_cache_.time = -1.0;
     return {};
 }
 
@@ -793,12 +931,7 @@ Status Editor::revert_prefab(Entity instance) {
     VICTUS_TRY_STATUS(update_instance(s, root, *prefab, /*keep_overrides=*/false));
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, {s.uuid(root)});
-        for (const auto& st : before)
-            if (std::none_of(after.begin(), after.end(), [&](const EntityState& a) { return a.uuid == st.uuid; }))
-                after.push_back({st.uuid, std::nullopt});
-        for (const auto& st : after)
-            if (std::none_of(before.begin(), before.end(), [&](const EntityState& b) { return b.uuid == st.uuid; }))
-                before.push_back({st.uuid, std::nullopt});
+        pair_states(before, after);
         undo_.push({"Revert prefab", std::move(before), std::move(after)});
         update_title();
     }
@@ -812,16 +945,29 @@ void Editor::unpack_prefab(Entity instance) {
     const Entity root = instance_root(s, instance);
     if (root.is_null()) return;
     auto before = capture_subtrees(s, {s.uuid(root)});
-    std::vector<Entity> stack{root};
-    while (!stack.empty()) {
-        const Entity e = stack.back();
-        stack.pop_back();
-        if (e != root && s.world().has<PrefabInstance>(e)) continue; // nested instances stay instances
-        s.world().remove<PrefabInstance>(e);
-        s.world().remove<PrefabPart>(e);
-        for (const Entity c : s.children(e)) stack.push_back(c);
+    const PrefabLoader loader = prefab_loader();
+    if (auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab)) {
+        // One level: nested instances (and a variant's base) become instances of their own.
+        unpack_instance(s, root, *prefab, &loader);
+    } else {
+        // Missing prefab: drop the links of this instance, keep nested scene instances.
+        std::vector<Entity> stack{root};
+        while (!stack.empty()) {
+            const Entity e = stack.back();
+            stack.pop_back();
+            if (e != root && s.world().has<PrefabInstance>(e)) continue; // nested instances stay instances
+            s.world().remove<PrefabInstance>(e);
+            s.world().remove<PrefabPart>(e);
+            for (const Entity c : s.children(e)) stack.push_back(c);
+        }
     }
-    record_edit("Unpack prefab", std::move(before));
+    auto after = capture_subtrees(s, {s.uuid(root)});
+    pair_states(before, after);
+    if (play_state_ == PlayState::Editing) {
+        undo_.push({"Unpack prefab", std::move(before), std::move(after)});
+        update_title();
+    }
+    prefab_levels_cache_.time = -1.0;
 }
 
 void Editor::mark_prefab_overrides(Entity e, const std::vector<EntityState>& before) {
