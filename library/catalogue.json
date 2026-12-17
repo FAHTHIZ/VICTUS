@@ -741,6 +741,275 @@
    "seconds": 1.35
   },
   {
+   "id": "victus_prop_car_pickup",
+   "name": "Pickup Truck",
+   "type": "model",
+   "category": "Vehicles",
+   "description": "Full-size crew-cab pickup in white with an open cargo bed, tall grille, chrome bumpers, side steps and chunky all-terrain tyres. Wheel names and sockets as the Sedan.",
+   "tags": [
+    "car",
+    "truck",
+    "pickup",
+    "vehicle",
+    "drivable",
+    "offroad",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_car_pickup.glb",
+     "bytes": 1186040,
+     "md5": "5f1eb1009dd70a932222d9b2563df622",
+     "sha256": "e4e058b18ffb61fc5da6508d2213625dc13b5a37baa607a2158fc31e8111ae74"
+    }
+   ],
+   "preview": "props/victus_prop_car_pickup.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 28481,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass_car",
+    "glow_red",
+    "glow_white",
+    "lens_amber",
+    "paint_white",
+    "paper",
+    "rubber",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Door_L",
+    "Socket_Driver_Seat",
+    "Socket_Exit_L"
+   ],
+   "size": [
+    2.28,
+    5.538,
+    1.848
+   ]
+  },
+  {
+   "id": "victus_prop_car_police",
+   "name": "Police Cruiser",
+   "type": "model",
+   "category": "Vehicles",
+   "description": "Black-and-white police sedan with a roof light bar (red and blue lamps), push bar and steel wheels. Same chassis, wheel names and sockets as the Sedan.",
+   "tags": [
+    "car",
+    "police",
+    "sedan",
+    "vehicle",
+    "drivable",
+    "emergency",
+    "city",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_car_police.glb",
+     "bytes": 1120488,
+     "md5": "471d3c9e871c3d30887c1a2112b0c5d3",
+     "sha256": "dad79f6893fd23655d5af82f28c00d267db0bef3a4ab066f8348cde032576e65"
+    }
+   ],
+   "preview": "props/victus_prop_car_police.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 26974,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass_car",
+    "glow_blue",
+    "glow_red",
+    "glow_white",
+    "lens_amber",
+    "paint_black",
+    "paint_white",
+    "paper",
+    "rubber",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Door_L",
+    "Socket_Driver_Seat",
+    "Socket_Exit_L"
+   ],
+   "size": [
+    2.055,
+    4.95,
+    1.554
+   ]
+  },
+  {
+   "id": "victus_prop_car_sedan",
+   "name": "Sedan",
+   "type": "model",
+   "category": "Vehicles",
+   "description": "Four-door mid-size sedan in metallic blue: sculpted body shell with tumblehome and cut wheel arches, tinted glass, LED head and tail lamps, chrome grille, mirrors, door seams and handles, five-spoke alloys with brake discs. Wheels are Wheel_FL/FR/RL/RR for the physics vehicle (Add > Vehicle or physics::make_vehicle); driver seat and door sockets.",
+   "tags": [
+    "car",
+    "sedan",
+    "vehicle",
+    "drivable",
+    "city",
+    "traffic",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_car_sedan.glb",
+     "bytes": 1045180,
+     "md5": "84ba51d2d352a3e88802a416e3bf8162",
+     "sha256": "e87de74f9ba268779a908d54c5a836f0a9d1438445526d3e6acdf997929d8db9"
+    }
+   ],
+   "preview": "props/victus_prop_car_sedan.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 24814,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass_car",
+    "glow_red",
+    "glow_white",
+    "lens_amber",
+    "paint_blue",
+    "paper",
+    "rubber",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Door_L",
+    "Socket_Driver_Seat",
+    "Socket_Exit_L"
+   ],
+   "size": [
+    2.055,
+    4.83,
+    1.434
+   ]
+  },
+  {
+   "id": "victus_prop_car_sports",
+   "name": "Sports Coupe",
+   "type": "model",
+   "category": "Vehicles",
+   "description": "Low two-door sports coupe in red: long hood, fastback roof, wide rear haunches, twin exhausts, rear wing, big multi-spoke alloys with red calipers. Wheel names and sockets as the Sedan.",
+   "tags": [
+    "car",
+    "sports",
+    "coupe",
+    "vehicle",
+    "drivable",
+    "racing",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_car_sports.glb",
+     "bytes": 1164804,
+     "md5": "e6b5e56348267f4e69c2a624a124ca33",
+     "sha256": "a4c9e500e3d768a388a5b2b48168c3f1dda16ddcd2167a73c2472e88bc243710"
+    }
+   ],
+   "preview": "props/victus_prop_car_sports.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 27804,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass_car",
+    "glow_red",
+    "glow_white",
+    "lens_amber",
+    "paint_red",
+    "paper",
+    "red_plastic",
+    "rubber",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Door_L",
+    "Socket_Driver_Seat",
+    "Socket_Exit_L"
+   ],
+   "size": [
+    2.135,
+    4.55,
+    1.239
+   ]
+  },
+  {
+   "id": "victus_prop_car_suv",
+   "name": "SUV",
+   "type": "model",
+   "category": "Vehicles",
+   "description": "Five-door SUV in dark green: tall glasshouse, roof rails, black wheel-arch cladding, skid plates and six-spoke alloys. Wheel names and sockets as the Sedan.",
+   "tags": [
+    "car",
+    "suv",
+    "vehicle",
+    "drivable",
+    "offroad",
+    "family",
+    "static"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "props/victus_prop_car_suv.glb",
+     "bytes": 1054452,
+     "md5": "7c0b0a0f6373e24180151e2a12ec9e36",
+     "sha256": "fe69dd8799eb1dd02451e6202807828b840ddf25b5d9900badb410d1d1c8327a"
+    }
+   ],
+   "preview": "props/victus_prop_car_suv.png",
+   "clips": [],
+   "clipCount": 0,
+   "triangles": 24764,
+   "materials": [
+    "black_plastic",
+    "chrome",
+    "glass_car",
+    "glow_red",
+    "glow_white",
+    "lens_amber",
+    "paint_green",
+    "paper",
+    "rubber",
+    "steel_brushed",
+    "steel_dark"
+   ],
+   "sockets": [
+    "Socket_Door_L",
+    "Socket_Driver_Seat",
+    "Socket_Exit_L"
+   ],
+   "size": [
+    2.165,
+    4.87,
+    1.78
+   ]
+  },
+  {
    "id": "victus_prop_chair_wood",
    "name": "Spindle-Back Chair",
    "type": "model",
