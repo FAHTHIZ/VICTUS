@@ -639,6 +639,168 @@ TEST_CASE("editor: prefabs are created, instantiated, overridden, applied, rever
     h.frames(1);
 }
 
+TEST_CASE("editor: nested prefabs and variants stay linked, apply/revert at each level, cycles are refused") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Nest", "Nest", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const sfs::path pdir = h.dir / "Nest" / "assets" / "prefabs";
+    const auto child = [&](Entity parent, std::string_view name) {
+        for (const Entity c : s.children(parent))
+            if (s.world().get<Name>(c)->value == name) return c;
+        return kNullEntity;
+    };
+    // The Hub light of a car instance (Car > Wheel > Hub) or of a wheel instance (Wheel > Hub).
+    const auto hub_of = [&](Entity root) {
+        const Entity w = child(root, "Wheel");
+        return s.children(w.is_null() ? root : w).at(0);
+    };
+    const auto light = [&](Entity e) { return s.world().get<LightComponent>(e)->intensity; };
+
+    // Wheel prefab, then a Car prefab holding the wheel instance: it stays a nested instance.
+    const Entity wheel = ed.create_entity(editor::Primitive::Cylinder);
+    ed.rename(wheel, "Wheel");
+    ed.rename(ed.create_entity(editor::Primitive::PointLight, wheel), "Hub");
+    auto wheel_asset = ed.create_prefab(wheel);
+    REQUIRE(wheel_asset);
+    const Entity car = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(car, "Car");
+    REQUIRE(ed.reparent(wheel, car));
+    auto car_asset = ed.create_prefab(car);
+    REQUIRE(car_asset);
+    auto car_file = load_prefab_file(pdir / "Car.vprefab");
+    REQUIRE(car_file);
+    CHECK(car_file->has_links());
+    CHECK(car_file->dependencies() == std::vector<Uuid>{*wheel_asset});
+    auto wheel_file = load_prefab_file(pdir / "Wheel.vprefab");
+    REQUIRE(wheel_file);
+    CHECK(prefab_to_json(*wheel_file)["version"].as_int() == 1); // no links: the old format
+    // The hierarchy marks the nested root: a part of the car that names its own prefab.
+    REQUIRE(s.world().get<PrefabPart>(wheel));
+    CHECK(s.world().get<PrefabPart>(wheel)->prefab == *wheel_asset);
+    CHECK_FALSE(s.world().has<PrefabInstance>(wheel));
+
+    const Entity car2 = ed.instantiate_prefab(*car_asset);
+    REQUIRE_FALSE(car2.is_null());
+    REQUIRE_FALSE(child(car2, "Wheel").is_null());
+    CHECK(s.world().get<PrefabPart>(child(car2, "Wheel"))->prefab == *wheel_asset);
+    const Entity lone = ed.instantiate_prefab(*wheel_asset);
+    REQUIRE_FALSE(lone.is_null());
+
+    // Editing the inner prefab (apply from the lone wheel) reaches the wheels of both cars.
+    s.world().get<LightComponent>(hub_of(lone))->intensity = 7.0f;
+    REQUIRE(ed.apply_prefab(lone).ok());
+    CHECK(light(hub_of(car)) == doctest::Approx(7.0f));
+    CHECK(light(hub_of(car2)) == doctest::Approx(7.0f));
+
+    // A scene override on car2's hub, applied to the car level: every car gets it, the wheel
+    // prefab does not, and the scene override is gone.
+    s.world().get<LightComponent>(hub_of(car2))->intensity = 3.0f;
+    {
+        auto resolved = ed.load_prefab(*car_asset);
+        REQUIRE(resolved);
+        REQUIRE(mark_override(s, hub_of(car2), "Light", *resolved));
+    }
+    auto levels = ed.prefab_levels(hub_of(car2));
+    REQUIRE(levels);
+    REQUIRE(levels->size() == 2);
+    CHECK((*levels)[0].asset == *car_asset);
+    CHECK((*levels)[1].asset == *wheel_asset);
+    ed.select(hub_of(car2));
+    h.frames(2); // the inspector lists the override with Revert / Apply
+    REQUIRE(ed.apply_prefab_override(hub_of(car2), "Light", 0).ok());
+    CHECK(s.world().get<PrefabInstance>(car2)->overrides.empty());
+    CHECK(light(hub_of(car)) == doctest::Approx(3.0f));
+    CHECK(light(hub_of(car2)) == doctest::Approx(3.0f));
+    CHECK(light(hub_of(lone)) == doctest::Approx(7.0f));
+    levels = ed.prefab_levels(hub_of(car));
+    REQUIRE(levels);
+    REQUIRE(levels->size() == 2);
+    CHECK((*levels)[0].overrides == std::vector<std::string>{"Light"});
+
+    // Outermost wins: a later wheel change keeps the car-level light.
+    s.world().get<LightComponent>(hub_of(lone))->intensity = 9.0f;
+    REQUIRE(ed.apply_prefab(lone).ok());
+    CHECK(light(hub_of(lone)) == doctest::Approx(9.0f));
+    CHECK(light(hub_of(car)) == doctest::Approx(3.0f));
+    CHECK(light(hub_of(car2)) == doctest::Approx(3.0f));
+
+    // Revert one scene override (undoable).
+    ed.rename(hub_of(car2), "Lamp");
+    REQUIRE(s.world().get<PrefabInstance>(car2)->overrides.size() == 1);
+    REQUIRE(ed.revert_prefab_override(hub_of(car2), "name").ok());
+    CHECK(s.world().get<Name>(hub_of(car2))->value == "Hub");
+    CHECK(s.world().get<PrefabInstance>(car2)->overrides.empty());
+    ed.undo();
+    CHECK(s.world().get<Name>(hub_of(car2))->value == "Lamp");
+    ed.redo();
+    CHECK(s.world().get<Name>(hub_of(car2))->value == "Hub");
+
+    // Apply to the inner level: the name goes into Wheel.vprefab and reaches every wheel.
+    ed.rename(hub_of(car2), "Bulb");
+    REQUIRE(ed.apply_prefab_override(hub_of(car2), "name", 1).ok());
+    CHECK(s.world().get<Name>(hub_of(lone))->value == "Bulb");
+    CHECK(s.world().get<Name>(hub_of(car))->value == "Bulb");
+    CHECK(s.world().get<PrefabInstance>(car2)->overrides.empty());
+
+    // Cycle: a car placed inside the wheel cannot be applied to the wheel; the file is untouched.
+    const auto wheel_text = fs::read_text(pdir / "Wheel.vprefab");
+    REQUIRE(wheel_text);
+    REQUIRE_FALSE(ed.instantiate_prefab(*car_asset, lone).is_null());
+    auto cyc = ed.apply_prefab(lone);
+    REQUIRE_FALSE(cyc.ok());
+    CHECK(cyc.error().message.find("cycle") != std::string::npos);
+    CHECK(*fs::read_text(pdir / "Wheel.vprefab") == *wheel_text);
+    ed.undo(); // removes the car placed in the wheel
+    CHECK(s.children(lone).size() == 1);
+
+    // Variant of the car: Assets > Create Variant.
+    auto variant = ed.create_prefab_variant(*car_asset);
+    REQUIRE(variant);
+    REQUIRE(ed.assets()->find(*variant));
+    CHECK(ed.assets()->find(*variant)->path == "prefabs/Car_Variant.vprefab");
+    auto vfile = load_prefab_file(pdir / "Car_Variant.vprefab");
+    REQUIRE(vfile);
+    CHECK(vfile->base() == *car_asset);
+    const Entity v = ed.instantiate_prefab(*variant);
+    REQUIRE_FALSE(v.is_null());
+    CHECK(light(hub_of(v)) == doctest::Approx(3.0f));
+    // The base changes: the variant follows.
+    s.world().get<MeshRendererComponent>(car)->primitive = "sphere";
+    REQUIRE(ed.apply_prefab(car).ok());
+    CHECK(s.world().get<MeshRendererComponent>(v)->primitive == "sphere");
+    // The variant's own mesh is kept when the base changes again.
+    s.world().get<MeshRendererComponent>(v)->primitive = "plane";
+    {
+        auto resolved = ed.load_prefab(*variant);
+        REQUIRE(resolved);
+        REQUIRE(mark_override(s, v, "MeshRenderer", *resolved));
+    }
+    REQUIRE(ed.apply_prefab_override(v, "MeshRenderer", 0).ok());
+    s.world().get<MeshRendererComponent>(car)->primitive = "cube";
+    REQUIRE(ed.apply_prefab(car).ok());
+    CHECK(s.world().get<MeshRendererComponent>(v)->primitive == "plane");
+    CHECK(s.world().get<MeshRendererComponent>(car2)->primitive == "cube");
+    // A second variant of the same prefab gets a unique file name.
+    auto variant2 = ed.create_prefab_variant(*car_asset);
+    REQUIRE(variant2);
+    CHECK(ed.assets()->find(*variant2)->path == "prefabs/Car_Variant_2.vprefab");
+
+    // Missing base: the variant keeps its cached content and still instantiates; the inspector
+    // shows the problem instead of failing.
+    sfs::remove(pdir / "Car.vprefab");
+    sfs::remove(pdir / "Car.vprefab.meta");
+    (void)ed.assets()->refresh();
+    const Entity v2 = ed.instantiate_prefab(*variant);
+    REQUIRE_FALSE(v2.is_null());
+    CHECK_FALSE(child(v2, "Wheel").is_null());
+    ed.select(hub_of(v2));
+    h.frames(2);
+}
+
 namespace {
 // A second machine joining the editor's session: the project's startup scene with its scripts and
 // physics, driven by ManualInput, over real UDP.
