@@ -124,9 +124,31 @@ Localization: put one string table per language in `assets/localization/<locale>
 { "name": "Français", "strings": { "hud": { "controls": "Commandes", "score": "Score : {score}" } } }
 ```
 
-Nested objects become dotted keys (`hud.score`). Set a `UiText`'s `key` field to show that key's translation; its `text` stays the fallback and is what the editor viewport shows outside play mode. Scripts use `loc.text(key, params?)` (fills `{name}` placeholders from `params`; an unknown key returns the key itself so it is visible), `loc.has(key)`, `loc.locale()`, `loc.set_locale(code)` (false when there is no table; it lasts for the session, across scene loads), `loc.locales()` and `loc.name(code?)` (the table's `name`). `entity:set_text(...)` shows literal text and clears the key; `entity:set_text_key(key)` switches back to a translated key. Lookups try the current locale, then the project's `default_locale` (`"default_locale"` in `victus.project`, default `"en"`); when that locale has no table the first one in name order is used. Edited tables hot-reload in editor play mode and `victus run` (unless `--no-hot-reload`; exported games do not watch files). The 3D, 2D and multiplayer templates ship `localization/en.vstrings` for their HUD.
+Nested objects become dotted keys (`hud.score`). Set a `UiText`'s `key` field to show that key's translation; its `text` stays the fallback and is what the editor viewport shows outside play mode. Scripts use `loc.text(key, params?)` (fills `{name}` placeholders from `params`; an unknown key returns the key itself so it is visible), `loc.plural(key, n, params?)` (see Plural forms below), `loc.has(key)`, `loc.locale()`, `loc.set_locale(code)` (false when there is no table; it lasts for the session, across scene loads), `loc.locales()` and `loc.name(code?)` (the table's `name`). `entity:set_text(...)` shows literal text and clears the key; `entity:set_text_key(key)` switches back to a translated key. Lookups try the current locale, then the project's `default_locale` (`"default_locale"` in `victus.project`, default `"en"`); when that locale has no table the first one in name order is used. Edited tables hot-reload in editor play mode and `victus run` (unless `--no-hot-reload`; exported games do not watch files). The 3D, 2D and multiplayer templates ship `localization/en.vstrings` for their HUD.
 
-The built-in Inter fonts cover Latin (including Latin Extended-A/B), Cyrillic and Greek. Other scripts (CJK, Arabic, Hebrew, Devanagari, Thai, Vietnamese stacked accents) need a project font in `UiText.font`, and there is no text shaping or right-to-left layout, so Arabic and Indic scripts do not render correctly yet. There is no plural or gender selection beyond what a script does with `loc.text` and its own keys.
+The built-in Inter fonts cover Latin (including Latin Extended-A/B), Cyrillic and Greek. Other scripts (CJK, Arabic, Hebrew, Devanagari, Thai, Vietnamese stacked accents) need a project font in `UiText.font`, and there is no text shaping or right-to-left layout, so Arabic and Indic scripts do not render correctly yet. There is no gender selection beyond what a script does with `loc.text` and its own keys.
+
+#### Plural forms
+
+An entry whose value is an object of CLDR plural categories (`zero`, `one`, `two`, `few`, `many`, `other`) that includes `other` holds the plural forms of one key:
+
+```json
+{ "strings": { "hud": { "coins": { "one": "{count} монета", "few": "{count} монеты", "many": "{count} монет", "other": "{count} монеты" } } } }
+```
+
+`loc.plural(key, n, params?)` picks the form for count `n` with the current locale's CLDR cardinal rules and fills `{count}` with `n` (whole numbers without a fraction, others like `1.5`) and other placeholders from `params` (a `count` in `params` wins). A `UiText` with a plural key shows the form for its `count` field and fills `{count}` with it; set `count` in the inspector or from a script with `entity:set("UiText", {count = coins})`. A `UiText` whose key is a plain string ignores `count`. When the current locale lacks the form, its `other` form is used, then the fallback locale's form (chosen with the fallback's rules) and its `other`; a key that is a plain string is used as is. The forms also stay reachable as dotted keys (`hud.coins.few`), as before.
+
+Built-in rules (CLDR 44): en, de, nl, sv, fi, et, ur; it, ca; fr; es; pt (Brazil) and pt-PT; ru, uk; pl; cs, sk; ar; bn, hi, fa, gu, kn, zu, am; tr, el, hu, nb, bg, ka, kk, az, sq, ta, te, ml; da; he; ro; and ja, zh, ko, id, ms, th, vi, lo, my, km, yue (only `other`). A region code uses its language's rules (`pt-BR` uses `pt`, `zh-Hant` uses `zh`). Other locales use `other` for every count. `victus check` (and the Problems panel) warns for each plural entry that lacks a form its locale needs, and for plural entries in a locale without built-in rules.
+
+#### Finding missing and unused strings
+
+`victus strings extract <project>` lists the keys the project uses that the base locale's table (`assets/localization/<default_locale>.vstrings`, or `--locale L`) lacks, and the table keys nothing uses. It reads `UiText` keys in scenes and prefabs, `loc.text`, `loc.plural`, `loc.has` and `entity:set_text_key` calls with a string-literal key in `.luau` scripts, and visual scripts (compiled to Luau first). Calls with a computed key (`loc.text("hud." .. name)`) are listed as dynamic, and while there are any, unused keys are marked "maybe". It also reports `loc.plural` calls on keys that are plain strings, and files it cannot read.
+
+- `--write` adds the missing keys to the base table (creating it if needed): a scene key gets its `UiText` text, a script key the key itself, and a key used with `loc.plural` an object with the base locale's categories. Keys go into an existing group (`hud.lives` into `"hud": {...}`) or are written as one dotted name. Existing entries are kept.
+- `--check` exits with 1 when keys are missing, `loc.plural` names a plain string, or a file cannot be read; use it in CI. It judges the files as they were before `--write`.
+- `--json` prints the report as JSON.
+
+The current visual-script node library has no localization nodes, so graphs only contribute keys through code they generate.
 
 ### Rendering from scripts
 
