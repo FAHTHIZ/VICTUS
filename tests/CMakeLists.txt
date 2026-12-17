@@ -93,9 +93,11 @@ victus_add_test(victus_asset_tests
         assets/skeleton_lod_tests.cpp
         assets/character_expression_tests.cpp
         assets/photo_mesh_tests.cpp
+        assets/library_animation_tests.cpp
     DEPS VICTUS::Assets VICTUS::Project
     LABELS assets)
-target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx")
+target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
+    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 victus_add_test(victus_robustness_tests
     SOURCES

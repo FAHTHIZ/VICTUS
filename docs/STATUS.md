@@ -3965,6 +3965,20 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — VICTUS Library: 302 CC0 animations (ADR-0279)
+
+Built:
+- `tools/library`: procedural animation toolkit on the Orion skeleton (`humanoid.py`, `motion.py` with eased keyed channels, two-bone IK targets and a floor guard, `gait.py` for cycles, `contact_sheet.py`), five pack scripts (`packs/interaction.py` 62 clips, `reactions.py` 78, `combat.py` 58, `locomotion.py` 57, `emotes.py` 47), `build_library.py` (GLBs, catalogue, `--check`, `--sheets`) and `blender_preview.py` (Cycles previews).
+- `library/animations/victus_anim_{interaction,reactions,combat,locomotion,emotes}.glb` (1.7-3.2 MB each, 11.2 MB total; 60-joint rig, 8 sockets, skinned 11,104-triangle puppet, clip metadata in `extras.victus`), previews `victus_anim_*.png`, `library/catalogue.json`, `library/README.md` with every clip name.
+- `engine/library/src/victus.cpp`: `make_victus()` provider, first in `make_all_providers()`, reading the catalogue from the repository's raw HTTPS URL; files are md5-checked by the installer. `AssetType::Animation` (`"animation"`), shown in Studio as "Animations" with the Animation icon.
+
+Verified (2-vCPU Linux VM, GCC 15.2, Python 3.14, Blender 5.0.1):
+- `victus_asset_tests -tc="library animations*"`: imports each pack (at least 40 clips, the puppet meshes), retargets every clip onto Orion (60 bones mapped), samples each clip at 30 Hz and checks finite poses, ankles above -0.08 m and the head below 4.6 m, unique names, 302 clips in total and the same count in `catalogue.json`: 784,331 assertions passed. Before the floor guard ten falls and transitions failed the ankle check.
+- `victus_library_tests`: 22/22 cases, 309 assertions; the new case searches a canned catalogue by clip name and type, plans an install (raw URL, md5, primary file) and refuses an entry without a CC0 licence.
+- `build_library.py --check` after a full rebuild: all five GLBs byte-identical (2 min 26 s).
+- Contact sheets of all 302 clips and the five Cycles previews were inspected; pose errors found there (dodges leaving hands behind, sword recoveries, prone and lying arms, push-ups, sit-ups) were fixed before export.
+
+Not verified: installing from the live raw.githubusercontent.com URL inside Studio (the URL serves the files only after this push); playing the clips in a rendered scene on Nova; byte-identical rebuilds on other Python or OS versions, so `--check` is not a CI step.
 ## 2026-12-17 — Italic, underline and strikethrough rich text (ADR-0278)
 
 Built:

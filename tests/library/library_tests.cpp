@@ -91,7 +91,8 @@ TEST_CASE("library: zip reader inflates deflated packs and skips directories") {
 
 TEST_CASE("library: every provider declares a licence-safe identity") {
     const auto all = make_all_providers();
-    CHECK(all.size() == 7);
+    CHECK(all.size() == 8);
+    CHECK(all.front()->info().id == "victus"); // first-party library listed first
     for (const auto& p : all) {
         CHECK_FALSE(p->info().id.empty());
         CHECK_FALSE(p->info().credit.empty());
@@ -331,4 +332,49 @@ TEST_CASE("library: assets round-trip through JSON (provenance records)") {
     CHECK(back->tags == a.tags);
     CHECK(back->attribution() == a.attribution());
     CHECK_FALSE(LibraryAsset::from_json(json::parse("{}").value()).ok());
+}
+
+TEST_CASE("library: VICTUS first-party catalogue search and plan") {
+    FixtureHttp http;
+    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
+    http.responses[base + "catalogue.json"] = R"({"format": "victus-library", "version": 1, "assets": [
+        {"id": "victus_anim_interaction", "name": "VICTUS Animations: Interaction", "type": "animation", "category": "Animation",
+         "description": "Doors and levers.", "tags": ["door", "interaction"], "author": "VICTUS", "licence": "CC0-1.0",
+         "files": [{"path": "animations/victus_anim_interaction.glb", "bytes": 1000, "md5": "abc"}],
+         "preview": "animations/victus_anim_interaction.png", "clips": ["Door_Push_Open_R", "Lever_Pull_Down"], "clipCount": 2, "seconds": 3.5},
+        {"id": "victus_anim_emotes", "name": "VICTUS Animations: Emotes", "type": "animation", "category": "Animation",
+         "description": "Waves.", "tags": ["emote"], "licence": "CC0-1.0", "files": [{"path": "animations/victus_anim_emotes.glb", "bytes": 5}],
+         "clips": ["Wave"]},
+        {"id": "bad", "name": "Unlicensed", "type": "model", "licence": "", "files": [{"path": "x.glb"}]}]})";
+    auto v = provider("victus");
+    REQUIRE(v);
+    SearchQuery q;
+    q.text = "lever"; // clip names are searchable
+    auto page = v->search(http, q);
+    REQUIRE(page.ok());
+    REQUIRE(page.value().assets.size() == 1);
+    const LibraryAsset& a = page.value().assets[0];
+    CHECK(a.type == AssetType::Animation);
+    CHECK(a.licence.id == "CC0-1.0");
+    CHECK(a.thumbnail_url == base + "animations/victus_anim_interaction.png");
+    auto plan = v->plan(http, a, "");
+    REQUIRE(plan.ok());
+    REQUIRE(plan.value().files.size() == 1);
+    CHECK(plan.value().files[0].url == base + "animations/victus_anim_interaction.glb");
+    CHECK(plan.value().files[0].relative == "victus_anim_interaction.glb");
+    CHECK(plan.value().files[0].md5 == "abc");
+    CHECK(plan.value().primary == "victus_anim_interaction.glb");
+    q.text.clear();
+    q.type = static_cast<int>(AssetType::Animation);
+    auto anims = v->search(http, q);
+    REQUIRE(anims.ok());
+    CHECK(anims.value().assets.size() == 2);
+    q.type = static_cast<int>(AssetType::Model);
+    auto models = v->search(http, q);
+    REQUIRE(models.ok());
+    REQUIRE(models.value().assets.size() == 1);
+    CHECK_FALSE(models.value().assets[0].licence.installable()); // unknown licence never installs
+    CHECK_FALSE(v->plan(http, models.value().assets[0], "").ok());
+    CHECK(std::string(to_string(AssetType::Animation)) == "animation");
+    CHECK(asset_type_from_string("animation") == AssetType::Animation);
 }

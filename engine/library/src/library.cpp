@@ -12,7 +12,7 @@ namespace victus::library {
 
 namespace {
 constexpr std::array<const char*, static_cast<std::size_t>(AssetType::Count)> kTypeNames = {
-    "model", "material", "hdri", "texture", "audio", "pack"};
+    "model", "material", "hdri", "texture", "audio", "pack", "animation"};
 
 std::string lower(std::string_view s) {
     std::string out(s);
@@ -184,6 +184,7 @@ Result<LibraryAsset> LibraryAsset::from_json(const json::Value& v) {
 
 std::vector<std::unique_ptr<Provider>> make_all_providers() {
     std::vector<std::unique_ptr<Provider>> out;
+    out.push_back(make_victus());
     out.push_back(make_polyhaven());
     out.push_back(make_ambientcg());
     out.push_back(make_kenney());
