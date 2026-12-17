@@ -877,17 +877,17 @@ Result<Uuid> Editor::create_prefab_variant(const Uuid& base, std::string_view re
     return rec->uuid;
 }
 
-Status Editor::apply_prefab_override(Entity e, std::string_view component, std::size_t level) {
+Status Editor::apply_prefab_override(Entity e, std::string_view component, std::size_t level, std::string_view field) {
     if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop playing to apply prefab changes");
     Scene& s = *scene_;
     const Entity root = instance_root(s, e);
     if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "not a prefab instance");
     const Uuid scene_asset = s.world().get<PrefabInstance>(root)->prefab;
     auto before = capture_subtrees(s, {s.uuid(root)});
-    auto edits = apply_override(s, e, component, level, prefab_loader());
+    auto edits = apply_override(s, e, component, level, prefab_loader(), field);
     if (!edits) return std::move(edits).error();
     for (const auto& edit : *edits) VICTUS_TRY_STATUS(write_prefab_asset(edit.asset, edit.prefab));
-    record_edit("Apply override", std::move(before));
+    record_edit(field.empty() ? "Apply override" : "Apply field", std::move(before));
     // Every edited prefab is the scene instance's prefab or one it depends on.
     std::vector<Uuid> updated;
     for (const auto& edit : *edits)

@@ -240,6 +240,71 @@ TEST_CASE("prefab nested: apply an override to an inner level and unpack one lev
     CHECK(is_overridden(s, fl_hub, "Light", c.lib.files[c.wheel])); // moved to the wheel instance
 }
 
+TEST_CASE("prefab nested: apply one field to a level keeps the other field overrides (ADR-0299)") {
+    CarSetup c;
+    make_car(c);
+    Prefab resolved = c.lib.resolved(c.car);
+    Scene s;
+    auto inst = instantiate(s, resolved, c.car);
+    REQUIRE(inst);
+    const Entity fl_hub = child_named(s, child_named(s, *inst, "FL"), "Hub");
+    auto* l = s.world().get<LightComponent>(fl_hub);
+    const float wheel_range = l->range;
+    l->intensity = 6.0f;
+    l->range = wheel_range + 9.0f;
+    REQUIRE(mark_override(s, fl_hub, "Light", resolved, "intensity"));
+    REQUIRE(mark_override(s, fl_hub, "Light", resolved, "range"));
+    CHECK_FALSE(apply_override(s, fl_hub, "Light", 1, c.lib.loader(), "nope")); // no such field
+    // Apply the intensity to the wheel (level 1) from the FL hub (the car overrides only FR's whole
+    // Light): written to the car and the wheel, the range stays the scene's own override.
+    auto edits = apply_override(s, fl_hub, "Light", 1, c.lib.loader(), "intensity");
+    REQUIRE(edits);
+    REQUIRE(edits->size() == 2);
+    CHECK_FALSE(is_field_overridden(s, fl_hub, "Light", "intensity", resolved));
+    CHECK(is_field_overridden(s, fl_hub, "Light", "range", resolved));
+    for (auto& e : *edits) c.lib.files[e.asset] = e.prefab;
+    const Value& wheel_light = c.lib.files[c.wheel].entities[1]["components"]["Light"];
+    CHECK(wheel_light["intensity"].as_float() == doctest::Approx(6.0f));
+    CHECK(wheel_light["range"].as_float() == doctest::Approx(wheel_range)); // untouched
+    resolved = c.lib.resolved(c.car);
+    REQUIRE(update_instance(s, *inst, resolved).ok());
+    Scene g;
+    auto car2 = instantiate(g, resolved, c.car); // another car
+    REQUIRE(car2);
+    const Entity other_hub = child_named(g, child_named(g, *car2, "FL"), "Hub");
+    CHECK(light(g, other_hub) == doctest::Approx(6.0f));
+    CHECK(light(s, child_named(s, child_named(s, *inst, "FR"), "Hub")) == doctest::Approx(5.0f)); // the car's own
+    CHECK(g.world().get<LightComponent>(other_hub)->range == doctest::Approx(wheel_range));
+    const Entity fl2 = child_named(s, child_named(s, *inst, "FL"), "Hub");
+    CHECK(s.world().get<LightComponent>(fl2)->range == doctest::Approx(wheel_range + 9.0f));
+
+    // Apply the range to the car only (level 0): the car records a field override of the wheel.
+    edits = apply_override(s, fl2, "Light", 0, c.lib.loader(), "range");
+    REQUIRE(edits);
+    REQUIRE(edits->size() == 1);
+    for (auto& e : *edits) c.lib.files[e.asset] = e.prefab;
+    auto levels = prefab_levels(s, fl2, c.lib.loader());
+    REQUIRE(levels);
+    REQUIRE(levels->size() == 2);
+    CHECK((*levels)[0].overrides == std::vector<std::string>{"Light"});
+    CHECK(c.lib.files[c.wheel].entities[1]["components"]["Light"]["range"].as_float() == doctest::Approx(wheel_range));
+    // A later wheel intensity change still reaches the car: only the range is the car's own.
+    {
+        Value wheel_ent = c.lib.files[c.wheel].entities[1];
+        Value comps = wheel_ent["components"];
+        Value lt = comps["Light"];
+        lt.set("intensity", 2.0f);
+        comps.set("Light", lt);
+        wheel_ent.set("components", comps);
+        c.lib.files[c.wheel].entities.as_array()[1] = wheel_ent;
+    }
+    resolved = c.lib.resolved(c.car);
+    REQUIRE(update_instance(s, *inst, resolved).ok());
+    const Entity fl3 = child_named(s, child_named(s, *inst, "FL"), "Hub");
+    CHECK(light(s, fl3) == doctest::Approx(2.0f));
+    CHECK(s.world().get<LightComponent>(fl3)->range == doctest::Approx(wheel_range + 9.0f));
+}
+
 TEST_CASE("prefab variants: base changes flow in except overridden components") {
     Library lib;
     const Uuid coin = Uuid::generate();
