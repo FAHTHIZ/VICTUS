@@ -393,7 +393,7 @@ Distant characters do not need finger curls, toe roll, eye and jaw motion or fac
 
 ## Spring bones
 
-Spring bones (ADR-0263) give hair, tails, ears, cloth strips and antennae secondary motion without physics bodies. Put a `SpringBone` component on the first joint of a chain; that joint and its descendants (up to `max_depth`) then follow the animated pose loosely. Each bone's tail is a Verlet particle that is pulled back toward its animated direction, slowed by drag, pushed by gravity and wind, kept at the bone's length and pushed out of `SpringCollider` spheres. The bone is then rotated toward the tail, so lengths never change. Parameter names follow VRM 1.0 (`VRMC_springBone`).
+Spring bones (ADR-0263) give hair, tails, ears, cloth strips and antennae secondary motion without physics bodies. Put a `SpringBone` component on the first joint of a chain; that joint and its descendants (up to `max_depth`) then follow the animated pose loosely. Each bone's tail is a Verlet particle that is pulled back toward its animated direction, slowed by drag, pushed by gravity and wind, kept at the bone's length and pushed out of `SpringCollider` spheres and capsules. The bone is then rotated toward the tail, so lengths never change. Parameter names follow VRM 1.0 (`VRMC_springBone`).
 
 | SpringBone field | Meaning |
 |---|---|
@@ -408,7 +408,7 @@ Spring bones (ADR-0263) give hair, tails, ears, cloth strips and antennae second
 | `tip_length` | Virtual tail after leaf joints, metres (0: leaves do not swing). |
 | `reset_distance` | A root jump larger than this in one frame (a teleport) resets the chain. |
 
-`SpringCollider` is a sphere: `radius`, `offset` (local space) and `groups` (bit mask). Put them on the head, shoulders or hips.
+`SpringCollider` is a sphere by default: `radius`, `offset` (local space) and `groups` (bit mask). Set `capsule` to true and give a local-space `tail` to make it a capsule running from `offset` to `tail`, which suits arms, legs, necks and torsos better than a row of spheres. Put them on the head, shoulders or hips.
 
 The simulation runs after the controller, IK and foot placement, at a fixed 60 Hz with up to four substeps per frame. A changed hierarchy resets the chain; call `animation::reset_spring_bones(scene)` after a cut. `AnimationStats::springs` reports chains, joints, colliders, steps and resets, and `spring_bone_lines` draws chains and colliders.
 
