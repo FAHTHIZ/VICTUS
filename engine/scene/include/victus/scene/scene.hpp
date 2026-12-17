@@ -114,6 +114,11 @@ struct MeshRendererComponent {
     // `lightmap`) once baked. The object must not move after baking.
     bool lightmapped{false};
     RenderLayer layer{RenderLayer::All};
+    // Peripheral visibility (ADR-0284): with peripheral_outer > 0 (degrees) the mesh is hidden
+    // when looked at directly (within peripheral_inner of the view centre) and fades in towards
+    // peripheral_outer. Both 0 = always drawn.
+    float peripheral_inner{0.0f};
+    float peripheral_outer{0.0f};
 };
 // Geometry built at run time (scripts, simulation bridges, tools) instead of loaded from an
 // asset. Shared and immutable once published: replace the pointer to change it. `id` is unique

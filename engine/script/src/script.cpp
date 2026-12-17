@@ -126,6 +126,8 @@ void open_victus_libs(lua_State* L) {
                                 {"set_cast_shadows", entity_set_cast_shadows},
                                 {"set_render_layer", entity_set_render_layer},
                                 {"render_layer", entity_render_layer},
+                                {"set_peripheral", entity_set_peripheral},
+                                {"peripheral", entity_peripheral},
                                 {"set_tile", entity_set_tile},
                                 {"tile", entity_tile},
                                 {"fill_tiles", entity_fill_tiles},

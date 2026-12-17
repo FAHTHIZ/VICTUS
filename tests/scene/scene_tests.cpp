@@ -187,6 +187,8 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     mr.primitive = "cube";
     mr.roughness = 0.25f;
     mr.layer = RenderLayer::ReflectionOnly;
+    mr.peripheral_inner = 8.0f;
+    mr.peripheral_outer = 25.0f;
     s.world().get<Transform>(cube)->rotation = Quat::euler(0.1f, 0.2f, 0.3f);
     const Entity sprite = s.create("Sprite", group);
     auto& sp = s.world().add<SpriteComponent>(sprite);
@@ -210,6 +212,22 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     CHECK(loaded.uuid(loaded.parent(lcube)) == s.uuid(group));
     CHECK(loaded.world().get<MeshRendererComponent>(lcube)->roughness == doctest::Approx(0.25f));
     CHECK(loaded.world().get<MeshRendererComponent>(lcube)->layer == RenderLayer::ReflectionOnly);
+    CHECK(loaded.world().get<MeshRendererComponent>(lcube)->peripheral_inner == doctest::Approx(8.0f));
+    CHECK(loaded.world().get<MeshRendererComponent>(lcube)->peripheral_outer == doctest::Approx(25.0f));
+    {
+        // Peripheral angles out of order are rejected (ADR-0284).
+        json::Value bad = s.save();
+        Scene other;
+        std::string t = json::stringify(bad);
+        const auto at = t.find("\"peripheral_inner\"");
+        REQUIRE(at != std::string::npos);
+        const auto colon = t.find(':', at);
+        const auto end = t.find_first_of(",}", colon);
+        t.replace(colon + 1, end - colon - 1, "40");
+        auto parsed = json::parse(t);
+        REQUIRE(parsed.ok());
+        CHECK_FALSE(other.load(parsed.value()).ok());
+    }
     {
         RenderLayer l{};
         CHECK(parse_render_layer("main_only", l));

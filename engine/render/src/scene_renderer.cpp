@@ -104,7 +104,7 @@ std::uint64_t mix(std::uint64_t h, std::uint64_t v) noexcept {
 // Every Material field as 32-bit words (floats by bit pattern), in a fixed layout: equal
 // signatures mean identical materials, and the hash covers all of it (ADR-0229).
 // A new Material field changes its size: add it to pack_material and same_material, then here.
-static_assert(sizeof(void*) != 8 || sizeof(Material) == 312, "pack_material and same_material must cover every Material field");
+static_assert(sizeof(void*) != 8 || sizeof(Material) == 320, "pack_material and same_material must cover every Material field");
 void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noexcept {
     std::uint32_t* w = sig.words.data();
     std::size_t n = 0;
@@ -120,7 +120,7 @@ void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noe
     f(m.occlusion_strength), f(m.triplanar_sharpness), f(m.clearcoat), f(m.clearcoat_roughness), f(m.responsive);
     f(m.sheen_color.x), f(m.sheen_color.y), f(m.sheen_color.z), f(m.sheen_roughness), f(m.anisotropy), f(m.anisotropy_rotation);
     f(m.subsurface_color.x), f(m.subsurface_color.y), f(m.subsurface_color.z), f(m.subsurface_thickness), f(m.anti_tiling),
-        f(m.max_vertex_offset);
+        f(m.max_vertex_offset), f(m.peripheral_inner_deg), f(m.peripheral_outer_deg);
     t(m.base_color_texture), t(m.metallic_roughness_texture), t(m.normal_texture), t(m.emissive_texture);
     w[n++] = (m.double_sided ? 1u : 0u) | (m.unlit ? 2u : 0u) | (m.cast_shadows ? 4u : 0u) | (m.nearest_filter ? 8u : 0u) |
              (m.vertex_alpha_coverage_mask ? 16u : 0u) | (m.shadow_only ? 32u : 0u) | (m.triplanar ? 64u : 0u) | (m.triplanar_object ? 128u : 0u) |
@@ -181,8 +181,27 @@ bool same_material(const Material& a, const Material& b) noexcept {
            a.clearcoat_roughness == b.clearcoat_roughness && a.responsive == b.responsive && a.sheen_color == b.sheen_color &&
            a.sheen_roughness == b.sheen_roughness && a.anisotropy == b.anisotropy && a.anisotropy_rotation == b.anisotropy_rotation &&
            a.subsurface_color == b.subsurface_color && a.subsurface_thickness == b.subsurface_thickness && a.anti_tiling == b.anti_tiling &&
-           a.max_vertex_offset == b.max_vertex_offset;
+           a.max_vertex_offset == b.max_vertex_offset && a.peripheral_inner_deg == b.peripheral_inner_deg &&
+           a.peripheral_outer_deg == b.peripheral_outer_deg;
 }
+// Peripheral visibility (ADR-0284): the share of a draw's pixels kept for a camera at `eye`
+// looking along `forward` (unit), from the angle to `center`. 1 = solid (also when the feature is
+// off), 0 = hidden. Smoothstep between the inner and outer angles.
+float peripheral_keep(const Material& m, Vec3 eye, Vec3 forward, Vec3 center) noexcept {
+    const float outer = m.peripheral_outer_deg;
+    if (!(outer > 0.0f) || !std::isfinite(outer)) return 1.0f;
+    const float inner = std::isfinite(m.peripheral_inner_deg) ? std::clamp(m.peripheral_inner_deg, 0.0f, outer) : 0.0f;
+    const Vec3 to = center - eye;
+    const float dist = length(to);
+    if (!(dist > 1e-4f)) return 0.0f; // the eye is at its centre: as direct as a look can be
+    const float c = std::clamp(dot(to / dist, forward), -1.0f, 1.0f);
+    const float angle = math::degrees(std::acos(c));
+    if (angle <= inner) return 0.0f;
+    if (angle >= outer || outer - inner < 1e-4f) return 1.0f;
+    const float t = (angle - inner) / (outer - inner);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 // Culling bounds of geometry drawn with `m` (ADR-0245): a vertex function may move vertices up to
 // max_vertex_offset metres beyond the mesh, so the box grows by that much on every side.
 Aabb vertex_offset_bounds(Aabb b, const Material& m) noexcept {
@@ -3177,6 +3196,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     // serially in submission order, so every list, counter and history entry matches a serial pass.
     auto& vis = F.visibility;
     vis.resize(draws_.size());
+    const Vec3 view_forward = camera_.forward();
     const auto classify = [&](std::size_t first, std::size_t last) {
         for (std::size_t i = first; i < last; ++i) {
             Draw& d = draws_[i];
@@ -3265,6 +3285,18 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (d.material->shadow_only) continue; // casts, never drawn
             r.in_view = !d.material->reflection_only && frustum.intersects(world);
             r.reflected = planar && !blended && !d.material->main_only && in_front_of(world, *planar) && planar_frustum.intersects(world);
+            if (r.in_view || r.reflected) {
+                // Peripheral visibility (ADR-0284): the share kept rides on the LOD cross-fade
+                // dither, so batching, sorting and the depth pre-pass treat it like a fade.
+                const float keep = peripheral_keep(*d.material, camera_.position, view_forward, world.center());
+                if (keep <= 0.0f) {
+                    if (r.in_view) r.peripheral = 1;
+                    r.in_view = r.reflected = false;
+                } else if (keep < 1.0f) {
+                    d.lod_fade = keep;
+                    r.peripheral = 2;
+                }
+            }
             if (!r.in_view && !r.reflected) continue;
             const Vec3 c = world.center();
             d.distance = length(c - camera_.position);
@@ -3301,6 +3333,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         if (r.rain) F.rain_casters.push_back(&d);
         if (d.material->shadow_only) continue; // casts, never drawn
         if (r.reflected) F.reflected.push_back(&d);
+        if (r.peripheral == 1) ++stats_.peripheral_hidden;
         if (!r.in_view) {
             ++stats_.culled;
             continue;
@@ -3320,7 +3353,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         else if (d.material->alpha_cutoff > 0.0f) ++stats_.alpha_tested_draws;
         if (d.material->surface_shader) ++stats_.surface_shader_draws;
         (blended ? transparent : visible).push_back(&d);
-        if (d.lod_fade > 0.0f) {
+        if (r.peripheral == 2) ++stats_.peripheral_faded;
+        if (d.lod_fade > 0.0f && r.peripheral == 0) {
             // The outgoing level fills exactly the pixels the incoming one leaves out. It casts no
             // shadow (the shadow passes switch at once) and is not drawn in the depth pre-pass.
             Draw& out = lod_fade_out_.emplace_back(d);

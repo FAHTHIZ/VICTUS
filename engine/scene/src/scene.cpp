@@ -282,6 +282,10 @@ SerializerRegistry::SerializerRegistry() {
             v.set("visible", m.visible);
             if (m.lightmapped) v.set("lightmapped", true);
             if (m.layer != RenderLayer::All) v.set("layer", render_layer_name(m.layer));
+            if (m.peripheral_outer > 0.0f) {
+                v.set("peripheral_inner", m.peripheral_inner);
+                v.set("peripheral_outer", m.peripheral_outer);
+            }
             return v;
         },
         [](MeshRendererComponent& m, const Value& v) -> Status {
@@ -299,6 +303,11 @@ SerializerRegistry::SerializerRegistry() {
             m.layer = RenderLayer::All;
             if (const Value* l = v.find("layer"); l && !parse_render_layer(l->as_string_or(""), m.layer))
                 return bad("MeshRenderer.layer");
+            m.peripheral_inner = v["peripheral_inner"].as_float(0.0f);
+            m.peripheral_outer = v["peripheral_outer"].as_float(0.0f);
+            if (!std::isfinite(m.peripheral_inner) || !std::isfinite(m.peripheral_outer) || m.peripheral_inner < 0.0f ||
+                m.peripheral_outer < 0.0f || m.peripheral_outer > 180.0f || (m.peripheral_outer > 0.0f && m.peripheral_inner > m.peripheral_outer))
+                return bad("MeshRenderer.peripheral_inner/peripheral_outer (0 <= inner <= outer <= 180)");
             return {};
         });
 

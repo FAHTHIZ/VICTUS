@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0284: Peripheral visibility
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Horror games rely on things glimpsed from the corner of the eye that are gone when the player turns to look. Scripts can approximate it by polling the camera and toggling visibility, but that pops, runs at script rate and cannot fade. The MARY game (FAHTHIZ/Mary) uses it for a figure that stands at the edge of view during sleep paralysis.
+
+**Decision:**
+- `Material::peripheral_inner_deg` / `peripheral_outer_deg` (0 = off). During classification the renderer measures the angle between the camera forward and the direction to the draw's bounds centre: at or below `inner` the draw is hidden; between `inner` and `outer` it keeps a smoothstep fraction of its pixels; at or beyond `outer` it is solid.
+- The fade reuses the LOD screen-door dither (ADR-0184, `blend.w` in `pbr.frag`), so batching keys, the depth-prepass exclusion and shadow handling stay as they are; a faded draw never gets an LOD outgoing copy. No shader change.
+- `RenderStats::peripheral_hidden` and `peripheral_faded`. Planar reflections use the same decision as the main view (one classification per frame).
+- `MeshRendererComponent::peripheral_inner` / `peripheral_outer` (saved only when `outer > 0`; load rejects anything but `0 <= inner <= outer <= 180`), the inspector's "Peripheral Only" checkbox with a hidden/solid angle pair, and Luau `entity:set_peripheral(inner, outer)` / `entity:peripheral()` (script API 1.2, extended in place while unreleased).
+
+**Consequences:** One angle per draw (its bounds centre), not per pixel: large meshes fade as a whole. Shadows are unaffected (a hidden figure still casts its shadow unless `cast_shadows` is off, which games can use deliberately). The angle always comes from the main camera, so a reflection shows or hides the object exactly as the main view does: something behind the player stays visible in a mirror ahead of them, which is what MARY wants.
+
 ### ADR-0283: VICTUS Library prop pack modelled in Blender
 
 **Status:** Accepted (2026-12-17).
