@@ -476,7 +476,7 @@
     "Catch_Breath_Recover"
    ],
    "clipCount": 78,
-   "seconds": 103.0,
+   "seconds": 103,
    "triangles": 11104
   },
   {
@@ -1495,7 +1495,7 @@
    "size": [
     3.76,
     0.99,
-    3.0
+    3
    ],
    "seconds": 11.5
   },
@@ -2049,7 +2049,91 @@
     0.372,
     1.48
    ],
-   "seconds": 6.0
+   "seconds": 6
+  },
+  {
+   "id": "victus_veg_grass_tuft",
+   "name": "Grass Tuft (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 low-poly grass clump starter mesh. OBJ source, ground-contact pivot; blockout asset for foliage import and scatter validation, not a final photoreal plant.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "grass",
+    "ground-cover",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/grass_tuft.obj",
+     "bytes": 404
+    }
+   ],
+   "triangles": 5,
+   "size": [
+    0.07,
+    0.03,
+    0.29
+   ]
+  },
+  {
+   "id": "victus_veg_fern_starter",
+   "name": "Fern (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 fern silhouette blockout mesh. OBJ source with ground-contact pivot; starter asset for understory placement and representation workflow.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "fern",
+    "understory",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/fern_starter.obj",
+     "bytes": 559
+    }
+   ],
+   "triangles": 12,
+   "size": [
+    0.3,
+    0.01,
+    0.38
+   ]
+  },
+  {
+   "id": "victus_veg_sapling_starter",
+   "name": "Broadleaf Sapling (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 stylised sapling blockout mesh. OBJ source with ground-contact pivot; starter asset for tree species and scale testing, not a final production tree.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "sapling",
+    "tree",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/sapling_starter.obj",
+     "bytes": 546
+    }
+   ],
+   "triangles": 10,
+   "size": [
+    0.64,
+    0.56,
+    0.9
+   ]
   }
  ]
 }
