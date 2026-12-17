@@ -2,6 +2,7 @@
 // Traffic (ADR-0167, GAP-22): road networks, lane graphs, signals and IDM agents.
 #include "victus/traffic/traffic.hpp"
 
+#include "victus/gameplay/framework.hpp"
 #include "victus/scene/reflect.hpp"
 #include "victus/scene/scene.hpp"
 
@@ -501,4 +502,67 @@ TEST_CASE("traffic: on a two-lane road cars change lanes around a stopped obstac
         CHECK(c->speed > 10.0f);
     }
     CHECK(min_same_lane_gap(s) > 0.0f);
+}
+
+TEST_CASE("traffic: routed cars drive the shortest way to a destination, stop there and say so") {
+    scene::Scene s;
+    register_components();
+    set_traffic_graph(s, std::make_shared<LaneGraph>(build_lane_graph(grid_network(4, 4, 100.0f))));
+    const LaneGraph& g = *traffic_graph(s);
+    const auto cars = spawn_traffic(s, 1, 9);
+    REQUIRE(cars.size() == 1);
+    auto* c = s.world().get<TrafficAgentComponent>(cars[0]);
+    std::vector<std::pair<scene::Entity, double>> arrived;
+    gameplay::listen(s, "traffic_arrived", [&](scene::Scene&, const gameplay::GameplayEvent& ev) {
+        arrived.push_back({ev.target, ev.payload["distance"].as_number()});
+    });
+    const auto drive_to = [&](Vec3 where, int max_seconds) {
+        c->route = true;
+        c->destination = where;
+        float odometer = 0, last = c->distance;
+        std::uint32_t lane = c->lane;
+        int frames = 0;
+        for (; frames < 30 * max_seconds && (frames == 0 || !c->arrived); ++frames) { // the next update re-plans
+            update_traffic(s, kDt);
+            odometer += c->lane == lane ? c->distance - last : c->distance + (g.lanes[lane].length - last);
+            lane = c->lane;
+            last = c->distance;
+        }
+        return std::pair{frames, odometer};
+    };
+    // The far corner road, from wherever the car starts.
+    const Vec3 far{150, 0, 140};
+    const auto [frames, odometer] = drive_to(far, 300);
+    MESSAGE("arrived after " << frames / 30.0f << " s and " << odometer << " m");
+    REQUIRE(c->arrived);
+    REQUIRE(arrived.size() == 1);
+    CHECK(arrived[0].first == cars[0]);
+    const Vec3 at = s.world().get<scene::Transform>(cars[0])->position;
+    CHECK(math::length(Vec3{at.x - far.x, 0, at.z - far.z}) < 12.0f); // on the road beside the point
+    CHECK(odometer < 4 * 300.0f);   // not a random tour: the grid is 300 m across
+    // It stays parked while routing is on.
+    for (int f = 0; f < 30 * 5; ++f) update_traffic(s, kDt);
+    CHECK(c->speed < 0.5f);
+    CHECK(arrived.size() == 1);
+    CHECK(traffic_stats(s)->routed == 1);
+    // A new destination: it sets off again and arrives there.
+    const Vec3 back{-150, 0, -50};
+    drive_to(back, 300);
+    CHECK(c->arrived);
+    CHECK(arrived.size() == 2);
+    // Routing off: it drives on.
+    c->route = false;
+    const std::uint32_t turns = c->turns;
+    for (int f = 0; f < 30 * 60; ++f) update_traffic(s, kDt);
+    CHECK(c->turns > turns + 1);
+    CHECK_FALSE(c->arrived);
+
+    // route_next always picks a next lane that leads to the goal.
+    float gs = 0;
+    const std::uint32_t goal = g.nearest_lane(far, &gs);
+    for (std::uint32_t l = 0; l < g.lanes.size(); ++l) {
+        const std::uint32_t n = route_next(s, l, goal);
+        if (!g.lanes[l].next.empty()) CHECK(n != kNone);
+        if (n != kNone) CHECK(std::find(g.lanes[l].next.begin(), g.lanes[l].next.end(), n) != g.lanes[l].next.end());
+    }
 }

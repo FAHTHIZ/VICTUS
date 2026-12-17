@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0291: Traffic routing to a destination
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Traffic agents chose every turn from a deterministic random sequence (ADR-0167), so a game could not send a taxi, a delivery van or a police car anywhere. Routing was one of the open city-scale items in the roadmap.
+
+**Decision:**
+- `TrafficAgentComponent` gains `route` ("Drive To Destination") and `destination` (graph space); scripts set them with `entity:set("TrafficAgent", {...})`. Each update a routed agent resolves the destination to the nearest point on a driving lane (`goal_lane`, `goal_distance`, runtime only) whenever `destination` changes.
+- A reverse Dijkstra over the lane graph gives every lane's driving distance from its start to the start of the goal lane or a lane beside it (same road and direction, so a car arriving in the other lane still counts). Tables are cached per goal lane in `TrafficWorld::routes` (at most 256, cleared with the graph). Routed agents take the next lane with the smallest distance; when the goal is unreachable they fall back to their turn sequence. `route_next(scene, lane, goal)` exposes the choice.
+- On the goal road, an agent that has not yet passed the destination sees a stopped leader there (offset by its minimum gap, so it stops on the point). When it is stopped within 1.5 m it sets `arrived` and emits `traffic_arrived` {lane, distance} to itself. Events are sent after the update loop because C++ listeners may change the world. A car already past the point drives round the block.
+- `TrafficStats` gains `routed` and `arrivals`.
+
+**Consequences:**
+- Games can dispatch traffic cars with a component edit and react to their arrival in scripts. Routes do not consider congestion, signal timing or speed limits, and arriving cars stop in their lane (cars behind queue or overtake on multi-lane roads) rather than pulling over.
+
 ### ADR-0290: Traffic obstacles
 
 **Status:** Accepted (2026-12-17).

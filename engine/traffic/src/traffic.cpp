@@ -6,6 +6,7 @@
 #include "victus/core/hash.hpp"
 #include "victus/core/log.hpp"
 #include "victus/core/profiler.hpp"
+#include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/scene/reflect.hpp"
 
@@ -16,6 +17,7 @@
 #include <limits>
 #include <mutex>
 #include <string>
+#include <queue>
 #include <unordered_map>
 
 namespace victus::traffic {
@@ -449,6 +451,8 @@ void register_components() {
             .field(&C::enabled, "enabled")
             .field(&C::change_lanes, "change_lanes", {.label = "Change Lanes", .tooltip = "Overtake slower cars on roads with more than one lane each way"})
             .field(&C::politeness, "politeness", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How much the braking it causes other cars holds a lane change back (0 = selfish, 1 = fully considerate)"})
+            .field(&C::route, "route", {.label = "Drive To Destination", .tooltip = "Take the shortest way to Destination, stop there and send traffic_arrived"})
+            .field(&C::destination, "destination", {.tooltip = "Where to drive, in the traffic network's space; the nearest road point is used"})
             .field(&C::lane, "lane")
             .field(&C::distance, "distance")
             .field(&C::speed, "speed")
@@ -456,6 +460,7 @@ void register_components() {
             .field(&C::turns, "turns")
             .field(&C::change_from, "change_from")
             .field(&C::change_progress, "change_progress")
+            .field(&C::arrived, "arrived")
             .commit();
         using O = TrafficObstacleComponent;
         scene::Schema<O>("TrafficObstacle", "Gameplay")
@@ -562,6 +567,7 @@ void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> gra
     TrafficWorld& tw = traffic_world(scene);
     tw.graph = std::move(graph);
     tw.frame = frame;
+    tw.routes.clear();
     tw.time = 0;
     tw.stats = {};
     // Agents placed on the previous graph re-attach to the nearest lane on the next update.
@@ -579,6 +585,68 @@ const LaneGraph* traffic_graph(const scene::Scene& scene) {
 const TrafficStats* traffic_stats(const scene::Scene& scene) {
     const auto* tw = const_cast<scene::Scene&>(scene).world().resource<TrafficWorld>();
     return tw ? &tw->stats : nullptr;
+}
+
+namespace {
+
+// Reverse Dijkstra (ADR-0291): distance from the start of every lane to the start of the goal
+// lane or one beside it (same road and direction), cached per goal lane.
+const std::vector<float>& route_table(TrafficWorld& tw, std::uint32_t goal) {
+    if (auto it = tw.routes.find(goal); it != tw.routes.end()) return it->second;
+    const LaneGraph& g = *tw.graph;
+    if (tw.routes.size() > 256) tw.routes.clear(); // bounded: many one-off destinations
+    std::vector<float> dist(g.lanes.size(), std::numeric_limits<float>::infinity());
+    using Item = std::pair<float, std::uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<>> open;
+    if (goal < g.lanes.size()) {
+        std::uint32_t l = goal;
+        while (g.lanes[l].outer != kNone) l = g.lanes[l].outer;
+        for (; l != kNone; l = g.lanes[l].inner) {
+            dist[l] = 0;
+            open.push({0.0f, l});
+        }
+    }
+    while (!open.empty()) {
+        const auto [d, l] = open.top();
+        open.pop();
+        if (d > dist[l]) continue;
+        for (const std::uint32_t p : g.lanes[l].prev) {
+            const float nd = d + g.lanes[p].length;
+            if (nd < dist[p]) {
+                dist[p] = nd;
+                open.push({nd, p});
+            }
+        }
+    }
+    return tw.routes.emplace(goal, std::move(dist)).first->second;
+}
+
+std::uint32_t best_next(const LaneGraph& g, const std::vector<float>& table, std::uint32_t lane) {
+    if (lane >= g.lanes.size()) return kNone;
+    std::uint32_t best = kNone;
+    float best_d = std::numeric_limits<float>::infinity();
+    for (const std::uint32_t n : g.lanes[lane].next)
+        if (n < table.size() && table[n] < best_d) {
+            best_d = table[n];
+            best = n;
+        }
+    return best;
+}
+
+// Same road and direction as the goal lane (the goal or a lane beside it).
+bool beside_goal(const LaneGraph& g, std::uint32_t lane, std::uint32_t goal) {
+    if (lane >= g.lanes.size() || goal >= g.lanes.size()) return false;
+    const Lane& a = g.lanes[lane];
+    const Lane& b = g.lanes[goal];
+    return !a.connector && !b.connector && a.road == b.road && a.node == b.node;
+}
+
+} // namespace
+
+std::uint32_t route_next(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane) {
+    auto* tw = scene.world().resource<TrafficWorld>();
+    if (!tw || !tw->graph || goal_lane >= tw->graph->lanes.size()) return kNone;
+    return best_next(*tw->graph, route_table(*tw, goal_lane), lane);
 }
 
 std::vector<Entity> spawn_traffic(scene::Scene& scene, std::uint32_t count, std::uint32_t seed, Entity parent) {
@@ -637,6 +705,14 @@ void update_traffic(scene::Scene& scene, float dt) {
     tw.time += static_cast<double>(dt);
     TrafficStats stats;
 
+    // The next lane: along the route when driving to a destination (ADR-0291), otherwise the
+    // agent's deterministic turn sequence.
+    auto next_for = [&](const TrafficAgentComponent& c, std::uint32_t seed) {
+        if (c.route && c.goal_lane < g.lanes.size()) {
+            if (const std::uint32_t n = best_next(g, route_table(tw, c.goal_lane), c.lane); n != kNone) return n;
+        }
+        return choose_next(g, c.lane, seed, c.turns);
+    };
     std::vector<Agent> agents;
     w.each<TrafficAgentComponent>([&](Entity e, TrafficAgentComponent& c) {
         if (!c.enabled) return;
@@ -657,8 +733,20 @@ void update_traffic(scene::Scene& scene, float dt) {
             c.change_progress = 1.0f;
         }
         c.distance = std::clamp(c.distance, 0.0f, g.lanes[c.lane].length);
+        if (!c.route) {
+            c.arrived = false;
+            c.goal_lane = kNone;
+        } else if (c.goal_lane >= g.lanes.size() || !(c.goal_for == c.destination)) {
+            float gs = 0;
+            c.goal_lane = g.nearest_lane(c.destination, &gs);
+            c.goal_distance = gs;
+            c.goal_for = c.destination;
+            c.arrived = false;
+            c.next = kNone; // re-plan
+        }
         if (c.next == kNone || std::find(g.lanes[c.lane].next.begin(), g.lanes[c.lane].next.end(), c.next) == g.lanes[c.lane].next.end())
-            c.next = choose_next(g, c.lane, seed, c.turns);
+            c.next = next_for(c, seed);
+        if (c.route && c.goal_lane != kNone) ++stats.routed;
         agents.push_back({e, &c, seed});
     });
     stats.agents = static_cast<std::uint32_t>(agents.size());
@@ -739,6 +827,10 @@ void update_traffic(scene::Scene& scene, float dt) {
                 }
             }
         }
+        // Destination on this road (ADR-0291): stop at it, unless already past it.
+        if (const auto& ac = *agents[self].c; ac.route && ac.goal_lane != kNone && beside_goal(g, me.lane, ac.goal_lane) &&
+                                               me.distance <= ac.goal_distance + 0.5f)
+            consider(ac.goal_distance - me.distance + std::max(ac.min_gap, 0.0f), 0, false); // IDM stops min_gap short
         // Same lane, ahead.
         const auto& list = on_lane[me.lane];
         const auto pos = std::find(list.begin(), list.end(), self);
@@ -919,6 +1011,12 @@ void update_traffic(scene::Scene& scene, float dt) {
         return best;
     };
 
+    struct Arrival {
+        Entity entity;
+        std::uint32_t lane;
+        float distance;
+    };
+    std::vector<Arrival> arrivals;
     for (std::uint32_t i = 0; i < agents.size(); ++i) {
         Agent& a = agents[i];
         TrafficAgentComponent& c = *a.c;
@@ -942,7 +1040,7 @@ void update_traffic(scene::Scene& scene, float dt) {
                 c.change_from = c.lane;
                 c.change_progress = 0;
                 c.lane = target;
-                c.next = choose_next(g, c.lane, a.seed, c.turns);
+                c.next = next_for(c, a.seed);
                 snap[i].lane = c.lane;
                 snap[i].next = c.next;
                 ++stats.overtakes;
@@ -993,11 +1091,17 @@ void update_traffic(scene::Scene& scene, float dt) {
                 c.change_progress = 1.0f;
                 ++c.turns;
                 ++stats.lane_changes;
-                c.next = choose_next(g, c.lane, a.seed, c.turns);
+                c.next = next_for(c, a.seed);
             }
         }
         if (lead.light && c.speed < 0.5f) ++stats.waiting_at_light;
         if (lead.obstacle && std::isfinite(lead.gap)) ++stats.held_by_obstacle;
+        if (c.route && !c.arrived && c.goal_lane != kNone && beside_goal(g, c.lane, c.goal_lane) && c.speed < 0.5f &&
+            std::abs(c.distance - c.goal_distance) < 1.5f) {
+            c.arrived = true;
+            ++stats.arrivals;
+            arrivals.push_back({a.entity, c.lane, c.distance});
+        }
         if (c.speed < 0.5f) ++stats.stopped;
         stats.mean_speed += c.speed;
         if (auto* tr = w.get<scene::Transform>(a.entity)) {
@@ -1017,6 +1121,13 @@ void update_traffic(scene::Scene& scene, float dt) {
         }
     }
     if (stats.agents) stats.mean_speed /= static_cast<float>(stats.agents);
+    // Events after the loop: C++ listeners run at once and may change the world.
+    for (const Arrival& ar : arrivals) {
+        json::Value payload = json::Value::object();
+        payload.set("lane", json::Value(static_cast<double>(ar.lane)));
+        payload.set("distance", json::Value(static_cast<double>(ar.distance)));
+        gameplay::emit_event(scene, "traffic_arrived", std::move(payload), ar.entity, ar.entity);
+    }
     stats.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     tw.stats = stats;
 }
