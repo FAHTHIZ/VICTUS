@@ -164,6 +164,7 @@ void add_border(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float radius, float thickn
 
 // Rich-text decorations per run (draw_text's decor span).
 constexpr std::uint8_t kDecorItalic = 1, kDecorUnderline = 2, kDecorStrike = 4;
+constexpr std::size_t kMaxCaretStopBytes = 4096; // longer fields fall back to caret-at-end clicks
 constexpr float kItalicSlant = 0.2f; // horizontal shift per pixel above the baseline (about 11 degrees)
 
 } // namespace
@@ -273,6 +274,19 @@ void GameUiRenderer::draw_text(ImDrawList* dl, const gameui::DrawItem& d, const 
             for (float& x : xs) x += shift;
         }
     }
+    if (field && d.text.size() <= kMaxCaretStopBytes) {
+        // Every caret position of a text field, for pointer placement and drag selection (ADR-0280).
+        std::vector<gameui::CaretStop> stops;
+        for (std::uint32_t off = 0;;) {
+            const std::size_t li = text::line_of(L, off);
+            const float y0 = std::floor(top + L.line_height * static_cast<float>(li) + 0.5f);
+            stops.push_back({off, xs[li] + text::caret_x(L, li, off), y0, y0 + L.line_height});
+            if (off >= d.text.size()) break;
+            do ++off;
+            while (off < d.text.size() && (static_cast<unsigned char>(d.text[off]) & 0xC0) == 0x80);
+        }
+        caret_stops_.emplace_back(d.entity, std::move(stops));
+    }
     const bool shadow = d.shadow_color.a > 0 && (d.shadow_offset.x != 0 || d.shadow_offset.y != 0);
     const ImU32 base = to_imgui(d.color);
     const auto pass = [&](float ox, float oy, const ImU32* override_color) {
@@ -375,6 +389,7 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
     gameui::set_screen_size(scene, size);
     gameui::layout(scene);
     gameui::build_draw_list(scene, items_);
+    caret_stops_.clear();
     if (items_.empty()) return stats;
     assets_ = &assets;
     ++frame_;
@@ -494,6 +509,7 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
         dl->PopClipRect();
         ++stats.items;
     }
+    for (auto& [field, stops] : caret_stops_) gameui::set_caret_stops(scene, field, std::move(stops));
     dl->PopTexture();
     dl->Flags = imgui_flags;
     shared->TexUvWhitePixel = imgui_white;

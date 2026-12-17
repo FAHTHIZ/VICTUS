@@ -816,6 +816,118 @@ TEST_CASE("ui widgets: text fields select, use the clipboard, move by words and 
     CHECK(text_selection(s).caret == 4);
 }
 
+// Pointer selection (ADR-0280): stops as the renderer reports them, 10 px per character from
+// x = 20 on one line at y 10..54.
+TEST_CASE("ui widgets: text fields place the caret, drag-select, double- and triple-click with the pointer") {
+    register_components();
+    Scene s;
+    const Entity c = canvas(s);
+    const Entity field = element(s, c, "Name", corner({0, 0}, {0, 0}, {10, 10}, {300, 44}));
+    UiTextInputComponent ti;
+    ti.text = "hello world";
+    s.world().add<UiTextInputComponent>(field, ti);
+    const Entity other = element(s, c, "Other", corner({0, 0}, {0, 0}, {10, 100}, {300, 44}));
+    UiTextInputComponent ti2;
+    ti2.text = "abc";
+    s.world().add<UiTextInputComponent>(other, ti2);
+    const auto stops_for = [](std::size_t n, float y) {
+        std::vector<CaretStop> v;
+        for (std::uint32_t i = 0; i <= n; ++i) v.push_back({i, 20.0f + 10.0f * static_cast<float>(i), y, y + 44});
+        return v;
+    };
+    set_caret_stops(s, field, stops_for(11, 10));
+    gameplay::ManualInput in;
+    auto step = [&] {
+        update(s, &in);
+        in.end_frame();
+    };
+    auto at = [](std::size_t i) { return math::Vec2{20.0f + 10.0f * static_cast<float>(i) + 2.0f, 30.0f}; };
+    step();
+    CHECK(caret_at_point(s, field, at(4)) == 4);
+    CHECK(caret_at_point(s, field, {0, 30}) == 0);     // left of the text: start
+    CHECK(caret_at_point(s, field, {500, 300}) == 11); // past the end, below the line: end
+
+    // Press places the caret (and starts editing); dragging extends the selection.
+    in.set_mouse_position(at(3));
+    in.set_mouse(0, true);
+    step();
+    CHECK(editing(s) == field);
+    CHECK(text_selection(s).anchor == 3);
+    CHECK(text_selection(s).caret == 3);
+    in.set_mouse_position(at(8));
+    step();
+    CHECK(text_selection(s).anchor == 3);
+    CHECK(text_selection(s).caret == 8);
+    in.set_mouse(0, false);
+    step(); // the release (a click) keeps the selection
+    CHECK(editing(s) == field);
+    CHECK(text_selection(s).anchor == 3);
+    CHECK(text_selection(s).caret == 8);
+    for (int i = 0; i < 40; ++i) step(); // no double-click with the next press
+
+    // Shift+click extends from the anchor.
+    in.set_key("LeftShift", true);
+    in.set_mouse_position(at(1));
+    in.set_mouse(0, true);
+    step();
+    in.set_mouse(0, false);
+    step();
+    in.set_key("LeftShift", false);
+    CHECK(text_selection(s).anchor == 3);
+    CHECK(text_selection(s).caret == 1);
+    for (int i = 0; i < 40; ++i) step();
+
+    // Double-click selects the word, dragging then grows by whole words' ends; triple-click selects all.
+    const auto click_at = [&](math::Vec2 p) {
+        in.set_mouse_position(p);
+        in.set_mouse(0, true);
+        step();
+        in.set_mouse(0, false);
+        step();
+    };
+    click_at(at(7));
+    click_at(at(7));
+    CHECK(text_selection(s).anchor == 6);
+    CHECK(text_selection(s).caret == 11);
+    click_at(at(7));
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == 11);
+    for (int i = 0; i < 40; ++i) step();
+    click_at(at(2));
+    in.set_mouse_position(at(2));
+    in.set_mouse(0, true);
+    step(); // second press: "hello" selected
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == 5);
+    in.set_mouse_position(at(9));
+    step(); // drag right of the word: the selection runs from the word's start
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == 9);
+    in.set_mouse(0, false);
+    step();
+    for (int i = 0; i < 40; ++i) step();
+
+    // A field the renderer has not reported: the caret goes to the end; clicking it ends the other.
+    click_at({150, 120});
+    CHECK(editing(s) == other);
+    CHECK(text_selection(s).caret == 3);
+
+    // Password fields: stops are in drawn '*' offsets, mapped back to bytes; double-click does not
+    // reveal word boundaries (it places the caret).
+    auto* pw = s.world().get<UiTextInputComponent>(field);
+    pw->password = true;
+    pw->text = "ééé";
+    set_caret_stops(s, field, stops_for(3, 10));
+    for (int i = 0; i < 40; ++i) step();
+    click_at(at(2));
+    CHECK(editing(s) == field);
+    CHECK(text_selection(s).caret == 4);
+    CHECK(text_selection(s).anchor == 4);
+    click_at(at(2));
+    CHECK(text_selection(s).anchor == 4);
+    CHECK(text_selection(s).caret == 4);
+}
+
 TEST_CASE("ui widgets: text fields edit at the caret, submit, cancel and respect limits") {
     register_components();
     Scene s;

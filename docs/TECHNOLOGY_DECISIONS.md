@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0280: Pointer selection in text fields
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** ADR-0274 gave `UiTextInput` keyboard selection and the clipboard, but the mouse could only start editing with the caret at the end: no click-to-place caret, no drag selection, no double-click word. Every desktop text field does these, so players notice. Glyph positions come from HarfBuzz shaping in the renderer, which `gameui` (layout and input, no fonts) cannot see.
+
+**Decision:**
+- The game UI renderer reports every text field it draws as caret stops (`gameui::CaretStop`: drawn byte offset, screen x and line span, one per code point boundary, from the same layout and scroll it drew) through `gameui::set_caret_stops`. Input then uses the previous frame's stops, which match what the player sees. Fields over 4 KB of text report none.
+- A press on a text field starts editing and puts the caret at the nearest stop on the line under the pointer (`gameui::caret_at_point`); Shift+press extends the selection; holding the button drags it (and a drag inside a `drag_to_scroll` view selects instead of scrolling); a double-click (within 30 updates and 6 px) selects the word or run of other characters, and dragging then grows from that word; a triple-click selects everything. Password fields map `*` offsets back to bytes and never select a word (that would reveal word boundaries).
+- `begin_editing` on the field already being edited keeps the caret, so the release that completes the click does not move it.
+- A field the renderer has not reported (headless servers, the first frame) keeps the old behaviour: caret at the end.
+
+**Consequences:**
+- Text fields behave like desktop ones with a mouse or a touch press. The stops are one frame behind layout changes, which is invisible at interactive rates. Long-press menus, touch selection handles and undo are still missing.
+
 ### ADR-0279: First-party VICTUS Library and procedurally authored animation packs
 
 **Status:** Accepted (2026-12-17).
@@ -3066,6 +3081,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Retargeting matches bones by name, so rigs with other names need `RetargetOptions::bone_map`; rest poses should be similar.
 - The store needs network access to GitHub's raw endpoint; there is no offline copy inside Studio builds yet, although the files are in the source tree.
 - The packs add about 11.2 MB of GLB and 1.4 MB of PNG to the repository, committed without LFS like the starter characters.
+
 ### ADR-0278: Italic, underline and strikethrough rich text
 
 **Status:** Accepted (2026-12-17).

@@ -319,8 +319,8 @@ bool set_value(scene::Scene& scene, scene::Entity widget, float value);
 // Text field being edited (null when none). Hosts enable the platform text input (on-screen
 // keyboard on phones) while this is set.
 [[nodiscard]] scene::Entity editing(scene::Scene& scene);
-// Starts or stops editing a text field (caret at the end). False when `field` is not an
-// interactable, visible text field.
+// Starts or stops editing a text field (caret at the end; a field already being edited keeps its
+// caret). False when `field` is not an interactable, visible text field.
 bool begin_editing(scene::Scene& scene, scene::Entity field);
 void end_editing(scene::Scene& scene);
 // Caret and selection of the field being edited, as byte offsets into its text (`anchor == caret`
@@ -332,6 +332,19 @@ struct TextSelection {
 };
 [[nodiscard]] TextSelection text_selection(scene::Scene& scene);
 void set_text_selection(scene::Scene& scene, std::size_t anchor, std::size_t caret);
+
+// Where each caret position of a text field was drawn, so the pointer can place the caret, drag
+// a selection, double-click a word and triple-click everything. `offset` is a byte offset into
+// the drawn text (DrawItem::text: one '*' per code point for password fields), x is the caret's
+// screen position and [y0, y1) its line. The game UI renderer reports every text field it draws
+// each frame; a field it has not reported puts the caret at the end of its text.
+struct CaretStop {
+    std::uint32_t offset{0};
+    float x{0}, y0{0}, y1{0};
+};
+void set_caret_stops(scene::Scene& scene, scene::Entity field, std::vector<CaretStop> stops);
+// The byte offset into `field`'s text closest to screen point `p` (end of the text without stops).
+[[nodiscard]] std::size_t caret_at_point(scene::Scene& scene, scene::Entity field, math::Vec2 p);
 
 // Draw items for every visible element in draw order (requires a current layout()).
 void build_draw_list(scene::Scene& scene, std::vector<DrawItem>& out);
