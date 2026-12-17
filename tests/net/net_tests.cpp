@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <tuple>
@@ -135,9 +136,21 @@ void build_arena(Scene& s, int extra_networked = 0) {
 }
 
 // Every machine loads the same scene file, as a game would, so scene objects share UUIDs.
+void register_all() {
+    physics::register_components();
+    script::register_components();
+    net::register_components();
+    gameplay::register_components();
+}
+
+// Written once per test run: components are registered first (a scene saved before that loses
+// every unregistered component, so the arena would have no scripts or bodies), and a file left
+// in the temp directory by an older build is never reused.
 fs::Path arena_file(int extra) {
+    static std::set<int> written;
     const fs::Path f = script_dir() / ("arena_" + std::to_string(extra) + ".vscene");
-    if (!std::filesystem::exists(f)) {
+    if (written.insert(extra).second) {
+        register_all();
         Scene s;
         build_arena(s, extra);
         REQUIRE(s.save_file(f).ok());
@@ -155,10 +168,7 @@ struct Peer {
 
     explicit Peer(int extra = 0) : Peer(arena_file(extra)) {}
     explicit Peer(const fs::Path& file) {
-        physics::register_components();
-        script::register_components();
-        net::register_components();
-        gameplay::register_components();
+        register_all();
         REQUIRE(scene.load_file(file).ok());
         script::HostOptions so;
         so.assets_root = script_dir();
@@ -1707,7 +1717,10 @@ namespace {
 // a marker only this level has.
 fs::Path second_level_file() {
     const fs::Path f = script_dir() / "arena_level2.vscene";
-    if (!std::filesystem::exists(f)) {
+    static bool written = false; // once per run, after registering components (see arena_file)
+    if (!written) {
+        written = true;
+        register_all();
         Scene s;
         build_arena(s, 2);
         const Entity m = s.create("Level2 Marker");
@@ -2121,6 +2134,7 @@ fs::Path lag_arena_file() {
     if (!written) {
         written = true;
         std::ofstream(script_dir() / "scripts" / "gun.luau", std::ios::binary) << kGunScript;
+        register_all();
         Scene s;
         build_arena(s);
         const Entity target = s.create("Target");

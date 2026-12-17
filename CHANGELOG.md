@@ -192,6 +192,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- The networking session tests no longer depend on test order: the shared arena scenes are written after the physics, script, net and gameplay components are registered and are rebuilt once per run, so a fresh run (as on CI, where 16 session tests failed on main) no longer saves an arena with no scripts or bodies.
 - `victus_editor --help` and `victus_player --help` (and `-h`) print their options and exit instead of starting.
 - Headless rendering (tests, offscreen captures) no longer queues an unbounded number of frames on the GPU (ADR-0249). On the lavapipe software driver, that let SDL_GPU's descriptor caches fill Linux's memory-mapping limit and crash the editor tests at random. At most three headless submits are now in flight, and the editor tests run as three processes. ([evidence](docs/STATUS.md#2026-11-24--editor-test-crash-headless-submits-bounded-tests-split-adr-0249))
 - Lightmapped meshes no longer pass an invalid null vertex buffer to Vulkan, which the validation layer reported on every lightmapped draw. ([evidence](docs/STATUS.md#2026-11-24--lightmapped-draws-no-longer-bind-a-null-vertex-buffer))
