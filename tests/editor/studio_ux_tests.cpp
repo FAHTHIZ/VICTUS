@@ -1767,6 +1767,151 @@ TEST_CASE("studio: the Script Debugger stops play mode at a breakpoint, inspects
     h.ed->stop();
 }
 
+TEST_CASE("studio: graph functions, comment frames and node breakpoints with pin values while paused") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path root = h.dir / "GraphDbg";
+    REQUIRE(h.ed->create_project(root, "GraphDbg", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto id = ed.create_graph("scripts/Adder.vgraph");
+    REQUIRE(id.ok());
+    REQUIRE(ed.open_graph_editor(*id).ok());
+    const std::uint32_t start = 1, log = 2; // the starter graph: On Start -> Log
+
+    // A function add_one(arg) -> result built from the side panel's edit API.
+    CHECK_FALSE(ed.graph_add_function("not valid"));
+    REQUIRE(ed.graph_add_function("add_one", 0, 300));
+    CHECK_FALSE(ed.graph_add_function("add_one")); // duplicate
+    const std::uint32_t entry = ed.editing_graph().nodes.back().id;
+    CHECK(ed.editing_graph().node(entry)->type == "function.entry");
+    graph::GraphFunction fn = *ed.editing_graph().function("add_one");
+    fn.inputs.push_back({"arg", graph::PinType::Number, json::Value(0.0)});
+    fn.outputs.push_back({"result", graph::PinType::Number, json::Value(0.0)});
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    const auto add = ed.graph_add_node("math.add", 260, 300);
+    const auto ret = ed.graph_add_node("function.return", 520, 300);
+    REQUIRE(ed.graph_set_config(ret, "function", json::Value("add_one")));
+    REQUIRE(ed.graph_connect(entry, "out", ret, "in"));
+    REQUIRE(ed.graph_connect(entry, "arg", add, "a"));
+    REQUIRE(ed.graph_set_literal(add, "b", json::Value(1.0)));
+    REQUIRE(ed.graph_connect(add, "result", ret, "result"));
+    // On Start -> Call add_one(41) -> Log(result).
+    const auto call = ed.graph_add_node("function.call", 260, 0);
+    REQUIRE(ed.graph_set_config(call, "function", json::Value("add_one")));
+    REQUIRE(ed.graph_set_literal(call, "arg", json::Value(41.0)));
+    REQUIRE(ed.graph_connect(start, "out", call, "in"));
+    REQUIRE(ed.graph_connect(call, "out", log, "in"));
+    REQUIRE(ed.graph_connect(call, "result", log, "message"));
+    REQUIRE(ed.graph_add_variable({"count", graph::PinType::Number, json::Value(7.0), true}));
+    CHECK(ed.graph_diagnostics().empty());
+    h.frames(2); // the side panel lists the function and its parameters
+
+    // Renaming retargets the Entry, Return and Call nodes; undo restores the old name.
+    fn = *ed.editing_graph().function("add_one");
+    fn.name = "increment";
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    CHECK(ed.editing_graph().node(call)->config["function"].as_string_or("") == "increment");
+    CHECK(ed.editing_graph().node(entry)->config["function"].as_string_or("") == "increment");
+    CHECK(ed.graph_diagnostics().empty());
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().node(call)->config["function"].as_string_or("") == "add_one");
+    // Removing an input drops the links to its pins (they no longer exist); undo brings them back.
+    const std::size_t links = ed.editing_graph().links.size();
+    fn = *ed.editing_graph().function("add_one");
+    fn.inputs.clear();
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    CHECK(ed.editing_graph().links.size() == links - 1); // entry.arg -> add.a
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().links.size() == links);
+    // Removing the function leaves errors on the nodes that use it.
+    REQUIRE(ed.graph_remove_function("add_one"));
+    CHECK_FALSE(ed.graph_diagnostics().empty());
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.graph_diagnostics().empty());
+
+    // Comment frames: around nodes, edited and removed with undo; they never change the script.
+    CHECK(ed.graph_add_comment_around({}) == 0);
+    CHECK(ed.graph_add_comment("tiny", 0, 0, 10, 10) == 0);
+    const auto frame = ed.graph_add_comment_around({entry, add, ret}, "add_one body");
+    REQUIRE(frame != 0);
+    graph::GraphComment c = ed.editing_graph().comments.back();
+    CHECK(c.x < 0.0f);
+    CHECK(c.y < 300.0f);
+    CHECK(c.x + c.width > 520.0f + 190.0f);
+    c.text = "Adds one";
+    c.color[0] = 0.8f;
+    REQUIRE(ed.graph_update_comment(frame, c));
+    CHECK(ed.editing_graph().comments.back().text == "Adds one");
+    const auto scratch = ed.graph_add_comment("scratch", 900, 900, 200, 100);
+    REQUIRE(ed.graph_remove_comment(scratch));
+    CHECK(ed.editing_graph().comments.size() == 1);
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().comments.size() == 2);
+    REQUIRE(ed.graph_remove_comment(scratch));
+    CHECK_FALSE(ed.graph_remove_comment(scratch));
+    h.frames(2); // frames draw behind the nodes
+
+    // A breakpoint on the Log node is saved in the graph (format version 2).
+    CHECK(ed.graph_toggle_breakpoint(log));
+    CHECK(ed.editing_graph().node(log)->breakpoint);
+    CHECK_FALSE(ed.graph_toggle_breakpoint(999));
+    REQUIRE(ed.save_graph().ok());
+    auto text = fs::read_text(root / "assets" / "scripts" / "Adder.vgraph");
+    REQUIRE(text);
+    CHECK(text->find("\"version\": 2") != std::string::npos);
+    CHECK(text->find("\"breakpoint\": true") != std::string::npos);
+
+    const scene::Entity e = ed.create_entity(editor::Primitive::Cube);
+    ed.select(e);
+    REQUIRE(ed.assign_graph_to(e));
+
+    struct Seen {
+        std::uint32_t paused{0};
+        std::string result, count, source;
+    };
+    std::vector<Seen> seen;
+    h.ed->set_frame_pump({.suspend = [] { ImGui::EndFrame(); },
+                          .frame =
+                              [&] {
+                                  h.frames(1); // the Graph Editor draws the paused node and pin values
+                                  Seen v;
+                                  v.paused = h.ed->graph_paused_node();
+                                  if (script::DebugStop* st = h.ed->debug_stop(); st && !st->frames().empty())
+                                      v.source = st->frames().front().source;
+                                  for (const auto& w : h.ed->graph_watches()) {
+                                      if (w.node == call && w.pin == "result") v.result = w.value;
+                                      if (w.node == 0 && w.pin == "count") v.count = w.value;
+                                  }
+                                  seen.push_back(v);
+                                  h.ed->debug_resume(script::StepAction::Continue);
+                                  return true;
+                              },
+                          .resume = [&] { h.ui->new_frame(1.0f / 60.0f, {static_cast<float>(Studio::W), static_cast<float>(Studio::H)}); }});
+    h.ed->play();
+    REQUIRE(h.ed->play_state() == editor::PlayState::Playing);
+    h.frames(2);
+    REQUIRE(seen.size() == 1); // On Start runs once
+    CHECK(seen[0].source == "scripts/Adder.vgraph");
+    CHECK(seen[0].paused == log);
+    CHECK(seen[0].result == "42");
+    CHECK(seen[0].count == "7");
+    CHECK_FALSE(h.ed->debug_stopped());
+    CHECK(h.ed->graph_paused_node() == 0);
+    CHECK(h.ed->graph_watches().empty());
+    h.ed->stop();
+
+    // Clearing the breakpoint (no play session) and playing again runs without stopping.
+    CHECK_FALSE(ed.graph_toggle_breakpoint(log));
+    REQUIRE(ed.save_graph().ok());
+    h.ed->play();
+    h.frames(2);
+    CHECK(seen.size() == 1);
+    h.ed->stop();
+    h.ed->set_frame_pump({});
+}
+
 TEST_CASE("studio workspace: open panels and the layout preset are remembered between sessions") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

@@ -7,7 +7,13 @@
 //
 // - Event nodes ("event.update", "event.collision_enter", ...) become module methods. Their exec
 //   output starts a chain of statement nodes; flow nodes (branch, sequence, for range, do once)
-//   become structured Luau control flow.
+//   become structured Luau control flow. While loops, Flip Flop and Delay are flow nodes too.
+// - On Event nodes ("event.custom") filter the `on_event` callback by name; Send Event emits
+//   through the scene's event bus. Delay is latent: it starts a saved per-entity timer and its
+//   `completed` path runs from `on_event` when the timer fires (ADR-0269).
+// - User functions (ADR-0269) are declared on the graph with typed inputs and outputs. A Function
+//   Entry node becomes a module method `M:<name>(...)`, Return ends it with values, and Call
+//   Function nodes call it on the same instance. Functions may call each other and recurse.
 // - Pure nodes (math, logic, input queries, getters) are inlined as expressions where they are
 //   used. Statement nodes with data outputs store them in locals of the event function.
 // - Graph variables become fields of `self`: exposed ones are module fields (editable per entity
@@ -55,6 +61,13 @@ enum class NodeKind : std::uint8_t {
     DoOnce,
     GetVariable,
     SetVariable,
+    CustomEvent,   // "On Event": a branch of on_event filtered by config.event (empty: any event)
+    FunctionEntry, // start of a user function (config.function)
+    FunctionReturn,
+    FunctionCall,
+    Delay,
+    While,
+    FlipFlop,
 };
 
 struct NodeDesc {
@@ -87,6 +100,28 @@ struct GraphVariable {
     bool exposed{true}; // editable per entity in the inspector
 };
 
+// An input or output of a user function.
+struct GraphParam {
+    std::string name; // Luau identifier
+    PinType type{PinType::Number};
+    json::Value default_value; // inputs: literal used when a Call's pin is not linked
+};
+
+struct GraphFunction {
+    std::string name; // Luau identifier; becomes the method M:<name>
+    std::string description;
+    std::vector<GraphParam> inputs;
+    std::vector<GraphParam> outputs;
+};
+
+// An editor-only frame drawn behind nodes, with a title. Never affects the compiled script.
+struct GraphComment {
+    std::uint32_t id{0};
+    std::string text;
+    float x{0.0f}, y{0.0f}, width{320.0f}, height{200.0f};
+    float color[3]{0.30f, 0.34f, 0.42f};
+};
+
 struct GraphNode {
     std::uint32_t id{0};
     std::string type;
@@ -94,6 +129,7 @@ struct GraphNode {
     json::Value inputs = json::Value::object(); // pin -> literal for unlinked data inputs
     json::Value config = json::Value::object(); // e.g. {"variable": "speed"}
     std::string comment;
+    bool breakpoint{false}; // the source debugger stops before this node runs (ADR-0269)
 };
 
 struct GraphLink {
@@ -105,16 +141,27 @@ struct GraphLink {
 };
 
 struct ScriptGraph {
-    static constexpr std::uint32_t kVersion = 1;
+    // Version 2 adds functions, comment frames and breakpoints. Graphs that use none of them are
+    // still written as version 1, so existing files do not change and older builds can open them.
+    static constexpr std::uint32_t kVersion = 2;
     GraphDomain domain{GraphDomain::Script}; // serialized as "domain": "material" when not a script
     std::vector<GraphVariable> variables;
     std::vector<GraphNode> nodes;
     std::vector<GraphLink> links;
+    std::vector<GraphFunction> functions;
+    std::vector<GraphComment> comments;
     std::uint32_t next_id{1};
 
     [[nodiscard]] GraphNode* node(std::uint32_t id) noexcept;
     [[nodiscard]] const GraphNode* node(std::uint32_t id) const noexcept;
     [[nodiscard]] const GraphVariable* variable(std::string_view name) const noexcept;
+    [[nodiscard]] const GraphFunction* function(std::string_view name) const noexcept;
+    [[nodiscard]] GraphComment* comment(std::uint32_t id) noexcept;
+    // Adds a comment frame and returns its id (ids are shared with nodes).
+    std::uint32_t add_comment(std::string text, float x, float y, float width, float height);
+    void remove_comment(std::uint32_t id);
+    // The format version this graph needs (1 unless it uses functions, comments or breakpoints).
+    [[nodiscard]] std::uint32_t required_version() const noexcept;
     // Adds a node of `type` (not checked against the library) and returns its id.
     std::uint32_t add_node(std::string type, float x = 0.0f, float y = 0.0f);
     // Removes a node and every link touching it.
@@ -123,7 +170,8 @@ struct ScriptGraph {
     // endpoints do not exist or the pin types do not match.
     bool connect(std::uint32_t from_node, std::string_view from_pin, std::uint32_t to_node, std::string_view to_pin);
     void disconnect_input(std::uint32_t node, std::string_view pin);
-    // The pins of a node, resolved for variable nodes (their value pin takes the variable's type).
+    // The pins of a node, resolved for variable nodes (their value pin takes the variable's type)
+    // and function nodes (their pins are the function's inputs and outputs).
     [[nodiscard]] std::vector<PinDesc> input_pins(const GraphNode& n) const;
     [[nodiscard]] std::vector<PinDesc> output_pins(const GraphNode& n) const;
 };
@@ -155,6 +203,11 @@ struct CompiledGraph {
     [[nodiscard]] bool ok() const noexcept;
     // The node a runtime error at `line` belongs to (0 when unknown).
     [[nodiscard]] std::uint32_t node_at_line(std::uint32_t line) const noexcept;
+    // The first generated line of `node` (1-based; 0 when it emitted nothing). Graph breakpoints
+    // are source breakpoints on these lines.
+    [[nodiscard]] std::uint32_t first_line_of(std::uint32_t node) const noexcept;
+    // first_line_of for every node with `breakpoint` set that produced code (sorted, unique).
+    [[nodiscard]] std::vector<std::uint32_t> breakpoint_lines(const ScriptGraph& graph) const;
     // "node 12 (Branch): message" lines for every error.
     [[nodiscard]] std::string error_text() const;
 };
@@ -164,6 +217,10 @@ struct CompiledGraph {
 // Validation only (the diagnostics compile_graph would report; material graphs are validated by
 // validate_material_graph).
 [[nodiscard]] std::vector<GraphDiagnostic> validate_graph(const ScriptGraph& graph);
+
+// The node pin a generated Luau local holds ("n12_entity" -> {12, "entity"}), for showing
+// debugger locals as graph pin values. False for locals the compiler did not generate.
+[[nodiscard]] bool pin_of_local(std::string_view local, std::uint32_t& node, std::string& pin);
 
 // Rewrites "<chunk>:LINE:" locations in a Luau error message to name the graph node.
 [[nodiscard]] std::string annotate_graph_error(std::string_view message, const CompiledGraph& compiled,

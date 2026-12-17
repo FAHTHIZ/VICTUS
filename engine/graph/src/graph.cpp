@@ -74,6 +74,22 @@ std::vector<NodeDesc> build_library() {
     event("event.collision_exit", "On Collision Exit", "on_collision_exit", {make_pin("other", T::Entity)}, "A physics body stopped touching this one");
     event("event.trigger_enter", "On Trigger Enter", "on_trigger_enter", {make_pin("other", T::Entity)}, "A body entered this trigger");
     event("event.trigger_exit", "On Trigger Exit", "on_trigger_exit", {make_pin("other", T::Entity)}, "A body left this trigger");
+    event("event.ui_click", "On UI Click", "on_click", {make_pin("button", T::Entity), make_pin("action", T::String)},
+          "A UiButton on this entity or one of its children was clicked");
+    event("event.ui_value_changed", "On UI Value Changed", "on_value_changed",
+          {make_pin("widget", T::Entity), make_pin("action", T::String), make_pin("value", T::Any)},
+          "A slider, toggle or text field on this entity or below it changed");
+    event("event.ui_submit", "On UI Submit", "on_submit", {make_pin("widget", T::Entity), make_pin("action", T::String), make_pin("text", T::String)},
+          "Enter was pressed in a text field on this entity or below it");
+    event("event.net_message", "On Network Message", "on_net_message",
+          {make_pin("name", T::String), make_pin("value", T::Any), make_pin("sender", T::Number)}, "A message sent with Send Network Message arrived");
+    event("event.sequence", "On Sequence Event", "on_sequence_event",
+          {make_pin("name", T::String), make_pin("payload", T::Any), make_pin("player", T::Entity)}, "An event key of a playing sequence was reached");
+    L.push_back({"event.custom", "Events", "On Event",
+                 "Runs when a named event reaches this entity: Send Event, a timer, or a Behaviour (damaged, collected, died, ...). "
+                 "Leave the name empty to run for every event",
+                 K::CustomEvent, {},
+                 {exec_pin("out"), make_pin("name", T::String), make_pin("payload", T::Any), make_pin("sender", T::Entity)}, {}, {}, {}});
 
     auto flow = [&](std::string type, std::string title, K kind, std::vector<PinDesc> ins, std::vector<PinDesc> outs, std::string tip) {
         L.push_back({std::move(type), "Flow", std::move(title), std::move(tip), kind, std::move(ins), std::move(outs), {}, {}, {}});
@@ -85,6 +101,19 @@ std::vector<NodeDesc> build_library() {
     flow("flow.for_range", "For Range", K::ForRange, {exec_pin("in"), make_pin("first", T::Number, 1), make_pin("last", T::Number, 10)},
          {exec_pin("body"), make_pin("index", T::Number), exec_pin("completed")}, "Runs body for each index from first to last (inclusive)");
     flow("flow.do_once", "Do Once", K::DoOnce, {exec_pin("in")}, {exec_pin("out")}, "Lets execution through only the first time (per entity)");
+    flow("flow.while", "While", K::While, {exec_pin("in"), make_pin("condition", T::Bool, false)}, {exec_pin("body"), exec_pin("completed")},
+         "Runs body again and again while the condition is true (the script time budget stops endless loops)");
+    flow("flow.flip_flop", "Flip Flop", K::FlipFlop, {exec_pin("in")}, {exec_pin("a"), exec_pin("b"), make_pin("is_a", T::Bool)},
+         "Alternates between A and B each time it runs (per entity), starting with A");
+    flow("flow.delay", "Delay", K::Delay, {exec_pin("in"), make_pin("seconds", T::Number, 1)}, {exec_pin("out"), exec_pin("completed")},
+         "Continues at once through out, and through completed after a number of seconds. Running it again restarts the wait. "
+         "The wait is a saved timer, so it survives save games");
+    L.push_back({"function.entry", "Functions", "Function", "Where a function of this graph starts; its outputs are the function's inputs",
+                 K::FunctionEntry, {}, {exec_pin("out")}, {}, {}, {}});
+    L.push_back({"function.return", "Functions", "Return", "Ends the function and hands back its outputs", K::FunctionReturn,
+                 {exec_pin("in")}, {}, {}, {}, {}});
+    L.push_back({"function.call", "Functions", "Call Function", "Runs a function of this graph and continues with its results",
+                 K::FunctionCall, {exec_pin("in")}, {exec_pin("out")}, {}, {}, {}});
     L.push_back({"variable.get", "Variables", "Get Variable", "Reads a graph variable", K::GetVariable, {}, {make_pin("value", T::Any)}, {}, {}, {}});
     L.push_back({"variable.set", "Variables", "Set Variable", "Writes a graph variable", K::SetVariable,
                  {exec_pin("in"), make_pin("value", T::Any)}, {exec_pin("out"), make_pin("value", T::Any)}, {}, {}, {}});
@@ -98,6 +127,50 @@ std::vector<NodeDesc> build_library() {
     };
     const PinDesc self_entity = make_pin("entity", T::Entity, "self");
     stmt("debug.log", "Debug", "Log", {make_pin("message", T::Any, "Hello")}, {}, "print(tostring({message}))", "Writes to the log (channel script)");
+    stmt("debug.warn", "Debug", "Log Warning", {make_pin("message", T::Any, "Careful")}, {}, "log.warn(tostring({message}))",
+         "Writes a warning to the log and the Studio console");
+    stmt("event.emit", "Events", "Send Event",
+         {make_pin("event", T::String, "opened"), make_pin("payload", T::Any, Value()), make_pin("target", T::Entity, "")}, {},
+         "events.emit({event}, {payload}, {target})",
+         "Sends a named event that On Event nodes and scripts receive next frame. No target: every script in the scene");
+    stmt("timer.start", "Events", "Start Timer",
+         {self_entity, make_pin("name", T::String, "tick"), make_pin("seconds", T::Number, 1), make_pin("repeat", T::Bool, false)}, {},
+         "{entity}:start_timer({name}, {seconds}, {repeat})", "Sends the event name to the entity after a number of seconds (again and again with repeat)");
+    stmt("timer.stop", "Events", "Stop Timer", {self_entity, make_pin("name", T::String, "tick")}, {}, "{entity}:stop_timer({name})",
+         "Cancels a timer started with Start Timer");
+    stmt("entity.rotate", "Entity", "Rotate", {self_entity, make_pin("axis", T::Vector, vec(0, 1, 0)), make_pin("degrees", T::Number, 90)}, {},
+         "{entity}:rotate({axis}, {degrees})", "Turns the entity about an axis by an angle");
+    stmt("entity.look_at", "Entity", "Look At", {self_entity, make_pin("target", T::Vector, vec(0, 0, 0))}, {}, "{entity}:look_at({target})",
+         "Turns the entity so its forward points at a world position");
+    stmt("entity.set_velocity", "Physics", "Set Velocity", {self_entity, make_pin("velocity", T::Vector, vec(0, 0, 0))}, {},
+         "{entity}.velocity = {velocity}", "Sets the linear velocity of a dynamic body");
+    stmt("character.move", "Physics", "Move Character", {self_entity, make_pin("velocity", T::Vector, vec(0, 0, 0))}, {},
+         "{entity}:move_character({velocity})", "Moves a CharacterController this step (use from On Fixed Update)");
+    stmt("character.jump", "Physics", "Jump", {self_entity, make_pin("speed", T::Number, 6)}, {make_pin("jumped", T::Bool)},
+         "{=jumped} = {entity}:jump({speed})", "Makes a grounded CharacterController jump; jumped is false in the air");
+    stmt("physics.raycast", "Physics", "Raycast",
+         {make_pin("origin", T::Vector, vec(0, 0, 0)), make_pin("direction", T::Vector, vec(0, -1, 0)), make_pin("distance", T::Number, 100)},
+         {make_pin("hit", T::Bool), make_pin("entity", T::Entity), make_pin("point", T::Vector), make_pin("normal", T::Vector),
+          make_pin("hit_distance", T::Number)},
+         "do local h = physics.available() and physics.raycast({origin}, {direction}, {distance}) or nil; {=hit} = h ~= nil; "
+         "{=entity} = h and h.entity or nil; {=point} = h and h.point or vector.zero; {=normal} = h and h.normal or vector.zero; "
+         "{=hit_distance} = h and h.distance or 0 end",
+         "Casts a ray into the 3D physics world and reports the first body it hits");
+    stmt("tag.add", "Gameplay", "Add Tag", {self_entity, make_pin("tag", T::String, "Status.Burning")}, {}, "{entity}:add_tag({tag})",
+         "Adds a gameplay tag (creates the Tags component when needed)");
+    stmt("tag.remove", "Gameplay", "Remove Tag", {self_entity, make_pin("tag", T::String, "Status.Burning")}, {}, "{entity}:remove_tag({tag})",
+         "Removes a gameplay tag");
+    stmt("attribute.set", "Gameplay", "Set Attribute", {self_entity, make_pin("name", T::String, "health"), make_pin("value", T::Number, 100)}, {},
+         "{entity}:set_attribute({name}, {value})", "Sets the base value of an AttributeSet attribute");
+    stmt("attribute.modify", "Gameplay", "Change Attribute",
+         {self_entity, make_pin("name", T::String, "health"), make_pin("amount", T::Number, -10)}, {make_pin("value", T::Number)},
+         "{=value} = {entity}:modify_attribute({name}, {amount}) or 0", "Adds an amount (negative to subtract) to an attribute, within its limits");
+    stmt("ui.set_text", "UI", "Set Text", {self_entity, make_pin("text", T::Any, "Score: 0")}, {}, "{entity}:set_text(tostring({text}))",
+         "Changes the text of a UiText");
+    stmt("sprite.play", "Animation", "Play Sprite Clip", {self_entity, make_pin("clip", T::String, "run")}, {}, "{entity}:play_sprite({clip})",
+         "Plays a clip of the entity's SpriteAnimator");
+    stmt("particles.emit", "Effects", "Emit Particles", {self_entity, make_pin("count", T::Number, 20)}, {}, "{entity}:emit_particles({count})",
+         "Bursts particles from the entity's ParticleEmitter");
     stmt("entity.set_position", "Entity", "Set Position", {self_entity, make_pin("position", T::Vector, vec(0, 0, 0))}, {},
          "{entity}.position = {position}", "Moves the entity to a world position");
     stmt("entity.translate", "Entity", "Translate", {self_entity, make_pin("delta", T::Vector, vec(0, 0, 0))}, {},
@@ -160,6 +233,17 @@ std::vector<NodeDesc> build_library() {
     pure("entity.name", "Entity", "Get Name", {self_entity}, {make_pin("name", T::String)}, {"{entity}.name"});
     pure("entity.valid", "Entity", "Is Valid", {self_entity}, {make_pin("valid", T::Bool)}, {"({entity} ~= nil and {entity}.valid)"},
          "False for nil or destroyed entities");
+    pure("entity.velocity", "Physics", "Get Velocity", {self_entity}, {make_pin("velocity", T::Vector)}, {"{entity}.velocity"});
+    pure("entity.grounded", "Physics", "Is Grounded", {self_entity}, {make_pin("grounded", T::Bool)}, {"({entity}.grounded == true)"},
+         "True while a CharacterController stands on something");
+    pure("tag.has", "Gameplay", "Has Tag", {self_entity, make_pin("tag", T::String, "Enemy")}, {make_pin("has", T::Bool)}, {"{entity}:has_tag({tag})"},
+         "True when the entity has the tag or one below it (Enemy matches Enemy.Orc)");
+    pure("tag.find", "Gameplay", "Find Tagged", {make_pin("tag", T::String, "Player")}, {make_pin("entity", T::Entity)}, {"scene.tagged({tag})[1]"},
+         "The first entity with the tag (nil when none)");
+    pure("attribute.get", "Gameplay", "Get Attribute", {self_entity, make_pin("name", T::String, "health")}, {make_pin("value", T::Number)},
+         {"({entity}:attribute({name}) or 0)"}, "The current value of an AttributeSet attribute (0 when missing)");
+    pure("time.now", "Time", "Time", {}, {make_pin("seconds", T::Number)}, {"time.now()"}, "Seconds since the game started");
+    pure("time.delta", "Time", "Delta Time", {}, {make_pin("seconds", T::Number)}, {"time.delta()"}, "Length of this frame in seconds");
     pure("anim.state", "Animation", "Anim State", {self_entity}, {make_pin("state", T::String)}, {"({entity}:anim_state() or \"\")"},
          "The controller's current state (empty without a controller)");
     pure("anim.param", "Animation", "Get Anim Parameter", {self_entity, make_pin("name", T::String, "speed")}, {make_pin("value", T::Any)},
@@ -206,6 +290,19 @@ std::vector<NodeDesc> build_library() {
     unary("math.sin", "Sine", "math.sin");
     unary("math.cos", "Cosine", "math.cos");
     unary("math.radians", "To Radians", "math.rad");
+    unary("math.tan", "Tangent", "math.tan");
+    unary("math.round", "Round", "math.round");
+    unary("math.sign", "Sign", "math.sign");
+    pure("math.atan2", "Math", "Atan2", {make_pin("y", T::Number, 0), make_pin("x", T::Number, 1)}, {make_pin("radians", T::Number)},
+         {"math.atan2({y}, {x})"}, "The angle of the point (x, y) in radians");
+    pure("math.pi", "Math", "Pi", {}, {make_pin("value", T::Number)}, {"math.pi"});
+    pure("math.map_range", "Math", "Map Range",
+         {make_pin("value", T::Number, 0), make_pin("from_min", T::Number, 0), make_pin("from_max", T::Number, 1), make_pin("to_min", T::Number, 0),
+          make_pin("to_max", T::Number, 1)},
+         {make_pin("result", T::Number)}, {"({to_min} + ({value} - {from_min}) / ({from_max} - {from_min}) * ({to_max} - {to_min}))"},
+         "Re-scales a value from one range to another (not clamped)");
+    pure("math.random_int", "Math", "Random Integer", {make_pin("min", T::Number, 1), make_pin("max", T::Number, 6)}, {make_pin("result", T::Number)},
+         {"math.random(math.floor({min}), math.floor({max}))"}, "A new whole number from min to max (inclusive) every time it is read");
     pure("math.min", "Math", "Min", {make_pin("a", T::Number, 0), make_pin("b", T::Number, 0)}, {make_pin("result", T::Number)}, {"math.min({a}, {b})"});
     pure("math.max", "Math", "Max", {make_pin("a", T::Number, 0), make_pin("b", T::Number, 0)}, {make_pin("result", T::Number)}, {"math.max({a}, {b})"});
     pure("math.clamp", "Math", "Clamp", {make_pin("value", T::Number, 0), make_pin("min", T::Number, 0), make_pin("max", T::Number, 1)},
@@ -230,6 +327,16 @@ std::vector<NodeDesc> build_library() {
          {make_pin("distance", T::Number)}, {"vector.magnitude({a} - {b})"});
     pure("string.concat", "Text", "Join Text", {make_pin("a", T::Any, ""), make_pin("b", T::Any, "")}, {make_pin("text", T::String)},
          {"(tostring({a}) .. tostring({b}))"});
+    pure("string.length", "Text", "Text Length", {make_pin("text", T::String, "")}, {make_pin("length", T::Number)}, {"string.len({text})"});
+    pure("string.upper", "Text", "Upper Case", {make_pin("text", T::String, "")}, {make_pin("text", T::String)}, {"string.upper({text})"});
+    pure("string.lower", "Text", "Lower Case", {make_pin("text", T::String, "")}, {make_pin("text", T::String)}, {"string.lower({text})"});
+    pure("string.contains", "Text", "Contains Text", {make_pin("text", T::String, ""), make_pin("part", T::String, "")}, {make_pin("found", T::Bool)},
+         {"(string.find({text}, {part}, 1, true) ~= nil)"});
+    pure("string.format_number", "Text", "Format Number", {make_pin("value", T::Number, 0), make_pin("decimals", T::Number, 0)},
+         {make_pin("text", T::String)}, {"string.format(\"%.\" .. math.clamp(math.floor({decimals}), 0, 9) .. \"f\", {value})"},
+         "A number as text with a fixed number of decimals");
+    pure("flow.select", "Flow", "Select", {make_pin("condition", T::Bool, true), make_pin("a", T::Any, 1), make_pin("b", T::Any, 0)},
+         {make_pin("result", T::Any)}, {"(if {condition} then {a} else {b})"}, "A when the condition is true, otherwise B");
     pure("string.from", "Text", "To Text", {make_pin("value", T::Any, 0)}, {make_pin("text", T::String)}, {"tostring({value})"});
     return L;
 }
@@ -356,8 +463,46 @@ const GraphVariable* ScriptGraph::variable(std::string_view name) const noexcept
     return nullptr;
 }
 
+const GraphFunction* ScriptGraph::function(std::string_view name) const noexcept {
+    for (const auto& f : functions)
+        if (f.name == name) return &f;
+    return nullptr;
+}
+
+GraphComment* ScriptGraph::comment(std::uint32_t id) noexcept {
+    for (auto& c : comments)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+std::uint32_t ScriptGraph::add_comment(std::string text, float x, float y, float width, float height) {
+    for (const auto& n : nodes) next_id = std::max(next_id, n.id + 1);
+    for (const auto& c : comments) next_id = std::max(next_id, c.id + 1);
+    GraphComment c;
+    c.id = next_id++;
+    c.text = std::move(text);
+    c.x = x;
+    c.y = y;
+    c.width = std::max(width, 40.0f);
+    c.height = std::max(height, 40.0f);
+    comments.push_back(std::move(c));
+    return comments.back().id;
+}
+
+void ScriptGraph::remove_comment(std::uint32_t id) {
+    std::erase_if(comments, [&](const GraphComment& c) { return c.id == id; });
+}
+
+std::uint32_t ScriptGraph::required_version() const noexcept {
+    if (!functions.empty() || !comments.empty()) return 2;
+    for (const auto& n : nodes)
+        if (n.breakpoint) return 2;
+    return 1;
+}
+
 std::uint32_t ScriptGraph::add_node(std::string type, float x, float y) {
     for (const auto& n : nodes) next_id = std::max(next_id, n.id + 1);
+    for (const auto& c : comments) next_id = std::max(next_id, c.id + 1);
     GraphNode n;
     n.id = next_id++;
     n.type = std::move(type);
@@ -376,6 +521,11 @@ std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
     const NodeDesc* d = find_node_desc(n.type, domain);
     if (!d) return {};
     std::vector<PinDesc> pins = d->inputs;
+    if (d->kind == NodeKind::FunctionReturn || d->kind == NodeKind::FunctionCall)
+        if (const GraphFunction* f = function(n.config["function"].as_string_or(""))) {
+            const auto& params = d->kind == NodeKind::FunctionReturn ? f->outputs : f->inputs;
+            for (const auto& p : params) pins.push_back({p.name, p.type, p.default_value});
+        }
     if (d->kind == NodeKind::SetVariable)
         if (const GraphVariable* v = variable(n.config["variable"].as_string_or(""))) {
             pins[1].type = v->type;
@@ -388,6 +538,11 @@ std::vector<PinDesc> ScriptGraph::output_pins(const GraphNode& n) const {
     const NodeDesc* d = find_node_desc(n.type, domain);
     if (!d) return {};
     std::vector<PinDesc> pins = d->outputs;
+    if (d->kind == NodeKind::FunctionEntry || d->kind == NodeKind::FunctionCall)
+        if (const GraphFunction* f = function(n.config["function"].as_string_or(""))) {
+            const auto& params = d->kind == NodeKind::FunctionEntry ? f->inputs : f->outputs;
+            for (const auto& p : params) pins.push_back({p.name, p.type, {}});
+        }
     if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable)
         if (const GraphVariable* v = variable(n.config["variable"].as_string_or("")))
             pins.back().type = v->type;
@@ -420,7 +575,7 @@ void ScriptGraph::disconnect_input(std::uint32_t id, std::string_view pin_name) 
 json::Value graph_to_json(const ScriptGraph& g) {
     Value doc = Value::object();
     doc.set("format", "victus.graph");
-    doc.set("version", ScriptGraph::kVersion);
+    doc.set("version", g.required_version());
     if (g.domain == GraphDomain::Material) doc.set("domain", "material");
     std::uint32_t next = g.next_id;
     for (const auto& n : g.nodes) next = std::max(next, n.id + 1);
@@ -435,6 +590,45 @@ json::Value graph_to_json(const ScriptGraph& g) {
         vars.push(std::move(o));
     }
     doc.set("variables", std::move(vars));
+    const auto params_json = [](const std::vector<GraphParam>& params, bool with_default) {
+        Value a = Value::array();
+        for (const auto& p : params) {
+            Value o = Value::object();
+            o.set("name", p.name);
+            o.set("type", pin_type_name(p.type));
+            if (with_default && !p.default_value.is_null()) o.set("default", p.default_value);
+            a.push(std::move(o));
+        }
+        return a;
+    };
+    if (!g.functions.empty()) {
+        Value fv = Value::array();
+        for (const auto& f : g.functions) {
+            Value o = Value::object();
+            o.set("name", f.name);
+            if (!f.description.empty()) o.set("description", f.description);
+            o.set("inputs", params_json(f.inputs, true));
+            o.set("outputs", params_json(f.outputs, false));
+            fv.push(std::move(o));
+        }
+        doc.set("functions", std::move(fv));
+    }
+    if (!g.comments.empty()) {
+        std::vector<const GraphComment*> sorted;
+        for (const auto& c : g.comments) sorted.push_back(&c);
+        std::sort(sorted.begin(), sorted.end(), [](const GraphComment* a, const GraphComment* b) { return a->id < b->id; });
+        const auto r2 = [](float f) { return Value(std::round(f * 100.0) / 100.0); };
+        Value cv = Value::array();
+        for (const GraphComment* c : sorted) {
+            Value o = Value::object();
+            o.set("id", c->id);
+            o.set("text", c->text);
+            o.set("rect", Value(json::Array{r2(c->x), r2(c->y), r2(c->width), r2(c->height)}));
+            o.set("color", Value(json::Array{r2(c->color[0]), r2(c->color[1]), r2(c->color[2])}));
+            cv.push(std::move(o));
+        }
+        doc.set("comments", std::move(cv));
+    }
     std::vector<const GraphNode*> nodes;
     for (const auto& n : g.nodes) nodes.push_back(&n);
     std::sort(nodes.begin(), nodes.end(), [](const GraphNode* a, const GraphNode* b) { return a->id < b->id; });
@@ -456,6 +650,7 @@ json::Value graph_to_json(const ScriptGraph& g) {
             o.set("config", Value(std::move(sorted)));
         }
         if (!n->comment.empty()) o.set("comment", n->comment);
+        if (n->breakpoint) o.set("breakpoint", true);
         nv.push(std::move(o));
     }
     doc.set("nodes", std::move(nv));
@@ -494,6 +689,42 @@ Result<ScriptGraph> graph_from_json(const json::Value& doc) {
         var.exposed = v["exposed"].as_bool(true);
         g.variables.push_back(std::move(var));
     }
+    const auto read_params = [](const Value& a, std::vector<GraphParam>& out) {
+        if (!a.is_array()) return;
+        for (const Value& v : a.as_array()) {
+            GraphParam p;
+            p.name = v["name"].as_string_or("");
+            if (!parse_pin_type(v["type"].as_string_or("number"), p.type)) p.type = PinType::Any;
+            p.default_value = v["default"];
+            out.push_back(std::move(p));
+        }
+    };
+    if (doc["functions"].is_array())
+        for (const Value& v : doc["functions"].as_array()) {
+            GraphFunction f;
+            f.name = v["name"].as_string_or("");
+            f.description = v["description"].as_string_or("");
+            read_params(v["inputs"], f.inputs);
+            read_params(v["outputs"], f.outputs);
+            g.functions.push_back(std::move(f));
+        }
+    if (doc["comments"].is_array()) {
+        if (doc["comments"].size() > kMaxNodes) return make_error(ErrorCode::LimitExceeded, "graph has too many comments");
+        for (const Value& v : doc["comments"].as_array()) {
+            GraphComment c;
+            const auto id = v["id"].as_int(0);
+            if (id <= 0 || id > 0xffffffffll) return make_error(ErrorCode::ParseError, "graph comment without a valid id");
+            c.id = static_cast<std::uint32_t>(id);
+            c.text = v["text"].as_string_or("");
+            c.x = v["rect"][0].as_float();
+            c.y = v["rect"][1].as_float();
+            c.width = std::max(v["rect"][2].as_float(320.0f), 40.0f);
+            c.height = std::max(v["rect"][3].as_float(200.0f), 40.0f);
+            if (v["color"].is_array())
+                for (std::size_t i = 0; i < 3; ++i) c.color[i] = std::clamp(v["color"][i].as_float(c.color[i]), 0.0f, 1.0f);
+            g.comments.push_back(std::move(c));
+        }
+    }
     const Value& nodes = doc["nodes"];
     if (nodes.is_array()) {
         if (nodes.size() > kMaxNodes) return make_error(ErrorCode::LimitExceeded, "graph has too many nodes");
@@ -508,6 +739,7 @@ Result<ScriptGraph> graph_from_json(const json::Value& doc) {
             if (v["inputs"].is_object()) n.inputs = v["inputs"];
             if (v["config"].is_object()) n.config = v["config"];
             n.comment = v["comment"].as_string_or("");
+            n.breakpoint = v["breakpoint"].as_bool(false);
             g.nodes.push_back(std::move(n));
         }
     }
@@ -523,6 +755,7 @@ Result<ScriptGraph> graph_from_json(const json::Value& doc) {
         }
     g.next_id = static_cast<std::uint32_t>(std::clamp<std::int64_t>(doc["next_id"].as_int(1), 1, 0xffffffffll));
     for (const auto& n : g.nodes) g.next_id = std::max(g.next_id, n.id + 1);
+    for (const auto& c : g.comments) g.next_id = std::max(g.next_id, c.id + 1);
     return g;
 }
 
@@ -543,6 +776,35 @@ bool CompiledGraph::ok() const noexcept {
 
 std::uint32_t CompiledGraph::node_at_line(std::uint32_t line) const noexcept {
     return line >= 1 && line <= line_nodes.size() ? line_nodes[line - 1] : 0;
+}
+
+std::uint32_t CompiledGraph::first_line_of(std::uint32_t node) const noexcept {
+    if (node == 0) return 0;
+    for (std::size_t i = 0; i < line_nodes.size(); ++i)
+        if (line_nodes[i] == node) return static_cast<std::uint32_t>(i + 1);
+    return 0;
+}
+
+std::vector<std::uint32_t> CompiledGraph::breakpoint_lines(const ScriptGraph& graph) const {
+    std::vector<std::uint32_t> out;
+    for (const auto& n : graph.nodes)
+        if (n.breakpoint)
+            if (const std::uint32_t line = first_line_of(n.id)) out.push_back(line);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+bool pin_of_local(std::string_view local, std::uint32_t& node, std::string& pin) {
+    // Generated locals are "n<id>_<pin>" (local_name in the compiler).
+    if (local.size() < 4 || local[0] != 'n' || !std::isdigit(static_cast<unsigned char>(local[1]))) return false;
+    std::size_t i = 1;
+    std::uint64_t id = 0;
+    while (i < local.size() && std::isdigit(static_cast<unsigned char>(local[i])) && id <= 0xffffffffull) id = id * 10 + static_cast<std::uint64_t>(local[i++] - '0');
+    if (i >= local.size() - 1 || local[i] != '_' || id == 0 || id > 0xffffffffull) return false;
+    node = static_cast<std::uint32_t>(id);
+    pin = std::string(local.substr(i + 1));
+    return true;
 }
 
 std::string CompiledGraph::error_text() const {
@@ -589,6 +851,8 @@ private:
     std::map<std::pair<std::uint32_t, std::string>, Out> data_in_;          // (node, input) -> source output
     std::map<std::pair<std::uint32_t, std::string>, std::uint32_t> exec_out_; // (node, exec output) -> target
     std::set<std::uint32_t> reached_any_;
+    std::map<std::string, std::uint32_t> entry_of_; // function name -> its Function Entry node
+    bool in_function_{false};                       // emitting a user function body
     // Per event function.
     std::set<std::uint32_t> reach_;
     std::vector<std::uint32_t> path_;
@@ -634,14 +898,41 @@ private:
             else descs_[n.id] = d;
         }
         std::set<std::string> events;
+        std::set<std::string> custom;
+        std::set<std::string> entries;
         for (const auto& [id, d] : descs_) {
+            const GraphNode& n = *nodes_[id];
             if (d->kind == NodeKind::Event && !events.insert(d->type).second)
                 error(id, {}, std::format("'{}' appears more than once; join its paths with a Sequence", d->title));
             if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable) {
-                const std::string name = nodes_[id]->config["variable"].as_string_or("");
+                const std::string name = n.config["variable"].as_string_or("");
                 if (!g_.variable(name)) error(id, {}, name.empty() ? "no variable selected" : std::format("unknown variable '{}'", name));
             }
+            if (d->kind == NodeKind::CustomEvent) {
+                const std::string name = n.config["event"].as_string_or("");
+                if (name.starts_with("vg.")) error(id, {}, "event names starting with 'vg.' are reserved for Delay nodes");
+                else if (!custom.insert(name).second)
+                    error(id, {}, name.empty() ? "only one On Event node may catch every event"
+                                               : std::format("On Event '{}' appears more than once; join its paths with a Sequence", name));
+            }
+            if (d->kind == NodeKind::FunctionEntry || d->kind == NodeKind::FunctionCall || d->kind == NodeKind::FunctionReturn) {
+                const std::string name = n.config["function"].as_string_or("");
+                if (!g_.function(name)) {
+                    error(id, {}, name.empty() ? "no function selected" : std::format("unknown function '{}'", name));
+                    continue;
+                }
+                if (d->kind == NodeKind::FunctionEntry) {
+                    if (!entries.insert(name).second) error(id, {}, std::format("function '{}' has more than one Function node", name));
+                    else entry_of_[name] = id;
+                }
+            }
         }
+        for (const auto& [id, d] : descs_)
+            if (d->kind == NodeKind::FunctionCall) {
+                const std::string name = nodes_[id]->config["function"].as_string_or("");
+                if (g_.function(name) && !entries.contains(name))
+                    error(id, {}, std::format("function '{}' has no Function node to start from", name));
+            }
     }
 
     void check_variables() {
@@ -652,6 +943,33 @@ private:
                                          "Luau keyword or a script callback name", v.name));
             if (!seen.insert(v.name).second) error(0, {}, std::format("variable '{}' is declared twice", v.name));
             if (v.type == PinType::Exec) error(0, {}, std::format("variable '{}' cannot have type exec", v.name));
+        }
+        std::set<std::string> fields;
+        for (const auto& v : g_.variables) fields.insert(variable_field(v));
+        std::set<std::string> fns;
+        for (const auto& f : g_.functions) {
+            if (!is_identifier(f.name))
+                error(0, {}, std::format("function name '{}' must start with a letter, use letters, digits and _ only, and not be a "
+                                         "Luau keyword or a script callback name", f.name));
+            if (!fns.insert(f.name).second) error(0, {}, std::format("function '{}' is declared twice", f.name));
+            if (fields.contains(f.name)) error(0, {}, std::format("function '{}' has the same name as a variable", f.name));
+            for (const auto* params : {&f.inputs, &f.outputs}) {
+                std::set<std::string> names;
+                for (const auto& p : *params) {
+                    // Pins become locals named n<id>_<pin>, so only the identifier shape matters, but they
+                    // must not collide with the exec pins of Call Function.
+                    const bool shape = !p.name.empty() && p.name.size() <= 64 && std::isalpha(static_cast<unsigned char>(p.name[0])) &&
+                                       std::all_of(p.name.begin(), p.name.end(), [](char c) {
+                                           return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                                       });
+                    if (!shape || p.name == "in" || p.name == "out")
+                        error(0, {}, std::format("function '{}': '{}' is not a valid input or output name (letters, digits and _, not in/out)",
+                                                 f.name, p.name));
+                    if (!names.insert(p.name).second) error(0, {}, std::format("function '{}': '{}' is used twice", f.name, p.name));
+                    if (p.type == PinType::Exec) error(0, {}, std::format("function '{}': '{}' cannot have type exec", f.name, p.name));
+                }
+            }
+            if (f.inputs.size() > 32 || f.outputs.size() > 32) error(0, {}, std::format("function '{}' has more than 32 inputs or outputs", f.name));
         }
     }
 
@@ -722,7 +1040,11 @@ private:
         }
         case NodeKind::GetVariable:
         case NodeKind::SetVariable: return field(n);
+        case NodeKind::FlipFlop: return std::format("(self._vg_flip_{} == true)", id);
         case NodeKind::Event:
+        case NodeKind::CustomEvent:
+        case NodeKind::FunctionEntry:
+        case NodeKind::FunctionCall:
         case NodeKind::Statement:
         case NodeKind::ForRange:
             if (!reach_.contains(id)) {
@@ -761,10 +1083,44 @@ private:
         return out;
     }
 
+    // Nodes that run in the same Luau function as `id`. A Delay's completed path runs later from
+    // on_event, so it is not followed.
     void collect_reach(std::uint32_t id, std::set<std::uint32_t>& out) {
         if (!out.insert(id).second) return;
+        const bool delay = descs_.at(id)->kind == NodeKind::Delay;
         for (const auto& [key, target] : exec_out_)
-            if (key.first == id) collect_reach(target, out);
+            if (key.first == id && !(delay && key.second == "completed")) collect_reach(target, out);
+    }
+
+    // Declares the locals of every statement output in the current function and emits the exec
+    // chain leaving `entry` through `exec_pin`.
+    void emit_body(std::uint32_t entry, const char* exec_pin) {
+        reach_.clear();
+        reach_.insert(entry);
+        if (auto it = exec_out_.find({entry, exec_pin}); it != exec_out_.end()) collect_reach(it->second, reach_);
+        std::vector<std::string> locals;
+        for (std::uint32_t r : reach_) {
+            const NodeDesc* d = descs_.at(r);
+            if (d->kind != NodeKind::Statement && d->kind != NodeKind::FunctionCall) continue;
+            for (const auto& p : g_.output_pins(*nodes_.at(r)))
+                if (p.type != PinType::Exec) locals.push_back(local_name(r, p.name));
+        }
+        if (locals.size() > 150) error(entry, {}, "too many node outputs in one event (limit 150)");
+        for (std::size_t i = 0; i < locals.size(); i += 8) {
+            std::string decl = "local ";
+            for (std::size_t j = i; j < std::min(locals.size(), i + 8); ++j) decl += (j > i ? ", " : "") + locals[j];
+            line(decl, entry);
+        }
+        reached_any_.insert(entry);
+        path_.clear();
+        follow(entry, exec_pin);
+    }
+
+    std::string join_inputs(std::uint32_t id, std::size_t first) {
+        const auto ins = g_.input_pins(*nodes_.at(id));
+        std::string out;
+        for (std::size_t i = first; i < ins.size(); ++i) out += (out.empty() ? "" : ", ") + input_expr(id, ins[i]);
+        return out;
     }
 
     void follow(std::uint32_t id, const char* exec_pin) {
@@ -836,6 +1192,60 @@ private:
             follow(id, "completed");
             break;
         }
+        case NodeKind::FunctionCall: {
+            trace(id);
+            const std::string name = n.config["function"].as_string_or("");
+            std::string lhs;
+            for (const auto& p : g_.output_pins(n))
+                if (p.type != PinType::Exec) lhs += (lhs.empty() ? "" : ", ") + local_name(id, p.name);
+            line((lhs.empty() ? std::string() : lhs + " = ") + std::format("self:{}({})", name, join_inputs(id, 1)), id);
+            follow(id, "out");
+            break;
+        }
+        case NodeKind::FunctionReturn: {
+            if (!in_function_) {
+                error(id, {}, "Return can only be used inside a function");
+                break;
+            }
+            trace(id);
+            const std::string values = join_inputs(id, 1);
+            line(values.empty() ? std::string("do return end") : "do return " + values + " end", id);
+            break;
+        }
+        case NodeKind::Delay: {
+            trace(id);
+            const auto ins = g_.input_pins(n);
+            line(std::format("self.entity:start_timer(\"vg.delay.{}\", {}, false)", id, input_expr(id, ins[1])), id);
+            delays_.insert(id);
+            follow(id, "out");
+            break;
+        }
+        case NodeKind::While: {
+            trace(id);
+            const auto ins = g_.input_pins(n);
+            line("while " + input_expr(id, ins[1]) + " do", id);
+            ++indent_;
+            follow(id, "body");
+            --indent_;
+            line("end", id);
+            follow(id, "completed");
+            break;
+        }
+        case NodeKind::FlipFlop:
+            trace(id);
+            line(std::format("self._vg_flip_{0} = not self._vg_flip_{0}", id), id);
+            line(std::format("if self._vg_flip_{} then", id), id);
+            ++indent_;
+            follow(id, "a");
+            --indent_;
+            if (exec_out_.contains({id, "b"})) {
+                line("else", id);
+                ++indent_;
+                follow(id, "b");
+                --indent_;
+            }
+            line("end", id);
+            break;
         case NodeKind::DoOnce:
             trace(id);
             line(std::format("if not self._vg_once_{} then", id), id);
@@ -848,6 +1258,50 @@ private:
         default: error(id, {}, std::format("'{}' cannot be used in an exec chain", d.title)); break;
         }
         path_.pop_back();
+    }
+
+    std::set<std::uint32_t> delays_; // Delay nodes emitted so far (their completed paths go to on_event)
+
+    // One on_event method for On Event nodes and the completed paths of Delays (their timers).
+    void emit_on_event() {
+        std::vector<std::uint32_t> handlers;
+        for (const auto& [id, d] : descs_)
+            if (d->kind == NodeKind::CustomEvent) handlers.push_back(id);
+        // Completed paths can reach further Delays; keep going until every one has its handler.
+        std::set<std::uint32_t> done;
+        std::vector<std::uint32_t> pending_delays;
+        auto take_delays = [&] {
+            for (std::uint32_t d : delays_)
+                if (done.insert(d).second && exec_out_.contains({d, "completed"})) pending_delays.push_back(d);
+        };
+        take_delays();
+        if (handlers.empty() && pending_delays.empty()) return;
+        line("function M:on_event(__vg_name, __vg_payload, __vg_sender)");
+        ++indent_;
+        for (std::uint32_t id : handlers) {
+            const std::string name = nodes_.at(id)->config["event"].as_string_or("");
+            line(name.empty() ? std::string("do") : "if __vg_name == " + string_literal(name) + " then", id);
+            ++indent_;
+            trace(id);
+            line(std::format("local {}, {}, {} = __vg_name, __vg_payload, __vg_sender", local_name(id, "name"), local_name(id, "payload"),
+                             local_name(id, "sender")),
+                 id);
+            emit_body(id, "out");
+            --indent_;
+            line("end", id);
+            take_delays();
+        }
+        for (std::size_t i = 0; i < pending_delays.size(); ++i) {
+            const std::uint32_t id = pending_delays[i];
+            line(std::format("if __vg_name == \"vg.delay.{}\" then", id), id);
+            ++indent_;
+            emit_body(id, "completed");
+            --indent_;
+            line("end", id);
+            take_delays();
+        }
+        --indent_;
+        line("end");
     }
 
     void emit_module() {
@@ -867,35 +1321,36 @@ private:
             for (const auto& [nid, d] : descs_)
                 if (d == &ev) id = nid;
             if (id == 0) continue;
-            reach_.clear();
-            collect_reach(id, reach_);
             std::string params;
             for (std::size_t i = 1; i < ev.outputs.size(); ++i) params += (params.empty() ? "" : ", ") + local_name(id, ev.outputs[i].name);
             line(std::format("function M:{}({})", ev.method, params), id);
             ++indent_;
             trace(id);
-            std::vector<std::string> locals;
-            for (std::uint32_t r : reach_) {
-                const NodeDesc* d = descs_.at(r);
-                if (d->kind != NodeKind::Statement) continue;
-                for (const auto& p : d->outputs)
-                    if (p.type != PinType::Exec) locals.push_back(local_name(r, p.name));
-            }
-            if (locals.size() > 150) error(id, {}, "too many node outputs in one event (limit 150)");
-            for (std::size_t i = 0; i < locals.size(); i += 8) {
-                std::string decl = "local ";
-                for (std::size_t j = i; j < std::min(locals.size(), i + 8); ++j) decl += (j > i ? ", " : "") + locals[j];
-                line(decl, id);
-            }
-            reached_any_.insert(id);
-            path_.clear();
-            follow(id, "out");
+            emit_body(id, "out");
             --indent_;
             line("end", id);
         }
+        // User functions in declaration order.
+        in_function_ = true;
+        for (const auto& f : g_.functions) {
+            const auto it = entry_of_.find(f.name);
+            if (it == entry_of_.end()) continue;
+            const std::uint32_t id = it->second;
+            std::string params;
+            for (const auto& p : f.inputs) params += (params.empty() ? "" : ", ") + local_name(id, p.name);
+            line(std::format("function M:{}({})", f.name, params), id);
+            ++indent_;
+            trace(id);
+            emit_body(id, "out");
+            --indent_;
+            line("end", id);
+        }
+        in_function_ = false;
+        emit_on_event();
         line("return M");
         for (const auto& [id, d] : descs_)
-            if (d->kind != NodeKind::Pure && d->kind != NodeKind::GetVariable && d->kind != NodeKind::Event && !reached_any_.contains(id))
+            if (d->kind != NodeKind::Pure && d->kind != NodeKind::GetVariable && d->kind != NodeKind::Event &&
+                d->kind != NodeKind::CustomEvent && d->kind != NodeKind::FunctionEntry && !reached_any_.contains(id))
                 warn(id, std::format("'{}' is not connected to an event and never runs", d->title));
     }
 };
