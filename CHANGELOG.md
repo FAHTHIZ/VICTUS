@@ -10,6 +10,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Rich text italic, underline and strikethrough (ADR-0278): `UiText` markup adds `<i>`, `<u>` and `<s>`, nestable with `<b>` and `<color>`; italic is a synthesized slant, underline and strike bars follow wrapping, bidi order and run colour. ([evidence](docs/STATUS.md#2026-12-17--italic-underline-and-strikethrough-rich-text-adr-0278))
 - Score, lives and time carry through script scene loads (ADR-0277): with Game Rules' Carry Over on, Luau and visual-script `scene.load` keep them like a Goal does, `scene.reload()` restarts like game over (the score the level began with, fresh lives) and `scene.load(path, { carry_over = false })` starts fresh. ([evidence](docs/STATUS.md#2026-12-17--gamerules-carry-over-on-script-scene-loads-adr-0277))
 - Checkpoints keep character momentum (ADR-0276): a quick save taken mid-jump or mid-fall restores the 3D or 2D character still moving, instead of dropping it from rest. Character controllers gain a `velocity` start field. ([evidence](docs/STATUS.md#2026-12-17--checkpoints-keep-character-controller-velocity-adr-0276))
 - Compressed save games (ADR-0275): save slots and checkpoints of 4 KB or more are stored as zstd, many times smaller (a 600-entity save shrinks more than 8x); small saves stay plain JSON and saves written before still load. ([evidence](docs/STATUS.md#2026-12-17--compressed-save-games-adr-0275))

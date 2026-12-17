@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0278: Italic, underline and strikethrough rich text
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** `UiText.rich` (ADR-0169) supported only `<b>` and `<color>`. Dialogue, tutorials and menus routinely need emphasis, links styled as underlined text and crossed-out prices or completed objectives. KNOWN_LIMITATIONS listed it.
+
+**Decision:**
+- `parse_rich_text` also understands `<i>`, `<u>` and `<s>` with closers, nestable with each other, `<b>` and `<color>`; `TextRun` gains `italic`, `underline` and `strike`. Unknown tags still stay literal and unbalanced closers are ignored.
+- Italic is a synthesized oblique: the game UI renderer shears each glyph quad about the baseline (0.2 px right per px of height, about 11 degrees). It does not change shaping or layout, so line breaking, caret maths and the layout cache are untouched, and it works for project fonts and every fallback script without shipping italic faces.
+- Underline (0.1 em below the baseline) and strikethrough (0.28 em above it) are bars of `max(1, 0.06 em)` px, one per visual run of glyphs sharing the decoration and colour on each line, so they follow wrapping and bidi reordering and take the run's colour. Text shadows draw them too. `GameUiStats::decorations` counts them.
+
+**Consequences:**
+- Synthesized italic is not a designed italic (no true italic letterforms) and leans glyphs of right-to-left scripts the same way. No per-run size, font or link tags yet.
+
 ### ADR-0277: GameRules carry-over on script scene loads
 
 **Status:** Accepted (2026-12-17).
