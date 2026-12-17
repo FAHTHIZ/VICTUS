@@ -606,6 +606,37 @@ TEST_CASE("editor: prefabs are created, instantiated, overridden, applied, rever
     ed.undo();
     CHECK(s.world().get<Name>(s.children(lamp2)[0])->value == "Red bulb");
 
+    // Field overrides revert one at a time (ADR-0297): intensity goes back to the prefab's 42,
+    // range keeps its override; undo brings the intensity back.
+    {
+        const Entity b2 = s.children(lamp2)[0];
+        auto* l2 = s.world().get<LightComponent>(b2);
+        REQUIRE(l2);
+        l2->intensity = 5.0f;
+        l2->range = 3.0f;
+        auto resolved = ed.load_prefab(*asset);
+        REQUIRE(resolved);
+        REQUIRE(mark_override(s, b2, "Light", *resolved, "intensity"));
+        REQUIRE(mark_override(s, b2, "Light", *resolved, "range"));
+        ed.select(b2);
+        h.frames(2); // the inspector lists one row per field
+        REQUIRE(ed.revert_prefab_override(b2, "Light", "intensity").ok());
+        const Entity b2r = s.children(lamp2)[0];
+        CHECK(s.world().get<LightComponent>(b2r)->intensity == doctest::Approx(42.0f));
+        CHECK(s.world().get<LightComponent>(b2r)->range == doctest::Approx(3.0f));
+        CHECK(s.world().get<Name>(b2r)->value == "Red bulb");
+        CHECK(is_field_overridden(s, b2r, "Light", "range", *resolved));
+        CHECK_FALSE(is_field_overridden(s, b2r, "Light", "intensity", *resolved));
+        ed.undo();
+        CHECK(s.world().get<LightComponent>(s.children(lamp2)[0])->intensity == doctest::Approx(5.0f));
+        ed.redo();
+        CHECK(s.world().get<LightComponent>(s.children(lamp2)[0])->intensity == doctest::Approx(42.0f));
+        REQUIRE(ed.revert_prefab_override(s.children(lamp2)[0], "Light").ok());
+        CHECK(s.world().get<LightComponent>(s.children(lamp2)[0])->range == doctest::Approx(
+                  s.world().get<LightComponent>(s.children(lamp1)[0])->range));
+        h.frames(1);
+    }
+
     // Editing the prefab file outside the editor updates both instances (hot reload).
     Prefab outside = *saved;
     {

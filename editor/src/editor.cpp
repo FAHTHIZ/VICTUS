@@ -903,19 +903,19 @@ Status Editor::apply_prefab_override(Entity e, std::string_view component, std::
     return {};
 }
 
-Status Editor::revert_prefab_override(Entity e, std::string_view component) {
+Status Editor::revert_prefab_override(Entity e, std::string_view component, std::string_view field) {
     Scene& s = active_scene();
     const Entity root = instance_root(s, e);
     if (root.is_null()) return make_error(ErrorCode::InvalidArgument, "not a prefab instance");
     auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab);
     if (!prefab) return std::move(prefab).error();
     auto before = capture_subtrees(s, {s.uuid(root)});
-    if (!remove_override(s, e, component, *prefab)) return {};
+    if (!remove_override(s, e, component, *prefab, field)) return {};
     VICTUS_TRY_STATUS(update_instance(s, root, *prefab));
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, {s.uuid(root)});
         pair_states(before, after);
-        undo_.push({"Revert override", std::move(before), std::move(after)});
+        undo_.push({field.empty() ? "Revert override" : "Revert field", std::move(before), std::move(after)});
         update_title();
     }
     s.update_transforms();

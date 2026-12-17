@@ -804,7 +804,9 @@ public:
     // at `level` of prefab_levels(e) (0 = the scene instance's prefab) and updates instances.
     Status apply_prefab_override(scene::Entity e, std::string_view component, std::size_t level);
     // Drops the scene override of `component` on `e` and takes the value from the prefab again.
-    Status revert_prefab_override(scene::Entity e, std::string_view component);
+    // With `field`, only that field's override is dropped (ADR-0297); the component's other
+    // overridden fields keep their values.
+    Status revert_prefab_override(scene::Entity e, std::string_view component, std::string_view field = {});
     // Records an edit made directly to `entity` (before = snapshot captured earlier).
     void record_edit(std::string label, std::vector<EntityState> before);
     [[nodiscard]] UndoStack& undo_stack() noexcept { return undo_; }
@@ -1796,6 +1798,8 @@ private:
         std::vector<scene::PrefabLevel> levels;
         std::string error;
     } prefab_levels_cache_;
+    // Inspector: a field-level "Revert to prefab" chosen this frame, {component, field} (ADR-0297).
+    std::optional<std::pair<std::string, std::string>> pending_field_revert_;
     void draw_material_editor();
     void draw_tile_palette();
     void draw_tile_overlay(render::SpriteBatch& b, float px);
