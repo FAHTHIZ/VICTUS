@@ -7,12 +7,17 @@
 // - Lookups try the current locale, then the fallback locale (the project's "default_locale").
 // - `{name}` in a string is a placeholder filled by format_text (scripts: loc.text(key, params));
 //   `{{` and `}}` are literal braces.
+// - Plurals (ADR-0286): a key whose value is an object of CLDR categories is a plural message,
+//     "coins": { "=0": "No coins", "one": "{count} coin", "other": "{count} coins" }
+//   find_plural(key, n) picks "=<n>" for an exact integer, then the locale's category
+//   ("zero", "one", "two", "few", "many"; see plural.hpp), then "other", then the plain key.
 // - Text is UTF-8. The runtime shapes and lays it out with victus::text (HarfBuzz, Unicode bidi;
 //   ADR-0224), so Bengali, Arabic and other complex or right-to-left scripts render correctly when
 //   a font covers them (built in: Latin, Cyrillic, Greek, Bengali, Arabic).
 #pragma once
 #include "victus/core/fs.hpp"
 #include "victus/core/result.hpp"
+#include "victus/gameui/plural.hpp"
 #include "victus/scene/scene.hpp"
 
 #include <cstdint>
@@ -68,6 +73,11 @@ public:
     [[nodiscard]] const StringTable* table(std::string_view locale) const;
     // Current locale, then the fallback; nullptr when neither has the key.
     [[nodiscard]] const std::string* find(std::string_view key) const;
+    // The plural form of `key` for `count` (see the header comment): the current locale with its
+    // own plural rule, then the fallback locale with its rule; nullptr when neither has any form.
+    [[nodiscard]] const std::string* find_plural(std::string_view key, double count) const;
+    // True when find(key) or find_plural(key, ...) can find something.
+    [[nodiscard]] bool has(std::string_view key) const;
     // Increases whenever the current locale or a table changes.
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
     [[nodiscard]] const std::vector<std::string>& errors() const noexcept { return errors_; }
