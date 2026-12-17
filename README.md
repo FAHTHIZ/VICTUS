@@ -125,19 +125,15 @@ The sample games in [`samples/`](samples/) are finished games made with engine f
 
 VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. iOS, Web, XR and consoles are not started.
 
-These documents keep the record honest:
-
 - [Known limitations](docs/KNOWN_LIMITATIONS.md): the maturity of each subsystem and its concrete limits.
 - [Platform support](docs/PLATFORM_SUPPORT.md): what has actually been built and run on each platform.
-- [Engineering status](docs/STATUS.md): the commands and results behind every change.
 - [Roadmap](ROADMAP.md) and [Changelog](CHANGELOG.md): what is next and what changed.
-- [Competitor benchmark](docs/audits/COMPETITOR_BENCHMARK.md): VICTUS compared with Godot, Unity and Unreal workflow by workflow, including where it is far behind.
 
 ## Documentation
 
 - Learning: the [step-by-step lessons](https://fahthiz.github.io/VICTUS/) (source in [`website/`](website/)), [Getting started](docs/GETTING_STARTED.md) and the [User guide](docs/USER_GUIDE.md).
 - Using VICTUS: [Script API](docs/SCRIPT_API.md), [Plugins](docs/PLUGINS.md), [Gameplay AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Sequencer](docs/SEQUENCER.md), [Characters](docs/CHARACTERS.md), [Photo to mesh](docs/PHOTO_MESH.md), [Android](docs/ANDROID.md) and [Diagnostics](docs/DIAGNOSTICS.md).
-- Engine internals: [Architecture](docs/ARCHITECTURE.md), [Technology decisions](docs/TECHNOLOGY_DECISIONS.md), and the [gameplay](docs/GAMEPLAY_SPEC.md), [rendering](docs/RENDERING_SPEC.md), [networking](docs/NETWORKING_SPEC.md) and [editor](docs/EDITOR_SPEC.md) specifications.
+- Engine internals: [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md) and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
 
 ## Community and contributing
 

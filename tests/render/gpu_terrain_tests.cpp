@@ -262,7 +262,7 @@ TEST_CASE("gpu: foliage draws its mesh renderer on the painted layer within the 
     cache.clear();
 }
 
-// Case 8 of docs/audits/CAMERA_RESPONSIVE_LOD.md: chunk boundaries during zoom. Rolling hills seen
+// Chunk boundaries during zoom. Rolling hills seen
 // at a grazing angle mix LOD levels between neighbouring chunks; at every FOV the LOD frame must
 // not open a crack where the LOD 0 frame shows ground (skirts hide level mismatches).
 TEST_CASE("gpu: terrain chunk seams stay closed across FOV zoom and mixed LODs") {

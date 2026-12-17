@@ -13,7 +13,7 @@ How VICTUS versions are numbered, what a release contains, and the exact steps t
 ## Changelog rules
 
 - Every user-visible change adds a line under `## [Unreleased]` in CHANGELOG.md in the same commit, in one of Added, Changed, Deprecated, Removed, Fixed, Security ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)).
-- Write for game developers, not engine developers: what they can do now, what they must change. Do not claim more than docs/STATUS.md verifies; name unverified platforms.
+- Write for game developers, not engine developers: what they can do now, what they must change. Do not claim more than the tests verify; name unverified platforms.
 - At release time the Unreleased section becomes `## [X.Y.Z] - YYYY-MM-DD` and a new empty Unreleased section goes on top. `release.py check` refuses tags whose section is missing, undated or empty; `release.py notes X.Y.Z` prints the section, which becomes the GitHub release text.
 
 ## What a release contains
@@ -38,7 +38,7 @@ Symbol archives are what turn crash-report frames into function names (`tools/cr
 5. Tag and push: `git tag -a vX.Y.Z -m "VICTUS X.Y.Z" && git push origin vX.Y.Z`.
 6. The release workflow checks the tag again, runs shader/dependency/advisory gates, builds and tests on Linux, Windows and macOS, packages each platform, smoke-runs the packaged CLI (`version`, `new`, `check`), and creates a draft GitHub release with all archives, the SBOM and checksums.
 7. The maintainer downloads at least one archive per platform, verifies `sha256sum -c SHA256SUMS.txt`, starts the editor from the archive, and publishes the draft.
-8. Afterwards: record the release in docs/STATUS.md (what was verified, on which machines).
+8. Afterwards: record in the release notes what was verified and on which machines.
 
 Dry run: Actions → "VICTUS release" → Run workflow with a tag name builds and packages without creating a release (an unreleased version only warns in the check job); the archives are attached to the run as artifacts.
 
@@ -66,5 +66,5 @@ No version has been tagged yet. Two dry runs were made on 2026-11-18: [443132401
 
 - Pins live in cmake/VictusDependencies.cmake (URL + SHA-256 for every fetched dependency); licences and reviewed advisories in tools/deps/dependencies.json; versions in docs/THIRD_PARTY_AND_LICENSES.md.
 - VICTUS CI runs `victus_deps.py check` and `osv` on every push and weekly, so a new advisory against an unchanged pin fails the weekly run.
-- To update a dependency: change the URL and SHA-256, update THIRD_PARTY_AND_LICENSES.md and docs/RESEARCH_REGISTER.md if behaviour changed, run the full test suite (and the sanitizer jobs in CI), add a CHANGELOG line ("Changed" or "Security"). A security update of a dependency is handled like a VICTUS vulnerability above.
+- To update a dependency: change the URL and SHA-256, update THIRD_PARTY_AND_LICENSES.md, run the full test suite (and the sanitizer jobs in CI), add a CHANGELOG line ("Changed" or "Security"). A security update of a dependency is handled like a VICTUS vulnerability above.
 - An advisory that cannot be fixed upstream goes into `osv_ignore` with the mitigation VICTUS applies, and into KNOWN_LIMITATIONS.md.

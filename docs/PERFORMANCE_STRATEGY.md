@@ -2,7 +2,7 @@
 
 Performance is a measured property of a specific build, device, driver, workload and quality profile, so every performance claim names all five. Scale simulation and rendering from capable desktops to constrained mobile hardware without silently changing authoritative game rules.
 
-The prioritized visual-quality and performance work items are maintained in [VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md](VISUAL_QUALITY_AND_PERFORMANCE_GAP_REGISTER.md). This document defines measurement discipline, workloads and benchmark evidence; the register defines what to build next.
+This document defines measurement discipline, workloads and benchmark evidence; open performance work is in the [roadmap](../ROADMAP.md).
 
 ## Measurement
 Track CPU/GPU frame time and subsystem timings; simulation tick and queue depth; resident/peak memory and allocations; asset import/decode/upload; streaming latency/cache hit rate; shader compilation; network bandwidth/latency; save/load; startup/package size; mobile battery and sustained thermals where hardware permits. Record hardware, OS, driver, power mode, build flags, scene, settings, cache state, repetitions and variance. Report percentiles where meaningful.
@@ -54,7 +54,7 @@ The gate runs only where a GPU is required (`VICTUS_REQUIRE_GPU=1`, i.e. the Lin
 
 ## Iteration times (GAP-40)
 
-Unity 6.6 makes Fast Enter Play Mode the default, and 6.7 adds a Fast Build Profile (see [the Unity/Unreal audit](audits/UNITY_UNREAL_2026_11.md)). Iteration speed is now something competitors advertise. VICTUS measures only the shared cooked cache (ADR-0180). The engine has no timers for the numbers below, so until it does they are measured as wall-clock time from outside the process.
+Unity 6.6 makes Fast Enter Play Mode the default, and 6.7 adds a Fast Build Profile. Iteration speed is now something competitors advertise. VICTUS measures only the shared cooked cache (ADR-0180). The engine has no timers for the numbers below, so until it does they are measured as wall-clock time from outside the process.
 
 | Metric | Definition | How to measure now |
 |---|---|---|
@@ -66,7 +66,7 @@ Unity 6.6 makes Fast Enter Play Mode the default, and 6.7 adds a Fast Build Prof
 | Player start | `victus run <project> --frames 1` wall time, warm, offscreen | `/usr/bin/time -f %e` with `SDL_VIDEO_DRIVER=offscreen` |
 | Export | `victus export <project> --out <dir>`, cold and warm | `/usr/bin/time -f %e` |
 
-Record the machine, build type, driver (lavapipe numbers say nothing about real GPUs), and cold or warm cache, as the rest of this document requires. Results go in STATUS.md with the commands used. The goal is to track trends per release, not to compare these numbers with Unity or Unreal.
+Record the machine, build type, driver (lavapipe numbers say nothing about real GPUs), and cold or warm cache, as the rest of this document requires. Results go in the change's CHANGELOG entry with the commands used. The goal is to track trends per release, not to compare these numbers with Unity or Unreal.
 
 ### First measurements (2026-11-22)
 

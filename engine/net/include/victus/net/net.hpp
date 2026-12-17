@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Networking: transports, a server-authoritative client/server session and entity replication.
 //
-// Layers (docs/NETWORKING_SPEC.md):
+// Layers:
 //   Transport        - connection-oriented datagrams with a reliable-ordered and an unreliable
 //                      channel. Implementations: UDP (ENet), an in-memory network for tests and
 //                      tools, and a decorator that emulates latency/jitter/loss/bandwidth.
@@ -327,7 +327,7 @@ Status set_var(scene::Scene& scene, Entity e, std::string_view key, const json::
 // key and proves it holds the static secret). Clients may pin the server's public key; servers may
 // require a password, sent only after the channel is encrypted. Forged, corrupted and replayed
 // packets are discarded. The session layer only sees Connected once the handshake (and password
-// check) has succeeded. See docs/NETWORKING_SPEC.md "Secure sessions".
+// check) has succeeded.
 
 using Key = std::array<std::uint8_t, 32>;
 struct KeyPair {
