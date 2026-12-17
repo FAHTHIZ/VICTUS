@@ -33,6 +33,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace victus::traffic {
@@ -162,6 +163,11 @@ struct TrafficAgentComponent {
     bool enabled{true};
     bool change_lanes{true};      // overtake on roads with more than one lane each way
     float politeness{0.3f};       // MOBIL p: 0 = selfish, 1 = weighs other cars' braking like its own
+    // Routing (ADR-0291): with `route` on, the car takes the shortest way along the lanes to the
+    // road point nearest `destination` (graph space), stops there and emits `traffic_arrived`
+    // {lane, distance} to itself once. Turning `route` off (or changing `destination`) drives on.
+    bool route{false};
+    math::Vec3 destination{};
     // Runtime
     std::uint32_t lane{kNone};
     float distance{0};            // m along the lane (front bumper)
@@ -170,6 +176,11 @@ struct TrafficAgentComponent {
     std::uint32_t turns{0};       // lanes driven (advances the turn sequence)
     std::uint32_t change_from{kNone}; // lane being left during a lane change
     float change_progress{1.0f};  // 0..1 sideways progress of the change; 1 = settled in `lane`
+    bool arrived{false};          // reached `destination` (routing)
+    // Routing runtime (not saved: re-resolved from `destination` after a load).
+    std::uint32_t goal_lane{kNone};
+    float goal_distance{0};
+    math::Vec3 goal_for{};
     friend bool operator==(const TrafficAgentComponent&, const TrafficAgentComponent&) = default;
 };
 
@@ -182,6 +193,8 @@ struct TrafficStats {
     std::uint32_t overtakes{0};        // sideways lane changes started this frame (ADR-0289)
     std::uint32_t obstacles{0};        // TrafficObstacle entities considered this frame (ADR-0290)
     std::uint32_t held_by_obstacle{0}; // agents whose nearest leader is an obstacle
+    std::uint32_t routed{0};           // agents driving to a destination
+    std::uint32_t arrivals{0};         // agents that reached their destination this frame
     float mean_speed{0};               // m/s over agents
     double update_ms{0};
 };
@@ -202,6 +215,9 @@ struct TrafficObstacleComponent {
 struct TrafficWorld {
     std::shared_ptr<const LaneGraph> graph;
     Entity frame;      // entity whose local space the graph is in (null = world space)
+    // Routing cache: for a goal lane, each lane's driving distance from its start to the start
+    // of the goal lane or a lane beside it (infinity = no way there). Cleared with the graph.
+    std::unordered_map<std::uint32_t, std::vector<float>> routes;
     double time{0};
     TrafficStats stats;
 };
@@ -218,6 +234,10 @@ void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> gra
 // a seed), as children of `parent` (or roots). Each gets a Transform and a TrafficAgentComponent;
 // add a MeshRenderer or prefab yourself. Returns the entities created.
 std::vector<Entity> spawn_traffic(scene::Scene& scene, std::uint32_t count, std::uint32_t seed = 1, Entity parent = {});
+
+// The lane the car on `lane` should take next to reach `goal_lane` (or a lane beside it) by the
+// shortest driving distance; kNone when the goal cannot be reached from there (ADR-0291).
+[[nodiscard]] std::uint32_t route_next(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane);
 
 // Advances every agent by `dt` and writes their Transforms (what the "traffic.update" system runs).
 void update_traffic(scene::Scene& scene, float dt);
