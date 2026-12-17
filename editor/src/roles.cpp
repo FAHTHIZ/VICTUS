@@ -5,6 +5,7 @@
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
 
+#include "victus/animation/animation.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/runtime/scene_view.hpp"
 #include "victus/script/behaviours.hpp"
@@ -39,7 +40,9 @@ constexpr std::array<RoleInfo, 13> kRoles = {{
     {Role::MovingPlatform, "Moving Platform", "Platform",
      "Travels back and forth; whoever stands on it rides along. Set how far in Moving Platform > Offset."},
     {Role::Key, "Key", "Key", "The player picks it up and carries it; a Door needs one to open."},
-    {Role::Door, "Door", "Door", "A solid door that opens when the player touches it carrying a Key."},
+    {Role::Door, "Door", "Door",
+     "A solid door that opens when the player touches it carrying a Key. An animated door (such as a VICTUS Library "
+     "door) instead opens and closes when the player presses E next to it."},
     {Role::Sign, "Sign", "Sign", "Shows a message while the player stands next to it. Edit the text in Trigger > Message."},
     {Role::Switch, "Switch", "Switch",
      "The player presses E next to it to start the Moving Platform named in Trigger > Target (\"Platform\")."},
@@ -179,10 +182,25 @@ bool Editor::make_role(Entity e, Role role) {
         break;
     case Role::Door:
         if (!w.has<script::TriggerComponent>(e)) {
+            // An animated door (a VICTUS Library prop has Open and Close clips) swings open and shut
+            // with E (ADR-0288); anything else is a key door that disappears when unlocked.
+            bool animated = false;
+            std::vector<Entity> stack{e};
+            for (int guard = 0; !stack.empty() && !animated && guard < 4096; ++guard) {
+                const Entity x = stack.back();
+                stack.pop_back();
+                animated = w.has<animation::AnimatorComponent>(x);
+                for (const Entity ch : s.children(x)) stack.push_back(ch);
+            }
             auto& t = w.add<script::TriggerComponent>(e);
-            t.required_item = "Key";
-            t.action = script::TriggerAction::Remove;
-            t.message = "The door opens";
+            if (animated) {
+                t.action = script::TriggerAction::Animate;
+                t.press_to_use = true;
+            } else {
+                t.required_item = "Key";
+                t.action = script::TriggerAction::Remove;
+                t.message = "The door opens";
+            }
             changed = true;
         }
         // Solid, so the player stops at it until it opens.
