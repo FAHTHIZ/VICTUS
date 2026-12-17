@@ -61,7 +61,7 @@ Averages over the four scenes:
 
 - At Low's own scale (0.75) the two are even on mean FLIP (0.0287 vs 0.0289): TAAU wins the
   textured photoreal scene and worst tiles indoors, MSAA + FXAA wins the other three on mean FLIP.
-  MSAA + FXAA is 5 to 25 times more stable frame to frame and cheaper here, so Low keeps it.
+  MSAA + FXAA is 5 to 25 times more stable frame to frame and cheaper in these measurements, so Low keeps it.
 - At 0.6 and 0.5, the range dynamic resolution reaches (`dynamic_resolution_min` defaults to 0.5),
   TAAU has the lower worst tile in all four scenes and the lower average mean FLIP (0.0296 vs 0.0337
   at 0.6, 0.0311 vs 0.0395 at 0.5); MSAA cannot recover the detail lost to the lower resolution.

@@ -1,6 +1,6 @@
-# VICTUS Studio — Editor Specification
+# VICTUS Studio: Editor Specification
 
-VICTUS Studio is a first-class creation environment. A developer should be able to create, author, debug, test and package ordinary game content without editing engine source.
+VICTUS Studio is the editor for VICTUS projects. A developer should be able to create, author, debug, test and package ordinary game content without editing engine source.
 
 ## Workspace and project management
 - Project launcher, templates, samples, recent projects, project settings and version validation.

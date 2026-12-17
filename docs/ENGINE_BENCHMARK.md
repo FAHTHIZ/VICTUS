@@ -58,7 +58,7 @@ in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Where VICTUS stands
 
-| Strength | Best-in-class | VICTUS today |
+| Strength | Reference engine | VICTUS today |
 |---|---|---|
 | Frame graph | Frostbite FrameGraph | Render graph with dependency derivation, pass culling and transient texture aliasing (comparable design) |
 | Forward clustered lighting | id Tech 7 | Forward+ clustered PBR (comparable design; no bindless, no draw merging) |
@@ -86,5 +86,5 @@ Ordered by visible quality per unit of work, and by what everything else depends
 7. Active ragdoll balance (physical animation that follows the animator under perturbation).
 8. Hybrid texture tile streaming.
 
-Real-GPU performance measurement stays the most important unknown and is outside what this
-sandbox can provide.
+Performance on real GPUs is still the largest unknown: every number here comes from software
+rendering (Mesa lavapipe) on a 2-vCPU Linux VM.
