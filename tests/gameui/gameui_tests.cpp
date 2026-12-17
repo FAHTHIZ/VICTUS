@@ -816,6 +816,154 @@ TEST_CASE("ui widgets: text fields select, use the clipboard, move by words and 
     CHECK(text_selection(s).caret == 4);
 }
 
+TEST_CASE("ui widgets: text fields undo and redo typing, deletes, cuts and pastes") {
+    register_components();
+    Scene s;
+    const Entity c = canvas(s);
+    const Entity field = element(s, c, "Name", corner({0, 0}, {0, 0}, {10, 10}, {300, 44}));
+    UiTextInputComponent ti;
+    ti.action = "name";
+    s.world().add<UiTextInputComponent>(field, ti);
+    const Entity other = element(s, c, "Other", corner({0, 0}, {0, 0}, {10, 60}, {300, 44}));
+    s.world().add<UiTextInputComponent>(other, ti);
+    gameplay::ManualInput in;
+    auto step = [&] {
+        update(s, &in);
+        in.end_frame();
+    };
+    auto press = [&](const char* key) {
+        in.set_key(key, true);
+        step();
+        in.set_key(key, false);
+        step();
+    };
+    auto chord = [&](const char* mod, const char* key) {
+        in.set_key(mod, true);
+        press(key);
+        in.set_key(mod, false);
+        step();
+    };
+    auto type = [&](const char* t) {
+        in.add_text(t);
+        step();
+    };
+    auto text = [&]() -> std::string& { return s.world().get<UiTextInputComponent>(field)->text; };
+    auto changes = [&] {
+        std::size_t n = 0;
+        for (const auto& e : events(s))
+            if (e.kind == UiEventKind::Changed) ++n;
+        return n;
+    };
+    step();
+    REQUIRE(begin_editing(s, field));
+
+    // Characters typed one at a time coalesce into a word; a space starts the next step.
+    for (const char* ch : {"h", "e", "l", "l", "o"}) type(ch);
+    type(" ");
+    type("w");
+    type("o");
+    CHECK(text() == "hello wo");
+    in.set_key("LeftCtrl", true);
+    in.set_key("Z", true);
+    step(); // an undo sends a change event like any edit
+    CHECK(text() == "hello");
+    CHECK(changes() == 1);
+    in.set_key("Z", false);
+    in.set_key("LeftCtrl", false);
+    step();
+    chord("LeftCtrl", "Z");
+    CHECK(text().empty());
+    in.set_key("LeftCtrl", true);
+    in.set_key("Z", true);
+    step(); // nothing left to undo: no change
+    CHECK(text().empty());
+    CHECK(changes() == 0);
+    in.set_key("Z", false);
+    in.set_key("LeftCtrl", false);
+    step();
+    chord("LeftCtrl", "Y");
+    CHECK(text() == "hello");
+    CHECK(text_selection(s).caret == 5);
+    in.set_key("LeftShift", true);
+    chord("LeftCtrl", "Z"); // Ctrl+Shift+Z redoes too
+    in.set_key("LeftShift", false);
+    step();
+    CHECK(text() == "hello wo");
+
+    // A new edit after an undo drops the redo steps.
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "hello");
+    type("!");
+    CHECK(text() == "hello!");
+    chord("LeftCtrl", "Y");
+    CHECK(text() == "hello!");
+
+    // A run of Backspace is one step; moving the caret ends a run.
+    press("Backspace");
+    press("Backspace");
+    CHECK(text() == "hell");
+    press("Left");
+    press("Backspace");
+    CHECK(text() == "hel");
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "hell");
+    CHECK(text_selection(s).caret == 3);
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "hello!");
+
+    // Cut and paste are separate steps and restore the selection they replaced.
+    chord("LeftCtrl", "A");
+    chord("LeftCtrl", "X");
+    CHECK(text().empty());
+    in.set_clipboard_text("abc");
+    chord("LeftCtrl", "V");
+    chord("LeftCtrl", "V");
+    CHECK(text() == "abcabc");
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "abc");
+    chord("LeftCtrl", "Z");
+    CHECK(text().empty());
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "hello!");
+    CHECK(text_selection(s).anchor == 0);
+    CHECK(text_selection(s).caret == 6);
+
+    // Typing over a selection is its own step, separate from the typing after it.
+    type("x");
+    type("y");
+    CHECK(text() == "xy");
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "x");
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "hello!");
+
+    // Text changed from outside (a script, the inspector) clears the history.
+    text() = "set by script";
+    set_text_selection(s, 13, 13);
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "set by script");
+
+    // Editing another field starts a fresh history; coming back does not restore the old one.
+    type("!");
+    REQUIRE(begin_editing(s, other));
+    type("z");
+    chord("LeftCtrl", "Z");
+    CHECK(s.world().get<UiTextInputComponent>(other)->text.empty());
+    REQUIRE(begin_editing(s, field));
+    chord("LeftCtrl", "Z");
+    CHECK(text() == "set by script!");
+
+    // The history keeps the last 100 steps.
+    text().clear();
+    set_text_selection(s, 0, 0);
+    for (int i = 0; i < 120; ++i) {
+        type(" ");
+    }
+    CHECK(text().size() == 120);
+    for (int i = 0; i < 130; ++i) chord("LeftCtrl", "Z");
+    CHECK(text().size() == 20);
+}
+
 // Pointer selection (ADR-0280): stops as the renderer reports them, 10 px per character from
 // x = 20 on one line at y 10..54.
 TEST_CASE("ui widgets: text fields place the caret, drag-select, double- and triple-click with the pointer") {
