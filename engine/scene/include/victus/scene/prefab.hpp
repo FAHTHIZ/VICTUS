@@ -210,9 +210,12 @@ struct PrefabEdit {
 // prefab_levels(): the value is written there, recorded as that prefab's override when the entity
 // comes from a deeper prefab, and the overrides of the same component at outer levels and in the
 // scene are removed so the applied value shows through. Returns the prefabs to save. Values that
-// reference other entities can only be applied to level 0.
+// reference other entities can only be applied to level 0. With `field` (ADR-0299) only that
+// top-level field is written (a level without the component gets the whole component) and only
+// that field's overrides are removed or, at `level`, recorded.
 [[nodiscard]] Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component,
-                                                             std::size_t level, const PrefabLoader& load);
+                                                             std::size_t level, const PrefabLoader& load,
+                                                             std::string_view field = {});
 // Drops the scene override of `component` on `e`, whole and per field, or with `field` only that
 // field's override (the caller updates the instance afterwards).
 bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab, std::string_view field = {});

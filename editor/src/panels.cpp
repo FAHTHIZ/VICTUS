@@ -2157,7 +2157,7 @@ void Editor::draw_prefab_section(Entity e) {
     if (!scene_overrides.empty() || std::any_of(cache.levels.begin(), cache.levels.end(),
                                                 [](const scene::PrefabLevel& l) { return !l.overrides.empty(); })) {
         if (ImGui::TreeNodeEx("##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen, "Overrides")) {
-            std::string pending_revert, pending_revert_field, pending_apply;
+            std::string pending_revert, pending_revert_field, pending_apply, pending_apply_field;
             std::size_t pending_level = 0;
             for (std::size_t oi = 0; oi < scene_overrides.size(); ++oi) {
                 const std::string& c = scene_overrides[oi];
@@ -2181,12 +2181,14 @@ void Editor::draw_prefab_section(Entity e) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Apply...")) ImGui::OpenPopup("##apply_level");
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("Write this value into a prefab this entity comes from");
+                    ImGui::SetTooltip(override_fields[oi].empty() ? "Write this component into a prefab this entity comes from"
+                                                                  : "Write this field into a prefab this entity comes from");
                 ImGui::EndDisabled();
                 if (ImGui::BeginPopup("##apply_level")) {
                     for (std::size_t i = 0; i < cache.levels.size(); ++i)
                         if (ImGui::MenuItem(("Apply to " + level_label(cache.levels[i])).c_str())) {
                             pending_apply = c;
+                            pending_apply_field = override_fields[oi];
                             pending_level = i;
                         }
                     ImGui::EndPopup();
@@ -2207,7 +2209,7 @@ void Editor::draw_prefab_section(Entity e) {
             }
             if (!pending_apply.empty()) {
                 flush();
-                if (auto st = apply_prefab_override(e, pending_apply, pending_level); !st)
+                if (auto st = apply_prefab_override(e, pending_apply, pending_level, pending_apply_field); !st)
                     notify("Apply failed: " + st.error().message, true);
             }
         }

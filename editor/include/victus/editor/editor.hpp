@@ -802,7 +802,8 @@ public:
     [[nodiscard]] Result<std::vector<scene::PrefabLevel>> prefab_levels(scene::Entity e);
     // Writes component `component` (serializer name or "name") of instance entity `e` to the prefab
     // at `level` of prefab_levels(e) (0 = the scene instance's prefab) and updates instances.
-    Status apply_prefab_override(scene::Entity e, std::string_view component, std::size_t level);
+    // With `field`, only that field is written to the prefab (ADR-0299).
+    Status apply_prefab_override(scene::Entity e, std::string_view component, std::size_t level, std::string_view field = {});
     // Drops the scene override of `component` on `e` and takes the value from the prefab again.
     // With `field`, only that field's override is dropped (ADR-0297); the component's other
     // overridden fields keep their values.

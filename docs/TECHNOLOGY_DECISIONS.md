@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0299: Per-field Apply for prefab overrides
+
+**Context:** ADR-0297 made Revert per field, but Apply... still wrote the instance's whole component into the prefab. Applying a tuned lamp intensity also pushed that instance's custom range into every other instance, which is the opposite of what a field-level override list suggests.
+
+- `scene::apply_override(scene, e, component, level, load, field = {})`: with a field, every level from the outermost down to `level` gets only that field set in its copy of the component (a level that does not have the component gets the instance's whole component, with entity references remapped as before). Field overrides of that field are dropped at the outer levels and, when `level` is not the innermost, recorded at `level` as a field override of the next level unless a whole-component override already decides there. In the scene only that field's override is removed.
+- A whole-component override at an outer level is kept: the applied value is written into that level too, so the result is the same, and its other fields stay that level's decision.
+- `Editor::apply_prefab_override` forwards the field (undo label "Apply field"); the Overrides list passes the row's field.
+
+**Consequences:**
+- Revert and Apply now act on exactly what a row shows.
+- Like component applies, a field value that references other entities of the instance can only go to the outermost prefab.
+
 ### ADR-0298: Trigger events name who set them off
 
 **Context:** A Trigger fires for the player or any tagged entity that walks into it, but its `triggered` and `talked` events had an empty payload. A script reacting to a pressure plate could not tell which player (in multiplayer) or which crate stepped on it without repeating the overlap test itself.
