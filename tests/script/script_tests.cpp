@@ -1607,6 +1607,13 @@ function M:start()
     assert(e:render_layer() == "reflection_only", "layer")
     ok = pcall(e.set_render_layer, e, "mirror")
     assert(not ok, "bad layer rejected")
+    local pi, po = e:peripheral()
+    assert(pi == 0 and po == 0, "peripheral off by default")
+    e:set_peripheral(12, 35)
+    pi, po = e:peripheral()
+    assert(pi == 12 and po == 35, "peripheral angles")
+    ok = pcall(e.set_peripheral, e, 40, 10)
+    assert(not ok, "inner beyond outer rejected")
     sp:set_sprite("textures/coin.png")
     assert(sp:sprite() == "textures/coin.png", "sprite")
     sp:set_color(vector.create(1, 0, 0), 1)
@@ -1642,6 +1649,8 @@ return M
     CHECK_FALSE(m->visible);
     CHECK_FALSE(m->cast_shadows);
     CHECK(m->layer == scene::RenderLayer::ReflectionOnly);
+    CHECK(m->peripheral_inner == doctest::Approx(12.0f));
+    CHECK(m->peripheral_outer == doctest::Approx(35.0f));
     CHECK(m->base_color.g == doctest::Approx(1.0f));
     CHECK(m->base_color.a == doctest::Approx(0.5f));
     const auto* spr = s.world().get<scene::SpriteComponent>(sp);

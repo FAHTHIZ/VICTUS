@@ -1698,6 +1698,25 @@ bool Editor::inspect_components(Entity e) {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Reflections only: seen only in mirrors and water. Main view only: never reflected.");
         }
+        {
+            // Peripheral visibility (ADR-0284).
+            bool on = m->peripheral_outer > 0.0f;
+            if (ImGui::Checkbox("Peripheral Only", &on)) {
+                m->peripheral_inner = on ? 10.0f : 0.0f;
+                m->peripheral_outer = on ? 30.0f : 0.0f;
+                changed = true;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Hidden when looked at directly; fades in towards the edge of view.");
+            if (on) {
+                float range[2] = {m->peripheral_inner, m->peripheral_outer};
+                if (ImGui::DragFloat2("Hidden / Solid Angle", range, 0.25f, 0.0f, 180.0f, "%.1f deg")) {
+                    m->peripheral_outer = std::clamp(range[1], 0.1f, 180.0f);
+                    m->peripheral_inner = std::clamp(range[0], 0.0f, m->peripheral_outer);
+                    changed = true;
+                }
+            }
+        }
     }
     if (auto* sp = w.get<SpriteComponent>(e); sp && removable("Sprite", remove_sprite)) {
         ImGui::Text("Texture: %s", asset_label(db_.get(), sp->texture_asset).c_str());

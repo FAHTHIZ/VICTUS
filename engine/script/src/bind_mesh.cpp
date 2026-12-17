@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: Procedural mesh entity methods (set_mesh_data and friends).
+#include <cmath>
 #include "script_internal.hpp"
 
 namespace victus::script::detail {
@@ -478,6 +479,35 @@ int entity_render_layer(lua_State* L) {
     const Entity e = check_live(L, 1, s);
     lua_pushstring(L, scene::render_layer_name(check_mesh_renderer(L, s, e).layer));
     return 1;
+}
+
+// entity:set_peripheral(inner_deg, outer_deg) (ADR-0284): hidden when looked at directly, fading
+// in towards outer_deg from the view centre. set_peripheral(0, 0) or set_peripheral(nil) turns it off.
+int entity_set_peripheral(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    auto& mr = check_mesh_renderer(L, s, e);
+    if (lua_isnoneornil(L, 2)) {
+        mr.peripheral_inner = mr.peripheral_outer = 0.0f;
+        return 0;
+    }
+    const auto inner = static_cast<float>(luaL_checknumber(L, 2));
+    const auto outer = static_cast<float>(luaL_checknumber(L, 3));
+    if (!std::isfinite(inner) || !std::isfinite(outer) || inner < 0.0f || outer > 180.0f || inner > outer)
+        luaL_error(L, "set_peripheral: expected 0 <= inner <= outer <= 180 (degrees)");
+    mr.peripheral_inner = inner;
+    mr.peripheral_outer = outer;
+    return 0;
+}
+
+// entity:peripheral() -> inner_deg, outer_deg (0, 0 when off)
+int entity_peripheral(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const auto& mr = check_mesh_renderer(L, s, e);
+    lua_pushnumber(L, mr.peripheral_inner);
+    lua_pushnumber(L, mr.peripheral_outer);
+    return 2;
 }
 
 gameplay::MaterialOverridesComponent& overrides_of(scene::Scene& s, Entity e) {
