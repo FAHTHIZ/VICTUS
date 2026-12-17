@@ -3065,7 +3065,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Continue and step happen in the Script Debugger panel (F5/F10); while stopped, the rest of the Studio stays read-only as before.
 - A data pin's value is shown only while its local is in scope at the paused line. Pure nodes such as Add are inlined into expressions, so they have no local of their own; their value shows on the pin that uses them.
 - A Delay restarted before it fires restarts its timer (it does not queue a second run), matching Unreal's Delay.
-- Graph functions have no local variables of their own yet; they use the graph's variables and their inputs.
+- Graph functions can declare local variables (`locals` in the function's JSON, written only when present). Each call starts them from their defaults; they compile to Luau locals `l_<name>` and Get/Set Variable nodes reach them only inside that function (elsewhere it is an error on the node). A local with the same name as a graph variable shadows it inside the function.
 
 ### ADR-0268: A 32-byte json::Value and bulk copies in the JSON reader and writer
 
