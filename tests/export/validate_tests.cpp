@@ -3,6 +3,9 @@
 // editor's Problems panel: structured diagnostics with severity, category, path, entity and fix.
 #include "doctest.h"
 #include "victus/core/json.hpp"
+#include "victus/gameui/gameui.hpp"
+#include "victus/gameui/localization.hpp"
+#include "victus/script/script.hpp"
 #include "victus/player/validate.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/project/project.hpp"
@@ -383,4 +386,89 @@ TEST_CASE("validate: nested prefabs and variants report missing and cyclic refer
         CHECK(missing->path == "prefabs/Car_Variant.vprefab");
         CHECK(missing->severity == player::Severity::Error);
     }
+}
+
+TEST_CASE("validate: localization keys must be in the default locale, other locales should translate them (ADR-0301)") {
+    TempDir tmp("victus_validate_loc");
+    const fs::Path dir = tmp.path / "game";
+    auto created = project::Project::create(dir, "Loc", "3d");
+    REQUIRE(created.ok());
+    const fs::Path assets = dir / "assets";
+    REQUIRE(fs::write_text_atomic(assets / "localization" / "en.vstrings", R"({"strings": {
+        "menu": {"start": "Start", "quit": "Quit"},
+        "coins": {"one": "{count} coin", "other": "{count} coins"},
+        "hud": {"saved": "Saved"}
+    }})").ok());
+    // French has the plural (as "other" only: still translated), misses menu.quit and hud.saved.
+    REQUIRE(fs::write_text_atomic(assets / "localization" / "fr.vstrings",
+                                  R"({"strings": {"menu": {"start": "Jouer"}, "coins": {"other": "{count} pièces"}}})")
+                .ok());
+    REQUIRE(fs::write_text_atomic(assets / "localization" / "de.vstrings", "{ not json").ok());
+    REQUIRE(fs::write_text_atomic(assets / "scripts" / "menu.luau", R"lua(
+        local Menu = {}
+        function Menu:start()
+            self.entity:set_text_key("menu.start")
+            print(loc.text("menu.missing"), loc.plural("coins", 3), loc.ordinal('place', 1))
+            print(loc.has("maybe.there"), loc.text(computed))
+        end
+        return Menu
+    )lua").ok());
+    {
+        scene::Scene s;
+        auto path = created->startup_scene_path();
+        REQUIRE(path.ok());
+        REQUIRE(s.load_file(*path).ok());
+        s.world().add<gameui::UiTextComponent>(s.create("Title")).key = "menu.title";
+        s.world().add<gameui::UiTextComponent>(s.create("Start Label")).key = "menu.start";
+        REQUIRE(s.save_file(*path).ok());
+    }
+    auto r = player::validate_project(*created);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const auto* title = find(*r, "entity 'Title' uses localization key 'menu.title', which is not in localization/en.vstrings");
+    REQUIRE(title);
+    CHECK(title->severity == player::Severity::Warning);
+    CHECK(title->category == player::Category::Entity);
+    CHECK(title->entity_name == "Title");
+    CHECK_FALSE(title->entity_uuid.is_nil());
+    const auto* missing = find(*r, "scripts/menu.luau: localization key 'menu.missing' is not in localization/en.vstrings");
+    REQUIRE(missing);
+    CHECK(missing->category == player::Category::Localization);
+    CHECK(find(*r, "localization key 'place' is not in"));
+    CHECK_FALSE(find(*r, "'menu.start'"));
+    CHECK_FALSE(find(*r, "'coins'"));
+    CHECK_FALSE(find(*r, "maybe.there"));
+    const auto* fr = find(*r, "localization/fr.vstrings: 2 of 4 keys in localization/en.vstrings are not translated (hud.saved, menu.quit)");
+    REQUIRE(fr);
+    CHECK(fr->severity == player::Severity::Warning);
+    const auto* de = find(*r, "localization/de.vstrings");
+    REQUIRE(de);
+    CHECK(de->severity == player::Severity::Error);
+    CHECK(de->category == player::Category::Localization);
+}
+
+TEST_CASE("validate: localization_references lists literal keys; message_keys groups plural forms") {
+    const auto refs = script::localization_references(R"lua(
+        loc.text("a.b") loc.text( 'c', { n = 1 }) loc.plural("coins", n) loc.ordinal("place", 2)
+        e:set_text_key("d") self.entity :set_text_key ("e")
+        loc.text("a.b") -- duplicate
+        myloc.text("no") loc.plural_category(3) loc.has("no.has") loc.text(key) loc.texts("no2")
+    )lua");
+    REQUIRE(refs.size() == 6);
+    CHECK(refs[0] == "a.b");
+    CHECK(refs[1] == "c");
+    CHECK(refs[2] == "coins");
+    CHECK(refs[3] == "place");
+    CHECK(refs[4] == "d");
+    CHECK(refs[5] == "e");
+    auto t = gameui::StringTable::parse(R"({"strings": {"coins": {"one": "1", "other": "n", "=0": "none"},
+        "menu": {"one": "solo"}, "a": "x"}})");
+    REQUIRE(t.ok());
+    const auto keys = t->message_keys();
+    REQUIRE(keys.size() == 3);
+    CHECK(keys[0] == "a");
+    CHECK(keys[1] == "coins");
+    CHECK(keys[2] == "menu.one"); // no "menu.other": not a plural
+    CHECK(t->has_message("coins"));
+    CHECK_FALSE(t->has_message("menu"));
 }

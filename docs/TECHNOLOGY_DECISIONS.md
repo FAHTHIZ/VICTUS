@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0301: `victus check` reports missing and untranslated localization keys
+
+**Context:** A misspelt `UiText` key or `loc.text("...")` key fails silently (the fallback text or the key itself is shown), and a locale table that lags behind the default one shows the default language in places nobody notices until a player reports it. KNOWN_LIMITATIONS listed "no string extraction".
+
+- `script::localization_references(source)` lists the string-literal first arguments of `loc.text`, `loc.plural`, `loc.ordinal` and `:set_text_key` (shared scanner with `scene_references`). Computed keys are skipped, as is `loc.has`, which asks whether a key exists.
+- `StringTable::message_keys()` lists a table's messages, with plural forms grouped under their base key (`coins.one` + `coins.other` -> `coins`; a form suffix counts only when the `.other` form exists). `has_message(key)` is true for a plain key or a plural with an `.other` form.
+- `validate_project` (`victus check`, the Problems panel) loads the project's tables like the player does, then: tables that do not parse are errors (new category `localization`); every key used by a `UiText` (in scenes and prefabs, attached to the entity) or a script literal that the default locale's table lacks is a warning; for each other locale, one warning lists how many of the default table's messages it lacks and the first five. Projects without string tables are not checked.
+
+**Consequences:**
+- Typos in keys and untranslated strings show up in the Problems panel and CI without running the game.
+- Keys built at run time (`loc.text("item." .. id)`) are not checked; unused keys in a table are not reported; there is still no translation editor.
+
 ### ADR-0300: Pedestrians wait for the walk phase at signalled junctions
 
 **Context:** ADR-0293 pedestrians cross when no car is on or near the crossing. At a signalled junction that meant stepping out during the approach's green whenever a gap appeared, so cars accelerating from the stop line braked hard for them, and a queue of cars at red (stopped, so not "moving towards") did not hold a pedestrian back from walking in front of cars about to go.
@@ -3056,7 +3068,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - A waiting pedestrian starts only when the walk time left covers the road width at its walking speed plus 1 s, and the ADR-0293 gap test also passes (cars turning in from other approaches). The give-up time at a light is the longer of 20 s and the signal cycle plus 5 s, so walkers do not abandon a crossing just before their phase. `CityStats` reports `signal_crossings` and `waiting_for_light`.
 
 **Consequences:**
-- Junction crossings follow the lights and cars leaving the stop line are no longer cut off; mid-block behaviour and unsignalled junctions are unchanged.
+- Junction crossings follow the lights and cars leaving the stop line are no longer cut off; crossings at unsignalled junctions behave as before.
 - There is no exclusive pedestrian phase or pedestrian signal head; turning cars from other approaches still rely on the obstacle braking.
 
 ### ADR-0299: Per-field Apply for prefab overrides

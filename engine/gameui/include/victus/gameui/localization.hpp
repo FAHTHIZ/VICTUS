@@ -42,6 +42,11 @@ public:
 
     [[nodiscard]] const std::string* find(std::string_view key) const;
     [[nodiscard]] std::size_t size() const noexcept { return strings_.size(); }
+    // The messages this table defines, sorted: plain keys as they are, and each plural key once
+    // without its form suffix ("coins.one" + "coins.other" -> "coins"; ADR-0301).
+    [[nodiscard]] std::vector<std::string> message_keys() const;
+    // True when find(key) or a plural form of `key` ("key.other") exists in this table.
+    [[nodiscard]] bool has_message(std::string_view key) const;
     [[nodiscard]] const std::string& display_name() const noexcept { return name_; }
     void set(std::string key, std::string value) { strings_[std::move(key)] = std::move(value); }
 
