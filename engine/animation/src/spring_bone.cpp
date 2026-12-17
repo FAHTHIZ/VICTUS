@@ -129,7 +129,12 @@ void gather_colliders(Scene& scene, std::vector<Collider>& out) {
         Quat rot;
         decompose(scene.world_matrix(e), pos, rot, scl);
         const float s = std::max({std::abs(scl.x), std::abs(scl.y), std::abs(scl.z)});
-        out.push_back({{pos + rot.rotate(mul(c.offset, scl)), std::max(0.0f, c.radius) * s}, c.groups});
+        SpringSphere shape{pos + rot.rotate(mul(c.offset, scl)), std::max(0.0f, c.radius) * s};
+        if (c.capsule) {
+            shape.capsule = true;
+            shape.tail = pos + rot.rotate(mul(c.tail, scl));
+        }
+        out.push_back({shape, c.groups});
     });
 }
 
@@ -187,6 +192,14 @@ std::uint32_t solve(Scene& scene, const SpringBoneComponent& c, SpringRuntime& r
 }
 } // namespace
 
+Vec3 spring_collider_closest(const SpringSphere& s, Vec3 p) noexcept {
+    if (!s.capsule) return s.center;
+    const Vec3 seg = s.tail - s.center;
+    const float l2 = dot(seg, seg);
+    if (l2 < kEps * kEps) return s.center;
+    return s.center + seg * std::clamp(dot(p - s.center, seg) / l2, 0.0f, 1.0f);
+}
+
 Vec3 step_spring_tail(Vec3 head, Vec3 animated_tail, Vec3 current, Vec3 previous, float len, const SpringParams& p,
                       std::span<const SpringSphere> colliders, float dt) noexcept {
     if (len < kEps) return animated_tail;
@@ -197,14 +210,16 @@ Vec3 step_spring_tail(Vec3 head, Vec3 animated_tail, Vec3 current, Vec3 previous
     next = constrain(next);
     for (const SpringSphere& s : colliders) {
         const float r = s.radius + p.radius;
-        const Vec3 d = next - s.center;
+        // A capsule acts as the sphere around the point of its segment nearest the tail.
+        const Vec3 centre = spring_collider_closest(s, next);
+        const Vec3 d = next - centre;
         const float dl = length(d);
         if (dl >= r) continue;
-        next = constrain(s.center + safe_normalize(d, rest_dir) * r);
-        if (length(next - s.center) >= r - 1e-5f) continue;
+        next = constrain(centre + safe_normalize(d, rest_dir) * r);
+        if (length(next - spring_collider_closest(s, next)) >= r - 1e-5f) continue;
         // Keeping the bone length pulled the tail back inside: put it on the circle where the
         // bone's sphere (head, len) meets the collider's (centre, r), on the side it came from.
-        const Vec3 c = s.center - head;
+        const Vec3 c = centre - head;
         const float dc = length(c);
         if (dc < kEps || dc + r <= len || dc - r >= len) continue; // no intersection circle
         const Vec3 axis = c * (1.0f / dc);
@@ -241,6 +256,8 @@ void register_spring_bone_components() {
         scene::Schema<SpringColliderComponent>("SpringCollider", "Animation")
             .field(&SpringColliderComponent::radius, "radius", {.min = 0, .max = 100, .speed = 0.001f})
             .field(&SpringColliderComponent::offset, "offset", {.speed = 0.001f})
+            .field(&SpringColliderComponent::capsule, "capsule", {.tooltip = "Capsule from offset to tail"})
+            .field(&SpringColliderComponent::tail, "tail", {.speed = 0.001f, .tooltip = "Capsule end (local space)"})
             .field(&SpringColliderComponent::groups, "groups", {.tooltip = "Bit mask matched by SpringBone.collider_mask"})
             .commit();
     });
@@ -335,9 +352,7 @@ void spring_bone_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& emit
     std::vector<Collider> colliders;
     gather_colliders(scene, colliders);
     constexpr int kSegments = 16;
-    for (const Collider& c : colliders) {
-        const Vec3 o = c.sphere.center;
-        const float r = c.sphere.radius;
+    auto ring = [&](Vec3 o, float r) {
         for (int axis = 0; axis < 3; ++axis) {
             for (int i = 0; i < kSegments; ++i) {
                 const float a0 = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kSegments;
@@ -349,6 +364,14 @@ void spring_bone_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& emit
                 emit(at(a0), at(a1));
             }
         }
+    };
+    for (const Collider& c : colliders) {
+        ring(c.sphere.center, c.sphere.radius);
+        if (!c.sphere.capsule) continue;
+        ring(c.sphere.tail, c.sphere.radius);
+        const float r = c.sphere.radius;
+        for (const Vec3 o : {Vec3{r, 0, 0}, Vec3{-r, 0, 0}, Vec3{0, 0, r}, Vec3{0, 0, -r}})
+            emit(c.sphere.center + o, c.sphere.tail + o);
     }
 }
 
