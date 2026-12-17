@@ -149,4 +149,16 @@ python3 tools/library/build_props.py door_vault     # one prop
 | <img src="props/victus_prop_rock_sandstone.png" width="160"> | **Sandstone Outcrop** ([`props/victus_prop_rock_sandstone.glb`](props/victus_prop_rock_sandstone.glb), 5,120 triangles, 326 KB). Tall sandstone pillar rock for desert and canyon scenes. Clips: static. |
 | <img src="props/victus_prop_rock_small_set.png" width="160"> | **Small Rocks** ([`props/victus_prop_rock_small_set.glb`](props/victus_prop_rock_small_set.glb), 25,600 triangles, 1088 KB). Five small granite stones for scattering, each its own node. Clips: static. |
 
-Total: 28 props, 58 clips.
+### Vehicles
+
+Drivable cars: wheels are child nodes named `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` (front is +Z, +X is the car's left), so dropping one in a scene and choosing **Make Vehicle** (or calling `physics::make_vehicle`) gives a working car with steering front wheels. `Socket_Driver_Seat`, `Socket_Door_L` and `Socket_Exit_L` mark where a character sits, opens the door and stands after getting out.
+
+| Preview | Prop |
+|---|---|
+| <img src="props/victus_prop_car_pickup.png" width="160"> | **Pickup Truck** ([`props/victus_prop_car_pickup.glb`](props/victus_prop_car_pickup.glb), 28,481 triangles, 1158 KB). Full-size crew-cab pickup in white with an open cargo bed, tall grille, chrome bumpers, side steps and chunky all-terrain tyres. Wheel names and sockets as the Sedan. Clips: static. |
+| <img src="props/victus_prop_car_police.png" width="160"> | **Police Cruiser** ([`props/victus_prop_car_police.glb`](props/victus_prop_car_police.glb), 26,974 triangles, 1094 KB). Black-and-white police sedan with a roof light bar (red and blue lamps), push bar and steel wheels. Same chassis, wheel names and sockets as the Sedan. Clips: static. |
+| <img src="props/victus_prop_car_sedan.png" width="160"> | **Sedan** ([`props/victus_prop_car_sedan.glb`](props/victus_prop_car_sedan.glb), 24,814 triangles, 1020 KB). Four-door mid-size sedan in metallic blue: sculpted body shell with tumblehome and cut wheel arches, tinted glass, LED head and tail lamps, chrome grille, mirrors, door seams and handles, five-spoke alloys with brake discs. Wheels are Wheel_FL/FR/RL/RR for the physics vehicle (Add > Vehicle or physics::make_vehicle); driver seat and door sockets. Clips: static. |
+| <img src="props/victus_prop_car_sports.png" width="160"> | **Sports Coupe** ([`props/victus_prop_car_sports.glb`](props/victus_prop_car_sports.glb), 27,804 triangles, 1137 KB). Low two-door sports coupe in red: long hood, fastback roof, wide rear haunches, twin exhausts, rear wing, big multi-spoke alloys with red calipers. Wheel names and sockets as the Sedan. Clips: static. |
+| <img src="props/victus_prop_car_suv.png" width="160"> | **SUV** ([`props/victus_prop_car_suv.glb`](props/victus_prop_car_suv.glb), 24,764 triangles, 1029 KB). Five-door SUV in dark green: tall glasshouse, roof rails, black wheel-arch cladding, skid plates and six-spoke alloys. Wheel names and sockets as the Sedan. Clips: static. |
+
+Total: 33 props, 58 clips.
