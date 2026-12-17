@@ -99,6 +99,10 @@ kit::Icon entity_icon(Scene& s, Entity e, ImVec4& tint) {
         tint = tk::kInfo;
         return kit::Icon::Prefab;
     }
+    if (const auto* part = w.get<scene::PrefabPart>(e); part && !part->prefab.is_nil()) {
+        tint = ui::with_alpha(tk::kInfo, 0.78f); // root of a nested prefab instance
+        return kit::Icon::Prefab;
+    }
     if (w.has<CameraComponent>(e)) return kit::Icon::Camera;
     if (w.has<LightComponent>(e) || w.has<gameplay::Light2DComponent>(e)) {
         tint = tk::kWarning;
@@ -1246,7 +1250,9 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
     if (is_selected(e)) flags |= ImGuiTreeNodeFlags_Selected;
     ImGui::PushID(static_cast<int>(e.index));
     const bool prefab_root = s.world().has<scene::PrefabInstance>(e);
-    const bool prefab_part = !prefab_root && s.world().has<scene::PrefabPart>(e);
+    const auto* part_info = prefab_root ? nullptr : s.world().get<scene::PrefabPart>(e);
+    const bool prefab_part = part_info != nullptr;
+    const bool nested_root = part_info && !part_info->prefab.is_nil();
     ImVec4 icon_tint;
     const kit::Icon icon = entity_icon(s, e, icon_tint);
     // The label is indented by blanks wide enough for the type icon, drawn over them below.
@@ -1277,6 +1283,12 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
         else select(e, ImGui::GetIO().KeyCtrl);
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) frame_selected();
+    if ((prefab_root || nested_root) && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+        const Uuid pa = prefab_root ? s.world().get<scene::PrefabInstance>(e)->prefab : part_info->prefab;
+        const assets::AssetRecord* pr = db_ ? db_->find(pa) : nullptr;
+        ImGui::SetTooltip("%s %s", prefab_root ? "Prefab instance:" : "Nested prefab (part of the parent instance):",
+                          pr ? pr->path.c_str() : "(missing prefab asset)");
+    }
     if (ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload(kEntityPayload, &id, sizeof(Uuid));
         ImGui::Text("%s", n ? n->value.c_str() : "Entity");
@@ -2024,20 +2036,91 @@ void Editor::draw_prefab_section(Entity e) {
         ImGui::SameLine();
         if (ImGui::SmallButton("Select root")) select(root);
     }
-    // Only meaningful for the instance in the scene (overrides of the entity shown).
-    if (const auto* src_part = s.world().get<scene::PrefabPart>(e); src_part || root == e) {
-        std::string list;
-        for (const auto& o : inst->overrides) {
-            const bool mine = root == e ? false : o.part == src_part->source;
-            if (root == e || mine) {
-                if (!list.empty()) list += ", ";
-                list += o.component;
+    // Where the entity comes from (outermost prefab first) and what each level overrides.
+    auto& cache = prefab_levels_cache_;
+    const double now = ImGui::GetTime();
+    if (cache.entity != s.uuid(e) || cache.time < 0.0 || now - cache.time > 0.5) {
+        cache.entity = s.uuid(e);
+        cache.time = now;
+        cache.levels.clear();
+        cache.error.clear();
+        if (auto lv = prefab_levels(e)) cache.levels = std::move(*lv);
+        else cache.error = lv.error().message;
+    }
+    const auto level_label = [&](const scene::PrefabLevel& l) {
+        const assets::AssetRecord* lr = db_ ? db_->find(l.asset) : nullptr;
+        return lr ? lr->path : l.name;
+    };
+    if (!cache.error.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::tokens::kWarning);
+        ImGui::TextWrapped("%s", cache.error.c_str());
+        ImGui::PopStyleColor();
+    } else if (cache.levels.size() > 1) {
+        std::string chain;
+        for (std::size_t i = 1; i < cache.levels.size(); ++i) chain += (i > 1 ? " > " : "") + level_label(cache.levels[i]);
+        ImGui::TextDisabled("From: %s", chain.c_str());
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Nested prefabs and bases this entity comes from, outer to inner.\n"
+                              "An override at an outer level wins over the inner ones; scene overrides win over all.");
+    }
+    // Scene overrides of this entity (components that differ from the prefab on purpose).
+    std::vector<std::string> scene_overrides;
+    {
+        const Uuid local = cache.levels.empty() ? Uuid{} : cache.levels.front().local;
+        if (root == e && cache.levels.empty()) {
+            for (const auto& o : inst->overrides) scene_overrides.push_back(o.component);
+        } else {
+            for (const auto& o : inst->overrides)
+                if (o.part == local) scene_overrides.push_back(o.component);
+        }
+    }
+    if (!scene_overrides.empty() || std::any_of(cache.levels.begin(), cache.levels.end(),
+                                                [](const scene::PrefabLevel& l) { return !l.overrides.empty(); })) {
+        if (ImGui::TreeNodeEx("##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen, "Overrides")) {
+            std::string pending_revert, pending_apply;
+            std::size_t pending_level = 0;
+            for (const auto& c : scene_overrides) {
+                ImGui::PushID(c.c_str());
+                ImGui::TextColored(ui::tokens::kInfo, "%s", c.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("(this scene)");
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!editing);
+                if (ImGui::SmallButton("Revert")) pending_revert = c;
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Take this value from the prefab again");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Apply...")) ImGui::OpenPopup("##apply_level");
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Write this value into a prefab this entity comes from");
+                ImGui::EndDisabled();
+                if (ImGui::BeginPopup("##apply_level")) {
+                    for (std::size_t i = 0; i < cache.levels.size(); ++i)
+                        if (ImGui::MenuItem(("Apply to " + level_label(cache.levels[i])).c_str())) {
+                            pending_apply = c;
+                            pending_level = i;
+                        }
+                    ImGui::EndPopup();
+                }
+                ImGui::PopID();
+            }
+            for (std::size_t i = 0; i < cache.levels.size(); ++i)
+                for (const auto& c : cache.levels[i].overrides) {
+                    ImGui::TextUnformatted(c.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("(set by %s)", level_label(cache.levels[i]).c_str());
+                }
+            ImGui::TreePop();
+            if (!pending_revert.empty()) {
+                flush();
+                if (auto st = revert_prefab_override(e, pending_revert); !st) notify("Revert failed: " + st.error().message, true);
+            }
+            if (!pending_apply.empty()) {
+                flush();
+                if (auto st = apply_prefab_override(e, pending_apply, pending_level); !st)
+                    notify("Apply failed: " + st.error().message, true);
             }
         }
-        if (root == e && !inst->overrides.empty())
-            ImGui::TextDisabled("%zu override%s in this instance", inst->overrides.size(), inst->overrides.size() == 1 ? "" : "s");
-        else if (!list.empty())
-            ImGui::TextDisabled("Overrides: %s", list.c_str());
     }
     ImGui::Separator();
 }
@@ -2093,6 +2176,15 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
             }
             if (ImGui::MenuItem("Create Sprite Sheet...")) sheet_texture_ = r.uuid;
             if (ImGui::MenuItem("Create Tile Set...")) tileset_texture_ = r.uuid;
+            ImGui::Separator();
+        }
+        if (r.kind == assets::AssetKind::Prefab) {
+            if (ImGui::MenuItem("Create Variant")) {
+                if (auto v = create_prefab_variant(r.uuid); !v) notify("Create variant failed: " + v.error().message, true);
+                else asset_focus_ = *v;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("New prefab based on this one: changes here flow into it except what it overrides");
             ImGui::Separator();
         }
         draw_asset_context_items(r);

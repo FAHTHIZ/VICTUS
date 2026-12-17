@@ -474,6 +474,9 @@ public:
     Result<Uuid> create_prefab(scene::Entity e, std::string_view relative_path = {});
     // Adds an instance of a prefab asset at the camera target (or under `parent`).
     scene::Entity instantiate_prefab(const Uuid& asset, scene::Entity parent = scene::kNullEntity);
+    // Writes a variant of prefab `base` (default "<base folder>/<base>_Variant.vprefab", made
+    // unique): a prefab based on it whose own changes are overrides (ADR-0270). Returns its UUID.
+    Result<Uuid> create_prefab_variant(const Uuid& base, std::string_view relative_path = {});
     // ---- materials (.vmat assets; file edits are saved directly and are not scene undo) ----
     // Writes a new material (default "materials/Material.vmat", made unique). Returns its UUID.
     Result<Uuid> create_material(std::string_view relative_path = {}, const assets::MaterialAsset& material = {});
@@ -768,10 +771,21 @@ public:
     Status revert_prefab(scene::Entity instance);
     // Turns the instance into ordinary entities (no link to the prefab any more).
     void unpack_prefab(scene::Entity instance);
-    // Updates every instance of `asset` in the edited scene from the prefab file; returns how many.
+    // Updates every instance of `asset` in the edited scene from the prefab file, and every
+    // instance of a prefab that nests it or is a variant of it; returns how many.
     Result<std::size_t> update_prefab_instances(const Uuid& asset);
-    // The prefab file of an asset UUID.
+    // The prefab of an asset UUID, with its nested instances and base resolved from the current
+    // files (scene::resolve_prefab).
     [[nodiscard]] Result<scene::Prefab> load_prefab(const Uuid& asset) const;
+    // Reads unresolved prefab files of the project by asset UUID.
+    [[nodiscard]] scene::PrefabLoader prefab_loader() const;
+    // The prefabs `e` comes from, outermost first (scene::prefab_levels).
+    [[nodiscard]] Result<std::vector<scene::PrefabLevel>> prefab_levels(scene::Entity e);
+    // Writes component `component` (serializer name or "name") of instance entity `e` to the prefab
+    // at `level` of prefab_levels(e) (0 = the scene instance's prefab) and updates instances.
+    Status apply_prefab_override(scene::Entity e, std::string_view component, std::size_t level);
+    // Drops the scene override of `component` on `e` and takes the value from the prefab again.
+    Status revert_prefab_override(scene::Entity e, std::string_view component);
     // Records an edit made directly to `entity` (before = snapshot captured earlier).
     void record_edit(std::string label, std::vector<EntityState> before);
     [[nodiscard]] UndoStack& undo_stack() noexcept { return undo_; }
@@ -1745,6 +1759,15 @@ private:
     // Marks components of `e` that differ from `before` as prefab overrides (instance parts only).
     void mark_prefab_overrides(scene::Entity e, const std::vector<EntityState>& before);
     std::unordered_map<std::string, std::uint64_t> written_prefabs_; // path -> hash of our last write
+    // Writes a prefab asset's file (keeps written_prefabs_ and thumbnails in step).
+    Status write_prefab_asset(const Uuid& asset, const scene::Prefab& prefab);
+    // Inspector: the prefab levels of the selected entity, refreshed at most twice a second.
+    struct PrefabLevelsCache {
+        Uuid entity;
+        double time{-1.0};
+        std::vector<scene::PrefabLevel> levels;
+        std::string error;
+    } prefab_levels_cache_;
     void draw_material_editor();
     void draw_tile_palette();
     void draw_tile_overlay(render::SpriteBatch& b, float px);
