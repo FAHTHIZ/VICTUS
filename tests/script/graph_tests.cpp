@@ -604,6 +604,92 @@ TEST_CASE("graph: user functions take inputs, return outputs and can recurse") {
     CHECK(gameplay::has_tag(s, e, "Fact.120"));
 }
 
+TEST_CASE("graph: function-local variables are fresh on every call and stay inside their function") {
+    // sum_to(n): local acc = 0; for i = 1..n: acc = acc + i; return acc. On Start tags "Sum.<sum_to(4)>".
+    ScriptGraph g;
+    GraphFunction f{"sum_to", "", {{"n", PinType::Number, json::Value(1)}}, {{"total", PinType::Number, {}}}};
+    f.locals.push_back({"acc", PinType::Number, json::Value(0), false});
+    g.functions.push_back(f);
+    const auto entry = g.add_node("function.entry");
+    g.node(entry)->config.set("function", "sum_to");
+    const auto loop = g.add_node("flow.for_range");
+    REQUIRE(g.connect(entry, "out", loop, "in"));
+    REQUIRE(g.connect(entry, "n", loop, "last"));
+    const auto get = g.add_node("variable.get");
+    g.node(get)->config.set("variable", "acc");
+    const auto add = g.add_node("math.add");
+    REQUIRE(g.connect(get, "value", add, "a"));
+    REQUIRE(g.connect(loop, "index", add, "b"));
+    const auto set = g.add_node("variable.set");
+    g.node(set)->config.set("variable", "acc");
+    REQUIRE(g.connect(loop, "body", set, "in"));
+    REQUIRE(g.connect(add, "result", set, "value"));
+    const auto ret = g.add_node("function.return");
+    g.node(ret)->config.set("function", "sum_to");
+    const auto get2 = g.add_node("variable.get");
+    g.node(get2)->config.set("variable", "acc");
+    REQUIRE(g.connect(loop, "completed", ret, "in"));
+    REQUIRE(g.connect(get2, "value", ret, "total"));
+    // On Start: call twice (a second call must start from acc = 0 again), tag with the second result.
+    const auto start = g.add_node("event.start");
+    const auto c1 = g.add_node("function.call");
+    g.node(c1)->config.set("function", "sum_to");
+    g.node(c1)->inputs.set("n", json::Value(10));
+    const auto c2 = g.add_node("function.call");
+    g.node(c2)->config.set("function", "sum_to");
+    g.node(c2)->inputs.set("n", json::Value(4));
+    const auto concat = g.add_node("string.concat");
+    g.node(concat)->inputs.set("a", json::Value("Sum."));
+    const auto tag = g.add_node("tag.add");
+    REQUIRE(g.connect(start, "out", c1, "in"));
+    REQUIRE(g.connect(c1, "out", c2, "in"));
+    REQUIRE(g.connect(c2, "out", tag, "in"));
+    REQUIRE(g.connect(c2, "total", concat, "b"));
+    REQUIRE(g.connect(concat, "text", tag, "tag"));
+    const CompiledGraph c = compile_graph(g, {.source_name = "scripts/sum.vgraph"});
+    INFO(c.error_text());
+    INFO(c.source);
+    REQUIRE(c.ok());
+    CHECK(c.source.find("local l_acc = 0") != std::string::npos);
+    CHECK(c.source.find("self.acc") == std::string::npos); // never stored on the instance
+
+    // Locals round-trip.
+    const std::string text = serialize_graph(g);
+    auto back = parse_graph(text);
+    REQUIRE(back.ok());
+    REQUIRE(back->functions[0].locals.size() == 1);
+    CHECK(back->functions[0].locals[0].name == "acc");
+    CHECK(serialize_graph(*back) == text);
+
+    GraphDir d;
+    d.write("scripts/sum.vgraph", text);
+    script::register_components();
+    Scene s;
+    const Entity e = s.create("E");
+    s.world().add<ScriptComponent>(e).script = "scripts/sum.vgraph";
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    (*host)->update(s, {}, nullptr);
+    INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
+    CHECK((*host)->stats().errors == 0);
+    CHECK(gameplay::has_tag(s, e, "Sum.10")); // 1+2+3+4, not 55+10
+
+    // Using the local outside its function is an error on that node; bad local names are errors.
+    ScriptGraph bad = g;
+    const auto outside = bad.add_node("variable.get");
+    bad.node(outside)->config.set("variable", "acc");
+    REQUIRE(bad.connect(outside, "value", concat, "b"));
+    CHECK(has_error(compile_graph(bad).diagnostics, outside, "local variable of function 'sum_to'"));
+    ScriptGraph names = g;
+    names.functions[0].locals.push_back({"acc", PinType::Number, json::Value(0), false});
+    names.functions[0].locals.push_back({"2bad", PinType::Number, json::Value(0), false});
+    const auto cn = compile_graph(names);
+    CHECK(has_error(cn.diagnostics, 0, "local variable 'acc' is declared twice"));
+    CHECK(has_error(cn.diagnostics, 0, "local variable name '2bad'"));
+}
+
 TEST_CASE("graph: function, event and flow errors are reported on their nodes") {
     {
         ScriptGraph g;

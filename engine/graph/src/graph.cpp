@@ -463,6 +463,19 @@ const GraphVariable* ScriptGraph::variable(std::string_view name) const noexcept
     return nullptr;
 }
 
+const GraphVariable* GraphFunction::local(std::string_view name) const noexcept {
+    for (const auto& v : locals)
+        if (v.name == name) return &v;
+    return nullptr;
+}
+
+const GraphVariable* ScriptGraph::variable_or_local(std::string_view name) const noexcept {
+    if (const GraphVariable* v = variable(name)) return v;
+    for (const auto& f : functions)
+        if (const GraphVariable* v = f.local(name)) return v;
+    return nullptr;
+}
+
 const GraphFunction* ScriptGraph::function(std::string_view name) const noexcept {
     for (const auto& f : functions)
         if (f.name == name) return &f;
@@ -527,7 +540,7 @@ std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
             for (const auto& p : params) pins.push_back({p.name, p.type, p.default_value});
         }
     if (d->kind == NodeKind::SetVariable)
-        if (const GraphVariable* v = variable(n.config["variable"].as_string_or(""))) {
+        if (const GraphVariable* v = variable_or_local(n.config["variable"].as_string_or(""))) {
             pins[1].type = v->type;
             pins[1].default_value = v->default_value;
         }
@@ -544,7 +557,7 @@ std::vector<PinDesc> ScriptGraph::output_pins(const GraphNode& n) const {
             for (const auto& p : params) pins.push_back({p.name, p.type, {}});
         }
     if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable)
-        if (const GraphVariable* v = variable(n.config["variable"].as_string_or("")))
+        if (const GraphVariable* v = variable_or_local(n.config["variable"].as_string_or("")))
             pins.back().type = v->type;
     return pins;
 }
@@ -609,6 +622,17 @@ json::Value graph_to_json(const ScriptGraph& g) {
             if (!f.description.empty()) o.set("description", f.description);
             o.set("inputs", params_json(f.inputs, true));
             o.set("outputs", params_json(f.outputs, false));
+            if (!f.locals.empty()) {
+                Value lv = Value::array();
+                for (const auto& v : f.locals) {
+                    Value lo = Value::object();
+                    lo.set("name", v.name);
+                    lo.set("type", pin_type_name(v.type));
+                    lo.set("default", v.default_value);
+                    lv.push(std::move(lo));
+                }
+                o.set("locals", std::move(lv));
+            }
             fv.push(std::move(o));
         }
         doc.set("functions", std::move(fv));
@@ -706,6 +730,15 @@ Result<ScriptGraph> graph_from_json(const json::Value& doc) {
             f.description = v["description"].as_string_or("");
             read_params(v["inputs"], f.inputs);
             read_params(v["outputs"], f.outputs);
+            if (v["locals"].is_array())
+                for (const Value& lv : v["locals"].as_array()) {
+                    GraphVariable var;
+                    var.name = lv["name"].as_string_or("");
+                    if (!parse_pin_type(lv["type"].as_string_or("number"), var.type)) var.type = PinType::Any;
+                    var.default_value = lv["default"];
+                    var.exposed = false;
+                    f.locals.push_back(std::move(var));
+                }
             g.functions.push_back(std::move(f));
         }
     if (doc["comments"].is_array()) {
@@ -853,6 +886,7 @@ private:
     std::set<std::uint32_t> reached_any_;
     std::map<std::string, std::uint32_t> entry_of_; // function name -> its Function Entry node
     bool in_function_{false};                       // emitting a user function body
+    const GraphFunction* current_function_{nullptr}; // the function whose body is being emitted
     // Per event function.
     std::set<std::uint32_t> reach_;
     std::vector<std::uint32_t> path_;
@@ -906,7 +940,8 @@ private:
                 error(id, {}, std::format("'{}' appears more than once; join its paths with a Sequence", d->title));
             if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable) {
                 const std::string name = n.config["variable"].as_string_or("");
-                if (!g_.variable(name)) error(id, {}, name.empty() ? "no variable selected" : std::format("unknown variable '{}'", name));
+                if (!g_.variable_or_local(name))
+                    error(id, {}, name.empty() ? "no variable selected" : std::format("unknown variable '{}'", name));
             }
             if (d->kind == NodeKind::CustomEvent) {
                 const std::string name = n.config["event"].as_string_or("");
@@ -970,6 +1005,15 @@ private:
                 }
             }
             if (f.inputs.size() > 32 || f.outputs.size() > 32) error(0, {}, std::format("function '{}' has more than 32 inputs or outputs", f.name));
+            std::set<std::string> local_names;
+            for (const auto& v : f.locals) {
+                if (!is_identifier(v.name))
+                    error(0, {}, std::format("function '{}': local variable name '{}' must start with a letter and use letters, digits and _ only",
+                                             f.name, v.name));
+                if (!local_names.insert(v.name).second) error(0, {}, std::format("function '{}': local variable '{}' is declared twice", f.name, v.name));
+                if (v.type == PinType::Exec) error(0, {}, std::format("function '{}': local variable '{}' cannot have type exec", f.name, v.name));
+            }
+            if (f.locals.size() > 64) error(0, {}, std::format("function '{}' has more than 64 local variables", f.name));
         }
     }
 
@@ -1009,9 +1053,19 @@ private:
 
     std::string local_name(std::uint32_t node, std::string_view pin_name) const { return std::format("n{}_{}", node, pin_name); }
 
-    std::string field(const GraphNode& n) const {
-        const GraphVariable* v = g_.variable(n.config["variable"].as_string_or(""));
-        return "self." + (v ? variable_field(*v) : std::string("_missing"));
+    std::string field(const GraphNode& n) {
+        const std::string name = n.config["variable"].as_string_or("");
+        if (current_function_ && current_function_->local(name)) return "l_" + name; // a Luau local of this call
+        const GraphVariable* v = g_.variable(name);
+        if (!v) {
+            for (const auto& f : g_.functions)
+                if (f.local(name)) {
+                    error(n.id, {}, std::format("'{}' is a local variable of function '{}' and can only be used inside it", name, f.name));
+                    break;
+                }
+            return "self._missing";
+        }
+        return "self." + variable_field(*v);
     }
 
     // Expression for input `pin` of node `id`.
@@ -1340,8 +1394,11 @@ private:
             for (const auto& p : f.inputs) params += (params.empty() ? "" : ", ") + local_name(id, p.name);
             line(std::format("function M:{}({})", f.name, params), id);
             ++indent_;
+            for (const auto& v : f.locals) line(std::format("local l_{} = {}", v.name, literal(v.type, v.default_value)), id);
+            current_function_ = &f;
             trace(id);
             emit_body(id, "out");
+            current_function_ = nullptr;
             --indent_;
             line("end", id);
         }

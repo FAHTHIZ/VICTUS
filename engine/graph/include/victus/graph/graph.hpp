@@ -112,6 +112,10 @@ struct GraphFunction {
     std::string description;
     std::vector<GraphParam> inputs;
     std::vector<GraphParam> outputs;
+    // Function-local variables: Get/Set Variable nodes inside the function read and write a fresh
+    // copy on every call (so recursion is safe). They shadow graph variables of the same name.
+    std::vector<GraphVariable> locals;
+    [[nodiscard]] const GraphVariable* local(std::string_view name) const noexcept;
 };
 
 // An editor-only frame drawn behind nodes, with a title. Never affects the compiled script.
@@ -155,6 +159,8 @@ struct ScriptGraph {
     [[nodiscard]] GraphNode* node(std::uint32_t id) noexcept;
     [[nodiscard]] const GraphNode* node(std::uint32_t id) const noexcept;
     [[nodiscard]] const GraphVariable* variable(std::string_view name) const noexcept;
+    // A graph variable, or else a local of any function (for pin types and validation).
+    [[nodiscard]] const GraphVariable* variable_or_local(std::string_view name) const noexcept;
     [[nodiscard]] const GraphFunction* function(std::string_view name) const noexcept;
     [[nodiscard]] GraphComment* comment(std::uint32_t id) noexcept;
     // Adds a comment frame and returns its id (ids are shared with nodes).
