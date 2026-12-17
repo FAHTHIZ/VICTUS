@@ -6,7 +6,8 @@
 //
 // The checks: project input actions, script/visual-script syntax and scene.load targets,
 // materials (parent chain, textures, surface shader), surface shaders (compile), sprite sheets,
-// tile sets, terrains, behaviour trees, sequences, animation controllers, and per entity in
+// tile sets, terrains, behaviour trees, sequences, animation controllers, string tables (plural
+// forms, ADR-0272), and per entity in
 // every prefab and scene: unknown components, scripts that do not load, missing materials,
 // controllers, sprite sheets, tile sets, terrain data, behaviour trees, sequences and prefabs.
 //
@@ -47,6 +48,7 @@ enum class Category : std::uint8_t {
     Prefab,         // the prefab file itself does not load
     Scene,          // the scene file itself does not load
     Entity,         // a component on an entity in a scene or prefab
+    Localization,   // assets/localization/*.vstrings (ADR-0272)
 };
 
 [[nodiscard]] std::string_view to_string(Severity s) noexcept;   // "error", "warning"

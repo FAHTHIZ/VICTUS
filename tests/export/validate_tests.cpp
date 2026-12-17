@@ -338,3 +338,34 @@ TEST_CASE("validate: nested prefabs and variants report missing and cyclic refer
         CHECK(missing->severity == player::Severity::Error);
     }
 }
+
+TEST_CASE("validate: string tables report load errors and missing plural forms (ADR-0272)") {
+    TempDir tmp("victus_validate_plural");
+    const fs::Path dir = tmp.path / "game";
+    REQUIRE(project::Project::create(dir, "Plural", "3d").ok());
+    const fs::Path loc = dir / "assets" / "localization";
+    std::filesystem::create_directories(loc);
+    REQUIRE(fs::write_text_atomic(loc / "ru.vstrings",
+                                  R"({"strings":{"hud":{"coins":{"one":"{count} монета","few":"{count} монеты","other":"{count} монет"}}}})")
+                .ok());
+    REQUIRE(fs::write_text_atomic(loc / "xx.vstrings", R"({"strings":{"n":{"one":"a","other":"b"}}})").ok());
+    REQUIRE(fs::write_text_atomic(loc / "de.vstrings", R"({"strings":{"a":1}})").ok());
+    auto r = player::validate_project(dir);
+    REQUIRE(r.ok());
+    for (const auto& d : r->diagnostics) MESSAGE(d.line());
+    const player::Diagnostic* many = find(*r, "'hud.coins' has no 'many' form");
+    REQUIRE(many);
+    CHECK(many->severity == player::Severity::Warning);
+    CHECK(many->category == player::Category::Localization);
+    CHECK(many->path == "localization/ru.vstrings");
+    CHECK(many->line() == "warning: localization/ru.vstrings: 'hud.coins' has no 'many' form (ru uses one, few, many, other)");
+    const player::Diagnostic* rules = find(*r, "no plural rules for 'xx'");
+    REQUIRE(rules);
+    CHECK(rules->severity == player::Severity::Warning);
+    const player::Diagnostic* bad = find(*r, "localization/de.vstrings");
+    REQUIRE(bad);
+    CHECK(bad->severity == player::Severity::Error);
+    CHECK(bad->category == player::Category::Localization);
+    CHECK(to_string(player::Category::Localization) == "localization");
+    CHECK(r->errors() == 1);
+}
