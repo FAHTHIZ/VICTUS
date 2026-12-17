@@ -27,6 +27,12 @@ namespace {
 constexpr Vec3 kUp{0, 1, 0};
 constexpr float kLateralAccel = 3.0f; // m/s^2 used to cap connector speeds by curvature
 constexpr float kMaxSubstep = 0.1f;   // s
+// MOBIL lane changes (ADR-0289).
+constexpr float kChangeTime = 3.0f;      // s to move across one lane
+constexpr float kSafeBraking = 4.0f;     // m/s^2 the car cut in front of may have to brake, at most
+constexpr float kChangeThreshold = 0.2f; // m/s^2 gain a change must bring
+constexpr float kKerbBias = 0.3f;        // m/s^2 preference for the kerb-side lane
+constexpr float kChangeGap = 1.0f;       // m bumper gap needed in the target lane, front and back
 
 Vec3 flat(Vec3 v) noexcept { return {v.x, 0, v.z}; }
 
@@ -327,6 +333,14 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
         }
     }
 
+    // Neighbouring lanes on the same road and direction (ADR-0289).
+    for (const auto& dirs : lane_ids)
+        for (const auto& ids : dirs)
+            for (std::size_t k = 0; k < ids.size(); ++k) {
+                if (k + 1 < ids.size()) g.lanes[ids[k]].inner = ids[k + 1];
+                if (k > 0) g.lanes[ids[k]].outer = ids[k - 1];
+            }
+
     // Signals at nodes with 3+ roads.
     std::vector<std::uint32_t> signal_of(node_count, kNone);
     for (std::uint32_t n = 0; n < node_count; ++n) {
@@ -430,11 +444,15 @@ void register_components() {
             .field(&C::length, "length", {.min = 0.5f, .max = 30, .speed = 0.1f})
             .field(&C::seed, "seed", {.tooltip = "Turn choices; 0 uses the entity index"})
             .field(&C::enabled, "enabled")
+            .field(&C::change_lanes, "change_lanes", {.label = "Change Lanes", .tooltip = "Overtake slower cars on roads with more than one lane each way"})
+            .field(&C::politeness, "politeness", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How much the braking it causes other cars holds a lane change back (0 = selfish, 1 = fully considerate)"})
             .field(&C::lane, "lane")
             .field(&C::distance, "distance")
             .field(&C::speed, "speed")
             .field(&C::next, "next")
             .field(&C::turns, "turns")
+            .field(&C::change_from, "change_from")
+            .field(&C::change_progress, "change_progress")
             .commit();
         using N = TrafficNetworkComponent;
         scene::Schema<N>("TrafficNetwork", "Gameplay")
@@ -474,6 +492,25 @@ struct Agent {
     TrafficAgentComponent* c;
     std::uint32_t seed;
 };
+
+// Intelligent Driver Model acceleration for a car at speed `v` wanting `v0` with a gap `gap`
+// (infinite = open road) to a leader driving at `lead_speed`.
+float idm_accel(const TrafficAgentComponent& c, float v, float v0, float gap, float lead_speed) noexcept {
+    const float a_max = std::max(c.acceleration, 0.1f), b = std::max(c.deceleration, 0.1f);
+    float acc = a_max * (1.0f - std::pow(v / std::max(v0, 0.1f), 4.0f));
+    if (std::isfinite(gap)) {
+        const float s_star = std::max(c.min_gap, 0.0f) +
+                             std::max(0.0f, v * c.time_headway + v * (v - lead_speed) / (2.0f * std::sqrt(a_max * b)));
+        const float g = std::max(gap, 0.1f);
+        acc -= a_max * (s_star / g) * (s_star / g);
+    }
+    return std::max(acc, -9.0f);
+}
+
+float smoothstep01(float t) noexcept {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
 
 struct Leader {
     float gap{std::numeric_limits<float>::infinity()};
@@ -573,6 +610,12 @@ void update_traffic(scene::Scene& scene, float dt) {
             c.distance = s + 0.5f * c.length;
             c.speed = 0;
             c.next = kNone;
+            c.change_from = kNone;
+            c.change_progress = 1.0f;
+        }
+        if (c.change_from >= g.lanes.size() || !std::isfinite(c.change_progress) || c.change_progress >= 1.0f) {
+            c.change_from = kNone;
+            c.change_progress = 1.0f;
         }
         c.distance = std::clamp(c.distance, 0.0f, g.lanes[c.lane].length);
         if (c.next == kNone || std::find(g.lanes[c.lane].next.begin(), g.lanes[c.lane].next.end(), c.next) == g.lanes[c.lane].next.end())
@@ -666,6 +709,97 @@ void update_traffic(scene::Scene& scene, float dt) {
         return best;
     };
 
+    // Nearest cars ahead (front bumper further along) and behind on `lane` around distance `d`,
+    // from the occupancy lists (which follow lane changes made earlier this frame).
+    struct Around {
+        std::int64_t lead{-1}, follow{-1};
+    };
+    auto around = [&](std::uint32_t lane, float d, std::uint32_t self) {
+        Around r;
+        const auto it = on_lane.find(lane);
+        if (it == on_lane.end()) return r;
+        const auto& list = it->second; // sorted by distance
+        auto pos = std::upper_bound(list.begin(), list.end(), d, [&](float x, std::uint32_t o) { return x < snap[o].distance; });
+        for (auto l = pos; l != list.end(); ++l)
+            if (*l != self) {
+                r.lead = *l;
+                break;
+            }
+        while (pos != list.begin()) {
+            --pos;
+            if (*pos != self) {
+                r.follow = *pos;
+                break;
+            }
+        }
+        return r;
+    };
+    auto desired = [&](const TrafficAgentComponent& c, std::uint32_t lane) {
+        return std::min(std::max(c.max_speed, 0.1f), g.lanes[lane].speed_limit);
+    };
+    auto gap_ahead = [&](float front, std::int64_t lead) {
+        return lead < 0 ? std::numeric_limits<float>::infinity()
+                        : snap[static_cast<std::size_t>(lead)].distance - snap[static_cast<std::size_t>(lead)].length - front;
+    };
+    auto speed_of = [&](std::int64_t o) { return o < 0 ? 0.0f : snap[static_cast<std::size_t>(o)].speed; };
+    // Acceleration of car `o` behind a car whose rear is at `rear` driving at `v` (or open road).
+    auto follower_accel = [&](std::int64_t o, float rear, float v, bool open) {
+        const auto& oc = *agents[static_cast<std::size_t>(o)].c;
+        const Snap& os = snap[static_cast<std::size_t>(o)];
+        return idm_accel(oc, os.speed, desired(oc, os.lane), open ? std::numeric_limits<float>::infinity() : rear - os.distance, v);
+    };
+    // MOBIL (ADR-0289): picks the neighbouring lane worth changing to, or kNone.
+    auto choose_change = [&](std::uint32_t self) -> std::uint32_t {
+        const auto& c = *agents[self].c;
+        const Snap& me = snap[self];
+        const Lane& lane = g.lanes[me.lane];
+        if (lane.connector || (lane.inner == kNone && lane.outer == kNone) || me.speed < 1.0f || lane.length - me.distance < me.speed * kChangeTime + 10.0f) return kNone;
+        const float v0 = desired(c, me.lane);
+        const Around own = around(me.lane, me.distance, self);
+        const float own_gap = gap_ahead(me.distance, own.lead);
+        const float a_old = idm_accel(c, me.speed, v0, own_gap, speed_of(own.lead));
+        const float rear = me.distance - me.length;
+        float old_follower_gain = 0;
+        if (own.follow >= 0) {
+            // The car behind loses us as its leader and gets ours instead.
+            const float before = follower_accel(own.follow, rear, me.speed, false);
+            const float after = own.lead < 0 ? follower_accel(own.follow, 0, 0, true)
+                                             : follower_accel(own.follow, snap[static_cast<std::size_t>(own.lead)].distance -
+                                                                              snap[static_cast<std::size_t>(own.lead)].length,
+                                                              speed_of(own.lead), false);
+            old_follower_gain = after - before;
+        }
+        const float p = std::clamp(c.politeness, 0.0f, 1.0f);
+        std::uint32_t best = kNone;
+        float best_gain = kChangeThreshold;
+        for (const std::uint32_t target : {lane.outer, lane.inner}) {
+            if (target == kNone || target >= g.lanes.size()) continue;
+            const Around there = around(target, me.distance, self);
+            const float lead_gap = gap_ahead(me.distance, there.lead);
+            if (lead_gap < kChangeGap) continue;
+            float new_follower_gain = 0;
+            if (there.follow >= 0) {
+                const Snap& f = snap[static_cast<std::size_t>(there.follow)];
+                if (rear - f.distance < kChangeGap) continue;
+                const float after = follower_accel(there.follow, rear, me.speed, false);
+                if (after < -kSafeBraking) continue; // would make it brake hard: unsafe
+                const float before = there.lead < 0 ? follower_accel(there.follow, 0, 0, true)
+                                                    : follower_accel(there.follow, snap[static_cast<std::size_t>(there.lead)].distance -
+                                                                                       snap[static_cast<std::size_t>(there.lead)].length,
+                                                                     speed_of(there.lead), false);
+                new_follower_gain = after - before;
+            }
+            const float a_new = idm_accel(c, me.speed, desired(c, target), lead_gap, speed_of(there.lead));
+            const float gain = a_new - a_old + p * (new_follower_gain + old_follower_gain) +
+                               (target == lane.outer ? kKerbBias : -kKerbBias);
+            if (gain > best_gain) {
+                best_gain = gain;
+                best = target;
+            }
+        }
+        return best;
+    };
+
     for (std::uint32_t i = 0; i < agents.size(); ++i) {
         Agent& a = agents[i];
         TrafficAgentComponent& c = *a.c;
@@ -676,6 +810,25 @@ void update_traffic(scene::Scene& scene, float dt) {
             continue;
         }
         ++stats.updated;
+        if (c.change_from != kNone) {
+            c.change_progress = std::min(1.0f, c.change_progress + std::max(tick.dt, 0.0f) / kChangeTime);
+            if (c.change_progress >= 1.0f) c.change_from = kNone;
+        } else if (c.change_lanes) {
+            if (const std::uint32_t target = choose_change(i); target != kNone) {
+                auto& from_list = on_lane[c.lane];
+                from_list.erase(std::remove(from_list.begin(), from_list.end(), i), from_list.end());
+                auto& to_list = on_lane[target];
+                const auto at = std::find_if(to_list.begin(), to_list.end(), [&](std::uint32_t o) { return snap[o].distance > c.distance; });
+                to_list.insert(at, i);
+                c.change_from = c.lane;
+                c.change_progress = 0;
+                c.lane = target;
+                c.next = choose_next(g, c.lane, a.seed, c.turns);
+                snap[i].lane = c.lane;
+                snap[i].next = c.next;
+                ++stats.overtakes;
+            }
+        }
         Leader lead = find_leader(i);
         const float a_max = std::max(c.acceleration, 0.1f), b = std::max(c.deceleration, 0.1f);
         float remaining_dt = std::max(tick.dt, 0.0f);
@@ -717,6 +870,8 @@ void update_traffic(scene::Scene& scene, float dt) {
                 }
                 c.distance -= g.lanes[c.lane].length;
                 c.lane = c.next;
+                c.change_from = kNone; // a change still under way finishes as the car leaves the road
+                c.change_progress = 1.0f;
                 ++c.turns;
                 ++stats.lane_changes;
                 c.next = choose_next(g, c.lane, a.seed, c.turns);
@@ -728,6 +883,15 @@ void update_traffic(scene::Scene& scene, float dt) {
         if (auto* tr = w.get<scene::Transform>(a.entity)) {
             Vec3 t;
             tr->position = g.point_at(c.lane, c.distance - 0.5f * c.length, &t);
+            if (c.change_from != kNone) {
+                // Slide across from the old lane along a smoothstep, turned into the move.
+                const Vec3 from = g.point_at(c.change_from, c.distance - 0.5f * c.length);
+                const float k = std::clamp(c.change_progress, 0.0f, 1.0f);
+                const Vec3 side = tr->position - from;
+                tr->position = from + side * smoothstep01(k);
+                const float lateral = 6.0f * k * (1.0f - k) / kChangeTime; // d(smoothstep)/dt per unit offset
+                t = safe_normalize(t * std::max(c.speed, 0.5f) + side * lateral, t);
+            }
             const float pitch = -std::atan2(t.y, std::max(math::length(flat(t)), 1e-6f));
             tr->rotation = math::Quat::euler(pitch, std::atan2(t.x, t.z), 0);
         }

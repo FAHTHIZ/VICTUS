@@ -302,3 +302,108 @@ TEST_CASE("traffic: authored TrafficNetwork builds a grid or loads a .vroads fil
         CHECK(traffic_graph(bad) == nullptr);
     }
 }
+
+TEST_CASE("traffic: a fast car overtakes a slow one on a two-lane road and returns to the kerb lane") {
+    RoadNetwork net;
+    net.add_node({0, 0, 0});
+    net.add_node({0, 0, 2000});
+    net.add_road({0, 1, 2, 0, 3.5f, 25.0f}); // one-way, two lanes
+    const LaneGraph built = build_lane_graph(net);
+    std::uint32_t kerb = kNone, inner = kNone;
+    for (std::uint32_t i = 0; i < built.lanes.size(); ++i)
+        if (!built.lanes[i].connector) (built.lanes[i].index == 0 ? kerb : inner) = i;
+    REQUIRE(kerb != kNone);
+    REQUIRE(inner != kNone);
+    CHECK(built.lanes[kerb].inner == inner);
+    CHECK(built.lanes[kerb].outer == kNone);
+    CHECK(built.lanes[inner].outer == kerb);
+    CHECK(built.lanes[inner].inner == kNone);
+
+    scene::Scene s;
+    register_components();
+    set_traffic_graph(s, std::make_shared<LaneGraph>(built));
+    const auto car = [&](const char* name, float distance, float max_speed) {
+        const scene::Entity e = s.create(name);
+        TrafficAgentComponent c;
+        c.lane = kerb;
+        c.distance = distance;
+        c.max_speed = max_speed;
+        c.speed = max_speed;
+        s.world().add<TrafficAgentComponent>(e, c);
+        return e;
+    };
+    const scene::Entity slow = car("Slow", 300, 8);
+    const scene::Entity fast = car("Fast", 150, 20);
+    const auto get = [&](scene::Entity e) { return s.world().get<TrafficAgentComponent>(e); };
+    std::uint32_t overtakes = 0;
+    bool went_inner = false, passed_in_inner = false, slid = false;
+    float x_kerb = 0, x_inner = 0;
+    x_kerb = built.point_at(kerb, 100).x;
+    x_inner = built.point_at(inner, 100).x;
+    for (int f = 0; f < 30 * 60; ++f) {
+        update_traffic(s, kDt);
+        overtakes += traffic_stats(s)->overtakes;
+        CHECK(get(slow)->lane == kerb); // nothing to gain: the slow car keeps to the kerb
+        if (get(fast)->lane == inner) {
+            went_inner = true;
+            if (get(fast)->distance > get(slow)->distance) passed_in_inner = true;
+        }
+        const float x = s.world().get<scene::Transform>(fast)->position.x;
+        if (get(fast)->change_from != kNone && std::abs(x - x_kerb) > 0.3f && std::abs(x - x_inner) > 0.3f) slid = true;
+    }
+    CHECK(went_inner);
+    CHECK(passed_in_inner);
+    CHECK(slid); // the change is a sideways slide, not a jump
+    CHECK(get(fast)->lane == kerb); // back to the kerb lane once past
+    CHECK(get(fast)->change_from == kNone);
+    CHECK(get(fast)->distance > get(slow)->distance + 50);
+    CHECK(overtakes == 2);
+    CHECK(get(fast)->speed > 15.0f); // it was not stuck behind the slow car
+
+    // With lane changes off the fast car queues behind.
+    scene::Scene s2;
+    set_traffic_graph(s2, std::make_shared<LaneGraph>(built));
+    const auto car2 = [&](float distance, float max_speed, bool change) {
+        const scene::Entity e = s2.create("Car");
+        TrafficAgentComponent c;
+        c.lane = kerb;
+        c.distance = distance;
+        c.max_speed = max_speed;
+        c.speed = max_speed;
+        c.change_lanes = change;
+        s2.world().add<TrafficAgentComponent>(e, c);
+        return e;
+    };
+    const scene::Entity slow2 = car2(300, 8, false); // (with changes on it would move over politely)
+    const scene::Entity fast2 = car2(150, 20, false);
+    for (int f = 0; f < 30 * 60; ++f) update_traffic(s2, kDt);
+    CHECK(s2.world().get<TrafficAgentComponent>(fast2)->lane == kerb);
+    CHECK(s2.world().get<TrafficAgentComponent>(fast2)->distance < s2.world().get<TrafficAgentComponent>(slow2)->distance);
+    CHECK(s2.world().get<TrafficAgentComponent>(fast2)->speed == doctest::Approx(8.0f).epsilon(0.1));
+}
+
+TEST_CASE("traffic: lane changes in dense multi-lane traffic keep every gap open") {
+    scene::Scene s;
+    set_traffic_graph(s, std::make_shared<LaneGraph>(build_lane_graph(grid_network(3, 3, 150.0f, 2))));
+    const auto cars = spawn_traffic(s, 60, 5);
+    REQUIRE(cars.size() == 60);
+    std::uint32_t overtakes = 0;
+    float worst = 1e9f;
+    for (int f = 0; f < 30 * 120; ++f) {
+        update_traffic(s, kDt);
+        overtakes += traffic_stats(s)->overtakes;
+        if (f % 10 == 0) worst = std::min(worst, min_same_lane_gap(s));
+    }
+    MESSAGE("dense grid: " << overtakes << " lane changes, smallest gap " << worst << " m");
+    CHECK(overtakes > 0);
+    CHECK(worst > 0.0f);
+    s.world().each<TrafficAgentComponent>([&](const TrafficAgentComponent& c) {
+        CHECK(std::isfinite(c.distance));
+        CHECK(c.change_progress <= 1.0f);
+    });
+    for (const auto e : cars) {
+        const Vec3 p = s.world().get<scene::Transform>(e)->position;
+        CHECK(std::isfinite(p.x));
+        CHECK(std::isfinite(p.z));
+    }
+}
