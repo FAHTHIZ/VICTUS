@@ -14,6 +14,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Pedestrians cross roads (ADR-0293): city pedestrians use the zebra crossings, wait at the kerb for a gap in traffic and are traffic obstacles while on the road, so cars stop for them; cars now wait before the stripes at red lights. `cross_chance` on City and Pedestrian.
 - Prefab overrides per field (ADR-0292): editing one field of a prefab instance (a Light's intensity, a part's position) overrides only that field, so prefab changes to the component's other fields still reach the instance; variants and nested prefabs record their overrides the same way.
 - Traffic routing (ADR-0291): tick Drive To Destination on a traffic car (or set `route` and `destination` from a script) and it takes the shortest way along the roads, stops at the destination and sends `traffic_arrived`.
 - Traffic obstacles (ADR-0290): add `TrafficObstacle` to the player's car, a character or a roadblock and traffic cars brake for it, queue behind it, follow it when it moves and change lanes around it on multi-lane roads, instead of driving through.
