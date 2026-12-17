@@ -14,6 +14,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Prefab overrides per field (ADR-0292): editing one field of a prefab instance (a Light's intensity, a part's position) overrides only that field, so prefab changes to the component's other fields still reach the instance; variants and nested prefabs record their overrides the same way.
 - Traffic routing (ADR-0291): tick Drive To Destination on a traffic car (or set `route` and `destination` from a script) and it takes the shortest way along the roads, stops at the destination and sends `traffic_arrived`.
 - Traffic obstacles (ADR-0290): add `TrafficObstacle` to the player's car, a character or a roadblock and traffic cars brake for it, queue behind it, follow it when it moves and change lanes around it on multi-lane roads, instead of driving through.
 - Traffic lane changes (ADR-0289): traffic cars on roads with two or more lanes each way overtake slower cars with the MOBIL model and move back to the kerb lane when the road is clear, sliding across over three seconds. `TrafficAgent` gains Change Lanes and Politeness; `TrafficStats::overtakes` counts changes.
@@ -209,8 +210,8 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 - Starter character suits: the chest outline is now a tape instead of emissive piping, and the emissive strength drops from 4 to 2 (ADR-0185). Character GLBs grow to about 20 MB and about 205k LOD 0 triangles with equipment. Existing mesh, material and entity indices are unchanged. (evidence)
 
 ### Fixed
-- Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.
 
+- Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.
 - The networking session tests no longer depend on test order: the shared arena scenes are written after the physics, script, net and gameplay components are registered and are rebuilt once per run, so a fresh run (as on CI, where 16 session tests failed on main) no longer saves an arena with no scripts or bodies.
 - `victus_editor --help` and `victus_player --help` (and `-h`) print their options and exit instead of starting.
 - Headless rendering (tests, offscreen captures) no longer queues an unbounded number of frames on the GPU (ADR-0249). On the lavapipe software driver, that let SDL_GPU's descriptor caches fill Linux's memory-mapping limit and crash the editor tests at random. At most three headless submits are now in flight, and the editor tests run as three processes. (evidence)
