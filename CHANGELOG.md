@@ -14,6 +14,8 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Added
 
+- Collaboration architecture proposal: define real-time Studio sessions, presence, scene-operation synchronization, concurrent document editing, asset transfer, permissions and recovery in [docs/COLLABORATION.md](docs/COLLABORATION.md). This is design groundwork, not an implemented feature.
+
 - Localized ordinals: `loc.ordinal(key, n, params?)` and `loc.ordinal_category(n, locale?)` choose "1st"/"2nd"/"3rd"-style forms with the CLDR ordinal rules for about 40 languages (ADR-0294).
 - Pedestrians cross roads (ADR-0293): city pedestrians use the zebra crossings, wait at the kerb for a gap in traffic and are traffic obstacles while on the road, so cars stop for them; cars now wait before the stripes at red lights. `cross_chance` on City and Pedestrian.
 - Prefab overrides per field (ADR-0292): editing one field of a prefab instance (a Light's intensity, a part's position) overrides only that field, so prefab changes to the component's other fields still reach the instance; variants and nested prefabs record their overrides the same way.
