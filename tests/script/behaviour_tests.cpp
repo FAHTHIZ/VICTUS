@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behaviours (ADR-0120): no-code gameplay components played headlessly with real physics.
+#include "victus/animation/animation.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/gameui/gameui.hpp"
@@ -1080,4 +1081,77 @@ TEST_CASE("behaviours: the HUD shows the player's health as a bar") {
     g.scene.world().get<GameRulesComponent>(rules)->health_bar = false;
     g.run(1);
     CHECK_FALSE(g.scene.world().get<gameui::UiRectComponent>(back)->visible);
+}
+
+TEST_CASE("behaviours: an Animate trigger opens and closes an animated door and lets the player through") {
+    Game g(false);
+    const Entity p = g.player_2d({0, 0.6f});
+    const Entity door = g.sprite("Door", {6, 1}, {1, 2});
+    physics::Collider2DComponent solid;
+    solid.size = {1, 2};
+    g.scene.world().add<physics::Collider2DComponent>(door, solid);
+    const Entity leaf = g.scene.create("Leaf", door);
+    g.scene.world().add<animation::AnimatorComponent>(leaf);
+    const Entity sensor = g.scene.create("Sensor", door); // already a trigger: never made solid
+    physics::ColliderComponent sense;
+    sense.is_trigger = true;
+    g.scene.world().add<physics::ColliderComponent>(sensor, sense);
+    auto& tc = g.scene.world().add<TriggerComponent>(door);
+    tc.action = TriggerAction::Animate;
+    tc.press_to_use = true;
+    int fired = 0;
+    gameplay::listen(g.scene, "triggered", [&](Scene&, const gameplay::GameplayEvent&) { ++fired; });
+    const auto clip = [&] { return g.scene.world().get<animation::AnimatorComponent>(leaf)->clip; };
+    const auto passable = [&] { return g.scene.world().get<physics::Collider2DComponent>(door)->is_trigger; };
+    const auto visit = [&] {
+        g.scene.world().get<Transform>(p)->position = {0, 0.6f, 0};
+        g.run(3);
+        g.scene.world().get<Transform>(p)->position = {6, 0.6f, 0};
+        g.run(3);
+        g.hold("E", 3);
+    };
+    g.run(3);
+    CHECK(clip().empty());
+    visit();
+    CHECK(fired == 1);
+    CHECK(clip() == "Open");
+    CHECK(passable());
+    CHECK(g.scene.world().get<physics::ColliderComponent>(sensor)->is_trigger);
+    visit();
+    CHECK(fired == 2);
+    CHECK(clip() == "Close");
+    CHECK_FALSE(passable());
+    CHECK(g.scene.world().get<physics::ColliderComponent>(sensor)->is_trigger); // was a trigger before
+    visit();
+    CHECK(clip() == "Open");
+
+    // Without animation_back every use plays the same clip and the door stays open.
+    auto* t = g.scene.world().get<TriggerComponent>(door);
+    t->animation = "Wheel_Unlock";
+    t->animation_back.clear();
+    visit();
+    CHECK(clip() == "Wheel_Unlock");
+    CHECK(passable());
+    visit();
+    CHECK(clip() == "Wheel_Unlock");
+    CHECK(passable());
+
+    // passable_when_open off: the collider stays solid.
+    t = g.scene.world().get<TriggerComponent>(door);
+    t->animation_back = "Close";
+    t->passable_when_open = false;
+    visit(); // closes (restores the collider it opened)
+    CHECK_FALSE(passable());
+    visit(); // opens without touching colliders
+    CHECK(clip() == "Wheel_Unlock");
+    CHECK_FALSE(passable());
+
+    // A target without an Animator only warns; the trigger still fires.
+    const Entity crate = g.sprite("Crate", {12, 0.5f});
+    auto& tc2 = g.scene.world().add<TriggerComponent>(crate);
+    tc2.action = TriggerAction::Animate;
+    g.scene.world().get<Transform>(p)->position = {12, 0.6f, 0};
+    const int before = fired;
+    g.run(3);
+    CHECK(fired == before + 1);
 }

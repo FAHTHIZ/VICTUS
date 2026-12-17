@@ -189,12 +189,17 @@ void register_behaviour_components() {
             .field(&TR::required_item, "required_item", {.tooltip = "Item the player must carry, e.g. Key (from an Item collectible)"})
             .field(&TR::consume_item, "consume_item", {.tooltip = "Use the item up"})
             .field(&TR::locked_message, "locked_message", {.tooltip = "Shown without the item; empty = \"You need a ...\""})
-            .enumeration(&TR::action, "action", {"none", "start", "remove", "win"})
-            .field(&TR::target, "target", {.tooltip = "Name of the object to start or remove; empty = this object"})
+            .enumeration(&TR::action, "action", {"none", "start", "remove", "win", "animate"})
+            .field(&TR::target, "target", {.tooltip = "Name of the object to start, remove or animate; empty = this object"})
             .field(&TR::sound, "sound", {.tooltip = "Audio clip played when it fires", .hint = "audio"})
             .field(&TR::once, "once", {.tooltip = "Only the first time"})
             .field(&TR::press_to_use, "press_to_use", {.tooltip = "Wait for the Interact control (E) while the player touches it"})
             .field(&TR::prompt, "prompt", {.tooltip = "Shown while waiting for the press; empty = \"Press E\""})
+            .field(&TR::animation, "animation", {.tooltip = "Animate: clip played on the target, e.g. Open"})
+            .field(&TR::animation_back, "animation_back",
+                   {.tooltip = "Animate: clip played on every second use, e.g. Close; empty = play Animation every time"})
+            .field(&TR::passable_when_open, "passable_when_open",
+                   {.tooltip = "Animate: the target's colliders let the player through while it is open"})
             .commit();
         using GR = GameRulesComponent;
         scene::Schema<GR>("GameRules", cat)
@@ -1307,6 +1312,53 @@ std::vector<std::string> dialogue_lines(std::string_view text) {
     return out;
 }
 
+// Trigger Animate (ADR-0288): plays the next clip of the open/close pair on the target's Animator
+// and, when the target opens, turns its solid colliders (target and descendants) into triggers.
+void animate_target(ScriptHost::Impl& h, Scene& s, Entity tr, Entity target) {
+    auto* c = s.world().get<TriggerComponent>(tr);
+    if (!c) return;
+    const bool toggles = !c->animation_back.empty();
+    const bool opening = !toggles || !c->open;
+    const std::string clip = opening ? c->animation : c->animation_back;
+    const Entity a = animator_of(s, target);
+    if (a.is_null()) {
+        warn_once(h, tr, std::format("Trigger '{}': '{}' has no Animator to play '{}'", name_of(s, tr), name_of(s, target), clip));
+    } else if (!clip.empty()) {
+        bool played = false;
+        if (auto* sys = animation::system_of(s)) {
+            played = sys->play(s, a, clip, -1.0f, true);
+        } else if (auto* an = s.world().get<animation::AnimatorComponent>(a)) {
+            an->clip = clip; // the animation system has not run yet: it starts this clip
+            an->playing = true;
+            played = true;
+        }
+        if (!played) warn_once(h, tr, std::format("Trigger '{}': '{}' has no clip '{}'", name_of(s, tr), name_of(s, a), clip));
+    }
+    c = s.world().get<TriggerComponent>(tr);
+    if (c->passable_when_open && opening && !c->open) {
+        c->opened_colliders.clear();
+        std::vector<Entity> stack{target};
+        while (!stack.empty()) {
+            const Entity e = stack.back();
+            stack.pop_back();
+            bool changed = false;
+            if (auto* col = s.world().get<physics::ColliderComponent>(e); col && !col->is_trigger) col->is_trigger = changed = true;
+            if (auto* col = s.world().get<physics::Collider2DComponent>(e); col && !col->is_trigger) col->is_trigger = changed = true;
+            if (changed) c->opened_colliders.push_back(s.uuid(e));
+            for (const Entity ch : s.children(e)) stack.push_back(ch);
+        }
+    } else if (!opening) {
+        for (const Uuid& id : c->opened_colliders) {
+            const Entity e = s.find(id);
+            if (e.is_null()) continue;
+            if (auto* col = s.world().get<physics::ColliderComponent>(e)) col->is_trigger = false;
+            if (auto* col = s.world().get<physics::Collider2DComponent>(e)) col->is_trigger = false;
+        }
+        c->opened_colliders.clear();
+    }
+    c->open = opening;
+}
+
 void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>& doomed) {
     std::vector<Entity> list;
     s.world().each<TriggerComponent>([&](Entity e, TriggerComponent&) { list.push_back(e); });
@@ -1393,6 +1445,7 @@ void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>
                 case TriggerAction::Remove:
                     if (std::find(doomed.begin(), doomed.end(), target) == doomed.end()) doomed.push_back(target);
                     break;
+                case TriggerAction::Animate: animate_target(h, s, tr, target); break;
                 case TriggerAction::Win: {
                     const Entity r = rules_entity(s);
                     if (!r.is_null()) end_game(s, r, true);

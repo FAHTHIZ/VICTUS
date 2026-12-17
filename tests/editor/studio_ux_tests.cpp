@@ -1059,6 +1059,14 @@ TEST_CASE("studio roles: Make it a Player, Enemy, Coin or Goal in one undoable c
     CHECK(h.ed->make_role(door, editor::Role::Door));
     CHECK(w.get<script::TriggerComponent>(door)->required_item == "Key");
     CHECK(w.get<physics::ColliderComponent>(door));
+    // An animated prop (a VICTUS Library door) becomes a Press-E door that swings open (ADR-0288).
+    const scene::Entity gate = h.ed->create_entity(editor::Primitive::Cube);
+    const scene::Entity gate_mesh = h.ed->active_scene().create("Gate Mesh", gate);
+    w.add<animation::AnimatorComponent>(gate_mesh);
+    CHECK(h.ed->make_role(gate, editor::Role::Door));
+    CHECK(w.get<script::TriggerComponent>(gate)->action == script::TriggerAction::Animate);
+    CHECK(w.get<script::TriggerComponent>(gate)->press_to_use);
+    CHECK(w.get<script::TriggerComponent>(gate)->required_item.empty());
     const scene::Entity key = h.ed->create_entity(editor::Primitive::Sphere);
     CHECK(h.ed->make_role(key, editor::Role::Key));
     CHECK(w.get<script::CollectibleComponent>(key)->item == "Key");
