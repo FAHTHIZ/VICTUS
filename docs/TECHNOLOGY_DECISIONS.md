@@ -3047,6 +3047,46 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0288: Trigger Animate action for opening doors and chests
+
+
+**Context:** The VICTUS Library ships doors, chests, levers and gates with `Open` and `Close` clips, but a Trigger could only Start a platform, Remove an object or Win. The only no-code "door" was a key door that vanished, so a beginner could not make a door swing open when the player presses E without writing a script.
+
+- `TriggerAction::Animate` plays a clip on the target (the trigger itself when Target is empty) or the first Animator among its descendants, through the animation system when present and by setting the Animator's clip otherwise.
+- The trigger remembers whether it is open. With `animation` (default `Open`) and `animation_back` (default `Close`) each use toggles between them; with an empty `animation_back` every use plays `animation` and the object stays open.
+- With `passable_when_open` (default on) opening makes the target's solid 2D and 3D colliders, and those of its descendants, triggers so the player can walk through; closing restores exactly the colliders it changed (by entity id), so colliders that were already triggers stay triggers. Physics re-creates bodies when a collider changes, so no new physics API is needed.
+- A target without an Animator warns once and still fires the `triggered` event.
+- In Studio, Make it a Door on an object that has an Animator (on itself or a child) sets up Animate with Press To Use instead of the key door.
+
+**Consequences:**
+- Library doors and chests open and close with E in a few clicks. The collider switch is immediate (it does not follow the animation), and the open state is runtime only: it is not saved or replicated.
+
+### ADR-0287: Undo and redo in in-game text fields
+
+
+**Context:** ADR-0274 and ADR-0280 gave `UiTextInput` keyboard and pointer selection and the clipboard, but a wrong paste or Ctrl+Backspace could not be taken back. Players expect Ctrl+Z in every text box, for chat, names and search fields alike.
+
+- The UI frame keeps one `TextHistory` for the field being edited: up to 100 snapshots of text, caret and selection on an undo stack and a redo stack. Ctrl+Z restores the previous snapshot; Ctrl+Y or Ctrl+Shift+Z re-applies (Super counts as Ctrl, so Cmd works on macOS). Any new edit clears the redo stack.
+- Edits are classified per update: plain typing, single code-point Backspace/Delete, or other (word deletes, typing over a selection, cut, paste). Consecutive typing or deleting at the caret where the last edit left it coalesces into one step; a typed space, a caret move or a different kind starts a new step, so Ctrl+Z removes a word at a time.
+- The history is dropped when another field is edited or when the field's text no longer matches what the history last saw (a script, the inspector or a reload changed it), so an undo never restores text the player did not type.
+- An undo or redo is an edit: it sends `on_value_changed` and resets the caret blink.
+
+**Consequences:**
+- Text fields behave like desktop text boxes for undo. History is per edited field only (switching fields loses it), it is not saved, and touch platforms have no undo gesture.
+
+### ADR-0286: CLDR plural rules for localized text
+
+
+**Context:** Every game shows counts ("3 coins", "1 life left"). `.vstrings` tables had no way to say how the text changes with the number, so projects either wrote English-only `if n == 1` code in scripts or shipped wrong grammar in Russian, Polish, Arabic, Bengali and other languages whose plural forms do not split at 1. ICU would bring CLDR data and its own formatting stack (tens of MB) for one lookup.
+
+- `victus::gameui::plural_category(locale, n)` implements the CLDR 44 cardinal rules in code for about 80 languages, grouped into 22 rule families (one/other at 1; French/Portuguese 0-1; Hindi/Bengali "i = 0 or n = 1"; East Slavic, Serbo-Croatian, Polish, Czech/Slovak, Arabic, Hebrew, Lithuanian, Latvian, Romanian, Slovenian, Irish, Welsh, Filipino, Icelandic, Macedonian, Danish; and "other only" for Japanese, Chinese, Korean, Thai, Vietnamese, Indonesian and others). It uses CLDR operands (i, v, f) of the number rounded to six decimals. The locale is matched on its language subtag; `pt-PT` has its own rule; unknown languages use the English rule.
+- A plural message is a key whose value is an object of forms. Because tables already flatten nested objects to dotted keys, `"coins": { "one": ..., "other": ... }` needs no format change and stays valid for older engines (they see `coins.one` and `coins.other`).
+- `Localization::find_plural(key, n)` tries `key.=<n>` for an exact integer, then `key.<category>`, then `key.other`, then `key` itself, in the current locale with its own rule and then in the fallback locale with its rule.
+- Luau gains `loc.plural(key, count, params?)` (fills `{count}` with the number as Luau prints it unless `params` sets it) and `loc.plural_category(count, locale?)`; `loc.has` is true for plural keys. Script API 1.2 is extended in place (no release has shipped it).
+
+**Consequences:**
+- Counts read correctly in every built-in language without ICU. Ordinals ("1st", "2nd"), plural ranges, compact exponents ("1.2c6") and gender selection are not covered; keyed `UiText` still shows one fixed key, so a HUD counter calls `loc.plural` from a script or visual graph.
+- Rules are code, not CLDR data files: adding a language means adding one table row (or a family) and a test.
 ### ADR-0285: World-space axes for scripts
 
 **Status:** Accepted (2026-12-17).
