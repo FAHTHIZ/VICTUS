@@ -2,7 +2,7 @@
 
 Dated: **2026-11-20**. VICTUS revision: `main` at `ded1487`.
 
-The owner's direction for VICTUS: **images that read as photoreal, the way Unreal's do, on hardware as weak as the phones Unity reaches.** This document records what the competitors actually do to get there, where VICTUS stands against that, and the ordered plan that replaces the earlier "creator experience first" ordering in [ROADMAP.md](../../ROADMAP.md). It complements, and does not replace, the workflow comparison in [COMPETITOR_BENCHMARK.md](COMPETITOR_BENCHMARK.md) and the brief in [VICTUS_PERCEPTUAL_EQUIVALENCE_RENDERING.md](../handoff/VICTUS_PERCEPTUAL_EQUIVALENCE_RENDERING.md).
+The maintainer's direction for VICTUS: **images that read as photoreal, the way Unreal's do, on hardware as weak as the phones Unity reaches.** This document records what the competitors actually do to get there, where VICTUS stands against that, and the ordered plan that replaces the earlier "creator experience first" ordering in [ROADMAP.md](../../ROADMAP.md). It complements, and does not replace, the workflow comparison in [COMPETITOR_BENCHMARK.md](COMPETITOR_BENCHMARK.md) and the brief in [VICTUS_PERCEPTUAL_EQUIVALENCE_RENDERING.md](../handoff/VICTUS_PERCEPTUAL_EQUIVALENCE_RENDERING.md).
 
 ## The physical constraint
 

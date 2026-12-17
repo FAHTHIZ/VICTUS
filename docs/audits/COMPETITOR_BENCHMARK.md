@@ -1,6 +1,6 @@
 # Competitor benchmark (Workstream F)
 
-Dated: **2026-11-18**, rows refreshed **2026-11-20** and **2026-11-22** (2D, navigation and AI, physics, UI, asset import, extensibility; competitor versions in [UNITY_UNREAL_2026_11.md](UNITY_UNREAL_2026_11.md)). Scope: `docs/handoff/COMPETITIVE_MATURITY_GAP_CLOSURE.md`, Workstream F.
+Dated: **2026-11-18**, rows refreshed **2026-11-20** and **2026-11-22** (2D, navigation and AI, physics, UI, asset import, extensibility; competitor versions in [UNITY_UNREAL_2026_11.md](UNITY_UNREAL_2026_11.md)). Scope: Competitive Maturity Gap Closure plan, Workstream F.
 VICTUS revision: `main` at `a61b143`; refreshed at `f814aab` (168 commits later). The refresh changes only rows with new evidence in `docs/STATUS.md` / `docs/KNOWN_LIMITATIONS.md`.
 
 This is a comparison by workflow. It uses primary documentation for the other engines and VICTUS's own recorded evidence (`docs/KNOWN_LIMITATIONS.md`, `docs/PLATFORM_SUPPORT.md`, `docs/STATUS.md`). There is **no overall score**: one number would hide the rows where VICTUS is far behind.
@@ -15,7 +15,7 @@ This is a comparison by workflow. It uses primary documentation for the other en
 - **Cells marked "(UE docs)" or "(manual)" without a specific page** name well-known subsystems: Chaos, MetaSounds, UMG, StateTree, EQS, Unreal Insights, Fab, Interchange, Unity's audio mixer, Package Manager and AI Navigation. The specific pages for these were **not re-fetched for this revision**. Treat these cells as lower-confidence until a page is linked. The Unreal Quad Overdraw/Shader Complexity sources are already cited in `docs/RESEARCH_REGISTER.md` (overdraw entry).
 - **No side-by-side measurements were run.** This machine has only a software rasteriser (lavapipe) and no competitor installs. Every row that depends on performance or usability is therefore at best "unknown/unmeasured" for VICTUS. Competitor feature claims come from vendor documentation and were not independently reproduced.
 - **Other open-source engines are not compared here.** Examples are Bevy, O3DE, Defold and Stride. Their docs were not reviewed for this revision, and adding them without sources would weaken the table.
-- **Classification labels**, as defined in the handoff: **verified competitive**, **competitive in a narrow area**, **behind**, **not yet implemented**, **unknown/unmeasured**.
+- **Classification labels**, as defined in the plan: **verified competitive**, **competitive in a narrow area**, **behind**, **not yet implemented**, **unknown/unmeasured**.
 
 ## Workflow table
 
@@ -47,7 +47,7 @@ This is a comparison by workflow. It uses primary documentation for the other en
 4. **Platform export breadth.** iOS, Web, consoles and D3D12 are missing, and Android is unverified. Web and iOS need their own ADRs. Consoles need platform-holder agreements, which is a business decision that must be escalated.
 5. **Character animation tooling.** IK, retargeting and layers now exist at runtime, but without joint limits, editor gizmos or a bone-map editor; Unreal ships Control Rig and IK Retargeter tooling.
 
-Editor UX (Workstreams B/C, Studio UX handoff) is also behind. It is ranked just below these because its most important evidence, usability with real users, cannot be measured here. Its Phase 0 audit is still scheduled.
+Editor UX (Workstreams B/C, Studio UX plan) is also behind. It is ranked just below these because its most important evidence, usability with real users, cannot be measured here. Its Phase 0 audit is still scheduled.
 
 ## Roadmap ordering changes
 

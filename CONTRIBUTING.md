@@ -1,6 +1,6 @@
 # Contributing to VICTUS
 
-Read [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) and the relevant decision records in [TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) first. Inspect `main` and the existing code before changing anything; extend or replace what is there rather than adding a parallel implementation. Prefer focused vertical slices: runtime, serialization, editor, scripting access, tests and docs together.
+Read [ROADMAP.md](ROADMAP.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) and the relevant decision records in [TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) first. Inspect `main` and the existing code before changing anything; extend or replace what is there rather than adding a parallel implementation. Prefer focused vertical slices: runtime, serialization, editor, scripting access, tests and docs together.
 
 ## Setup
 
@@ -45,7 +45,7 @@ Suppress a clang-tidy finding only with `// NOLINT(check-name): reason` on the l
 
 ## Updating GitHub Actions
 
-The owner takes changes directly on `main`, so automated update pull requests (Dependabot) are not used. Review the action versions in `.github/workflows/` by hand when GitHub announces a runtime deprecation, and verify the bump in a CI run.
+Changes land directly on `main`, so automated update pull requests (Dependabot) are not used. Review the action versions in `.github/workflows/` by hand when GitHub announces a runtime deprecation, and verify the bump in a CI run.
 
 ## Adding a dependency
 
@@ -57,6 +57,6 @@ C++20; RAII and explicit ownership; no hidden global mutable state; return `Resu
 
 ## Commits
 
-Use focused Conventional Commits, e.g. `feat(physics): add hinge motors`, `fix(assets): reject overflowing accessors`, `test(net): cover reconnect`, `docs: update platform matrix`. Each commit must build and pass the tests it touches. After a verified unit of work, update [docs/STATUS.md](docs/STATUS.md) (what, how verified, commands and results, known gaps) and ROADMAP.md. The owner currently asks for direct commits to `main`.
+Use focused Conventional Commits, e.g. `feat(physics): add hinge motors`, `fix(assets): reject overflowing accessors`, `test(net): cover reconnect`, `docs: update platform matrix`. Each commit must build and pass the tests it touches. After a verified unit of work, update [docs/STATUS.md](docs/STATUS.md) (what, how verified, commands and results, known gaps) and ROADMAP.md. Commits go directly to `main`.
 
 User-visible changes also add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md). Cite the ADR in that line; CTest `victus_docs_lint` (`python3 tools/lint/check_docs.py`) fails when a new ADR is not cited in CHANGELOG.md or a new `engine/` module is missing from the ARCHITECTURE.md module map. Releases are cut by tagging `vX.Y.Z`; see [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md).

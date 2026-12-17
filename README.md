@@ -331,7 +331,7 @@ The complete, dated table is in [Known limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and run `python3 scripts/install-git-hooks.py` once per checkout. Keep main green: format, build with `-Werror`, and run `ctest` before you push. Report security issues privately as described in [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions. Keep main green: format, build with `-Werror`, and run `ctest` before you push. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 If VICTUS is useful to you, a star helps other people find it.
 

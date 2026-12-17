@@ -37,7 +37,7 @@ Symbol archives are what turn crash-report frames into function names (`tools/cr
 4. Commit (`chore(release): VICTUS X.Y.Z`), push to `main`, wait for CI.
 5. Tag and push: `git tag -a vX.Y.Z -m "VICTUS X.Y.Z" && git push origin vX.Y.Z`.
 6. The release workflow checks the tag again, runs shader/dependency/advisory gates, builds and tests on Linux, Windows and macOS, packages each platform, smoke-runs the packaged CLI (`version`, `new`, `check`), and creates a draft GitHub release with all archives, the SBOM and checksums.
-7. The owner downloads at least one archive per platform, verifies `sha256sum -c SHA256SUMS.txt`, starts the editor from the archive, and publishes the draft.
+7. The maintainer downloads at least one archive per platform, verifies `sha256sum -c SHA256SUMS.txt`, starts the editor from the archive, and publishes the draft.
 8. Afterwards: record the release in docs/STATUS.md (what was verified, on which machines).
 
 Dry run: Actions → "VICTUS release" → Run workflow with a tag name builds and packages without creating a release (an unreleased version only warns in the check job); the archives are attached to the run as artifacts.
@@ -48,7 +48,7 @@ No version has been tagged yet. Two dry runs were made on 2026-11-18: [443132401
 
 ## Not done by the pipeline
 
-- Code signing and notarization: Windows Authenticode and macOS Developer ID signing + notarization need certificates and Apple credentials only the owner can provide. Until then, Windows SmartScreen and macOS Gatekeeper warn on first launch (macOS: right-click → Open, or `xattr -d com.apple.quarantine`).
+- Code signing and notarization: Windows Authenticode and macOS Developer ID signing + notarization need certificates and Apple credentials only the maintainer can provide. Until then, Windows SmartScreen and macOS Gatekeeper warn on first launch (macOS: right-click → Open, or `xattr -d com.apple.quarantine`).
 - Installers (MSI, DMG, .deb/AppImage) and auto-update; archives only.
 - Android and other platforms: the Android APK is built by CI per commit but is not a release asset.
 - Universal macOS binaries (arm64 only; Intel Macs are not built).
