@@ -28,6 +28,7 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 
 ## Terrain and vegetation
 
+- [~] **Vegetation foundation:** CC0 OBJ blockout meshes and SVG 2D card sources plus a separate catalogue are committed; full species runtime, LOD transitions, wind, biome authoring and brushes remain open. See [docs/VEGETATION_PRODUCTION_SPEC.md](docs/VEGETATION_PRODUCTION_SPEC.md).
 - [ ] **Vegetation framework:** extend the existing terrain foliage scatter into species assets with 3D LODs, 2D cards/impostors, hybrid transitions, wind, per-instance fade, spatial clustering, density tiers and biome rules. Preserve deterministic placement and existing `.vterrain` compatibility. See [docs/VEGETATION.md](docs/VEGETATION.md).
 - [ ] **First-party vegetation library:** CC0 grass, ground cover, ferns, shrubs, trees, forest-floor props, 2D cards and impostor atlases, with previews, reproducible generation and catalogue integration. See [library/vegetation/README.md](library/vegetation/README.md).
 - [ ] **Terrain vegetation authoring:** species palette, paint/erase/replace brushes, filters, density controls, per-stroke undo/redo and a terrain forest sample.
