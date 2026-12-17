@@ -405,6 +405,16 @@ void register_components() {
             .field(&FV::edge_fade, "edge_fade", {.min = 0, .max = 0.5f, .speed = 0.005f, .tooltip = "Soft edge width as a fraction of the box size"})
             .field(&FV::visible, "visible")
             .commit();
+        using MI = MirrorComponent;
+        scene::Schema<MI>("Mirror", "Rendering")
+            .field(&MI::size, "size", {.min = 0.01f, .max = 1000, .speed = 0.01f, .tooltip = "Width and height in metres (scaled by the entity); reflects towards local +Z"})
+            .field(&MI::tint, "tint", {.tooltip = "Silvering colour multiplied into the reflection"})
+            .field(&MI::reflectance, "reflectance", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How much of the reflection covers the backing"})
+            .field(&MI::haze, "haze", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Milky haze of old or dirty glass"})
+            .field(&MI::fallback_color, "fallback_color", {.tooltip = "Shown when another surface owns the frame's planar reflection", .hint = "color_hdr"})
+            .field(&MI::planar_reflection, "planar_reflection", {.tooltip = "May take the frame's planar reflection (nearest mirror or water wins)"})
+            .field(&MI::visible, "visible")
+            .commit();
     });
 }
 

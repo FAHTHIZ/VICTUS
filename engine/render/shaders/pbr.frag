@@ -130,7 +130,7 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 env_sh[9];      // SH9 irradiance / pi (rgb), pre-multiplied by the intensity
     mat4 cascade_vp[4];
     vec4 cluster_grid;   // xyz: tiles x, tiles y, depth slices, w: max lights per cluster
-    vec4 cluster_depth;  // x: near, y: slices / log(far / near)
+    vec4 cluster_depth;  // x: near, y: slices / log(far / near), z: first header word (ADR-0282)
     vec4 local_shadow;   // x: atlas texel size, y: tiles per row, z: index of the first shadow matrix, w: enabled
     vec4 gi_min;         // irradiance volume: xyz box min, w: active
     vec4 gi_max;         // xyz box max, w: intensity
@@ -1227,7 +1227,8 @@ void main() {
         float view_depth = max(dot(v_world_pos - lighting.camera_pos.xyz, lighting.camera_forward.xyz), lighting.cluster_depth.x);
         float slice = clamp(floor(log(view_depth / lighting.cluster_depth.x) * lighting.cluster_depth.y), 0.0, grid.z - 1.0);
         uint cluster = uint((slice * grid.y + tile.y) * grid.x + tile.x);
-        uint first = CLUSTER(2u * cluster), count = min(CLUSTER(2u * cluster + 1u), uint(lighting.cluster_grid.w));
+        uint cbase = uint(lighting.cluster_depth.z); // ADR-0282: 0, or the planar reflection's own cluster
+        uint first = CLUSTER(cbase + 2u * cluster), count = min(CLUSTER(cbase + 2u * cluster + 1u), uint(lighting.cluster_grid.w));
         for (uint i = 0u; i < count; ++i) {
             LocalLight l = LOCAL_LIGHT(CLUSTER(first + i));
             if (l.spot.y > 1.5) {

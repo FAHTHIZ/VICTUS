@@ -13,6 +13,23 @@
 
 namespace victus::scene {
 
+const char* render_layer_name(RenderLayer layer) {
+    switch (layer) {
+    case RenderLayer::ReflectionOnly: return "reflection_only";
+    case RenderLayer::MainOnly: return "main_only";
+    case RenderLayer::All: break;
+    }
+    return "all";
+}
+
+bool parse_render_layer(std::string_view name, RenderLayer& out) {
+    if (name == "all") out = RenderLayer::All;
+    else if (name == "reflection_only") out = RenderLayer::ReflectionOnly;
+    else if (name == "main_only") out = RenderLayer::MainOnly;
+    else return false;
+    return true;
+}
+
 std::string_view sprite_billboard_name(SpriteComponent::Billboard b) noexcept {
     switch (b) {
     case SpriteComponent::Billboard::Upright: return "upright";
@@ -264,6 +281,7 @@ SerializerRegistry::SerializerRegistry() {
             v.set("cast_shadows", m.cast_shadows);
             v.set("visible", m.visible);
             if (m.lightmapped) v.set("lightmapped", true);
+            if (m.layer != RenderLayer::All) v.set("layer", render_layer_name(m.layer));
             return v;
         },
         [](MeshRendererComponent& m, const Value& v) -> Status {
@@ -278,6 +296,9 @@ SerializerRegistry::SerializerRegistry() {
             m.cast_shadows = v["cast_shadows"].as_bool(m.cast_shadows);
             m.visible = v["visible"].as_bool(m.visible);
             m.lightmapped = v["lightmapped"].as_bool(false);
+            m.layer = RenderLayer::All;
+            if (const Value* l = v.find("layer"); l && !parse_render_layer(l->as_string_or(""), m.layer))
+                return bad("MeshRenderer.layer");
             return {};
         });
 

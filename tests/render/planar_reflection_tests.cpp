@@ -64,6 +64,51 @@ TEST_CASE("planar reflection view: mirrors about the plane, clips below it, keep
     CHECK(signed_area(v.view_proj, t0, t1, t2) > 0.0f);
 }
 
+TEST_CASE("planar reflection view: any plane, matching the horizontal case (ADR-0282)") {
+    const Camera3D cam = Camera3D::look_at({1, 3, 6}, {0, 0.5f, -4});
+    const float aspect = 16.0f / 9.0f;
+    // The general form with n = +Y equals the water overload.
+    const PlanarReflectionView a = planar_reflection_view(cam, aspect, 0.5f);
+    const PlanarReflectionView b = planar_reflection_view(cam, aspect, Vec3{0, 2, 0}, 1.0f); // not unit: normalised
+    for (int c = 0; c < 4; ++c) {
+        CHECK(a.view_proj.c[c].x == doctest::Approx(b.view_proj.c[c].x).epsilon(1e-4));
+        CHECK(a.view_proj.c[c].y == doctest::Approx(b.view_proj.c[c].y).epsilon(1e-4));
+        CHECK(a.view_proj.c[c].z == doctest::Approx(b.view_proj.c[c].z).epsilon(1e-4));
+        CHECK(a.view_proj.c[c].w == doctest::Approx(b.view_proj.c[c].w).epsilon(1e-4));
+    }
+    CHECK(b.distance == doctest::Approx(0.5f));
+    CHECK(b.normal.y == doctest::Approx(1.0f));
+
+    // A wall mirror at z = -2 facing +Z, seen from the front.
+    const Camera3D wall_cam = Camera3D::look_at({0.5f, 1.6f, 2}, {0, 1.4f, -2});
+    const Vec3 n{0, 0, 1};
+    const float d = -2.0f;
+    const PlanarReflectionView v = planar_reflection_view(wall_cam, aspect, n, d);
+    const math::Mat4 main_vp = wall_cam.projection(aspect) * wall_cam.view;
+    CHECK(v.position.z == doctest::Approx(2 * d - 2.0f));
+    CHECK(v.position.x == doctest::Approx(0.5f));
+    CHECK(v.forward.z == doctest::Approx(-wall_cam.forward().z));
+    // A point in front of the glass lands where its mirror image appears in the main view (y negated).
+    for (const Vec3 p : {Vec3{0, 1.5f, 1.0f}, Vec3{-0.4f, 1.0f, 4.0f}}) {
+        const Vec4 r = clip(v.view_proj, p);
+        const Vec4 m = clip(main_vp, {p.x, p.y, 2 * d - p.z});
+        REQUIRE(r.w > 0.0f);
+        CHECK(r.x / r.w == doctest::Approx(m.x / m.w).epsilon(1e-3));
+        CHECK(r.y / r.w == doctest::Approx(-m.y / m.w).epsilon(1e-3));
+    }
+    // Behind the glass is clipped.
+    const Vec4 behind = clip(v.view_proj, {0, 1.5f, -2.5f});
+    REQUIRE(behind.w > 0.0f);
+    CHECK(behind.z / behind.w < 0.0f);
+    // A tilted plane: reflecting twice returns the camera.
+    const Vec3 tilted = math::normalize(Vec3{0.3f, 0.2f, 0.9f});
+    const PlanarReflectionView t = planar_reflection_view(wall_cam, aspect, tilted, math::dot(tilted, Vec3{0, 1, -2}));
+    const Vec3 back = t.position - tilted * (2.0f * (math::dot(tilted, t.position) - t.distance));
+    CHECK(back.x == doctest::Approx(wall_cam.position.x).epsilon(1e-4));
+    CHECK(back.y == doctest::Approx(wall_cam.position.y).epsilon(1e-4));
+    CHECK(back.z == doctest::Approx(wall_cam.position.z).epsilon(1e-4));
+}
+
 TEST_CASE("oblique near plane: the plane maps to depth 0 and the far corner stays at depth 1") {
     const math::Mat4 proj = math::Mat4::perspective(math::radians(60.0f), 1.5f, 0.1f, 100.0f);
     // A tilted view-space plane in front of the camera (camera on its negative side).

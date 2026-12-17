@@ -1966,6 +1966,26 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             ++stats.fog_volumes;
         });
 
+    // Mirrors (ADR-0282): the entity's local XY rectangle, reflecting along local +Z.
+    w.each<gameplay::MirrorComponent, WorldTransform>([&](const gameplay::MirrorComponent& m, const WorldTransform& wt) {
+        if (!m.visible) return;
+        render::MirrorSurface ms;
+        ms.center = wt.matrix.transform_point({0, 0, 0});
+        const math::Vec3 x = wt.matrix.transform_vector({1, 0, 0}), y = wt.matrix.transform_vector({0, 1, 0});
+        const math::Vec3 z = wt.matrix.transform_vector({0, 0, 1});
+        if (!(math::length(x) > 1e-6f) || !(math::length(y) > 1e-6f) || !(math::length(z) > 1e-6f)) return;
+        ms.normal = math::normalize(z);
+        ms.up = math::normalize(y);
+        ms.half_extent = {0.5f * m.size.x * math::length(x), 0.5f * m.size.y * math::length(y)};
+        ms.tint = m.tint;
+        ms.reflectance = m.reflectance;
+        ms.fog = m.haze;
+        ms.fallback = m.fallback_color;
+        ms.planar_reflection = m.planar_reflection;
+        renderer.add_mirror(ms);
+        ++stats.mirrors;
+    });
+
     // Water volumes (ADR-0095): the gameplay wave set at the simulated water time, so buoyancy
     // matches; outside play (water time 0) the editor preview animates on wall-clock time.
     {
@@ -2005,6 +2025,11 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
 
     std::vector<math::Mat4> palette;
     std::vector<float> corrective_weights; // morph weights with corrective shapes added (ADR-0220)
+    // Render layers (ADR-0282).
+    const auto apply_layer = [](const scene::MeshRendererComponent& mr, render::Material& m) {
+        m.reflection_only = mr.layer == scene::RenderLayer::ReflectionOnly;
+        m.main_only = mr.layer == scene::RenderLayer::MainOnly;
+    };
     const auto apply_overrides = [&](Entity entity, render::Material& m) {
         const auto* o = w.get<gameplay::MaterialOverridesComponent>(entity);
         if (!o) return;
@@ -2122,6 +2147,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         m.metallic = mr.metallic;
         m.roughness = mr.roughness;
         m.cast_shadows = mr.cast_shadows;
+        apply_layer(mr, m);
         m.uv_offset = default_material.uv_offset;
         m.emissive = default_material.emissive;
         m.emissive_strength = default_material.emissive_strength;
@@ -2191,6 +2217,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                 }
             }
             m.cast_shadows = mr.cast_shadows;
+        apply_layer(mr, m);
             apply_row_overrides(overrides, m);
             emit(*mesh, m);
             ++stats.meshes;
@@ -2215,6 +2242,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             m.base_color = {m.base_color.r * mr.base_color.r, m.base_color.g * mr.base_color.g,
                             m.base_color.b * mr.base_color.b, m.base_color.a * mr.base_color.a};
             m.cast_shadows = mr.cast_shadows;
+        apply_layer(mr, m);
             apply_row_overrides(overrides, m);
             const GpuModel& gm = **model;
             // Morph targets: the entity's own weights, else its node's (the Animator writes the
@@ -2335,6 +2363,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             }
         }
         m.cast_shadows = mr.cast_shadows;
+        apply_layer(mr, m);
         apply_row_overrides(overrides, m);
         emit(*mesh, m);
         ++stats.meshes;
