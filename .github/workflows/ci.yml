@@ -158,6 +158,7 @@ jobs:
             build/player.png
             build/player_gles.png
             build/test_output/cli_smoke/*.png
+            build/test_output/reference_scenes/**/*.png
           if-no-files-found: ignore
 
   android:
