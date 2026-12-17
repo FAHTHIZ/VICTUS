@@ -6,7 +6,7 @@
 
 The engine already has terrain splat layers, deterministic terrain-aware foliage scatter, chunk-local retained instance groups, LOD selection and culling. The starter library now adds three original CC0 OBJ blockout meshes (grass, fern, sapling), three SVG 2D card sources and a separate machine-readable catalogue under `library/vegetation/`.
 
-These source assets are not yet imported into the Studio Asset Store, converted into engine-ready GLBs/textures, or wired into species-based runtime rendering. They are intentionally starter geometry, not final high-definition models. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.
+The three OBJ starter models are now published in the first-party VICTUS Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models, and are not yet connected to species-based runtime rendering. The SVG cards remain source artwork pending raster/texture import support. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.
 
 ## Architecture direction
 
