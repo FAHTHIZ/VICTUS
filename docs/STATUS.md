@@ -3965,6 +3965,17 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Pointer selection in text fields (ADR-0280)
+
+Built:
+- `gameui::CaretStop`, `set_caret_stops` and `caret_at_point`: the game UI renderer reports each drawn text field's caret positions (one per code point boundary, with the scroll it drew), and a press, drag, Shift+click, double-click (word) or triple-click (all) on a field uses them. Password fields map `*` offsets back to bytes and never select by word. Drags inside drag-to-scroll views select instead of scrolling.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_gameui_tests` (19/19) "ui widgets: text fields place the caret, drag-select, double- and triple-click with the pointer": press at character 3 then drag to 8 selects 3..8 and the release keeps it; Shift+click at 1 gives 3..1; double-click in "world" selects 6..11, triple-click 0..11, a double-click drag grows from the word; an unreported field puts the caret at the end; a password field maps drawn offset 2 of "ééé" to byte 4.
+- `victus_gpu_tests` (lavapipe) "gpu ui: drawn text fields report caret stops for the pointer": after one frame, "abcdefgh" yields offset 0 left of the text, 8 at the right edge, and exactly 8 increasing changes across the field.
+
+Not verified: not tried by a person with a real mouse or a touch screen; no long-press menu, touch selection handles or undo.
+
 ## 2026-12-17 — VICTUS Library: 302 CC0 animations (ADR-0279)
 
 Built:
@@ -3979,6 +3990,7 @@ Verified (2-vCPU Linux VM, GCC 15.2, Python 3.14, Blender 5.0.1):
 - Contact sheets of all 302 clips and the five Cycles previews were inspected; pose errors found there (dodges leaving hands behind, sword recoveries, prone and lying arms, push-ups, sit-ups) were fixed before export.
 
 Not verified: installing from the live raw.githubusercontent.com URL inside Studio (the URL serves the files only after this push); playing the clips in a rendered scene on Nova; byte-identical rebuilds on other Python or OS versions, so `--check` is not a CI step.
+
 ## 2026-12-17 — Italic, underline and strikethrough rich text (ADR-0278)
 
 Built:

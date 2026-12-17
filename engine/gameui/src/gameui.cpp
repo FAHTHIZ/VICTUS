@@ -9,7 +9,10 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <mutex>
+#include <tuple>
+#include <unordered_map>
 
 namespace victus::gameui {
 
@@ -42,6 +45,14 @@ struct UiFrame {
     std::size_t anchor{0};        // other end of the selection (== caret: nothing selected)
     std::array<std::uint32_t, 4> held{}; // updates Backspace/Delete/Left/Right have been held (key repeat)
     std::uint32_t blink{0};       // updates since the last edit (caret blink phase)
+    // Pointer selection (ADR-0280): caret stops reported by the renderer per field, whether the
+    // pointer is dragging a selection, and multi-click detection (updates, position, count).
+    std::unordered_map<std::uint64_t, std::vector<CaretStop>> stops;
+    bool selecting{false};
+    std::size_t select_lo{0}, select_hi{0}; // word / all a double / triple click started from
+    std::uint32_t tick{0}, last_press{0}, clicks_in_row{0};
+    math::Vec2 last_press_at;
+    Entity last_press_field;
     UiStats stats;
 };
 
@@ -472,6 +483,109 @@ Entity pick_where(Scene& scene, const UiFrame& f, math::Vec2 p, Pred&& pred) {
     return {};
 }
 
+bool is_text_field(Scene& scene, Entity e) {
+    return !e.is_null() && scene.world().has<UiTextInputComponent>(e) && !scene.world().has<UiButtonComponent>(e);
+}
+
+// Byte offset into `text` of drawn offset `drawn` (password fields draw one '*' per code point).
+std::size_t real_offset(const UiTextInputComponent& ti, std::size_t drawn) {
+    if (!ti.password) return snap_cp(ti.text, drawn);
+    std::size_t p = 0;
+    for (std::size_t i = 0; i < drawn && p < ti.text.size(); ++i) p = next_cp(ti.text, p);
+    return p;
+}
+
+std::size_t caret_from_stops(const UiFrame& f, const UiTextInputComponent& ti, Entity field, math::Vec2 p) {
+    const auto it = f.stops.find(field.bits());
+    if (it == f.stops.end() || it->second.empty() || ti.text.empty()) return ti.text.size();
+    // The line under the pointer (clamped to the first / last), then the nearest caret on it.
+    const std::vector<CaretStop>& stops = it->second;
+    float line_y0 = stops.front().y0;
+    float best_dy = std::numeric_limits<float>::max();
+    for (const CaretStop& c : stops) {
+        const float dy = p.y < c.y0 ? c.y0 - p.y : p.y >= c.y1 ? p.y - c.y1 : 0.0f;
+        if (dy < best_dy) best_dy = dy, line_y0 = c.y0;
+    }
+    std::size_t best = ti.text.size();
+    float best_dx = std::numeric_limits<float>::max();
+    for (const CaretStop& c : stops) {
+        if (c.y0 != line_y0) continue;
+        const float dx = std::abs(c.x - p.x);
+        if (dx < best_dx) best_dx = dx, best = c.offset;
+    }
+    return real_offset(ti, best);
+}
+
+// Word around byte offset `p` for double-click: a run of word characters, or of other characters.
+std::pair<std::size_t, std::size_t> word_at(std::string_view t, std::size_t p) {
+    if (t.empty()) return {0, 0};
+    p = std::min(snap_cp(t, p), t.size());
+    const std::size_t probe = p < t.size() ? p : prev_cp(t, p);
+    const bool word = word_byte(t[probe]);
+    std::size_t a = probe, b = next_cp(t, probe);
+    while (a > 0 && word_byte(t[prev_cp(t, a)]) == word) a = prev_cp(t, a);
+    while (b < t.size() && word_byte(t[b]) == word) b = next_cp(t, b);
+    return {a, b};
+}
+
+// Mouse press on a text field: start editing, place the caret under the pointer (Shift extends
+// the selection), double-click selects a word and triple-click the whole text; holding the button
+// drags the selection (drag_text_selection).
+void press_text_field(Scene& scene, UiFrame& f, const gameplay::InputSource& in, Entity field, math::Vec2 p) {
+    constexpr std::uint32_t kMultiClickUpdates = 30; // half a second at 60 updates per second
+    constexpr float kMultiClickSlop = 6.0f;          // pixels the pointer may move between clicks
+    const bool was_editing = f.editing == field;
+    if (!begin_editing(scene, field)) return;
+    const auto* ti = scene.world().get<UiTextInputComponent>(field);
+    const float dx = p.x - f.last_press_at.x, dy = p.y - f.last_press_at.y;
+    const bool again = f.last_press_field == field && f.tick - f.last_press <= kMultiClickUpdates &&
+                       dx * dx + dy * dy <= kMultiClickSlop * kMultiClickSlop;
+    f.clicks_in_row = again ? f.clicks_in_row % 3 + 1 : 1;
+    f.last_press = f.tick;
+    f.last_press_at = p;
+    f.last_press_field = field;
+    const std::size_t at = caret_from_stops(f, *ti, field, p);
+    const bool shift = in.key_down("LeftShift") || in.key_down("RightShift");
+    if (f.clicks_in_row == 3) {
+        f.select_lo = 0, f.select_hi = ti->text.size();
+    } else if (f.clicks_in_row == 2 && !ti->password) {
+        std::tie(f.select_lo, f.select_hi) = word_at(ti->text, at);
+    } else {
+        f.select_lo = f.select_hi = at;
+        if (!(shift && was_editing)) f.anchor = at;
+    }
+    if (f.clicks_in_row >= 2 && !ti->password) {
+        f.anchor = f.select_lo;
+        f.caret = f.select_hi;
+    } else if (f.clicks_in_row == 3) {
+        f.anchor = 0;
+        f.caret = ti->text.size();
+    } else {
+        f.caret = at;
+    }
+    f.selecting = true;
+    f.blink = 0;
+}
+
+// Pointer held after a press: extend the selection to the caret under the pointer. After a
+// double / triple click the selection grows from the word / text it started with.
+void drag_text_selection(Scene& scene, UiFrame& f, math::Vec2 p) {
+    const auto* ti = scene.world().get<UiTextInputComponent>(f.editing);
+    if (!ti) return;
+    const std::size_t at = caret_from_stops(f, *ti, f.editing, p);
+    if (f.clicks_in_row == 3) return; // everything is already selected
+    if (f.select_lo != f.select_hi) {
+        if (at < f.select_lo) f.anchor = f.select_hi, f.caret = at;
+        else if (at > f.select_hi) f.anchor = f.select_lo, f.caret = at;
+        else f.anchor = f.select_lo, f.caret = f.select_hi;
+    } else if (at != f.caret) {
+        f.caret = at;
+    } else {
+        return;
+    }
+    f.blink = 0;
+}
+
 bool blocks_pointer(Scene& scene, Entity e) {
     const ecs::World& w = scene.world();
     return w.has<UiPanelComponent>(e) || w.has<UiImageComponent>(e) || w.has<UiButtonComponent>(e) || w.has<UiSliderComponent>(e) ||
@@ -762,6 +876,11 @@ void update(Scene& scene, const gameplay::InputSource* input) {
     layout(scene);
     ecs::World& w = scene.world();
     UiFrame& f = frame_of(scene);
+    ++f.tick;
+    if (f.tick % 600 == 0) // forget caret stops of destroyed fields
+        std::erase_if(f.stops, [&](const auto& kv) {
+            return !w.alive(Entity{static_cast<std::uint32_t>(kv.first), static_cast<std::uint32_t>(kv.first >> 32)});
+        });
     // Events from the previous update (or delivered to scripts) are dropped; clicks made later
     // through click() (scripts, tools) survive into this frame's list.
     const std::size_t cut = std::min(f.events.size(), std::max(f.carry_from, f.delivered));
@@ -793,8 +912,15 @@ void update(Scene& scene, const gameplay::InputSource* input) {
         if (input->mouse_pressed(0)) {
             if (!f.editing.is_null() && hovered != f.editing) f.editing = {}; // click elsewhere ends editing
             if (!hovered.is_null()) f.capture = hovered;
+            if (is_text_field(scene, hovered)) press_text_field(scene, f, *input, hovered, p);
         }
         scrolled = scroll_input(scene, f, *input, p);
+        if (f.selecting) {
+            f.drag_view = {}; // a drag inside a text field selects text, it does not scroll the view
+            f.dragging = false;
+            if (!input->mouse_down(0) || f.editing.is_null()) f.selecting = false;
+            else drag_text_selection(scene, f, p);
+        }
         if (!f.capture.is_null()) {
             const bool slider = w.has<UiSliderComponent>(f.capture);
             if (slider && input->mouse_down(0)) { // dragging: the value follows the pointer anywhere
@@ -938,6 +1064,7 @@ bool begin_editing(Scene& scene, Entity field) {
     const auto* ti = scene.world().alive(field) ? scene.world().get<UiTextInputComponent>(field) : nullptr;
     if (!ti || !is_interactable(scene, field)) return false;
     UiFrame& f = frame_of(scene);
+    if (f.editing == field) return true; // already editing: keep the caret and selection
     f.editing = field;
     f.focus = field;
     f.caret = f.anchor = ti->text.size();
@@ -960,6 +1087,15 @@ void set_text_selection(Scene& scene, std::size_t anchor, std::size_t caret) {
     f.anchor = snap_cp(ti->text, anchor);
     f.caret = snap_cp(ti->text, caret);
     f.blink = 0;
+}
+
+void set_caret_stops(Scene& scene, Entity field, std::vector<CaretStop> stops) {
+    frame_of(scene).stops[field.bits()] = std::move(stops);
+}
+
+std::size_t caret_at_point(Scene& scene, Entity field, math::Vec2 p) {
+    const auto* ti = scene.world().alive(field) ? scene.world().get<UiTextInputComponent>(field) : nullptr;
+    return ti ? caret_from_stops(frame_of(scene), *ti, field, p) : 0;
 }
 
 std::vector<TextRun> parse_rich_text(std::string_view text, math::Color base, bool bold, float opacity) {

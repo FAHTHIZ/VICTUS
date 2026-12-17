@@ -426,3 +426,43 @@ TEST_CASE("gpu ui: rich text underline, strikethrough and italic draw") {
     CHECK(plain < 40);
     CHECK(differ > upright_px / 4);
 }
+
+// Pointer selection (ADR-0280): after a frame, a text field's caret positions come from the shaped
+// layout, so a point left of the text is offset 0, right of it the end, and offsets grow with x.
+TEST_CASE("gpu ui: drawn text fields report caret stops for the pointer") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    gameui::register_components();
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam).projection = scene::CameraComponent::Projection::Orthographic;
+    const scene::Entity canvas = s.create("HUD");
+    s.world().add<gameui::UiCanvasComponent>(canvas).reference_size = {static_cast<float>(W), static_cast<float>(H)};
+    const scene::Entity field = rect(s, canvas, "Field", {10, 20}, {300, 44});
+    s.world().add<gameui::UiTextInputComponent>(field).text = "abcdefgh";
+    s.update_transforms();
+    gameui::layout(s);
+    CHECK(gameui::caret_at_point(s, field, {20, 42}) == 8); // nothing drawn yet: the end
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto view = runtime::SceneView::create(ctx, rhi::Format::RGBA8_UNORM);
+    REQUIRE(view.ok());
+    auto target = test::make_target(W, H);
+    runtime::SceneViewOptions o;
+    auto cmd = dev.begin_commands();
+    auto st = (*view)->render(cmd, s, assets, target, W, H, o);
+    REQUIRE_MESSAGE(st.ok(), (st.ok() ? "" : st.error().message));
+    cmd.submit_and_wait();
+    CHECK(gameui::caret_at_point(s, field, {0, 42}) == 0);
+    CHECK(gameui::caret_at_point(s, field, {309, 42}) == 8);
+    std::size_t last = 0, distinct = 0;
+    for (float x = 10; x < 310; x += 2) {
+        const std::size_t c = gameui::caret_at_point(s, field, {x, 42});
+        CHECK(c >= last);
+        distinct += c != last ? 1 : 0;
+        last = c;
+    }
+    MESSAGE("caret stops: " << distinct << " changes across the field");
+    CHECK(distinct == 8);
+}
