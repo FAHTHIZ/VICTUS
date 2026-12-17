@@ -324,6 +324,46 @@ TEST_CASE("spring bones: gravity, colliders, weight, teleport reset and hierarch
     CHECK(st2.joints == 4);
 }
 
+TEST_CASE("spring bones: capsule colliders hold a chain along their whole length") {
+    // The capsule's closest point is clamped to its segment.
+    const SpringSphere cap{{0, 0, 0}, 0.1f, {1, 0, 0}, true};
+    CHECK(near(spring_collider_closest(cap, {0.4f, 2, 0}), {0.4f, 0, 0}));
+    CHECK(near(spring_collider_closest(cap, {-3, 0, 0}), {0, 0, 0}));
+    CHECK(near(spring_collider_closest(cap, {5, 1, 0}), {1, 0, 0}));
+    CHECK(near(spring_collider_closest(SpringSphere{{2, 0, 0}, 0.1f}, {9, 9, 9}), {2, 0, 0}));
+
+    // A horizontal chain under gravity drapes over a capsule running along it. A sphere at the
+    // capsule's start alone would let the far joints fall.
+    auto settle = [](bool capsule) {
+        Tail held;
+        held.t(held.root).rotation = Quat::axis_angle({0, 0, 1}, std::numbers::pi_v<float> / 2.0f);
+        held.sb().gravity = 2.0f;
+        held.sb().stiffness = 0.0f;
+        held.sb().radius = 0.0f;
+        const Entity bar = held.scene.create("Bar");
+        held.t(bar).position = {0.2f, -0.12f, 0};
+        auto& col = held.scene.world().add<SpringColliderComponent>(bar);
+        col.radius = 0.1f;
+        col.capsule = capsule;
+        col.tail = {0.8f, 0, 0};
+        apply_spring_bones(held.scene, 1.0f / 60.0f);
+        for (int i = 0; i < 240; ++i) {
+            apply_spring_bones(held.scene, 1.0f / 60.0f);
+            if (!capsule) continue;
+            const SpringSphere world{{0.2f, -0.12f, 0}, 0.1f, {1.0f, -0.12f, 0}, true};
+            for (Entity e : {held.j1, held.j2, held.j3}) {
+                const Vec3 p = world_pos(held.scene, e);
+                CHECK(math::length(p - spring_collider_closest(world, p)) >= 0.1f - 2e-3f);
+            }
+        }
+        return world_pos(held.scene, held.j3);
+    };
+    const Vec3 on_capsule = settle(true);
+    const Vec3 on_sphere = settle(false);
+    CHECK(on_capsule.y > -0.3f);           // held near the bar
+    CHECK(on_sphere.y < on_capsule.y - 0.2f); // a sphere alone lets the tip drop
+}
+
 TEST_CASE("spring bones: frame rate independent, virtual tips, lines and serialization") {
     // Same motion at 30, 60 and 144 fps ends in nearly the same place (fixed 60 Hz sub-steps).
     auto run = [](float fps) {

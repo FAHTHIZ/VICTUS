@@ -4,7 +4,7 @@
 // A `SpringBone` component on a joint makes that joint and every descendant follow the animated
 // pose loosely: each bone's tail is a Verlet particle pulled back toward its animated direction by
 // `stiffness`, slowed by `drag`, pushed by gravity and wind, kept at its bone length and pushed out
-// of `SpringCollider` spheres. Bones are rotated toward their simulated tails afterwards, so bone
+// of `SpringCollider` spheres and capsules. Bones are rotated toward their simulated tails afterwards, so bone
 // lengths never change and skinning stays rigid. The model follows the VRM 1.0 SpringBone
 // constraint (vrm-c/vrm-specification, `VRMC_springBone`), with a fixed 60 Hz sub-step, a
 // teleport reset and an animated-pose blend weight added.
@@ -35,10 +35,18 @@ struct SpringParams {
     float radius{0.02f};             // collision radius of each tail, metres
 };
 
+// A sphere, or a capsule when `capsule` is set: every point within `radius` of the segment from
+// `center` to `tail` (VRM `shape.capsule`).
 struct SpringSphere {
     math::Vec3 center;
     float radius{0};
+    math::Vec3 tail{};
+    bool capsule{false};
 };
+
+// The point of a collider's core (its centre, or the closest point on a capsule's segment)
+// nearest to `p`.
+[[nodiscard]] math::Vec3 spring_collider_closest(const SpringSphere& s, math::Vec3 p) noexcept;
 
 // One Verlet step of a bone tail. `head` is the bone's (already simulated) start, `animated_tail`
 // where the animated pose puts its end, `current`/`previous` the tail particle, `length` the bone
@@ -67,6 +75,8 @@ struct SpringBoneComponent {
 struct SpringColliderComponent {
     float radius{0.1f};
     math::Vec3 offset{};           // sphere centre in the entity's local space
+    bool capsule{false};           // a capsule from `offset` to `tail` instead of a sphere
+    math::Vec3 tail{};             // capsule's other end in the entity's local space
     std::uint32_t groups{1};       // bit mask matched against SpringBone::collider_mask
 };
 
@@ -90,7 +100,7 @@ SpringBoneStats apply_spring_bones(scene::Scene& scene, float dt);
 // a cut or an editor stop).
 void reset_spring_bones(scene::Scene& scene);
 
-// Debug lines: simulated bones and collider spheres (three circles each).
+// Debug lines: simulated bones and colliders (three circles per sphere or capsule end).
 void spring_bone_lines(scene::Scene& scene, const std::function<void(math::Vec3, math::Vec3)>& emit);
 
 } // namespace victus::animation
