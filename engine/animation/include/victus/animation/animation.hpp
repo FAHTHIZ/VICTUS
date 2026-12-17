@@ -10,6 +10,7 @@
 #include "victus/animation/controller.hpp"
 #include "victus/animation/foot_placement.hpp"
 #include "victus/animation/ik.hpp"
+#include "victus/animation/spring_bone.hpp"
 #include "victus/animation/sprite.hpp"
 #include "victus/core/math.hpp"
 #include "victus/core/result.hpp"
@@ -228,6 +229,7 @@ struct AnimationStats {
     std::uint32_t detail_reduced{0}; // animators with detail joints eased out by skeleton LOD (ADR-0221)
     IkStats ik; // inverse kinematics applied after the animated pose (ik.hpp)
     FootPlacementStats feet; // foot placement before IK (foot_placement.hpp; needs a ground probe)
+    SpringBoneStats springs; // secondary motion after IK (spring_bone.hpp, ADR-0263)
 };
 
 // Reads a .vanim asset's text by its path (relative to the assets folder).

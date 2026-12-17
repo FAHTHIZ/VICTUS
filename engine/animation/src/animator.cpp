@@ -3,6 +3,7 @@
 #include "victus/animation/crowd.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/animation/retarget.hpp"
+#include "victus/animation/spring.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/jobs.hpp"
 #include "victus/core/log.hpp"
@@ -64,6 +65,7 @@ void register_components() {
     });
     register_ik_components();
     register_foot_placement_components();
+    register_spring_bone_components();
     register_crowd_components();
 }
 
@@ -101,6 +103,13 @@ struct ControllerRun {
         float weight{0};
     };
     std::vector<Twist> twists; // resolved ControllerTwist drivers (ADR-0182)
+    // Inertialized transitions (ADR-0262): the base output of the last two frames feeds the
+    // offsets when an inertial transition fires; kept only by controllers that have one.
+    Inertializer inertia;
+    bool inertial_pending{false};
+    float inertial_duration{0};
+    std::vector<NodePose> hist_last, hist_prev;
+    float hist_dt{0};
 };
 
 // One extra controller layer (ADR-0074): its own state machine over the shared parameters.
@@ -613,9 +622,16 @@ void sample_state(ControllerRun& r, const AnimationSet& set, const Playback& pb,
 // Enters `to` with a cross-fade. A transition fired mid-fade freezes the last output pose as the
 // fade source (so the blend never pops), then fades from that snapshot.
 void enter_run(ControllerRun& r, const std::vector<NodePose>& last_out, std::size_t n, std::int32_t to, float fade,
-               float offset) {
-    if (fade > 0 && r.cur.state >= 0) {
-        if (r.fading) {
+               float offset, bool inertial = false) {
+    r.inertial_pending = false;
+    if (inertial && fade > 0 && r.cur.state >= 0 && r.hist_last.size() == n && n > 0) {
+        // Only the destination is sampled from now on; the offsets are taken once its first pose exists.
+        r.fading = r.frozen = false;
+        r.frozen_pose.clear();
+        r.inertial_pending = true;
+        r.inertial_duration = fade;
+    } else if (fade > 0 && r.cur.state >= 0) {
+        if (r.fading || r.inertia.active()) {
             r.frozen = last_out.size() == n && n > 0;
             if (r.frozen) r.frozen_pose = last_out;
             r.fading = r.frozen;
@@ -624,18 +640,21 @@ void enter_run(ControllerRun& r, const std::vector<NodePose>& last_out, std::siz
             r.frozen = false;
             r.fading = true;
         }
+        r.inertia.reset(); // an inertializing pose is frozen above and cross-faded from instead
         r.fade_duration = fade;
         r.fade_elapsed = 0;
     } else {
         r.fading = r.frozen = false;
+        r.inertia.reset();
     }
     r.cur = {to, offset, false, offset};
 }
 
-void enter_state(AnimatorState& s, AnimatorComponent& a, std::int32_t to, float fade, float offset) {
+void enter_state(AnimatorState& s, AnimatorComponent& a, std::int32_t to, float fade, float offset,
+                 bool inertial = false) {
     ControllerRun& r = s.ctl;
     const std::size_t n = s.set ? s.set->nodes.size() : 0;
-    enter_run(r, s.layers.empty() ? s.pose : s.base_out, n, to, fade, offset);
+    enter_run(r, s.layers.empty() ? s.pose : s.base_out, n, to, fade, offset, inertial);
     a.clip = r.ctrl->states[static_cast<std::size_t>(to)].name;
     s.clip_name = a.clip;
     s.finished = false;
@@ -873,12 +892,16 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
         if (const ControllerTransition* t = pick_transition(r)) {
             for (const Condition& cond : t->conditions)
                 if (cond.op == ConditionOp::Trigger) r.params[static_cast<std::size_t>(cond.index)] = 0;
-            enter_state(s, a, t->to, t->duration, t->offset);
+            enter_state(s, a, t->to, t->duration, t->offset, t->inertial);
             ++w.transitions;
         }
     }
     sample_state(r, set, r.cur, s.pose, w.channels);
     pin_root(r, set, r.cur, s.pose);
+    if (r.inertial_pending) {
+        r.inertial_pending = false;
+        r.inertia.begin(r.hist_prev, r.hist_last, r.hist_dt, s.pose, r.inertial_duration);
+    }
     float fade_weight = 1.0f;
     if (r.fading)
         fade_weight = r.fade_duration > 0.0f ? std::clamp((r.fade_elapsed + std::abs(dt)) / r.fade_duration, 0.0f, 1.0f) : 1.0f;
@@ -919,6 +942,12 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
             r.fading = r.frozen = false;
             r.frozen_pose.clear();
         }
+    }
+    if (r.inertia.active()) r.inertia.apply(s.pose, dt);
+    if (r.ctrl->has_inertial_transitions()) {
+        std::swap(r.hist_prev, r.hist_last);
+        r.hist_last = s.pose;
+        r.hist_dt = std::abs(dt);
     }
     s.finished = r.cur.finished;
     a.time = (r.ctrl->states[static_cast<std::size_t>(r.cur.state)].loop ? frac(r.cur.norm) : r.cur.norm) *
@@ -1324,6 +1353,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
+    stats_.springs = apply_spring_bones(scene, dt);
 }
 
 void AnimationSystem::set_ground_probe(GroundProbe probe) { impl_->settings.ground = std::move(probe); }
@@ -1349,6 +1379,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
+    stats_.springs = apply_spring_bones(scene, dt);
     return true;
 }
 
@@ -1413,6 +1444,7 @@ AnimatorStatus AnimationSystem::status(Scene& scene, Entity e) {
         st.bound_nodes = s->bound;
         for (const auto v : s->animated) st.animated_nodes += v;
         if (r.fading && r.fade_duration > 0.0f) st.blend = std::clamp(r.fade_elapsed / r.fade_duration, 0.0f, 1.0f);
+        else if (r.inertia.active()) st.blend = r.inertia.progress();
         return st;
     }
     st.clip = a->clip;
@@ -1549,6 +1581,9 @@ ControllerStatus AnimationSystem::controller_status(Scene& scene, Entity e) {
     if (r->fading) {
         out.blend = r->fade_duration > 0 ? std::clamp(r->fade_elapsed / r->fade_duration, 0.0f, 1.0f) : 1.0f;
         out.previous_state = r->frozen ? std::string("(blend)") : c.states[static_cast<std::size_t>(r->prev.state)].name;
+    } else if (r->inertia.active()) {
+        out.blend = r->inertia.progress();
+        out.previous_state = "(inertial)";
     }
     for (std::size_t i = 0; i < c.layers.size() && i < s->layers.size(); ++i) {
         const LayerRun& lr = s->layers[i];
