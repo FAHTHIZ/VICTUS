@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0271: Link conditioner profiles, view time in input and server-side rewind for hits
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Networking was tested on loopback only (KNOWN_LIMITATIONS "Networking (ENet)"). `with_conditions` (ADR-0020) already emulated latency, jitter, loss and a bandwidth cap, but nothing ran the session under it at realistic round trips, it could not duplicate or reorder packets, and shots were tested against the present on the server, so a client with 100 ms RTT had to lead moving targets by the full delay. Unreal (PktLag, PktLoss, PktDup, PktOrder), Unity Transport's network simulator and Valve's Source lag compensation (https://developer.valvesoftware.com/wiki/Lag_Compensation) are the references. Kernel `tc netem` is not available in the development VM (no `sch_netem` module), so emulation has to stay in-process.
+
+**Decision:**
+- `LinkConditions` gains `duplicate`, `reorder` and `reorder_ms` and `parse_conditions` accepts `profile=lan|good|average|poor|terrible`, with later keys overriding the preset. Reliable packets are never lost or duplicated (a lost one is delayed by a retransmit round trip) and stay in order. Every random choice comes from `seed`, and a random number is drawn only for a feature that is on, so existing seeded runs repeat exactly. The decorator sits on the `Transport` interface, above ENet, so tests, `victus serve/simulate/run --conditions` and Studio's Link conditions field use the same code.
+- Protocol version 5: every client input packet ends with the client's render time (the server time, in ticks / 60 s, at which it shows remote entities). The server stores it with each input frame and uses the frame's value when the frame is consumed.
+- The server records the local Transform of every networked root once per tick, for `max_rewind` plus one tick (`ServerOptions::max_rewind`, default 0.25 s, 0 = off). `NetContext::lag_view(shooter)` returns the claimed view time of the shooter's owner, clamped to `[now - max_rewind, now]`, and counts queries and clamps in `NetDiagnostics`/`ClientDiagnostics`. Server-owned shooters, the host's own player and other roles get no rewind.
+- `net::rewind_raycast` tests a ray against the colliders of networked entities moved back to that time (sphere, box, capsule, cylinder as capsule, character controller as capsule) with the shooter's own hierarchy excluded and non-networked colliders, at their present pose, blocking the ray. Luau gets `net.rewind_raycast(origin, direction, max_distance?, mask?, shooter?)` (script API 1.2, a new minor version; 1.1 scripts are unchanged) and `net.stats()` reports `rewinds` and `rewinds_clamped`. The built-in Shooter behaviour stamps each projectile with its shooter's view time, and projectile hits on networked targets are tested against the target's pose at view time plus the projectile's age.
+- Remote entities that stop moving are left out of delta snapshots. The interpolator now marks such an entity as still at the time of the snapshot that omitted it, so it does not extrapolate past its last pose and does not jump when it moves again. A spawn that arrives after newer snapshots (reliable channel slower than unreliable) uses the newest snapshot state.
+- The server input queue keeps its existing behaviour: hold the last frame when the queue is empty and merge only when it is longer than `input_buffer`; merging now keeps the newest key state with the presses of the skipped frames. A skew-accounting variant (count held ticks and pay them back) was measured and rejected: at 100 ms RTT and 40 ms jitter it raised corrections from 0 to 28, and to 36-51 in every row without payback.
+
+**Consequences:**
+- Memory: about 16 poses per networked root (0.25 s at 60 Hz), a few KB for a typical session. One extra double per input packet (8 bytes, about 98 bytes per input packet at 60 Hz).
+- A client can claim any view time; the server bounds the advantage to `max_rewind`. Shots are judged as the shooter saw them, so a target can be hit just after it reached cover on its own screen (the usual trade-off of server rewind).
+- Only transforms are rewound; animation poses and non-networked moving objects are not. Physics queries other than `rewind_raycast` still see the present.
+- Old clients (protocol 4) are refused, as every protocol change does.
+- Real-socket tests under kernel netem, NAT traversal and host migration remain open.
+
 ### ADR-0270: Nested prefabs and prefab variants
 
 **Status:** Accepted (2026-12-17).

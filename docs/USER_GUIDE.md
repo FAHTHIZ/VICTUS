@@ -180,11 +180,25 @@ A capture stores every frame's input (keys, mouse, gamepads), the frame times, t
 ./build/bin/victus run Arena --host --port 27015 --name host       # or: host a session and play in it (listen server)
 ./build/bin/victus simulate Arena --connect 127.0.0.1:27015 --name bot --hold D --frames 600   # headless test client
 ./build/bin/victus simulate Arena --connect 127.0.0.1:27015 --conditions latency=80,jitter=15,loss=0.05
+./build/bin/victus serve Arena --conditions profile=poor           # or emulate a bad link on the server side
 ~~~
 
 ### How sessions work
 
 The server owns the game: it runs scripts and physics, spawns a copy of the scene's player template (an entity whose `NetworkIdentity` has `player_template` on) for every client, applies each client's input to that player only, and sends snapshots of every `NetworkIdentity` entity (transform, velocity, script-declared values) 30 times a second, each encoded as millimetre deltas against the last snapshot the client acknowledged (entities the client already knows cost nothing). Clients predict their own player and reconcile with the server, and interpolate everyone else 100 ms in the past. Scripts get `net.role/is_server/is_client/authority/id/connected/local_player/clients/stats`, `net.send(name, value, to?)` with `on_net_message(name, value, sender)`, and entity `set_net/get_net` (replicated values), `has_authority`, `is_local`, `owner`. Clients of a different game or engine build are refused. `--conditions` emulates latency, jitter and loss on either side. Traffic is encrypted and authenticated by default: `victus serve` creates a server key in `<project>/.victus/server.key` and prints its public half (`encrypted; server key 43ae...`); players can pin it with `--server-key <hex>` so nobody can pose as the server, and `victus serve --password <p>` makes players send `--password <p>` (only ever over the encrypted channel). Forged, altered and replayed packets are dropped. `--insecure` on both sides turns encryption off for trusted networks. With `--host` (also on exported games' `victus_player`) a player hosts the session and plays in it: the host's character is simulated by the server with no network delay, shows up as player 0 to everyone, and the session ends when the host quits; use `victus serve` for fair or long-running games. Hosting takes the same `--port`, `--max-clients`, `--key`, `--password` and `--insecure` options as `victus serve`. Dropped connections recover on their own: the server keeps a player's character for 30 s after the connection drops, and the client keeps trying to rejoin for 20 s and gets the same character, score and player number back. Scripts see `client_joined`, `client_dropped`, `client_rejoined` and `client_left` in `on_net_message` on the server.
+
+### Testing with lag and lag-compensated shots
+
+`--conditions` (and the Link conditions field in Window > Network) takes `latency` (ms, one way), `jitter` (ms), `loss`, `duplicate` and `reorder` (0..1), `reorder_ms`, `bandwidth` (kbit/s) and `seed`, or a preset with `profile=lan`, `good`, `average`, `poor` or `terrible` that later keys override (`profile=poor,loss=0.1`). Latency applies to what that side sends, so conditioning both the server and the client doubles the round trip. The same seed gives the same drops every run.
+
+On a server, hits can be tested against what the shooting player saw: `net.rewind_raycast(origin, direction, max_distance, mask, shooter)` moves networked entities back to the moment that player's screen showed (at most 250 ms; older claims are clamped) and returns `{entity, root, point, normal, distance, rewind_ms, clamped}` or nil. Pass the shooting entity as `shooter` so its own colliders are skipped. On clients and offline it tests the present. The built-in Shooter behaviour does the same for its projectiles. `net.stats()` reports `rewinds` and `rewinds_clamped`. Moving scenery that is not networked and animation poses are not rewound.
+
+~~~lua
+-- server: a hitscan shot fired by the player that owns `self`
+local e = self.entity
+local hit = net.rewind_raycast(e.world_position, e.forward, 100, nil, e)
+if hit then print(hit.entity.name, hit.distance, hit.rewind_ms) end
+~~~
 
 In the editor, Play > Play as Host (or the toolbar's Play button with Play > Network Mode set to Host) runs Play mode as such a session with you as player 0; Window > Network shows the server key and a ready-to-copy join command, bandwidth graphs, connected players and every replicated entity with its owner and traffic. `victus_editor <project> --host --port 27960 --show network` opens straight into it. Set In-editor clients (Network window, or `--clients 2`) to add up to three more players inside the editor, each with its own world; the toolbar's View menu or Ctrl+1..4 picks which player you see and control.
 
