@@ -8,6 +8,7 @@
 #include "victus/animation/retarget.hpp"
 #include "victus/animation/sprite.hpp"
 #include "victus/assets/database.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/platform/platform.hpp"
 #include "victus/project/project.hpp"
 #include "victus/runtime/surface_shader.hpp"
@@ -42,6 +43,7 @@ std::string_view to_string(Category c) noexcept {
         case Category::Prefab: return "prefab";
         case Category::Scene: return "scene";
         case Category::Entity: return "entity";
+        case Category::Localization: return "localization";
     }
     return "unknown";
 }
@@ -522,6 +524,17 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
                          std::format("{}: plugin '{}' library {} is not built", rel, m.name, lib->second),
                          "Build the plugin library (see docs/PLUGINS.md).");
         }
+    }
+
+    // String tables (ADR-0272): tables that do not load are errors; plural entries without a form
+    // the locale's plural rules need are warnings (the 'other' form is shown instead).
+    if (const auto loc = gameui::Localization::load(assets, proj.settings().default_locale)) {
+        const auto path_of = [](const std::string& m) { return m.substr(0, m.find(':')); };
+        for (const std::string& m : loc->errors())
+            sink.error(Category::Localization, path_of(m), m, "Fix the string table (docs/USER_GUIDE.md#localization).");
+        for (const std::string& m : gameui::missing_plural_forms(*loc))
+            sink.add(Severity::Warning, Category::Localization, path_of(m), m,
+                     "Add the missing plural form to the entry; until then the 'other' form is shown.");
     }
     return report;
 }
