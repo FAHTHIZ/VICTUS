@@ -122,6 +122,19 @@ int audio_reverb_decay(lua_State* L) {
     return 1;
 }
 
+// audio.set_reverb_damping(0..1): high-frequency absorption of the reverb tail (ADR-0273).
+int audio_set_reverb_damping(lua_State* L) {
+    const float v = static_cast<float>(luaL_checknumber(L, 1));
+    if (auto* a = audio_of(L)) a->set_reverb_damping(v);
+    return 0;
+}
+
+int audio_reverb_damping(lua_State* L) {
+    auto* a = audio_of(L);
+    lua_pushnumber(L, a ? a->reverb_damping() : 0.0);
+    return 1;
+}
+
 int audio_available(lua_State* L) {
     lua_pushboolean(L, audio_of(L) != nullptr);
     return 1;
@@ -196,6 +209,8 @@ int audio_acoustics(lua_State* L) {
     lua_setfield(L, -2, "underwater");
     lua_pushnumber(L, st.decay);
     lua_setfield(L, -2, "decay");
+    lua_pushnumber(L, st.damping);
+    lua_setfield(L, -2, "damping");
     lua_pushnumber(L, st.rays);
     lua_setfield(L, -2, "rays");
     lua_pushnumber(L, st.occluded);
