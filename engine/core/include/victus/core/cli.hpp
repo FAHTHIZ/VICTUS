@@ -26,6 +26,8 @@ public:
     [[nodiscard]] double get_number(std::string_view name, double fallback) const;
     [[nodiscard]] const std::vector<std::string>& extra() const noexcept { return extra_; }
     [[nodiscard]] std::string help() const;
+    // True when the arguments held --help or -h (and the program has no --help option of its own).
+    [[nodiscard]] bool help_requested() const noexcept { return help_requested_; }
 
 private:
     struct Spec {
@@ -38,6 +40,7 @@ private:
     std::vector<Spec> positionals_;
     std::map<std::string, std::string, std::less<>> values_;
     std::vector<std::string> extra_;
+    bool help_requested_{false};
 };
 
 } // namespace victus::cli
