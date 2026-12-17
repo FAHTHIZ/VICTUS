@@ -581,6 +581,18 @@ bool Editor::graph_update_function(std::string_view name, graph::GraphFunction f
     if (function.name != old_name)
         for (auto& n : graph_.nodes)
             if (function_node(n) && n.config["function"].as_string_or("") == old_name) n.config.set("function", json::Value(function.name));
+    // A local renamed in place (same position) keeps its Get/Set nodes.
+    const auto& old_locals = graph_.functions[index].locals;
+    for (std::size_t k = 0; k < old_locals.size() && k < function.locals.size(); ++k) {
+        const std::string& from = old_locals[k].name;
+        const std::string& to = function.locals[k].name;
+        if (from == to || graph_.variable(from)) continue;
+        for (auto& n : graph_.nodes) {
+            const graph::NodeDesc* d = graph::find_node_desc(n.type);
+            if (d && (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable) && n.config["variable"].as_string_or("") == from)
+                n.config.set("variable", json::Value(to));
+        }
+    }
     // Links to pins that no longer exist would point nowhere: drop them.
     graph_.functions[index] = std::move(function);
     std::erase_if(graph_.links, [&](const graph::GraphLink& l) {
@@ -722,6 +734,8 @@ std::vector<Editor::GraphWatch> Editor::graph_watches() const {
                 w.value = v.value;
                 w.type = v.type;
                 out.push_back(std::move(w));
+            } else if (v.name.starts_with("l_") && v.name.size() > 2) { // a function-local variable
+                out.push_back({0, v.name.substr(2) + " (local)", v.value, v.type});
             }
         }
         // Graph variables live on the script instance (exposed ones under their own name).
@@ -980,6 +994,59 @@ void Editor::draw_graph_side_panel() {
             ImGui::Indent();
             edit_params("Inputs", next.inputs, true);
             edit_params("Outputs", next.outputs, false);
+            // Locals: fresh on every call; Get/Set Variable nodes inside the function use them.
+            ImGui::TextDisabled("Local variables");
+            std::optional<std::size_t> drop_local;
+            for (std::size_t k = 0; k < next.locals.size(); ++k) {
+                ImGui::PushID(static_cast<int>(k) + 2000);
+                graph::GraphVariable& lv = next.locals[k];
+                ImGui::SetNextItemWidth(100);
+                if (ImGui::InputText("##lname", &lv.name)) edited = true;
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(80);
+                const std::string tn(graph::pin_type_name(lv.type));
+                if (ImGui::BeginCombo("##ltype", tn.c_str())) {
+                    for (PinType t : kVariableTypes) {
+                        const std::string label_t(graph::pin_type_name(t));
+                        if (ImGui::Selectable(label_t.c_str(), t == lv.type) && t != lv.type) {
+                            lv.type = t;
+                            lv.default_value = type_default(t);
+                            edited = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) drop_local = k;
+                if (lv.type != PinType::Entity && lv.type != PinType::Any) {
+                    ImGui::SetNextItemWidth(-1);
+                    if (edit_literal("##ldefault", lv.type, lv.default_value)) edited = true;
+                }
+                ImGui::PopID();
+            }
+            if (drop_local) {
+                next.locals.erase(next.locals.begin() + static_cast<std::ptrdiff_t>(*drop_local));
+                edited = true;
+            }
+            if (ImGui::SmallButton("+ Local")) {
+                std::string lname = "temp";
+                for (int k = 2; std::ranges::any_of(next.locals, [&](const graph::GraphVariable& v) { return v.name == lname; }); ++k)
+                    lname = std::format("temp{}", k);
+                next.locals.push_back({lname, PinType::Number, json::Value(0.0), false});
+                edited = true;
+            }
+            if (!next.locals.empty()) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Get##local")) {
+                    if (const auto nid = graph_add_node("variable.get", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                        (void)graph_set_config(nid, "variable", json::Value(next.locals.back().name));
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Set##local")) {
+                    if (const auto nid = graph_add_node("variable.set", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                        (void)graph_set_config(nid, "variable", json::Value(next.locals.back().name));
+                }
+            }
             ImGui::Unindent();
             if (edited && !(next.name != fn.name && graph_.function(next.name))) (void)graph_update_function(fn.name, next);
             ImGui::Separator();
@@ -1033,6 +1100,12 @@ void Editor::draw_graph_side_panel() {
             if (ImGui::BeginCombo("Variable", cur.empty() ? "(none)" : cur.c_str())) {
                 for (const auto& v : graph_.variables)
                     if (ImGui::Selectable(v.name.c_str(), v.name == cur)) (void)graph_set_config(id, "variable", json::Value(v.name));
+                for (const auto& f : graph_.functions)
+                    for (const auto& v : f.locals) {
+                        if (graph_.variable(v.name)) continue; // shadowed name: listed once above
+                        const std::string label = std::format("{}  (local, {})", v.name, f.name);
+                        if (ImGui::Selectable(label.c_str(), v.name == cur)) (void)graph_set_config(id, "variable", json::Value(v.name));
+                    }
                 ImGui::EndCombo();
             }
         }

@@ -3965,6 +3965,18 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Visual scripting: function-local variables (ADR-0269)
+
+Built:
+- `GraphFunction::locals`: typed local variables per function, saved as `locals` in the function's JSON. Get/Set Variable nodes inside the function use them; they compile to `local l_<name> = <default>` at the top of the function, so each call (including recursive calls) starts fresh. Using a local outside its function, an invalid or duplicate name, or an Exec type is an error on the node or function.
+- Studio: a Local variables list under each function (name, type, default, Get/Set buttons), locals in the variable picker, renaming a local retargets its nodes, and the Paused section shows locals as `name (local)` when stopped inside the function.
+
+Verified (2-vCPU Linux VM, GCC 15.2):
+- `victus_script_tests`: 135/135 cases. New case: `sum_to(n)` sums a For Range into a local; two calls produce tag `Sum.10` (not 16 as a shared field would), the output has `local l_acc = 0` and no `self.acc`, it round-trips, and the error cases are reported.
+- `victus_editor_tests -tc="*graph*"`: the studio functions case now adds a local, types a Get node from it, renames it (the node follows) and removes it.
+
+Not verified: the locals list was not opened in a screenshot.
+
 ## 2026-12-17 — Visual scripting: functions, events, Delay, comment frames and node breakpoints (ADR-0269)
 
 Built:

@@ -1825,6 +1825,21 @@ TEST_CASE("studio: graph functions, comment frames and node breakpoints with pin
     CHECK(ed.editing_graph().links.size() == links - 1); // entry.arg -> add.a
     REQUIRE(ed.graph_undo());
     CHECK(ed.editing_graph().links.size() == links);
+    // Function-local variables: Get/Set nodes follow a rename; undo restores it.
+    fn = *ed.editing_graph().function("add_one");
+    fn.locals.push_back({"tmp", graph::PinType::Number, json::Value(0.0), false});
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    const auto local_get = ed.graph_add_node("variable.get", 260, 380);
+    REQUIRE(ed.graph_set_config(local_get, "variable", json::Value("tmp")));
+    CHECK(ed.editing_graph().output_pins(*ed.editing_graph().node(local_get)).back().type == graph::PinType::Number);
+    fn.locals[0].name = "scratch";
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    CHECK(ed.editing_graph().node(local_get)->config["variable"].as_string_or("") == "scratch");
+    REQUIRE(ed.graph_remove_node(local_get));
+    fn.locals.clear();
+    REQUIRE(ed.graph_update_function("add_one", fn));
+    CHECK(ed.graph_diagnostics().empty());
+
     // Removing the function leaves errors on the nodes that use it.
     REQUIRE(ed.graph_remove_function("add_one"));
     CHECK_FALSE(ed.graph_diagnostics().empty());
