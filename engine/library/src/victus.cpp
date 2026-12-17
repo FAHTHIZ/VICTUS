@@ -103,7 +103,10 @@ public:
             std::uint64_t total = 0;
             const json::Value& files = e["files"];
             for (std::size_t f = 0; f < files.size(); ++f) total += static_cast<std::uint64_t>(files[f]["bytes"].as_number(0));
-            a.variants.push_back({"glb", "GLB (" + format_bytes(total) + ")", total});
+            const std::string first_path = files.size() ? files[0]["path"].as_string_or("") : "";
+            const std::string variant = first_path.ends_with(".obj") ? "obj" : first_path.ends_with(".fbx") ? "fbx" : "glb";
+            const std::string format = variant == "obj" ? "OBJ" : variant == "fbx" ? "FBX" : "GLB";
+            a.variants.push_back({variant, format + " (" + format_bytes(total) + ")", total});
             a.extra = json::Value::object();
             a.extra.set("files", e["files"]);
             a.extra.set("clips", e["clips"]);
