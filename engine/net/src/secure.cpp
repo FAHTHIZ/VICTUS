@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Encrypted, authenticated sessions over any Transport (ADR-0028, docs/NETWORKING_SPEC.md).
+// Encrypted, authenticated sessions over any Transport (ADR-0028).
 //
 // Handshake (Noise "NX"-style, reliable channel):
 //   C -> S  0xA1 "VSEC" version ec                      ec = client ephemeral X25519 key

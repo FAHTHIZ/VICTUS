@@ -140,8 +140,7 @@ TEST_CASE("gpu lods: coarser levels at a distance, unchanged image, per-level ba
 
 namespace {
 
-// One frame of `content` with an explicit vertical FOV and target size (see
-// docs/audits/CAMERA_RESPONSIVE_LOD.md). Returns the frame's stats only.
+// One frame of `content` with an explicit vertical FOV and target size. Returns the frame's stats only.
 template <typename F>
 SceneStats view_stats(SceneRenderer& r, RenderSettings s, math::Vec3 eye, float fov_deg, std::uint32_t w,
                       std::uint32_t h, F&& content) {

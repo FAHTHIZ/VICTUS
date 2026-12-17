@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Runtime frame CPU cost for a mostly static scene of 10,000 mesh renderers (CPU frame
-// architecture plan, docs/audits/CPU_FRAME_ARCHITECTURE_VS_UNITY_UNREAL.md): transform
+// architecture plan): transform
 // propagation, scene extraction (ECS -> SceneRenderer submissions) and SceneRenderer::render()
 // recording, each timed separately on the main thread. The GPU work is submitted and waited
 // outside the timed parts, so lavapipe's software rendering does not enter the numbers.

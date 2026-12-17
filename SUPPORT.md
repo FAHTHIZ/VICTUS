@@ -6,7 +6,7 @@
 | Make a game without code | [User guide](docs/USER_GUIDE.md) · [Four ways to build](README.md#four-ways-to-build-one-runtime) |
 | Script gameplay in Luau or graphs | [Script API](docs/SCRIPT_API.md) |
 | Extend the engine or Studio | [Plugins](docs/PLUGINS.md) · [Architecture](docs/ARCHITECTURE.md) |
-| Know what works today | [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Platform support](docs/PLATFORM_SUPPORT.md) · [Status](docs/STATUS.md) |
+| Know what works today | [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Platform support](docs/PLATFORM_SUPPORT.md) |
 | Diagnose a crash | [Diagnostics](docs/DIAGNOSTICS.md) |
 | Report a bug | [Bug report](https://github.com/FAHTHIZ/VICTUS/issues/new?template=bug_report.yml) |
 | Suggest a feature | [Feature idea](https://github.com/FAHTHIZ/VICTUS/issues/new?template=feature_request.yml) |

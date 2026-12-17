@@ -25,8 +25,7 @@ else()
     set(_victus_tools_default ON)
 endif()
 option(VICTUS_BUILD_TOOLS "Build the editor, the standalone player and the victus CLI" ${_victus_tools_default})
-# Link-time optimisation of VICTUS-owned targets in optimised builds (measured: docs/STATUS.md,
-# "IPO/LTO Release build"). Third-party libraries keep their own settings.
+# Link-time optimisation of VICTUS-owned targets in optimised builds. Third-party libraries keep their own settings.
 option(VICTUS_LTO "Interprocedural (link-time) optimisation for VICTUS targets in Release builds" OFF)
 if(VICTUS_LTO)
     include(CheckIPOSupported)

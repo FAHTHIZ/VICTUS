@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Thin opaque geometry below one pixel (docs/audits/CAMERA_RESPONSIVE_LOD.md, case 8): a 2 cm pole,
+// Thin opaque geometry below one pixel : a 2 cm pole,
 // slightly tilted like a railing post, seen at distances where it projects 2, 0.5 and 0.25 pixels
 // wide. Measures per-row coverage ("energy", in pixels) and continuity (rows where it shows at all)
 // without and with TAA, and checks that mesh LOD selection does not thin it further.

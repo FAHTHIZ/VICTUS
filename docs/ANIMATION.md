@@ -223,7 +223,7 @@ Both run in every skinned vertex shader (lit, depth, shadow, motion vectors) fro
 `normalize_skin_weights`, `limit_skin_influences`, `weight_heatmap_colors` and
 `measure_deformation` (volume, triangle area extremes, collapsed and flipped triangles).
 
-Measured (docs/STATUS.md, ADR-0206): a tube twisted 170 degrees keeps 100% of its mid width with
+Measured (ADR-0206): a tube twisted 170 degrees keeps 100% of its mid width with
 DQS against 9% with LBS (3 px against 14 px wide on screen); Orion's body in an extreme pose has 4
 collapsed triangles with DQS against 22 with LBS.
 
