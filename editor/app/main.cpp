@@ -151,6 +151,12 @@ int main(int argc, char** argv) {
         else if (page == "learn")
             ed.set_launcher_page(editor::LauncherPage::Learn);
     }
+    // On the launcher, --template picks the New Project card (handy for screenshots and docs).
+    if (!args.has("new") && args.has("template")) {
+        const std::string t = args.get("template");
+        ed.set_new_project_template(t);
+        if (t == "hybrid") ed.set_new_project_filter(3);
+    }
 
     if (args.has("new")) {
         const fs::Path dir = args.get("new");

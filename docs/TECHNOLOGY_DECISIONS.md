@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0266: Studio New Project page with previews, filters and a details panel
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The New Project page showed each template as an icon and two lines of text, so a beginner could not see what they would get before creating it. The template description only appeared in a tooltip that ran off the screen. The viewport overlay printed three lines of renderer diagnostics over the game's own UI. Unity Hub shows a picture for each template and a details pane for the selected one; Godot's project manager lists projects with their icons; both keep viewport statistics behind a toggle (Unity's Stats overlay, Godot's View Information).
+
+**Decision:**
+- Each template has a 480 x 270 JPEG of the template running in the engine (`editor/data/template_previews/`, taken with `victus run --screenshot`), embedded with `cmake/EmbedBinary.cmake` and uploaded to the GPU the first time the page draws it. A missing or broken picture falls back to the icon.
+- Cards are 16:9 pictures with the title, a short tagline and tags; three columns when there is room, then two or one. Filter buttons above them select All, 2D, 3D, Hybrid or No code.
+- When the window is at least 900 pixels wide, a panel to the right shows the selected template's picture, name, tags, the project form and Create Project, then the full description. Narrow windows stack the panel under the cards.
+- `victus_editor --template X` without `--new` selects that card on the launcher.
+- The viewport statistics become one line in the bottom-left corner (dimension, quality, draws, triangles, and sprites when there are any). Hovering it shows the full lines above it; the overdraw view keeps them open because they hold its colour key.
+- `kit::tooltip` wraps text at about 30 font sizes.
+
+**Consequences:**
+- The pictures add about 120 KB to the editor binary and must be retaken when a template changes how it looks.
+- Some previews are cropped to leave out a template's help panel; the 2D template's still shows part of it.
+
 ### ADR-0265: Sprites in 3D scenes and a Hybrid 2.5D template
 
 **Status:** Accepted (2026-12-17).
