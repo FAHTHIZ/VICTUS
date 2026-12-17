@@ -209,6 +209,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 - Starter character suits: the chest outline is now a tape instead of emissive piping, and the emissive strength drops from 4 to 2 (ADR-0185). Character GLBs grow to about 20 MB and about 205k LOD 0 triangles with equipment. Existing mesh, material and entity indices are unchanged. (evidence)
 
 ### Fixed
+- Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.
 
 - The networking session tests no longer depend on test order: the shared arena scenes are written after the physics, script, net and gameplay components are registered and are rebuilt once per run, so a fresh run (as on CI, where 16 session tests failed on main) no longer saves an arena with no scripts or bodies.
 - `victus_editor --help` and `victus_player --help` (and `-h`) print their options and exit instead of starting.
