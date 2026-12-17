@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0277: GameRules carry-over on script scene loads
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** `GameRules.carry_over` (ADR-0120) keeps score, lives and elapsed time when a Goal loads the next level. Games that move between levels from a script or a visual-script graph (`scene.load`, a menu, a portal, a cutscene end) lost all three, so mixing Behaviours with a little scripting broke the run's score. KNOWN_LIMITATIONS listed it.
+
+**Decision:**
+- `behaviours_carry_for_load` remembers the current GameRules values (when `carry_over` is on and the rules have started) for every scene load request: a Goal and Luau `scene.load` both call it. The next scene's GameRules applies them on its first update as before (score; time only without a time limit; lives capped at the new level's lives).
+- `scene.reload()` hands over what GameRules' own game-over restart does: the score the level began with and a fresh set of lives.
+- `scene.load(path, { carry_over = false })` (or `scene.reload({ carry_over = false })`) starts the next scene fresh; the params still reach the scene as `scene.params()`. No new API name, so the 1.2 script API snapshot is unchanged.
+- `save.restore` clears any remembered values: a checkpoint holds the GameRules state itself.
+- GameRules' own restart after game over keeps its rule (the score the level began with, a fresh set of lives).
+
+**Consequences:**
+- Scripted level flow and Goal flow behave the same. A script that restarted a level with `scene.load` of its own path and `carry_over` on now keeps the current score; `scene.reload()` gives the game-over restart and `{ carry_over = false }` a fresh start.
+
 ### ADR-0276: Checkpoints keep character controller velocity
 
 **Status:** Accepted (2026-12-17).

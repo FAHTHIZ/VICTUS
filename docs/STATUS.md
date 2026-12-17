@@ -3965,6 +3965,16 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — GameRules carry-over on script scene loads (ADR-0277)
+
+Built:
+- Luau and visual-script `scene.load` hand GameRules' score, lives and time to the next scene when `carry_over` is on, exactly like a Goal; `scene.reload()` restarts like game over (the score the level began with, fresh lives); `{ carry_over = false }` starts fresh; `save.restore` drops any pending carry.
+
+Verified (2-vCPU Linux VM, GCC 15.2, headless Debug):
+- `victus_script_tests` (138/138) including "behaviours: script scene.load carries score, lives and time like a Goal; reload restarts; carry_over = false starts fresh", and the frozen 1.2 API snapshot (no new names).
+
+Not verified: not exercised in a shipped game or on device.
+
 ## 2026-12-17 — Checkpoints keep character controller velocity (ADR-0276)
 
 Built:

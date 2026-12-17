@@ -536,6 +536,63 @@ TEST_CASE("behaviours: score and lives carry to the next level; game over restar
     CHECK(f.scene.world().get<GameRulesComponent>(f.scene.find_by_name("Game Rules"))->score == 0);
 }
 
+TEST_CASE("behaviours: script scene.load carries score, lives and time like a Goal; reload restarts; carry_over = false starts fresh") {
+    Game g(false);
+    {
+        Scene next;
+        auto& gr = next.world().add<GameRulesComponent>(next.create("Game Rules"));
+        gr.lives = 5;
+        REQUIRE(next.save_file(g.project.root / "scenes" / "level2.vscene").ok());
+    }
+    const Entity rules = g.scene.create("Game Rules");
+    g.scene.world().add<GameRulesComponent>(rules).lives = 3;
+    g.run(2);
+    auto* r1 = g.scene.world().get<GameRulesComponent>(rules);
+    REQUIRE(r1->initialised);
+    r1->score = 12;
+    r1->lives_left = 2;
+    r1->elapsed = 30;
+    const auto rules2 = [&] { return g.scene.world().get<GameRulesComponent>(g.scene.find_by_name("Game Rules")); };
+    REQUIRE(g.host->eval(R"lua(assert(scene.load("scenes/level2.vscene")))lua", &g.scene).ok());
+    g.run(2);
+    REQUIRE(g.loaded.size() == 1);
+    REQUIRE(rules2());
+    CHECK(rules2()->initialised);
+    CHECK(rules2()->score == doctest::Approx(12));
+    CHECK(rules2()->lives_left == 2); // carried, capped at the new level's 5
+    CHECK(rules2()->elapsed >= 30.0f);
+
+    // scene.reload() restarts like game over: the score the level began with, fresh lives.
+    rules2()->score = 99;
+    rules2()->lives_left = 1;
+    REQUIRE(g.host->eval(R"lua(assert(scene.reload()))lua", &g.scene).ok());
+    g.run(2);
+    REQUIRE(g.loaded.size() == 2);
+    REQUIRE(rules2());
+    CHECK(rules2()->score == doctest::Approx(12));
+    CHECK(rules2()->lives_left == 5);
+
+    // params.carry_over = false: a fresh start (the params still reach the scene).
+    rules2()->score = 40;
+    REQUIRE(g.host->eval(R"lua(assert(scene.load("scenes/level2.vscene", { carry_over = false, from = "menu" })))lua", &g.scene).ok());
+    g.run(2);
+    REQUIRE(g.loaded.size() == 3);
+    REQUIRE(rules2());
+    CHECK(rules2()->score == doctest::Approx(0));
+    CHECK(rules2()->lives_left == 5);
+    auto from = g.host->eval(R"lua(return scene.params().from)lua", &g.scene);
+    REQUIRE(from.ok());
+    CHECK(from->as_string_or("") == "menu");
+
+    // Rules without carry_over ignore script loads too.
+    rules2()->score = 8;
+    rules2()->carry_over = false;
+    REQUIRE(g.host->eval(R"lua(assert(scene.load("scenes/level2.vscene")))lua", &g.scene).ok());
+    g.run(2);
+    REQUIRE(g.loaded.size() == 4);
+    CHECK(rules2()->score == doctest::Approx(0));
+}
+
 TEST_CASE("behaviours: top-down 3D movement walks a character relative to the camera; camera follows") {
     Game g;
     const Entity ground = g.scene.create("Ground");

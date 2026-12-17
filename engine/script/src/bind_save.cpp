@@ -261,6 +261,7 @@ int save_restore(lua_State* L) {
     auto data = read_checkpoint(h, s, luaL_checkstring(L, 1));
     if (!data) return save_fail(L, data.error().message);
     h.pending_scene.reset(); // the newest request wins
+    h.behaviours.carry.reset(); // the checkpoint holds the GameRules state itself
     h.pending_restore = std::move(*data);
     lua_pushboolean(L, 1);
     return 1;
@@ -322,7 +323,7 @@ Status apply_scene(ScriptHost::Impl& h, scene::Scene& s, ScriptHost::Impl::Scene
 
 
 // scene.load(path, params?) -> true | nil, error. The scene is replaced at the end of this update.
-int scene_load_impl(lua_State* L, std::string path, int params_idx) {
+int scene_load_impl(lua_State* L, std::string path, int params_idx, bool reload = false) {
     auto& h = host_of(L);
     Value params;
     if (!lua_isnoneornil(L, params_idx)) {
@@ -336,6 +337,10 @@ int scene_load_impl(lua_State* L, std::string path, int params_idx) {
         return 2;
     }
     h.pending_restore.reset(); // the newest request wins
+    // GameRules carry_over keeps score, lives and time across script loads too (ADR-0277), unless
+    // the params say `carry_over = false` (a fresh start).
+    const bool fresh = params.is_object() && params["carry_over"].is_bool() && !params["carry_over"].as_bool();
+    behaviours_carry_for_load(h, scene_of(L), fresh ? CarryMode::Fresh : reload ? CarryMode::Restart : CarryMode::Next);
     h.pending_scene = ScriptHost::Impl::SceneRequest{std::move(path), std::move(*doc), std::move(params)};
     lua_pushboolean(L, 1);
     return 1;
@@ -352,7 +357,7 @@ int scene_reload(lua_State* L) {
         lua_pushstring(L, "the running scene has no path");
         return 2;
     }
-    return scene_load_impl(L, h.current_scene, 1);
+    return scene_load_impl(L, h.current_scene, 1, true);
 }
 
 

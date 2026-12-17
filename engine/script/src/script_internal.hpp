@@ -873,6 +873,11 @@ Status apply_scene(ScriptHost::Impl& h, scene::Scene& s, ScriptHost::Impl::Scene
 void behaviours_fixed_update(ScriptHost::Impl& h, scene::Scene& s, float dt);
 void behaviours_update(ScriptHost::Impl& h, scene::Scene& s, float dt);
 void behaviours_pause(ScriptHost::Impl& h, scene::Scene& s);
+// Before a scene load (Goal, script scene.load / scene.reload): what GameRules with carry_over hand
+// to the next scene (ADR-0277). Next: the current score, lives and time; Restart: the score the
+// level began with and fresh lives; Fresh: nothing.
+enum class CarryMode : std::uint8_t { Next, Restart, Fresh };
+void behaviours_carry_for_load(ScriptHost::Impl& h, scene::Scene& s, CarryMode mode = CarryMode::Next);
 int scene_load(lua_State* L);
 int scene_reload(lua_State* L);
 int scene_current(lua_State* L);
