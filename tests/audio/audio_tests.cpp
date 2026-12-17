@@ -596,3 +596,75 @@ TEST_CASE("audio: priority serializes and is clamped") {
     REQUIRE(schema->load(&back, schema->save(&c)).ok());
     CHECK(back.priority == 42);
 }
+
+// Sidechain ducking (ADR-0281): music under a voice line drops to 1 - depth with the attack time,
+// recovers with the release time once the voice ends, and leaves other buses alone.
+TEST_CASE("audio: ducking turns a bus down while its trigger bus plays") {
+    const auto dir = temp_dir("duck");
+    write_tone(dir / "music.wav", 1.0f, 0.5f, 220.0f);
+    write_tone(dir / "line.wav", 0.5f, 0.5f, 880.0f);
+    auto a = make_engine(dir);
+    scene::Scene s;
+    const auto m = add_source(s, "music.wav", false);
+    s.world().get<audio::AudioSourceComponent>(m)->bus = audio::Bus::Music;
+    s.world().get<audio::AudioSourceComponent>(m)->loop = true;
+    const auto step = [&](int frames_of_60) { // update + mix in lockstep, 800 samples per update
+        for (int i = 0; i < frames_of_60; ++i) {
+            a->update(s, 1.0f / 60.0f);
+            (void)mix(*a, 800);
+        }
+    };
+    step(5);
+    a->set_bus_muted(audio::Bus::Voice, true); // measure the music alone
+    const float music_full = mix(*a, 4800).rms();
+    a->set_bus_muted(audio::Bus::Voice, false);
+    REQUIRE(music_full > 0.2f);
+
+    // Invalid rules are refused.
+    a->set_bus_ducking(audio::Bus::Master, {.enabled = true});
+    CHECK_FALSE(a->bus_ducking(audio::Bus::Master).enabled);
+    a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Music});
+    CHECK_FALSE(a->bus_ducking(audio::Bus::Music).enabled);
+    a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice, .depth = 2.0f, .attack = 0.05f, .release = 0.2f});
+    CHECK(a->bus_ducking(audio::Bus::Music).depth == 1.0f); // clamped
+    a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice, .depth = 0.75f, .attack = 0.05f, .release = 0.2f});
+    step(10);
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f); // no voice yet
+
+    // A voice line: after ~6 attack time constants the music sits at 25 %.
+    REQUIRE(a->play_one_shot("line.wav", {.bus = audio::Bus::Voice}).ok());
+    step(3);
+    const float early = a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)];
+    CHECK(early < 0.8f);
+    CHECK(early > 0.25f); // smoothed, not a jump
+    step(15);
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Sfx)] == 1.0f);
+    a->set_bus_muted(audio::Bus::Voice, true);
+    const float ducked = mix(*a, 2400).rms();
+    a->set_bus_muted(audio::Bus::Voice, false);
+    MESSAGE("music RMS " << music_full << " alone, " << ducked << " under the voice line");
+    CHECK(ducked == doctest::Approx(music_full * 0.25f).epsilon(0.1));
+    CHECK(a->bus_volume(audio::Bus::Music) == 1.0f); // the user's setting is untouched
+
+    // The 0.5 s line ends; the release brings the music back.
+    step(30);
+    CHECK(a->stats().one_shots == 0);
+    step(60);
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f);
+    CHECK(mix(*a, 4800).rms() == doctest::Approx(music_full).epsilon(0.05));
+
+    // A muted trigger bus does not duck; stop_all (scene change) clears the rule and lifts the ducking.
+    a->set_bus_muted(audio::Bus::Voice, true);
+    REQUIRE(a->play_one_shot("line.wav", {.bus = audio::Bus::Voice}).ok());
+    step(10);
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f);
+    a->set_bus_muted(audio::Bus::Voice, false);
+    step(10);
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] < 0.3f);
+    a->stop_all();
+    CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f);
+    CHECK_FALSE(a->bus_ducking(audio::Bus::Music).enabled);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}

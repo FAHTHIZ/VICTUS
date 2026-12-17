@@ -191,6 +191,55 @@ int entity_audio_occlusion(lua_State* L) {
     return 1;
 }
 
+// audio.set_ducking(target, trigger, { depth =, attack =, release = }): turns bus `target` down
+// while `trigger` plays (ADR-0281); audio.set_ducking(target, nil) removes it.
+int audio_set_ducking(lua_State* L) {
+    const audio::Bus target = check_bus(L, 1, audio::Bus::Music);
+    audio::DuckSettings d;
+    if (!lua_isnoneornil(L, 2)) {
+        d.enabled = true;
+        d.trigger = check_bus(L, 2, audio::Bus::Voice);
+        if (target == audio::Bus::Master || d.trigger == audio::Bus::Master) luaL_error(L, "the Master bus cannot duck or trigger ducking");
+        if (d.trigger == target) luaL_error(L, "a bus cannot duck itself");
+        if (lua_istable(L, 3)) {
+            const auto number = [&](const char* key, float& out) {
+                lua_getfield(L, 3, key);
+                if (!lua_isnil(L, -1)) out = static_cast<float>(luaL_checknumber(L, -1));
+                lua_pop(L, 1);
+            };
+            number("depth", d.depth);
+            number("attack", d.attack);
+            number("release", d.release);
+        }
+    }
+    if (auto* a = audio_of(L)) a->set_bus_ducking(target, d);
+    return 0;
+}
+
+// audio.ducking(target) -> { trigger, depth, attack, release, gain } or nil when not ducked.
+int audio_ducking(lua_State* L) {
+    const audio::Bus target = check_bus(L, 1, audio::Bus::Music);
+    auto* a = audio_of(L);
+    const audio::DuckSettings d = a ? a->bus_ducking(target) : audio::DuckSettings{};
+    if (!d.enabled) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 5);
+    const std::string_view trig = audio::bus_name(d.trigger);
+    lua_pushlstring(L, trig.data(), trig.size());
+    lua_setfield(L, -2, "trigger");
+    lua_pushnumber(L, d.depth);
+    lua_setfield(L, -2, "depth");
+    lua_pushnumber(L, d.attack);
+    lua_setfield(L, -2, "attack");
+    lua_pushnumber(L, d.release);
+    lua_setfield(L, -2, "release");
+    lua_pushnumber(L, a->acoustics().duck[static_cast<std::size_t>(target)]);
+    lua_setfield(L, -2, "gain");
+    return 1;
+}
+
 // audio.acoustics() -> { zone = entity|nil, zone_weight, underwater, decay, rays, occluded } or nil
 int audio_acoustics(lua_State* L) {
     auto* a = audio_of(L);

@@ -291,6 +291,9 @@ struct AudioEngine::Impl {
     std::array<ma_sound_group, kBusCount> groups{};
     std::array<bool, kBusCount> group_ok{};
     std::array<float, kBusCount> volume{};
+    std::array<DuckSettings, kBusCount> duck_cfg{};                 // per target bus (ADR-0281)
+    std::array<float, kBusCount> duck_gain{1, 1, 1, 1, 1, 1};       // smoothed, applied in apply_bus
+    std::array<float, kBusCount> duck_applied{1, 1, 1, 1, 1, 1};
     std::array<bool, kBusCount> muted{};
     // Effect graph per bus: group -> splitter; splitter out 0 -> (lpf ->) parent, out 1 ->
     // reverb input (Master has no send: the reverb returns into Master).
@@ -342,7 +345,7 @@ struct AudioEngine::Impl {
 
     float bus_gain(Bus b) const {
         const auto i = static_cast<std::size_t>(b);
-        float g = muted[i] ? 0.0f : volume[i];
+        float g = muted[i] ? 0.0f : volume[i] * duck_gain[i];
         if (i != 0) g *= muted[0] ? 0.0f : volume[0];
         return g;
     }
@@ -447,7 +450,33 @@ struct AudioEngine::Impl {
 
     void apply_bus(Bus b) {
         const auto i = static_cast<std::size_t>(b);
-        if (group_ok[i]) ma_sound_group_set_volume(&groups[i], muted[i] ? 0.0f : volume[i]);
+        duck_applied[i] = duck_gain[i];
+        if (group_ok[i]) ma_sound_group_set_volume(&groups[i], muted[i] ? 0.0f : volume[i] * duck_gain[i]);
+    }
+
+    // Sidechain ducking (ADR-0281): a bus with a rule follows 1 - depth while any voice or one-shot
+    // is audibly playing on its trigger bus (virtual, paused and silent voices and a muted trigger
+    // bus do not count).
+    void update_ducking(float dt) {
+        std::array<bool, kBusCount> active{};
+        for (const auto& [e, v] : voices)
+            if (!v.virt && v.sound && ma_sound_is_playing(v.sound.get()) && ma_sound_get_volume(v.sound.get()) > 0.0f)
+                active[static_cast<std::size_t>(v.bus)] = true;
+        for (const auto& o : one_shots)
+            if (!o.dying && ma_sound_is_playing(o.sound.get()) && ma_sound_get_volume(o.sound.get()) > 0.0f)
+                active[static_cast<std::size_t>(o.bus)] = true;
+        for (std::size_t i = 1; i < kBusCount; ++i) {
+            const DuckSettings& d = duck_cfg[i];
+            // A muted or silent trigger bus (the player turned voices off) does not duck.
+            const bool on = d.enabled && active[static_cast<std::size_t>(d.trigger)] && bus_gain(d.trigger) > 0.0f;
+            const float goal = on ? 1.0f - d.depth : 1.0f;
+            float& g = duck_gain[i];
+            if (g == goal) continue;
+            g += (goal - g) * detail::smoothing(dt, goal < g ? d.attack : d.release);
+            if (std::abs(goal - g) < 1e-3f) g = goal;
+            // Small steps are batched; landing on the goal always applies.
+            if (std::abs(g - duck_applied[i]) > 0.005f || g == goal) apply_bus(static_cast<Bus>(i));
+        }
     }
 
     ma_node* bus_parent(std::size_t i) {
@@ -943,6 +972,7 @@ struct AudioEngine::Impl {
         update_occlusion(s, listener_e, listener, dt);
         update_zones(s, listener, dt);
         refresh_effects();
+        update_ducking(dt);
         arbitrate();
     }
 
@@ -1036,6 +1066,28 @@ void AudioEngine::stop_all() {
     set_reverb_decay(0.7f);
     set_reverb_damping(kDefaultDamping);
     impl_->reset_acoustics();
+    for (std::size_t i = 0; i < kBusCount; ++i) { // ducking is an effect too: rules cleared, gain lifted
+        impl_->duck_cfg[i] = DuckSettings{};
+        impl_->duck_gain[i] = 1.0f;
+        impl_->apply_bus(static_cast<Bus>(i));
+    }
+}
+
+void AudioEngine::set_bus_ducking(Bus target, const DuckSettings& d) {
+    const auto i = static_cast<std::size_t>(target);
+    if (i == 0 || i >= kBusCount) return;
+    DuckSettings c = d;
+    const auto finite = [](float v, float fallback) { return std::isfinite(v) ? v : fallback; };
+    c.depth = std::clamp(finite(c.depth, 0.5f), 0.0f, 1.0f);
+    c.attack = std::clamp(finite(c.attack, 0.08f), 0.0f, 10.0f);
+    c.release = std::clamp(finite(c.release, 0.6f), 0.0f, 30.0f);
+    if (c.trigger == Bus::Master || c.trigger == target || static_cast<std::size_t>(c.trigger) >= kBusCount) c.enabled = false;
+    impl_->duck_cfg[i] = c;
+}
+
+DuckSettings AudioEngine::bus_ducking(Bus target) const {
+    const auto i = static_cast<std::size_t>(target);
+    return i < kBusCount ? impl_->duck_cfg[i] : DuckSettings{};
 }
 
 Status AudioEngine::play(scene::Scene& scene, Entity e) {
@@ -1283,6 +1335,7 @@ AcousticState AudioEngine::acoustics() const {
     st.damping = ac.damping;
     st.send = ac.send;
     st.lowpass = ac.lowpass;
+    st.duck = impl_->duck_gain;
     st.rays = ac.rays;
     st.occluded = ac.occluded;
     return st;

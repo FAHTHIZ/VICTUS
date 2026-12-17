@@ -3047,7 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
-### ADR-0280: Pointer selection in text fields
+### ADR-0281: Sidechain ducking for audio buses
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** Games constantly need music and ambience to dip under dialogue or a big sound. Without engine support every project scripted it with `audio.set_volume`, which fights the player's volume settings and steps audibly. miniaudio has no sidechain node in its graph, and the engine already knows every voice per bus.
+
+**Decision:**
+- Ducking is a per-bus rule (`DuckSettings`: trigger bus, depth, attack, release), evaluated in `AudioEngine::update`: the bus is "triggered" while any audible voice or one-shot plays on the trigger bus (virtual, paused, zero-volume, fading-out one-shots and a muted trigger bus do not count). The duck gain follows `1 - depth` or 1 with one-pole smoothing (time constants = attack / release seconds), snapping when within 0.001.
+- The gain is a separate multiplier on the bus volume (miniaudio group volume and `bus_gain` for voice ranking), so the player's stored bus volume never changes.
+- Master cannot be ducked or act as trigger; a bus cannot duck itself; values are clamped (depth 0..1, attack 0..10 s, release 0..30 s). Rules are scene effects, cleared by `stop_all` like low-pass and reverb sends.
+- Script API 1.2 gains `audio.set_ducking` / `audio.ducking`; `AcousticState::duck` exposes gains.
+
+**Consequences:**
+- Dialogue-over-music works with one line of script, at update rate (no look-ahead, so a voice onset plays a frame or two over full music). Ducking on signal level (true sidechain compression) and a Studio mixer UI are not done.
+
+
 
 **Status:** Accepted (2026-12-17).
 
