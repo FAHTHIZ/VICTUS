@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install VICTUS · VICTUS</title>
+<meta name="description" content="Build VICTUS Studio from source on Windows, macOS or Linux, step by step.">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Install VICTUS · VICTUS">
+<meta property="og:description" content="Build VICTUS Studio from source on Windows, macOS or Linux, step by step.">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/vix.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/vix.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html" aria-current="page">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap doc">
+  <aside class="toc" aria-label="On this page">
+    <h4>On this page</h4>
+    <ol><li><a href="#needs">Check what you need</a></li><li><a href="#get">Get the code</a></li><li><a href="#tools">Install the tools</a></li><li><a href="#build">Build VICTUS</a></li><li><a href="#open">Open VICTUS Studio</a></li><li><a href="#trouble">If something goes wrong</a></li></ol>
+    <div class="others"><h4>All lessons</h4><a href="../learn/install.html" aria-current="page">Install</a><a href="../learn/studio-tour.html">Studio tour</a><a href="../learn/first-2d-game.html">2D game</a><a href="../learn/first-3d-game.html">3D game</a><a href="../learn/hybrid-game.html">Hybrid game</a><a href="../learn/ship-your-game.html">Ship it</a></div>
+  </aside>
+  <article class="article">
+    <header>
+      <div class="eyebrow">Learn VICTUS</div>
+      <h1>Install VICTUS</h1>
+      <p>VICTUS is built from its source code with CMake. It takes one download, one command to install the tools, and one build. After that, everything happens in VICTUS Studio.</p>
+      <div class="meta"><span class="chip">About 45 minutes the first time</span><span class="chip">Windows, macOS, Linux</span><span class="chip">No account needed</span></div>
+    </header>
+    <section class="step" id="needs"><h2><span class="n">01</span>Check what you need</h2>
+<p>Any recent 64-bit computer works. Rendering needs a graphics driver with Vulkan (Windows, Linux) or Metal (macOS).</p>
+<div class="table-scroll"><table>
+<tr><th>System</th><th>What to install</th></tr>
+<tr><td>Windows 10 or 11</td><td>Visual Studio 2022 (17.8 or newer) with <strong>Desktop development with C++</strong>, Python 3.10 or newer, and Git. CMake comes with Visual Studio.</td></tr>
+<tr><td>macOS 14 or newer (Apple Silicon)</td><td>The Xcode command line tools: run <code>xcode-select --install</code>. The setup script below installs the rest with Homebrew.</td></tr>
+<tr><td>Linux (Ubuntu 24.04+, Debian, Fedora)</td><td>Nothing yet. The setup script below installs the compiler, CMake, Ninja and the libraries SDL3 needs.</td></tr>
+</table></div>
+<p>The first build needs about 5.5 GB of free disk space. Later builds only recompile what changed.</p></section><section class="step" id="get"><h2><span class="n">02</span>Get the code</h2><p>Open a terminal (on Windows, the <strong>Developer PowerShell for VS 2022</strong>) and download VICTUS:</p><div class="code"><pre><code>git clone https://github.com/FAHTHIZ/VICTUS.git
+cd VICTUS</code></pre></div><div class="note tip"><strong>No Git?</strong><p>On the <a href="https://github.com/FAHTHIZ/VICTUS">GitHub page</a>, press <strong>Code › Download ZIP</strong> and unzip it. Then open a terminal in that folder.</p></div></section><section class="step" id="tools"><h2><span class="n">03</span>Install the tools</h2><p>On Linux and macOS, one script installs everything, then a checker confirms it worked:</p><div class="code"><pre><code>tools/setup/install_deps.sh        <span class="c"># Linux and macOS</span>
+python3 tools/setup/check_env.py   <span class="c"># lists anything still missing</span></code></pre></div><p>On Windows, skip the script: Visual Studio is the toolchain. Run <code>python tools/setup/check_env.py</code> to check it.</p><div class="note "><strong>Good to know</strong><p>The engine's libraries (SDL3, Jolt, Box2D, Luau, miniaudio and the rest) are downloaded by CMake on the first build from pinned, checksum-verified archives. You do not install them yourself.</p></div></section><section class="step" id="build"><h2><span class="n">04</span>Build VICTUS</h2><p>This builds the engine, the Studio, the player and the command-line tool:</p><div class="code"><pre><code>cmake --preset release
+cmake --build --preset release</code></pre></div><p>The programs end up in <code>build/release/bin</code>. The first build takes a while: roughly 40 minutes on a two-core laptop, much less on a desktop.</p><div class="note tip"><strong>Building for development?</strong><p>Use the <code>dev</code> preset instead (<code>cmake --preset dev</code>, then <code>cmake --build --preset dev</code> and <code>ctest --preset dev</code>). It is a debug build that also runs the tests.</p></div></section><section class="step" id="open"><h2><span class="n">05</span>Open VICTUS Studio</h2><p>Start the Studio:</p><div class="code"><pre><code>build/release/bin/victus_editor        <span class="c"># Linux and macOS</span>
+build\release\bin\victus_editor.exe    <span class="c"># Windows</span></code></pre></div><p>You see the start screen. The <strong>New Project</strong> page shows a picture of every template; the filters above it narrow them to 2D, 3D, Hybrid or No code.</p><figure class=""><div class="frame"><div class="bar"><span></span><span></span><span></span></div><img class="zoom" src="../assets/img/launcher-800.webp" srcset="../assets/img/launcher-800.webp 800w, ../assets/img/launcher.webp 1600w" sizes="(max-width: 820px) 100vw, 760px" width="1600" height="900" alt="The VICTUS Studio start screen with seven template cards and a details panel on the right" loading="lazy" decoding="async" data-full="../assets/img/launcher.webp"></div><figcaption>The start screen. Pick a template, name the project, press Create Project.</figcaption></figure><div class="note studio"><strong>Text too small?</strong><p>Use <strong>Interface size</strong> at the bottom left of the start screen, or <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> anywhere in the Studio.</p></div></section><section class="step" id="trouble"><h2><span class="n">06</span>If something goes wrong</h2>
+<div class="table-scroll"><table>
+<tr><th>What you see</th><th>What to do</th></tr>
+<tr><td>CMake is not found</td><td>On Windows, use the Developer PowerShell for VS 2022. On Linux and macOS, run <code>tools/setup/install_deps.sh</code> again.</td></tr>
+<tr><td>The Studio opens but the viewport stays black</td><td>Update your graphics driver. On Linux, install <code>mesa-vulkan-drivers</code> and check with <code>vulkaninfo --summary</code>.</td></tr>
+<tr><td>The download of a library fails</td><td>Check your internet connection and run the same command again. The download resumes.</td></tr>
+</table></div>
+<p>More answers are in <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/GETTING_STARTED.md">Getting started</a>. If you are stuck, <a href="https://github.com/FAHTHIZ/VICTUS/issues">open an issue</a> with what you typed and what you saw; the Studio's <strong>Help › Report a Problem</strong> builds a diagnostics file to attach.</p></section>
+    <nav class="pager" aria-label="Next and previous"><a class="next" href="../learn/studio-tour.html"><span>Next</span>A tour of the Studio</a></nav>
+  </article>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every picture on this site is a real capture from VICTUS Studio and its games.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

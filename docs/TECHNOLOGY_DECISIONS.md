@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0267: A beginner website on GitHub Pages
+
+**Status:** Accepted (2026-12-17).
+
+**Context:** The guides lived only as Markdown in `docs/`, with few pictures, so a beginner had to read the repository to learn the Studio. Godot, Unity and Unreal each publish step-by-step "your first 2D game" and "your first 3D game" tutorials with a screenshot for every step.
+
+**Decision:**
+- `website/` is a static site (plain HTML, CSS and a small script; no build step or framework): a home page, six lessons (install, Studio tour, first 2D game, first 3D game, hybrid 2.5D game, shipping) and a docs index that links to the Markdown guides on GitHub.
+- Every picture is a real screenshot of the Studio or a template running, taken with `victus_editor --screenshot` on Mesa lavapipe and stored as WebP with an 800-pixel copy for phones.
+- `tools/website/build_pages.py` writes the pages from one place so headers, navigation and footers stay the same. `tools/lint/check_website.py` checks local links and images, alt text and links into the repository.
+- `.github/workflows/pages.yml` runs the checker and publishes `website/` to https://fahthiz.github.io/VICTUS/ when it changes on main.
+
+**Consequences:**
+- Screenshots must be retaken when the Studio changes how it looks.
+- The site describes building from source; there is no prebuilt download yet.
+
 ### ADR-0266: Studio New Project page with previews, filters and a details panel
 
 **Status:** Accepted (2026-12-17).
