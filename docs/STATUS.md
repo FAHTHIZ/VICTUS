@@ -3958,6 +3958,33 @@ Verified (2-vCPU sandbox, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_VI
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Faster JSON documents (ADR-0268)
+
+Built:
+- `core::json::Value` shrank from 64 to 32 bytes (type, number, one shared pointer). The reader copies plain string runs in bulk and builds arrays and objects on scratch stacks. The writer appends plain runs in bulk and writes integers with `std::to_chars`.
+- Benchmarks: `scene/parse_10k` and `scene/load_10k` (benchmarks/scene_bench.cpp), and `json/parse_catalog_63k_items` and `json/parse_catalog_31k_items` (benchmarks/core_bench.cpp), the latter shaped like the GTA Online catalogue described at https://nee.lv/2021/02/28/How-I-cut-GTA-Online-loading-times-by-70/.
+- Research register: how RE Engine and RAGE-era games handle loading and data, and what RapidJSON and simdjson do.
+
+Verified (2-vCPU sandbox, GCC Release, best of several runs):
+- scene/parse_10k 32.9 → 25.1 ms; scene/stringify_10k 20.0 → 14.0 ms; scene/save_10k 28.5 → 23.4 ms; scene/parse_load_10k 62.5 → 49.4 ms.
+- A 16 MB, 63k-item catalogue, old code against new code in one harness: parse 112.4 → 78.2 ms, stringify 60.6 → 31.7 ms. Parse time grows linearly, at about 1 µs per item from 8k to 128k items.
+- `victus_core_tests` passed, with a new round-trip test for escaped and plain runs and a compile-time check that `Value` is at most 32 bytes. clang-tidy 21 on json.cpp: no diagnostics.
+- Commit: see git log.
+
+## 2026-12-17 — Drawn art in the 2D template; Vix in the Studio
+
+Built:
+- The 2D template uses the drawn sprite art from the no-code template: sky, sun, clouds, hills, an animated player, coins, dirt ground and wooden platforms with grass, and a wooden windmill as the spinner. New projects get the textures under `assets/textures/nocode/`.
+- A new 2D preview picture on the New Project page, captured without the help panel.
+- Vix, the mascot, beside the VICTUS name on the Studio start screen.
+- Website launcher screenshots retaken.
+
+Verified (2-vCPU sandbox, Mesa lavapipe):
+- `victus_export_tests` and `victus_project_tests` passed (a 2D export now cooks 14 assets: 3 plus 11 sprite textures). `victus_editor_tests`: 84/84 cases passed.
+- clang-tidy 21 on templates.cpp and launcher.cpp: no diagnostics.
+- Not verified: other GPUs, Windows and macOS.
+- Commit: see git log.
+
 ## 2026-12-17 — Beginner website on GitHub Pages (ADR-0267)
 
 Built:

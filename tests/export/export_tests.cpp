@@ -87,7 +87,8 @@ TEST_CASE("export: pack contains cooked assets and runs in packaged mode") {
     o.include_player = false;
     auto r = player::export_game(o);
     REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
-    CHECK(r->cooked_assets == 3); // quad.gltf, albedo.png, logo.png
+    // quad.gltf, albedo.png, logo.png and the 2D template's 11 sprite textures (assets/textures/nocode/).
+    CHECK(r->cooked_assets == 14);
     CHECK(r->executable.empty());
     CHECK(std::filesystem::is_regular_file(out / "game" / "game.vpak"));
     CHECK(std::filesystem::is_regular_file(out / "THIRD_PARTY_NOTICES.txt"));
