@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // VICTUS Asset Store (ADR-0174): one catalogue model over several legally usable content
-// providers (Poly Haven, ambientCG, Smithsonian Open Access 3D, Sketchfab, BigSoundBank, U.S.
+// providers (the first-party VICTUS Library, Poly Haven, ambientCG, Smithsonian Open Access 3D, Sketchfab, BigSoundBank, U.S.
 // National Park Service sounds, Kenney). Providers translate their public APIs or pages into
 // LibraryAsset records that always carry an explicit licence; the installer (install.hpp) copies
 // the chosen files into a project through the existing AssetDatabase and records provenance.
@@ -28,6 +28,7 @@ enum class AssetType : std::uint8_t {
     Texture,   // single image / decal / atlas
     Audio,     // sound effect, ambience or music
     Pack,      // multi-asset archive (Kenney kits): models, sprites, sounds, UI
+    Animation, // skeletal animation clips (GLB) that retarget onto VICTUS humanoids
     Count
 };
 [[nodiscard]] const char* to_string(AssetType type) noexcept;
@@ -163,6 +164,9 @@ public:
 [[nodiscard]] std::unique_ptr<Provider> make_bigsoundbank();
 [[nodiscard]] std::unique_ptr<Provider> make_nps_sounds();
 [[nodiscard]] std::unique_ptr<Provider> make_kenney();
+// First-party CC0 library (ADR-0279) published from the engine repository's library/ folder.
+inline constexpr std::string_view kVictusLibraryUrl = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
+[[nodiscard]] std::unique_ptr<Provider> make_victus(std::string base_url = std::string(kVictusLibraryUrl));
 
 // Every built-in provider, in display order.
 [[nodiscard]] std::vector<std::unique_ptr<Provider>> make_all_providers();

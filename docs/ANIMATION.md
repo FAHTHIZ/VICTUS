@@ -344,6 +344,8 @@ Set an Animator's `clip_source` to another model to play that model's clips on t
 
 Bones are matched by name: exact names first, then names compared without a namespace prefix (`mixamorig:`, `Armature|`), case, underscores, dots, dashes or spaces, so `mixamorig:Left_Arm` drives `LeftArm`. For every matched bone the clip's change of world-space rotation from the rest pose is applied to the target bone's own rest, so rigs whose bones point along different axes, or that sit under an extra rotated `Armature` node, still move the same way. Only the root bone (the first matched bone whose source moves) is translated, with its travel scaled by the ratio of the two rigs' root heights; every other bone keeps the target's own lengths. Bones with no match keep their rest pose.
 
+The [VICTUS Library](../library/README.md) (ADR-0279) ships 302 CC0 clips on the VICTUS humanoid skeleton in five GLB packs (interaction and doors, reactions, combat, locomotion, emotes); install one from the Asset Store and use it as a `clip_source`.
+
 Rest poses should be similar (both T-pose or both A-pose); there is no automatic pose correction, no IK for foot contact (add an `IKConstraint`) and no bone-map editor yet. `victus check` warns when no bone of the clip source matches the model. C++: `victus/animation/retarget.hpp` (`map_bones`, `retarget_clip`, `retarget_set`, `RetargetOptions::bone_map` for explicit mappings).
 
 ## Morph targets

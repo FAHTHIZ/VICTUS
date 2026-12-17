@@ -43,6 +43,8 @@ kit::Icon icon_for(AssetType t) noexcept {
         return kit::Icon::Audio;
     case AssetType::Pack:
         return kit::Icon::Folder;
+    case AssetType::Animation:
+        return kit::Icon::Animation;
     case AssetType::Count:
         break;
     }
@@ -63,6 +65,8 @@ const char* type_label(AssetType t) noexcept {
         return "Sounds";
     case AssetType::Pack:
         return "Kits and packs";
+    case AssetType::Animation:
+        return "Animations";
     case AssetType::Count:
         break;
     }
