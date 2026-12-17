@@ -3965,6 +3965,22 @@ Verified (2-vCPU Linux VM, clang Debug `-Werror`, Mesa llvmpipe/lavapipe, `SDL_V
 - Not verified: real GPUs, the editor inspector for the new fields (generated from the schema, not opened), MSVC and macOS builds (CI checks them), and the look at sea scale (only test scenes rendered).
 - Commit: see git log.
 
+## 2026-12-17 — Nested prefabs and prefab variants (ADR-0270)
+
+Built:
+- `engine/scene` prefabs: prefab files keep instances of other prefabs as links (`PrefabInstance` on the nested root, `PrefabPart` on its entities) and a variant's root is an instance of its base. `resolve_prefab` / `load_resolved_prefab` rebuild nested content from the current inner files with the overrides of each level (outermost wins), reject reference cycles with the chain in the message, and keep the cached content for missing prefabs (reported in `PrefabResolveReport`). New: `make_variant`, `prefab_depends_on`, `detect_nested_overrides`, `apply_instance` with a loader (keeps nesting, refuses self-reference), `unpack_instance` (one level), `prefab_levels`, `apply_override` (write one component to a chosen level) and `remove_override`. `PrefabPart` gains an optional `prefab` field marking nested roots. Prefab format version 2 with a no-op step from 1; files without links are written as version 1. Override component names follow serializer former names; overrides of entities deleted from a prefab are dropped.
+- Scripts (`scene.instantiate`), the player, `victus export` and `victus check` resolve nested prefabs and variant bases by asset UUID (asset database, pack index or `.meta` files). `victus check` and `victus export` report cycles and missing nested or base prefabs as prefab errors.
+- Studio: Assets > Create Variant (`Editor::create_prefab_variant`), prefab icon and tooltip for nested roots in the Hierarchy, an Overrides list in the inspector's Prefab section with the level that sets each one, per-component Revert and Apply to a chosen level (`apply_prefab_override`, `revert_prefab_override`), and `update_prefab_instances` also updating instances of prefabs that nest or are based on the changed one. Apply, Revert, Unpack and the per-component actions are undoable in the scene.
+
+Verified (2-vCPU Linux VM, GCC 15.2):
+- `victus_scene_tests` (headless Debug): 26/26 cases. Nine new cases in `tests/scene/prefab_nested_tests.cpp`: inner prefab changes reach outer prefabs and instances with each level's overrides, apply keeps nesting and links added instances, apply to an inner level and one-level unpack, variants follow base changes except overridden components, unlinked files round-trip byte for byte as version 1, cycles rejected (direct, indirect, variant of itself), missing base or inner prefab keeps cached content, deleted inner entity removed everywhere with its overrides dropped, overrides recorded under a renamed component.
+- `victus_script_tests`: 135/135 cases. Full headless `ctest -j2`: 22/22 passed.
+- `victus_editor_tests -tc="*prefab*"` (graphical Debug build, lavapipe): 3/3 cases, including the new case that builds Wheel and Car prefabs, checks the nested marker, applies at the car and wheel levels, checks that the outermost override wins, reverts with undo/redo, refuses a cycle without touching the file, creates and edits a variant, and instantiates the variant with its base deleted.
+- `victus_export_tests -tc="validate*,export*"`: 14/14 cases, including the new validate case for a cycle and a missing base.
+- `check_docs.py`: consistent.
+
+Not verified: the new inspector and hierarchy UI was drawn in the tests but not inspected in a screenshot; scene files that are not open in Studio when a prefab changes keep their saved instance content (unchanged behaviour); MSVC and macOS builds (CI checks them); deep nesting load time was not measured.
+
 ## 2026-12-17 — Visual scripting: function-local variables (ADR-0269)
 
 Built:
