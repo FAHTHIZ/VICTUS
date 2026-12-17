@@ -3973,6 +3973,21 @@ Verified (2-vCPU Linux VM, GCC 15.2, Mesa lavapipe):
 
 Not verified: graph breakpoints from `victus debug-adapter` in VS Code (the adapter sees the generated Luau lines, not nodes).
 
+## 2026-12-17 — Brand refresh: new mark and a plainer README
+
+Built:
+- `assets/brand/`: hand-written SVG mark (four flat steps and an extruded slab forming one V), mono mark, light and dark logos with a path-drawn wordmark, app icon, circle-safe avatar, favicon (SVG and a 16/32/48 ICO), a 1280 x 640 social preview, and PNG renders.
+- Studio start screen: `editor/CMakeLists.txt` embeds `editor/data/brand/victus_mark.png` (the mark) in place of `vix.png`; the C++ only changed in comments.
+- Website: favicon and header use the new mark (`tools/website/build_pages.py` re-run); `og.jpg` is the social preview at 1200 x 630. Vix stays in the home page hero.
+- README rewritten; `docs/BRAND.md` documents the mark, colours, clear space and files. Removed `scripts/readme_assets.py`, its outputs and the CI step that checked them.
+
+Verified:
+- Every SVG rendered with rsvg-convert at 16, 32, 48 px and large sizes and inspected.
+- `python3 tools/lint/check_website.py`: 8 pages, 0 problems. `python3 tools/lint/check_docs.py`: consistent.
+- Every relative link and image in README.md, SUPPORT.md and docs/BRAND.md resolves to a file in the tree.
+- `cmake -P cmake/EmbedBinary.cmake` on `victus_mark.png` writes the embedded source, and it compiles with `g++ -std=c++20 -c`.
+- Not verified: a full editor build showing the new start-screen image (the embed step, symbol and image size are unchanged).
+
 ## 2026-12-17 — Faster JSON documents (ADR-0268)
 
 Built:

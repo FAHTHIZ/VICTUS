@@ -37,7 +37,7 @@ std::span<const std::uint8_t> kPreview_nocode3d();
 std::span<const std::uint8_t> kPreview_hybrid();
 std::span<const std::uint8_t> kPreview_simulation();
 std::span<const std::uint8_t> kPreview_multiplayer();
-// Generated from editor/data/brand/vix.png.
+// Generated from editor/data/brand/victus_mark.png.
 std::span<const std::uint8_t> kMascot_vix();
 } // namespace embedded
 
@@ -66,7 +66,7 @@ std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
     if (id == "hybrid") return embedded::kPreview_hybrid();
     if (id == "simulation") return embedded::kPreview_simulation();
     if (id == "multiplayer") return embedded::kPreview_multiplayer();
-    if (id == "vix") return embedded::kMascot_vix(); // the mascot, drawn in the sidebar
+    if (id == "vix") return embedded::kMascot_vix(); // the brand mark, drawn in the sidebar
     return {};
 }
 
@@ -378,7 +378,7 @@ void Editor::draw_launcher() {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tk::kSurfaceBase);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tk::kSpace5, tk::kSpace6));
     ImGui::BeginChild("##side", ImVec2(side_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
-    // Vix beside the wordmark; without the picture the wordmark stands alone.
+    // The brand mark beside the wordmark; without the picture the wordmark stands alone.
     const float vix = 52.0f * ui_scale_;
     const TemplatePreview* mascot = template_preview("vix");
     const ImVec2 head = ImGui::GetCursorScreenPos();
