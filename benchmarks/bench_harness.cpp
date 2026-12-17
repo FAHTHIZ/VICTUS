@@ -22,6 +22,10 @@ Options parse_options(int argc, char** argv) {
         std::fprintf(stderr, "%s\n%s", s.error().message.c_str(), p.help().c_str());
         std::exit(2);
     }
+    if (p.help_requested()) {
+        std::fputs(p.help().c_str(), stdout);
+        std::exit(0);
+    }
     auto count = [&p](const char* key, int minimum) {
         const auto text = p.get(key);
         int value = 0;
