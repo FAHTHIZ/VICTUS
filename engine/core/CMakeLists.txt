@@ -33,6 +33,7 @@ victus_add_module(core
         src/ocean.cpp
         src/os_random.cpp
         src/pack.cpp
+        src/compress.cpp
         src/zip.cpp
         src/memory.cpp
         src/process.cpp

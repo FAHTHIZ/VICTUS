@@ -12,11 +12,15 @@
 // - `data_version` is the game's own save schema version. Reading a slot written by an older
 //   version runs the registered migrations in order (v1 -> v2 -> ... -> current); a slot from a
 //   newer version is refused rather than misread.
+// - Documents of kSaveCompressFrom bytes or more are stored as one zstd frame (with its own
+//   content checksum) when that is smaller (ADR-0275); smaller ones stay plain JSON. Reading
+//   accepts both, so saves written before compression still load.
 // - Slot names are 1-64 characters of letters, digits, '_', '-' and '.', not starting with '.'.
 #pragma once
 #include "victus/core/json.hpp"
 #include "victus/core/result.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -29,6 +33,7 @@ namespace victus::gameplay {
 
 inline constexpr std::uint32_t kSaveFormatVersion = 1;
 inline constexpr std::string_view kSaveExtension = ".vsave";
+inline constexpr std::size_t kSaveCompressFrom = 4096; // bytes of JSON
 
 // Upgrades data written with schema version `from` to `from + 1`.
 using SaveMigration = std::function<Result<json::Value>(json::Value data)>;
@@ -56,6 +61,7 @@ struct SlotInfo {
 // Builds / parses the on-disk document (exposed for tests and tools).
 [[nodiscard]] json::Value make_save_document(const json::Value& data, std::uint32_t data_version,
                                              std::int64_t saved_at, std::string_view label);
+// `text` is the file's bytes: JSON or a zstd frame of it.
 [[nodiscard]] Result<SaveFile> parse_save_document(std::string_view text);
 
 class SaveStore {
