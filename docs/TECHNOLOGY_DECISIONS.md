@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0296: Keyed UiText chooses its plural form
+
+**Context:** After ADR-0286 and ADR-0294 a HUD counter ("3 coins", "2nd place") still needed a script calling `loc.plural` and `set_text` every time the number changed, and the result was literal text that did not follow a locale switch. No-code projects could not show grammatical counts at all.
+
+- `UiTextComponent` gains `plural` (`none`, `cardinal`, `ordinal`; default `none`, so existing scenes are unchanged) and `count` (float). With a key and a plural mode, the draw list shows `Localization::find_plural(key, count, type)` with `{count}` filled; without a plural mode it behaves as before. A missing key still shows `text`.
+- `{count}` is the shortest fixed-notation decimal that reads back as the same float (`3`, `2.5`, `1000000`, never `1e+06`), matching what players expect on a HUD.
+- `gameui::shown_text(text, loc)` is the one function used by drawing and by the new `entity:shown_text()`; `entity:set_text_count(n, kind?)` sets the count and turns on cardinal mode unless a mode is already set. Script API 1.2 is extended in place (no release has shipped it).
+
+**Consequences:**
+- Counters stay keyed, so they follow `loc.set_locale` and hot reload, and a visual graph or Behaviour can drive them by setting one number.
+- Only `{count}` is filled; other placeholders in a keyed text stay literal and still need `loc.text`.
+
 ### ADR-0295: `victus check` reports joints the engine will never create
 
 **Context:** a 3D joint is only built between physics bodies: its own entity and, when `connected` is set, the other entity both need a Collider, and at least one must be dynamic. Otherwise the physics world skips it every frame without a message. A game (Mary) hinged ten doors to empty marker entities; the scene loaded, the doors had motors and scripts, and none of them ever swung. `joint_state().valid` was the only clue.
