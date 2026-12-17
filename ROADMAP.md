@@ -29,7 +29,7 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 ## Studio
 
 - [~] **Studio maturity:** layout polish, undo for every panel, tutorials for each template.
-- [ ] **Collaboration:** source-control-friendly scene diffs and merges, conflict handling.
+- [ ] **Real-time Studio collaboration:** shared sessions, presence, live scene and document editing, conflict-safe operations, permissions, asset transfer and reconnect/recovery. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 - [ ] **Modding:** sandboxed, permissioned plugins, signed mod packages, plugin hot reload.
 
 ## Reliability and release
