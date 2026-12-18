@@ -3,6 +3,7 @@
 
 #include "acoustics.hpp"
 #include "reverb.hpp"
+#include "voice_fx.hpp"
 #include "victus/gameplay/queries.hpp"
 #include "victus/gameplay/water.hpp"
 
@@ -66,6 +67,12 @@ void register_components() {
             .field(&AudioSourceComponent::occlusion, "occlusion", {.tooltip = "Walls between listener and source attenuate and muffle it"})
             .field(&AudioSourceComponent::occlusion_radius, "occlusion_radius",
                    {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "> 0: five rays across this radius for partial occlusion"})
+            .field(&AudioSourceComponent::highpass, "highpass",
+                   {.min = 0, .max = 20000, .speed = 10, .tooltip = "Hz, 0 = none. Cuts the lows: a small speaker, a telephone"})
+            .field(&AudioSourceComponent::lowpass, "lowpass",
+                   {.min = 0, .max = 24000, .speed = 10, .tooltip = "Hz, 0 = none. Cuts the highs: a device, a muffled radio"})
+            .field(&AudioSourceComponent::distortion, "distortion",
+                   {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Drive, 0-1: a cheap speaker overdriven; loudness is compensated"})
             .commit();
         scene::Schema<AudioListenerComponent>("AudioListener", "Audio").field(&AudioListenerComponent::enabled, "enabled").commit();
         scene::Schema<AcousticMaterialComponent>("AcousticMaterial", "Audio")
@@ -91,6 +98,21 @@ void register_components() {
 
 namespace {
 
+// miniaudio node wrapping one source's filter chain (ADR-0390). `base` must stay the first member.
+struct FxNode {
+    ma_node_base base{};
+    detail::VoiceFx dsp;
+};
+
+void fx_process(ma_node* node, const float** in, ma_uint32* in_count, float** out, ma_uint32* out_count) {
+    auto* n = static_cast<FxNode*>(node);
+    const ma_uint32 frames = *out_count;
+    if (in_count != nullptr) *in_count = frames;
+    n->dsp.process(in != nullptr ? in[0] : nullptr, out[0], frames, ma_node_get_output_channels(node, 0));
+}
+
+ma_node_vtable kFxVtable{fx_process, nullptr, 1, 1, MA_NODE_FLAG_ALLOW_NULL_INPUT};
+
 struct Voice {
     std::unique_ptr<ma_sound> sound;
     std::string clip;
@@ -110,10 +132,13 @@ struct Voice {
     float occl_gain_target{1.0f}, occl_gain{1.0f};
     float occl_cut_target{detail::kNoFilterHz}, occl_cut{detail::kNoFilterHz}; // kNoFilterHz = none
     std::unique_ptr<ma_lpf_node> lpf;
+    // Per-source filters (ADR-0390): sound -> fx -> (lpf ->) bus group, created on first use.
+    std::unique_ptr<FxNode> fx;
 };
 
 struct OneShotVoice {
     std::unique_ptr<ma_sound> sound;
+    std::unique_ptr<FxNode> fx;   // per-source filters (ADR-0390)
     std::string clip;
     Bus bus{Bus::Sfx};
     std::int32_t priority{128};
@@ -339,7 +364,7 @@ struct AudioEngine::Impl {
     void release_all() {
         for (auto& [e, v] : voices) destroy(v);
         voices.clear();
-        for (auto& s : one_shots) ma_sound_uninit(s.sound.get());
+        for (auto& s : one_shots) release(s);
         one_shots.clear();
     }
 
@@ -588,6 +613,7 @@ struct AudioEngine::Impl {
         ma_sound_set_volume(s, v.base_volume * (v.occl && v.occl_traced ? v.occl_gain : 1.0f));
         ma_sound_set_pitch(s, std::max(0.01f, c.pitch));
         ma_sound_set_looping(s, c.loop ? MA_TRUE : MA_FALSE);
+        set_voice_fx(v, {c.highpass, c.lowpass, c.distortion});
         ma_sound_set_spatialization_enabled(s, c.spatial ? MA_TRUE : MA_FALSE);
         if (c.spatial) {
             // miniaudio's spatializer bypasses master volume and panning entirely for
@@ -610,6 +636,8 @@ struct AudioEngine::Impl {
         v.sound.reset();
         if (v.lpf) ma_lpf_node_uninit(v.lpf.get(), nullptr);
         v.lpf.reset();
+        if (v.fx) ma_node_uninit(v.fx.get(), nullptr);
+        v.fx.reset();
     }
 
     // ---- acoustics (ADR-0096) ----
@@ -717,16 +745,69 @@ struct AudioEngine::Impl {
         if (std::abs(uw_target - ac.underwater) < 1e-3f) ac.underwater = uw_target;
     }
 
+    ma_node* group_node(Bus b) {
+        return group_ok[static_cast<std::size_t>(b)] ? static_cast<ma_node*>(&groups[static_cast<std::size_t>(b)])
+                                                     : ma_engine_get_endpoint(&engine);
+    }
+
+    // Creates a filter node for a sound's output, or nullptr when it cannot be made.
+    std::unique_ptr<FxNode> make_fx(ma_sound* snd, const detail::VoiceFxParams& p) {
+        auto node = std::make_unique<FxNode>();
+        const ma_uint32 ch = ma_node_get_output_channels(snd, 0);
+        node->dsp.init(ma_engine_get_sample_rate(&engine));
+        node->dsp.set(p);
+        ma_node_config nc = ma_node_config_init();
+        nc.vtable = &kFxVtable;
+        nc.pInputChannels = &ch;
+        nc.pOutputChannels = &ch;
+        if (ma_node_init(ma_engine_get_node_graph(&engine), &nc, nullptr, node.get()) != MA_SUCCESS) return nullptr;
+        return node;
+    }
+
+    // Wires sound -> (fx ->) (occlusion lpf ->) bus group for an entity voice.
+    void route(Voice& v) {
+        if (!v.sound) return;
+        ma_node* down = v.lpf ? static_cast<ma_node*>(v.lpf.get()) : group_node(v.bus);
+        if (v.lpf) ma_node_attach_output_bus(v.lpf.get(), 0, group_node(v.bus), 0);
+        if (v.fx) {
+            ma_node_attach_output_bus(v.fx.get(), 0, down, 0);
+            ma_node_attach_output_bus(v.sound.get(), 0, v.fx.get(), 0);
+        } else {
+            ma_node_attach_output_bus(v.sound.get(), 0, down, 0);
+        }
+    }
+
+    // Applies the component's filters: the node is made the first time any stage is on and then
+    // kept (set to pass-through when they are all off again), so toggling never rewires the graph.
+    void set_voice_fx(Voice& v, const detail::VoiceFxParams& p) {
+        if (!v.sound) return;
+        if (v.fx) {
+            if (!(v.fx->dsp.params() == detail::sanitize(p, v.fx->dsp.sample_rate()))) v.fx->dsp.set(p);
+            return;
+        }
+        if (!detail::active(p, ma_engine_get_sample_rate(&engine))) return;
+        v.fx = make_fx(v.sound.get(), p);
+        if (v.fx) route(v);
+    }
+
+    void release(OneShotVoice& o) {
+        if (o.sound) ma_sound_uninit(o.sound.get());
+        if (o.fx) ma_node_uninit(o.fx.get(), nullptr);
+        o.sound.reset();
+        o.fx.reset();
+    }
+
     // Routes the voice through its own first-order low-pass (created on first use).
     void set_voice_filter(Voice& v, float cutoff) {
         ma_sound* snd = v.sound.get();
+        ma_node* head = v.fx ? static_cast<ma_node*>(v.fx.get()) : static_cast<ma_node*>(snd);
         ma_node* group = group_ok[static_cast<std::size_t>(v.bus)] ? static_cast<ma_node*>(&groups[static_cast<std::size_t>(v.bus)])
                                                                     : ma_engine_get_endpoint(&engine);
         const auto rate = ma_engine_get_sample_rate(&engine);
         const bool want = cutoff > 0.0f && cutoff < 18000.0f && cutoff < 0.45f * static_cast<float>(rate);
         if (!want) {
             if (v.lpf) {
-                ma_node_attach_output_bus(snd, 0, group, 0);
+                ma_node_attach_output_bus(head, 0, group, 0);
                 ma_lpf_node_uninit(v.lpf.get(), nullptr);
                 v.lpf.reset();
             }
@@ -738,7 +819,7 @@ struct AudioEngine::Impl {
             const ma_lpf_node_config c = ma_lpf_node_config_init(ch, rate, cutoff, 1);
             if (ma_lpf_node_init(ma_engine_get_node_graph(&engine), &c, nullptr, node.get()) != MA_SUCCESS) return;
             ma_node_attach_output_bus(node.get(), 0, group, 0);
-            ma_node_attach_output_bus(snd, 0, node.get(), 0);
+            ma_node_attach_output_bus(head, 0, node.get(), 0);
             v.lpf = std::move(node);
             return;
         }
@@ -980,7 +1061,7 @@ struct AudioEngine::Impl {
         for (auto it = one_shots.begin(); it != one_shots.end();) {
             ma_sound* snd = it->sound.get();
             if (ma_sound_at_end(snd) || !ma_sound_is_playing(snd)) {
-                ma_sound_uninit(snd);
+                release(*it);
                 it = one_shots.erase(it);
             } else {
                 ++it;
@@ -992,7 +1073,7 @@ struct AudioEngine::Impl {
                                  std::max<std::uint32_t>(1, options.max_voices);
         for (auto it = one_shots.begin(); one_shots.size() > hard && it != one_shots.end();) {
             if (it->dying) {
-                ma_sound_uninit(it->sound.get());
+                release(*it);
                 it = one_shots.erase(it);
             } else {
                 ++it;
@@ -1151,8 +1232,15 @@ Status AudioEngine::play_one_shot(std::string_view clip, const OneShot& o) {
             --same;
         }
     }
-    ma_sound_start(snd);
     OneShotVoice v;
+    if (const detail::VoiceFxParams fx{o.highpass, o.lowpass, o.distortion}; detail::active(fx, ma_engine_get_sample_rate(&impl_->engine))) {
+        v.fx = impl_->make_fx(snd, fx);
+        if (v.fx) {
+            ma_node_attach_output_bus(v.fx.get(), 0, impl_->group_node(o.bus), 0);
+            ma_node_attach_output_bus(snd, 0, v.fx.get(), 0);
+        }
+    }
+    ma_sound_start(snd);
     v.sound = std::move(s).value();
     v.clip = key;
     v.bus = o.bus;
@@ -1236,6 +1324,7 @@ std::size_t AudioEngine::reload_clip(std::string_view clip) {
         ma_sound_set_max_distance(n, r.max_d);
         ma_sound_set_rolloff(n, r.rolloff);
         ma_sound_set_attenuation_model(n, r.model);
+        impl_->route(v); // through its filters again (ADR-0390, ADR-0096)
         if (r.playing) {
             ma_sound_start(n);
             ++restarted;
