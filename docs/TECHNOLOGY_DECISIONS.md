@@ -3073,6 +3073,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - One 3x3 multiply per pixel on every tier, including GLES 3.0; no new textures or passes.
 - Applied after bloom composition, so bloom is balanced with the image. Lightmap and probe bakes are unaffected (they store radiance).
 - No per-light or per-area balance, and no automatic white balance: the balance is a creative grade on the Environment, like exposure compensation.
+### ADR-0403: New Project points first-timers to the guided lessons
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The start screen opens on New Project, and its first card is the coded 3D Scene template. A first-time user looking at the start screen had no reason to open Learn, so they never found the lessons from ADR-0401.
+
+**Decision:** Under the New Project subtitle, one line reads "First time making a game?" followed by a link, "Try a guided lesson: it builds a game with you, step by step", which opens the Learn page.
+
+**Consequences:** One extra line on New Project, and the lessons are two clicks from launch. Experienced users can ignore it; the template grid does not move down noticeably.
+
 ### ADR-0402: Viewport tool bar above the image
 
 **Status:** Accepted (2026-12-18).

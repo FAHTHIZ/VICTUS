@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- New Project page: a "First time making a game?" link opens the guided lessons (ADR-0403).
 - Graphics settings from scripts (ADR-0404): `graphics.quality`, `graphics.set_quality`, `graphics.render_scale`, `graphics.set_render_scale` and `graphics.fps` let a game's options screen change the render tier and resolution scale while it runs; `graphics.set_draw_world(false)` skips the 3D world entirely under a full-screen menu (no GPU time on a hidden scene); `game.quit()` closes the game (a main menu's Quit).
 - Player: Escape no longer closes a windowed game when the project binds Escape to an input action (a pause or back key); the game handles it (ADR-0404).
 - Camera white balance: Environment `white_balance` (kelvin shown as white, 6500 = unchanged) and `white_balance_tint` (green-magenta) apply a Bradford chromatic adaptation before tonemapping, so tungsten-lit interiors can be balanced like a photograph instead of rendering uniformly orange. One 3x3 multiply per pixel on every tier (ADR-0403).
