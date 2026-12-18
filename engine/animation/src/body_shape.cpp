@@ -115,14 +115,69 @@ Mat4 axis_scale(Vec3 a, float length, float girth, float uniform) noexcept {
     return m;
 }
 
+FacePart face_of(std::string_view name) noexcept {
+    if (name == "Head") return FacePart::Head;
+    if (name == "Jaw") return FacePart::Jaw;
+    if (name == "Eye.L" || name == "Eye.R" || name == "Eye") return FacePart::Eye;
+    return FacePart::None;
+}
+
+// I + (sa - 1) a a^T + (sb - 1) b b^T for orthonormal a and b.
+Mat4 two_axis_scale(Vec3 a, float sa, Vec3 b, float sb) noexcept {
+    Mat4 m;
+    const float av[3] = {a.x, a.y, a.z}, bv[3] = {b.x, b.y, b.z};
+    for (int c = 0; c < 3; ++c) {
+        Vec3 col = a * ((sa - 1.0f) * av[c]) + b * ((sb - 1.0f) * bv[c]);
+        if (c == 0) col.x += 1.0f;
+        if (c == 1) col.y += 1.0f;
+        if (c == 2) col.z += 1.0f;
+        m.c[c] = {col, 0.0f};
+    }
+    return m;
+}
+
+float face_k(float v) noexcept { return clampf(v, 0.75f, 1.25f); }
+
+// Chin direction in a jaw's frame: forward and down.
+Vec3 chin_axis(const BodyRig::Joint& j) noexcept { return math::normalize(j.fwd * 0.8f - j.up * 0.6f); }
+
+// Face scale of one face joint's skin (identity elsewhere).
+Mat4 face_skin(const BodyShapeComponent& c, const BodyRig::Joint& j) noexcept {
+    switch (j.face) {
+    case FacePart::Head: return two_axis_scale(j.side, face_k(c.face_width), j.up, face_k(c.face_length));
+    case FacePart::Jaw: return two_axis_scale(j.side, face_k(c.jaw), chin_axis(j), face_k(c.chin));
+    case FacePart::Eye: return Mat4::scale(Vec3{1, 1, 1} * clampf(c.eyes, 0.85f, 1.15f));
+    default: return Mat4{};
+    }
+}
+
+// Child offsets under a face joint follow its skin, so the eyes and jaw stay in place on a wider
+// or longer face (and teeth under the jaw move with the chin).
+Vec3 face_offset(const BodyShapeComponent& c, const BodyRig::Joint& parent, Vec3 t) noexcept {
+    if (parent.face == FacePart::None) return t;
+    return face_skin(c, parent).transform_vector(t);
+}
+
+bool face_neutral(const BodyShapeComponent& c) noexcept {
+    for (const float x : {c.face_width, c.face_length, c.jaw, c.chin, c.eyes})
+        if (std::abs(x - 1.0f) > 1e-4f) return false;
+    return true;
+}
+
 } // namespace
 
 bool apply_body_preset(BodyShapeComponent& c, std::string_view name) noexcept {
     for (const Preset& p : kPresets) {
         if (name != p.name) continue;
-        const bool enabled = c.enabled;
+        // Presets set the body only: the face the user shaped is kept.
+        const BodyShapeComponent face = c;
         c = p.shape;
-        c.enabled = enabled;
+        c.enabled = face.enabled;
+        c.face_width = face.face_width;
+        c.face_length = face.face_length;
+        c.jaw = face.jaw;
+        c.chin = face.chin;
+        c.eyes = face.eyes;
         return true;
     }
     return false;
@@ -135,18 +190,26 @@ bool body_is_neutral(const BodyShapeComponent& c) noexcept {
                        c.hips,   c.arms, c.legs, c.hands, c.feet};
     for (const float x : v)
         if (std::abs(x - 1.0f) > 1e-4f) return false;
-    return std::abs(c.muscle - 0.5f) <= 1e-4f && std::abs(c.weight - 0.5f) <= 1e-4f;
+    return std::abs(c.muscle - 0.5f) <= 1e-4f && std::abs(c.weight - 0.5f) <= 1e-4f && face_neutral(c);
 }
 
 BodyRig build_body_rig(const AnimationSet& set) {
     BodyRig rig;
     const std::size_t n = set.nodes.size();
     rig.joints.resize(n);
+    std::vector<math::Quat> global(n);
     for (std::size_t i = 0; i < n; ++i) {
         const AnimationSet::Node& node = set.nodes[i];
         BodyRig::Joint& j = rig.joints[i];
+        const bool has_parent = node.parent >= 0 && static_cast<std::size_t>(node.parent) < i;
+        global[i] = math::normalize((has_parent ? global[static_cast<std::size_t>(node.parent)] : math::Quat{}) * node.rest.rotation);
         if (node.is_morph()) continue;
         j.part = part_of(node.name);
+        j.face = face_of(node.name);
+        const math::Quat inv = global[i].conjugate();
+        j.side = math::normalize(inv.rotate(Vec3{1, 0, 0}));
+        j.up = math::normalize(inv.rotate(Vec3{0, 1, 0}));
+        j.fwd = math::normalize(inv.rotate(Vec3{0, 0, 1}));
         const bool parent_ok = node.parent >= 0 && static_cast<std::size_t>(node.parent) < i;
         const BodyRig::Joint* parent = parent_ok ? &rig.joints[static_cast<std::size_t>(node.parent)] : nullptr;
         if (j.part == BodyPart::Hips && !(parent && parent->body)) {
@@ -264,12 +327,13 @@ std::uint32_t apply_body_shape(const BodyRig& rig, const AnimationSet& set, cons
                 const Vec3 side = t - p.axis * along;
                 t = p.axis * (along * pf.length) + side * pf.width;
             }
-            t = t * (pf.uniform * height);
+            t = face_offset(c, p, t) * (pf.uniform * height);
         }
         pose[i].translation = t;
         const BodyFactors f = body_factors(c, j.part, j.group);
         skin[i] = j.has_axis ? axis_scale(j.axis, f.length, f.girth, f.uniform * height)
                              : Mat4::scale(Vec3{1, 1, 1} * (f.girth * f.uniform * height));
+        if (j.face != FacePart::None) skin[i] = skin[i] * face_skin(c, j);
         if (animated && i < animated->size()) (*animated)[i] = 1;
         ++written;
     }
@@ -307,6 +371,12 @@ void register_body_shape_components() {
             .field(&BodyShapeComponent::muscle, "muscle",
                    {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "0 slight, 0.5 average, 1 heavily muscled"})
             .field(&BodyShapeComponent::weight, "weight", {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "0 lean, 0.5 average, 1 heavy"})
+            .field(&BodyShapeComponent::face_width, "face_width",
+                   {.min = 0.75f, .max = 1.25f, .speed = 0.005f, .tooltip = "Face width; eyes and jaw move with it"})
+            .field(&BodyShapeComponent::face_length, "face_length", {.min = 0.75f, .max = 1.25f, .speed = 0.005f, .tooltip = "Face and head height"})
+            .field(&BodyShapeComponent::jaw, "jaw", {.min = 0.75f, .max = 1.25f, .speed = 0.005f, .tooltip = "Jaw width (needs skin on the Jaw joint)"})
+            .field(&BodyShapeComponent::chin, "chin", {.min = 0.75f, .max = 1.25f, .speed = 0.005f, .tooltip = "Chin length, forward and down"})
+            .field(&BodyShapeComponent::eyes, "eyes", {.min = 0.85f, .max = 1.15f, .speed = 0.002f, .tooltip = "Eyeball size"})
             .commit();
     });
 }

@@ -530,9 +530,12 @@ drag the sliders, or pick a preset from a script.
 | `shoulders`, `hips` | shoulder width (collarbone length), hip width and girth |
 | `chest`, `waist` | chest and waist girth |
 | `muscle`, `weight` | 0..1, 0.5 average: thicker limbs, chest and neck with muscle; waist, hips and thighs with weight |
+| `face_width`, `face_length` | 0.75..1.25: width and height of the head and face; eyes, jaw and head sockets move with it (ADR-0410) |
+| `jaw`, `chin` | 0.75..1.25: jaw width and chin length (forward and down), on the skin the Jaw joint carries |
+| `eyes` | 0.85..1.15: eyeball size; the eyes stay in their sockets |
 
 All the size fields are 1 for the model as authored. Presets: `average`, `athletic`, `heroic`,
-`slender`, `heavy`, `stocky`, `child`, `elder`, `giant`.
+`slender`, `heavy`, `stocky`, `child`, `elder`, `giant`. Presets set the body and keep the face.
 
 Lengths move the joints (after the controller, layers, twist drivers and hand poses, before
 skeleton LOD and IK, so every clip, IK target and hand pose still fits). Girth is a skin-only scale
@@ -544,6 +547,7 @@ with the VICTUS humanoid joint names. A neutral or disabled shape costs nothing.
 self.entity:set_body("heroic")
 self.entity:set_body({ preset = "slender", height = 1.08, legs = 1.05 })  -- a preset, then changes
 self.entity:set_body({ muscle = 0.9 })                                     -- only the listed fields
+self.entity:set_body({ face_width = 1.08, jaw = 1.12, chin = 0.95 })       -- a face
 local b = self.entity:body()                                               -- { height, head, ..., enabled }
 ```
 

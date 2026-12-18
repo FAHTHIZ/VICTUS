@@ -253,6 +253,108 @@ TEST_CASE("body shape: proportions and girth reshape every starter character") {
     }
 }
 
+TEST_CASE("body shape: face width, length, jaw, chin and eye size shape the head on the skin palette (ADR-0410)") {
+    animation::BodyShapeComponent face;
+    face.jaw = 1.2f;
+    CHECK_FALSE(animation::body_is_neutral(face));
+    CHECK(animation::apply_body_preset(face, "heroic"));
+    CHECK(face.jaw == doctest::Approx(1.2f)); // presets keep the face
+
+    for (const auto& ch : project::starter_characters()) {
+        INFO(ch.id);
+        auto model = assets::import_gltf_memory(project::starter_character_glb(ch), ch.model_path, {});
+        REQUIRE(model.ok());
+        const auto set = assets::make_animation_set(*model);
+        const auto rig = animation::build_body_rig(set);
+        REQUIRE(rig.valid);
+        const std::size_t head = node(set, "Head"), jaw = node(set, "Jaw"), eye = node(set, "Eye.L");
+        CHECK(rig.joints[head].face == animation::FacePart::Head);
+        CHECK(rig.joints[jaw].face == animation::FacePart::Jaw);
+        CHECK(rig.joints[eye].face == animation::FacePart::Eye);
+        const auto base = rest(set);
+        const auto g0 = globals(set, base);
+        const auto v0 = skin_vertices(*model, g0, nullptr);
+        std::vector<Mat4> skin;
+        const auto run = [&](const animation::BodyShapeComponent& c, std::vector<Mat4>& g, std::vector<float>& owner) {
+            auto pose = base;
+            animation::apply_body_shape(rig, set, c, pose, skin);
+            g = globals(set, pose);
+            owner.clear();
+            return skin_vertices(*model, g, &skin, &owner);
+        };
+        // Width/height extents of the vertices one joint carries, about that joint's rest origin.
+        const auto extent = [&](const std::vector<Vec3>& v, const std::vector<float>& owner, std::size_t nd, int axis) {
+            float lo = std::numeric_limits<float>::max(), hi = -lo;
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                if (static_cast<std::size_t>(owner[i]) != nd) continue;
+                const float x = axis == 0 ? v[i].x : axis == 1 ? v[i].y : v[i].z;
+                lo = std::min(lo, x);
+                hi = std::max(hi, x);
+            }
+            return hi - lo;
+        };
+        std::vector<Mat4> g;
+        std::vector<float> owner0, owner;
+        const auto n0 = run({}, g, owner0);
+        REQUIRE(n0.size() == v0.size());
+        const float head_w0 = extent(n0, owner0, head, 0), head_h0 = extent(n0, owner0, head, 1);
+        const float jaw_w0 = extent(n0, owner0, jaw, 0);
+        REQUIRE(head_w0 > 0.05f);
+        REQUIRE(jaw_w0 > 0.02f);
+        const float eye_x0 = origin(g0[eye]).x - origin(g0[head]).x;
+
+        // Face width widens the head and moves the eyes outward with it; height stays.
+        {
+            animation::BodyShapeComponent c;
+            c.face_width = 1.2f;
+            const auto v = run(c, g, owner);
+            CHECK(extent(v, owner, head, 0) == doctest::Approx(head_w0 * 1.2f).epsilon(0.03));
+            CHECK(extent(v, owner, head, 1) == doctest::Approx(head_h0).epsilon(0.01));
+            CHECK(origin(g[eye]).x - origin(g[head]).x == doctest::Approx(eye_x0 * 1.2f).epsilon(0.02));
+            CHECK(math::length(origin(g[head]) - origin(g0[head])) < 1e-4f);
+        }
+        // Face length stretches the head up; the width stays.
+        {
+            animation::BodyShapeComponent c;
+            c.face_length = 1.15f;
+            const auto v = run(c, g, owner);
+            CHECK(extent(v, owner, head, 1) == doctest::Approx(head_h0 * 1.15f).epsilon(0.03));
+            CHECK(extent(v, owner, head, 0) == doctest::Approx(head_w0).epsilon(0.01));
+        }
+        // Jaw widens the lower face; chin pushes it forward and down.
+        {
+            animation::BodyShapeComponent c;
+            c.jaw = 1.2f;
+            const auto v = run(c, g, owner);
+            CHECK(extent(v, owner, jaw, 0) == doctest::Approx(jaw_w0 * 1.2f).epsilon(0.03));
+            CHECK(extent(v, owner, head, 0) == doctest::Approx(head_w0).epsilon(0.01));
+        }
+        {
+            animation::BodyShapeComponent c;
+            c.chin = 1.2f;
+            const auto v = run(c, g, owner);
+            float low0 = std::numeric_limits<float>::max(), low1 = low0;
+            for (std::size_t i = 0; i < v.size(); ++i)
+                if (static_cast<std::size_t>(owner[i]) == jaw) {
+                    low0 = std::min(low0, n0[i].y);
+                    low1 = std::min(low1, v[i].y);
+                }
+            CHECK(low1 < low0 - 0.003f);
+        }
+        // Eye size scales the eyeball skin uniformly and leaves the socket in place.
+        {
+            animation::BodyShapeComponent c;
+            c.eyes = 1.1f;
+            run(c, g, owner);
+            CHECK(math::length(skin[eye].transform_vector(Vec3{1, 0, 0})) == doctest::Approx(1.1f));
+            CHECK(math::length(origin(g[eye]) - origin(g0[eye])) < 1e-4f);
+            c.eyes = 9.0f; // clamped
+            run(c, g, owner);
+            CHECK(math::length(skin[eye].transform_vector(Vec3{0, 1, 0})) == doctest::Approx(1.15f));
+        }
+    }
+}
+
 TEST_CASE("body shape: the BodyShape component reaches the renderer and goes away with it") {
     const auto& orion = project::starter_characters().front();
     auto model = assets::import_gltf_memory(project::starter_character_glb(orion), orion.model_path, {});

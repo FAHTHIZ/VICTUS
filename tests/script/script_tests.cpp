@@ -1008,10 +1008,10 @@ local ok1 = h:set_body("heroic")
 local ok2 = h:set_body({ height = 1.1, muscle = 2, legs = -4 })
 local bad = h:set_body("blob")
 local none = scene.find("Prop"):set_body("giant")
-local from = h:set_body({ preset = "child", head = 1.2 })
+local from = h:set_body({ preset = "child", head = 1.2, jaw = 1.15, eyes = 1.05 })
 local b = h:body()
 return { before = before.height, ok1 = ok1, ok2 = ok2, bad = bad, none = none, from = from, head = b.head,
-         height = b.height, muscle = b.muscle, nobody = scene.find("Prop"):body() == nil }
+         height = b.height, muscle = b.muscle, jaw = b.jaw, eyes = b.eyes, nobody = scene.find("Prop"):body() == nil }
 )lua", &s);
     REQUIRE(q.ok());
     CHECK(q.value()["before"].as_number() == doctest::Approx(1.0));
@@ -1023,6 +1023,8 @@ return { before = before.height, ok1 = ok1, ok2 = ok2, bad = bad, none = none, f
     CHECK(q.value()["head"].as_number() == doctest::Approx(1.2));
     CHECK(q.value()["height"].as_number() == doctest::Approx(0.62)); // the child preset
     CHECK(q.value()["muscle"].as_number() == doctest::Approx(0.3));
+    CHECK(q.value()["jaw"].as_number() == doctest::Approx(1.15)); // face fields (ADR-0410)
+    CHECK(q.value()["eyes"].as_number() == doctest::Approx(1.05));
     CHECK(q.value()["nobody"].as_bool());
     const auto* b = s.world().get<animation::BodyShapeComponent>(model); // on the Animator
     REQUIRE(b);
