@@ -168,6 +168,10 @@ struct TrafficAgentComponent {
     // {lane, distance} to itself once. Turning `route` off (or changing `destination`) drives on.
     bool route{false};
     math::Vec3 destination{};
+    // Congestion-aware routing (ADR-0303): choose the quickest way by estimated travel time
+    // (speed limits, expected red-light waits and the traffic currently on each lane) instead of
+    // the shortest driving distance. The choice is made each time the car enters a lane.
+    bool avoid_traffic{true};
     // Runtime
     std::uint32_t lane{kNone};
     float distance{0};            // m along the lane (front bumper)
@@ -195,6 +199,7 @@ struct TrafficStats {
     std::uint32_t held_by_obstacle{0}; // agents whose nearest leader is an obstacle
     std::uint32_t routed{0};           // agents driving to a destination
     std::uint32_t arrivals{0};         // agents that reached their destination this frame
+    std::uint32_t congested_lanes{0};  // lanes whose estimated delay is over max(5 s, half their free time) (ADR-0303)
     float mean_speed{0};               // m/s over agents
     double update_ms{0};
 };
@@ -218,6 +223,16 @@ struct TrafficWorld {
     // Routing cache: for a goal lane, each lane's driving distance from its start to the start
     // of the goal lane or a lane beside it (infinity = no way there). Cleared with the graph.
     std::unordered_map<std::uint32_t, std::vector<float>> routes;
+    // Congestion-aware routing (ADR-0303). Per lane: free-flow seconds (length over the speed
+    // limit, plus the expected red-light wait on signalled connectors), the smoothed delay
+    // observed from the agents on it, and when an agent last drove off its end. `fastest` holds
+    // travel-time tables per goal lane like `routes`; it is rebuilt when the delays are refreshed
+    // (every `kCongestionRefresh` seconds of traffic time).
+    std::vector<float> free_time;
+    std::vector<float> delay;
+    std::vector<double> last_exit;
+    double congestion_at{-1e9};
+    std::unordered_map<std::uint32_t, std::vector<float>> fastest;
     double time{0};
     TrafficStats stats;
 };
@@ -238,6 +253,19 @@ std::vector<Entity> spawn_traffic(scene::Scene& scene, std::uint32_t count, std:
 // The lane the car on `lane` should take next to reach `goal_lane` (or a lane beside it) by the
 // shortest driving distance; kNone when the goal cannot be reached from there (ADR-0291).
 [[nodiscard]] std::uint32_t route_next(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane);
+
+// Seconds between refreshes of the per-lane congestion estimate (ADR-0303).
+inline constexpr float kCongestionRefresh = 2.0f;
+
+// The routing choice with travel time as the cost (ADR-0303): the lane to take after `lane` for
+// the quickest way to `goal_lane` given the current congestion estimate; kNone when unreachable.
+[[nodiscard]] std::uint32_t route_next_fastest(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane);
+// Estimated seconds from the start of `lane` to the start of `goal_lane` (or a lane beside it) on
+// the quickest way; infinity when unreachable or there is no graph.
+[[nodiscard]] float route_time(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane);
+// Current estimate of the seconds a car needs to drive `lane` end to end (free-flow time plus
+// observed delay); infinity for an invalid lane.
+[[nodiscard]] float lane_travel_time(scene::Scene& scene, std::uint32_t lane);
 
 // Advances every agent by `dt` and writes their Transforms (what the "traffic.update" system runs).
 void update_traffic(scene::Scene& scene, float dt);
