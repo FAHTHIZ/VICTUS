@@ -1,0 +1,20 @@
+{
+  "title": "A hybrid 2.5D game in VICTUS",
+  "template": "hybrid",
+  "voice": "charon",
+  "poster": 43.5,
+  "segments": [
+    {"text": "This is the Hybrid 2.5D template in VICTUS. Flat, hand-drawn characters, standing in a lit 3D world. No code anywhere.",
+     "actions": [[1.0, "select Player"]]},
+    {"text": "The player is a Sprite, the same component a 2D game uses. In a 3D scene, VICTUS draws it as a card that turns toward the camera. The sun lights it, and its shadow falls on the grass in the character's own shape.",
+     "actions": []},
+    {"text": "In the Inspector, In 3D scenes sets how the card faces the camera, whether it casts a shadow, and where transparent pixels are cut out.",
+     "actions": []},
+    {"text": "Press Play, and Space to start. Run right with D and jump with Space. Twice in the air is a double jump. We collect the coins, stomp a slime, hop across the stones, and reach the flag.",
+     "actions": [[0.3, "play"], [1.3, "tap Space"], [2.3, "key D down"], [3.3, "tap Space"], [4.5, "tap Space"], [4.7, "tap Space"], [6.3, "tap Space"], [9.3, "key D up"]]},
+    {"text": "Stop puts everything back where it was.",
+     "actions": [[0.6, "stop"]]},
+    {"text": "To make your own, add a Sprite to any 3D scene, pick a picture, and choose Make it a Player. That is the HD-2D look, in a few clicks. Next up: shipping your game.",
+     "actions": []}
+  ]
+}
