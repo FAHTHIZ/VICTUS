@@ -75,6 +75,103 @@ int terrain_raycast(lua_State* L) {
 }
 
 
+// ---- terrain edits (ADR-0406) ----
+namespace {
+float opt_field_number(lua_State* L, int t, const char* name, float fallback) {
+    lua_getfield(L, t, name);
+    float v = fallback;
+    if (!lua_isnil(L, -1)) {
+        v = static_cast<float>(luaL_checknumber(L, -1));
+        if (!std::isfinite(v)) luaL_error(L, "terrain.brush: %s must be finite", name);
+    }
+    lua_pop(L, 1);
+    return v;
+}
+} // namespace
+
+// terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint", radius = 4,
+//     strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, entity = e })
+// -> number of changed samples. Sculpts or paints the terrain under world (x, z) (or `entity`'s)
+// on a private copy (the asset and the Studio's level never change). `depth` (raise/lower) is
+// metres at the centre and replaces `amount`; `height` (flatten) is the world height to level to.
+int terrain_brush(lua_State* L) {
+    auto& s = scene_of(L);
+    const auto x = static_cast<float>(luaL_checknumber(L, 1)), z = static_cast<float>(luaL_checknumber(L, 2));
+    if (!std::isfinite(x) || !std::isfinite(z)) luaL_error(L, "terrain.brush: x and z must be finite");
+    if (!lua_isnoneornil(L, 3)) luaL_checktype(L, 3, LUA_TTABLE);
+    const bool opts = lua_istable(L, 3);
+    terrain::Brush b;
+    b.radius = 4.0f;
+    b.strength = 1.0f;
+    float amount = 1.0f;
+    std::optional<float> depth, height;
+    std::optional<Entity> target;
+    if (opts) {
+        lua_getfield(L, 3, "mode");
+        if (!lua_isnil(L, -1)) {
+            const std::string_view m = luaL_checkstring(L, -1);
+            if (m == "raise") b.mode = terrain::BrushMode::Raise;
+            else if (m == "lower") b.mode = terrain::BrushMode::Lower;
+            else if (m == "smooth") b.mode = terrain::BrushMode::Smooth;
+            else if (m == "flatten") b.mode = terrain::BrushMode::Flatten;
+            else if (m == "paint") b.mode = terrain::BrushMode::Paint;
+            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint)", lua_tostring(L, -1));
+        }
+        lua_pop(L, 1);
+        b.radius = opt_field_number(L, 3, "radius", b.radius);
+        b.strength = std::clamp(opt_field_number(L, 3, "strength", b.strength), 0.0f, 1.0f);
+        b.falloff = std::clamp(opt_field_number(L, 3, "falloff", b.falloff), 0.0f, 1.0f);
+        amount = opt_field_number(L, 3, "amount", amount);
+        const float layer = opt_field_number(L, 3, "layer", 0.0f);
+        if (layer < 0.0f || layer >= static_cast<float>(terrain::kLayerCount))
+            luaL_error(L, "terrain.brush: layer must be 0..%d", static_cast<int>(terrain::kLayerCount) - 1);
+        b.layer = static_cast<std::uint32_t>(layer);
+        lua_getfield(L, 3, "depth");
+        if (!lua_isnil(L, -1)) depth = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "height");
+        if (!lua_isnil(L, -1)) height = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "entity");
+        if (!lua_isnil(L, -1)) target = opt_terrain_entity(L, -1, s);
+        lua_pop(L, 1);
+    }
+    if (!(b.radius > 0.0f)) luaL_error(L, "terrain.brush: radius must be > 0");
+    if (b.mode == terrain::BrushMode::Flatten && !height) luaL_error(L, "terrain.brush: flatten needs height (world metres)");
+    if (depth) {
+        if (!std::isfinite(*depth) || *depth < 0.0f) luaL_error(L, "terrain.brush: depth must be finite and >= 0");
+        // apply_brush moves the centre by strength * amount * radius / 2 metres.
+        amount = b.strength > 0.0f ? *depth / (b.strength * b.radius * 0.5f) : 0.0f;
+    }
+    if (!target) {
+        const auto hit = terrain::sample_at(s, x, z);
+        if (!hit) {
+            lua_pushinteger(L, 0);
+            return 1;
+        }
+        target = hit->entity;
+    }
+    const auto changed = terrain::deform(s, *target, b, x, z, amount, height);
+    lua_pushinteger(L, static_cast<int>(std::min<std::size_t>(changed.count(), 0x7FFFFFFF)));
+    return 1;
+}
+
+// terrain.reset(entity?) -> boolean: drops the run-time edits of one terrain (or of every
+// terrain) so it shows its saved shape again.
+int terrain_reset(lua_State* L) {
+    auto& s = scene_of(L);
+    bool any = false;
+    if (const auto e = opt_terrain_entity(L, 1, s)) {
+        any = terrain::reset_edits(s, *e);
+    } else {
+        std::vector<Entity> list;
+        s.world().each<terrain::TerrainComponent>([&](Entity t, terrain::TerrainComponent&) { list.push_back(t); });
+        for (const Entity t : list) any = terrain::reset_edits(s, t) || any;
+    }
+    lua_pushboolean(L, any);
+    return 1;
+}
+
 // ---- navigation (nav.* and entity navigation methods) ----
 navigation::NavigationSystem* nav_of(lua_State* L) {
     auto& s = scene_of(L);

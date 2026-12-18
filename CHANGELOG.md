@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Scripts can sculpt and paint terrain while the game runs: `terrain.brush(x, z, { mode = "lower", radius = 3, depth = 2 })` digs a crater, `"raise"`, `"smooth"`, `"flatten"` (to a world `height`) and `"paint"` (a `layer`) work like the Studio brushes, and `terrain.reset()` restores the saved shape. Edits go to a private copy, so Play never changes the saved level, and only the touched chunks, foliage and collider are rebuilt (ADR-0406).
 - Samples page: optional `sample.json` (summary, tags, audience, order); shipped samples get plain-language summaries and Reference Scenes is labelled for engine developers and listed last (ADR-0405).
 - Export dialog suggests `<project> Export` next to the project and warns before Export when the folder is inside the project; the old `<project>/build` default was always refused. Demo timelines gain `export open`, `export run` and `export close` (ADR-0404).
 - Export dialog names the system the game runs on (Windows PCs, Macs or Linux computers), suggests zipping the folder and says to export on each other system.

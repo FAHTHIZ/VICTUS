@@ -165,6 +165,10 @@ using TerrainProvider = std::function<std::shared_ptr<Heightfield>(const Uuid& d
 // Written by TerrainSystem on every Terrain entity (not saved).
 struct TerrainRuntime {
     std::shared_ptr<Heightfield> data;
+    // Private copy made by the first run-time edit (scripts, ADR-0406). While set it is used
+    // instead of the shared asset data, so a game digging the ground never changes the asset,
+    // the edit scene or another scene showing the same terrain. reset_edits() drops it.
+    std::shared_ptr<Heightfield> local;
     Uuid resolved;
     math::Vec3 built_size{0, 0, 0};
     const Heightfield* built_data{nullptr};
@@ -326,5 +330,24 @@ struct TerrainHit {
                                                 math::Vec3 direction, float max_distance);
 [[nodiscard]] std::optional<TerrainHit> raycast(scene::Scene& scene, math::Vec3 origin, math::Vec3 direction,
                                                 float max_distance);
+
+// ---- run-time edits (ADR-0406) -------------------------------------------------------------
+// Gameplay deformation: craters, digging, paths painted while playing. Edits go to the entity's
+// private copy (TerrainRuntime::local, made on the first edit) and the next TerrainSystem update
+// rebuilds only the touched chunks, their foliage and the collider rectangle.
+
+// The heightfield run-time edits of `entity` write to, copying the shared data on first use.
+// nullptr when the entity has no resolved terrain (no TerrainSystem update ran yet, or no data).
+[[nodiscard]] Heightfield* editable_data(scene::Scene& scene, scene::Entity entity);
+// One brush dab centred at world (x, z) on `entity`'s terrain (world -> terrain local through the
+// entity's rigid transform). Same brush maths as the Studio's terrain tools (apply_brush), except
+// that a Flatten target is a world height in metres here (`world_target`), converted to the
+// normalized target. Returns the changed sample rectangle (empty if nothing changed).
+SampleRect deform(scene::Scene& scene, scene::Entity entity, const Brush& brush, float x, float z, float amount,
+                  std::optional<float> world_target = std::nullopt);
+// Drops the run-time edits of `entity` and goes back to the shared data. True if there were any.
+bool reset_edits(scene::Scene& scene, scene::Entity entity);
+// True while `entity` draws from a private, run-time edited copy.
+[[nodiscard]] bool has_edits(scene::Scene& scene, scene::Entity entity);
 
 } // namespace victus::terrain
