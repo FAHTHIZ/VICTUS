@@ -432,6 +432,11 @@ victus_add_test(victus_animation_tests
     LABELS animation)
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
+victus_add_test(victus_groom_tests
+    SOURCES groom/groom_tests.cpp
+    DEPS VICTUS::Groom VICTUS::Core
+    LABELS groom)
+
 victus_add_test(victus_gameui_tests
     SOURCES gameui/gameui_tests.cpp
     DEPS VICTUS::Gameui VICTUS::Core

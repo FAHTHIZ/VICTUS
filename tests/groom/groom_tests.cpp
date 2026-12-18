@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+// VICTUS MIMIC Groom (ADR-0367): guides, render strands, LOD, regions and .vgroom.
+#include "victus/groom/groom.hpp"
+
+#include <doctest.h>
+
+#include <chrono>
+#include <cmath>
+
+using namespace victus;
+using namespace victus::groom;
+using math::Quat;
+using math::Vec3;
+using math::Vec4;
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+
+// A UV sphere "head" of radius `r`; mask(p) gives the per-vertex mask.
+template <typename Mask> Surface sphere(float r, Mask&& mask, int rings = 40, int sectors = 64) {
+    Surface s;
+    for (int i = 0; i <= rings; ++i) {
+        const float th = kPi * static_cast<float>(i) / static_cast<float>(rings);
+        for (int j = 0; j <= sectors; ++j) {
+            const float ph = 2 * kPi * static_cast<float>(j) / static_cast<float>(sectors);
+            const Vec3 n{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
+            s.positions.push_back(n * r);
+            s.normals.push_back(n);
+            s.mask.push_back(mask(n * r));
+        }
+    }
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < sectors; ++j) {
+            const auto a = static_cast<std::uint32_t>(i * (sectors + 1) + j), b = a + static_cast<std::uint32_t>(sectors + 1);
+            s.indices.insert(s.indices.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+    return s;
+}
+
+Surface scalp() {
+    return sphere(0.1f, [](Vec3 p) { return p.y > 0.02f ? 1.0f : 0.0f; });
+}
+
+float max_diff(const StrandBuffer& a, const StrandBuffer& b) {
+    float d = 0;
+    for (std::size_t i = 0; i < a.points.size() && i < b.points.size(); ++i)
+        d = std::max({d, std::abs(a.points[i].x - b.points[i].x), std::abs(a.points[i].y - b.points[i].y),
+                      std::abs(a.points[i].z - b.points[i].z)});
+    return d;
+}
+
+} // namespace
+
+TEST_CASE("groom: sphere fit recovers a head") {
+    const Surface s = sphere(0.11f, [](Vec3) { return 1.0f; });
+    std::vector<Vec3> pts = s.positions;
+    for (Vec3& p : pts) p = p + Vec3{0.2f, 1.6f, -0.05f};
+    const Sphere f = fit_sphere(pts);
+    CHECK(f.radius == doctest::Approx(0.11f).epsilon(0.01));
+    CHECK(f.centre.y == doctest::Approx(1.6f).epsilon(0.001));
+    CHECK(f.centre.x == doctest::Approx(0.2f).epsilon(0.001));
+}
+
+TEST_CASE("groom: scalp guides cover the masked cap, keep their spacing and stay outside the head") {
+    const Surface s = scalp();
+    auto layer = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 7);
+    REQUIRE(layer.ok());
+    const Layer& l = *layer;
+    CHECK(l.name == "scalp");
+    // Cap area above y = 0.02 on r = 0.1: 2 pi r h = 2 pi * 0.1 * 0.08 = 0.0503 m^2 = 503 cm^2.
+    CHECK(l.guides.size() > 150);
+    for (std::size_t i = 0; i < l.guides.size(); ++i) {
+        const Guide& g = l.guides[i];
+        REQUIRE(g.points.size() == l.style.segments + 1);
+        CHECK(g.root.y > 0.0f);
+        const float seg = l.style.length / static_cast<float>(l.style.segments);
+        for (std::size_t k = 1; k < g.points.size(); ++k) {
+            CHECK(math::length(g.points[k] - g.points[k - 1]) == doctest::Approx(seg).epsilon(0.01));
+            CHECK(math::length(g.points[k]) > 0.0995f); // outside the head
+        }
+        for (std::size_t j = i + 1; j < l.guides.size(); ++j)
+            REQUIRE(math::length(g.root - l.guides[j].root) >= l.style.guide_spacing * 0.999f);
+    }
+    // Render strands: density 40/cm^2 over ~500 cm^2 (the mesh cap is slightly smaller).
+    CHECK(l.strands.size() > 17000);
+    CHECK(l.strands.size() < 21000);
+    for (const Strand& st : l.strands) {
+        CHECK(st.weights[0] + st.weights[1] + st.weights[2] == doctest::Approx(1.0f));
+        CHECK(st.weights[0] >= st.weights[1]);
+    }
+}
+
+TEST_CASE("groom: render strands start on the surface and follow their guides") {
+    const Surface s = scalp();
+    auto layer = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 3);
+    REQUIRE(layer.ok());
+    const auto rest = guide_points(*layer);
+    StrandBuffer out;
+    deform_strands(*layer, rest, {}, out);
+    REQUIRE(out.strands == layer->strands.size());
+    REQUIRE(out.points_per_strand == layer->style.segments + 1);
+    REQUIRE(out.colors.size() == out.strands);
+    float worst_root = 0, max_len = 0;
+    for (std::uint32_t i = 0; i < out.strands; ++i) {
+        const auto* p = &out.points[i * out.points_per_strand];
+        const Vec3 root{p[0].x, p[0].y, p[0].z};
+        worst_root = std::max(worst_root, std::abs(math::length(root) - 0.1f));
+        CHECK(p[0].w > p[out.points_per_strand - 1].w); // tapered
+        float len = 0;
+        for (std::uint32_t k = 1; k < out.points_per_strand; ++k)
+            len += math::length(Vec3{p[k].x, p[k].y, p[k].z} - Vec3{p[k - 1].x, p[k - 1].y, p[k - 1].z});
+        max_len = std::max(max_len, len);
+        REQUIRE(std::isfinite(len));
+    }
+    CHECK(worst_root < 0.0005f);              // roots on the (faceted) sphere
+    CHECK(max_len < layer->style.length * 1.6f); // frizz and clumping do not explode the length
+}
+
+TEST_CASE("groom: moving the guides rigidly moves the strands rigidly") {
+    const Surface s = scalp();
+    auto layer = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 11);
+    REQUIRE(layer.ok());
+    auto g = guide_points(*layer);
+    StrandBuffer a, b;
+    const Lod lod{0.2f, 0};
+    deform_strands(*layer, g, lod, a);
+    const Quat q = math::normalize(Quat::axis_angle({0.3f, 1, 0.2f}, 0.9f));
+    const Vec3 t{0.4f, 1.7f, -0.2f};
+    for (Vec3& p : g) p = q.rotate(p) + t;
+    deform_strands(*layer, g, lod, b);
+    for (Vec4& p : a.points) {
+        const Vec3 r = q.rotate(Vec3{p.x, p.y, p.z}) + t;
+        p = {r.x, r.y, r.z, p.w};
+    }
+    CHECK(max_diff(a, b) < 2e-4f); // float rounding at 1.7 m from the origin, well under a strand width
+}
+
+TEST_CASE("groom: LOD keeps an even prefix of wider strands and fewer segments") {
+    const Surface s = scalp();
+    auto layer = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 5);
+    REQUIRE(layer.ok());
+    const auto g = guide_points(*layer);
+    StrandBuffer full, quarter, coarse;
+    deform_strands(*layer, g, {}, full);
+    deform_strands(*layer, g, {0.25f, 0}, quarter);
+    deform_strands(*layer, g, {1.0f, 4}, coarse);
+    CHECK(quarter.strands == static_cast<std::uint32_t>(std::ceil(full.strands * 0.25f)));
+    for (std::uint32_t i = 0; i < quarter.strands; i += 97) {
+        const auto& f = full.points[i * full.points_per_strand];
+        const auto& h = quarter.points[i * quarter.points_per_strand];
+        CHECK(h.x == doctest::Approx(f.x));
+        CHECK(h.w == doctest::Approx(f.w * 2.0f)); // 1 / sqrt(0.25)
+    }
+    CHECK(coarse.points_per_strand == 5u);
+    // The prefix is spread over the whole cap: its centroid matches the full groom's.
+    Vec3 cf{}, cq{};
+    for (std::uint32_t i = 0; i < full.strands; ++i) cf = cf + Vec3{full.points[i * full.points_per_strand].x, full.points[i * full.points_per_strand].y, full.points[i * full.points_per_strand].z};
+    for (std::uint32_t i = 0; i < quarter.strands; ++i) cq = cq + Vec3{quarter.points[i * quarter.points_per_strand].x, quarter.points[i * quarter.points_per_strand].y, quarter.points[i * quarter.points_per_strand].z};
+    cf = cf * (1.0f / static_cast<float>(full.strands));
+    cq = cq * (1.0f / static_cast<float>(quarter.strands));
+    CHECK(math::length(cf - cq) < 0.004f);
+}
+
+TEST_CASE("groom: growth is deterministic per seed") {
+    const Surface s = scalp();
+    auto a = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 9);
+    auto b = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 9);
+    auto c = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 10);
+    REQUIRE((a.ok() && b.ok() && c.ok()));
+    REQUIRE(a->guides.size() == b->guides.size());
+    CHECK(a->guides[5].points[3].x == b->guides[5].points[3].x);
+    CHECK(a->strands[100].seed == b->strands[100].seed);
+    CHECK(a->strands[100].seed != c->strands[100].seed);
+}
+
+TEST_CASE("groom: every region grows from the same system with its own shape") {
+    // Brows: a band above the eyes on the front (+z) of the head.
+    const Surface brows = sphere(0.1f, [](Vec3 p) { return p.z > 0.06f && p.y > 0.025f && p.y < 0.04f && std::abs(p.x) > 0.01f ? 1.0f : 0.0f; });
+    auto b = grow_layer(brows, Region::Eyebrows, region_style(Region::Eyebrows), 2);
+    REQUIRE(b.ok());
+    CHECK(b->strands.size() > 50);
+    for (const Guide& g : b->guides) { // combed outward, away from the nose
+        const float dx = g.points.back().x - g.root.x;
+        CHECK((g.root.x > 0 ? dx > 0 : dx < 0));
+    }
+    // Lashes: a thin lid line; they curl up.
+    const Surface lids = sphere(0.1f, [](Vec3 p) { return p.z > 0.08f && p.y > 0.005f && p.y < 0.01f ? 1.0f : 0.0f; });
+    auto l = grow_layer(lids, Region::Eyelashes, region_style(Region::Eyelashes), 2);
+    REQUIRE(l.ok());
+    for (const Guide& g : l->guides) CHECK(g.points.back().y > g.points[1].y);
+    // Beard on the lower face, moustache, sideburns, body: all grow and point down.
+    const Surface jaw = sphere(0.1f, [](Vec3 p) { return p.y < -0.03f && p.z > 0.0f ? 1.0f : 0.0f; });
+    for (const Region r : {Region::Beard, Region::Moustache, Region::Sideburns, Region::Body}) {
+        auto x = grow_layer(jaw, r, region_style(r), 4);
+        REQUIRE(x.ok());
+        CHECK(!x->strands.empty());
+        CHECK(x->strands.size() <= region_style(r).max_strands);
+        float down = 0;
+        for (const Guide& g : x->guides) down += g.points.back().y - g.points[1].y;
+        CHECK(down < 0);
+    }
+    // Region names round trip, with synonyms.
+    for (const Region r : {Region::Scalp, Region::Eyebrows, Region::Eyelashes, Region::Moustache, Region::Beard,
+                           Region::Sideburns, Region::Body, Region::Custom})
+        CHECK(parse_region(region_name(r)) == r);
+    CHECK(parse_region("lashes") == Region::Eyelashes);
+    CHECK_FALSE(parse_region("feathers").has_value());
+}
+
+TEST_CASE("groom: curls wind around the strand") {
+    const Surface s = scalp();
+    Style st = region_style(Region::Scalp);
+    st.curl_radius = 0.004f;
+    st.curl_frequency = 60.0f;
+    st.frizz = 0;
+    st.clump = 0;
+    st.segments = 24;
+    auto curly = grow_layer(s, Region::Scalp, st, 1);
+    st.curl_radius = 0;
+    auto straight = grow_layer(s, Region::Scalp, st, 1);
+    REQUIRE((curly.ok() && straight.ok()));
+    StrandBuffer a, b;
+    deform_strands(*curly, guide_points(*curly), {0.05f, 0}, a);
+    deform_strands(*straight, guide_points(*straight), {0.05f, 0}, b);
+    const float d = max_diff(a, b);
+    CHECK(d > 0.003f);
+    CHECK(d < 0.0045f);
+}
+
+TEST_CASE("groom: .vgroom round trips and cooks identical strands") {
+    const Surface s = scalp();
+    Groom g;
+    g.name = "Crop";
+    auto hair = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 21);
+    REQUIRE(hair.ok());
+    g.layers.push_back(*hair);
+    const std::string text = json::stringify(to_json(g));
+    auto doc = json::parse(text);
+    REQUIRE(doc.ok());
+    auto back = from_json(*doc);
+    REQUIRE(back.ok());
+    REQUIRE(back->layers.size() == 1);
+    Layer& l = back->layers[0];
+    CHECK(l.name == "scalp");
+    CHECK(l.region == Region::Scalp);
+    CHECK(l.style == hair->style);
+    REQUIRE(l.guides.size() == hair->guides.size());
+    REQUIRE(build_strands(l, s).ok());
+    REQUIRE(l.strands.size() == hair->strands.size());
+    StrandBuffer a, b;
+    deform_strands(*hair, guide_points(*hair), {0.1f, 0}, a);
+    deform_strands(l, guide_points(l), {0.1f, 0}, b);
+    CHECK(max_diff(a, b) < 1e-5f);
+    const GroomStats st = stats(*back);
+    CHECK(st.layers == 1u);
+    CHECK(st.strands == l.strands.size());
+}
+
+TEST_CASE("groom: invalid input is reported") {
+    const Surface s = scalp();
+    Style st = region_style(Region::Scalp);
+    st.segments = 0;
+    CHECK_FALSE(grow_layer(s, Region::Scalp, st, 1).ok());
+    CHECK_FALSE(grow_layer(Surface{}, Region::Scalp, region_style(Region::Scalp), 1).ok());
+    const Surface bald = sphere(0.1f, [](Vec3) { return 0.0f; });
+    CHECK_FALSE(grow_layer(bald, Region::Scalp, region_style(Region::Scalp), 1).ok());
+    auto hair = grow_layer(s, Region::Scalp, region_style(Region::Scalp), 1);
+    REQUIRE(hair.ok());
+    Groom g;
+    g.layers.push_back(*hair);
+    g.layers[0].guides[0].points.pop_back();
+    auto v = validate(g);
+    REQUIRE_FALSE(v.ok());
+    CHECK(v.error().message.find("guide 0") != std::string::npos);
+    g.layers[0] = *hair;
+    g.layers[0].guides[2].points[1].x = NAN;
+    CHECK_FALSE(validate(g).ok());
+    CHECK_FALSE(from_json(json::parse("{\"format\":\"victus.groom\",\"version\":2,\"layers\":[]}").value()).ok());
+    CHECK_FALSE(from_json(json::parse("{\"format\":\"victus.groom\",\"version\":1,\"layers\":[{\"name\":\"x\",\"region\":\"fur\"}]}").value()).ok());
+}
+
+TEST_CASE("groom: deforming a full scalp stays within a frame budget") {
+    const Surface s = scalp();
+    Style st = region_style(Region::Scalp);
+    auto hair = grow_layer(s, Region::Scalp, st, 1);
+    REQUIRE(hair.ok());
+    const auto g = guide_points(*hair);
+    StrandBuffer out;
+    const auto t0 = std::chrono::steady_clock::now();
+    deform_strands(*hair, g, {}, out);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    MESSAGE("deform " << out.strands << " strands x " << out.points_per_strand << " points: " << ms << " ms");
+    CHECK(out.strands > 17000);
+    CHECK(ms < 2000.0); // debug build, generous: the shader path replaces this on GPU
+}

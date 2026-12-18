@@ -54,6 +54,7 @@ add_subdirectory(engine/world)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/plugin)
 add_subdirectory(engine/animation)
+add_subdirectory(engine/groom)
 add_subdirectory(engine/particles)
 add_subdirectory(engine/gameui)
 # Text shaping and bidirectional layout for game UI text (ADR-0224).

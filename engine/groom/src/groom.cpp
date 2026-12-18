@@ -1,0 +1,663 @@
+// SPDX-License-Identifier: Apache-2.0
+// VICTUS MIMIC Groom: guides, render strands, LOD and .vgroom (ADR-0367).
+#include "victus/groom/groom.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <limits>
+#include <numeric>
+#include <unordered_map>
+
+namespace victus::groom {
+
+using namespace math;
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+
+struct Rng {
+    std::uint64_t s;
+    explicit Rng(std::uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull) {}
+    std::uint64_t next() noexcept {
+        std::uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    float uniform() noexcept { return static_cast<float>(next() >> 40) * (1.0f / 16777216.0f); }
+};
+
+float hash01(std::uint32_t a, std::uint32_t b) noexcept {
+    std::uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u) * 0x85EBCA77u;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return static_cast<float>(h >> 8) * (1.0f / 16777216.0f);
+}
+
+Vec3 lerp3(Vec3 a, Vec3 b, float t) noexcept { return a + (b - a) * t; }
+
+Vec3 safe_normalize(Vec3 v, Vec3 fallback) noexcept {
+    const float l = length(v);
+    return l > 1e-8f ? v * (1.0f / l) : fallback;
+}
+
+// Any unit vector perpendicular to `n`.
+Vec3 perpendicular(Vec3 n) noexcept {
+    const Vec3 a = std::abs(n.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
+    return safe_normalize(cross(n, a), {1, 0, 0});
+}
+
+// Orthonormal frame along a strand: t along it, a toward `ref` (made perpendicular), b = t x a.
+struct Frame {
+    Vec3 t, a, b;
+};
+Frame make_frame(Vec3 tangent, Vec3 ref) noexcept {
+    Frame f;
+    f.t = safe_normalize(tangent, {0, 1, 0});
+    Vec3 a = ref - f.t * dot(ref, f.t);
+    f.a = length(a) > 1e-6f ? normalize(a) : perpendicular(f.t);
+    f.b = cross(f.t, f.a);
+    return f;
+}
+
+struct Prepared {
+    std::vector<Vec3> normals;
+    std::vector<float> cdf; // cumulative masked area per triangle
+    float area{0};          // masked area (m^2)
+    Sphere head;
+};
+
+Prepared prepare(const Surface& s) {
+    Prepared p;
+    const std::size_t nv = s.positions.size();
+    p.normals = s.normals;
+    if (p.normals.size() != nv) {
+        p.normals.assign(nv, Vec3{});
+        for (std::size_t t = 0; t + 2 < s.indices.size(); t += 3) {
+            const Vec3 a = s.positions[s.indices[t]], b = s.positions[s.indices[t + 1]], c = s.positions[s.indices[t + 2]];
+            const Vec3 n = cross(b - a, c - a);
+            for (int k = 0; k < 3; ++k) p.normals[s.indices[t + static_cast<std::size_t>(k)]] = p.normals[s.indices[t + static_cast<std::size_t>(k)]] + n;
+        }
+        for (Vec3& n : p.normals) n = safe_normalize(n, {0, 1, 0});
+    }
+    const std::size_t tris = s.indices.size() / 3;
+    p.cdf.resize(tris);
+    double acc = 0;
+    for (std::size_t t = 0; t < tris; ++t) {
+        const std::uint32_t i0 = s.indices[t * 3], i1 = s.indices[t * 3 + 1], i2 = s.indices[t * 3 + 2];
+        const float area = 0.5f * length(cross(s.positions[i1] - s.positions[i0], s.positions[i2] - s.positions[i0]));
+        const float m = s.mask.size() == nv ? (s.mask[i0] + s.mask[i1] + s.mask[i2]) / 3.0f : 1.0f;
+        acc += static_cast<double>(area * std::clamp(m, 0.0f, 1.0f));
+        p.cdf[t] = static_cast<float>(acc);
+    }
+    p.area = static_cast<float>(acc);
+    p.head = fit_sphere(s.positions);
+    return p;
+}
+
+struct Sample {
+    std::uint32_t triangle;
+    Vec3 bary, position, normal;
+};
+
+// A point on the masked surface, area-uniform, thinned by the interpolated mask.
+std::optional<Sample> sample_surface(const Surface& s, const Prepared& p, Rng& rng) {
+    if (p.area <= 0 || p.cdf.empty()) return std::nullopt;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const float x = rng.uniform() * p.area;
+        const auto it = std::upper_bound(p.cdf.begin(), p.cdf.end(), x);
+        const auto t = static_cast<std::uint32_t>(std::min<std::ptrdiff_t>(it - p.cdf.begin(), static_cast<std::ptrdiff_t>(p.cdf.size()) - 1));
+        float u = rng.uniform(), v = rng.uniform();
+        if (u + v > 1.0f) u = 1.0f - u, v = 1.0f - v;
+        const Vec3 bary{1.0f - u - v, u, v};
+        const std::uint32_t i0 = s.indices[t * 3], i1 = s.indices[t * 3 + 1], i2 = s.indices[t * 3 + 2];
+        if (s.mask.size() == s.positions.size()) {
+            const float m = s.mask[i0] * bary.x + s.mask[i1] * bary.y + s.mask[i2] * bary.z;
+            const float tri = std::max({s.mask[i0], s.mask[i1], s.mask[i2]});
+            if (tri <= 0 || rng.uniform() * tri > m) continue;
+        }
+        Sample out;
+        out.triangle = t;
+        out.bary = bary;
+        out.position = s.positions[i0] * bary.x + s.positions[i1] * bary.y + s.positions[i2] * bary.z;
+        out.normal = safe_normalize(p.normals[i0] * bary.x + p.normals[i1] * bary.y + p.normals[i2] * bary.z, {0, 1, 0});
+        return out;
+    }
+    return std::nullopt;
+}
+
+struct Grid {
+    float cell;
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> cells;
+    static std::int32_t c(float v, float cell) { return static_cast<std::int32_t>(std::floor(v / cell)); }
+    static std::uint64_t key(std::int32_t x, std::int32_t y, std::int32_t z) {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x) & 0x1FFFFF) << 42) |
+               (static_cast<std::uint64_t>(static_cast<std::uint32_t>(y) & 0x1FFFFF) << 21) |
+               (static_cast<std::uint64_t>(static_cast<std::uint32_t>(z) & 0x1FFFFF));
+    }
+    void add(Vec3 p, std::uint32_t i) { cells[key(c(p.x, cell), c(p.y, cell), c(p.z, cell))].push_back(i); }
+    template <typename F> void around(Vec3 p, int ring, F&& f) const {
+        const std::int32_t x = c(p.x, cell), y = c(p.y, cell), z = c(p.z, cell);
+        for (std::int32_t dx = -ring; dx <= ring; ++dx)
+            for (std::int32_t dy = -ring; dy <= ring; ++dy)
+                for (std::int32_t dz = -ring; dz <= ring; ++dz) {
+                    const auto it = cells.find(key(x + dx, y + dy, z + dz));
+                    if (it != cells.end())
+                        for (const std::uint32_t i : it->second) f(i);
+                }
+    }
+};
+
+// Rest shape of a guide from the style: comb direction in the tangent plane, lift, droop and the
+// head sphere.
+std::vector<Vec3> grow_shape(Vec3 root, Vec3 normal, const Style& st, const Sphere& head, float length_scale) {
+    const std::uint32_t segs = std::max<std::uint32_t>(1, st.segments);
+    Vec3 comb = st.comb;
+    if (length(comb) < 1e-6f) comb = {root.x >= 0 ? 1.0f : -1.0f, 0.15f, 0.0f}; // lateral (brows)
+    Vec3 c = comb - normal * dot(comb, normal);
+    c = safe_normalize(c, perpendicular(normal));
+    Vec3 d = safe_normalize(lerp3(c, normal, std::clamp(st.lift, 0.0f, 1.0f)), normal);
+    const float seg = st.length * length_scale / static_cast<float>(segs);
+    std::vector<Vec3> pts;
+    pts.reserve(segs + 1);
+    pts.push_back(root);
+    const float margin = head.radius * 0.02f + 0.002f;
+    for (std::uint32_t k = 0; k < segs; ++k) {
+        Vec3 p = pts.back() + d * seg;
+        if (st.collide && head.radius > 0) {
+            const Vec3 r = p - head.centre;
+            const float dist = length(r);
+            const float min_r = head.radius + margin * (static_cast<float>(k + 1) / static_cast<float>(segs));
+            if (dist < min_r && dist > 1e-6f) p = head.centre + r * (min_r / dist);
+            p = pts.back() + safe_normalize(p - pts.back(), d) * seg;
+        }
+        d = safe_normalize(p - pts.back(), d);
+        d = safe_normalize(d + Vec3{0, -1, 0} * (st.droop * 2.0f / static_cast<float>(segs)), d);
+        pts.push_back(p);
+    }
+    return pts;
+}
+
+Vec3 at_span(std::span<const Vec3> pts, float s) noexcept {
+    if (pts.size() == 1) return pts[0];
+    const float f = std::clamp(s, 0.0f, 1.0f) * static_cast<float>(pts.size() - 1);
+    const auto i = std::min(static_cast<std::size_t>(f), pts.size() - 2);
+    return lerp3(pts[i], pts[i + 1], f - static_cast<float>(i));
+}
+
+Vec3 reference_axis(std::span<const Vec3> g0, std::span<const Vec3> g1, Vec3 tangent) noexcept {
+    const Vec3 r = g1[0] - g0[0];
+    return length(r) > 1e-7f ? r : perpendicular(tangent);
+}
+
+Error err(std::string_view layer, std::string_view what) {
+    return make_error(ErrorCode::InvalidArgument, std::format("groom layer '{}': {}", layer, what));
+}
+
+} // namespace
+
+std::string_view region_name(Region r) noexcept {
+    switch (r) {
+    case Region::Scalp: return "scalp";
+    case Region::Eyebrows: return "eyebrows";
+    case Region::Eyelashes: return "eyelashes";
+    case Region::Moustache: return "moustache";
+    case Region::Beard: return "beard";
+    case Region::Sideburns: return "sideburns";
+    case Region::Body: return "body";
+    case Region::Custom: return "custom";
+    }
+    return "custom";
+}
+
+std::optional<Region> parse_region(std::string_view name) noexcept {
+    for (const Region r : {Region::Scalp, Region::Eyebrows, Region::Eyelashes, Region::Moustache, Region::Beard,
+                           Region::Sideburns, Region::Body, Region::Custom})
+        if (region_name(r) == name) return r;
+    if (name == "hair" || name == "head") return Region::Scalp;
+    if (name == "brows") return Region::Eyebrows;
+    if (name == "lashes") return Region::Eyelashes;
+    if (name == "mustache") return Region::Moustache;
+    return std::nullopt;
+}
+
+Style region_style(Region r) {
+    Style s;
+    switch (r) {
+    case Region::Scalp: break;
+    case Region::Eyebrows:
+        s.density = 90, s.guide_spacing = 0.004f, s.length = 0.009f, s.length_variation = 0.35f;
+        s.root_width = 0.00008f, s.tip_width = 0.00002f, s.segments = 4, s.comb = {}, s.lift = 0.12f, s.droop = 0.0f;
+        s.collide = false, s.clump = 0.1f, s.frizz = 0.08f, s.max_strands = 1500;
+        break;
+    case Region::Eyelashes:
+        s.density = 350, s.guide_spacing = 0.002f, s.length = 0.009f, s.length_variation = 0.3f;
+        s.root_width = 0.00011f, s.tip_width = 0.00002f, s.segments = 5, s.comb = {0, 0, 1}, s.lift = 0.55f;
+        s.droop = -0.7f, s.collide = false, s.clump = 0.3f, s.frizz = 0.02f, s.max_strands = 600;
+        s.root_color = {0.02f, 0.016f, 0.014f}, s.tip_color = {0.03f, 0.024f, 0.02f};
+        break;
+    case Region::Moustache:
+        s.density = 110, s.guide_spacing = 0.004f, s.length = 0.012f, s.segments = 5, s.comb = {0, -1, 0.25f};
+        s.lift = 0.2f, s.droop = 0.2f, s.collide = false, s.clump = 0.2f, s.frizz = 0.06f, s.max_strands = 4000;
+        break;
+    case Region::Beard:
+        s.density = 90, s.guide_spacing = 0.005f, s.length = 0.016f, s.segments = 6, s.comb = {0, -1, 0.1f};
+        s.lift = 0.3f, s.droop = 0.2f, s.collide = false, s.clump = 0.25f, s.frizz = 0.08f, s.max_strands = 20000;
+        break;
+    case Region::Sideburns:
+        s.density = 80, s.guide_spacing = 0.005f, s.length = 0.012f, s.segments = 5, s.comb = {0, -1, 0};
+        s.lift = 0.15f, s.droop = 0.1f, s.collide = false, s.clump = 0.2f, s.max_strands = 3000;
+        break;
+    case Region::Body:
+        s.density = 6, s.guide_spacing = 0.02f, s.length = 0.01f, s.segments = 4, s.comb = {0, -1, 0};
+        s.root_width = 0.00004f, s.tip_width = 0.00001f, s.lift = 0.25f, s.droop = 0.1f, s.collide = false;
+        s.clump = 0.0f, s.frizz = 0.1f, s.max_strands = 20000;
+        s.root_color = {0.08f, 0.06f, 0.045f}, s.tip_color = {0.12f, 0.09f, 0.07f};
+        break;
+    case Region::Custom: break;
+    }
+    return s;
+}
+
+Sphere fit_sphere(std::span<const Vec3> pts) noexcept {
+    Sphere out;
+    if (pts.empty()) return out;
+    Vec3 mean{};
+    for (const Vec3 p : pts) mean = mean + p;
+    mean = mean * (1.0f / static_cast<float>(pts.size()));
+    // Solve |p - c|^2 = r^2 as a linear system in (c, r^2 - |c|^2), centred on the mean.
+    double A[4][5]{};
+    for (const Vec3 q : pts) {
+        const Vec3 p = q - mean;
+        const double row[4] = {2.0 * p.x, 2.0 * p.y, 2.0 * p.z, 1.0};
+        const double rhs = static_cast<double>(dot(p, p));
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) A[i][j] += row[i] * row[j];
+            A[i][4] += row[i] * rhs;
+        }
+    }
+    bool ok = true;
+    for (int c = 0; c < 4 && ok; ++c) {
+        int piv = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::abs(A[r][c]) > std::abs(A[piv][c])) piv = r;
+        if (std::abs(A[piv][c]) < 1e-12) {
+            ok = false;
+            break;
+        }
+        for (int k = 0; k < 5; ++k) std::swap(A[c][k], A[piv][k]);
+        for (int r = 0; r < 4; ++r) {
+            if (r == c) continue;
+            const double f = A[r][c] / A[c][c];
+            for (int k = c; k < 5; ++k) A[r][k] -= f * A[c][k];
+        }
+    }
+    if (ok) {
+        const Vec3 c{static_cast<float>(A[0][4] / A[0][0]), static_cast<float>(A[1][4] / A[1][1]),
+                     static_cast<float>(A[2][4] / A[2][2])};
+        const double r2 = A[3][4] / A[3][3] + static_cast<double>(dot(c, c));
+        if (r2 > 0 && std::isfinite(r2)) {
+            out.centre = c + mean;
+            out.radius = static_cast<float>(std::sqrt(r2));
+            return out;
+        }
+    }
+    out.centre = mean;
+    float sum = 0;
+    for (const Vec3 p : pts) sum += length(p - mean);
+    out.radius = sum / static_cast<float>(pts.size());
+    return out;
+}
+
+Result<Layer> grow_layer(const Surface& surface, Region region, const Style& style, std::uint32_t seed, std::string name) {
+    Layer layer;
+    layer.name = name.empty() ? std::string(region_name(region)) : std::move(name);
+    layer.region = region;
+    layer.style = style;
+    layer.seed = seed;
+    if (surface.indices.size() < 3 || surface.positions.empty()) return err(layer.name, "the surface has no triangles");
+    for (const std::uint32_t i : surface.indices)
+        if (i >= surface.positions.size()) return err(layer.name, "a surface index is out of range");
+    if (!(style.guide_spacing > 0) || !(style.length > 0) || style.segments == 0 || style.segments > 64)
+        return err(layer.name, "guide_spacing and length must be positive and segments 1..64");
+    const Prepared p = prepare(surface);
+    if (p.area <= 0) return err(layer.name, "the mask leaves no surface to grow on");
+    Rng rng(seed * 2654435761u + 17u);
+    // Guides: dart throwing at `guide_spacing` (Poisson-disk-like coverage).
+    Grid grid{style.guide_spacing, {}};
+    const float r2 = style.guide_spacing * style.guide_spacing;
+    const auto target = static_cast<std::size_t>(std::clamp(p.area / r2 * 1.6f, 1.0f, 20000.0f));
+    const std::size_t attempts = std::min<std::size_t>(target * 30, 600000);
+    for (std::size_t a = 0; a < attempts && layer.guides.size() < 20000; ++a) {
+        const auto smp = sample_surface(surface, p, rng);
+        if (!smp) continue;
+        bool near = false;
+        grid.around(smp->position, 1, [&](std::uint32_t i) {
+            const Vec3 d = layer.guides[i].root - smp->position;
+            near = near || dot(d, d) < r2;
+        });
+        if (near) continue;
+        Guide g;
+        g.root = smp->position;
+        g.normal = smp->normal;
+        g.triangle = smp->triangle;
+        g.bary = smp->bary;
+        g.points = grow_shape(g.root, g.normal, style, p.head, 1.0f);
+        grid.add(g.root, static_cast<std::uint32_t>(layer.guides.size()));
+        layer.guides.push_back(std::move(g));
+    }
+    if (layer.guides.empty()) return err(layer.name, "no guide could be placed");
+    if (auto r = build_strands(layer, surface); !r) return r.error();
+    return layer;
+}
+
+Result<void> build_strands(Layer& layer, const Surface& surface) {
+    layer.strands.clear();
+    if (layer.guides.empty()) return err(layer.name, "the layer has no guides");
+    const Prepared p = prepare(surface);
+    const Style& st = layer.style;
+    Grid grid{std::max(st.guide_spacing, 1e-4f) * 1.5f, {}};
+    for (std::size_t i = 0; i < layer.guides.size(); ++i) grid.add(layer.guides[i].root, static_cast<std::uint32_t>(i));
+    const auto wanted = static_cast<std::size_t>(std::min<double>(
+        static_cast<double>(st.max_strands), std::max(0.0, static_cast<double>(st.density) * p.area * 1e4)));
+    Rng rng(layer.seed * 0x85EBCA77u + 0x27D4EB2Fu);
+    layer.strands.reserve(wanted);
+    std::size_t fails = 0;
+    while (layer.strands.size() < wanted && fails < wanted * 4 + 64) {
+        const auto smp = sample_surface(surface, p, rng);
+        if (!smp) {
+            ++fails;
+            continue;
+        }
+        // Three nearest guides (rings grow until three are found).
+        std::array<std::pair<float, std::uint32_t>, 3> best{};
+        best.fill({std::numeric_limits<float>::max(), 0});
+        for (int ring = 1; ring <= 64; ring *= 2) {
+            grid.around(smp->position, ring, [&](std::uint32_t i) {
+                const Vec3 d = layer.guides[i].root - smp->position;
+                const float d2 = dot(d, d);
+                if (d2 < best[2].first) {
+                    best[2] = {d2, i};
+                    std::sort(best.begin(), best.end());
+                }
+            });
+            if (best[2].first < std::numeric_limits<float>::max()) break;
+        }
+        if (best[0].first == std::numeric_limits<float>::max()) { // isolated far from every guide
+            ++fails;
+            continue;
+        }
+        Strand s;
+        float wsum = 0;
+        for (std::size_t k = 0; k < 3; ++k) {
+            const bool valid = best[k].first < std::numeric_limits<float>::max();
+            s.guides[k] = valid ? best[k].second : best[0].second;
+            s.weights[k] = valid ? 1.0f / (best[k].first + 1e-10f) : 0.0f;
+            wsum += s.weights[k];
+        }
+        for (float& w : s.weights) w /= wsum;
+        s.clump = best[0].second;
+        const auto& g0 = layer.guides[s.guides[0]].points;
+        const auto& g1 = layer.guides[s.guides[1]].points;
+        Vec3 b0{}, b1{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto& g = layer.guides[s.guides[k]].points;
+            b0 = b0 + g[0] * s.weights[k];
+            b1 = b1 + g[1] * s.weights[k];
+        }
+        const Frame f = make_frame(b1 - b0, reference_axis(g0, g1, b1 - b0));
+        const Vec3 off = smp->position - b0;
+        s.offset = {dot(off, f.a), dot(off, f.t), dot(off, f.b)};
+        s.length = 1.0f - std::clamp(st.length_variation, 0.0f, 0.95f) * rng.uniform();
+        s.width = 0.8f + 0.4f * rng.uniform();
+        s.phase = rng.uniform() * 2.0f * kPi;
+        s.seed = static_cast<std::uint32_t>(rng.next());
+        const float v = st.color_variation;
+        s.color = {1.0f + v * (rng.uniform() * 2 - 1), 1.0f + v * (rng.uniform() * 2 - 1), 1.0f + v * (rng.uniform() * 2 - 1)};
+        const float lum = 1.0f + v * (rng.uniform() * 2 - 1);
+        s.color = s.color * lum;
+        layer.strands.push_back(s);
+    }
+    // Shuffle so that every prefix is an even thinning (LOD).
+    for (std::size_t i = layer.strands.size(); i > 1; --i)
+        std::swap(layer.strands[i - 1], layer.strands[static_cast<std::size_t>(rng.next() % i)]);
+    return {};
+}
+
+std::vector<Vec3> guide_points(const Layer& layer) {
+    std::vector<Vec3> out;
+    out.reserve(layer.guides.size() * (layer.style.segments + 1));
+    for (const Guide& g : layer.guides) out.insert(out.end(), g.points.begin(), g.points.end());
+    return out;
+}
+
+void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out) {
+    const Style& st = layer.style;
+    const std::size_t per_guide = st.segments + 1;
+    out.strands = 0;
+    out.points.clear();
+    out.colors.clear();
+    if (layer.strands.empty() || guides.size() < layer.guides.size() * per_guide) return;
+    const float keep = std::clamp(lod.strands, 0.0f, 1.0f);
+    const auto n = static_cast<std::size_t>(std::ceil(static_cast<float>(layer.strands.size()) * keep));
+    if (n == 0) return;
+    const std::uint32_t segs = lod.max_segments ? std::min(lod.max_segments, st.segments) : st.segments;
+    const std::uint32_t pts = std::max<std::uint32_t>(segs, 1) + 1;
+    const float width_scale = 1.0f / std::sqrt(std::max(keep, 1e-3f));
+    out.points_per_strand = pts;
+    out.strands = static_cast<std::uint32_t>(n);
+    out.points.resize(n * pts);
+    out.colors.resize(n);
+    auto guide = [&](std::uint32_t i) { return guides.subspan(i * per_guide, per_guide); };
+    const float L = st.length;
+    // Per-point tables shared by every strand.
+    std::vector<float> clump_w(pts), ramp(pts), taper(pts);
+    for (std::uint32_t j = 0; j < pts; ++j) {
+        const float u = static_cast<float>(j) / static_cast<float>(pts - 1);
+        clump_w[j] = std::clamp(st.clump, 0.0f, 1.0f) * std::pow(u, std::max(st.clump_shape, 0.1f));
+        ramp[j] = std::clamp(u / 0.15f, 0.0f, 1.0f);
+        taper[j] = st.root_width + (st.tip_width - st.root_width) * u;
+    }
+    const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
+    std::vector<Vec3> blended(pts + 1);
+    for (std::size_t si = 0; si < n; ++si) {
+        const Strand& s = layer.strands[si];
+        const std::span<const Vec3> g[3] = {guide(s.guides[0]), guide(s.guides[1]), guide(s.guides[2])};
+        const std::span<const Vec3> clump = guide(s.clump);
+        const Vec3 ref = reference_axis(g[0], g[1], g[0][1] - g[0][0]);
+        // Blended guide curve at the strand's points (plus the root's first guide segment, which
+        // fixes the root frame exactly as when the strand was cooked).
+        for (std::uint32_t j = 0; j <= pts; ++j) {
+            const float sg = j < pts ? static_cast<float>(j) / static_cast<float>(pts - 1) * s.length
+                                     : 1.0f / static_cast<float>(st.segments);
+            Vec3 b = at_span(g[0], sg) * s.weights[0];
+            if (s.weights[1] > 0) b = b + at_span(g[1], sg) * s.weights[1];
+            if (s.weights[2] > 0) b = b + at_span(g[2], sg) * s.weights[2];
+            blended[j] = b;
+        }
+        Vec4* o = out.points.data() + si * pts;
+        for (std::uint32_t j = 0; j < pts; ++j) {
+            const float u = static_cast<float>(j) / static_cast<float>(pts - 1);
+            const float sg = u * s.length;
+            const Vec3 b = blended[j];
+            const Vec3 tangent = j == 0 ? blended[pts] - b : (j + 1 < pts ? blended[j + 1] - blended[j - 1] : b - blended[j - 1]);
+            const Frame f = make_frame(tangent, ref);
+            Vec3 p = b + f.a * s.offset.x + f.t * s.offset.y + f.b * s.offset.z;
+            if (clump_w[j] > 0) p = lerp3(p, at_span(clump, sg), clump_w[j]);
+            if (curl) {
+                const float th = s.phase + 2.0f * kPi * st.curl_frequency * sg * L;
+                p = p + (f.a * std::cos(th) + f.b * std::sin(th)) * (st.curl_radius * ramp[j]);
+            }
+            if (st.frizz > 0 && j > 0) {
+                const float amp = st.frizz * L * u * u;
+                p = p + (f.a * (hash01(s.seed, j * 3) * 2 - 1) + f.t * (hash01(s.seed, j * 3 + 1) * 2 - 1) +
+                         f.b * (hash01(s.seed, j * 3 + 2) * 2 - 1)) * amp;
+            }
+            o[j] = {p.x, p.y, p.z, taper[j] * s.width * width_scale};
+        }
+        out.colors[si] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z};
+    }
+}
+
+GroomStats stats(const Groom& groom) {
+    GroomStats s;
+    s.layers = static_cast<std::uint32_t>(groom.layers.size());
+    for (const Layer& l : groom.layers) {
+        s.guides += static_cast<std::uint32_t>(l.guides.size());
+        s.strands += static_cast<std::uint32_t>(l.strands.size());
+        s.points += static_cast<std::uint32_t>(l.strands.size()) * (l.style.segments + 1);
+    }
+    return s;
+}
+
+Result<void> validate(const Groom& groom) {
+    auto finite = [](Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    for (const Layer& l : groom.layers) {
+        const Style& s = l.style;
+        if (l.name.empty()) return err("?", "a layer needs a name");
+        if (s.segments == 0 || s.segments > 64) return err(l.name, "segments must be 1..64");
+        if (!(s.length > 0) || !std::isfinite(s.length)) return err(l.name, "length must be positive");
+        if (!(s.guide_spacing > 0)) return err(l.name, "guide_spacing must be positive");
+        if (!(s.density >= 0) || !std::isfinite(s.density)) return err(l.name, "density must be zero or positive");
+        if (!(s.root_width > 0) || !(s.tip_width > 0)) return err(l.name, "widths must be positive");
+        if (!(s.length_variation >= 0 && s.length_variation < 1)) return err(l.name, "length_variation must be 0..1");
+        if (!(s.clump >= 0 && s.clump <= 1)) return err(l.name, "clump must be 0..1");
+        for (std::size_t i = 0; i < l.guides.size(); ++i) {
+            const Guide& g = l.guides[i];
+            if (g.points.size() != s.segments + 1)
+                return err(l.name, std::format("guide {} has {} points, expected {}", i, g.points.size(), s.segments + 1));
+            for (const Vec3 p : g.points)
+                if (!finite(p)) return err(l.name, std::format("guide {} has a non-finite point", i));
+            if (!finite(g.root) || !finite(g.normal)) return err(l.name, std::format("guide {} has a non-finite root", i));
+        }
+        for (const Strand& st : l.strands)
+            for (const std::uint32_t gi : st.guides)
+                if (gi >= l.guides.size() || st.clump >= l.guides.size()) return err(l.name, "a strand names a missing guide");
+    }
+    return {};
+}
+
+namespace {
+
+json::Value vec(Vec3 v) { return json::Array{v.x, v.y, v.z}; }
+Vec3 vec_of(const json::Value& v, Vec3 fallback) {
+    if (!v.is_array() || v.size() != 3) return fallback;
+    return {v[0].as_float(fallback.x), v[1].as_float(fallback.y), v[2].as_float(fallback.z)};
+}
+
+} // namespace
+
+json::Value to_json(const Groom& groom) {
+    json::Value doc = json::Value::object();
+    doc.set("format", "victus.groom");
+    doc.set("version", 1);
+    doc.set("name", groom.name);
+    json::Value layers = json::Value::array();
+    for (const Layer& l : groom.layers) {
+        json::Value o = json::Value::object();
+        o.set("name", l.name);
+        o.set("region", std::string(region_name(l.region)));
+        o.set("seed", l.seed);
+        const Style& s = l.style;
+        json::Value st = json::Value::object();
+        st.set("density", s.density);
+        st.set("guide_spacing", s.guide_spacing);
+        st.set("max_strands", s.max_strands);
+        st.set("length", s.length);
+        st.set("length_variation", s.length_variation);
+        st.set("root_width", s.root_width);
+        st.set("tip_width", s.tip_width);
+        st.set("segments", s.segments);
+        st.set("comb", vec(s.comb));
+        st.set("lift", s.lift);
+        st.set("droop", s.droop);
+        st.set("collide", s.collide);
+        st.set("clump", s.clump);
+        st.set("clump_shape", s.clump_shape);
+        st.set("curl_radius", s.curl_radius);
+        st.set("curl_frequency", s.curl_frequency);
+        st.set("frizz", s.frizz);
+        st.set("root_color", vec(s.root_color));
+        st.set("tip_color", vec(s.tip_color));
+        st.set("color_variation", s.color_variation);
+        o.set("style", std::move(st));
+        json::Value guides = json::Value::array();
+        for (const Guide& g : l.guides) {
+            json::Value go = json::Value::object();
+            go.set("triangle", g.triangle);
+            go.set("bary", vec(g.bary));
+            go.set("normal", vec(g.normal));
+            json::Value pts = json::Value::array();
+            for (const Vec3 p : g.points) pts.push(p.x), pts.push(p.y), pts.push(p.z);
+            go.set("points", std::move(pts));
+            guides.push(std::move(go));
+        }
+        o.set("guides", std::move(guides));
+        layers.push(std::move(o));
+    }
+    doc.set("layers", std::move(layers));
+    return doc;
+}
+
+Result<Groom> from_json(const json::Value& doc) {
+    if (!doc.is_object() || doc["format"].as_string_or("") != "victus.groom")
+        return make_error(ErrorCode::ParseError, "groom: expected \"format\": \"victus.groom\"");
+    if (doc["version"].as_int(0) != 1) return make_error(ErrorCode::VersionMismatch, "groom: unsupported version");
+    Groom g;
+    g.name = doc["name"].as_string_or("");
+    if (!doc["layers"].is_array()) return make_error(ErrorCode::ParseError, "groom: \"layers\" must be an array");
+    for (const json::Value& lo : doc["layers"].as_array()) {
+        Layer l;
+        l.name = lo["name"].as_string_or("");
+        const auto region = parse_region(lo["region"].as_string_or("custom"));
+        if (!region) return make_error(ErrorCode::ParseError, std::format("groom layer '{}': unknown region", l.name));
+        l.region = *region;
+        l.seed = static_cast<std::uint32_t>(lo["seed"].as_int(1));
+        const json::Value& st = lo["style"];
+        Style s = region_style(l.region);
+        s.density = st["density"].as_float(s.density);
+        s.guide_spacing = st["guide_spacing"].as_float(s.guide_spacing);
+        s.max_strands = static_cast<std::uint32_t>(std::clamp<std::int64_t>(st["max_strands"].as_int(s.max_strands), 0, 4000000));
+        s.length = st["length"].as_float(s.length);
+        s.length_variation = st["length_variation"].as_float(s.length_variation);
+        s.root_width = st["root_width"].as_float(s.root_width);
+        s.tip_width = st["tip_width"].as_float(s.tip_width);
+        s.segments = static_cast<std::uint32_t>(std::clamp<std::int64_t>(st["segments"].as_int(s.segments), 0, 1000));
+        s.comb = vec_of(st["comb"], s.comb);
+        s.lift = st["lift"].as_float(s.lift);
+        s.droop = st["droop"].as_float(s.droop);
+        s.collide = st["collide"].as_bool(s.collide);
+        s.clump = st["clump"].as_float(s.clump);
+        s.clump_shape = st["clump_shape"].as_float(s.clump_shape);
+        s.curl_radius = st["curl_radius"].as_float(s.curl_radius);
+        s.curl_frequency = st["curl_frequency"].as_float(s.curl_frequency);
+        s.frizz = st["frizz"].as_float(s.frizz);
+        s.root_color = vec_of(st["root_color"], s.root_color);
+        s.tip_color = vec_of(st["tip_color"], s.tip_color);
+        s.color_variation = st["color_variation"].as_float(s.color_variation);
+        l.style = s;
+        if (lo["guides"].is_array())
+            for (const json::Value& go : lo["guides"].as_array()) {
+                Guide gd;
+                gd.triangle = static_cast<std::uint32_t>(go["triangle"].as_int(0));
+                gd.bary = vec_of(go["bary"], {1, 0, 0});
+                gd.normal = vec_of(go["normal"], {0, 1, 0});
+                const json::Value& pts = go["points"];
+                if (pts.is_array())
+                    for (std::size_t i = 0; i + 2 < pts.size(); i += 3)
+                        gd.points.push_back({pts[i].as_float(NAN), pts[i + 1].as_float(NAN), pts[i + 2].as_float(NAN)});
+                if (!gd.points.empty()) gd.root = gd.points[0];
+                l.guides.push_back(std::move(gd));
+            }
+        g.layers.push_back(std::move(l));
+    }
+    if (auto v = validate(g); !v) return v.error();
+    return g;
+}
+
+} // namespace victus::groom
