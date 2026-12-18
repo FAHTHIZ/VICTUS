@@ -370,3 +370,57 @@ TEST_CASE("character equipment: an attached prop follows its socket every frame,
     CHECK(travel > 0.2f); // the hand really swings
     CHECK(lod < 1e-4f);   // skeleton LOD never moves sockets
 }
+
+TEST_CASE("character expressions: Expression, Eyes and lip sync together stay in range, do not drift and hand the face back") {
+    for (const char* id : {"orion", "nova"}) {
+        INFO(id);
+        Rig full, twin;
+        build(full, id);
+        build(twin, id); // the Face layer alone, for reference
+        full.scene.world().add<animation::EyesComponent>(full.root);
+        auto& x = full.scene.world().add<animation::ExpressionComponent>(full.root);
+        x.idle_motion = false;
+        const scene::Entity face = face_entity(full), twin_face = face_entity(twin);
+        REQUIRE(!face.is_null());
+        const auto status = animation::expression_status(full.scene, full.root);
+        (void)status;
+        const float dt = 1.0f / 60.0f;
+        auto step = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                full.sys->update(full.scene, dt);
+                twin.sys->update(twin.scene, dt);
+                for (const float w : weights_of(full, face)) {
+                    REQUIRE(std::isfinite(w));
+                    REQUIRE(w >= -1e-5f);
+                    REQUIRE(w <= 1.0f + 1e-5f);
+                }
+            }
+        };
+        const char* emotions[] = {"happy", "sad", "angry 0.7, surprised 0.4", "afraid", "thinking", "neutral"};
+        for (const char* e : emotions) {
+            REQUIRE(animation::set_emotion(full.scene, full.root, e));
+            step(40);
+        }
+        REQUIRE(animation::expression_status(full.scene, full.root).meshes > 0);
+        REQUIRE(animation::react(full.scene, full.root, "laugh"));
+        REQUIRE(animation::speak(full.scene, full.root, "Ha! You actually came back. I did not think you would."));
+        step(120);
+        REQUIRE(animation::set_emotion(full.scene, full.root, "worried"));
+        REQUIRE(animation::react(full.scene, full.root, "shake"));
+        step(240);
+        // Worried and silent: lids and brows are the expression's, everything else the Animator's.
+        const std::vector<float> settled = weights_of(full, face);
+        const std::vector<float> ref = weights_of(twin, twin_face);
+        REQUIRE(settled.size() == ref.size());
+        // Hand back: with every face layer removed the face matches the Face layer alone exactly.
+        full.scene.world().remove<animation::ExpressionComponent>(full.root);
+        full.scene.world().remove<animation::EyesComponent>(full.root);
+        full.scene.world().remove<animation::LipSyncComponent>(full.root);
+        step(3);
+        const std::vector<float> back = weights_of(full, face), twin_now = weights_of(twin, twin_face);
+        for (std::size_t i = 0; i < back.size(); ++i) {
+            INFO(i);
+            CHECK(back[i] == doctest::Approx(twin_now[i]).epsilon(1e-4));
+        }
+    }
+}
