@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0392: Shadow-only render layer
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** `Material::shadow_only` already draws a mesh into sun cascades and local-light shadow maps but never into the frame (tree crowns cut away to show what is under them). Scene entities could not reach it: render layers (ADR-0282) offered only `all`, `reflection_only` and `main_only`. Mary (R-08) needs a figure that exists only in glass to still throw a shadow when a lamp is behind the player.
+
+**Decision:**
+- `scene::RenderLayer::ShadowOnly`, serialized as `"shadow_only"`, appended to the enum so existing values keep their numbers. Luau `entity:set_render_layer("shadow_only")` and `entity:render_layer()` accept and return it.
+- Extraction sets `Material::shadow_only` for the layer and forces `cast_shadows` on: a shadow-only mesh that does not cast would do nothing.
+- A body that should be seen in reflections and cast a shadow in the room is two renderers with the same mesh: one `reflection_only` (not casting), one `shadow_only`.
+
+**Consequences:**
+- No renderer change; the shadow-only path keeps its existing GPU test (`gpu_light_tests`: the floor stays shadowed with the cube gone from the frame).
+- Shadow-only meshes still cost shadow-map draws, and are not culled by the main frustum, only by each cascade or light.
+
 ### ADR-0391: Binaural voice: a spherical-head model per source
 
 **Status:** Accepted (2026-12-18).
