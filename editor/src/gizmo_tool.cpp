@@ -237,6 +237,16 @@ void Editor::gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bo
     dl->PopClipRect();
 }
 
+float Editor::viewport_bar_height() const {
+    return ImGui::GetFrameHeight() + ui::tokens::kSpace2 * 4.0f;
+}
+
+float Editor::gizmo_strip_width() const {
+    namespace tk = ui::tokens;
+    const float side = ImGui::GetFrameHeight();
+    return side * 6.0f + tk::kSpace2 * 4.0f + tk::kSpace4 + tk::kSpace2 * 2.0f + tk::kSpace3;
+}
+
 void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     if (play_state_ != PlayState::Editing) return;
     // A floating icon strip in the viewport's top-left corner: tool, space, snapping, options.
@@ -246,8 +256,9 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     const float pad = tk::kSpace2;
     const float gap = tk::kSpace2;
     const float group_gap = tk::kSpace4;
-    const float w = side * 6.0f + gap * 4.0f + group_gap + pad * 2.0f;
-    const ImVec2 p0(origin.x + tk::kSpace3, origin.y + tk::kSpace3);
+    const float w = gizmo_strip_width() - tk::kSpace3;
+    // Centred vertically in the viewport's tool bar (ADR-0402).
+    const ImVec2 p0(origin.x + tk::kSpace3, origin.y + (viewport_bar_height() - side - pad * 2.0f) * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + side + pad * 2.0f), ImGui::GetColorU32(ui::with_alpha(tk::kSurfaceBase, 0.88f)),
                       tk::kRadiusLarge);
