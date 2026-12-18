@@ -15,6 +15,8 @@
 //     reflex);
 //   - aims Eye.L and Eye.R independently at the gaze point (they converge on near targets),
 //     within `eye_yaw_limit` / `eye_pitch_limit`;
+//   - looks away from the person it attends to now and then (social gaze aversion: more while
+//     speaking, down and to the side, up and aside when thinking) and comes back (ADR-0408);
 //   - turns the neck and head toward the fixation by `head_follow`, more slowly than the eyes,
 //     so the eyes lead and the head catches up;
 //   - writes eyeBlink_L/R (plus lid droop when looking down) and eyeWide_L/R (looking up) on
@@ -57,6 +59,12 @@ struct EyesComponent {
     float head_follow{0.45f};      // share of the gaze turn taken by the neck and head
     float head_speed{0.28f};       // seconds for the head to settle (eyes take ~0.05)
     float lids_follow{0.6f};       // eyelids follow vertical gaze (0 = off)
+    // ---- social gaze (ADR-0408) ----
+    // Share of time the eyes look away from a target or attended entity while listening (people
+    // hold mutual gaze about 70-75 % of the time when listening and about 40 % when speaking).
+    // 0 = stare. Expression emotions scale it (shy and thinking look away more, angry less).
+    float gaze_aversion{0.25f};
+    float speaking_aversion{0.55f}; // the same share while this character's LipSync is speaking
     std::string eye_left{"Eye.L"};
     std::string eye_right{"Eye.R"};
     std::string head_bone{"Head"};
@@ -79,6 +87,8 @@ struct EyesStatus {
     float yaw{0}, pitch{0};      // gaze angles of the left eye, degrees (+yaw = character's left)
     std::uint32_t blinks{0};     // blinks since the component started
     std::uint32_t saccades{0};
+    bool averted{false};         // looking away from the target (social gaze, ADR-0408)
+    std::uint32_t aversions{0};  // look-aways since the component started
 };
 
 void register_eyes_components();
@@ -113,6 +123,7 @@ struct EyeBias {
     float lid{0};            // extra upper-lid closure 0..1 (tired, sad)
     float blink_rate{1};     // blink-rate multiplier
     float wander{1};         // idle-glance multiplier (0 = holds the gaze)
+    float aversion{1};       // gaze-aversion multiplier (0 = stares, ADR-0408)
     // Head pose on top of the gaze follow, degrees: + pitch up, + yaw to the character's left,
     // + roll toward its left shoulder (nods, shakes, a curious tilt). Needs a head joint.
     float head_pitch{0}, head_yaw{0}, head_roll{0};

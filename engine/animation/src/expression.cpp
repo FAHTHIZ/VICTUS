@@ -86,6 +86,7 @@ struct Pose {
     float head_pitch{0}, head_yaw{0}, head_roll{0}; // degrees
     float eye_pitch{0}, eye_yaw{0}, lid{0};
     float blink{0}, wander{0};                  // multipliers minus one
+    float aversion{0};                          // gaze-aversion multiplier minus one (ADR-0408)
 
     float& at(Ch c, int side) noexcept { return face[static_cast<std::size_t>(c) * 2 + static_cast<std::size_t>(side)]; }
     void add(const Pose& o, float k) noexcept {
@@ -98,6 +99,7 @@ struct Pose {
         lid += o.lid * k;
         blink += o.blink * k;
         wander += o.wander * k;
+        aversion += o.aversion * k;
     }
     void approach(const Pose& o, float k) noexcept {
         Pose d = o;
@@ -119,6 +121,25 @@ struct ProfileDef {
     float eye_pitch, eye_yaw, lid, blink, wander; // blink/wander: multipliers
 };
 
+// How much an emotion makes a character look away from the person it attends to (ADR-0408), as
+// a multiplier of EyesComponent::gaze_aversion. Shame, sadness, fear and thought increase gaze
+// aversion; anger, determination and contempt hold the stare (Argyle and Cook, "Gaze and Mutual
+// Gaze"; Doherty-Sneddon on aversion while thinking).
+float aversion_scale(std::string_view name) noexcept {
+    if (name == "shy") return 2.4f;
+    if (name == "thinking") return 2.0f;
+    if (name == "sad") return 1.7f;
+    if (name == "afraid") return 1.5f;
+    if (name == "worried") return 1.4f;
+    if (name == "tired") return 1.3f;
+    if (name == "confused") return 1.2f;
+    if (name == "listening") return 0.6f;
+    if (name == "contempt") return 0.6f;
+    if (name == "determined") return 0.4f;
+    if (name == "angry") return 0.3f;
+    return 1.0f;
+}
+
 Pose to_pose(const ProfileDef& p) {
     Pose r;
     for (const Entry& e : p.face) {
@@ -133,6 +154,7 @@ Pose to_pose(const ProfileDef& p) {
     r.lid = p.lid;
     r.blink = p.blink - 1.0f;
     r.wander = p.wander - 1.0f;
+    r.aversion = aversion_scale(p.name) - 1.0f;
     return r;
 }
 
@@ -599,6 +621,7 @@ ExpressionStats apply_expressions(Scene& scene, AnimationSystem& sys, float dt, 
                 b.lid = clamp01(pose.lid) * blend;
                 b.blink_rate = std::clamp(1.0f + pose.blink * blend, 0.1f, 4.0f);
                 b.wander = std::clamp(1.0f + pose.wander * blend, 0.0f, 4.0f);
+                b.aversion = std::clamp(1.0f + pose.aversion * blend, 0.0f, 4.0f);
             }
             if (c.head) {
                 b.head_pitch = pose.head_pitch * blend;

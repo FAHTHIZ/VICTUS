@@ -566,6 +566,7 @@ one already.
 | `eye_yaw_limit`, `eye_pitch_limit` | how far the eyes turn in the head, degrees |
 | `head_follow`, `head_speed` | share of the turn taken by neck and head, and how fast they settle |
 | `lids_follow` | eyelids droop when looking down and open when looking up |
+| `gaze_aversion`, `speaking_aversion` | share of time spent looking away from the person it attends to while listening (0.25) and while its lip sync speaks (0.55); 0 stares |
 | `eye_left`, `eye_right`, `head_bone`, `neck_bone` | joint names (`Eye.L`, `Eye.R`, `Head`, `Neck`) |
 
 The eyes jump between fixations in saccades (21 ms plus 2.2 ms per degree, minimum-jerk), follow
@@ -576,12 +577,18 @@ sync, blended by `weight` over the animated pose, and gives everything back when
 ```lua
 self.entity:set_gaze(scene.find("Player"))  -- eyes and head turn to the player
 self.entity:blink()                         -- blink now
-local g = self.entity:gaze()                -- { point, yaw, pitch, blink, saccade, blinks }
+local g = self.entity:gaze()                -- { point, yaw, pitch, blink, saccade, blinks, averted }
 self.entity:set_gaze(nil)                   -- back to attend_tag and idle glances
 ```
 
 A Conversation turns the speaker toward the listener and the listener toward the speaker
 (`gaze`, on by default).
+
+Nobody stares without a break (ADR-0408). While a character looks at a `target` or an attended
+entity it now and then looks away for about a second, mostly down and to one side, then comes
+back; it looks away more while it speaks. Expression emotions change how often: `shy`,
+`thinking`, `sad`, `afraid` and `worried` look away more (`thinking` looks up and aside), `angry`,
+`determined`, `contempt` and `listening` hold the gaze. `g.averted` reports a look-away.
 
 ## Expression
 

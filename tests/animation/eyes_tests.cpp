@@ -134,6 +134,7 @@ TEST_CASE("eyes: gaze follows a target with saccades, the head follows part way,
     r.eyes().wander = 0;
     r.eyes().micro_saccades = false;
     r.eyes().blink = false;
+    r.eyes().gaze_aversion = 0; // hold the gaze for the aim checks (aversion: ADR-0408)
     const Entity target = r.scene.create("Target");
     r.place(target, {2.0f, 1.7f, 2.0f}); // ahead and to the character's left (+X)
     r.eyes().target = r.scene.uuid(target);
@@ -178,6 +179,7 @@ TEST_CASE("eyes: attend_tag picks the nearest tagged entity in front") {
     r.eyes().micro_saccades = false;
     r.eyes().attend_tag = "Player";
     r.eyes().head_follow = 0;
+    r.eyes().gaze_aversion = 0;
     const Entity near_left = r.scene.create("A");
     r.place(near_left, {1.0f, 1.7f, 1.5f});
     r.scene.world().add<gameplay::TagsComponent>(near_left).tags = "Player";
@@ -237,6 +239,55 @@ TEST_CASE("eyes: lids blink and follow the gaze; disabling hands the face back")
     r.scene.world().remove<EyesComponent>(r.character);
     r.system.update(r.scene, 1.0f / 60.0f);
     CHECK(std::abs(r.scene.world().get<scene::Transform>(r.eye_l)->rotation.w) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("eyes: social gaze looks away from the partner part of the time and comes back (ADR-0408)") {
+    register_components();
+    const auto share_away = [](float aversion, std::uint32_t& looks, float& lowest_dot, float& mean_pitch) {
+        Rig r;
+        r.eyes();
+        r.eyes().wander = 0;
+        r.eyes().micro_saccades = false;
+        r.eyes().blink = false;
+        r.eyes().head_follow = 0;
+        r.eyes().gaze_aversion = aversion;
+        const Entity partner = r.scene.create("Partner");
+        r.place(partner, {0.0f, 1.68f, 1.5f});
+        r.eyes().target = r.scene.uuid(partner);
+        int away = 0, frames = 0;
+        lowest_dot = 1.0f;
+        mean_pitch = 0.0f;
+        for (int i = 0; i < 60 * 120; ++i) {
+            r.system.update(r.scene, 1.0f / 60.0f);
+            const EyesStatus s = eyes_status(r.scene, r.character);
+            ++frames;
+            if (s.averted) {
+                ++away;
+                mean_pitch += s.pitch;
+            }
+            const Vec3 to = math::normalize(Vec3{0.0f, 1.68f, 1.5f} - r.scene.world_matrix(r.eye_l).transform_point({}));
+            if (i >= 60) lowest_dot = std::min(lowest_dot, math::dot(r.forward(r.eye_l), to)); // after settling
+        }
+        looks = eyes_status(r.scene, r.character).aversions;
+        if (away) mean_pitch /= static_cast<float>(away);
+        return static_cast<float>(away) / static_cast<float>(frames);
+    };
+    std::uint32_t looks = 0;
+    float lowest = 1, pitch = 0;
+    const float listening = share_away(0.25f, looks, lowest, pitch);
+    CHECK(listening > 0.12f);
+    CHECK(listening < 0.40f);
+    CHECK(looks > 10);      // many short look-aways, not one long one
+    CHECK(lowest < 0.985f); // the eyes really leave the partner (more than ~10 degrees)
+    CHECK(pitch < 0.0f);    // mostly down and aside
+
+    const float speaking = share_away(0.55f, looks, lowest, pitch);
+    CHECK(speaking > listening + 0.15f);
+
+    const float stare = share_away(0.0f, looks, lowest, pitch);
+    CHECK(stare == 0.0f);
+    CHECK(looks == 0);
+    CHECK(lowest > 0.995f);
 }
 
 TEST_CASE("eyes: a rig without a model holds its target across rescans") {
