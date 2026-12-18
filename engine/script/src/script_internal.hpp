@@ -890,6 +890,9 @@ int entity_nav_state(lua_State* L);
 
 // bind_audio.cpp
 int audio_play(lua_State* L);
+int audio_microphone_start(lua_State* L);
+int audio_microphone_stop(lua_State* L);
+int audio_microphone(lua_State* L);
 int audio_set_volume(lua_State* L);
 int audio_volume(lua_State* L);
 int audio_set_muted(lua_State* L);

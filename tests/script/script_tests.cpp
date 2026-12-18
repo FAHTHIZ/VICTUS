@@ -6,6 +6,7 @@
 #include "victus/animation/animation.hpp"
 #include "victus/particles/particles.hpp"
 #include "victus/audio/audio.hpp"
+#include "victus/audio/microphone.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/gameplay/gameplay.hpp"
@@ -1443,6 +1444,32 @@ return { audio.lowpass("Sfx"), audio.reverb_send("Ambient"), audio.reverb_decay(
     CHECK(fx.value()[std::size_t{3}].as_number() == doctest::Approx(0.0));
     CHECK((*a)->reverb_damping() == doctest::Approx(0.8f));
     CHECK(fx.value()[std::size_t{4}].as_number() == doctest::Approx(0.8));
+    // Microphone (ADR-0393): a null-device engine refuses to open one, the state stays inert, and
+    // samples fed by the host go through the detector with the script's settings.
+    {
+        auto mic = host->eval(R"lua(
+local ok, err = audio.microphone_start({ onset = 0.02, hangover = 0.1 })
+local m = audio.microphone()
+return { ok, err ~= nil, m.active, m.speaking, m.utterances }
+)lua", &s);
+        REQUIRE(mic.ok());
+        CHECK(json::stringify(*mic, false) == "[false,true,false,false,0]");
+        std::vector<float> quiet(1600, 0.0005f), loud(4800);
+        for (std::size_t i = 0; i < loud.size(); ++i) loud[i] = 0.3f * std::sin(0.157f * static_cast<float>(i));
+        (*a)->microphone().feed(quiet.data(), quiet.size(), 16000);
+        (*a)->microphone().feed(loud.data(), loud.size(), 16000);
+        auto on = host->eval("local m = audio.microphone() return { m.active, m.speaking, m.level_db > -20 }", &s);
+        REQUIRE(on.ok());
+        CHECK(json::stringify(*on, false) == "[true,true,true]");
+        std::vector<float> silence(3200, 0.0f);
+        (*a)->microphone().feed(silence.data(), silence.size(), 16000);
+        auto off = host->eval("local m = audio.microphone() return { m.speaking, m.utterances }", &s);
+        REQUIRE(off.ok());
+        CHECK(json::stringify(*off, false) == "[false,1]");
+        auto stopped = host->eval("audio.microphone_stop() return audio.microphone().active", &s);
+        REQUIRE(stopped.ok());
+        CHECK(stopped->as_bool() == false);
+    }
     // Acoustics: the listener (origin) is inside a reverb zone; an entity without a voice has no occlusion.
     const Entity hall = s.create("Hall");
     s.world().add<audio::ReverbZoneComponent>(hall);
