@@ -189,6 +189,7 @@ layout(set = 3, binding = 1) uniform Material {
     vec4 sheen;          // rgb: sheen colour, linear (ADR-0231, KHR_materials_sheen; 0 = none), a: sheen roughness
     vec4 anisotropy;     // x: anisotropy strength 0..1 (ADR-0232, KHR_materials_anisotropy; 0 = none), y: rotation (radians, from the tangent)
     vec4 subsurface;     // rgb: subsurface scattering colour, linear (ADR-0233; 0 = none), a: thickness 0..1
+    vec4 hair;           // ADR-0369 strand hair model: x 1 = on, y cuticle tilt (radians), z multiple scattering, w shadow density (1/m)
 } material;
 
 // Local reflection probe for this draw (box-projected cube bound to u_env instead of the scene's
@@ -734,10 +735,8 @@ vec3 rect_light(LocalLight l, vec3 P, vec3 N, vec3 V, vec3 albedo, float metalli
 
 float interleaved_gradient_noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
-float sample_cascade(int c, vec3 N, vec3 L) {
-    float ndl = clamp(dot(N, L), 0.0, 1.0);
-    vec3 offset = N * (lighting.cascade_texel[c] * lighting.shadow_params.z * (1.0 - ndl * 0.5));
-    vec4 p4 = lighting.cascade_vp[c] * vec4(v_world_pos + offset, 1.0);
+float sample_cascade_at(int c, vec3 world) {
+    vec4 p4 = lighting.cascade_vp[c] * vec4(world, 1.0);
     vec3 p = p4.xyz / p4.w;
     vec2 uv = p.xy * vec2(0.5, -0.5) + 0.5;
     if (p.z > 1.0) return 1.0;
@@ -761,6 +760,11 @@ float sample_cascade(int c, vec3 N, vec3 L) {
         for (int x = -1; x <= 1; ++x)
             sum += texture(u_shadow, vec3(clamp(auv + vec2(x, y) * texel, lo, hi), z));
     return sum / 9.0;
+}
+float sample_cascade(int c, vec3 N, vec3 L) {
+    float ndl = clamp(dot(N, L), 0.0, 1.0);
+    vec3 offset = N * (lighting.cascade_texel[c] * lighting.shadow_params.z * (1.0 - ndl * 0.5));
+    return sample_cascade_at(c, v_world_pos + offset);
 }
 
 // `baked`: the static sun visibility from the lightmap shadowmask (ADR-0131), 1 without one. It
@@ -1010,6 +1014,167 @@ mat3 triplanar_frame() {
     return mat3(wx, wy, wz * kz) * inverse(o);
 }
 
+// Distance fog over an opaque or blended fragment's colour (see main()).
+vec3 distance_fog(vec3 color) {
+    int fog_raw = int(lighting.fog_color.w + 0.5);
+    int fog_mode = fog_raw & 3;
+    if (fog_mode > 0) {
+        vec3 fog_ray = v_world_pos - lighting.camera_pos.xyz;
+        float d = length(fog_ray);
+        float f;
+        if (fog_mode == 1) f = clamp((d - lighting.fog_params.x) / max(lighting.fog_params.y - lighting.fog_params.x, 1e-3), 0.0, 1.0);
+        else {
+            float k = max(d - lighting.fog_params.x, 0.0) * lighting.fog_params.z;
+            f = fog_mode == 2 ? 1.0 - exp(-k) : 1.0 - exp(-k * k);
+        }
+        vec3 fog_rgb = lighting.fog_color.rgb;
+        // Sky-coloured fog (ADR-0239): the blurred environment behind the fragment, tinted.
+        if (fog_raw >= 4) fog_rgb *= textureLod(u_env, env_rotate(fog_ray / max(d, 1e-4)), 0.5 * lighting.env_params.y).rgb;
+        color = mix(color, fog_rgb, f * lighting.fog_params.w);
+    }
+    return color;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Strand hair (ADR-0369, VICTUS MIMIC Groom). A hair fibre is a rough dielectric cylinder; light
+// leaves it in three lobes (Marschner et al. 2003): R reflects off the cuticle (white, shifted
+// towards the root), TT passes through the fibre (coloured, strong when backlit) and TRT reflects
+// once inside (coloured, shifted towards the tip). Each lobe is a longitudinal Gaussian M around
+// the cuticle tilt times an azimuthal term N and an attenuation A; we use the closed-form fits of
+// the SIGGRAPH 2016 course notes "Physically Based Hair Shading in Unreal" (Karis) for N and A,
+// and its approximate multiple scattering: a wrapped, view-facing diffuse tinted by the colour
+// raised to the shadow depth, which is what keeps dense blond hair from looking like grey wire.
+// T is the strand direction; the ribbon normal only orients the fake normal.
+
+float hair_gauss(float b, float x) { return exp(-0.5 * x * x / (b * b)) / (2.50662827 * b); }
+// Dielectric Fresnel of the cuticle (index 1.55).
+float hair_fresnel(float c) {
+    const float f0 = 0.04652;
+    float m = clamp(1.0 - c, 0.0, 1.0);
+    float m2 = m * m;
+    return f0 + (1.0 - f0) * m2 * m2 * m;
+}
+
+// Single and approximate multiple scattering for one light (radiance scale 1). `shadow` is the
+// light's transmittance through the hair in front of the fragment (0..1).
+vec3 hair_bsdf(vec3 T, vec3 V, vec3 L, vec3 albedo, float roughness, float tilt, float scatter, float shadow) {
+    float sl = clamp(dot(T, L), -1.0, 1.0), sv = clamp(dot(T, V), -1.0, 1.0);
+    float cos_td = max(cos(0.5 * abs(asin(sv) - asin(sl))), 1e-3);
+    vec3 lp = L - sl * T, vp = V - sv * T;
+    float cos_phi = dot(lp, vp) * inversesqrt(dot(lp, lp) * dot(vp, vp) + 1e-4);
+    float cos_half_phi = sqrt(clamp(0.5 + 0.5 * cos_phi, 0.0, 1.0));
+    float b = max(roughness * roughness, 1.0 / 255.0);
+    float h_sum = sl + sv;
+    vec3 c = clamp(albedo, vec3(1e-4), vec3(1.0));
+    // R: Gaussian widened with the azimuth so the highlight does not cut off at grazing angles.
+    float m_r = hair_gauss(b * max(1.41421356 * cos_half_phi, 0.2), h_sum + 2.0 * tilt);
+    float a_r = hair_fresnel(sqrt(clamp(0.5 + 0.5 * dot(V, L), 0.0, 1.0)));
+    vec3 color = vec3(m_r * 0.25 * cos_half_phi * a_r);
+    // TT
+    const float inv_eta = 1.0 / 1.55;
+    float h = cos_half_phi * (1.0 + inv_eta * (0.6 - 0.8 * cos_phi));
+    float f_tt = hair_fresnel(cos_td * sqrt(clamp(1.0 - h * h, 0.0, 1.0)));
+    vec3 t_tt = pow(c, vec3(0.5 * sqrt(clamp(1.0 - h * h * inv_eta * inv_eta, 0.0, 1.0)) / cos_td));
+    color += hair_gauss(0.5 * b, h_sum - tilt) * exp(-3.65 * cos_phi - 3.98) * (1.0 - f_tt) * (1.0 - f_tt) * t_tt;
+    // TRT
+    float f_trt = hair_fresnel(cos_td * 0.5);
+    vec3 t_trt = pow(c, vec3(0.8 / cos_td));
+    color += hair_gauss(2.0 * b, h_sum - 3.0 * tilt) * exp(17.0 * cos_phi - 16.78) * (1.0 - f_trt) * (1.0 - f_trt) * f_trt * t_trt;
+    color *= shadow;
+    // Multiple scattering: light diffused through the volume, deeper (more tinted) in shadow.
+    vec3 fake_n = normalize(V - T * sv + vec3(0.0, 1e-5, 0.0));
+    float wrap = clamp((dot(fake_n, L) + 1.0) * 0.25, 0.0, 1.0);
+    float kajiya = 1.0 - abs(sl);
+    float lum = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    vec3 ms_tint = pow(clamp(c / lum, vec3(0.0), vec3(8.0)), vec3(1.0 - shadow));
+    color += sqrt(c) * (mix(wrap, kajiya, 0.33) / PI) * scatter * ms_tint * mix(0.25, 1.0, shadow);
+    return color;
+}
+
+// Sun visibility through hair: dense strands write a solid shadow (strand.vert widens them in
+// shadow passes), so three lookups offset towards the sun separate the hair just in front of the
+// fragment (partly transmitting, by Beer-Lambert over the depth band it lies in) from opaque
+// casters farther along (the head, a hat), which still block fully.
+float hair_shadow(vec3 L, float baked, float density) {
+    if (lighting.sun_dir.w < 0.5) return baked;
+    int count = int(lighting.shadow_params.w);
+    float depth = dot(v_world_pos - lighting.camera_pos.xyz, lighting.camera_forward.xyz);
+    int c = 0;
+    while (c < count - 1 && depth > lighting.cascade_splits[c]) ++c;
+    float far_d = lighting.cascade_splits[c];
+    if (depth > far_d) return baked;
+    float texel = lighting.cascade_texel[c];
+    float d0 = max(0.002, 1.5 * texel);
+    float d1 = max(0.01, 3.0 * texel), d2 = max(0.03, 6.0 * texel);
+    float v0 = sample_cascade_at(c, v_world_pos + L * d0);
+    float v1 = max(sample_cascade_at(c, v_world_pos + L * d1), v0);
+    float v2 = max(sample_cascade_at(c, v_world_pos + L * d2), v1);
+    float vis = v0 + (v1 - v0) * exp(-density * 0.5 * (d0 + d1)) + (v2 - v1) * exp(-density * 0.5 * (d1 + d2));
+    if (c == count - 1) {
+        float near_d = c == 0 ? 0.0 : lighting.cascade_splits[c - 1];
+        float t = (depth - near_d) / max(far_d - near_d, 1e-4);
+        float fade = clamp((1.0 - t) / max(lighting.cascade_params.z, 1e-4), 0.0, 1.0);
+        vis = mix(baked, vis, fade);
+    }
+    return vis;
+}
+
+// Full lighting of a strand fragment: sun, clustered local lights and ambient.
+vec3 hair_lighting(vec3 albedo, float roughness, float occlusion, vec3 V) {
+    vec3 T = normalize(v_tangent.xyz);
+    float tilt = material.hair.y, scatter = material.hair.z, density = max(material.hair.w, 0.0);
+    vec3 L = normalize(-lighting.sun_dir.xyz);
+    vec3 fake_n = normalize(V - T * dot(T, V) + vec3(0.0, 1e-5, 0.0));
+    vec3 sky_irradiance = env_irradiance(fake_n);
+    float probe_sun = 1.0;
+    vec3 irradiance = volume_irradiance(v_world_pos, fake_n, sky_irradiance, probe_sun);
+    float baked_sun = lighting.cascade_params.w > 0.5 ? probe_sun : 1.0;
+    float sun_shadow = hair_shadow(L, baked_sun, density) * cloud_shadow(L);
+    vec3 sun_radiance = lighting.sun_color.rgb * sun_cookie(v_world_pos);
+    vec3 color = hair_bsdf(T, V, L, albedo, roughness, tilt, scatter, sun_shadow) * sun_radiance;
+    if (lighting.ground_color.w > 0.5) {
+        vec3 grid = lighting.cluster_grid.xyz;
+        vec2 tile = clamp(floor(gl_FragCoord.xy * lighting.screen.xy * grid.xy), vec2(0.0), grid.xy - 1.0);
+        float view_depth = max(dot(v_world_pos - lighting.camera_pos.xyz, lighting.camera_forward.xyz), lighting.cluster_depth.x);
+        float slice = clamp(floor(log(view_depth / lighting.cluster_depth.x) * lighting.cluster_depth.y), 0.0, grid.z - 1.0);
+        uint cluster = uint((slice * grid.y + tile.y) * grid.x + tile.x);
+        uint cbase = uint(lighting.cluster_depth.z);
+        uint first = CLUSTER(cbase + 2u * cluster), count = min(CLUSTER(cbase + 2u * cluster + 1u), uint(lighting.cluster_grid.w));
+        for (uint i = 0u; i < count; ++i) {
+            LocalLight l = LOCAL_LIGHT(CLUSTER(first + i));
+            // Rectangle lights are taken as a point at their centre.
+            vec3 to_light = l.position_range.xyz - v_world_pos;
+            float dist = length(to_light);
+            float range = l.position_range.w;
+            float falloff = clamp(1.0 - pow(dist / range, 4.0), 0.0, 1.0);
+            float atten = falloff * falloff / (dist * dist + 1.0);
+            vec3 Ld = to_light / max(dist, 1e-4);
+            if (l.spot.y > 0.5 && l.spot.y < 1.5) {
+                float cd = dot(-Ld, l.direction_cos_outer.xyz);
+                float t = clamp((cd - l.direction_cos_outer.w) / max(l.spot.x - l.direction_cos_outer.w, 1e-4), 0.0, 1.0);
+                atten *= t * t;
+            }
+            if (atten <= 0.0) continue;
+            if (l.spot.y < 1.5) atten *= local_shadow(l, Ld, dist, fake_n);
+            if (atten <= 0.0) continue;
+            vec3 radiance = l.color_intensity.rgb * l.color_intensity.w * atten;
+            if (l.spot.y < 1.5) radiance *= local_cookie(l, v_world_pos);
+            color += hair_bsdf(T, V, Ld, albedo, roughness, tilt, scatter, 1.0) * radiance;
+        }
+    }
+    // Ambient: the irradiance around the view-facing fake normal through the scattering colour,
+    // and a dim, broad environment reflection for the cuticle.
+    float ao = (lighting.camera_pos.w > 0.5 ? texture(u_ao, gl_FragCoord.xy * lighting.screen.xy).r : 1.0) * occlusion;
+    vec3 c = clamp(albedo, vec3(0.0), vec3(1.0));
+    vec3 ambient = irradiance * mix(c, sqrt(c), 0.5 * clamp(scatter, 0.0, 1.0)) * ao;
+    vec3 R = reflect(-V, fake_n);
+    // Fresnel at the fibre's incidence in its normal plane (near-normal for hair seen side-on;
+    // grazing only when looking along the strand).
+    float tv = dot(T, V);
+    ambient += env_specular(R, max(roughness, 0.35), v_world_pos) * hair_fresnel(sqrt(clamp(1.0 - tv * tv, 0.0, 1.0))) * ao;
+    return color + ambient;
+}
+
 void main() {
     vec2 uv = v_uv * material.uv_transform.xy + material.uv_transform.zw;
     bool triplanar = material.mapping.x > 0.5;
@@ -1099,6 +1264,16 @@ void main() {
     }
     if (s.unlit) {
         out_color = vec4(blended_fog(s.base_color + s.emissive), s.alpha);
+        if (lighting.screen.w > 0.0) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
+        return;
+    }
+    if (material.hair.x > 0.5) {
+        // Strand coverage (strand.vert): keep that share of the pixels, a new pattern each frame,
+        // shifted per strand (v_object.w) so overlapping strands cover different pixels.
+        vec2 p = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
+        if (fract(interleaved_gradient_noise(p) + v_object.w) >= v_color.a) discard;
+        vec3 hair = hair_lighting(s.base_color, s.roughness, s.occlusion, V) + s.emissive;
+        out_color = vec4(blended_fog(distance_fog(hair)), 1.0);
         if (lighting.screen.w > 0.0) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
         return;
     }
@@ -1337,22 +1512,7 @@ void main() {
     color += ambient;
     color += s.emissive;
 
-    int fog_raw = int(lighting.fog_color.w + 0.5);
-    int fog_mode = fog_raw & 3;
-    if (fog_mode > 0) {
-        vec3 fog_ray = v_world_pos - lighting.camera_pos.xyz;
-        float d = length(fog_ray);
-        float f;
-        if (fog_mode == 1) f = clamp((d - lighting.fog_params.x) / max(lighting.fog_params.y - lighting.fog_params.x, 1e-3), 0.0, 1.0);
-        else {
-            float k = max(d - lighting.fog_params.x, 0.0) * lighting.fog_params.z;
-            f = fog_mode == 2 ? 1.0 - exp(-k) : 1.0 - exp(-k * k);
-        }
-        vec3 fog_rgb = lighting.fog_color.rgb;
-        // Sky-coloured fog (ADR-0239): the blurred environment behind the fragment, tinted.
-        if (fog_raw >= 4) fog_rgb *= textureLod(u_env, env_rotate(fog_ray / max(d, 1e-4)), 0.5 * lighting.env_params.y).rgb;
-        color = mix(color, fog_rgb, f * lighting.fog_params.w);
-    }
+    color = distance_fog(color);
     out_color = vec4(blended_fog(color), s.alpha);
     if (lighting.screen.w > 0.0) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
 }

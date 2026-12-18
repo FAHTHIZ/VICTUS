@@ -2,6 +2,8 @@
 // VICTUS MIMIC Groom: guides, render strands, LOD and .vgroom (ADR-0367).
 #include "victus/groom/groom.hpp"
 
+#include "victus/core/jobs.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -436,7 +438,7 @@ std::vector<Vec3> guide_points(const Layer& layer) {
     return out;
 }
 
-void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out) {
+void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out, jobs::JobSystem* jobs) {
     const Style& st = layer.style;
     const std::size_t per_guide = st.segments + 1;
     out.strands = 0;
@@ -464,8 +466,10 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
         taper[j] = st.root_width + (st.tip_width - st.root_width) * u;
     }
     const bool curl = st.curl_radius > 0 && st.curl_frequency > 0;
+    // Strands are independent: ranges of them run in parallel and write disjoint output.
+    const auto run = [&](std::size_t first, std::size_t last) {
     std::vector<Vec3> blended(pts + 1);
-    for (std::size_t si = 0; si < n; ++si) {
+    for (std::size_t si = first; si < last; ++si) {
         const Strand& s = layer.strands[si];
         const std::span<const Vec3> g[3] = {guide(s.guides[0]), guide(s.guides[1]), guide(s.guides[2])};
         const std::span<const Vec3> clump = guide(s.clump);
@@ -502,6 +506,90 @@ void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod&
         }
         out.colors[si] = {st.root_color.x * s.color.x, st.root_color.y * s.color.y, st.root_color.z * s.color.z};
     }
+    };
+    constexpr std::size_t kGrain = 256;
+    if (jobs && n >= 2 * kGrain)
+        jobs->parallel_for(0, n, kGrain, run);
+    else
+        run(0, n);
+}
+
+void deform_strands(const Layer& layer, std::span<const Vec3> guides, const Lod& lod, StrandBuffer& out) {
+    deform_strands(layer, guides, lod, out, nullptr);
+}
+
+namespace {
+float smooth01(float e0, float e1, float x) noexcept {
+    const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+// 1 inside [lo, hi], fading to 0 over `soft` outside it.
+float band(float x, float lo, float hi, float soft) noexcept {
+    return smooth01(lo - soft, lo, x) * (1.0f - smooth01(hi, hi + soft, x));
+}
+} // namespace
+
+std::vector<float> region_mask(const Surface& surface, Region region, const Sphere& head, Vec3 forward) {
+    std::vector<float> mask(surface.positions.size(), 0.0f);
+    const Vec3 up{0, 1, 0};
+    Vec3 fwd = forward - up * dot(forward, up);
+    fwd = length(fwd) > 1e-6f ? normalize(fwd) : Vec3{0, 0, 1};
+    const Vec3 side = normalize(cross(up, fwd));
+    for (std::size_t i = 0; i < mask.size(); ++i) {
+        const Vec3 d0 = surface.positions[i] - head.centre;
+        const float len = length(d0);
+        if (len < 1e-6f) continue;
+        const Vec3 d = d0 * (1.0f / len);
+        const float y = dot(d, up), z = dot(d, fwd), x = std::abs(dot(d, side));
+        float m = 0;
+        switch (region) {
+        case Region::Scalp: {
+            // Hairline: high over the forehead, dropping past the temples to the nape.
+            const float h = -0.35f + 0.7f * smooth01(-0.2f, 0.85f, z);
+            m = smooth01(h - 0.04f, h + 0.06f, y) * (1.0f - smooth01(0.55f, 0.8f, z) * smooth01(0.0f, -0.1f, y - 0.3f));
+            break;
+        }
+        case Region::Eyebrows: m = smooth01(0.72f, 0.8f, z) * band(y, 0.2f, 0.27f, 0.02f) * band(x, 0.1f, 0.42f, 0.04f); break;
+        case Region::Eyelashes: m = smooth01(0.75f, 0.82f, z) * band(y, 0.1f, 0.13f, 0.01f) * band(x, 0.14f, 0.38f, 0.03f); break;
+        case Region::Moustache: m = smooth01(0.78f, 0.86f, z) * band(y, -0.36f, -0.27f, 0.03f) * band(x, 0.0f, 0.26f, 0.05f); break;
+        case Region::Beard: {
+            const float mouth = band(y, -0.5f, -0.36f, 0.03f) * band(x, 0.0f, 0.2f, 0.04f) * smooth01(0.75f, 0.85f, z);
+            m = smooth01(0.0f, 0.25f, z) * band(y, -0.95f, -0.3f, 0.06f) * (1.0f - mouth);
+            break;
+        }
+        case Region::Sideburns: m = smooth01(0.7f, 0.8f, x) * band(y, -0.3f, 0.12f, 0.05f) * band(z, -0.1f, 0.4f, 0.08f); break;
+        case Region::Body:
+        case Region::Custom: m = 1.0f; break;
+        }
+        mask[i] = std::clamp(m, 0.0f, 1.0f);
+    }
+    return mask;
+}
+
+Surface make_head_surface(float radius, std::uint32_t rings) {
+    Surface s;
+    rings = std::max<std::uint32_t>(rings, 4);
+    const std::uint32_t segs = rings * 2;
+    const float r = std::max(radius, 1e-3f);
+    const Vec3 axes{r * 0.9f, r, r * 1.08f}; // narrower side to side, longer front to back
+    for (std::uint32_t i = 0; i <= rings; ++i) {
+        const float th = kPi * static_cast<float>(i) / static_cast<float>(rings);
+        for (std::uint32_t j = 0; j <= segs; ++j) {
+            const float ph = 2.0f * kPi * static_cast<float>(j) / static_cast<float>(segs);
+            const Vec3 u{std::sin(th) * std::sin(ph), std::cos(th), std::sin(th) * std::cos(ph)};
+            s.positions.push_back({u.x * axes.x, u.y * axes.y, u.z * axes.z});
+            const Vec3 n{u.x / axes.x, u.y / axes.y, u.z / axes.z};
+            s.normals.push_back(normalize(n));
+        }
+    }
+    const std::uint32_t row = segs + 1;
+    for (std::uint32_t i = 0; i < rings; ++i)
+        for (std::uint32_t j = 0; j < segs; ++j) {
+            const std::uint32_t a = i * row + j, b = a + row;
+            if (i != 0) s.indices.insert(s.indices.end(), {a, b, a + 1});
+            if (i + 1 != rings) s.indices.insert(s.indices.end(), {a + 1, b, b + 1});
+        }
+    return s;
 }
 
 GroomStats stats(const Groom& groom) {

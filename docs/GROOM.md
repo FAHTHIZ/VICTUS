@@ -40,6 +40,55 @@ Strands are stored shuffled so any prefix is spread evenly over the surface. `Lo
 | `substeps`, `iterations` | quality versus cost |
 | `kinematic` | follow the styled pose exactly (lashes, brows, far LOD) |
 
+## Rendering
+
+ADR-0369. Strands render through the existing skinned-instance path:
+
+1. `make_strand_chunk_mesh(points)` once per point count: 64 strands of `points` points, two vertices per point.
+2. Each frame `pack_strand_chunks(buffer.points, buffer.colors, points, palette)` lays the `StrandBuffer` out as joint palettes, `strand_chunk_matrices(points)` matrices per chunk.
+3. Submit every chunk with `submit_skinned(chunk_mesh, material, model, palette_span, bounds, motion_id)`, one stable `motion_id` per chunk. The material sets `hair = true`, `vertex_stage = renderer.strand_vertex_stage()` and `shader_params[0] = {min_pixels, 2 tan(fov/2) / render_height, shadow_min_width, 0}`.
+
+| Material field | Effect |
+|---|---|
+| `hair` | hair shading model instead of the surface BRDF |
+| `hair_tilt` | cuticle tilt in radians: shifts the primary and secondary highlights apart |
+| `hair_scatter` | multiple scattering: brightens and softens light hair |
+| `hair_shadow_density` | how fast light dies inside the hair volume (1/m) |
+| `roughness` | longitudinal width of the highlights |
+
+Strands thinner than a pixel are drawn one pixel wide and keep their true share of it through a per-strand dither that TAA resolves; keep TAA on for strand hair.
+
+## Scene component
+
+ADR-0370. Add **Groom** (category Character) to an entity; for a character, add it to the head joint entity so it follows the head.
+
+| Field | Effect |
+|---|---|
+| `regions` | comma-separated: scalp, eyebrows, eyelashes, moustache, beard, sideburns, body |
+| `seed` | changes the random growth |
+| `head_radius` | size of the procedural head the groom grows on (metres) |
+| `length_scale`, `density_scale`, `width_scale` | scale every region's preset |
+| `root_color`, `tip_color` | override the preset colours when alpha is above 0 |
+| `curl` | curl radius in millimetres (not applied to brows and lashes) |
+| `simulate`, `stiffness`, `wind`, `gravity` | guide simulation; brows and lashes always follow the head |
+| `quality` | LOD bias: 2 keeps full detail twice as far away |
+| `roughness`, `shift`, `scatter` | hair shading |
+
+Masks come from `region_mask(surface, region, head_sphere, forward)` until heads carry painted masks. The LOD keeps every strand while the head is 600 px or more tall and falls with the square of its size below that (`select_lod`).
+
+## Implementation plan
+
+| Step | Status |
+|---|---|
+| Foundation: regions, growth, interpolation, LOD, `.vgroom` (ADR-0367) | done |
+| Guide simulation (ADR-0368) | done |
+| Strand rendering and hair shading (ADR-0369) | done |
+| Runtime: `Groom` scene component, head-joint attachment, per-frame sim, screen-size LOD, parallel deform, serialization (ADR-0370) | done |
+| Low tiers: guide-only and clump strands, card fallback, quality-tier budgets | next |
+| All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
+| Studio groom panel: preview, stats, LOD and sim controls, validation, profiling | planned |
+| GPU interpolation from guides, release benchmarks per tier | planned |
+
 ## Format
 
 `.vgroom` is JSON: `{"format": "victus.groom", "version": 1, "layers": [{"region", "style", "seed", "guides"}]}`. Render strands are not stored; they are cooked from the mesh and seed, deterministically.

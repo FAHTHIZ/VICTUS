@@ -31,6 +31,10 @@
 #include <string_view>
 #include <vector>
 
+namespace victus::jobs {
+class JobSystem;
+}
+
 namespace victus::groom {
 
 enum class Region : std::uint8_t { Scalp, Eyebrows, Eyelashes, Moustache, Beard, Sideburns, Body, Custom };
@@ -135,6 +139,9 @@ struct Lod {
 // Rebuilds render strands from the current guide points (`guides`, as guide_points()). Cost is
 // strands * points; `lod` trims both.
 void deform_strands(const Layer& layer, std::span<const math::Vec3> guides, const Lod& lod, StrandBuffer& out);
+// The same, with ranges of strands on `jobs` (bit-identical to the serial result).
+void deform_strands(const Layer& layer, std::span<const math::Vec3> guides, const Lod& lod, StrandBuffer& out,
+                    jobs::JobSystem* jobs);
 
 struct GroomStats {
     std::uint32_t layers{0}, guides{0}, strands{0}, points{0};
@@ -151,5 +158,16 @@ struct Sphere {
     float radius{0};
 };
 [[nodiscard]] Sphere fit_sphere(std::span<const math::Vec3> points) noexcept;
+
+// Where each region grows on a head (ADR-0370), for heads without painted masks: a per-vertex
+// mask (0..1) for `surface` from each vertex's direction from the head centre, with +Y up and
+// `forward` the way the face looks. Scalp is the cap above a hairline that is high at the
+// forehead and low at the nape; brows, lashes, moustache, beard and sideburns are soft-edged
+// patches of the face; Body and Custom grow everywhere.
+[[nodiscard]] std::vector<float> region_mask(const Surface& surface, Region region, const Sphere& head,
+                                             math::Vec3 forward = {0, 0, 1});
+// A smooth head-shaped surface (an ellipsoid slightly longer front to back) of `radius` metres,
+// centred on the origin, to grow a groom on when no head mesh is given.
+[[nodiscard]] Surface make_head_surface(float radius, std::uint32_t rings = 32);
 
 } // namespace victus::groom

@@ -46,6 +46,10 @@ FP16_MARKER = "VICTUS_FP16_VARIANT"
 # "<name>#reactive": transparent passes that also write the TAA reactive mask as a second colour
 # target (ADR-0143).
 REACTIVE_MARKER = "VICTUS_REACTIVE_VARIANT"
+# Shaders that contain this marker are also compiled as "<name>#shadow" (VX_SHADOW) and
+# "<name>#motion" (VX_MOTION): built-in vertex stages with shadow and motion-vector variants
+# (groom strands, ADR-0369).
+STRAND_MARKER = "VICTUS_STRAND_VARIANTS"
 
 
 class Unit:
@@ -62,6 +66,9 @@ def units():
             out.append(Unit(p, p.name + "#fp16", ["VICTUS_FP16=1"]))
         if REACTIVE_MARKER in text:
             out.append(Unit(p, p.name + "#reactive", ["VICTUS_REACTIVE=1"]))
+        if STRAND_MARKER in text:
+            out.append(Unit(p, p.name + "#shadow", ["VX_SHADOW=1"]))
+            out.append(Unit(p, p.name + "#motion", ["VX_MOTION=1"]))
     return out
 
 

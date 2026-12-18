@@ -104,7 +104,7 @@ std::uint64_t mix(std::uint64_t h, std::uint64_t v) noexcept {
 // Every Material field as 32-bit words (floats by bit pattern), in a fixed layout: equal
 // signatures mean identical materials, and the hash covers all of it (ADR-0229).
 // A new Material field changes its size: add it to pack_material and same_material, then here.
-static_assert(sizeof(void*) != 8 || sizeof(Material) == 320, "pack_material and same_material must cover every Material field");
+static_assert(sizeof(void*) != 8 || sizeof(Material) == 336, "pack_material and same_material must cover every Material field");
 void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noexcept {
     std::uint32_t* w = sig.words.data();
     std::size_t n = 0;
@@ -120,12 +120,13 @@ void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noe
     f(m.occlusion_strength), f(m.triplanar_sharpness), f(m.clearcoat), f(m.clearcoat_roughness), f(m.responsive);
     f(m.sheen_color.x), f(m.sheen_color.y), f(m.sheen_color.z), f(m.sheen_roughness), f(m.anisotropy), f(m.anisotropy_rotation);
     f(m.subsurface_color.x), f(m.subsurface_color.y), f(m.subsurface_color.z), f(m.subsurface_thickness), f(m.anti_tiling),
-        f(m.max_vertex_offset), f(m.peripheral_inner_deg), f(m.peripheral_outer_deg);
+        f(m.max_vertex_offset), f(m.peripheral_inner_deg), f(m.peripheral_outer_deg), f(m.hair_tilt), f(m.hair_scatter),
+        f(m.hair_shadow_density);
     t(m.base_color_texture), t(m.metallic_roughness_texture), t(m.normal_texture), t(m.emissive_texture);
     w[n++] = (m.double_sided ? 1u : 0u) | (m.unlit ? 2u : 0u) | (m.cast_shadows ? 4u : 0u) | (m.nearest_filter ? 8u : 0u) |
              (m.vertex_alpha_coverage_mask ? 16u : 0u) | (m.shadow_only ? 32u : 0u) | (m.triplanar ? 64u : 0u) | (m.triplanar_object ? 128u : 0u) |
              (std::uint32_t{static_cast<std::uint8_t>(m.blend)} << 8) | (static_cast<std::uint32_t>(m.shader_texture_count) << 16) |
-             (m.reflection_only ? 1u << 24 : 0u) | (m.main_only ? 1u << 25 : 0u);
+             (m.reflection_only ? 1u << 24 : 0u) | (m.main_only ? 1u << 25 : 0u) | (m.hair ? 1u << 26 : 0u);
     w[n++] = m.surface_shader.index;
     w[n++] = m.surface_shader.generation;
     const auto stage = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(m.vertex_stage));
@@ -182,7 +183,8 @@ bool same_material(const Material& a, const Material& b) noexcept {
            a.sheen_roughness == b.sheen_roughness && a.anisotropy == b.anisotropy && a.anisotropy_rotation == b.anisotropy_rotation &&
            a.subsurface_color == b.subsurface_color && a.subsurface_thickness == b.subsurface_thickness && a.anti_tiling == b.anti_tiling &&
            a.max_vertex_offset == b.max_vertex_offset && a.peripheral_inner_deg == b.peripheral_inner_deg &&
-           a.peripheral_outer_deg == b.peripheral_outer_deg;
+           a.peripheral_outer_deg == b.peripheral_outer_deg && a.hair == b.hair && a.hair_tilt == b.hair_tilt &&
+           a.hair_scatter == b.hair_scatter && a.hair_shadow_density == b.hair_shadow_density;
 }
 // Peripheral visibility (ADR-0284): the share of a draw's pixels kept for a camera at `eye`
 // looking along `forward` (unit), from the angle to `center`. 1 = solid (also when the feature is
@@ -259,6 +261,7 @@ struct MaterialUniforms {
     Vec4 sheen;        // rgb sheen colour, a sheen roughness (ADR-0231)
     Vec4 anisotropy;   // x strength, y rotation in radians (ADR-0232)
     Vec4 subsurface;   // rgb subsurface colour, a thickness (ADR-0233)
+    Vec4 hair;         // x strand hair model on, y cuticle tilt, z multiple scattering, w shadow density (ADR-0369)
 };
 struct ProbeUniforms {
     Vec4 box_min, box_max, position;
@@ -1396,6 +1399,28 @@ rhi::PipelineHandle SceneRenderer::surface_pipeline(rhi::ShaderHandle fragment, 
         remember_forward(*p, d);
     }
     return it->second[i];
+}
+
+const SurfaceVertexStage* SceneRenderer::strand_vertex_stage() {
+    if (strand_stage_) return &*strand_stage_;
+    if (strand_stage_failed_) return nullptr;
+    auto forward = ctx_.shader("strand.vert");
+    auto shadow = ctx_.shader("strand.vert#shadow");
+    auto motion = ctx_.shader("strand.vert#motion");
+    if (!forward || !shadow || !motion) {
+        VICTUS_LOG_WARN("render", "groom strands unavailable: {}",
+                        !forward ? forward.error().message : !shadow ? shadow.error().message : motion.error().message);
+        strand_stage_failed_ = true;
+        return nullptr;
+    }
+    SurfaceVertexStage st;
+    using V = SurfaceVertexVariant;
+    for (V v : {V::Static, V::Skinned, V::Lightmapped}) st.shaders[static_cast<std::size_t>(v)] = *forward;
+    for (V v : {V::Shadow, V::ShadowSkinned}) st.shaders[static_cast<std::size_t>(v)] = *shadow;
+    for (V v : {V::Motion, V::MotionSkinned, V::MotionRetained}) st.shaders[static_cast<std::size_t>(v)] = *motion;
+    st.fragment_may_discard = true; // coverage dither: strands stay out of the depth pre-pass
+    strand_stage_ = st;
+    return &*strand_stage_;
 }
 
 void SceneRenderer::push_vertex_material(rhi::CommandBuffer& cmd, const Material& m, bool shadow) const {
@@ -5366,6 +5391,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                                   std::clamp(finite_or(m.subsurface_color.y, 0.0f), 0.0f, 1.0f),
                                   std::clamp(finite_or(m.subsurface_color.z, 0.0f), 0.0f, 1.0f),
                                   std::clamp(finite_or(m.subsurface_thickness, 0.5f), 0.0f, 1.0f)};
+                if (m.hair)
+                    mat.hair = {1.0f, std::clamp(finite_or(m.hair_tilt, 0.04f), -0.3f, 0.3f),
+                                std::clamp(finite_or(m.hair_scatter, 1.0f), 0.0f, 4.0f),
+                                std::clamp(finite_or(m.hair_shadow_density, 150.0f), 0.0f, 10000.0f)};
                 ctx.cmd.push_uniforms(rhi::ShaderStage::Fragment, 1, mat);
                 if (m.vertex_stage) push_vertex_material(ctx.cmd, m, false);
                 auto pick = [](rhi::TextureHandle t, rhi::TextureHandle fallback) { return t ? t : fallback; };

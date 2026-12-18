@@ -185,6 +185,7 @@ victus_add_test(victus_gpu_tests
     render/gpu_anisotropy_tests.cpp
     render/gpu_subsurface_tests.cpp
     render/gpu_thin_geometry_tests.cpp
+    render/gpu_strand_tests.cpp
         render/gpu_character_lod_tests.cpp
         render/gpu_occlusion_tests.cpp
         render/gpu_local_shadow_tests.cpp
@@ -433,8 +434,8 @@ victus_add_test(victus_animation_tests
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 victus_add_test(victus_groom_tests
-    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp
-    DEPS VICTUS::Groom VICTUS::Core
+    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_component_tests.cpp
+    DEPS VICTUS::Groom VICTUS::Scene VICTUS::Core
     LABELS groom)
 
 victus_add_test(victus_gameui_tests

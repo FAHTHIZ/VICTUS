@@ -34,6 +34,7 @@ file(COPY_FILE ${_fonts_cpp}.tmp ${_fonts_cpp} ONLY_IF_DIFFERENT)
 victus_add_module(runtime
     SOURCES
         src/scene_rendering.cpp
+        src/groom_rendering.cpp
         src/scene_lightmap.cpp
         src/scene_view.cpp
         src/game_ui.cpp
@@ -42,4 +43,4 @@ victus_add_module(runtime
         src/world_streaming.cpp
         src/physics_ground_probe.cpp
         ${_fonts_cpp}
-    DEPS VICTUS::Assets VICTUS::Scene VICTUS::Gameplay VICTUS::Animation VICTUS::Physics VICTUS::Particles VICTUS::Gameui VICTUS::Ui VICTUS::Shadercompiler VICTUS::Tilemap VICTUS::Terrain VICTUS::Graph VICTUS::World VICTUS::Text)
+    DEPS VICTUS::Assets VICTUS::Scene VICTUS::Gameplay VICTUS::Animation VICTUS::Physics VICTUS::Particles VICTUS::Gameui VICTUS::Ui VICTUS::Shadercompiler VICTUS::Tilemap VICTUS::Terrain VICTUS::Graph VICTUS::World VICTUS::Text VICTUS::Groom)
