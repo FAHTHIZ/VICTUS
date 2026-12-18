@@ -208,6 +208,24 @@ void set_mouse_capture_by_behaviours(scene::Scene& scene, bool wanted);
 void set_mouse_capture_by_script(scene::Scene& scene, bool wanted);
 void set_mouse_look_suspended(scene::Scene& scene, bool suspended);
 
+// Display settings asked for by a game's own options screen (ADR-0404). Scripts write the
+// `requested_*` fields (graphics.set_quality, graphics.set_render_scale, game.quit); the host that
+// renders (the player) applies them between frames, clears them and reports what is in effect in
+// the other fields. Headless runs have no host: requests stay pending and graphics.quality()
+// reports the request, so a game's settings logic still runs under `victus simulate`.
+struct GraphicsSettings {
+    std::string quality;              // in effect: low|medium|high|ultra ("" until a host reports)
+    float render_scale{0.0f};         // in effect, before dynamic resolution lowers it (0 = unknown)
+    float fps{0.0f};                  // frames per second measured by the host, smoothed (0 = unknown)
+    std::string requested_quality;    // "" = none pending; low|medium|high|ultra|auto
+    float requested_render_scale{0.0f}; // 0 = none pending; else 0.25..2
+    bool quit_requested{false};
+    // false: the host skips the 3D world and draws only the UI over black (graphics.set_draw_world),
+    // for a title or loading screen that covers everything. No GPU time is spent on a hidden scene.
+    bool draw_world{true};
+};
+[[nodiscard]] GraphicsSettings& graphics_settings(scene::Scene& scene);
+
 using SystemFn = std::function<void(scene::Scene&, const FrameTime&)>;
 
 // Scheduling constraints for one system (ADR-0165). `after`/`before` name other systems of the
