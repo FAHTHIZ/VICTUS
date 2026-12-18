@@ -68,6 +68,9 @@ struct WorldDesc {
 struct StreamingSourceComponent {
     float radius_scale{1.0f};
     bool enabled{true};
+    // Runtime (not saved): last world position, for the velocity gather_sources reports.
+    math::Vec3 last{};
+    bool seen{false};
 };
 
 // On an entity of the persistent scene: the world (`.vworld`, project-relative) the player streams.
@@ -87,10 +90,14 @@ void register_components();
 struct StreamingSource {
     math::Vec3 position;
     float radius_scale{1.0f};
+    math::Vec3 velocity{}; // m/s; cells ahead of a moving source are prefetched (ADR-0302)
 };
 
-// Enabled StreamingSourceComponent entities, else `fallback` when given.
-[[nodiscard]] std::vector<StreamingSource> gather_sources(scene::Scene& scene, const math::Vec3* fallback = nullptr);
+// Enabled StreamingSourceComponent entities, else `fallback` when given. With `dt` > 0 each
+// component source's velocity is estimated from its position at the previous call (zero on the
+// first); the fallback source gets `fallback_velocity` when given.
+[[nodiscard]] std::vector<StreamingSource> gather_sources(scene::Scene& scene, const math::Vec3* fallback = nullptr,
+                                                          float dt = 0.0f, const math::Vec3* fallback_velocity = nullptr);
 
 // How cells reach V.A.U.L.T.: `request` starts loading an asset uuid referenced by a cell (it is
 // called for every uuid-shaped string in the cell's components, so it must ignore unknown ids),
@@ -107,12 +114,22 @@ struct StreamerSettings {
     std::uint32_t max_loading{2};             // cell files read/parsed at once
     std::uint32_t activations_per_update{1};  // cells added to the scene per update()
     std::uint32_t max_wait_updates{600};      // a cell waits at most this long for its assets
+    // Prefetch (ADR-0302): a moving source also wants the cells within its load radius of where
+    // it will be in `prefetch_seconds` (the look-ahead is capped at twice its load radius).
+    // Prefetched cells load after every cell a source wants now. 0 disables prefetch.
+    float prefetch_seconds{2.0f};
+    // Memory pressure (ADR-0302, set_pressure): at full pressure load radii shrink to this
+    // fraction and prefetch stops; the cell a source stands in is always kept.
+    float pressure_min_scale{0.5f};
 };
 
 struct StreamerStats {
     std::uint32_t active{0}, loading{0}, waiting{0}, failed{0};
     std::uint32_t active_entities{0};
+    std::uint32_t prefetching{0}; // cells wanted only for a source's predicted position (last update)
+    float pressure{0};            // the pressure the last update used
     std::uint64_t loads{0}, unloads{0}, cancelled{0}, dependency_timeouts{0};
+    std::uint64_t pressure_unloads{0}; // cells unloaded while under memory pressure
     std::uint64_t updates{0};
 };
 
@@ -132,6 +149,10 @@ public:
     void unload_all(scene::Scene& scene);
     // Blocks until running cell reads finish (tests, shutdown).
     void wait_idle();
+    // Memory pressure from the asset budget, 0 (none) to 1 (over budget); clamped. Under
+    // pressure the streamer keeps fewer cells (see StreamerSettings::pressure_min_scale).
+    void set_pressure(float pressure) noexcept;
+    [[nodiscard]] float pressure() const noexcept { return pressure_; }
 
     [[nodiscard]] CellState state(const Uuid& cell) const;
     [[nodiscard]] const Error* error(const Uuid& cell) const;
@@ -171,7 +192,12 @@ private:
     std::unordered_map<Uuid, Cell, UuidHash> cells_;
     jobs::Counter counter_;
     StreamerStats totals_;
+    float pressure_{0};
 };
+
+// Streaming pressure for an asset budget (ADR-0302): 0 below 85 % of `budget_bytes`, rising to 1
+// at the budget, and 1 when the cache reports it could not get under it. No budget = 0.
+[[nodiscard]] float residency_pressure(std::size_t resident_bytes, std::size_t budget_bytes, bool over_budget) noexcept;
 
 // Reads and parses a cell document and lists the uuid-shaped strings in its components that are
 // not entities of the cell itself (candidate asset references).

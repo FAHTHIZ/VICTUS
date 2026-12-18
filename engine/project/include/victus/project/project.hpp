@@ -50,7 +50,9 @@ struct ProjectSettings {
     std::string mobile_quality{"auto"};
     // Resident texture + model memory the player keeps (rendering.asset_budget_mb, ADR-0088);
     // assets unused for about a second are evicted least recently used first. 0 = unlimited.
-    int asset_budget_mb{0};
+    // -1 = auto (the default, ADR-0302): unlimited on desktop; on phones a budget from system
+    // RAM with texture streaming on (render::residency_policy).
+    int asset_budget_mb{-1};
     // rendering.texture_streaming (ADR-0089): textures keep only the mip levels their on-screen
     // size needs, and the budget drops top levels of in-use textures before going over.
     bool texture_streaming{false};
