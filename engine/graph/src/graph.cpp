@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <tuple>
+#include <unordered_map>
 
 namespace victus::graph {
 
@@ -134,9 +135,11 @@ std::vector<NodeDesc> build_library() {
     flow("flow.branch", "Branch", K::Branch, {exec_pin("in"), make_pin("condition", T::Bool, true)}, {exec_pin("true"), exec_pin("false")},
          "Runs one of two paths");
     flow("flow.sequence", "Sequence", K::Sequence, {exec_pin("in")}, {exec_pin("then_0"), exec_pin("then_1"), exec_pin("then_2")},
-         "Runs each output in order");
-    flow("flow.for_range", "For Range", K::ForRange, {exec_pin("in"), make_pin("first", T::Number, 1), make_pin("last", T::Number, 10)},
-         {exec_pin("body"), make_pin("index", T::Number), exec_pin("completed")}, "Runs body for each index from first to last (inclusive)");
+         "Runs each output in order. Add or remove outputs in the node's details (2 to 16)");
+    flow("flow.for_range", "For Range", K::ForRange,
+         {exec_pin("in"), make_pin("first", T::Number, 1), make_pin("last", T::Number, 10), make_pin("step", T::Number, 1)},
+         {exec_pin("body"), make_pin("index", T::Number), exec_pin("completed")},
+         "Runs body for each index from first to last (inclusive), counting by step (negative steps count down). Break leaves early");
     flow("flow.do_once", "Do Once", K::DoOnce, {exec_pin("in")}, {exec_pin("out")}, "Lets execution through only the first time (per entity)");
     flow("flow.while", "While", K::While, {exec_pin("in"), make_pin("condition", T::Bool, false)}, {exec_pin("body"), exec_pin("completed")},
          "Runs body again and again while the condition is true (the script time budget stops endless loops)");
@@ -145,6 +148,21 @@ std::vector<NodeDesc> build_library() {
     flow("flow.delay", "Delay", K::Delay, {exec_pin("in"), make_pin("seconds", T::Number, 1)}, {exec_pin("out"), exec_pin("completed")},
          "Continues at once through out, and through completed after a number of seconds. Running it again restarts the wait. "
          "The wait is a saved timer, so it survives save games");
+    // Blueprint-style flow control (ADR-0360).
+    flow("flow.switch_int", "Switch on Number", K::Switch, {exec_pin("in"), make_pin("value", T::Number, 0)}, {exec_pin("default")},
+         "Runs the output whose case equals the value, or default when none does. Edit the cases in the node's details");
+    flow("flow.switch_string", "Switch on Text", K::Switch, {exec_pin("in"), make_pin("value", T::String, "")}, {exec_pin("default")},
+         "Runs the output whose case equals the text (case-sensitive), or default when none does. Edit the cases in the node's details");
+    flow("flow.gate", "Gate", K::Gate,
+         {exec_pin("enter"), exec_pin("open"), exec_pin("close"), exec_pin("toggle"), make_pin("start_closed", T::Bool, false)},
+         {exec_pin("exit"), make_pin("is_open", T::Bool)},
+         "Execution reaching enter continues through exit only while the gate is open. Open, close and toggle change it (per entity)");
+    flow("flow.cooldown", "Cooldown", K::Cooldown, {exec_pin("in"), make_pin("seconds", T::Number, 1)}, {exec_pin("out"), exec_pin("blocked")},
+         "Lets execution through at most once every few seconds (per entity); runs blocked while cooling down");
+    flow("flow.break", "Break", K::Break, {exec_pin("in")}, {}, "Leaves the innermost For Range or While loop at once");
+    flow("flow.reroute", "Reroute", K::Reroute, {exec_pin("in")}, {exec_pin("out")}, "A knot that only tidies exec wires");
+    L.push_back({"value.reroute", "Values", "Reroute Value", "A knot that only tidies data wires; it takes the type of what feeds it", K::Pure,
+                 {make_pin("value", T::Any, Value())}, {make_pin("value", T::Any)}, {}, {}, {"{value}"}});
     L.push_back({"function.entry", "Functions", "Function", "Where a function of this graph starts; its outputs are the function's inputs",
                  K::FunctionEntry, {}, {exec_pin("out")}, {}, {}, {}});
     L.push_back({"function.return", "Functions", "Return", "Ends the function and hands back its outputs", K::FunctionReturn,
@@ -507,9 +525,20 @@ std::span<const NodeDesc> node_library(GraphDomain domain) {
 }
 
 const NodeDesc* find_node_desc(std::string_view type, GraphDomain domain) {
-    for (const auto& d : node_library(domain))
-        if (d.type == type) return &d;
-    return nullptr;
+    // Node descriptions are looked up for every pin of every node, every frame in the editor and
+    // many times per compile: hash them once instead of scanning the library (ADR-0360).
+    using Index = std::unordered_map<std::string_view, const NodeDesc*>;
+    const auto build = [](std::span<const NodeDesc> lib) {
+        Index idx;
+        idx.reserve(lib.size());
+        for (const auto& d : lib) idx.emplace(d.type, &d);
+        return idx;
+    };
+    static const Index script = build(node_library());
+    static const Index material = build(material_node_library());
+    const Index& idx = domain == GraphDomain::Material ? material : script;
+    const auto it = idx.find(type);
+    return it == idx.end() ? nullptr : it->second;
 }
 
 const NodeDesc* find_node_desc(std::string_view type) {
@@ -602,6 +631,35 @@ void ScriptGraph::remove_node(std::uint32_t id) {
     std::erase_if(links, [&](const GraphLink& l) { return l.from_node == id || l.to_node == id; });
 }
 
+namespace {
+
+int sequence_outputs(const GraphNode& n) {
+    const Value& v = n.config["outputs"];
+    if (!v.is_number()) return 3;
+    return std::clamp(static_cast<int>(v.as_number()), 2, kMaxSequenceOutputs);
+}
+
+// A data reroute takes the type of the output feeding it (Any when unlinked). Chains of reroutes
+// resolve through each other; a depth limit keeps malformed cycles from recursing forever.
+PinType reroute_type(const ScriptGraph& g, const GraphNode& n) {
+    thread_local int depth = 0;
+    if (depth > 64) return PinType::Any;
+    for (const auto& l : g.links) {
+        if (l.to_node != n.id || l.to_pin != "value") continue;
+        const GraphNode* src = g.node(l.from_node);
+        if (!src) break;
+        ++depth;
+        const auto outs = g.output_pins(*src);
+        --depth;
+        for (const auto& p : outs)
+            if (p.name == l.from_pin) return p.type == PinType::Exec ? PinType::Any : p.type;
+        break;
+    }
+    return PinType::Any;
+}
+
+} // namespace
+
 std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
     const NodeDesc* d = find_node_desc(n.type, domain);
     if (!d) return {};
@@ -616,6 +674,7 @@ std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
             pins[1].type = v->type;
             pins[1].default_value = v->default_value;
         }
+    if (n.type == "value.reroute") pins[0].type = reroute_type(*this, n);
     return pins;
 }
 
@@ -631,6 +690,21 @@ std::vector<PinDesc> ScriptGraph::output_pins(const GraphNode& n) const {
     if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable)
         if (const GraphVariable* v = variable_or_local(n.config["variable"].as_string_or("")))
             pins.back().type = v->type;
+    if (d->kind == NodeKind::Sequence) {
+        pins.clear();
+        for (int i = 0; i < sequence_outputs(n); ++i) pins.push_back(exec_pin(std::format("then_{}", i)));
+    }
+    if (d->kind == NodeKind::Switch) {
+        std::vector<PinDesc> cases;
+        const Value& list = n.config["cases"];
+        for (std::size_t i = 0; list.is_array() && i < list.size() && i < kMaxSwitchCases; ++i) {
+            PinDesc p = exec_pin(std::format("case_{}", i));
+            p.label = list[i].is_string() ? "\"" + std::string(list[i].as_string()) + "\"" : number_literal(list[i].as_number());
+            cases.push_back(std::move(p));
+        }
+        pins.insert(pins.begin(), cases.begin(), cases.end());
+    }
+    if (n.type == "value.reroute") pins[0].type = reroute_type(*this, n);
     return pins;
 }
 
@@ -954,14 +1028,15 @@ private:
     std::map<std::uint32_t, const GraphNode*> nodes_;
     std::map<std::uint32_t, const NodeDesc*> descs_;
     std::map<std::pair<std::uint32_t, std::string>, Out> data_in_;          // (node, input) -> source output
-    std::map<std::pair<std::uint32_t, std::string>, std::uint32_t> exec_out_; // (node, exec output) -> target
+    std::map<std::pair<std::uint32_t, std::string>, Out> exec_out_; // (node, exec output) -> target node and exec input
     std::set<std::uint32_t> reached_any_;
     std::map<std::string, std::uint32_t> entry_of_; // function name -> its Function Entry node
     bool in_function_{false};                       // emitting a user function body
     const GraphFunction* current_function_{nullptr}; // the function whose body is being emitted
     // Per event function.
     std::set<std::uint32_t> reach_;
-    std::vector<std::uint32_t> path_;
+    std::vector<std::pair<std::uint32_t, std::string>> path_; // (node, exec input) being emitted
+    int loop_depth_{0};                                       // For Range / While loops around the current statement
     std::set<std::uint32_t> expr_stack_;
     std::string text_;
     std::vector<std::uint32_t> line_nodes_;
@@ -1115,7 +1190,7 @@ private:
                 continue;
             }
             if (o->type == PinType::Exec) {
-                if (!exec_out_.emplace(std::pair{l.from_node, l.from_pin}, l.to_node).second)
+                if (!exec_out_.emplace(std::pair{l.from_node, l.from_pin}, Out{l.to_node, l.to_pin}).second)
                     error(l.from_node, l.from_pin, "an exec output can only connect to one node (use a Sequence)");
             } else if (!data_in_.emplace(std::pair{l.to_node, l.to_pin}, Out{l.from_node, l.from_pin}).second) {
                 error(l.to_node, l.to_pin, "a data input can only have one link");
@@ -1167,6 +1242,10 @@ private:
         case NodeKind::GetVariable:
         case NodeKind::SetVariable: return field(n);
         case NodeKind::FlipFlop: return std::format("(self._vg_flip_{} == true)", id);
+        case NodeKind::Gate: {
+            const auto ins = g_.input_pins(n);
+            return std::format("(self._vg_gate_{0} == true or (self._vg_gate_{0} == nil and not {1}))", id, input_expr(id, ins[4]));
+        }
         case NodeKind::Event:
         case NodeKind::CustomEvent:
         case NodeKind::FunctionEntry:
@@ -1215,7 +1294,7 @@ private:
         if (!out.insert(id).second) return;
         const bool delay = descs_.at(id)->kind == NodeKind::Delay;
         for (const auto& [key, target] : exec_out_)
-            if (key.first == id && !(delay && key.second == "completed")) collect_reach(target, out);
+            if (key.first == id && !(delay && key.second == "completed")) collect_reach(target.node, out);
     }
 
     // Declares the locals of every statement output in the current function and emits the exec
@@ -1223,7 +1302,7 @@ private:
     void emit_body(std::uint32_t entry, const char* exec_pin) {
         reach_.clear();
         reach_.insert(entry);
-        if (auto it = exec_out_.find({entry, exec_pin}); it != exec_out_.end()) collect_reach(it->second, reach_);
+        if (auto it = exec_out_.find({entry, exec_pin}); it != exec_out_.end()) collect_reach(it->second.node, reach_);
         std::vector<std::string> locals;
         for (std::uint32_t r : reach_) {
             const NodeDesc* d = descs_.at(r);
@@ -1239,6 +1318,7 @@ private:
         }
         reached_any_.insert(entry);
         path_.clear();
+        loop_depth_ = 0;
         follow(entry, exec_pin);
     }
 
@@ -1250,23 +1330,34 @@ private:
     }
 
     void follow(std::uint32_t id, const char* exec_pin) {
-        if (auto it = exec_out_.find({id, exec_pin}); it != exec_out_.end()) emit_exec(it->second);
+        if (auto it = exec_out_.find({id, exec_pin}); it != exec_out_.end()) emit_exec(it->second.node, it->second.pin);
+    }
+
+    // Emits `body` one level deeper inside a loop (Break needs to know it is in one).
+    template <class F> void in_loop(F&& body) {
+        ++loop_depth_;
+        ++indent_;
+        body();
+        --indent_;
+        --loop_depth_;
     }
 
     void trace(std::uint32_t id) {
         if (opt_.trace) line(std::format("__vg_trace({})", id), id);
     }
 
-    void emit_exec(std::uint32_t id) {
+    void emit_exec(std::uint32_t id, const std::string& in_pin = "in") {
         if (lines_ > kMaxLines) return;
-        if (std::find(path_.begin(), path_.end(), id) != path_.end()) {
-            error(id, {}, "exec loop: this node runs itself again (use For Range for repetition)");
+        // A node may be reached again through a different exec input (a Gate's exit closing the
+        // same gate), but never through the same one.
+        if (std::find(path_.begin(), path_.end(), std::pair{id, in_pin}) != path_.end()) {
+            error(id, {}, "exec loop: this node runs itself again (use For Range or While for repetition)");
             return;
         }
         const NodeDesc& d = *descs_.at(id);
         const GraphNode& n = *nodes_.at(id);
         reached_any_.insert(id);
-        path_.push_back(id);
+        path_.emplace_back(id, in_pin);
         switch (d.kind) {
         case NodeKind::Statement:
             trace(id);
@@ -1298,11 +1389,11 @@ private:
         }
         case NodeKind::Sequence:
             trace(id);
-            for (const char* p : {"then_0", "then_1", "then_2"}) {
-                if (!exec_out_.contains({id, p})) continue;
+            for (const auto& p : g_.output_pins(n)) {
+                if (!exec_out_.contains({id, p.name})) continue;
                 line("do", id);
                 ++indent_;
-                follow(id, p);
+                follow(id, p.name.c_str());
                 --indent_;
                 line("end", id);
             }
@@ -1310,14 +1401,111 @@ private:
         case NodeKind::ForRange: {
             trace(id);
             const auto ins = g_.input_pins(n);
-            line(std::format("for {} = {}, {} do", local_name(id, "index"), input_expr(id, ins[1]), input_expr(id, ins[2])), id);
-            ++indent_;
-            follow(id, "body");
-            --indent_;
+            // A step of 1 that nobody set keeps the two-argument form (older graphs compile unchanged).
+            const Value* step_lit = n.inputs.find("step");
+            const bool default_step = ins.size() < 4 || (!data_in_.contains({id, "step"}) && (!step_lit || step_lit->as_number() == 1.0));
+            const std::string step = default_step ? std::string() : ", " + input_expr(id, ins[3]);
+            line(std::format("for {} = {}, {}{} do", local_name(id, "index"), input_expr(id, ins[1]), input_expr(id, ins[2]), step), id);
+            in_loop([&] { follow(id, "body"); });
             line("end", id);
             follow(id, "completed");
             break;
         }
+        case NodeKind::Switch: {
+            trace(id);
+            const auto ins = g_.input_pins(n);
+            const bool text = n.type == "flow.switch_string";
+            const Value& cases = n.config["cases"];
+            const std::string sel = local_name(id, "sel");
+            line("do", id);
+            ++indent_;
+            line(std::format("local {} = {}", sel, input_expr(id, ins[1])), id);
+            std::set<std::string> seen;
+            bool first = true;
+            for (std::size_t i = 0; cases.is_array() && i < cases.size() && i < kMaxSwitchCases; ++i) {
+                const Value& c = cases[i];
+                if (text ? !c.is_string() : !c.is_number()) {
+                    error(id, {}, std::format("case {} must be {}", i + 1, text ? "text" : "a number"));
+                    continue;
+                }
+                const std::string lit = text ? string_literal(c.as_string()) : number_literal(c.as_number());
+                if (!seen.insert(lit).second) {
+                    error(id, {}, std::format("case {} repeats {}", i + 1, lit));
+                    continue;
+                }
+                line(std::format("{} {} == {} then", first ? "if" : "elseif", sel, lit), id);
+                first = false;
+                ++indent_;
+                follow(id, std::format("case_{}", i).c_str());
+                --indent_;
+            }
+            if (first) {
+                follow(id, "default");
+            } else {
+                if (exec_out_.contains({id, "default"})) {
+                    line("else", id);
+                    ++indent_;
+                    follow(id, "default");
+                    --indent_;
+                }
+                line("end", id);
+            }
+            --indent_;
+            line("end", id);
+            break;
+        }
+        case NodeKind::Gate: {
+            trace(id);
+            const auto ins = g_.input_pins(n);
+            const std::string state = std::format("self._vg_gate_{}", id);
+            const auto init = [&] { line(std::format("if {0} == nil then {0} = not {1} end", state, input_expr(id, ins[4])), id); };
+            if (in_pin == "open") line(state + " = true", id);
+            else if (in_pin == "close") line(state + " = false", id);
+            else if (in_pin == "toggle") {
+                init();
+                line(std::format("{0} = not {0}", state), id);
+            } else {
+                init();
+                line(std::format("if {} then", state), id);
+                ++indent_;
+                follow(id, "exit");
+                --indent_;
+                line("end", id);
+            }
+            break;
+        }
+        case NodeKind::Cooldown: {
+            trace(id);
+            const auto ins = g_.input_pins(n);
+            const std::string now = local_name(id, "now"), state = std::format("self._vg_cool_{}", id);
+            line("do", id);
+            ++indent_;
+            line(std::format("local {} = time.now()", now), id);
+            line(std::format("if {1} == nil or {0} - {1} >= {2} then", now, state, input_expr(id, ins[1])), id);
+            ++indent_;
+            line(std::format("{} = {}", state, now), id);
+            follow(id, "out");
+            --indent_;
+            if (exec_out_.contains({id, "blocked"})) {
+                line("else", id);
+                ++indent_;
+                follow(id, "blocked");
+                --indent_;
+            }
+            line("end", id);
+            --indent_;
+            line("end", id);
+            break;
+        }
+        case NodeKind::Break:
+            if (loop_depth_ == 0) {
+                error(id, {}, "Break only works inside the body of a For Range or While loop");
+                break;
+            }
+            trace(id);
+            line("do break end", id);
+            break;
+        case NodeKind::Reroute: follow(id, "out"); break;
         case NodeKind::FunctionCall: {
             trace(id);
             const std::string name = n.config["function"].as_string_or("");
@@ -1350,9 +1538,7 @@ private:
             trace(id);
             const auto ins = g_.input_pins(n);
             line("while " + input_expr(id, ins[1]) + " do", id);
-            ++indent_;
-            follow(id, "body");
-            --indent_;
+            in_loop([&] { follow(id, "body"); });
             line("end", id);
             follow(id, "completed");
             break;
