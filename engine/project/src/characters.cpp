@@ -231,6 +231,9 @@ Result<scene::Entity> instantiate_starter_character(scene::Scene& s, const Start
     if (auto* a = s.world().get<animation::AnimatorComponent>(root)) {
         a->clip = "Idle";
         a->controller = kCharacterControllerAsset;
+        // Natural blinks, idle glances and head-eye coordination (ADR-0362); they replace the
+        // Face layer's periodic blink.
+        if (!s.world().has<animation::EyesComponent>(root)) s.world().add<animation::EyesComponent>(root);
     }
     (void)set_character_helmet(s, root, resolve_character_helmet(c, helmet));
     return root;

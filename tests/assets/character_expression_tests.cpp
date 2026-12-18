@@ -71,6 +71,7 @@ void build(Rig& r, const char* id) {
     auto e = project::instantiate_starter_character(r.scene, *c, "Robot", scene::kNullEntity);
     REQUIRE(e.ok());
     r.root = *e;
+    r.scene.world().remove<animation::EyesComponent>(r.root); // the Face layer alone
     animation::AnimationSettings settings;
     settings.controllers = [&r](std::string_view) -> Result<std::string> { return r.controller; };
     r.sys = std::make_unique<animation::AnimationSystem>(settings);

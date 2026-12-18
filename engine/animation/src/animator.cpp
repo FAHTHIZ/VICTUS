@@ -3,6 +3,7 @@
 #include "victus/animation/crowd.hpp"
 #include "victus/animation/hand_pose.hpp"
 #include "victus/animation/body_shape.hpp"
+#include "victus/animation/eyes.hpp"
 #include "victus/animation/lipsync.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/animation/retarget.hpp"
@@ -73,6 +74,7 @@ void register_components() {
     register_hand_pose_components();
     register_body_shape_components();
     register_lipsync_components();
+    register_eyes_components();
     register_crowd_components();
 }
 
@@ -1526,6 +1528,12 @@ bool AnimationSystem::set_morph_weight(Scene& scene, Entity e, std::string_view 
     return it != names.end() && set_morph_weight(scene, e, static_cast<std::size_t>(it - names.begin()), weight);
 }
 
+float AnimationSystem::detail(const Scene& scene, Entity e) const {
+    if (!scene.world().alive(e)) return 1.0f;
+    const auto* s = scene.world().get<AnimatorState>(e);
+    return s ? s->detail : 1.0f;
+}
+
 std::optional<float> AnimationSystem::morph_weight(Scene& scene, Entity e, std::size_t target) {
     std::shared_ptr<const AnimationSet> keep;
     const auto* m = morphs_of(scene, e, [&](const Uuid& u) { return impl_->resolve(u); }, keep);
@@ -1609,6 +1617,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
+    stats_.eyes = apply_eyes(scene, *this, dt);
     stats_.springs = apply_spring_bones(scene, dt);
     stats_.lipsync = apply_lip_sync(scene, *this, dt);
 }
@@ -1640,6 +1649,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
+    stats_.eyes = apply_eyes(scene, *this, dt);
     stats_.springs = apply_spring_bones(scene, dt);
     stats_.lipsync = apply_lip_sync(scene, *this, dt);
     return true;

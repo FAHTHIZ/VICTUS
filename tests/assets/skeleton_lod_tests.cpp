@@ -56,7 +56,7 @@ struct Rig {
 };
 
 // `n` Orions under the shared controller, walking-to-running; `tier` = detail_lod_tier of each.
-void build(Rig& r, int n, std::int32_t tier) {
+void build(Rig& r, int n, std::int32_t tier, bool eyes = false) {
     const auto* c = project::find_starter_character("orion");
     REQUIRE(Uuid::parse(c->uuid, r.id));
     r.set = std::make_shared<animation::AnimationSet>(make_animation_set(orion_model()));
@@ -66,6 +66,8 @@ void build(Rig& r, int n, std::int32_t tier) {
         auto* a = r.scene.world().get<animation::AnimatorComponent>(*e);
         a->time = 0.01f * static_cast<float>(i);
         a->detail_lod_tier = tier;
+        // The animator alone: Eyes (on by default) would turn the head and eyes on top.
+        if (!eyes) r.scene.world().remove<animation::EyesComponent>(*e);
         r.roots.push_back(*e);
     }
     animation::AnimationSettings settings;
@@ -302,4 +304,38 @@ TEST_CASE("skeleton lod: the simulation LOD tier drives it, and the vertex error
                                                         << many_full.sys->stats().channels_sampled << " -> "
                                                         << many_lod.sys->stats().channels_sampled);
     CHECK(many_lod.sys->stats().channels_sampled < many_full.sys->stats().channels_sampled);
+}
+
+TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and step aside at distance") {
+    Rig r;
+    build(r, 1, -1, true);
+    const scene::Entity root = r.roots[0];
+    REQUIRE(r.scene.world().has<animation::EyesComponent>(root)); // starter characters have Eyes
+    const std::vector<std::string> eyes{"Eye.L", "Eye.R"};
+    std::vector<Quat> rest;
+    for (const auto& e : eyes)
+        for (const auto& n : r.set->nodes)
+            if (n.name == e) rest.push_back(n.rest.rotation);
+    REQUIRE(rest.size() == 2);
+    float turned = 0, closed = 0;
+    std::uint32_t weights = 0;
+    for (int f = 0; f < 60 * 8; ++f) {
+        r.sys->update(r.scene, 1.0f / 60);
+        const auto q = rotations(r, 0, eyes);
+        turned = std::max(turned, angle_between(q[0], rest[0]));
+        const auto st = animation::eyes_status(r.scene, root);
+        closed = std::max(closed, st.blink);
+        weights = std::max(weights, r.sys->stats().eyes.weights);
+        CHECK(std::isfinite(q[0].w));
+    }
+    CHECK(turned > 0.5f * 3.14159265f / 180.0f); // idle glances moved the eyes
+    CHECK(closed > 0.9f);                       // a full blink
+    CHECK(weights >= 2);                        // eyeBlink_L/R on the face
+    CHECK(animation::eyes_status(r.scene, root).blinks >= 1);
+    // Distant: detail joints ease to rest and the eyes go with them.
+    r.scene.world().get<animation::AnimatorComponent>(root)->detail_lod_tier = 0;
+    for (int f = 0; f < 60; ++f) r.sys->update(r.scene, 1.0f / 60);
+    CHECK(r.sys->stats().eyes.characters == 0);
+    const auto settled = rotations(r, 0, eyes);
+    for (std::size_t i = 0; i < eyes.size(); ++i) CHECK(angle_between(settled[i], rest[i]) < 1e-4f);
 }
