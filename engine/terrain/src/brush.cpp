@@ -56,6 +56,8 @@ std::string_view brush_mode_name(BrushMode mode) noexcept {
     case BrushMode::Paint: return "Paint";
     case BrushMode::Plant: return "Plant";
     case BrushMode::Clear: return "Clear";
+    case BrushMode::Hole: return "Hole";
+    case BrushMode::Fill: return "Fill";
     }
     return "Raise";
 }
@@ -104,6 +106,8 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
         if (brush.mode == BrushMode::Plant && !hf.has_foliage_mask()) return {}; // already full everywhere
         hf.ensure_foliage_mask();
     }
+    if (brush.mode == BrushMode::Fill && !hf.has_holes()) return {}; // nothing to fill
+    if (brush.mode == BrushMode::Hole) hf.ensure_hole_mask();
     SampleRect changed;
     for (std::int32_t iz = area.z0; iz <= area.z1; ++iz)
         for (std::int32_t ix = area.x0; ix <= area.x1; ++ix) {
@@ -167,6 +171,15 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
                 hf.foliage[i] = v;
                 break;
             }
+            case BrushMode::Hole:
+            case BrushMode::Fill: {
+                // Binary: the inner half of the brush's weight cuts or closes.
+                if (w < 0.5f) break;
+                const std::uint8_t v = brush.mode == BrushMode::Hole ? 1u : 0u;
+                did = hf.holes[i] != v;
+                hf.holes[i] = v;
+                break;
+            }
             }
             if (did) changed.merge({ix, iz, ix, iz});
         }
@@ -181,14 +194,16 @@ HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect) {
     if (out.rect.empty()) return out;
     out.heights.reserve(out.rect.count());
     out.splat.reserve(out.rect.count());
-    const bool mask = hf.has_foliage_mask();
+    const bool mask = hf.has_foliage_mask(), holes = hf.has_holes();
     if (mask) out.foliage.reserve(out.rect.count());
+    if (holes) out.holes.reserve(out.rect.count());
     for (std::int32_t z = out.rect.z0; z <= out.rect.z1; ++z)
         for (std::int32_t x = out.rect.x0; x <= out.rect.x1; ++x) {
             const std::size_t i = hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z));
             out.heights.push_back(hf.heights[i]);
             out.splat.push_back(hf.splat[i]);
             if (mask) out.foliage.push_back(hf.foliage[i]);
+            if (holes) out.holes.push_back(hf.holes[i]);
         }
     return out;
 }
@@ -201,6 +216,9 @@ void paste_region(Heightfield& hf, const HeightfieldRegion& region) {
     // A region without a mask was copied before the first foliage stroke: full density.
     const bool mask = region.foliage.size() == r.count();
     if (mask || hf.has_foliage_mask()) hf.ensure_foliage_mask();
+    // Likewise a region without holes was copied before the first cut: solid.
+    const bool holes = region.holes.size() == r.count();
+    if (holes) hf.ensure_hole_mask();
     std::size_t k = 0;
     for (std::int32_t z = r.z0; z <= r.z1; ++z)
         for (std::int32_t x = r.x0; x <= r.x1; ++x, ++k) {
@@ -208,6 +226,7 @@ void paste_region(Heightfield& hf, const HeightfieldRegion& region) {
             hf.heights[i] = std::clamp(region.heights[k], 0.0f, 1.0f);
             hf.splat[i] = region.splat[k];
             if (hf.has_foliage_mask()) hf.foliage[i] = mask ? region.foliage[k] : 255u;
+            if (hf.has_holes()) hf.holes[i] = holes ? region.holes[k] : 0u;
         }
     hf.touch(r.x0, r.z0, r.x1, r.z1);
 }
@@ -240,16 +259,29 @@ std::optional<math::Vec3> raycast_local(const Heightfield& hf, math::Vec3 size, 
         if (!h) return std::nullopt;
         return p.y - *h;
     };
+    const auto in_hole = [&](float t) {
+        const math::Vec3 p = origin + d * t;
+        return local_hole(hf, size, std::clamp(p.x, lo.x, hi.x), std::clamp(p.z, lo.z, hi.z));
+    };
+    const bool holes = hf.has_holes();
     // March at half a cell, then bisect the bracketing step.
     const float step = std::max(0.5f * std::min(cell_x(hf, size), cell_z(hf, size)), 1e-4f);
     auto prev = above(t0);
     if (!prev) return std::nullopt;
-    if (*prev <= 0.0f) return origin + d * t0; // starts below the surface (or on it)
+    if (*prev <= 0.0f && !(holes && in_hole(t0))) return origin + d * t0; // starts below the surface (or on it)
+    // Below the surface after falling through a hole: only a crossing from above counts again.
+    bool was_above = *prev > 0.0f;
     float tp = t0;
     for (int guard = 0; guard < 1 << 20; ++guard) {
         const float t = std::min(tp + step, t1);
         const auto cur = above(t);
         if (!cur) return std::nullopt;
+        if (*cur <= 0.0f && !was_above) {
+            if (t >= t1) break;
+            tp = t;
+            continue;
+        }
+        was_above = *cur > 0.0f;
         if (*cur <= 0.0f) {
             float a = tp, b = t;
             for (int i = 0; i < 24; ++i) {
@@ -257,6 +289,12 @@ std::optional<math::Vec3> raycast_local(const Heightfield& hf, math::Vec3 size, 
                 const auto v = above(m);
                 if (v && *v > 0.0f) a = m;
                 else b = m;
+            }
+            if (holes && in_hole(b)) { // fell through a hole: keep going below the surface
+                was_above = false;
+                if (t >= t1) break;
+                tp = t;
+                continue;
             }
             return origin + d * b;
         }

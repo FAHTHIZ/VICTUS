@@ -89,7 +89,7 @@ float opt_field_number(lua_State* L, int t, const char* name, float fallback) {
 }
 } // namespace
 
-// terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint", radius = 4,
+// terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint"|"plant"|"clear"|"hole"|"fill", radius = 4,
 //     strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, entity = e })
 // -> number of changed samples. Sculpts or paints the terrain under world (x, z) (or `entity`'s)
 // on a private copy (the asset and the Studio's level never change). `depth` (raise/lower) is
@@ -117,7 +117,9 @@ int terrain_brush(lua_State* L) {
             else if (m == "paint") b.mode = terrain::BrushMode::Paint;
             else if (m == "plant") b.mode = terrain::BrushMode::Plant;
             else if (m == "clear") b.mode = terrain::BrushMode::Clear;
-            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear)", lua_tostring(L, -1));
+            else if (m == "hole") b.mode = terrain::BrushMode::Hole;
+            else if (m == "fill") b.mode = terrain::BrushMode::Fill;
+            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear, hole, fill)", lua_tostring(L, -1));
         }
         lua_pop(L, 1);
         b.radius = opt_field_number(L, 3, "radius", b.radius);
@@ -146,12 +148,18 @@ int terrain_brush(lua_State* L) {
         amount = b.strength > 0.0f ? *depth / (b.strength * b.radius * 0.5f) : 0.0f;
     }
     if (!target) {
-        const auto hit = terrain::sample_at(s, x, z);
-        if (!hit) {
+        // The first terrain whose area covers (x, z): over a hole there is no ground to sample,
+        // but Fill must still find it (ADR-0411).
+        s.world().each<terrain::TerrainComponent, terrain::TerrainRuntime, scene::WorldTransform>(
+            [&](Entity t, terrain::TerrainComponent&, terrain::TerrainRuntime& rt, scene::WorldTransform& wt) {
+                if (target || !rt.data) return;
+                const math::Vec3 l = math::inverse(terrain::rigid_matrix(wt.matrix)).transform_point({x, 0.0f, z});
+                if (std::abs(l.x) <= rt.built_size.x * 0.5f && std::abs(l.z) <= rt.built_size.z * 0.5f) target = t;
+            });
+        if (!target) {
             lua_pushinteger(L, 0);
             return 1;
         }
-        target = hit->entity;
     }
     const auto changed = terrain::deform(s, *target, b, x, z, amount, height);
     lua_pushinteger(L, static_cast<int>(std::min<std::size_t>(changed.count(), 0x7FFFFFFF)));

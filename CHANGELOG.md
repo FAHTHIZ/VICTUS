@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Terrain holes for caves, tunnels and wells: the Hole (8) and Fill (9) brushes in Terrain Tools and `terrain.brush` modes `"hole"` / `"fill"` cut the surface, collision (Jolt's no-collision samples, updated in place), ray casts, `terrain.height`, foliage and the navmesh; the mask is saved in `.vterrain` version 3. Navmeshes now also re-cook the tiles that in-place terrain edits touch, including run-time `terrain.brush` digging (ADR-0411).
 - Face shaping in the character creator: BodyShape gains `face_width`, `face_length`, `jaw`, `chin` and `eyes`, which shape the head, lower face and eyeballs through their joints; eyes, jaw and head attachments stay in place, presets keep the face, and `entity:set_body` takes the new fields (ADR-0410).
 - Foliage brushes: Terrain Tools gain Plant (6) and Clear (7), which paint where foliage grows (paths, clearings, groves) into a density mask saved with the terrain (`.vterrain` version 2; fields without one stay version 1); every species follows it unless `use_density` is off, and `terrain.brush` accepts `mode = "plant"` / `"clear"` (ADR-0409).
 - Characters no longer stare: Eyes look away from the person they attend to about a quarter of the time while listening and over half while speaking (new `gaze_aversion`, `speaking_aversion`), in short down-and-aside glances; shy, thinking and sad characters look away more, angry and determined ones hold the gaze; `entity:gaze().averted` reports it (ADR-0408).
