@@ -7,6 +7,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Particle effects library: 20 ready-made layered effects (fire, torch, embers, smoke, steam, ground mist, sparks, explosion, impact dust, blood, rain, snow, falling leaves, dust motes, fireflies, fountain, magic swirl, portal, healing aura, confetti) in Create > Particle Effects, the command palette and `scene.effect(id, {...})` for scripts; one-shot effects remove themselves when done (ADR-0348).
+- Particle lights: a share of an emitter's particles can carry moving, fading point lights (`lights`, `light_max`, `light_range`, `light_intensity`), the 64 nearest drawn each frame (ADR-0347).
+- Particles: Particle Force Field component (attract, vortex, wind with radius and falloff, CPU and GPU), `start_delay`, `prewarm`, `rate_over_distance`, `inherit_velocity`, Hemisphere/Ring/Line shapes with outward rings, and per-particle random tint between `tint_min` and `tint_max` (ADR-0346).
 - Android's system Back button is delivered as a key: the platform layer sets `SDL_HINT_ANDROID_TRAP_BACK_BUTTON` and maps `SDL_SCANCODE_AC_BACK` to `Key::Escape`, so games that pause or close menus on Escape work on phones without the system closing the activity mid-game.
 - Three first-person no-code templates: Horror Hallway, First-Person Explorer and Body Cam Night Shift, with a First person filter on the New Project page (ADR-0345).
 - First-person games without code: the `FirstPersonMovement` Behaviour walks, sprints, crouches and jumps relative to where the player looks, with mouse and right-stick look, head bob, strafe sway and footstep sounds; the player and Studio Play capture the mouse while it plays (Escape releases it, a click takes it back) (ADR-0343).

@@ -619,6 +619,7 @@ bool editable(lua_State* L, int idx);
 int scene_find(lua_State* L);
 int scene_spawn(lua_State* L);
 int scene_instantiate(lua_State* L);
+int scene_effect(lua_State* L);
 int scene_destroy(lua_State* L);
 int scene_query(lua_State* L);
 int scene_count(lua_State* L);

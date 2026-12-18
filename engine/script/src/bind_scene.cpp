@@ -2,6 +2,9 @@
 // Script bindings: scene.*, input.*, time.*, log.* and graph trace bindings.
 #include "script_internal.hpp"
 
+#include "victus/particles/effects.hpp"
+#include "victus/script/behaviours.hpp"
+
 namespace victus::script::detail {
 
 
@@ -23,6 +26,42 @@ int scene_spawn(lua_State* L) {
 }
 
 
+
+// scene.effect(id, {position = vector, parent = Entity, lifetime = seconds}?) -> Entity | nil
+// Builds a ready-made particle effect (ADR-0348: "fire", "explosion", "sparks", ...). One-shot
+// effects destroy themselves once their last particle dies unless `lifetime` says otherwise
+// (0 = keep). Unknown ids return nil and log the available ones.
+int scene_effect(lua_State* L) {
+    auto& s = scene_of(L);
+    const std::string id = luaL_checkstring(L, 1);
+    math::Vec3 position{};
+    Entity parent{};
+    double lifetime = -1;
+    if (!lua_isnoneornil(L, 2)) {
+        luaL_checktype(L, 2, LUA_TTABLE);
+        lua_getfield(L, 2, "position");
+        if (!lua_isnil(L, -1)) position = check_vec3(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "parent");
+        if (!lua_isnil(L, -1)) parent = check_live(L, -1, s);
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "lifetime");
+        if (!lua_isnil(L, -1)) lifetime = luaL_checknumber(L, -1);
+        lua_pop(L, 1);
+    }
+    auto root = particles::create_effect(s, id, parent, position);
+    if (!root) {
+        std::string known;
+        for (const auto& p : particles::effect_presets()) known += (known.empty() ? "" : ", ") + std::string(p.id);
+        VICTUS_LOG_WARN("script", "scene.effect: {} (available: {})", root.error().message, known);
+        lua_pushnil(L);
+        return 1;
+    }
+    const float seconds = lifetime >= 0 ? static_cast<float>(lifetime) : particles::effect_duration(s, *root);
+    if (seconds > 0) s.world().add<LifetimeComponent>(*root).seconds = seconds;
+    push_entity(L, *root);
+    return 1;
+}
 
 // scene.instantiate(path, {position = vector, parent = Entity, name = string}?) -> Entity
 int scene_instantiate(lua_State* L) {

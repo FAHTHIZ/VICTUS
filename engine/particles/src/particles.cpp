@@ -40,6 +40,8 @@ struct Particle {
     std::uint32_t start_frame{0};
     std::uint32_t trail_count{0}; // recorded trail points (in EmitterState::trail)
     Vec3 axis{0, 1, 0};           // mesh particles: tumble axis (unit)
+    Color tint{1, 1, 1, 1};       // ADR-0346 per-particle tint
+    std::uint32_t id{0};          // ADR-0347: birth order, picks which particles carry lights
 };
 
 struct TrailPoint {
@@ -74,6 +76,8 @@ struct SubEvent {
 // Runtime state, not serialized: rebuilt (empty) after loading.
 struct EmitterState {
     std::vector<Particle> particles;
+    std::vector<ParticleLight> lights; // ADR-0347
+    std::uint32_t next_id{0};
     std::vector<Billboard> billboards;
     std::vector<Vec3> velocities;
     std::vector<Mat4> mesh_transforms; // mesh emitters (ADR-0215), replaces billboards
@@ -103,7 +107,51 @@ struct EmitterState {
     // Simulation budget (ADR-0213): new particles this emitter may add in the coming update.
     std::uint32_t budget_room{std::numeric_limits<std::uint32_t>::max()};
     std::uint32_t budget_denied{0}; // particles the budget held back in the last update
+    // ADR-0346: start delay, emitter motion (inherited velocity, emission over distance), prewarm.
+    float delay_elapsed{0};
+    Vec3 prev_origin;
+    bool has_origin{false};
+    float distance_accumulator{0};
+    Vec3 emitter_velocity;   // world space, measured over the last update
+    float moved{0};          // metres the emitter travelled in this update
+    bool prewarmed{false};
 };
+
+// Measures the emitter's motion since the last update (ADR-0346). Jumps of more than 100 m are
+// teleports: they neither emit along the way nor give particles a huge velocity.
+void track_origin(EmitterState& s, const Mat4& world, float dt) {
+    const Vec3 origin = world.transform_point({0, 0, 0});
+    s.moved = 0;
+    s.emitter_velocity = {};
+    if (s.has_origin) {
+        const Vec3 d = origin - s.prev_origin;
+        const float len = math::length(d);
+        if (std::isfinite(len) && len <= 100.0f) {
+            s.moved = len;
+            if (dt > 1e-6f) s.emitter_velocity = d * (1.0f / dt);
+        }
+    }
+    s.prev_origin = origin;
+    s.has_origin = true;
+}
+
+Color tint_mix(const ParticleEmitterComponent& e, float t) {
+    return Color(math::lerp(e.tint_min.r, e.tint_max.r, t), math::lerp(e.tint_min.g, e.tint_max.g, t),
+                 math::lerp(e.tint_min.b, e.tint_max.b, t), math::lerp(e.tint_min.a, e.tint_max.a, t));
+}
+bool tint_varies(const ParticleEmitterComponent& e) {
+    return e.tint_min.r != e.tint_max.r || e.tint_min.g != e.tint_max.g || e.tint_min.b != e.tint_max.b || e.tint_min.a != e.tint_max.a;
+}
+
+// ADR-0347: whether the particle born as number `id` carries a light (stable for its whole life).
+bool light_carrier(std::uint32_t id, float ratio) {
+    if (ratio >= 1.0f) return true;
+    std::uint32_t h = id * 2654435761u ^ 0x9e3779b9u;
+    h ^= h >> 16;
+    h *= 0x85ebca6bu;
+    h ^= h >> 13;
+    return static_cast<float>(h >> 8) * (1.0f / 16777216.0f) < ratio;
+}
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
@@ -143,6 +191,27 @@ void sample_shape(const ParticleEmitterComponent& e, Random& rng, Vec3& pos, Vec
     }
     case Shape::Box:
         pos = {(rng.next_float() - 0.5f) * e.box.x, (rng.next_float() - 0.5f) * e.box.y, (rng.next_float() - 0.5f) * e.box.z};
+        dir = cone_direction(rng, e.angle);
+        break;
+    case Shape::Hemisphere: { // ADR-0346: the upper half (+Y) of the sphere
+        dir = sphere_direction(rng);
+        dir.y = std::fabs(dir.y);
+        pos = dir * (std::max(0.0f, e.radius) * std::cbrt(rng.next_float()));
+        break;
+    }
+    case Shape::Ring: { // ADR-0346: the circle of `radius` in the XZ plane
+        const float phi = rng.next_float() * 2.0f * kPi;
+        const Vec3 out{std::cos(phi), 0.0f, std::sin(phi)};
+        pos = out * std::max(0.0f, e.radius);
+        dir = cone_direction(rng, e.angle);
+        if (e.ring_outward) { // the cone around +Y turned onto the outward direction
+            const Vec3 bx{0, 1, 0}, bz = math::cross(bx, out);
+            dir = math::normalize(bx * dir.x + out * dir.y + bz * dir.z);
+        }
+        break;
+    }
+    case Shape::Line: // ADR-0346: a segment along X of length box.x
+        pos = {(rng.next_float() - 0.5f) * e.box.x, 0.0f, 0.0f};
         dir = cone_direction(rng, e.angle);
         break;
     }
@@ -258,15 +327,80 @@ Vec3 turbulence_at(const ParticleEmitterComponent& e, const Vec3& position, floa
     return (a + bb * 0.5f) * (e.turbulence / 1.5f);
 }
 
+Vec3 force_field_acceleration(std::span<const ForceField> fields, const Vec3& p) {
+    Vec3 a{};
+    const std::size_t n = std::min(fields.size(), kMaxForceFields);
+    for (std::size_t i = 0; i < n; ++i) {
+        const ForceField& f = fields[i];
+        const Vec3 d = p - f.position;
+        const float dist = math::length(d);
+        if (f.radius > 0 && dist > f.radius) continue;
+        const float w = f.falloff && f.radius > 0 ? 1.0f - dist / f.radius : 1.0f;
+        switch (f.kind) {
+        case ForceFieldKind::Attract:
+            if (dist > 1e-4f) a = a - d * (f.strength * w / dist);
+            break;
+        case ForceFieldKind::Vortex: {
+            const Vec3 r = d - f.axis * math::dot(d, f.axis);
+            const float rl = math::length(r);
+            if (rl > 1e-4f) a = a + math::cross(f.axis, r) * (f.strength * w / rl) - r * (f.pull * w / rl);
+            break;
+        }
+        case ForceFieldKind::Wind: a = a + f.axis * (f.strength * w); break;
+        }
+    }
+    return a;
+}
+
+std::vector<ForceField> gather_force_fields(Scene& scene) {
+    std::vector<ForceField> out;
+    scene.world().each<ParticleForceFieldComponent>([&](Entity e, ParticleForceFieldComponent& c) {
+        if (!c.enabled || out.size() >= kMaxForceFields) return;
+        if (!std::isfinite(c.strength) || !std::isfinite(c.radius) || !std::isfinite(c.pull)) return;
+        const Mat4 m = scene.world_matrix(e);
+        ForceField f;
+        f.position = m.transform_point({0, 0, 0});
+        const Vec3 up = m.transform_vector({0, 1, 0});
+        f.axis = math::length(up) > 1e-6f ? math::normalize(up) : Vec3{0, 1, 0};
+        f.kind = c.kind;
+        f.strength = c.strength;
+        f.radius = std::max(0.0f, c.radius);
+        f.falloff = c.falloff;
+        f.pull = c.pull;
+        out.push_back(f);
+    });
+    return out;
+}
+
+Color gpu_tint(const ParticleEmitterComponent& e, std::uint32_t slot, std::uint32_t serial) {
+    if (!tint_varies(e)) return e.tint_min;
+    // PCG-style integer hash, identical in particle_sim.comp.
+    std::uint32_t h = slot * 747796405u + serial * 2891336453u + 1u;
+    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    h = (h >> 22u) ^ h;
+    return tint_mix(e, static_cast<float>(h >> 8u) * (1.0f / 16777216.0f));
+}
+
 void gpu_integrate(const ParticleEmitterComponent& e, GpuParticle& p, float dt, double time) {
+    gpu_integrate(e, p, dt, time, {}, Mat4::identity());
+}
+
+void gpu_integrate(const ParticleEmitterComponent& e, GpuParticle& p, float dt, double time, std::span<const ForceField> fields,
+                   const Mat4& world) {
     if (!(dt > 0.0f)) return;
+    if (!e.force_fields) fields = {};
+    const Mat4 to_local = !fields.empty() && !e.world_space ? math::inverse(world) : Mat4::identity();
     const int steps = std::clamp(static_cast<int>(std::ceil(dt * 30.0f)), 1, 8);
     const float h = dt / static_cast<float>(steps);
     const float damping = e.drag > 0 ? std::exp(-e.drag * h) : 1.0f;
     float phase = turbulence_phase(e, time);
     const float dphase = std::isfinite(e.turbulence_speed) ? e.turbulence_speed * h : 0.0f;
     for (int i = 0; i < steps; ++i) {
-        const Vec3 a = e.gravity + turbulence_at(e, p.position, phase);
+        Vec3 a = e.gravity + turbulence_at(e, p.position, phase);
+        if (!fields.empty()) {
+            const Vec3 fa = force_field_acceleration(fields, e.world_space ? p.position : world.transform_point(p.position));
+            a = a + (e.world_space ? fa : to_local.transform_vector(fa));
+        }
         p.velocity = (p.velocity + a * h) * damping;
         const float t = p.life > 0 ? std::clamp(p.age / p.life, 0.0f, 1.0f) : 0.0f; // at the step's start
         p.position = p.position + p.velocity * (speed_at(e, t) * h);
@@ -388,6 +522,10 @@ std::uint32_t schedule(const ParticleEmitterComponent& e, EmitterState& s, float
     s.pending = 0;
     active = true;
     if (!e.emitting) return spawn;
+    if (!s.started && e.start_delay > 0 && std::isfinite(e.start_delay) && s.delay_elapsed < e.start_delay) {
+        s.delay_elapsed += dt; // ADR-0346: nothing is emitted until the delay has passed
+        if (s.delay_elapsed < e.start_delay) return spawn;
+    }
     const auto burst = s.spawn_scale >= 1.0f ? e.burst
                                               : static_cast<std::uint32_t>(std::lround(static_cast<double>(e.burst) * std::max(0.0f, s.spawn_scale)));
     if (!s.started) {
@@ -413,6 +551,12 @@ std::uint32_t schedule(const ParticleEmitterComponent& e, EmitterState& s, float
     } else {
         s.accumulator = 0;
     }
+    if (active && e.rate_over_distance > 0 && std::isfinite(e.rate_over_distance) && s.moved > 0) {
+        s.distance_accumulator += e.rate_over_distance * s.moved * std::clamp(s.spawn_scale, 0.0f, 1.0f);
+        const float whole = std::floor(s.distance_accumulator);
+        s.distance_accumulator -= whole;
+        spawn += static_cast<std::uint32_t>(std::min(whole, static_cast<float>(limit)));
+    }
     return std::min(spawn, limit);
 }
 
@@ -436,9 +580,12 @@ void record_trail(const ParticleEmitterComponent& e, Particle& p, TrailPoint* bl
 }
 
 Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& world, float dt, std::uint64_t uuid_seed,
-                const ParticleCollider* collider) {
+                const ParticleCollider* collider, std::span<const ForceField> all_fields) {
     const bool mesh = has_mesh(e);
     Counts counts;
+    track_origin(s, world, std::max(0.0f, dt));
+    const std::span<const ForceField> fields = e.force_fields ? all_fields : std::span<const ForceField>{};
+    const Mat4 field_to_local = !fields.empty() && !e.world_space ? math::inverse(world) : Mat4::identity();
     if (!s.seeded) {
         const std::uint64_t seed = e.seed != 0 ? e.seed : uuid_seed;
         s.rng = Random(seed, 0x9e3779b97f4a7c15ull ^ seed);
@@ -484,7 +631,11 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
             ++counts.died;
             continue;
         }
-        const Vec3 accel = turbulent ? e.gravity + turbulence_at(e, p.position, phase) : e.gravity;
+        Vec3 accel = turbulent ? e.gravity + turbulence_at(e, p.position, phase) : e.gravity;
+        if (!fields.empty()) {
+            const Vec3 fa = force_field_acceleration(fields, e.world_space ? p.position : world.transform_point(p.position));
+            accel = accel + (e.world_space ? fa : field_to_local.transform_vector(fa));
+        }
         p.velocity = (p.velocity + accel * dt) * damping;
         const Vec3 from = p.position;
         p.position = p.position + p.velocity * (speed_scale * dt);
@@ -541,6 +692,8 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
     const float life_lo = std::max(0.001f, std::min(e.lifetime_min, e.lifetime_max));
     const float life_hi = std::max(life_lo, std::max(e.lifetime_min, e.lifetime_max));
     const float spin_to_rad = kPi / 180.0f;
+    const float inherit = std::isfinite(e.inherit_velocity) ? e.inherit_velocity : 0.0f;
+    const Vec3 inherited = e.world_space ? s.emitter_velocity * inherit : Vec3{};
     s.trail.reserve((s.particles.size() + spawn + sub_spawn) * cap);
     std::size_t event = 0;
     std::uint32_t event_used = 0;
@@ -576,13 +729,19 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
             place_sub(e, world, *ev, pos, dir, speed, p.position, p.velocity);
         } else if (e.world_space) {
             p.position = world.transform_point(pos);
-            p.velocity = math::normalize(world.transform_vector(dir)) * speed;
+            p.velocity = math::normalize(world.transform_vector(dir)) * speed + inherited;
+            // Spread a moving emitter's spawns back along this update's path, so fast emitters
+            // (and emission over distance) leave an even stream rather than clumps.
+            if (s.moved > 0 && spawn > 1) p.position = p.position - s.emitter_velocity * (dt * (1.0f - static_cast<float>(i + 1) / static_cast<float>(spawn)));
         } else {
             p.position = pos;
             p.velocity = dir * speed;
         }
+        // Drawn only when the tints differ, so other emitters keep their exact random sequence.
+        p.tint = tint_varies(e) ? tint_mix(e, s.rng.next_float()) : e.tint_min;
         if (sub && e.sub_emitter_trigger == SubEmitterTrigger::Birth)
             push_event(e, s, e.world_space ? p.position : world.transform_point(p.position), e.world_space ? p.velocity : world.transform_vector(p.velocity));
+        p.id = s.next_id++;
         s.particles.push_back(p);
         if (cap > 0) {
             s.trail.resize(s.particles.size() * cap);
@@ -605,14 +764,28 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
     const std::uint32_t cols = grid_axis(e.flipbook_columns), rows = grid_axis(e.flipbook_rows);
     const bool flipbook = cols * rows > 1;
     const float grid = flipbook ? static_cast<float>(cols * 16 + rows) : 0.0f;
+    s.lights.clear();
+    const float light_ratio = std::isfinite(e.lights) ? clamp01(e.lights) : 0.0f;
+    const std::uint32_t light_max = light_ratio > 0 ? std::min(e.light_max, kMaxEmitterLights) : 0u;
     for (std::size_t i = 0; i < s.particles.size(); ++i) {
         const Particle& p = s.particles[i];
         const float t = clamp01(p.age / p.life);
         Billboard& b = s.billboards[i];
+        if (s.lights.size() < light_max && light_carrier(p.id, light_ratio)) {
+            const Color c = color_at(e, t);
+            ParticleLight l;
+            l.position = e.world_space ? p.position : world.transform_point(p.position);
+            l.color = e.light_particle_color ? Color(c.r * p.tint.r, c.g * p.tint.g, c.b * p.tint.b, 1) : Color(e.light_color.r, e.light_color.g, e.light_color.b, 1);
+            l.intensity = std::max(0.0f, std::isfinite(e.light_intensity) ? e.light_intensity : 0.0f) * clamp01(c.a * p.tint.a);
+            float range = std::max(0.0f, std::isfinite(e.light_range) ? e.light_range : 0.0f);
+            if (e.light_size_range && e.size_start > 0) range *= std::max(0.0f, size_at(e, t) * p.size_scale) / e.size_start;
+            l.range = range;
+            if (l.intensity > 0 && l.range > 0) s.lights.push_back(l);
+        }
         b.position = e.world_space ? p.position : world.transform_point(p.position);
         b.size = std::max(0.0f, size_at(e, t) * p.size_scale);
         const Color c = color_at(e, t);
-        b.color = Color(c.r * intensity, c.g * intensity, c.b * intensity, clamp01(c.a));
+        b.color = Color(c.r * p.tint.r * intensity, c.g * p.tint.g * intensity, c.b * p.tint.b * intensity, clamp01(c.a * p.tint.a));
         b.rotation = p.rotation;
         b.frame = flipbook ? static_cast<float>(flipbook_frame(e, p.age, p.life, p.start_frame)) : 0.0f;
         b.grid = grid;
@@ -724,6 +897,9 @@ Aabb gpu_bounds(const ParticleEmitterComponent& e, const GpuBook& g, const Mat4&
 Counts simulate_gpu(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& world, float dt, std::uint64_t uuid_seed) {
     Counts counts;
     GpuBook& g = s.book;
+    track_origin(s, world, std::max(0.0f, std::isfinite(dt) ? dt : 0.0f));
+    const float inherit = std::isfinite(e.inherit_velocity) ? e.inherit_velocity : 0.0f;
+    const Vec3 inherited = e.world_space ? s.emitter_velocity * inherit : Vec3{};
     if (!s.seeded) {
         const std::uint64_t seed = e.seed != 0 ? e.seed : uuid_seed;
         s.rng = Random(seed, 0x9e3779b97f4a7c15ull ^ seed);
@@ -793,7 +969,7 @@ Counts simulate_gpu(const ParticleEmitterComponent& e, EmitterState& s, const Ma
             p.velocity = pv;
         } else if (e.world_space) {
             p.position = w.transform_point(pos);
-            p.velocity = math::normalize(w.transform_vector(dir)) * speed;
+            p.velocity = math::normalize(w.transform_vector(dir)) * speed + inherited;
         } else {
             p.position = pos;
             p.velocity = dir * speed;
@@ -844,6 +1020,7 @@ void switch_path(EmitterState& s, bool gpu) {
     if (s.gpu == gpu) return;
     s.gpu = gpu;
     s.particles.clear();
+    s.lights.clear();
     s.billboards.clear();
     s.velocities.clear();
     s.mesh_transforms.clear();
@@ -876,6 +1053,7 @@ namespace {
 // Kills every particle and restarts the cycle (reset(), and LOD culling).
 void clear_state(EmitterState& s) {
     s.particles.clear();
+    s.lights.clear();
     s.billboards.clear();
     s.velocities.clear();
     s.mesh_transforms.clear();
@@ -891,6 +1069,10 @@ void clear_state(EmitterState& s) {
     s.pending = 0;
     s.events.clear();
     s.incoming.clear();
+    s.delay_elapsed = 0;
+    s.has_origin = false;
+    s.distance_accumulator = 0;
+    s.prewarmed = false;
     if (s.book.capacity > 0) reset_book(s.book, s.book.capacity);
     s.book.view.generation = s.book.generation;
     s.book.view.alive = 0;
@@ -947,10 +1129,25 @@ void register_components() {
             .field(&ParticleEmitterComponent::max_particles, "max_particles", {.min = 1, .max = static_cast<float>(kMaxGpuParticles), .tooltip = "CPU emitters stop at 65536"})
             .field(&ParticleEmitterComponent::lifetime_min, "lifetime_min", {.min = 0.001f, .max = 1e3f, .speed = 0.01f, .tooltip = "seconds"})
             .field(&ParticleEmitterComponent::lifetime_max, "lifetime_max", {.min = 0.001f, .max = 1e3f, .speed = 0.01f, .tooltip = "seconds"})
-            .enumeration(&ParticleEmitterComponent::shape, "shape", {"point", "sphere", "cone", "box"})
+            .enumeration(&ParticleEmitterComponent::shape, "shape", {"point", "sphere", "cone", "box", "hemisphere", "ring", "line"})
             .field(&ParticleEmitterComponent::radius, "radius", {.min = 0, .max = 1e3f, .speed = 0.01f})
             .field(&ParticleEmitterComponent::angle, "angle", {.min = 0, .max = 180, .speed = 0.5f, .hint = "degrees"})
-            .field(&ParticleEmitterComponent::box, "box", {.speed = 0.05f})
+            .field(&ParticleEmitterComponent::box, "box", {.speed = 0.05f, .tooltip = "Box: full size; Line: length along X"})
+            .field(&ParticleEmitterComponent::ring_outward, "ring_outward", {.tooltip = "Ring: particles leave outward (shockwaves) instead of upward"})
+            .field(&ParticleEmitterComponent::start_delay, "start_delay", {.min = 0, .max = 1e4f, .speed = 0.05f, .tooltip = "Seconds after play before the effect starts"})
+            .field(&ParticleEmitterComponent::prewarm, "prewarm", {.tooltip = "Looping effects start fully developed (smoke already rising, rain already falling)"})
+            .field(&ParticleEmitterComponent::rate_over_distance, "rate_over_distance", {.min = 0, .max = 1e4f, .speed = 0.1f, .tooltip = "Extra particles per metre the emitter moves (dust behind a runner, tyre smoke)"})
+            .field(&ParticleEmitterComponent::inherit_velocity, "inherit_velocity", {.min = -10, .max = 10, .speed = 0.01f, .tooltip = "Fraction of the emitter's own velocity given to new particles (world space)"})
+            .field(&ParticleEmitterComponent::tint_min, "tint_min", {.tooltip = "Each particle is tinted by a random mix of Tint Min and Tint Max"})
+            .field(&ParticleEmitterComponent::tint_max, "tint_max", {.tooltip = "Each particle is tinted by a random mix of Tint Min and Tint Max"})
+            .field(&ParticleEmitterComponent::force_fields, "force_fields", {.tooltip = "Pushed by Particle Force Fields in the scene"})
+            .field(&ParticleEmitterComponent::lights, "lights", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Share of particles that light their surroundings (0 = none; CPU emitters)"})
+            .field(&ParticleEmitterComponent::light_max, "light_max", {.min = 0, .max = 32, .tooltip = "Most lights this emitter adds at once (each costs like a point light)"})
+            .field(&ParticleEmitterComponent::light_range, "light_range", {.min = 0, .max = 100, .speed = 0.05f})
+            .field(&ParticleEmitterComponent::light_intensity, "light_intensity", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Fades with the particle's alpha"})
+            .field(&ParticleEmitterComponent::light_particle_color, "light_particle_color", {.tooltip = "Lights take the particle's colour; off = Light Color"})
+            .field(&ParticleEmitterComponent::light_color, "light_color")
+            .field(&ParticleEmitterComponent::light_size_range, "light_size_range", {.tooltip = "Range grows and shrinks with the particle"})
             .field(&ParticleEmitterComponent::speed_min, "speed_min", {.min = -1e3f, .max = 1e3f, .speed = 0.05f})
             .field(&ParticleEmitterComponent::speed_max, "speed_max", {.min = -1e3f, .max = 1e3f, .speed = 0.05f})
             .field(&ParticleEmitterComponent::gravity, "gravity", {.speed = 0.05f, .tooltip = "m/s^2"})
@@ -1011,6 +1208,15 @@ void register_components() {
             .field(&ParticleEmitterComponent::lod_spawn_scale, "lod_spawn_scale", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Fraction of the rate and bursts while throttled"})
             .enumeration(&ParticleEmitterComponent::offscreen, "offscreen", {"simulate", "throttle", "pause"})
             .commit();
+        using FF = ParticleForceFieldComponent;
+        scene::Schema<FF>("ParticleForceField", "Effects")
+            .field(&FF::enabled, "enabled")
+            .enumeration(&FF::kind, "kind", {"attract", "vortex", "wind"}, {.tooltip = "Attract pulls to the centre (negative strength pushes away); Vortex swirls around the entity's up axis; Wind pushes along it"})
+            .field(&FF::strength, "strength", {.min = -1e4f, .max = 1e4f, .speed = 0.1f, .tooltip = "Acceleration in m/s^2 at the centre"})
+            .field(&FF::radius, "radius", {.min = 0, .max = 1e4f, .speed = 0.05f, .tooltip = "Metres of influence; 0 = everywhere"})
+            .field(&FF::falloff, "falloff", {.tooltip = "Fade to nothing at the radius"})
+            .field(&FF::pull, "pull", {.min = -1e4f, .max = 1e4f, .speed = 0.1f, .tooltip = "Vortex: extra pull towards the axis (m/s^2)"})
+            .commit();
     });
 }
 
@@ -1033,6 +1239,8 @@ void ParticleSystem::update(Scene& scene, float dt) {
     });
     if (!explicit_viewers_) viewers_ = camera_viewers(scene, settings_.viewer_aspect);
     const std::span<const ParticleViewer> viewers(viewers_);
+    fields_ = gather_force_fields(scene);
+    const std::span<const ForceField> fields(fields_);
     // Simulation budget (ADR-0213): room for new CPU particles, nearest emitter first. Serial and
     // ordered by (distance, scene order), so the result does not depend on jobs.
     if (settings_.max_cpu_particles > 0) {
@@ -1119,7 +1327,25 @@ void ParticleSystem::update(Scene& scene, float dt) {
             st.lod = lod;
             const bool on_gpu = simulated_on_gpu(em);
             switch_path(st, on_gpu);
-            w.counts = on_gpu ? simulate_gpu(em, st, w.world, step, w.seed) : simulate(em, st, w.world, step, w.seed, &settings_.collider);
+            if (!st.prewarmed) {
+                st.prewarmed = true;
+                // ADR-0346: a prewarmed looping emitter runs one cycle (or its longest life) in
+                // 1/20 s steps before its first frame; nothing it does there reaches sub-emitters.
+                if (em.prewarm && em.loop && em.emitting) {
+                    const float life = std::max(0.001f, std::max(em.lifetime_min, em.lifetime_max));
+                    const float span = std::min(60.0f, em.duration > 0 ? em.duration : life);
+                    st.delay_elapsed = std::max(0.0f, em.start_delay);
+                    const int steps = std::max(1, static_cast<int>(std::ceil(span * 20.0f)));
+                    const float h = span / static_cast<float>(steps);
+                    for (int k = 0; k < steps; ++k) {
+                        if (on_gpu) (void)simulate_gpu(em, st, w.world, h, w.seed);
+                        else (void)simulate(em, st, w.world, h, w.seed, &settings_.collider, fields);
+                        st.events.clear();
+                    }
+                }
+            }
+            w.counts = on_gpu ? simulate_gpu(em, st, w.world, step, w.seed) : simulate(em, st, w.world, step, w.seed, &settings_.collider, fields);
+            if (on_gpu) st.book.view.fields = em.force_fields ? fields : std::span<const ForceField>{};
         }
     };
     if (settings_.jobs && work_.size() >= std::max<std::uint32_t>(2, settings_.parallel_threshold)) settings_.jobs->parallel_for(0, work_.size(), 1, run);
@@ -1152,6 +1378,7 @@ void ParticleSystem::update(Scene& scene, float dt) {
         }
     }
     stats_.viewers = static_cast<std::uint32_t>(viewers_.size());
+    stats_.force_fields = static_cast<std::uint32_t>(fields_.size());
     // Deliver sub-emitter events serially in work order, so the result does not depend on jobs.
     for (Work& w : work_) {
         std::vector<SubEvent>& events = w.state->events;
@@ -1257,7 +1484,7 @@ void gather(Scene& scene, std::vector<EmitterView>& out) {
             out.push_back(v);
             return;
         }
-        if (s.billboards.empty() && s.ribbon_strips.empty() && s.mesh_transforms.empty()) return;
+        if (s.billboards.empty() && s.ribbon_strips.empty() && s.mesh_transforms.empty() && s.lights.empty()) return;
         EmitterView v{e, &c, std::span<const Billboard>(s.billboards), std::span<const Vec3>(s.velocities), s.bounds,
                       std::span<const RibbonPoint>(s.ribbon_points), std::span<const std::uint32_t>(s.ribbon_strips)};
         if (!s.mesh_transforms.empty()) {
@@ -1265,6 +1492,7 @@ void gather(Scene& scene, std::vector<EmitterView>& out) {
             v.velocities = {};
             v.mesh_transforms = s.mesh_transforms;
         }
+        v.lights = s.lights;
         out.push_back(v);
     });
 }

@@ -215,6 +215,9 @@ TEST_CASE("shapes stay inside their volume and bounds cover every billboard") {
                 CHECK(std::abs(p.y) <= 0.5f);
                 CHECK(std::abs(p.z) <= 0.25f);
                 break;
+            case Shape::Hemisphere:
+            case Shape::Ring:
+            case Shape::Line: break; // covered by the ADR-0346 shape test
             }
             CHECK(views[0].bounds.min.x <= p.x - 0.05f + 1e-5f);
             CHECK(views[0].bounds.max.y >= p.y + 0.05f - 1e-5f);
@@ -1689,4 +1692,458 @@ TEST_CASE("collision kill, lifetime loss and collision-triggered sub-emitters") 
     }
     CHECK(status(s, e).alive == 0);
     CHECK(contacts <= 32);
+}
+
+// ---- ADR-0346: force fields, start delay, prewarm, emission over distance, inherited velocity,
+// new shapes and per-particle tint.
+
+namespace {
+
+Entity still_emitter(Scene& s, std::uint32_t burst) {
+    const Entity e = s.create("Fx");
+    auto& c = s.world().add<ParticleEmitterComponent>(e);
+    c.rate = 0;
+    c.burst = burst;
+    c.loop = false;
+    c.duration = 100;
+    c.lifetime_min = c.lifetime_max = 100;
+    c.shape = Shape::Point;
+    c.speed_min = c.speed_max = 0;
+    return e;
+}
+
+Entity field_at(Scene& s, Vec3 at, ForceFieldKind kind, float strength, float radius = 0) {
+    const Entity f = s.create("Field");
+    s.world().get<scene::Transform>(f)->position = at;
+    auto& c = s.world().add<ParticleForceFieldComponent>(f);
+    c.kind = kind;
+    c.strength = strength;
+    c.radius = radius;
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("force field acceleration: attract, vortex and wind with radius and falloff") {
+    ForceField attract{.position = {0, 0, 0}, .axis = {0, 1, 0}, .kind = ForceFieldKind::Attract, .strength = 4, .radius = 0, .falloff = true};
+    Vec3 a = force_field_acceleration(std::span(&attract, 1), {2, 0, 0});
+    CHECK(near(a.x, -4));
+    attract.radius = 4;
+    a = force_field_acceleration(std::span(&attract, 1), {2, 0, 0});
+    CHECK(near(a.x, -2)); // half way to the radius: half strength
+    a = force_field_acceleration(std::span(&attract, 1), {5, 0, 0});
+    CHECK(near(a.x, 0)); // outside
+    ForceField vortex{.position = {0, 0, 0}, .axis = {0, 1, 0}, .kind = ForceFieldKind::Vortex, .strength = 3, .radius = 0, .falloff = false, .pull = 1};
+    a = force_field_acceleration(std::span(&vortex, 1), {1, 7, 0});
+    CHECK(near(a.x, -1)); // pull towards the axis
+    CHECK(near(a.y, 0));
+    CHECK(near(std::abs(a.z), 3)); // tangential
+    ForceField wind{.position = {100, 0, 0}, .axis = {0, 0, 1}, .kind = ForceFieldKind::Wind, .strength = 2, .radius = 0};
+    a = force_field_acceleration(std::span(&wind, 1), {0, 0, 0});
+    CHECK(near(a.z, 2));
+    const std::vector<ForceField> two{attract, wind};
+    a = force_field_acceleration(two, {2, 0, 0});
+    CHECK(near(a.x, -2));
+    CHECK(near(a.z, 2));
+}
+
+TEST_CASE("particles are pulled by attract fields and pushed by wind; force_fields off ignores them") {
+    Scene s;
+    const Entity e = still_emitter(s, 10);
+    const Entity f = field_at(s, {3, 0, 0}, ForceFieldKind::Attract, 10);
+    ParticleSystem sys;
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    CHECK(sys.stats().force_fields == 1);
+    auto bb = billboards_of(s, e);
+    REQUIRE(bb.size() == 10);
+    for (const Billboard& b : bb) CHECK(b.position.x > 0.5f);
+
+    s.world().get<ParticleForceFieldComponent>(f)->kind = ForceFieldKind::Wind; // +Y of the field entity
+    reset(s, e);
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    bb = billboards_of(s, e);
+    REQUIRE(!bb.empty());
+    for (const Billboard& b : bb) {
+        CHECK(b.position.y > 0.5f);
+        CHECK(near(b.position.x, 0, 1e-3f));
+    }
+
+    s.world().get<ParticleEmitterComponent>(e)->force_fields = false;
+    reset(s, e);
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    for (const Billboard& b : billboards_of(s, e)) CHECK(near(b.position.y, 0, 1e-4f));
+
+    s.world().get<ParticleEmitterComponent>(e)->force_fields = true;
+    s.world().get<ParticleForceFieldComponent>(f)->enabled = false;
+    reset(s, e);
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    CHECK(sys.stats().force_fields == 0);
+    for (const Billboard& b : billboards_of(s, e)) CHECK(near(b.position.y, 0, 1e-4f));
+}
+
+TEST_CASE("vortex fields swirl particles around the field's up axis") {
+    Scene s;
+    const Entity e = still_emitter(s, 1);
+    s.world().get<scene::Transform>(e)->position = {1, 0, 0};
+    field_at(s, {0, 0, 0}, ForceFieldKind::Vortex, 2);
+    ParticleSystem sys;
+    for (int i = 0; i < 20; ++i) sys.update(s, 1.0f / 60.0f);
+    const auto bb = billboards_of(s, e);
+    REQUIRE(bb.size() == 1);
+    CHECK(std::abs(bb[0].position.z) > 0.05f);
+    CHECK(near(bb[0].position.y, 0, 1e-4f));
+}
+
+TEST_CASE("start delay holds emission; prewarm starts looping effects fully developed") {
+    Scene s;
+    const Entity e = s.create("Fx");
+    auto& c = s.world().add<ParticleEmitterComponent>(e);
+    c.rate = 100;
+    c.lifetime_min = c.lifetime_max = 1;
+    c.max_particles = 1000;
+    c.start_delay = 0.5f;
+    ParticleSystem sys;
+    for (int i = 0; i < 24; ++i) sys.update(s, 1.0f / 60.0f); // 0.4 s
+    CHECK(status(s, e).alive == 0);
+    for (int i = 0; i < 18; ++i) sys.update(s, 1.0f / 60.0f); // 0.7 s
+    CHECK(status(s, e).alive > 5);
+
+    Scene w;
+    const Entity p = w.create("Warm");
+    auto& pc = w.world().add<ParticleEmitterComponent>(p);
+    pc.rate = 100;
+    pc.lifetime_min = pc.lifetime_max = 1;
+    pc.max_particles = 1000;
+    pc.prewarm = true;
+    pc.start_delay = 3; // prewarmed emitters skip their delay
+    ParticleSystem ws;
+    ws.update(w, 1.0f / 60.0f);
+    const auto alive = status(w, p).alive;
+    CHECK(alive >= 90);
+    CHECK(alive <= 102);
+    for (int i = 0; i < 60; ++i) ws.update(w, 1.0f / 60.0f);
+    CHECK(status(w, p).alive >= 90);
+    CHECK(status(w, p).alive <= 102);
+}
+
+TEST_CASE("rate over distance spawns per metre moved and inherited velocity carries particles along") {
+    Scene s;
+    const Entity e = s.create("Runner");
+    auto& c = s.world().add<ParticleEmitterComponent>(e);
+    c.rate = 0;
+    c.rate_over_distance = 10;
+    c.lifetime_min = c.lifetime_max = 100;
+    c.max_particles = 1000;
+    c.shape = Shape::Point;
+    c.speed_min = c.speed_max = 0;
+    ParticleSystem sys;
+    sys.update(s, 1.0f / 60.0f);
+    CHECK(status(s, e).alive == 0);
+    for (int i = 1; i <= 20; ++i) {
+        s.world().get<scene::Transform>(e)->position = {0.1f * static_cast<float>(i), 0, 0};
+        sys.update(s, 1.0f / 60.0f);
+    }
+    const auto n = status(s, e).alive;
+    CHECK(n >= 19);
+    CHECK(n <= 21);
+    // Spawns are spread along the path, not bunched at the frame's end point.
+    const auto bb = billboards_of(s, e);
+    float lo = 1e9f, hi = -1e9f;
+    for (const Billboard& b : bb) lo = std::min(lo, b.position.x), hi = std::max(hi, b.position.x);
+    CHECK(lo < 0.3f);
+    CHECK(hi > 1.7f);
+    // Teleports do not dump particles.
+    s.world().get<scene::Transform>(e)->position = {500, 0, 0};
+    sys.update(s, 1.0f / 60.0f);
+    CHECK(status(s, e).alive == n);
+
+    Scene v;
+    const Entity m = still_emitter(v, 0);
+    auto& mc = *v.world().get<ParticleEmitterComponent>(m);
+    mc.rate = 60;
+    mc.loop = true;
+    mc.inherit_velocity = 1;
+    ParticleSystem vs;
+    vs.update(v, 1.0f / 60.0f);
+    for (int i = 1; i <= 10; ++i) {
+        v.world().get<scene::Transform>(m)->position = {0.1f * static_cast<float>(i), 0, 0}; // 6 m/s
+        vs.update(v, 1.0f / 60.0f);
+    }
+    v.world().get<ParticleEmitterComponent>(m)->emitting = false; // the system may have moved the component
+    const auto before = billboards_of(v, m);
+    REQUIRE(!before.empty());
+    for (int i = 0; i < 30; ++i) vs.update(v, 1.0f / 60.0f); // emitter stays put
+    const auto after = billboards_of(v, m);
+    REQUIRE(after.size() == before.size());
+    float moved = 0;
+    for (std::size_t i = 0; i < after.size(); ++i) moved += after[i].position.x - before[i].position.x;
+    moved /= static_cast<float>(after.size());
+    CHECK(near(moved, 3.0f, 0.3f)); // 6 m/s for 0.5 s
+}
+
+TEST_CASE("hemisphere, ring and line shapes emit from their surfaces") {
+    const auto positions = [](Shape shape, bool outward = false) {
+        Scene s;
+        const Entity e = still_emitter(s, 200);
+        auto& c = *s.world().get<ParticleEmitterComponent>(e);
+        c.max_particles = 200;
+        c.shape = shape;
+        c.radius = 2;
+        c.box = {4, 1, 1};
+        c.angle = 0;
+        c.ring_outward = outward;
+        c.speed_min = c.speed_max = 1;
+        ParticleSystem sys;
+        sys.update(s, 1e-4f);
+        return billboards_of(s, e);
+    };
+    for (const Billboard& b : positions(Shape::Hemisphere)) {
+        CHECK(b.position.y >= -1e-3f);
+        CHECK(math::length(b.position) <= 2.01f);
+    }
+    for (const Billboard& b : positions(Shape::Ring)) {
+        CHECK(near(std::hypot(b.position.x, b.position.z), 2, 0.01f));
+        CHECK(std::abs(b.position.y) < 0.01f);
+    }
+    const auto line = positions(Shape::Line);
+    REQUIRE(line.size() == 200);
+    float lo = 1e9f, hi = -1e9f;
+    for (const Billboard& b : line) {
+        CHECK(std::abs(b.position.x) <= 2.001f);
+        CHECK(std::abs(b.position.z) < 0.01f);
+        lo = std::min(lo, b.position.x), hi = std::max(hi, b.position.x);
+    }
+    CHECK(hi - lo > 3.0f);
+}
+
+TEST_CASE("ring_outward shockwaves leave radially") {
+    Scene s;
+    const Entity e = still_emitter(s, 64);
+    auto& c = *s.world().get<ParticleEmitterComponent>(e);
+    c.shape = Shape::Ring;
+    c.radius = 1;
+    c.angle = 0;
+    c.ring_outward = true;
+    c.speed_min = c.speed_max = 2;
+    ParticleSystem sys;
+    sys.update(s, 1e-4f);
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    for (const Billboard& b : billboards_of(s, e)) {
+        CHECK(near(std::hypot(b.position.x, b.position.z), 2.0f, 0.05f));
+        CHECK(std::abs(b.position.y) < 0.01f);
+    }
+}
+
+TEST_CASE("per-particle tint mixes tint_min..tint_max; equal tints keep emitters deterministic") {
+    Scene s;
+    const Entity e = still_emitter(s, 100);
+    auto& c = *s.world().get<ParticleEmitterComponent>(e);
+    c.color_start = c.color_end = {1, 1, 1, 1};
+    c.tint_min = {1, 0, 0, 1};
+    c.tint_max = {0, 0, 1, 1};
+    ParticleSystem sys;
+    sys.update(s, 1.0f / 60.0f);
+    const auto bb = billboards_of(s, e);
+    REQUIRE(bb.size() == 100);
+    float lo = 2, hi = -1;
+    for (const Billboard& b : bb) {
+        CHECK(near(b.color.r + b.color.b, 1, 1e-3f));
+        lo = std::min(lo, b.color.r), hi = std::max(hi, b.color.r);
+    }
+    CHECK(hi - lo > 0.5f);
+
+    const math::Color t = gpu_tint(c, 7, 42);
+    CHECK(near(t.r + t.b, 1, 1e-4f));
+    const math::Color u = gpu_tint(c, 7, 42);
+    CHECK(near(t.r, u.r));
+    float glo = 2, ghi = -1;
+    for (std::uint32_t i = 0; i < 64; ++i) glo = std::min(glo, gpu_tint(c, i, 3).r), ghi = std::max(ghi, gpu_tint(c, i, 3).r);
+    CHECK(ghi - glo > 0.5f);
+    c.tint_max = c.tint_min;
+    CHECK(near(gpu_tint(c, 7, 42).r, 1));
+}
+
+TEST_CASE("gpu reference integration applies force fields in world space for local emitters") {
+    ParticleEmitterComponent e;
+    e.gpu = true;
+    e.world_space = false;
+    GpuParticle p;
+    p.life = 10;
+    const ForceField wind{.position = {}, .axis = {1, 0, 0}, .kind = ForceFieldKind::Wind, .strength = 2, .radius = 0};
+    // The emitter is turned 90 degrees about Z: world +X is local -Y.
+    const math::Mat4 world = math::Mat4::rotation(math::Quat::axis_angle({0, 0, 1}, math::kPi * 0.5f));
+    gpu_integrate(e, p, 1.0f, 0.0, std::span(&wind, 1), world);
+    CHECK(near(p.velocity.y, -2, 1e-3f));
+    CHECK(near(p.velocity.x, 0, 1e-3f));
+    GpuParticle q;
+    q.life = 10;
+    e.force_fields = false;
+    gpu_integrate(e, q, 1.0f, 0.0, std::span(&wind, 1), world);
+    CHECK(near(math::length(q.velocity), 0));
+}
+
+TEST_CASE("force fields and the new emitter fields serialize") {
+    Scene s;
+    const Entity e = still_emitter(s, 1);
+    auto& c = *s.world().get<ParticleEmitterComponent>(e);
+    c.shape = Shape::Ring;
+    c.ring_outward = true;
+    c.start_delay = 1.5f;
+    c.prewarm = true;
+    c.rate_over_distance = 4;
+    c.inherit_velocity = 0.5f;
+    c.tint_min = {0.5f, 0.25f, 1, 1};
+    c.force_fields = false;
+    field_at(s, {1, 2, 3}, ForceFieldKind::Vortex, 7, 9);
+    register_components();
+    const std::string text = json::stringify(s.save());
+    Scene r;
+    REQUIRE(r.load(json::parse(text).value()).ok());
+    bool found = false, field = false;
+    r.world().each<ParticleEmitterComponent>([&](Entity, ParticleEmitterComponent& x) {
+        found = true;
+        CHECK(x.shape == Shape::Ring);
+        CHECK(x.ring_outward);
+        CHECK(near(x.start_delay, 1.5f));
+        CHECK(x.prewarm);
+        CHECK(near(x.rate_over_distance, 4));
+        CHECK(near(x.inherit_velocity, 0.5f));
+        CHECK(near(x.tint_min.g, 0.25f));
+        CHECK(!x.force_fields);
+    });
+    r.world().each<ParticleForceFieldComponent>([&](Entity, ParticleForceFieldComponent& x) {
+        field = true;
+        CHECK(x.kind == ForceFieldKind::Vortex);
+        CHECK(near(x.strength, 7));
+        CHECK(near(x.radius, 9));
+    });
+    CHECK(found);
+    CHECK(field);
+}
+
+TEST_CASE("particle lights: a share of particles carry stable, fading point lights (ADR-0347)") {
+    Scene s;
+    const Entity e = still_emitter(s, 100);
+    auto& c = *s.world().get<ParticleEmitterComponent>(e);
+    c.lifetime_min = c.lifetime_max = 1;
+    c.color_start = {1, 0.5f, 0.25f, 1};
+    c.color_end = {1, 0.5f, 0.25f, 0};
+    c.lights = 0.25f;
+    c.light_max = 8;
+    c.light_intensity = 4;
+    c.light_range = 3;
+    ParticleSystem sys;
+    sys.update(s, 1.0f / 60.0f);
+    std::vector<EmitterView> views;
+    gather(s, views);
+    REQUIRE(views.size() == 1);
+    REQUIRE(views[0].lights.size() == 8);
+    const ParticleLight first = views[0].lights[0];
+    CHECK(near(first.color.g, 0.5f));
+    CHECK(near(first.range, 3));
+    CHECK(first.intensity > 3.5f);
+    for (int i = 0; i < 30; ++i) sys.update(s, 1.0f / 60.0f);
+    views.clear();
+    gather(s, views);
+    REQUIRE(views[0].lights.size() == 8);
+    CHECK(views[0].lights[0].intensity < first.intensity); // fades with alpha
+    CHECK(views[0].lights[0].intensity > 1.0f);
+
+    const auto em = [&]() -> ParticleEmitterComponent& { return *s.world().get<ParticleEmitterComponent>(e); };
+    em().lights = 0;
+    sys.update(s, 1.0f / 60.0f);
+    views.clear();
+    gather(s, views);
+    CHECK(views[0].lights.empty());
+
+    em().lights = 1;
+    em().light_max = 1000; // clamped
+    sys.update(s, 1.0f / 60.0f);
+    views.clear();
+    gather(s, views);
+    CHECK(views[0].lights.size() == kMaxEmitterLights);
+    em().light_particle_color = false;
+    em().light_color = {0, 1, 0, 1};
+    sys.update(s, 1.0f / 60.0f);
+    views.clear();
+    gather(s, views);
+    CHECK(near(views[0].lights[0].color.g, 1));
+    CHECK(near(views[0].lights[0].color.r, 0));
+}
+
+// ---- ADR-0348: ready-made effects.
+#include "victus/particles/effects.hpp"
+
+TEST_CASE("effect presets: unique ids, every preset builds, simulates cleanly and shows particles") {
+    std::set<std::string_view> ids;
+    for (const EffectPreset& p : effect_presets()) {
+        CHECK(ids.insert(p.id).second);
+        CHECK(!p.name.empty());
+        CHECK(!p.description.empty());
+        CHECK(find_effect_preset(p.id) == &p);
+    }
+    CHECK(ids.size() >= 20);
+    CHECK(find_effect_preset("nope") == nullptr);
+    {
+        Scene s;
+        CHECK(!create_effect(s, "nope"));
+    }
+    for (const EffectPreset& p : effect_presets()) {
+        CAPTURE(p.id);
+        Scene s;
+        auto root = create_effect(s, p.id, scene::kNullEntity, {1, 0, 2});
+        REQUIRE(root);
+        CHECK(s.world().get<scene::Name>(*root)->value == p.name);
+        CHECK(near(s.world().get<scene::Transform>(*root)->position.z, 2));
+        ParticleSystem sys;
+        std::uint64_t peak = 0;
+        std::uint32_t lights = 0;
+        for (int i = 0; i < 90; ++i) {
+            sys.update(s, 1.0f / 30.0f);
+            peak = std::max<std::uint64_t>(peak, sys.stats().alive);
+            lights = std::max(lights, [&] {
+                std::vector<EmitterView> views;
+                gather(s, views);
+                std::uint32_t n = 0;
+                for (const EmitterView& v : views) {
+                    n += static_cast<std::uint32_t>(v.lights.size());
+                    for (const Billboard& b : v.billboards) {
+                        REQUIRE(std::isfinite(b.position.x));
+                        REQUIRE(std::isfinite(b.position.y));
+                        REQUIRE(std::isfinite(b.size));
+                        REQUIRE(std::isfinite(b.color.r));
+                    }
+                }
+                return n;
+            }());
+        }
+        CHECK(peak > 0);
+        CHECK(sys.stats().emitters >= 1);
+        const float d = effect_duration(s, *root);
+        if (p.one_shot) {
+            CHECK(d > 0);
+            CHECK(d < 15);
+            for (int i = 0; i < static_cast<int>(d * 30) + 30; ++i) sys.update(s, 1.0f / 30.0f);
+            CHECK(sys.stats().alive == 0);
+        } else {
+            CHECK(d == 0);
+        }
+        if (p.id == "fire" || p.id == "fireflies" || p.id == "explosion") CHECK(lights > 0);
+    }
+}
+
+TEST_CASE("effect presets: prewarmed loops start developed; effects parent and serialize") {
+    Scene s;
+    const Entity holder = s.create("Holder");
+    auto root = create_effect(s, "smoke", holder);
+    REQUIRE(root);
+    CHECK(s.parent(*root) == holder);
+    ParticleSystem sys;
+    sys.update(s, 1.0f / 60.0f);
+    CHECK(sys.stats().alive > 30); // prewarmed column
+    register_components();
+    const std::string text = json::stringify(s.save());
+    Scene r;
+    REQUIRE(r.load(json::parse(text).value()).ok());
+    CHECK(r.find_by_name("Smoke Column") != scene::kNullEntity);
 }

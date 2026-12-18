@@ -11,6 +11,7 @@
 #include "victus/platform/platform.hpp"
 #include "victus/procgen/tree.hpp"
 #include "victus/scene/reflect.hpp"
+#include "victus/particles/effects.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -114,6 +115,7 @@ kit::Icon entity_icon(Scene& s, Entity e, ImVec4& tint) {
     }
     if (w.has<tilemap::TilemapComponent>(e)) return kit::Icon::Tileset;
     if (w.has<particles::ParticleEmitterComponent>(e)) return kit::Icon::Particles;
+    if (w.has<particles::ParticleForceFieldComponent>(e)) return kit::Icon::Particles;
     if (w.has<audio::AudioSourceComponent>(e)) return kit::Icon::Audio;
     if (w.has<gameui::UiCanvasComponent>(e)) return kit::Icon::Ui;
     if (w.has<gameplay::DecalComponent>(e)) return kit::Icon::Texture;
@@ -1434,6 +1436,20 @@ void Editor::draw_create_entity_items(Entity parent) {
     ImGui::SeparatorText("World and Effects");
     item("Decal", kit::Icon::Texture, "Projects a texture onto surfaces, like a sticker or a stain", Primitive::Decal);
     item("Fog Volume", kit::Icon::Particles, "A box of extra fog (shows when the Environment has volumetric fog on)", Primitive::FogVolume);
+    if (ImGui::BeginMenu("      Particle Effects", editing)) {
+        // Ready-made layered effects (ADR-0348), grouped like the presets' categories.
+        std::string_view category;
+        const math::Vec3 at = parent.is_null() ? camera_.target : math::Vec3{};
+        for (const particles::EffectPreset& p : particles::effect_presets()) {
+            if (p.category != category) {
+                category = p.category;
+                ImGui::SeparatorText(std::string(category).c_str());
+            }
+            if (ImGui::MenuItem(std::string(p.name).c_str())) (void)add_effect(p.id, parent, at);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", std::string(p.description).c_str());
+        }
+        ImGui::EndMenu();
+    }
     if (parent.is_null()) {
         const float h = ImGui::GetTextLineHeight();
         const ImVec2 pos = ImGui::GetCursorScreenPos();

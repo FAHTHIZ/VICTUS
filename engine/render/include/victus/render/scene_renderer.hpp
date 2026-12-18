@@ -356,6 +356,13 @@ struct GpuParticleParams {
     // Motion multipliers over life (ADR-0211; particles::speed_at / spin_at): 0 keys = 1.
     std::uint32_t speed_keys{0}, spin_keys{0};
     std::array<float, 8> speed_time{}, speed_value{}, spin_time{}, spin_value{};
+    // ADR-0346: per-particle tint (hash of slot and birth serial mixes min..max; particles::gpu_tint)
+    // and up to 8 force fields (particles::force_field_acceleration), all in world space.
+    math::Vec4 tint_min{1, 1, 1, 1}, tint_max{1, 1, 1, 1};
+    std::uint32_t field_count{0};
+    std::array<math::Vec4, 8> field_pos{};  // xyz position, w strength
+    std::array<math::Vec4, 8> field_axis{}; // xyz unit axis, w radius (0 = everywhere)
+    std::array<math::Vec4, 8> field_misc{}; // x kind (0 attract, 1 vortex, 2 wind), y falloff, z pull
 };
 struct GpuParticleEmitter {
     std::uint64_t key{0};        // stable per emitter; selects the renderer's GPU state

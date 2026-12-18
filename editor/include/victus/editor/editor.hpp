@@ -991,6 +991,8 @@ public:
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
+    // Adds a ready-made particle effect (particles::create_effect, ADR-0348) as one undo step.
+    scene::Entity add_effect(std::string_view id, scene::Entity parent, math::Vec3 position);
     scene::Entity add_character(std::string_view id, scene::Entity parent, math::Vec3 position, bool ragdoll = false,
                                 physics::RagdollComponent::Mode mode = physics::RagdollComponent::Mode::Passive,
                                 bool record = true);

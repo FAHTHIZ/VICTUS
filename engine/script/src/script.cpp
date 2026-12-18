@@ -190,6 +190,7 @@ void open_victus_libs(lua_State* L) {
                                   {"find_id", scene_find_id}, {"load", scene_load},
                                   {"reload", scene_reload},   {"current", scene_current},
                                   {"params", scene_params},   {"tagged", scene_tagged},
+                                  {"effect", scene_effect},
                                   {nullptr, nullptr}};
     register_lib(L, "scene", scene_fns);
     {
