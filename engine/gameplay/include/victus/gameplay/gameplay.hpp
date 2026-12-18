@@ -352,6 +352,8 @@ struct EnvironmentComponent {
     float lens_distortion{0.0f};      // ADR-0146 camera-lens imperfections, all off by default
     float chromatic_aberration{0.0f};
     float film_grain{0.0f};
+    float white_balance{6500.0f};     // ADR-0403: kelvin shown as white (6500 = off)
+    float white_balance_tint{0.0f};   // -1..1, > 0 removes green
     float bloom_intensity{0.05f};
     float bloom_threshold{1.0f};
     float ao_intensity{1.0f};

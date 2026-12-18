@@ -3,6 +3,7 @@
 // Final HDR resolve: bloom composite, manual or automatic exposure, tonemapping (ACES fit,
 // Khronos PBR Neutral, luminance Reinhard or AgX), contrast/saturation grading, vignette and sRGB
 // encoding. With FXAA enabled the output is always sRGB-encoded with luma in alpha.
+// Optional camera white balance (ADR-0403) before the curve.
 // Optional camera-lens imperfections (ADR-0146): barrel distortion, lateral chromatic aberration
 // and luminance-weighted sensor grain. All three are off (exactly the old path) at zero.
 layout(location = 0) in vec2 v_uv;
@@ -14,6 +15,9 @@ layout(set = 3, binding = 0) uniform Post {
     vec4 params2; // x: bloom intensity, y: auto exposure, z: exposure compensation (linear), w: saturation
     vec4 params3; // x: contrast, y: luma in alpha (FXAA input), z: linear HDR output (probe captures)
     vec4 params4; // x: lens distortion (barrel > 0), y: chromatic aberration, z: film grain, w: frame seed
+    vec4 wb0;     // ADR-0403 white balance: rows of a 3x3 matrix in linear Rec.709; wb0.w = 1 applies it
+    vec4 wb1;
+    vec4 wb2;
 } post;
 layout(location = 0) out vec4 out_color;
 
@@ -100,6 +104,11 @@ void main() {
     if (post.params3.z > 0.5) { // scene capture: keep linear radiance (float target)
         out_color = vec4(max(c, vec3(0.0)), 1.0);
         return;
+    }
+    if (post.wb0.w > 0.5) {
+        // White balance (ADR-0403): a Bradford adaptation from the chosen white to D65, in linear
+        // light before the curve, so a balanced bulb's highlight still rolls off as white.
+        c = max(vec3(dot(post.wb0.xyz, c), dot(post.wb1.xyz, c), dot(post.wb2.xyz, c)), vec3(0.0));
     }
     int op = int(post.params.w + 0.5);
     if (op == 1) c = aces(c);

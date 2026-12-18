@@ -1428,6 +1428,8 @@ void apply_environment(const gameplay::EnvironmentComponent& e, render::Environm
     env.lens_distortion = std::clamp(e.lens_distortion, -1.0f, 1.0f);
     env.chromatic_aberration = std::clamp(e.chromatic_aberration, 0.0f, 1.0f);
     env.film_grain = std::clamp(e.film_grain, 0.0f, 1.0f);
+    env.white_balance = std::isfinite(e.white_balance) ? std::clamp(e.white_balance, 1667.0f, 25000.0f) : 6500.0f;
+    env.white_balance_tint = std::isfinite(e.white_balance_tint) ? std::clamp(e.white_balance_tint, -1.0f, 1.0f) : 0.0f;
     env.bloom_intensity = std::max(e.bloom_intensity, 0.0f);
     env.bloom_threshold = std::max(e.bloom_threshold, 0.0f);
     env.ao_intensity = std::max(e.ao_intensity, 0.0f);
