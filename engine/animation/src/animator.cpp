@@ -2,6 +2,7 @@
 #include "victus/animation/animation.hpp"
 #include "victus/animation/crowd.hpp"
 #include "victus/animation/hand_pose.hpp"
+#include "victus/animation/lipsync.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/animation/retarget.hpp"
 #include "victus/animation/spring.hpp"
@@ -69,6 +70,7 @@ void register_components() {
     register_foot_placement_components();
     register_spring_bone_components();
     register_hand_pose_components();
+    register_lipsync_components();
     register_crowd_components();
 }
 
@@ -1563,6 +1565,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
     stats_.springs = apply_spring_bones(scene, dt);
+    stats_.lipsync = apply_lip_sync(scene, *this, dt);
 }
 
 void AnimationSystem::set_ground_probe(GroundProbe probe) { impl_->settings.ground = std::move(probe); }
@@ -1590,6 +1593,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.ik = apply_ik(scene);
     finish_foot_placement(scene);
     stats_.springs = apply_spring_bones(scene, dt);
+    stats_.lipsync = apply_lip_sync(scene, *this, dt);
     return true;
 }
 
