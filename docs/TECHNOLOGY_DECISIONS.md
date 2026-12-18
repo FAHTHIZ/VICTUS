@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0365: Collapse to Function
+
+Status: Accepted (2026-12)
+
+Context: Large Blueprint and Unity Visual Scripting graphs turn into spaghetti, and users on the Unity forums and r/unrealengine name missing refactoring tools as a main reason ([Unity discussions](https://discussions.unity.com/t/unity-visual-scripting-needs-a-serious-modernization/1737126)). Unreal has Collapse to Function; VICTUS had functions but no way to create one from existing nodes.
+
+Decision: `Editor::graph_collapse_to_function` turns a selection with exactly one exec entry and at most one exec exit into a `GraphFunction`. Every data wire entering the selection becomes a function input (deduplicated by source pin), every data wire leaving it becomes an output, the body moves below the graph between new Function and Return nodes inside a comment frame, and a Call node at the selection's position is rewired to the outside. Selections holding events, Custom Events, Function or Return nodes, Delay or function locals are refused with a reason, since they cannot live in a synchronous function. The whole change is one undo step.
+
+Consequences: Refactoring is one click and keeps behavior; graphs stay readable without writing code. Latent nodes still need to stay in event graphs.
+
 ### ADR-0364: Expression: emotion profiles, idle face motion and reactions
 
 **Status:** Accepted (2026-12-18).
