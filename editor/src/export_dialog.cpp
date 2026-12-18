@@ -112,8 +112,20 @@ void Editor::draw_export_dialog() {
     const bool running = exporting();
     kit::heading("Export your game", tk::kTypeHeading);
     ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on this kind of computer without "
-                                       "VICTUS installed: share the whole folder, then players start the program inside.");
+    // Name the platform: "this kind of computer" left beginners unsure who could play it.
+#if defined(_WIN32)
+    constexpr const char* kHostOs = "Windows PCs";
+    constexpr const char* kStart = "players double-click the .exe inside";
+#elif defined(__APPLE__)
+    constexpr const char* kHostOs = "Macs";
+    constexpr const char* kStart = "players open the program inside";
+#else
+    constexpr const char* kHostOs = "Linux computers";
+    constexpr const char* kStart = "players run the program inside";
+#endif
+    ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on %s without VICTUS installed: share "
+                                       "the whole folder (zip it first), then %s. For other systems, export on that system.",
+                       kHostOs, kStart);
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
 
