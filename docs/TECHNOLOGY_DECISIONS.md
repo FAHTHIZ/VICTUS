@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0402: Viewport tool bar above the image
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The gizmo strip (move, rotate, scale, space, snap, options) and the render summary floated over the top corners of the viewport image. In Edit mode they covered the game's own HUD where most templates put it: the 2D template's "Coins 0 / 3" sat under the gizmo strip, and the summary pill clipped its Controls panel. ADR-0397 fixed this only for Play mode. Godot puts its 2D and 3D editor tools in a bar above the viewport for the same reason.
+
+**Decision:** The Viewport window reserves a bar one frame height plus padding tall above the image. The gizmo strip sits at its left (Edit mode only) and the one-line render summary at its right, in both modes. Hovering the summary still opens the full stats over the image. The bar stays in Play too, so the game gets the same aspect ratio in Edit and Play and the layout does not jump when Play starts.
+
+**Consequences:** The game's HUD is never covered by Studio tools in either mode, and what you see in Edit mode is what the player sees. The image is about 36 px shorter. The ADR-0397 rule hiding the summary in Play is no longer needed. Viewport picking, gizmos and the demo pointer use the image's origin, so they are unchanged.
+
 ### ADR-0401: Guided lessons start from the start screen
 
 **Status:** Accepted (2026-12-18).

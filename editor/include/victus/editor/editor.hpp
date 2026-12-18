@@ -2096,6 +2096,9 @@ private:
     gizmo::DrawList gizmo_draw_;
     void apply_gizmo_delta(const gizmo::Delta& d);
     void gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bool painting);
+    // Height of the tool bar above the viewport image and width of its gizmo strip (ADR-0402).
+    float viewport_bar_height() const;
+    float gizmo_strip_width() const;
     void draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size);
     void gizmo_shortcuts();
 
