@@ -432,7 +432,7 @@ How it works: the text becomes ARPAbet phonemes (a dictionary of irregular words
 | `weight` | Blend over the animated face; targets the lip sync does not drive (blinks, brows) are never touched. |
 | `smoothing` | Attack and release of each blend shape, seconds. |
 
-Recorded voice: in C++, `analyse_voice(pcm, sample_rate)` gives a loudness envelope and `speak(scene, e, text, &envelope)` aligns the typed line to the recording, phrase by phrase, and shuts the mouth in silences. `build_track(envelope)` lip-syncs a recording with no text. The pure functions (`text_to_phonemes`, `build_track`, `sample_visemes`, `mouth_weights`) are usable on their own, for example to bake a clip.
+Recorded voice: in C++, `analyse_voice(pcm, sample_rate)` gives a loudness envelope and `speak(scene, e, text, &envelope)` aligns the typed line to the recording, phrase by phrase, and shuts the mouth in silences. `build_track(envelope)` lip-syncs a recording with no text. `audio::decode_clip_mono(bytes)` decodes any clip the engine plays into mono PCM for it. Conversation lines with a `#voice=` tag do all of this automatically (docs/DIALOGUE.md). The pure functions (`text_to_phonemes`, `build_track`, `sample_visemes`, `mouth_weights`) are usable on their own, for example to bake a clip.
 
 ## Corrective shapes
 

@@ -288,4 +288,14 @@ struct ClipInfo {
 [[nodiscard]] Result<ClipInfo> inspect_clip(std::span<const std::uint8_t> bytes,
                                             std::uint64_t max_frames = 48000ull * 60 * 30);
 
+// A clip decoded to mono float PCM (channels averaged), at its own sample rate.
+struct MonoClip {
+    std::uint32_t sample_rate{0};
+    std::vector<float> samples;
+};
+// Decodes a clip file image like inspect_clip and mixes it down to mono, for analysis (voice
+// lines feeding lip sync, ADR-0353). Same errors and frame limit as inspect_clip.
+[[nodiscard]] Result<MonoClip> decode_clip_mono(std::span<const std::uint8_t> bytes,
+                                                std::uint64_t max_frames = 48000ull * 60 * 10);
+
 } // namespace victus::audio

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behaviours (ADR-0120): no-code gameplay components played headlessly with real physics.
 #include "victus/animation/animation.hpp"
+#include "victus/audio/audio.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/graph/graph.hpp"
@@ -14,6 +15,7 @@
 
 #include "doctest.h"
 
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -1432,6 +1434,39 @@ TEST_CASE("behaviours: a Conversation plays a screenplay with choices, variables
     g.run(5);
     CHECK_FALSE(g.scene.world().get<ConversationComponent>(guard)->talking);
     CHECK(text_of("Text").empty());
+}
+
+TEST_CASE("behaviours: a Conversation line with #voice= lip-syncs from the recording") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    (void)g.player_2d({0, 0.6f});
+    // 0.9 s: a 180 Hz voice that pauses in the middle.
+    constexpr std::uint32_t rate = 16000;
+    std::vector<float> pcm(rate * 9 / 10);
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float t = static_cast<float>(i) / rate;
+        const float gate = (t < 0.35f || t > 0.55f) ? 0.6f : 0.0f;
+        pcm[i] = gate * std::sin(2.0f * 3.14159265f * 180.0f * t);
+    }
+    std::filesystem::create_directories(g.project.root / "assets" / "voices");
+    REQUIRE(audio::write_wav(g.project.root / "assets" / "voices" / "halt.wav", pcm.data(), pcm.size(), 1, rate).ok());
+    const Entity guard = g.sprite("Guard", {1, 0.5f});
+    const Entity clerk = g.sprite("Clerk", {-1, 0.5f});
+    g.scene.world().add<ConversationComponent>(guard).script = "Guard: Halt! Who goes there? #voice=voices/halt.wav\n";
+    g.scene.world().add<ConversationComponent>(clerk).script = "Clerk: Next. #voice=voices/missing.wav\n";
+    g.run(3);
+    REQUIRE(g.host->eval("scene.find('Guard'):talk()", &g.scene).ok());
+    g.run(2);
+    CHECK(g.scene.world().get<ConversationComponent>(guard)->talking);
+    const auto st = animation::lipsync_status(g.scene, guard);
+    CHECK(st.playing);
+    CHECK(st.has_voice); // aligned to the recording, not only the text
+    REQUIRE(g.host->eval("dialogue.stop(); scene.find('Clerk'):talk()", &g.scene).ok());
+    g.run(2);
+    CHECK(g.scene.world().get<ConversationComponent>(clerk)->talking);
+    const auto missing = animation::lipsync_status(g.scene, clerk);
+    CHECK(missing.playing); // an unreadable clip still lip-syncs from the text
+    CHECK_FALSE(missing.has_voice);
 }
 
 TEST_CASE("behaviours: a Conversation with a broken screenplay reports the line once") {

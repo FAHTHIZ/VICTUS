@@ -86,8 +86,11 @@ E during typing shows the whole line).
   when they differ. A speaker moves its mouth with the words (lip sync) and its Animator's
   `expression` parameter follows the emotion in parentheses: `smile`, `happy`, `laugh` (2),
   `frown`, `sad`, `angry` (3), `surprise`, `scared` (4), anything else neutral (0).
-- `#voice=vo/line.ogg` plays a recorded line at the speaker; `#duration=2.5` fits the lip sync
-  to that length.
+- `#voice=vo/line.ogg` plays a recorded line at the speaker and lip-syncs to it: the clip (WAV,
+  Ogg Vorbis, MP3 or FLAC) is decoded once, its loudness envelope aligns the typed words phrase
+  by phrase and closes the mouth in the pauses. A clip that cannot be read is reported once and
+  the line lip-syncs from its text. Without a voice, `#duration=2.5` fits the lip sync to that
+  length.
 - `<<event open_gate>>` fires the gameplay event `open_gate` (listen for it in a script or a
   visual graph). Every conversation also fires `conversation_started`, `dialogue_line`,
   `dialogue_choice` and `conversation_ended`.

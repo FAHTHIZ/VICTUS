@@ -258,6 +258,8 @@ struct ScriptHost::Impl {
         std::unordered_map<Entity, Talk, ecs::EntityHash> talks;
         Entity talking;
         std::map<std::string, json::Value, std::less<>> dialogue_vars;
+        // #voice= clips analysed for lip sync, by path (null: unreadable, warned once).
+        std::unordered_map<std::string, std::shared_ptr<const animation::VoiceEnvelope>> voices;
         bool dialogue_shown{false};
     bool start_pending{false};
     std::optional<float> best_score; // read from the save folder once
