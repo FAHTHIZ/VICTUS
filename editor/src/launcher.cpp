@@ -350,10 +350,26 @@ const std::vector<SampleInfo>& Editor::samples() const {
             if (auto v = json::parse(*text))
                 if (const json::Value* n = v->find("name")) info.name = n->as_string_or(info.name);
         info.summary = readme_summary(entry.path() / "README.md");
+        // sample.json (optional, ADR-0405): a beginner-facing summary, tags and audience, so the
+        // start screen does not show a README written for contributors.
+        if (auto text = fs::read_text(entry.path() / "sample.json", 1u << 16))
+            if (auto v = json::parse(*text)) {
+                if (const json::Value* m = v->find("summary"); m && !m->as_string_or("").empty()) info.summary = m->as_string_or("");
+                if (const json::Value* t = v->find("tags"); t && t->is_array())
+                    for (const json::Value& tag : t->as_array()) {
+                        if (!info.tags.empty()) info.tags += " - ";
+                        info.tags += tag.as_string_or("");
+                    }
+                if (const json::Value* a = v->find("audience")) info.for_developers = a->as_string_or("") == "developers";
+                if (const json::Value* o = v->find("order")) info.order = static_cast<int>(o->as_int(100));
+            }
         samples_->push_back(std::move(info));
     }
-    std::sort(samples_->begin(), samples_->end(),
-              [](const SampleInfo& a, const SampleInfo& b) { return a.name < b.name; });
+    std::sort(samples_->begin(), samples_->end(), [](const SampleInfo& a, const SampleInfo& b) {
+        if (a.for_developers != b.for_developers) return !a.for_developers;
+        if (a.order != b.order) return a.order < b.order;
+        return a.name < b.name;
+    });
     return *samples_;
 }
 
@@ -818,7 +834,9 @@ void Editor::draw_launcher_samples() {
     const float width = std::min(ImGui::GetContentRegionAvail().x, 980.0f);
     const ImVec2 size(width, 112.0f);
     for (const SampleInfo& s : list) {
-        const std::string footer = std::format("Opens a copy in {}", new_location_);
+        std::string footer = s.for_developers ? std::string("For engine developers") : s.tags;
+        if (!footer.empty()) footer += "  -  ";
+        footer += std::format("Opens a copy in {}", new_location_);
         if (card(s.dir.string().c_str(), kit::Icon::Rocket, s.name.c_str(), s.summary.c_str(), footer.c_str(), false,
                  size, tk::kInfo)) {
             launcher_error_.clear();
