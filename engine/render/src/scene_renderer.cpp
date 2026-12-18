@@ -2685,6 +2685,11 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
     const float shadow_d = std::isnan(opts.shadow_distance) ? 0.0f : opts.shadow_distance;
     const bool limited = max_d < std::numeric_limits<float>::infinity() || shadow_d < std::numeric_limits<float>::infinity();
     const float max2 = max_d * max_d, shadow2 = shadow_d * shadow_d;
+    // Distance fade band (ADR-0407): [fade_start, max_d] dissolves linearly.
+    const float band = std::isfinite(opts.fade_distance) && max_d < std::numeric_limits<float>::infinity()
+                           ? std::clamp(opts.fade_distance, 0.0f, std::max(max_d, 0.0f))
+                           : 0.0f;
+    const float fade_start = max_d - band, fade_start2 = fade_start * fade_start;
     const Vec3 eye = camera_.position;
     std::uint32_t submitted = 0;
     draws_.reserve(draws_.size() + g->clusters.size());
@@ -2692,6 +2697,7 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
     const Material* non_casting = nullptr; // clusters beyond the shadow distance, interned on demand
     for (const InstanceCluster& cl : g->clusters) {
         bool shadows = g->material.cast_shadows;
+        float keep = 1.0f;
         if (limited) {
             const Vec3 nearest{std::clamp(eye.x, cl.bounds.min.x, cl.bounds.max.x),
                                std::clamp(eye.y, cl.bounds.min.y, cl.bounds.max.y),
@@ -2700,7 +2706,11 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
             const float d2 = dot(v, v);
             if (!(max_d >= 0.0f) || d2 > max2) continue;
             if (!(shadow_d >= 0.0f) || d2 > shadow2) shadows = false;
+            // 16 steps, so neighbouring clusters at one step still merge into one draw.
+            if (band > 0.0f && d2 > fade_start2)
+                keep = std::ceil(std::clamp((max_d - std::sqrt(d2)) / band, 0.0f, 1.0f) * 16.0f) / 16.0f;
         }
+        if (!(keep > 0.0f)) continue; // fully dissolved at the far edge
         const Material* mat = casting;
         if (!shadows && casting->cast_shadows) {
             if (!non_casting) {
@@ -2715,6 +2725,7 @@ std::uint32_t SceneRenderer::submit_instance_group(std::uint32_t id, const Insta
         d.cluster_first = cl.first;
         d.cluster_count = cl.count;
         d.world_bounds = cl.bounds;
+        d.distance_keep = keep;
         draws_.push_back(d);
         submitted += cl.count;
         ++stats_.group_clusters;
@@ -3328,6 +3339,13 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     d.lod_fade = keep;
                     r.peripheral = 2;
                 }
+                // Distance fade of instance-group clusters (ADR-0407) rides on the same dither;
+                // the smaller share wins, and like the peripheral fade it draws no complement.
+                if (r.peripheral != 1 && d.distance_keep < 1.0f) {
+                    const float kept = r.peripheral == 2 ? std::min(d.lod_fade, d.distance_keep) : d.distance_keep;
+                    d.lod_fade = std::max(kept, 1e-3f);
+                    if (r.peripheral == 0) r.peripheral = 3;
+                }
             }
             if (!r.in_view && !r.reflected) continue;
             const Vec3 c = world.center();
@@ -3386,6 +3404,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         if (d.material->surface_shader) ++stats_.surface_shader_draws;
         (blended ? transparent : visible).push_back(&d);
         if (r.peripheral == 2) ++stats_.peripheral_faded;
+        if (r.peripheral == 3) ++stats_.distance_faded;
         if (d.lod_fade > 0.0f && r.peripheral == 0) {
             // The outgoing level fills exactly the pixels the incoming one leaves out. It casts no
             // shadow (the shadow passes switch at once) and is not drawn in the depth pre-pass.

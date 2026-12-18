@@ -3061,6 +3061,19 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences:** Conversations and NPCs that attend to the player look alive instead of locked on. Existing scenes change: anything with Eyes and a focus now looks away part of the time (set `gaze_aversion` and `speaking_aversion` to 0 for the old stare). Aversion is stochastic, not timed to phrase boundaries or turn-taking in the dialogue. Tests: `victus_animation_tests -tc="*social gaze*"`, `-tc="*avert their gaze*"`.
 
+### ADR-0407: Foliage dissolves at its draw distance
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Foliage instance groups (ADR-0164) were cut per cluster at `draw_distance`: walking forward, whole clusters of 32 plants popped into view at once, the most visible artefact of the terrain foliage. Unreal (cull distance with dithered fade), Unity (LOD cross-fade on SpeedTree) and Godot (visibility range fade) all dissolve vegetation at its range.
+
+**Decision:**
+- `SceneRenderer::InstanceGroupDraw::fade_distance`: a cluster whose nearest point lies within this band before `max_distance` keeps a share of its pixels that falls linearly to zero at `max_distance`, quantised to 16 steps so neighbouring clusters at one step still merge into one draw. 0 keeps the old hard cut, pixel for pixel.
+- The share rides on the LOD cross-fade dither (`Draw::lod_fade`), like peripheral visibility (ADR-0284): no new shader permutation, the depth pre-pass and batching already handle it, and TAA turns the screen-door into a soft fade. When both apply, the smaller share wins; a fading cluster draws no LOD complement. Shadows are unchanged (they end at the tier's shadow fraction, before the band).
+- `Foliage.fade_distance` (default 20 m, scaled with the tier's foliage range) drives it; `SceneStats::distance_faded` counts dissolving clusters.
+
+**Consequences:** The foliage edge dissolves instead of popping. The fade is still per cluster (a cluster's plants fade together, chosen by its nearest point) rather than per instance; without TAA (Low, Medium) the dither pattern is visible in the band. Tests: `victus_gpu_tests -tc="*dissolve over the fade distance*"`.
+
 ### ADR-0406: Scripts sculpt and paint terrain on a private run-time copy
 
 **Status:** Accepted (2026-12-18).

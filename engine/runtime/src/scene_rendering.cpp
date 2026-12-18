@@ -2120,6 +2120,8 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         const float range = (std::isfinite(fc->draw_distance) ? std::max(fc->draw_distance, 0.0f) : 0.0f) * foliage_scale;
         fv.limits.max_distance = range;
         fv.limits.shadow_distance = range * foliage_shadow;
+        // Dissolve band (ADR-0407), scaled with the tier's range like the distance itself.
+        fv.limits.fade_distance = (std::isfinite(fc->fade_distance) ? std::max(fc->fade_distance, 0.0f) : 0.0f) * foliage_scale;
         std::uint64_t h = 1469598103934665603ull;
         const auto hash = [&h](const void* data, std::size_t n) {
             const auto* b = static_cast<const std::uint8_t*>(data);
