@@ -247,11 +247,26 @@ void add_heightfield(Geometry& g, const math::Mat4& m, const physics::StaticHeig
     xs.push_back(quads);
     const auto& h = *c.heights;
     const math::Vec3 up = (m * math::Vec4(0, 1, 0, 0)).xyz();
+    // Holes (ADR-0411): a vertex on a hole sample keeps a finite position (the offset height)
+    // and every triangle touching it is left out, as in the collider.
+    const auto hole = [&](std::uint32_t x, std::uint32_t z) { return h[static_cast<std::size_t>(z) * c.resolution + x] == physics::kHeightfieldHole; };
     auto point = [&](std::uint32_t x, std::uint32_t z) {
-        return m.transform_point(c.offset + math::Vec3{static_cast<float>(x) * c.spacing.x,
-                                                       h[static_cast<std::size_t>(z) * c.resolution + x],
-                                                       static_cast<float>(z) * c.spacing.y});
+        const float y = hole(x, z) ? 0.0f : h[static_cast<std::size_t>(z) * c.resolution + x];
+        return m.transform_point(c.offset + math::Vec3{static_cast<float>(x) * c.spacing.x, y, static_cast<float>(z) * c.spacing.y});
     };
+    // With a stride, a coarse cell is cut when any sample inside it is a hole.
+    const auto cell_hole = [&](std::size_t i, std::size_t j) {
+        for (std::uint32_t z = xs[j]; z <= xs[j + 1]; ++z)
+            for (std::uint32_t x = xs[i]; x <= xs[i + 1]; ++x)
+                if (hole(x, z)) return true;
+        return false;
+    };
+    bool any_hole = false;
+    for (const float v : h)
+        if (v == physics::kHeightfieldHole) {
+            any_hole = true;
+            break;
+        }
     const std::size_t first = g.verts.size() / 3;
     const std::size_t n = xs.size();
     for (const std::uint32_t z : xs)
@@ -266,6 +281,7 @@ void add_heightfield(Geometry& g, const math::Mat4& m, const physics::StaticHeig
                 if (math::dot(math::cross(v(i1) - v(i0), v(i2) - v(i0)), up) < 0) std::swap(i1, i2);
                 g.tris.insert(g.tris.end(), {i0, i1, i2});
             };
+            if (any_hole && cell_hole(i, j)) continue;
             tri(a, cc, b);
             tri(b, cc, d);
         }
@@ -340,7 +356,8 @@ std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s)
     });
     each_static_heightfield(scene, s.layer_mask, [&](Entity e, const physics::StaticHeightfieldComponent& c) {
         hs.value(e.bits());
-        hs.value(c.resolution), hs.value(c.revision), hs.value(c.offset), hs.value(c.spacing);
+        // height_revision: in-place edits (run-time sculpting, holes) re-cook the touched tiles.
+        hs.value(c.resolution), hs.value(c.revision), hs.value(c.height_revision), hs.value(c.offset), hs.value(c.spacing);
         hs.value(c.heights.get());
         const math::Mat4 m = rigid(scene.world_matrix(e));
         hs.bytes(&m, sizeof(m));

@@ -217,6 +217,35 @@ Result<std::shared_ptr<const scene::ProceduralMesh>> build_chunk(const Heightfie
         }
     emit_grid(mesh.indices, 1);
     emit_skirts(mesh.indices, 1);
+    // Holes (ADR-0411): drop every triangle (and skirt quad) touching a hole sample, the rule
+    // the collider uses. Coarser levels would have to cut whole coarse cells or crack against
+    // the cut ones, so a chunk with a hole keeps full detail.
+    bool holed = false;
+    if (hf.has_holes())
+        for (std::int32_t z = oz; z <= oz + q && !holed; ++z)
+            for (std::int32_t x = ox; x <= ox + q && !holed; ++x) holed = hf.hole(x, z);
+    if (holed) {
+        const auto sample_of = [&](std::uint32_t v) {
+            if (v >= n * n) { // skirt vertex: below grid vertex k of edge e
+                const std::uint32_t e = (v - n * n) / n, k = (v - n * n) % n;
+                v = e == 0 ? k : e == 1 ? kChunkQuads * n + k : e == 2 ? k * n : k * n + kChunkQuads;
+            }
+            return std::pair{ox + static_cast<std::int32_t>(v % n), oz + static_cast<std::int32_t>(v / n)};
+        };
+        std::vector<std::uint32_t> kept;
+        kept.reserve(mesh.indices.size());
+        for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            bool cut = false;
+            for (std::size_t k = 0; k < 3 && !cut; ++k) {
+                const auto [sx, sz] = sample_of(mesh.indices[t + k]);
+                cut = hf.hole(sx, sz);
+            }
+            if (!cut) kept.insert(kept.end(), mesh.indices.begin() + static_cast<std::ptrdiff_t>(t),
+                                  mesh.indices.begin() + static_cast<std::ptrdiff_t>(t + 3));
+        }
+        mesh.indices = std::move(kept);
+        return scene::publish_mesh(std::move(mesh));
+    }
     std::uint32_t level = 0;
     for (std::uint32_t st = 2; st <= kChunkQuads; st *= 2, ++level) {
         scene::ProceduralMesh::Lod lod;
@@ -307,6 +336,13 @@ std::shared_ptr<Heightfield> TerrainSystem::data(const Uuid& id) {
     return d;
 }
 
+namespace {
+// Collider sample: metres, or physics' no-collision value on a hole (ADR-0411).
+float collision_height(const Heightfield& hf, std::size_t i, float height) noexcept {
+    return hf.has_holes() && hf.holes[i] != 0 ? physics::kHeightfieldHole : hf.heights[i] * height;
+}
+} // namespace
+
 void TerrainSystem::update(Scene& scene) {
     VICTUS_PROFILE_SCOPE("terrain.update");
     stats_.terrains = 0;
@@ -391,7 +427,7 @@ void TerrainSystem::update(Scene& scene) {
             if (rect.empty()) rect = {0, 0, last, last}; // revision moved without a chunk: be safe
             auto& heights = *rt->collision_heights;
             for (std::uint32_t z = rect.z0; z <= rect.z1; ++z)
-                for (std::uint32_t x = rect.x0; x <= rect.x1; ++x) heights[hf->index(x, z)] = hf->heights[hf->index(x, z)] * size.y;
+                for (std::uint32_t x = rect.x0; x <= rect.x1; ++x) heights[hf->index(x, z)] = collision_height(*hf, hf->index(x, z), size.y);
             shape->dirty.include(rect);
             ++shape->height_revision;
             rt->collision_revision = hf->revision;
@@ -401,7 +437,7 @@ void TerrainSystem::update(Scene& scene) {
         physics::StaticHeightfieldComponent out;
         out.resolution = hf->resolution;
         auto heights = std::make_shared<std::vector<float>>(hf->heights.size());
-        for (std::size_t i = 0; i < hf->heights.size(); ++i) (*heights)[i] = hf->heights[i] * size.y;
+        for (std::size_t i = 0; i < hf->heights.size(); ++i) (*heights)[i] = collision_height(*hf, i, size.y);
         rt->collision_heights = heights;
         out.heights = std::move(heights);
         out.height_range = {0.0f, size.y}; // normalized heights 0..1 scaled by size.y
@@ -451,6 +487,7 @@ std::optional<float> height_at(Scene& scene, Entity entity, float x, float z) {
         t = (*h - local.y) / up.y;
     }
     const math::Vec3 p = local + up * t;
+    if (local_hole(*rt->data, rt->built_size, p.x, p.z)) return std::nullopt; // no ground in a hole
     return m.transform_point({p.x, *h, p.z}).y;
 }
 

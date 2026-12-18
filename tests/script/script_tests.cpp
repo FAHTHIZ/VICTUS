@@ -2162,6 +2162,13 @@ function M:update()
     assert(math.abs(terrain.height(20, 20) - 7) < 0.1, "flatten " .. tostring(terrain.height(20, 20)))
     for i = 1, 10 do terrain.brush(20, 20, { mode = "paint", layer = 1, radius = 4 }) end
     for i = 1, 4 do terrain.brush(-20, -20, { mode = "clear", radius = 5 }) end -- a clearing (ADR-0409)
+    assert(terrain.brush(-20, 20, { mode = "hole", radius = 3, falloff = 0 }) > 0, "cave mouth") -- ADR-0411
+    assert(terrain.height(-20, 20) == nil, "no ground in a hole")
+    assert(terrain.height(-20, 26) ~= nil, "ground beside it")
+    terrain.brush(-20, 20, { mode = "fill", radius = 1 })
+    assert(terrain.height(-20, 20) == nil, "a small fill leaves the rim's triangles cut")
+    terrain.brush(-20, 20, { mode = "fill", radius = 5 })
+    assert(terrain.height(-20, 20) ~= nil, "filled")
     assert(terrain.brush(500, 500, { radius = 2 }) == 0, "off every terrain")
     assert(not pcall(terrain.brush, 0, 0, { mode = "dig" }), "unknown mode")
     assert(not pcall(terrain.brush, 0, 0, { mode = "flatten" }), "flatten needs height")

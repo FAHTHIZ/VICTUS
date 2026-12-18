@@ -401,6 +401,47 @@ TEST_CASE("navigation: static height fields (terrain) are walkable and steep rid
     CHECK_FALSE(nav3.valid());
 }
 
+TEST_CASE("navigation: height-field holes are not walkable and in-place edits re-cook (ADR-0411)") {
+    // Flat field with a band of hole samples (x 15..17, z 0..23): paths go round it near +z.
+    Scene s;
+    const Entity t = s.create("Terrain");
+    physics::StaticHeightfieldComponent hf;
+    hf.resolution = 33;
+    auto heights = std::make_shared<std::vector<float>>(33 * 33, 1.0f);
+    for (int z = 0; z <= 23; ++z)
+        for (int x = 15; x <= 17; ++x) (*heights)[static_cast<std::size_t>(z) * 33 + static_cast<std::size_t>(x)] = physics::kHeightfieldHole;
+    hf.heights = heights;
+    hf.offset = {-12, 0, -12};
+    hf.spacing = {0.75f, 0.75f};
+    hf.revision = 1;
+    s.world().add<physics::StaticHeightfieldComponent>(t, hf);
+    s.update_transforms();
+    NavigationSystem nav;
+    REQUIRE(nav.build(s).ok());
+    REQUIRE(nav.valid());
+    CHECK(nav.stats().source_triangles < 32u * 32u * 2u);
+    CHECK_FALSE(nav.nearest({0, 1, -5}, {0.3f, 2, 0.3f})); // over the hole
+    std::vector<math::Vec3> path;
+    bool partial = true;
+    REQUIRE(nav.find_path({-8, 1, -5}, {8, 1, -5}, path, &partial));
+    CHECK_FALSE(partial);
+    bool around = false;
+    for (const auto& p : path) around |= p.z > 5.0f;
+    CHECK(around);
+
+    // Filling the samples in place (same array, height_revision bumped, as the terrain does for
+    // edits) is picked up by ensure_built: the straight path is open again.
+    auto* c = s.world().get<physics::StaticHeightfieldComponent>(t);
+    auto& h = const_cast<std::vector<float>&>(*c->heights);
+    std::fill(h.begin(), h.end(), 1.0f);
+    ++c->height_revision;
+    const std::uint32_t builds = nav.stats().builds;
+    REQUIRE(nav.ensure_built(s).ok());
+    CHECK(nav.stats().builds == builds + 1);
+    REQUIRE(nav.find_path({-8, 1, -5}, {8, 1, -5}, path));
+    CHECK(path_length(path) == doctest::Approx(16.0f).epsilon(0.05));
+}
+
 TEST_CASE("navigation: static triangle-mesh colliders are walkable with their concave shape") {
     // Two 10 x 10 slabs at y = 0 separated by a 2 m gap along x, as one triangle-mesh collider.
     scene::ProceduralMesh pm;

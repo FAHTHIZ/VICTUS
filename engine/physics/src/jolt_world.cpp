@@ -1297,6 +1297,8 @@ private:
         f.id = {};
     }
 
+    static_assert(kHeightfieldHole == JPH::HeightFieldShapeConstants::cNoCollisionValue);
+
     bool create_field(Entity e, const StaticHeightfieldComponent& c, const Pose& pose, Field& out) {
         const std::uint32_t n = c.resolution;
         if (n < 2 || !c.heights || c.heights->size() != static_cast<std::size_t>(n) * n) return false;
@@ -1345,15 +1347,25 @@ private:
         const std::uint32_t sx = x1 - x0, sz = z1 - z0;
         std::vector<float> block(static_cast<std::size_t>(sx) * sz, JPH::HeightFieldShapeConstants::cNoCollisionValue);
         float ymin = hi, ymax = lo;
+        bool any_hole = false;
         for (std::uint32_t z = z0; z < z1; ++z)
             for (std::uint32_t x = x0; x < x1; ++x) {
                 if (x >= n || z >= n) continue; // padding beyond the field has no collision
-                const float y = c.offset.y + (*c.heights)[static_cast<std::size_t>(z) * n + x];
+                const float raw = (*c.heights)[static_cast<std::size_t>(z) * n + x];
+                if (raw == kHeightfieldHole) { // the block is prefilled with no-collision
+                    any_hole = true;
+                    continue;
+                }
+                const float y = c.offset.y + raw;
                 if (!(y >= lo && y <= hi)) return false;
                 block[static_cast<std::size_t>(z - z0) * sx + (x - x0)] = y;
                 ymin = std::min(ymin, y);
                 ymax = std::max(ymax, y);
             }
+        if (any_hole || ymin > ymax) { // something may stand where the ground went: wake the whole range
+            ymin = lo;
+            ymax = hi;
+        }
         const JPH::Vec3 com = f.shape->GetCenterOfMass();
         f.shape->SetHeights(x0, z0, sx, sz, block.data(), static_cast<std::intptr_t>(sx), *temp_);
         auto& bi = system_->GetBodyInterface();

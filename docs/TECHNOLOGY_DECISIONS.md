@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0411: Terrain holes cut the surface, collision, queries, foliage and navmesh
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Terrain (ADR-0063) was a closed heightfield, so a cave mouth, tunnel entrance, mine shaft or well could not be made: the ground covered every opening and its collider stopped the player. KNOWN_LIMITATIONS listed "no terrain holes". Unreal (Landscape visibility layer), Unity (`TerrainData.SetHoles`, the Paint Holes tool) and Godot plugins (Terrain3D) all cut holes with a brush. Jolt's height field already supports holes: a sample of `cNoCollisionValue` removes every triangle touching it. Separately, navmeshes ignored in-place height edits (only a collider rebuild changed their hash), so run-time digging never re-cooked them.
+
+**Decision:**
+- `Heightfield::holes`: one byte per sample, nonzero = hole, empty = no holes. A surface triangle is gone when any of its three samples is a hole, with the x = z diagonal split the mesh, `local_height` and Jolt all use, so what you see, what you stand on and what rays meet match exactly. `hole_at`, `local_hole` answer it.
+- Mesh: chunks drop those triangles and the skirt quads under hole samples. A chunk with a hole keeps only full detail (no coarser LODs), because coarse cells would either cut too much or crack against the cut ones.
+- Collision: hole samples become `physics::kHeightfieldHole` (= Jolt's no-collision value) in the collider, both on rebuild and in the in-place dirty-rectangle update, which skips the range check for them and wakes bodies over the whole height range so things standing there fall.
+- Queries: `raycast_local` falls through holes (only a crossing from above counts after a hole), `height_at` / `sample_at` / `terrain.height` return nothing over a hole, foliage does not scatter there.
+- Navmesh: height-field triangles touching a hole (a strided coarse cell when any sample inside is a hole) are left out. The navmesh change hash now includes `height_revision`, so any in-place edit (sculpting, holes, run-time `terrain.brush`) re-cooks the tiles it touches.
+- `BrushMode::Hole` / `Fill` cut or close samples where the brush weight is at least one half (binary, strength only gates it). Studio Terrain Tools gain Hole (8) and Fill (9), Shift swaps them, strokes are one "Cut terrain holes" undo step; regions carry the mask. `terrain.brush` takes `mode = "hole"` / `"fill"` (no new Luau name).
+- `.vterrain` version 3 uses the header flags (1 = foliage mask, 2 = holes) and appends the hole bytes after the foliage section; files are still written with the lowest version that holds their data (1 without masks, 2 with only foliage).
+
+**Consequences:** Cave and tunnel entrances are a brush stroke, saved with the terrain and undoable. The terrain stays a single surface: the cave itself is a mesh under the hole, and hole edges are as coarse as the sample spacing. Chunks with holes cost full-detail triangles at any distance. Tests: `victus_terrain_tests -tc="*holes*"`, `victus_navigation_tests -tc="*holes*"`, `victus_script_tests -tc="*terrain.brush*"`.
+
 ### ADR-0410: Body shape shapes the face through the head, jaw and eye joints
 
 **Status:** Accepted (2026-12-18).

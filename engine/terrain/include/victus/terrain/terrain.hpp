@@ -16,10 +16,11 @@
 // ignored (use `size`).
 //
 // .vterrain (binary, little endian):
-//   "VTRN"  u32 version (1 or 2)  u32 resolution  u32 flags (0)
+//   "VTRN"  u32 version (1, 2 or 3)  u32 resolution  u32 flags (version 3: 1 = foliage, 2 = holes)
 //   u16 heights[resolution^2]      normalized height * 65535, row-major
 //   u32 splat[resolution^2]        RGBA8 layer weights, layer 0 in the lowest byte
-//   u8  foliage[resolution^2]      version 2 only: foliage density 0..255 (ADR-0409)
+//   u8  foliage[resolution^2]      version 2, or 3 with flag 1: foliage density 0..255 (ADR-0409)
+//   u8  holes[resolution^2]        version 3 with flag 2: 1 = hole sample (ADR-0411)
 //   u64 FNV-1a 64 of every preceding byte
 #pragma once
 
@@ -43,8 +44,9 @@
 namespace victus::terrain {
 
 inline constexpr std::string_view kTerrainExtension = ".vterrain";
-// 2 adds the foliage density mask (ADR-0409); files without one are still written as 1.
-inline constexpr std::uint32_t kTerrainVersion = 2;
+// 2 adds the foliage density mask (ADR-0409), 3 the hole mask and section flags (ADR-0411);
+// every file is written with the lowest version that holds its data.
+inline constexpr std::uint32_t kTerrainVersion = 3;
 inline constexpr std::uint32_t kChunkQuads = 32;      // quads per chunk side
 inline constexpr std::uint32_t kMinResolution = 33;   // samples per side: 2^n + 1, 33 .. 4097
 inline constexpr std::uint32_t kMaxResolution = 4097;
@@ -61,6 +63,10 @@ struct Heightfield {
     // Foliage density per sample, 0..255 (ADR-0409), painted with the Plant and Clear brushes.
     // Empty means full density everywhere; the first foliage stroke fills it with 255.
     std::vector<std::uint8_t> foliage;
+    // Holes (ADR-0411) for caves, tunnels and wells: nonzero marks a hole sample. Every surface
+    // triangle touching a hole sample is gone from the mesh, collision, ray casts, height queries,
+    // foliage and the navmesh (the rule Jolt's height field uses). Empty means no holes.
+    std::vector<std::uint8_t> holes;
     // Bumped on every edit, overall and for each chunk whose geometry the edit touched (runtime
     // only). Every TerrainSystem compares them with what it built, so several scenes (edit and
     // play copies) can share one heightfield and all follow its edits.
@@ -80,6 +86,13 @@ struct Heightfield {
     [[nodiscard]] bool has_foliage_mask() const noexcept { return !foliage.empty() && foliage.size() == heights.size(); }
     // Makes the foliage mask explicit (255 everywhere) so a brush can lower it.
     void ensure_foliage_mask();
+    [[nodiscard]] bool has_holes() const noexcept { return !holes.empty() && holes.size() == heights.size(); }
+    // Hole flag of a sample (false outside the grid or without a mask).
+    [[nodiscard]] bool hole(std::int32_t x, std::int32_t z) const noexcept;
+    // True when the surface triangle at grid coordinates (gx, gz) (sample units, the same x = z
+    // diagonal split as the mesh) touches a hole sample.
+    [[nodiscard]] bool hole_at(float gx, float gz) const noexcept;
+    void ensure_hole_mask();
     [[nodiscard]] std::uint32_t chunks_per_side() const noexcept { return resolution > 1 ? (resolution - 1) / kChunkQuads : 0; }
     // Records an edit of the inclusive sample rectangle: bumps the revision and that of every
     // chunk whose vertices (or normals, one sample further) the rectangle reaches.
@@ -159,8 +172,11 @@ void register_components();
                                                                                std::uint32_t cx, std::uint32_t cz);
 // Smooth normal at a sample from central differences (local space).
 [[nodiscard]] math::Vec3 sample_normal(const Heightfield& hf, math::Vec3 size, std::int32_t x, std::int32_t z) noexcept;
-// Local-space height at local (x, z), or nullopt outside the terrain.
+// Local-space height at local (x, z), or nullopt outside the terrain. Holes are ignored here:
+// it is the surface the samples describe (see local_hole).
 [[nodiscard]] std::optional<float> local_height(const Heightfield& hf, math::Vec3 size, float x, float z) noexcept;
+// True when local (x, z) lies over a hole (ADR-0411).
+[[nodiscard]] bool local_hole(const Heightfield& hf, math::Vec3 size, float x, float z) noexcept;
 
 // Surface shader (pbr.frag `surface()` function) that blends the four layers: material texture
 // slots base colour, metal-rough, normal and emissive carry the layer 0..3 textures, shader
@@ -217,7 +233,8 @@ private:
 void add_terrain_systems(gameplay::Simulation& sim, TerrainSystem& system);
 
 // World-space height of the terrain on `entity` below/above world (x, z), using the entity's
-// world transform; nullopt when the entity has no resolved terrain or the point is outside.
+// world transform; nullopt when the entity has no resolved terrain, the point is outside or
+// over a hole.
 [[nodiscard]] std::optional<float> height_at(scene::Scene& scene, scene::Entity entity, float x, float z);
 // The first terrain (in entity order) covering world (x, z): its world-space height.
 [[nodiscard]] std::optional<float> height_at(scene::Scene& scene, float x, float z);
@@ -297,8 +314,9 @@ struct SampleRect {
     friend bool operator==(const SampleRect&, const SampleRect&) = default;
 };
 
-// Plant and Clear raise and lower the foliage density mask (ADR-0409).
-enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear };
+// Plant and Clear raise and lower the foliage density mask (ADR-0409); Hole cuts and Fill closes
+// holes where the brush weight is at least one half (ADR-0411).
+enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill };
 [[nodiscard]] std::string_view brush_mode_name(BrushMode mode) noexcept;
 
 struct Brush {
@@ -324,13 +342,14 @@ struct HeightfieldRegion {
     std::vector<float> heights;
     std::vector<std::uint32_t> splat;
     std::vector<std::uint8_t> foliage; // empty when the field has no foliage mask
+    std::vector<std::uint8_t> holes;   // empty when the field has no hole mask
 };
 [[nodiscard]] HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect);
 // Writes a region back and touch()es it. Regions that do not fit the field are ignored.
 void paste_region(Heightfield& hf, const HeightfieldRegion& region);
 
 // Ray against a heightfield in terrain local space: the first surface point within
-// `max_distance` along the (normalized) direction.
+// `max_distance` along the (normalized) direction. Rays fall through holes.
 [[nodiscard]] std::optional<math::Vec3> raycast_local(const Heightfield& hf, math::Vec3 size, math::Vec3 origin,
                                                      math::Vec3 direction, float max_distance) noexcept;
 
