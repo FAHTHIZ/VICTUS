@@ -780,6 +780,8 @@ int loc_ordinal_category(lua_State* L);
 int entity_play_animation(lua_State* L);
 int entity_animation(lua_State* L);
 int entity_set_hand_pose(lua_State* L);
+int entity_set_body(lua_State* L);
+int entity_body(lua_State* L);
 int entity_set_hand_curl(lua_State* L);
 int entity_hand_pose(lua_State* L);
 int entity_animation_clips(lua_State* L);

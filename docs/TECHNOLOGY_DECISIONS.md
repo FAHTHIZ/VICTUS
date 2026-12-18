@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0352: Body shape, a runtime character creator
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The starter characters are built offline from MakeHuman macro targets (ADR-0179), so a game could not make its own people: every NPC was Orion or Nova at their authored proportions. MetaHuman Creator, Unity's and Godot's character add-ons and MakeHuman itself give designers sliders for height, proportions, muscle and weight. Shipping MakeHuman's dense macro targets would only work on the raw base mesh, not on the processed starter meshes (smoothed, suited, subdivided) or on imported characters.
+
+**Decision:**
+- A `BodyShape` component on an Animator entity (`animation/body_shape.hpp`): `height`, `head`, `neck`, `torso`, `shoulders`, `chest`, `waist`, `hips`, `arms`, `legs`, `hands`, `feet` (1 = as authored) and `muscle`, `weight` (0..1, 0.5 average); nine presets. It reads joints by the VICTUS humanoid names, so it works on every rig with that layout.
+- Lengths: after the controller, layers, twist drivers and hand poses, each body joint's local offset is stretched along its parent's bone axis (taken from the rest pose: toward the segment's child joint, or the parent's axis for twist joints) and its sideways part by the parent's width (hips; chest girth widens the shoulders by half). Joints inside the head, hands and feet scale uniformly. The pelvis offset grows with leg length, and everything below the pelvis with height, so feet stay on the ground.
+- Girth: one 3x3 scale per joint in its bind frame (length along the bone, girth across it, times the group and height scale), published as `BodySkinComponent` on the Animator entity and multiplied into the skinning palette (`joint_world * scale * inverse_bind`). It is not inherited, so a thicker thigh does not inflate the foot, and sockets and attachments keep their size. Muscle and weight map to per-segment girth (upper arm +40 % / +30 % at the extremes, waist +50 % for weight ...).
+- Neutral or disabled shapes cost nothing and remove the renderer data. Luau: `entity:set_body("heroic")` or `entity:set_body({ height = 1.1, muscle = 0.8, preset = "athletic" })`, `entity:body()`.
+
+**Consequences:**
+- Games can build a crowd of distinct people, a character creator screen or a child or giant variant from one model, at runtime and in Studio, without new assets.
+- Girth is a scale, not a sculpt: muscle and fat do not change silhouettes the way MakeHuman's targets do (no bulging biceps or belly shape), and faces do not change. Very large values stretch textures.
+- Character controller capsules, colliders, ragdolls and baked crowds do not follow the shape yet; scale the capsule yourself for large height changes.
+
 ### ADR-0351: Conversation behaviour and Dialogue assets
 
 **Status:** Accepted (2026-12-18).
