@@ -49,6 +49,7 @@ struct PinDesc {
     std::string name;
     PinType type{PinType::Any};
     json::Value default_value; // literal used when a data input is not linked
+    std::string label;         // shown instead of the name when set (Switch cases show their value)
 };
 
 enum class NodeKind : std::uint8_t {
@@ -68,6 +69,12 @@ enum class NodeKind : std::uint8_t {
     Delay,
     While,
     FlipFlop,
+    // ADR-0360: Blueprint-style flow control.
+    Switch,   // runs the output whose case equals the value (config.cases), else default
+    Gate,     // enter/open/close/toggle exec inputs; exit runs while the gate is open (per entity)
+    Cooldown, // lets execution through at most once every N seconds (per entity), else blocked
+    Break,    // leaves the innermost For Range or While loop
+    Reroute,  // an exec knot: in -> out, only for tidying wires
 };
 
 struct NodeDesc {
@@ -86,6 +93,11 @@ struct NodeDesc {
     std::string code;
     std::vector<std::string> output_code;
 };
+
+// Sequence nodes take 2..kMaxSequenceOutputs outputs (config.outputs, default 3); Switch nodes up
+// to kMaxSwitchCases cases (config.cases).
+inline constexpr int kMaxSequenceOutputs = 16;
+inline constexpr std::size_t kMaxSwitchCases = 64;
 
 // Every built-in node type, in palette order.
 [[nodiscard]] std::span<const NodeDesc> node_library();

@@ -3047,6 +3047,19 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0360: Blueprint-grade graph canvas and flow-control nodes
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The visual script canvas drew every node at 100 % with one selected node, no copy and paste, no box selection, no zoom, no reroute knots and fixed three-output Sequences. Unreal Blueprint users rely on all of these daily, and Godot users repeatedly cite the lack of Switch, Gate and Do Once style nodes and the clutter of long wires as reasons visual scripting "does not scale" (Godot 4 removed VisualScript partly for that reason). Drawing also scanned every link for every pin each frame (O(nodes x links)) and `find_node_desc` was a linear search through the whole library.
+
+**Decision:**
+- Canvas: zoom about the cursor (0.2x to 2.5x, Ctrl+0 resets) with level-of-detail labels and culling of off-screen nodes and wires; multi-selection (click, Ctrl/Shift+click, box drag, Ctrl+A) with group drag and grid snap; copy, cut, paste and duplicate as `.vgraph` JSON on the system clipboard (key `victus_graph_clipboard`), so nodes move between graphs and pasted variables are added; align (Shift+W/A/S/D), distribute, straighten (Q), comment around (C), frame selection (F) and frame all (Home); a minimap; wire hover highlight; double-click a wire for a reroute knot, Alt+click a pin or wire to break links, Ctrl+drag an input to move its link; highlighted compatible pins while dragging; node and wire context menus; Tab/Space or right-click opens a ranked search (title prefix first) with arrow-key navigation; a keyboard reference popup.
+- Editor API (all one undo step): `graph_select`, `graph_select_all`, `graph_nodes_in_rect`, `graph_copy_selection`, `graph_paste`, `graph_duplicate_selection`, `graph_delete_selection`, `graph_align_selection`, `graph_distribute_selection`, `graph_straighten_selection`, `graph_insert_reroute`, `graph_break_pin_links`, `set_graph_zoom`, `graph_frame`, `graph_focus_node`, `graph_search_nodes`. `graph_set_config` now removes links to pins that no longer exist.
+- Nodes: Switch on Number and Switch on Text (cases edited in the details panel, one output per case plus Default), Gate (Enter, Open, Close, Toggle, Start Closed), Cooldown (runs at most once per N seconds, else Blocked), Break (leaves the innermost For Range or While; an error elsewhere), For Range Step, Sequence with 2 to 16 outputs, and exec and value Reroute knots (a value knot takes the type of what feeds it). `PinDesc::label` lets dynamic pins show their case value.
+- Performance: per-frame linked-pin sets and a node layout map replace the per-pin link scans; `find_node_desc` uses a hash index.
+
+**Consequences:** Large graphs stay readable and fast to edit without code. Gate and Cooldown keep state on the script instance (`self._vg_gate_N`, `self._vg_cool_N`), so it resets when the instance restarts. Clipboard text is a plain graph document; pasting into a graph of a different domain (material vs script) is refused.
 ### ADR-0354: Conversations hold the player's controls
 
 **Status:** Accepted (2026-12-18).

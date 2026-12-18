@@ -787,6 +787,48 @@ public:
     };
     [[nodiscard]] std::uint32_t graph_paused_node() const;
     [[nodiscard]] std::vector<GraphWatch> graph_watches() const;
+    // Blueprint-style canvas editing (ADR-0360). The selection is a set of nodes; the primary
+    // node (graph_selected_node) is the one the details panel shows and is always part of it.
+    [[nodiscard]] const std::vector<std::uint32_t>& graph_selection() const noexcept { return graph_selection_; }
+    [[nodiscard]] std::uint32_t graph_selected_node() const noexcept { return graph_selected_; }
+    // Replaces the selection (unknown ids are dropped); the first id becomes the primary node.
+    void graph_select(std::vector<std::uint32_t> nodes);
+    void graph_select_all();
+    // Every node whose box touches the graph-space rectangle (x0, y0)-(x1, y1).
+    [[nodiscard]] std::vector<std::uint32_t> graph_nodes_in_rect(float x0, float y0, float x1, float y1) const;
+    // Selected nodes and the links between them as clipboard text (a .vgraph document holding only
+    // them and the variables they use). Empty when nothing is selected.
+    [[nodiscard]] std::string graph_copy_selection() const;
+    // Adds the nodes of clipboard text with fresh ids, their top-left corner at graph position
+    // (x, y), plus any variables they use that this graph lacks, as one undo step. The pasted
+    // nodes become the selection. Empty when the text is not a graph of this domain.
+    std::vector<std::uint32_t> graph_paste(std::string_view text, float x, float y);
+    std::vector<std::uint32_t> graph_duplicate_selection(); // copy + paste, offset a little
+    bool graph_delete_selection();                          // one undo step
+    enum class GraphAlign : std::uint8_t { Left, Right, Top, Bottom, CenterX, CenterY };
+    // Lines up two or more selected nodes (one undo step).
+    bool graph_align_selection(GraphAlign align);
+    // Equal gaps between three or more selected nodes along x or y (one undo step).
+    bool graph_distribute_selection(bool horizontal);
+    // Moves each selected node vertically so its first linked input lines up with the output
+    // feeding it: straight wires (Blueprint's Straighten Connections). One undo step.
+    bool graph_straighten_selection();
+    // Splits a link with a Reroute knot at (x, y): exec links get flow.reroute, data links
+    // value.reroute. Returns the knot, 0 when the link does not exist.
+    std::uint32_t graph_insert_reroute(const graph::GraphLink& link, float x, float y);
+    // Removes every link touching one pin of a node (input or output). One undo step.
+    bool graph_break_pin_links(std::uint32_t node, std::string_view pin, bool output);
+    // Canvas view: zoom (0.2..2.5) and the pan offset, in screen pixels.
+    [[nodiscard]] float graph_zoom() const noexcept { return graph_zoom_; }
+    void set_graph_zoom(float zoom) noexcept;
+    // Zooms and pans so the selection (or every node, when nothing is selected or `all`) fits the
+    // last drawn canvas.
+    void graph_frame(bool all = false);
+    // Centres the view on a node and selects it (diagnostics, runtime errors, search).
+    void graph_focus_node(std::uint32_t node);
+    // Palette search: node types of the open graph's library matching every word of `query`,
+    // best first (title prefix, then title, then type, category and tooltip).
+    [[nodiscard]] std::vector<const graph::NodeDesc*> graph_search_nodes(std::string_view query) const;
     // Writes the instance's current content to its prefab and updates every instance in the scene.
     Status apply_prefab(scene::Entity instance);
     // Discards the instance's overrides and brings it back in line with its prefab.
@@ -1972,7 +2014,20 @@ private:
     std::vector<std::string> graph_undo_, graph_redo_;
     std::string graph_edit_key_;
     std::uint32_t graph_selected_{0};
+    std::vector<std::uint32_t> graph_selection_; // includes graph_selected_ when it is set
     math::Vec2 graph_scroll_{40.0f, 40.0f};
+    float graph_zoom_{1.0f};
+    math::Vec2 graph_canvas_size_{800.0f, 500.0f};   // last drawn canvas, for framing
+    math::Vec2 graph_canvas_origin_{};              // its screen top-left
+    std::optional<math::Vec2> graph_box_start_;     // marquee selection anchor (graph space)
+    bool graph_box_additive_{false};
+    std::vector<std::uint32_t> graph_box_base_;     // selection before an additive marquee
+    int graph_palette_index_{0};                    // keyboard-highlighted palette result
+    graph::GraphLink graph_menu_link_;              // link the wire context menu acts on
+    bool graph_show_minimap_{true};
+    void graph_set_primary(std::uint32_t node);     // selects one node only (0 clears)
+    void graph_prune_selection();
+    void graph_prune_dangling_links(std::uint32_t node);
     struct GraphPinDrag {
         std::uint32_t node{0};
         std::string pin;
