@@ -109,6 +109,24 @@ math::Vec4 Heightfield::weights(float u, float v) const noexcept {
     return sum > 1e-6f ? r * (1.0f / sum) : math::Vec4{1, 0, 0, 0};
 }
 
+float Heightfield::foliage_density(float u, float v) const noexcept {
+    if (resolution == 0 || !has_foliage_mask()) return 1.0f;
+    const auto last = static_cast<float>(resolution - 1);
+    const float x = std::clamp(u, 0.0f, 1.0f) * last, z = std::clamp(v, 0.0f, 1.0f) * last;
+    const auto lim = static_cast<std::int32_t>(resolution) - 1;
+    const auto x0 = std::min(static_cast<std::int32_t>(std::floor(x)), lim), z0 = std::min(static_cast<std::int32_t>(std::floor(z)), lim);
+    const auto x1 = std::min(x0 + 1, lim), z1 = std::min(z0 + 1, lim);
+    const float tx = x - static_cast<float>(x0), tz = z - static_cast<float>(z0);
+    auto d = [&](std::int32_t sx, std::int32_t sz) {
+        return static_cast<float>(foliage[index(static_cast<std::uint32_t>(sx), static_cast<std::uint32_t>(sz))]) / 255.0f;
+    };
+    return std::lerp(std::lerp(d(x0, z0), d(x1, z0), tx), std::lerp(d(x0, z1), d(x1, z1), tx), tz);
+}
+
+void Heightfield::ensure_foliage_mask() {
+    if (!has_foliage_mask()) foliage.assign(heights.size(), 255u);
+}
+
 void Heightfield::touch(std::int32_t x0, std::int32_t z0, std::int32_t x1, std::int32_t z1) noexcept {
     ++revision;
     const std::uint32_t cps = chunks_per_side();
@@ -175,9 +193,10 @@ Result<Heightfield> make_flat(std::uint32_t resolution, float height) {
 std::vector<std::uint8_t> serialize(const Heightfield& hf) {
     std::vector<std::uint8_t> out;
     const std::size_t n = hf.heights.size();
-    out.reserve(kHeaderBytes + n * 6 + 8);
+    const bool mask = hf.has_foliage_mask();
+    out.reserve(kHeaderBytes + n * (mask ? 7 : 6) + 8);
     out.insert(out.end(), kMagic, kMagic + 4);
-    put_u32(out, kTerrainVersion);
+    put_u32(out, mask ? kTerrainVersion : 1u); // version 1 readers still open fields without a mask
     put_u32(out, hf.resolution);
     put_u32(out, 0);
     for (const float h : hf.heights) {
@@ -185,6 +204,7 @@ std::vector<std::uint8_t> serialize(const Heightfield& hf) {
         put_u16(out, static_cast<std::uint16_t>(std::lround(c * 65535.0f)));
     }
     for (const std::uint32_t s : hf.splat) put_u32(out, s);
+    if (mask) out.insert(out.end(), hf.foliage.begin(), hf.foliage.end());
     put_u64(out, fnv1a64(std::span<const std::uint8_t>(out)));
     return out;
 }
@@ -193,11 +213,11 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     if (bytes.size() < kHeaderBytes + 8) return bad("file too small");
     if (std::memcmp(bytes.data(), kMagic, 4) != 0) return bad("not a .vterrain file");
     const std::uint32_t version = get_u32(bytes.data() + 4);
-    if (version != kTerrainVersion) return bad(std::format("unsupported version {} (expected {})", version, kTerrainVersion));
+    if (version < 1 || version > kTerrainVersion) return bad(std::format("unsupported version {} (expected {})", version, kTerrainVersion));
     const std::uint32_t res = get_u32(bytes.data() + 8);
     if (!valid_resolution(res)) return bad(std::format("invalid resolution {}", res));
     const std::size_t n = static_cast<std::size_t>(res) * res;
-    const std::size_t expected = kHeaderBytes + n * 6 + 8;
+    const std::size_t expected = kHeaderBytes + n * (version >= 2 ? 7 : 6) + 8;
     if (bytes.size() != expected) return bad(std::format("size {} does not match resolution {} ({} bytes expected)", bytes.size(), res, expected));
     const std::uint64_t stored = get_u64(bytes.data() + expected - 8);
     if (stored != fnv1a64(bytes.subspan(0, expected - 8))) return bad("checksum mismatch (file is corrupt)");
@@ -208,6 +228,7 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     const std::uint8_t* p = bytes.data() + kHeaderBytes;
     for (std::size_t i = 0; i < n; ++i, p += 2) hf.heights[i] = static_cast<float>(get_u16(p)) / 65535.0f;
     for (std::size_t i = 0; i < n; ++i, p += 4) hf.splat[i] = get_u32(p);
+    if (version >= 2) hf.foliage.assign(p, p + n);
     hf.touch_all();
     return hf;
 }

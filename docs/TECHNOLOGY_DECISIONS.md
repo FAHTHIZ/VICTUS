@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0409: Plant and Clear brushes paint a saved foliage density mask
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Foliage (ADR-0063) grew wherever its splat layer was painted, so the only way to clear a path or a camp site was to repaint the ground texture, and species on `layer = -1` (everywhere) could not be removed at all. KNOWN_LIMITATIONS listed "no foliage paint/erase brush". Unreal (Foliage mode paint/erase), Unity (Paint Details) and Godot plugins (Spatial Gardener) all paint vegetation directly.
+
+**Decision:**
+- `Heightfield::foliage`: one byte of foliage density per sample, empty meaning 255 everywhere, so existing fields cost nothing. `foliage_density(u, v)` samples it bilinearly. One mask per terrain thins every species on it; `Foliage.use_density = false` lets a species ignore it (for example rocks that stay in a clearing).
+- Scatter keeps a candidate when its fixed random `keep` is below `layer weight * density` (or `density` for layer -1). The candidate set and its randoms do not change, so planting density back restores exactly the plants that were cleared.
+- `BrushMode::Plant` and `Clear` move the density toward 255 or 0 like Paint moves splat weights (at least one step per dab). Clear makes the mask on first use; Plant on a field without one changes nothing. Regions for undo carry the mask; a region copied before the first stroke pastes back as full density.
+- `.vterrain` version 2 appends the mask before the checksum; fields without a mask are still written as version 1, so older builds open them. Studio Terrain Tools gain Plant (6) and Clear (7) with Shift swapping them; strokes are one "Paint foliage" undo step. `terrain.brush` takes `mode = "plant"` and `"clear"`, on the run-time copy (ADR-0406).
+
+**Consequences:** Paths, clearings and hand-placed groves are a brush stroke and survive saving. The mask is per terrain, not per species, and at heightfield resolution (about 0.5 m on a 64 m, 129-sample terrain); painting one species over another still uses splat layers. Tests: `victus_terrain_tests -tc="*Plant and Clear*"`, the editor terrain test, `victus_script_tests -tc="*terrain.brush*"`.
+
 ### ADR-0408: Eyes avert their gaze in conversation, modulated by speech and emotion
 
 **Status:** Accepted (2026-12-18).

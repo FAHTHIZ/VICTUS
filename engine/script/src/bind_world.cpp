@@ -115,7 +115,9 @@ int terrain_brush(lua_State* L) {
             else if (m == "smooth") b.mode = terrain::BrushMode::Smooth;
             else if (m == "flatten") b.mode = terrain::BrushMode::Flatten;
             else if (m == "paint") b.mode = terrain::BrushMode::Paint;
-            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint)", lua_tostring(L, -1));
+            else if (m == "plant") b.mode = terrain::BrushMode::Plant;
+            else if (m == "clear") b.mode = terrain::BrushMode::Clear;
+            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear)", lua_tostring(L, -1));
         }
         lua_pop(L, 1);
         b.radius = opt_field_number(L, 3, "radius", b.radius);

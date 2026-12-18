@@ -16,9 +16,10 @@
 // ignored (use `size`).
 //
 // .vterrain (binary, little endian):
-//   "VTRN"  u32 version (1)  u32 resolution  u32 flags (0)
+//   "VTRN"  u32 version (1 or 2)  u32 resolution  u32 flags (0)
 //   u16 heights[resolution^2]      normalized height * 65535, row-major
 //   u32 splat[resolution^2]        RGBA8 layer weights, layer 0 in the lowest byte
+//   u8  foliage[resolution^2]      version 2 only: foliage density 0..255 (ADR-0409)
 //   u64 FNV-1a 64 of every preceding byte
 #pragma once
 
@@ -42,7 +43,8 @@
 namespace victus::terrain {
 
 inline constexpr std::string_view kTerrainExtension = ".vterrain";
-inline constexpr std::uint32_t kTerrainVersion = 1;
+// 2 adds the foliage density mask (ADR-0409); files without one are still written as 1.
+inline constexpr std::uint32_t kTerrainVersion = 2;
 inline constexpr std::uint32_t kChunkQuads = 32;      // quads per chunk side
 inline constexpr std::uint32_t kMinResolution = 33;   // samples per side: 2^n + 1, 33 .. 4097
 inline constexpr std::uint32_t kMaxResolution = 4097;
@@ -56,6 +58,9 @@ struct Heightfield {
     std::uint32_t resolution{0};
     std::vector<float> heights;          // normalized 0..1, resolution^2, row-major (z rows)
     std::vector<std::uint32_t> splat;    // RGBA8 weights per sample (layer 0 = lowest byte)
+    // Foliage density per sample, 0..255 (ADR-0409), painted with the Plant and Clear brushes.
+    // Empty means full density everywhere; the first foliage stroke fills it with 255.
+    std::vector<std::uint8_t> foliage;
     // Bumped on every edit, overall and for each chunk whose geometry the edit touched (runtime
     // only). Every TerrainSystem compares them with what it built, so several scenes (edit and
     // play copies) can share one heightfield and all follow its edits.
@@ -70,6 +75,11 @@ struct Heightfield {
     [[nodiscard]] float sample(float u, float v) const noexcept;
     // Bilinear layer weights at normalized coordinates, normalized to sum to 1.
     [[nodiscard]] math::Vec4 weights(float u, float v) const noexcept;
+    // Bilinear foliage density (0..1) at normalized coordinates; 1 without a mask.
+    [[nodiscard]] float foliage_density(float u, float v) const noexcept;
+    [[nodiscard]] bool has_foliage_mask() const noexcept { return !foliage.empty() && foliage.size() == heights.size(); }
+    // Makes the foliage mask explicit (255 everywhere) so a brush can lower it.
+    void ensure_foliage_mask();
     [[nodiscard]] std::uint32_t chunks_per_side() const noexcept { return resolution > 1 ? (resolution - 1) / kChunkQuads : 0; }
     // Records an edit of the inclusive sample rectangle: bumps the revision and that of every
     // chunk whose vertices (or normals, one sample further) the rectangle reaches.
@@ -249,6 +259,8 @@ struct FoliageComponent {
     // Metres before draw_distance over which clusters dissolve (screen-door dither, smoothed by
     // TAA) instead of popping out (ADR-0407). 0 = hard cut.
     float fade_distance{20.0f};
+    // Follow the terrain's painted foliage density (Plant and Clear brushes, ADR-0409).
+    bool use_density{true};
     std::uint32_t seed{1};
     std::uint32_t max_instances{100000}; // the grid is coarsened to stay below this
 };
@@ -285,7 +297,8 @@ struct SampleRect {
     friend bool operator==(const SampleRect&, const SampleRect&) = default;
 };
 
-enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint };
+// Plant and Clear raise and lower the foliage density mask (ADR-0409).
+enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear };
 [[nodiscard]] std::string_view brush_mode_name(BrushMode mode) noexcept;
 
 struct Brush {
@@ -310,6 +323,7 @@ struct HeightfieldRegion {
     SampleRect rect;
     std::vector<float> heights;
     std::vector<std::uint32_t> splat;
+    std::vector<std::uint8_t> foliage; // empty when the field has no foliage mask
 };
 [[nodiscard]] HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect);
 // Writes a region back and touch()es it. Regions that do not fit the field are ignored.
