@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "parameters": [
+    { "name": "wave", "type": "trigger" },
+    { "name": "celebrate", "type": "trigger" }
+  ],
+  "default_state": "Idle",
+  "states": [
+    { "name": "Idle", "clip": "Idle_Hover" },
+    { "name": "Wave", "clip": "Wave", "loop": false },
+    { "name": "Celebrate", "clip": "Celebrate", "loop": false }
+  ],
+  "transitions": [
+    { "from": "*", "to": "Wave", "duration": 0.2, "conditions": [ { "parameter": "wave" } ] },
+    { "from": "*", "to": "Celebrate", "duration": 0.15, "conditions": [ { "parameter": "celebrate" } ] },
+    { "from": "Wave", "to": "Idle", "duration": 0.3, "exit_time": 1.0 },
+    { "from": "Celebrate", "to": "Idle", "duration": 0.3, "exit_time": 1.0 }
+  ]
+}
