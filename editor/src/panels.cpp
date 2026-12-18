@@ -1632,6 +1632,7 @@ bool Editor::inspect_components(Entity e) {
             l->type = static_cast<LightComponent::Type>(type);
             changed = true;
         }
+        changed |= ImGui::Checkbox("Enabled", &l->enabled);
         changed |= color_edit("Color", l->color, false);
         changed |= ImGui::DragFloat("Intensity", &l->intensity, 0.05f, 0.0f, 1000.0f);
         if (l->type != LightComponent::Type::Directional) changed |= ImGui::DragFloat("Range", &l->range, 0.05f, 0.01f, 1000.0f);
@@ -1806,6 +1807,7 @@ bool Editor::inspect_components(Entity e) {
         ImGui::SameLine();
         changed |= ImGui::Checkbox("Flip Y", &sp->flip_y);
         changed |= ImGui::Checkbox("Unlit", &sp->unlit);
+        changed |= ImGui::Checkbox("Visible", &sp->visible);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ignore lights: 2D lights in 2D scenes, the sun and lamps in 3D scenes");
         if (ImGui::TreeNodeEx("In 3D scenes", ImGuiTreeNodeFlags_SpanAvailWidth)) {
             static constexpr const char* kFacing[] = {"Fixed", "Face camera (upright)", "Face camera (fully)"};

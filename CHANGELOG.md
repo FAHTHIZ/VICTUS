@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Scene: `Light` has `enabled` and `Sprite` has `visible`, so either can be switched off and on again without losing its intensity or tint. Trigger Show and Hide now switch lights and 2D lights too, and a half-transparent sprite comes back half-transparent; `entity:set_visible` works on sprites and lights (ADR-0394).
 - Audio: opt-in microphone with voice activity detection. `audio.microphone_start(opts)` opens the default capture device (returning `false, reason` when there is none), `audio.microphone()` reports `speaking`, the level and the room's noise floor, and `audio.microphone_stop()` closes it. Audio is analysed and discarded, never kept. C++ `AudioEngine::microphone()`, `audio::VoiceDetector` (ADR-0393).
 - Rendering: `shadow_only` render layer. A MeshRenderer on it casts into every shadow map and is never drawn in the main view or reflections; pair it with a `reflection_only` twin for something that is only in the mirror but still has a shadow in the room. Luau `entity:set_render_layer("shadow_only")` (ADR-0392).
 - Audio: binaural voice. A spatial `AudioSource` with `binaural` on (or `audio.play(clip, {position = p, binaural = true})`) is rendered through a spherical-head model: the far ear hears it up to 0.66 ms later and darker, and a source a hand's width from one ear is much louder there, so a whisper sounds at the ear instead of panned to one side (ADR-0391).

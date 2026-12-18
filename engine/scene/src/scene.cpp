@@ -246,6 +246,7 @@ SerializerRegistry::SerializerRegistry() {
             }
             if (!l.cookie.is_nil()) v.set("cookie", uuid_value(l.cookie));
             if (l.type == LightComponent::Type::Directional && l.cookie_size != 10.0f) v.set("cookie_size", l.cookie_size);
+            if (!l.enabled) v.set("enabled", false);
             return v;
         },
         [](LightComponent& l, const Value& v) -> Status {
@@ -260,6 +261,7 @@ SerializerRegistry::SerializerRegistry() {
             l.width = v["width"].as_float(l.width);
             l.height = v["height"].as_float(l.height);
             l.baked = v["baked"].as_bool(l.baked);
+            l.enabled = v["enabled"].as_bool(true);
             if (!read_uuid(v["cookie"], l.cookie)) return bad("Light.cookie");
             l.cookie_size = v["cookie_size"].as_float(l.cookie_size);
             if (!(l.cookie_size > 0.0f)) return bad("Light.cookie_size");
@@ -325,6 +327,7 @@ SerializerRegistry::SerializerRegistry() {
             v.set("flip_x", s.flip_x);
             v.set("flip_y", s.flip_y);
             if (s.unlit) v.set("unlit", true);
+            if (!s.visible) v.set("visible", false);
             if (!s.normal_map_asset.is_nil()) v.set("normal_map", uuid_value(s.normal_map_asset));
             if (s.billboard != SpriteComponent::Billboard::None) v.set("billboard", std::string(sprite_billboard_name(s.billboard)));
             if (!s.cast_shadows) v.set("cast_shadows", false);
@@ -346,6 +349,7 @@ SerializerRegistry::SerializerRegistry() {
             s.flip_x = v["flip_x"].as_bool(false);
             s.flip_y = v["flip_y"].as_bool(false);
             s.unlit = v["unlit"].as_bool(false);
+            s.visible = v["visible"].as_bool(true);
             s.billboard = SpriteComponent::Billboard::None;
             if (const Value* p = v.find("billboard"); p && !p->is_null()) {
                 const auto b = p->is_string() ? parse_sprite_billboard(p->as_string()) : std::nullopt;

@@ -251,6 +251,7 @@ Result<PreparedLightmapBake> prepare_scene_lightmap(scene::Scene& scene, assets:
     }
     bool has_sun = false;
     w.each<scene::LightComponent, scene::WorldTransform>([&](const scene::LightComponent& l, const scene::WorldTransform& wt) {
+        if (!l.enabled) return; // switched off: bakes no light
         render::LightmapLight light;
         light.radiance = rgb(l.color) * finite_nonneg(l.intensity, 0.0f);
         light.cast_shadows = l.shadows;

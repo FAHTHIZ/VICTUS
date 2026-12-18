@@ -90,6 +90,9 @@ struct LightComponent {
     // Directional (ADR-0201): tiled across the ground, `cookie_size` metres per repeat.
     Uuid cookie;
     float cookie_size{10.0f};
+    // Off: the light gives no light, real-time or baked, and keeps every other setting (Trigger
+    // Show/Hide, scripts). Like Light2D's `enabled`.
+    bool enabled{true};
 };
 // Which views draw a mesh (ADR-0282): All, only planar reflections (water, Mirror), or only the
 // main view (left out of reflections).
@@ -177,6 +180,8 @@ struct SpriteComponent {
     Billboard billboard{Billboard::None};
     bool cast_shadows{true};
     float alpha_cutoff{0.5f};
+    // Off: not drawn and casts no 2D shadow; the tint (and its alpha) is kept for when it is shown.
+    bool visible{true};
 };
 [[nodiscard]] std::string_view sprite_billboard_name(SpriteComponent::Billboard b) noexcept;
 [[nodiscard]] std::optional<SpriteComponent::Billboard> parse_sprite_billboard(std::string_view name) noexcept;
