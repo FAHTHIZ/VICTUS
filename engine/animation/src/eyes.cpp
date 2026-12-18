@@ -3,6 +3,7 @@
 #include "victus/animation/eyes.hpp"
 
 #include "victus/animation/animation.hpp"
+#include "victus/animation/lipsync.hpp"
 #include "face_channels.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/scene/reflect.hpp"
@@ -132,6 +133,11 @@ struct EyesState {
     float glance_wait{0}, micro_wait{0}, attention_wait{0};
     float glance_yaw{0}, glance_pitch{0}, micro_yaw{0}, micro_pitch{0};
     bool force_saccade{false};
+    // social gaze (ADR-0408)
+    bool averted{false};
+    float avert_wait{-1};     // seconds to the next look-away or look-back (< 0: not scheduled)
+    float avert_yaw{0}, avert_pitch{0};
+    std::uint32_t aversions{0};
     Entity attended;          // from attend_tag
     Entity focus_entity, focus_head;
     float head_yaw{0}, head_pitch{0};
@@ -271,7 +277,43 @@ float smooth(float current, float target, float tau, float dt) noexcept {
 }
 
 // Where the character wants to look this frame (world), before saccade dynamics.
-Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, const Frame& view, float dt, const EyeBias& bias) {
+// Social gaze aversion (ADR-0408): while attending to someone, alternate between holding their
+// gaze and brief look-aways, so the share of time away matches `share`. Look-aways average about
+// 1.1 s; the holds are as long as that share needs. Away is mostly down and to one side, up and
+// aside when the emotion lifts the eyes (thinking). Returns true when the phase changed.
+bool step_aversion(const EyesComponent&, EyesState& st, float dt, float share, const EyeBias& bias) {
+    if (!(share > 0.0f)) {
+        const bool was = st.averted;
+        st.averted = false;
+        st.avert_wait = -1;
+        return was;
+    }
+    share = std::min(share, 0.9f);
+    constexpr float kAway = 1.1f;
+    const float hold = std::clamp(kAway * (1.0f - share) / share, 0.4f, 20.0f);
+    if (st.avert_wait < 0) {
+        st.averted = false; // a new partner is looked at first
+        st.avert_wait = std::clamp(lognormal(st.rng, hold, 0.5f), 0.3f, 30.0f);
+        return false;
+    }
+    st.avert_wait -= dt;
+    if (st.avert_wait > 0) return false;
+    st.averted = !st.averted;
+    if (st.averted) {
+        st.avert_wait = std::clamp(lognormal(st.rng, kAway, 0.45f), 0.35f, 4.0f);
+        const float side = uniform(st.rng) < 0.5f ? -1.0f : 1.0f;
+        st.avert_yaw = side * (9.0f + 13.0f * uniform(st.rng)) * kDeg;
+        const bool up = finite_or(bias.pitch, 0.0f) > 3.0f && uniform(st.rng) < 0.8f;
+        st.avert_pitch = (up ? (6.0f + 7.0f * uniform(st.rng)) : -(4.0f + 9.0f * uniform(st.rng))) * kDeg;
+        ++st.aversions;
+    } else {
+        st.avert_wait = std::clamp(lognormal(st.rng, hold, 0.5f), 0.3f, 30.0f);
+    }
+    return true;
+}
+
+Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, const Frame& view, float dt, const EyeBias& bias,
+              bool speaking) {
     ecs::World& world = scene.world();
     // Explicit target, then the nearest attended entity in front.
     Entity focus = c.target.is_nil() ? Entity{} : scene.find(c.target);
@@ -303,6 +345,13 @@ Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, 
         st.focus_entity = focus;
         st.focus_head = find_named(scene, focus, "Head");
         st.force_saccade = true;
+        st.averted = false;
+        st.avert_wait = -1;
+    }
+    {
+        const float base = focus.is_null() ? 0.0f : clamp01(speaking ? c.speaking_aversion : c.gaze_aversion);
+        const float share = base * std::clamp(finite_or(bias.aversion, 1.0f), 0.0f, 4.0f);
+        if (step_aversion(c, st, dt, share, bias)) st.force_saccade = true;
     }
     // Idle glances and fixation micro-saccades, both as angle offsets from the view.
     const float wander = finite_or(c.wander, 0.0f) * std::clamp(finite_or(bias.wander, 1.0f), 0.0f, 4.0f);
@@ -345,7 +394,13 @@ Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, 
     body.up = math::normalize(rr.rotate(Vec3{0, 1, 0}));
     body.left = math::normalize(math::cross(body.up, body.fwd));
     float yaw = st.glance_yaw, pitch = st.glance_pitch;
-    if (!focus.is_null()) angles(body, math::normalize(point - view.pos), yaw, pitch);
+    if (!focus.is_null()) {
+        angles(body, math::normalize(point - view.pos), yaw, pitch);
+        if (st.averted) {
+            yaw += st.avert_yaw;
+            pitch += st.avert_pitch;
+        }
+    }
     // Emotion: a sad character looks down, a thinking one up and aside; less so at a target.
     const float hold = focus.is_null() ? 1.0f : 0.4f;
     yaw += st.micro_yaw + finite_or(bias.yaw, 0.0f) * kDeg * hold;
@@ -462,6 +517,10 @@ void register_eyes_components() {
             .field(&EyesComponent::head_follow, "head_follow", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Share of the gaze turn taken by neck and head"})
             .field(&EyesComponent::head_speed, "head_speed", {.min = 0, .max = 3, .speed = 0.01f, .tooltip = "seconds for the head to settle"})
             .field(&EyesComponent::lids_follow, "lids_follow", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Eyelids follow vertical gaze"})
+            .field(&EyesComponent::gaze_aversion, "gaze_aversion",
+                   {.min = 0, .max = 0.9f, .speed = 0.01f, .tooltip = "Share of time looking away from the person it attends to (0 = stare)"})
+            .field(&EyesComponent::speaking_aversion, "speaking_aversion",
+                   {.min = 0, .max = 0.9f, .speed = 0.01f, .tooltip = "The same share while this character speaks"})
             .field(&EyesComponent::eye_left, "eye_left")
             .field(&EyesComponent::eye_right, "eye_right")
             .field(&EyesComponent::head_bone, "head_bone")
@@ -540,7 +599,8 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt, std::uint32_t
         const EyeJoint& view_joint = !st.head.e.is_null() ? st.head : (!st.eye[0].e.is_null() ? st.eye[0] : st.eye[1]);
         if (c.look && have_eyes && !view_joint.e.is_null()) {
             const Frame view = frame_of(scene, view_joint);
-            const Vec3 want = fixation(scene, e, c, st, view, dt, bias);
+            const bool speaking = lipsync_status(scene, e).playing;
+            const Vec3 want = fixation(scene, e, c, st, view, dt, bias, speaking);
             if (!st.has_gaze) {
                 st.gaze = want;
                 st.has_gaze = true;
@@ -678,6 +738,8 @@ EyesStatus eyes_status(Scene& scene, Entity e) {
     s.pitch = st->pitch;
     s.blinks = st->blink.count;
     s.saccades = st->saccades;
+    s.averted = st->averted;
+    s.aversions = st->aversions;
     return s;
 }
 

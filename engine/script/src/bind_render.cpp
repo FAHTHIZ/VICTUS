@@ -1337,7 +1337,7 @@ int entity_blink(lua_State* L) {
     return 1;
 }
 
-// entity:gaze() -> {point, yaw, pitch, blink, saccade, blinks} | nil without Eyes
+// entity:gaze() -> {point, yaw, pitch, blink, saccade, blinks, averted} | nil without Eyes
 int entity_gaze(lua_State* L) {
     auto& s = scene_of(L);
     const Entity eyes = eyes_entity(s, check_live(L, 1, s), false);
@@ -1346,7 +1346,7 @@ int entity_gaze(lua_State* L) {
         lua_pushnil(L);
         return 1;
     }
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     push_vec3(L, st.gaze);
     lua_setfield(L, -2, "point");
     lua_pushnumber(L, st.yaw);
@@ -1359,6 +1359,8 @@ int entity_gaze(lua_State* L) {
     lua_setfield(L, -2, "saccade");
     lua_pushinteger(L, static_cast<int>(st.blinks));
     lua_setfield(L, -2, "blinks");
+    lua_pushboolean(L, st.averted);
+    lua_setfield(L, -2, "averted");
     return 1;
 }
 
