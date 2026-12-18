@@ -527,6 +527,13 @@ void Editor::draw_launcher_new() {
     kit::heading("Create a new project", tk::kTypeTitle);
     kit::subtitle("Pick a starting point. Each one is a small game that runs the moment it opens, and you can change "
                   "everything.");
+    // First-timers see the guided lessons from here too, not only from the Learn page (ADR-0403).
+    ImGui::TextColored(tk::kTextMuted, "First time making a game?");
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_TextLink, tk::kAccent);
+    if (ImGui::TextLink("Try a guided lesson: it builds a game with you, step by step"))
+        set_launcher_page(LauncherPage::Learn);
+    ImGui::PopStyleColor();
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
 
     // Filter: All, 2D, 3D, Hybrid, No code.
