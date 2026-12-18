@@ -67,6 +67,12 @@ layout(std140, set = 2, binding = 0) uniform Params {
     vec4 spin_times[2];
     vec4 spin_values[2];
     uvec4 curve_meta;   // x colour keys, y size keys (0 = linear start/end), z speed keys, w spin keys (0 = 1)
+    vec4 tint_min;      // ADR-0346 per-particle tint: a hash of (slot, birth serial) mixes min..max (flag 32)
+    vec4 tint_max;
+    vec4 field_pos[8];  // ADR-0346 force fields (particles::force_field_acceleration): xyz world position, w strength
+    vec4 field_axis[8]; // xyz unit axis, w radius (0 = everywhere)
+    vec4 field_misc[8]; // x kind (0 attract, 1 vortex, 2 wind), y falloff (1/0), z vortex pull
+    uvec4 field_meta;   // x field count
 } u;
 
 float key_time(vec4 v[2], uint i) { return v[i >> 2u][i & 3u]; }
@@ -144,13 +150,41 @@ vec3 turbulence_at(vec3 p, float ph) {
     return (a + bb * 0.5) * (u.turb.x / 1.5);
 }
 
+vec3 field_accel(vec3 p) {
+    vec3 a = vec3(0.0);
+    for (uint i = 0u; i < min(u.field_meta.x, 8u); ++i) {
+        vec3 d = p - u.field_pos[i].xyz;
+        float dist = length(d);
+        float radius = u.field_axis[i].w;
+        if (radius > 0.0 && dist > radius) continue;
+        float w = (u.field_misc[i].y > 0.5 && radius > 0.0) ? 1.0 - dist / radius : 1.0;
+        float strength = u.field_pos[i].w;
+        vec3 axis = u.field_axis[i].xyz;
+        uint kind = uint(u.field_misc[i].x + 0.5);
+        if (kind == 0u) {
+            if (dist > 1e-4) a -= d * (strength * w / dist);
+        } else if (kind == 1u) {
+            vec3 r = d - axis * dot(d, axis);
+            float rl = length(r);
+            if (rl > 1e-4) a += cross(axis, r) * (strength * w / rl) - r * (u.field_misc[i].z * w / rl);
+        } else {
+            a += axis * (strength * w);
+        }
+    }
+    return a;
+}
+
 void integrate(inout Particle p, float dt, float phase) {
     if (!(dt > 0.0)) return;
+    bool fields = u.field_meta.x > 0u;
+    bool local = (u.meta.w & 1u) == 0u;
+    mat3 to_local = fields && local ? inverse(mat3(u.world)) : mat3(1.0);
     int steps = clamp(int(ceil(dt * 30.0)), 1, 8);
     float h = dt / float(steps);
     float damping = u.gravity_drag.w > 0.0 ? exp(-u.gravity_drag.w * h) : 1.0;
     for (int i = 0; i < steps; ++i) {
         vec3 a = u.gravity_drag.xyz + turbulence_at(p.pos_age.xyz, phase);
+        if (fields) a += local ? to_local * field_accel((u.world * vec4(p.pos_age.xyz, 1.0)).xyz) : field_accel(p.pos_age.xyz);
         p.vel_life.xyz = (p.vel_life.xyz + a * h) * damping;
         float t = p.vel_life.w > 0.0 ? clamp(p.pos_age.w / p.vel_life.w, 0.0, 1.0) : 0.0; // at the step's start
         p.pos_age.xyz += p.vel_life.xyz * (curve_at(u.speed_times, u.speed_values, u.curve_meta.z, t) * h);
@@ -217,7 +251,16 @@ uint flipbook_frame(Particle p) {
     return (f + uint(p.misc.w)) % n;
 }
 
-Instance billboard(Particle p) {
+// particles::gpu_tint
+vec4 tint_of(uint slot, uint serial) {
+    if ((u.meta.w & 32u) == 0u) return u.tint_min;
+    uint h = slot * 747796405u + serial * 2891336453u + 1u;
+    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    h = (h >> 22u) ^ h;
+    return mix(u.tint_min, u.tint_max, float(h >> 8u) * (1.0 / 16777216.0));
+}
+
+Instance billboard(Particle p, uint slot) {
     Instance o;
     o.pos_size = vec4(0.0);
     o.color = vec4(0.0);
@@ -227,7 +270,7 @@ Instance billboard(Particle p) {
     float t = clamp(p.pos_age.w / p.vel_life.w, 0.0, 1.0);
     vec3 pos = world_space ? p.pos_age.xyz : (u.world * vec4(p.pos_age.xyz, 1.0)).xyz;
     float size = max(0.0, size_at(t) * p.misc.z);
-    vec4 col = color_at(t);
+    vec4 col = color_at(t) * tint_of(slot, p.meta.x);
     o.pos_size = vec4(pos, size);
     o.color = vec4(col.rgb * max(0.0, u.size.z), clamp(col.a, 0.0, 1.0));
     float rotation = p.misc.x, aspect = 0.0;
@@ -358,7 +401,7 @@ void main() {
         if (p.pos_age.w < p.vel_life.w) record_trail(p, i);
         state[i] = p;
     }
-    Instance head = billboard(p);
+    Instance head = billboard(p, i);
     instances[i] = head;
     if (u.trail_meta.x > 0u) write_ribbon(p, i, head);
 }

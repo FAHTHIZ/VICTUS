@@ -8,6 +8,7 @@
 #include "victus/core/fs.hpp"
 #include "victus/project/characters.hpp"
 #include "victus/assets/instantiate.hpp"
+#include "victus/particles/effects.hpp"
 
 #include <imgui.h>
 
@@ -203,6 +204,25 @@ Entity Editor::add_character(std::string_view id, Entity parent, math::Vec3 posi
     }
     selection_ = {s.uuid(root)};
     return root;
+}
+
+Entity Editor::add_effect(std::string_view id, Entity parent, math::Vec3 position) {
+    Scene& s = active_scene();
+    auto root = particles::create_effect(s, id, parent, position);
+    if (!root) {
+        notify("cannot add the effect: " + root.error().message, true);
+        return kNullEntity;
+    }
+    s.update_transforms();
+    const particles::EffectPreset* preset = particles::find_effect_preset(id);
+    if (play_state_ == PlayState::Editing) {
+        auto after = capture_subtrees(s, {s.uuid(*root)});
+        undo_.push({std::format("Add {}", preset->name), absent(after), after});
+        update_title();
+    }
+    selection_ = {s.uuid(*root)};
+    if (preset->one_shot) notify(std::string(preset->name) + " plays once: press Play, or select it and use Restart in the Inspector to preview it again");
+    return *root;
 }
 
 Entity Editor::add_ragdoll_lab() {

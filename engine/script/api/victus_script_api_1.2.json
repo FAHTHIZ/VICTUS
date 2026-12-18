@@ -139,6 +139,7 @@
       "count": "function",
       "current": "function",
       "destroy": "function",
+      "effect": "function",
       "find": "function",
       "find_id": "function",
       "instantiate": "function",
@@ -378,3 +379,4 @@
     "update"
   ]
 }
+

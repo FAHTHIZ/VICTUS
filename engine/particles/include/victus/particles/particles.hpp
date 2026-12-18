@@ -28,7 +28,11 @@ class JobSystem;
 
 namespace victus::particles {
 
-enum class Shape : std::uint8_t { Point, Sphere, Cone, Box };
+// Hemisphere, Ring and Line (ADR-0346): Hemisphere emits from the upper half of the sphere
+// outward; Ring emits from the circle of `radius` in the XZ plane within `angle` of +Y (or
+// outward when `ring_outward`); Line emits from a segment along X of length box.x within `angle`
+// of +Y.
+enum class Shape : std::uint8_t { Point, Sphere, Cone, Box, Hemisphere, Ring, Line };
 enum class Blend : std::uint8_t { Alpha, Additive };
 enum class SubEmitterTrigger : std::uint8_t { Death, Birth, Collision };
 
@@ -60,6 +64,28 @@ struct ParticleEmitterComponent {
     float radius{0.1f};        // sphere radius / cone base radius
     float angle{20};           // cone spread half-angle in degrees (Point, Cone, Box)
     math::Vec3 box{1, 1, 1};   // Box: full size
+    bool ring_outward{false};  // Ring: particles leave radially (shockwaves) instead of along +Y
+    // Emission extras (ADR-0346), as in Unity's Main and Emission modules:
+    float start_delay{0};         // seconds after play before the first cycle starts
+    bool prewarm{false};          // looping emitters start fully developed (one cycle, or the longest life)
+    float rate_over_distance{0};  // extra particles per metre the emitter travels (dust behind a runner, tyre smoke)
+    float inherit_velocity{0};    // fraction of the emitter's own velocity given to each new particle
+    // Per-particle tint (ADR-0346): each particle's colour is multiplied by a random mix of
+    // tint_min and tint_max chosen at birth (confetti, varied sparks, autumn leaves). Equal = no variation.
+    math::Color tint_min{1, 1, 1, 1};
+    math::Color tint_max{1, 1, 1, 1};
+    // Force fields (ADR-0346): ParticleForceField entities in the scene push these particles.
+    bool force_fields{true};
+    // Particle lights (ADR-0347, Unity's Lights module): `lights` (0..1) of the particles carry a
+    // real-time point light (no shadows) that moves with them and fades with their alpha; at most
+    // light_max (<= kMaxEmitterLights) per emitter, oldest particles first. CPU emitters only.
+    float lights{0};
+    std::uint32_t light_max{4};
+    float light_range{2};          // metres
+    float light_intensity{2};
+    bool light_particle_color{true}; // colour = the particle's colour; off = light_color
+    math::Color light_color{1, 0.6f, 0.3f, 1};
+    bool light_size_range{false};  // range scales with the particle's size relative to size_start
     float speed_min{1}, speed_max{2};
     math::Vec3 gravity{0, 0, 0}; // acceleration in m/s^2
     float drag{0};             // velocity damping per second
@@ -172,6 +198,39 @@ struct ParticleEmitterComponent {
     Offscreen offscreen{Offscreen::Simulate};
 };
 
+// A force field that pushes the particles of every emitter with `force_fields` on (ADR-0346),
+// like Unity's Particle System Force Field and Godot's GPUParticlesAttractor3D. The field sits at
+// its entity and uses the entity's +Y axis as the vortex axis and the wind direction.
+enum class ForceFieldKind : std::uint8_t {
+    Attract, // pulls towards the centre (negative strength pushes away: explosions, repellers)
+    Vortex,  // swirls around the +Y axis (negative strength turns the other way); `pull` draws inward
+    Wind,    // pushes along +Y (gusts, updrafts, fans)
+};
+struct ParticleForceFieldComponent {
+    bool enabled{true};
+    ForceFieldKind kind{ForceFieldKind::Attract};
+    float strength{5};   // acceleration in m/s^2 at the centre
+    float radius{5};     // metres of influence; 0 = everywhere
+    bool falloff{true};  // fade linearly to nothing at the radius
+    float pull{0};       // Vortex: extra acceleration towards the axis (m/s^2)
+};
+// A field resolved to world space for one update.
+struct ForceField {
+    math::Vec3 position;
+    math::Vec3 axis{0, 1, 0}; // unit
+    ForceFieldKind kind{ForceFieldKind::Attract};
+    float strength{0};
+    float radius{0};
+    bool falloff{true};
+    float pull{0};
+};
+// Fields one update applies (the nearest to the scene origin are not preferred: scene order).
+constexpr std::size_t kMaxForceFields = 8;
+// Acceleration the fields give a particle at world position `p`. Mirrored by particle_sim.comp.
+[[nodiscard]] math::Vec3 force_field_acceleration(std::span<const ForceField> fields, const math::Vec3& p);
+// The scene's enabled force fields in world space, at most kMaxForceFields, in scene order.
+[[nodiscard]] std::vector<ForceField> gather_force_fields(scene::Scene& scene);
+
 // A point of view for particle LOD: its position, and optionally the frustum it renders.
 struct ParticleViewer {
     math::Vec3 position;
@@ -265,6 +324,16 @@ struct GpuEmitterView {
     std::uint64_t spawned{0};    // spawn records issued so far (next index)
     std::span<const GpuSpawnRecord> records; // recent spawns, ascending index (oldest may be trimmed)
     math::Mat4 world{math::Mat4::identity()}; // emitter transform (local-space emitters)
+    std::span<const ForceField> fields;       // ADR-0346: force fields acting on it (valid until the next update)
+};
+
+// A light carried by a particle (ADR-0347), world space.
+inline constexpr std::uint32_t kMaxEmitterLights = 32;
+struct ParticleLight {
+    math::Vec3 position;
+    math::Color color{1, 1, 1, 1};
+    float intensity{0};
+    float range{0};
 };
 
 struct EmitterView {
@@ -278,6 +347,7 @@ struct EmitterView {
     const GpuEmitterView* gpu{nullptr}; // GPU emitters: simulated by the renderer (billboards empty)
     // Mesh emitters (ADR-0215): one world matrix per particle (billboards empty).
     std::span<const math::Mat4> mesh_transforms;
+    std::span<const ParticleLight> lights; // ADR-0347 (CPU emitters with `lights` > 0)
 };
 
 struct EmitterStatus {
@@ -304,6 +374,8 @@ struct ParticleStats {
     std::uint32_t budget_limited{0}, budget_denied{0};
     // ADR-0306: CPU collider queries made and surface contacts this update.
     std::uint32_t collision_queries{0}, collisions{0};
+    // ADR-0346: force fields applied this update (at most kMaxForceFields).
+    std::uint32_t force_fields{0};
 };
 
 struct ParticleSettings {
@@ -336,12 +408,15 @@ public:
     void set_viewers(std::span<const ParticleViewer> viewers);
     void use_scene_cameras();
     [[nodiscard]] std::span<const ParticleViewer> viewers() const noexcept { return viewers_; }
+    // Force fields used by the last update (ADR-0346), in world space.
+    [[nodiscard]] std::span<const ForceField> force_fields() const noexcept { return fields_; }
 
 private:
     ParticleSettings settings_;
     ParticleStats stats_;
     std::vector<ParticleViewer> viewers_;
     bool explicit_viewers_{false};
+    std::vector<ForceField> fields_;
     struct Work;
     std::vector<Work> work_;
 };
@@ -365,6 +440,11 @@ void aim_stretched(Billboard& b, const math::Vec3& velocity, const math::Mat4& v
 // Reference integration of one GPU particle over `dt` seconds starting at emitter time `time`
 // (exactly what particle_sim.comp does, minus depth collision); used by tests and tooling.
 void gpu_integrate(const ParticleEmitterComponent& e, GpuParticle& p, float dt, double time);
+// The same with force fields (ADR-0346): `world` is the emitter transform for local-space emitters.
+void gpu_integrate(const ParticleEmitterComponent& e, GpuParticle& p, float dt, double time, std::span<const ForceField> fields,
+                   const math::Mat4& world);
+// Tint the GPU gives a particle in `slot` born on frame `serial` (ADR-0346; white when tint_min == tint_max).
+[[nodiscard]] math::Color gpu_tint(const ParticleEmitterComponent& e, std::uint32_t slot, std::uint32_t serial);
 // Billboard the GPU writes for a particle (world = emitter transform, view = camera view for
 // stretched particles). Dead particles give size 0.
 [[nodiscard]] Billboard gpu_billboard(const ParticleEmitterComponent& e, const GpuParticle& p, const math::Mat4& world,

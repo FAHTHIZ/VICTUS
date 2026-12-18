@@ -3047,6 +3047,41 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0348: Ready-made particle effects library
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Unity ships sample effect packs, Unreal ships Niagara templates and emitter presets (Fountain, Simple Sprite Burst, Hanging Particulates), and Godot users rely on community libraries. Victus had every particle feature but no starting point: a beginner adding `ParticleEmitter` got a white cone of dots and had to discover gradients, buoyancy, prewarm and additive HDR by trial. The editor's Create menu had no effects at all.
+
+**Decision:** `particles::create_effect(scene, id, parent, position)` (engine/particles/effects.hpp) builds one of 20 tuned, layered effects from ordinary components (no hidden runtime type), grouped Fire (fire, torch, embers), Smoke (smoke column, steam, ground mist), Impact (sparks, explosion, impact dust, blood), Weather (rain, snow, falling leaves), Ambient (dust motes, fireflies, fountain) and Magic (magic swirl, portal, healing aura, confetti). Each is a root entity named after the preset with child emitters, force fields (ADR-0346) and lights; fire carries flickering particle lights (ADR-0347) and a steady glow light, the explosion a light flash. Smoke, dust and mist layers are lit alpha (ADR-0214) so they take the scene's light; cores are additive HDR so bloom makes them glow. Looping effects prewarm. The same list feeds the editor (Create > World and Effects > Particle Effects, grouped by category with tooltips, one undo step; and "Entity: Add Effect: ..." in the command palette) and scripts (`scene.effect(id, {position, parent, lifetime})`, script API 1.2): one-shot effects get a `Lifetime` of `effect_duration` (longest delay + duration + lifetime) so they clean themselves up.
+
+**Consequences:** Every effect is editable afterwards because it is just components; presets are code, so changing a preset does not alter effects already placed in scenes. Limits: the built-in soft disc is the only particle texture (no flipbook smoke or flame sheets ship yet, so flames are built from many overlapping additive discs and smoke from soft lit puffs); rain and blood use CPU collision (one raycast per particle per update, ADR-0306); confetti and leaves use mesh particles whose material is shared, so confetti uses one emitter per colour.
+
+### ADR-0347: Particle lights
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Unity's Lights module and Niagara's Light Renderer let a share of particles carry real lights (sparks lighting a floor, flickering fire, fireflies lighting grass). Victus fire relied on a separate static point light, which does not flicker or move with the flames, and sparks lit nothing.
+
+**Decision:** Emitter fields `lights` (share 0..1 of particles), `light_max` (per emitter, at most `kMaxEmitterLights` = 32), `light_range`, `light_intensity`, `light_particle_color` / `light_color` and `light_size_range`. The CPU path picks carriers by a hash of each particle's birth number, so a particle keeps its light for its whole life and the selection does not shimmer; carriers are scanned oldest first. A light's intensity is scaled by the particle's alpha, so it fades in and out with the particle. `EmitterView::lights` hands them to the scene extraction, which keeps the 64 nearest to the camera each frame and submits them as unshadowed point lights through the normal clustered light path (`ExtractStats::particle_lights`).
+
+**Consequences:** Flicker and moving light come from simulation, not scripts. Limits: CPU emitters only (GPU particle state is not read back); particle lights do not cast shadows, do not affect baked lighting or lit particles (ADR-0214 applies sun and ambient only), and beyond 64 per frame the farthest are dropped without fading.
+
+### ADR-0346: Particle force fields, start delay, prewarm, emission over distance, inherited velocity, new shapes and random tint
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Comparing the particle system feature by feature with Unity's Particle System (Shape module, Inherit Velocity, Emission Rate over Distance, Start Delay, Prewarm, Start Color "random between two colours", Particle System Force Field), Unreal Niagara (Point Attraction Force, Vortex Velocity, Wind Force, Inherit Velocity, Spawn per Unit) and Godot 4 (GPUParticlesAttractor sphere/box/vector field, preprocess, emission shapes ring/points) left gaps that every common effect hits: smoke and rain that start empty when a level loads, dust that cannot follow a running character, no swirl around a portal or pull into a vacuum, no shockwave ring, no strip of sparks along a cable, and every spark in an emitter the same colour.
+
+**Decision:**
+- `ParticleForceField` (Effects): an entity component with `kind` attract (towards its centre; negative strength repels), vortex (swirl about the entity's up axis, plus `pull` towards the axis) or wind (along the entity's up axis), `strength` in m/s^2, `radius` (0 = everywhere) and linear `falloff`. The system gathers up to `kMaxForceFields` = 8 enabled fields once per update in scene order; every emitter with `force_fields` (default on) adds their world-space acceleration to gravity and turbulence on both paths. Local-space emitters evaluate the field at the particle's world position and rotate the result back into emitter space. The same `force_field_acceleration` runs in `particle_sim.comp` (uniform arrays of 8; uniforms grow from 816 to 1248 bytes).
+- `start_delay` holds a cycle's emission after play; `prewarm` (looping emitters) runs one cycle, or the longest lifetime for endless emitters, in 1/20 s steps before the first frame and skips the delay; its sub-emitter events are discarded.
+- `rate_over_distance` spawns per metre the emitter moved (Unity's Rate over Distance, Niagara's Spawn per Unit); `inherit_velocity` gives new particles a fraction of the emitter's world velocity. Movement is the change of the emitter's world origin between updates; jumps of more than 100 m are teleports and count as no movement. Particles spawned in a moving frame are spread back along the frame's path so trails of dust are even rather than clumped at the end points.
+- Shapes Hemisphere, Ring (circle of `radius` in XZ, within `angle` of +Y or radially with `ring_outward`) and Line (along X, length `box.x`).
+- `tint_min`/`tint_max`: each particle multiplies its colour by a random mix chosen at birth. The CPU path draws from the emitter's RNG only when the tints differ, so existing emitters keep the exact same random sequence; the GPU path hashes (slot, birth serial) with a PCG hash (`gpu_tint`, mirrored in the shader) because its state has no spare per-particle channel.
+
+**Consequences:** Effects that previously needed scripts (vacuum pulls, swirling portals, gusts through a corridor, dust trails, prewarmed fog) are now component settings. Limits: fields are spheres/infinite only (no box shapes or vector-field textures as in Godot), at most 8 fields per scene affect particles (the nearest are not prioritised; scene order wins), fields do not affect physics bodies or cloth, prewarm cost is paid on the first update (capped at 60 s of simulation), and GPU tints differ from the CPU path's sequence for the same seed.
+
 ### ADR-0345: First-person, horror and body-camera templates
 
 **Status:** Accepted (2026-12-18).

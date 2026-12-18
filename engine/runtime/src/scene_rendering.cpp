@@ -2490,6 +2490,31 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     std::vector<particles::EmitterView> emitters;
     std::vector<particles::Billboard> stretched;
     particles::gather(scene, emitters);
+    {
+        // Particle lights (ADR-0347): the kMaxParticleLights nearest to the camera, unshadowed.
+        constexpr std::size_t kMaxParticleLights = 64;
+        std::vector<particles::ParticleLight> plights;
+        for (const particles::EmitterView& v : emitters) plights.insert(plights.end(), v.lights.begin(), v.lights.end());
+        const auto dist2 = [&](const particles::ParticleLight& l) {
+            const math::Vec3 d = l.position - camera.position;
+            return math::dot(d, d);
+        };
+        if (plights.size() > kMaxParticleLights) {
+            std::nth_element(plights.begin(), plights.begin() + kMaxParticleLights, plights.end(),
+                             [&](const auto& a, const auto& b) { return dist2(a) < dist2(b); });
+            plights.resize(kMaxParticleLights);
+        }
+        for (const particles::ParticleLight& l : plights) {
+            render::PointLight p;
+            p.position = l.position;
+            p.color = l.color;
+            p.intensity = l.intensity;
+            p.range = l.range;
+            p.cast_shadows = false;
+            renderer.add_point_light(p);
+        }
+        stats.particle_lights = static_cast<std::uint32_t>(plights.size());
+    }
     for (const particles::EmitterView& v : emitters) {
         render::ParticleMaterial pm;
         pm.blend = v.emitter->blend == particles::Blend::Additive ? render::ParticleBlend::Additive : render::ParticleBlend::Alpha;
@@ -2556,6 +2581,15 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             curve(e.spin_over_life, p.spin_keys, p.spin_time, p.spin_value);
             p.world_space = e.world_space;
             p.collide = e.collision;
+            p.tint_min = {e.tint_min.r, e.tint_min.g, e.tint_min.b, e.tint_min.a}; // ADR-0346
+            p.tint_max = {e.tint_max.r, e.tint_max.g, e.tint_max.b, e.tint_max.a};
+            p.field_count = static_cast<std::uint32_t>(std::min(gv.fields.size(), particles::kMaxForceFields));
+            for (std::uint32_t f = 0; f < p.field_count; ++f) {
+                const particles::ForceField& ff = gv.fields[f];
+                p.field_pos[f] = {ff.position.x, ff.position.y, ff.position.z, ff.strength};
+                p.field_axis[f] = {ff.axis.x, ff.axis.y, ff.axis.z, ff.radius};
+                p.field_misc[f] = {static_cast<float>(ff.kind), ff.falloff ? 1.0f : 0.0f, ff.pull, 0.0f};
+            }
             if (e.trail_lifetime > 0 && std::isfinite(e.trail_lifetime)) { // trails (ADR-0110)
                 p.trail_points = std::clamp<std::uint32_t>(e.trail_max_points, 2, 64);
                 p.trail = {e.trail_lifetime, std::max(0.0f, finite(e.trail_min_distance)), std::max(0.0f, finite(e.trail_width)),

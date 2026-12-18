@@ -14,6 +14,7 @@
 #include "victus/navigation/navigation.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/script/script.hpp"
+#include "victus/script/behaviours.hpp"
 #include "victus/sequencer/sequencer.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
@@ -1243,6 +1244,32 @@ return { reset = reset, none = none.valid, alive = fx:particles().alive }
     CHECK(q.value()["reset"].as_bool());
     CHECK_FALSE(q.value()["none"].as_bool());
     CHECK(q.value()["alive"].as_number() == doctest::Approx(0.0));
+}
+
+TEST_CASE("script: scene.effect builds ready-made particle effects (ADR-0348)") {
+    TempDir d("victus_script_effects");
+    auto host = make_host(d);
+    Scene s;
+    auto q = host->eval(R"lua(
+local boom = scene.effect("explosion", { position = vector.create(1, 2, 3) })
+local fire = scene.effect("fire")
+local kept = scene.effect("confetti", { lifetime = 0 })
+local bad = scene.effect("no_such_effect")
+return { boom = boom ~= nil, name = boom.name, x = boom.position.x, fire = fire.name, bad = bad == nil, kept = kept.name }
+)lua", &s);
+    if (!q.ok()) MESSAGE(q.error().message);
+    REQUIRE(q.ok());
+    CHECK(q.value()["boom"].as_bool());
+    CHECK(q.value()["name"].as_string() == "Explosion");
+    CHECK(q.value()["x"].as_number() == doctest::Approx(1.0));
+    CHECK(q.value()["fire"].as_string() == "Fire");
+    CHECK(q.value()["bad"].as_bool());
+    // One-shots clean themselves up; loops and lifetime = 0 stay.
+    const auto* life = s.world().get<script::LifetimeComponent>(s.find_by_name("Explosion"));
+    REQUIRE(life);
+    CHECK(life->seconds > 1.0f);
+    CHECK(s.world().get<script::LifetimeComponent>(s.find_by_name("Fire")) == nullptr);
+    CHECK(s.world().get<script::LifetimeComponent>(s.find_by_name("Confetti")) == nullptr);
 }
 
 TEST_CASE("script: audio one-shots, entity sources and bus control") {
