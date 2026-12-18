@@ -11,6 +11,7 @@
 #include "victus/core/json.hpp"
 #include "victus/core/log.hpp"
 #include "victus/core/pack.hpp"
+#include "victus/gameplay/dialogue.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/project/project.hpp"
 #include "victus/terrain/terrain.hpp"
@@ -279,6 +280,14 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         auto text = fs::read_text((*db)->source_path(r));
         if (!text) errors.push_back(std::format("{}: {}", r.path, text.error().message));
         else if (auto c = animation::Controller::parse(*text, r.path); !c) errors.push_back(std::format("{}: {}", r.path, c.error().message));
+    }
+
+    // Dialogue screenplays: every one must compile (ADR-0351).
+    for (const assets::AssetRecord& r : (*db)->records()) {
+        if (r.kind != assets::AssetKind::Dialogue) continue;
+        auto text = fs::read_text((*db)->source_path(r));
+        if (!text) errors.push_back(std::format("{}: {}", r.path, text.error().message));
+        else if (auto d = gameplay::parse_dialogue(*text); !d) errors.push_back(std::format("{}: {}", r.path, d.error().message));
     }
 
     // Scenes: every scene must load; references to scripts and audio clips must resolve.

@@ -40,6 +40,7 @@ constexpr Blurb kBlurbs[] = {
     {"FirstPersonMovement", "Walk with WASD and look with the mouse through your own eyes, no code needed"},
     {"Flashlight", "A torch the player switches with F, with an optional battery that runs out"},
     {"LightFlicker", "Makes a light flicker like a candle, a failing tube, a slow pulse or a strobe"},
+    {"Conversation", "A branching talk with choices: speakers lip-sync and show emotions (write it as a screenplay)"},
     {"CameraFollow", "Makes a camera follow the player smoothly"},
     {"Health", "Hit points: take damage, flash, respawn or disappear at zero"},
     {"Hazard", "Hurts the player on touch: spikes, lava, enemies (stomp them if stompable)"},

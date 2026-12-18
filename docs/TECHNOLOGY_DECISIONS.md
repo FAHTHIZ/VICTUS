@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0351: Conversation behaviour and Dialogue assets
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** ADR-0350 gave the engine a screenplay format and runner, but a designer still needed code to show it, to make characters talk and to react to choices. Unity's and Godot's dialogue add-ons ship a UI and hooks for lip sync assets; Unreal leaves it to each project.
+
+**Decision:**
+- A `Conversation` behaviour (no code): within `range` of the player, Interact starts the screenplay (a `.vdlg` asset or inline `script`). A dialogue box shows the speaker, typed-out text and up to six choices (Move Y picks, Interact confirms; Interact first completes the typing). Lines fire `dialogue_line`, choices `dialogue_choice`, `<<event name>>` fires `name`, and `conversation_started` / `conversation_ended` bracket it. Walking away ends it.
+- Each speaker is the object of that name (or mapped by `speakers`): it lip-syncs the line (ADR-0349, `#duration=` fits it) and its Animator's `expression` parameter follows the line's emotion (smile/happy... = 2, frown/sad/angry... = 3, surprise/scared... = 4, else 0, as the starter characters' Face layer uses). A `#voice=` tag plays that clip at the speaker.
+- Variables are shared by all conversations in a scene; conditions also read `score`, `health`, `item.<Name>` (count the player carries) and `talked.<Object>` (finished conversations with it).
+- `.vdlg` is a new asset kind (`AssetKind::Dialogue`): Studio accepts it on the field by drag and drop, `victus check` reports compile errors and unreachable sections, and export refuses a screenplay that does not compile.
+
+**Consequences:**
+- An NPC with a written scene, branching choices, talking mouth and facial expressions needs only a Conversation component.
+- The box layout is fixed (bottom of the screen, six choices); restyle it by editing the `Dialogue (Conversation)` UI entities or build your own UI from the events.
+- Movement keys also move the player while a choice is open (the behaviour does not lock movement).
+
 ### ADR-0350: Branching dialogue written as a screenplay
 
 **Status:** Accepted (2026-12-18).

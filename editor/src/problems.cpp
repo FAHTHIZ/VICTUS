@@ -60,6 +60,7 @@ kit::Icon category_icon(Category c) {
         return kit::Icon::Scene;
     case Category::Entity:
         return kit::Icon::Entity;
+    case Category::Dialogue:
     case Category::Localization:
         return kit::Icon::Globe;
     }

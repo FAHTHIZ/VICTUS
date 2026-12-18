@@ -12,6 +12,7 @@
 #include "victus/scene/reflect.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <mutex>
@@ -29,7 +30,7 @@ const std::vector<std::string>& behaviour_names() {
     static const std::vector<std::string> names{"PlatformerMovement", "TopDownMovement", "CameraFollow", "Health",
                                                 "Hazard", "Collectible", "Spawner", "Patrol", "MovingPlatform", "Chase", "Projectile",
                                                 "Shooter", "Lifetime", "Checkpoint", "Goal", "Trigger", "JumpPad", "GameRules",
-                                                "FirstPersonMovement", "Flashlight", "LightFlicker"};
+                                                "FirstPersonMovement", "Flashlight", "LightFlicker", "Conversation"};
     return names;
 }
 
@@ -249,6 +250,23 @@ void register_behaviour_components() {
                    {.tooltip = "Animate: clip played on every second use, e.g. Close; empty = play Animation every time"})
             .field(&TR::passable_when_open, "passable_when_open",
                    {.tooltip = "Animate: the target's colliders let the player through while it is open"})
+            .commit();
+        using CV = ConversationComponent;
+        scene::Schema<CV>("Conversation", cat)
+            .field(&CV::dialogue, "dialogue", {.tooltip = "Screenplay (.vdlg) to play, e.g. dialogue/guard.vdlg", .hint = "dialogue"})
+            .field(&CV::script, "script",
+                   {.tooltip = "The screenplay written here instead of a file: one line per row, e.g. Guard (smile): Hello! then * Bye -> END"})
+            .field(&CV::start, "start", {.tooltip = "Section to start at (# name); empty = the first"})
+            .field(&CV::speakers, "speakers", {.tooltip = "When speaker names differ from object names: Guard=Gate Guard; You=Player"})
+            .field(&CV::player_tag, "player_tag")
+            .field(&CV::range, "range", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Talking distance (m)"})
+            .field(&CV::press_to_talk, "press_to_talk", {.tooltip = "Wait for Interact (E); off = start on coming close"})
+            .field(&CV::once, "once", {.tooltip = "Only the first conversation"})
+            .field(&CV::prompt, "prompt", {.tooltip = "Shown when close; empty = \"Press E to talk\""})
+            .field(&CV::text_speed, "text_speed", {.min = 0, .max = 2000, .speed = 1, .tooltip = "Characters per second; 0 = whole line at once"})
+            .field(&CV::lip_sync, "lip_sync", {.tooltip = "Speakers move their mouths with the words"})
+            .field(&CV::expressions, "expressions", {.tooltip = "Speakers' faces follow the line's emotion (smile, frown, surprise)"})
+            .field(&CV::sound, "sound", {.tooltip = "Played when each line appears", .hint = "audio"})
             .commit();
         using GR = GameRulesComponent;
         scene::Schema<GR>("GameRules", cat)
@@ -1814,13 +1832,377 @@ void messages(ScriptHost::Impl& h, Scene& s, float dt) {
     if (!b.message_owner.is_nil()) {
         const Entity owner = s.find(b.message_owner);
         const auto* oc = owner.is_null() ? nullptr : s.world().get<TriggerComponent>(owner);
-        if (!oc || !oc->inside) b.message_left = 0;
+        const auto* cc = owner.is_null() ? nullptr : s.world().get<ConversationComponent>(owner);
+        if (!(oc && oc->inside) && !(cc && cc->inside && !cc->talking)) b.message_left = 0;
     }
     if (b.message_left > 0) b.message_left -= dt;
     const bool show = b.message_left > 0;
     if (!show && !b.message_shown) return;
     b.message_shown = show;
     show_message(s, show ? b.message : std::string{});
+}
+
+// ---- conversations (ADR-0351) -----------------------------------------------------------------
+
+constexpr const char* kDialogueName = "Dialogue (Conversation)";
+constexpr int kMaxChoices = 6;
+
+// The Face layer of the starter characters: 0 neutral, 1 talk, 2 smile, 3 frown, 4 surprise.
+int expression_for(std::string_view emotion) {
+    std::string e;
+    for (const char ch : emotion) e.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    for (const char* w : {"smile", "happy", "joy", "laugh", "glad", "warm", "pleased", "grin", "amused", "kind"})
+        if (e.find(w) != std::string::npos) return 2;
+    for (const char* w : {"frown", "sad", "angry", "anger", "mad", "upset", "worried", "disgust", "annoyed", "stern", "cold", "hurt"})
+        if (e.find(w) != std::string::npos) return 3;
+    for (const char* w : {"surprise", "shock", "scared", "afraid", "fear", "gasp", "amazed", "startled"})
+        if (e.find(w) != std::string::npos) return 4;
+    return 0;
+}
+
+// Bytes of `text` covering its first `chars` UTF-8 characters.
+std::size_t utf8_prefix(std::string_view text, std::size_t chars) {
+    std::size_t i = 0;
+    while (i < text.size() && chars > 0) {
+        ++i;
+        while (i < text.size() && (static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) ++i;
+        --chars;
+    }
+    return i;
+}
+std::size_t utf8_length(std::string_view text) {
+    std::size_t n = 0;
+    for (const char ch : text)
+        if ((static_cast<unsigned char>(ch) & 0xC0) != 0x80) ++n;
+    return n;
+}
+
+// The object a speaker name refers to: the `speakers` mapping ("Guard=Gate Guard; You=Player"),
+// else the object with that name, else the conversation's own object when the names match.
+Entity speaker_entity(Scene& s, const ConversationComponent& cfg, Entity owner, Entity player, std::string_view speaker) {
+    if (speaker.empty()) return {};
+    std::string name(speaker);
+    std::string_view map = cfg.speakers;
+    while (!map.empty()) {
+        const std::size_t semi = std::min(map.find(';'), map.size());
+        std::string_view pair = map.substr(0, semi);
+        map = semi < map.size() ? map.substr(semi + 1) : std::string_view{};
+        const std::size_t eq = pair.find('=');
+        if (eq == std::string_view::npos) continue;
+        auto trim_sv = [](std::string_view v) {
+            while (!v.empty() && v.front() == ' ') v.remove_prefix(1);
+            while (!v.empty() && v.back() == ' ') v.remove_suffix(1);
+            return v;
+        };
+        if (trim_sv(pair.substr(0, eq)) == speaker) {
+            name = std::string(trim_sv(pair.substr(eq + 1)));
+            break;
+        }
+    }
+    if (name == "Player" && !player.is_null()) return player;
+    const Entity e = s.find_by_name(name);
+    if (!e.is_null()) return e;
+    if (name_of(s, owner) == name) return owner;
+    return {};
+}
+
+Entity child_named(Scene& s, Entity parent, std::string_view name) {
+    for (const Entity c : s.children(parent))
+        if (const auto* n = s.world().get<scene::Name>(c); n && n->value == name) return c;
+    return {};
+}
+
+void set_ui_text(Scene& s, Entity e, std::string_view text, math::Color color = {1, 1, 1, 1}) {
+    if (e.is_null()) return;
+    if (auto* t = s.world().get<gameui::UiTextComponent>(e)) {
+        if (t->text != text) t->text = std::string(text);
+        t->color = color;
+    }
+    if (auto* r = s.world().get<gameui::UiRectComponent>(e)) r->visible = !text.empty();
+}
+
+// The dialogue box: canvas > Box > Speaker, Text, Choice 1..6, Hint. Built on first use.
+Entity dialogue_box(Scene& s) {
+    const Entity root = s.find_by_name(kDialogueName);
+    if (!root.is_null() && !s.children(root).empty()) return s.children(root).front();
+    if (!root.is_null()) s.destroy(root);
+    const Entity canvas_e = s.create(kDialogueName);
+    gameui::UiCanvasComponent canvas;
+    canvas.sort_order = 56;
+    s.world().add<gameui::UiCanvasComponent>(canvas_e, canvas);
+    const Entity box = s.create("Box", canvas_e);
+    gameui::UiRectComponent r;
+    r.anchor_min = r.anchor_max = {0.5f, 1};
+    r.pivot = {0.5f, 1};
+    r.position = {0, -36};
+    r.size = {1120, 300};
+    s.world().add<gameui::UiRectComponent>(box, r);
+    gameui::UiPanelComponent panel;
+    panel.color = {0.05f, 0.06f, 0.09f, 0.88f};
+    s.world().add<gameui::UiPanelComponent>(box, panel);
+    const auto text = [&](const char* name, Vec2 anchor, Vec2 pivot, Vec2 pos, Vec2 size, float font, gameui::TextAlign align, bool bold) {
+        const Entity e = hud_text(s, box, name, anchor, pivot, pos, size, font, align);
+        if (auto* t = s.world().get<gameui::UiTextComponent>(e)) {
+            t->bold = bold;
+            t->vertical_align = gameui::VerticalAlign::Top;
+            t->wrap = true;
+        }
+        return e;
+    };
+    (void)text("Speaker", {0, 0}, {0, 0}, {32, 18}, {1056, 40}, 30, gameui::TextAlign::Left, true);
+    (void)text("Text", {0, 0}, {0, 0}, {32, 64}, {1056, 120}, 28, gameui::TextAlign::Left, false);
+    for (int i = 0; i < kMaxChoices; ++i) {
+        const std::string n = "Choice " + std::to_string(i + 1);
+        (void)text(n.c_str(), {0, 0}, {0, 0}, {48, 64.0f + 36.0f * static_cast<float>(i)}, {1040, 34}, 26, gameui::TextAlign::Left, false);
+    }
+    (void)text("Hint", {1, 1}, {1, 1}, {-28, -14}, {520, 26}, 20, gameui::TextAlign::Right, false);
+    return box;
+}
+
+void hide_dialogue_box(Scene& s) {
+    const Entity root = s.find_by_name(kDialogueName);
+    if (root.is_null() || s.children(root).empty()) return;
+    if (auto* r = s.world().get<gameui::UiRectComponent>(s.children(root).front())) r->visible = false;
+}
+
+void draw_dialogue(ScriptHost::Impl& h, Scene& s, const ScriptHost::Impl::Behaviours::Talk& t) {
+    const Entity box = dialogue_box(s);
+    if (auto* r = s.world().get<gameui::UiRectComponent>(box)) r->visible = true;
+    const gameplay::DialogueRunner& run = *t.runner;
+    const bool choosing = run.state() == gameplay::DialogueState::Choice;
+    const math::Color accent{1.0f, 0.78f, 0.38f, 1};
+    const math::Color dim{0.75f, 0.78f, 0.85f, 1};
+    if (choosing) {
+        set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker, accent);
+        set_ui_text(s, child_named(s, box, "Text"), {});
+        const auto& ch = run.choices();
+        for (int i = 0; i < kMaxChoices; ++i) {
+            const Entity e = child_named(s, box, "Choice " + std::to_string(i + 1));
+            if (i >= static_cast<int>(ch.size())) {
+                set_ui_text(s, e, {});
+                continue;
+            }
+            const bool sel = i == t.selected;
+            set_ui_text(s, e, (sel ? "> " : "   ") + ch[static_cast<std::size_t>(i)].text, sel ? accent : dim);
+        }
+        set_ui_text(s, child_named(s, box, "Hint"), "W/S choose   " + interact_key(h) + " select", dim);
+        return;
+    }
+    for (int i = 0; i < kMaxChoices; ++i) set_ui_text(s, child_named(s, box, "Choice " + std::to_string(i + 1)), {});
+    const std::string& full = run.line().text;
+    const std::string shown = full.substr(0, utf8_prefix(full, static_cast<std::size_t>(t.shown)));
+    set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker, accent);
+    // the narrator's lines (no speaker) are set in a softer colour
+    set_ui_text(s, child_named(s, box, "Text"), shown.empty() ? std::string(" ") : shown,
+                run.line().speaker.empty() ? math::Color{0.82f, 0.85f, 0.92f, 1} : math::Color{1, 1, 1, 1});
+    const bool waiting = run.state() == gameplay::DialogueState::Waiting;
+    set_ui_text(s, child_named(s, box, "Hint"), waiting ? std::string{} : interact_key(h) + " continue", dim);
+}
+
+void set_expression(Scene& s, Entity speaker, int expression) {
+    if (speaker.is_null() || !s.world().alive(speaker)) return;
+    const Entity a = animator_of(s, speaker);
+    if (a.is_null()) return;
+    if (auto* sys = animation::system_of(s)) (void)sys->set_parameter(s, a, "expression", static_cast<float>(expression));
+}
+
+void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool active) {
+    auto& b = h.behaviours;
+    std::vector<Entity> list;
+    s.world().each<ConversationComponent>([&](Entity e, ConversationComponent&) { list.push_back(e); });
+    if (!b.talking.is_null() && (!s.world().alive(b.talking) || !s.world().has<ConversationComponent>(b.talking))) b.talking = {};
+    if (list.empty()) {
+        if (b.dialogue_shown) hide_dialogue_box(s);
+        b.dialogue_shown = false;
+        return;
+    }
+    for (const Entity tr : list) {
+        const ConversationComponent cfg = *s.world().get<ConversationComponent>(tr);
+        auto& t = b.talks[tr];
+        // (re)compile when the screenplay changes
+        const std::string key = cfg.dialogue.empty() ? "inline:" + cfg.script : "file:" + cfg.dialogue;
+        if (key != t.source) {
+            t = {};
+            t.source = key;
+            std::string text = cfg.script;
+            if (!cfg.dialogue.empty()) {
+                auto file = fs::read_text(h.options.assets_root / fs::Path(cfg.dialogue), 4u << 20);
+                if (!file) t.error = std::format("cannot read '{}': {}", cfg.dialogue, file.error().message);
+                else text = std::move(*file);
+            }
+            if (t.error.empty()) {
+                if (auto d = gameplay::parse_dialogue(text)) t.runner = std::make_shared<gameplay::DialogueRunner>(std::make_shared<const gameplay::Dialogue>(std::move(*d)));
+                else t.error = d.error().message;
+            }
+            if (!t.error.empty()) warn_once(h, tr, std::format("Conversation '{}': {}", name_of(s, tr), t.error));
+        }
+        if (!t.runner) continue;
+        Entity who;
+        Box box = bounds_of(s, tr);
+        box.h += Vec3{std::max(cfg.range, 0.0f)};
+        for (const Entity p : tags.get(cfg.player_tag)) {
+            if (p == tr || !s.world().alive(p)) continue;
+            if (const auto* hp = s.world().get<HealthComponent>(p); hp && hp->dead) continue;
+            if (overlaps(box, bounds_of(s, p))) who = p;
+        }
+        auto* c = s.world().get<ConversationComponent>(tr);
+        const bool entered = !who.is_null() && !c->inside;
+        c->inside = !who.is_null();
+        const Entity player = c->talking ? t.player : who;
+        // outside state the screenplay can read
+        t.runner->set_resolver([&s, player](std::string_view name) -> std::optional<json::Value> {
+            if (name == "score") {
+                if (auto sc = behaviours_score(s)) return json::Value(static_cast<double>(*sc));
+                return std::nullopt;
+            }
+            if (name.starts_with("item.") && !player.is_null() && s.world().alive(player))
+                return json::Value(static_cast<double>(gameplay::item_count(s, player, name.substr(5))));
+            if (name.starts_with("talked.")) {
+                const Entity o = s.find_by_name(name.substr(7));
+                const auto* oc = o.is_null() ? nullptr : s.world().get<ConversationComponent>(o);
+                return json::Value(static_cast<double>(oc ? oc->conversations : 0));
+            }
+            if (name == "health" && !player.is_null())
+                if (const auto* hp = s.world().get<HealthComponent>(player)) return json::Value(static_cast<double>(hp->current));
+            return std::nullopt;
+        });
+
+        const auto begin_line = [&] {
+            t.shown = cfg.text_speed > 0 ? 0.0f : 1e9f;
+            t.selected = 0;
+            const auto& line = t.runner->line();
+            const Entity sp = speaker_entity(s, cfg, tr, t.player, line.speaker);
+            if (!t.speaker.is_null() && t.speaker != sp && s.world().alive(t.speaker)) {
+                if (cfg.lip_sync) animation::stop_speaking(s, t.speaker);
+                if (cfg.expressions) set_expression(s, t.speaker, 0);
+            }
+            t.speaker = sp;
+            ++t.line_serial;
+            if (!sp.is_null()) {
+                float duration = 0;
+                if (const std::string_view d = line.tag("duration"); !d.empty()) {
+                    double v = 0;
+                    if (std::from_chars(d.data(), d.data() + d.size(), v).ec == std::errc{}) duration = static_cast<float>(v);
+                }
+                if (cfg.lip_sync) (void)animation::speak(s, sp, line.text, nullptr, duration);
+                if (cfg.expressions) set_expression(s, sp, expression_for(line.emotion));
+            }
+            if (const std::string_view voice = line.tag("voice"); !voice.empty()) play_at(h, s, sp.is_null() ? tr : sp, std::string(voice), "Conversation voice");
+            else play_at(h, s, tr, cfg.sound, "Conversation");
+            Value p = Value::object();
+            p.set("speaker", line.speaker);
+            p.set("text", line.text);
+            p.set("emotion", line.emotion);
+            gameplay::emit_event(s, "dialogue_line", std::move(p), tr);
+        };
+        // after the runner moved: new line, events, shared variables, the end
+        const auto settle = [&](bool moved) {
+            for (const std::string& ev : t.runner->take_events()) gameplay::emit_event(s, ev, trigger_payload(s, t.player), tr);
+            b.dialogue_vars = t.runner->variables();
+            for (const auto& err : t.runner->errors())
+                warn_once(h, tr, std::format("Conversation '{}' line {}: {}", name_of(s, tr), err.line, err.message));
+            const auto st = t.runner->state();
+            if (st == gameplay::DialogueState::Line && moved) begin_line();
+            if (st == gameplay::DialogueState::Choice && moved) {
+                t.selected = 0;
+                if (!t.speaker.is_null() && cfg.lip_sync) animation::stop_speaking(s, t.speaker);
+            }
+            if (st == gameplay::DialogueState::Ended || st == gameplay::DialogueState::Idle) {
+                if (!t.speaker.is_null() && s.world().alive(t.speaker)) {
+                    if (cfg.lip_sync) animation::stop_speaking(s, t.speaker);
+                    if (cfg.expressions) set_expression(s, t.speaker, 0);
+                }
+                t.speaker = {};
+                c = s.world().get<ConversationComponent>(tr);
+                c->talking = false;
+                ++c->conversations;
+                if (b.talking == tr) b.talking = {};
+                gameplay::emit_event(s, "conversation_ended", trigger_payload(s, t.player), tr);
+            }
+        };
+
+        if (!c->talking) {
+            if (who.is_null() || !active) continue;
+            if (cfg.once && c->conversations > 0) continue;
+            if (!b.talking.is_null() && b.talking != tr) continue;
+            const auto* in = input_for(h, who);
+            if (cfg.press_to_talk && !action_pressed(h, in, "interact")) {
+                if (entered || b.message_left <= 0) {
+                    b.message = cfg.prompt.empty() ? "Press " + interact_key(h) + " to talk" : cfg.prompt;
+                    b.message_left = 1e9f;
+                    b.message_owner = s.uuid(tr);
+                }
+                continue;
+            }
+            if (!cfg.press_to_talk && !entered) continue;
+            if (b.message_owner == s.uuid(tr)) b.message_left = 0;
+            t.player = who;
+            t.runner->set_variables(b.dialogue_vars);
+            if (!t.runner->start(cfg.start)) {
+                warn_once(h, tr, std::format("Conversation '{}': no section '{}'", name_of(s, tr), cfg.start));
+                continue;
+            }
+            c = s.world().get<ConversationComponent>(tr);
+            c->talking = true;
+            b.talking = tr;
+            gameplay::emit_event(s, "conversation_started", trigger_payload(s, who), tr);
+            settle(true);
+            continue; // the press that started it does not also skip the first line
+        }
+        if (b.talking != tr) b.talking = tr;
+        if (who.is_null()) { // walked away
+            t.runner->stop();
+            settle(false);
+            continue;
+        }
+        if (!active) continue;
+        const auto* in = input_for(h, t.player);
+        const bool confirm = action_pressed(h, in, "interact");
+        switch (t.runner->state()) {
+            case gameplay::DialogueState::Line: {
+                const float total = static_cast<float>(utf8_length(t.runner->line().text));
+                if (t.shown < total) t.shown += dt * cfg.text_speed;
+                if (confirm) {
+                    if (t.shown < total) {
+                        t.shown = total; // first press finishes the typing
+                    } else {
+                        t.runner->advance();
+                        settle(true);
+                    }
+                }
+                break;
+            }
+            case gameplay::DialogueState::Choice: {
+                const int n = static_cast<int>(t.runner->choices().size());
+                const float v = action_value(h, in, "move_y");
+                if (v > 0.5f && t.prev_move <= 0.5f) t.selected = (t.selected + n - 1) % std::max(n, 1);
+                if (v < -0.5f && t.prev_move >= -0.5f) t.selected = (t.selected + 1) % std::max(n, 1);
+                t.prev_move = v;
+                if (confirm && t.runner->choose(static_cast<std::size_t>(std::clamp(t.selected, 0, std::max(n - 1, 0))))) {
+                    Value p = trigger_payload(s, t.player);
+                    p.set("choice", static_cast<double>(t.selected + 1));
+                    gameplay::emit_event(s, "dialogue_choice", std::move(p), tr);
+                    settle(true);
+                }
+                break;
+            }
+            case gameplay::DialogueState::Waiting:
+                if (t.runner->update(dt)) settle(true);
+                break;
+            case gameplay::DialogueState::Idle:
+            case gameplay::DialogueState::Ended: settle(false); break;
+        }
+    }
+    // the box shows the conversation on screen
+    const Entity on = b.talking;
+    auto it = on.is_null() ? b.talks.end() : b.talks.find(on);
+    if (it != b.talks.end() && it->second.runner && it->second.runner->active()) {
+        draw_dialogue(h, s, it->second);
+        b.dialogue_shown = true;
+    } else if (b.dialogue_shown) {
+        hide_dialogue_box(s);
+        b.dialogue_shown = false;
+    }
 }
 
 // Nearest ancestor-or-self with a network id (the entity whose poses the server records).
@@ -2259,7 +2641,7 @@ bool any_behaviour(Scene& s) {
            w.count<MovingPlatformComponent>() || w.count<ProjectileComponent>() || w.count<ShooterComponent>() || w.count<LifetimeComponent>() ||
            w.count<CheckpointComponent>() || w.count<GoalComponent>() || w.count<GameRulesComponent>() ||
            w.count<TriggerComponent>() || w.count<JumpPadComponent>() || w.count<FirstPersonMovementComponent>() ||
-           w.count<FlashlightComponent>() || w.count<LightFlickerComponent>();
+           w.count<FlashlightComponent>() || w.count<LightFlickerComponent>() || w.count<ConversationComponent>();
 }
 
 } // namespace
@@ -2355,6 +2737,7 @@ void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
             triggers(h, s, tags, doomed);
             jump_pads(h, s, pw, tags, dt);
         }
+        conversations(h, s, tags, dt, active);
         messages(h, s, dt);
         projectile_hits(h, s, pw, tags, dt, doomed);
     }
