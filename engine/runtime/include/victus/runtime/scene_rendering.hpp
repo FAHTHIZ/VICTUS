@@ -98,6 +98,8 @@ struct GpuModel {
                                                                std::optional<assets::TextureCodec>* chosen = nullptr,
                                                                std::uint32_t base_level = 0);
 
+class GroomCache;
+
 class GpuAssetCache {
 public:
     GpuAssetCache(render::GpuContext& ctx, assets::AssetDatabase* db) : ctx_(&ctx), db_(db) {}
@@ -306,8 +308,14 @@ public:
     void rebind(render::GpuContext& ctx);
     [[nodiscard]] render::GpuContext& context() noexcept { return *ctx_; }
     [[nodiscard]] assets::AssetDatabase* database() noexcept { return db_; }
+    // Per-entity groom state (simulation, strands, chunk meshes; ADR-0370), created on first use.
+    [[nodiscard]] GroomCache& grooms();
+    // The job system given to set_async_loading (also runs groom simulation); may be null.
+    [[nodiscard]] jobs::JobSystem* job_system() const noexcept { return jobs_; }
 
 private:
+    std::shared_ptr<GroomCache> grooms_; // shared_ptr: GroomCache is private to the runtime
+    jobs::JobSystem* jobs_{nullptr};
     render::GpuContext* ctx_;
     assets::AssetDatabase* db_;
     std::unordered_map<Uuid, rhi::TextureHandle, UuidHash> textures_;
@@ -471,6 +479,9 @@ struct ExtractStats {
     std::uint32_t fog_volumes{0};    // visible fog volumes submitted (ADR-0098; before camera culling)
     std::uint32_t mirrors{0};        // visible mirrors submitted (ADR-0282; before camera culling)
     std::uint32_t loading_assets{0}; // references skipped because their asset is still loading (async)
+    // Groom components drawn as strands (ADR-0370): grooms, render strands after LOD, strand
+    // chunk draws submitted (before culling) and guides simulated this call.
+    std::uint32_t grooms{0}, groom_strands{0}, groom_chunks{0}, groom_guides{0};
     bool camera_found{false};
 };
 
