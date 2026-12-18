@@ -34,6 +34,7 @@ file(COPY_FILE ${_fonts_cpp}.tmp ${_fonts_cpp} ONLY_IF_DIFFERENT)
 victus_add_module(runtime
     SOURCES
         src/scene_rendering.cpp
+        src/eye_shading.cpp
         src/groom_rendering.cpp
         src/scene_lightmap.cpp
         src/scene_view.cpp

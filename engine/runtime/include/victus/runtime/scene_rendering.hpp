@@ -17,6 +17,7 @@
 #include "victus/render/lightmap.hpp"
 #include "victus/render/scene_renderer.hpp"
 #include "victus/render/sprite_batch.hpp"
+#include "victus/runtime/eye_shading.hpp"
 #include "victus/scene/scene.hpp"
 
 #include <memory>
@@ -85,6 +86,9 @@ struct GpuModel {
     std::vector<animation::AnimationSet::Node> skeleton; // node names/parents for joint binding
     // glTF node.weights by node name (nodes overriding their mesh's default morph weights).
     std::vector<std::pair<std::string, std::vector<float>>> node_morph_weights;
+    // Per mesh: the eyeballs found on it (ADR-0412); those meshes draw with the built-in eye
+    // shader, whose parameters are scaled per draw (eye_shader_params).
+    std::vector<std::optional<EyeSetup>> eyes;
 };
 
 // Uploads a cooked texture: the first block-compressed variant the device can sample (in the
@@ -230,6 +234,8 @@ public:
     void evict_shaders();
     // The built-in terrain surface shader (terrain::terrain_surface_code()), compiled on first use.
     [[nodiscard]] Result<rhi::ShaderHandle> terrain_shader();
+    // The built-in eye surface shader (eye_surface_code(), ADR-0412), compiled on first use.
+    [[nodiscard]] Result<rhi::ShaderHandle> eye_shader();
     // Built-in primitive mesh: "cube", "sphere", "plane", "cylinder". nullptr when unknown.
     [[nodiscard]] const render::GpuMesh* primitive(std::string_view name);
     // GPU copy of a procedural mesh (scene::ProceduralMeshComponent), uploaded on first use and
@@ -362,6 +368,7 @@ private:
     std::unordered_map<Uuid, std::unique_ptr<render::SurfaceVertexStage>, UuidHash> vertex_stages_;
     std::unordered_map<Uuid, render::SurfaceDeclarations, UuidHash> shader_declarations_;
     std::optional<Result<rhi::ShaderHandle>> terrain_shader_;
+    std::optional<Result<rhi::ShaderHandle>> eye_shader_;
     struct ProceduralEntry {
         render::GpuMesh mesh;
         std::uint64_t last_used{0};

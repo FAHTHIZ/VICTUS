@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0412: Eye shading: cornea refraction, a recessed iris and the limbal ring
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Eyes (ADR-0362) moved well, but the eyeball was drawn like any glossy ball: the iris was a picture on its surface, so it did not shift with the viewing angle, the highlight and the diffuse light shared one convex normal, and the limbal ring stayed the same at every angle. KNOWN_LIMITATIONS listed "no eye shading model (cornea, refraction, wet line)". Unreal's eye shading model, Unity HDRP's Eye shader and the Activision/Jimenez eye work refract the view ray through the cornea onto a recessed iris, light the iris with a concave normal and keep the specular on the cornea.
+
+**Decision:**
+- `runtime::find_eyes` finds eyeballs on any skinned model mesh: for each joint whose name names an eye (`Eye.L`, `LeftEye`, `eye_r`, `mixamorig:RightEye`, ...; not lids, lashes, brows or look targets), the vertices weighted mostly to it must lie on a sphere 5-40 mm across (90 % within 0.8-1.25 of the median radius) around the joint's bind position, or around their bounds' centre when the pivot is elsewhere. Lids and faces skinned to eye joints fail the sphere test. The gaze axis is the model's +Z (the glTF and VICTUS humanoid front). The farthest vertex is no guide, because MakeHuman-style proxies carry tissue behind the ball.
+- Those meshes draw with a built-in surface shader (`runtime::eye_surface_code`, compiled once like the terrain shader). Their material, textures and clear coat stay as imported. Per pixel, on the eyeball only (parts sharing the material, such as teeth, are left alone):
+  - It refracts the view ray at the cornea (IOR 1.376) onto an iris plane recessed 12 % of the radius behind the limbus.
+  - It converts the object-space offset to a texture offset through the screen-derivative frame and samples the iris there with `textureGrad`.
+  - It bends the iris normal into a shallow bowl, so the base layer is lit concave while the clear coat keeps the vertex (cornea) normal.
+  - It makes the iris base rough, because the gloss is the cornea's.
+  - It darkens the limbal ring more at grazing angles.
+  - It shades the sclera's corners slightly.
+- Parameters: rows 0 and 1 hold the eye centres and radii in object metres, row 2 the gaze axis and cos(iris half-angle 30°), row 3 the depth, IOR, ring strength and an on flag. They are scaled per draw by the entity's world scale (`eye_shader_params`), for mesh renderers and crowds. A material asset on the renderer replaces the eye shading.
+
+**Consequences:** Nova's and any VICTUS-humanoid character's eyes gain depth and a cornea highlight with no authoring. The frame cost is one extra texture fetch and a few dozen ALU ops on eye pixels only. The tear line (wet meniscus on the lid edge), caustics through the cornea and eye-specific ambient occlusion are not modelled. The iris size is the 30° default, not read from the texture. Tests: `victus_gpu_tests -tc="*eye shading*"` (name rules, synthetic eyes with and without a cornea bulge, lids rejected, Nova's eyes found only on her Eye primitive, and the shader changing her image only on the eyes, front and side).
+
 ### ADR-0411: Terrain holes cut the surface, collision, queries, foliage and navmesh
 
 **Status:** Accepted (2026-12-18).

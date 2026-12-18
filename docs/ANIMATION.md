@@ -594,6 +594,14 @@ back; it looks away more while it speaks. Expression emotions change how often: 
 `thinking`, `sad`, `afraid` and `worried` look away more (`thinking` looks up and aside), `angry`,
 `determined`, `contempt` and `listening` hold the gaze. `g.averted` reports a look-away.
 
+Eyeballs are shaded as eyes (ADR-0412). Any skinned mesh whose vertices bound to an eye joint
+(`Eye.L`, `LeftEye`, `eye_r`, ...) form a ball 5-40 mm across draws with the built-in eye shader. The
+iris is seen through the cornea, so it sits behind the surface and shifts as you move around the
+face. It is lit as a shallow bowl, so light pools on the side away from the lamp, while the
+highlight stays on the glossy cornea. The dark limbal ring around it deepens at grazing angles. The
+mesh keeps its own textures and clear coat; give its renderer a material asset to turn this off.
+The iris is assumed to cover 30° from the eyeball's centre and to face the model's +Z (front).
+
 ## Expression
 
 An `Expression` component on a character root shows emotions on the face, head and eyes
