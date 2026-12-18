@@ -327,6 +327,23 @@ TEST_CASE("gpu strands: Groom components draw through scene extraction with dist
     MESSAGE("far strands " << far_stats.groom_strands);
     CHECK(far_stats.groom_strands < near_stats.groom_strands / 4);
     CHECK(far_stats.groom_strands > 0);
+    // Low tier (ADR-0371): fewer strands at the same distance, and without TAA the strands
+    // draw solid instead of dithered, so the hair stays visible as clean pixels.
+    {
+        RenderSettings low = RenderSettings::preset(QualityTier::Low);
+        CHECK(low.hair_detail < 1.0f);
+        CHECK_FALSE(low.taa);
+        low.bloom = low.fxaa = low.auto_exposure = false;
+        low.render_scale = 1.0f;
+        low.occlusion_culling = false;
+        r.set_settings(low);
+        runtime::ExtractStats low_stats;
+        const auto lowpx = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_low", low_stats);
+        MESSAGE("low tier strands " << low_stats.groom_strands << ", top px " << hair_pixels(lowpx, GH / 8, GH / 2));
+        CHECK(low_stats.groom_strands < shaved_stats.groom_strands);
+        CHECK(hair_pixels(lowpx, GH / 8, GH / 2) > GW * 6);
+        r.set_settings(rs);
+    }
     // Disabled: nothing.
     s.world().get<groom::GroomComponent>(head)->enabled = false;
     runtime::ExtractStats off;

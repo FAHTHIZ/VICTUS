@@ -807,6 +807,9 @@ struct RenderSettings {
     // canopies (ADR-0151) then thin out to fewer, larger cards nearer the camera, trading leaf
     // density for triangles and alpha-tested overdraw. Low: 1.
     std::uint32_t foliage_lod_bias{0};
+    // Strand hair (ADR-0371): scales the projected size groom LOD is chosen from, so strand and
+    // segment counts fall with it (0.1..4). Low: 0.35, Medium: 0.6.
+    float hair_detail{1.0f};
     // Scattered foliage (ADR-0150): each FoliageComponent draws instances within
     // `draw_distance * foliage_distance_scale` (0.25..1), and only those within
     // `foliage_shadow_fraction` (0..1) of that range cast shadows; the rest draw lit but
