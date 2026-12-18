@@ -2,7 +2,7 @@
   "title": "Your first 3D game in VICTUS",
   "template": "3d",
   "voice": "charon",
-  "poster": 56.0,
+  "poster": 57.5,
   "segments": [
     {"text": "Welcome back to VICTUS. This time we will build a small 3D adventure, from an empty scene, in about a minute and a half. Still no code.",
      "actions": [[0, "lesson 3d"]]},

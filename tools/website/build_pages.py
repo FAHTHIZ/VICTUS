@@ -254,7 +254,7 @@ tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer
 <li>Set <strong>Jump Speed</strong> to <code>16</code> and <strong>Max Jumps</strong> to <code>3</code>.</li>
 <li>Press Play. The player now jumps higher and triple jumps.</li></ol>
 <p>Try <strong>Speed</strong>, <strong>Acceleration</strong> and <strong>Coyote Time</strong> (how long after leaving a ledge you can still jump) too.</p></div></div>'''),
-    ('lesson', 'Build one from nothing', '''<p>Now make your own level. In the <strong>Getting Started</strong> panel, press <strong>2D platformer</strong>. The Studio saves your scene and opens an empty one with a camera, a sky and a sun.</p>
+    ('lesson', 'Build one from nothing', '''<p>Now make your own level. In the <strong>Getting Started</strong> panel, press <strong>2D platformer</strong> (or, from the start screen, open <strong>Learn</strong> and press <strong>Start the 2D lesson</strong>). The Studio saves your scene and opens an empty one with a camera, a sky and a sun.</p>
 <p>The lesson has seven steps. Each one ticks itself off as soon as the Studio sees it done, whichever way you did it, and each has a button that does the step for you while you watch.</p>''' +
      shot(B, 'lesson', 'Lesson step 1 done: a green floor in an empty 2D scene, with the lesson panel on the left asking for the player next', 'Step 1 done: the floor. The panel already asks for the player.')),
     ('steps', 'The seven steps', '''<ol class="do">
@@ -277,7 +277,9 @@ tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer
 # ---------------------------------------------------------------- 3D
 tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure in VICTUS Studio without writing code: an animated robot, islands, coins, enemies and a goal.',
          'The same ideas as 2D, one dimension up. Open a finished 3D adventure, look around it, then build your own with the 3D lesson.',
-         ['20 minutes', '3D', 'No code'], [
+         ['20 minutes', '3D', 'No code', 'Video'], [
+    ('watch', 'Watch it first', video(B, 'first-3d-game', 'Video: building a 3D game from an empty scene in VICTUS Studio, narrated',
+          'Under a minute and a half, narrated, with captions: the Studio builds the 3D lesson below step by step, walks the player to the goal and wins. Recorded straight from VICTUS Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>3D</strong> filter.</li>
 <li>Pick <strong>No-Code 3D Adventure</strong>, name it and press <strong>Create Project</strong>.</li>
@@ -295,7 +297,7 @@ tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure 
 <li>Select an island and drag the arrows to move it. Holding <kbd>Ctrl</kbd> while you drag turns snapping on or off.</li>
 <li>Select the patrolling guard: the viewport draws its route in blue. Change the <strong>Offset</strong> of its Patrol and watch the line follow.</li>
 </ol>'''),
-    ('lesson', 'Build one from nothing', '''<p>In <strong>Getting Started</strong>, press <strong>3D adventure</strong>. You get an empty 3D scene with a camera, a sun and an environment, and the same seven steps as the 2D lesson: floor, player, coin, enemy, goal, play, save. In 3D the objects are cubes from <strong>Entity › Cube</strong>.</p>''' +
+    ('lesson', 'Build one from nothing', '''<p>On the start screen, open <strong>Learn</strong> and press <strong>Start the 3D lesson</strong>, or in a project's <strong>Getting Started</strong> panel press <strong>3D adventure</strong>. You get an empty 3D scene with a camera, a sun and an environment, and the same seven steps as the 2D lesson: floor, player, coin, enemy, goal, play, save. In 3D the objects are cubes from <strong>Entity › Cube</strong>.</p>''' +
      shot(B, 'lesson3d_1', 'The 3D lesson after step 1: a long green floor in an empty 3D scene', 'Step 1: the floor.') +
      shot(B, 'lesson3d_5', 'The 3D lesson after five steps: player, coin, enemy and goal cubes one behind the other along a long floor', 'Five steps in. Press Play, click the viewport and hold W: the goal is straight ahead.')),
     ('look', 'Make it look good', f'''<ul class="do">
