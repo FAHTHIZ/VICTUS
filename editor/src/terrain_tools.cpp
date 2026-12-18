@@ -133,12 +133,15 @@ bool Editor::begin_terrain_stroke(Entity t, math::Vec3 world_point, bool invert)
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Lower) terrain_stroke_.brush.mode = terrain::BrushMode::Raise;
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Plant) terrain_stroke_.brush.mode = terrain::BrushMode::Clear;
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Clear) terrain_stroke_.brush.mode = terrain::BrushMode::Plant;
+    else if (invert && terrain_brush_.mode == terrain::BrushMode::Hole) terrain_stroke_.brush.mode = terrain::BrushMode::Fill;
+    else if (invert && terrain_brush_.mode == terrain::BrushMode::Fill) terrain_stroke_.brush.mode = terrain::BrushMode::Hole;
     terrain_stroke_.to_local = math::inverse(terrain::rigid_matrix(wt->matrix));
     terrain_stroke_.last = terrain_stroke_.to_local.transform_point(world_point);
     terrain_stroke_.original.resolution = data->resolution;
     terrain_stroke_.original.heights = data->heights;
     terrain_stroke_.original.splat = data->splat;
     terrain_stroke_.original.foliage = data->foliage;
+    terrain_stroke_.original.holes = data->holes;
     return true;
 }
 
@@ -191,7 +194,12 @@ void Editor::end_terrain_stroke() {
     const auto data = terrains_->data(st.data);
     if (!data) return;
     const bool foliage = st.brush.mode == terrain::BrushMode::Plant || st.brush.mode == terrain::BrushMode::Clear;
-    push_terrain_edit(foliage ? "Paint foliage" : st.brush.mode == terrain::BrushMode::Paint ? "Paint terrain" : "Sculpt terrain", st.data,
+    const bool holes = st.brush.mode == terrain::BrushMode::Hole || st.brush.mode == terrain::BrushMode::Fill;
+    push_terrain_edit(holes     ? "Cut terrain holes"
+                      : foliage ? "Paint foliage"
+                      : st.brush.mode == terrain::BrushMode::Paint ? "Paint terrain"
+                                                                    : "Sculpt terrain",
+                      st.data,
                       terrain::copy_region(st.original, st.changed), terrain::copy_region(*data, st.changed));
 }
 
@@ -269,6 +277,8 @@ void Editor::terrain_viewport_input(math::Vec2 origin, math::Vec2 size, bool hov
         if (ImGui::IsKeyPressed(ImGuiKey_5, false)) terrain_brush_.mode = terrain::BrushMode::Paint;
         if (ImGui::IsKeyPressed(ImGuiKey_6, false)) terrain_brush_.mode = terrain::BrushMode::Plant;
         if (ImGui::IsKeyPressed(ImGuiKey_7, false)) terrain_brush_.mode = terrain::BrushMode::Clear;
+        if (ImGui::IsKeyPressed(ImGuiKey_8, false)) terrain_brush_.mode = terrain::BrushMode::Hole;
+        if (ImGui::IsKeyPressed(ImGuiKey_9, false)) terrain_brush_.mode = terrain::BrushMode::Fill;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) terrain_brush_.radius = std::max(terrain_brush_.radius / 1.15f, 0.25f);
         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) terrain_brush_.radius = std::min(terrain_brush_.radius * 1.15f, 512.0f);
     }
@@ -299,7 +309,9 @@ void Editor::draw_terrain_overlay(render::SceneRenderer& r) {
         }
     };
     const bool foliage = terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear;
-    const math::Color color = foliage                                      ? math::Color{0.35f, 0.95f, 0.35f, 1}
+    const bool hole_mode = terrain_brush_.mode == terrain::BrushMode::Hole || terrain_brush_.mode == terrain::BrushMode::Fill;
+    const math::Color color = hole_mode                                    ? math::Color{0.85f, 0.35f, 1.0f, 1}
+                              : foliage                                    ? math::Color{0.35f, 0.95f, 0.35f, 1}
                               : terrain_brush_.mode == terrain::BrushMode::Paint ? math::Color{0.3f, 0.8f, 1.0f, 1}
                                                                                  : math::Color{1.0f, 0.75f, 0.2f, 1};
     ring(terrain_brush_.radius, color);
@@ -323,9 +335,10 @@ void Editor::draw_terrain_tools() {
     static constexpr terrain::BrushMode kModes[] = {terrain::BrushMode::Raise, terrain::BrushMode::Lower,
                                                     terrain::BrushMode::Smooth, terrain::BrushMode::Flatten,
                                                     terrain::BrushMode::Paint, terrain::BrushMode::Plant,
-                                                    terrain::BrushMode::Clear};
+                                                    terrain::BrushMode::Clear, terrain::BrushMode::Hole,
+                                                    terrain::BrushMode::Fill};
     for (std::size_t i = 0; i < std::size(kModes); ++i) {
-        if (i && i != 5) ImGui::SameLine(); // foliage brushes on their own row
+        if (i && i != 5) ImGui::SameLine(); // foliage and hole brushes on their own row
         const std::string label(terrain::brush_mode_name(kModes[i]));
         if (ImGui::RadioButton(std::format("{} ({})", label, i + 1).c_str(), terrain_brush_.mode == kModes[i])) {
             terrain_brush_.mode = kModes[i];
@@ -347,7 +360,9 @@ void Editor::draw_terrain_tools() {
     }
     if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear)
         ImGui::TextDisabled("Plant and Clear paint where Foliage grows (all species on this terrain).");
-    ImGui::TextDisabled("Shift swaps raise/lower and plant/clear, [ and ] resize, 1-7 pick a mode.");
+    if (terrain_brush_.mode == terrain::BrushMode::Hole || terrain_brush_.mode == terrain::BrushMode::Fill)
+        ImGui::TextDisabled("Hole cuts the surface, collision and navmesh for cave and tunnel entrances; Fill closes it.");
+    ImGui::TextDisabled("Shift swaps raise/lower, plant/clear and hole/fill, [ and ] resize, 1-9 pick a mode.");
     ImGui::Separator();
     int seed = static_cast<int>(terrain_generate_.seed & 0x7fffffff);
     if (ImGui::InputInt("Seed", &seed)) terrain_generate_.seed = static_cast<std::uint64_t>(std::max(seed, 0));

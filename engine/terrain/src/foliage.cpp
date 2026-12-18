@@ -124,7 +124,7 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
             }
             // Height on the drawn triangles (not the bilinear sample) so instances sit on the mesh.
             const auto y = local_height(hf, size, x, z);
-            if (!y) continue;
+            if (!y || local_hole(hf, size, x, z)) continue; // nothing grows over a hole (ADR-0411)
             const float hn = size.y > 0.0f ? *y / size.y : 0.0f;
             if (hn < f.min_height || hn > f.max_height) continue;
             const math::Vec3 n = local_normal(hf, size, x, z);

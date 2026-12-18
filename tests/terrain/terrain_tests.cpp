@@ -735,3 +735,148 @@ TEST_CASE("terrain: Plant and Clear paint the foliage density, saved and undone 
     CHECK(count(hf, f) == full);
     CHECK(brush_mode_name(BrushMode::Clear) == "Clear");
 }
+
+TEST_CASE("terrain: holes cut the mesh, collision, rays, heights and foliage, and are saved and undone (ADR-0411)") {
+    const math::Vec3 size{64, 16, 64};
+    auto flat = make_flat(65, 0.5f);
+    REQUIRE(flat.ok());
+    auto shared = std::make_shared<Heightfield>(std::move(*flat));
+    Heightfield& hf = *shared;
+    CHECK_FALSE(hf.has_holes());
+    CHECK_FALSE(hf.hole_at(32.5f, 32.5f));
+    // Fill on a field without holes does nothing and makes no mask.
+    CHECK(apply_brush(hf, size, {.mode = BrushMode::Fill, .radius = 4, .strength = 1}, 0, 0, 1.0f).empty());
+    CHECK_FALSE(hf.has_holes());
+    const HeightfieldRegion before = copy_region(hf, {24, 24, 40, 40});
+    CHECK(before.holes.empty());
+
+    // A 3 m hole in the middle (samples within the inner half of the brush weight).
+    const SampleRect cut = apply_brush(hf, size, {.mode = BrushMode::Hole, .radius = 3, .strength = 1, .falloff = 0}, 0, 0, 1.0f);
+    REQUIRE(hf.has_holes());
+    CHECK_FALSE(cut.empty());
+    CHECK(hf.hole(32, 32));
+    CHECK_FALSE(hf.hole(32, 40));
+    CHECK(local_hole(hf, size, 0.2f, 0.3f));
+    CHECK_FALSE(local_hole(hf, size, 10, 10));
+    CHECK(local_height(hf, size, 0, 0).has_value()); // the samples still describe a surface
+    // A single sample removes exactly the triangles touching it, like Jolt's height field: with
+    // the x = z diagonal, the cell to its +x/-z keeps one triangle.
+    {
+        auto one = make_flat(33, 0.5f);
+        REQUIRE(one.ok());
+        one->ensure_hole_mask();
+        one->holes[one->index(10, 10)] = 1;
+        CHECK(one->hole_at(10.5f, 10.2f));  // cell (10,10), lower triangle touches (10,10)
+        CHECK(one->hole_at(9.2f, 9.7f));    // cell (9,9) touches it on the diagonal
+        CHECK(one->hole_at(9.7f, 10.2f));   // cell (9,10), lower triangle has (10,10)
+        CHECK_FALSE(one->hole_at(9.2f, 10.7f)); // its upper triangle (9,10),(9,11),(10,11) does not
+        CHECK(one->hole_at(10.2f, 9.7f));       // cell (10,9) upper triangle has (10,10)
+        CHECK_FALSE(one->hole_at(10.8f, 9.2f)); // its lower triangle (10,9),(11,9),(11,10) does not
+    }
+
+    // Rays fall through and meet nothing below (single-layer terrain); next to it they hit.
+    CHECK_FALSE(raycast_local(hf, size, {0, 30, 0}, {0, -1, 0}, 100));
+    const auto beside = raycast_local(hf, size, {10, 30, 0}, {0, -1, 0}, 100);
+    REQUIRE(beside);
+    CHECK(beside->y == doctest::Approx(8.0f).epsilon(0.01));
+    // A slanted ray through the hole does not hit the underside on its way out.
+    CHECK_FALSE(raycast_local(hf, size, {-1, 9, 0}, math::normalize(math::Vec3{1, -4, 0}), 4));
+
+    // Foliage never grows over the hole.
+    FoliageComponent f;
+    f.layer = -1;
+    f.density = 1.0f;
+    const float spacing = foliage_spacing(size, f);
+    for (std::uint32_t cz = 0; cz < 2; ++cz)
+        for (std::uint32_t cx = 0; cx < 2; ++cx)
+            for (const auto& m : scatter_chunk(hf, size, f, spacing, cx, cz)) {
+                const math::Vec3 p = m.transform_point({});
+                CHECK_FALSE(local_hole(hf, size, p.x, p.z));
+                CHECK(p.x * p.x + p.z * p.z > 1.5f * 1.5f);
+            }
+
+    // Mesh: the chunks around the hole lose its triangles and keep only full detail; others keep
+    // their LODs and every triangle.
+    {
+        auto plain = build_chunk(*make_flat(65, 0.5f), size, 0, 0);
+        REQUIRE(plain.ok());
+        auto holed = build_chunk(hf, size, 0, 0); // chunk 0 spans samples 0..32, the hole reaches it
+        REQUIRE(holed.ok());
+        CHECK((*holed)->lods.empty());
+        CHECK((*holed)->indices.size() < (*plain)->indices.size());
+        CHECK_FALSE((*plain)->lods.empty());
+        for (std::size_t t = 0; t < (*holed)->indices.size(); t += 3) {
+            math::Vec3 c{};
+            for (int k = 0; k < 3; ++k) c = c + (*holed)->positions[(*holed)->indices[t + k]] * (1.0f / 3.0f);
+            if (c.y > 7.9f) CHECK_FALSE(local_hole(hf, size, c.x, c.z)); // surface triangles (skirts hang lower)
+        }
+    }
+
+    // Saved as version 3 with the hole flag, read back; old versions still read.
+    const auto bytes = serialize(hf);
+    CHECK(bytes[4] == 3);
+    CHECK(bytes[12] == 2); // holes, no foliage mask
+    CHECK(bytes.size() == 16 + 65u * 65u * 7 + 8);
+    auto back = deserialize(bytes);
+    REQUIRE(back.ok());
+    CHECK(back->holes == hf.holes);
+    hf.ensure_foliage_mask();
+    const auto both = serialize(hf);
+    CHECK(both[12] == 3);
+    CHECK(both.size() == 16 + 65u * 65u * 8 + 8);
+    REQUIRE(deserialize(both).ok());
+    CHECK(deserialize(both)->has_foliage_mask());
+    auto bad_flags = both;
+    bad_flags[12] = 4;
+    CHECK_FALSE(deserialize(bad_flags).ok());
+
+    // Undo and redo with regions; Fill closes.
+    const HeightfieldRegion after = copy_region(hf, {24, 24, 40, 40});
+    CHECK(after.holes.size() == after.rect.count());
+    paste_region(hf, before);
+    CHECK_FALSE(hf.hole(32, 32));
+    paste_region(hf, after);
+    CHECK(hf.hole(32, 32));
+
+    // Through the TerrainSystem: no ground in the hole, a body falls through it while one beside
+    // it rests, and filling it brings the collider back in place.
+    TerrainSystem system;
+    const Uuid id = Uuid::generate();
+    system.add_data(id, shared);
+    Scene scene;
+    const Entity t = scene.create("Terrain");
+    TerrainComponent comp;
+    comp.data = id;
+    comp.size = size;
+    scene.world().add<TerrainComponent>(t, comp);
+    auto w = make_world();
+    gameplay::Simulation sim;
+    add_terrain_systems(sim, system);
+    physics::add_physics_systems(sim, *w);
+    const auto drop = [&](const char* name, float x) {
+        const Entity b = scene.create(name);
+        scene.world().get<Transform>(b)->position = {x, 10, 0};
+        scene.world().add<physics::RigidBodyComponent>(b);
+        scene.world().add<physics::ColliderComponent>(b).size = {0.5f, 0.5f, 0.5f};
+        return b;
+    };
+    const Entity falls = drop("Falls", 0), rests = drop("Rests", 8);
+    for (int i = 0; i < 120; ++i) sim.tick(scene, 1.0f / 60);
+    CHECK_FALSE(height_at(scene, t, 0, 0));
+    CHECK(height_at(scene, t, 8, 0).value_or(-1) == doctest::Approx(8.0f));
+    CHECK_FALSE(raycast(scene, {0, 30, 0}, {0, -1, 0}, 100));
+    CHECK(scene.world().get<Transform>(falls)->position.y < 0.0f);
+    CHECK(scene.world().get<Transform>(rests)->position.y > 7.5f);
+    CHECK_FALSE(w->raycast({0, 30, 0}, {0, -1, 0}, 100, physics::kAllLayers, falls));
+    CHECK((*scene.world().get<physics::StaticHeightfieldComponent>(t)->heights)[hf.index(32, 32)] == physics::kHeightfieldHole);
+    const auto updates = system.stats().collision_updates;
+    for (int i = 0; i < 3; ++i)
+        (void)apply_brush(hf, size, {.mode = BrushMode::Fill, .radius = 5, .strength = 1, .falloff = 0}, 0, 0, 1.0f);
+    CHECK_FALSE(hf.hole(32, 32));
+    for (int i = 0; i < 2; ++i) sim.tick(scene, 1.0f / 60);
+    CHECK(system.stats().collision_updates > updates); // in place, no rebuild
+    const auto closed = w->raycast({0, 30, 0}, {0, -1, 0}, 100, physics::kAllLayers, falls);
+    REQUIRE(closed);
+    CHECK(closed->point.y == doctest::Approx(8.0f).epsilon(0.01));
+    CHECK(brush_mode_name(BrushMode::Hole) == "Hole");
+}

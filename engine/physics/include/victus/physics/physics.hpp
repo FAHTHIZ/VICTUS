@@ -453,6 +453,10 @@ struct HeightfieldRect {
     }
 };
 
+// A height sample with this value has no collision: every triangle touching it is a hole (cave
+// mouths, wells, tunnels; ADR-0411). Same value as Jolt's HeightFieldShapeConstants::cNoCollisionValue.
+inline constexpr float kHeightfieldHole = 3.402823466e+38f;
+
 struct StaticHeightfieldComponent {
     std::uint32_t resolution{0};
     std::shared_ptr<const std::vector<float>> heights;

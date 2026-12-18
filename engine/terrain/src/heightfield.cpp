@@ -127,6 +127,26 @@ void Heightfield::ensure_foliage_mask() {
     if (!has_foliage_mask()) foliage.assign(heights.size(), 255u);
 }
 
+bool Heightfield::hole(std::int32_t x, std::int32_t z) const noexcept {
+    if (!has_holes() || x < 0 || z < 0 || x >= static_cast<std::int32_t>(resolution) || z >= static_cast<std::int32_t>(resolution))
+        return false;
+    return holes[index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z))] != 0;
+}
+
+bool Heightfield::hole_at(float gx, float gz) const noexcept {
+    if (!has_holes() || resolution < 2 || !std::isfinite(gx) || !std::isfinite(gz)) return false;
+    const auto lim = static_cast<std::int32_t>(resolution) - 2;
+    const auto x0 = std::clamp(static_cast<std::int32_t>(std::floor(gx)), 0, lim);
+    const auto z0 = std::clamp(static_cast<std::int32_t>(std::floor(gz)), 0, lim);
+    const float tx = gx - static_cast<float>(x0), tz = gz - static_cast<float>(z0);
+    if (hole(x0, z0) || hole(x0 + 1, z0 + 1)) return true; // the shared diagonal
+    return tx >= tz ? hole(x0 + 1, z0) : hole(x0, z0 + 1);
+}
+
+void Heightfield::ensure_hole_mask() {
+    if (!has_holes()) holes.assign(heights.size(), 0u);
+}
+
 void Heightfield::touch(std::int32_t x0, std::int32_t z0, std::int32_t x1, std::int32_t z1) noexcept {
     ++revision;
     const std::uint32_t cps = chunks_per_side();
@@ -194,17 +214,21 @@ std::vector<std::uint8_t> serialize(const Heightfield& hf) {
     std::vector<std::uint8_t> out;
     const std::size_t n = hf.heights.size();
     const bool mask = hf.has_foliage_mask();
-    out.reserve(kHeaderBytes + n * (mask ? 7 : 6) + 8);
+    const bool holes = hf.has_holes() && std::any_of(hf.holes.begin(), hf.holes.end(), [](std::uint8_t h) { return h != 0; });
+    out.reserve(kHeaderBytes + n * (6 + (mask ? 1 : 0) + (holes ? 1 : 0)) + 8);
     out.insert(out.end(), kMagic, kMagic + 4);
-    put_u32(out, mask ? kTerrainVersion : 1u); // version 1 readers still open fields without a mask
+    // The lowest version that holds the data, so older readers still open what they can.
+    put_u32(out, holes ? 3u : mask ? 2u : 1u);
     put_u32(out, hf.resolution);
-    put_u32(out, 0);
+    put_u32(out, holes ? (mask ? 1u : 0u) | 2u : 0u);
     for (const float h : hf.heights) {
         const float c = std::isfinite(h) ? std::clamp(h, 0.0f, 1.0f) : 0.0f;
         put_u16(out, static_cast<std::uint16_t>(std::lround(c * 65535.0f)));
     }
     for (const std::uint32_t s : hf.splat) put_u32(out, s);
     if (mask) out.insert(out.end(), hf.foliage.begin(), hf.foliage.end());
+    if (holes)
+        for (const std::uint8_t h : hf.holes) out.push_back(h != 0 ? 1u : 0u);
     put_u64(out, fnv1a64(std::span<const std::uint8_t>(out)));
     return out;
 }
@@ -217,7 +241,10 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     const std::uint32_t res = get_u32(bytes.data() + 8);
     if (!valid_resolution(res)) return bad(std::format("invalid resolution {}", res));
     const std::size_t n = static_cast<std::size_t>(res) * res;
-    const std::size_t expected = kHeaderBytes + n * (version >= 2 ? 7 : 6) + 8;
+    const std::uint32_t flags = version >= 3 ? get_u32(bytes.data() + 12) : version == 2 ? 1u : 0u;
+    if (flags & ~3u) return bad(std::format("unknown section flags {:#x}", flags));
+    const bool has_mask = (flags & 1u) != 0, has_holes = (flags & 2u) != 0;
+    const std::size_t expected = kHeaderBytes + n * (6 + (has_mask ? 1 : 0) + (has_holes ? 1 : 0)) + 8;
     if (bytes.size() != expected) return bad(std::format("size {} does not match resolution {} ({} bytes expected)", bytes.size(), res, expected));
     const std::uint64_t stored = get_u64(bytes.data() + expected - 8);
     if (stored != fnv1a64(bytes.subspan(0, expected - 8))) return bad("checksum mismatch (file is corrupt)");
@@ -228,7 +255,14 @@ Result<Heightfield> deserialize(std::span<const std::uint8_t> bytes) {
     const std::uint8_t* p = bytes.data() + kHeaderBytes;
     for (std::size_t i = 0; i < n; ++i, p += 2) hf.heights[i] = static_cast<float>(get_u16(p)) / 65535.0f;
     for (std::size_t i = 0; i < n; ++i, p += 4) hf.splat[i] = get_u32(p);
-    if (version >= 2) hf.foliage.assign(p, p + n);
+    if (has_mask) {
+        hf.foliage.assign(p, p + n);
+        p += n;
+    }
+    if (has_holes) {
+        hf.holes.resize(n);
+        for (std::size_t i = 0; i < n; ++i) hf.holes[i] = p[i] != 0 ? 1u : 0u;
+    }
     hf.touch_all();
     return hf;
 }
@@ -316,6 +350,12 @@ std::optional<float> local_height(const Heightfield& hf, math::Vec3 size, float 
     const float h00 = hf.height(x0, z0), h10 = hf.height(x0 + 1, z0), h01 = hf.height(x0, z0 + 1), h11 = hf.height(x0 + 1, z0 + 1);
     const float h = tx >= tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h01 - h00) * tz + (h11 - h01) * tx;
     return h * size.y;
+}
+
+bool local_hole(const Heightfield& hf, math::Vec3 size, float x, float z) noexcept {
+    if (!hf.has_holes() || size.x <= 0 || size.z <= 0) return false;
+    const auto last = static_cast<float>(hf.resolution - 1);
+    return hf.hole_at((x / size.x + 0.5f) * last, (z / size.z + 0.5f) * last);
 }
 
 } // namespace victus::terrain
