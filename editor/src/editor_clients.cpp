@@ -108,7 +108,8 @@ void Editor::start_editor_clients() {
         tilemap::add_tilemap_systems(c->sim, *tilemaps_);
         if (!terrains_) terrains_ = std::make_unique<terrain::TerrainSystem>();
         terrain::add_terrain_systems(c->sim, *terrains_);
-        c->particles = std::make_unique<particles::ParticleSystem>(particles::ParticleSettings{.jobs = &workers()});
+        c->particles = std::make_unique<particles::ParticleSystem>(particles::ParticleSettings{
+            .jobs = &workers(), .collider = c->physics ? runtime::physics_particle_collider(*c->physics) : particles::ParticleCollider{}});
         particles::add_particle_systems(c->sim, *c->particles);
         c->navigation = std::make_unique<navigation::NavigationSystem>();
         navigation::add_navigation_systems(c->sim, *c->navigation);

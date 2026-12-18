@@ -359,7 +359,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     tilemap::add_tilemap_systems(sim, tilemaps);
     terrain::TerrainSystem terrains(assets::terrain_provider(**db));
     terrain::add_terrain_systems(sim, terrains);
-    particles::ParticleSystem particle_system({.jobs = &workers});
+    particles::ParticleSystem particle_system({.jobs = &workers, .collider = runtime::physics_particle_collider(**physics_world)});
     particles::add_particle_systems(sim, particle_system);
     navigation::NavigationSystem nav;
     navigation::add_navigation_systems(sim, nav);

@@ -373,6 +373,7 @@ Mat4 mesh_transform(const ParticleEmitterComponent& e, const Particle& p, const 
 
 struct Counts {
     std::uint32_t spawned{0}, died{0};
+    std::uint32_t queries{0}, collisions{0};
 };
 
 std::uint32_t trail_capacity(const ParticleEmitterComponent& e) {
@@ -434,7 +435,8 @@ void record_trail(const ParticleEmitterComponent& e, Particle& p, TrailPoint* bl
     }
 }
 
-Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& world, float dt, std::uint64_t uuid_seed) {
+Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& world, float dt, std::uint64_t uuid_seed,
+                const ParticleCollider* collider) {
     const bool mesh = has_mesh(e);
     Counts counts;
     if (!s.seeded) {
@@ -457,6 +459,13 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
     s.events.clear();
     const bool sub = has_sub_emitter(e);
     const bool sub_death = sub && e.sub_emitter_trigger == SubEmitterTrigger::Death;
+    const bool sub_collision = sub && e.sub_emitter_trigger == SubEmitterTrigger::Collision;
+    // ADR-0306: CPU collision against the system's collider, tested in world space.
+    const bool collide = e.collision && collider && *collider;
+    const float bounce = std::isfinite(e.bounce) ? std::clamp(e.bounce, 0.0f, 1.0f) : 0.0f;
+    const float keep_tangent = 1.0f - (std::isfinite(e.friction) ? std::clamp(e.friction, 0.0f, 1.0f) : 0.0f);
+    const float life_loss = std::isfinite(e.collision_life_loss) ? std::clamp(e.collision_life_loss, 0.0f, 1.0f) : 0.0f;
+    const Mat4 to_local = collide && !e.world_space ? math::inverse(world) : Mat4::identity();
     for (std::size_t i = 0; i < s.particles.size();) {
         Particle& p = s.particles[i];
         const float t0 = clamp01(p.age / p.life); // over-life motion curves at the step's start
@@ -477,7 +486,36 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
         }
         const Vec3 accel = turbulent ? e.gravity + turbulence_at(e, p.position, phase) : e.gravity;
         p.velocity = (p.velocity + accel * dt) * damping;
+        const Vec3 from = p.position;
         p.position = p.position + p.velocity * (speed_scale * dt);
+        if (collide && math::length(p.position - from) > 1e-7f) {
+            const Vec3 wf = e.world_space ? from : world.transform_point(from);
+            const Vec3 wt = e.world_space ? p.position : world.transform_point(p.position);
+            ParticleHit hit;
+            ++counts.queries;
+            if ((*collider)(wf, wt, hit) && std::isfinite(hit.point.x) && std::isfinite(hit.point.y) && std::isfinite(hit.point.z)) {
+                ++counts.collisions;
+                Vec3 n = math::length(hit.normal) > 1e-6f ? math::normalize(hit.normal) : math::normalize(wf - wt);
+                const Vec3 wv = e.world_space ? p.velocity : world.transform_vector(p.velocity);
+                if (math::dot(n, wv) > 0) n = n * -1.0f; // face the incoming particle
+                const float vn = math::dot(wv, n);
+                const Vec3 reflected = (wv - n * vn) * keep_tangent - n * (vn * bounce);
+                const Vec3 rest = hit.point + n * 1e-3f; // just off the surface so the next step starts outside
+                if (sub_collision) push_event(e, s, hit.point, wv);
+                p.position = e.world_space ? rest : to_local.transform_point(rest);
+                p.velocity = e.world_space ? reflected : to_local.transform_vector(reflected);
+                if (life_loss > 0) p.age = std::min(p.life, p.age + life_loss * p.life);
+                if (e.collision_kill || p.age >= p.life) {
+                    if (sub_death) push_event(e, s, hit.point, wv);
+                    const std::size_t last = s.particles.size() - 1;
+                    if (cap > 0 && i != last) std::copy_n(s.trail.begin() + static_cast<std::ptrdiff_t>(last * cap), cap, s.trail.begin() + static_cast<std::ptrdiff_t>(i * cap));
+                    p = s.particles.back();
+                    s.particles.pop_back();
+                    ++counts.died;
+                    continue;
+                }
+            }
+        }
         p.rotation += p.spin * spin_at(e, t0) * dt;
         if (cap > 0) record_trail(e, p, s.trail.data() + i * cap, cap);
         ++i;
@@ -957,13 +995,15 @@ void register_components() {
             .field(&ParticleEmitterComponent::turbulence_frequency, "turbulence_frequency", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "Swirls per metre"})
             .field(&ParticleEmitterComponent::turbulence_speed, "turbulence_speed", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "How fast the swirls change"})
             .field(&ParticleEmitterComponent::gpu, "gpu", {.tooltip = "Simulate on the GPU (3D): up to a million particles, depth collision, sorting and trails"})
-            .field(&ParticleEmitterComponent::collision, "collision", {.tooltip = "GPU, world space: bounce off what the camera sees"})
+            .field(&ParticleEmitterComponent::collision, "collision", {.tooltip = "Bounce off surfaces: GPU = what the camera sees (world space); CPU = the scene's physics colliders"})
             .field(&ParticleEmitterComponent::bounce, "bounce", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "0 = stop, 1 = elastic"})
             .field(&ParticleEmitterComponent::friction, "friction", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Tangential speed lost per contact"})
+            .field(&ParticleEmitterComponent::collision_kill, "collision_kill", {.tooltip = "CPU: particles die on their first contact"})
+            .field(&ParticleEmitterComponent::collision_life_loss, "collision_life_loss", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "CPU: fraction of lifetime lost per contact"})
             .field(&ParticleEmitterComponent::collision_thickness, "collision_thickness", {.min = 0.01f, .max = 100, .speed = 0.01f, .tooltip = "Metres behind a visible surface treated as solid"})
-            .field(&ParticleEmitterComponent::sub_emitter, "sub_emitter", {.tooltip = "Emitter that bursts where this emitter's particles die or are born (CPU emitters)", .hint = "entity"})
-            .enumeration(&ParticleEmitterComponent::sub_emitter_trigger, "sub_emitter_trigger", {"death", "birth"})
-            .field(&ParticleEmitterComponent::sub_emitter_count, "sub_emitter_count", {.min = 0, .max = 65536, .tooltip = "Particles per birth or death"})
+            .field(&ParticleEmitterComponent::sub_emitter, "sub_emitter", {.tooltip = "Emitter that bursts where this emitter's particles die, are born or hit a surface (CPU emitters)", .hint = "entity"})
+            .enumeration(&ParticleEmitterComponent::sub_emitter_trigger, "sub_emitter_trigger", {"death", "birth", "collision"})
+            .field(&ParticleEmitterComponent::sub_emitter_count, "sub_emitter_count", {.min = 0, .max = 65536, .tooltip = "Particles per birth, death or contact"})
             .field(&ParticleEmitterComponent::sub_emitter_inherit_velocity, "sub_emitter_inherit_velocity", {.min = -10, .max = 10, .speed = 0.01f, .tooltip = "Fraction of the particle's velocity passed on"})
             .field(&ParticleEmitterComponent::cull_distance, "cull_distance", {.min = 0, .max = 1e5f, .speed = 0.5f, .tooltip = "Metres from the nearest camera beyond which the effect is removed and stops; 0 = never"})
             .field(&ParticleEmitterComponent::lod_distance, "lod_distance", {.min = 0, .max = 1e5f, .speed = 0.5f, .tooltip = "Metres beyond which the effect updates less often and spawns fewer particles; 0 = never"})
@@ -1079,7 +1119,7 @@ void ParticleSystem::update(Scene& scene, float dt) {
             st.lod = lod;
             const bool on_gpu = simulated_on_gpu(em);
             switch_path(st, on_gpu);
-            w.counts = on_gpu ? simulate_gpu(em, st, w.world, step, w.seed) : simulate(em, st, w.world, step, w.seed);
+            w.counts = on_gpu ? simulate_gpu(em, st, w.world, step, w.seed) : simulate(em, st, w.world, step, w.seed, &settings_.collider);
         }
     };
     if (settings_.jobs && work_.size() >= std::max<std::uint32_t>(2, settings_.parallel_threshold)) settings_.jobs->parallel_for(0, work_.size(), 1, run);
@@ -1097,6 +1137,8 @@ void ParticleSystem::update(Scene& scene, float dt) {
         }
         stats_.spawned += w.counts.spawned;
         stats_.died += w.counts.died;
+        stats_.collision_queries += w.counts.queries;
+        stats_.collisions += w.counts.collisions;
         switch (w.state->lod) {
         case Lod::Full: ++stats_.lod_full; break;
         case Lod::Throttled: ++stats_.lod_throttled; break;

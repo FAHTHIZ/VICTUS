@@ -19,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace victus::jobs {
@@ -29,7 +30,17 @@ namespace victus::particles {
 
 enum class Shape : std::uint8_t { Point, Sphere, Cone, Box };
 enum class Blend : std::uint8_t { Alpha, Additive };
-enum class SubEmitterTrigger : std::uint8_t { Death, Birth };
+enum class SubEmitterTrigger : std::uint8_t { Death, Birth, Collision };
+
+// CPU particle collision (ADR-0306): one surface hit along a particle's step, in world space.
+struct ParticleHit {
+    math::Vec3 point;
+    math::Vec3 normal; // unit, facing the incoming particle
+};
+// Nearest surface on the world-space segment from -> to, if any. Called from the particle
+// system's worker jobs when ParticleSettings::jobs is set, so it must be safe to call from
+// several threads at once and must not change the scene.
+using ParticleCollider = std::function<bool(const math::Vec3& from, const math::Vec3& to, ParticleHit& hit)>;
 // What an emitter does while no viewer can see its bounds (ADR-0210).
 enum class Offscreen : std::uint8_t { Simulate, Throttle, Pause };
 // Simulation level an emitter ran at in the last update (ADR-0210).
@@ -123,12 +134,20 @@ struct ParticleEmitterComponent {
     bool gpu{false};
     // Depth-buffer collision (GPU emitters in world space): particles bounce off what the camera
     // sees, using the scene depth of the frame. Off-screen or hidden particles do not collide.
+    // CPU emitters collide with the system's ParticleCollider instead (ADR-0306).
     bool collision{false};
     float bounce{0.4f};               // 0 = stop, 1 = perfectly elastic (normal component)
     float friction{0.2f};             // fraction of tangential speed removed per contact
     float collision_thickness{0.5f};  // metres behind the visible surface still treated as solid
+    // CPU emitters (ADR-0306): with `collision` on, each particle's step is tested against the
+    // system's ParticleCollider (the player uses physics raycasts) and reflected with bounce and
+    // friction. collision_kill removes the particle on its first contact (rain, sparks);
+    // collision_life_loss removes that fraction of the particle's lifetime per contact. Particles
+    // are points (size is ignored) and each step reacts to at most one surface.
+    bool collision_kill{false};
+    float collision_life_loss{0};
     // Sub-emitter (ADR-0108, CPU source emitters): when one of this emitter's particles dies (or
-    // is born), the `sub_emitter` entity's emitter spawns `sub_emitter_count` particles from its
+    // is born, or hits a surface: SubEmitterTrigger::Collision, ADR-0306), the `sub_emitter` entity's emitter spawns `sub_emitter_count` particles from its
     // own shape, placed at that particle's position and oriented like the target entity, adding
     // `sub_emitter_inherit_velocity` x the particle's velocity. Delivered on the target's next
     // update (one step later), in a fixed order, so runs stay deterministic. The target may be a
@@ -283,6 +302,8 @@ struct ParticleStats {
     std::uint32_t viewers{0};
     // ADR-0213: emitters whose spawning the budget cut, and particles not spawned because of it.
     std::uint32_t budget_limited{0}, budget_denied{0};
+    // ADR-0306: CPU collider queries made and surface contacts this update.
+    std::uint32_t collision_queries{0}, collisions{0};
 };
 
 struct ParticleSettings {
@@ -296,6 +317,8 @@ struct ParticleSettings {
     // scene order), so distant emitters stop spawning when the budget is full and their existing
     // particles live out. GPU emitters are bounded by their max_particles and the renderer.
     std::uint32_t max_cpu_particles{0};
+    // CPU particle collision (ADR-0306); empty = CPU emitters do not collide.
+    ParticleCollider collider;
 };
 
 class ParticleSystem {
@@ -306,6 +329,8 @@ public:
     ParticleSystem& operator=(const ParticleSystem&) = delete;
     void update(scene::Scene& scene, float dt);
     [[nodiscard]] const ParticleStats& stats() const noexcept { return stats_; }
+    // Replaces ParticleSettings::collider (e.g. once the physics world exists).
+    void set_collider(ParticleCollider collider) { settings_.collider = std::move(collider); }
     // Viewers for simulation LOD (ADR-0210); replaces the automatic scene-camera viewers until
     // use_scene_cameras(). An empty span means "no viewers": every emitter at full rate.
     void set_viewers(std::span<const ParticleViewer> viewers);

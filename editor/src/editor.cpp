@@ -1438,7 +1438,8 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     tilemap::add_tilemap_systems(sim_, *tilemaps_);
     if (!terrains_) terrains_ = std::make_unique<terrain::TerrainSystem>();
     terrain::add_terrain_systems(sim_, *terrains_);
-    play_particles_ = std::make_unique<particles::ParticleSystem>(particles::ParticleSettings{.jobs = &workers()});
+    play_particles_ = std::make_unique<particles::ParticleSystem>(particles::ParticleSettings{
+        .jobs = &workers(), .collider = play_physics_ ? runtime::physics_particle_collider(*play_physics_) : particles::ParticleCollider{}});
     particles::add_particle_systems(sim_, *play_particles_);
     play_navigation_ = std::make_unique<navigation::NavigationSystem>();
     navigation::add_navigation_systems(sim_, *play_navigation_);
