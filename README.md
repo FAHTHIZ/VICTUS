@@ -1,9 +1,6 @@
 <p align="center">
   <a href="https://fahthiz.github.io/VICTUS/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/victus-logo-dark.svg">
-      <img src="assets/brand/victus-logo-light.svg" alt="VICTUS" width="420">
-    </picture>
+    <img src="assets/brand/readme-hero.svg" alt="VICTUS, with Vix the mascot waving" width="880">
   </a>
 </p>
 
@@ -139,7 +136,7 @@ VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in
 
 Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and [SUPPORT.md](SUPPORT.md) for where to ask questions. Please report security issues privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-The name, logo and colours are described in [Brand](docs/BRAND.md).
+The name, logo, colours and Vix the mascot are described in [Brand](docs/BRAND.md); the study of the name is in [Naming](docs/NAMING.md).
 
 ## License
 
