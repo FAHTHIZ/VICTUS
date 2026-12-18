@@ -44,4 +44,18 @@ if(VICTUS_BUILD_TESTS)
             "-DEXPECT=Ruins cleared!;Level 3 / 3    Coins [0-9]+    Lives 9[0-9]"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_sample_test.cmake)
     set_tests_properties(victus_sample_platformer PROPERTIES LABELS samples TIMEOUT 300)
+
+    # Hello Vix: the autoplay scene fires the mascot's wave and celebrate triggers; the controller
+    # must play each one-shot and return to Idle (14 s: two waves and two celebrations).
+    add_test(NAME victus_sample_hello_vix
+        COMMAND ${CMAKE_COMMAND}
+            -DVICTUS=$<TARGET_FILE:victus_cli>
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/hello_vix
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/sample_hello_vix
+            -DSCENE=scenes/autoplay.vscene
+            -DFRAMES=840
+            -DSEED=1
+            "-DEXPECT=Waves 2    Celebrations 2"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_sample_test.cmake)
+    set_tests_properties(victus_sample_hello_vix PROPERTIES LABELS samples TIMEOUT 120)
 endif()
