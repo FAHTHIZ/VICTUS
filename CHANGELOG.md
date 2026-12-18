@@ -8,6 +8,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 - Curved roads for traffic: a road in `.vroads` can list `shape` points it passes through; lanes follow a smooth curve, cars slow down for bends and speed up after, and junctions join curved roads smoothly; `traffic::road_centerline`, `Lane::bends`, `LaneGraphSettings::curve_spacing` (ADR-0304).
+- End-to-end animation clip tests: the starter characters' 41 clips and the 302 library clips load, are valid, loop without a seam and play. The starter controller blends, jumps, lands, interacts and drives the face layer, library packs retarget onto Orion, and root motion moves the character. The animation test suite now also builds and runs in headless builds and CI (ADR-0320).
 - Congestion-aware routing for traffic: routed cars take the quickest way by estimated travel time (speed limits, mean red waits, cars currently on each lane) and drive around jams; `TrafficAgent.avoid_traffic`, `route_next_fastest`, `route_time`, `lane_travel_time` and `TrafficStats.congested_lanes` (ADR-0303).
 - Visibility and world residency audit and design notes ([docs/VISIBILITY_AND_RESIDENCY.md](docs/VISIBILITY_AND_RESIDENCY.md)), mapping culling, occlusion, LOD, streaming, residency and simulation relevance to their code and decisions (issue #5).
 - World streaming prefetch: a moving streaming source (or the camera) also loads the cells it will reach in the next 2 seconds, after the cells it needs now; `StreamingSource::velocity`, `StreamerSettings::prefetch_seconds`, `gather_sources(scene, fallback, dt, fallback_velocity)` (ADR-0302).
@@ -244,6 +245,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- Library clip `Terminal_Type_Loop` no longer turns the head 6 degrees at the loop wrap (ADR-0320).
 - Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.
 - The networking session tests no longer depend on test order: the shared arena scenes are written after the physics, script, net and gameplay components are registered and are rebuilt once per run, so a fresh run (as on CI, where 16 session tests failed on main) no longer saves an arena with no scripts or bodies.
 - `victus_editor --help` and `victus_player --help` (and `-h`) print their options and exit instead of starting.

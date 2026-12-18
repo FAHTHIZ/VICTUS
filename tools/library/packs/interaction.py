@@ -531,7 +531,7 @@ def _terminal():
             tap = max(0.0, math.sin(2 * math.pi * (u * 7 + ph))) ** 4
             v.update(hand_at(t, 0.13 * side + 0.02 * math.sin(2 * math.pi * (u * 2 + ph)), -0.42, 1.02 - 0.02 * tap))
     base = {"spine.pitch": 14, "head.pitch": 16, "armL.curl": 30, "armR.curl": 30, "armL.hand": 18, "armR.hand": 18,
-            "hips.z": -0.02}
+            "hips.z": -0.02, "head.yaw": 0}
     return clip("Terminal_Type_Loop", 3.0, [(0.0, base), (0.5, {**base, "head.yaw": 6}), (1.0, base)], loop=True,
                 tags=TAGS + ("terminal",), desc="Stand at a console and type (loops).", extra=f, delay=False)
 
