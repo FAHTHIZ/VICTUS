@@ -566,3 +566,101 @@ TEST_CASE("traffic: routed cars drive the shortest way to a destination, stop th
         if (n != kNone) CHECK(std::find(g.lanes[l].next.begin(), g.lanes[l].next.end(), n) != g.lanes[l].next.end());
     }
 }
+
+TEST_CASE("traffic: routed cars avoid a blocked road and come back once it clears (ADR-0303)") {
+    // F - A - B - E along x, with a detour A - C - D - B 100 m to the side.
+    RoadNetwork net;
+    const auto F = net.add_node({-100, 0, 0}), A = net.add_node({0, 0, 0}), B = net.add_node({200, 0, 0});
+    const auto E = net.add_node({320, 0, 0}), C = net.add_node({0, 0, 100}), D = net.add_node({200, 0, 100});
+    const auto fa = net.add_road({F, A}), ab = net.add_road({A, B});
+    (void)net.add_road({B, E});
+    const auto ac = net.add_road({A, C});
+    (void)net.add_road({C, D});
+    (void)net.add_road({D, B});
+    scene::Scene s;
+    register_components();
+    set_traffic_graph(s, std::make_shared<LaneGraph>(build_lane_graph(net)));
+    const LaneGraph& g = *traffic_graph(s);
+    const auto lane_of = [&](std::uint32_t road, std::uint32_t to) {
+        for (std::uint32_t i = 0; i < g.lanes.size(); ++i)
+            if (!g.lanes[i].connector && g.lanes[i].road == road && g.lanes[i].node == to) return i;
+        return kNone;
+    };
+    const std::uint32_t start = lane_of(fa, A), direct = lane_of(ab, B);
+    REQUIRE(start != kNone);
+    REQUIRE(direct != kNone);
+    const Vec3 dest{270, 0, 0};
+    float gs = 0;
+    const std::uint32_t goal = g.nearest_lane(dest, &gs);
+    REQUIRE(goal != kNone);
+    // The road taken after the junction at A.
+    const auto road_after = [&](std::uint32_t connector) { return connector == kNone ? kNone : g.lanes[g.lanes[connector].next.front()].road; };
+
+    // Free flow: a straight lane costs its length at the limit; a signalled connector adds the mean red wait.
+    CHECK(lane_travel_time(s, direct) == doctest::Approx(g.lanes[direct].length / g.lanes[direct].speed_limit));
+    for (std::uint32_t i = 0; i < g.lanes.size(); ++i)
+        if (g.lanes[i].signal != kNone) CHECK(lane_travel_time(s, i) > g.lanes[i].length / g.lanes[i].speed_limit + 1.0f);
+    CHECK(lane_travel_time(s, 9999) == std::numeric_limits<float>::infinity());
+    // With empty roads the quickest way is the direct one, as is the shortest.
+    CHECK(road_after(route_next_fastest(s, start, goal)) == ab);
+    CHECK(road_after(route_next(s, start, goal)) == ab);
+    const float free_eta = route_time(s, start, goal);
+    CHECK(std::isfinite(free_eta));
+
+    // A broken-down truck on the direct road and six cars queued behind it.
+    const scene::Entity truck = s.create("Truck");
+    s.world().get<scene::Transform>(truck)->position = g.point_at(direct, 120.0f);
+    s.world().add<TrafficObstacleComponent>(truck, TrafficObstacleComponent{.radius = 1.0f});
+    for (int k = 0; k < 6; ++k) {
+        const scene::Entity e = s.create("Queued " + std::to_string(k));
+        TrafficAgentComponent c;
+        c.lane = direct;
+        c.distance = 10.0f + 12.0f * static_cast<float>(k);
+        c.route = true;
+        c.destination = dest;
+        c.avoid_traffic = false;
+        s.world().add<TrafficAgentComponent>(e, c);
+    }
+    for (int f = 0; f < 30 * 120; ++f) update_traffic(s, kDt);
+    CHECK(lane_travel_time(s, direct) > 60.0f);
+    CHECK(traffic_stats(s)->congested_lanes >= 1);
+    CHECK(route_time(s, start, goal) > free_eta);
+    CHECK(road_after(route_next_fastest(s, start, goal)) == ac); // the detour
+    CHECK(road_after(route_next(s, start, goal)) == ab);         // shortest distance still goes into the queue
+
+    // A routed car arriving now drives the detour and reaches the destination.
+    const scene::Entity taxi = s.create("Taxi");
+    TrafficAgentComponent tc;
+    tc.lane = start;
+    tc.distance = 5.0f;
+    tc.route = true;
+    tc.destination = dest;
+    s.world().add<TrafficAgentComponent>(taxi, tc);
+    auto* t = s.world().get<TrafficAgentComponent>(taxi);
+    bool via_detour = false, via_direct = false;
+    for (int f = 0; f < 30 * 120 && !t->arrived; ++f) {
+        update_traffic(s, kDt);
+        if (!g.lanes[t->lane].connector) {
+            via_detour |= g.lanes[t->lane].road == ac;
+            via_direct |= t->lane == direct;
+        }
+    }
+    CHECK(t->arrived);
+    CHECK(via_detour);
+    CHECK_FALSE(via_direct);
+
+    // The truck is towed: the queue drains, the estimate decays and the direct road is quickest again.
+    s.world().get<TrafficObstacleComponent>(truck)->enabled = false;
+    for (int f = 0; f < 30 * 60; ++f) update_traffic(s, kDt);
+    // Cars still pulling away from the old queue keep the estimate a little above free flow.
+    CHECK(lane_travel_time(s, direct) < 1.5f * g.lanes[direct].length / g.lanes[direct].speed_limit);
+    CHECK(road_after(route_next_fastest(s, start, goal)) == ab);
+
+    // The field round-trips through the schema.
+    t->avoid_traffic = false;
+    scene::Scene copy;
+    REQUIRE(copy.load(s.save()).ok());
+    const auto* loaded = copy.world().get<TrafficAgentComponent>(copy.find(s.uuid(taxi)));
+    REQUIRE(loaded != nullptr);
+    CHECK_FALSE(loaded->avoid_traffic);
+}
