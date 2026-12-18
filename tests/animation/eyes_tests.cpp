@@ -238,3 +238,19 @@ TEST_CASE("eyes: lids blink and follow the gaze; disabling hands the face back")
     r.system.update(r.scene, 1.0f / 60.0f);
     CHECK(std::abs(r.scene.world().get<scene::Transform>(r.eye_l)->rotation.w) == doctest::Approx(1.0f));
 }
+
+TEST_CASE("eyes: a rig without a model holds its target across rescans") {
+    register_components();
+    Rig r;
+    r.eyes();
+    r.eyes().wander = 0;
+    r.eyes().micro_saccades = false;
+    r.eyes().blink = false;
+    r.eyes().head_follow = 0;
+    const Entity partner = r.scene.create("Partner");
+    r.place(partner, {0.6f, 1.68f, 1.5f});
+    r.eyes().target = r.scene.uuid(partner);
+    r.run(30.0f); // many rescans
+    const Vec3 to = math::normalize(Vec3{0.6f, 1.68f, 1.5f} - r.scene.world_matrix(r.eye_l).transform_point({}));
+    CHECK(math::dot(r.forward(r.eye_l), to) > 0.995f);
+}

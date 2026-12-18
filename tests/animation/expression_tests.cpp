@@ -187,7 +187,8 @@ TEST_CASE("expression: emotions steer the eyes and head; reactions move the head
     r.expr().emotion = "sad";
     r.run(2.0f);
     // Sad eyes rest low and the head drops.
-    CHECK(eyes_status(r.scene, r.character).pitch < -3.0f);
+    // The head drops too, so measure the eyes in the world, not in the head.
+    CHECK(r.forward(r.eye_l).y < -0.1f);
     CHECK(r.forward(r.head).y < -0.05f);
 
     Rig t;

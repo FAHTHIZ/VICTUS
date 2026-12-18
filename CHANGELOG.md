@@ -307,6 +307,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- Eyes on a rig without an imported model no longer drift off their target every two seconds: the rescan re-read the already turned eye as its rest pose (ADR-0362).
 - Library clip `Terminal_Type_Loop` no longer turns the head 6 degrees at the loop wrap (ADR-0320).
 - Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.
 - The networking session tests no longer depend on test order: the shared arena scenes are written after the physics, script, net and gameplay components are registered and are rebuilt once per run, so a fresh run (as on CI, where 16 session tests failed on main) no longer saves an arena with no scripts or bodies.

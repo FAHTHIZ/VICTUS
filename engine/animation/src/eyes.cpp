@@ -86,6 +86,7 @@ struct EyeJoint {
     Vec3 fwd{0, 0, 1}, up{0, 1, 0};
     bool written{false};
     Quat written_rotation{}, base{};
+    bool posed{false}; // rest frame taken from the pose (no model); kept across rescans
     // The rotation the Animator left this frame (or our base when it did not rewrite it).
     Quat animated(const scene::Transform& t) const noexcept { return written && t.rotation == written_rotation ? base : t.rotation; }
 };
@@ -179,7 +180,11 @@ void bind_joint(Scene& scene, Entity root, std::string_view name, const Animatio
     }
     if (e.is_null()) return;
     if (!rest_frame(set, name, j)) {
-        // No model: take the current pose as rest, looking along the root's +Z.
+        // No model: take the pose as rest, looking along the root's +Z. Only once per joint: on a
+        // rescan the pose already carries this component's own turn, and re-reading it made the
+        // gaze creep off its target every rescan.
+        if (j.posed) return;
+        j.posed = true;
         const Quat g = rotation_of(scene, root).conjugate() * rotation_of(scene, e);
         j.fwd = math::normalize(g.conjugate().rotate(Vec3{0, 0, 1}));
         j.up = math::normalize(g.conjugate().rotate(Vec3{0, 1, 0}));
