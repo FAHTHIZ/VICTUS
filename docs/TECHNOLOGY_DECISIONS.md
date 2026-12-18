@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0320: Headless animation tests and end-to-end clip pipeline tests
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** `victus_animation_tests` was built only with graphics on, so the headless CI job never ran any animation test. Nothing tested the shipped clips themselves: the 41 clips on each starter character, the 302 library clips, the starter `.vanim` controller driving them, retargeting onto Orion or root motion on real data. An audit with such tests found one broken clip: `Terminal_Type_Loop` popped its head 6 degrees at the loop wrap, because the pack's base pose did not key `head.yaw` back to 0.
+
+**Decision:**
+- The animation suite builds in every configuration. Only the foot placement tests, which need physics and the runtime, stay graphics-only. Headless builds compile cgltf into a small `victus_cgltf` library for the tests.
+- `clip_pipeline_tests.cpp` loads the committed GLBs with cgltf the way the importer does (translation, rotation, scale and morph-weight channels; the `extras.victus.clips` metadata). It checks that:
+  - every clip is valid, has the length and loop flag its metadata says, and every looping clip ends where it starts (within 1 degree and 5 mm);
+  - every starter clip plays, loops or holds its last frame;
+  - the starter controller from `characters.cpp` blends Idle, Walk and Run by speed, goes through Jump, Fall and Land, plays Interact and drives the Face layer;
+  - library packs retarget onto Orion (clips whose names Orion already has are skipped);
+  - root motion on the library clip with the most hip travel moves the entity by that distance and keeps the hips in place.
+- `Terminal_Type_Loop` keys `head.yaw` to 0 in its base pose. Only the interaction pack GLB is rebuilt.
+
+**Consequences:**
+- Headless CI now runs the animation tests (81 cases), so animation regressions show up without a GPU.
+- The tests read about 100 MB of GLBs and run in well under a second on the build machine.
+- `build_library.py --check` reports all five packs as out of date even before this change, with numpy 2.5 on Linux, so the byte-exact check depends on the numpy and platform floating-point build. Only the pack whose source changed was rebuilt and committed.
+
 ### ADR-0304: Curved roads for traffic
 
 **Status:** Accepted (2026-12-18).
