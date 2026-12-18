@@ -36,6 +36,14 @@ Status validate(const Clip& clip, std::size_t node_count) {
     }
     if (!std::isfinite(clip.duration) || clip.duration < 0.0f)
         return make_error(ErrorCode::InvalidArgument, std::format("clip '{}': invalid duration", clip.name));
+    for (std::size_t i = 0; i < clip.markers.size(); ++i) {
+        const ClipMarker& m = clip.markers[i];
+        if (m.name.empty() || m.name.size() > 256)
+            return make_error(ErrorCode::InvalidArgument, std::format("clip '{}' marker {}: needs a name of 1..256 bytes", clip.name, i));
+        if (!std::isfinite(m.time) || m.time < 0.0f || m.time > clip.duration)
+            return make_error(ErrorCode::InvalidArgument,
+                              std::format("clip '{}' marker '{}': time must be within the clip (0..{} s)", clip.name, m.name, clip.duration));
+    }
     return {};
 }
 
