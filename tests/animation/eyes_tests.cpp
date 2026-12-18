@@ -298,6 +298,8 @@ TEST_CASE("eyes: a rig without a model holds its target across rescans") {
     r.eyes().micro_saccades = false;
     r.eyes().blink = false;
     r.eyes().head_follow = 0;
+    r.eyes().gaze_aversion = 0; // conversational look-aways (ADR-0408) would end the run anywhere
+    r.eyes().speaking_aversion = 0;
     const Entity partner = r.scene.create("Partner");
     r.place(partner, {0.6f, 1.68f, 1.5f});
     r.eyes().target = r.scene.uuid(partner);
