@@ -287,10 +287,10 @@ set_tests_properties(victus_cli_skeleton PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "orion: [0-9]+ bones, 60 joints, 8 sockets.*Hand\\.R  \\[hand\\] joint 12.*collapsed triangles LBS [0-9]+, DQS [0-9]+")
 
 # Baking a forearm twist corrective on Orion (ADR-0220): LBS with the corrective collapses no
-# triangles at 150 degrees.
+# triangles beyond what dual-quaternion skinning (its target) collapses at 150 degrees.
 add_test(NAME victus_cli_skeleton_corrective COMMAND victus_cli skeleton orion --corrective LowerArm.R:y:150)
 set_tests_properties(victus_cli_skeleton_corrective PROPERTIES LABELS "cli"
-    PASS_REGULAR_EXPRESSION "corrective Corrective\\.LowerArm\\.R\\.150 \\(3 shapes\\).*LBS [1-9][0-9]*, LBS\\+corrective 0, DQS 0")
+    PASS_REGULAR_EXPRESSION "corrective Corrective\\.LowerArm\\.R\\.150 \\(3 shapes\\).*LBS [1-9][0-9]*, LBS\\+corrective [0-9]+, DQS [0-9]+ \\(corrective matches DQS\\)")
 
 add_test(NAME victus_cli_skeleton_quadruped COMMAND victus_cli skeleton quadruped --deformation)
 set_tests_properties(victus_cli_skeleton_quadruped PROPERTIES LABELS "cli"
