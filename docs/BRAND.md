@@ -178,3 +178,40 @@ Don't:
 - Drop the Ink outline, or Vix disappears on dark backgrounds.
 - Use Vix in place of the mark, next to the wordmark or as an app icon.
 - Put Vix straight on photographs or busy backgrounds; use a solid Paper or Ink panel.
+
+### 3D Vix
+
+<p align="center"><img src="../library/characters/victus_vix.png" alt="Vix rendered in 3D, hovering on its thruster" width="320" /></p>
+
+Vix also ships as an animated 3D character in the VICTUS Library (CC0, like every library asset): [`library/characters/victus_vix.glb`](../library/characters/victus_vix.glb), listed in the Studio Asset Store under Characters as "Vix (VICTUS Mascot)". It is built from the same drawing as the 2D Vix, so the two stay in step: the shell is the 2D outline turned on a lathe, and the fins are the mark's polygons extruded, with the slab's depth face in Ember on its sides. Clips, sizes and rebuild commands are in the [library README](../library/README.md#characters) (ADR-0341).
+
+The node tree, with every moving part on its own node so clips animate it without a skin:
+
+```
+Vix                      root, ground-contact pivot, faces +Z, clip metadata in extras.victus
+  Body                   shell and visor
+    Eye                  emissive pill, scaled for blinks and squints
+    Fin_Steps, Fin_Slab  the two arms of the mark, pivoted at their feet
+    Antenna > Antenna_Tip
+    Hand_R > Socket_Hand_R, Hand_L
+    Light_1 .. Light_4   chest build lights
+    Plume                thruster flame, scaled for thrust
+    Socket_Head
+```
+
+Materials use the palette above. The 3D shell is glossy plastic with a clearcoat (`KHR_materials_clearcoat`); everything that glows is emissive (`KHR_materials_emissive_strength`), so it blooms in the engine.
+
+| Material | Colour | Finish |
+|---|---|---|
+| `Vix_Shell` (shell, hands) | Paper `#F4F1EC` | Roughness 0.32, clearcoat 0.6 |
+| `Vix_Visor` | Ink `#131417` | Roughness 0.08, full clearcoat |
+| `Vix_Eye` | Signal `#5FE0F2` | Emissive, strength 6 |
+| `Vix_Fin`, `Vix_Fin_Depth` | VICTUS orange `#F57A2E`, Ember `#9A3412` | Roughness 0.38 with a light clearcoat; 0.45 |
+| `Vix_Light`, `Vix_Tip` | VICTUS orange | Emissive, strength 3 and 1.5 |
+| `Vix_Graphite` (cuffs, antenna stem) | Graphite `#1C1E22` | Metallic 0.7, roughness 0.32 |
+| `Vix_Plume` | Flame gradient, orange to near white | Emissive texture, strength 5 |
+
+The ten clips map to the 2D expressions: `Idle_Hover` (front view), `Happy_Bounce` (happy), `Thinking`, `Sad_Droop` (sad), `Error_Shake` (error), `Celebrate` (celebrating), plus `Wave`, `Fly_Forward`, `Turn_Left` and `Turn_Right` for moving Vix around a scene. The 3D model has no Ink outline; on screen, light and the shell's shading separate it from the background. For flat artwork keep using the SVGs.
+
+<p align="center"><img src="../library/characters/victus_vix_clips.png" alt="One frame from each of the ten Vix clips" width="900" /></p>
+
