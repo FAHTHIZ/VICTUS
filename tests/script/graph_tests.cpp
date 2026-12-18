@@ -145,8 +145,16 @@ TEST_CASE("graph: every library node compiles to valid Luau") {
                 CHECK(g.connect(prev, "out", l2, "in"));
                 prev = l2;
             }
+        } else if (d.kind == NodeKind::Break) {
+            // Break must sit inside a loop body.
+            const auto loop = g.add_node("flow.for_range");
+            CHECK(g.connect(start, "out", loop, "in"));
+            CHECK(g.connect(loop, "body", n, "in"));
         } else {
-            CHECK(g.connect(start, "out", n, "in"));
+            // The first exec input (Gate's is "enter").
+            const auto ins = g.input_pins(*g.node(n));
+            REQUIRE_FALSE(ins.empty());
+            CHECK(g.connect(start, "out", n, ins.front().name));
         }
         const CompiledGraph c = compile_graph(g, {.source_name = "test.vgraph"});
         INFO(c.error_text());
@@ -882,4 +890,162 @@ TEST_CASE("graph: breakpoints map to generated lines and debugger locals map to 
     CHECK_FALSE(pin_of_local("n_x", node, pin));
     CHECK_FALSE(pin_of_local("n12", node, pin));
     CHECK_FALSE(pin_of_local("n99999999999_x", node, pin));
+}
+
+TEST_CASE("graph: Switch, Gate, Cooldown, Break, step, Sequence outputs and Reroute (ADR-0360)") {
+    // Pins follow the node's configuration.
+    {
+        ScriptGraph g;
+        const auto seq = g.add_node("flow.sequence");
+        CHECK(g.output_pins(*g.node(seq)).size() == 3);
+        g.node(seq)->config.set("outputs", 5);
+        CHECK(g.output_pins(*g.node(seq)).size() == 5);
+        g.node(seq)->config.set("outputs", 99);
+        CHECK(g.output_pins(*g.node(seq)).size() == static_cast<std::size_t>(kMaxSequenceOutputs));
+        const auto sw = g.add_node("flow.switch_string");
+        g.node(sw)->config.set("cases", json::Value(json::Array{json::Value("red"), json::Value("blue")}));
+        const auto outs = g.output_pins(*g.node(sw));
+        REQUIRE(outs.size() == 3);
+        CHECK(outs[0].name == "case_0");
+        CHECK(outs[0].label == "\"red\"");
+        CHECK(outs[2].name == "default");
+        // A data reroute takes the type of what feeds it.
+        const auto num = g.add_node("const.number");
+        const auto knot = g.add_node("value.reroute");
+        CHECK(g.output_pins(*g.node(knot))[0].type == PinType::Any);
+        REQUIRE(g.connect(num, "value", knot, "value"));
+        CHECK(g.output_pins(*g.node(knot))[0].type == PinType::Number);
+        const auto log = g.add_node("debug.warn");
+        CHECK(g.connect(knot, "value", log, "message"));
+        const auto setv = g.add_node("entity.set_visible");
+        CHECK_FALSE(g.connect(knot, "value", setv, "visible")); // number into bool, through the knot
+    }
+    // Break outside a loop and repeated Switch cases are errors.
+    {
+        ScriptGraph g;
+        const auto start = g.add_node("event.start");
+        const auto brk = g.add_node("flow.break");
+        REQUIRE(g.connect(start, "out", brk, "in"));
+        CHECK(has_error(compile_graph(g).diagnostics, brk, "inside the body"));
+        ScriptGraph h;
+        const auto s2 = h.add_node("event.start");
+        const auto sw = h.add_node("flow.switch_int");
+        h.node(sw)->config.set("cases", json::Value(json::Array{json::Value(1), json::Value(1)}));
+        REQUIRE(h.connect(s2, "out", sw, "in"));
+        CHECK(has_error(compile_graph(h).diagnostics, sw, "repeats"));
+    }
+
+    // Behaviour in the host: every node writes tags on the entity.
+    ScriptGraph g;
+    g.variables.push_back({"n", PinType::Number, json::Value(0), false});
+    const auto update = g.add_node("event.update");
+    const auto seq = g.add_node("flow.sequence");
+    g.node(seq)->config.set("outputs", 5);
+    REQUIRE(g.connect(update, "out", seq, "in"));
+    // then_0: Switch on Text over "b" -> tag Switch.B (through an exec reroute).
+    const auto sw = g.add_node("flow.switch_string");
+    g.node(sw)->config.set("cases", json::Value(json::Array{json::Value("a"), json::Value("b")}));
+    g.node(sw)->inputs.set("value", "b");
+    const auto tag_a = g.add_node("tag.add");
+    g.node(tag_a)->inputs.set("tag", "Switch.A");
+    const auto tag_b = g.add_node("tag.add");
+    g.node(tag_b)->inputs.set("tag", "Switch.B");
+    const auto tag_def = g.add_node("tag.add");
+    g.node(tag_def)->inputs.set("tag", "Switch.Default");
+    const auto knot = g.add_node("flow.reroute");
+    REQUIRE(g.connect(seq, "then_0", sw, "in"));
+    REQUIRE(g.connect(sw, "case_0", tag_a, "in"));
+    REQUIRE(g.connect(sw, "case_1", knot, "in"));
+    REQUIRE(g.connect(knot, "out", tag_b, "in"));
+    REQUIRE(g.connect(sw, "default", tag_def, "in"));
+    // then_1: Gate entered every frame, closed by its own exit after counting once.
+    const auto gate = g.add_node("flow.gate");
+    const auto get_n = g.add_node("variable.get");
+    g.node(get_n)->config.set("variable", "n");
+    const auto inc = g.add_node("math.add");
+    g.node(inc)->inputs.set("b", 1);
+    const auto set_n = g.add_node("variable.set");
+    g.node(set_n)->config.set("variable", "n");
+    REQUIRE(g.connect(seq, "then_1", gate, "enter"));
+    REQUIRE(g.connect(gate, "exit", set_n, "in"));
+    REQUIRE(g.connect(get_n, "value", inc, "a"));
+    REQUIRE(g.connect(inc, "result", set_n, "value"));
+    REQUIRE(g.connect(set_n, "out", gate, "close"));
+    // then_2: tag Gate.<n> (n stays 1 because the gate closed).
+    const auto fmt = g.add_node("string.format_number");
+    const auto get_n2 = g.add_node("variable.get");
+    g.node(get_n2)->config.set("variable", "n");
+    const auto join = g.add_node("string.concat");
+    g.node(join)->inputs.set("a", "Gate.");
+    const auto tag_gate = g.add_node("tag.add");
+    REQUIRE(g.connect(seq, "then_2", tag_gate, "in"));
+    REQUIRE(g.connect(get_n2, "value", fmt, "value"));
+    REQUIRE(g.connect(fmt, "text", join, "b"));
+    REQUIRE(g.connect(join, "text", tag_gate, "tag"));
+    // then_3: For Range 10 down to 1 by -3, Break at index 4: tags Loop.10, Loop.7, then stops.
+    const auto loop = g.add_node("flow.for_range");
+    g.node(loop)->inputs.set("first", 10);
+    g.node(loop)->inputs.set("last", 1);
+    g.node(loop)->inputs.set("step", -3);
+    const auto br = g.add_node("flow.branch");
+    const auto eq = g.add_node("math.equal");
+    g.node(eq)->inputs.set("b", 4);
+    const auto brk = g.add_node("flow.break");
+    const auto tag_loop = g.add_node("tag.add");
+    const auto fmt2 = g.add_node("string.format_number");
+    const auto join2 = g.add_node("string.concat");
+    g.node(join2)->inputs.set("a", "Loop.");
+    REQUIRE(g.connect(seq, "then_3", loop, "in"));
+    REQUIRE(g.connect(loop, "body", br, "in"));
+    REQUIRE(g.connect(loop, "index", eq, "a"));
+    REQUIRE(g.connect(eq, "result", br, "condition"));
+    REQUIRE(g.connect(br, "true", brk, "in"));
+    REQUIRE(g.connect(br, "false", tag_loop, "in"));
+    REQUIRE(g.connect(loop, "index", fmt2, "value"));
+    REQUIRE(g.connect(fmt2, "text", join2, "b"));
+    REQUIRE(g.connect(join2, "text", tag_loop, "tag"));
+    // then_4: Cooldown of 10 s: out once (Cool.Out), blocked afterwards (Cool.Blocked).
+    const auto cool = g.add_node("flow.cooldown");
+    g.node(cool)->inputs.set("seconds", 10);
+    const auto tag_out = g.add_node("tag.add");
+    g.node(tag_out)->inputs.set("tag", "Cool.Out");
+    const auto tag_blocked = g.add_node("tag.add");
+    g.node(tag_blocked)->inputs.set("tag", "Cool.Blocked");
+    REQUIRE(g.connect(seq, "then_4", cool, "in"));
+    REQUIRE(g.connect(cool, "out", tag_out, "in"));
+    REQUIRE(g.connect(cool, "blocked", tag_blocked, "in"));
+
+    const auto compiled = compile_graph(g, {.source_name = "scripts/flow2.vgraph"});
+    INFO(compiled.error_text());
+    REQUIRE(compiled.ok());
+    INFO(compiled.source);
+    CHECK(check_syntax(compiled.source, "flow2").ok());
+    CHECK(compiled.source.find("10, 1, (-3) do") != std::string::npos);
+
+    GraphDir d;
+    d.write("scripts/flow2.vgraph", serialize_graph(g));
+    script::register_components();
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    Scene s;
+    const Entity e = s.create("E");
+    s.world().add<ScriptComponent>(e).script = "scripts/flow2.vgraph";
+    Keys keys;
+    gameplay::FrameTime t;
+    t.dt = 1.0f / 60.0f;
+    for (int i = 0; i < 3; ++i) (*host)->update(s, t, &keys);
+    INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
+    CHECK((*host)->stats().errors == 0);
+    CHECK(gameplay::has_tag(s, e, "Switch.B"));
+    CHECK_FALSE(gameplay::has_tag(s, e, "Switch.A"));
+    CHECK_FALSE(gameplay::has_tag(s, e, "Switch.Default"));
+    CHECK(gameplay::has_tag(s, e, "Gate.1"));
+    CHECK_FALSE(gameplay::has_tag(s, e, "Gate.2"));
+    CHECK(gameplay::has_tag(s, e, "Loop.10"));
+    CHECK(gameplay::has_tag(s, e, "Loop.7"));
+    CHECK_FALSE(gameplay::has_tag(s, e, "Loop.1"));
+    CHECK(gameplay::has_tag(s, e, "Cool.Out"));
+    CHECK(gameplay::has_tag(s, e, "Cool.Blocked"));
 }

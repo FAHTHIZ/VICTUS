@@ -3062,3 +3062,100 @@ TEST_CASE("studio area light: create from the command palette, edit in the Inspe
     CHECK(h.ed->run_command("Edit: Undo"));
     CHECK((w.alive_count() - w.count<scene::TransientComponent>()) == before);
 }
+
+TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and Switch cases (ADR-0360)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path root = h.dir / "GraphCanvas";
+    REQUIRE(h.ed->create_project(root, "GraphCanvas", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto id = ed.create_graph("scripts/Canvas.vgraph");
+    REQUIRE(id.ok());
+    REQUIRE(ed.open_graph_editor(*id).ok());
+    const std::uint32_t start = 1, log = 2; // the starter graph: On Start -> Log
+
+    // Selection: select, select all, rectangle query; unknown ids are dropped.
+    ed.graph_select({log, 9999});
+    REQUIRE(ed.graph_selection().size() == 1);
+    CHECK(ed.graph_selected_node() == log);
+    ed.graph_select_all();
+    CHECK(ed.graph_selection().size() == ed.editing_graph().nodes.size());
+    const auto* ln = ed.editing_graph().node(log);
+    const auto hit = ed.graph_nodes_in_rect(ln->x - 1, ln->y - 1, ln->x + 1, ln->y + 1);
+    CHECK(std::ranges::find(hit, log) != hit.end());
+    CHECK(ed.graph_nodes_in_rect(-90000, -90000, -89000, -89000).empty());
+
+    // Copy + paste keeps the internal link and gets fresh ids; one undo removes the paste.
+    ed.graph_select({start, log});
+    const std::string clip = ed.graph_copy_selection();
+    CHECK(clip.find("victus_graph_clipboard") != std::string::npos);
+    const std::size_t nodes_before = ed.editing_graph().nodes.size(), links_before = ed.editing_graph().links.size();
+    const auto pasted = ed.graph_paste(clip, 400, 400);
+    REQUIRE(pasted.size() == 2);
+    CHECK(ed.editing_graph().nodes.size() == nodes_before + 2);
+    CHECK(ed.editing_graph().links.size() == links_before + 1);
+    CHECK(ed.graph_selection().size() == 2);
+    CHECK(ed.graph_paste("not a graph", 0, 0).empty());
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().nodes.size() == nodes_before);
+    // Duplicate and delete selection.
+    ed.graph_select({log});
+    const auto dup = ed.graph_duplicate_selection();
+    REQUIRE(dup.size() == 1);
+    CHECK(ed.editing_graph().node(dup[0])->type == "debug.log");
+    REQUIRE(ed.graph_delete_selection());
+    CHECK(ed.editing_graph().node(dup[0]) == nullptr);
+
+    // Align left and distribute.
+    const auto a = ed.graph_add_node("math.add", 100, 0);
+    const auto b = ed.graph_add_node("math.add", 160, 200);
+    const auto c = ed.graph_add_node("math.add", 220, 900);
+    ed.graph_select({a, b, c});
+    REQUIRE(ed.graph_align_selection(victus::editor::Editor::GraphAlign::Left));
+    CHECK(ed.editing_graph().node(b)->x == doctest::Approx(100));
+    CHECK(ed.editing_graph().node(c)->x == doctest::Approx(100));
+    REQUIRE(ed.graph_distribute_selection(false));
+    const float gap1 = ed.editing_graph().node(b)->y - ed.editing_graph().node(a)->y;
+    const float gap2 = ed.editing_graph().node(c)->y - ed.editing_graph().node(b)->y;
+    CHECK(gap1 == doctest::Approx(gap2).epsilon(0.05));
+
+    // Reroute knot on the exec wire On Start -> Log keeps the program the same.
+    graph::GraphLink exec_link{};
+    for (const auto& l : ed.editing_graph().links)
+        if (l.from_node == start && l.to_node == log) exec_link = l;
+    REQUIRE(exec_link.from_node == start);
+    const auto knot = ed.graph_insert_reroute(exec_link, 200, 0);
+    REQUIRE(knot != 0);
+    CHECK(ed.editing_graph().node(knot)->type == "flow.reroute");
+    CHECK(ed.graph_insert_reroute(exec_link, 0, 0) == 0); // that link is gone now
+    CHECK(ed.graph_diagnostics().empty());
+    REQUIRE(ed.graph_break_pin_links(knot, "out", true));
+    CHECK(std::ranges::none_of(ed.editing_graph().links, [&](const graph::GraphLink& l) { return l.from_node == knot; }));
+
+    // Search ranks title-prefix matches first.
+    const auto found = ed.graph_search_nodes("switch");
+    REQUIRE_FALSE(found.empty());
+    CHECK(found.front()->title.starts_with("Switch"));
+    CHECK(ed.graph_search_nodes("zzqqxx").empty());
+
+    // Switch cases: removing a case prunes the link from its pin.
+    const auto sw = ed.graph_add_node("flow.switch_int", 0, 600);
+    REQUIRE(ed.graph_set_config(sw, "cases", json::Value(json::Array{json::Value(1.0), json::Value(2.0)})));
+    const auto tag = ed.graph_add_node("tag.add", 300, 600);
+    REQUIRE(ed.graph_connect(sw, "case_1", tag, "in"));
+    REQUIRE(ed.graph_set_config(sw, "cases", json::Value(json::Array{json::Value(1.0)})));
+    CHECK(std::ranges::none_of(ed.editing_graph().links, [&](const graph::GraphLink& l) { return l.from_node == sw && l.from_pin == "case_1"; }));
+
+    // Zoom clamps; framing works with and without a selection; the canvas draws.
+    ed.set_graph_zoom(100.0f);
+    CHECK(ed.graph_zoom() == doctest::Approx(2.5f));
+    ed.set_graph_zoom(0.0f);
+    CHECK(ed.graph_zoom() == doctest::Approx(0.2f));
+    ed.graph_frame(true);
+    ed.graph_select({sw});
+    ed.graph_frame(false);
+    h.frames(3);
+    CHECK(ed.graph_zoom() >= 0.2f);
+}

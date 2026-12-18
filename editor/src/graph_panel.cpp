@@ -15,6 +15,9 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <unordered_map>
+#include <cfloat>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -22,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <map>
+#include <set>
 
 namespace victus::editor {
 
@@ -101,9 +105,6 @@ std::string short_literal(const json::Value& v) {
 
 bool pin_linked_in(const graph::ScriptGraph& g, std::uint32_t node, std::string_view pin) {
     return std::ranges::any_of(g.links, [&](const graph::GraphLink& l) { return l.to_node == node && l.to_pin == pin; });
-}
-bool pin_linked_out(const graph::ScriptGraph& g, std::uint32_t node, std::string_view pin) {
-    return std::ranges::any_of(g.links, [&](const graph::GraphLink& l) { return l.from_node == node && l.from_pin == pin; });
 }
 
 std::string node_title(const graph::GraphNode& n) {
@@ -288,7 +289,8 @@ Status Editor::open_graph_editor(const Uuid& asset) {
     graph_redo_.clear();
     graph_edit_key_.clear();
     graph_dirty_ = false;
-    graph_selected_ = 0;
+    graph_set_primary(0);
+    graph_zoom_ = 1.0f;
     graph_link_drag_.reset();
     graph_palette_link_.reset();
     graph_node_drag_ = false;
@@ -422,7 +424,7 @@ std::uint32_t Editor::graph_add_node(std::string_view type, float x, float y) {
     graph_begin_edit();
     const std::uint32_t id = graph_.add_node(std::string(type), x, y);
     graph_end_edit();
-    graph_selected_ = id;
+    graph_set_primary(id);
     return id;
 }
 
@@ -431,7 +433,7 @@ bool Editor::graph_remove_node(std::uint32_t id) {
     graph_begin_edit();
     graph_.remove_node(id);
     graph_end_edit();
-    if (graph_selected_ == id) graph_selected_ = 0;
+    graph_prune_selection();
     return true;
 }
 
@@ -478,6 +480,7 @@ bool Editor::graph_set_config(std::uint32_t node, std::string_view key, json::Va
     if (!graph_.node(node)) return false;
     graph_begin_edit(std::format("config:{}:{}", node, key));
     graph_.node(node)->config.set(key, std::move(value));
+    graph_prune_dangling_links(node); // fewer Sequence outputs or Switch cases drop their links
     graph_end_edit();
     return true;
 }
@@ -526,7 +529,7 @@ bool Editor::graph_undo() {
     graph_ = std::move(*prev);
     graph_edit_key_.clear();
     graph_end_edit();
-    if (graph_selected_ && !graph_.node(graph_selected_)) graph_selected_ = 0;
+    graph_prune_selection();
     return true;
 }
 
@@ -540,7 +543,7 @@ bool Editor::graph_redo() {
     graph_ = std::move(*next);
     graph_edit_key_.clear();
     graph_end_edit();
-    if (graph_selected_ && !graph_.node(graph_selected_)) graph_selected_ = 0;
+    graph_prune_selection();
     return true;
 }
 
@@ -568,7 +571,7 @@ bool Editor::graph_add_function(std::string_view name, float x, float y) {
     const std::uint32_t entry = graph_.add_node("function.entry", x, y);
     graph_.node(entry)->config.set("function", json::Value(std::string(name)));
     graph_end_edit();
-    graph_selected_ = entry;
+    graph_set_primary(entry);
     return true;
 }
 
@@ -749,6 +752,359 @@ std::vector<Editor::GraphWatch> Editor::graph_watches() const {
     return out;
 }
 
+// ---- canvas editing: selection, clipboard, layout tools (ADR-0360) -------------------------------
+
+namespace {
+
+bool is_knot(std::string_view type) { return type == "flow.reroute" || type == "value.reroute"; }
+
+constexpr float kKnotSize = 20.0f;
+
+// A node's box in graph space (the same geometry the canvas draws).
+struct NodeBox {
+    float w{kNodeWidth}, h{0.0f};
+};
+
+NodeBox node_box(const graph::ScriptGraph& g, const graph::GraphNode& n) {
+    if (is_knot(n.type)) return {kKnotSize, kKnotSize};
+    const std::size_t rows = std::max<std::size_t>(1, std::max(g.input_pins(n).size(), g.output_pins(n).size()));
+    return {kNodeWidth, kTitleHeight + kRowHeight * static_cast<float>(rows) + 6.0f};
+}
+
+// Graph-space offset of a pin's centre from the node's top-left corner.
+math::Vec2 pin_offset(const graph::ScriptGraph& g, const graph::GraphNode& n, std::string_view pin, bool output) {
+    if (is_knot(n.type)) return {output ? kKnotSize : 0.0f, kKnotSize * 0.5f};
+    const auto pins = output ? g.output_pins(n) : g.input_pins(n);
+    std::size_t row = 0;
+    while (row < pins.size() && pins[row].name != pin) ++row;
+    return {output ? kNodeWidth : 0.0f, kTitleHeight + kRowHeight * (static_cast<float>(row) + 0.5f) + 3.0f};
+}
+
+constexpr std::string_view kClipboardKey = "victus_graph_clipboard";
+
+} // namespace
+
+void Editor::graph_set_primary(std::uint32_t node) {
+    graph_selected_ = graph_.node(node) ? node : 0;
+    graph_selection_.clear();
+    if (graph_selected_) graph_selection_.push_back(graph_selected_);
+}
+
+void Editor::graph_prune_selection() {
+    std::erase_if(graph_selection_, [&](std::uint32_t id) { return !graph_.node(id); });
+    if (graph_selected_ && !graph_.node(graph_selected_)) graph_selected_ = graph_selection_.empty() ? 0 : graph_selection_.front();
+    if (graph_selected_ && std::ranges::find(graph_selection_, graph_selected_) == graph_selection_.end())
+        graph_selection_.insert(graph_selection_.begin(), graph_selected_);
+}
+
+void Editor::graph_prune_dangling_links(std::uint32_t node) {
+    const graph::GraphNode* n = graph_.node(node);
+    if (!n) return;
+    const auto ins = graph_.input_pins(*n);
+    const auto outs = graph_.output_pins(*n);
+    const auto has = [](const std::vector<graph::PinDesc>& pins, std::string_view name) {
+        return std::ranges::any_of(pins, [&](const graph::PinDesc& p) { return p.name == name; });
+    };
+    std::erase_if(graph_.links, [&](const graph::GraphLink& l) {
+        return (l.from_node == node && !has(outs, l.from_pin)) || (l.to_node == node && !has(ins, l.to_pin));
+    });
+}
+
+void Editor::graph_select(std::vector<std::uint32_t> nodes) {
+    std::vector<std::uint32_t> unique;
+    for (const std::uint32_t id : nodes)
+        if (graph_.node(id) && std::ranges::find(unique, id) == unique.end()) unique.push_back(id);
+    graph_selection_ = std::move(unique);
+    graph_selected_ = graph_selection_.empty() ? 0 : graph_selection_.front();
+    if (!graph_selection_.empty()) graph_comment_selected_ = 0;
+}
+
+void Editor::graph_select_all() {
+    std::vector<std::uint32_t> ids;
+    ids.reserve(graph_.nodes.size());
+    for (const auto& n : graph_.nodes) ids.push_back(n.id);
+    if (graph_selected_) std::iter_swap(ids.begin(), std::ranges::find(ids, graph_selected_)); // keep the primary node
+    graph_select(std::move(ids));
+}
+
+std::vector<std::uint32_t> Editor::graph_nodes_in_rect(float x0, float y0, float x1, float y1) const {
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    std::vector<std::uint32_t> out;
+    for (const auto& n : graph_.nodes) {
+        const NodeBox b = node_box(graph_, n);
+        if (n.x <= x1 && n.x + b.w >= x0 && n.y <= y1 && n.y + b.h >= y0) out.push_back(n.id);
+    }
+    return out;
+}
+
+std::string Editor::graph_copy_selection() const {
+    if (graph_selection_.empty()) return {};
+    graph::ScriptGraph clip;
+    clip.domain = graph_.domain;
+    std::set<std::uint32_t> picked(graph_selection_.begin(), graph_selection_.end());
+    for (const auto& n : graph_.nodes) {
+        if (!picked.contains(n.id)) continue;
+        graph::GraphNode copy = n;
+        copy.breakpoint = false;
+        clip.nodes.push_back(std::move(copy));
+        const std::string var = n.config["variable"].as_string_or("");
+        if (const graph::GraphVariable* v = graph_.variable(var); v && !clip.variable(var)) clip.variables.push_back(*v);
+    }
+    for (const auto& l : graph_.links)
+        if (picked.contains(l.from_node) && picked.contains(l.to_node)) clip.links.push_back(l);
+    clip.next_id = graph_.next_id;
+    json::Value doc = graph::graph_to_json(clip);
+    doc.set(kClipboardKey, json::Value(1));
+    return json::stringify(doc, false);
+}
+
+std::vector<std::uint32_t> Editor::graph_paste(std::string_view text, float x, float y) {
+    if (graph_asset_.is_nil() || text.empty()) return {};
+    auto doc = json::parse(text);
+    if (!doc || !doc->is_object() || !(*doc)[kClipboardKey].is_number()) return {};
+    auto clip = graph::graph_from_json(*doc);
+    if (!clip || clip->nodes.empty() || clip->domain != graph_.domain) return {};
+    float min_x = clip->nodes.front().x, min_y = clip->nodes.front().y;
+    for (const auto& n : clip->nodes) {
+        if (!graph::find_node_desc(n.type, graph_.domain)) return {}; // not a node of this library
+        min_x = std::min(min_x, n.x);
+        min_y = std::min(min_y, n.y);
+    }
+    graph_begin_edit();
+    for (const auto& v : clip->variables)
+        if (!graph_.variable(v.name)) graph_.variables.push_back(v);
+    std::map<std::uint32_t, std::uint32_t> remap;
+    std::vector<std::uint32_t> added;
+    for (const auto& n : clip->nodes) {
+        const std::uint32_t id = graph_.add_node(n.type, std::round((n.x - min_x + x) / 8.0f) * 8.0f, std::round((n.y - min_y + y) / 8.0f) * 8.0f);
+        graph::GraphNode* dst = graph_.node(id);
+        dst->inputs = n.inputs;
+        dst->config = n.config;
+        dst->comment = n.comment;
+        remap[n.id] = id;
+        added.push_back(id);
+    }
+    for (const auto& l : clip->links) {
+        const auto a = remap.find(l.from_node), b = remap.find(l.to_node);
+        if (a != remap.end() && b != remap.end()) (void)graph_.connect(a->second, l.from_pin, b->second, l.to_pin);
+    }
+    graph_end_edit();
+    graph_select(added);
+    return added;
+}
+
+std::vector<std::uint32_t> Editor::graph_duplicate_selection() {
+    if (graph_selection_.empty()) return {};
+    float min_x = 1e30f, min_y = 1e30f;
+    for (const std::uint32_t id : graph_selection_)
+        if (const auto* n = graph_.node(id)) min_x = std::min(min_x, n->x), min_y = std::min(min_y, n->y);
+    return graph_paste(graph_copy_selection(), min_x + 32.0f, min_y + 32.0f);
+}
+
+bool Editor::graph_delete_selection() {
+    if (graph_selection_.empty()) return false;
+    graph_begin_edit();
+    for (const std::uint32_t id : graph_selection_) graph_.remove_node(id);
+    graph_end_edit();
+    graph_set_primary(0);
+    return true;
+}
+
+bool Editor::graph_align_selection(GraphAlign align) {
+    std::vector<graph::GraphNode*> nodes;
+    for (const std::uint32_t id : graph_selection_)
+        if (graph::GraphNode* n = graph_.node(id)) nodes.push_back(n);
+    if (nodes.size() < 2) return false;
+    float lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f, hi_y = -1e30f;
+    for (const auto* n : nodes) {
+        const NodeBox b = node_box(graph_, *n);
+        lo_x = std::min(lo_x, n->x), lo_y = std::min(lo_y, n->y);
+        hi_x = std::max(hi_x, n->x + b.w), hi_y = std::max(hi_y, n->y + b.h);
+    }
+    graph_begin_edit();
+    for (auto* n : nodes) {
+        const NodeBox b = node_box(graph_, *n);
+        switch (align) {
+        case GraphAlign::Left: n->x = lo_x; break;
+        case GraphAlign::Right: n->x = hi_x - b.w; break;
+        case GraphAlign::Top: n->y = lo_y; break;
+        case GraphAlign::Bottom: n->y = hi_y - b.h; break;
+        case GraphAlign::CenterX: n->x = std::round(((lo_x + hi_x) * 0.5f - b.w * 0.5f) / 8.0f) * 8.0f; break;
+        case GraphAlign::CenterY: n->y = std::round(((lo_y + hi_y) * 0.5f - b.h * 0.5f) / 8.0f) * 8.0f; break;
+        }
+    }
+    graph_end_edit();
+    return true;
+}
+
+bool Editor::graph_distribute_selection(bool horizontal) {
+    std::vector<graph::GraphNode*> nodes;
+    for (const std::uint32_t id : graph_selection_)
+        if (graph::GraphNode* n = graph_.node(id)) nodes.push_back(n);
+    if (nodes.size() < 3) return false;
+    std::ranges::sort(nodes, [&](const auto* a, const auto* b) { return horizontal ? a->x < b->x : a->y < b->y; });
+    float total = 0.0f;
+    for (const auto* n : nodes) total += horizontal ? node_box(graph_, *n).w : node_box(graph_, *n).h;
+    const graph::GraphNode* last = nodes.back();
+    const float span = horizontal ? last->x + node_box(graph_, *last).w - nodes.front()->x : last->y + node_box(graph_, *last).h - nodes.front()->y;
+    const float gap = (span - total) / static_cast<float>(nodes.size() - 1);
+    graph_begin_edit();
+    float at = horizontal ? nodes.front()->x : nodes.front()->y;
+    for (auto* n : nodes) {
+        (horizontal ? n->x : n->y) = std::round(at);
+        at += (horizontal ? node_box(graph_, *n).w : node_box(graph_, *n).h) + gap;
+    }
+    graph_end_edit();
+    return true;
+}
+
+bool Editor::graph_straighten_selection() {
+    bool moved = false;
+    std::string before = graph::serialize_graph(graph_);
+    for (const std::uint32_t id : graph_selection_) {
+        graph::GraphNode* n = graph_.node(id);
+        if (!n) continue;
+        // Prefer the exec link (the main flow), then the first data link.
+        const graph::GraphLink* best = nullptr;
+        for (const auto& l : graph_.links) {
+            if (l.to_node != id) continue;
+            const graph::GraphNode* src = graph_.node(l.from_node);
+            if (!src) continue;
+            const auto ins = graph_.input_pins(*n);
+            const bool exec = std::ranges::any_of(ins, [&](const graph::PinDesc& p) { return p.name == l.to_pin && p.type == PinType::Exec; });
+            if (!best || exec) best = &l;
+            if (exec) break;
+        }
+        if (!best) continue;
+        const graph::GraphNode* src = graph_.node(best->from_node);
+        const float want = src->y + pin_offset(graph_, *src, best->from_pin, true).y - pin_offset(graph_, *n, best->to_pin, false).y;
+        if (std::abs(want - n->y) > 0.01f) {
+            n->y = want;
+            moved = true;
+        }
+    }
+    if (!moved) return false;
+    graph_undo_.push_back(std::move(before));
+    if (graph_undo_.size() > kMaxGraphUndo) graph_undo_.erase(graph_undo_.begin());
+    graph_redo_.clear();
+    graph_edit_key_.clear();
+    graph_end_edit();
+    return true;
+}
+
+std::uint32_t Editor::graph_insert_reroute(const graph::GraphLink& link, float x, float y) {
+    if (graph_.domain != graph::GraphDomain::Script) return 0; // material graphs have no knots
+    if (std::ranges::find(graph_.links, link) == graph_.links.end()) return 0;
+    const graph::GraphNode* src = graph_.node(link.from_node);
+    if (!src) return 0;
+    bool exec = false;
+    for (const auto& p : graph_.output_pins(*src))
+        if (p.name == link.from_pin) exec = p.type == PinType::Exec;
+    graph_begin_edit();
+    const std::uint32_t knot = graph_.add_node(exec ? "flow.reroute" : "value.reroute", std::round((x - kKnotSize * 0.5f) / 8.0f) * 8.0f,
+                                               std::round((y - kKnotSize * 0.5f) / 8.0f) * 8.0f);
+    std::erase(graph_.links, link);
+    const char* in = exec ? "in" : "value";
+    const char* out = exec ? "out" : "value";
+    graph_.links.push_back({link.from_node, link.from_pin, knot, in});
+    graph_.links.push_back({knot, out, link.to_node, link.to_pin});
+    graph_end_edit();
+    graph_set_primary(knot);
+    return knot;
+}
+
+bool Editor::graph_break_pin_links(std::uint32_t node, std::string_view pin, bool output) {
+    const auto touches = [&](const graph::GraphLink& l) {
+        return output ? (l.from_node == node && l.from_pin == pin) : (l.to_node == node && l.to_pin == pin);
+    };
+    if (std::ranges::none_of(graph_.links, touches)) return false;
+    graph_begin_edit();
+    std::erase_if(graph_.links, touches);
+    graph_end_edit();
+    return true;
+}
+
+void Editor::set_graph_zoom(float zoom) noexcept { graph_zoom_ = std::clamp(zoom, 0.2f, 2.5f); }
+
+void Editor::graph_frame(bool all) {
+    float lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f, hi_y = -1e30f;
+    const auto add = [&](const graph::GraphNode& n) {
+        const NodeBox b = node_box(graph_, n);
+        lo_x = std::min(lo_x, n.x), lo_y = std::min(lo_y, n.y);
+        hi_x = std::max(hi_x, n.x + b.w), hi_y = std::max(hi_y, n.y + b.h);
+    };
+    if (!all && !graph_selection_.empty()) {
+        for (const std::uint32_t id : graph_selection_)
+            if (const auto* n = graph_.node(id)) add(*n);
+    } else {
+        for (const auto& n : graph_.nodes) add(n);
+        for (const auto& c : graph_.comments) {
+            lo_x = std::min(lo_x, c.x), lo_y = std::min(lo_y, c.y);
+            hi_x = std::max(hi_x, c.x + c.width), hi_y = std::max(hi_y, c.y + c.height);
+        }
+    }
+    if (lo_x > hi_x) return;
+    constexpr float kMargin = 48.0f;
+    const float w = std::max(hi_x - lo_x, 1.0f), h = std::max(hi_y - lo_y, 1.0f);
+    const float zoom = std::min({(graph_canvas_size_.x - kMargin * 2) / w, (graph_canvas_size_.y - kMargin * 2) / h, 1.0f});
+    set_graph_zoom(zoom);
+    graph_scroll_ = {graph_canvas_size_.x * 0.5f - (lo_x + w * 0.5f) * graph_zoom_, graph_canvas_size_.y * 0.5f - (lo_y + h * 0.5f) * graph_zoom_};
+}
+
+void Editor::graph_focus_node(std::uint32_t node) {
+    const graph::GraphNode* n = graph_.node(node);
+    if (!n) return;
+    graph_set_primary(node);
+    const NodeBox b = node_box(graph_, *n);
+    graph_scroll_ = {graph_canvas_size_.x * 0.5f - (n->x + b.w * 0.5f) * graph_zoom_, graph_canvas_size_.y * 0.5f - (n->y + b.h * 0.5f) * graph_zoom_};
+}
+
+std::vector<const graph::NodeDesc*> Editor::graph_search_nodes(std::string_view query) const {
+    const auto lower = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    std::vector<std::string> words;
+    {
+        const std::string q = lower(std::string(query));
+        std::size_t i = 0;
+        while (i < q.size()) {
+            while (i < q.size() && std::isspace(static_cast<unsigned char>(q[i]))) ++i;
+            std::size_t j = i;
+            while (j < q.size() && !std::isspace(static_cast<unsigned char>(q[j]))) ++j;
+            if (j > i) words.push_back(q.substr(i, j - i));
+            i = j;
+        }
+    }
+    std::vector<std::pair<int, const graph::NodeDesc*>> scored;
+    int order = 0;
+    for (const auto& d : graph::node_library(graph_.domain)) {
+        ++order;
+        const std::string title = lower(d.title), hay = title + " " + lower(d.type) + " " + lower(d.category) + " " + lower(d.tooltip);
+        int score = 0;
+        bool all = true;
+        for (const auto& w : words) {
+            if (hay.find(w) == std::string::npos) {
+                all = false;
+                break;
+            }
+            if (title.starts_with(w)) score += 0;
+            else if (title.find(" " + w) != std::string::npos) score += 1;
+            else if (title.find(w) != std::string::npos) score += 2;
+            else score += 4;
+        }
+        if (!all) continue;
+        if (!words.empty() && title == lower(std::string(query))) score = -1; // exact title first
+        scored.emplace_back(score * 10000 + order, &d);
+    }
+    std::ranges::sort(scored, {}, &std::pair<int, const graph::NodeDesc*>::first);
+    std::vector<const graph::NodeDesc*> out;
+    out.reserve(scored.size());
+    for (const auto& [score, d] : scored) out.push_back(d);
+    return out;
+}
+
 // ---- window ---------------------------------------------------------------------------------------
 
 void Editor::draw_graph_editor() {
@@ -794,6 +1150,48 @@ void Editor::draw_graph_editor() {
     if (ImGui::Button("Redo")) (void)graph_redo();
     ImGui::EndDisabled();
     ImGui::SameLine();
+    if (ImGui::Button("Frame")) graph_frame(graph_selection_.empty());
+    ImGui::SetItemTooltip("Fit the selection in view (F), or the whole graph (Home)");
+    ImGui::SameLine();
+    ImGui::Checkbox("Map", &graph_show_minimap_);
+    ImGui::SetItemTooltip("Show the minimap; click or drag in it to move around the graph");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("?")) ImGui::OpenPopup("##graph_keys");
+    ImGui::SetItemTooltip("Mouse and keyboard reference");
+    if (ImGui::BeginPopup("##graph_keys")) {
+        ImGui::SeparatorText("Graph Editor");
+        static constexpr std::pair<const char*, const char*> kKeys[] = {
+            {"Right-click, Tab or Space", "search and add a node at the cursor"},
+            {"Drag from a pin to empty space", "add a node that is already connected"},
+            {"Left-drag on empty space", "box-select (Shift/Ctrl add)"},
+            {"Ctrl+click", "add or remove a node from the selection"},
+            {"Mouse wheel / Ctrl+0", "zoom about the cursor / reset zoom"},
+            {"Right or middle drag", "pan"},
+            {"F / Home", "frame the selection / the whole graph"},
+            {"Ctrl+C, X, V, D", "copy, cut, paste, duplicate (also between graphs)"},
+            {"Delete", "delete the selection"},
+            {"Alt+click a pin or wire", "break its links"},
+            {"Ctrl+drag an input", "move its link to another pin"},
+            {"Double-click a wire", "add a reroute knot"},
+            {"Q", "straighten connections"},
+            {"Shift+W/A/S/D", "align top, left, bottom, right"},
+            {"C", "comment frame around the selection"},
+            {"F9", "toggle a breakpoint"},
+            {"Ctrl+S, Ctrl+Z, Ctrl+Y", "save, undo, redo"},
+        };
+        if (ImGui::BeginTable("##keys", 2, ImGuiTableFlags_RowBg)) {
+            for (const auto& [key, what] : kKeys) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(key);
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled("%s", what);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     if (graph_.domain == graph::GraphDomain::Material) {
         ImGui::BeginDisabled(!show_material_editor_ || material_editing_.is_nil());
         if (ImGui::Button("Use in Material")) (void)set_editing_material_shader(graph_asset_);
@@ -827,8 +1225,7 @@ void Editor::draw_graph_editor() {
         const std::string label = graph_error_->node ? std::format("Runtime error in node #{}: {}", graph_error_->node, graph_error_->message)
                                                      : "Runtime error: " + graph_error_->message;
         if (ImGui::Selectable(label.c_str()) && graph_error_->node) {
-            graph_selected_ = graph_error_->node;
-            if (const auto* target = graph_.node(graph_error_->node)) graph_scroll_ = {120.0f - target->x, 80.0f - target->y};
+            graph_focus_node(graph_error_->node);
         }
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
@@ -851,11 +1248,41 @@ void Editor::draw_graph_editor() {
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) (void)graph_undo();
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
             (void)graph_redo();
-        if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-            if (graph_selected_) (void)graph_remove_node(graph_selected_);
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
+            if (!graph_selection_.empty()) (void)graph_delete_selection();
             else if (graph_comment_selected_) (void)graph_remove_comment(graph_comment_selected_);
         }
         if (ImGui::IsKeyPressed(ImGuiKey_F9, false) && graph_selected_) (void)graph_toggle_breakpoint(graph_selected_);
+        // Blueprint-style canvas keys (ADR-0360).
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) graph_select_all();
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C) && !graph_selection_.empty())
+            ImGui::SetClipboardText(graph_copy_selection().c_str());
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_X) && !graph_selection_.empty()) {
+            ImGui::SetClipboardText(graph_copy_selection().c_str());
+            (void)graph_delete_selection();
+        }
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) {
+            // Paste at the mouse when it is over the canvas, else beside the view's top-left.
+            const ImVec2 m = ImGui::GetIO().MousePos;
+            float x = (m.x - graph_canvas_origin_.x - graph_scroll_.x) / graph_zoom_, y = (m.y - graph_canvas_origin_.y - graph_scroll_.y) / graph_zoom_;
+            if (m.x < graph_canvas_origin_.x || m.y < graph_canvas_origin_.y || m.x > graph_canvas_origin_.x + graph_canvas_size_.x ||
+                m.y > graph_canvas_origin_.y + graph_canvas_size_.y)
+                x = (60.0f - graph_scroll_.x) / graph_zoom_, y = (60.0f - graph_scroll_.y) / graph_zoom_;
+            if (const char* clip = ImGui::GetClipboardText()) (void)graph_paste(clip, x, y);
+        }
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) (void)graph_duplicate_selection();
+        if (ImGui::IsKeyChordPressed(ImGuiKey_F)) graph_frame(false);
+        if (ImGui::IsKeyChordPressed(ImGuiKey_Home)) graph_frame(true);
+        if (ImGui::IsKeyChordPressed(ImGuiKey_Q)) (void)graph_straighten_selection();
+        if (ImGui::IsKeyChordPressed(ImGuiKey_C) && !graph_selection_.empty()) (void)graph_add_comment_around(graph_selection_);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shift | ImGuiKey_A)) (void)graph_align_selection(GraphAlign::Left);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shift | ImGuiKey_D)) (void)graph_align_selection(GraphAlign::Right);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shift | ImGuiKey_W)) (void)graph_align_selection(GraphAlign::Top);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Shift | ImGuiKey_S)) (void)graph_align_selection(GraphAlign::Bottom);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_0)) set_graph_zoom(1.0f);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Equal)) set_graph_zoom(graph_zoom_ * 1.25f);
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Minus)) set_graph_zoom(graph_zoom_ / 1.25f);
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) graph_set_primary(0);
     }
     ImGui::End();
 }
@@ -1123,6 +1550,54 @@ void Editor::draw_graph_side_panel() {
             if (ImGui::InputTextWithHint("Event", "event name", &ev)) (void)graph_set_config(id, "event", json::Value(ev));
             ImGui::SetItemTooltip("Runs when Send Event (or events.emit) sends this name to the entity");
         }
+        if (d && d->kind == NodeKind::Sequence) {
+            int outputs = static_cast<int>(graph_.output_pins(*n).size());
+            if (ImGui::SliderInt("Outputs", &outputs, 2, graph::kMaxSequenceOutputs)) (void)graph_set_config(id, "outputs", json::Value(outputs));
+            ImGui::SetItemTooltip("How many paths the Sequence runs, top to bottom");
+        }
+        if (d && d->kind == NodeKind::Switch) {
+            const bool text_cases = n->type == "flow.switch_string";
+            json::Value cases = n->config["cases"].is_array() ? n->config["cases"] : json::Value(json::Array{});
+            ImGui::SeparatorText("Cases");
+            bool changed = false;
+            std::optional<std::size_t> remove;
+            for (std::size_t i = 0; i < cases.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::SetNextItemWidth(-30);
+                if (text_cases) {
+                    std::string v(cases[i].as_string_or(""));
+                    if (ImGui::InputText("##case", &v)) {
+                        cases.as_array()[i] = json::Value(v);
+                        changed = true;
+                    }
+                } else {
+                    double v = cases[i].as_number();
+                    if (ImGui::InputDouble("##case", &v, 1.0, 10.0, "%.6g")) {
+                        cases.as_array()[i] = json::Value(v);
+                        changed = true;
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) remove = i;
+                ImGui::PopID();
+            }
+            if (remove) {
+                cases.as_array().erase(cases.as_array().begin() + static_cast<std::ptrdiff_t>(*remove));
+                changed = true;
+            }
+            if (cases.size() < graph::kMaxSwitchCases && ImGui::Button("+ Add Case")) {
+                // Next free number, or "case N" text.
+                if (text_cases) cases.as_array().push_back(json::Value(std::format("case {}", cases.size() + 1)));
+                else {
+                    double next = 0;
+                    for (std::size_t i = 0; i < cases.size(); ++i) next = std::max(next, cases[i].as_number() + 1);
+                    cases.as_array().push_back(json::Value(next));
+                }
+                changed = true;
+            }
+            if (changed) (void)graph_set_config(id, "cases", std::move(cases));
+            n = graph_.node(id);
+        }
         if (!material) {
             bool bp = n->breakpoint;
             if (ImGui::Checkbox("Breakpoint (F9)", &bp)) (void)graph_toggle_breakpoint(id);
@@ -1155,8 +1630,7 @@ void Editor::draw_graph_side_panel() {
             const std::string where = d.node ? std::format("#{} ", d.node) : std::string();
             ImGui::PushTextWrapPos(0);
             if (ImGui::Selectable((where + d.message).c_str(), d.node && d.node == graph_selected_) && d.node) {
-                graph_selected_ = d.node;
-                if (const auto* target = graph_.node(d.node)) graph_scroll_ = {120.0f - target->x, 80.0f - target->y};
+                graph_focus_node(d.node);
             }
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
@@ -1171,42 +1645,76 @@ void Editor::draw_graph_canvas() {
     ImVec2 size = ImGui::GetContentRegionAvail();
     size.x = std::max(size.x, 50.0f);
     size.y = std::max(size.y, 50.0f);
+    graph_canvas_size_ = {size.x, size.y};
+    graph_canvas_origin_ = {p0.x, p0.y};
     const ImVec2 p1(p0.x + size.x, p0.y + size.y);
     ImGui::InvisibleButton("##canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
     const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 origin(p0.x + graph_scroll_.x, p0.y + graph_scroll_.y);
     const ImVec2 mouse = io.MousePos;
+
+    // Zoom about the cursor with the mouse wheel (Ctrl+wheel too, as in Blueprints).
+    if (hovered && io.MouseWheel != 0.0f) {
+        const float old_zoom = graph_zoom_;
+        set_graph_zoom(graph_zoom_ * std::pow(1.15f, io.MouseWheel));
+        const float k = graph_zoom_ / old_zoom;
+        graph_scroll_.x = (mouse.x - p0.x) - ((mouse.x - p0.x) - graph_scroll_.x) * k;
+        graph_scroll_.y = (mouse.y - p0.y) - ((mouse.y - p0.y) - graph_scroll_.y) * k;
+    }
+    const float Z = graph_zoom_;
+    const ImVec2 origin(p0.x + graph_scroll_.x, p0.y + graph_scroll_.y);
+    const auto to_screen = [&](float x, float y) { return ImVec2(origin.x + x * Z, origin.y + y * Z); };
+    const auto to_graph = [&](ImVec2 s) { return math::Vec2{(s.x - origin.x) / Z, (s.y - origin.y) / Z}; };
+    ImFont* font = ImGui::GetFont();
+    const float font_size = ImGui::GetFontSize() * Z;
+    const bool show_labels = Z >= 0.55f; // level of detail: far out, nodes show titles only
+    const bool show_titles = Z >= 0.3f;
+    const auto text_w = [&](const std::string& t) { return font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, t.c_str()).x; };
+    const auto text = [&](ImVec2 at, ImU32 col, const std::string& t) { dl->AddText(font, font_size, at, col, t.c_str()); };
+    const auto fit = [&](std::string label, float max_w) {
+        if (text_w(label) <= max_w) return label;
+        while (label.size() > 3 && text_w(label + "..") > max_w) label.pop_back();
+        return label + "..";
+    };
 
     dl->PushClipRect(p0, p1, true);
     dl->AddRectFilled(p0, p1, IM_COL32(28, 29, 33, 255));
-    constexpr float kGrid = 32.0f;
-    for (float x = std::fmod(graph_scroll_.x, kGrid); x < size.x; x += kGrid)
-        dl->AddLine(ImVec2(p0.x + x, p0.y), ImVec2(p0.x + x, p1.y), IM_COL32(45, 46, 52, 255));
-    for (float y = std::fmod(graph_scroll_.y, kGrid); y < size.y; y += kGrid)
-        dl->AddLine(ImVec2(p0.x, p0.y + y), ImVec2(p1.x, p0.y + y), IM_COL32(45, 46, 52, 255));
+    const float grid = 32.0f * Z;
+    if (grid >= 8.0f) {
+        int i = 0;
+        const float start_x = std::fmod(graph_scroll_.x, grid * 4.0f) - grid * 4.0f;
+        for (float x = start_x; x < size.x; x += grid, ++i)
+            dl->AddLine(ImVec2(p0.x + x, p0.y), ImVec2(p0.x + x, p1.y), i % 4 == 0 ? IM_COL32(52, 53, 60, 255) : IM_COL32(40, 41, 47, 255));
+        i = 0;
+        const float start_y = std::fmod(graph_scroll_.y, grid * 4.0f) - grid * 4.0f;
+        for (float y = start_y; y < size.y; y += grid, ++i)
+            dl->AddLine(ImVec2(p0.x, p0.y + y), ImVec2(p1.x, p0.y + y), i % 4 == 0 ? IM_COL32(52, 53, 60, 255) : IM_COL32(40, 41, 47, 255));
+    }
+    const auto visible = [&](ImVec2 a, ImVec2 b) { return b.x >= p0.x && a.x <= p1.x && b.y >= p0.y && a.y <= p1.y; };
 
     // Comment frames, behind everything else.
-    constexpr float kFrameHeader = 26.0f, kFrameGrip = 12.0f;
+    const float kFrameHeader = 26.0f * Z, kFrameGrip = 12.0f * Z;
     for (const auto& c : graph_.comments) {
-        const ImVec2 a(origin.x + c.x, origin.y + c.y), b(a.x + c.width, a.y + c.height);
+        const ImVec2 a = to_screen(c.x, c.y), b = to_screen(c.x + c.width, c.y + c.height);
+        if (!visible(a, b)) continue;
         const auto ch = [&](int i, float scale) { return static_cast<int>(std::clamp(c.color[i] * scale, 0.0f, 1.0f) * 255.0f); };
-        dl->AddRectFilled(a, b, IM_COL32(ch(0, 1.0f), ch(1, 1.0f), ch(2, 1.0f), 70), 6.0f);
-        dl->AddRectFilled(a, ImVec2(b.x, a.y + kFrameHeader), IM_COL32(ch(0, 1.0f), ch(1, 1.0f), ch(2, 1.0f), 200), 6.0f,
-                          ImDrawFlags_RoundTop);
+        dl->AddRectFilled(a, b, IM_COL32(ch(0, 1.0f), ch(1, 1.0f), ch(2, 1.0f), 70), 6.0f * Z);
+        dl->AddRectFilled(a, ImVec2(b.x, a.y + kFrameHeader), IM_COL32(ch(0, 1.0f), ch(1, 1.0f), ch(2, 1.0f), 200), 6.0f * Z, ImDrawFlags_RoundTop);
         dl->AddRect(a, b, c.id == graph_comment_selected_ ? IM_COL32(255, 255, 255, 220) : IM_COL32(ch(0, 1.3f), ch(1, 1.3f), ch(2, 1.3f), 200),
-                    6.0f, c.id == graph_comment_selected_ ? 2.0f : 1.0f);
+                    6.0f * Z, c.id == graph_comment_selected_ ? 2.0f : 1.0f);
+        // Far out the title grows so frames stay readable as a map of the graph.
+        const float title_size = std::max(font_size, std::min(ImGui::GetFontSize() * 1.6f, 18.0f));
         std::string first = c.text.substr(0, c.text.find('\n'));
-        while (first.size() > 3 && ImGui::CalcTextSize(first.c_str()).x > c.width - 16) first = first.substr(0, first.size() - 3) + "..";
-        dl->AddText(ImVec2(a.x + 8, a.y + 5), IM_COL32(245, 245, 245, 255), first.c_str());
-        dl->AddTriangleFilled(ImVec2(b.x - kFrameGrip, b.y - 2), ImVec2(b.x - 2, b.y - kFrameGrip), ImVec2(b.x - 2, b.y - 2),
-                              IM_COL32(220, 220, 225, 140));
+        while (first.size() > 3 && font->CalcTextSizeA(title_size, FLT_MAX, 0.0f, first.c_str()).x > (b.x - a.x) - 16) first = first.substr(0, first.size() - 3) + "..";
+        dl->AddText(font, title_size, ImVec2(a.x + 8 * Z, a.y + 5 * Z), IM_COL32(245, 245, 245, 255), first.c_str());
+        dl->AddTriangleFilled(ImVec2(b.x - kFrameGrip, b.y - 2), ImVec2(b.x - 2, b.y - kFrameGrip), ImVec2(b.x - 2, b.y - 2), IM_COL32(220, 220, 225, 140));
     }
 
     // Layout: node rectangles and pin positions in screen space.
     struct PinPos {
         std::string name;
+        std::string label;
         PinType type;
         ImVec2 pos;
         json::Value def;
@@ -1214,49 +1722,103 @@ void Editor::draw_graph_canvas() {
     struct Layout {
         std::uint32_t id;
         ImVec2 min, max;
+        bool knot{false};
         std::vector<PinPos> ins, outs;
     };
     std::vector<Layout> layouts;
     layouts.reserve(graph_.nodes.size());
+    std::unordered_map<std::uint32_t, std::size_t> layout_of;
+    layout_of.reserve(graph_.nodes.size());
     for (const auto& n : graph_.nodes) {
-        Layout l{n.id, {}, {}, {}, {}};
+        Layout l{n.id, {}, {}, is_knot(n.type), {}, {}};
         const auto ins = graph_.input_pins(n);
         const auto outs = graph_.output_pins(n);
-        const std::size_t rows = std::max<std::size_t>(1, std::max(ins.size(), outs.size()));
-        l.min = ImVec2(origin.x + n.x, origin.y + n.y);
-        l.max = ImVec2(l.min.x + kNodeWidth, l.min.y + kTitleHeight + kRowHeight * static_cast<float>(rows) + 6.0f);
-        for (std::size_t i = 0; i < ins.size(); ++i)
-            l.ins.push_back({ins[i].name, ins[i].type,
-                             ImVec2(l.min.x, l.min.y + kTitleHeight + kRowHeight * (static_cast<float>(i) + 0.5f) + 3.0f),
-                             ins[i].default_value});
-        for (std::size_t i = 0; i < outs.size(); ++i)
-            l.outs.push_back({outs[i].name, outs[i].type,
-                              ImVec2(l.max.x, l.min.y + kTitleHeight + kRowHeight * (static_cast<float>(i) + 0.5f) + 3.0f), {}});
+        const NodeBox box = node_box(graph_, n);
+        l.min = to_screen(n.x, n.y);
+        l.max = to_screen(n.x + box.w, n.y + box.h);
+        for (const auto& p : ins) {
+            const math::Vec2 off = pin_offset(graph_, n, p.name, false);
+            l.ins.push_back({p.name, p.label, p.type, to_screen(n.x + off.x, n.y + off.y), p.default_value});
+        }
+        for (const auto& p : outs) {
+            const math::Vec2 off = pin_offset(graph_, n, p.name, true);
+            l.outs.push_back({p.name, p.label, p.type, to_screen(n.x + off.x, n.y + off.y), {}});
+        }
+        layout_of.emplace(n.id, layouts.size());
         layouts.push_back(std::move(l));
     }
     const auto find_layout = [&](std::uint32_t id) -> const Layout* {
-        for (const auto& l : layouts)
-            if (l.id == id) return &l;
-        return nullptr;
+        const auto it = layout_of.find(id);
+        return it == layout_of.end() ? nullptr : &layouts[it->second];
     };
     const auto find_pin = [](const std::vector<PinPos>& pins, std::string_view name) -> const PinPos* {
         for (const auto& p : pins)
             if (p.name == name) return &p;
         return nullptr;
     };
-    const auto bezier = [&](ImVec2 a, ImVec2 b, ImU32 col, float thickness) {
-        const float dx = std::max(40.0f, std::abs(b.x - a.x) * 0.5f);
-        dl->AddBezierCubic(a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b, col, thickness);
+    // Linked pins, computed once per frame instead of scanning every link for every pin.
+    std::set<std::pair<std::uint32_t, std::string_view>> linked_in, linked_out;
+    for (const auto& l : graph_.links) {
+        linked_in.emplace(l.to_node, l.to_pin);
+        linked_out.emplace(l.from_node, l.from_pin);
+    }
+    const auto bezier_points = [&](ImVec2 a, ImVec2 b) {
+        const float dx = std::max(40.0f * Z, std::abs(b.x - a.x) * 0.5f);
+        return std::array<ImVec2, 4>{a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b};
     };
+    const auto bezier = [&](ImVec2 a, ImVec2 b, ImU32 col, float thickness) {
+        const auto c = bezier_points(a, b);
+        dl->AddBezierCubic(c[0], c[1], c[2], c[3], col, thickness * std::max(Z, 0.5f));
+    };
+    const auto near_bezier = [&](ImVec2 a, ImVec2 b, ImVec2 m, float tolerance) {
+        const auto c = bezier_points(a, b);
+        ImVec2 prev = a;
+        for (int i = 1; i <= 24; ++i) {
+            const float t = static_cast<float>(i) / 24.0f, u = 1.0f - t;
+            const ImVec2 q(u * u * u * c[0].x + 3 * u * u * t * c[1].x + 3 * u * t * t * c[2].x + t * t * t * c[3].x,
+                           u * u * u * c[0].y + 3 * u * u * t * c[1].y + 3 * u * t * t * c[2].y + t * t * t * c[3].y);
+            const float vx = q.x - prev.x, vy = q.y - prev.y, len2 = vx * vx + vy * vy;
+            const float s = len2 > 0 ? std::clamp(((m.x - prev.x) * vx + (m.y - prev.y) * vy) / len2, 0.0f, 1.0f) : 0.0f;
+            if (std::hypot(prev.x + vx * s - m.x, prev.y + vy * s - m.y) <= tolerance) return true;
+            prev = q;
+        }
+        return false;
+    };
+    const std::set<std::uint32_t> selected(graph_selection_.begin(), graph_selection_.end());
+
+    // Nodes and pins under the mouse (computed before drawing so wires can highlight).
+    struct Hit {
+        std::uint32_t node{0};
+        const PinPos* pin{nullptr};
+        bool output{false};
+    } hit;
+    for (const auto& l : layouts) {
+        const float r = (kPinRadius + 4.0f) * std::max(Z, 0.6f);
+        for (const auto& p : l.ins)
+            if (std::hypot(mouse.x - p.pos.x, mouse.y - p.pos.y) <= r) hit = {l.id, &p, false};
+        for (const auto& p : l.outs)
+            if (std::hypot(mouse.x - p.pos.x, mouse.y - p.pos.y) <= r) hit = {l.id, &p, true};
+        if (!hit.pin && mouse.x >= l.min.x && mouse.x <= l.max.x && mouse.y >= l.min.y && mouse.y <= l.max.y) hit.node = l.id;
+    }
 
     // Links.
+    std::optional<graph::GraphLink> hovered_link;
     for (const auto& link : graph_.links) {
         const Layout* a = find_layout(link.from_node);
         const Layout* b = find_layout(link.to_node);
         const PinPos* pa = a ? find_pin(a->outs, link.from_pin) : nullptr;
         const PinPos* pb = b ? find_pin(b->ins, link.to_pin) : nullptr;
         if (!pa || !pb) continue;
-        bezier(pa->pos, pb->pos, pin_color(pa->type), pa->type == PinType::Exec ? 3.0f : 2.0f);
+        const float pad = std::max(40.0f * Z, std::abs(pb->pos.x - pa->pos.x) * 0.5f);
+        if (!visible(ImVec2(std::min(pa->pos.x, pb->pos.x) - pad, std::min(pa->pos.y, pb->pos.y)),
+                     ImVec2(std::max(pa->pos.x, pb->pos.x) + pad, std::max(pa->pos.y, pb->pos.y))))
+            continue;
+        const bool is_hovered = hovered && !hovered_link && !hit.pin && !hit.node && !graph_link_drag_ && !graph_node_drag_ &&
+                                near_bezier(pa->pos, pb->pos, mouse, 5.0f);
+        if (is_hovered) hovered_link = link;
+        const bool touches_selection = selected.contains(link.from_node) || selected.contains(link.to_node);
+        const float w = (pa->type == PinType::Exec ? 3.0f : 2.0f) + (is_hovered ? 2.0f : 0.0f) + (touches_selection ? 0.5f : 0.0f);
+        bezier(pa->pos, pb->pos, is_hovered ? IM_COL32(255, 255, 255, 255) : pin_color(pa->type), w);
         // Exec links between nodes that just ran glow with the flow of execution.
         if (pa->type == PinType::Exec) {
             const float heat = std::min(graph_node_heat(link.from_node), graph_node_heat(link.to_node));
@@ -1280,29 +1842,38 @@ void Editor::draw_graph_canvas() {
             if (w.node) watch_values[{w.node, w.pin}] = std::move(w.value);
 
     // Nodes.
-    struct Hit {
-        std::uint32_t node{0};
-        const PinPos* pin{nullptr};
-        bool output{false};
-    } hit;
+    const float pin_r = kPinRadius * std::max(Z, 0.5f);
     for (const auto& l : layouts) {
+        if (!visible(ImVec2(l.min.x - 20, l.min.y - 20), ImVec2(l.max.x + 200 * Z, l.max.y + 20))) continue;
         const graph::GraphNode* n = graph_.node(l.id);
         const graph::NodeDesc* d = graph::find_node_desc(n->type);
+        const bool is_selected = selected.contains(l.id);
+        if (l.knot) {
+            const ImVec2 c((l.min.x + l.max.x) * 0.5f, (l.min.y + l.max.y) * 0.5f);
+            const PinType t = l.outs.empty() ? PinType::Any : l.outs.front().type;
+            dl->AddCircleFilled(c, 6.0f * std::max(Z, 0.6f), pin_color(t));
+            if (is_selected) dl->AddCircle(c, 9.0f * std::max(Z, 0.6f), IM_COL32(255, 255, 255, 255), 0, 2.0f);
+            if (const auto it = node_problem.find(l.id); it != node_problem.end())
+                dl->AddCircle(c, 9.0f * std::max(Z, 0.6f), IM_COL32(240, 70, 60, 255), 0, 2.0f);
+            continue;
+        }
+        const float rounding = 6.0f * Z, title_h = kTitleHeight * Z;
         if (const float heat = graph_node_heat(l.id); heat > 0.01f)
-            dl->AddRect(ImVec2(l.min.x - 3, l.min.y - 3), ImVec2(l.max.x + 3, l.max.y + 3),
-                        IM_COL32(255, 170, 40, static_cast<int>(heat * 255)), 8.0f, 3.0f);
-        dl->AddRectFilled(l.min, l.max, IM_COL32(48, 50, 56, 240), 6.0f);
-        dl->AddRectFilled(l.min, ImVec2(l.max.x, l.min.y + kTitleHeight), d ? category_color(d->category) : IM_COL32(120, 30, 30, 255),
-                          6.0f, ImDrawFlags_RoundTop);
-        dl->AddText(ImVec2(l.min.x + 8, l.min.y + 4), IM_COL32(245, 245, 245, 255), node_title(*n).c_str());
+            dl->AddRect(ImVec2(l.min.x - 3, l.min.y - 3), ImVec2(l.max.x + 3, l.max.y + 3), IM_COL32(255, 170, 40, static_cast<int>(heat * 255)),
+                        rounding + 2, 3.0f);
+        dl->AddRectFilled(ImVec2(l.min.x + 3, l.min.y + 4), ImVec2(l.max.x + 3, l.max.y + 4), IM_COL32(0, 0, 0, 70), rounding); // shadow
+        dl->AddRectFilled(l.min, l.max, IM_COL32(48, 50, 56, 240), rounding);
+        dl->AddRectFilled(l.min, ImVec2(l.max.x, l.min.y + title_h), d ? category_color(d->category) : IM_COL32(120, 30, 30, 255), rounding,
+                          ImDrawFlags_RoundTop);
+        if (show_titles) text(ImVec2(l.min.x + 8 * Z, l.min.y + 4 * Z), IM_COL32(245, 245, 245, 255), fit(node_title(*n), l.max.x - l.min.x - 24 * Z));
         ImU32 border = IM_COL32(20, 20, 24, 255);
         float border_w = 1.0f;
         if (const auto it = node_problem.find(l.id); it != node_problem.end()) {
             border = it->second == GraphDiagnostic::Severity::Error ? IM_COL32(240, 70, 60, 255) : IM_COL32(240, 190, 60, 255);
             border_w = 2.0f;
         }
-        if (l.id == graph_selected_) {
-            border = IM_COL32(255, 255, 255, 255);
+        if (is_selected) {
+            border = l.id == graph_selected_ ? IM_COL32(255, 255, 255, 255) : IM_COL32(200, 215, 255, 230);
             border_w = 2.0f;
         }
         if (graph_error_ && graph_error_->node == l.id) {
@@ -1313,25 +1884,35 @@ void Editor::draw_graph_canvas() {
             border = IM_COL32(255, 215, 60, 255);
             border_w = 3.0f;
         }
-        dl->AddRect(l.min, l.max, border, 6.0f, border_w);
+        dl->AddRect(l.min, l.max, border, rounding, border_w);
         if (n->breakpoint) {
-            const ImVec2 dot(l.max.x - 11, l.min.y + kTitleHeight * 0.5f);
-            dl->AddCircleFilled(dot, 5.5f, IM_COL32(225, 45, 45, 255));
-            dl->AddCircle(dot, 5.5f, IM_COL32(20, 20, 24, 255), 0, 1.0f);
+            const ImVec2 dot(l.max.x - 11 * Z, l.min.y + title_h * 0.5f);
+            dl->AddCircleFilled(dot, 5.5f * Z, IM_COL32(225, 45, 45, 255));
+            dl->AddCircle(dot, 5.5f * Z, IM_COL32(20, 20, 24, 255), 0, 1.0f);
         }
+        if (!n->comment.empty() && show_labels) // a note bubble above the node, as in Blueprints
+            text(ImVec2(l.min.x + 4 * Z, l.min.y - font_size - 4 * Z), IM_COL32(200, 200, 170, 220), fit(n->comment, (l.max.x - l.min.x) * 1.5f));
         if (l.id == paused_node) // the arrow of a source debugger's current line
             dl->AddTriangleFilled(ImVec2(l.min.x - 14, l.min.y + 4), ImVec2(l.min.x - 14, l.min.y + 18), ImVec2(l.min.x - 4, l.min.y + 11),
                                   IM_COL32(255, 215, 60, 255));
+        const float node_w = l.max.x - l.min.x;
         for (std::size_t row = 0; row < l.ins.size(); ++row) {
             const PinPos& p = l.ins[row];
-            const bool linked = pin_linked_in(graph_, l.id, p.name);
-            if (linked) dl->AddCircleFilled(p.pos, kPinRadius, pin_color(p.type));
-            else dl->AddCircle(p.pos, kPinRadius, pin_color(p.type), 0, 1.5f);
-            std::string label = p.name;
+            const bool linked = linked_in.contains({l.id, p.name});
+            if (p.type == PinType::Exec) { // exec pins are arrows, data pins circles
+                const ImVec2 c = p.pos;
+                const float r = pin_r * 1.1f;
+                const ImVec2 a(c.x - r, c.y - r), b(c.x - r, c.y + r), e(c.x + r, c.y);
+                if (linked) dl->AddTriangleFilled(a, b, e, pin_color(p.type));
+                else dl->AddTriangle(a, b, e, pin_color(p.type), 1.5f);
+            } else if (linked) dl->AddCircleFilled(p.pos, pin_r, pin_color(p.type));
+            else dl->AddCircle(p.pos, pin_r, pin_color(p.type), 0, 1.5f);
+            if (!show_labels) continue;
+            std::string label = p.label.empty() ? p.name : p.label;
             if (!linked && p.type != PinType::Exec) {
                 const json::Value* lit = n->inputs.find(p.name);
-                const std::string text = short_literal(lit ? *lit : p.def);
-                if (!text.empty()) label += " " + text;
+                const std::string literal_text = short_literal(lit ? *lit : p.def);
+                if (!literal_text.empty()) label += " " + literal_text;
             }
             // Colour literals show a swatch; labels sharing a row with an output stay in their half.
             const json::Value* lit = linked ? nullptr : n->inputs.find(p.name);
@@ -1340,46 +1921,52 @@ void Editor::draw_graph_canvas() {
             if (!linked && (p.type == PinType::Vec4 || p.type == PinType::Vector) && value.is_array() &&
                 (p.name.find("color") != std::string::npos || p.name == "emissive")) {
                 label = p.name;
-                swatch = 14.0f;
+                swatch = 14.0f * Z;
             }
-            float max_w = kNodeWidth - 24.0f - swatch;
-            if (row < l.outs.size()) max_w = kNodeWidth * 0.5f - 14.0f - swatch;
-            while (label.size() > 3 && ImGui::CalcTextSize(label.c_str()).x > max_w) label = label.substr(0, label.size() - 3) + "..";
-            dl->AddText(ImVec2(p.pos.x + 9, p.pos.y - 7), IM_COL32(210, 210, 215, 255), label.c_str());
+            float max_w = node_w - 24.0f * Z - swatch;
+            if (row < l.outs.size()) max_w = node_w * 0.5f - 14.0f * Z - swatch;
+            label = fit(label, max_w);
+            text(ImVec2(p.pos.x + 9 * Z, p.pos.y - font_size * 0.5f), IM_COL32(210, 210, 215, 255), label);
             if (swatch > 0.0f) {
-                const float x = p.pos.x + 13 + ImGui::CalcTextSize(label.c_str()).x;
+                const float x = p.pos.x + 13 * Z + text_w(label);
                 const auto c = [&](std::size_t i) {
                     return static_cast<int>(std::clamp(i < value.size() ? value[i].as_float(0.0f) : 1.0f, 0.0f, 1.0f) * 255.0f);
                 };
-                dl->AddRectFilled(ImVec2(x, p.pos.y - 5), ImVec2(x + 12, p.pos.y + 5), IM_COL32(c(0), c(1), c(2), 255), 2.0f);
-                dl->AddRect(ImVec2(x, p.pos.y - 5), ImVec2(x + 12, p.pos.y + 5), IM_COL32(20, 20, 24, 255), 2.0f);
+                dl->AddRectFilled(ImVec2(x, p.pos.y - 5 * Z), ImVec2(x + 12 * Z, p.pos.y + 5 * Z), IM_COL32(c(0), c(1), c(2), 255), 2.0f);
+                dl->AddRect(ImVec2(x, p.pos.y - 5 * Z), ImVec2(x + 12 * Z, p.pos.y + 5 * Z), IM_COL32(20, 20, 24, 255), 2.0f);
             }
-            if (std::hypot(mouse.x - p.pos.x, mouse.y - p.pos.y) <= kPinRadius + 4) hit = {l.id, &p, false};
         }
         for (const auto& p : l.outs) {
-            if (pin_linked_out(graph_, l.id, p.name)) dl->AddCircleFilled(p.pos, kPinRadius, pin_color(p.type));
-            else dl->AddCircle(p.pos, kPinRadius, pin_color(p.type), 0, 1.5f);
-            const ImVec2 ts = ImGui::CalcTextSize(p.name.c_str());
-            dl->AddText(ImVec2(p.pos.x - 9 - ts.x, p.pos.y - 7), IM_COL32(210, 210, 215, 255), p.name.c_str());
+            const bool linked = linked_out.contains({l.id, p.name});
+            if (p.type == PinType::Exec) {
+                const ImVec2 c = p.pos;
+                const float r = pin_r * 1.1f;
+                const ImVec2 a(c.x - r, c.y - r), b(c.x - r, c.y + r), e(c.x + r, c.y);
+                if (linked) dl->AddTriangleFilled(a, b, e, pin_color(p.type));
+                else dl->AddTriangle(a, b, e, pin_color(p.type), 1.5f);
+            } else if (linked) dl->AddCircleFilled(p.pos, pin_r, pin_color(p.type));
+            else dl->AddCircle(p.pos, pin_r, pin_color(p.type), 0, 1.5f);
+            if (show_labels) {
+                const std::string label = fit(p.label.empty() ? p.name : p.label, node_w * 0.5f - 14.0f * Z);
+                text(ImVec2(p.pos.x - 9 * Z - text_w(label), p.pos.y - font_size * 0.5f), IM_COL32(210, 210, 215, 255), label);
+            }
             if (const auto w = watch_values.find({l.id, p.name}); w != watch_values.end()) {
-                std::string text = w->second;
-                if (text.size() > 24) text = text.substr(0, 22) + "..";
-                const ImVec2 ws = ImGui::CalcTextSize(text.c_str());
+                std::string value = w->second;
+                if (value.size() > 24) value = value.substr(0, 22) + "..";
+                const ImVec2 ws = ImGui::CalcTextSize(value.c_str());
                 const ImVec2 at(p.pos.x + 10, p.pos.y - 8);
                 dl->AddRectFilled(ImVec2(at.x - 3, at.y - 1), ImVec2(at.x + ws.x + 3, at.y + ws.y + 1), IM_COL32(30, 30, 20, 230), 3.0f);
-                dl->AddText(at, IM_COL32(255, 215, 60, 255), text.c_str());
+                dl->AddText(at, IM_COL32(255, 215, 60, 255), value.c_str());
             }
-            if (std::hypot(mouse.x - p.pos.x, mouse.y - p.pos.y) <= kPinRadius + 4) hit = {l.id, &p, true};
         }
-        if (!hit.pin && mouse.x >= l.min.x && mouse.x <= l.max.x && mouse.y >= l.min.y && mouse.y <= l.max.y) hit.node = l.id;
     }
 
     // Comment frames under the mouse (nodes and pins win). The topmost (last) frame is hit first.
     std::uint32_t frame_hit = 0;
     bool frame_header = false, frame_grip = false;
-    if (!hit.pin && !hit.node)
+    if (!hit.pin && !hit.node && !hovered_link)
         for (auto it = graph_.comments.rbegin(); it != graph_.comments.rend(); ++it) {
-            const ImVec2 a(origin.x + it->x, origin.y + it->y), b(a.x + it->width, a.y + it->height);
+            const ImVec2 a = to_screen(it->x, it->y), b = to_screen(it->x + it->width, it->y + it->height);
             if (mouse.x < a.x || mouse.x > b.x || mouse.y < a.y || mouse.y > b.y) continue;
             frame_hit = it->id;
             frame_header = mouse.y <= a.y + kFrameHeader;
@@ -1387,19 +1974,74 @@ void Editor::draw_graph_canvas() {
             break;
         }
 
-    // Link being dragged.
+    // Link being dragged; the pin it would land on lights up when compatible.
     if (graph_link_drag_) {
         const Layout* l = find_layout(graph_link_drag_->node);
         const PinPos* p = l ? find_pin(graph_link_drag_->output ? l->outs : l->ins, graph_link_drag_->pin) : nullptr;
         if (p) {
             if (graph_link_drag_->output) bezier(p->pos, mouse, pin_color(p->type), 2.0f);
             else bezier(mouse, p->pos, pin_color(p->type), 2.0f);
+            if (hit.pin && hit.output != graph_link_drag_->output) {
+                const bool ok = graph_link_drag_->output ? graph::pin_types_compatible(p->type, hit.pin->type, graph_.domain)
+                                                         : graph::pin_types_compatible(hit.pin->type, p->type, graph_.domain);
+                dl->AddCircle(hit.pin->pos, pin_r + 4, ok ? IM_COL32(120, 230, 120, 255) : IM_COL32(240, 70, 60, 255), 0, 2.0f);
+                ImGui::SetTooltip("%s", ok ? "Connect" : std::format("Cannot connect {} to {}", graph::pin_type_name(p->type),
+                                                                     graph::pin_type_name(hit.pin->type)).c_str());
+            }
         }
+    }
+
+    // Marquee selection rectangle.
+    if (graph_box_start_) {
+        const ImVec2 a = to_screen(graph_box_start_->x, graph_box_start_->y);
+        dl->AddRectFilled(ImVec2(std::min(a.x, mouse.x), std::min(a.y, mouse.y)), ImVec2(std::max(a.x, mouse.x), std::max(a.y, mouse.y)),
+                          IM_COL32(120, 160, 255, 40));
+        dl->AddRect(ImVec2(std::min(a.x, mouse.x), std::min(a.y, mouse.y)), ImVec2(std::max(a.x, mouse.x), std::max(a.y, mouse.y)),
+                    IM_COL32(150, 180, 255, 200));
+    }
+
+    // Minimap: the whole graph in the bottom-right corner; click or drag in it to move the view.
+    bool in_minimap = false;
+    if (graph_show_minimap_ && !graph_.nodes.empty() && size.x > 360 && size.y > 240) {
+        float lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f, hi_y = -1e30f;
+        for (const auto& n : graph_.nodes) {
+            const NodeBox b = node_box(graph_, n);
+            lo_x = std::min(lo_x, n.x), lo_y = std::min(lo_y, n.y), hi_x = std::max(hi_x, n.x + b.w), hi_y = std::max(hi_y, n.y + b.h);
+        }
+        const math::Vec2 view0 = to_graph(p0), view1 = to_graph(p1);
+        lo_x = std::min(lo_x, view0.x), lo_y = std::min(lo_y, view0.y), hi_x = std::max(hi_x, view1.x), hi_y = std::max(hi_y, view1.y);
+        const ImVec2 mm_size(180.0f, 120.0f);
+        const ImVec2 m0(p1.x - mm_size.x - 10, p1.y - mm_size.y - 10), m1(p1.x - 10, p1.y - 10);
+        const float k = std::min(mm_size.x / std::max(hi_x - lo_x, 1.0f), mm_size.y / std::max(hi_y - lo_y, 1.0f));
+        const auto mm = [&](float x, float y) { return ImVec2(m0.x + (x - lo_x) * k, m0.y + (y - lo_y) * k); };
+        dl->AddRectFilled(m0, m1, IM_COL32(18, 19, 22, 220), 4.0f);
+        for (const auto& c : graph_.comments)
+            dl->AddRectFilled(mm(c.x, c.y), mm(c.x + c.width, c.y + c.height),
+                              IM_COL32(static_cast<int>(c.color[0] * 255), static_cast<int>(c.color[1] * 255), static_cast<int>(c.color[2] * 255), 90));
+        for (const auto& n : graph_.nodes) {
+            const NodeBox b = node_box(graph_, n);
+            const graph::NodeDesc* d = graph::find_node_desc(n.type);
+            dl->AddRectFilled(mm(n.x, n.y), mm(n.x + b.w, n.y + b.h), selected.contains(n.id) ? IM_COL32(255, 255, 255, 255)
+                                                                                              : (d ? category_color(d->category) : IM_COL32(150, 40, 40, 255)));
+        }
+        dl->AddRect(mm(view0.x, view0.y), mm(view1.x, view1.y), IM_COL32(255, 255, 255, 180));
+        dl->AddRect(m0, m1, IM_COL32(70, 72, 80, 255), 4.0f);
+        in_minimap = mouse.x >= m0.x && mouse.x <= m1.x && mouse.y >= m0.y && mouse.y <= m1.y;
+        if (hovered && in_minimap && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !graph_node_drag_ && !graph_link_drag_ && !graph_box_start_ &&
+            !graph_comment_drag_ && !graph_comment_resize_) {
+            const float gx = lo_x + (mouse.x - m0.x) / k, gy = lo_y + (mouse.y - m0.y) / k;
+            graph_scroll_ = {size.x * 0.5f - gx * Z, size.y * 0.5f - gy * Z};
+        }
+    }
+    // Zoom readout.
+    if (std::abs(Z - 1.0f) > 0.01f) {
+        const std::string zoom_text = std::format("{:.0f}%", Z * 100.0f);
+        dl->AddText(ImVec2(p0.x + 8, p1.y - ImGui::GetFontSize() - 6), IM_COL32(160, 160, 170, 200), zoom_text.c_str());
     }
     dl->PopClipRect();
 
     // Tooltip: node description and its problems.
-    if (hovered && !graph_link_drag_ && !graph_node_drag_ && hit.node && !hit.pin) {
+    if (hovered && !graph_link_drag_ && !graph_node_drag_ && !graph_box_start_ && hit.node && !hit.pin) {
         const graph::GraphNode* n = graph_.node(hit.node);
         const graph::NodeDesc* d = graph::find_node_desc(n->type);
         std::string tip = d ? d->tooltip : "unknown node type " + n->type;
@@ -1409,55 +2051,108 @@ void Editor::draw_graph_canvas() {
         for (const auto& diag : graph_diags_)
             if (diag.node == hit.node) tip += "\n- " + diag.message;
         if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
-    } else if (hovered && hit.pin) {
-        ImGui::SetTooltip("%s : %s", hit.pin->name.c_str(), std::string(graph::pin_type_name(hit.pin->type)).c_str());
+    } else if (hovered && hit.pin && !graph_link_drag_) {
+        ImGui::SetTooltip("%s : %s\nDrag to connect. Alt+click breaks its links%s", hit.pin->name.c_str(),
+                          std::string(graph::pin_type_name(hit.pin->type)).c_str(),
+                          hit.output ? "" : ", Ctrl+drag moves its link");
+    } else if (hovered && hovered_link && !graph_box_start_) {
+        ImGui::SetTooltip("Double-click: add a reroute knot\nAlt+click: delete this link");
     }
 
     // Interaction.
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        if (hit.pin) {
+    const bool ctrl = io.KeyCtrl, shift = io.KeyShift, alt = io.KeyAlt;
+    if (hovered && !in_minimap && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hovered_link && !hit.node && !hit.pin) {
+        const math::Vec2 g = to_graph(mouse);
+        (void)graph_insert_reroute(*hovered_link, g.x, g.y);
+    } else if (hovered && !in_minimap && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (hit.pin && alt) {
+            (void)graph_break_pin_links(hit.node, hit.pin->name, hit.output);
+        } else if (hit.pin && ctrl && !hit.output && linked_in.contains({hit.node, hit.pin->name})) {
+            // Pick the link up from this input and carry it to another one.
+            for (const auto& l : graph_.links)
+                if (l.to_node == hit.node && l.to_pin == hit.pin->name) {
+                    graph_link_drag_ = GraphPinDrag{l.from_node, l.from_pin, true};
+                    break;
+                }
+            (void)graph_disconnect(hit.node, hit.pin->name);
+        } else if (hit.pin) {
             graph_link_drag_ = GraphPinDrag{hit.node, hit.pin->name, hit.output};
         } else if (hit.node) {
-            graph_selected_ = hit.node;
-            graph_begin_edit();
-            graph_node_drag_ = true;
-            graph_node_moved_ = false;
-        } else if (frame_hit) {
-            graph_selected_ = 0;
-            graph_comment_selected_ = frame_hit;
-            if (frame_grip || frame_header) {
+            graph_comment_selected_ = 0;
+            if (ctrl || shift) {
+                if (selected.contains(hit.node) && ctrl) { // Ctrl toggles, Shift adds
+                    std::vector<std::uint32_t> next = graph_selection_;
+                    std::erase(next, hit.node);
+                    graph_select(std::move(next));
+                } else {
+                    std::vector<std::uint32_t> next = graph_selection_;
+                    next.insert(next.begin(), hit.node);
+                    graph_select(std::move(next));
+                }
+            } else if (!selected.contains(hit.node)) {
+                graph_set_primary(hit.node);
+            } else {
+                std::vector<std::uint32_t> next = graph_selection_; // keep the group, make this one primary
+                std::erase(next, hit.node);
+                next.insert(next.begin(), hit.node);
+                graph_select(std::move(next));
+            }
+            if (std::ranges::find(graph_selection_, hit.node) != graph_selection_.end()) {
                 graph_begin_edit();
-                graph_comment_moved_ = false;
-                graph_comment_drag_nodes_.clear();
-                if (frame_grip) {
-                    graph_comment_resize_ = frame_hit;
-                } else if (const graph::GraphComment* c = graph_.comment(frame_hit)) {
-                    graph_comment_drag_ = frame_hit;
-                    // Nodes fully inside the frame move with it.
-                    for (const auto& l : layouts) {
-                        const float x0 = l.min.x - origin.x, y0 = l.min.y - origin.y, x1 = l.max.x - origin.x, y1 = l.max.y - origin.y;
-                        if (x0 >= c->x && y0 >= c->y && x1 <= c->x + c->width && y1 <= c->y + c->height)
-                            graph_comment_drag_nodes_.push_back(l.id);
-                    }
+                graph_node_drag_ = true;
+                graph_node_moved_ = false;
+            }
+        } else if (hovered_link && alt) {
+            graph_begin_edit();
+            std::erase(graph_.links, *hovered_link);
+            graph_end_edit();
+        } else if (frame_hit && (frame_grip || frame_header)) {
+            graph_set_primary(0);
+            graph_comment_selected_ = frame_hit;
+            graph_begin_edit();
+            graph_comment_moved_ = false;
+            graph_comment_drag_nodes_.clear();
+            if (frame_grip) {
+                graph_comment_resize_ = frame_hit;
+            } else if (const graph::GraphComment* c = graph_.comment(frame_hit)) {
+                graph_comment_drag_ = frame_hit;
+                // Nodes fully inside the frame move with it.
+                for (const auto& n : graph_.nodes) {
+                    const NodeBox b = node_box(graph_, n);
+                    if (n.x >= c->x && n.y >= c->y && n.x + b.w <= c->x + c->width && n.y + b.h <= c->y + c->height)
+                        graph_comment_drag_nodes_.push_back(n.id);
                 }
             }
         } else {
-            graph_selected_ = 0;
-            graph_comment_selected_ = 0;
+            // Empty canvas (or a frame's body): start a marquee. Ctrl/Shift add to the selection.
+            if (frame_hit) graph_comment_selected_ = frame_hit;
+            else graph_comment_selected_ = 0;
+            graph_box_start_ = to_graph(mouse);
+            graph_box_additive_ = ctrl || shift;
+            graph_box_base_ = graph_box_additive_ ? graph_selection_ : std::vector<std::uint32_t>{};
+            if (!graph_box_additive_) graph_set_primary(0);
         }
-        if (hit.node) graph_comment_selected_ = 0;
+    }
+    if (graph_box_start_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        const math::Vec2 g = to_graph(mouse);
+        std::vector<std::uint32_t> next = graph_box_base_;
+        for (const std::uint32_t id : graph_nodes_in_rect(graph_box_start_->x, graph_box_start_->y, g.x, g.y)) next.push_back(id);
+        const std::uint32_t comment = graph_comment_selected_;
+        graph_select(std::move(next));
+        if (graph_selection_.empty()) graph_comment_selected_ = comment;
     }
     if ((graph_comment_drag_ || graph_comment_resize_) && ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
         (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
         if (graph::GraphComment* c = graph_.comment(graph_comment_drag_ ? *graph_comment_drag_ : *graph_comment_resize_)) {
+            const float dx = io.MouseDelta.x / Z, dy = io.MouseDelta.y / Z;
             if (graph_comment_drag_) {
-                c->x += io.MouseDelta.x;
-                c->y += io.MouseDelta.y;
+                c->x += dx;
+                c->y += dy;
                 for (const std::uint32_t id : graph_comment_drag_nodes_)
-                    if (graph::GraphNode* n = graph_.node(id)) n->x += io.MouseDelta.x, n->y += io.MouseDelta.y;
+                    if (graph::GraphNode* n = graph_.node(id)) n->x += dx, n->y += dy;
             } else {
-                c->width = std::max(80.0f, c->width + io.MouseDelta.x);
-                c->height = std::max(60.0f, c->height + io.MouseDelta.y);
+                c->width = std::max(80.0f, c->width + dx);
+                c->height = std::max(60.0f, c->height + dy);
             }
             graph_comment_moved_ = true;
         }
@@ -1480,21 +2175,25 @@ void Editor::draw_graph_canvas() {
         graph_comment_resize_.reset();
         graph_comment_drag_nodes_.clear();
     }
-    if (graph_node_drag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (graph::GraphNode* n = graph_.node(graph_selected_); n && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
-            n->x += io.MouseDelta.x;
-            n->y += io.MouseDelta.y;
-            graph_node_moved_ = true;
-        }
+    if (graph_node_drag_ && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
+        for (const std::uint32_t id : graph_selection_)
+            if (graph::GraphNode* n = graph_.node(id)) {
+                n->x += io.MouseDelta.x / Z;
+                n->y += io.MouseDelta.y / Z;
+                graph_node_moved_ = true;
+            }
     }
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        graph_box_start_.reset();
         if (graph_node_drag_) {
             graph_node_drag_ = false;
             if (graph_node_moved_) {
-                // Snap to the grid's quarter cells so layouts stay tidy.
-                if (graph::GraphNode* n = graph_.node(graph_selected_)) {
-                    n->x = std::round(n->x / 8.0f) * 8.0f;
-                    n->y = std::round(n->y / 8.0f) * 8.0f;
+                // Snap the dragged node to the grid's quarter cells and move the rest of the group
+                // by the same amount, so their layout is kept.
+                if (const graph::GraphNode* primary = graph_.node(graph_selected_)) {
+                    const float sx = std::round(primary->x / 8.0f) * 8.0f - primary->x, sy = std::round(primary->y / 8.0f) * 8.0f - primary->y;
+                    for (const std::uint32_t id : graph_selection_)
+                        if (graph::GraphNode* n = graph_.node(id)) n->x += sx, n->y += sy;
                 }
                 graph_end_edit();
             } else if (!graph_undo_.empty()) {
@@ -1511,8 +2210,10 @@ void Editor::draw_graph_canvas() {
             } else if (!hit.pin && !hit.node && hovered) {
                 // Dropped on empty canvas: pick a node to link to.
                 graph_palette_link_ = from;
-                graph_palette_pos_ = {mouse.x - origin.x, mouse.y - origin.y};
+                const math::Vec2 g = to_graph(mouse);
+                graph_palette_pos_ = g;
                 graph_palette_search_.clear();
+                graph_palette_index_ = 0;
                 ImGui::OpenPopup("##graph_palette");
             }
         }
@@ -1522,46 +2223,78 @@ void Editor::draw_graph_canvas() {
         graph_scroll_.x += io.MouseDelta.x;
         graph_scroll_.y += io.MouseDelta.y;
     }
+    const auto open_palette = [&] {
+        graph_palette_link_.reset();
+        graph_palette_pos_ = to_graph(mouse);
+        graph_palette_search_.clear();
+        graph_palette_index_ = 0;
+        ImGui::OpenPopup("##graph_palette");
+    };
     if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
         const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right, 0.0f);
         if (std::abs(drag.x) + std::abs(drag.y) < 4.0f) {
-            if (hit.pin && !hit.output && pin_linked_in(graph_, hit.node, hit.pin->name)) {
+            if (hit.pin && !hit.output && linked_in.contains({hit.node, hit.pin->name})) {
                 (void)graph_disconnect(hit.node, hit.pin->name);
             } else if (hit.node) {
-                graph_selected_ = hit.node;
+                if (!selected.contains(hit.node)) graph_set_primary(hit.node);
                 ImGui::OpenPopup("##graph_node_menu");
+            } else if (hovered_link) {
+                graph_menu_link_ = *hovered_link;
+                graph_palette_pos_ = to_graph(mouse);
+                ImGui::OpenPopup("##graph_link_menu");
             } else if (frame_hit && frame_header) {
                 graph_comment_selected_ = frame_hit;
                 ImGui::OpenPopup("##graph_frame_menu");
             } else {
-                graph_palette_link_.reset();
-                graph_palette_pos_ = {mouse.x - origin.x, mouse.y - origin.y};
-                graph_palette_search_.clear();
-                ImGui::OpenPopup("##graph_palette");
+                open_palette();
             }
         }
     }
+    // Tab or Space over the canvas opens the node search at the cursor (Unity/Blender habit).
+    if (hovered && !io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_Tab, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false))) open_palette();
 
     if (ImGui::BeginPopup("##graph_node_menu")) {
-        if (ImGui::MenuItem("Delete", "Del")) (void)graph_remove_node(graph_selected_);
-        if (ImGui::MenuItem("Duplicate")) {
-            if (const graph::GraphNode* n = graph_.node(graph_selected_)) {
-                const graph::GraphNode copy = *n;
-                if (const auto id = graph_add_node(copy.type, copy.x + 24, copy.y + 24)) {
-                    graph_.node(id)->inputs = copy.inputs;
-                    graph_.node(id)->config = copy.config;
-                    graph_.node(id)->comment = copy.comment;
-                    graph_end_edit();
-                }
-            }
+        const std::size_t count = graph_selection_.size();
+        if (count > 1) ImGui::TextDisabled("%zu nodes", count);
+        if (ImGui::MenuItem("Copy", "Ctrl+C")) ImGui::SetClipboardText(graph_copy_selection().c_str());
+        if (ImGui::MenuItem("Cut", "Ctrl+X")) {
+            ImGui::SetClipboardText(graph_copy_selection().c_str());
+            (void)graph_delete_selection();
         }
-        if (graph_.domain == graph::GraphDomain::Script && ImGui::MenuItem("Toggle Breakpoint", "F9"))
+        if (ImGui::MenuItem("Duplicate", "Ctrl+D")) (void)graph_duplicate_selection();
+        if (ImGui::MenuItem(count > 1 ? "Delete Nodes" : "Delete", "Del")) (void)graph_delete_selection();
+        ImGui::Separator();
+        if (graph_.domain == graph::GraphDomain::Script && count == 1 && ImGui::MenuItem("Toggle Breakpoint", "F9"))
             (void)graph_toggle_breakpoint(graph_selected_);
-        if (ImGui::MenuItem("Add Comment Around")) (void)graph_add_comment_around({graph_selected_});
+        if (ImGui::MenuItem("Add Comment Around", "C")) (void)graph_add_comment_around(graph_selection_);
+        if (ImGui::MenuItem("Straighten Connections", "Q")) (void)graph_straighten_selection();
+        if (ImGui::BeginMenu("Align", count > 1)) {
+            if (ImGui::MenuItem("Left", "Shift+A")) (void)graph_align_selection(GraphAlign::Left);
+            if (ImGui::MenuItem("Right", "Shift+D")) (void)graph_align_selection(GraphAlign::Right);
+            if (ImGui::MenuItem("Top", "Shift+W")) (void)graph_align_selection(GraphAlign::Top);
+            if (ImGui::MenuItem("Bottom", "Shift+S")) (void)graph_align_selection(GraphAlign::Bottom);
+            if (ImGui::MenuItem("Center Horizontally")) (void)graph_align_selection(GraphAlign::CenterX);
+            if (ImGui::MenuItem("Center Vertically")) (void)graph_align_selection(GraphAlign::CenterY);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Distribute Horizontally", nullptr, false, count > 2)) (void)graph_distribute_selection(true);
+            if (ImGui::MenuItem("Distribute Vertically", nullptr, false, count > 2)) (void)graph_distribute_selection(false);
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Disconnect All")) {
-            const std::uint32_t id = graph_selected_;
+            const std::set<std::uint32_t> ids(graph_selection_.begin(), graph_selection_.end());
             graph_begin_edit();
-            std::erase_if(graph_.links, [&](const graph::GraphLink& l) { return l.from_node == id || l.to_node == id; });
+            std::erase_if(graph_.links, [&](const graph::GraphLink& l) { return ids.contains(l.from_node) || ids.contains(l.to_node); });
+            graph_end_edit();
+        }
+        ImGui::EndPopup();
+    }
+
+    if (ImGui::BeginPopup("##graph_link_menu")) {
+        if (graph_.domain == graph::GraphDomain::Script && ImGui::MenuItem("Add Reroute Knot"))
+            (void)graph_insert_reroute(graph_menu_link_, graph_palette_pos_.x, graph_palette_pos_.y);
+        if (ImGui::MenuItem("Delete Link")) {
+            graph_begin_edit();
+            std::erase(graph_.links, graph_menu_link_);
             graph_end_edit();
         }
         ImGui::EndPopup();
@@ -1573,16 +2306,18 @@ void Editor::draw_graph_canvas() {
     }
 
     if (ImGui::BeginPopup("##graph_palette")) {
-        if (!graph_palette_link_ && ImGui::MenuItem("Add Comment Here")) {
-            (void)graph_add_comment("Comment", std::round(graph_palette_pos_.x / 8.0f) * 8.0f, std::round(graph_palette_pos_.y / 8.0f) * 8.0f,
-                                    320.0f, 200.0f);
-            ImGui::CloseCurrentPopup();
+        if (!graph_palette_link_) {
+            if (ImGui::MenuItem("Add Comment Here"))
+                (void)graph_add_comment("Comment", std::round(graph_palette_pos_.x / 8.0f) * 8.0f, std::round(graph_palette_pos_.y / 8.0f) * 8.0f,
+                                        320.0f, 200.0f);
+            const char* clip = ImGui::GetClipboardText();
+            if (clip && std::string_view(clip).find(kClipboardKey) != std::string_view::npos && ImGui::MenuItem("Paste Here", "Ctrl+V"))
+                (void)graph_paste(clip, graph_palette_pos_.x, graph_palette_pos_.y);
+            ImGui::Separator();
         }
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(220);
-        ImGui::InputTextWithHint("##search", "search nodes", &graph_palette_search_);
-        std::string needle = graph_palette_search_;
-        for (char& ch : needle) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::InputTextWithHint("##search", "search nodes (Enter adds the highlighted one)", &graph_palette_search_)) graph_palette_index_ = 0;
         // With a pending link, only nodes with a compatible pin are offered.
         PinType link_type = PinType::Any;
         if (graph_palette_link_) {
@@ -1603,44 +2338,54 @@ void Editor::draw_graph_canvas() {
             return {};
         };
         std::string picked;
-        std::string current_category;
-        bool category_open = false;
         int shown = 0;
-        // The library lists nodes roughly by category; group them so each category menu appears once.
-        std::vector<const graph::NodeDesc*> ordered;
-        {
+        if (!graph_palette_search_.empty()) {
+            // Ranked search results; Up/Down move the highlight and Enter picks it.
+            std::vector<const graph::NodeDesc*> results;
+            for (const graph::NodeDesc* d : graph_search_nodes(graph_palette_search_))
+                if (!graph_palette_link_ || !compatible_pin(*d).empty()) results.push_back(d);
+            const int count = static_cast<int>(results.size());
+            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) graph_palette_index_ = std::min(graph_palette_index_ + 1, count - 1);
+            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) graph_palette_index_ = std::max(graph_palette_index_ - 1, 0);
+            graph_palette_index_ = std::clamp(graph_palette_index_, 0, std::max(count - 1, 0));
+            if (count && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)))
+                picked = results[static_cast<std::size_t>(graph_palette_index_)]->type;
+            ImGui::BeginChild("##palette_results", ImVec2(320, std::min(18, std::max(count, 1)) * ImGui::GetTextLineHeightWithSpacing() + 8));
+            for (int i = 0; i < count; ++i) {
+                const graph::NodeDesc& d = *results[static_cast<std::size_t>(i)];
+                ImGui::PushID(i);
+                const bool highlighted = i == graph_palette_index_;
+                if (ImGui::Selectable(std::format("{}  ({})", d.title, d.category).c_str(), highlighted)) picked = d.type;
+                if (highlighted && (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow))) ImGui::SetScrollHereY();
+                if (!d.tooltip.empty()) ImGui::SetItemTooltip("%s", d.tooltip.c_str());
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            shown = count;
+        } else {
+            // The library lists nodes roughly by category; group them so each category menu appears once.
             std::vector<std::string> cats;
             for (const auto& d : graph::node_library(graph_.domain))
                 if (std::ranges::find(cats, d.category) == cats.end()) cats.push_back(d.category);
-            for (const auto& cat : cats)
-                for (const auto& d : graph::node_library(graph_.domain))
-                    if (d.category == cat) ordered.push_back(&d);
+            for (const auto& cat : cats) {
+                bool open = false, any = false;
+                for (const auto& d : graph::node_library(graph_.domain)) {
+                    if (d.category != cat || (graph_palette_link_ && compatible_pin(d).empty())) continue;
+                    if (!any) {
+                        any = true;
+                        open = ImGui::BeginMenu(cat.c_str());
+                    }
+                    ++shown;
+                    if (open) {
+                        if (ImGui::MenuItem(d.title.c_str())) picked = d.type;
+                        if (!d.tooltip.empty()) ImGui::SetItemTooltip("%s", d.tooltip.c_str());
+                    }
+                }
+                if (open) ImGui::EndMenu();
+            }
         }
-        for (const graph::NodeDesc* dp : ordered) {
-            const graph::NodeDesc& d = *dp;
-            if (graph_palette_link_ && compatible_pin(d).empty()) continue;
-            if (!needle.empty()) {
-                std::string hay = d.title + " " + d.type + " " + d.category;
-                for (char& ch : hay) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                if (hay.find(needle) == std::string::npos) continue;
-                if (ImGui::Selectable(std::format("{}  ({})", d.title, d.category).c_str())) picked = d.type;
-                if (!d.tooltip.empty()) ImGui::SetItemTooltip("%s", d.tooltip.c_str());
-                ++shown;
-                continue;
-            }
-            if (d.category != current_category) {
-                if (category_open) ImGui::EndMenu();
-                current_category = d.category;
-                category_open = ImGui::BeginMenu(d.category.c_str());
-            }
-            if (category_open) {
-                if (ImGui::MenuItem(d.title.c_str())) picked = d.type;
-                if (!d.tooltip.empty()) ImGui::SetItemTooltip("%s", d.tooltip.c_str());
-            }
-            ++shown;
-        }
-        if (category_open) ImGui::EndMenu();
         if (!shown) ImGui::TextDisabled("no matching nodes");
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         if (!picked.empty()) {
             const graph::NodeDesc* d = graph::find_node_desc(picked);
             if (const auto id = graph_add_node(picked, std::round(graph_palette_pos_.x / 8.0f) * 8.0f,
