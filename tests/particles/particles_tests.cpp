@@ -1549,3 +1549,144 @@ TEST_CASE("mesh particles: stretched emitters point +Y along the motion; fields 
     CHECK(lc.mesh_material == w.mesh_material);
     CHECK_FALSE(lc.mesh_cast_shadows);
 }
+
+namespace {
+
+// Ground plane y = 0 as a particle collider (ADR-0306).
+ParticleCollider ground_plane() {
+    return [](const Vec3& from, const Vec3& to, ParticleHit& hit) {
+        if (from.y < 0 || to.y >= 0) return false;
+        const float t = from.y / (from.y - to.y);
+        hit.point = from + (to - from) * t;
+        hit.normal = {0, 1, 0};
+        return true;
+    };
+}
+
+Entity dropper(Scene& s, float bounce, float friction, bool world_space = true) {
+    const Entity e = s.create("Drops");
+    s.world().get<scene::Transform>(e)->position = {0, 1, 0};
+    auto& c = s.world().add<ParticleEmitterComponent>(e);
+    c.rate = 0;
+    c.burst = 16;
+    c.loop = false;
+    c.shape = Shape::Point;
+    c.angle = 30;
+    c.speed_min = c.speed_max = 1;
+    c.gravity = {0, -10, 0};
+    c.lifetime_min = c.lifetime_max = 5;
+    c.world_space = world_space;
+    c.collision = true;
+    c.bounce = bounce;
+    c.friction = friction;
+    c.seed = 7;
+    return e;
+}
+
+} // namespace
+
+TEST_CASE("CPU particles collide with the system collider, bounce and come to rest") {
+    for (const bool world_space : {true, false}) {
+        Scene s;
+        const Entity e = dropper(s, 0.5f, 0.5f, world_space);
+        ParticleSystem sys({.collider = ground_plane()});
+        std::uint32_t contacts = 0, queries = 0;
+        float lowest = 10;
+        for (int f = 0; f < 240; ++f) {
+            sys.update(s, 1.0f / 60.0f);
+            contacts += sys.stats().collisions;
+            queries += sys.stats().collision_queries;
+            for (const Billboard& b : billboards_of(s, e)) lowest = std::min(lowest, b.position.y);
+        }
+        CHECK(contacts >= 16);
+        CHECK(queries >= contacts);
+        CHECK(lowest > -1e-3f); // nothing tunnels below the ground
+        CHECK(status(s, e).alive == 16);
+        // Four seconds later every particle lies on the ground.
+        for (const Billboard& b : billboards_of(s, e)) CHECK(near(b.position.y, 0.0f, 0.05f));
+    }
+    // Without a collider (or with collision off) particles fall through.
+    Scene s;
+    const Entity e = dropper(s, 0.5f, 0.5f);
+    ParticleSystem sys;
+    for (int f = 0; f < 60; ++f) sys.update(s, 1.0f / 60.0f);
+    CHECK(sys.stats().collisions == 0);
+    for (const Billboard& b : billboards_of(s, e)) CHECK(b.position.y < -1.0f);
+}
+
+TEST_CASE("bounce and friction shape the reflected velocity") {
+    Scene s;
+    const Entity e = s.create("Ball");
+    s.world().get<scene::Transform>(e)->position = {0, 0.5f, 0};
+    auto& c = s.world().add<ParticleEmitterComponent>(e);
+    c.rate = 0;
+    c.burst = 1;
+    c.loop = false;
+    c.shape = Shape::Point;
+    c.angle = 0;
+    s.world().get<scene::Transform>(e)->rotation = math::Quat::axis_angle({0, 0, 1}, 3.14159265f * 0.75f); // +Y -> down-left
+    c.speed_min = c.speed_max = 2;
+    c.lifetime_min = c.lifetime_max = 10;
+    c.collision = true;
+    c.bounce = 1.0f;
+    c.friction = 0.0f;
+    ParticleSystem sys({.collider = ground_plane()});
+    sys.update(s, 0.0f);
+    for (int f = 0; f < 30; ++f) sys.update(s, 1.0f / 60.0f);
+    const auto bs = billboards_of(s, e);
+    REQUIRE(bs.size() == 1);
+    // Elastic, frictionless: it keeps moving left and climbs back above the ground.
+    CHECK(bs[0].position.x < -0.5f);
+    CHECK(bs[0].position.y > 0.05f);
+}
+
+TEST_CASE("collision kill, lifetime loss and collision-triggered sub-emitters") {
+    const auto run = [](jobs::JobSystem* js) {
+        Scene s;
+        const Entity rain = dropper(s, 0.2f, 0.2f);
+        const Entity splash = s.create("Splash");
+        auto& sc = s.world().add<ParticleEmitterComponent>(splash);
+        sc.rate = 0;
+        sc.shape = Shape::Sphere;
+        sc.lifetime_min = sc.lifetime_max = 0.5f;
+        sc.seed = 3;
+        auto* rc = s.world().get<ParticleEmitterComponent>(rain);
+        rc->collision_kill = true;
+        rc->sub_emitter = s.uuid(splash);
+        rc->sub_emitter_trigger = SubEmitterTrigger::Collision;
+        rc->sub_emitter_count = 3;
+        // Two extra emitters so the job path runs.
+        for (int i = 0; i < 2; ++i) s.world().add<ParticleEmitterComponent>(s.create("Filler")).seed = 11u + i;
+        ParticleSystem sys({.jobs = js, .parallel_threshold = 2, .collider = ground_plane()});
+        std::uint32_t died = 0, events = 0;
+        for (int f = 0; f < 60; ++f) {
+            sys.update(s, 1.0f / 60.0f);
+            events += sys.stats().sub_emitter_events;
+            if (f == 59) died = status(s, rain).alive;
+        }
+        CHECK(died == 0);    // every drop died on impact
+        CHECK(events == 16); // one splash per drop
+        const auto b = billboards_of(s, splash);
+        CHECK(!b.empty());
+        for (const Billboard& p : b) CHECK(p.position.y > -1.0f);
+        return b;
+    };
+    const auto x = run(nullptr);
+    jobs::JobSystem js(2);
+    const auto y = run(&js);
+    REQUIRE(x.size() == y.size());
+    CHECK(std::memcmp(x.data(), y.data(), x.size() * sizeof(Billboard)) == 0);
+
+    // Lifetime loss: each contact costs half the full lifetime, so two contacts end a particle.
+    Scene s;
+    const Entity e = dropper(s, 0.9f, 0.0f);
+    s.world().get<ParticleEmitterComponent>(e)->collision_life_loss = 0.5f;
+    ParticleSystem sys({.collider = ground_plane()});
+    std::uint32_t contacts = 0;
+    for (int f = 0; f < 240; ++f) {
+        sys.update(s, 1.0f / 60.0f);
+        contacts += sys.stats().collisions;
+    }
+    CHECK(status(s, e).alive == 0);
+    CHECK(contacts <= 32);
+}

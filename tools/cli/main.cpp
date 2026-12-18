@@ -790,6 +790,7 @@ struct Headless {
         gameui::add_ui_systems(sim);
         script::add_script_systems(sim, *host);
         physics::add_physics_systems(sim, *physics_world);
+        particle_system.set_collider(runtime::physics_particle_collider(*physics_world));
         // Animation needs cooked models: open the asset database when the project has one.
         if (auto d = assets::AssetDatabase::open(proj->root())) db = std::move(*d);
         if (db) physics_world->set_mesh_provider(assets::collision_mesh_provider(*db));
