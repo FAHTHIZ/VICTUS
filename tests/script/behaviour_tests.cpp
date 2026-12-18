@@ -1297,6 +1297,51 @@ TEST_CASE("behaviours: Show and Hide triggers reveal and hide a scare") {
     CHECK_FALSE(g.scene.world().get<scene::MeshRendererComponent>(ghost)->visible);
 }
 
+TEST_CASE("behaviours: Show and Hide switch lights and keep a sprite's transparency (ADR-0394)") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {60, 1});
+    g.player_2d({0, 0.6f});
+    // A half-transparent ghost with a lamp and a 2D glow under it, hidden at first.
+    const Entity ghost = g.sprite("Ghost", {12, 0.5f});
+    auto* gs = g.scene.world().get<scene::SpriteComponent>(ghost);
+    gs->tint.a = 0.5f;
+    gs->visible = false;
+    const Entity lamp = g.scene.create("Lamp", ghost);
+    auto& l = g.scene.world().add<scene::LightComponent>(lamp);
+    l.type = scene::LightComponent::Type::Point;
+    l.intensity = 6.0f;
+    l.enabled = false;
+    const Entity glow = g.scene.create("Glow", ghost);
+    g.scene.world().add<gameplay::Light2DComponent>(glow).enabled = false;
+    const Entity zone = g.sprite("Zone", {3, 0.5f});
+    auto& tr = g.scene.world().add<TriggerComponent>(zone);
+    tr.action = TriggerAction::Show;
+    tr.target = "Ghost";
+    tr.once = true;
+    g.run(10);
+    CHECK_FALSE(g.scene.world().get<scene::LightComponent>(lamp)->enabled);
+    g.input.set_key("D", true);
+    for (int i = 0; i < 80 && !g.scene.world().get<scene::SpriteComponent>(ghost)->visible; ++i) g.run(1);
+    g.input.set_key("D", false);
+    const auto* shown = g.scene.world().get<scene::SpriteComponent>(ghost);
+    CHECK(shown->visible);
+    CHECK(shown->tint.a == doctest::Approx(0.5f));   // not reset to fully opaque
+    CHECK(g.scene.world().get<scene::LightComponent>(lamp)->enabled);
+    CHECK(g.scene.world().get<scene::LightComponent>(lamp)->intensity == doctest::Approx(6.0f));
+    CHECK(g.scene.world().get<gameplay::Light2DComponent>(glow)->enabled);
+    // Scripts reach the same switches.
+    auto r = g.host->eval(R"lua(
+local lamp, ghost = scene.find("Lamp"), scene.find("Ghost")
+lamp:set_visible(false)
+ghost:set_visible(false)
+return { lamp:visible(), ghost:visible() }
+)lua", &g.scene);
+    REQUIRE(r.ok());
+    CHECK(json::stringify(*r, false) == "[false,false]");
+    CHECK_FALSE(g.scene.world().get<scene::LightComponent>(lamp)->enabled);
+    CHECK(g.scene.world().get<scene::SpriteComponent>(ghost)->tint.a == doctest::Approx(0.5f));
+}
+
 TEST_CASE("behaviours: visual scripts hurt, heal, score and win through ready-made Behaviour event nodes") {
     Game g(false);
     // On Start: hurt myself by 2. On Damaged: add the damage to the score. On Healed: win.

@@ -8,6 +8,7 @@
 
 #include "victus/animation/animation.hpp"
 #include "victus/gameplay/framework.hpp"
+#include "victus/gameplay/gameplay.hpp"
 #include "victus/scene/prefab.hpp"
 #include "victus/scene/reflect.hpp"
 
@@ -1142,13 +1143,17 @@ void light_flickers(ScriptHost::Impl& h, Scene& s, float dt, bool active) {
     }
 }
 
-// Trigger Show / Hide: meshes and sprites of the target and everything under it.
+// Trigger Show / Hide (ADR-0394): meshes, sprites, lights and 2D lights of the target and
+// everything under it. Sprites keep their tint (a half-transparent ghost comes back half
+// transparent) and lights their intensity, so a Flashlight or LightFlicker on them carries on.
 void set_visible_tree(Scene& s, Entity root, bool visible) {
     std::vector<Entity> todo{root};
     for (std::size_t i = 0; i < todo.size() && i < 4096; ++i) {
         const Entity e = todo[i];
         if (auto* m = s.world().get<scene::MeshRendererComponent>(e)) m->visible = visible;
-        if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->tint.a = visible ? (sp->tint.a > 0 ? sp->tint.a : 1.0f) : 0.0f;
+        if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->visible = visible;
+        if (auto* l = s.world().get<scene::LightComponent>(e)) l->enabled = visible;
+        if (auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) l2->enabled = visible;
         for (const Entity c : s.children(e)) todo.push_back(c);
     }
 }

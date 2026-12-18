@@ -1784,6 +1784,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         return c->key;
     };
     w.each<LightComponent, WorldTransform>([&](const LightComponent& l, const WorldTransform& wt) {
+        if (!l.enabled) return;
         ++stats.lights;
         const bool baked = l.baked && l.type != LightComponent::Type::Directional;
         if (l.type == LightComponent::Type::Directional) {
@@ -2438,6 +2439,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         // The plane lies in XZ facing +Y; this turns it into XY facing +Z with v = 0 at the top.
         const math::Mat4 stand_up = math::Mat4::rotation(math::Quat::axis_angle({1, 0, 0}, math::radians(90.0f)));
         w.each<SpriteComponent, WorldTransform>([&](Entity entity, const SpriteComponent& sp, const WorldTransform& wt) {
+            if (!sp.visible) return;
             if (!card) {
                 ++stats.missing_assets;
                 return;
@@ -2724,6 +2726,8 @@ std::uint32_t extract_lights_2d(Scene& scene, render::SpriteBatch& batch) {
         scene.world().each<gameplay::ShadowCaster2DComponent, WorldTransform>(
             [&](Entity e, const gameplay::ShadowCaster2DComponent& c, const WorldTransform& wt) {
                 if (!c.enabled) return;
+                // A hidden sprite casts no shadow either (Trigger Hide, ADR-0394).
+                if (const auto* hidden = scene.world().get<SpriteComponent>(e); hidden && !hidden->visible) return;
                 pts.clear();
                 const auto add = [&](math::Vec2 q) {
                     const math::Vec3 w = wt.matrix.transform_point({q.x, q.y, 0});
@@ -2754,6 +2758,7 @@ std::uint32_t extract_sprites(Scene& scene, GpuAssetCache& assets, render::Sprit
     (void)assets.pump();
     (void)extract_lights_2d(scene, batch);
     scene.world().each<SpriteComponent, WorldTransform>([&](const SpriteComponent& s, const WorldTransform& wt) {
+        if (!s.visible) return;
         render::Sprite sp;
         if (!s.texture_asset.is_nil()) {
             auto tex = assets.texture(s.texture_asset);

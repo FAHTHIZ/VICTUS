@@ -270,6 +270,29 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
         CHECK_FALSE(e.load(*parsed).ok());
     }
     CHECK(loaded.world().get<LightComponent>(loaded.find(s.uuid(sun)))->color.g == doctest::Approx(0.5f));
+    CHECK(loaded.world().get<LightComponent>(loaded.find(s.uuid(sun)))->enabled);
+    // Switched off lights and hidden sprites (ADR-0394) keep the state; the defaults write nothing.
+    {
+        Scene d;
+        auto& l = d.world().add<LightComponent>(d.create("Off"));
+        l.enabled = false;
+        l.intensity = 7.0f;
+        auto& h = d.world().add<SpriteComponent>(d.create("Hidden"));
+        h.visible = false;
+        h.tint.a = 0.4f;
+        Scene back;
+        REQUIRE(back.load(d.save()).ok());
+        CHECK_FALSE(back.world().get<LightComponent>(back.find_by_name("Off"))->enabled);
+        CHECK(back.world().get<LightComponent>(back.find_by_name("Off"))->intensity == doctest::Approx(7.0f));
+        CHECK_FALSE(back.world().get<SpriteComponent>(back.find_by_name("Hidden"))->visible);
+        CHECK(back.world().get<SpriteComponent>(back.find_by_name("Hidden"))->tint.a == doctest::Approx(0.4f));
+        Scene plain;
+        plain.world().add<LightComponent>(plain.create("On"));
+        plain.world().add<SpriteComponent>(plain.create("Shown"));
+        const std::string text_plain = json::stringify(plain.save());
+        CHECK(text_plain.find("\"enabled\"") == std::string::npos);
+        CHECK(text_plain.find("\"visible\"") == std::string::npos);
+    }
     CHECK(loaded.world().get<WorldTransform>(lcube) != nullptr);
 
     const auto path = std::filesystem::temp_directory_path() / "victus_scene_test.vscene";
