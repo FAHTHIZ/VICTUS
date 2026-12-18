@@ -174,8 +174,10 @@
       "available": "function"
     },
     "terrain": {
+      "brush": "function",
       "height": "function",
       "raycast": "function",
+      "reset": "function",
       "sample": "function"
     },
     "time": {

@@ -877,6 +877,8 @@ int entity_owner(lua_State* L);
 int terrain_height(lua_State* L);
 int terrain_sample(lua_State* L);
 int terrain_raycast(lua_State* L);
+int terrain_brush(lua_State* L);
+int terrain_reset(lua_State* L);
 int nav_available(lua_State* L);
 int nav_find_path(lua_State* L);
 int nav_nearest(lua_State* L);

@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0406: Scripts sculpt and paint terrain on a private run-time copy
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Terrain was read-only to games: scripts could query height, normal and layer weights (`terrain.height`, `terrain.sample`, `terrain.raycast`) but not change them, so craters, digging, building pads or paths worn into grass needed C++. Unity (`TerrainData.SetHeights`), Unreal (Landscape edit layers at run time through plugins) and Godot (Terrain3D `set_height`) all allow it. The heightfield is shared between every scene showing the asset, and the Studio runs edit and Play scenes on one TerrainSystem, so writing to it from Play would have dirtied the saved level.
+
+**Decision:**
+- `TerrainRuntime::local`: the first run-time edit of a terrain copies its heightfield, and every later update of that entity uses the copy instead of the shared data. The asset, the edit scene and any other scene showing the same terrain never change. The copy is dropped when the component points at different data.
+- The copy is identical when made, so it inherits the built chunk meshes, the collider and the foliage scatters: only the chunks a dab touches are re-meshed, re-scattered and passed to Jolt as a dirty rectangle, exactly like a Studio brush stroke.
+- `terrain::deform(scene, entity, brush, world_x, world_z, amount, world_target)` runs the Studio's brush maths (`apply_brush`) at a world point; a Flatten target is a world height in metres. `reset_edits` and `has_edits` complete it.
+- Luau: `terrain.brush(x, z, { mode, radius = 4, strength = 1, falloff = 0.5, amount = 1, depth, height, layer, entity }) -> changed samples` (modes `raise`, `lower`, `smooth`, `flatten`, `paint`; `depth` is metres at the centre for raise/lower, `height` the world level for flatten; without `entity` the first terrain under the point) and `terrain.reset(entity?) -> boolean`. Script API 1.2 is extended in place (no release yet).
+
+**Consequences:** Games can deform and repaint terrain with one call; edits are not saved (a game that wants them back stores its own list of dabs in its save slot and replays them). The first edit costs one copy of the heightfield (about 8 bytes per sample: 134 MB at the largest 4097 resolution). Navmesh tiles are not re-cooked from run-time edits yet. Tests: `victus_terrain_tests -tc="*run-time edits*"`, `victus_script_tests -tc="*terrain.brush*"`.
+
 ### ADR-0405: sample.json gives start-screen samples a beginner summary, tags and order
 
 **Status:** Accepted (2026-12-18).

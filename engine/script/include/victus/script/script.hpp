@@ -66,6 +66,8 @@
 // Terrain API (Terrain entities resolved by a TerrainSystem): `terrain.height(x, z, entity?)`,
 // `terrain.sample(x, z, entity?) -> {entity, height, normal, weights}` and
 // `terrain.raycast(origin, dir, max?) -> {entity, point, normal, distance}`; nil off the terrain.
+// `terrain.brush(x, z, {mode, radius, strength, falloff, amount, depth, height, layer, entity})
+// -> changed samples` sculpts or paints a private run-time copy; `terrain.reset(entity?)` drops it (ADR-0406).
 // AI API (docs/AI.md; needs an ai::AiSystem bound to the scene): `entity:bb_get(key)`,
 // `entity:bb_set(key, value|nil)`, `entity:blackboard() -> {key = value}`,
 // `entity:perception() -> {target, visible, last_position, seen, heard, noise_position, ...}`,

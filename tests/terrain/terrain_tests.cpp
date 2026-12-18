@@ -576,3 +576,86 @@ TEST_CASE("terrain: the system scatters foliage for child entities and rebuilds 
     CHECK(back.layer == 3);
     CHECK(back.draw_distance == doctest::Approx(42.0f));
 }
+
+TEST_CASE("terrain: run-time edits sculpt a private copy and update only what they touch (ADR-0406)") {
+    auto shared = std::make_shared<Heightfield>(hills(129, 5));
+    const std::vector<float> original = shared->heights;
+    const Uuid id = Uuid::generate();
+    TerrainSystem system;
+    system.add_data(id, shared);
+    // Two scenes show the same asset, like the Studio's edit scene and its Play copy.
+    Scene play, edit;
+    TerrainComponent comp;
+    comp.data = id;
+    comp.size = {128, 20, 128};
+    const Entity t = play.create("Terrain");
+    play.world().get<Transform>(t)->position = {10, -2, -5};
+    play.world().add<TerrainComponent>(t, comp);
+    const Entity grass = play.create("Grass");
+    play.set_parent(grass, t);
+    play.world().add<FoliageComponent>(grass).layer = -1;
+    const Entity te = edit.create("Terrain");
+    edit.world().add<TerrainComponent>(te, comp);
+    auto w = make_world();
+    gameplay::Simulation sim;
+    add_terrain_systems(sim, system);
+    physics::add_physics_systems(sim, *w);
+    for (int i = 0; i < 2; ++i) sim.tick(play, 1.0f / 60);
+    system.update(edit);
+    REQUIRE(w->stats().heightfield_builds == 1);
+    const auto chunk_rebuilds = system.stats().chunk_rebuilds;
+    const auto foliage_rebuilds = system.stats().foliage_rebuilds;
+    const float before = height_at(play, t, 12, -3).value_or(0);
+    const float edit_before = height_at(edit, te, 2, 2).value_or(0);
+
+    CHECK_FALSE(has_edits(play, t));
+    Brush dig;
+    dig.mode = BrushMode::Lower;
+    dig.radius = 3;
+    dig.strength = 1;
+    dig.falloff = 0.5f;
+    const SampleRect changed = deform(play, t, dig, 12, -3, 1.0f);
+    CHECK_FALSE(changed.empty());
+    CHECK(has_edits(play, t));
+    // The same frame already sees the crater (radius / 2 metres at full strength).
+    CHECK(height_at(play, t, 12, -3).value_or(0) == doctest::Approx(before - 1.5f).epsilon(0.02));
+    // The shared asset data and the other scene are untouched.
+    CHECK(shared->heights == original);
+    for (int i = 0; i < 2; ++i) sim.tick(play, 1.0f / 60);
+    system.update(edit);
+    CHECK(height_at(edit, te, 2, 2).value_or(0) == doctest::Approx(edit_before));
+    // Only the touched chunks and their foliage were rebuilt; the collider was patched in place.
+    const auto rebuilt = system.stats().chunk_rebuilds - chunk_rebuilds;
+    MESSAGE("chunks rebuilt after the dig: " << rebuilt);
+    CHECK(rebuilt >= 1);
+    CHECK(rebuilt <= 4);
+    CHECK(system.stats().foliage_rebuilds - foliage_rebuilds <= 4);
+    CHECK(w->stats().heightfield_builds == 1);
+    CHECK(w->stats().heightfield_updates >= 1);
+    auto hit = w->raycast({12, 50, -3}, {0, -1, 0}, 100);
+    REQUIRE(hit);
+    CHECK(hit->point.y == doctest::Approx(before - 1.5f).epsilon(0.03));
+
+    // Flatten levels to a world height; paint changes the splat weights.
+    Brush flat;
+    flat.mode = BrushMode::Flatten;
+    flat.radius = 4;
+    flat.falloff = 0;
+    for (int i = 0; i < 20; ++i) deform(play, t, flat, 40, 20, 1.0f, 1.0f);
+    CHECK(height_at(play, t, 40, 20).value_or(0) == doctest::Approx(1.0f).epsilon(0.05));
+    Brush paint;
+    paint.mode = BrushMode::Paint;
+    paint.layer = 3;
+    paint.radius = 4;
+    for (int i = 0; i < 10; ++i) deform(play, t, paint, 40, 20, 1.0f);
+    sim.tick(play, 1.0f / 60);
+    CHECK(sample_at(play, t, 40, 20)->weights[3] > 0.9f);
+
+    // Reset goes back to the saved shape.
+    CHECK(reset_edits(play, t));
+    CHECK_FALSE(reset_edits(play, t));
+    sim.tick(play, 1.0f / 60);
+    CHECK(height_at(play, t, 12, -3).value_or(0) == doctest::Approx(before));
+    // Entities without a terrain are refused.
+    CHECK(deform(play, grass, dig, 12, -3, 1.0f).empty());
+}

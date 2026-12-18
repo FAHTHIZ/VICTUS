@@ -2139,6 +2139,80 @@ return M
     CHECK(s.world().get<scene::Name>(probe)->value == "ok");
 }
 
+TEST_CASE("script: terrain.brush digs, levels and paints a private copy; terrain.reset restores it (ADR-0406)") {
+    TempDir d("victus_script_terrain_edit");
+    script::register_components();
+    gameplay::register_components();
+    terrain::register_components();
+    d.write("scripts/digger.luau", R"lua(
+local M = {}
+function M:update()
+    if self.done then return end
+    self.done = true
+    local h = terrain.height(4, -3)
+    local n = terrain.brush(4, -3, { mode = "lower", radius = 3, depth = 2 })
+    assert(n > 0, "dug samples " .. tostring(n))
+    local dug = terrain.height(4, -3)
+    assert(math.abs(dug - (h - 2)) < 0.05, "crater depth " .. tostring(h - dug))
+    terrain.brush(-10, 10, { mode = "raise", radius = 4, depth = 1.5 })
+    assert(math.abs(terrain.height(-10, 10) - (h + 1.5)) < 0.05, "mound")
+    for i = 1, 20 do terrain.brush(20, 20, { mode = "flatten", radius = 4, height = 7, falloff = 0 }) end
+    assert(math.abs(terrain.height(20, 20) - 7) < 0.1, "flatten " .. tostring(terrain.height(20, 20)))
+    for i = 1, 10 do terrain.brush(20, 20, { mode = "paint", layer = 1, radius = 4 }) end
+    assert(terrain.brush(500, 500, { radius = 2 }) == 0, "off every terrain")
+    assert(not pcall(terrain.brush, 0, 0, { mode = "dig" }), "unknown mode")
+    assert(not pcall(terrain.brush, 0, 0, { mode = "flatten" }), "flatten needs height")
+    assert(not pcall(terrain.brush, 0, 0, { layer = 4 }), "bad layer")
+    assert(not pcall(terrain.brush, 0, 0, { radius = 0 }), "bad radius")
+    assert(not pcall(terrain.brush, 0, 0, { entity = self.entity }), "needs a Terrain")
+    self.entity.name = "dug"
+end
+return M
+)lua");
+    Scene s;
+    const Entity digger = scripted(s, "Digger", "scripts/digger.luau");
+    const Entity ground = s.create("Ground");
+    s.world().get<scene::Transform>(ground)->position = {0, 5, 0};
+    auto hf = terrain::make_flat(65, 0.25f);
+    REQUIRE(hf.ok());
+    const auto shared = std::make_shared<terrain::Heightfield>(std::move(*hf));
+    const auto original = shared->heights;
+    const Uuid id = Uuid::generate();
+    terrain::TerrainSystem terrains;
+    terrains.add_data(id, shared);
+    terrain::TerrainComponent comp;
+    comp.data = id;
+    comp.size = {64, 20, 64};
+    comp.collision = false;
+    s.world().add<terrain::TerrainComponent>(ground, comp);
+    auto host = make_host(d);
+    gameplay::Simulation sim(1.0f / 50.0f);
+    terrain::add_terrain_systems(sim, terrains);
+    script::add_script_systems(sim, *host);
+    s.update_transforms();
+    for (int i = 0; i < 3; ++i) sim.tick(s, 0.02f);
+    for (const auto& err : host->recent_errors()) MESSAGE(err);
+    CHECK(host->stats().errors == 0);
+    CHECK(s.world().get<scene::Name>(digger)->value == "dug");
+    CHECK(shared->heights == original); // the asset data never changes
+    CHECK(terrain::has_edits(s, ground));
+    CHECK(terrain::sample_at(s, ground, 20, 20)->weights[1] > 0.9f);
+    CHECK(terrain::height_at(s, ground, 4, -3).value_or(0) == doctest::Approx(10 - 2).epsilon(0.01));
+    // terrain.reset from a script.
+    d.write("scripts/reset.luau", R"lua(
+local M = {}
+function M:update() if not self.done then self.done = true; assert(terrain.reset()); assert(not terrain.reset()) end end
+return M
+)lua");
+    s.world().remove<script::ScriptComponent>(digger);
+    scripted(s, "Resetter", "scripts/reset.luau");
+    for (int i = 0; i < 3; ++i) sim.tick(s, 0.02f);
+    for (const auto& err : host->recent_errors()) MESSAGE(err);
+    CHECK(host->stats().errors == 0);
+    CHECK_FALSE(terrain::has_edits(s, ground));
+    CHECK(terrain::height_at(s, ground, 4, -3).value_or(0) == doctest::Approx(10.0f));
+}
+
 TEST_CASE("script: AI blackboards, perception, noises and Luau behaviour tree tasks") {
     TempDir d("victus_script_ai");
     script::register_components();

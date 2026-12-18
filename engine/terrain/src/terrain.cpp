@@ -316,7 +316,11 @@ void TerrainSystem::update(Scene& scene) {
         ++stats_.terrains;
         if (!world.get<TerrainRuntime>(e)) world.add<TerrainRuntime>(e);
         const TerrainComponent comp = *world.get<TerrainComponent>(e); // copy: adding components may move storage
-        std::shared_ptr<Heightfield> hf = data(comp.data);
+        // Run-time edits (ADR-0406) live in a private copy that wins over the shared data; it is
+        // dropped when the component points at different data.
+        if (auto* own = world.get<TerrainRuntime>(e); own->local && own->resolved != comp.data) own->local.reset();
+        std::shared_ptr<Heightfield> hf = world.get<TerrainRuntime>(e)->local ? world.get<TerrainRuntime>(e)->local
+                                                                                : data(comp.data);
         if (hf && (hf->empty() || hf->heights.size() != static_cast<std::size_t>(hf->resolution) * hf->resolution ||
                    hf->splat.size() != hf->heights.size()))
             hf = nullptr;
