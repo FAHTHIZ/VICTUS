@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0390: Per-source high-pass, low-pass and drive
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Games need individual sounds to sound like they come through a device: a baby monitor, a telephone, a radio, a television in another room. Bus filters (ADR-0273) change every sound on a bus, and the per-voice occlusion low-pass is driven by the engine, not by the game. Mary (R-05) needs a monitor receiver whose voice is band-limited and a little crunchy while the rest of the voice bus stays clean.
+
+**Decision:**
+- `AudioSourceComponent` and `OneShot` gain `highpass` (Hz), `lowpass` (Hz) and `distortion` (0..1). 0 turns each stage off. Values below 10 Hz or at or above 20 kHz (or Nyquist) turn a filter off; NaN and negative values are 0; drive is clamped to 0..1.
+- `detail::VoiceFx` processes interleaved float frames: second-order Butterworth RBJ high-pass, then low-pass, then a `tanh` soft clip with gain `1 + 23·d²`, scaled by `0.25 / tanh(g·0.25)` so a -12 dBFS peak keeps its level (the waveform gets squarer, so RMS rises somewhat). Filters run in double precision so a 20 Hz high-pass stays stable. Parameters are written from the game thread and picked up by the audio thread at the next block through an atomic generation counter; state is per channel.
+- In the node graph the effect sits between the sound and the occlusion low-pass (or the bus group). The node exists only while a stage is active; turning everything off detaches it, so sources without filters cost nothing.
+- Entity sources read the fields every frame (as for volume and pitch), so `entity:set("AudioSource", {...})` changes them live. Luau `audio.play` accepts `highpass`, `lowpass` and `distortion` options.
+
+**Consequences:**
+- A telephone or monitor voice is `{highpass = 300, lowpass = 3400, distortion = 0.3}` on one source.
+- Drive is memoryless and not oversampled; strong drive on bright material aliases slightly. Drive runs after the filters, as a small speaker clips after its electronics band-limit the signal; putting a second low-pass after the drive would hide the aliasing and is a possible refinement.
+- Parameter changes switch coefficients at block boundaries without smoothing; sweeping a filter quickly can click. A smoothed version is the next step if a game sweeps.
+
 ### ADR-0368: VICTUS MIMIC Groom guide simulation
 
 **Status:** Accepted (2026-12-18).

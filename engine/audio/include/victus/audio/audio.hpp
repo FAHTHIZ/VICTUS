@@ -71,6 +71,11 @@ struct AudioSourceComponent {
     std::int32_t priority{128};    // 0..255, higher keeps a real voice when over the budget
     bool occlusion{false};         // trace geometry between listener and source (spatial only)
     float occlusion_radius{0.0f};  // > 0: five rays across this radius (partial occlusion)
+    // Per-source filters (ADR-0390), in this order: high-pass, low-pass, drive. 0 turns each off.
+    // A device heard in the room: a baby monitor is roughly highpass 300, lowpass 3400, distortion 0.3.
+    float highpass{0.0f};          // Hz
+    float lowpass{0.0f};           // Hz
+    float distortion{0.0f};        // drive [0, 1], loudness-compensated soft clip
     friend bool operator==(const AudioSourceComponent&, const AudioSourceComponent&) = default;
 };
 
@@ -134,6 +139,9 @@ struct OneShot {
     std::optional<math::Vec3> position; // spatial when set
     std::int32_t priority{128};         // 0..255, see AudioSourceComponent::priority
     std::uint32_t max_instances{0};     // > 0: at most this many of this clip; the oldest fades out
+    float highpass{0.0f};               // per-source filters (ADR-0390), see AudioSourceComponent
+    float lowpass{0.0f};
+    float distortion{0.0f};
 };
 
 struct AudioStats {
