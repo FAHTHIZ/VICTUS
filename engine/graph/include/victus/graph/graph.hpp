@@ -99,6 +99,23 @@ struct NodeDesc {
 inline constexpr int kMaxSequenceOutputs = 16;
 inline constexpr std::size_t kMaxSwitchCases = 64;
 
+// Math Expression nodes (math.expression, ADR-0361) turn one typed formula such as
+// "a * 2 + sin(b)" into a single node: every name that is not a function or constant becomes a
+// Number input pin, in order of first use. Supported: numbers, + - * / % ^, unary -, parentheses,
+// the constants pi, tau and e, and abs, sign, floor, ceil, round, frac, sqrt, exp, log, pow, sin,
+// cos, tan, asin, acos, atan, atan2, min, max, clamp, lerp, saturate, deg, rad.
+inline constexpr std::size_t kMaxExpressionInputs = 16;
+struct MathExpression {
+    std::vector<std::string> inputs; // input pin names
+    std::string code;                // Luau with {name} placeholders for the inputs
+    std::string error;               // empty when the formula is valid
+    [[nodiscard]] bool ok() const noexcept { return error.empty(); }
+};
+[[nodiscard]] MathExpression parse_math_expression(std::string_view text);
+struct GraphNode;
+// A Math Expression node's formula (config.expression, default "a + b").
+[[nodiscard]] std::string_view math_expression_text(const GraphNode& n);
+
 // Every built-in node type, in palette order.
 [[nodiscard]] std::span<const NodeDesc> node_library();
 [[nodiscard]] std::span<const NodeDesc> node_library(GraphDomain domain);

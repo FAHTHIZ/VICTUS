@@ -119,6 +119,12 @@ std::string node_title(const graph::GraphNode& n) {
         const char* prefix = d->kind == NodeKind::FunctionEntry ? "" : d->kind == NodeKind::FunctionReturn ? "Return " : "Call ";
         title = prefix + (fn.empty() ? std::string("?") : fn);
     }
+    if (n.type == "math.expression") {
+        // The formula is the title, like Unreal's Math Expression node; long ones are shortened.
+        std::string f(graph::math_expression_text(n));
+        if (f.size() > 32) f = f.substr(0, 30) + "...";
+        return f.empty() ? title : f;
+    }
     if (d && d->kind == NodeKind::CustomEvent) {
         const std::string ev = n.config["event"].as_string_or("");
         if (!d->method.empty()) return title; // a ready-made event node keeps its own title
@@ -1025,6 +1031,66 @@ bool Editor::graph_break_pin_links(std::uint32_t node, std::string_view pin, boo
     return true;
 }
 
+std::uint32_t Editor::graph_add_variable_node(std::string_view variable, bool set, float x, float y) {
+    if (!graph_.variable_or_local(variable)) return 0;
+    graph_begin_edit();
+    const std::uint32_t id = graph_.add_node(set ? "variable.set" : "variable.get", std::round(x / 8.0f) * 8.0f, std::round(y / 8.0f) * 8.0f);
+    if (id) graph_.node(id)->config.set("variable", json::Value(std::string(variable)));
+    graph_end_edit();
+    if (id) graph_set_primary(id);
+    return id;
+}
+
+std::uint32_t Editor::graph_promote_to_variable(std::uint32_t node, std::string_view pin, bool output) {
+    if (graph_.domain != graph::GraphDomain::Script) return 0;
+    const graph::GraphNode* n = graph_.node(node);
+    if (!n) return 0;
+    const auto pins = output ? graph_.output_pins(*n) : graph_.input_pins(*n);
+    const auto it = std::ranges::find(pins, pin, &graph::PinDesc::name);
+    if (it == pins.end() || it->type == PinType::Exec) return 0;
+    // The variable takes the pin's type (Any becomes Number) and, for inputs, its current value.
+    graph::GraphVariable v;
+    v.type = it->type == PinType::Any ? PinType::Number : it->type;
+    v.default_value = type_default(v.type);
+    if (!output) {
+        const json::Value& lit = n->inputs[std::string(pin)];
+        v.default_value = lit.is_null() ? (it->default_value.is_null() ? type_default(v.type) : it->default_value) : lit;
+    }
+    std::string base;
+    for (char c : pin)
+        base += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
+    static const std::set<std::string_view> reserved = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
+                                                        "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
+                                                        "continue", "type", "export", "entity", "self"};
+    if (base.empty() || !std::isalpha(static_cast<unsigned char>(base[0])) || reserved.contains(base) || base.starts_with("on_"))
+        base = "my_" + base;
+    if (base.size() > 48) base.resize(48);
+    v.name = base;
+    for (int i = 2; graph_.variable_or_local(v.name); ++i) {
+        v.name = std::format("{}{}", base, i);
+        if (i > 999) return 0;
+    }
+    v.exposed = true;
+    const float nx = n->x, ny = n->y;
+    graph_begin_edit();
+    graph_.variables.push_back(v);
+    const std::uint32_t id = graph_.add_node(output ? "variable.set" : "variable.get", output ? nx + 280.0f : nx - 200.0f, ny);
+    graph_.node(id)->config.set("variable", json::Value(v.name));
+    bool linked = output ? graph_.connect(node, pin, id, "value") : graph_.connect(id, "value", node, pin);
+    if (!linked) {
+        // Variable get/set pins may use another name; take the first data pin that fits.
+        const graph::GraphNode* vn = graph_.node(id);
+        for (const auto& p : output ? graph_.input_pins(*vn) : graph_.output_pins(*vn))
+            if (p.type != PinType::Exec && (output ? graph_.connect(node, pin, id, p.name) : graph_.connect(id, p.name, node, pin))) {
+                linked = true;
+                break;
+            }
+    }
+    graph_end_edit();
+    graph_set_primary(id);
+    return id;
+}
+
 void Editor::set_graph_zoom(float zoom) noexcept { graph_zoom_ = std::clamp(zoom, 0.2f, 2.5f); }
 
 void Editor::graph_frame(bool all) {
@@ -1311,6 +1377,14 @@ void Editor::draw_graph_side_panel() {
             ImGui::PushID(static_cast<int>(i));
             graph::GraphVariable next = var;
             bool edited = false;
+            ImGui::Button("::");
+            if (ImGui::BeginDragDropSource()) {
+                ImGui::SetDragDropPayload("VICTUS_GRAPH_VAR", var.name.data(), var.name.size());
+                ImGui::Text("%s  (drop: Get, Ctrl: Get, Alt: Set)", var.name.c_str());
+                ImGui::EndDragDropSource();
+            }
+            ImGui::SetItemTooltip("Drag onto the canvas to add Get or Set %s", var.name.c_str());
+            ImGui::SameLine();
             ImGui::SetNextItemWidth(110);
             if (ImGui::InputText("##name", &next.name)) edited = true;
             ImGui::SameLine();
@@ -1333,12 +1407,12 @@ void Editor::draw_graph_side_panel() {
             ImGui::SetItemTooltip("Exposed variables are editable per entity in the Inspector");
             ImGui::SameLine();
             if (ImGui::SmallButton("Get")) {
-                if (const auto id = graph_add_node("variable.get", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                if (const auto id = graph_add_node("variable.get", (60.0f - graph_scroll_.x) / graph_zoom_, (60.0f - graph_scroll_.y) / graph_zoom_))
                     (void)graph_set_config(id, "variable", json::Value(var.name));
             }
             ImGui::SameLine();
             if (ImGui::SmallButton("Set")) {
-                if (const auto id = graph_add_node("variable.set", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                if (const auto id = graph_add_node("variable.set", (60.0f - graph_scroll_.x) / graph_zoom_, (60.0f - graph_scroll_.y) / graph_zoom_))
                     (void)graph_set_config(id, "variable", json::Value(var.name));
             }
             if (var.type != PinType::Entity && var.type != PinType::Any) {
@@ -1370,7 +1444,7 @@ void Editor::draw_graph_side_panel() {
             if (ImGui::InputText("##fname", &next.name)) edited = true;
             ImGui::SameLine();
             if (ImGui::SmallButton("Call")) {
-                if (const auto id = graph_add_node("function.call", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                if (const auto id = graph_add_node("function.call", (60.0f - graph_scroll_.x) / graph_zoom_, (60.0f - graph_scroll_.y) / graph_zoom_))
                     (void)graph_set_config(id, "function", json::Value(fn.name));
             }
             ImGui::SetItemTooltip("Adds a node that runs this function");
@@ -1466,12 +1540,12 @@ void Editor::draw_graph_side_panel() {
             if (!next.locals.empty()) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Get##local")) {
-                    if (const auto nid = graph_add_node("variable.get", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                    if (const auto nid = graph_add_node("variable.get", (60.0f - graph_scroll_.x) / graph_zoom_, (60.0f - graph_scroll_.y) / graph_zoom_))
                         (void)graph_set_config(nid, "variable", json::Value(next.locals.back().name));
                 }
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Set##local")) {
-                    if (const auto nid = graph_add_node("variable.set", -graph_scroll_.x + 60, -graph_scroll_.y + 60))
+                    if (const auto nid = graph_add_node("variable.set", (60.0f - graph_scroll_.x) / graph_zoom_, (60.0f - graph_scroll_.y) / graph_zoom_))
                         (void)graph_set_config(nid, "variable", json::Value(next.locals.back().name));
                 }
             }
@@ -1549,6 +1623,17 @@ void Editor::draw_graph_side_panel() {
             std::string ev = n->config["event"].as_string_or("");
             if (ImGui::InputTextWithHint("Event", "event name", &ev)) (void)graph_set_config(id, "event", json::Value(ev));
             ImGui::SetItemTooltip("Runs when Send Event (or events.emit) sends this name to the entity");
+        }
+        if (n->type == "math.expression") {
+            std::string formula(graph::math_expression_text(*n));
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::InputTextWithHint("##formula", "a * 2 + sin(b)", &formula)) (void)graph_set_config(id, "expression", json::Value(formula));
+            ImGui::SetItemTooltip("Each name becomes an input pin. + - * / %% ^, brackets, pi, tau, e and abs, sign, floor, ceil, round, "
+                                  "frac, sqrt, exp, log, pow, sin, cos, tan, asin, acos, atan, atan2, min, max, clamp, lerp, saturate, "
+                                  "deg, rad");
+            n = graph_.node(id);
+            if (const auto m = graph::parse_math_expression(graph::math_expression_text(*n)); !m.ok())
+                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", m.error.c_str());
         }
         if (d && d->kind == NodeKind::Sequence) {
             int outputs = static_cast<int>(graph_.output_pins(*n).size());
@@ -1653,6 +1738,28 @@ void Editor::draw_graph_canvas() {
     const bool hovered = ImGui::IsItemHovered();
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
+    // A variable dragged from the side panel: Ctrl drops a Get, Alt a Set, otherwise a menu asks.
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("VICTUS_GRAPH_VAR")) {
+            const std::string name(static_cast<const char*>(pl->Data), static_cast<std::size_t>(pl->DataSize));
+            const float gx = (mouse.x - p0.x - graph_scroll_.x) / graph_zoom_, gy = (mouse.y - p0.y - graph_scroll_.y) / graph_zoom_;
+            if (io.KeyCtrl) (void)graph_add_variable_node(name, false, gx, gy);
+            else if (io.KeyAlt) (void)graph_add_variable_node(name, true, gx, gy);
+            else {
+                graph_drop_variable_ = name;
+                graph_palette_pos_ = {gx, gy};
+                ImGui::OpenPopup("##graph_drop_var");
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+    if (ImGui::BeginPopup("##graph_drop_var")) {
+        if (ImGui::MenuItem(std::format("Get {}", graph_drop_variable_).c_str()))
+            (void)graph_add_variable_node(graph_drop_variable_, false, graph_palette_pos_.x, graph_palette_pos_.y);
+        if (ImGui::MenuItem(std::format("Set {}", graph_drop_variable_).c_str()))
+            (void)graph_add_variable_node(graph_drop_variable_, true, graph_palette_pos_.x, graph_palette_pos_.y);
+        ImGui::EndPopup();
+    }
 
     // Zoom about the cursor with the mouse wheel (Ctrl+wheel too, as in Blueprints).
     if (hovered && io.MouseWheel != 0.0f) {
@@ -2233,8 +2340,11 @@ void Editor::draw_graph_canvas() {
     if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
         const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right, 0.0f);
         if (std::abs(drag.x) + std::abs(drag.y) < 4.0f) {
-            if (hit.pin && !hit.output && linked_in.contains({hit.node, hit.pin->name})) {
-                (void)graph_disconnect(hit.node, hit.pin->name);
+            if (hit.pin) {
+                graph_menu_pin_node_ = hit.node;
+                graph_menu_pin_ = hit.pin->name;
+                graph_menu_pin_output_ = hit.output;
+                ImGui::OpenPopup("##graph_pin_menu");
             } else if (hit.node) {
                 if (!selected.contains(hit.node)) graph_set_primary(hit.node);
                 ImGui::OpenPopup("##graph_node_menu");
@@ -2297,6 +2407,20 @@ void Editor::draw_graph_canvas() {
             std::erase(graph_.links, graph_menu_link_);
             graph_end_edit();
         }
+        ImGui::EndPopup();
+    }
+
+    if (ImGui::BeginPopup("##graph_pin_menu")) {
+        ImGui::TextDisabled("%s", graph_menu_pin_.c_str());
+        const bool linked = std::ranges::any_of(graph_.links, [&](const graph::GraphLink& l) {
+            return graph_menu_pin_output_ ? (l.from_node == graph_menu_pin_node_ && l.from_pin == graph_menu_pin_)
+                                          : (l.to_node == graph_menu_pin_node_ && l.to_pin == graph_menu_pin_);
+        });
+        if (ImGui::MenuItem("Break Links", "Alt+Click", false, linked))
+            (void)graph_break_pin_links(graph_menu_pin_node_, graph_menu_pin_, graph_menu_pin_output_);
+        if (graph_.domain == graph::GraphDomain::Script && ImGui::MenuItem("Promote to Variable"))
+            (void)graph_promote_to_variable(graph_menu_pin_node_, graph_menu_pin_, graph_menu_pin_output_);
+        ImGui::SetItemTooltip("Make a graph variable from this pin and wire a Get (inputs) or Set (outputs) node to it");
         ImGui::EndPopup();
     }
 

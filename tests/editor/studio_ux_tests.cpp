@@ -3148,6 +3148,36 @@ TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and
     REQUIRE(ed.graph_set_config(sw, "cases", json::Value(json::Array{json::Value(1.0)})));
     CHECK(std::ranges::none_of(ed.editing_graph().links, [&](const graph::GraphLink& l) { return l.from_node == sw && l.from_pin == "case_1"; }));
 
+    // Variables: drop a Get/Set node; Promote to Variable from an input keeps its value.
+    REQUIRE(ed.graph_add_variable({"speed", graph::PinType::Number, json::Value(3.0), true}));
+    const auto getter = ed.graph_add_variable_node("speed", false, 0, 800);
+    REQUIRE(getter != 0);
+    CHECK(ed.editing_graph().node(getter)->type == "variable.get");
+    CHECK(ed.graph_add_variable_node("nope", true, 0, 0) == 0);
+    const auto mul = ed.graph_add_node("math.multiply", 400, 800);
+    REQUIRE(ed.graph_set_literal(mul, "b", json::Value(4.0)));
+    const auto promoted = ed.graph_promote_to_variable(mul, "b", false);
+    REQUIRE(promoted != 0);
+    const auto* pv = ed.editing_graph().variable("b");
+    REQUIRE(pv != nullptr);
+    CHECK(pv->type == graph::PinType::Number);
+    CHECK(pv->default_value.as_number() == doctest::Approx(4.0));
+    CHECK(std::ranges::any_of(ed.editing_graph().links, [&](const graph::GraphLink& l) {
+        return l.from_node == promoted && l.to_node == mul && l.to_pin == "b";
+    }));
+    const auto setter = ed.graph_promote_to_variable(mul, "result", true);
+    REQUIRE(setter != 0);
+    CHECK(ed.editing_graph().node(setter)->type == "variable.set");
+    CHECK(ed.editing_graph().variable("result") != nullptr);
+    CHECK(ed.graph_promote_to_variable(log, "in", false) == 0); // exec pins cannot be promoted
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().variable("result") == nullptr);
+
+    // A Math Expression's pins follow its formula, and a broken one is reported on the node.
+    const auto ex = ed.graph_add_node("math.expression", 0, 1000);
+    REQUIRE(ed.graph_set_config(ex, "expression", json::Value("speed * 2 + sin(t)")));
+    CHECK(ed.editing_graph().input_pins(*ed.editing_graph().node(ex)).size() == 2);
+
     // Zoom clamps; framing works with and without a selection; the canvas draws.
     ed.set_graph_zoom(100.0f);
     CHECK(ed.graph_zoom() == doctest::Approx(2.5f));

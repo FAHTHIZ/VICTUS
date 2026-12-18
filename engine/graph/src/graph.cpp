@@ -5,6 +5,8 @@
 #include "victus/graph/material_graph.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <optional>
 #include <cctype>
 #include <cmath>
 #include <format>
@@ -354,6 +356,8 @@ std::vector<NodeDesc> build_library() {
         pure(std::move(type), out == T::Bool && in != T::Bool ? "Compare" : (in == T::Bool ? "Logic" : "Math"), std::move(title),
              {make_pin("a", in, def), make_pin("b", in, def)}, {make_pin("result", out)}, {"({a} " + op + " {b})"});
     };
+    pure("math.expression", "Math", "Math Expression", {}, {make_pin("result", T::Number)}, {"0"},
+         "One node for a whole formula such as a * 2 + sin(b): each name becomes an input. Edit the formula in the details panel");
     binary("math.add", "Add", "+", T::Any, T::Any);
     binary("math.subtract", "Subtract", "-", T::Any, T::Any);
     binary("math.multiply", "Multiply", "*", T::Any, T::Any, 1);
@@ -660,6 +664,268 @@ PinType reroute_type(const ScriptGraph& g, const GraphNode& n) {
 
 } // namespace
 
+
+// ---- Math Expression (ADR-0361) ----
+namespace {
+
+struct ExprFunc {
+    std::string_view name;
+    int min_args, max_args;
+};
+constexpr ExprFunc kExprFuncs[] = {
+    {"abs", 1, 1},   {"sign", 1, 1},  {"floor", 1, 1}, {"ceil", 1, 1},     {"round", 1, 1}, {"frac", 1, 1}, {"sqrt", 1, 1},
+    {"exp", 1, 1},   {"log", 1, 2},   {"pow", 2, 2},   {"sin", 1, 1},      {"cos", 1, 1},   {"tan", 1, 1},  {"asin", 1, 1},
+    {"acos", 1, 1},  {"atan", 1, 1},  {"atan2", 2, 2}, {"min", 2, 8},      {"max", 2, 8},   {"clamp", 3, 3}, {"lerp", 3, 3},
+    {"saturate", 1, 1}, {"deg", 1, 1}, {"rad", 1, 1},
+};
+const ExprFunc* find_expr_func(std::string_view name) {
+    for (const auto& f : kExprFuncs)
+        if (f.name == name) return &f;
+    return nullptr;
+}
+std::optional<std::string_view> expr_constant(std::string_view name) {
+    if (name == "pi") return "math.pi";
+    if (name == "tau") return "(2 * math.pi)";
+    if (name == "e") return "2.718281828459045";
+    return std::nullopt;
+}
+bool expr_reserved(std::string_view s) {
+    static const std::set<std::string_view> words = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function",
+                                                     "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true",
+                                                     "until", "while", "continue", "self", "math", "type", "export"};
+    return words.contains(s);
+}
+
+struct ExprToken {
+    enum Kind : std::uint8_t { Number, Name, Op, End } kind{End};
+    std::string text;
+    std::size_t at{0};
+};
+
+std::vector<ExprToken> lex_expression(std::string_view t, std::string& error) {
+    std::vector<ExprToken> out;
+    std::size_t i = 0;
+    while (i < t.size()) {
+        const unsigned char c = static_cast<unsigned char>(t[i]);
+        if (std::isspace(c)) {
+            ++i;
+            continue;
+        }
+        if (std::isdigit(c) || (c == '.' && i + 1 < t.size() && std::isdigit(static_cast<unsigned char>(t[i + 1])))) {
+            std::size_t j = i;
+            while (j < t.size() && (std::isdigit(static_cast<unsigned char>(t[j])) || t[j] == '.')) ++j;
+            if (j < t.size() && (t[j] == 'e' || t[j] == 'E') && j + 1 < t.size() &&
+                (std::isdigit(static_cast<unsigned char>(t[j + 1])) ||
+                 ((t[j + 1] == '-' || t[j + 1] == '+') && j + 2 < t.size() && std::isdigit(static_cast<unsigned char>(t[j + 2]))))) {
+                j += 2;
+                while (j < t.size() && std::isdigit(static_cast<unsigned char>(t[j]))) ++j;
+            }
+            double v = 0;
+            const auto [ptr, ec] = std::from_chars(t.data() + i, t.data() + j, v);
+            if (ec != std::errc{} || ptr != t.data() + j) {
+                error = std::format("'{}' is not a number", t.substr(i, j - i));
+                return {};
+            }
+            out.push_back({ExprToken::Number, number_literal(v), i});
+            i = j;
+            continue;
+        }
+        if (std::isalpha(c) || c == '_') {
+            std::size_t j = i;
+            while (j < t.size() && (std::isalnum(static_cast<unsigned char>(t[j])) || t[j] == '_')) ++j;
+            out.push_back({ExprToken::Name, std::string(t.substr(i, j - i)), i});
+            i = j;
+            continue;
+        }
+        if (std::string_view("+-*/%^(),").find(static_cast<char>(c)) != std::string_view::npos) {
+            out.push_back({ExprToken::Op, std::string(1, static_cast<char>(c)), i});
+            ++i;
+            continue;
+        }
+        error = std::format("unexpected '{}' at position {}", static_cast<char>(c), i + 1);
+        return {};
+    }
+    out.push_back({ExprToken::End, {}, t.size()});
+    return out;
+}
+
+class ExprParser {
+public:
+    ExprParser(const std::vector<ExprToken>& toks, MathExpression& out) : t_(toks), out_(out) {}
+    std::string parse() {
+        std::string e = expr();
+        if (ok() && peek().kind != ExprToken::End) fail(std::format("unexpected '{}' at position {}", peek().text, peek().at + 1));
+        return e;
+    }
+    bool ok() const { return out_.error.empty(); }
+
+private:
+    const ExprToken& peek() const { return t_[std::min(pos_, t_.size() - 1)]; }
+    bool is_op(std::string_view op) const { return peek().kind == ExprToken::Op && peek().text == op; }
+    void fail(std::string msg) {
+        if (out_.error.empty()) out_.error = std::move(msg);
+    }
+    std::string expr() {
+        std::string left = term();
+        while (ok() && (is_op("+") || is_op("-"))) {
+            const std::string op = t_[pos_++].text;
+            left = "(" + left + " " + op + " " + term() + ")";
+        }
+        return left;
+    }
+    std::string term() {
+        std::string left = unary();
+        while (ok() && (is_op("*") || is_op("/") || is_op("%"))) {
+            const std::string op = t_[pos_++].text;
+            left = "(" + left + " " + op + " " + unary() + ")";
+        }
+        return left;
+    }
+    std::string unary() {
+        if (++depth_ > 64) {
+            fail("the formula is nested too deeply");
+            return "0";
+        }
+        std::string r;
+        if (is_op("-")) {
+            ++pos_;
+            r = "(-" + unary() + ")";
+        } else if (is_op("+")) {
+            ++pos_;
+            r = unary();
+        } else {
+            r = atom();
+            if (ok() && is_op("^")) {
+                ++pos_;
+                r = "(" + r + " ^ " + unary() + ")";
+            }
+        }
+        --depth_;
+        return r;
+    }
+    std::string atom() {
+        const ExprToken& tok = peek();
+        if (tok.kind == ExprToken::Number) {
+            ++pos_;
+            return tok.text;
+        }
+        if (is_op("(")) {
+            ++pos_;
+            std::string e = expr();
+            if (ok() && !is_op(")")) fail("missing ')'");
+            ++pos_;
+            return "(" + e + ")";
+        }
+        if (tok.kind == ExprToken::Name) {
+            ++pos_;
+            if (is_op("(")) return call(tok);
+            if (auto c = expr_constant(tok.text)) return std::string(*c);
+            if (find_expr_func(tok.text)) {
+                fail(std::format("'{}' needs its value in brackets, like {}(x)", tok.text, tok.text));
+                return "0";
+            }
+            if (expr_reserved(tok.text)) {
+                fail(std::format("'{}' is a reserved word; pick another input name", tok.text));
+                return "0";
+            }
+            if (tok.text.size() > 32) {
+                fail(std::format("the input name '{}' is longer than 32 letters", tok.text));
+                return "0";
+            }
+            if (std::ranges::find(out_.inputs, tok.text) == out_.inputs.end()) {
+                if (out_.inputs.size() >= kMaxExpressionInputs) {
+                    fail(std::format("a formula can have at most {} inputs", kMaxExpressionInputs));
+                    return "0";
+                }
+                out_.inputs.push_back(tok.text);
+            }
+            return "{" + tok.text + "}";
+        }
+        if (tok.kind == ExprToken::End) fail("the formula ends too early");
+        else fail(std::format("unexpected '{}' at position {}", tok.text, tok.at + 1));
+        return "0";
+    }
+    std::string call(const ExprToken& name) {
+        const ExprFunc* f = find_expr_func(name.text);
+        if (!f) {
+            fail(std::format("unknown function '{}'", name.text));
+            return "0";
+        }
+        ++pos_; // (
+        std::vector<std::string> args;
+        if (!is_op(")")) {
+            args.push_back(expr());
+            while (ok() && is_op(",")) {
+                ++pos_;
+                args.push_back(expr());
+            }
+        }
+        if (!ok()) return "0";
+        if (!is_op(")")) {
+            fail(std::format("missing ')' after the values of {}", name.text));
+            return "0";
+        }
+        ++pos_;
+        const int n = static_cast<int>(args.size());
+        if (n < f->min_args || n > f->max_args) {
+            fail(f->min_args == f->max_args ? std::format("{} takes {} value{}", name.text, f->min_args, f->min_args == 1 ? "" : "s")
+                                            : std::format("{} takes {} to {} values", name.text, f->min_args, f->max_args));
+            return "0";
+        }
+        const std::string_view fn = name.text;
+        auto joined = [&] {
+            std::string j;
+            for (const auto& a : args) j += (j.empty() ? "" : ", ") + a;
+            return j;
+        };
+        if (fn == "pow") return "(" + args[0] + " ^ " + args[1] + ")";
+        if (fn == "frac") return "(" + args[0] + " - math.floor(" + args[0] + "))";
+        if (fn == "lerp") return "(" + args[0] + " + (" + args[1] + " - " + args[0] + ") * " + args[2] + ")";
+        if (fn == "clamp") return "math.min(math.max(" + args[0] + ", " + args[1] + "), " + args[2] + ")";
+        if (fn == "saturate") return "math.min(math.max(" + args[0] + ", 0), 1)";
+        return "math." + std::string(fn) + "(" + joined() + ")";
+    }
+
+    const std::vector<ExprToken>& t_;
+    MathExpression& out_;
+    std::size_t pos_{0};
+    int depth_{0};
+};
+
+} // namespace
+
+MathExpression parse_math_expression(std::string_view text) {
+    MathExpression out;
+    if (text.size() > 1024) {
+        out.error = "the formula is longer than 1024 characters";
+        return out;
+    }
+    const auto toks = lex_expression(text, out.error);
+    if (!out.ok()) return out;
+    if (toks.size() == 1) {
+        out.error = "type a formula, for example a * 2 + b";
+        return out;
+    }
+    ExprParser parser(toks, out);
+    out.code = parser.parse();
+    if (!out.ok()) {
+        out.code.clear();
+        // Keep the inputs a lexical scan finds, so links survive while the formula is being typed.
+        out.inputs.clear();
+        for (std::size_t i = 0; i + 1 < toks.size(); ++i)
+            if (toks[i].kind == ExprToken::Name && !(toks[i + 1].kind == ExprToken::Op && toks[i + 1].text == "(") &&
+                !expr_constant(toks[i].text) && !find_expr_func(toks[i].text) && !expr_reserved(toks[i].text) &&
+                toks[i].text.size() <= 32 && out.inputs.size() < kMaxExpressionInputs &&
+                std::ranges::find(out.inputs, toks[i].text) == out.inputs.end())
+                out.inputs.push_back(toks[i].text);
+    }
+    return out;
+}
+
+std::string_view math_expression_text(const GraphNode& n) {
+    return n.config["expression"].is_string() ? n.config["expression"].as_string() : std::string_view("a + b");
+}
+
 std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
     const NodeDesc* d = find_node_desc(n.type, domain);
     if (!d) return {};
@@ -675,6 +941,8 @@ std::vector<PinDesc> ScriptGraph::input_pins(const GraphNode& n) const {
             pins[1].default_value = v->default_value;
         }
     if (n.type == "value.reroute") pins[0].type = reroute_type(*this, n);
+    if (n.type == "math.expression")
+        for (auto& name : parse_math_expression(math_expression_text(n)).inputs) pins.push_back(make_pin(std::move(name), PinType::Number, 0));
     return pins;
 }
 
@@ -1233,6 +1501,13 @@ private:
                 return "nil";
             }
             expr_stack_.insert(id);
+            if (n.type == "math.expression") {
+                const MathExpression m = parse_math_expression(math_expression_text(n));
+                if (!m.ok()) error(id, {}, "Math Expression: " + m.error);
+                std::string out = m.ok() ? expand(id, m.code) : "0";
+                expr_stack_.erase(id);
+                return out;
+            }
             std::size_t idx = 0;
             while (idx < d.outputs.size() && d.outputs[idx].name != pin_name) ++idx;
             std::string out = idx < d.output_code.size() ? expand(id, d.output_code[idx]) : "nil";
