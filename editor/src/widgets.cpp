@@ -472,8 +472,11 @@ bool icon_text_button(const char* label, Icon ic, bool primary, bool enabled, Im
 }
 
 void heading(std::string_view text, float scale) {
+    // Wraps at the panel edge, so a title in a narrow docked panel is never cut off (ADR-0397).
     ImGui::PushFont(bold_font(), ImGui::GetStyle().FontSizeBase * scale);
+    ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(text.data(), text.data() + text.size());
+    ImGui::PopTextWrapPos();
     ImGui::PopFont();
 }
 

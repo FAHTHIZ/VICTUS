@@ -1138,11 +1138,18 @@ void Editor::draw_viewport() {
             const ImVec2 s_size = ImGui::CalcTextSize(summary.c_str());
             const ImVec2 s1(origin.x + avail.x - pad, origin.y + pad + lh + tk::kSpace2 * 2.0f);
             const ImVec2 s0(std::max(origin.x + pad, s1.x - s_size.x - pad * 2.0f), origin.y + pad);
-            const bool show_all = debug_view_ == render::DebugView::Overdraw || ImGui::IsMouseHoveringRect(s0, s1);
+            const bool corner_hovered = ImGui::IsMouseHoveringRect(s0, s1);
+            const bool show_all = debug_view_ == render::DebugView::Overdraw || corner_hovered;
+            // While playing, the game's own HUD owns the corners (score, lives, health bars): the
+            // summary appears only when the pointer is in that corner (ADR-0397).
+            const bool hide_summary = play_state_ != PlayState::Editing && !show_all;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->PushClipRect(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), true);
-            dl->AddRectFilled(s0, s1, ImGui::GetColorU32(ui::with_alpha(tk::kSurfaceBase, show_all ? 0.85f : 0.55f)), 999.0f);
-            dl->AddText(ImVec2(s0.x + pad, s0.y + tk::kSpace2), ImGui::GetColorU32(show_all ? tk::kText : tk::kTextMuted), summary.c_str());
+            if (!hide_summary) {
+                dl->AddRectFilled(s0, s1, ImGui::GetColorU32(ui::with_alpha(tk::kSurfaceBase, show_all ? 0.85f : 0.55f)), 999.0f);
+                dl->AddText(ImVec2(s0.x + pad, s0.y + tk::kSpace2), ImGui::GetColorU32(show_all ? tk::kText : tk::kTextMuted),
+                            summary.c_str());
+            }
             if (show_all) {
                 float tw = 0;
                 for (const auto& l : lines) tw = std::max(tw, ImGui::CalcTextSize(l.c_str()).x);
