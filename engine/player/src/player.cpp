@@ -570,8 +570,12 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         return {};
     };
     bool master_was_muted = false;
+    // Mouse capture for mouse-look games (ADR-0343): Escape releases the cursor, a click takes it back.
+    bool window_focused = true, mouse_released = false, mouse_captured = false;
     for (;;) {
         for (const auto& ev : (*plat)->poll_events()) {
+            if (ev.type == platform::EventType::WindowFocusLost) window_focused = false;
+            if (ev.type == platform::EventType::WindowFocusGained) window_focused = true;
             if (ev.type == platform::EventType::AppLowMemory) VICTUS_LOG_WARN("player", "the OS reports low memory");
             if (!lifecycle.on_event(ev.type)) continue;
             if (audio_engine) {
@@ -596,10 +600,15 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
             continue;
         }
-        // Escape quits windowed runs, unless it is ending a text field edit.
-        if ((*plat)->input().key_pressed(platform::Key::Escape) && !o.fullscreen && o.max_frames == 0 &&
-            gameui::editing(scene).is_null())
+        // Escape first releases a captured mouse; otherwise it quits windowed runs, unless it is
+        // ending a text field edit.
+        const bool escape = (*plat)->input().key_pressed(platform::Key::Escape);
+        if (escape && mouse_captured) {
+            mouse_released = true;
+        } else if (escape && !o.fullscreen && o.max_frames == 0 && gameui::editing(scene).is_null()) {
             break;
+        }
+        if (mouse_released && (*plat)->input().mouse_pressed(platform::MouseButton::Left)) mouse_released = false;
         if (frame_cap) {
             const double t = platform::Platform::seconds();
             busy_ms = static_cast<float>((t - frame_begin) * 1000.0);
@@ -643,7 +652,16 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             recording.add_frame(state, dt);
             captured_input.set(state);
         }
+        gameplay::set_mouse_look_suspended(scene, gameplay::mouse_capture_wanted(scene) && !mouse_captured);
         sim.tick(scene, dt);
+        if (window) {
+            const bool want_capture = gameplay::mouse_capture_wanted(scene) && window_focused && !mouse_released &&
+                                      gameui::editing(scene).is_null();
+            if (want_capture != mouse_captured) {
+                (*window)->set_relative_mouse(want_capture);
+                mouse_captured = want_capture;
+            }
+        }
         // Platform text input (IME, on-screen keyboard on phones) only while a UI text field edits.
         if (const bool want_text = !gameui::editing(scene).is_null(); want_text != text_input_on) {
             (*window)->set_text_input(want_text);

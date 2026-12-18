@@ -233,7 +233,10 @@ enum class Lesson : std::uint8_t { None, First2D, First3D };
 [[nodiscard]] const char* lesson_step_title(std::size_t i) noexcept;
 
 // Inspector > "Make it a...": ready-made roles built from Behaviours (Editor::make_role).
-enum class Role : std::uint8_t { Player, Enemy, Coin, Hazard, Checkpoint, Goal, MovingPlatform, Key, Door, Sign, JumpPad, Switch, Talker };
+enum class Role : std::uint8_t {
+    Player, Enemy, Coin, Hazard, Checkpoint, Goal, MovingPlatform, Key, Door, Sign, JumpPad, Switch, Talker,
+    FirstPersonPlayer, Flashlight, FlickeringLight, Battery, Scare // ADR-0343
+};
 [[nodiscard]] const char* role_label(Role r) noexcept;
 
 // Command palette entry (Ctrl+Shift+P): every menu action, window toggle, scene, asset and entity.
@@ -1367,6 +1370,8 @@ private:
     ui::UiContext& ui_;
     platform::Platform* platform_;
     platform::Window* window_;
+    bool game_mouse_captured_{false}; // Play locked the cursor for mouse look (ADR-0343)
+    bool game_mouse_released_{false}; // Escape gave the cursor back until the viewport is clicked
     EditorOptions options_;
 
     std::optional<project::Project> project_;

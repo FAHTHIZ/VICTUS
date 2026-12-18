@@ -28,7 +28,8 @@ using scene::Transform;
 const std::vector<std::string>& behaviour_names() {
     static const std::vector<std::string> names{"PlatformerMovement", "TopDownMovement", "CameraFollow", "Health",
                                                 "Hazard", "Collectible", "Spawner", "Patrol", "MovingPlatform", "Chase", "Projectile",
-                                                "Shooter", "Lifetime", "Checkpoint", "Goal", "Trigger", "JumpPad", "GameRules"};
+                                                "Shooter", "Lifetime", "Checkpoint", "Goal", "Trigger", "JumpPad", "GameRules",
+                                                "FirstPersonMovement", "Flashlight", "LightFlicker"};
     return names;
 }
 
@@ -65,6 +66,53 @@ void register_behaviour_components() {
             .field(&TD::move_y_action, "move_y_action")
             .field(&TD::jump_action, "jump_action")
             .commit();
+        using FP = FirstPersonMovementComponent;
+        scene::Schema<FP>("FirstPersonMovement", cat)
+            .field(&FP::speed, "speed", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Walking speed (m/s)"})
+            .field(&FP::sprint_speed, "sprint_speed", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Speed while Sprint (Shift) is held; 0 = no sprinting"})
+            .field(&FP::crouch_speed, "crouch_speed", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Speed while crouched (C or Ctrl)"})
+            .field(&FP::acceleration, "acceleration", {.min = 0, .max = 1000, .speed = 1})
+            .field(&FP::deceleration, "deceleration", {.min = 0, .max = 1000, .speed = 1})
+            .field(&FP::jump_speed, "jump_speed", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "0 = no jumping"})
+            .field(&FP::look_sensitivity, "look_sensitivity", {.min = 0, .max = 5, .speed = 0.005f, .tooltip = "Degrees per mouse pixel"})
+            .field(&FP::gamepad_look_speed, "gamepad_look_speed", {.min = 0, .max = 1000, .speed = 1, .tooltip = "Degrees per second at full right stick"})
+            .field(&FP::invert_y, "invert_y", {.tooltip = "Moving the mouse up looks down"})
+            .field(&FP::min_pitch, "min_pitch", {.min = -90, .max = 0, .speed = 0.5f, .tooltip = "How far down you can look (degrees)"})
+            .field(&FP::max_pitch, "max_pitch", {.min = 0, .max = 90, .speed = 0.5f, .tooltip = "How far up you can look (degrees)"})
+            .field(&FP::eye_height, "eye_height", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Camera height above the feet (m)"})
+            .field(&FP::crouch_eye_height, "crouch_eye_height", {.min = 0, .max = 10, .speed = 0.01f})
+            .field(&FP::head_bob, "head_bob", {.min = 0, .max = 0.5f, .speed = 0.001f, .tooltip = "How much the view bobs with each step (m); 0 = off"})
+            .field(&FP::step_length, "step_length", {.min = 0.1f, .max = 5, .speed = 0.01f, .tooltip = "Metres per footstep"})
+            .field(&FP::sway, "sway", {.min = 0, .max = 15, .speed = 0.05f, .tooltip = "Degrees the view leans when strafing (body-cam feel); 0 = off"})
+            .field(&FP::capture_mouse, "capture_mouse", {.tooltip = "Hide and lock the cursor while playing (Escape releases it)"})
+            .field(&FP::footstep_sound, "footstep_sound", {.tooltip = "Sound played on every step", .hint = "audio"})
+            .field(&FP::move_x_action, "move_x_action")
+            .field(&FP::move_y_action, "move_y_action")
+            .field(&FP::jump_action, "jump_action")
+            .field(&FP::sprint_action, "sprint_action")
+            .field(&FP::crouch_action, "crouch_action")
+            .field(&FP::look_x_action, "look_x_action")
+            .field(&FP::look_y_action, "look_y_action")
+            .commit();
+        using FL = FlashlightComponent;
+        scene::Schema<FL>("Flashlight", cat)
+            .field(&FL::on, "on", {.tooltip = "Switched on when play starts"})
+            .field(&FL::intensity, "intensity", {.min = 0, .max = 1e5f, .speed = 0.1f, .tooltip = "Brightness while on; 0 = the light's own intensity"})
+            .field(&FL::battery, "battery", {.min = 0, .max = 36000, .speed = 1, .tooltip = "Seconds of light; 0 = never runs out"})
+            .field(&FL::low_battery, "low_battery", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Flickers below this fraction of the battery"})
+            .field(&FL::toggle_action, "toggle_action", {.tooltip = "Input action that switches it (F by default)"})
+            .field(&FL::sound, "sound", {.tooltip = "Click played on every switch", .hint = "audio"})
+            .commit();
+        using LF = LightFlickerComponent;
+        scene::Schema<LF>("LightFlicker", cat)
+            .enumeration(&LF::mode, "mode", {"candle", "broken", "pulse", "strobe"},
+                         {.tooltip = "Candle or fire, a failing tube, a slow glow or a strobe"})
+            .field(&LF::intensity, "intensity", {.min = 0, .max = 1e5f, .speed = 0.1f, .tooltip = "Full brightness; 0 = the light's own intensity"})
+            .field(&LF::min_fraction, "min_fraction", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Dimmest it gets (fraction of full)"})
+            .field(&LF::speed, "speed", {.min = 0.01f, .max = 100, .speed = 0.01f, .tooltip = "Higher flickers faster"})
+            .field(&LF::off_chance, "off_chance", {.min = 0, .max = 20, .speed = 0.01f, .tooltip = "Broken: cut-outs per second, on average"})
+            .field(&LF::buzz_sound, "buzz_sound", {.tooltip = "Broken: played when it comes back on", .hint = "audio"})
+            .commit();
         using CF = CameraFollowComponent;
         scene::Schema<CF>("CameraFollow", cat)
             .field(&CF::target, "target", {.tooltip = "Name of the entity to follow; empty = the player"})
@@ -96,7 +144,7 @@ void register_behaviour_components() {
             .commit();
         using CO = CollectibleComponent;
         scene::Schema<CO>("Collectible", cat)
-            .enumeration(&CO::kind, "kind", {"score", "health", "item"}, {.tooltip = "What picking it up gives"})
+            .enumeration(&CO::kind, "kind", {"score", "health", "item", "battery"}, {.tooltip = "What picking it up gives (Battery recharges Flashlights; amount 1 = a full battery)"})
             .field(&CO::amount, "amount", {.min = 0, .max = 1e6f, .speed = 0.1f})
             .field(&CO::item, "item", {.tooltip = "Item kind: name added to the Inventory"})
             .field(&CO::collector_tag, "collector_tag")
@@ -189,8 +237,9 @@ void register_behaviour_components() {
             .field(&TR::required_item, "required_item", {.tooltip = "Item the player must carry, e.g. Key (from an Item collectible)"})
             .field(&TR::consume_item, "consume_item", {.tooltip = "Use the item up"})
             .field(&TR::locked_message, "locked_message", {.tooltip = "Shown without the item; empty = \"You need a ...\""})
-            .enumeration(&TR::action, "action", {"none", "start", "remove", "win", "animate"})
-            .field(&TR::target, "target", {.tooltip = "Name of the object to start, remove or animate; empty = this object"})
+            .enumeration(&TR::action, "action", {"none", "start", "remove", "win", "animate", "show", "hide"},
+                         {.tooltip = "Show and Hide make the target and everything under it appear or disappear"})
+            .field(&TR::target, "target", {.tooltip = "Name of the object to start, remove, animate, show or hide; empty = this object"})
             .field(&TR::sound, "sound", {.tooltip = "Audio clip played when it fires", .hint = "audio"})
             .field(&TR::once, "once", {.tooltip = "Only the first time"})
             .field(&TR::press_to_use, "press_to_use", {.tooltip = "Wait for the Interact control (E) while the player touches it"})
@@ -320,7 +369,8 @@ bool overlaps(const Box& a, const Box& b) {
 }
 
 bool player_controlled(Scene& s, Entity e) {
-    return s.world().has<PlatformerMovementComponent>(e) || s.world().has<TopDownMovementComponent>(e);
+    return s.world().has<PlatformerMovementComponent>(e) || s.world().has<TopDownMovementComponent>(e) ||
+           s.world().has<FirstPersonMovementComponent>(e);
 }
 
 // Entities matching `tag`, cached for the pass.
@@ -338,6 +388,7 @@ struct TagCache {
         if (tag == "Player" || tag.empty()) {
             s.world().each<PlatformerMovementComponent>([&](Entity e, PlatformerMovementComponent&) { add(e); });
             s.world().each<TopDownMovementComponent>([&](Entity e, TopDownMovementComponent&) { add(e); });
+            s.world().each<FirstPersonMovementComponent>([&](Entity e, FirstPersonMovementComponent&) { add(e); });
         }
         if (tag == "Enemy" || tag.empty())
             s.world().each<HazardComponent>([&](Entity e, HazardComponent&) {
@@ -537,6 +588,7 @@ void respawn(Scene& s, physics::PhysicsWorld* pw, Entity e) {
         pm->jumps_used = 0;
     }
     if (auto* td = s.world().get<TopDownMovementComponent>(e)) td->velocity = {};
+    if (auto* fp = s.world().get<FirstPersonMovementComponent>(e)) fp->velocity = {};
 }
 
 void die(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw, Entity e, std::vector<Entity>& doomed) {
@@ -597,6 +649,11 @@ void ensure_controllers(Scene& s) {
         if (!w.has<physics::CharacterController2DComponent>(e) && !w.has<physics::CharacterControllerComponent>(e))
             need.emplace_back(e, true);
     });
+    std::vector<Entity> walkers; // first person is always 3D
+    w.each<FirstPersonMovementComponent>([&](Entity e, FirstPersonMovementComponent&) {
+        if (!w.has<physics::CharacterControllerComponent>(e)) walkers.push_back(e);
+    });
+    for (const Entity e : walkers) w.add<physics::CharacterControllerComponent>(e);
     for (const auto& [e, top_down] : need) {
         if (is_2d(s, e)) {
             physics::CharacterController2DComponent c;
@@ -773,6 +830,277 @@ void top_down_step(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw, Ent
         } else if (auto* t = s.world().get<Transform>(e)) {
             t->rotation = math::Quat::axis_angle({0, 1, 0}, std::atan2(-facing.x, -facing.z));
         }
+    }
+}
+
+// ---- first person (ADR-0343) ----------------------------------------------------------------
+
+constexpr float kDegToRad = 0.017453292519943295f;
+
+bool action_down(ScriptHost::Impl& h, const gameplay::InputSource* in, std::string_view name) {
+    const auto* a = h.options.input_map.find(name);
+    return a && gameplay::InputMap::down(in, *a);
+}
+
+// The camera a first-person body looks through: its first child (or grandchild) with a Camera,
+// else the primary camera when that is a root entity (it is then moved to the eyes).
+Entity first_person_camera(Scene& s, Entity body, bool& is_child) {
+    is_child = true;
+    for (const Entity c : s.children(body)) {
+        if (s.world().has<scene::CameraComponent>(c)) return c;
+        for (const Entity g : s.children(c))
+            if (s.world().has<scene::CameraComponent>(g)) return g;
+    }
+    is_child = false;
+    Entity found;
+    s.world().each<scene::CameraComponent>([&](Entity e, scene::CameraComponent& c) {
+        if (found.is_null() && c.primary && s.parent(e).is_null()) found = e;
+    });
+    return found;
+}
+
+void first_person_init(Scene& s, Entity e, FirstPersonMovementComponent& m) {
+    if (m.initialised) return;
+    m.initialised = true;
+    if (const auto* t = s.world().get<Transform>(e)) m.yaw = math::to_euler(t->rotation).y / kDegToRad;
+    m.eye = m.eye_height;
+}
+
+// Turns the body and places the camera. Runs every frame so the view follows the mouse smoothly.
+void first_person_pose(Scene& s, Entity e, const FirstPersonMovementComponent& m) {
+    if (auto* t = s.world().get<Transform>(e)) t->rotation = math::Quat::axis_angle({0, 1, 0}, m.yaw * kDegToRad);
+    bool child = true;
+    const Entity cam = first_person_camera(s, e, child);
+    if (cam.is_null()) return;
+    const float ground = math::length(Vec3{m.velocity.x, 0, m.velocity.z});
+    const float walk = m.speed > 0.01f ? math::clamp(ground / m.speed, 0, 1) : 0.0f;
+    const float bob = m.head_bob * walk * (std::cos(2.0f * m.bob_phase) - 1.0f) * 0.5f;
+    auto* ct = s.world().get<Transform>(cam);
+    if (!ct) return;
+    if (child) {
+        ct->position = {ct->position.x, m.eye + bob, ct->position.z};
+        ct->rotation = math::Quat::euler(m.pitch * kDegToRad, 0, m.roll * kDegToRad);
+    } else {
+        ct->position = world_pos(s, e) + Vec3{0, m.eye + bob, 0};
+        ct->rotation = math::Quat::euler(m.pitch * kDegToRad, m.yaw * kDegToRad, m.roll * kDegToRad);
+    }
+}
+
+// Mouse and right-stick look, once per frame. Asks the host to capture the mouse while any
+// first-person body is playing.
+void first_person_look(ScriptHost::Impl& h, Scene& s, float dt) {
+    std::vector<Entity> list;
+    s.world().each<FirstPersonMovementComponent>([&](Entity e, FirstPersonMovementComponent&) { list.push_back(e); });
+    const bool active = playing(s) && !gameplay::game_paused(s);
+    bool want = false;
+    for (const Entity e : list) {
+        const auto* hp = s.world().get<HealthComponent>(e);
+        const bool alive = !(hp && hp->dead);
+        const gameplay::InputSource* in = active && alive ? input_for(h, e) : nullptr;
+        auto* m = s.world().get<FirstPersonMovementComponent>(e);
+        first_person_init(s, e, *m);
+        if (active && alive && m->capture_mouse) want = true;
+        if (in) {
+            const Vec2 d = gameplay::mouse_look_suspended(s) ? Vec2{} : in->mouse_delta();
+            const float flip = m->invert_y ? -1.0f : 1.0f;
+            m->yaw -= d.x * m->look_sensitivity;
+            m->pitch -= d.y * m->look_sensitivity * flip;
+            m->yaw -= action_value(h, in, m->look_x_action) * m->gamepad_look_speed * dt;
+            m->pitch += action_value(h, in, m->look_y_action) * m->gamepad_look_speed * dt * flip;
+            m->pitch = math::clamp(m->pitch, std::min(m->min_pitch, m->max_pitch), std::max(m->min_pitch, m->max_pitch));
+            m->yaw = std::fmod(m->yaw, 360.0f);
+        }
+        first_person_pose(s, e, *m);
+    }
+    gameplay::set_mouse_capture_by_behaviours(s, want);
+}
+
+void first_person_step(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw, Entity e, float dt, bool active) {
+    const gameplay::InputSource* in = active ? input_for(h, e) : nullptr;
+    auto* m = s.world().get<FirstPersonMovementComponent>(e);
+    if (!m) return;
+    first_person_init(s, e, *m);
+    Vec2 stick{action_value(h, in, m->move_x_action), action_value(h, in, m->move_y_action)};
+    if (math::length(stick) > 1) stick = math::normalize(stick);
+    const float yaw = m->yaw * kDegToRad;
+    const Vec3 forward{-std::sin(yaw), 0, -std::cos(yaw)};
+    const Vec3 right{std::cos(yaw), 0, -std::sin(yaw)};
+    m->crouched = action_down(h, in, m->crouch_action);
+    const bool sprint = !m->crouched && m->sprint_speed > 0 && stick.y > 0.1f && action_down(h, in, m->sprint_action);
+    const float top = m->crouched ? m->crouch_speed : (sprint ? m->sprint_speed : m->speed);
+    const Vec3 dir = right * stick.x + forward * stick.y;
+    const bool moving = math::length(dir) > 0.01f;
+    m->velocity = approach(m->velocity, dir * top, (moving ? m->acceleration : m->deceleration) * dt);
+    const Vec3 vel = m->velocity;
+    const bool jump = m->jump_speed > 0 && !m->crouched && action_pressed(h, in, m->jump_action);
+    const float jump_speed = m->jump_speed;
+    bool grounded = true, jumped = false;
+    if (has_character(pw, e)) {
+        grounded = pw->character_state(e).grounded;
+        pw->move_character(e, vel);
+        if (jump) jumped = pw->jump_character(e, jump_speed);
+    } else if (!pw) {
+        if (auto* t = s.world().get<Transform>(e)) t->position += vel * dt;
+    }
+    m = s.world().get<FirstPersonMovementComponent>(e);
+    m->air_time = grounded ? 0.0f : m->air_time + dt;
+    const float target_eye = m->crouched ? m->crouch_eye_height : m->eye_height;
+    m->eye = approach(m->eye, target_eye, 4.0f * dt);
+    const float ground = math::length(Vec3{vel.x, 0, vel.z});
+    bool step = false;
+    if (grounded && ground > 0.05f && m->step_length > 0.01f) {
+        m->stride += ground * dt;
+        m->bob_phase += ground * dt / m->step_length * 3.14159265f;
+        if (m->stride >= m->step_length) {
+            m->stride -= m->step_length;
+            step = true;
+        }
+    }
+    const float roll_target = -stick.x * m->sway;
+    m->roll += (roll_target - m->roll) * std::min(1.0f, dt * 6.0f);
+    const std::string footstep = m->footstep_sound;
+    const float air = m->air_time;
+    if (step && !footstep.empty())
+        if (auto* a = audio::engine_of(s)) {
+            audio::OneShot o;
+            o.position = world_pos(s, e);
+            o.volume = 0.6f;
+            if (auto st = a->play_one_shot(footstep, o); !st)
+                warn_once(h, e, std::format("FirstPersonMovement footstep sound '{}': {}", footstep, st.error().message));
+        }
+    if (step) gameplay::emit_event(s, "footstep", Value::object(), e);
+    animate(s, e, ground, air, jumped);
+}
+
+// ---- lights (ADR-0343) ---------------------------------------------------------------------
+
+void play_at(ScriptHost::Impl& h, Scene& s, Entity e, const std::string& clip, const char* what) {
+    if (clip.empty()) return;
+    auto* a = audio::engine_of(s);
+    if (!a) return;
+    audio::OneShot o;
+    o.position = world_pos(s, e);
+    if (auto st = a->play_one_shot(clip, o); !st) warn_once(h, e, std::format("{} sound '{}': {}", what, clip, st.error().message));
+}
+
+void flashlights(ScriptHost::Impl& h, Scene& s, float dt, bool active) {
+    std::vector<Entity> list;
+    s.world().each<FlashlightComponent>([&](Entity e, FlashlightComponent&) { list.push_back(e); });
+    for (const Entity e : list) {
+        auto* f = s.world().get<FlashlightComponent>(e);
+        auto* light = s.world().get<scene::LightComponent>(e);
+        if (!light) {
+            warn_once(h, e, std::format("Flashlight '{}' needs a Light component (a Spot light)", name_of(s, e)));
+            continue;
+        }
+        if (!f->initialised) {
+            f->initialised = true;
+            if (f->intensity <= 0) f->intensity = light->intensity;
+            f->charge = 1;
+        }
+        bool switched = false;
+        if (active && action_pressed(h, h.default_input, f->toggle_action) && (f->on || f->battery <= 0 || f->charge > 0)) {
+            f->on = !f->on;
+            switched = true;
+        }
+        float level = f->on ? f->intensity : 0.0f;
+        bool emptied = false;
+        if (f->on && f->battery > 0 && active) {
+            f->charge = std::max(0.0f, f->charge - dt / f->battery);
+            if (f->charge <= 0) {
+                f->on = false;
+                level = 0;
+                emptied = true;
+            } else if (f->charge < f->low_battery) {
+                f->flicker += dt;
+                const float n = 0.5f + 0.5f * std::sin(f->flicker * 31.0f) * std::sin(f->flicker * 7.3f + 1.1f);
+                level *= n < 0.12f ? 0.05f : 0.55f + 0.45f * n;
+            }
+        }
+        light->intensity = level;
+        const std::string sound = f->sound;
+        if (switched) play_at(h, s, e, sound, "Flashlight");
+        if (emptied) gameplay::emit_event(s, "flashlight_empty", Value::object(), e);
+    }
+}
+
+// Battery collectibles: recharge the collector's flashlights (or every flashlight when it has none).
+void recharge_flashlights(Scene& s, Entity collector, float amount) {
+    std::vector<Entity> mine;
+    std::vector<Entity> frontier{collector};
+    for (int depth = 0; depth < 6 && !frontier.empty(); ++depth) {
+        std::vector<Entity> next;
+        for (const Entity e : frontier) {
+            if (s.world().has<FlashlightComponent>(e)) mine.push_back(e);
+            for (const Entity c : s.children(e)) next.push_back(c);
+        }
+        frontier = std::move(next);
+    }
+    if (mine.empty()) s.world().each<FlashlightComponent>([&](Entity e, FlashlightComponent&) { mine.push_back(e); });
+    for (const Entity e : mine) {
+        auto* f = s.world().get<FlashlightComponent>(e);
+        f->charge = std::min(1.0f, f->charge + std::max(0.0f, amount));
+    }
+}
+
+void light_flickers(ScriptHost::Impl& h, Scene& s, float dt, bool active) {
+    if (!active) return;
+    std::vector<Entity> list;
+    s.world().each<LightFlickerComponent>([&](Entity e, LightFlickerComponent&) { list.push_back(e); });
+    for (const Entity e : list) {
+        auto* f = s.world().get<LightFlickerComponent>(e);
+        auto* light = s.world().get<scene::LightComponent>(e);
+        if (!light) {
+            warn_once(h, e, std::format("LightFlicker '{}' needs a Light component", name_of(s, e)));
+            continue;
+        }
+        if (s.world().has<FlashlightComponent>(e)) continue; // the flashlight owns its intensity
+        if (!f->initialised) {
+            f->initialised = true;
+            if (f->intensity <= 0) f->intensity = light->intensity;
+            // Lights flicker out of step with each other, but the same way every run.
+            f->time = static_cast<float>(s.uuid(e).lo % 1000) * 0.137f;
+        }
+        f->time += dt * f->speed;
+        const float t = f->time;
+        const float lo = math::clamp(f->min_fraction, 0, 1);
+        float k = 1;
+        bool came_back = false;
+        switch (f->mode) {
+            case FlickerMode::Candle: {
+                const float n = 0.55f * std::sin(t * 7.3f) + 0.3f * std::sin(t * 13.1f + 1.7f) + 0.15f * std::sin(t * 23.9f + 0.4f);
+                k = lo + (1 - lo) * (0.5f + 0.5f * n);
+                break;
+            }
+            case FlickerMode::Pulse: k = lo + (1 - lo) * (0.5f + 0.5f * std::sin(t * 2.0f)); break;
+            case FlickerMode::Strobe: k = std::fmod(t * 4.0f, 1.0f) < 0.5f ? 1.0f : lo; break;
+            case FlickerMode::Broken: {
+                if (f->off_left > 0) {
+                    f->off_left -= dt;
+                    // Stutters while it is out, like a starter that cannot strike the tube.
+                    k = random01(h) < 0.25f ? 0.6f : lo;
+                    if (f->off_left <= 0) came_back = true;
+                } else {
+                    k = 0.92f + 0.08f * std::sin(t * 120.0f); // mains hum
+                    if (random01(h) < f->off_chance * dt) f->off_left = (0.05f + 0.6f * random01(h)) / std::max(f->speed, 0.01f);
+                }
+                break;
+            }
+        }
+        light->intensity = f->intensity * k;
+        const std::string buzz = f->buzz_sound;
+        if (came_back) play_at(h, s, e, buzz, "LightFlicker");
+    }
+}
+
+// Trigger Show / Hide: meshes and sprites of the target and everything under it.
+void set_visible_tree(Scene& s, Entity root, bool visible) {
+    std::vector<Entity> todo{root};
+    for (std::size_t i = 0; i < todo.size() && i < 4096; ++i) {
+        const Entity e = todo[i];
+        if (auto* m = s.world().get<scene::MeshRendererComponent>(e)) m->visible = visible;
+        if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->tint.a = visible ? (sp->tint.a > 0 ? sp->tint.a : 1.0f) : 0.0f;
+        for (const Entity c : s.children(e)) todo.push_back(c);
     }
 }
 
@@ -1171,6 +1499,7 @@ void collectibles(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Ent
                         gameplay::emit_event(s, "healed", std::move(p), c, t);
                     }
                     break;
+                case CollectibleKind::Battery: recharge_flashlights(s, t, cfg.amount); break;
                 case CollectibleKind::Item:
                     if (!cfg.item.empty()) {
                         if (!s.world().has<gameplay::InventoryComponent>(t)) s.world().add<gameplay::InventoryComponent>(t);
@@ -1180,7 +1509,10 @@ void collectibles(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Ent
                     break;
             }
             Value p = Value::object();
-            p.set("kind", cfg.kind == CollectibleKind::Score ? "score" : cfg.kind == CollectibleKind::Health ? "health" : "item");
+            p.set("kind", cfg.kind == CollectibleKind::Score    ? "score"
+                          : cfg.kind == CollectibleKind::Health ? "health"
+                          : cfg.kind == CollectibleKind::Battery ? "battery"
+                                                                 : "item");
             p.set("amount", cfg.amount);
             p.set("item", cfg.item);
             gameplay::emit_event(s, "collected", std::move(p), c, t);
@@ -1456,6 +1788,8 @@ void triggers(ScriptHost::Impl& h, Scene& s, TagCache& tags, std::vector<Entity>
                     if (std::find(doomed.begin(), doomed.end(), target) == doomed.end()) doomed.push_back(target);
                     break;
                 case TriggerAction::Animate: animate_target(h, s, tr, target); break;
+                case TriggerAction::Show: set_visible_tree(s, target, true); break;
+                case TriggerAction::Hide: set_visible_tree(s, target, false); break;
                 case TriggerAction::Win: {
                     const Entity r = rules_entity(s);
                     if (!r.is_null()) end_game(s, r, true);
@@ -1924,7 +2258,8 @@ bool any_behaviour(Scene& s) {
            w.count<SpawnerComponent>() || w.count<PatrolComponent>() || w.count<ChaseComponent>() ||
            w.count<MovingPlatformComponent>() || w.count<ProjectileComponent>() || w.count<ShooterComponent>() || w.count<LifetimeComponent>() ||
            w.count<CheckpointComponent>() || w.count<GoalComponent>() || w.count<GameRulesComponent>() ||
-           w.count<TriggerComponent>() || w.count<JumpPadComponent>();
+           w.count<TriggerComponent>() || w.count<JumpPadComponent>() || w.count<FirstPersonMovementComponent>() ||
+           w.count<FlashlightComponent>() || w.count<LightFlickerComponent>();
 }
 
 } // namespace
@@ -1949,6 +2284,12 @@ void behaviours_fixed_update(ScriptHost::Impl& h, Scene& s, float dt) {
         const auto* hp = s.world().get<HealthComponent>(e);
         top_down_step(h, s, pw, e, dt, active && !(hp && hp->dead));
     }
+    movers.clear();
+    s.world().each<FirstPersonMovementComponent>([&](Entity e, FirstPersonMovementComponent&) { movers.push_back(e); });
+    for (const Entity e : movers) {
+        const auto* hp = s.world().get<HealthComponent>(e);
+        first_person_step(h, s, pw, e, dt, active && !(hp && hp->dead));
+    }
     TagCache tags{s, {}};
     platforms_move(s, dt, tags, active);
     ai_movement(s, pw, dt, tags, active);
@@ -1957,6 +2298,7 @@ void behaviours_fixed_update(ScriptHost::Impl& h, Scene& s, float dt) {
 
 void behaviours_pause(ScriptHost::Impl& h, Scene& s) {
     const bool paused = gameplay::game_paused(s);
+    if (paused) gameplay::set_mouse_capture_by_behaviours(s, false); // the cursor is free in the pause screen
     if (!paused && !any_behaviour(s)) return;
     const Entity r = rules_entity(s);
     auto* g = r.is_null() ? nullptr : s.world().get<GameRulesComponent>(r);
@@ -1992,6 +2334,7 @@ void behaviours_pause(ScriptHost::Impl& h, Scene& s) {
 }
 
 void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
+    if (s.world().count<FirstPersonMovementComponent>() == 0) gameplay::set_mouse_capture_by_behaviours(s, false);
     if (!any_behaviour(s)) return;
     VICTUS_PROFILE_SCOPE("behaviours.update");
     ensure_start_snapshot(h, s);
@@ -2017,6 +2360,9 @@ void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
     }
     lifetimes(s, dt, doomed);
     if (active) spawners(h, s, dt);
+    first_person_look(h, s, dt);
+    flashlights(h, s, dt, active);
+    light_flickers(h, s, dt, active);
     {
         TagCache tags{s, {}};
         shooters(h, s, tags, dt, active);
@@ -2026,6 +2372,44 @@ void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
     camera_follow(s, dt);
     h.route(saved);
     h.input = h.default_input;
+}
+
+// ---- script and visual-script access to the Behaviours' game (ADR-0344) ------------------------------
+
+void behaviours_add_score(Scene& s, float amount) { add_score(s, amount); }
+
+std::optional<float> behaviours_score(Scene& s) {
+    const Entity r = rules_entity(s);
+    const auto* g = r.is_null() ? nullptr : s.world().get<GameRulesComponent>(r);
+    if (!g) return std::nullopt;
+    return g->score;
+}
+
+bool behaviours_end_game(Scene& s, bool won) {
+    const Entity r = rules_entity(s);
+    const auto* g = r.is_null() ? nullptr : s.world().get<GameRulesComponent>(r);
+    if (!g || g->state != GameState::Playing) return false;
+    end_game(s, r, won);
+    return true;
+}
+
+bool behaviours_hurt(ScriptHost::Impl& h, Scene& s, Entity target, float amount, Entity source) {
+    std::vector<Entity> doomed;
+    const bool hit = damage(h, s, physics::world_of(s), target, amount, source, doomed);
+    for (const Entity e : doomed)
+        if (s.world().alive(e)) s.destroy(e);
+    return hit;
+}
+
+bool behaviours_heal(Scene& s, Entity target, float amount, Entity source) {
+    auto* hp = s.world().get<HealthComponent>(target);
+    if (!hp || hp->dead || amount <= 0) return false;
+    hp->current = std::min(hp->max, hp->current + amount);
+    Value p = Value::object();
+    p.set("amount", amount);
+    p.set("health", hp->current);
+    gameplay::emit_event(s, "healed", std::move(p), source, target);
+    return true;
 }
 
 } // namespace detail

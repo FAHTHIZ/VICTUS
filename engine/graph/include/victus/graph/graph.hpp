@@ -79,6 +79,7 @@ struct NodeDesc {
     std::vector<PinDesc> inputs;  // exec pins first for statements
     std::vector<PinDesc> outputs;
     // Event: Luau method name ("update"); parameters are the data outputs in order.
+    // CustomEvent: the fixed event name of a ready-made On Event node ("damaged"), empty for the generic one.
     std::string method;
     // Statement: Luau statement template; Pure: one expression template per output (same order).
     // `{pin}` is an input expression, `{=pin}` the local holding an output, `{self}` the instance.

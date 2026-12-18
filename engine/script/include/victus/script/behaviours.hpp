@@ -80,6 +80,87 @@ struct TopDownMovementComponent {
     float air_time{0};
 };
 
+// First-person walking with mouse look (ADR-0343), for exploration, horror and shooter games.
+// The entity is the body (a CharacterController is added when it has none) and turns left and
+// right; its camera (a child with a Camera, or else the primary camera, which is then moved to
+// the eyes) looks up and down. The mouse is captured while playing: Escape gives the cursor back
+// and a click takes it again. The right stick (look_x/look_y actions) looks with a gamepad.
+// Head bob, sway and footsteps follow the distance walked, so they slow down with the walk.
+struct FirstPersonMovementComponent {
+    float speed{3.5f};             // walking speed (m/s)
+    float sprint_speed{6.0f};      // while the sprint action is held; 0 = no sprinting
+    float crouch_speed{1.6f};      // while crouched
+    float acceleration{30.0f};     // m/s^2 towards the input speed
+    float deceleration{40.0f};     // m/s^2 when there is no input
+    float jump_speed{4.5f};        // m/s upwards; 0 = no jumping
+    float look_sensitivity{0.12f}; // degrees per mouse pixel
+    float gamepad_look_speed{150.0f}; // degrees per second at full stick
+    bool invert_y{false};
+    float min_pitch{-85.0f};       // degrees, looking down
+    float max_pitch{85.0f};        // degrees, looking up
+    float eye_height{1.6f};        // camera height above the feet (m)
+    float crouch_eye_height{0.95f};
+    float head_bob{0.035f};        // metres of vertical bob per step; 0 = off
+    float step_length{0.75f};      // metres per footstep (bob and footstep sounds)
+    float sway{1.2f};              // degrees the camera rolls when strafing (body-cam feel); 0 = off
+    bool capture_mouse{true};      // hide and lock the cursor while playing
+    std::string footstep_sound;    // audio clip played every step on the ground (optional)
+    std::string move_x_action{"move_x"};
+    std::string move_y_action{"move_y"};
+    std::string jump_action{"jump"};
+    std::string sprint_action{"sprint"};
+    std::string crouch_action{"crouch"};
+    std::string look_x_action{"look_x"};
+    std::string look_y_action{"look_y"};
+    // runtime
+    float yaw{0};                  // degrees about +Y; read from the entity's rotation on the first frame
+    float pitch{0};
+    float roll{0};
+    math::Vec3 velocity;
+    float eye{0};                  // current camera height (eases between standing and crouching)
+    float stride{0};               // metres walked since the last footstep
+    float bob_phase{0};            // radians
+    float air_time{0};
+    bool crouched{false};
+    bool initialised{false};
+};
+
+// A torch the player switches on and off (the "flashlight" action, F by default), for dark games.
+// Put it on a Spot light (usually a child of the first-person camera). With a battery the light
+// drains while on, flickers when nearly empty and goes out when empty; Collectibles with kind
+// Battery recharge it.
+struct FlashlightComponent {
+    bool on{true};
+    float intensity{0};            // light intensity while on; 0 = the light's own intensity when play starts
+    float battery{0};              // seconds of light; 0 = never runs out
+    float low_battery{0.2f};       // fraction of the battery below which it flickers
+    std::string toggle_action{"flashlight"};
+    std::string sound;             // audio clip played on every switch (optional)
+    // runtime
+    float charge{1};               // 0..1
+    float flicker{0};
+    bool initialised{false};
+};
+
+enum class FlickerMode : std::uint8_t { Candle, Broken, Pulse, Strobe };
+
+// Makes a light flicker: a candle or fire (Candle), a failing fluorescent tube that stutters and
+// cuts out (Broken), a slow breathing glow (Pulse) or a regular strobe (Strobe). Deterministic, so
+// captures and replays repeat it.
+struct LightFlickerComponent {
+    FlickerMode mode{FlickerMode::Candle};
+    float intensity{0};            // full intensity; 0 = the light's own intensity when play starts
+    float min_fraction{0.0f};      // the dimmest it gets, as a fraction of full (0..1)
+    float speed{1.0f};             // higher flickers faster
+    float off_chance{0.35f};       // Broken: chance per second of a cut-out
+    std::string buzz_sound;        // Broken: clip played when it comes back on (optional)
+    // runtime
+    float time{0};
+    float off_left{0};
+    std::uint32_t seed{0};
+    bool initialised{false};
+};
+
 // Keeps a camera (or anything) following a target with smoothing.
 struct CameraFollowComponent {
     std::string target{"Player"}; // entity name; empty = the first player-controlled entity
@@ -119,9 +200,10 @@ struct HazardComponent {
     bool instant_kill{false};   // pits and lava: takes all health, even while invulnerable
 };
 
-enum class CollectibleKind : std::uint8_t { Score, Health, Item };
+enum class CollectibleKind : std::uint8_t { Score, Health, Item, Battery };
 
-// A pickup: adds score (GameRules), restores health or puts an item in the Inventory, then disappears.
+// A pickup: adds score (GameRules), restores health, puts an item in the Inventory or recharges
+// Flashlights (Battery, amount 1 = a full battery), then disappears.
 struct CollectibleComponent {
     CollectibleKind kind{CollectibleKind::Score};
     float amount{1};
@@ -194,14 +276,15 @@ struct JumpPadComponent {
     float cooldown{0};
 };
 
-enum class TriggerAction : std::uint8_t { None, Start, Remove, Win, Animate };
+enum class TriggerAction : std::uint8_t { None, Start, Remove, Win, Animate, Show, Hide };
 
 // Something happens when the player walks into it: signs show a message, switches start a Moving
 // Platform, doors open (Remove) once the player carries the required item, and finish lines win.
 // Animate (ADR-0288) plays `animation` on the target's Animator (the target or its first animated
 // descendant), then `animation_back` the next time, so a door, chest or lever from the VICTUS
 // Library opens and closes with Press To Use; with passable_when_open its solid colliders let the
-// player through while it is open.
+// player through while it is open. Show and Hide (ADR-0343) make the target and everything under
+// it visible or invisible (meshes and sprites), for scares and reveals.
 struct TriggerComponent {
     std::string player_tag{"Player"};
     std::string message;          // shown at the bottom of the screen; with Press To Use, "Hi!|Bye" is a

@@ -1518,3 +1518,154 @@ TEST_CASE("templates: open-sky 3D templates surround the play area with swaying 
         CHECK(meshes == 0);
     }
 }
+
+namespace {
+// Moves the first-person player to a spot (feet on the floor) and lets physics settle.
+void fp_teleport(TemplateRun& r, math::Vec3 at, int frames = 10) {
+    const scene::Entity player = r.scene.find_by_name("Player");
+    REQUIRE_FALSE(player.is_null());
+    r.scene.world().get<scene::Transform>(player)->position = at;
+    r.frames(frames);
+}
+script::GameRulesComponent fp_rules(TemplateRun& r) {
+    const auto* g = r.scene.world().get<script::GameRulesComponent>(r.scene.find_by_name("Game Rules"));
+    REQUIRE(g);
+    return *g;
+}
+void fp_begin(TemplateRun& r) {
+    r.frames(10);
+    if (gameplay::game_paused(r.scene)) { // a title screen waits for Space
+        r.input.set_key("Space", true);
+        r.frames(3);
+        r.input.set_key("Space", false);
+        r.frames(5);
+    }
+    CHECK_FALSE(gameplay::game_paused(r.scene));
+}
+} // namespace
+
+TEST_CASE("templates: first-person templates give the player eyes and play without code (ADR-0345)") {
+    for (const char* id : {"horror", "firstperson", "bodycam"}) {
+        CAPTURE(id);
+        scene::Scene s;
+        project::register_components();
+        REQUIRE(project::build_template_scene(id, s).ok());
+        const scene::Entity player = s.find_by_name("Player");
+        REQUIRE_FALSE(player.is_null());
+        CHECK(s.world().get<script::FirstPersonMovementComponent>(player));
+        CHECK(s.world().get<physics::CharacterControllerComponent>(player));
+        bool eyes = false;
+        for (const scene::Entity c : s.children(player))
+            if (s.world().get<scene::CameraComponent>(c)) eyes = true;
+        CHECK(eyes);
+        bool primary_camera_elsewhere = false;
+        s.world().each<scene::CameraComponent>([&](scene::Entity e, const scene::CameraComponent&) {
+            if (s.parent(e) != player) primary_camera_elsewhere = true;
+        });
+        CHECK_FALSE(primary_camera_elsewhere); // the eyes are the only camera
+    }
+}
+
+TEST_CASE("templates: the Horror Hallway plays from start to the way out") {
+    const auto dir = temp_dir("tplhorror");
+    auto r = start_template("horror", dir);
+    CHECK(r->host->stats().instances == 0);
+    fp_begin(*r);
+    // W walks down corridor A (towards -Z).
+    const math::Vec3 start = r->pos("Player");
+    r->input.set_key("W", true);
+    r->frames(60);
+    r->input.set_key("W", false);
+    CHECK(r->pos("Player").z < start.z - 1.0f);
+    // The flashlight drains its battery while on and toggles with F.
+    const scene::Entity torch = r->scene.find_by_name("Flashlight");
+    REQUIRE_FALSE(torch.is_null());
+    const auto* fl = r->scene.world().get<script::FlashlightComponent>(torch);
+    REQUIRE(fl);
+    CHECK(fl->charge < 1.0f);
+    r->input.set_key("F", true);
+    r->frames(2);
+    r->input.set_key("F", false);
+    r->frames(2);
+    CHECK_FALSE(fl->on);
+    // The locked door refuses without the key.
+    fp_teleport(*r, {12.4f, 0, -20});
+    r->input.set_key("E", true);
+    r->frames(2);
+    r->input.set_key("E", false);
+    r->frames(5);
+    CHECK_FALSE(r->scene.find_by_name("Door").is_null());
+    // The key in the side room.
+    fp_teleport(*r, {-4.0f, 0, -10}, 30);
+    CHECK(r->scene.find_by_name("Key").is_null());
+    // Turning the corner shows the figure; walking on hides it.
+    const scene::Entity body = r->scene.find_by_name("Figure Body");
+    CHECK_FALSE(r->scene.world().get<scene::MeshRendererComponent>(body)->visible);
+    fp_teleport(*r, {0, 0, -19.8f}, 20);
+    CHECK(r->scene.world().get<scene::MeshRendererComponent>(body)->visible);
+    fp_teleport(*r, {8.5f, 0, -20}, 20);
+    CHECK_FALSE(r->scene.world().get<scene::MeshRendererComponent>(body)->visible);
+    // Now the door unlocks and the way out wins.
+    fp_teleport(*r, {12.4f, 0, -20});
+    r->input.set_key("E", true);
+    r->frames(2);
+    r->input.set_key("E", false);
+    r->frames(5);
+    CHECK(r->scene.find_by_name("Door").is_null());
+    fp_teleport(*r, {15.3f, 0, -20}, 30);
+    CHECK(fp_rules(*r).state == script::GameState::Won);
+    CHECK(r->host->stats().errors == 0);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}
+
+TEST_CASE("templates: the First-Person Explorer walks, jumps, collects and wins") {
+    const auto dir = temp_dir("tplfp");
+    auto r = start_template("firstperson", dir);
+    CHECK(r->host->stats().instances == 0);
+    fp_begin(*r);
+    const math::Vec3 start = r->pos("Player");
+    r->input.set_key("W", true);
+    r->frames(40);
+    r->input.set_key("W", false);
+    CHECK(r->pos("Player").z < start.z - 1.5f);
+    r->frames(20);
+    const float ground = r->pos("Player").y;
+    float peak = ground;
+    r->input.set_key("Space", true);
+    r->frames(1);
+    r->input.set_key("Space", false);
+    for (int i = 0; i < 30; ++i) {
+        r->frames(1);
+        peak = std::max(peak, r->pos("Player").y);
+    }
+    CHECK(peak > ground + 0.5f);
+    r->frames(40);
+    fp_teleport(*r, {0, 0, 4}, 20);
+    CHECK(r->scene.find_by_name("Coin 1").is_null());
+    CHECK(fp_rules(*r).score >= 1);
+    fp_teleport(*r, {6.5f, 3.8f, 1.2f}, 30);
+    CHECK(fp_rules(*r).state == script::GameState::Won);
+    CHECK(r->host->stats().errors == 0);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}
+
+TEST_CASE("templates: Body Cam Night Shift wins after logging three pieces of evidence") {
+    const auto dir = temp_dir("tplbodycam");
+    auto r = start_template("bodycam", dir);
+    CHECK(r->host->stats().instances == 0);
+    fp_begin(*r);
+    const math::Vec3 start = r->pos("Player");
+    r->input.set_key("W", true);
+    r->frames(40);
+    r->input.set_key("W", false);
+    CHECK(r->pos("Player").z < start.z - 1.0f);
+    const math::Vec3 spots[] = {{-11, 0, 6}, {-7, 0, -19.5f}, {8.5f, 0, -12}};
+    for (const math::Vec3& at : spots) fp_teleport(*r, at, 25);
+    CHECK(fp_rules(*r).score == 3);
+    CHECK(fp_rules(*r).state == script::GameState::Won);
+    CHECK(r->host->stats().errors == 0);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}

@@ -129,6 +129,19 @@ int input_mouse_delta(lua_State* L) {
     return 1;
 }
 
+// input.capture_mouse(on) hides and locks the cursor for mouse look (ADR-0343); Escape releases it
+// until the player clicks the game again. input.mouse_captured() -> whether look input is live.
+int input_capture_mouse(lua_State* L) {
+    gameplay::set_mouse_capture_by_script(scene_of(L), lua_isnoneornil(L, 1) || lua_toboolean(L, 1));
+    return 0;
+}
+
+int input_mouse_captured(lua_State* L) {
+    auto& s = scene_of(L);
+    lua_pushboolean(L, gameplay::mouse_capture_wanted(s) && !gameplay::mouse_look_suspended(s));
+    return 1;
+}
+
 // input.mouse_wheel() -> wheel notches this frame (positive away from the user)
 int input_mouse_wheel(lua_State* L) {
     const auto* in = host_of(L).input;
@@ -389,6 +402,53 @@ int graph_trace_for(lua_State* L) {
     luaL_checkstring(L, 1);
     lua_pushvalue(L, 1);
     lua_pushcclosure(L, graph_trace_hit, "__vg_trace", 1);
+    return 1;
+}
+
+// ---- game (ADR-0344): the GameRules score and outcome, Health damage and healing ---------------------
+
+// game.add_score(amount): adds to the GameRules score (sends score_changed); no GameRules = nothing.
+int game_add_score(lua_State* L) {
+    behaviours_add_score(scene_of(L), static_cast<float>(luaL_checknumber(L, 1)));
+    return 0;
+}
+
+// game.score() -> the GameRules score, or nil without GameRules.
+int game_score(lua_State* L) {
+    if (const auto sc = behaviours_score(scene_of(L))) lua_pushnumber(L, *sc);
+    else lua_pushnil(L);
+    return 1;
+}
+
+// game.win() / game.lose() -> true when a game in progress ended (shows the GameRules message).
+int game_win(lua_State* L) {
+    lua_pushboolean(L, behaviours_end_game(scene_of(L), true));
+    return 1;
+}
+
+int game_lose(lua_State* L) {
+    lua_pushboolean(L, behaviours_end_game(scene_of(L), false));
+    return 1;
+}
+
+// entity:hurt(amount [, source]) -> true when the hit landed (Health, not invulnerable or dead).
+int entity_hurt(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const float amount = static_cast<float>(luaL_checknumber(L, 2));
+    const Entity source = lua_isnoneornil(L, 3) ? Entity{} : check_entity(L, 3);
+    auto& h = host_of(L);
+    lua_pushboolean(L, behaviours_hurt(h, s, e, amount, source));
+    return 1;
+}
+
+// entity:heal(amount [, source]) -> true when the entity has Health and is alive (up to its max).
+int entity_heal(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const float amount = static_cast<float>(luaL_checknumber(L, 2));
+    const Entity source = lua_isnoneornil(L, 3) ? Entity{} : check_entity(L, 3);
+    lua_pushboolean(L, behaviours_heal(s, e, amount, source));
     return 1;
 }
 

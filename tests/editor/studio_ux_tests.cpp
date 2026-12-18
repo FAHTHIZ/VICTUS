@@ -1084,6 +1084,30 @@ TEST_CASE("studio roles: Make it a Player, Enemy, Coin or Goal in one undoable c
     CHECK(h.ed->make_role(npc, editor::Role::Talker));
     CHECK(w.get<script::TriggerComponent>(npc)->press_to_use);
     CHECK(w.get<script::TriggerComponent>(npc)->message.find('|') != std::string::npos);
+    // Horror and first-person roles (ADR-0343): a first-person player brings its own eyes.
+    const scene::Entity fpp = h.ed->create_entity(editor::Primitive::Cube);
+    CHECK(h.ed->make_role(fpp, editor::Role::FirstPersonPlayer));
+    CHECK(w.has<script::FirstPersonMovementComponent>(fpp));
+    CHECK_FALSE(w.has<script::TopDownMovementComponent>(fpp));
+    scene::Entity eyes;
+    for (const scene::Entity c : h.ed->edit_scene().children(fpp))
+        if (w.has<scene::CameraComponent>(c)) eyes = c;
+    REQUIRE_FALSE(eyes.is_null());
+    CHECK(w.get<scene::CameraComponent>(eyes)->primary);
+    const scene::Entity torch = h.ed->create_entity(editor::Primitive::Empty);
+    CHECK(h.ed->make_role(torch, editor::Role::Flashlight));
+    CHECK(w.get<scene::LightComponent>(torch)->type == scene::LightComponent::Type::Spot);
+    CHECK(w.has<script::FlashlightComponent>(torch));
+    const scene::Entity bulb = h.ed->create_entity(editor::Primitive::Empty);
+    CHECK(h.ed->make_role(bulb, editor::Role::FlickeringLight));
+    CHECK(w.has<script::LightFlickerComponent>(bulb));
+    const scene::Entity cell = h.ed->create_entity(editor::Primitive::Sphere);
+    CHECK(h.ed->make_role(cell, editor::Role::Battery));
+    CHECK(w.get<script::CollectibleComponent>(cell)->kind == script::CollectibleKind::Battery);
+    const scene::Entity scare = h.ed->create_entity(editor::Primitive::Cube);
+    CHECK(h.ed->make_role(scare, editor::Role::Scare));
+    CHECK(w.get<script::TriggerComponent>(scare)->action == script::TriggerAction::Show);
+    CHECK_FALSE(w.get<scene::MeshRendererComponent>(scare)->visible);
     h.ed->select(goal);
     h.frames(2);
 }

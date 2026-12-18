@@ -249,6 +249,8 @@ InputMap default_input_map() {
     m.add("fire", {"Mouse0", "Pad.RightTrigger"});
     m.add("interact", {"E", "Pad.West"});
     m.add("sprint", {"LeftShift", "Pad.LeftStick"});
+    m.add("crouch", {"C", "LeftCtrl", "Pad.RightStick"});
+    m.add("flashlight", {"F", "Pad.North"});
     m.add("pause", {"Escape", "Pad.Start"});
     m.add("help", {"H", "Pad.Back"});
     m.add("quick_save", {"F5", "Pad.LeftShoulder"});

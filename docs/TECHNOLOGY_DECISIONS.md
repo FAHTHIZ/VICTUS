@@ -3047,6 +3047,47 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0345: First-person, horror and body-camera templates
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** First-person games (and the P.T.-style horror and body-camera looks people ask for) had no starting point: every template used a third-person or side-on camera, and the first-person Behaviours of ADR-0343 were only reachable from the Roles menu.
+
+**Decision:** Three no-code templates built only from Behaviours: Horror Hallway (an L-shaped hallway with failing lamps, volumetric fog, film grain, a draining flashlight, a key, a Show/Hide scare and a locked door), First-Person Explorer (a sunlit course of steps and ledges with coins and a goal) and Body Cam Night Shift (a rainy yard through a wide, distorted, grainy chest camera with a REC overlay and three pieces of evidence). Pickups use a generous invisible reach on the parent and a small visible prop child, so tiny items are collected by walking up to them. Their sounds are synthesised at creation like the other templates. The New Project page gains a First person filter.
+
+**Consequences:** Each template is covered by a headless play-through test (start, walk, collect, unlock or score, win). Preview pictures were captured on lavapipe; Body Cam's lighting was raised afterwards, so its preview is darker than the game. The figure in Horror is a static silhouette; it does not chase the player.
+
+### ADR-0344: The Behaviours' game for visual scripts: ready-made event nodes and game nodes
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Visual scripts could react to Behaviour events (damaged, collected, died, game_won...) only through the generic On Event node, which needs the exact event name typed in and gives the payload as one opaque value. They could not add score, win or lose, or hurt and heal through the Health rules (safety time, death, lives), because the script API had no way into the Behaviours' game. Unreal Blueprints and Unity Visual Scripting both ship typed event nodes for their built-in systems; beginners should not need the event reference to make "when I get hurt, shake the screen".
+
+**Decision:**
+- Ready-made On Event nodes (`event.damaged`, `event.healed`, `event.died`, `event.collected`, `event.triggered`, `event.score_changed`, `event.game_won`, `event.game_lost`, `event.footstep`, `event.flashlight_empty`) are `CustomEvent` nodes whose fixed event name is kept in `NodeDesc::method`. Their extra output pins read the payload fields of the same name. A node's own `event` config still wins, so old graphs and the generic node are unchanged; the duplicate-handler check uses the resolved name.
+- Script API 1.2 (not yet released, so extended in place) gains `game.add_score`, `game.score`, `game.win`, `game.lose`, `entity:hurt(amount [, source])` and `entity:heal(amount [, source])`. They call the same functions the Behaviours use, so a scripted hit respects invulnerability, plays the death action and costs a life.
+- Graph nodes: Add Score, Win Game, Lose Game, Hurt, Heal, Score, Health (Game); Capture Mouse, Mouse Movement (Input); Set Light Brightness, Set Light Range, Switch Flashlight (Lighting). The light nodes use `entity:set`, which keeps the fields they do not give.
+
+**Consequences:**
+- Ordinary game logic (scoring, winning, damage reactions, light changes) needs no typed names or code.
+- Set Light Brightness on a light that has a Flashlight or Light Flicker is overwritten next frame by that behaviour; switch the Flashlight instead.
+
+### ADR-0343: Mouse look capture and a no-code first-person player
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** First-person, horror and body-camera games are among the most requested genres, and none could be made without code: there was no first-person movement Behaviour, and nothing captured the mouse (`Window::set_relative_mouse` existed but was unused), so mouse look stopped at the window edge. Unity's Starter Assets, Unreal's First Person template and Godot's FPS demos all pair a captured cursor with a body that turns on yaw and a camera that pitches. P.T.-style horror also leans on flashlights, flickering lights and scripted reveals.
+
+**Decision:**
+- Mouse capture is a request, not a command: a world resource `MouseCapture` holds what Behaviours and scripts want (`set_mouse_capture_by_behaviours`, `set_mouse_capture_by_script`, Luau `input.capture_mouse`), and whether the player suspended it. The host applies it: the standalone player switches relative mouse mode after each tick and only while focused, Escape releases the cursor (and quits as before when it is not captured), and a click recaptures. Studio Play captures only while the game viewport is focused and shows how to release it. Pausing releases the cursor.
+- `FirstPersonMovement` drives the character controller (added when missing): WASD relative to the yaw, sprint, crouch (eye height eases down), jump, mouse and right-stick look with sensitivity, invert and pitch limits, head bob, strafe sway (body-cam roll), footstep sounds and a `footstep` event. The body turns on yaw only; the camera is its first Camera child (or grandchild), or the root primary camera, which it then moves to the eyes.
+- `Flashlight` toggles a light with the new `flashlight` action (F, gamepad North), optionally drains a battery that flickers when low and sends `flashlight_empty`; `Collectible` kind `battery` recharges it. `LightFlicker` animates a light deterministically (Candle, Broken with cut-outs and a buzz sound, Pulse, Strobe). Trigger actions `show` and `hide` reveal or hide a target's meshes and sprites, for scares.
+- New default input actions: `crouch` (C, Left Ctrl, right stick press) and `flashlight`. The Studio's "Make it a..." gains First-Person Player (with an Eyes camera), Flashlight, Flickering Light, Battery and Scare.
+
+**Consequences:**
+- First-person and horror templates (and beginners) build on Behaviours alone.
+- Crouching lowers the eyes but not the capsule, so a crouched player does not fit under lower gaps. Show and Hide do not switch lights; hiding a sprite sets its alpha to 0 and showing it again restores full alpha.
+
 ### ADR-0342: Hello Vix sample, and screenshots rather than pictures on the website
 
 **Status:** Accepted (2026-12-18).
