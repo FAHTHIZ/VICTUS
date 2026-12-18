@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0396: Demo timelines and frame recording in the Studio
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The website's lessons are still pictures. A beginner learns faster from watching the Studio build a game, but a screen recording made by hand drifts out of date with every UI change, and on a headless machine (lavapipe, no GPU) frames are drawn slower than real time, so a wall-clock capture plays in slow motion.
+
+**Decision:**
+- `victus_editor --demo FILE` plays a plain-text timeline of timed Studio actions: `lesson 2d|3d`, `step` (the lesson step's "do it for me"), `play`, `stop`, `select NAME`, `save`, `key NAME down|up`, `tap NAME`, `notify TEXT`, `quit`. Parsing (`victus/editor/demo_script.hpp`) names the line of any mistake.
+- Game input from `key`/`tap` goes through the existing game-input override (a `ManualInput`), so the timeline plays the game exactly as a player's keys would.
+- `--record PATH` writes every frame as raw RGBA8 (a file or a fifo read by ffmpeg); `--record-every N` keeps one frame in N. With `--demo` or `--record` the Studio runs on a fixed 60 fps clock, so recordings play at real speed however slowly they are drawn.
+- `tools/website/record_demo.sh` records a timeline to MP4 under Xvfb; timelines for the website live in `tools/website/demos/`.
+
+**Consequences:** Lesson videos can be re-recorded from a timeline after any UI change. There is no mouse pointer in the recording (actions press buttons directly), and the fixed clock means a demo shows no real frame-rate problems.
+
 ### ADR-0395: entity:speak follows a voice clip
 
 **Status:** Accepted (2026-12-18).

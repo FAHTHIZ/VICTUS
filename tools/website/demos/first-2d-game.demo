@@ -1,0 +1,13 @@
+# The 2D lesson building itself (ADR-0396). Record with tools/website/record_demo.sh.
+0 lesson 2d
+1 step
+2 step
+3 step
+4 step
+5 step
+6 play
+7 key D down
+8.5 tap Space
+9.5 key D up
+10 stop
+11 quit
