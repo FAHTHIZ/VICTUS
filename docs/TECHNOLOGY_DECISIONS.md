@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0403: Camera white balance in the tonemap pass
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The renderer always showed linear Rec.709 radiance as if the viewer were adapted to D65. A room lit by 2700 K bulbs therefore came out as one uniform orange, while a camera or an eye in that room balances most of the cast away, so warm light reads warm and moonlight reads blue only relative to each other. Unreal (post-process White Temp/White Tint), Unity HDRP/URP (White Balance override) and Godot 4 (no white balance) were compared; Unreal and Unity expose temperature and tint and apply a chromatic adaptation before tonemapping.
+
+**Decision:**
+- `Environment` (gameplay and render) gains `white_balance` (kelvin shown as white, 1667-25000, default 6500) and `white_balance_tint` (-1..1, positive removes green, 1 = Duv 0.02).
+- `render/white_balance.hpp` builds a 3x3 Bradford chromatic adaptation in linear Rec.709 on the CPU from the source white to D65. The source white is the Planckian point (Kim et al. 2002 cubic fit) below 3000 K, so a bulb at the balance temperature is exactly neutral, and blends with a smoothstep to the daylight-locus offset that makes 6500 K exactly D65 (identity). The tint moves the white along the locus normal in CIE 1960 uv.
+- The tonemap pass uses its own uniform block (`TonemapUniforms`: the post block plus three matrix rows; `wb0.w` enables it) and applies the matrix after exposure and before the curve, then clamps negatives. Other post passes keep `PostUniforms`.
+- It is skipped for 6500 K and no tint, for linear (probe capture) output and in capture mode, so captured radiance stays scene-referred and old scenes render bit-identically.
+
+**Consequences:**
+- One 3x3 multiply per pixel on every tier, including GLES 3.0; no new textures or passes.
+- Applied after bloom composition, so bloom is balanced with the image. Lightmap and probe bakes are unaffected (they store radiance).
+- No per-light or per-area balance, and no automatic white balance: the balance is a creative grade on the Environment, like exposure compensation.
 ### ADR-0402: Viewport tool bar above the image
 
 **Status:** Accepted (2026-12-18).

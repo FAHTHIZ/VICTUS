@@ -127,6 +127,7 @@ victus_add_test(victus_render_tests
         render/device_class_tests.cpp
         render/skinning_tests.cpp
         render/planar_reflection_tests.cpp
+        render/white_balance_tests.cpp
     DEPS VICTUS::Render VICTUS::Shadercompiler
     LABELS render)
 target_compile_definitions(victus_render_tests PRIVATE VICTUS_SHADER_SOURCE_DIR="${PROJECT_SOURCE_DIR}/engine/render/shaders")

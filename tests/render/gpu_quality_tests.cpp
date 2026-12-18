@@ -3,6 +3,7 @@
 // SSAO, bloom, auto exposure, tonemappers, FXAA and render scale.
 #include "gpu_fixture.hpp"
 #include "victus/render/scene_renderer.hpp"
+#include "victus/render/white_balance.hpp"
 
 #include <algorithm>
 #include <set>
@@ -496,6 +497,54 @@ TEST_CASE("gpu quality: tonemappers and grading") {
     CHECK(std::abs(int(channel(grey, 1)) - int(channel(grey, 2))) <= 1);
     CHECK(parse_tonemapper("neutral") == Tonemapper::Neutral);
     CHECK_FALSE(parse_tonemapper("filmic").has_value());
+}
+
+TEST_CASE("gpu quality: white balance (ADR-0403)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto sr = SceneRenderer::create(*gpu().ctx);
+    REQUIRE(sr.ok());
+    Meshes m;
+    const Camera3D cam = Camera3D::look_at({0, 0, 3}, {0, 0, 0});
+    DirectionalLight sun;
+    sun.intensity = 0.0f;
+    Environment env;
+    env.draw_sky = false;
+    env.vignette = 0.0f;
+    env.tonemapper = Tonemapper::None;
+    // A surface lit by a 2700 K bulb: the Planckian colour in linear Rec.709, luminance 0.4.
+    const auto xy = planckian_xy(2700.0f);
+    const float X = xy[0] / xy[1], Z = (1.0f - xy[0] - xy[1]) / xy[1];
+    Material bulb_lit;
+    bulb_lit.unlit = true;
+    bulb_lit.base_color = {0.4f * (3.2404542f * X - 1.5371385f - 0.4985314f * Z),
+                           0.4f * (-0.9692660f * X + 1.8760108f + 0.0415560f * Z),
+                           0.4f * (0.0556434f * X - 0.2040259f + 1.0572252f * Z), 1};
+    auto content = [&](SceneRenderer& r) { r.submit(m.cube, bulb_lit, math::Mat4::identity()); };
+    const RenderSettings s = bare();
+    auto centre = [&](float kelvin, float tint = 0.0f) {
+        Environment e = env;
+        e.white_balance = kelvin;
+        e.white_balance_tint = tint;
+        return render_frame(*sr.value(), s, cam, sun, e, content).at(96, 64);
+    };
+    const auto daylight = centre(6500.0f), tungsten_film = centre(3200.0f), matched = centre(2700.0f);
+    MESSAGE("2700 K surface at 6500 K " << int(channel(daylight, 0)) << " " << int(channel(daylight, 1)) << " "
+                                        << int(channel(daylight, 2)) << ", 3200 K " << int(channel(tungsten_film, 0)) << " "
+                                        << int(channel(tungsten_film, 1)) << " " << int(channel(tungsten_film, 2)) << ", 2700 K "
+                                        << int(channel(matched, 0)) << " " << int(channel(matched, 1)) << " " << int(channel(matched, 2)));
+    // The default is the old image: orange under a daylight balance.
+    CHECK(centre(6500.0f) == render_frame(*sr.value(), s, cam, sun, env, content).at(96, 64));
+    CHECK(int(channel(daylight, 0)) > int(channel(daylight, 2)) + 100);
+    // Balanced to the bulb, the surface is grey.
+    CHECK(std::abs(int(channel(matched, 0)) - int(channel(matched, 1))) <= 3);
+    CHECK(std::abs(int(channel(matched, 1)) - int(channel(matched, 2))) <= 3);
+    // Tungsten film: still warm, much less orange.
+    CHECK(channel(tungsten_film, 0) > channel(tungsten_film, 2));
+    CHECK(int(channel(tungsten_film, 0)) - int(channel(tungsten_film, 2)) <
+          (int(channel(daylight, 0)) - int(channel(daylight, 2))) / 2);
+    // Tint: positive removes green.
+    const auto magenta = centre(2700.0f, 1.0f);
+    CHECK(channel(magenta, 1) < channel(matched, 1));
 }
 
 TEST_CASE("gpu quality: lens distortion, chromatic aberration and film grain (ADR-0146)") {

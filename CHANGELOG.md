@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Camera white balance: Environment `white_balance` (kelvin shown as white, 6500 = unchanged) and `white_balance_tint` (green-magenta) apply a Bradford chromatic adaptation before tonemapping, so tungsten-lit interiors can be balanced like a photograph instead of rendering uniformly orange. One 3x3 multiply per pixel on every tier (ADR-0403).
 - Viewport tool bar: the gizmo strip and render summary sit above the image, so they no longer cover the game's HUD in Edit mode (ADR-0402).
 - Start screen Learn page: Start the 2D lesson, Start the 3D lesson (one click creates the project and opens the lesson) and Watch it first (ADR-0401).
 - Demo recordings draw a pointer that glides to each button the timeline presses and ripples on the click; `pointer on|off` timeline verb. Inspector vector fields round to fit narrow columns and colour fields fall back to a swatch; the Getting Started panel scrolls the current step into view. New docs/FIRST_HOUR_COMPARISON.md compares the first hour with Unity, Godot, Unreal, GameMaker and Construct (ADR-0400).
