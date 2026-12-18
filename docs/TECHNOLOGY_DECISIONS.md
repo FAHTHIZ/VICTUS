@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0362: Eyes: natural blinking, saccadic gaze and head-eye coordination
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Starter characters blinked from a looping Face clip (a perfectly periodic blink) and their eyes never moved; `docs/DIGITAL_HUMANS.md` names eyes, eyelids, blinking and gaze as the first behavioural workstream. Unreal's MetaHuman and Unity's digital-human samples ship eye aim and procedural blinks; Godot has neither built in. Eyes that stare, blink like a metronome or roll without the lids moving read as dead in close-ups and conversations.
+
+**Decision:**
+- An `Eyes` component on the character root (`animation/eyes.hpp`), evaluated in `AnimationSystem::update` after IK and foot placement and before spring bones (hair reacts to head turns) and lip sync.
+- Blinks: log-normal intervals around `blink_rate` (17 a minute), durations varied by 25%, a fast close and slower open, partial and double blinks, and a blink with most gaze shifts over 20 degrees. `own_blinks` replaces animated eyeBlink weights.
+- Gaze: an explicit `target` entity (its `Head` joint), else the nearest `attend_tag` entity in front, else idle glances within `wander` degrees, plus fixation micro-saccades. The gaze point is held in world space so the eyes stay on target while the head and body move (a vestibulo-ocular reflex). Saccades take the main-sequence duration (21 ms + 2.2 ms per degree) on a minimum-jerk profile; small errors are followed by smooth pursuit.
+- Each eye aims at the gaze point separately (convergence on near targets) within yaw and pitch limits; neck and head take `head_follow` of the turn, settling over `head_speed`, so the eyes lead. Eye forward comes from the model's rest pose (+Z).
+- Lids: eyeBlink_L/R carry the blink plus a droop when looking down; eyeWide_L/R open when looking up (ARKit and Ready Player Me names).
+- Every write is blended over what the Animator left this frame by `weight` and handed back when disabled or removed. It fades with the Animator's skeleton-detail weight (ADR-0221), so a distant character's eyes rest with its other detail joints and cost nothing. Deterministic for a `seed`.
+- Starter characters get `Eyes` by default. Conversations (`gaze`, default on) turn the speaker toward the listener and the listener toward the speaker, restoring each participant's own target at the end. Luau `entity:set_gaze(target|nil)`, `entity:blink()`, `entity:gaze()`.
+
+**Consequences:**
+- Every starter character blinks irregularly, glances around and looks at whoever it talks to, with no setup.
+- The eyes are rotated joints; the eyelids are blend shapes, not a lid rig that wraps the eyeball, and there is no eye shading model (cornea, refraction) yet.
+- The Face layer's own blink clip is overridden while `own_blinks` is on.
+
 ### ADR-0361: Math Expression node
 
 **Status:** Accepted (2026-12-18).
@@ -3070,6 +3090,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Performance: per-frame linked-pin sets and a node layout map replace the per-pin link scans; `find_node_desc` uses a hash index.
 
 **Consequences:** Large graphs stay readable and fast to edit without code. Gate and Cooldown keep state on the script instance (`self._vg_gate_N`, `self._vg_cool_N`), so it resets when the instance restarts. Clipboard text is a plain graph document; pasting into a graph of a different domain (material vs script) is refused.
+
 ### ADR-0354: Conversations hold the player's controls
 
 **Status:** Accepted (2026-12-18).

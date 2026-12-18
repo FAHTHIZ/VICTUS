@@ -253,6 +253,8 @@ struct ScriptHost::Impl {
             float prev_move{0};        // move_y last frame, for one step per push
             Entity speaker;            // speaking object (lip sync, expression)
             std::uint32_t line_serial{0};
+            // Eyes targets the participants had before the conversation turned them (ADR-0362).
+            std::vector<std::pair<Entity, Uuid>> gaze_saved;
             bool forced{false};        // started by entity:talk(): walking away does not end it
         };
         std::unordered_map<Entity, Talk, ecs::EntityHash> talks;
@@ -806,6 +808,9 @@ int entity_speak(lua_State* L);
 int entity_stop_speaking(lua_State* L);
 int entity_is_speaking(lua_State* L);
 int entity_speech(lua_State* L);
+int entity_set_gaze(lua_State* L);
+int entity_blink(lua_State* L);
+int entity_gaze(lua_State* L);
 int entity_root_motion(lua_State* L);
 int entity_set_ik_target(lua_State* L);
 int entity_ik_state(lua_State* L);

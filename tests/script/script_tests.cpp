@@ -986,6 +986,39 @@ return { before = before.height, ok1 = ok1, ok2 = ok2, bad = bad, none = none, f
     CHECK_FALSE(s.world().has<animation::BodyShapeComponent>(root));
 }
 
+TEST_CASE("script: eyes API (entity:set_gaze, entity:blink, entity:gaze)") {
+    TempDir d("victus_script_eyes");
+    auto host = make_host(d);
+    Scene s;
+    const Entity root = s.create("Hero");
+    const Entity model = s.create("Model", root);
+    s.world().add<animation::AnimatorComponent>(model);
+    const Entity lamp = s.create("Lamp");
+    (void)s.create("Prop");
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local before = h:gaze()
+local ok = h:set_gaze(scene.find("Lamp"))
+local b = h:blink()
+local none = scene.find("Prop"):blink()
+local back = h:set_gaze(nil)
+return { before = before == nil, ok = ok, b = b, none = none, back = back }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["before"].as_bool());
+    CHECK(q.value()["ok"].as_bool());
+    CHECK(q.value()["b"].as_bool());
+    CHECK_FALSE(q.value()["none"].as_bool());
+    CHECK(q.value()["back"].as_bool());
+    const auto* e = s.world().get<animation::EyesComponent>(model); // added on the Animator
+    REQUIRE(e);
+    CHECK(e->target.is_nil());
+    CHECK_FALSE(s.world().has<animation::EyesComponent>(root));
+    auto q2 = host->eval(R"lua(return scene.find("Hero"):set_gaze(scene.find("Lamp")))lua", &s);
+    REQUIRE(q2.ok());
+    CHECK(s.world().get<animation::EyesComponent>(model)->target == s.uuid(lamp));
+}
+
 TEST_CASE("script: animation playback API") {
     TempDir d("victus_script_animation");
     d.write("scripts/dancer.luau", R"lua(

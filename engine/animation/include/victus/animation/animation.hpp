@@ -10,6 +10,7 @@
 #include "victus/animation/controller.hpp"
 #include "victus/animation/foot_placement.hpp"
 #include "victus/animation/ik.hpp"
+#include "victus/animation/eyes.hpp"
 #include "victus/animation/lipsync.hpp"
 #include "victus/animation/spring_bone.hpp"
 #include "victus/animation/sprite.hpp"
@@ -256,6 +257,7 @@ struct AnimationStats {
     IkStats ik; // inverse kinematics applied after the animated pose (ik.hpp)
     FootPlacementStats feet; // foot placement before IK (foot_placement.hpp; needs a ground probe)
     SpringBoneStats springs; // secondary motion after IK (spring_bone.hpp, ADR-0263)
+    EyesStats eyes;       // blinking, gaze and head-eye coordination before springs (eyes.hpp, ADR-0362)
     LipSyncStats lipsync; // mouth shapes from typed lines and voice, applied last (lipsync.hpp, ADR-0349)
 };
 
@@ -371,6 +373,9 @@ public:
     bool set_morph_weight(scene::Scene& scene, scene::Entity e, std::string_view target, float weight);
     bool set_morph_weight(scene::Scene& scene, scene::Entity e, std::size_t target, float weight);
     [[nodiscard]] std::optional<float> morph_weight(scene::Scene& scene, scene::Entity e, std::string_view target);
+    // Skeleton LOD weight of an animator's detail joints (ADR-0221): 1 full, 0 eased to rest.
+    // 1 for entities without an Animator.
+    [[nodiscard]] float detail(const scene::Scene& scene, scene::Entity e) const;
     [[nodiscard]] std::optional<float> morph_weight(scene::Scene& scene, scene::Entity e, std::size_t target);
     [[nodiscard]] std::shared_ptr<const AnimationSet> set(const Uuid& model);
     [[nodiscard]] const AnimationStats& stats() const noexcept { return stats_; }
