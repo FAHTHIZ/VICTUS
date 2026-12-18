@@ -24,6 +24,8 @@ SHOTS = {
     'lesson2d_5': ('l2d', '2d', ['--lesson', '2d', '--lesson-steps', '5']),
     'lesson3d_1': ('l3d', '3d', ['--lesson', '3d', '--lesson-steps', '1']),
     'lesson3d_5': ('l3d', '3d', ['--lesson', '3d', '--lesson-steps', '5']),
+    'studio_3d': ('g3d', 'nocode3d', []),
+    'studio_hybrid': ('ghy', 'hybrid', ['--select', 'Player']),
 }
 
 
