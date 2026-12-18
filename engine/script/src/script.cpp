@@ -74,6 +74,8 @@ void open_victus_libs(lua_State* L) {
                                 {"ragdoll_root", entity_ragdoll_root},
                                 {"ragdoll_get_up", entity_ragdoll_get_up},
                                 {"damage", entity_damage},
+                                {"hurt", entity_hurt},
+                                {"heal", entity_heal},
                                 {"destructible_state", entity_destructible_state},
                                 {"cloth_state", entity_cloth_state},
                                 {"cloth_impulse", entity_cloth_impulse},
@@ -223,6 +225,7 @@ void open_victus_libs(lua_State* L) {
                                   {"mouse_pressed", input_mouse_pressed},
                                   {"mouse_position", input_mouse_position},
                                   {"mouse_wheel", input_mouse_wheel}, {"mouse_delta", input_mouse_delta},
+                                  {"capture_mouse", input_capture_mouse}, {"mouse_captured", input_mouse_captured},
                                   {"touch_count", input_touch_count}, {"touch", input_touch},
                                   {"axis", input_axis},
                                   {"action", input_action},
@@ -238,6 +241,8 @@ void open_victus_libs(lua_State* L) {
                                   {"gamepad_axis", input_gamepad_axis},
                                   {nullptr, nullptr}};
     register_lib(L, "input", input_fns);
+    const luaL_Reg game_fns[] = {{"add_score", game_add_score}, {"score", game_score}, {"win", game_win}, {"lose", game_lose}, {nullptr, nullptr}};
+    register_lib(L, "game", game_fns);
     const luaL_Reg time_fns[] = {{"delta", time_delta},
                                  {"now", time_now},
                                  {"frame", time_frame},

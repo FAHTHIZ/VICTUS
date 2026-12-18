@@ -2273,6 +2273,588 @@ void build_hybrid(Scene& s) {
     ui_text(s, help, "A / D run     Space jump (twice to double jump)     stomp the slimes, collect coins, reach the flag", 22, false);
 }
 
+namespace {
+
+// ---- first-person templates (ADR-0345) ------------------------------------------------------
+// Three no-code first-person games built on First-Person Movement (ADR-0343): a P.T.-style horror
+// hallway, a daylight first-person course and a rainy night seen through a body camera. Every
+// piece is a Behaviour, a light or an Environment setting that a beginner can click and change.
+
+std::uint32_t lcg(std::uint32_t& seed) {
+    seed = seed * 1664525u + 1013904223u;
+    return seed;
+}
+
+float noise_sample(std::uint32_t& seed) { return static_cast<float>(lcg(seed) >> 8) / 8388608.0f - 1.0f; }
+
+// A dark, slowly beating room tone: two low sines a few hertz apart and a breath of filtered
+// noise. The tones complete whole cycles in 8 s, so the clip loops without a click.
+std::string synth_drone() {
+    auto pcm = samples(8.0f);
+    std::uint32_t seed = 777u;
+    float lp = 0;
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float s = static_cast<float>(i) / kRate;
+        lp += 0.02f * (noise_sample(seed) - lp);
+        const float swell = 0.6f + 0.4f * std::sin(kTau * s / 8.0f);
+        pcm[i] = 0.16f * std::sin(kTau * 55.0f * s) + 0.12f * std::sin(kTau * 58.25f * s) +
+                 0.05f * std::sin(kTau * 110.5f * s) * swell + 0.5f * lp * swell;
+    }
+    return wav_string(pcm);
+}
+
+// One footstep on a wooden floor: a soft low knock and a short scuff.
+std::string synth_step() {
+    auto pcm = samples(0.18f);
+    std::uint32_t seed = 4242u;
+    float lp = 0;
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float s = static_cast<float>(i) / kRate;
+        lp += 0.25f * (noise_sample(seed) - lp);
+        pcm[i] = 0.45f * std::exp(-s * 45.0f) * std::sin(kTau * (95.0f - 120.0f * s) * s) + 0.35f * std::exp(-s * 30.0f) * lp;
+    }
+    return wav_string(pcm);
+}
+
+// A flashlight switch: two tiny clicks.
+std::string synth_click() {
+    auto pcm = samples(0.08f);
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float s = static_cast<float>(i) / kRate;
+        const float a = std::exp(-s * 900.0f), b = s > 0.035f ? std::exp(-(s - 0.035f) * 1100.0f) : 0.0f;
+        pcm[i] = 0.5f * (a + 0.6f * b) * std::sin(kTau * 2400.0f * s);
+    }
+    return wav_string(pcm);
+}
+
+// The scare: a dissonant string cluster swelling out of a rumble, then cut.
+std::string synth_sting() {
+    auto pcm = samples(1.8f);
+    std::uint32_t seed = 999u;
+    float lp = 0;
+    const float tones[] = {233.08f, 246.94f, 349.23f, 369.99f, 493.88f};
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float s = static_cast<float>(i) / kRate;
+        lp += 0.05f * (noise_sample(seed) - lp);
+        const float env = std::min(1.0f, s * 6.0f) * std::exp(-std::max(0.0f, s - 0.9f) * 5.0f);
+        float v = 0;
+        for (const float f : tones) v += std::sin(kTau * f * s + 2.0f * std::sin(kTau * 5.5f * s));
+        pcm[i] = std::tanh(0.12f * env * v + 0.8f * lp * env);
+    }
+    return wav_string(pcm);
+}
+
+// A fluorescent tube catching: a 100 Hz buzz with a crackle.
+std::string synth_buzz() {
+    auto pcm = samples(0.45f);
+    std::uint32_t seed = 31337u;
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float s = static_cast<float>(i) / kRate;
+        const float saw = 2.0f * (s * 100.0f - std::floor(s * 100.0f + 0.5f));
+        const float crackle = (lcg(seed) >> 24) > 250 ? noise_sample(seed) : 0.0f;
+        pcm[i] = (0.18f * saw + 0.3f * crackle) * std::exp(-s * 4.0f) * std::min(1.0f, s * 200.0f);
+    }
+    return wav_string(pcm);
+}
+
+// Steady rain: bright filtered noise with random drops, 4 s.
+std::string synth_rain() {
+    auto pcm = samples(4.0f);
+    std::uint32_t seed = 2026u;
+    float lp = 0, hp = 0, drop = 0;
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float n = noise_sample(seed);
+        lp += 0.35f * (n - lp);
+        hp = lp - 0.97f * hp;
+        if ((lcg(seed) >> 20) == 0) drop = 0.6f;
+        drop *= 0.995f;
+        pcm[i] = 0.22f * lp + 0.05f * hp + drop * n * 0.3f;
+    }
+    // Fade the ends into each other so the loop has no seam.
+    const std::size_t fade = kRate / 10;
+    for (std::size_t i = 0; i < fade; ++i) {
+        const float k = static_cast<float>(i) / static_cast<float>(fade);
+        pcm[i] = pcm[i] * k + pcm[pcm.size() - fade + i] * (1.0f - k);
+    }
+    pcm.resize(pcm.size() - fade);
+    return wav_string(pcm);
+}
+
+// A plain static slab with a collider (walls, floors, ceilings).
+Entity slab(Scene& s, std::string_view name, math::Vec3 at, math::Vec3 size, math::Color color, float roughness = 0.9f) {
+    const Entity e = block(s, name, at, size, color);
+    s.world().get<MeshRendererComponent>(e)->roughness = roughness;
+    return e;
+}
+
+// The first-person player: a character, First-Person Movement, Health, and Eyes (the camera).
+// Returns the camera so templates can hang a flashlight under it.
+Entity fp_player(Scene& s, math::Vec3 at, float yaw_degrees, float fov, Entity* player_out = nullptr) {
+    using namespace script;
+    const Entity player = add(s, "Player", at);
+    s.world().get<Transform>(player)->rotation = math::Quat::axis_angle({0, 1, 0}, yaw_degrees * math::kPi / 180.0f);
+    auto& cc = s.world().add<physics::CharacterControllerComponent>(player);
+    cc.radius = 0.32f;
+    cc.height = 1.75f;
+    auto& fp = s.world().add<FirstPersonMovementComponent>(player);
+    fp.footstep_sound = "audio/step.wav";
+    s.world().add<HealthComponent>(player).on_death = DeathAction::Respawn;
+    const Entity eyes = add(s, "Eyes", {0, fp.eye_height, 0}, player);
+    auto& cam = s.world().add<CameraComponent>(eyes);
+    cam.fov_y_degrees = fov;
+    cam.z_near = 0.05f;
+    s.world().add<audio::AudioListenerComponent>(eyes);
+    if (player_out) *player_out = player;
+    return eyes;
+}
+
+Entity flashlight(Scene& s, Entity eyes, float intensity, float battery) {
+    const Entity torch = add(s, "Flashlight", {0.22f, -0.18f, -0.1f}, eyes);
+    auto& l = s.world().add<LightComponent>(torch);
+    l.type = LightComponent::Type::Spot;
+    l.color = {1.0f, 0.92f, 0.78f, 1};
+    l.intensity = intensity;
+    l.range = 22.0f;
+    l.inner_angle_degrees = 12.0f;
+    l.outer_angle_degrees = 27.0f;
+    auto& f = s.world().add<script::FlashlightComponent>(torch);
+    f.battery = battery;
+    f.sound = "audio/click.wav";
+    return torch;
+}
+
+Entity lamp(Scene& s, std::string_view name, math::Vec3 at, math::Color color, float intensity, float range) {
+    const Entity e = add(s, name, at);
+    auto& l = s.world().add<LightComponent>(e);
+    l.type = LightComponent::Type::Point;
+    l.color = color;
+    l.intensity = intensity;
+    l.range = range;
+    l.radius = 0.08f;
+    return e;
+}
+
+// A pickup the player collects by walking near it: the parent's scale is the generous reach (what
+// a Collectible overlaps) and a child carries the small visible prop.
+Entity pickup(Scene& s, std::string_view name, math::Vec3 at, float reach, std::string_view primitive, math::Vec3 prop_scale,
+              math::Color color, float metallic, float roughness) {
+    const Entity e = add(s, name, at);
+    s.world().get<Transform>(e)->scale = {reach, reach, reach};
+    const Entity prop = add(s, std::string(name) + " Prop", {0, 0, 0}, e);
+    s.world().get<Transform>(prop)->scale = {prop_scale.x / reach, prop_scale.y / reach, prop_scale.z / reach};
+    mesh(s, prop, primitive, color, metallic, roughness);
+    return e;
+}
+
+// A zone the player walks into (bounds of its scale) that runs a Trigger.
+script::TriggerComponent& zone(Scene& s, std::string_view name, math::Vec3 at, math::Vec3 size) {
+    const Entity e = add(s, name, at);
+    s.world().get<Transform>(e)->scale = size;
+    return s.world().add<script::TriggerComponent>(e);
+}
+
+Entity controls_bar(Scene& s, std::string_view text, float width) {
+    const Entity canvas = s.create("Help");
+    s.world().add<gameui::UiCanvasComponent>(canvas);
+    const Entity help = ui_rect(s, canvas, "Controls", {0.5f, 1}, {0.5f, 1}, {0, -18}, {width, 44});
+    auto& panel = s.world().add<gameui::UiPanelComponent>(help);
+    panel.corner_radius = 12;
+    ui_text(s, help, text, 20, false);
+    return canvas;
+}
+
+Entity ambience(Scene& s, std::string_view name, std::string_view clip, float volume) {
+    const Entity e = add(s, name, {0, 0, 0});
+    auto& a = s.world().add<audio::AudioSourceComponent>(e);
+    a.clip = std::string(clip);
+    a.bus = audio::Bus::Music;
+    a.volume = volume;
+    a.loop = true;
+    a.spatial = false;
+    return e;
+}
+
+// "Horror" (P.T.-inspired): a looping L-shaped hallway at night. Dim lamps buzz and cut out,
+// the flashlight's battery runs down, a key waits in a side room, and something stands at the end
+// of the corridor once you turn the corner. Volumetric fog, film grain, vignette and chromatic
+// aberration give the photographic, low-light look.
+void build_horror(Scene& s) {
+    using namespace script;
+    {
+        auto& env = s.world().add<gameplay::EnvironmentComponent>(add(s, "Environment", {0, 0, 0}));
+        env.draw_sky = false;
+        env.clear_color = {0.0f, 0.0f, 0.0f, 1};
+        env.sky_zenith = {0.01f, 0.01f, 0.012f, 1};
+        env.sky_horizon = {0.015f, 0.015f, 0.018f, 1};
+        env.ground = {0.01f, 0.01f, 0.01f, 1};
+        env.ambient_intensity = 0.03f;
+        env.exposure = 1.2f;
+        env.saturation = 0.72f;
+        env.contrast = 1.18f;
+        env.vignette = 0.6f;
+        env.film_grain = 0.35f;
+        env.chromatic_aberration = 0.22f;
+        env.lens_distortion = 0.06f;
+        env.bloom_intensity = 0.08f;
+        env.ao_intensity = 1.3f;
+        env.contact_shadow_length = 0.25f;
+        env.shadow_distance = 25.0f;
+        env.fog = gameplay::EnvironmentComponent::Fog::Exponential;
+        env.fog_color = {0.015f, 0.015f, 0.02f, 1};
+        env.fog_start = 0.0f;
+        env.fog_density = 0.07f;
+        env.volumetric_fog = true;
+        env.volumetric_density = 0.035f;
+        env.volumetric_height = 3.2f;
+        env.volumetric_falloff = 0.0f;
+        env.volumetric_distance = 30.0f;
+        env.volumetric_anisotropy = 0.7f;
+        env.volumetric_local_lights = 1.6f;
+        env.volumetric_noise = 0.35f;
+        env.volumetric_noise_scale = 3.0f;
+        env.volumetric_wind = {0.1f, 0.0f, 0.05f};
+    }
+
+    // The hallway: corridor A runs from the start (+Z) to the corner at z = -20, corridor B turns
+    // right along +X to a locked door at x = 13.6 and the way out behind it. A side room opens off
+    // corridor A on the left at z = -10.
+    const math::Color wall{0.56f, 0.53f, 0.47f, 1}, ceiling{0.34f, 0.33f, 0.31f, 1}, trim{0.18f, 0.15f, 0.12f, 1};
+    block(s, "Floor A", {0, -0.1f, -9.6f}, {2.4f, 0.2f, 23.6f}, StarterMaterial::Planks, {0.55f, 0.45f, 0.36f, 1});
+    block(s, "Floor B", {8.6f, -0.1f, -20}, {14.8f, 0.2f, 2.4f}, StarterMaterial::Planks, {0.55f, 0.45f, 0.36f, 1});
+    block(s, "Floor Side Room", {-3.3f, -0.1f, -10}, {4.0f, 0.2f, 4.0f}, StarterMaterial::Planks, {0.5f, 0.4f, 0.33f, 1});
+    slab(s, "Ceiling A", {0, 3.1f, -9.6f}, {2.6f, 0.2f, 23.6f}, ceiling);
+    slab(s, "Ceiling B", {8.6f, 3.1f, -20}, {14.8f, 0.2f, 2.6f}, ceiling);
+    slab(s, "Ceiling Side Room", {-3.3f, 3.1f, -10}, {4.2f, 0.2f, 4.2f}, ceiling);
+    slab(s, "Wall Start", {0, 1.5f, 2.1f}, {2.8f, 3.0f, 0.2f}, wall);
+    slab(s, "Wall A Left", {-1.3f, 1.5f, -3.45f}, {0.2f, 3.0f, 11.1f}, wall);
+    slab(s, "Wall A Left 2", {-1.3f, 1.5f, -16.2f}, {0.2f, 3.0f, 10.4f}, wall);
+    slab(s, "Wall A Right", {1.3f, 1.5f, -8.35f}, {0.2f, 3.0f, 20.9f}, wall);
+    slab(s, "Wall B Far", {7.4f, 1.5f, -21.3f}, {17.6f, 3.0f, 0.2f}, wall);
+    slab(s, "Wall B Near", {8.65f, 1.5f, -18.7f}, {14.9f, 3.0f, 0.2f}, wall);
+    slab(s, "Wall End", {16.1f, 1.5f, -20}, {0.2f, 3.0f, 2.8f}, wall);
+    slab(s, "Wall Side Room Back", {-5.4f, 1.5f, -10}, {0.2f, 3.0f, 4.2f}, wall);
+    slab(s, "Wall Side Room North", {-3.35f, 1.5f, -7.9f}, {4.1f, 3.0f, 0.2f}, wall);
+    slab(s, "Wall Side Room South", {-3.35f, 1.5f, -12.1f}, {4.1f, 3.0f, 0.2f}, wall);
+    // Skirting boards catch the flashlight and read as a real house.
+    for (const float x : {-1.17f, 1.17f})
+        slab(s, x < 0 ? "Skirting A Left" : "Skirting A Right", {x, 0.06f, -9.6f}, {0.06f, 0.12f, 23.4f}, trim, 0.6f);
+    // A side table holds the key; a picture frame hangs crooked in the corridor.
+    slab(s, "Side Table", {-4.7f, 0.4f, -10}, {0.9f, 0.8f, 1.4f}, trim, 0.5f);
+    const Entity frame = slab(s, "Picture Frame", {1.17f, 1.7f, -6}, {0.05f, 0.7f, 0.5f}, {0.08f, 0.07f, 0.06f, 1}, 0.4f);
+    s.world().get<Transform>(frame)->rotation = math::Quat::axis_angle({1, 0, 0}, 0.12f);
+
+    // Lamps: warm and dim, a few failing. The side room glows red.
+    const math::Color warm{1.0f, 0.78f, 0.52f, 1};
+    int n = 0;
+    for (const float z : {0.0f, -6.5f, -13.0f, -19.0f}) {
+        const Entity l = lamp(s, "Ceiling Lamp " + std::to_string(++n), {0, 2.75f, z}, warm, 2.2f, 6.5f);
+        if (n == 2 || n == 4) {
+            auto& f = s.world().add<LightFlickerComponent>(l);
+            f.mode = FlickerMode::Broken;
+            f.off_chance = n == 4 ? 0.6f : 0.3f;
+            f.buzz_sound = "audio/buzz.wav";
+        }
+    }
+    for (const float x : {6.0f, 12.0f}) {
+        const Entity l = lamp(s, "Ceiling Lamp " + std::to_string(++n), {x, 2.75f, -20}, warm, 1.8f, 6.0f);
+        if (x > 10) s.world().add<LightFlickerComponent>(l).mode = FlickerMode::Broken;
+    }
+    {
+        const Entity red = lamp(s, "Side Room Glow", {-4.6f, 1.4f, -10}, {1.0f, 0.12f, 0.08f, 1}, 1.4f, 4.5f);
+        auto& f = s.world().add<LightFlickerComponent>(red);
+        f.mode = FlickerMode::Pulse;
+        f.min_fraction = 0.25f;
+        f.speed = 0.6f;
+    }
+
+    // The player and a flashlight in hand (2.5 minutes of battery).
+    Entity player;
+    const Entity eyes = fp_player(s, {0, 0, 0.5f}, 0, 68.0f, &player);
+    {
+        auto& fp = *s.world().get<FirstPersonMovementComponent>(player);
+        fp.speed = 2.2f;
+        fp.sprint_speed = 3.8f;
+        fp.head_bob = 0.03f;
+        fp.sway = 0.6f;
+        fp.jump_speed = 0;
+    }
+    auto& torch = *s.world().get<FlashlightComponent>(flashlight(s, eyes, 16.0f, 150.0f));
+    torch.low_battery = 0.25f;
+
+    // A key on the side table and a spare battery on the corridor floor.
+    {
+        const Entity key = pickup(s, "Key", {-4.4f, 0.84f, -10}, 0.9f, "cube", {0.16f, 0.04f, 0.06f}, {0.75f, 0.62f, 0.3f, 1}, 1.0f, 0.3f);
+        auto& c = s.world().add<CollectibleComponent>(key);
+        c.kind = CollectibleKind::Item;
+        c.item = "Key";
+        c.message = "You found a key. Its tag reads: 204.";
+        const Entity battery = pickup(s, "Battery", {0.7f, 0.08f, -14.5f}, 1.0f, "cylinder", {0.07f, 0.16f, 0.07f}, {0.25f, 0.55f, 0.3f, 1}, 0.6f, 0.4f);
+        auto& b = s.world().add<CollectibleComponent>(battery);
+        b.kind = CollectibleKind::Battery;
+        b.amount = 1;
+        b.message = "A fresh battery. The flashlight is full again.";
+        b.sound = "audio/click.wav";
+    }
+
+    // It stands at the far end of corridor B, hidden until you turn the corner.
+    {
+        const Entity figure = add(s, "Figure", {12.6f, 0, -20});
+        const math::Color skin{0.03f, 0.03f, 0.03f, 1};
+        const Entity body = add(s, "Figure Body", {0, 0.95f, 0}, figure);
+        s.world().get<Transform>(body)->scale = {0.45f, 1.9f, 0.3f};
+        mesh(s, body, "cylinder", skin, 0.0f, 0.9f).visible = false;
+        const Entity head = add(s, "Figure Head", {0, 2.05f, 0}, figure);
+        s.world().get<Transform>(head)->scale = {0.26f, 0.32f, 0.26f};
+        mesh(s, head, "sphere", skin, 0.0f, 0.9f).visible = false;
+    }
+    {
+        auto& t = zone(s, "Scare Zone", {0, 1, -19.8f}, {2.4f, 2, 1.0f});
+        t.action = TriggerAction::Show;
+        t.target = "Figure";
+        t.once = true;
+        t.sound = "audio/sting.wav";
+        t.message = "...";
+        t.message_time = 2.0f;
+        auto& gone = zone(s, "Vanish Zone", {8.5f, 1, -20}, {1.0f, 2, 2.4f});
+        gone.action = TriggerAction::Hide;
+        gone.target = "Figure";
+        gone.once = true;
+        gone.message = "It's gone. The door is right there.";
+        gone.message_time = 3.0f;
+        auto& hint = zone(s, "Start Note", {0, 1, -1.5f}, {2.4f, 2, 1.0f});
+        hint.message = "The front door is locked. There must be a key somewhere in the house.";
+        hint.message_time = 5.0f;
+        hint.once = true;
+    }
+
+    // The locked door and the way out.
+    {
+        slab(s, "Door", {13.6f, 1.2f, -20}, {0.12f, 2.4f, 2.4f}, {0.22f, 0.16f, 0.11f, 1}, 0.55f);
+        auto& t = zone(s, "Door Lock", {13.0f, 1.0f, -20}, {1.4f, 2.0f, 2.4f});
+        t.required_item = "Key";
+        t.locked_message = "Locked. Room 204... the key must be in this house.";
+        t.action = TriggerAction::Remove;
+        t.target = "Door";
+        t.press_to_use = true;
+        t.prompt = "Press E to unlock";
+        t.message = "The lock turns.";
+        const Entity out = add(s, "Way Out", {15.4f, 1.0f, -20});
+        s.world().get<Transform>(out)->scale = {0.8f, 2.0f, 2.2f};
+        s.world().add<GoalComponent>(out);
+        lamp(s, "Moonlight", {15.6f, 2.4f, -20}, {0.55f, 0.65f, 1.0f, 1}, 3.0f, 4.0f);
+    }
+
+    const Entity rules = add(s, "Game Rules", {0, 0, 0});
+    auto& gr = s.world().add<GameRulesComponent>(rules);
+    gr.lives = 0;
+    gr.show_hud = false;
+    gr.title = "The Hallway";
+    gr.start_prompt = "Press Space to begin. Headphones recommended.";
+    gr.win_message = "You got out.";
+
+    ambience(s, "Room Tone", "audio/drone.wav", 0.55f);
+    controls_bar(s, "WASD walk    Mouse look    Shift run    C crouch    F flashlight    E use    Esc frees the mouse", 1100);
+}
+
+// "First-Person" course: a sunny plaza of stone steps and ledges to climb, coins on every level
+// and a goal at the top of the tower. The friendliest starting point for any first-person game.
+void build_firstperson(Scene& s) {
+    using namespace script;
+    hdr_sky_sun(s);
+    {
+        auto& env = s.world().add<gameplay::EnvironmentComponent>(add(s, "Environment", {0, 0, 0}));
+        env.exposure = kHdrSkyExposure;
+        env.environment_map = starter_sky_uuid();
+        env.ao_intensity = 1.0f;
+        env.shadow_distance = 50.0f;
+        env.contact_shadow_length = 0.3f;
+        sky_fog(env, 30.0f);
+    }
+    backdrop(s);
+    scenery_trees(s, 30.0f, 7u);
+    block(s, "Plaza", {0, -0.25f, 0}, {30, 0.5f, 30}, StarterMaterial::Paving);
+    // A staircase up to the first ledge, a run of ledges and the tower.
+    for (int i = 0; i < 6; ++i)
+        block(s, "Step " + std::to_string(i + 1), {-6.0f, 0.15f + 0.3f * static_cast<float>(i), -2.0f - 0.6f * static_cast<float>(i)},
+              {3, 0.3f + 0.6f * static_cast<float>(i), 0.6f}, StarterMaterial::Rock);
+    block(s, "Ledge 1", {-6, 1.0f, -7.5f}, {4, 2.0f, 4}, StarterMaterial::Rock);
+    block(s, "Ledge 2", {-1.0f, 1.4f, -8.5f}, {3, 2.8f, 3}, StarterMaterial::Rock);
+    block(s, "Ledge 3", {3.5f, 1.9f, -8.0f}, {3, 3.8f, 3}, StarterMaterial::Rock);
+    block(s, "Bridge", {6.5f, 3.65f, -4.0f}, {1.4f, 0.3f, 6.0f}, StarterMaterial::Planks);
+    block(s, "Tower", {6.5f, 1.9f, 0.5f}, {4, 3.8f, 4}, StarterMaterial::Paving, {0.85f, 0.85f, 0.9f, 1});
+    block(s, "Crate 1", {2, 0.5f, 3}, {1, 1, 1}, StarterMaterial::Crate);
+    block(s, "Crate 2", {3.1f, 0.5f, 3.2f}, {1, 1, 1}, StarterMaterial::Crate);
+
+    Entity player;
+    fp_player(s, {0, 0, 8}, 0, 72.0f, &player);
+    s.world().get<FirstPersonMovementComponent>(player)->footstep_sound.clear();
+
+    const math::Vec3 coins[] = {{0, 0.8f, 4},       {-6, 1.2f, -2.6f}, {-6, 2.6f, -6.5f}, {-1.0f, 3.4f, -8.5f},
+                                {3.5f, 4.4f, -8.0f}, {6.5f, 4.4f, -5.0f}, {6.5f, 4.4f, -2.5f}, {2.5f, 1.6f, 3.1f}};
+    int n = 0;
+    for (const math::Vec3& at : coins) {
+        const Entity coin = add(s, "Coin " + std::to_string(++n), at);
+        s.world().get<Transform>(coin)->scale = {0.45f, 0.45f, 0.1f};
+        mesh(s, coin, "sphere", {1.0f, 0.78f, 0.2f, 1}, 1.0f, 0.25f);
+        s.world().add<RotatorComponent>(coin) = {{0, 1, 0}, 120.0f};
+        s.world().add<CollectibleComponent>(coin).sound = "audio/coin.wav";
+    }
+    const Entity goal = add(s, "Goal", {6.5f, 4.6f, 1.2f});
+    s.world().get<Transform>(goal)->scale = {1.0f, 1.6f, 0.25f};
+    mesh(s, goal, "cube", {1.0f, 0.82f, 0.3f, 1}, 1.0f, 0.2f);
+    s.world().add<RotatorComponent>(goal) = {{0, 1, 0}, 45.0f};
+    s.world().add<GoalComponent>(goal);
+
+    const Entity rules = add(s, "Game Rules", {0, 0, 0});
+    auto& gr = s.world().add<GameRulesComponent>(rules);
+    gr.lives = 0;
+    gr.win_message = "You reached the top!";
+    ambience(s, "Music", "audio/music.wav", 0.25f);
+    controls_bar(s, "WASD walk    Mouse look    Space jump    Shift run    C crouch    climb the ledges to the gold sign    Esc frees the mouse", 1180);
+}
+
+// "Body Cam": a rainy night at a warehouse yard seen through a chest-mounted camera: wide lens,
+// barrel distortion, chromatic fringes, heavy grain, crushed colour and a REC overlay. Sodium lamps
+// buzz, the camera's light is always on, and three pieces of evidence are hidden around the yard.
+void build_bodycam(Scene& s) {
+    using namespace script;
+    {
+        auto& env = s.world().add<gameplay::EnvironmentComponent>(add(s, "Environment", {0, 0, 0}));
+        env.draw_sky = true;
+        env.sky_zenith = {0.005f, 0.006f, 0.01f, 1};
+        env.sky_horizon = {0.03f, 0.03f, 0.04f, 1};
+        env.ground = {0.01f, 0.01f, 0.012f, 1};
+        env.ambient_intensity = 0.14f;
+        env.exposure = 2.2f;
+        env.auto_exposure = true;
+        env.auto_exposure_min_ev = -3.0f;
+        env.auto_exposure_max_ev = 2.0f;
+        env.saturation = 0.55f;
+        env.contrast = 1.22f;
+        env.vignette = 0.65f;
+        env.lens_distortion = 0.32f;
+        env.chromatic_aberration = 0.45f;
+        env.film_grain = 0.5f;
+        env.bloom_intensity = 0.18f;
+        env.bloom_threshold = 0.8f;
+        env.fog = gameplay::EnvironmentComponent::Fog::Exponential;
+        env.fog_color = {0.02f, 0.022f, 0.03f, 1};
+        env.fog_start = 0.0f;
+        env.fog_density = 0.035f;
+        env.volumetric_fog = true;
+        env.volumetric_density = 0.02f;
+        env.volumetric_distance = 50.0f;
+        env.volumetric_local_lights = 1.4f;
+        env.precipitation = gameplay::EnvironmentComponent::Precipitation::Rain;
+        env.precipitation_intensity = 0.8f;
+        env.precipitation_wind = {1.5f, 0.0f, 0.5f};
+        env.wetness = 0.85f;
+        env.puddles = 0.45f;
+        env.shadow_distance = 35.0f;
+    }
+
+    // The yard: wet asphalt, a fence, a warehouse with an open roller door and a patrol car.
+    block(s, "Asphalt", {0, -0.25f, 0}, {50, 0.5f, 50}, {0.12f, 0.12f, 0.13f, 1});
+    const math::Color brick{0.32f, 0.2f, 0.16f, 1}, steel{0.3f, 0.32f, 0.34f, 1};
+    slab(s, "Warehouse Back", {0, 3, -22}, {20, 6, 0.4f}, brick);
+    slab(s, "Warehouse Left", {-10, 3, -16}, {0.4f, 6, 12}, brick);
+    slab(s, "Warehouse Right", {10, 3, -16}, {0.4f, 6, 12}, brick);
+    slab(s, "Warehouse Front Left", {-6, 3, -10}, {8, 6, 0.4f}, brick);
+    slab(s, "Warehouse Front Right", {6, 3, -10}, {8, 6, 0.4f}, brick);
+    slab(s, "Warehouse Lintel", {0, 5, -10}, {4, 2, 0.4f}, brick);
+    slab(s, "Warehouse Roof", {0, 6.2f, -16}, {20.4f, 0.4f, 12.4f}, steel, 0.6f);
+    for (int i = 0; i < 4; ++i)
+        block(s, "Pallet " + std::to_string(i + 1), {-6.0f + 3.5f * static_cast<float>(i), 0.6f, -18.0f + (i % 2) * 2.0f},
+              {1.2f, 1.2f, 1.2f}, StarterMaterial::Crate);
+    for (const float x : {-14.0f, 14.0f}) slab(s, x < 0 ? "Fence Left" : "Fence Right", {x, 1.2f, 0}, {0.1f, 2.4f, 40}, steel, 0.4f);
+    {
+        const Entity car = slab(s, "Patrol Car", {4, 0.7f, 10}, {2.0f, 1.0f, 4.6f}, {0.05f, 0.06f, 0.08f, 1}, 0.25f);
+        s.world().get<MeshRendererComponent>(car)->metallic = 0.8f;
+        slab(s, "Patrol Car Cabin", {4, 1.45f, 9.8f}, {1.8f, 0.6f, 2.4f}, {0.02f, 0.02f, 0.03f, 1}, 0.1f);
+        const Entity red = lamp(s, "Light Bar Red", {3.5f, 1.9f, 9.8f}, {1.0f, 0.05f, 0.05f, 1}, 6.0f, 9.0f);
+        auto& rf = s.world().add<LightFlickerComponent>(red);
+        rf.mode = FlickerMode::Strobe;
+        rf.speed = 0.8f;
+        const Entity blue = lamp(s, "Light Bar Blue", {4.5f, 1.9f, 9.8f}, {0.1f, 0.25f, 1.0f, 1}, 6.0f, 9.0f);
+        auto& bf = s.world().add<LightFlickerComponent>(blue);
+        bf.mode = FlickerMode::Strobe;
+        bf.speed = 0.8f;
+    }
+    // Sodium yard lamps on poles; one is failing. A strip light buzzes inside the warehouse.
+    const math::Color sodium{1.0f, 0.55f, 0.18f, 1};
+    int n = 0;
+    for (const math::Vec3 at : {math::Vec3{-9, 5.5f, 4}, math::Vec3{9, 5.5f, -4}, math::Vec3{-9, 5.5f, -6}}) {
+        slab(s, "Lamp Pole " + std::to_string(++n), {at.x, at.y * 0.5f, at.z}, {0.15f, at.y, 0.15f}, steel, 0.5f);
+        const Entity l = lamp(s, "Yard Lamp " + std::to_string(n), at, sodium, 14.0f, 16.0f);
+        if (n == 3) {
+            auto& f = s.world().add<LightFlickerComponent>(l);
+            f.mode = FlickerMode::Broken;
+            f.buzz_sound = "audio/buzz.wav";
+        }
+    }
+    {
+        const Entity strip = lamp(s, "Strip Light", {0, 5.6f, -16}, {0.8f, 0.95f, 1.0f, 1}, 4.0f, 10.0f);
+        auto& f = s.world().add<LightFlickerComponent>(strip);
+        f.mode = FlickerMode::Broken;
+        f.off_chance = 0.5f;
+        f.buzz_sound = "audio/buzz.wav";
+    }
+
+    // The officer: a steady walk with a heavy, swaying camera, the body-cam light always on.
+    Entity player;
+    const Entity eyes = fp_player(s, {2, 0, 14}, 0, 88.0f, &player);
+    {
+        auto& fp = *s.world().get<FirstPersonMovementComponent>(player);
+        fp.speed = 2.6f;
+        fp.sprint_speed = 5.0f;
+        fp.head_bob = 0.06f;
+        fp.sway = 2.5f;
+        fp.step_length = 0.7f;
+        fp.eye_height = 1.45f; // chest height
+        s.world().get<Transform>(eyes)->position.y = fp.eye_height;
+    }
+    flashlight(s, eyes, 20.0f, 0.0f);
+
+    // Evidence: score 3 to finish.
+    const struct {
+        const char* name;
+        math::Vec3 at;
+    } evidence[] = {{"Evidence: Shell Casing", {-11, 0.05f, 6}}, {"Evidence: Phone", {-7, 0.05f, -19.5f}}, {"Evidence: Keys", {8.5f, 0.05f, -12}}};
+    for (const auto& ev : evidence) {
+        const Entity e = pickup(s, ev.name, ev.at, 1.2f, "cube", {0.22f, 0.06f, 0.14f}, {0.85f, 0.8f, 0.25f, 1}, 0.8f, 0.3f);
+        const Entity marker = lamp(s, std::string(ev.name) + " Marker", {ev.at.x, 0.4f, ev.at.z}, {1.0f, 0.85f, 0.3f, 1}, 0.6f, 1.5f);
+        s.world().add<LightFlickerComponent>(marker).mode = FlickerMode::Pulse;
+        auto& c = s.world().add<CollectibleComponent>(e);
+        c.message = std::string("Logged: ") + (ev.name + 10);
+    }
+
+    const Entity rules = add(s, "Game Rules", {0, 0, 0});
+    auto& gr = s.world().add<GameRulesComponent>(rules);
+    gr.lives = 0;
+    gr.score_to_win = 3;
+    gr.title = "Night Shift";
+    gr.start_prompt = "Unit 23, respond to a break-in at the Harbor Street warehouse. Press Space.";
+    gr.win_message = "All evidence logged. Good work, officer.";
+
+    // The camera overlay: REC, the unit and a timestamp.
+    {
+        const Entity canvas = s.create("Body Cam Overlay");
+        s.world().add<gameui::UiCanvasComponent>(canvas);
+        auto& rec = ui_text(s, ui_rect(s, canvas, "REC", {1, 0}, {1, 0}, {-36, 28}, {220, 40}), "REC", 28, true);
+        rec.color = {1.0f, 0.15f, 0.12f, 1};
+        rec.align = gameui::TextAlign::Right;
+        auto& unit = ui_text(s, ui_rect(s, canvas, "Unit", {0, 0}, {0, 0}, {36, 28}, {520, 40}), "VICTUS PD  UNIT 23  BODY 3", 24, true);
+        unit.align = gameui::TextAlign::Left;
+        auto& stamp = ui_text(s, ui_rect(s, canvas, "Timestamp", {0, 0}, {0, 0}, {36, 64}, {520, 36}), "2026-12-18  T02:14:07Z", 22, false);
+        stamp.align = gameui::TextAlign::Left;
+        stamp.color = {0.9f, 0.9f, 0.85f, 1};
+    }
+    ambience(s, "Rain", "audio/rain.wav", 0.5f);
+    controls_bar(s, "WASD walk    Mouse look    Shift run    C crouch    F light    find 3 pieces of evidence    Esc frees the mouse", 1180);
+}
+
+} // namespace
+
 const std::vector<TemplateInfo>& templates() {
     static const std::vector<TemplateInfo> list = {
         {"3d", "3D Scene", "An Orion starter character you walk with WASD/arrow keys, jump with Space and interact with E (Luau + CharacterController) that climbs steps, swings a hinged gate and shoves a stack of physics crates with positional impact sounds, Nova as a companion that follows you over an automatic navmesh, a follow camera, sun shadows, PBR primitives and a point light.", true},
@@ -2283,6 +2865,12 @@ const std::vector<TemplateInfo>& templates() {
          "A third-person obstacle course made without code: walk and jump across stepping stones over lava, collect spinning coins, jump on a patrolling robot, dodge spikes and a turret's shots, touch the checkpoint and reach the gold gate, with score, lives and a timer. Every piece is a Behaviour component you can change in the Inspector.", true},
         {"hybrid", "Hybrid 2.5D",
          "Pixel-art sprites in a lit 3D world, made without code: run and double jump along a side-on path of 3D islands under real sun shadows, past procedural trees, collect spinning coins, stomp slimes and reach the flag. The player, coins and enemies are Sprites drawn as lit cards in the 3D scene; every piece is a Behaviour you can change in the Inspector.", false},
+        {"horror", "Horror Hallway",
+         "A P.T.-inspired first-person horror level made without code: a dark L-shaped hallway with buzzing lamps that cut out, volumetric fog, film grain and a flashlight whose battery runs down. Find the key in the red room, survive what waits round the corner and unlock the way out. Every piece is a Behaviour you can change in the Inspector.", false},
+        {"firstperson", "First-Person Explorer",
+         "A sunny first-person course made without code: walk with WASD, look with the mouse, climb stone steps and ledges, collect coins and reach the gold sign on the tower. The simplest start for any first-person game.", false},
+        {"bodycam", "Body Cam Night Shift",
+         "A realistic body-camera scene made without code: a rainy night at a warehouse yard through a wide, distorted, grainy chest camera with a REC overlay, sodium lamps, a strobing patrol car and an always-on camera light. Find three pieces of evidence. Every piece is a Behaviour you can change in the Inspector.", false},
         {"simulation", "Simulation",
          "576 entities animated by native systems, with a scripted orbiting camera: a starting point for simulation work."},
         {"multiplayer", "Multiplayer Arena",
@@ -2367,6 +2955,22 @@ std::vector<TemplateFile> template_files(std::string_view id, const TemplateOpti
         add_starter_material_files(files);
         return files;
     }
+    if (id == "horror" || id == "firstperson" || id == "bodycam") {
+        std::vector<TemplateFile> files{{"assets/audio/step.wav", synth_step()}, {"assets/audio/click.wav", synth_click()}};
+        if (id == "horror") {
+            files.push_back({"assets/audio/drone.wav", synth_drone()});
+            files.push_back({"assets/audio/sting.wav", synth_sting()});
+            files.push_back({"assets/audio/buzz.wav", synth_buzz()});
+        } else if (id == "firstperson") {
+            files.push_back({"assets/audio/coin.wav", synth_coin()});
+            files.push_back({"assets/audio/music.wav", synth_music()});
+        } else {
+            files.push_back({"assets/audio/rain.wav", synth_rain()});
+            files.push_back({"assets/audio/buzz.wav", synth_buzz()});
+        }
+        add_starter_material_files(files);
+        return files;
+    }
     if (id == "simulation") return {{"assets/scripts/orbit_camera.luau", kOrbitCamera}};
     if (id == "multiplayer") {
         std::vector<TemplateFile> files = {{"assets/scripts/net_player.luau", kNetPlayer},
@@ -2408,6 +3012,9 @@ Status build_template_scene(std::string_view id, Scene& s, const TemplateOptions
     else if (id == "nocode") build_nocode(s);
     else if (id == "nocode3d") build_nocode3d(s, options);
     else if (id == "hybrid") build_hybrid(s);
+    else if (id == "horror") build_horror(s);
+    else if (id == "firstperson") build_firstperson(s);
+    else if (id == "bodycam") build_bodycam(s);
     else if (id == "simulation") build_simulation(s);
     else if (id == "multiplayer") build_multiplayer(s, options);
     else return make_error(ErrorCode::InvalidArgument, "unknown template '" + std::string(id) + "'");

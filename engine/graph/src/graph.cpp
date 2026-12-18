@@ -54,6 +54,12 @@ bool pin_types_compatible(PinType from, PinType to, GraphDomain domain) noexcept
 
 namespace {
 
+// The event an On Event node catches: the node's own name, or the fixed one of a ready-made node.
+std::string custom_event_name(const NodeDesc& d, const GraphNode& n) {
+    std::string name = n.config["event"].as_string_or("");
+    return name.empty() ? d.method : name;
+}
+
 PinDesc make_pin(std::string name, PinType type, Value def = {}) { return {std::move(name), type, std::move(def)}; }
 PinDesc exec_pin(std::string name) { return {std::move(name), PinType::Exec, {}}; }
 Value vec(double x, double y, double z) { return Value(json::Array{Value(x), Value(y), Value(z)}); }
@@ -90,6 +96,28 @@ std::vector<NodeDesc> build_library() {
                  "Leave the name empty to run for every event",
                  K::CustomEvent, {},
                  {exec_pin("out"), make_pin("name", T::String), make_pin("payload", T::Any), make_pin("sender", T::Entity)}, {}, {}, {}});
+    // Ready-made On Event nodes for the events Behaviours send (ADR-0344): the event name is fixed (kept in the
+    // method field) and the payload's fields come out as pins, so beginners never type an event name.
+    auto behaviour_event = [&](std::string type, std::string title, std::string name, std::vector<PinDesc> fields, std::string tip) {
+        std::vector<PinDesc> outs{exec_pin("out"), make_pin("name", T::String), make_pin("payload", T::Any), make_pin("sender", T::Entity)};
+        for (auto& f : fields) outs.push_back(std::move(f));
+        L.push_back({std::move(type), "Events", std::move(title), std::move(tip), K::CustomEvent, {}, std::move(outs), std::move(name), {}, {}});
+    };
+    behaviour_event("event.damaged", "On Damaged", "damaged", {make_pin("amount", T::Number), make_pin("health", T::Number)},
+                    "This entity's Health lost some points (sender: what hurt it)");
+    behaviour_event("event.healed", "On Healed", "healed", {make_pin("amount", T::Number), make_pin("health", T::Number)},
+                    "This entity's Health went up (sender: the pickup)");
+    behaviour_event("event.died", "On Died", "died", {}, "This entity's Health reached zero");
+    behaviour_event("event.collected", "On Collected", "collected",
+                    {make_pin("kind", T::String), make_pin("amount", T::Number), make_pin("item", T::String)},
+                    "This entity picked up a Collectible (sender: the pickup)");
+    behaviour_event("event.triggered", "On Triggered", "triggered", {make_pin("by_name", T::String)},
+                    "Someone walked into this entity's Trigger Zone");
+    behaviour_event("event.score_changed", "On Score Changed", "score_changed", {make_pin("score", T::Number)}, "The Game Rules score changed");
+    behaviour_event("event.game_won", "On Game Won", "game_won", {make_pin("score", T::Number)}, "The player won (Game Rules, a Goal or a Trigger)");
+    behaviour_event("event.game_lost", "On Game Lost", "game_lost", {make_pin("score", T::Number)}, "The player ran out of lives or time");
+    behaviour_event("event.footstep", "On Footstep", "footstep", {}, "A First-Person Movement player took a step");
+    behaviour_event("event.flashlight_empty", "On Flashlight Empty", "flashlight_empty", {}, "This entity's Flashlight battery ran out");
 
     auto flow = [&](std::string type, std::string title, K kind, std::vector<PinDesc> ins, std::vector<PinDesc> outs, std::string tip) {
         L.push_back({std::move(type), "Flow", std::move(title), std::move(tip), kind, std::move(ins), std::move(outs), {}, {}, {}});
@@ -214,6 +242,26 @@ std::vector<NodeDesc> build_library() {
     stmt("anim.set_ik_target", "Animation", "Set IK Target", {self_entity, make_pin("target", T::Vector, vec(0, 0, 0)), make_pin("weight", T::Number, 1)},
          {}, "{entity}:set_ik_target({target}, {weight})", "Points the entity's IKConstraint at a world position");
 
+    // The Behaviours' game without code (ADR-0344): score, winning and losing, health, mouse look,
+    // lights and horror staples. Lights go through entity:set, which keeps the fields it is not given.
+    stmt("game.add_score", "Game", "Add Score", {make_pin("amount", T::Number, 1)}, {}, "game.add_score({amount})",
+         "Adds points to the Game Rules score (negative to take some away)");
+    stmt("game.win", "Game", "Win Game", {}, {}, "game.win()", "Ends the game with the Game Rules win message");
+    stmt("game.lose", "Game", "Lose Game", {}, {}, "game.lose()", "Ends the game with the Game Rules game-over message");
+    stmt("game.hurt", "Game", "Hurt", {self_entity, make_pin("amount", T::Number, 1)}, {make_pin("hit", T::Bool)},
+         "{=hit} = {entity}:hurt({amount}, self.entity)",
+         "Takes health from an entity with Health (respecting its safety time); at zero it dies like any Behaviour victim");
+    stmt("game.heal", "Game", "Heal", {self_entity, make_pin("amount", T::Number, 1)}, {make_pin("healed", T::Bool)},
+         "{=healed} = {entity}:heal({amount}, self.entity)", "Gives health back to an entity with Health, up to its max");
+    stmt("input.capture_mouse", "Input", "Capture Mouse", {make_pin("capture", T::Bool, true)}, {}, "input.capture_mouse({capture})",
+         "Hides and locks the cursor for mouse look (Escape frees it until the player clicks the game)");
+    stmt("light.set_intensity", "Lighting", "Set Light Brightness", {self_entity, make_pin("intensity", T::Number, 3)}, {},
+         "{entity}:set(\"Light\", { intensity = {intensity} })", "Changes the brightness of the entity's Light (0 turns it off)");
+    stmt("light.set_range", "Lighting", "Set Light Range", {self_entity, make_pin("range", T::Number, 10)}, {},
+         "{entity}:set(\"Light\", { range = {range} })", "Changes how far the entity's point or spot Light reaches");
+    stmt("flashlight.set_on", "Lighting", "Switch Flashlight", {self_entity, make_pin("on", T::Bool, true)}, {},
+         "{entity}:set(\"Flashlight\", { on = {on} })", "Turns the entity's Flashlight behaviour on or off");
+
     auto pure = [&](std::string type, std::string category, std::string title, std::vector<PinDesc> ins, std::vector<PinDesc> outs,
                     std::vector<std::string> code, std::string tip = {}) {
         L.push_back({std::move(type), std::move(category), std::move(title), std::move(tip), K::Pure, std::move(ins), std::move(outs), {},
@@ -258,6 +306,12 @@ std::vector<NodeDesc> build_library() {
     pure("input.axis", "Input", "Key Axis", {make_pin("negative", T::String, "A"), make_pin("positive", T::String, "D")}, {make_pin("value", T::Number)},
          {"input.axis({negative}, {positive})"});
     pure("input.key_down", "Input", "Key Held", {make_pin("key", T::String, "Space")}, {make_pin("held", T::Bool)}, {"input.down({key})"});
+    pure("input.mouse_delta", "Input", "Mouse Movement", {}, {make_pin("delta", T::Vector)}, {"input.mouse_delta()"},
+         "How far the mouse moved this frame in pixels (x right, y down)");
+    pure("game.score", "Game", "Score", {}, {make_pin("score", T::Number)}, {"(game.score() or 0)"}, "The Game Rules score");
+    pure("game.health", "Game", "Health", {make_pin("entity", T::Entity, "self")}, {make_pin("health", T::Number), make_pin("max", T::Number)},
+         {"(({entity}:has(\"Health\") and {entity}:get(\"Health\").current) or 0)", "(({entity}:has(\"Health\") and {entity}:get(\"Health\").max) or 0)"},
+         "An entity's health and full health (0 without Health)");
     pure("input.key_pressed", "Input", "Key Pressed", {make_pin("key", T::String, "Space")}, {make_pin("pressed", T::Bool)},
          {"input.pressed({key})"});
     auto binary = [&](std::string type, std::string title, std::string op, T in, T out, Value def = 0) {
@@ -944,7 +998,7 @@ private:
                     error(id, {}, name.empty() ? "no variable selected" : std::format("unknown variable '{}'", name));
             }
             if (d->kind == NodeKind::CustomEvent) {
-                const std::string name = n.config["event"].as_string_or("");
+                const std::string name = custom_event_name(*d, n);
                 if (name.starts_with("vg.")) error(id, {}, "event names starting with 'vg.' are reserved for Delay nodes");
                 else if (!custom.insert(name).second)
                     error(id, {}, name.empty() ? "only one On Event node may catch every event"
@@ -1333,13 +1387,18 @@ private:
         line("function M:on_event(__vg_name, __vg_payload, __vg_sender)");
         ++indent_;
         for (std::uint32_t id : handlers) {
-            const std::string name = nodes_.at(id)->config["event"].as_string_or("");
+            const std::string name = custom_event_name(*descs_.at(id), *nodes_.at(id));
             line(name.empty() ? std::string("do") : "if __vg_name == " + string_literal(name) + " then", id);
             ++indent_;
             trace(id);
             line(std::format("local {}, {}, {} = __vg_name, __vg_payload, __vg_sender", local_name(id, "name"), local_name(id, "payload"),
                              local_name(id, "sender")),
                  id);
+            const NodeDesc& ed = *descs_.at(id);
+            for (std::size_t f = 4; f < ed.outputs.size(); ++f)
+                line(std::format("local {} = type(__vg_payload) == \"table\" and __vg_payload[{}] or nil", local_name(id, ed.outputs[f].name),
+                                 string_literal(ed.outputs[f].name)),
+                     id);
             emit_body(id, "out");
             --indent_;
             line("end", id);

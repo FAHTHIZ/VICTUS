@@ -191,6 +191,23 @@ struct GamePause {
 [[nodiscard]] bool game_paused(scene::Scene& scene) noexcept;
 void set_game_paused(scene::Scene& scene, bool paused);
 
+// Mouse capture for mouse-look games (ADR-0343). Gameplay asks for it (First-Person Movement
+// sets `behaviours` every frame it is active, `input.capture_mouse(true)` sets `script`); the
+// host that owns the window (player, Studio Play) hides and locks the cursor while it is wanted
+// and the game has focus. The host sets `suspended` while the player has released the cursor
+// with Escape or the window lost focus, so mouse look ignores cursor movement until the player
+// clicks back in. Headless runs have no host: nothing is suspended and mouse deltas apply.
+struct MouseCapture {
+    bool behaviours{false};
+    bool script{false};
+    bool suspended{false};
+};
+[[nodiscard]] bool mouse_capture_wanted(scene::Scene& scene) noexcept;
+[[nodiscard]] bool mouse_look_suspended(scene::Scene& scene) noexcept;
+void set_mouse_capture_by_behaviours(scene::Scene& scene, bool wanted);
+void set_mouse_capture_by_script(scene::Scene& scene, bool wanted);
+void set_mouse_look_suspended(scene::Scene& scene, bool suspended);
+
 using SystemFn = std::function<void(scene::Scene&, const FrameTime&)>;
 
 // Scheduling constraints for one system (ADR-0165). `after`/`before` name other systems of the

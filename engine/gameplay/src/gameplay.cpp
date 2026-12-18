@@ -264,6 +264,35 @@ void set_game_paused(scene::Scene& scene, bool paused) {
     else if (paused) scene.world().set_resource<GamePause>().paused = true;
 }
 
+bool mouse_capture_wanted(scene::Scene& scene) noexcept {
+    const auto* m = scene.world().resource<MouseCapture>();
+    return m && (m->behaviours || m->script);
+}
+
+bool mouse_look_suspended(scene::Scene& scene) noexcept {
+    const auto* m = scene.world().resource<MouseCapture>();
+    return m && m->suspended;
+}
+
+namespace {
+MouseCapture* mouse_capture_for(scene::Scene& scene, bool create) {
+    if (auto* m = scene.world().resource<MouseCapture>()) return m;
+    return create ? &scene.world().set_resource<MouseCapture>() : nullptr;
+}
+} // namespace
+
+void set_mouse_capture_by_behaviours(scene::Scene& scene, bool wanted) {
+    if (auto* m = mouse_capture_for(scene, wanted)) m->behaviours = wanted;
+}
+
+void set_mouse_capture_by_script(scene::Scene& scene, bool wanted) {
+    if (auto* m = mouse_capture_for(scene, wanted)) m->script = wanted;
+}
+
+void set_mouse_look_suspended(scene::Scene& scene, bool suspended) {
+    if (auto* m = mouse_capture_for(scene, suspended)) m->suspended = suspended;
+}
+
 void Simulation::tick(scene::Scene& scene, float dt) {
     VICTUS_PROFILE_SCOPE("simulation.tick");
     dt = std::clamp(dt, 0.0f, max_frame_dt);

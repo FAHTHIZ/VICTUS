@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behaviours (ADR-0120): no-code gameplay components played headlessly with real physics.
 #include "victus/animation/animation.hpp"
+#include "victus/core/fs.hpp"
 #include "victus/gameplay/framework.hpp"
+#include "victus/graph/graph.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/physics/physics.hpp"
@@ -1161,4 +1163,172 @@ TEST_CASE("behaviours: an Animate trigger opens and closes an animated door and 
     const int before = fired;
     g.run(3);
     CHECK(fired == before + 1);
+}
+
+TEST_CASE("behaviours: first-person movement looks with the mouse, walks where it faces and asks for the cursor") {
+    Game g;
+    const Entity ground = g.scene.create("Ground");
+    g.scene.world().get<Transform>(ground)->position = {0, -0.5f, 0};
+    physics::ColliderComponent gc;
+    gc.size = {80, 1, 80};
+    g.scene.world().add<physics::ColliderComponent>(ground, gc);
+    const Entity hero = g.scene.create("Player");
+    auto& fp = g.scene.world().add<FirstPersonMovementComponent>(hero);
+    fp.head_bob = 0;
+    fp.sway = 0;
+    const Entity cam = g.scene.create("Eyes", hero);
+    g.scene.world().add<scene::CameraComponent>(cam);
+    CHECK_FALSE(gameplay::mouse_capture_wanted(g.scene));
+    g.run(20);
+    REQUIRE(g.scene.world().has<physics::CharacterControllerComponent>(hero));
+    CHECK(gameplay::mouse_capture_wanted(g.scene));
+    CHECK(g.scene.world().get<Transform>(cam)->position.y == doctest::Approx(fp.eye_height));
+    // W walks forward (-Z) without turning.
+    g.hold("W", 60);
+    CHECK(g.pos(hero).z < -2.0f);
+    CHECK(std::abs(g.pos(hero).x) < 0.2f);
+    g.run(40); // stops
+    // Moving the mouse 750 px right turns 90 degrees right (0.12 degrees per pixel): forward is now +X.
+    g.input.set_mouse_position({750, 0});
+    g.run(1);
+    const Vec3 fwd = g.scene.world().get<Transform>(hero)->rotation.rotate({0, 0, -1});
+    CHECK(fwd.x == doctest::Approx(1.0f).epsilon(0.02));
+    const Vec3 before = g.pos(hero);
+    g.hold("W", 60);
+    CHECK(g.pos(hero).x - before.x > 2.0f);
+    CHECK(std::abs(g.pos(hero).z - before.z) < 0.2f);
+    // Moving the mouse down looks down, within the pitch limit.
+    g.input.set_mouse_position({750, 5000});
+    g.run(1);
+    const auto* m = g.scene.world().get<FirstPersonMovementComponent>(hero);
+    CHECK(m->pitch == doctest::Approx(m->min_pitch));
+    // A suspended look (cursor released with Escape) ignores the mouse.
+    gameplay::set_mouse_look_suspended(g.scene, true);
+    const float yaw = m->yaw;
+    g.input.set_mouse_position({0, 5000});
+    g.run(1);
+    CHECK(g.scene.world().get<FirstPersonMovementComponent>(hero)->yaw == doctest::Approx(yaw));
+    gameplay::set_mouse_look_suspended(g.scene, false);
+    // Without first-person bodies nobody wants the cursor.
+    g.scene.world().remove<FirstPersonMovementComponent>(hero);
+    g.run(1);
+    CHECK_FALSE(gameplay::mouse_capture_wanted(g.scene));
+}
+
+TEST_CASE("behaviours: flashlights switch with F, drain their battery and recharge from batteries; lights flicker") {
+    Game g;
+    const Entity torch = g.scene.create("Torch");
+    auto& light = g.scene.world().add<scene::LightComponent>(torch);
+    light.type = scene::LightComponent::Type::Spot;
+    light.intensity = 8;
+    auto& fl = g.scene.world().add<FlashlightComponent>(torch);
+    fl.battery = 2; // seconds
+    g.run(1);
+    CHECK(g.scene.world().get<scene::LightComponent>(torch)->intensity == doctest::Approx(8.0f));
+    g.tap("F");
+    g.run(1);
+    CHECK(g.scene.world().get<scene::LightComponent>(torch)->intensity == doctest::Approx(0.0f));
+    CHECK_FALSE(g.scene.world().get<FlashlightComponent>(torch)->on);
+    g.tap("F");
+    g.run(1);
+    CHECK(g.scene.world().get<FlashlightComponent>(torch)->on);
+    g.run(150); // the battery runs out
+    CHECK_FALSE(g.scene.world().get<FlashlightComponent>(torch)->on);
+    CHECK(g.scene.world().get<scene::LightComponent>(torch)->intensity == doctest::Approx(0.0f));
+    g.tap("F");
+    g.run(1); // an empty torch stays off
+    CHECK_FALSE(g.scene.world().get<FlashlightComponent>(torch)->on);
+    // A battery pickup recharges it.
+    g.ground_2d({0, -0.5f}, {60, 1});
+    g.player_2d({0, 0.6f});
+    const Entity battery = g.sprite("Battery", {0, 0.6f}, {0.5f, 0.5f});
+    auto& cc = g.scene.world().add<CollectibleComponent>(battery);
+    cc.kind = CollectibleKind::Battery;
+    cc.amount = 1;
+    g.run(5);
+    CHECK_FALSE(g.scene.world().alive(battery));
+    CHECK(g.scene.world().get<FlashlightComponent>(torch)->charge > 0.9f); // full, minus the frames since the pickup
+    g.tap("F");
+    g.run(1);
+    CHECK(g.scene.world().get<FlashlightComponent>(torch)->on);
+    // A broken tube changes brightness, never above full.
+    const Entity tube = g.scene.create("Tube");
+    g.scene.world().add<scene::LightComponent>(tube).intensity = 4;
+    g.scene.world().add<LightFlickerComponent>(tube).mode = FlickerMode::Broken;
+    float lo = 1e9f, hi = 0;
+    for (int i = 0; i < 300; ++i) {
+        g.run(1);
+        const float v = g.scene.world().get<scene::LightComponent>(tube)->intensity;
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    CHECK(hi <= 4.0f + 1e-3f);
+    CHECK(hi - lo > 1.0f);
+}
+
+TEST_CASE("behaviours: Show and Hide triggers reveal and hide a scare") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {60, 1});
+    g.player_2d({0, 0.6f});
+    const Entity ghost = g.scene.create("Ghost");
+    g.scene.world().add<scene::MeshRendererComponent>(ghost).visible = false;
+    const Entity zone = g.sprite("Zone", {3, 0.5f});
+    auto& tr = g.scene.world().add<TriggerComponent>(zone);
+    tr.action = TriggerAction::Show;
+    tr.target = "Ghost";
+    tr.once = true;
+    const Entity zone2 = g.sprite("Zone2", {7, 0.5f});
+    auto& tr2 = g.scene.world().add<TriggerComponent>(zone2);
+    tr2.action = TriggerAction::Hide;
+    tr2.target = "Ghost";
+    g.run(10);
+    CHECK_FALSE(g.scene.world().get<scene::MeshRendererComponent>(ghost)->visible);
+    bool shown = false;
+    g.input.set_key("D", true);
+    for (int i = 0; i < 130; ++i) {
+        g.run(1);
+        shown = shown || g.scene.world().get<scene::MeshRendererComponent>(ghost)->visible;
+    }
+    g.input.set_key("D", false);
+    CHECK(shown);
+    CHECK(g.pos("Player").x > 7.0f);
+    CHECK_FALSE(g.scene.world().get<scene::MeshRendererComponent>(ghost)->visible);
+}
+
+TEST_CASE("behaviours: visual scripts hurt, heal, score and win through ready-made Behaviour event nodes") {
+    Game g(false);
+    // On Start: hurt myself by 2. On Damaged: add the damage to the score. On Healed: win.
+    graph::ScriptGraph vg;
+    const auto start = vg.add_node("event.start");
+    const auto hurt = vg.add_node("game.hurt");
+    vg.node(hurt)->inputs.set("amount", 2);
+    const auto heal = vg.add_node("game.heal");
+    REQUIRE(vg.connect(start, "out", hurt, "in"));
+    REQUIRE(vg.connect(hurt, "out", heal, "in"));
+    const auto damaged = vg.add_node("event.damaged");
+    const auto score = vg.add_node("game.add_score");
+    REQUIRE(vg.connect(damaged, "out", score, "in"));
+    REQUIRE(vg.connect(damaged, "amount", score, "amount"));
+    const auto healed = vg.add_node("event.healed");
+    const auto win = vg.add_node("game.win");
+    REQUIRE(vg.connect(healed, "out", win, "in"));
+    const auto compiled = graph::compile_graph(vg);
+    INFO(compiled.error_text());
+    REQUIRE(compiled.ok());
+    std::filesystem::create_directories(g.project.root / "assets" / "scripts");
+    REQUIRE(fs::write_text_atomic(g.project.root / "assets" / "scripts" / "hero.vgraph", graph::serialize_graph(vg)).ok());
+    const Entity rules = g.scene.create("Rules");
+    g.scene.world().add<GameRulesComponent>(rules).show_hud = false;
+    const Entity hero = g.scene.create("Hero");
+    auto& hp = g.scene.world().add<HealthComponent>(hero);
+    hp.max = 5;
+    hp.current = 5;
+    g.scene.world().add<ScriptComponent>(hero).script = "scripts/hero.vgraph";
+    g.run(4);
+    INFO((g.host->recent_errors().empty() ? std::string() : g.host->recent_errors().back()));
+    CHECK(g.host->stats().errors == 0);
+    CHECK(g.scene.world().get<HealthComponent>(hero)->current == doctest::Approx(4.0f)); // -2, +1
+    const auto* gr = g.scene.world().get<GameRulesComponent>(rules);
+    CHECK(gr->score == doctest::Approx(2.0f));
+    CHECK(gr->state == GameState::Won);
 }

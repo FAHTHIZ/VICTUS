@@ -629,6 +629,8 @@ int input_mouse_down(lua_State* L);
 int input_mouse_pressed(lua_State* L);
 int input_mouse_position(lua_State* L);
 int input_mouse_delta(lua_State* L);
+int input_capture_mouse(lua_State* L);
+int input_mouse_captured(lua_State* L);
 int input_mouse_wheel(lua_State* L);
 int input_touch_count(lua_State* L);
 int input_touch(lua_State* L);
@@ -889,6 +891,19 @@ Status apply_scene(ScriptHost::Impl& h, scene::Scene& s, ScriptHost::Impl::Scene
 void behaviours_fixed_update(ScriptHost::Impl& h, scene::Scene& s, float dt);
 void behaviours_update(ScriptHost::Impl& h, scene::Scene& s, float dt);
 void behaviours_pause(ScriptHost::Impl& h, scene::Scene& s);
+// The Behaviours' game for scripts and visual scripts (ADR-0344): GameRules score and outcome,
+// Health damage (with invulnerability, death and lives) and healing.
+void behaviours_add_score(scene::Scene& s, float amount);
+std::optional<float> behaviours_score(scene::Scene& s);
+bool behaviours_end_game(scene::Scene& s, bool won);
+bool behaviours_hurt(ScriptHost::Impl& h, scene::Scene& s, Entity target, float amount, Entity source);
+bool behaviours_heal(scene::Scene& s, Entity target, float amount, Entity source);
+int game_add_score(lua_State* L);
+int game_score(lua_State* L);
+int game_win(lua_State* L);
+int game_lose(lua_State* L);
+int entity_hurt(lua_State* L);
+int entity_heal(lua_State* L);
 // Before a scene load (Goal, script scene.load / scene.reload): what GameRules with carry_over hand
 // to the next scene (ADR-0277). Next: the current score, lives and time; Restart: the score the
 // level began with and fresh lives; Fresh: nothing.

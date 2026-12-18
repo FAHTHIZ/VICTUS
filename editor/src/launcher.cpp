@@ -37,6 +37,9 @@ std::span<const std::uint8_t> kPreview_nocode3d();
 std::span<const std::uint8_t> kPreview_hybrid();
 std::span<const std::uint8_t> kPreview_simulation();
 std::span<const std::uint8_t> kPreview_multiplayer();
+std::span<const std::uint8_t> kPreview_horror();
+std::span<const std::uint8_t> kPreview_firstperson();
+std::span<const std::uint8_t> kPreview_bodycam();
 // Generated from editor/data/brand/victus_mark.png.
 std::span<const std::uint8_t> kMascot_vix();
 } // namespace embedded
@@ -47,9 +50,9 @@ namespace tk = ui::tokens;
 namespace {
 
 // Filter categories on the New Project page.
-enum TemplateKind : unsigned { k2D = 1u, k3D = 2u, kHybrid = 4u, kNoCode = 8u };
-constexpr const char* kTemplateFilters[] = {"All", "2D", "3D", "Hybrid", "No code"};
-constexpr unsigned kTemplateFilterBits[] = {~0u, k2D, k3D, kHybrid, kNoCode};
+enum TemplateKind : unsigned { k2D = 1u, k3D = 2u, kHybrid = 4u, kNoCode = 8u, kFirstPerson = 16u };
+constexpr const char* kTemplateFilters[] = {"All", "2D", "3D", "Hybrid", "First person", "No code"};
+constexpr unsigned kTemplateFilterBits[] = {~0u, k2D, k3D, kHybrid, kFirstPerson, kNoCode};
 
 struct TemplateLook {
     kit::Icon icon;
@@ -66,6 +69,9 @@ std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
     if (id == "hybrid") return embedded::kPreview_hybrid();
     if (id == "simulation") return embedded::kPreview_simulation();
     if (id == "multiplayer") return embedded::kPreview_multiplayer();
+    if (id == "horror") return embedded::kPreview_horror();
+    if (id == "firstperson") return embedded::kPreview_firstperson();
+    if (id == "bodycam") return embedded::kPreview_bodycam();
     if (id == "vix") return embedded::kMascot_vix(); // the brand mark, drawn in the sidebar
     return {};
 }
@@ -86,6 +92,15 @@ TemplateLook template_look(std::string_view id) {
     if (id == "hybrid")
         return {kit::Icon::Sprite, "Pixel-art sprites in a lit 3D world with real shadows: a side-on platformer, no code needed.",
                 "Hybrid  -  2D + 3D  -  No code", kHybrid | kNoCode};
+    if (id == "horror")
+        return {kit::Icon::Cube, "Creep down a dark hallway with a dying flashlight, find the key and get out. No code.",
+                "3D  -  Horror  -  First person", k3D | kFirstPerson | kNoCode};
+    if (id == "firstperson")
+        return {kit::Icon::Cube, "Walk and look with the mouse, climb ledges and collect coins: the simplest first-person start.",
+                "3D  -  First person  -  Beginner", k3D | kFirstPerson | kNoCode};
+    if (id == "bodycam")
+        return {kit::Icon::Cube, "A rainy night through a grainy, wide-angle body camera: search a warehouse yard. No code.",
+                "3D  -  Realistic  -  First person", k3D | kFirstPerson | kNoCode};
     if (id == "simulation")
         return {kit::Icon::Particles,
                 "Hundreds of animated objects and an orbiting camera: a base for visual or data-heavy work.",

@@ -120,6 +120,7 @@ std::string node_title(const graph::GraphNode& n) {
     }
     if (d && d->kind == NodeKind::CustomEvent) {
         const std::string ev = n.config["event"].as_string_or("");
+        if (!d->method.empty()) return title; // a ready-made event node keeps its own title
         title = "On " + (ev.empty() ? std::string("?") : ev);
     }
     return title;
@@ -1117,7 +1118,7 @@ void Editor::draw_graph_side_panel() {
                 ImGui::EndCombo();
             }
         }
-        if (d && d->kind == NodeKind::CustomEvent) {
+        if (d && d->kind == NodeKind::CustomEvent && d->method.empty()) {
             std::string ev = n->config["event"].as_string_or("");
             if (ImGui::InputTextWithHint("Event", "event name", &ev)) (void)graph_set_config(id, "event", json::Value(ev));
             ImGui::SetItemTooltip("Runs when Send Event (or events.emit) sends this name to the entity");
