@@ -19,6 +19,11 @@
 //   (`BodySkinComponent`). It is not inherited by child joints, so a thicker thigh does not
 //   inflate the foot and attachments under sockets keep their size.
 //
+// Face shaping (ADR-0410) works the same way on the head's own joints: face width and length
+// scale the Head joint's skin across and up the face (the eyes, jaw and sockets under Head move
+// with it, so they stay in their sockets), jaw width and chin length scale the skin the Jaw joint
+// carries (the lower face of the bare heads), and eye size scales the eyeballs.
+//
 // The pelvis height follows leg length and height, so feet stay on the ground. Cost: one pass
 // over the skeleton per animator per frame (60 joints: well under a microsecond), nothing when
 // the component is absent or every value is neutral.
@@ -52,6 +57,12 @@ struct BodyShapeComponent {
     float feet{1};      // foot and toe size
     float muscle{0.5f}; // 0 = slight ... 0.5 = average ... 1 = heavily muscled
     float weight{0.5f}; // 0 = lean ... 0.5 = average ... 1 = heavy
+    // ---- face (ADR-0410), each 1 = as authored; clamped to 0.75 .. 1.25 (eyes 0.85 .. 1.15) ----
+    float face_width{1};  // cheekbone-to-cheekbone width of the head
+    float face_length{1}; // height of the head and face
+    float jaw{1};         // jaw width
+    float chin{1};        // chin length (forward and down)
+    float eyes{1};        // eyeball size
 };
 
 // Named presets: "average", "athletic", "heroic", "slender", "heavy", "stocky", "child",
@@ -75,8 +86,13 @@ enum class BodyPart : std::uint8_t {
 };
 
 // Body-part classification and bone axes of one rig, built once per AnimationSet.
+enum class FacePart : std::uint8_t { None, Head, Jaw, Eye };
+
 struct BodyRig {
     struct Joint {
+        FacePart face{FacePart::None}; // Head, Jaw or Eye joint (face shaping, ADR-0410)
+        // Model axes (left +X, up +Y, forward +Z) in the joint's bind frame.
+        math::Vec3 side{1, 0, 0}, up{0, 1, 0}, fwd{0, 0, 1};
         BodyPart part{BodyPart::None}; // own segment (twist joints take their limb's part)
         BodyPart group{BodyPart::None}; // Head, Hand or Foot for joints at or under them
         bool body{false};      // Hips or a descendant: reshaped
