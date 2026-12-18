@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Narrated lesson videos: `tools/website/build_video.py` records a demo spec with voice-over, captions and a poster; the website's 2D lesson opens with a 96-second narrated video of the Studio building and winning the game. Recordings follow the fixed clock, so voice and picture stay in step (ADR-0398).
 - Play mode keeps the game's HUD clear: the viewport's render summary shows only when the pointer is in its corner; Studio headings wrap instead of being cut off in narrow panels (ADR-0397).
 - Studio demo timelines and frame recording: `victus_editor --demo FILE --record PATH` plays timed actions (lesson steps, play, keys) on a fixed clock and writes the frames for video; `tools/website/record_demo.sh` makes an MP4 (ADR-0396).
 - `entity:speak(text, { voice = clip | true })` plays a voice clip or the entity's AudioSource and moves the mouth with the recording; `entity:speech().voiced` (ADR-0395).

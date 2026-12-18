@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0398: Narrated lesson videos built from the Studio itself
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Beginners learn an editor fastest by watching someone use it while it is explained (Unity Learn, Godot's and GameMaker's starter videos). Hand-made screencasts go stale with every UI change and cannot be re-cut. ADR-0396 lets the Studio play and record a timeline; the missing piece is a voice and captions that stay in step with it.
+
+**Decision:**
+- A video is described by one JSON file in `tools/website/demos/`: narrated segments, each with the Studio actions to run at seconds from the start of its words (ADR-0396 verbs).
+- `tools/website/build_video.py SPEC VOICE_DIR OUT` reads each segment's spoken length from `seg_NN.wav`, lays the segments end to end with a 0.6 s pause, writes the timeline, records it, mixes the voice to -16 LUFS, and writes MP4 (H.264 + AAC), WebVTT captions and a poster frame. Without voice files it falls back to reading speed and makes a silent video, so the pictures can be rebuilt by anyone.
+- Recording now follows the fixed clock rather than the drawn frames: a frame the Studio could not draw repeats the last picture, so a 96 s timeline gives a 96 s video and the voice never drifts.
+- The website shows videos with a `video()` block (controls, captions on by default, poster, download link). The first one, "Your first 2D game", opens that lesson; its voice is synthetic (Gemini TTS) and says so nowhere it would mislead: the page states the video was recorded straight from the Studio.
+- The site generator now also carries the hand-edited Meet Vix section, so regenerating the pages no longer drops it.
+
+**Consequences:** Lesson videos are re-recorded after a UI change with one command. Voice files are not in the repository (they are inputs, like a narrator's takes), so re-voicing needs a text-to-speech or a person reading the segment texts. There is still no pointer or click highlight in the picture.
+
 ### ADR-0397: The game's HUD wins over Studio overlays in Play, headings wrap
 
 **Status:** Accepted (2026-12-18).

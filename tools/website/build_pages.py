@@ -63,7 +63,7 @@ def foot(base):
     return f'''</main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>VICTUS is open source under the Apache-2.0 licence. Every picture on this site is a real capture from VICTUS Studio and its games.</span>
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
     <nav aria-label="Footer">
       <a href="{base}learn/install.html">Install</a>
       <a href="{base}docs/index.html">Documentation</a>
@@ -87,6 +87,17 @@ def shot(base, name, alt, caption=None, small=True, bar=True, cls=''):
     b = '<div class="bar"><span></span><span></span><span></span></div>' if bar else ''
     cap = f'<figcaption>{caption}</figcaption>' if caption else ''
     return f'<figure class="{cls}"><div class="frame">{b}<img class="zoom" src="{src}"{srcset}{dims} alt="{html.escape(alt)}" loading="lazy" decoding="async" data-full="{full}"></div>{cap}</figure>'
+
+
+def video(base, name, title, caption=None):
+    """A narrated lesson video (ADR-0398): MP4 with English captions and a poster frame, made by
+    tools/website/build_video.py from tools/website/demos/<name>.json."""
+    v = f'{base}assets/video/{name}'
+    cap = f'<figcaption>{caption}</figcaption>' if caption else ''
+    return (f'<figure class="video"><div class="frame"><video controls preload="metadata" playsinline width="1280" height="720" '
+            f'poster="{v}.jpg" aria-label="{html.escape(title)}"><source src="{v}.mp4" type="video/mp4">'
+            f'<track kind="captions" src="{v}.vtt" srclang="en" label="English" default>'
+            f'<a href="{v}.mp4">Download the video</a></video></div>{cap}</figure>')
 
 
 def crop(base, name, alt, caption=None, w=None, h=None):
@@ -226,7 +237,9 @@ tutorial('learn/studio-tour.html', 'A tour of the Studio', 'The parts of VICTUS 
 # ---------------------------------------------------------------- 2D
 tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer in VICTUS Studio without writing code: a template, then a game from an empty scene.',
          'Two ways in. First open a finished platformer and change it. Then build one from an empty scene with the Studio\'s lesson, which checks each step for you.',
-         ['15 minutes', '2D', 'No code'], [
+         ['15 minutes', '2D', 'No code', 'Video'], [
+    ('watch', 'Watch it first', video(B, 'first-2d-game', 'Video: building a 2D platformer from an empty scene in VICTUS Studio, narrated',
+          'A minute and a half, narrated, with captions: the Studio builds the lesson below step by step, plays it and wins. Recorded straight from VICTUS Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>2D</strong> filter.</li>
 <li>Pick <strong>No-Code Platformer</strong>.</li>
@@ -431,7 +444,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
 <section class="band" id="pick">
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">Pick your game</div><h2>Three kinds of game, one Studio</h2>
-    <p>Each lesson starts from a template that already plays, then builds the same game from nothing. Every picture on this site is a real capture from VICTUS, not a mock-up.</p></div>
+    <p>Each lesson starts from a template that already plays, then builds the same game from nothing. Every screenshot and video on this site is a real capture from VICTUS, not a mock-up.</p></div>
     <div class="types">{cards}</div>
   </div>
 </section>
@@ -454,6 +467,22 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
       <a class="btn btn-ghost" href="learn/studio-tour.html">Take the Studio tour</a>
     </div>
     <div class="frame"><div class="bar"><span></span><span></span><span></span></div><img class="zoom" src="assets/img/launcher-800.webp" srcset="assets/img/launcher-800.webp 800w, assets/img/launcher.webp 1600w" sizes="(max-width: 900px) 100vw, 640px" width="1600" height="900" alt="The New Project page with seven template previews and a details panel" loading="lazy" data-full="assets/img/launcher.webp"></div>
+  </div>
+</section>
+
+<section class="band" id="vix">
+  <div class="wrap split">
+    <div>
+      <div class="eyebrow">Meet Vix</div>
+      <h2>The mascot, ready to drop into a scene</h2>
+      <p>Vix is the VICTUS mascot, a small scout drone whose fins are the two arms of the logo. It ships in the VICTUS Library as an animated 3D character, free to use under CC0: hover, bounce, wave, think, celebrate, droop, shake, fly and turn, ten clips in all.</p>
+      <p>The Hello Vix sample puts it on a stage with a camera and a light: Vix hovers, and pressing 1 or 2 makes it wave or celebrate through an animation controller.</p>
+      <a class="btn btn-ghost" href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/hello_vix/README.md">Open the Hello Vix sample</a>
+    </div>
+    <figure style="margin: 0">
+      <div class="frame"><img class="zoom" style="display: block; width: 100%; height: auto" src="assets/img/vix-3d.webp" width="512" height="512" alt="Vix, a white drone with an orange V for fins and one cyan eye, hovering on its thruster" loading="lazy" data-full="assets/img/vix-3d-clips.webp"></div>
+      <figcaption style="margin-top: var(--space-3); color: var(--muted); font-size: var(--text-sm)">Preview rendered offline by the asset's build script, not an engine capture. Click for one frame from each clip.</figcaption>
+    </figure>
   </div>
 </section>
 
