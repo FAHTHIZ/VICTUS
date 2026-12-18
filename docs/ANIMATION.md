@@ -581,6 +581,37 @@ self.entity:set_gaze(nil)                   -- back to attend_tag and idle glanc
 A Conversation turns the speaker toward the listener and the listener toward the speaker
 (`gaze`, on by default).
 
+## Expression
+
+An `Expression` component on a character root shows emotions on the face, head and eyes
+(ADR-0364). Starter characters have one already.
+
+| Expression field | Meaning |
+|---|---|
+| `emotion` | `neutral`, `happy`, `amused`, `sad`, `angry`, `surprised`, `afraid`, `disgusted`, `contempt`, `thinking`, `confused`, `worried`, `determined`, `tired`, `shy`, `listening`, `skeptical` (or synonyms such as `joy`, `smirk`, `nervous`), or a mix: `happy 0.6, surprised 0.3` |
+| `intensity`, `blend_time` | scale (0..2) and seconds to settle into a new emotion |
+| `asymmetry` | left/right difference so faces are not mirror-perfect |
+| `idle_motion` | breathing-linked brow and nostril motion and a short micro expression every few seconds |
+| `speech_mouth` | share of the emotion's mouth kept while lip sync speaks |
+| `head`, `gaze` | pose the head and steer the Eyes (rest direction, lid droop, blink rate, wander); both need an `Eyes` component |
+| `weight`, `seed` | blend over the animated face; random seed |
+
+Profiles follow FACS action units on ARKit blend shape names (a smile is `mouthSmile` with
+`cheekSquint`; sadness raises the inner brows and pulls the lip corners down). Missing shapes are
+skipped. Reactions play over the emotion:
+
+```lua
+self.entity:set_emotion("worried")               -- or "happy 0.6, surprised 0.3", intensity
+self.entity:react("nod")                         -- shake, brow_flash, think, hesitate, wince, laugh, gasp, listen
+local e = self.entity:emotion()                  -- { emotion, dominant, settle, reaction }
+```
+
+Expression, Eyes and lip sync write blend shapes through shared face channels in that order
+(ADR-0363): Expression adds to the animated pose, Eyes owns the blink, lip sync owns the mouth
+while speaking and keeps `speech_mouth` of the emotion. A Conversation sets each speaker's
+emotion from the line (`Guard (angry): Halt!`), gives neutral listeners `listening` and restores
+everyone's emotion at the end.
+
 ## Editor
 
 Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.

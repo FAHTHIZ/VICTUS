@@ -1535,6 +1535,35 @@ TEST_CASE("behaviours: Conversation participants with Eyes look at whoever speak
     CHECK(target(p).is_nil());
 }
 
+TEST_CASE("behaviours: Conversation lines set Expression emotions; listeners look attentive") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    const Entity p = g.player_2d({0, 0.6f});
+    const Entity npc = g.sprite("Npc", {1.5f, 0.5f});
+    g.scene.world().add<animation::ExpressionComponent>(npc).emotion = "tired";
+    g.scene.world().add<animation::ExpressionComponent>(p);
+    auto& cv = g.scene.world().add<ConversationComponent>(npc);
+    cv.script = "Npc (angry): Halt!\nPlayer (grin): Easy.\n";
+    cv.speakers = "Player=" + std::string(g.scene.world().get<scene::Name>(p)->value);
+    cv.text_speed = 0;
+    g.run(20);
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    auto emotion = [&](Entity e) { return g.scene.world().get<animation::ExpressionComponent>(e)->emotion; };
+    CHECK(emotion(npc) == "angry");
+    CHECK(emotion(p) == "listening"); // a neutral listener looks attentive
+    g.hold("E", 3);
+    g.run(3);
+    CHECK(emotion(p) == "happy"); // "grin" maps to the smile family
+    CHECK(emotion(npc) == "tired"); // a listener with its own emotion keeps it
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE_FALSE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    CHECK(emotion(npc) == "tired");
+    CHECK(emotion(p) == "neutral");
+}
+
 TEST_CASE("behaviours: a Conversation with a broken screenplay reports the line once") {
     Game g;
     g.ground_2d({0, -0.5f}, {40, 1});

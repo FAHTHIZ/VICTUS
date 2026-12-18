@@ -72,6 +72,7 @@ void build(Rig& r, const char* id) {
     REQUIRE(e.ok());
     r.root = *e;
     r.scene.world().remove<animation::EyesComponent>(r.root); // the Face layer alone
+    r.scene.world().remove<animation::ExpressionComponent>(r.root);
     animation::AnimationSettings settings;
     settings.controllers = [&r](std::string_view) -> Result<std::string> { return r.controller; };
     r.sys = std::make_unique<animation::AnimationSystem>(settings);

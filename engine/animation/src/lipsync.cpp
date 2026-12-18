@@ -2,6 +2,7 @@
 // Lip sync, part 2: timing, voice analysis, coarticulation and the LipSync component (ADR-0349).
 #include "victus/animation/lipsync.hpp"
 #include "victus/animation/animation.hpp"
+#include "face_channels.hpp"
 #include "victus/scene/reflect.hpp"
 
 #include <algorithm>
@@ -508,11 +509,6 @@ struct FaceMesh {
     Entity holder;  // where its weights live (itself, or the node entity above a primitive)
     std::vector<std::pair<std::uint32_t, std::uint8_t>> shapes;  // target index -> MouthShape
     std::vector<std::pair<std::uint32_t, std::uint8_t>> visemes; // target index -> Viseme (viseme_* targets)
-    struct Slot {
-        float written{0}, base{0};
-        bool valid{false};
-    };
-    std::vector<Slot> applied; // per entry of shapes then visemes: what we wrote and over what
 };
 
 // Runtime state, not serialized.
@@ -555,8 +551,6 @@ Entity find_named(Scene& scene, Entity root, std::string_view name) {
 }
 
 void scan(Scene& scene, AnimationSystem& sys, Entity root, const LipSyncComponent& c, LipSyncState& st) {
-    // Keep what was written to faces that are still there, so blending never compounds.
-    std::vector<FaceMesh> previous = std::move(st.faces);
     st.faces.clear();
     std::vector<Entity> stack{root};
     while (!stack.empty()) {
@@ -583,10 +577,6 @@ void scan(Scene& scene, AnimationSystem& sys, Entity root, const LipSyncComponen
         if (!scene.world().has<MorphWeightsComponent>(e) && parent != Entity{} && scene.world().has<MorphWeightsComponent>(parent) &&
             !scene.world().has<scene::MeshRendererComponent>(parent))
             fm.holder = parent;
-        fm.applied.assign(fm.shapes.size() + fm.visemes.size(), FaceMesh::Slot{});
-        for (const FaceMesh& old : previous)
-            if (old.mesh == fm.mesh && old.holder == fm.holder && old.shapes == fm.shapes && old.visemes == fm.visemes)
-                fm.applied = old.applied;
         st.faces.push_back(std::move(fm));
     }
     const Entity jaw = find_named(scene, root, c.jaw_bone);
@@ -687,7 +677,7 @@ LipSyncStatus lipsync_status(Scene& scene, Entity e) {
     return s;
 }
 
-LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt) {
+LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt, std::uint32_t frame) {
     LipSyncStats stats;
     ecs::World& world = scene.world();
     // Structural changes first.
@@ -720,6 +710,12 @@ LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt) {
     });
     for (auto& [h, w] : add_weights)
         if (!world.has<MorphWeightsComponent>(h)) world.add<MorphWeightsComponent>(h).weights = std::move(w);
+    std::vector<Entity> holders;
+    world.each<LipSyncComponent, LipSyncState>([&](Entity, LipSyncComponent&, LipSyncState& st) {
+        for (const FaceMesh& fm : st.faces)
+            if (!world.has<FaceChannelsState>(fm.holder)) holders.push_back(fm.holder);
+    });
+    for (const Entity h : holders) ensure_face_channels(world, h);
 
     world.each<LipSyncComponent, LipSyncState>([&](Entity, LipSyncComponent& c, LipSyncState& st) {
         if (c.text != st.text || c.rate != st.rate || c.duration != st.duration || st.voice_dirty) {
@@ -748,19 +744,8 @@ LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt) {
             st.jaw_written = false;
             st.smoothed = {};
             st.smoothed_visemes = {};
-            for (FaceMesh& fm : st.faces) {
-                auto* weights = world.get<MorphWeightsComponent>(fm.holder);
-                std::size_t slot = 0;
-                auto restore = [&](std::uint32_t index) {
-                    FaceMesh::Slot& sl = fm.applied[slot++];
-                    if (weights && sl.valid && index < weights->weights.size() && weights->weights[index] == sl.written)
-                        weights->weights[index] = sl.base;
-                    sl = {};
-                };
-                for (const auto& sh : fm.shapes) restore(sh.first);
-                for (const auto& vi : fm.visemes) restore(vi.first);
-            }
-            return;
+            return; // the face channels hand the weights back
+
         }
         const VisemeWeights vw = c.playing ? sample_visemes(st.track, c.time, st.voice.get()) : VisemeWeights{1.0f};
         const MouthWeights mw = mouth_weights(vw, c.intensity);
@@ -769,20 +754,15 @@ LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt) {
             st.smoothed_visemes[i] = smooth_step(st.smoothed_visemes[i], clamp01(vw[i] * c.intensity), c.smoothing, dt);
         const float blend = clamp01(c.weight) * st.fade;
         for (FaceMesh& fm : st.faces) {
-            auto* weights = world.get<MorphWeightsComponent>(fm.holder);
-            if (!weights) continue;
+            if (!world.has<MorphWeightsComponent>(fm.holder)) continue;
             ++stats.meshes;
-            std::size_t slot = 0;
             auto write = [&](std::uint32_t index, float value) {
-                if (weights->weights.size() <= index) weights->weights.resize(index + 1u, 0.0f);
-                float& w = weights->weights[index];
-                // The Animator rewrites the weights it animates every frame; a weight that still
-                // holds our last output was not rewritten, so blend over the base it had then.
-                FaceMesh::Slot& sl = fm.applied[slot++];
-                const float base = sl.valid && w == sl.written ? sl.base : w;
-                const float out = base + (value - base) * blend;
-                sl = {out, base, true};
-                w = out;
+                // Over the Animator and the Expression layer; the expression's kept mouth share
+                // (a smile through a sentence) rides on top of the speech shape (ADR-0363).
+                const FaceChannel ch = face_channel(world, fm.holder, index, frame);
+                if (!ch) return;
+                const float target = clamp01(value + *ch.keep);
+                *ch.weight += (target - *ch.weight) * blend;
                 ++stats.weights;
             };
             for (const auto& [index, s] : fm.shapes) write(index, st.smoothed[s]);
