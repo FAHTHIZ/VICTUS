@@ -3,6 +3,7 @@
 
 #include "acoustics.hpp"
 #include "reverb.hpp"
+#include "binaural.hpp"
 #include "voice_fx.hpp"
 #include "victus/gameplay/queries.hpp"
 #include "victus/gameplay/water.hpp"
@@ -73,6 +74,8 @@ void register_components() {
                    {.min = 0, .max = 24000, .speed = 10, .tooltip = "Hz, 0 = none. Cuts the highs: a device, a muffled radio"})
             .field(&AudioSourceComponent::distortion, "distortion",
                    {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "Drive, 0-1: a cheap speaker overdriven; loudness is compensated"})
+            .field(&AudioSourceComponent::binaural, "binaural",
+                   {.tooltip = "Spatial: render through a head model (at the ear) instead of panning"})
             .commit();
         scene::Schema<AudioListenerComponent>("AudioListener", "Audio").field(&AudioListenerComponent::enabled, "enabled").commit();
         scene::Schema<AcousticMaterialComponent>("AcousticMaterial", "Audio")
@@ -102,13 +105,17 @@ namespace {
 struct FxNode {
     ma_node_base base{};
     detail::VoiceFx dsp;
+    detail::Binaural bin;            // ADR-0391, after the filters
+    std::atomic<bool> bin_on{false};
 };
 
 void fx_process(ma_node* node, const float** in, ma_uint32* in_count, float** out, ma_uint32* out_count) {
     auto* n = static_cast<FxNode*>(node);
     const ma_uint32 frames = *out_count;
     if (in_count != nullptr) *in_count = frames;
-    n->dsp.process(in != nullptr ? in[0] : nullptr, out[0], frames, ma_node_get_output_channels(node, 0));
+    const ma_uint32 ch = ma_node_get_output_channels(node, 0);
+    n->dsp.process(in != nullptr ? in[0] : nullptr, out[0], frames, ch);
+    if (n->bin_on.load(std::memory_order_acquire)) n->bin.process(out[0], ch, out[0], ch, frames);
 }
 
 ma_node_vtable kFxVtable{fx_process, nullptr, 1, 1, MA_NODE_FLAG_ALLOW_NULL_INPUT};
@@ -134,16 +141,18 @@ struct Voice {
     std::unique_ptr<ma_lpf_node> lpf;
     // Per-source filters (ADR-0390): sound -> fx -> (lpf ->) bus group, created on first use.
     std::unique_ptr<FxNode> fx;
+    bool binaural{false};         // ADR-0391: spatial through the head model instead of panning
 };
 
 struct OneShotVoice {
     std::unique_ptr<ma_sound> sound;
-    std::unique_ptr<FxNode> fx;   // per-source filters (ADR-0390)
+    std::unique_ptr<FxNode> fx;   // per-source filters (ADR-0390) and binaural (ADR-0391)
     std::string clip;
     Bus bus{Bus::Sfx};
     std::int32_t priority{128};
     std::uint64_t order{0};
     bool dying{false};            // fading out; reaped once silent
+    bool binaural{false};         // ADR-0391: re-aimed every update as the listener moves
 };
 
 // Restarts a sound that may have a fade-out stop scheduled (miniaudio keeps it otherwise).
@@ -156,8 +165,8 @@ void start_sound(ma_sound* s, bool fade_in) {
 void fade_out(ma_sound* s) { ma_sound_stop_with_fade_in_milliseconds(s, static_cast<ma_uint64>(kVoiceFadeMs)); }
 
 // miniaudio's distance models, evaluated on the CPU for voice ranking.
-float distance_gain(const ma_sound* s, const ma_vec3f& listener) {
-    if (!ma_sound_is_spatialization_enabled(s)) return 1.0f;
+float distance_gain(const ma_sound* s, const ma_vec3f& listener, bool binaural = false) {
+    if (!binaural && !ma_sound_is_spatialization_enabled(s)) return 1.0f;
     const ma_vec3f p = ma_sound_get_position(s);
     const float d = std::sqrt((p.x - listener.x) * (p.x - listener.x) + (p.y - listener.y) * (p.y - listener.y) +
                               (p.z - listener.z) * (p.z - listener.z));
@@ -375,8 +384,8 @@ struct AudioEngine::Impl {
         return g;
     }
 
-    float audibility(const ma_sound* s, Bus b, const ma_vec3f& listener) const {
-        return ma_sound_get_volume(s) * bus_gain(b) * distance_gain(s, listener);
+    float audibility(const ma_sound* s, Bus b, const ma_vec3f& listener, bool binaural = false) const {
+        return ma_sound_get_volume(s) * bus_gain(b) * distance_gain(s, listener, binaural);
     }
 
     // Where a virtual voice's playhead is now, or nullopt once a non-looping clip has ended.
@@ -439,11 +448,11 @@ struct AudioEngine::Impl {
         c.reserve(voices.size() + one_shots.size());
         for (auto& [e, v] : voices) {
             if (!live(v)) continue;
-            c.push_back({v.priority, audibility(v.sound.get(), v.bus, listener), e.bits(), &v, nullptr});
+            c.push_back({v.priority, audibility(v.sound.get(), v.bus, listener, v.binaural), e.bits(), &v, nullptr});
         }
         for (auto& o : one_shots) {
             if (o.dying || !ma_sound_is_playing(o.sound.get()) || ma_sound_at_end(o.sound.get())) continue;
-            c.push_back({o.priority, audibility(o.sound.get(), o.bus, listener), o.order, nullptr, &o});
+            c.push_back({o.priority, audibility(o.sound.get(), o.bus, listener, o.binaural), o.order, nullptr, &o});
         }
         std::sort(c.begin(), c.end(), [](const Candidate& a, const Candidate& b) {
             if (a.priority != b.priority) return a.priority > b.priority;
@@ -613,8 +622,13 @@ struct AudioEngine::Impl {
         ma_sound_set_volume(s, v.base_volume * (v.occl && v.occl_traced ? v.occl_gain : 1.0f));
         ma_sound_set_pitch(s, std::max(0.01f, c.pitch));
         ma_sound_set_looping(s, c.loop ? MA_TRUE : MA_FALSE);
+        // Binaural sources keep their position and distance model on the sound, but miniaudio's
+        // panner is off; the head model renders direction and distance (ADR-0391).
+        v.binaural = c.binaural && c.spatial && ma_engine_get_channels(&engine) == 2;
         set_voice_fx(v, {c.highpass, c.lowpass, c.distortion});
-        ma_sound_set_spatialization_enabled(s, c.spatial ? MA_TRUE : MA_FALSE);
+        if (!v.fx) v.binaural = false; // no node, no head model: plain panning
+        if (v.fx) v.fx->bin_on.store(v.binaural, std::memory_order_release);
+        ma_sound_set_spatialization_enabled(s, c.spatial && !v.binaural ? MA_TRUE : MA_FALSE);
         if (c.spatial) {
             // miniaudio's spatializer bypasses master volume and panning entirely for
             // ma_attenuation_model_none, so "no attenuation" runs as linear with zero rolloff
@@ -628,7 +642,23 @@ struct AudioEngine::Impl {
                 const ma_vec3f p = world_pos(*world);
                 ma_sound_set_position(s, p.x, p.y, p.z);
             }
+            if (v.binaural && v.fx) aim(*v.fx, s);
         }
+    }
+
+    // The source in the listener's head frame, for the binaural node.
+    void aim(FxNode& fx, const ma_sound* s) {
+        const ma_vec3f lp = ma_engine_listener_get_position(&engine, 0);
+        const ma_vec3f f = ma_engine_listener_get_direction(&engine, 0);
+        const ma_vec3f u0 = ma_engine_listener_get_world_up(&engine, 0);
+        const ma_vec3f p = ma_sound_get_position(s);
+        const math::Vec3 fwd = math::normalize(math::Vec3{f.x, f.y, f.z});
+        math::Vec3 right = math::cross(fwd, math::Vec3{u0.x, u0.y, u0.z});
+        if (math::length(right) < 1e-5f) right = {1.0f, 0.0f, 0.0f};
+        right = math::normalize(right);
+        const math::Vec3 up = math::cross(right, fwd);
+        const math::Vec3 d{p.x - lp.x, p.y - lp.y, p.z - lp.z};
+        fx.bin.set({math::dot(d, right), math::dot(d, up), math::dot(d, fwd), distance_gain(s, lp, true)});
     }
 
     void destroy(Voice& v) {
@@ -756,6 +786,7 @@ struct AudioEngine::Impl {
         const ma_uint32 ch = ma_node_get_output_channels(snd, 0);
         node->dsp.init(ma_engine_get_sample_rate(&engine));
         node->dsp.set(p);
+        node->bin.init(ma_engine_get_sample_rate(&engine));
         ma_node_config nc = ma_node_config_init();
         nc.vtable = &kFxVtable;
         nc.pInputChannels = &ch;
@@ -785,7 +816,7 @@ struct AudioEngine::Impl {
             if (!(v.fx->dsp.params() == detail::sanitize(p, v.fx->dsp.sample_rate()))) v.fx->dsp.set(p);
             return;
         }
-        if (!detail::active(p, ma_engine_get_sample_rate(&engine))) return;
+        if (!v.binaural && !detail::active(p, ma_engine_get_sample_rate(&engine))) return;
         v.fx = make_fx(v.sound.get(), p);
         if (v.fx) route(v);
     }
@@ -868,7 +899,7 @@ struct AudioEngine::Impl {
         std::vector<std::pair<Entity, Voice*>> list;
         for (auto& [e, v] : voices) {
             if (!v.sound) continue;
-            const bool on = v.occl && provider && ma_sound_is_spatialization_enabled(v.sound.get()) && live(v);
+            const bool on = v.occl && provider && (v.binaural || ma_sound_is_spatialization_enabled(v.sound.get())) && live(v);
             if (!on) {
                 if (v.occl_traced || v.lpf || v.occl_gain != 1.0f) { // turned off: restore at once
                     v.occl_traced = false;
@@ -1047,6 +1078,8 @@ struct AudioEngine::Impl {
             else ++it;
         }
         reap_one_shots();
+        for (auto& o : one_shots)
+            if (o.binaural && o.fx && o.sound) aim(*o.fx, o.sound.get());
         const ma_vec3f lp = ma_engine_listener_get_position(&engine, 0);
         const math::Vec3 listener{lp.x, lp.y, lp.z};
         dt = std::isfinite(dt) ? std::clamp(dt, 0.0f, 1.0f) : 0.0f;
@@ -1218,7 +1251,8 @@ Status AudioEngine::play_one_shot(std::string_view clip, const OneShot& o) {
     ma_sound* snd = s->get();
     ma_sound_set_volume(snd, std::max(0.0f, o.volume));
     ma_sound_set_pitch(snd, std::max(0.01f, o.pitch));
-    ma_sound_set_spatialization_enabled(snd, o.position ? MA_TRUE : MA_FALSE);
+    const bool binaural = o.binaural && o.position && ma_engine_get_channels(&impl_->engine) == 2;
+    ma_sound_set_spatialization_enabled(snd, o.position && !binaural ? MA_TRUE : MA_FALSE);
     if (o.position) ma_sound_set_position(snd, o.position->x, o.position->y, o.position->z);
     const std::string key(clip);
     if (o.max_instances > 0) {
@@ -1233,8 +1267,14 @@ Status AudioEngine::play_one_shot(std::string_view clip, const OneShot& o) {
         }
     }
     OneShotVoice v;
-    if (const detail::VoiceFxParams fx{o.highpass, o.lowpass, o.distortion}; detail::active(fx, ma_engine_get_sample_rate(&impl_->engine))) {
+    v.binaural = binaural;
+    if (const detail::VoiceFxParams fx{o.highpass, o.lowpass, o.distortion}; binaural || detail::active(fx, ma_engine_get_sample_rate(&impl_->engine))) {
         v.fx = impl_->make_fx(snd, fx);
+        if (v.fx && binaural) {
+            impl_->aim(*v.fx, snd);
+            v.fx->bin_on.store(true, std::memory_order_release);
+        }
+        if (!v.fx) v.binaural = false;
         if (v.fx) {
             ma_node_attach_output_bus(v.fx.get(), 0, impl_->group_node(o.bus), 0);
             ma_node_attach_output_bus(snd, 0, v.fx.get(), 0);

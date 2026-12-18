@@ -22,7 +22,7 @@ audio::Bus check_bus(lua_State* L, int idx, audio::Bus fallback) {
 
 
 // audio.play(clip, { volume=, pitch=, bus=, position=, priority=, max_instances=, highpass=, lowpass=,
-//                    distortion= }) -> boolean
+//                    distortion=, binaural= }) -> boolean
 int audio_play(lua_State* L) {
     const char* clip = luaL_checkstring(L, 1);
     audio::OneShot o;
@@ -54,6 +54,10 @@ int audio_play(lua_State* L) {
         lua_pop(L, 1);
         lua_getfield(L, 2, "distortion");
         if (!lua_isnil(L, -1)) o.distortion = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        // Binaural (ADR-0391): needs a position.
+        lua_getfield(L, 2, "binaural");
+        if (!lua_isnil(L, -1)) o.binaural = lua_toboolean(L, -1) != 0;
         lua_pop(L, 1);
     } else if (!lua_isnoneornil(L, 2)) {
         luaL_typeerror(L, 2, "table");

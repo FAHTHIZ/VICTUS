@@ -76,6 +76,9 @@ struct AudioSourceComponent {
     float highpass{0.0f};          // Hz
     float lowpass{0.0f};           // Hz
     float distortion{0.0f};        // drive [0, 1], loudness-compensated soft clip
+    // Binaural (ADR-0391, spatial only): a spherical-head model (time and level difference, head
+    // shadow, near field) instead of level panning, for voices close to the listener's ears.
+    bool binaural{false};
     friend bool operator==(const AudioSourceComponent&, const AudioSourceComponent&) = default;
 };
 
@@ -142,6 +145,7 @@ struct OneShot {
     float highpass{0.0f};               // per-source filters (ADR-0390), see AudioSourceComponent
     float lowpass{0.0f};
     float distortion{0.0f};
+    bool binaural{false};               // ADR-0391, with a position only
 };
 
 struct AudioStats {
