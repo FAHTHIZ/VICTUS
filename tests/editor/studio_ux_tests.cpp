@@ -3397,3 +3397,30 @@ TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR
     h.ed->request_export_close();
     h.frames(2);
 }
+
+TEST_CASE("start screen: sample.json gives samples a beginner summary, tags and order (ADR-0405)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    const sfs::path samples =
+        sfs::temp_directory_path() / ("victus_samples_" + Uuid::generate().to_string().substr(0, 8));
+    REQUIRE(project::Project::create(samples / "a_dev", "Alpha Checks", "2d").ok());
+    REQUIRE(project::Project::create(samples / "b_game", "Beta Game", "2d").ok());
+    REQUIRE(project::Project::create(samples / "c_game", "Gamma Game", "2d").ok());
+    { std::ofstream(samples / "a_dev" / "sample.json") << R"({"audience": "developers", "order": 0})"; }
+    { std::ofstream(samples / "b_game" / "sample.json") << R"({"order": 2, "tags": ["2D", "Platformer"]})"; }
+    { std::ofstream(samples / "c_game" / "README.md") << "# Gamma\n\nWritten for contributors.\n"; }
+    { std::ofstream(samples / "c_game" / "sample.json") << R"({"order": 1, "summary": "Collect the gems."})"; }
+    Studio s;
+    REQUIRE(s.init(samples));
+    const auto& list = s.ed->samples();
+    REQUIRE(list.size() == 3);
+    CHECK(list[0].name == "Gamma Game"); // order 1
+    CHECK(list[0].summary == "Collect the gems.");
+    CHECK(list[1].name == "Beta Game");
+    CHECK(list[1].tags == "2D - Platformer");
+    CHECK(list[2].name == "Alpha Checks"); // developer samples go last whatever their order
+    CHECK(list[2].for_developers);
+    s.ed->set_launcher_page(editor::LauncherPage::Samples);
+    s.frames(2);
+    std::error_code ec;
+    sfs::remove_all(samples, ec);
+}

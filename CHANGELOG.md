@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Samples page: optional `sample.json` (summary, tags, audience, order); shipped samples get plain-language summaries and Reference Scenes is labelled for engine developers and listed last (ADR-0405).
 - Export dialog suggests `<project> Export` next to the project and warns before Export when the folder is inside the project; the old `<project>/build` default was always refused. Demo timelines gain `export open`, `export run` and `export close` (ADR-0404).
 - Export dialog names the system the game runs on (Windows PCs, Macs or Linux computers), suggests zipping the folder and says to export on each other system.
 - New Project page: a "First time making a game?" link opens the guided lessons (ADR-0403).

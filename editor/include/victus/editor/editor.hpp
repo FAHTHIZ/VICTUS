@@ -128,7 +128,10 @@ struct HelpTopic {
 struct SampleInfo {
     fs::Path dir;
     std::string name;    // from victus.project
-    std::string summary; // first paragraph of its README.md
+    std::string summary; // sample.json "summary", else the first paragraph of its README.md
+    std::string tags;    // sample.json "tags" joined with " - ", e.g. "2D - Top-down - Beginner"
+    bool for_developers{false}; // sample.json "audience": "developers"; listed last and labelled
+    int order{100};             // sample.json "order": lower first
 };
 
 // One entry of Inspector > Add Component.
