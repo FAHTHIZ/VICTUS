@@ -9,6 +9,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <limits>
+#include <random>
 #include <thread>
 #include <set>
 
@@ -284,6 +286,67 @@ TEST_CASE("streamer reads cells on jobs and cancels loads no source wants") {
     CHECK(s.size() == 0);
 }
 
+TEST_CASE("streamer stays consistent under teleports, fast movement and memory pressure") {
+    // Issue #5 stress case: the source jumps between areas, moves fast in random directions and
+    // the memory pressure flaps while cells read on jobs. After every update a cell is either
+    // wholly in the scene (Active) or not at all, nothing is duplicated, and edits survive.
+    register_components();
+    LineWorld w("victus_world_stress", 8);
+    jobs::JobSystem js(2);
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path, &js);
+    std::mt19937 rng(5);
+    std::uniform_real_distribution<float> where(-200.0f, 1000.0f);
+    std::uniform_real_distribution<float> speed(-300.0f, 300.0f);
+    std::uniform_int_distribution<int> pick(0, 9);
+    float x = 50.0f;
+    bool moved = false;
+    for (int i = 0; i < 600; ++i) {
+        const int r = pick(rng);
+        if (r == 0) x = where(rng); // teleport / area transition
+        const float v = r < 5 ? speed(rng) : 0.0f;
+        x += v * (1.0f / 30.0f);
+        st.set_pressure(r == 9 ? 1.0f : (r == 8 ? 0.5f : 0.0f));
+        const std::vector<StreamingSource> src{StreamingSource{{x, 0, 0}, 1.0f, {v, 0, 0}}};
+        st.update(s, src);
+        std::size_t active = 0;
+        for (std::size_t c = 0; c < w.desc.cells.size(); ++c) {
+            const bool is_active = st.state(w.desc.cells[c].id) == CellState::Active;
+            const Entity e = s.find(w.props[c]);
+            REQUIRE(is_active == (e != scene::kNullEntity));
+            if (!is_active) continue;
+            ++active;
+            REQUIRE(s.children(e).size() == 1);
+            if (c == 0 && !moved) {
+                s.world().get<Transform>(e)->position.z = 33.0f;
+                moved = true;
+            }
+        }
+        REQUIRE(s.size() == 2 * active);
+        CHECK(st.stats().pressure == doctest::Approx(r == 9 ? 1.0f : (r == 8 ? 0.5f : 0.0f)));
+        if (i % 50 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(st.stats().failed == 0);
+
+    // Settle at cell 0 under full pressure: its own cell still loads and the edit came back.
+    st.set_pressure(1.0f);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (st.state(w.desc.cells[0].id) != CellState::Active && std::chrono::steady_clock::now() < deadline) {
+        st.update(s, at(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(st.state(w.desc.cells[0].id) == CellState::Active);
+    if (moved) CHECK(s.world().get<Transform>(s.find(w.props[0]))->position.z == doctest::Approx(33.0f));
+
+    // Leave the world entirely: everything unloads and no stray entities stay behind.
+    st.set_pressure(0.0f);
+    st.update(s, at(-5000));
+    st.wait_idle();
+    st.update(s, at(-5000));
+    CHECK(st.stats().active == 0);
+    CHECK(s.size() == 0);
+}
+
 TEST_CASE("streamer reports missing cells as failed") {
     register_components();
     LineWorld w("victus_world_missing", 2);
@@ -366,4 +429,130 @@ TEST_CASE("gather_sources uses streaming source entities, else the fallback") {
     REQUIRE(one.size() == 1);
     CHECK(one[0].position.x == doctest::Approx(5));
     CHECK(one[0].radius_scale == doctest::Approx(2));
+}
+
+TEST_CASE("streamer prefetches the cells ahead of a moving source, after the cells it needs now (ADR-0302)") {
+    register_components();
+    LineWorld w("victus_world_prefetch", 4);
+    const auto& cells = w.desc.cells;
+    const auto moving = [](float x, float vx) { return std::vector<StreamingSource>{StreamingSource{{x, 0, 0}, 1.0f, {vx, 0, 0}}}; };
+
+    // Standing still at x=50: cells 0 and 1 only.
+    {
+        Scene s;
+        WorldStreamer st(w.desc, w.dir.path);
+        for (int i = 0; i < 4; ++i) st.update(s, moving(50, 0));
+        CHECK(st.state(cells[2].id) == CellState::Unloaded);
+        CHECK(st.stats().prefetching == 0);
+    }
+    // Driving +X at 100 m/s: in 2 s it would be 200 m on, capped at 2 x 60 = 120 m (x=170), so
+    // cell 2 (from x=200, 30 m from there) is prefetched; cell 3 is not.
+    {
+        Scene s;
+        StreamerSettings one;
+        one.max_loading = 1;
+        WorldStreamer st(w.desc, w.dir.path, nullptr, {}, one);
+        st.update(s, moving(50, 100));
+        CHECK(st.stats().prefetching == 1);
+        CHECK(st.state(cells[0].id) == CellState::Active); // current cells first
+        CHECK(st.state(cells[2].id) == CellState::Unloaded);
+        for (int i = 0; i < 3; ++i) st.update(s, moving(50, 100));
+        CHECK(st.state(cells[1].id) == CellState::Active);
+        CHECK(st.state(cells[2].id) == CellState::Active);
+        CHECK(st.state(cells[3].id) == CellState::Unloaded);
+        CHECK(s.find(w.props[2]) != scene::kNullEntity);
+        // Stopping: the prefetched cell is beyond radius + margin (150 m away) and unloads.
+        st.update(s, moving(50, 0));
+        CHECK(st.state(cells[2].id) == CellState::Unloaded);
+        // Driving the other way prefetches nothing new (there is nothing behind cell 0).
+        st.update(s, moving(50, -100));
+        CHECK(st.state(cells[2].id) == CellState::Unloaded);
+    }
+    // Prefetch off.
+    {
+        Scene s;
+        StreamerSettings off;
+        off.prefetch_seconds = 0;
+        WorldStreamer st(w.desc, w.dir.path, nullptr, {}, off);
+        for (int i = 0; i < 4; ++i) st.update(s, moving(50, 100));
+        CHECK(st.state(cells[2].id) == CellState::Unloaded);
+    }
+}
+
+TEST_CASE("streamer keeps fewer cells under memory pressure but never the one a source is in (ADR-0302)") {
+    register_components();
+    LineWorld w("victus_world_pressure", 4);
+    const auto& cells = w.desc.cells;
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path);
+    const std::vector<StreamingSource> src{StreamingSource{{40, 0, 0}, 1.0f, {100, 0, 0}}};
+    for (int i = 0; i < 4; ++i) st.update(s, src);
+    CHECK(st.state(cells[0].id) == CellState::Active);
+    CHECK(st.state(cells[1].id) == CellState::Active); // 60 m away: at the load radius
+    CHECK(st.state(cells[2].id) == CellState::Active); // prefetched
+
+    // Over budget: radius 30 m, no prefetch. Cell 1 (60 m > 30 + 20) and cell 2 unload, cell 0 stays.
+    st.set_pressure(1.0f);
+    st.update(s, src);
+    CHECK(st.state(cells[0].id) == CellState::Active);
+    CHECK(st.state(cells[1].id) == CellState::Unloaded);
+    CHECK(st.state(cells[2].id) == CellState::Unloaded);
+    CHECK(st.stats().pressure == doctest::Approx(1.0f));
+    CHECK(st.stats().pressure_unloads == 2);
+    CHECK(st.stats().prefetching == 0);
+    CHECK(s.find(w.props[0]) != scene::kNullEntity);
+
+    // Even a zero minimum scale keeps the source's own cell.
+    StreamerSettings tight;
+    tight.pressure_min_scale = 0.0f;
+    Scene s2;
+    WorldStreamer st2(w.desc, w.dir.path, nullptr, {}, tight);
+    st2.set_pressure(1.0f);
+    for (int i = 0; i < 3; ++i) st2.update(s2, src);
+    CHECK(st2.state(cells[0].id) == CellState::Active);
+    CHECK(st2.stats().active == 1);
+
+    // Pressure gone: the cells come back, with the state they had.
+    st.set_pressure(0.0f);
+    for (int i = 0; i < 4; ++i) st.update(s, src);
+    CHECK(st.state(cells[1].id) == CellState::Active);
+    CHECK(st.state(cells[2].id) == CellState::Active);
+    // Out-of-range and non-finite pressure is clamped.
+    st.set_pressure(7.0f);
+    CHECK(st.pressure() == doctest::Approx(1.0f));
+    st.set_pressure(std::numeric_limits<float>::quiet_NaN());
+    CHECK(st.pressure() == 0.0f);
+}
+
+TEST_CASE("residency_pressure rises over the last 15 percent of the budget (ADR-0302)") {
+    CHECK(residency_pressure(900, 0, true) == 0.0f); // no budget
+    CHECK(residency_pressure(80, 100, false) == 0.0f);
+    CHECK(residency_pressure(85, 100, false) == doctest::Approx(0.0f));
+    CHECK(residency_pressure(925, 1000, false) == doctest::Approx(0.5f));
+    CHECK(residency_pressure(100, 100, false) == doctest::Approx(1.0f));
+    CHECK(residency_pressure(10, 100, true) == 1.0f); // in-use assets held it over budget
+}
+
+TEST_CASE("gather_sources estimates source velocity between calls (ADR-0302)") {
+    register_components();
+    Scene s;
+    const Entity e = s.create("player");
+    s.world().add<StreamingSourceComponent>(e, StreamingSourceComponent{});
+    s.update_transforms();
+    auto first = gather_sources(s, nullptr, 0.5f);
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].velocity.x == 0.0f); // nothing to compare with yet
+    s.world().get<Transform>(e)->position = {10, 0, -5};
+    s.update_transforms();
+    auto second = gather_sources(s, nullptr, 0.5f);
+    REQUIRE(second.size() == 1);
+    CHECK(second[0].velocity.x == doctest::Approx(20.0f));
+    CHECK(second[0].velocity.z == doctest::Approx(-10.0f));
+    // Without dt there is no estimate; the fallback takes the velocity it is given.
+    CHECK(gather_sources(s)[0].velocity.x == 0.0f);
+    s.world().get<StreamingSourceComponent>(e)->enabled = false;
+    const math::Vec3 cam{0, 0, 0}, vel{3, 0, 0};
+    auto fb = gather_sources(s, &cam, 0.5f, &vel);
+    REQUIRE(fb.size() == 1);
+    CHECK(fb[0].velocity.x == doctest::Approx(3.0f));
 }

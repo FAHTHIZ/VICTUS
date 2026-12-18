@@ -72,3 +72,24 @@ TEST_CASE("device class: desktop") {
     const DeviceClass mali = phone("vulkan (Mali-G52 MC2, Mali-G52 MC2)");
     CHECK(mali.reason == "Mali-G52: entry-level GPU");
 }
+
+TEST_CASE("residency policy: phones get a RAM-sized asset budget and streaming, desktop is unchanged (ADR-0302)") {
+    const auto policy = [](bool mobile, std::uint32_t ram, QualityTier tier = QualityTier::Medium) {
+        return residency_policy({"vulkan (Mali-G52 MC2)", mobile, ram, true}, tier);
+    };
+    CHECK(policy(true, 3072).budget_mb == 512);
+    CHECK(policy(true, 4096).budget_mb == 640);
+    CHECK(policy(true, 6144).budget_mb == 1024);
+    CHECK(policy(true, 8192).budget_mb == 1344);
+    CHECK(policy(true, 16384).budget_mb == 1536); // capped
+    CHECK(policy(true, 1024).budget_mb == 256);   // floor
+    CHECK(policy(true, 0).budget_mb == 512);      // RAM unknown
+    CHECK(policy(true, 3072, QualityTier::Low).budget_mb == 384);
+    CHECK(policy(true, 1024, QualityTier::Low).budget_mb == 192);
+    CHECK(policy(true, 4096).mip_streaming);
+    CHECK(policy(true, 4096).reason.find("640 MB") != std::string::npos);
+    for (std::uint32_t mb = 512; mb <= 32768; mb += 512) CHECK(policy(true, mb).budget_mb % 64 == 0);
+    // Desktop: unlimited, streaming left to the project.
+    CHECK(policy(false, 2048).budget_mb == 0);
+    CHECK_FALSE(policy(false, 65536).mip_streaming);
+}

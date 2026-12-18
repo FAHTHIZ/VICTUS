@@ -32,4 +32,17 @@ struct DeviceClass {
 // tier). RAM and missing compute only ever lower the result.
 [[nodiscard]] DeviceClass classify_device(const DeviceProfile& device, QualityTier fallback);
 
+// Asset residency defaults for `rendering.asset_budget_mb = -1` ("auto", ADR-0302). Phones share
+// one pool of RAM between the OS, the game's CPU heap and the GPU, and the OS kills a game that
+// grows too far, so on mobile the budget is a sixth of system RAM (256 MB to 1536 MB, in 64 MB
+// steps; 512 MB when RAM is unknown; three quarters of that at the Low tier) and texture mip
+// streaming is on. On desktop the budget stays unlimited and streaming stays as the project says,
+// so "auto" changes nothing there.
+struct ResidencyPolicy {
+    std::uint32_t budget_mb{0}; // 0 = unlimited
+    bool mip_streaming{false};
+    std::string reason;
+};
+[[nodiscard]] ResidencyPolicy residency_policy(const DeviceProfile& device, QualityTier tier);
+
 } // namespace victus::render
