@@ -246,6 +246,9 @@ struct FoliageComponent {
     float min_height{0.0f}, max_height{1.0f}; // normalized terrain height range
     float offset{0.0f};             // metres along the instance's up (negative sinks it)
     float draw_distance{150.0f};    // metres from the camera
+    // Metres before draw_distance over which clusters dissolve (screen-door dither, smoothed by
+    // TAA) instead of popping out (ADR-0407). 0 = hard cut.
+    float fade_distance{20.0f};
     std::uint32_t seed{1};
     std::uint32_t max_instances{100000}; // the grid is coarsened to stay below this
 };
