@@ -992,6 +992,28 @@ void first_person_step(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw,
 
 // ---- lights (ADR-0343) ---------------------------------------------------------------------
 
+// The loudness envelope of a #voice= clip (decoded and analysed once per path), or null when it
+// cannot be read; the line then lip-syncs from its text alone.
+const animation::VoiceEnvelope* voice_envelope(ScriptHost::Impl& h, Entity e, const std::string& clip) {
+    auto& cache = h.behaviours.voices;
+    if (const auto it = cache.find(clip); it != cache.end()) return it->second.get();
+    std::shared_ptr<const animation::VoiceEnvelope> env;
+    std::string error;
+    if (auto file = fs::resolve_under(h.options.assets_root, clip); !file) {
+        error = file.error().message;
+    } else if (auto bytes = fs::read_binary(*file, 64ull << 20); !bytes) {
+        error = bytes.error().message;
+    } else if (auto pcm = audio::decode_clip_mono(*bytes); !pcm) {
+        error = pcm.error().message;
+    } else {
+        auto v = std::make_shared<animation::VoiceEnvelope>(animation::analyse_voice(pcm->samples, pcm->sample_rate));
+        if (!v->openness.empty()) env = std::move(v);
+        else error = "no samples";
+    }
+    if (!error.empty()) warn_once(h, e, std::format("Conversation voice '{}' cannot drive lip sync: {}", clip, error));
+    return cache.emplace(clip, std::move(env)).first->second.get();
+}
+
 void play_at(ScriptHost::Impl& h, Scene& s, Entity e, const std::string& clip, const char* what) {
     if (clip.empty()) return;
     auto* a = audio::engine_of(s);
@@ -2084,7 +2106,10 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                     double v = 0;
                     if (std::from_chars(d.data(), d.data() + d.size(), v).ec == std::errc{}) duration = static_cast<float>(v);
                 }
-                if (cfg.lip_sync) (void)animation::speak(s, sp, line.text, nullptr, duration);
+                const std::string_view voice = line.tag("voice");
+                const animation::VoiceEnvelope* env =
+                    cfg.lip_sync && !voice.empty() ? voice_envelope(h, sp, std::string(voice)) : nullptr;
+                if (cfg.lip_sync) (void)animation::speak(s, sp, line.text, env, env ? 0.0f : duration);
                 if (cfg.expressions) set_expression(s, sp, expression_for(line.emotion));
             }
             if (const std::string_view voice = line.tag("voice"); !voice.empty()) play_at(h, s, sp.is_null() ? tr : sp, std::string(voice), "Conversation voice");
@@ -2124,7 +2149,6 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
         if (!c->talking) {
             const bool requested = c->requested;
             if (requested) {
-                c->requested = false;
                 if (who.is_null())
                     for (const Entity q : tags.get(cfg.player_tag))
                         if (q != tr && s.world().alive(q)) {
@@ -2134,7 +2158,8 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
             }
             if (who.is_null() || !active) continue;
             if (!requested && cfg.once && c->conversations > 0) continue;
-            if (!b.talking.is_null() && b.talking != tr) continue;
+            if (!b.talking.is_null() && b.talking != tr) continue; // a request waits for the box
+            c->requested = false;
             const auto* in = input_for(h, who);
             if (!requested && cfg.press_to_talk && !action_pressed(h, in, "interact")) {
                 if (entered || b.message_left <= 0) {

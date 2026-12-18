@@ -1424,7 +1424,9 @@ Status write_wav(const fs::Path& path, const float* data, std::size_t frames, st
     return fs::write_atomic(path, encode_wav(data, frames, channels, rate));
 }
 
-Result<ClipInfo> inspect_clip(std::span<const std::uint8_t> bytes, std::uint64_t max_frames) {
+namespace {
+// Decodes `bytes` to f32; `mono`, when given, receives the channel-averaged samples.
+Result<ClipInfo> decode_clip(std::span<const std::uint8_t> bytes, std::uint64_t max_frames, std::vector<float>* mono) {
     if (bytes.empty()) return make_error(ErrorCode::ParseError, "audio clip is empty");
     // f32 output so every decoder goes through the same conversion path the engine uses.
     const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
@@ -1445,6 +1447,16 @@ Result<ClipInfo> inspect_clip(std::span<const std::uint8_t> bytes, std::uint64_t
             ma_uint64 got = 0;
             const ma_result rr = ma_decoder_read_pcm_frames(&decoder, scratch.data(), kChunk, &got);
             info.frames += got;
+            if (mono && info.frames <= max_frames) {
+                const std::size_t base = mono->size();
+                mono->resize(base + static_cast<std::size_t>(got));
+                const float k = 1.0f / static_cast<float>(info.channels);
+                for (std::size_t f = 0; f < static_cast<std::size_t>(got); ++f) {
+                    float sum = 0;
+                    for (std::uint32_t c = 0; c < info.channels; ++c) sum += scratch[f * info.channels + c];
+                    (*mono)[base + f] = sum * k;
+                }
+            }
             if (info.frames > max_frames) {
                 status = make_error(ErrorCode::LimitExceeded, "audio clip is longer than the allowed length");
                 break;
@@ -1460,6 +1472,19 @@ Result<ClipInfo> inspect_clip(std::span<const std::uint8_t> bytes, std::uint64_t
     ma_decoder_uninit(&decoder);
     if (!status.ok()) return std::move(status).error();
     return info;
+}
+} // namespace
+
+Result<ClipInfo> inspect_clip(std::span<const std::uint8_t> bytes, std::uint64_t max_frames) {
+    return decode_clip(bytes, max_frames, nullptr);
+}
+
+Result<MonoClip> decode_clip_mono(std::span<const std::uint8_t> bytes, std::uint64_t max_frames) {
+    MonoClip out;
+    auto info = decode_clip(bytes, max_frames, &out.samples);
+    if (!info) return std::move(info).error();
+    out.sample_rate = info->sample_rate;
+    return out;
 }
 
 } // namespace victus::audio
