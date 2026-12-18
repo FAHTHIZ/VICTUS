@@ -210,6 +210,7 @@ const char* to_string(AssetKind kind) noexcept {
     case AssetKind::Sequence: return "sequence";
     case AssetKind::StringTable: return "string_table";
     case AssetKind::AnimController: return "anim_controller";
+    case AssetKind::Dialogue: return "dialogue";
     default: return "unknown";
     }
 }

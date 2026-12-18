@@ -48,6 +48,7 @@ enum class Category : std::uint8_t {
     Scene,          // the scene file itself does not load
     Entity,         // a component on an entity in a scene or prefab
     Localization,   // .vstrings string tables and the keys scenes and scripts use (ADR-0301)
+    Dialogue,       // .vdlg screenplays (ADR-0351)
 };
 
 [[nodiscard]] std::string_view to_string(Severity s) noexcept;   // "error", "warning"
