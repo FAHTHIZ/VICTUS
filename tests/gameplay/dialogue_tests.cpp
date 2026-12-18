@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+// Dialogue screenplay format and runner (ADR-0350).
+#include "victus/gameplay/dialogue.hpp"
+
+#include <doctest.h>
+
+#include <memory>
+#include <string>
+
+using namespace victus;
+using namespace victus::gameplay;
+
+namespace {
+
+std::shared_ptr<const Dialogue> compile(std::string_view text, std::vector<DialogueDiagnostic>* warnings = nullptr) {
+    auto r = parse_dialogue(text, warnings);
+    if (!r) FAIL(r.error().message);
+    return std::make_shared<const Dialogue>(std::move(r.value()));
+}
+
+constexpr std::string_view kGate = R"(// The gate at night
+# start
+Guard (angry): Halt! Who goes there?
+Guard: State your business, {player_name}.
+* I'm a traveller. -> friendly
+* [if has_pass] Show the pass. -> pass  <<set showed_pass = true>>
+* None of yours! -> angry
+    <<set rudeness += 1>>
+    <<event guard_insulted>>
+
+# friendly
+Guard (smile): Welcome, then. #voice=vo/guard_welcome.ogg #camera=close
+<<set met_guard = true>>
+<<event gate_open>>
+-> END
+
+# pass
+Guard (surprise): The king's seal!
+-> friendly
+
+# angry
+<<if rudeness >= 2>>
+Guard (angry): That's it. Guards!
+<<event combat>>
+<<elseif rudeness == 1>>
+Guard (frown): Watch your tongue.
+<<else>>
+Guard: Hm.
+<<endif>>
+)";
+
+} // namespace
+
+TEST_CASE("dialogue parses a screenplay into sections, speakers and variables") {
+    std::vector<DialogueDiagnostic> warnings;
+    auto d = compile(kGate, &warnings);
+    REQUIRE(d->sections.size() == 4);
+    CHECK(d->sections[0].name == "start");
+    CHECK(d->section("angry") != nullptr);
+    REQUIRE(d->speakers.size() == 1);
+    CHECK(d->speakers[0] == "Guard");
+    CHECK(d->variables == std::vector<std::string>{"met_guard", "rudeness", "showed_pass"});
+    CHECK(warnings.empty());
+}
+
+TEST_CASE("dialogue runner plays lines, substitutes text and follows choices") {
+    DialogueRunner r(compile(kGate));
+    r.set_variable("player_name", DialogueValue("Ada"));
+    REQUIRE(r.start());
+    REQUIRE(r.state() == DialogueState::Line);
+    CHECK(r.line().speaker == "Guard");
+    CHECK(r.line().emotion == "angry");
+    CHECK(r.line().text == "Halt! Who goes there?");
+    r.advance();
+    CHECK(r.line().text == "State your business, Ada.");
+    CHECK(r.line().emotion.empty());
+    r.advance();
+    REQUIRE(r.state() == DialogueState::Choice);
+    REQUIRE(r.choices().size() == 2); // the pass option is hidden without has_pass
+    CHECK(r.choices()[1].text == "None of yours!");
+    REQUIRE(r.choose(0));
+    REQUIRE(r.state() == DialogueState::Line);
+    CHECK(r.line().emotion == "smile");
+    CHECK(r.line().tag("voice") == "vo/guard_welcome.ogg");
+    CHECK(r.line().tag("camera") == "close");
+    CHECK(r.line().text == "Welcome, then.");
+    r.advance();
+    CHECK(r.state() == DialogueState::Ended);
+    CHECK(dialogue_truthy(r.variable("met_guard")));
+    CHECK(r.take_events() == std::vector<std::string>{"gate_open"});
+    CHECK(r.visited("friendly"));
+    CHECK_FALSE(r.visited("angry"));
+}
+
+TEST_CASE("dialogue choice commands, conditions and if/elseif/else branches") {
+    DialogueRunner r(compile(kGate));
+    // first insult: rudeness 1 -> "Watch your tongue."
+    REQUIRE(r.start());
+    r.advance();
+    r.advance();
+    REQUIRE(r.choose(1));
+    CHECK(r.take_events() == std::vector<std::string>{"guard_insulted"});
+    CHECK(r.line().text == "Watch your tongue.");
+    CHECK(r.line().emotion == "frown");
+    r.advance();
+    CHECK(r.state() == DialogueState::Ended);
+    // second insult: rudeness 2 -> combat; variables persist between conversations
+    REQUIRE(r.start());
+    r.advance();
+    r.advance();
+    REQUIRE(r.choose(1));
+    CHECK(r.line().text == "That's it. Guards!");
+    r.advance();
+    CHECK(r.take_events() == std::vector<std::string>{"guard_insulted", "combat"});
+    CHECK(r.variable("rudeness").as_number() == 2.0);
+    // a resolver supplies outside state (an inventory item) to the guarded option
+    r.set_resolver([](std::string_view name) -> std::optional<DialogueValue> {
+        if (name == "has_pass") return DialogueValue(true);
+        return std::nullopt;
+    });
+    REQUIRE(r.start());
+    r.advance();
+    r.advance();
+    REQUIRE(r.choices().size() == 3);
+    CHECK(r.choices()[1].text == "Show the pass.");
+    CHECK(r.choices()[1].option == 1);
+    REQUIRE(r.choose(1));
+    CHECK(dialogue_truthy(r.variable("showed_pass")));
+    CHECK(r.line().text == "The king's seal!");
+    r.advance();
+    CHECK(r.line().text == "Welcome, then.");
+    CHECK_FALSE(r.choose(5));
+}
+
+TEST_CASE("dialogue implicit start, narration, waits and option fallthrough") {
+    auto d = compile(R"(The wind howls.
+: Note: the narrator can use colons.
+Old Man: Take this.
+<<wait 0.5>>
+* Thanks.
+* No.
+  <<set refused = true>>
+Old Man: Refused is {refused}.
+)");
+    DialogueRunner r(d);
+    REQUIRE(r.start());
+    CHECK(r.line().speaker.empty());
+    CHECK(r.line().text == "The wind howls.");
+    r.advance();
+    CHECK(r.line().speaker.empty());
+    CHECK(r.line().text == "Note: the narrator can use colons.");
+    r.advance();
+    CHECK(r.line().speaker == "Old Man");
+    r.advance();
+    REQUIRE(r.state() == DialogueState::Waiting);
+    CHECK_FALSE(r.update(0.25f));
+    CHECK(r.update(0.3f));
+    REQUIRE(r.state() == DialogueState::Choice);
+    REQUIRE(r.choose(1));
+    CHECK(r.line().text == "Refused is true.");
+}
+
+TEST_CASE("dialogue expressions") {
+    std::map<std::string, DialogueValue, std::less<>> vars;
+    vars["gold"] = DialogueValue(12.0);
+    vars["name"] = DialogueValue("Ada");
+    const auto eval = [&](std::string_view e) {
+        auto r = evaluate_dialogue_expression(e, vars);
+        REQUIRE(r.ok());
+        return r.value();
+    };
+    CHECK(eval("gold >= 10 && name == \"Ada\"").as_bool());
+    CHECK_FALSE(eval("!(gold > 5) || unknown").as_bool());
+    CHECK(eval("gold * 2 + 1").as_number() == 25.0);
+    CHECK(eval("gold / 0").as_number() == 0.0);
+    CHECK(dialogue_to_string(eval("name + \" has \" + gold")) == "Ada has 12");
+    CHECK(eval("unknown == false").as_bool());
+    CHECK(eval("unknown == 0").as_bool());
+    CHECK(eval("-gold < 0").as_bool());
+    CHECK_FALSE(evaluate_dialogue_expression("gold >", vars).ok());
+    CHECK_FALSE(evaluate_dialogue_expression("nope(1)", vars).ok());
+    CHECK_FALSE(evaluate_dialogue_expression("\"open", vars).ok());
+}
+
+TEST_CASE("dialogue reports errors with line numbers and warns about orphans") {
+    const auto err = [](std::string_view text) {
+        auto r = parse_dialogue(text);
+        REQUIRE_FALSE(r.ok());
+        return r.error().message;
+    };
+    CHECK(err("A: hi\n-> nowhere\n").find("line 2") != std::string::npos);
+    CHECK(err("A: hi\n<<if x>>\nA: x\n").find("<<endif>>") != std::string::npos);
+    CHECK(err("<<endif>>\n").find("without") != std::string::npos);
+    CHECK(err("# a\nA: hi\n# a\n").find("twice") != std::string::npos);
+    CHECK(err("A: {gold >}\n").find("line 1") != std::string::npos);
+    CHECK(err("<<dance>>\n").find("unknown command") != std::string::npos);
+    CHECK(err("* [if x Show -> a\n").find("']'") != std::string::npos);
+    std::vector<DialogueDiagnostic> warnings;
+    REQUIRE(parse_dialogue("# start\nA: hi\n# lonely\nB: nobody comes here\n", &warnings).ok());
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].line == 4);
+}
+
+TEST_CASE("dialogue loops are bounded and visited() works in conditions") {
+    auto d = compile("# start\n<<set n += 1>>\n-> start\n");
+    DialogueRunner r(d);
+    REQUIRE(r.start());
+    CHECK(r.state() == DialogueState::Ended);
+    REQUIRE_FALSE(r.errors().empty());
+
+    DialogueRunner v(compile(R"(# start
+<<if visited("shop")>>
+Clerk: Back again?
+<<else>>
+Clerk: Welcome!
+<<endif>>
+-> shop
+# shop
+Clerk: What'll it be?
+)"));
+    REQUIRE(v.start());
+    CHECK(v.line().text == "Welcome!");
+    v.advance();
+    CHECK(v.line().text == "What'll it be?");
+    v.advance();
+    REQUIRE(v.start());
+    CHECK(v.line().text == "Back again?");
+    CHECK(v.start("shop"));
+    CHECK_FALSE(v.start("missing"));
+}

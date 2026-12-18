@@ -1,0 +1,897 @@
+// SPDX-License-Identifier: Apache-2.0
+// Dialogue screenplay compiler, expression evaluator and runner (ADR-0350).
+#include "victus/gameplay/dialogue.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <set>
+
+namespace victus::gameplay {
+namespace {
+
+using Vars = std::map<std::string, DialogueValue, std::less<>>;
+using Op = DialogueInstruction::Op;
+
+[[nodiscard]] bool is_space(char c) noexcept { return c == ' ' || c == '\t' || c == '\r'; }
+[[nodiscard]] bool is_ident_start(char c) noexcept {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+[[nodiscard]] bool is_ident(char c) noexcept { return is_ident_start(c) || (c >= '0' && c <= '9') || c == '.'; }
+
+[[nodiscard]] std::string_view trim(std::string_view s) noexcept {
+    while (!s.empty() && is_space(s.front())) s.remove_prefix(1);
+    while (!s.empty() && is_space(s.back())) s.remove_suffix(1);
+    return s;
+}
+
+[[nodiscard]] bool valid_name(std::string_view s) noexcept {
+    if (s.empty() || !is_ident_start(s.front())) return false;
+    return std::all_of(s.begin(), s.end(), [](char c) { return is_ident(c) || c == '-'; });
+}
+
+// Removes a `//` comment that is not inside quotes.
+[[nodiscard]] std::string_view strip_comment(std::string_view s) noexcept {
+    char quote = 0;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (quote) {
+            if (c == '\\') ++i;
+            else if (c == quote) quote = 0;
+        } else if (c == '"') {
+            quote = c;
+        } else if (c == '/' && i + 1 < s.size() && s[i + 1] == '/' && (i == 0 || s[i - 1] != ':')) {
+            return s.substr(0, i); // `:` guard keeps URLs such as https:// in text
+        }
+    }
+    return s;
+}
+
+// ---------------------------------------------------------------- expressions
+
+struct Eval {
+    std::string_view src;
+    std::size_t pos{0};
+    const Vars& vars;
+    const DialogueResolver& resolve;
+    const std::function<bool(std::string_view)>& visited;
+    std::string error;
+
+    void skip() {
+        while (pos < src.size() && is_space(src[pos])) ++pos;
+    }
+    bool eat(std::string_view tok) {
+        skip();
+        if (src.substr(pos, tok.size()) != tok) return false;
+        // `=` must not swallow the first half of `==`, `<` must not swallow `<=`
+        if (tok.size() == 1 && (tok == "<" || tok == ">" || tok == "!" || tok == "=") && pos + 1 < src.size() && src[pos + 1] == '=') return false;
+        pos += tok.size();
+        return true;
+    }
+    void fail(std::string msg) {
+        if (error.empty()) error = std::move(msg);
+    }
+
+    DialogueValue expr() { return or_expr(); }
+    DialogueValue or_expr() {
+        DialogueValue l = and_expr();
+        while (error.empty() && eat("||")) {
+            DialogueValue r = and_expr();
+            l = DialogueValue(dialogue_truthy(l) || dialogue_truthy(r));
+        }
+        return l;
+    }
+    DialogueValue and_expr() {
+        DialogueValue l = eq_expr();
+        while (error.empty() && eat("&&")) {
+            DialogueValue r = eq_expr();
+            l = DialogueValue(dialogue_truthy(l) && dialogue_truthy(r));
+        }
+        return l;
+    }
+    static int compare(const DialogueValue& a, const DialogueValue& b) {
+        if (a.is_string() || b.is_string()) {
+            const std::string x = dialogue_to_string(a), y = dialogue_to_string(b);
+            return x < y ? -1 : (x > y ? 1 : 0);
+        }
+        const double x = num(a), y = num(b);
+        return x < y ? -1 : (x > y ? 1 : 0);
+    }
+    static double num(const DialogueValue& v) {
+        if (v.is_number()) return v.as_number();
+        if (v.is_bool()) return v.as_bool() ? 1.0 : 0.0;
+        if (v.is_string()) {
+            double d = 0;
+            const std::string& s = v.as_string();
+            std::from_chars(s.data(), s.data() + s.size(), d);
+            return d;
+        }
+        return 0.0;
+    }
+    static bool equal(const DialogueValue& a, const DialogueValue& b) {
+        if (a.is_null() && b.is_null()) return true;
+        if (a.is_null()) return !dialogue_truthy(b);
+        if (b.is_null()) return !dialogue_truthy(a);
+        if (a.is_string() && b.is_string()) return a.as_string() == b.as_string();
+        if (a.is_string() || b.is_string()) return false;
+        return num(a) == num(b);
+    }
+    DialogueValue eq_expr() {
+        DialogueValue l = cmp_expr();
+        while (error.empty()) {
+            if (eat("==")) l = DialogueValue(equal(l, cmp_expr()));
+            else if (eat("!=")) l = DialogueValue(!equal(l, cmp_expr()));
+            else break;
+        }
+        return l;
+    }
+    DialogueValue cmp_expr() {
+        DialogueValue l = add_expr();
+        while (error.empty()) {
+            if (eat("<=")) l = DialogueValue(compare(l, add_expr()) <= 0);
+            else if (eat(">=")) l = DialogueValue(compare(l, add_expr()) >= 0);
+            else if (eat("<")) l = DialogueValue(compare(l, add_expr()) < 0);
+            else if (eat(">")) l = DialogueValue(compare(l, add_expr()) > 0);
+            else break;
+        }
+        return l;
+    }
+    DialogueValue add_expr() {
+        DialogueValue l = mul_expr();
+        while (error.empty()) {
+            if (eat("+")) {
+                DialogueValue r = mul_expr();
+                if (l.is_string() || r.is_string()) l = DialogueValue(dialogue_to_string(l) + dialogue_to_string(r));
+                else l = DialogueValue(num(l) + num(r));
+            } else if (eat("-")) {
+                l = DialogueValue(num(l) - num(mul_expr()));
+            } else {
+                break;
+            }
+        }
+        return l;
+    }
+    DialogueValue mul_expr() {
+        DialogueValue l = unary();
+        while (error.empty()) {
+            if (eat("*")) {
+                l = DialogueValue(num(l) * num(unary()));
+            } else if (eat("/")) {
+                const double r = num(unary());
+                l = DialogueValue(r == 0.0 ? 0.0 : num(l) / r);
+            } else if (eat("%")) {
+                const double r = num(unary());
+                l = DialogueValue(r == 0.0 ? 0.0 : std::fmod(num(l), r));
+            } else {
+                break;
+            }
+        }
+        return l;
+    }
+    DialogueValue unary() {
+        if (eat("!")) return DialogueValue(!dialogue_truthy(unary()));
+        if (eat("-")) return DialogueValue(-num(unary()));
+        return primary();
+    }
+    DialogueValue primary() {
+        skip();
+        if (pos >= src.size()) {
+            fail("expected a value");
+            return {};
+        }
+        const char c = src[pos];
+        if (c == '(') {
+            ++pos;
+            DialogueValue v = expr();
+            if (!eat(")")) fail("missing ')'");
+            return v;
+        }
+        if (c == '"' || c == '\'') {
+            ++pos;
+            std::string out;
+            while (pos < src.size() && src[pos] != c) {
+                if (src[pos] == '\\' && pos + 1 < src.size()) ++pos;
+                out.push_back(src[pos++]);
+            }
+            if (pos >= src.size()) {
+                fail("unterminated string");
+                return {};
+            }
+            ++pos;
+            return DialogueValue(std::move(out));
+        }
+        if ((c >= '0' && c <= '9') || c == '.') {
+            double d = 0;
+            const auto r = std::from_chars(src.data() + pos, src.data() + src.size(), d);
+            if (r.ec != std::errc{}) {
+                fail("bad number");
+                return {};
+            }
+            pos = static_cast<std::size_t>(r.ptr - src.data());
+            return DialogueValue(d);
+        }
+        if (is_ident_start(c)) {
+            const std::size_t b = pos;
+            while (pos < src.size() && is_ident(src[pos])) ++pos;
+            const std::string_view name = src.substr(b, pos - b);
+            if (name == "true") return DialogueValue(true);
+            if (name == "false") return DialogueValue(false);
+            if (name == "null") return {};
+            skip();
+            if (pos < src.size() && src[pos] == '(') {
+                ++pos;
+                DialogueValue arg = expr();
+                if (!eat(")")) fail("missing ')'");
+                if (name == "visited") return DialogueValue(visited ? visited(dialogue_to_string(arg)) : false);
+                if (name == "not") return DialogueValue(!dialogue_truthy(arg));
+                if (name == "round") return DialogueValue(std::round(num(arg)));
+                if (name == "floor") return DialogueValue(std::floor(num(arg)));
+                if (name == "abs") return DialogueValue(std::fabs(num(arg)));
+                fail("unknown function '" + std::string(name) + "'");
+                return {};
+            }
+            if (auto it = vars.find(name); it != vars.end()) return it->second;
+            if (resolve) {
+                if (auto v = resolve(name)) return *v;
+            }
+            return {};
+        }
+        fail(std::string("unexpected '") + c + "'");
+        return {};
+    }
+};
+
+const Vars kNoVars;
+const DialogueResolver kNoResolver;
+const std::function<bool(std::string_view)> kNoVisited;
+
+[[nodiscard]] std::string check_expression(std::string_view expr) {
+    auto r = evaluate_dialogue_expression(expr, kNoVars, kNoResolver, kNoVisited);
+    return r ? std::string() : r.error().message;
+}
+
+// `{expr}` spans inside text, for compile-time checking.
+[[nodiscard]] std::string check_interpolation(std::string_view text) {
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '{') continue;
+        const std::size_t e = text.find('}', i);
+        if (e == std::string_view::npos) return {};
+        if (auto err = check_expression(text.substr(i + 1, e - i - 1)); !err.empty()) return err;
+        i = e;
+    }
+    return {};
+}
+
+// ---------------------------------------------------------------- compiler
+
+struct Compiler {
+    Dialogue d;
+    std::vector<DialogueDiagnostic>* warnings{nullptr};
+    struct IfFrame {
+        std::vector<std::uint32_t> end_jumps;
+        std::optional<std::uint32_t> pending; // JumpIfNot to patch to the next branch
+        bool had_else{false};
+        std::uint32_t line{0};
+    };
+    std::vector<IfFrame> ifs;
+    bool in_choice{false};       // the previous statement was an option (or its command)
+    std::uint32_t line{0};
+    std::string error;
+
+    void fail(std::string msg) {
+        if (error.empty()) error = "line " + std::to_string(line) + ": " + msg;
+    }
+    void warn(std::uint32_t at, std::string msg) {
+        if (warnings) warnings->push_back({at, std::move(msg)});
+    }
+    DialogueInstruction& emit(Op op) {
+        DialogueInstruction ins;
+        ins.op = op;
+        ins.line = line;
+        d.program.push_back(std::move(ins));
+        return d.program.back();
+    }
+    [[nodiscard]] std::uint32_t here() const { return static_cast<std::uint32_t>(d.program.size()); }
+
+    // Parses `<<command args>>` into an instruction appended to `out` (Set/Event/Wait/Stop), or
+    // handles flow commands directly when `out` is the main program.
+    void command(std::string_view body, bool for_option) {
+        body = trim(body);
+        std::size_t sp = 0;
+        while (sp < body.size() && !is_space(body[sp])) ++sp;
+        const std::string_view name = body.substr(0, sp);
+        const std::string_view rest = trim(body.substr(sp));
+        if (name == "set") {
+            std::size_t i = 0;
+            while (i < rest.size() && is_ident(rest[i])) ++i;
+            const std::string_view var = rest.substr(0, i);
+            std::string_view tail = trim(rest.substr(i));
+            std::string op;
+            for (const char* o : {"+=", "-=", "*=", "/=", "=", "to "}) {
+                if (tail.substr(0, std::string_view(o).size()) == o) {
+                    op = o;
+                    break;
+                }
+            }
+            if (!valid_name(var) || op.empty()) {
+                fail("expected '<<set name = value>>'");
+                return;
+            }
+            const std::string_view value = trim(tail.substr(op.size()));
+            if (op == "to ") op = "=";
+            if (value.empty()) {
+                fail("missing value in <<set " + std::string(var) + ">>");
+                return;
+            }
+            if (auto err = check_expression(value); !err.empty()) {
+                fail(err + " in '" + std::string(value) + "'");
+                return;
+            }
+            DialogueInstruction ins;
+            ins.op = Op::Set;
+            ins.a = std::string(var);
+            ins.b = op;
+            ins.c = std::string(value);
+            ins.line = line;
+            push_cmd(std::move(ins), for_option);
+        } else if (name == "event" || name == "emit") {
+            if (rest.empty()) {
+                fail("<<event>> needs a name");
+                return;
+            }
+            DialogueInstruction ins;
+            ins.op = Op::Event;
+            ins.a = std::string(rest);
+            ins.line = line;
+            push_cmd(std::move(ins), for_option);
+        } else if (for_option) {
+            fail("only <<set>> and <<event>> can follow a choice");
+        } else if (name == "wait") {
+            double s = 0;
+            const auto r = std::from_chars(rest.data(), rest.data() + rest.size(), s);
+            if (r.ec != std::errc{} || s < 0) {
+                fail("<<wait>> needs seconds");
+                return;
+            }
+            emit(Op::Wait).seconds = static_cast<float>(s);
+        } else if (name == "stop") {
+            emit(Op::Jump).a = "END";
+        } else if (name == "if") {
+            if (auto err = check_expression(rest); !err.empty() || rest.empty()) {
+                fail(rest.empty() ? "<<if>> needs a condition" : err);
+                return;
+            }
+            IfFrame f;
+            f.line = line;
+            f.pending = here();
+            emit(Op::JumpIfNot).a = std::string(rest);
+            ifs.push_back(std::move(f));
+        } else if (name == "elseif") {
+            if (ifs.empty() || ifs.back().had_else) {
+                fail("<<elseif>> without <<if>>");
+                return;
+            }
+            if (auto err = check_expression(rest); !err.empty() || rest.empty()) {
+                fail(rest.empty() ? "<<elseif>> needs a condition" : err);
+                return;
+            }
+            IfFrame& f = ifs.back();
+            f.end_jumps.push_back(here());
+            emit(Op::Jump);
+            if (f.pending) d.program[*f.pending].target = here();
+            f.pending = here();
+            emit(Op::JumpIfNot).a = std::string(rest);
+        } else if (name == "else") {
+            if (ifs.empty() || ifs.back().had_else) {
+                fail("<<else>> without <<if>>");
+                return;
+            }
+            IfFrame& f = ifs.back();
+            f.end_jumps.push_back(here());
+            emit(Op::Jump);
+            if (f.pending) d.program[*f.pending].target = here();
+            f.pending.reset();
+            f.had_else = true;
+        } else if (name == "endif") {
+            if (ifs.empty()) {
+                fail("<<endif>> without <<if>>");
+                return;
+            }
+            IfFrame f = std::move(ifs.back());
+            ifs.pop_back();
+            if (f.pending) d.program[*f.pending].target = here();
+            for (std::uint32_t j : f.end_jumps) d.program[j].target = here();
+        } else {
+            fail("unknown command '<<" + std::string(name) + ">>'");
+        }
+    }
+    void push_cmd(DialogueInstruction ins, bool for_option) {
+        if (!for_option) {
+            d.program.push_back(std::move(ins));
+            return;
+        }
+        // option commands are appended contiguously while the option is the last one parsed
+        d.option_commands.push_back(std::move(ins));
+        d.program.back().options.back().commands_end = static_cast<std::uint32_t>(d.option_commands.size());
+    }
+
+    // Splits trailing `<<...>>` commands off a choice line.
+    static std::vector<std::string_view> trailing_commands(std::string_view& s) {
+        std::vector<std::string_view> out;
+        for (;;) {
+            s = trim(s);
+            if (s.size() < 4 || s.substr(s.size() - 2) != ">>") break;
+            const std::size_t b = s.rfind("<<");
+            if (b == std::string_view::npos) break;
+            out.insert(out.begin(), s.substr(b + 2, s.size() - b - 4));
+            s = s.substr(0, b);
+        }
+        return out;
+    }
+
+    void option(std::string_view s) {
+        s = trim(s.substr(1));
+        DialogueOption opt;
+        opt.line = line;
+        if (s.substr(0, 4) == "[if ") {
+            const std::size_t e = s.find(']');
+            if (e == std::string_view::npos) {
+                fail("missing ']' after [if");
+                return;
+            }
+            opt.condition = std::string(trim(s.substr(4, e - 4)));
+            if (auto err = check_expression(opt.condition); !err.empty()) {
+                fail(err + " in '" + opt.condition + "'");
+                return;
+            }
+            s = trim(s.substr(e + 1));
+        }
+        const auto cmds = trailing_commands(s);
+        if (const std::size_t arrow = s.rfind("->"); arrow != std::string_view::npos) {
+            opt.target = std::string(trim(s.substr(arrow + 2)));
+            s = trim(s.substr(0, arrow));
+            if (opt.target != "END" && !valid_name(opt.target)) {
+                fail("bad section name '" + opt.target + "'");
+                return;
+            }
+        }
+        if (s.empty()) {
+            fail("a choice needs text");
+            return;
+        }
+        if (auto err = check_interpolation(s); !err.empty()) {
+            fail(err);
+            return;
+        }
+        opt.text = std::string(s);
+        if (!in_choice || d.program.empty() || d.program.back().op != Op::Choice) emit(Op::Choice);
+        opt.commands_begin = opt.commands_end = static_cast<std::uint32_t>(d.option_commands.size());
+        d.program.back().options.push_back(std::move(opt));
+        for (std::string_view c : cmds) command(c, true);
+        in_choice = true;
+    }
+
+    void spoken(std::string_view s) {
+        DialogueInstruction ins;
+        ins.op = Op::Line;
+        ins.line = line;
+        // trailing #tags
+        for (;;) {
+            s = trim(s);
+            const std::size_t sp = s.find_last_of(" \t");
+            const std::string_view tok = sp == std::string_view::npos ? s : s.substr(sp + 1);
+            if (tok.size() < 2 || tok.front() != '#' || sp == std::string_view::npos) break;
+            const std::string_view kv = tok.substr(1);
+            const std::size_t eq = kv.find('=');
+            DialogueTag t;
+            t.key = std::string(kv.substr(0, eq));
+            if (eq != std::string_view::npos) t.value = std::string(kv.substr(eq + 1));
+            ins.tags.insert(ins.tags.begin(), std::move(t));
+            s = s.substr(0, sp);
+        }
+        // speaker prefix: `Name:` or `Name (emotion):`; a leading `:` forces narration
+        std::string_view text = s;
+        if (!s.empty() && s.front() == ':') {
+            text = trim(s.substr(1));
+        } else if (const std::size_t colon = s.find(':'); colon != std::string_view::npos && colon > 0 && colon <= 48) {
+            std::string_view who = trim(s.substr(0, colon));
+            std::string_view emotion;
+            if (!who.empty() && who.back() == ')') {
+                if (const std::size_t open = who.rfind('('); open != std::string_view::npos) {
+                    emotion = trim(who.substr(open + 1, who.size() - open - 2));
+                    who = trim(who.substr(0, open));
+                }
+            }
+            const bool name_like = !who.empty() && std::all_of(who.begin(), who.end(), [](char c) {
+                return is_ident(c) || c == ' ' || c == '-' || c == '\'' || static_cast<unsigned char>(c) >= 0x80;
+            });
+            if (name_like) {
+                ins.a = std::string(who);
+                ins.b = std::string(emotion);
+                text = trim(s.substr(colon + 1));
+            }
+        }
+        if (text.empty()) {
+            fail("empty line");
+            return;
+        }
+        if (auto err = check_interpolation(text); !err.empty()) {
+            fail(err);
+            return;
+        }
+        ins.c = std::string(text);
+        if (!ins.a.empty() && std::find(d.speakers.begin(), d.speakers.end(), ins.a) == d.speakers.end()) d.speakers.push_back(ins.a);
+        d.program.push_back(std::move(ins));
+    }
+
+    void close_section() {
+        if (!ifs.empty()) {
+            line = ifs.back().line;
+            fail("<<if>> without <<endif>>");
+            return;
+        }
+        if (d.sections.empty()) return;
+        if (d.program.empty() || (d.program.back().op != Op::End && !(d.program.back().op == Op::Jump && d.program.back().a == "END"))) emit(Op::End);
+    }
+
+    void statement(std::string_view raw) {
+        const bool indented = !raw.empty() && is_space(raw.front());
+        std::string_view s = trim(strip_comment(raw));
+        if (s.empty()) return;
+        if (s.front() == '#' && (s.size() == 1 || s[1] == ' ' || is_ident_start(s[1]))) {
+            const std::string_view name = trim(s.substr(1));
+            if (!valid_name(name)) {
+                fail("bad section name '" + std::string(name) + "'");
+                return;
+            }
+            if (d.section(name)) {
+                fail("section '" + std::string(name) + "' is defined twice");
+                return;
+            }
+            close_section(); // statements before the first `#` already formed an implicit "start"
+            d.sections.push_back({std::string(name), here()});
+            in_choice = false;
+            return;
+        }
+        if (d.sections.empty() && d.program.empty()) d.sections.push_back({"start", 0});
+        if (s.front() == '*') {
+            option(s);
+            return;
+        }
+        if (s.substr(0, 2) == "<<") {
+            if (s.size() < 4 || s.substr(s.size() - 2) != ">>") {
+                fail("missing '>>'");
+                return;
+            }
+            const std::string_view body = s.substr(2, s.size() - 4);
+            const std::string_view head = trim(body);
+            if (in_choice && indented && (head.starts_with("set ") || head.starts_with("event ") || head.starts_with("emit "))) {
+                command(body, true);
+                return;
+            }
+            in_choice = false;
+            command(body, false);
+            return;
+        }
+        in_choice = false;
+        if (s.substr(0, 2) == "->") {
+            const std::string_view target = trim(s.substr(2));
+            if (target != "END" && !valid_name(target)) {
+                fail("bad section name '" + std::string(target) + "'");
+                return;
+            }
+            emit(Op::Jump).a = std::string(target);
+            return;
+        }
+        spoken(s);
+    }
+
+    void finish() {
+        if (d.sections.empty()) {
+            d.sections.push_back({"start", 0});
+        }
+        close_section();
+        if (d.program.empty() || d.program.back().op != Op::End) emit(Op::End);
+        if (!error.empty()) return;
+        std::set<std::string, std::less<>> referenced;
+        const auto resolve = [&](const std::string& name, std::uint32_t at, std::uint32_t& out) {
+            if (name == "END") {
+                out = kDialogueEnd;
+                return true;
+            }
+            const DialogueSection* sec = d.section(name);
+            if (!sec) {
+                line = at;
+                fail("no section named '" + name + "'");
+                return false;
+            }
+            referenced.insert(name);
+            out = sec->start;
+            return true;
+        };
+        for (auto& ins : d.program) {
+            if (ins.op == Op::Jump && !ins.a.empty() && !resolve(ins.a, ins.line, ins.target)) return;
+            if (ins.op == Op::Choice) {
+                for (auto& o : ins.options) {
+                    if (o.target.empty()) continue;
+                    if (!resolve(o.target, o.line, o.target_pc)) return;
+                }
+            }
+        }
+        std::set<std::string> vars;
+        for (const auto* list : {&d.program, &d.option_commands})
+            for (const auto& ins : *list)
+                if (ins.op == Op::Set) vars.insert(ins.a);
+        d.variables.assign(vars.begin(), vars.end());
+        for (std::size_t i = 1; i < d.sections.size(); ++i) {
+            if (!referenced.count(d.sections[i].name)) {
+                const std::uint32_t at = d.sections[i].start < d.program.size() ? d.program[d.sections[i].start].line : 0;
+                warn(at, "section '" + d.sections[i].name + "' is never jumped to (it can still be started directly)");
+            }
+        }
+    }
+};
+
+} // namespace
+
+const DialogueSection* Dialogue::section(std::string_view name) const noexcept {
+    for (const auto& s : sections)
+        if (s.name == name) return &s;
+    return nullptr;
+}
+
+Result<Dialogue> parse_dialogue(std::string_view text, std::vector<DialogueDiagnostic>* warnings) {
+    Compiler c;
+    c.warnings = warnings;
+    std::size_t b = 0;
+    if (text.substr(0, 3) == "\xEF\xBB\xBF") b = 3; // UTF-8 BOM
+    while (b <= text.size() && c.error.empty()) {
+        std::size_t e = text.find('\n', b);
+        if (e == std::string_view::npos) e = text.size();
+        ++c.line;
+        c.statement(text.substr(b, e - b));
+        b = e + 1;
+    }
+    if (c.error.empty()) c.finish();
+    if (!c.error.empty()) return make_error(ErrorCode::ParseError, c.error);
+    return std::move(c.d);
+}
+
+bool dialogue_truthy(const DialogueValue& v) noexcept {
+    if (v.is_bool()) return v.as_bool();
+    if (v.is_number()) return v.as_number() != 0.0;
+    if (v.is_string()) return !v.as_string().empty();
+    return !v.is_null();
+}
+
+std::string dialogue_to_string(const DialogueValue& v) {
+    if (v.is_string()) return v.as_string();
+    if (v.is_bool()) return v.as_bool() ? "true" : "false";
+    if (v.is_number()) {
+        const double d = v.as_number();
+        char buf[32];
+        if (std::fabs(d - std::round(d)) < 1e-9 && std::fabs(d) < 1e15) std::snprintf(buf, sizeof buf, "%.0f", d);
+        else std::snprintf(buf, sizeof buf, "%g", d);
+        return buf;
+    }
+    return {};
+}
+
+Result<DialogueValue> evaluate_dialogue_expression(std::string_view expr, const Vars& vars, const DialogueResolver& resolve,
+                                                   const std::function<bool(std::string_view)>& visited) {
+    Eval ev{expr, 0, vars, resolve, visited, {}};
+    DialogueValue v = ev.expr();
+    ev.skip();
+    if (ev.error.empty() && ev.pos < expr.size()) ev.fail("unexpected '" + std::string(expr.substr(ev.pos)) + "'");
+    if (!ev.error.empty()) return make_error(ErrorCode::ParseError, ev.error);
+    return v;
+}
+
+std::string_view DialogueLine::tag(std::string_view key) const noexcept {
+    for (const auto& t : tags)
+        if (t.key == key) return t.value;
+    return {};
+}
+
+// ---------------------------------------------------------------- runner
+
+void DialogueRunner::set_dialogue(std::shared_ptr<const Dialogue> dialogue) {
+    dialogue_ = std::move(dialogue);
+    state_ = DialogueState::Idle;
+    pc_ = 0;
+    choices_.clear();
+}
+
+bool DialogueRunner::start(std::string_view section) {
+    if (!dialogue_ || dialogue_->sections.empty()) return false;
+    const DialogueSection* sec = section.empty() ? &dialogue_->sections.front() : dialogue_->section(section);
+    if (!sec) return false;
+    ++visits_[sec->name];
+    choices_.clear();
+    errors_.clear();
+    enter(sec->start);
+    return true;
+}
+
+void DialogueRunner::stop() {
+    state_ = DialogueState::Ended;
+    choices_.clear();
+}
+
+void DialogueRunner::enter(std::uint32_t pc) {
+    pc_ = pc;
+    run();
+}
+
+void DialogueRunner::advance() {
+    if (state_ == DialogueState::Line) run();
+}
+
+bool DialogueRunner::choose(std::size_t index) {
+    if (state_ != DialogueState::Choice || index >= choices_.size() || !dialogue_) return false;
+    const DialogueOption& o = dialogue_->program[pc_].options[choices_[index].option];
+    exec_commands(o.commands_begin, o.commands_end);
+    choices_.clear();
+    if (o.target.empty()) {
+        ++pc_;
+    } else if (o.target_pc == kDialogueEnd) {
+        state_ = DialogueState::Ended;
+        return true;
+    } else {
+        ++visits_[o.target];
+        pc_ = o.target_pc;
+    }
+    run();
+    return true;
+}
+
+bool DialogueRunner::update(float dt) {
+    if (state_ != DialogueState::Waiting) return false;
+    wait_ -= dt;
+    if (wait_ > 0.0f) return false;
+    run();
+    return true;
+}
+
+std::vector<std::string> DialogueRunner::take_events() {
+    std::vector<std::string> out;
+    out.swap(events_);
+    return out;
+}
+
+void DialogueRunner::set_variable(std::string_view name, DialogueValue v) { vars_[std::string(name)] = std::move(v); }
+
+DialogueValue DialogueRunner::variable(std::string_view name) const {
+    if (auto it = vars_.find(name); it != vars_.end()) return it->second;
+    return {};
+}
+
+bool DialogueRunner::visited(std::string_view section) const {
+    auto it = visits_.find(section);
+    return it != visits_.end() && it->second > 0;
+}
+
+DialogueValue DialogueRunner::eval(std::string_view expr, std::uint32_t line) {
+    auto r = evaluate_dialogue_expression(expr, vars_, resolve_, [this](std::string_view s) { return visited(s); });
+    if (!r) {
+        errors_.push_back({line, r.error().message});
+        return DialogueValue(false);
+    }
+    return std::move(r.value());
+}
+
+std::string DialogueRunner::interpolate(std::string_view text, std::uint32_t line) {
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '{') {
+            const std::size_t e = text.find('}', i);
+            if (e != std::string_view::npos) {
+                out += dialogue_to_string(eval(text.substr(i + 1, e - i - 1), line));
+                i = e;
+                continue;
+            }
+        }
+        out.push_back(text[i]);
+    }
+    return out;
+}
+
+void DialogueRunner::exec_commands(std::uint32_t begin, std::uint32_t end) {
+    for (std::uint32_t i = begin; i < end && i < dialogue_->option_commands.size(); ++i) {
+        const DialogueInstruction& ins = dialogue_->option_commands[i];
+        if (ins.op == Op::Event) {
+            events_.push_back(ins.a);
+        } else if (ins.op == Op::Set) {
+            apply_set(ins);
+        }
+    }
+}
+
+void DialogueRunner::apply_set(const DialogueInstruction& ins) {
+    DialogueValue v = eval(ins.c, ins.line);
+    if (ins.b != "=") {
+        const DialogueValue cur = variable(ins.a);
+        if (ins.b == "+=" && (cur.is_string() || v.is_string())) {
+            v = DialogueValue(dialogue_to_string(cur) + dialogue_to_string(v));
+        } else {
+            const double c = Eval::num(cur), r = Eval::num(v);
+            if (ins.b == "+=") v = DialogueValue(c + r);
+            else if (ins.b == "-=") v = DialogueValue(c - r);
+            else if (ins.b == "*=") v = DialogueValue(c * r);
+            else v = DialogueValue(r == 0.0 ? 0.0 : c / r);
+        }
+    }
+    set_variable(ins.a, std::move(v));
+}
+
+void DialogueRunner::run() {
+    if (!dialogue_) {
+        state_ = DialogueState::Ended;
+        return;
+    }
+    const auto& prog = dialogue_->program;
+    for (std::uint32_t steps = 0; steps < kMaxSteps; ++steps) {
+        if (pc_ >= prog.size()) {
+            state_ = DialogueState::Ended;
+            return;
+        }
+        const DialogueInstruction& ins = prog[pc_];
+        switch (ins.op) {
+        case Op::Line:
+            line_.speaker = ins.a;
+            line_.emotion = ins.b;
+            line_.text = interpolate(ins.c, ins.line);
+            line_.tags = ins.tags;
+            line_.line = ins.line;
+            state_ = DialogueState::Line;
+            ++pc_;
+            return;
+        case Op::Choice: {
+            choices_.clear();
+            for (std::uint32_t i = 0; i < ins.options.size(); ++i) {
+                const DialogueOption& o = ins.options[i];
+                if (!o.condition.empty() && !dialogue_truthy(eval(o.condition, o.line))) continue;
+                choices_.push_back({interpolate(o.text, o.line), i});
+            }
+            if (choices_.empty()) {
+                ++pc_; // nothing to offer: fall through
+                break;
+            }
+            state_ = DialogueState::Choice;
+            return;
+        }
+        case Op::Jump:
+            if (ins.target == kDialogueEnd) {
+                state_ = DialogueState::Ended;
+                return;
+            }
+            if (!ins.a.empty()) ++visits_[ins.a];
+            pc_ = ins.target;
+            break;
+        case Op::JumpIfNot:
+            pc_ = dialogue_truthy(eval(ins.a, ins.line)) ? pc_ + 1 : ins.target;
+            break;
+        case Op::Set:
+        case Op::Event:
+            if (ins.op == Op::Event) events_.push_back(ins.a);
+            else apply_set(ins);
+            ++pc_;
+            break;
+        case Op::Wait:
+            ++pc_;
+            if (ins.seconds <= 0.0f) break;
+            wait_ = ins.seconds;
+            state_ = DialogueState::Waiting;
+            return;
+        case Op::End:
+            state_ = DialogueState::Ended;
+            return;
+        }
+    }
+    errors_.push_back({prog[std::min<std::size_t>(pc_, prog.size() - 1)].line, "dialogue ran too long without a line (endless loop?)"});
+    state_ = DialogueState::Ended;
+}
+
+} // namespace victus::gameplay

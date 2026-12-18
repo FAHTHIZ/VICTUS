@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0350: Branching dialogue written as a screenplay
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The Trigger behaviour could show `|`-separated lines, but games need branching conversations with choices, conditions, variables and events. Unreal ships no dialogue system (studios build one on Data Tables or buy one), Unity relies on Yarn Spinner, Ink or Dialogue System assets, Godot on the Dialogic or Dialogue Manager add-ons. The node-graph editors those tools use are slow to write a long scene in; the text formats (Ink, Yarn) are fast but need a separate compiler and runtime.
+
+**Decision:**
+- A `.vdlg` screenplay format in `gameplay/dialogue.hpp`, close to Yarn and Ink so writers can type a scene: `Speaker (emotion): text #tag=value`, narration lines, `# section`, `-> section` / `-> END`, choice groups of `* [if cond] text -> section` with `<<set>>`/`<<event>>` on the same or indented following lines, `<<if>>/<<elseif>>/<<else>>/<<endif>>`, `<<set x = expr>>` (and `+= -= *= /=`), `<<event name>>`, `<<wait s>>`, `<<stop>>`, `{expr}` interpolation and `//` comments.
+- It compiles to a flat instruction list with resolved jumps; every condition, value and interpolation is checked at compile time and errors name the line. Unreferenced sections are warnings.
+- A pure `DialogueRunner` plays it (Line / Choice / Waiting / Ended states, `advance`, `choose`, `update`), with persistent variables, `visited("section")`, a resolver for outside state such as inventory, and a step limit against loops without lines. It never touches a scene, so behaviours, scripts, servers and the editor share it.
+
+**Consequences:**
+- A whole branching scene is one readable text file that diffs and merges in version control.
+- The emotion and tags of each line are data for the presentation layer (lip sync, facial expression, voice clip, camera); the runner does not interpret them.
+- Expressions are interpreted from source text on each evaluation (cheap for dialogue rates, not for per-frame logic).
+
 ### ADR-0349: Lip sync from typed lines and recorded voice
 
 **Status:** Accepted (2026-12-18).
