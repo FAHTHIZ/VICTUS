@@ -267,6 +267,7 @@ void register_behaviour_components() {
             .field(&CV::lip_sync, "lip_sync", {.tooltip = "Speakers move their mouths with the words"})
             .field(&CV::expressions, "expressions", {.tooltip = "Speakers' faces follow the line's emotion (smile, frown, surprise)"})
             .field(&CV::sound, "sound", {.tooltip = "Played when each line appears", .hint = "audio"})
+            .field(&CV::gaze, "gaze", {.tooltip = "Participants with Eyes look at whoever is speaking"})
             .field(&CV::lock_player, "lock_player", {.tooltip = "The player cannot move, look or act while talking"})
             .commit();
         using GR = GameRulesComponent;
@@ -2036,6 +2037,39 @@ void set_expression(Scene& s, Entity speaker, int expression) {
     if (auto* sys = animation::system_of(s)) (void)sys->set_parameter(s, a, "expression", static_cast<float>(expression));
 }
 
+// The entity carrying a character's Eyes: the object itself or its Animator below it.
+Entity eyes_of(Scene& s, Entity e) {
+    if (e.is_null() || !s.world().alive(e)) return {};
+    if (s.world().has<animation::EyesComponent>(e)) return e;
+    const Entity a = animator_of(s, e);
+    return !a.is_null() && s.world().has<animation::EyesComponent>(a) ? a : Entity{};
+}
+
+// Speaker looks at the listener, everyone else in the conversation at the speaker. The first
+// turn saves each participant's own target so the end of the conversation can restore it.
+template <typename Talk>
+void look_at_speaker(Scene& s, Talk& t, Entity owner, Entity speaker) {
+    const Entity people[2]{owner, t.player};
+    for (int i = 0; i < 2; ++i) {
+        const Entity eyes = eyes_of(s, people[i]);
+        if (eyes.is_null()) continue;
+        auto* ec = s.world().get<animation::EyesComponent>(eyes);
+        if (std::none_of(t.gaze_saved.begin(), t.gaze_saved.end(), [&](const auto& g) { return g.first == eyes; }))
+            t.gaze_saved.emplace_back(eyes, ec->target);
+        Entity look = speaker;
+        if (speaker.is_null() || eyes_of(s, speaker) == eyes || speaker == people[i]) look = people[1 - i];
+        if (!look.is_null() && s.world().alive(look) && look != people[i]) ec->target = s.uuid(look);
+    }
+}
+
+template <typename Talk>
+void restore_gaze(Scene& s, Talk& t) {
+    for (const auto& [eyes, target] : t.gaze_saved)
+        if (s.world().alive(eyes))
+            if (auto* ec = s.world().get<animation::EyesComponent>(eyes)) ec->target = target;
+    t.gaze_saved.clear();
+}
+
 void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool active) {
     auto& b = h.behaviours;
     std::vector<Entity> list;
@@ -2109,6 +2143,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
             }
             t.speaker = sp;
             ++t.line_serial;
+            if (cfg.gaze) look_at_speaker(s, t, tr, sp);
             if (!sp.is_null()) {
                 float duration = 0;
                 if (const std::string_view d = line.tag("duration"); !d.empty()) {
@@ -2147,6 +2182,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                     if (cfg.expressions) set_expression(s, t.speaker, 0);
                 }
                 t.speaker = {};
+                restore_gaze(s, t);
                 c = s.world().get<ConversationComponent>(tr);
                 c->talking = false;
                 ++c->conversations;

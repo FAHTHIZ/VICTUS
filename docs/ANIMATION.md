@@ -548,6 +548,39 @@ local b = self.entity:body()                                               -- { 
 In C++, `animation::build_body_rig` and `animation::apply_body_shape`
 (`victus/animation/body_shape.hpp`) reshape any `NodePose` buffer and return the skin scales.
 
+## Eyes
+
+An `Eyes` component on a character root gives it living eyes (ADR-0362). Starter characters have
+one already.
+
+| Eyes field | Meaning |
+|---|---|
+| `blink_rate`, `blink_duration` | mean blinks per minute (17) and seconds per blink; intervals and durations vary like a person's |
+| `partial_blinks`, `double_blinks`, `gaze_blinks` | share of half blinks, of blinks followed by a second, and the chance of a blink with a gaze shift over 20 degrees |
+| `own_blinks` | replace animated eyeBlink weights (off: keep whichever is larger) |
+| `target` | entity to look at; its `Head` joint when it has one |
+| `attend_tag`, `attention_range` | otherwise look at the nearest entity with this tag in front of the character |
+| `wander`, `micro_saccades` | otherwise idle glances within this many degrees; small fixation jumps |
+| `eye_yaw_limit`, `eye_pitch_limit` | how far the eyes turn in the head, degrees |
+| `head_follow`, `head_speed` | share of the turn taken by neck and head, and how fast they settle |
+| `lids_follow` | eyelids droop when looking down and open when looking up |
+| `eye_left`, `eye_right`, `head_bone`, `neck_bone` | joint names (`Eye.L`, `Eye.R`, `Head`, `Neck`) |
+
+The eyes jump between fixations in saccades (21 ms plus 2.2 ms per degree, minimum-jerk), follow
+slow targets smoothly and keep their world-space fixation while the head moves. Each eye aims on
+its own, so they converge on something close. It runs after IK and before spring bones and lip
+sync, blended by `weight` over the animated pose, and gives everything back when disabled.
+
+```lua
+self.entity:set_gaze(scene.find("Player"))  -- eyes and head turn to the player
+self.entity:blink()                         -- blink now
+local g = self.entity:gaze()                -- { point, yaw, pitch, blink, saccade, blinks }
+self.entity:set_gaze(nil)                   -- back to attend_tag and idle glances
+```
+
+A Conversation turns the speaker toward the listener and the listener toward the speaker
+(`gaze`, on by default).
+
 ## Editor
 
 Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.

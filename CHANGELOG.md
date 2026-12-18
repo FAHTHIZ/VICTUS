@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Eyes: characters blink on an irregular, human schedule (partial and double blinks, blinks with large gaze shifts), move their eyes in saccades with micro-saccades and smooth pursuit, converge on near targets, turn the head part way and drop or widen the eyelids with the gaze. Starter characters get `Eyes` by default, conversations make the speaker and listener look at each other, and Luau gains `entity:set_gaze`, `entity:blink` and `entity:gaze` (ADR-0362).
 - Graph Editor variables: drag a variable from the side panel onto the canvas for a Get (Ctrl) or Set (Alt) node, and right-click any data pin > Promote to Variable to make a typed variable wired to it. Right-clicking a pin now opens a pin menu (Break Links, Promote to Variable).
 - Math Expression node: type a formula such as `a * 2 + sin(b)` and get one node whose names become input pins, with clear errors for mistakes (ADR-0361).
 - Visual scripting canvas, Blueprint-style: zoom about the cursor, box and multi-selection, copy, cut, paste and duplicate (also between graphs), align, distribute, straighten, comment around selection, frame selection and frame all, a minimap, reroute knots (double-click a wire), Alt+click to break links, Ctrl+drag to move a link, compatible-pin highlights, node and wire context menus, ranked node search with arrow keys and a shortcut reference (ADR-0360).

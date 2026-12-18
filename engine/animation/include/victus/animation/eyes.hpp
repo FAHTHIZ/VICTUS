@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+// Eyes: natural blinking, saccadic gaze, eyelids that follow the eyes and head-eye
+// coordination for characters (ADR-0362, docs/DIGITAL_HUMANS.md workstream 3).
+//
+// Put an `Eyes` component on a character root (the Animator entity). Every frame, after the
+// Animator, IK and foot placement and before spring bones and lip sync, it:
+//
+//   - blinks on an irregular schedule: log-normal intervals around `blink_rate`, varied
+//     durations, partial and double blinks, and a blink with most large gaze shifts;
+//   - picks a fixation: the `target` entity (its "Head" joint when it has one), the nearest
+//     entity tagged `attend_tag` in front of the character, or idle glances around the view;
+//   - moves the gaze with saccades (main-sequence duration, minimum-jerk profile), smooth
+//     pursuit for slow targets and small fixation micro-saccades. The gaze point is held in
+//     world space, so the eyes stay on a target while the head and body move (vestibulo-ocular
+//     reflex);
+//   - aims Eye.L and Eye.R independently at the gaze point (they converge on near targets),
+//     within `eye_yaw_limit` / `eye_pitch_limit`;
+//   - turns the neck and head toward the fixation by `head_follow`, more slowly than the eyes,
+//     so the eyes lead and the head catches up;
+//   - writes eyeBlink_L/R (plus lid droop when looking down) and eyeWide_L/R (looking up) on
+//     every descendant face mesh with those blend shapes.
+//
+// Joint rotations and blend shape weights are blended over what the Animator wrote this frame
+// by `weight`. Eye forward is the character's +Z in the model's rest pose. Deterministic for a
+// given `seed` and frame times.
+#pragma once
+#include "victus/core/math.hpp"
+#include "victus/scene/scene.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace victus::animation {
+
+class AnimationSystem;
+
+struct EyesComponent {
+    bool enabled{true};
+    float weight{1.0f};            // blend over the animated eyes, head and lids
+    // ---- blinking ----
+    bool blink{true};
+    float blink_rate{17.0f};       // mean blinks per minute (people: 15-20 at rest)
+    float blink_duration{0.24f};   // seconds for a full close and reopen (varies +-25%)
+    float partial_blinks{0.15f};   // fraction of blinks that close only part way
+    float double_blinks{0.08f};    // fraction followed at once by a second blink
+    float gaze_blinks{0.5f};       // chance of a blink with a gaze shift over 20 degrees
+    bool own_blinks{true};         // replace animated eyeBlink weights (false: keep the larger)
+    // ---- gaze ----
+    bool look{true};
+    Uuid target;                   // entity to look at (nil = attend_tag, then idle glances)
+    std::string attend_tag;        // look at the nearest entity with this tag ("" = none)
+    float attention_range{6.0f};   // metres for attend_tag
+    float wander{12.0f};           // degrees of idle glances around straight ahead (0 = still)
+    bool micro_saccades{true};     // small fixation jumps
+    float eye_yaw_limit{32.0f};    // degrees left/right
+    float eye_pitch_limit{24.0f};  // degrees up/down
+    float head_follow{0.45f};      // share of the gaze turn taken by the neck and head
+    float head_speed{0.28f};       // seconds for the head to settle (eyes take ~0.05)
+    float lids_follow{0.6f};       // eyelids follow vertical gaze (0 = off)
+    std::string eye_left{"Eye.L"};
+    std::string eye_right{"Eye.R"};
+    std::string head_bone{"Head"};
+    std::string neck_bone{"Neck"};
+    std::uint32_t seed{0};         // 0 = derived from the entity
+};
+
+struct EyesStats {
+    std::uint32_t characters{0}; // Eyes components evaluated
+    std::uint32_t blinks{0};     // blinks started this frame
+    std::uint32_t saccades{0};   // saccades started this frame
+    std::uint32_t weights{0};    // blend shape weights written
+};
+
+struct EyesStatus {
+    bool active{false};
+    float blink{0};              // current lid closure from blinking, 0..1
+    bool saccade{false};         // a saccade is in flight
+    math::Vec3 gaze;             // world point the eyes are on
+    float yaw{0}, pitch{0};      // gaze angles of the left eye, degrees (+yaw = character's left)
+    std::uint32_t blinks{0};     // blinks since the component started
+    std::uint32_t saccades{0};
+};
+
+void register_eyes_components();
+
+// ---- models (pure, for tests and tools) ---------------------------------------------------------
+
+// Lid closure 0..1 at `u` (0..1) through one blink: a fast close, a brief hold, a slower open.
+[[nodiscard]] float blink_profile(float u) noexcept;
+// Saccade duration in seconds for an amplitude in degrees (main sequence: 21 ms + 2.2 ms/deg).
+[[nodiscard]] float saccade_duration(float amplitude_degrees) noexcept;
+// Minimum-jerk position 0..1 at `u` 0..1.
+[[nodiscard]] float minimum_jerk(float u) noexcept;
+
+// The blink schedule on its own.
+struct BlinkTimer {
+    std::uint32_t rng{0x9E3779B9u};
+    float wait{-1};       // seconds to the next blink (< 0: not scheduled yet)
+    float phase{-1};      // seconds into the current blink (< 0: none)
+    float duration{0.24f};
+    float amount{1};
+    bool again{false};    // a double blink follows
+    bool chained{false};  // this blink is the second of a double
+    std::uint32_t count{0};
+};
+// Advances the schedule; returns the lid closure. `force` starts a blink now (gaze shift, script).
+float step_blink(BlinkTimer& t, const EyesComponent& c, float dt, bool force = false) noexcept;
+
+// ---- runtime -----------------------------------------------------------------------------------
+
+// Runs every Eyes component (called by AnimationSystem::update).
+EyesStats apply_eyes(scene::Scene& scene, AnimationSystem& sys, float dt);
+// Looks at an entity (nil = back to attend_tag / idle glances). False without an Eyes component.
+bool look_at(scene::Scene& scene, scene::Entity e, Uuid target);
+// Blinks now.
+bool blink_now(scene::Scene& scene, scene::Entity e);
+[[nodiscard]] EyesStatus eyes_status(scene::Scene& scene, scene::Entity e);
+
+} // namespace victus::animation

@@ -1505,6 +1505,36 @@ TEST_CASE("behaviours: a Conversation holds the player's controls until it ends"
     CHECK(g.scene.world().get<Transform>(p)->position.x < x1 - 0.3f);
 }
 
+TEST_CASE("behaviours: Conversation participants with Eyes look at whoever speaks") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    const Entity p = g.player_2d({0, 0.6f});
+    const Entity npc = g.sprite("Npc", {1.5f, 0.5f});
+    const Entity lamp = g.scene.create("Lamp");
+    g.scene.world().add<animation::EyesComponent>(npc).target = g.scene.uuid(lamp);
+    g.scene.world().add<animation::EyesComponent>(p);
+    auto& cv = g.scene.world().add<ConversationComponent>(npc);
+    cv.script = "Npc: Hello.\nPlayer: Hi.\n";
+    cv.speakers = "Player=" + std::string(g.scene.world().get<scene::Name>(p)->value);
+    cv.text_speed = 0;
+    g.run(20);
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    auto target = [&](Entity e) { return g.scene.world().get<animation::EyesComponent>(e)->target; };
+    CHECK(target(npc) == g.scene.uuid(p)); // the speaker looks at the listener
+    CHECK(target(p) == g.scene.uuid(npc)); // the listener at the speaker
+    g.hold("E", 3);
+    g.run(3);
+    CHECK(target(p) == g.scene.uuid(npc));
+    CHECK(target(npc) == g.scene.uuid(p));
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE_FALSE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    CHECK(target(npc) == g.scene.uuid(lamp)); // back to what it was looking at
+    CHECK(target(p).is_nil());
+}
+
 TEST_CASE("behaviours: a Conversation with a broken screenplay reports the line once") {
     Game g;
     g.ground_2d({0, -0.5f}, {40, 1});

@@ -44,6 +44,8 @@ Build a first-class hair system rather than treating hair as an ordinary static 
 
 Treat the eyes as a complete animated and rendered subsystem.
 
+Progress: the `Eyes` component (ADR-0362, [ANIMATION.md](ANIMATION.md#eyes)) covers the blink controller (irregular, partial, double and gaze-linked blinks), saccades with micro-saccades and smooth pursuit, independent eye aim with convergence, head-eye coordination, lids that follow vertical gaze and conversation gaze. It fades out with skeleton LOD. Open: lid deformation that wraps the eyeball, eye materials, and attention and avoidance rules.
+
 - Natural blink controller: irregular timing, varied blink duration, partial blinks, double blinks, gaze-linked blinks, and authored overrides. Avoid a perfectly periodic timer.
 - Eyelid deformation must follow the eyeball and gaze direction, including upper/lower lid movement, eye closure, blink compression, and plausible contact at closure.
 - Eye aim: independent left/right eye targets, convergence, focus distance, smooth saccades, pursuit, gaze shifts, and head/eye coordination.

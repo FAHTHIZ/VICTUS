@@ -1231,6 +1231,76 @@ int entity_speech(lua_State* L) {
     return 1;
 }
 
+// The entity holding a character's Eyes: itself or an Animator a few levels below. With
+// `add`, a character with an Animator but no Eyes gets them.
+static scene::Entity eyes_entity(scene::Scene& s, scene::Entity e, bool add) {
+    std::vector<scene::Entity> layer{e};
+    scene::Entity animator;
+    for (int depth = 0; depth < 5 && !layer.empty(); ++depth) {
+        std::vector<scene::Entity> next;
+        for (const scene::Entity x : layer) {
+            if (s.world().has<animation::EyesComponent>(x)) return x;
+            if (animator.is_null() && s.world().has<animation::AnimatorComponent>(x)) animator = x;
+            for (const scene::Entity c : s.children(x)) next.push_back(c);
+        }
+        layer = std::move(next);
+    }
+    if (add && !animator.is_null()) {
+        s.world().add<animation::EyesComponent>(animator);
+        return animator;
+    }
+    return {};
+}
+
+// entity:set_gaze(target | nil) -> bool: the character's eyes (and head) turn to `target`;
+// nil goes back to its attend_tag and idle glances (ADR-0362).
+int entity_set_gaze(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    Uuid target;
+    if (!lua_isnoneornil(L, 2)) {
+        const Entity t = check_entity(L, 2);
+        if (!s.world().alive(t)) luaL_error(L, "set_gaze: target entity is not alive");
+        target = s.uuid(t);
+    }
+    const Entity eyes = eyes_entity(s, e, true);
+    lua_pushboolean(L, !eyes.is_null() && animation::look_at(s, eyes, target));
+    return 1;
+}
+
+// entity:blink() -> bool: blinks now.
+int entity_blink(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity eyes = eyes_entity(s, check_live(L, 1, s), true);
+    lua_pushboolean(L, !eyes.is_null() && animation::blink_now(s, eyes));
+    return 1;
+}
+
+// entity:gaze() -> {point, yaw, pitch, blink, saccade, blinks} | nil without Eyes
+int entity_gaze(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity eyes = eyes_entity(s, check_live(L, 1, s), false);
+    const animation::EyesStatus st = eyes.is_null() ? animation::EyesStatus{} : animation::eyes_status(s, eyes);
+    if (!st.active) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 6);
+    push_vec3(L, st.gaze);
+    lua_setfield(L, -2, "point");
+    lua_pushnumber(L, st.yaw);
+    lua_setfield(L, -2, "yaw");
+    lua_pushnumber(L, st.pitch);
+    lua_setfield(L, -2, "pitch");
+    lua_pushnumber(L, st.blink);
+    lua_setfield(L, -2, "blink");
+    lua_pushboolean(L, st.saccade);
+    lua_setfield(L, -2, "saccade");
+    lua_pushinteger(L, static_cast<int>(st.blinks));
+    lua_setfield(L, -2, "blinks");
+    return 1;
+}
+
 // entity:animation_clips() -> {names...} (empty until the model resolves)
 int entity_animation_clips(lua_State* L) {
     const AssetLoadPause pause{L, "animation_clips"};
