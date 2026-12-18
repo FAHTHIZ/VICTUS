@@ -2093,7 +2093,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
             p.set("speaker", line.speaker);
             p.set("text", line.text);
             p.set("emotion", line.emotion);
-            gameplay::emit_event(s, "dialogue_line", std::move(p), tr);
+            gameplay::emit_event(s, "dialogue_line", std::move(p), tr, tr);
         };
         // after the runner moved: new line, events, shared variables, the end
         const auto settle = [&](bool moved) {
@@ -2117,16 +2117,26 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                 c->talking = false;
                 ++c->conversations;
                 if (b.talking == tr) b.talking = {};
-                gameplay::emit_event(s, "conversation_ended", trigger_payload(s, t.player), tr);
+                gameplay::emit_event(s, "conversation_ended", trigger_payload(s, t.player), tr, tr);
             }
         };
 
         if (!c->talking) {
+            const bool requested = c->requested;
+            if (requested) {
+                c->requested = false;
+                if (who.is_null())
+                    for (const Entity q : tags.get(cfg.player_tag))
+                        if (q != tr && s.world().alive(q)) {
+                            who = q;
+                            break;
+                        }
+            }
             if (who.is_null() || !active) continue;
-            if (cfg.once && c->conversations > 0) continue;
+            if (!requested && cfg.once && c->conversations > 0) continue;
             if (!b.talking.is_null() && b.talking != tr) continue;
             const auto* in = input_for(h, who);
-            if (cfg.press_to_talk && !action_pressed(h, in, "interact")) {
+            if (!requested && cfg.press_to_talk && !action_pressed(h, in, "interact")) {
                 if (entered || b.message_left <= 0) {
                     b.message = cfg.prompt.empty() ? "Press " + interact_key(h) + " to talk" : cfg.prompt;
                     b.message_left = 1e9f;
@@ -2134,23 +2144,25 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                 }
                 continue;
             }
-            if (!cfg.press_to_talk && !entered) continue;
+            if (!requested && !cfg.press_to_talk && !entered) continue;
             if (b.message_owner == s.uuid(tr)) b.message_left = 0;
             t.player = who;
+            t.forced = requested;
             t.runner->set_variables(b.dialogue_vars);
-            if (!t.runner->start(cfg.start)) {
-                warn_once(h, tr, std::format("Conversation '{}': no section '{}'", name_of(s, tr), cfg.start));
+            const std::string section = requested && !c->requested_section.empty() ? c->requested_section : cfg.start;
+            if (!t.runner->start(section)) {
+                warn_once(h, tr, std::format("Conversation '{}': no section '{}'", name_of(s, tr), section));
                 continue;
             }
             c = s.world().get<ConversationComponent>(tr);
             c->talking = true;
             b.talking = tr;
-            gameplay::emit_event(s, "conversation_started", trigger_payload(s, who), tr);
+            gameplay::emit_event(s, "conversation_started", trigger_payload(s, who), tr, tr);
             settle(true);
             continue; // the press that started it does not also skip the first line
         }
         if (b.talking != tr) b.talking = tr;
-        if (who.is_null()) { // walked away
+        if (who.is_null() && !t.forced) { // walked away
             t.runner->stop();
             settle(false);
             continue;
@@ -2181,7 +2193,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                 if (confirm && t.runner->choose(static_cast<std::size_t>(std::clamp(t.selected, 0, std::max(n - 1, 0))))) {
                     Value p = trigger_payload(s, t.player);
                     p.set("choice", static_cast<double>(t.selected + 1));
-                    gameplay::emit_event(s, "dialogue_choice", std::move(p), tr);
+                    gameplay::emit_event(s, "dialogue_choice", std::move(p), tr, tr);
                     settle(true);
                 }
                 break;
@@ -2755,6 +2767,23 @@ void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
     camera_follow(s, dt);
     h.route(saved);
     h.input = h.default_input;
+}
+
+// ---- script access to conversations (ADR-0351) ----------------------------------------------------
+
+bool behaviours_talk(Scene& s, Entity e, std::string_view section) {
+    auto* c = s.world().get<ConversationComponent>(e);
+    if (!c || c->talking) return false;
+    c->requested = true;
+    c->requested_section = std::string(section);
+    return true;
+}
+
+void behaviours_stop_talk(ScriptHost::Impl& h, Scene& s) {
+    const Entity e = h.behaviours.talking;
+    auto it = e.is_null() ? h.behaviours.talks.end() : h.behaviours.talks.find(e);
+    if (it != h.behaviours.talks.end() && it->second.runner) it->second.runner->stop();
+    (void)s; // the next update ends it (events, faces back to neutral)
 }
 
 // ---- script and visual-script access to the Behaviours' game (ADR-0344) ------------------------------

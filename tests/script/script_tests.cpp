@@ -2608,3 +2608,50 @@ return { speaking = h:is_speaking(), fit = h:speak("Hi", 2) and h:speech().durat
     CHECK_FALSE(r.value()["speaking"].as_bool());
     CHECK(r.value()["fit"].as_number() == doctest::Approx(2.0));
 }
+
+TEST_CASE("script: conversations (entity:talk, is_talking, dialogue.get/set/active/stop/check)") {
+    TempDir d("victus_script_dialogue");
+    auto host = make_host(d);
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    Scene s;
+    const Entity player = s.create("Player");
+    gameplay::add_tag(s, player, "Player");
+    const Entity npc = s.create("Guard");
+    s.world().get<Transform>(npc)->position = {50, 0, 0}; // far away: talk() ignores range
+    auto& cv = s.world().add<script::ConversationComponent>(npc);
+    cv.script = "Guard: Hello {name}.\n<<if met>>\nGuard: Again?\n<<endif>>\n<<set met = true>>\n";
+    cv.text_speed = 0;
+    sim.tick(s, 1.0f / 60);
+    auto q = host->eval(R"lua(
+local g = scene.find("Guard")
+dialogue.set("name", "Ada")
+local ok, err = dialogue.check("A: hi\n-> nowhere")
+return { started = g:talk(), again = g:talk(), name = dialogue.get("name"), ok = ok, err = err,
+         none = scene.find("Player"):talk(), good = dialogue.check("A: hi") }
+)lua", &s);
+    if (!q.ok()) FAIL(q.error().message);
+    CHECK(q.value()["started"].as_bool());
+    CHECK(q.value()["again"].as_bool()); // still only requested
+    CHECK(q.value()["name"].as_string() == "Ada");
+    CHECK_FALSE(q.value()["ok"].as_bool());
+    CHECK(q.value()["err"].as_string().find("line 2") != std::string::npos);
+    CHECK_FALSE(q.value()["none"].as_bool());
+    CHECK(q.value()["good"].as_bool());
+    sim.tick(s, 1.0f / 60);
+    CHECK(s.world().get<script::ConversationComponent>(npc)->talking);
+    auto r = host->eval(R"lua(
+local a = dialogue.active()
+return { active = a ~= nil and a.name == "Guard", talking = scene.find("Guard"):is_talking() }
+)lua", &s);
+    if (!r.ok()) FAIL(r.error().message);
+    CHECK(r.value()["active"].as_bool());
+    CHECK(r.value()["talking"].as_bool());
+    REQUIRE(host->eval("dialogue.stop()", &s).ok());
+    sim.tick(s, 1.0f / 60);
+    CHECK_FALSE(s.world().get<script::ConversationComponent>(npc)->talking);
+    auto t = host->eval(R"lua(return { met = dialogue.get("met"), active = dialogue.active() == nil })lua", &s);
+    if (!t.ok()) FAIL(t.error().message);
+    CHECK(t.value()["active"].as_bool());
+    CHECK(t.value()["met"].is_null()); // stopped before <<set met>>
+}
