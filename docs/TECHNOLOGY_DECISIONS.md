@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0399: The 3D lesson runs away from the camera
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Recording the 3D lesson (ADR-0396) showed that pressing W, the key the lesson teaches for walking, walked the player off the side of the floor. The level was laid out along X, as in 2D, but the follow camera sits behind the player along +Z, so "forward" pointed across the level. Every first-person and third-person beginner reaches for W first.
+
+**Decision:** In the 3D lesson the floor is 6 x 22 along Z and the start, coin, enemy and goal sit one behind the other ahead of the camera (Z 8, 4, 0, -8.5); the enemy patrols across the path. The 2D lesson is unchanged.
+
+**Consequences:** Holding W collects the coin and reaches the goal, as the step text says. Projects that already finished the 3D lesson keep their old layout.
+
 ### ADR-0398: Narrated lesson videos built from the Studio itself
 
 **Status:** Accepted (2026-12-18).
