@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0397: The game's HUD wins over Studio overlays in Play, headings wrap
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Watching the 2D lesson recorded with ADR-0396 as a first-time user showed two things that look broken: in Play the viewport's render summary sat on top of the game's own "Lives" counter in the top-right corner, and in a narrow Getting Started panel the lesson title was cut off ("Lesson: your first 2D ga"). Unity's Game view hides its Stats overlay until asked; Godot draws nothing over a running game.
+
+**Decision:**
+- While playing (or paused), the render summary is drawn only when the pointer is in its corner; hovering still opens every line. In Edit mode it stays as before.
+- `kit::heading` wraps at the panel edge, so every title in a docked panel (29 call sites) wraps instead of clipping.
+
+**Consequences:** The running game's corners belong to the game. Render numbers in Play are one hover away; the Profiler still shows them all the time.
+
 ### ADR-0396: Demo timelines and frame recording in the Studio
 
 **Status:** Accepted (2026-12-18).

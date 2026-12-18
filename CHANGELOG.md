@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Play mode keeps the game's HUD clear: the viewport's render summary shows only when the pointer is in its corner; Studio headings wrap instead of being cut off in narrow panels (ADR-0397).
 - Studio demo timelines and frame recording: `victus_editor --demo FILE --record PATH` plays timed actions (lesson steps, play, keys) on a fixed clock and writes the frames for video; `tools/website/record_demo.sh` makes an MP4 (ADR-0396).
 - `entity:speak(text, { voice = clip | true })` plays a voice clip or the entity's AudioSource and moves the mouth with the recording; `entity:speech().voiced` (ADR-0395).
 - Scene: `Light` has `enabled` and `Sprite` has `visible`, so either can be switched off and on again without losing its intensity or tint. Trigger Show and Hide now switch lights and 2D lights too, and a half-transparent sprite comes back half-transparent; `entity:set_visible` works on sprites and lights (ADR-0394).
