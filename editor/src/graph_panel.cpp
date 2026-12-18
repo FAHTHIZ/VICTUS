@@ -297,6 +297,7 @@ Status Editor::open_graph_editor(const Uuid& asset) {
     graph_dirty_ = false;
     graph_set_primary(0);
     graph_zoom_ = 1.0f;
+    graph_frame_pending_ = 4; // fit the graph over the first frames, while docking settles the canvas size
     graph_link_drag_.reset();
     graph_palette_link_.reset();
     graph_node_drag_ = false;
@@ -1388,7 +1389,7 @@ void Editor::draw_graph_side_panel() {
             ImGui::SetNextItemWidth(110);
             if (ImGui::InputText("##name", &next.name)) edited = true;
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(80);
+            ImGui::SetNextItemWidth(ImGui::CalcTextSize("number").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f);
             const std::string type_name(graph::pin_type_name(var.type));
             if (ImGui::BeginCombo("##type", type_name.c_str())) {
                 for (PinType t : kVariableTypes) {
@@ -1464,7 +1465,7 @@ void Editor::draw_graph_side_panel() {
                     ImGui::SetNextItemWidth(100);
                     if (ImGui::InputText("##pname", &params[k].name)) edited = true;
                     ImGui::SameLine();
-                    ImGui::SetNextItemWidth(80);
+                    ImGui::SetNextItemWidth(ImGui::CalcTextSize("number").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f);
                     const std::string tn(graph::pin_type_name(params[k].type));
                     if (ImGui::BeginCombo("##ptype", tn.c_str())) {
                         for (PinType t : kVariableTypes) {
@@ -1505,7 +1506,7 @@ void Editor::draw_graph_side_panel() {
                 ImGui::SetNextItemWidth(100);
                 if (ImGui::InputText("##lname", &lv.name)) edited = true;
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(80);
+                ImGui::SetNextItemWidth(ImGui::CalcTextSize("number").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f);
                 const std::string tn(graph::pin_type_name(lv.type));
                 if (ImGui::BeginCombo("##ltype", tn.c_str())) {
                     for (PinType t : kVariableTypes) {
@@ -1732,6 +1733,18 @@ void Editor::draw_graph_canvas() {
     size.y = std::max(size.y, 50.0f);
     graph_canvas_size_ = {size.x, size.y};
     graph_canvas_origin_ = {p0.x, p0.y};
+    if (graph_frame_pending_ > 0) {
+        // A graph opens showing all of it (never above 100 %). Very large graphs stay readable at
+        // 50 % with their top-left corner in view instead of shrinking to dots.
+        --graph_frame_pending_;
+        graph_frame(true);
+        if (graph_zoom_ < 0.5f && !graph_.nodes.empty()) {
+            float lo_x = 1e30f, lo_y = 1e30f;
+            for (const auto& n : graph_.nodes) lo_x = std::min(lo_x, n.x), lo_y = std::min(lo_y, n.y);
+            set_graph_zoom(0.5f);
+            graph_scroll_ = {48.0f - lo_x * graph_zoom_, 48.0f - lo_y * graph_zoom_};
+        }
+    }
     const ImVec2 p1(p0.x + size.x, p0.y + size.y);
     ImGui::InvisibleButton("##canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
@@ -1775,7 +1788,7 @@ void Editor::draw_graph_canvas() {
     const auto to_graph = [&](ImVec2 s) { return math::Vec2{(s.x - origin.x) / Z, (s.y - origin.y) / Z}; };
     ImFont* font = ImGui::GetFont();
     const float font_size = ImGui::GetFontSize() * Z;
-    const bool show_labels = Z >= 0.55f; // level of detail: far out, nodes show titles only
+    const bool show_labels = Z >= 0.45f; // level of detail: far out, nodes show titles only
     const bool show_titles = Z >= 0.3f;
     const auto text_w = [&](const std::string& t) { return font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, t.c_str()).x; };
     const auto text = [&](ImVec2 at, ImU32 col, const std::string& t) { dl->AddText(font, font_size, at, col, t.c_str()); };
@@ -2109,15 +2122,21 @@ void Editor::draw_graph_canvas() {
 
     // Minimap: the whole graph in the bottom-right corner; click or drag in it to move the view.
     bool in_minimap = false;
-    if (graph_show_minimap_ && !graph_.nodes.empty() && size.x > 360 && size.y > 240) {
-        float lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f, hi_y = -1e30f;
-        for (const auto& n : graph_.nodes) {
-            const NodeBox b = node_box(graph_, n);
-            lo_x = std::min(lo_x, n.x), lo_y = std::min(lo_y, n.y), hi_x = std::max(hi_x, n.x + b.w), hi_y = std::max(hi_y, n.y + b.h);
-        }
-        const math::Vec2 view0 = to_graph(p0), view1 = to_graph(p1);
-        lo_x = std::min(lo_x, view0.x), lo_y = std::min(lo_y, view0.y), hi_x = std::max(hi_x, view1.x), hi_y = std::max(hi_y, view1.y);
-        const ImVec2 mm_size(180.0f, 120.0f);
+    float mm_lo_x = 1e30f, mm_lo_y = 1e30f, mm_hi_x = -1e30f, mm_hi_y = -1e30f;
+    for (const auto& n : graph_.nodes) {
+        const NodeBox b = node_box(graph_, n);
+        mm_lo_x = std::min(mm_lo_x, n.x), mm_lo_y = std::min(mm_lo_y, n.y);
+        mm_hi_x = std::max(mm_hi_x, n.x + b.w), mm_hi_y = std::max(mm_hi_y, n.y + b.h);
+    }
+    const math::Vec2 view0 = to_graph(p0), view1 = to_graph(p1);
+    // The minimap only appears when part of the graph is off screen, and scales with the canvas,
+    // so it never covers nodes on a small canvas where everything is already visible.
+    const bool all_visible = mm_lo_x >= view0.x && mm_lo_y >= view0.y && mm_hi_x <= view1.x && mm_hi_y <= view1.y;
+    if (graph_show_minimap_ && !graph_.nodes.empty() && !all_visible && size.x > 420 && size.y > 280) {
+        float lo_x = std::min(mm_lo_x, view0.x), lo_y = std::min(mm_lo_y, view0.y);
+        float hi_x = std::max(mm_hi_x, view1.x), hi_y = std::max(mm_hi_y, view1.y);
+        const float mm_w = std::clamp(size.x * 0.2f, 120.0f, 240.0f);
+        const ImVec2 mm_size(mm_w, mm_w * 0.62f);
         const ImVec2 m0(p1.x - mm_size.x - 10, p1.y - mm_size.y - 10), m1(p1.x - 10, p1.y - 10);
         const float k = std::min(mm_size.x / std::max(hi_x - lo_x, 1.0f), mm_size.y / std::max(hi_y - lo_y, 1.0f));
         const auto mm = [&](float x, float y) { return ImVec2(m0.x + (x - lo_x) * k, m0.y + (y - lo_y) * k); };

@@ -54,6 +54,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 No VICTUS version has been released yet. The first tagged release will be 0.2.0 (the version in CMakeLists.txt) and will move this section under `## [0.2.0] - YYYY-MM-DD`.
 
 ### Changed
+- Graph Editor: a graph opens framed to fit (at most 100 %, at least 50 %), the minimap only appears when part of the graph is off screen and scales with the canvas, pin labels stay visible down to 45 % zoom, and the variable type box is wide enough to read "number".
 - The README opens with the new hero image of the VICTUS logo and Vix (ADR-0340).
 
 - Routed traffic cars now choose by travel time rather than distance by default; set `avoid_traffic = false` for the previous shortest-distance routes (ADR-0303).
