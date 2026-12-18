@@ -38,6 +38,7 @@ add_library(victus_editor_core STATIC
     src/add_component.cpp
     src/roles.cpp
     src/lessons.cpp
+    src/demo_script.cpp
     src/guide.cpp
     src/ragdoll_tools.cpp
     src/foot_tools.cpp

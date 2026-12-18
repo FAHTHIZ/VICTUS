@@ -4,6 +4,7 @@
 #include "../render/gpu_fixture.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/core/log.hpp"
+#include "victus/editor/demo_script.hpp"
 #include "victus/editor/editor.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/core/fs.hpp"
@@ -3294,4 +3295,32 @@ TEST_CASE("studio: graph find matches titles, values and comments in reading ord
     ed.graph_focus_hit(doors[1]);
     CHECK(ed.graph_selection() == std::vector<std::uint32_t>{low});
     h.frames(2);
+}
+
+TEST_CASE("demo timelines parse actions and reject mistakes by line (ADR-0396)") {
+    using victus::editor::DemoAction;
+    auto ok = victus::editor::parse_demo_script(
+        "# tour\n0 lesson 2d\n1.5 step   # floor\n\n20 play\n21 key D down\n22.5 key D up\n23 tap Space\n24 select Main Camera\n"
+        "25 notify Well done!\n30 stop\n31 save\n32 quit\n");
+    REQUIRE(ok.ok());
+    const auto& a = ok.value();
+    REQUIRE(a.size() == 11);
+    CHECK(a[0].kind == DemoAction::Kind::Lesson);
+    CHECK(a[0].arg == "2d");
+    CHECK(a[1].time == doctest::Approx(1.5));
+    CHECK(a[1].kind == DemoAction::Kind::Step);
+    CHECK(a[3].kind == DemoAction::Kind::Key);
+    CHECK(a[3].arg == "D");
+    CHECK(a[3].down);
+    CHECK_FALSE(a[4].down);
+    CHECK(a[5].kind == DemoAction::Kind::Tap);
+    CHECK(a[6].arg == "Main Camera");
+    CHECK(a[7].arg == "Well done!");
+    CHECK(a[10].kind == DemoAction::Kind::Quit);
+    for (const char* bad : {"x step\n", "1 step\n0 play\n", "1 dance\n", "1 lesson 4d\n", "1 key D sideways\n", "1 play now\n", "1 select\n"}) {
+        auto r = victus::editor::parse_demo_script(bad);
+        CHECK_FALSE(r.ok());
+        if (!r.ok()) CHECK(r.error().message.starts_with("demo line"));
+    }
+    CHECK(victus::editor::parse_demo_script("1 step\n0 play\n").error().message.starts_with("demo line 2"));
 }

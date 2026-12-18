@@ -13,11 +13,15 @@
 //   --select NAME     select an entity by name after opening
 //   --data-dir DIR    use DIR instead of the user data directory (recent list, layout)
 //   --safe-mode       open projects in safe mode (ADR-0101)
+//   --demo FILE       play a timeline of Studio actions (ADR-0396, victus/editor/demo_script.hpp)
+//   --record PATH     write every shown frame as raw RGBA8 to PATH (a file or a fifo read by ffmpeg)
 #include "victus/core/build_info.hpp"
 #include "victus/core/cli.hpp"
 #include "victus/core/crash.hpp"
 #include "victus/core/log.hpp"
+#include "victus/editor/demo_script.hpp"
 #include "victus/editor/editor.hpp"
+#include "victus/core/fs.hpp"
 #include "victus/platform/platform.hpp"
 #include "victus/render/image.hpp"
 
@@ -28,6 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 
 using namespace victus;
 
@@ -77,6 +82,9 @@ int main(int argc, char** argv) {
         .flag("host", "enter play mode as a listen server after opening")
         .option("clients", "with --host: players simulated inside the editor (0-3)", "0")
         .option("view", "with --clients: viewed player (0 = host)", "0")
+        .option("demo", "play this timeline of Studio actions (lesson, step, play, key, ...; ADR-0396)")
+        .option("record", "write every frame as raw RGBA8 to this file or fifo (fixed 60 fps clock)")
+        .option("record-every", "with --record: keep one frame in N (2 = 30 fps)", "1")
         .flag("play", "enter play mode after opening")
         .flag("safe-mode", "open projects in safe mode: no startup scene, editor scripts, asset import, thumbnails, "
                            "automatic check, autosave restore or play mode");
@@ -293,6 +301,23 @@ int main(int argc, char** argv) {
         ed.play();
     }
 
+    std::unique_ptr<editor::DemoDirector> demo;
+    if (args.has("demo")) {
+        auto text = fs::read_text(fs::Path(args.get("demo")));
+        if (!text) return fail("demo", text.error());
+        auto actions = editor::parse_demo_script(*text);
+        if (!actions) return fail("demo", actions.error());
+        demo = std::make_unique<editor::DemoDirector>(std::move(actions).value());
+    }
+    std::FILE* record = nullptr;
+    if (args.has("record")) {
+        record = std::fopen(args.get("record").c_str(), "wb");
+        if (!record) return fail("record", make_error(ErrorCode::IoError, "cannot open " + args.get("record")));
+    }
+    const auto record_every = static_cast<std::uint64_t>(std::max(1.0, args.get_number("record-every", 1)));
+    const bool fixed_clock = demo || record;
+    std::uint64_t demo_frames = 0;
+
     rhi::TextureHandle frame;
     std::uint32_t fw = 0, fh = 0;
     double last = platform::Platform::seconds();
@@ -313,11 +338,15 @@ int main(int argc, char** argv) {
         }
         if (plat.value()->quit_requested() && ed.quit_confirmed()) return Step::Quit;
         const double now = platform::Platform::seconds();
-        const float dt = max_frames ? 1.0f / 60.0f : static_cast<float>(now - last);
+        const float dt = max_frames || fixed_clock ? 1.0f / 60.0f : static_cast<float>(now - last);
         last = now;
 
+        bool demo_quit = false;
+        if (demo && !ed.debug_stopped()) demo_quit = !demo->update(ed, static_cast<float>(demo_frames++) / 60.0f);
+        if (demo_quit) return Step::Quit;
         ui.value()->new_frame(dt);
         ed.frame(dt);
+        if (demo) demo->end_frame();
 
         auto cmd = dev.begin_commands();
         std::uint32_t sw = 0, sh = 0;
@@ -351,7 +380,7 @@ int main(int argc, char** argv) {
         if (auto st = ui.value()->render_to(cmd, frame, true, {0.06f, 0.06f, 0.07f, 1}); !st.ok())
             VICTUS_LOG_ERROR("editor", "ui: {}", st.error().message);
         cmd.blit(frame, swap);
-        if (last_frame)
+        if (last_frame || record)
             cmd.submit_and_wait();
         else
             cmd.submit();
@@ -380,6 +409,16 @@ int main(int argc, char** argv) {
         const Step s = run_frame(last_frame);
         if (s == Step::Quit || s == Step::Abort || aborted) break;
         if (s == Step::Skipped) continue;
+        if (record && n % record_every == 0) {
+            if (auto px = dev.read_texture(frame); px) {
+                auto& bytes = px.value();
+                for (std::size_t i = 3; i < bytes.size(); i += 4) bytes[i] = 255;
+                if (std::fwrite(bytes.data(), 1, bytes.size(), record) != bytes.size()) {
+                    exit_code = fail("record", make_error(ErrorCode::IoError, "write failed"));
+                    break;
+                }
+            }
+        }
         if (last_frame) {
             if (const std::string path = args.get("screenshot"); !path.empty()) {
                 auto px = dev.read_texture(frame);
@@ -399,6 +438,8 @@ int main(int argc, char** argv) {
         }
     }
     ed.set_frame_pump({});
+    if (record) std::fclose(record);
+    if (demo) ed.set_game_input_override(nullptr);
     dev.wait_idle();
     if (frame) dev.destroy(frame);
     return exit_code;

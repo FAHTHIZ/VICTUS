@@ -14,7 +14,7 @@ The fastest way in is the Inspector's **Make it a...** row. Select any object an
 
 ### Lessons: your first game, step by step
 
-New to making games? The Getting Started panel offers two lessons, **2D platformer** and **3D adventure**. A lesson starts a fresh scene (saving your current one first) and walks you through seven steps: add a floor, a player, a coin, an enemy and a goal, press Play and reach the goal, then save. Each step ticks itself off as soon as the Studio sees it done, whichever way you did it, and every step has a "Do it for me" button. From the command line: `victus_editor --lesson 2d` or `--lesson 3d`.
+New to making games? The Getting Started panel offers two lessons, **2D platformer** and **3D adventure**. A lesson starts a fresh scene (saving your current one first) and walks you through seven steps: add a floor, a player, a coin, an enemy and a goal, press Play and reach the goal, then save. Each step ticks itself off as soon as the Studio sees it done, whichever way you did it, and every step has a "Do it for me" button. From the command line: `victus_editor --lesson 2d` or `--lesson 3d`. To make a video of the Studio at work, write a timeline of timed actions (`1 step`, `6 play`, `7 key D down`, `11 quit`) and run `victus_editor --demo timeline.demo --record frames.rgba`, or `tools/website/record_demo.sh timeline.demo out.mp4` on a machine with Xvfb and ffmpeg (ADR-0396).
 
 | Behaviour | Add it to | What it does |
 |---|---|---|
