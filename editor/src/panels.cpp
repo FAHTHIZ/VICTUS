@@ -41,8 +41,7 @@ constexpr const char* kAssetsWindow = "Assets";
 
 bool color_edit(const char* label, math::Color& c, bool alpha = true) {
     float v[4] = {c.r, c.g, c.b, c.a};
-    const bool changed = alpha ? ImGui::ColorEdit4(label, v, ImGuiColorEditFlags_Float)
-                               : ImGui::ColorEdit3(label, v, ImGuiColorEditFlags_Float);
+    const bool changed = kit::color_edit(label, v, alpha);
     if (changed) c = {v[0], v[1], v[2], v[3]};
     return changed;
 }
@@ -76,14 +75,14 @@ void gradient_preview(const std::vector<scene::GradientKey>& keys) {
 
 bool vec3_edit(const char* label, math::Vec3& v, float speed = 0.05f) {
     float f[3] = {v.x, v.y, v.z};
-    const bool changed = ImGui::DragFloat3(label, f, speed, 0, 0, "%.3f");
+    const bool changed = ImGui::DragFloat3(label, f, speed, 0, 0, kit::fit_float_format(f, 3));
     if (changed) v = {f[0], f[1], f[2]};
     return changed;
 }
 
 bool vec2_edit(const char* label, math::Vec2& v, float speed = 0.05f) {
     float f[2] = {v.x, v.y};
-    const bool changed = ImGui::DragFloat2(label, f, speed, 0, 0, "%.3f");
+    const bool changed = ImGui::DragFloat2(label, f, speed, 0, 0, kit::fit_float_format(f, 2));
     if (changed) v = {f[0], f[1]};
     return changed;
 }
@@ -641,6 +640,7 @@ void Editor::draw_menu_bar() {
             if (scene_path_.empty()) show_save_as_ = true;
             else if (auto st = save_scene(); !st.ok()) notify(st.error().message, true);
         }
+        kit::mark_anchor("toolbar.save");
         if (ImGui::MenuItem("Save Scene As...", nullptr, false, editing)) show_save_as_ = true;
         if (ImGui::MenuItem("Set As Startup Scene", nullptr, false, editing && !scene_path_.empty())) {
             project_->settings().startup_scene = scene_path_;
@@ -869,6 +869,7 @@ void Editor::draw_toolbar() {
         } else {
             kit::icon_button("playing", kit::Icon::Play, "Playing - edits made now are temporary", true, true);
         }
+        kit::mark_anchor("toolbar.play");
         ImGui::SameLine();
         if (kit::icon_button("pause", kit::Icon::Pause, "Pause", play_state_ == PlayState::Paused, play_state_ == PlayState::Playing))
             pause();
@@ -876,6 +877,7 @@ void Editor::draw_toolbar() {
         if (kit::icon_button("stop", kit::Icon::Stop, "Stop and restore the edited scene (Ctrl+P)", false, !editing,
                              tk::kDanger))
             stop();
+        kit::mark_anchor("toolbar.stop");
         ImGui::SameLine();
         if (kit::icon_button("record", kit::Icon::Record,
                              recording() ? "Recording input for a deterministic replay"
@@ -1208,6 +1210,7 @@ void Editor::draw_viewport() {
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_consumed_click_ = false;
         draw_gizmo_toolbar({origin.x, origin.y}, {avail.x, avail.y});
+        kit::mark_anchor("viewport", origin, ImVec2(origin.x + avail.x, origin.y + avail.y));
     }
     ImGui::End();
 }
@@ -1835,7 +1838,7 @@ bool Editor::inspect_components(Entity e) {
             ImGui::TextDisabled("UV region set by the Sprite Animator");
         } else {
             float uv[4] = {sp->uv.x, sp->uv.y, sp->uv.z, sp->uv.w};
-            if (ImGui::DragFloat4("UV Region", uv, 0.001f, 0.0f, 1.0f, "%.3f")) {
+            if (ImGui::DragFloat4("UV Region", uv, 0.001f, 0.0f, 1.0f, kit::fit_float_format(uv, 4))) {
                 sp->uv = {uv[0], uv[1], uv[2], uv[3]};
                 changed = true;
             }

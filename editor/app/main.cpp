@@ -347,6 +347,7 @@ int main(int argc, char** argv) {
         if (demo_quit) return Step::Quit;
         ui.value()->new_frame(dt);
         ed.frame(dt);
+        if (demo) demo->draw_pointer(static_cast<float>(demo_frames ? demo_frames - 1 : 0) / 60.0f);
         if (demo) demo->end_frame();
 
         auto cmd = dev.begin_commands();
