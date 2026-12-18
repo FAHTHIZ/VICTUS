@@ -3253,3 +3253,45 @@ TEST_CASE("studio: Collapse to Function moves nodes into a function and keeps th
     REQUIRE(ed.graph_redo());
     h.frames(2);
 }
+
+TEST_CASE("studio: graph find matches titles, values and comments in reading order") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path root = h.dir / "Find";
+    REQUIRE(h.ed->create_project(root, "Find", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto id = ed.create_graph("scripts/Find.vgraph");
+    REQUIRE(id.ok());
+    REQUIRE(ed.open_graph_editor(*id).ok());
+    const std::uint32_t log = 2;
+    REQUIRE(ed.graph_set_literal(log, "message", json::Value("Hello Door")));
+    const auto low = ed.graph_add_node("string.concat", 100, 400);
+    const auto high = ed.graph_add_node("string.concat", 100, -300);
+    REQUIRE(ed.graph_set_literal(low, "a", json::Value("door")));
+    REQUIRE(ed.graph_add_comment_around({high}));
+    CHECK(ed.graph_find("").empty());
+    CHECK(ed.graph_find("   ").empty());
+    CHECK(ed.graph_find("no such thing").empty());
+    const auto doors = ed.graph_find("DOOR");
+    REQUIRE(doors.size() == 2);
+    CHECK(doors[0].node == log); // y order: Log (starter row) before the low Join
+    CHECK(doors[0].text.find("message") != std::string::npos);
+    CHECK(doors[1].node == low);
+    const auto joins = ed.graph_find("join");
+    REQUIRE(joins.size() == 2);
+    CHECK(joins[0].node == high);
+    CHECK(ed.graph_find("on start").size() == 1);
+    // A comment frame is found by its text and can be focused.
+    std::string frame_text = ed.editing_graph().comments.at(0).text;
+    REQUIRE(!frame_text.empty());
+    const auto frames = ed.graph_find(frame_text);
+    REQUIRE(!frames.empty());
+    const auto frame_hit = std::ranges::find_if(frames, [](const auto& f) { return f.node == 0; });
+    REQUIRE(frame_hit != frames.end());
+    ed.graph_focus_hit(*frame_hit);
+    ed.graph_focus_hit(doors[1]);
+    CHECK(ed.graph_selection() == std::vector<std::uint32_t>{low});
+    h.frames(2);
+}

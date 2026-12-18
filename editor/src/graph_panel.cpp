@@ -1304,6 +1304,73 @@ void Editor::graph_focus_node(std::uint32_t node) {
     graph_scroll_ = {graph_canvas_size_.x * 0.5f - (n->x + b.w * 0.5f) * graph_zoom_, graph_canvas_size_.y * 0.5f - (n->y + b.h * 0.5f) * graph_zoom_};
 }
 
+std::vector<Editor::GraphFindHit> Editor::graph_find(std::string_view query) const {
+    std::vector<GraphFindHit> hits;
+    const auto lower = [](std::string_view in) {
+        std::string out(in);
+        for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return out;
+    };
+    std::string q = lower(query);
+    while (!q.empty() && q.back() == ' ') q.pop_back();
+    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
+    if (q.empty()) return hits;
+    const auto has = [&](std::string_view field) { return lower(field).find(q) != std::string::npos; };
+    const auto value_text = [](const json::Value& v) -> std::string {
+        if (v.is_string()) return v.as_string();
+        if (v.is_number()) return std::format("{:g}", v.as_number());
+        if (v.is_bool()) return v.as_bool() ? "true" : "false";
+        return short_literal(v);
+    };
+    struct Ordered {
+        float y, x;
+        GraphFindHit hit;
+    };
+    std::vector<Ordered> found;
+    for (const graph::GraphNode& n : graph_.nodes) {
+        const std::string title = node_title(n);
+        std::string match;
+        if (has(title)) match = title;
+        else if (has(n.type)) match = n.type;
+        else if (!n.comment.empty() && has(n.comment)) match = "comment: " + n.comment;
+        if (match.empty() && n.config.is_object())
+            for (const auto& [key, v] : n.config.as_object())
+                if (const std::string t = value_text(v); !t.empty() && has(t)) {
+                    match = key + " = " + t;
+                    break;
+                }
+        if (match.empty() && n.inputs.is_object())
+            for (const auto& [pin, v] : n.inputs.as_object())
+                if (const std::string t = value_text(v); !t.empty() && has(t)) {
+                    match = pin + " = " + (v.is_string() ? "\"" + t + "\"" : t);
+                    break;
+                }
+        if (match.empty()) continue;
+        found.push_back({n.y, n.x, GraphFindHit{n.id, 0, title, std::move(match)}});
+    }
+    for (const graph::GraphComment& c : graph_.comments)
+        if (has(c.text)) found.push_back({c.y, c.x, GraphFindHit{0, c.id, c.text, "comment frame"}});
+    std::ranges::stable_sort(found, [](const Ordered& a, const Ordered& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+    hits.reserve(found.size());
+    for (auto& f : found) hits.push_back(std::move(f.hit));
+    return hits;
+}
+
+void Editor::graph_focus_hit(const GraphFindHit& hit) {
+    if (hit.node) {
+        graph_focus_node(hit.node);
+        return;
+    }
+    for (const graph::GraphComment& c : graph_.comments)
+        if (c.id == hit.comment) {
+            graph_set_primary(0);
+            graph_comment_selected_ = c.id;
+            graph_scroll_ = {graph_canvas_size_.x * 0.5f - (c.x + c.width * 0.5f) * graph_zoom_,
+                             graph_canvas_size_.y * 0.5f - (c.y + c.height * 0.5f) * graph_zoom_};
+            return;
+        }
+}
+
 std::vector<const graph::NodeDesc*> Editor::graph_search_nodes(std::string_view query) const {
     const auto lower = [](std::string s) {
         for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -1412,6 +1479,7 @@ void Editor::draw_graph_editor() {
             {"Mouse wheel / Ctrl+0", "zoom about the cursor / reset zoom"},
             {"Right or middle drag", "pan"},
             {"F / Home", "frame the selection / the whole graph"},
+            {"Ctrl+F, then Enter or F3", "find nodes, values and comments; jump to each match"},
             {"Ctrl+C, X, V, D", "copy, cut, paste, duplicate (also between graphs)"},
             {"Delete", "delete the selection"},
             {"Alt+click a pin or wire", "break its links"},
@@ -1434,6 +1502,56 @@ void Editor::draw_graph_editor() {
             ImGui::EndTable();
         }
         ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    {
+        // Find in graph (Ctrl+F): Enter / F3 jumps to the next match, Shift+Enter / Shift+F3 back.
+        const auto hits = graph_find(graph_find_query_);
+        if (graph_find_focus_) {
+            ImGui::SetKeyboardFocusHere();
+            graph_find_focus_ = false;
+        }
+        ImGui::SetNextItemWidth(150);
+        const bool enter = ImGui::InputTextWithHint("##graph_find", "Find (Ctrl+F)", &graph_find_query_, ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool find_active = ImGui::IsItemActive();
+        if (ImGui::IsItemEdited()) graph_find_index_ = -1;
+        ImGui::SetItemTooltip("Find nodes, values and comments by name. Enter or F3: next, Shift+Enter or Shift+F3: previous");
+        int step = 0;
+        if (enter) {
+            step = ImGui::GetIO().KeyShift ? -1 : 1;
+            graph_find_focus_ = true; // keep typing / pressing Enter
+        }
+        if (graph_focused_ && ImGui::IsKeyPressed(ImGuiKey_F3, false)) step = ImGui::GetIO().KeyShift ? -1 : 1;
+        if (step && !hits.empty()) {
+            const int count = static_cast<int>(hits.size());
+            graph_find_index_ = graph_find_index_ < 0 ? (step > 0 ? 0 : count - 1) : ((graph_find_index_ + step) % count + count) % count;
+            graph_focus_hit(hits[static_cast<std::size_t>(graph_find_index_)]);
+        }
+        if (!graph_find_query_.empty()) {
+            ImGui::SameLine();
+            if (hits.empty()) ImGui::TextColored(ui::tokens::kWarning, "no matches");
+            else {
+                const int cur = graph_find_index_ >= 0 && graph_find_index_ < static_cast<int>(hits.size()) ? graph_find_index_ + 1 : 0;
+                if (ImGui::SmallButton(std::format("{}/{}##graph_find_list", cur, hits.size()).c_str())) ImGui::OpenPopup("##graph_find_hits");
+                ImGui::SetItemTooltip("List every match");
+            }
+            if (find_active && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) graph_find_query_.clear();
+        }
+        if (ImGui::BeginPopup("##graph_find_hits")) {
+            for (std::size_t i = 0; i < hits.size() && i < 200; ++i) {
+                const auto& hit = hits[i];
+                const std::string label = std::format("{}##hit{}", hit.title.empty() ? "(comment)" : hit.title, i);
+                if (ImGui::Selectable(label.c_str(), static_cast<int>(i) == graph_find_index_)) {
+                    graph_find_index_ = static_cast<int>(i);
+                    graph_focus_hit(hit);
+                }
+                if (hit.text != hit.title) {
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s", hit.text.c_str());
+                }
+            }
+            ImGui::EndPopup();
+        }
     }
     ImGui::SameLine();
     if (graph_.domain == graph::GraphDomain::Material) {
@@ -1499,6 +1617,7 @@ void Editor::draw_graph_editor() {
         if (ImGui::IsKeyPressed(ImGuiKey_F9, false) && graph_selected_) (void)graph_toggle_breakpoint(graph_selected_);
         // Blueprint-style canvas keys (ADR-0360).
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) graph_select_all();
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_F)) graph_find_focus_ = true;
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C) && !graph_selection_.empty())
             ImGui::SetClipboardText(graph_copy_selection().c_str());
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_X) && !graph_selection_.empty()) {
