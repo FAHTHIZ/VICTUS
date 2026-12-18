@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0391: Binaural voice: a spherical-head model per source
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** miniaudio pans a spatial source by level only. That is fine across a room, but a voice at the ear (a whisper, a breath on the neck) sounds like a speaker to one side rather than someone beside you. A full HRTF needs measured data sets and convolution; games mostly need the cues that matter at close range: arrival-time difference, head shadow and the near-field level difference. Mary (R-04) needs "Who's that, Daddy?" at Paul's ear.
+
+**Decision:**
+- `AudioSourceComponent::binaural` and `OneShot::binaural` (Luau `audio.play` option `binaural`). They apply to spatial sources on a stereo engine; otherwise they are ignored.
+- A binaural source keeps its position and distance model on the miniaudio sound, but miniaudio's spatializer is off. The engine evaluates the distance model on the CPU (the same function used for voice ranking) and transforms the source into the listener's head frame every update, one-shots included.
+- `detail::Binaural` (in the per-voice node after the ADR-0390 filters) averages the input to mono and renders each ear: Woodworth ITD on the far ear through a fractional delay line (≤ 0.66 ms for a 8.75 cm head); Brown–Duda one-pole/one-zero head shadow with α = 1.05 + 0.95 cos(1.2 θ); each ear's 1/r distance relative to the head centre, clamped to ±12 dB; then the distance gain. Delay, gain and α ramp linearly across each block (α ramps the coefficients exactly, since b0 and b1 are linear in it), so moving sources do not click.
+- Occlusion and voice ranking treat binaural sources as spatial.
+
+**Consequences:**
+- At 1 m to the right, 200 Hz differs by about 2 dB between the ears and 6 kHz by about 21 dB; the left ear is ~31 samples late at 48 kHz. A source 20 cm to the right is about 24 dB louder on the right (level panning gives about 14).
+- No pinna cues: front and back, and elevation, are not resolved. Doppler is lost for binaural sources (miniaudio's spatializer computes it). Stereo clips are folded to mono.
+- Per-sample coefficient updates cost a few multiplies and one division per ear; binaural is meant for a handful of close voices, not every source.
+
 ### ADR-0390: Per-source high-pass, low-pass and drive
 
 **Status:** Accepted (2026-12-18).
