@@ -2,6 +2,7 @@
 // Script bindings: In-game UI (ui.*), materials, colours, sprites, tilemaps, animation and particle entity methods.
 #include "script_internal.hpp"
 #include "victus/animation/hand_pose.hpp"
+#include "victus/animation/body_shape.hpp"
 
 namespace victus::script::detail {
 
@@ -699,6 +700,93 @@ int entity_hand_pose(lua_State* L) {
     lua_setfield(L, -2, "left_weight");
     lua_pushnumber(L, hp->right_weight);
     lua_setfield(L, -2, "right_weight");
+    return 1;
+}
+
+// --- Body shape (animation/body_shape.hpp, ADR-0352) ------------------------------------------
+
+namespace {
+struct BodyField {
+    const char* name;
+    float animation::BodyShapeComponent::*field;
+};
+constexpr BodyField kBodyFields[] = {
+    {"height", &animation::BodyShapeComponent::height},       {"head", &animation::BodyShapeComponent::head},
+    {"neck", &animation::BodyShapeComponent::neck},           {"torso", &animation::BodyShapeComponent::torso},
+    {"shoulders", &animation::BodyShapeComponent::shoulders}, {"chest", &animation::BodyShapeComponent::chest},
+    {"waist", &animation::BodyShapeComponent::waist},         {"hips", &animation::BodyShapeComponent::hips},
+    {"arms", &animation::BodyShapeComponent::arms},           {"legs", &animation::BodyShapeComponent::legs},
+    {"hands", &animation::BodyShapeComponent::hands},         {"feet", &animation::BodyShapeComponent::feet},
+    {"muscle", &animation::BodyShapeComponent::muscle},       {"weight", &animation::BodyShapeComponent::weight},
+};
+} // namespace
+
+// entity:set_body(preset_or_table) -> bool. A preset name ("average", "athletic", "heroic",
+// "slender", "heavy", "stocky", "child", "elder", "giant") replaces the whole shape; a table sets
+// only the listed fields (height, head, neck, torso, shoulders, chest, waist, hips, arms, legs,
+// hands, feet: 0.25..3, 1 = as authored; muscle, weight: 0..1, 0.5 = average) and may name a
+// `preset` to start from. Adds a BodyShape to the entity's Animator if it has none. False when
+// there is no Animator or the preset is unknown.
+int entity_set_body(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    if (!lua_isstring(L, 2) && !lua_istable(L, 2)) luaL_error(L, "set_body: expected a preset name or a table");
+    const Entity a = hand_target(s, e);
+    if (a == Entity{}) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    animation::BodyShapeComponent shape;
+    if (const auto* cur = s.world().get<animation::BodyShapeComponent>(a)) shape = *cur;
+    shape.enabled = true;
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        if (!animation::apply_body_preset(shape, lua_tostring(L, 2))) {
+            lua_pushboolean(L, false);
+            return 1;
+        }
+    } else {
+        lua_getfield(L, 2, "preset");
+        if (lua_isstring(L, -1) && !animation::apply_body_preset(shape, lua_tostring(L, -1))) {
+            lua_pop(L, 1);
+            lua_pushboolean(L, false);
+            return 1;
+        }
+        lua_pop(L, 1);
+        for (const BodyField& f : kBodyFields) {
+            lua_getfield(L, 2, f.name);
+            if (lua_isnumber(L, -1)) {
+                const bool macro = std::string_view(f.name) == "muscle" || std::string_view(f.name) == "weight";
+                const float v = static_cast<float>(lua_tonumber(L, -1));
+                shape.*f.field = std::isfinite(v) ? std::clamp(v, macro ? 0.0f : 0.25f, macro ? 1.0f : 3.0f) : (macro ? 0.5f : 1.0f);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    if (!s.world().has<animation::BodyShapeComponent>(a)) s.world().add<animation::BodyShapeComponent>(a);
+    *s.world().get<animation::BodyShapeComponent>(a) = shape;
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// entity:body() -> table of the shape's fields (all neutral without a BodyShape), or nil when
+// the entity has no Animator.
+int entity_body(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const Entity a = hand_target(s, e);
+    if (a == Entity{}) {
+        lua_pushnil(L);
+        return 1;
+    }
+    animation::BodyShapeComponent shape;
+    if (const auto* cur = s.world().get<animation::BodyShapeComponent>(a)) shape = *cur;
+    lua_createtable(L, 0, static_cast<int>(std::size(kBodyFields)) + 1);
+    for (const BodyField& f : kBodyFields) {
+        lua_pushnumber(L, shape.*f.field);
+        lua_setfield(L, -2, f.name);
+    }
+    lua_pushboolean(L, shape.enabled);
+    lua_setfield(L, -2, "enabled");
     return 1;
 }
 

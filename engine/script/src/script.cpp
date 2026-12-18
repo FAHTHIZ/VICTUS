@@ -45,6 +45,8 @@ void open_victus_libs(lua_State* L) {
                                 {"set_hand_pose", entity_set_hand_pose},
                                 {"set_hand_curl", entity_set_hand_curl},
                                 {"hand_pose", entity_hand_pose},
+                                {"set_body", entity_set_body},
+                                {"body", entity_body},
                                 {"animation_clips", entity_animation_clips},
                                 {"set_anim_param", entity_set_anim_param},
                                 {"anim_param", entity_anim_param},
