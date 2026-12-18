@@ -7,6 +7,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Expression: characters show emotions across the whole face, head and gaze (17 emotions with synonyms, weighted mixes such as "happy 0.6, surprised 0.3", left/right asymmetry), breathe and make small micro expressions when idle, and react with nods, head shakes, brow flashes, winces, laughs and gasps. Lip sync keeps part of the emotion's mouth while speaking. Starter characters get it by default; Conversation lines' emotions drive it and listeners look attentive. Luau `entity:set_emotion`, `entity:emotion`, `entity:react` (ADR-0364).
+- Face channels: Expression, Eyes and lip sync now share one per-frame resolver for blend shape weights, so face layers combine in a fixed order without drifting (ADR-0363).
 - Eyes: characters blink on an irregular, human schedule (partial and double blinks, blinks with large gaze shifts), move their eyes in saccades with micro-saccades and smooth pursuit, converge on near targets, turn the head part way and drop or widen the eyelids with the gaze. Starter characters get `Eyes` by default, conversations make the speaker and listener look at each other, and Luau gains `entity:set_gaze`, `entity:blink` and `entity:gaze` (ADR-0362).
 - Graph Editor variables: drag a variable from the side panel onto the canvas for a Get (Ctrl) or Set (Alt) node, and right-click any data pin > Promote to Variable to make a typed variable wired to it. Right-clicking a pin now opens a pin menu (Break Links, Promote to Variable).
 - Math Expression node: type a formula such as `a * 2 + sin(b)` and get one node whose names become input pins, with clear errors for mistakes (ADR-0361).

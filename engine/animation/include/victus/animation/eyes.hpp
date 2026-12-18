@@ -103,13 +103,27 @@ struct BlinkTimer {
     bool chained{false};  // this blink is the second of a double
     std::uint32_t count{0};
 };
-// Advances the schedule; returns the lid closure. `force` starts a blink now (gaze shift, script).
-float step_blink(BlinkTimer& t, const EyesComponent& c, float dt, bool force = false) noexcept;
+// Advances the schedule; returns the lid closure. `force` starts a blink now (gaze shift, script);
+// `rate_scale` multiplies blink_rate (emotion).
+float step_blink(BlinkTimer& t, const EyesComponent& c, float dt, bool force = false, float rate_scale = 1.0f) noexcept;
+
+// How an emotion steers the eyes this frame (Expression, ADR-0363).
+struct EyeBias {
+    float pitch{0}, yaw{0};  // degrees added to the fixation (+ up, + character's left)
+    float lid{0};            // extra upper-lid closure 0..1 (tired, sad)
+    float blink_rate{1};     // blink-rate multiplier
+    float wander{1};         // idle-glance multiplier (0 = holds the gaze)
+    // Head pose on top of the gaze follow, degrees: + pitch up, + yaw to the character's left,
+    // + roll toward its left shoulder (nods, shakes, a curious tilt). Needs a head joint.
+    float head_pitch{0}, head_yaw{0}, head_roll{0};
+};
 
 // ---- runtime -----------------------------------------------------------------------------------
 
-// Runs every Eyes component (called by AnimationSystem::update).
-EyesStats apply_eyes(scene::Scene& scene, AnimationSystem& sys, float dt);
+// Runs every Eyes component (called by AnimationSystem::update with its face frame).
+EyesStats apply_eyes(scene::Scene& scene, AnimationSystem& sys, float dt, std::uint32_t frame);
+// Sets the bias for face frame `frame` (later frames without a call have none).
+void set_eye_bias(scene::Scene& scene, scene::Entity e, const EyeBias& bias, std::uint32_t frame);
 // Looks at an entity (nil = back to attend_tag / idle glances). False without an Eyes component.
 bool look_at(scene::Scene& scene, scene::Entity e, Uuid target);
 // Blinks now.

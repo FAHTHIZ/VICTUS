@@ -3047,6 +3047,42 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0364: Expression: emotion profiles, idle face motion and reactions
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Emotion reached a character only as one Animator parameter that picked a Face clip (smile, frown, surprise). `docs/DIGITAL_HUMANS.md` workstream 4 asks for emotion profiles that reach brows, eyes, cheeks, mouth, head pose, gaze and timing; idle micro-behaviour; listening and thinking reactions; and speech that blends with emotion. MetaHuman faces get this from authored rig controls and animation; Unity and Godot leave it to the project. VICTUS needs it procedurally so a screenplay line's `(angry)` produces a believable face with no animation authoring.
+
+**Decision:**
+- An `Expression` component on the character root (`animation/expression.hpp`), the first face layer of `AnimationSystem::update`, before Eyes and lip sync (ADR-0363).
+- Seventeen emotion profiles (neutral, happy, amused, sad, angry, surprised, afraid, disgusted, contempt, thinking, confused, worried, determined, tired, shy, listening, skeptical) built from FACS action units mapped to ARKit blend shape names, with synonyms ("joy", "smirk", "nervous"...). `emotion` takes a name or a weighted mix ("happy 0.6, surprised 0.3"); `intensity` scales it; changes ease over `blend_time`.
+- A profile also sets head pitch, yaw and roll and an eye bias (rest direction, lid droop, blink-rate and wander multipliers), passed to Eyes, which owns the head and eye joints, so the two never fight over a joint.
+- Per-character `asymmetry`; one-sided profiles (contempt, skeptical, thinking) are authored per side.
+- `idle_motion`: breathing-linked brow and nostril motion and a short micro expression every 4 to 10 seconds.
+- Reactions over the emotion (`react`): nod, shake, brow_flash, think, hesitate, wince, laugh, gasp, listen, with attack and release envelopes and their own head motion.
+- Mouth channels leave a `keep` share (`speech_mouth`, 0.5) for lip sync: while speaking the mouth follows speech plus that share of the emotion (a smile through a sentence); brows and eyes keep the full emotion.
+- Fades with skeleton LOD like Eyes. Starter characters get `Expression` by default. Conversations set the speaker's emotion from each line's emotion (unknown words map through the Face clip families), keep the Face clip neutral, give neutral listeners `listening` and restore every participant's emotion at the end. Luau `entity:set_emotion`, `entity:emotion`, `entity:react`.
+
+**Consequences:**
+- A screenplay's emotions now reach the whole face, head and gaze, and starter characters are never fully still.
+- Profiles are procedural approximations of FACS, not captured performances; they need the ARKit shapes (missing shapes are skipped). Authored expression poses and clips can still be layered by the Animator underneath.
+- Head pose needs an Eyes component with a head joint.
+
+### ADR-0363: Face channels: one composition order for face layers
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Eyes and lip sync each wrote blend shape weights after the Animator and each remembered "what I wrote over what base" per weight to avoid compounding when the Animator did not rewrite a weight. With a third layer (Expression) writing the same shapes (eyeBlink for tired lids, mouthSmile under speech), those private records disagree: one layer's base is another layer's output, and the face drifts frame to frame.
+
+**Decision:**
+- A shared resolver (`animation/src/face_channels.hpp`), `FaceChannelsState` on each entity holding morph weights. `AnimationSystem::update` starts a face frame; the first layer to touch a weight that frame resolves the Animator's value (the current weight, or, when it still equals last frame's final output, the base recorded then).
+- Layers compose in a fixed order on the resolved weight: Expression adds, Eyes replaces the animated blink while keeping what Expression added (or keeps the larger with `own_blinks` off) and adds lid droop and widening, lip sync blends the mouth toward speech plus Expression's kept share.
+- After all layers, final outputs are recorded; a weight no layer touched this frame that still holds the recorded output goes back to its base, so disabling or removing any layer hands the face back.
+
+**Consequences:**
+- Layers no longer track bases themselves; adding a face layer means calling `face_channel` in the right place in the order.
+- A frame where the Animator writes exactly last frame's output is read as untouched; the result is the same value, so this is harmless.
+
 ### ADR-0362: Eyes: natural blinking, saccadic gaze and head-eye coordination
 
 **Status:** Accepted (2026-12-18).

@@ -234,6 +234,8 @@ Result<scene::Entity> instantiate_starter_character(scene::Scene& s, const Start
         // Natural blinks, idle glances and head-eye coordination (ADR-0362); they replace the
         // Face layer's periodic blink.
         if (!s.world().has<animation::EyesComponent>(root)) s.world().add<animation::EyesComponent>(root);
+        // Emotions, idle face motion and reactions over the Face layer (ADR-0364).
+        if (!s.world().has<animation::ExpressionComponent>(root)) s.world().add<animation::ExpressionComponent>(root);
     }
     (void)set_character_helmet(s, root, resolve_character_helmet(c, helmet));
     return root;
