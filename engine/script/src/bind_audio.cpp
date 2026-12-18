@@ -21,7 +21,8 @@ audio::Bus check_bus(lua_State* L, int idx, audio::Bus fallback) {
 }
 
 
-// audio.play(clip, { volume=, pitch=, bus=, position=, priority=, max_instances= }) -> boolean
+// audio.play(clip, { volume=, pitch=, bus=, position=, priority=, max_instances=, highpass=, lowpass=,
+//                    distortion= }) -> boolean
 int audio_play(lua_State* L) {
     const char* clip = luaL_checkstring(L, 1);
     audio::OneShot o;
@@ -43,6 +44,16 @@ int audio_play(lua_State* L) {
         lua_pop(L, 1);
         lua_getfield(L, 2, "max_instances");
         if (!lua_isnil(L, -1)) o.max_instances = static_cast<std::uint32_t>(std::clamp(luaL_checknumber(L, -1), 0.0, 1024.0));
+        lua_pop(L, 1);
+        // Per-source filters (ADR-0390): Hz, Hz, drive 0..1; 0 or absent = off.
+        lua_getfield(L, 2, "highpass");
+        if (!lua_isnil(L, -1)) o.highpass = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "lowpass");
+        if (!lua_isnil(L, -1)) o.lowpass = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "distortion");
+        if (!lua_isnil(L, -1)) o.distortion = static_cast<float>(luaL_checknumber(L, -1));
         lua_pop(L, 1);
     } else if (!lua_isnoneornil(L, 2)) {
         luaL_typeerror(L, 2, "table");
