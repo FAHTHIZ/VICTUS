@@ -12,6 +12,8 @@
 #include <cstdio>
 #include <cstring>
 #include <numbers>
+#include <string>
+#include <vector>
 #include <span>
 #include <string>
 
@@ -735,6 +737,78 @@ bool search_input(const char* id, const char* hint, std::string& text, float wid
         }
     }
     ImGui::PopID();
+    return changed;
+}
+
+namespace {
+struct Anchor {
+    std::string name;
+    ImVec2 min, max;
+};
+std::vector<Anchor>& anchors() {
+    static std::vector<Anchor> a;
+    return a;
+}
+} // namespace
+
+void mark_anchor(const char* name) {
+    // Clip to what the window shows, so a pointer never aims at a scrolled-away control.
+    const ImVec2 cmin = ImGui::GetWindowDrawList()->GetClipRectMin(), cmax = ImGui::GetWindowDrawList()->GetClipRectMax();
+    const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+    mark_anchor(name, ImVec2(std::clamp(lo.x, cmin.x, cmax.x), std::clamp(lo.y, cmin.y, cmax.y)),
+                ImVec2(std::clamp(hi.x, cmin.x, cmax.x), std::clamp(hi.y, cmin.y, cmax.y)));
+}
+
+void mark_anchor(const char* name, ImVec2 min, ImVec2 max) {
+    for (auto& a : anchors())
+        if (a.name == name) {
+            a.min = min;
+            a.max = max;
+            return;
+        }
+    anchors().push_back({name, min, max});
+}
+
+bool find_anchor(std::string_view name, ImVec2& min, ImVec2& max) {
+    for (const auto& a : anchors())
+        if (a.name == name) {
+            min = a.min;
+            max = a.max;
+            return true;
+        }
+    return false;
+}
+
+const char* fit_float_format(const float* v, int n, int decimals) {
+    static const char* kFormats[] = {"%.0f", "%.1f", "%.2f", "%.3f", "%.4f"};
+    decimals = std::clamp(decimals, 0, 4);
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float box = (ImGui::CalcItemWidth() - st.ItemInnerSpacing.x * static_cast<float>(n - 1)) / static_cast<float>(n);
+    for (int d = decimals; d > 0; --d) {
+        float widest = 0.0f;
+        char buf[32];
+        for (int i = 0; i < n; ++i) {
+            std::snprintf(buf, sizeof buf, kFormats[d], static_cast<double>(v[i]));
+            widest = std::max(widest, ImGui::CalcTextSize(buf).x);
+        }
+        if (widest + st.FramePadding.x * 2.0f <= box) return kFormats[d];
+    }
+    return kFormats[0];
+}
+
+bool color_edit(const char* label, float* rgba, bool alpha) {
+    const int n = alpha ? 4 : 3;
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float swatch = ImGui::GetFrameHeight();
+    const float box = (ImGui::CalcItemWidth() - swatch - st.ItemInnerSpacing.x * static_cast<float>(n)) / static_cast<float>(n);
+    const bool room = ImGui::CalcTextSize("0.000").x + st.FramePadding.x * 2.0f <= box;
+    ImGuiColorEditFlags flags = ImGuiColorEditFlags_Float;
+    if (!room) flags |= ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreviewHalf;
+    const bool changed = alpha ? ImGui::ColorEdit4(label, rgba, flags) : ImGui::ColorEdit3(label, rgba, flags);
+    if (!room && ImGui::IsItemHovered() && !ImGui::IsItemActive()) {
+        if (alpha) ImGui::SetTooltip("R %.3f  G %.3f  B %.3f  A %.3f", rgba[0], rgba[1], rgba[2], rgba[3]);
+        else ImGui::SetTooltip("R %.3f  G %.3f  B %.3f", rgba[0], rgba[1], rgba[2]);
+    }
     return changed;
 }
 

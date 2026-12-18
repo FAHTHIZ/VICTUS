@@ -3324,3 +3324,20 @@ TEST_CASE("demo timelines parse actions and reject mistakes by line (ADR-0396)")
     }
     CHECK(victus::editor::parse_demo_script("1 step\n0 play\n").error().message.starts_with("demo line 2"));
 }
+
+TEST_CASE("demo pointer aims at the control each action presses (ADR-0400)") {
+    using victus::editor::DemoAction;
+    auto ok = victus::editor::parse_demo_script("0 lesson 3d\n1 step\n2 play\n3 key W down\n4 key W up\n5 stop\n6 pointer off\n7 save\n8 quit\n");
+    REQUIRE(ok.ok());
+    CHECK(ok.value()[6].kind == DemoAction::Kind::Pointer);
+    CHECK_FALSE(ok.value()[6].down);
+    const victus::editor::DemoDirector d(ok.value());
+    CHECK(d.target(0).empty());
+    CHECK(d.target(1) == "lesson.step");
+    CHECK(d.target(2) == "toolbar.play");
+    CHECK(d.target(3) == "viewport"); // first key after Play clicks into the game
+    CHECK(d.target(4).empty());
+    CHECK(d.target(5) == "toolbar.stop");
+    CHECK(d.target(7) == "toolbar.save");
+    CHECK_FALSE(victus::editor::parse_demo_script("1 pointer maybe\n").ok());
+}
