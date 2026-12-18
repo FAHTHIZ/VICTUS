@@ -1062,7 +1062,21 @@ void Editor::draw_viewport() {
         ImGui::End();
         return;
     }
-    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    // A tool bar above the image holds the gizmo strip (Edit mode) and the render summary, so
+    // neither covers the game's own HUD in the corners of the view (ADR-0402). It stays in Play
+    // too, so the game sees the same aspect ratio in both modes.
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float band = viewport_bar_height();
+    const ImVec2 bar_origin = ImGui::GetCursorScreenPos();
+    {
+        namespace tk = ui::tokens;
+        ImDrawList* bdl = ImGui::GetWindowDrawList();
+        bdl->AddRectFilled(bar_origin, ImVec2(bar_origin.x + avail.x, bar_origin.y + band), ImGui::GetColorU32(tk::kSurfaceBase));
+        bdl->AddLine(ImVec2(bar_origin.x, bar_origin.y + band - 1.0f), ImVec2(bar_origin.x + avail.x, bar_origin.y + band - 1.0f),
+                     ImGui::GetColorU32(tk::kBorder));
+    }
+    ImGui::SetCursorScreenPos(ImVec2(bar_origin.x, bar_origin.y + band));
+    avail.y = std::max(1.0f, avail.y - band);
     const float scale = ImGui::GetIO().DisplayFramebufferScale.x;
     const auto w = static_cast<std::uint32_t>(std::max(1.0f, avail.x * scale));
     const auto h = static_cast<std::uint32_t>(std::max(1.0f, avail.y * scale));
@@ -1138,15 +1152,18 @@ void Editor::draw_viewport() {
             const float lh = ImGui::GetTextLineHeight();
             const float pad = tk::kSpace3;
             const ImVec2 s_size = ImGui::CalcTextSize(summary.c_str());
-            const ImVec2 s1(origin.x + avail.x - pad, origin.y + pad + lh + tk::kSpace2 * 2.0f);
-            const ImVec2 s0(std::max(origin.x + pad, s1.x - s_size.x - pad * 2.0f), origin.y + pad);
+            const float pill_h = lh + tk::kSpace2 * 2.0f;
+            const float pill_y = bar_origin.y + (band - pill_h) * 0.5f;
+            const ImVec2 s1(origin.x + avail.x - pad, pill_y + pill_h);
+            const ImVec2 s0(std::max(origin.x + pad + gizmo_strip_width(), s1.x - s_size.x - pad * 2.0f), pill_y);
             const bool corner_hovered = ImGui::IsMouseHoveringRect(s0, s1);
             const bool show_all = debug_view_ == render::DebugView::Overdraw || corner_hovered;
             // While playing, the game's own HUD owns the corners (score, lives, health bars): the
             // summary appears only when the pointer is in that corner (ADR-0397).
-            const bool hide_summary = play_state_ != PlayState::Editing && !show_all;
+            // ADR-0402 moved the summary into the tool bar above the image, so it is shown in Play too.
+            const bool hide_summary = false;
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->PushClipRect(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), true);
+            dl->PushClipRect(bar_origin, ImVec2(origin.x + avail.x, origin.y + avail.y), true);
             if (!hide_summary) {
                 dl->AddRectFilled(s0, s1, ImGui::GetColorU32(ui::with_alpha(tk::kSurfaceBase, show_all ? 0.85f : 0.55f)), 999.0f);
                 dl->AddText(ImVec2(s0.x + pad, s0.y + tk::kSpace2), ImGui::GetColorU32(show_all ? tk::kText : tk::kTextMuted),
@@ -1209,7 +1226,7 @@ void Editor::draw_viewport() {
             box_selecting_ = false;
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_consumed_click_ = false;
-        draw_gizmo_toolbar({origin.x, origin.y}, {avail.x, avail.y});
+        draw_gizmo_toolbar({bar_origin.x, bar_origin.y}, {avail.x, band});
         kit::mark_anchor("viewport", origin, ImVec2(origin.x + avail.x, origin.y + avail.y));
     }
     ImGui::End();

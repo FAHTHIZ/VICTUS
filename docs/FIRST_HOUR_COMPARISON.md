@@ -38,5 +38,5 @@ This page compares what a complete beginner meets in their first hour with VICTU
 | In the 3D lesson, W (forward) walked the player off the side of the floor | Fixed (ADR-0399): the level runs ahead of the camera |
 | Inspector colour and UV fields cut numbers off ("1.0" for "1.000") in a narrow column | Fixed (ADR-0400): numbers round to fit, colours fall back to a swatch |
 | The lessons could only be started from inside a project, so the start screen never mentioned them | Fixed (ADR-0401): the Learn page starts either lesson in one click |
-| In Edit mode the gizmo strip still overlaps the game HUD at the top left of the 2D template | Open |
+| In Edit mode the gizmo strip still overlaps the game HUD at the top left of the 2D template | Fixed (ADR-0402): the gizmo strip and render summary sit in a tool bar above the image |
 | Recordings show no mouse pointer, so viewers cannot see what is clicked | Open |
