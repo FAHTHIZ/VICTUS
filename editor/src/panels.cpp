@@ -855,6 +855,7 @@ void Editor::draw_toolbar() {
                              exporting() ? "Exporting the game..." : "Export Game: build a folder with your game that runs without VICTUS",
                              false, editing && project_.has_value() && !exporting()))
             open_export_dialog();
+        kit::mark_anchor("toolbar.export");
 
         // Centre: play, pause, stop, record.
         const float group_w = side * 4.0f + gap * 3.0f;

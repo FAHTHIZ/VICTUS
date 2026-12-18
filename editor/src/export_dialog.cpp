@@ -32,7 +32,12 @@ std::string human_size(std::uint64_t bytes) {
 
 fs::Path Editor::default_export_dir() const {
     if (!project_) return {};
-    return project_->root() / "build" / player::executable_base_name(project_->settings().name);
+    // Next to the project, not inside it: the exporter refuses folders inside the project (an
+    // export there would be packed into the next export), so the old <project>/build default
+    // failed on the first press of Export (ADR-0404).
+    const fs::Path root = project_->root().lexically_normal();
+    const fs::Path folder = root.has_filename() ? root : root.parent_path();
+    return folder.parent_path() / (folder.filename().string() + " Export");
 }
 
 void Editor::open_export_dialog() {
@@ -161,6 +166,18 @@ void Editor::draw_export_dialog() {
         ImGui::PopTextWrapPos();
     };
     if (unsaved) line(kit::Icon::Warning, tk::kWarning, "This scene has unsaved changes. Export saves it first.");
+    // Said before the press: the exporter refuses a folder inside the project.
+    bool inside_project = false;
+    if (!export_output_.empty()) {
+        std::error_code ec;
+        const fs::Path out = std::filesystem::absolute(fs::Path(export_output_), ec).lexically_normal();
+        const std::string rel = out.lexically_relative(project_->root().lexically_normal()).generic_string();
+        inside_project = !rel.empty() && !rel.starts_with("..");
+    }
+    if (inside_project) {
+        line(kit::Icon::Error, tk::kDanger, "Pick a folder outside the project folder: an export inside it would be packed into the next one.");
+        if (ImGui::SmallButton("Use the suggested folder")) export_output_ = default_export_dir().string();
+    }
     if (checking_project()) line(kit::Icon::Info, tk::kTextMuted, "Checking the project...");
     else if (errors > 0) {
         line(kit::Icon::Error, tk::kDanger,
@@ -193,7 +210,7 @@ void Editor::draw_export_dialog() {
     ImGui::Dummy(ImVec2(0, tk::kSpace2));
 
     const bool can_export = !running && errors == 0 && !checking_project() && play_state_ == PlayState::Editing &&
-                            !export_output_.empty();
+                            !export_output_.empty() && !inside_project;
     const char* label = unsaved ? "Save and Export" : "Export";
     if (kit::icon_text_button(label, kit::Icon::Export, true, can_export, ImVec2(180, ImGui::GetFrameHeight() + tk::kSpace2))) {
         Status st;
@@ -204,11 +221,27 @@ void Editor::draw_export_dialog() {
         if (st.ok()) st = start_export(export_output_, export_name_);
         if (!st.ok()) export_error_ = st.error().message;
     }
+    kit::mark_anchor("export.run");
+    // A requested press waits for the project check that opening the dialog starts.
+    if (export_run_request_ && !checking_project() && !running) {
+        export_run_request_ = false;
+        Status st;
+        if (!can_export) st = make_error(ErrorCode::InvalidArgument, "the project cannot be exported yet");
+        else if (unsaved && scene_path_.empty()) st = make_error(ErrorCode::InvalidArgument, "save the scene with File > Save Scene As first");
+        else if (unsaved) st = save_scene();
+        if (st.ok()) st = start_export(export_output_, export_name_);
+        if (!st.ok()) export_error_ = st.error().message;
+    }
     if (!can_export && !running) kit::tooltip("Fix the problems above first");
     ImGui::SameLine();
     if (kit::icon_text_button(running ? "Close (keeps exporting)" : "Close", kit::Icon::Close, false, true,
                               ImVec2(0, ImGui::GetFrameHeight() + tk::kSpace2)))
         ImGui::CloseCurrentPopup();
+    kit::mark_anchor("export.close");
+    if (export_close_request_ && !running) {
+        export_close_request_ = false;
+        ImGui::CloseCurrentPopup();
+    }
     if (!running && ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
