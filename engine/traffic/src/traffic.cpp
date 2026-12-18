@@ -451,8 +451,9 @@ void register_components() {
             .field(&C::enabled, "enabled")
             .field(&C::change_lanes, "change_lanes", {.label = "Change Lanes", .tooltip = "Overtake slower cars on roads with more than one lane each way"})
             .field(&C::politeness, "politeness", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How much the braking it causes other cars holds a lane change back (0 = selfish, 1 = fully considerate)"})
-            .field(&C::route, "route", {.label = "Drive To Destination", .tooltip = "Take the shortest way to Destination, stop there and send traffic_arrived"})
+            .field(&C::route, "route", {.label = "Drive To Destination", .tooltip = "Drive to Destination, stop there and send traffic_arrived"})
             .field(&C::destination, "destination", {.tooltip = "Where to drive, in the traffic network's space; the nearest road point is used"})
+            .field(&C::avoid_traffic, "avoid_traffic", {.label = "Avoid Traffic", .tooltip = "Take the quickest way given speed limits, red lights and current traffic; off takes the shortest way"})
             .field(&C::lane, "lane")
             .field(&C::distance, "distance")
             .field(&C::speed, "speed")
@@ -568,6 +569,11 @@ void set_traffic_graph(scene::Scene& scene, std::shared_ptr<const LaneGraph> gra
     tw.graph = std::move(graph);
     tw.frame = frame;
     tw.routes.clear();
+    tw.fastest.clear();
+    tw.free_time.clear();
+    tw.delay.clear();
+    tw.last_exit.clear();
+    tw.congestion_at = -1e9;
     tw.time = 0;
     tw.stats = {};
     // Agents placed on the previous graph re-attach to the nearest lane on the next update.
@@ -589,12 +595,104 @@ const TrafficStats* traffic_stats(const scene::Scene& scene) {
 
 namespace {
 
-// Reverse Dijkstra (ADR-0291): distance from the start of every lane to the start of the goal
-// lane or one beside it (same road and direction), cached per goal lane.
-const std::vector<float>& route_table(TrafficWorld& tw, std::uint32_t goal) {
-    if (auto it = tw.routes.find(goal); it != tw.routes.end()) return it->second;
+// Seconds an approach is not green (amber included: cars stop for it) per signal cycle.
+float red_time(const LaneGraph& g, const Lane& lane) {
+    if (lane.signal >= g.signals.size()) return 0;
+    const Signal& sg = g.signals[lane.signal];
+    return std::max(sg.cycle() - sg.green, 0.0f);
+}
+
+// Free-flow time of every lane (ADR-0303): length over the speed limit, plus on a signalled
+// connector the mean wait of a car arriving at a random moment, red^2 / (2 cycle).
+void ensure_congestion(TrafficWorld& tw) {
     const LaneGraph& g = *tw.graph;
-    if (tw.routes.size() > 256) tw.routes.clear(); // bounded: many one-off destinations
+    if (tw.free_time.size() == g.lanes.size()) return;
+    tw.free_time.assign(g.lanes.size(), 0.0f);
+    tw.delay.assign(g.lanes.size(), 0.0f);
+    tw.last_exit.assign(g.lanes.size(), tw.time);
+    for (std::size_t i = 0; i < g.lanes.size(); ++i) {
+        const Lane& l = g.lanes[i];
+        float t = l.length / std::max(l.speed_limit, 0.5f);
+        if (l.signal < g.signals.size()) {
+            const float red = red_time(g, l), cycle = g.signals[l.signal].cycle();
+            if (cycle > 0) t += red * red / (2.0f * cycle);
+        }
+        tw.free_time[i] = t;
+    }
+}
+
+// Seconds to drive `lane` end to end with the current delay estimate.
+float lane_cost(const TrafficWorld& tw, std::uint32_t lane) {
+    return tw.free_time[lane] + tw.delay[lane];
+}
+
+// Refreshes the per-lane delay from the agents on each lane (ADR-0303) and drops the
+// travel-time tables built on the old estimate. Observed delay of a lane:
+// - every stopped agent costs the saturation headway (2 s: about 1800 cars an hour leave a
+//   queue), since a car arriving behind the queue waits for each to move off;
+// - moving agents slower than the limit stretch the share of the lane they occupy;
+// - when agents are stopped and none has driven off the end for longer than the lane's red
+//   time (0 without a signal), that excess counts in full: the lane is blocked.
+// The estimate moves halfway to the observation at each refresh, so a passing queue does not
+// flip every route at once. Parked (arrived) and disabled agents are not counted.
+void refresh_congestion(scene::Scene& scene, TrafficWorld& tw, TrafficStats& stats) {
+    ensure_congestion(tw);
+    const LaneGraph& g = *tw.graph;
+    const bool due = tw.time - tw.congestion_at >= static_cast<double>(kCongestionRefresh);
+    if (due) {
+        tw.congestion_at = tw.time;
+        struct Acc {
+            std::uint32_t stopped{0}, moving{0};
+            float moving_speed{0}, moving_length{0};
+        };
+        std::vector<Acc> acc(g.lanes.size());
+        scene.world().each<TrafficAgentComponent>([&](const TrafficAgentComponent& c) {
+            if (!c.enabled || c.lane >= g.lanes.size() || (c.route && c.arrived)) return;
+            Acc& a = acc[c.lane];
+            if (c.speed < 0.5f) {
+                ++a.stopped;
+            } else {
+                ++a.moving;
+                a.moving_speed += c.speed;
+                a.moving_length += std::max(c.length, 0.5f) + std::max(c.min_gap, 0.0f);
+            }
+        });
+        for (std::size_t i = 0; i < g.lanes.size(); ++i) {
+            const Lane& l = g.lanes[i];
+            const Acc& a = acc[i];
+            float observed = 2.0f * static_cast<float>(a.stopped);
+            if (a.moving > 0 && l.length > 0) {
+                const float v = std::max(a.moving_speed / static_cast<float>(a.moving), 1.0f);
+                const float vf = std::max(l.speed_limit, 0.5f);
+                const float share = std::min(a.moving_length / l.length, 1.0f);
+                observed += share * l.length * std::max(0.0f, 1.0f / v - 1.0f / vf);
+            }
+            if (a.stopped > 0) {
+                float red = 0;
+                for (const std::uint32_t n : l.next) red = std::max(red, red_time(g, g.lanes[n]));
+                observed += std::max(0.0f, static_cast<float>(tw.time - tw.last_exit[i]) - red);
+            }
+            if (!std::isfinite(observed)) observed = 0;
+            tw.delay[i] += 0.5f * (observed - tw.delay[i]);
+            if (tw.delay[i] < 0.05f) tw.delay[i] = 0;
+        }
+        tw.fastest.clear();
+    }
+    std::uint32_t congested = 0;
+    for (std::size_t i = 0; i < g.lanes.size(); ++i)
+        if (tw.delay[i] > std::max(5.0f, 0.5f * tw.free_time[i])) ++congested;
+    stats.congested_lanes = congested;
+}
+
+// Reverse Dijkstra (ADR-0291): cost from the start of every lane to the start of the goal lane
+// or one beside it (same road and direction), cached per goal lane. The cost of driving a lane
+// is its length, or with `fastest` its estimated travel time (ADR-0303).
+const std::vector<float>& route_table(TrafficWorld& tw, std::uint32_t goal, bool fastest = false) {
+    auto& cache = fastest ? tw.fastest : tw.routes;
+    if (auto it = cache.find(goal); it != cache.end()) return it->second;
+    const LaneGraph& g = *tw.graph;
+    if (fastest) ensure_congestion(tw);
+    if (cache.size() > 256) cache.clear(); // bounded: many one-off destinations
     std::vector<float> dist(g.lanes.size(), std::numeric_limits<float>::infinity());
     using Item = std::pair<float, std::uint32_t>;
     std::priority_queue<Item, std::vector<Item>, std::greater<>> open;
@@ -611,14 +709,14 @@ const std::vector<float>& route_table(TrafficWorld& tw, std::uint32_t goal) {
         open.pop();
         if (d > dist[l]) continue;
         for (const std::uint32_t p : g.lanes[l].prev) {
-            const float nd = d + g.lanes[p].length;
+            const float nd = d + (fastest ? lane_cost(tw, p) : g.lanes[p].length);
             if (nd < dist[p]) {
                 dist[p] = nd;
                 open.push({nd, p});
             }
         }
     }
-    return tw.routes.emplace(goal, std::move(dist)).first->second;
+    return cache.emplace(goal, std::move(dist)).first->second;
 }
 
 std::uint32_t best_next(const LaneGraph& g, const std::vector<float>& table, std::uint32_t lane) {
@@ -647,6 +745,26 @@ std::uint32_t route_next(scene::Scene& scene, std::uint32_t lane, std::uint32_t 
     auto* tw = scene.world().resource<TrafficWorld>();
     if (!tw || !tw->graph || goal_lane >= tw->graph->lanes.size()) return kNone;
     return best_next(*tw->graph, route_table(*tw, goal_lane), lane);
+}
+
+std::uint32_t route_next_fastest(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane) {
+    auto* tw = scene.world().resource<TrafficWorld>();
+    if (!tw || !tw->graph || goal_lane >= tw->graph->lanes.size()) return kNone;
+    return best_next(*tw->graph, route_table(*tw, goal_lane, true), lane);
+}
+
+float route_time(scene::Scene& scene, std::uint32_t lane, std::uint32_t goal_lane) {
+    auto* tw = scene.world().resource<TrafficWorld>();
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    if (!tw || !tw->graph || goal_lane >= tw->graph->lanes.size() || lane >= tw->graph->lanes.size()) return inf;
+    return route_table(*tw, goal_lane, true)[lane];
+}
+
+float lane_travel_time(scene::Scene& scene, std::uint32_t lane) {
+    auto* tw = scene.world().resource<TrafficWorld>();
+    if (!tw || !tw->graph || lane >= tw->graph->lanes.size()) return std::numeric_limits<float>::infinity();
+    ensure_congestion(*tw);
+    return lane_cost(*tw, lane);
 }
 
 std::vector<Entity> spawn_traffic(scene::Scene& scene, std::uint32_t count, std::uint32_t seed, Entity parent) {
@@ -704,12 +822,13 @@ void update_traffic(scene::Scene& scene, float dt) {
     if (!std::isfinite(dt) || dt < 0) dt = 0;
     tw.time += static_cast<double>(dt);
     TrafficStats stats;
+    refresh_congestion(scene, tw, stats);
 
     // The next lane: along the route when driving to a destination (ADR-0291), otherwise the
     // agent's deterministic turn sequence.
     auto next_for = [&](const TrafficAgentComponent& c, std::uint32_t seed) {
         if (c.route && c.goal_lane < g.lanes.size()) {
-            if (const std::uint32_t n = best_next(g, route_table(tw, c.goal_lane), c.lane); n != kNone) return n;
+            if (const std::uint32_t n = best_next(g, route_table(tw, c.goal_lane, c.avoid_traffic), c.lane); n != kNone) return n;
         }
         return choose_next(g, c.lane, seed, c.turns);
     };
@@ -1086,6 +1205,7 @@ void update_traffic(scene::Scene& scene, float dt) {
                     break;
                 }
                 c.distance -= g.lanes[c.lane].length;
+                tw.last_exit[c.lane] = tw.time;
                 c.lane = c.next;
                 c.change_from = kNone; // a change still under way finishes as the car leaves the road
                 c.change_progress = 1.0f;

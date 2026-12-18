@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0303: Congestion-aware routing for traffic
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Routed cars (ADR-0291) took the shortest way by distance, so they joined any queue on it, ignored speed limits and lights, and a broken-down car (ADR-0290) on a main road sent every routed car into the jam. The roadmap's city-scale item lists congestion-aware routing as open.
+
+**Decision:**
+- `TrafficAgent.avoid_traffic` (default on) makes a routed car pick, each time it enters a lane, the next lane on the quickest way by estimated travel time; off keeps the shortest-distance choice.
+- Free-flow time per lane: length over the speed limit, plus on a signalled connector the mean red wait `red^2 / (2 * cycle)`.
+- Every `kCongestionRefresh` (2 s) the per-lane delay is re-estimated from the agents on it: 2 s per stopped car (the saturation headway), the extra time of cars moving below the limit over the share of the lane they fill, and, while cars are stopped, the time since a car last left the lane beyond its red time (a blocked lane); arrived and disabled cars are not counted, and the estimate is smoothed (factor 0.5) so it decays when a jam clears. A lane is congested when its delay is over max(5 s, half its free time); `TrafficStats.congested_lanes` counts them.
+- Per-goal route tables with time as the cost are cached and dropped on each refresh; distance tables stay as before. `route_next_fastest`, `route_time` and `lane_travel_time` expose the choice and its costs.
+
+**Consequences:**
+- Routed cars drive around blocked or queued roads and come back once they clear, which the new test checks with a broken-down truck and a detour.
+- Existing routed cars now choose by time; scenes that relied on shortest-distance routes need `avoid_traffic = false`.
+- The estimate is a heuristic from the cars present now, not a prediction: there is no route reservation, no driver memory, and many cars can switch to the same detour at once (they spread only as the detour itself fills).
+
 ### ADR-0302: Device-aware asset budgets and memory-aware world streaming with prefetch
 
 **Status:** Accepted (2026-12-18).
