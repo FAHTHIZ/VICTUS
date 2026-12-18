@@ -3341,3 +3341,23 @@ TEST_CASE("demo pointer aims at the control each action presses (ADR-0400)") {
     CHECK(d.target(7) == "toolbar.save");
     CHECK_FALSE(victus::editor::parse_demo_script("1 pointer maybe\n").ok());
 }
+
+TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR-0401)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    using victus::editor::Lesson;
+    REQUIRE(h.ed->start_lesson_project(Lesson::First3D, h.dir).ok());
+    CHECK(h.ed->has_project());
+    CHECK(h.ed->lesson() == Lesson::First3D);
+    CHECK(h.ed->lesson_step() == 0);
+    CHECK(std::filesystem::is_directory(h.dir / "My First 3D Game"));
+    h.frames(2);
+    h.ed->close_project();
+    // The name is taken now, so the next one is numbered instead of failing.
+    REQUIRE(h.ed->start_lesson_project(Lesson::First3D, h.dir).ok());
+    CHECK(std::filesystem::is_directory(h.dir / "My First 3D Game 2"));
+    CHECK_FALSE(h.ed->start_lesson_project(Lesson::None, h.dir).ok());
+    h.frames(2);
+}
