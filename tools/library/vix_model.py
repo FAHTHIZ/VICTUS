@@ -52,6 +52,8 @@ REL_GLB = "characters/victus_vix.glb"
 REL_PREVIEW = "characters/victus_vix.png"
 REL_SHEET = "characters/victus_vix_clips.png"
 LIB = os.path.join(ROOT, "library")
+# The Hello Vix sample ships its own copy (projects only load assets from their assets/ folder).
+SAMPLE_GLB = os.path.join(ROOT, "samples", "hello_vix", "assets", "models", "victus_vix.glb")
 FPS = 30
 PIPELINE_VERSION = 1
 
@@ -1088,6 +1090,14 @@ def main(argv=None):
         with open(path, "rb") as fh:
             data = fh.read()
         bad = validate(data)
+        if not os.path.exists(SAMPLE_GLB) or open(SAMPLE_GLB, "rb").read() != data:
+            bad.append("samples/hello_vix/assets/models/victus_vix.glb differs from the library GLB "
+                       "(run tools/library/vix_model.py)")
+        issues = validate_khronos(path)
+        if issues is not None:
+            print(f"Khronos glTF-Validator: {issues['numErrors']} errors, {issues['numWarnings']} warnings")
+            bad += [f"Khronos {m['code']} {m.get('pointer', '')}: {m['message']}"
+                    for m in issues["messages"] if m["severity"] == 0]
         for b in bad:
             print("error:", b)
         print(f"{REL_GLB}: {'ok' if not bad else f'{len(bad)} problem(s)'}")
@@ -1100,13 +1110,14 @@ def main(argv=None):
             print("error:", b)
         return 1
     if args.check:
-        same = os.path.exists(path) and open(path, "rb").read() == data
+        same = all(os.path.exists(p) and open(p, "rb").read() == data for p in (path, SAMPLE_GLB))
         print(f"{REL_GLB}: {'up to date' if same else 'out of date (run tools/library/vix_model.py)'}")
         return 0 if same else 1
 
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as fh:
-        fh.write(data)
+    for out in (path, SAMPLE_GLB):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as fh:
+            fh.write(data)
     issues = validate_khronos(path)
     if issues is not None:
         print(f"Khronos glTF-Validator: {issues['numErrors']} errors, {issues['numWarnings']} warnings, "
