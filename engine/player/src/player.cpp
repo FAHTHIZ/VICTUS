@@ -265,9 +265,24 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         runtime::GpuAssetCache& cache;
         ~DetachLoader() { cache.set_async_loading(nullptr); }
     } detach_loader{cache};
-    if (proj->settings().asset_budget_mb > 0 || proj->settings().texture_streaming)
-        cache.set_residency({.budget_bytes = static_cast<std::size_t>(proj->settings().asset_budget_mb) << 20,
-                             .mip_streaming = proj->settings().texture_streaming,
+    // Residency budget (ADR-0088); "auto" (-1, ADR-0302) sizes it from a phone's RAM and turns
+    // texture streaming on there, and leaves desktop unlimited.
+    std::size_t asset_budget_mb = static_cast<std::size_t>(std::max(proj->settings().asset_budget_mb, 0));
+    bool texture_streaming = proj->settings().texture_streaming;
+    if (proj->settings().asset_budget_mb < 0) {
+        render::DeviceProfile profile;
+        profile.gpu = dev->capabilities().driver_name;
+        profile.mobile = mobile;
+        profile.ram_mb = platform::Platform::system_ram_mb();
+        profile.compute = dev->capabilities().compute;
+        const render::ResidencyPolicy policy = render::residency_policy(profile, *tier);
+        asset_budget_mb = policy.budget_mb;
+        texture_streaming = texture_streaming || policy.mip_streaming;
+        if (mobile) VICTUS_LOG_INFO("player", "asset budget auto -> {}", policy.reason);
+    }
+    if (asset_budget_mb > 0 || texture_streaming)
+        cache.set_residency({.budget_bytes = asset_budget_mb << 20,
+                             .mip_streaming = texture_streaming,
                              .screen_height = static_cast<std::uint32_t>(std::max(wd.height, 1))});
     if (o.async_assets && o.max_frames == 0 && o.replay.empty() && o.record.empty()) cache.set_async_loading(&workers);
     // World streaming (6h, ADR-0090): a WorldStreaming entity in the scene names the .vworld whose
@@ -293,9 +308,12 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         return {};
     };
     VICTUS_TRY_STATUS(start_world());
-    auto stream_world = [&] {
+    // Camera motion for prefetch (ADR-0302) when the camera is the streaming source.
+    std::optional<math::Vec3> last_camera;
+    auto stream_world = [&](float dt) {
         if (world_changed) {
             world_changed = false;
+            last_camera.reset(); // a new level is a jump, not motion
             if (auto st = start_world(); !st) VICTUS_LOG_ERROR("player", "world streaming: {}", st.error().message);
         }
         if (!streamer) return;
@@ -306,7 +324,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             [&](const scene::CameraComponent&, const scene::WorldTransform& t) {
                 if (!camera) camera = t.matrix.transform_point({});
             });
-        const auto sources = world::gather_sources(scene, camera ? &*camera : nullptr);
+        math::Vec3 camera_velocity{};
+        if (camera && last_camera && dt > 1e-5f) camera_velocity = (*camera - *last_camera) * (1.0f / dt);
+        last_camera = camera;
+        const auto sources = world::gather_sources(scene, camera ? &*camera : nullptr, dt, &camera_velocity);
+        // Memory pressure from the asset budget shrinks what the world keeps loaded (ADR-0302).
+        const runtime::ResidencyStats rs = cache.residency();
+        streamer->set_pressure(world::residency_pressure(rs.resident_bytes, cache.residency_settings().budget_bytes, rs.over_budget));
         streamer->update(scene, sources);
         peak_cells = std::max(peak_cells, streamer->stats().active);
     };
@@ -630,7 +654,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             captured_input.end_frame();
             recording.after_tick(scene);
         }
-        stream_world();
+        stream_world(dt);
         view->renderer().set_frame_time(dt);
         // Surface-shader time follows game time, not the wall clock: animated materials pause
         // with the game and fixed-frame runs render the same pixels every time (ADR-0102).

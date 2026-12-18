@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0302: Device-aware asset budgets and memory-aware world streaming with prefetch
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Issue #5 asked for a mobile-first visibility and world residency system. The audit ([VISIBILITY_AND_RESIDENCY.md](VISIBILITY_AND_RESIDENCY.md)) found frustum and Hi-Z occlusion culling, mesh LOD with hysteresis and cross-fade, asynchronous loading, a residency budget with idle-LRU eviction and mip streaming, cell streaming and simulation LOD already on `main`. Three things were missing: the residency budget was off unless a project set it, so phones kept every asset they had drawn; the world streamer loaded the same cells whether or not the cache was over its budget; and cells loaded only once a source was inside their radius, so fast sources reached cells still reading.
+
+**Decision:**
+- `rendering.asset_budget_mb` accepts -1, "auto", the new default. The player resolves it with `render::residency_policy(DeviceProfile, tier)`: on phones a sixth of system RAM, clamped to 256-1536 MB in 64 MB steps (512 MB when RAM is unknown, three quarters at the Low tier), with texture mip streaming on; on desktop no budget and streaming as the project says. An explicit 0 (unlimited) is now written to `victus.project`, so it survives a save.
+- `world::residency_pressure(resident, budget, over_budget)` is 0 below 85 % of the budget, rises linearly to 1 at the budget, and is 1 when the cache reports every candidate was in recent use. The player sets it on the streamer each frame.
+- `WorldStreamer::set_pressure(p)`: every load radius is multiplied by `1 - p * (1 - pressure_min_scale)` (default 0.5) and prefetch is off while `p > 0`. A cell whose bounds contain a source is always wanted and kept. `StreamerStats` gains `pressure`, `prefetching` and `pressure_unloads`.
+- `StreamingSource` gains `velocity`. `gather_sources(scene, fallback, dt, fallback_velocity)` estimates it for StreamingSource entities from their position at the previous call (runtime `last`/`seen`, not saved); the player passes the camera's motion for the fallback and resets it on a level change. A source also wants the cells within its load radius of `position + velocity * prefetch_seconds` (default 2 s, the offset capped at twice the load radius); they rank after every cell wanted now (priority `1 + d / r`) and are kept while predicted.
+
+**Consequences:**
+- Phone builds get a memory cap and texture streaming without per-game tuning; desktop runs are unchanged. Projects saved before with the default 0 had no key and now load as auto, which is the intended change for phones and a no-op on desktop.
+- Under memory pressure the world shrinks around the player instead of growing past the budget; unloaded cells keep their state (ADR-0090), and the player's own cell never unloads, so triggers and scripted sequences there keep running.
+- The budgets are conservative estimates, not measured on phones. The pressure signal covers cache-owned textures and models only, and prefetch predicts a straight line, so a source that turns sharply prefetches cells it will not reach (they unload once out of radius plus margin).
+
 ### ADR-0301: `victus check` reports missing and untranslated localization keys
 
 **Context:** A misspelt `UiText` key or `loc.text("...")` key fails silently (the fallback text or the key itself is shown), and a locale table that lags behind the default one shows the default language in places nobody notices until a player reports it. KNOWN_LIMITATIONS listed "no string extraction".

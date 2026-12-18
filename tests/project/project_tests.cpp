@@ -159,7 +159,14 @@ TEST_CASE("project: rendering quality settings round-trip and validate") {
     CHECK(q->settings().mobile_target_fps == 30);
     q->settings().mobile_quality = "low";
     q->settings().mobile_target_fps = 0;
-    CHECK(q->settings().asset_budget_mb == 0);
+    CHECK(q->settings().asset_budget_mb == -1); // auto by default (ADR-0302)
+    q->settings().asset_budget_mb = 0;           // an explicit "unlimited" is saved and kept
+    REQUIRE(q->save().ok());
+    {
+        auto z = project::Project::open(dir);
+        REQUIRE(z.ok());
+        CHECK(z->settings().asset_budget_mb == 0);
+    }
     q->settings().asset_budget_mb = 512;
     CHECK_FALSE(q->settings().texture_streaming);
     q->settings().texture_streaming = true;
@@ -191,7 +198,7 @@ TEST_CASE("project: rendering quality settings round-trip and validate") {
     REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     bad.set("target_fps", 0);
-    bad.set("asset_budget_mb", -1);
+    bad.set("asset_budget_mb", -2);
     doc->set("rendering", bad);
     REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());

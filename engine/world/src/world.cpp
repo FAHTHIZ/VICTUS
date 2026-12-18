@@ -127,14 +127,39 @@ void register_components() {
     });
 }
 
-std::vector<StreamingSource> gather_sources(scene::Scene& scene, const math::Vec3* fallback) {
+std::vector<StreamingSource> gather_sources(scene::Scene& scene, const math::Vec3* fallback, float dt,
+                                            const math::Vec3* fallback_velocity) {
     std::vector<StreamingSource> out;
+    const bool timed = std::isfinite(dt) && dt > 1e-5f;
     scene.world().each<StreamingSourceComponent, scene::WorldTransform>(
-        [&](const StreamingSourceComponent& s, const scene::WorldTransform& wt) {
-            if (s.enabled) out.push_back({wt.matrix.transform_point({}), std::max(s.radius_scale, 0.0f)});
+        [&](StreamingSourceComponent& s, const scene::WorldTransform& wt) {
+            if (!s.enabled) {
+                s.seen = false;
+                return;
+            }
+            const math::Vec3 p = wt.matrix.transform_point({});
+            math::Vec3 v{};
+            if (timed && s.seen) v = (p - s.last) * (1.0f / dt);
+            if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) v = {};
+            if (timed) {
+                s.last = p;
+                s.seen = true;
+            }
+            out.push_back({p, std::max(s.radius_scale, 0.0f), v});
         });
-    if (out.empty() && fallback) out.push_back({*fallback, 1.0f});
+    if (out.empty() && fallback) out.push_back({*fallback, 1.0f, fallback_velocity ? *fallback_velocity : math::Vec3{}});
     return out;
+}
+
+float residency_pressure(std::size_t resident_bytes, std::size_t budget_bytes, bool over_budget) noexcept {
+    if (budget_bytes == 0) return 0.0f;
+    if (over_budget) return 1.0f;
+    const double fill = static_cast<double>(resident_bytes) / static_cast<double>(budget_bytes);
+    return static_cast<float>(std::clamp((fill - 0.85) / 0.15, 0.0, 1.0));
+}
+
+void WorldStreamer::set_pressure(float pressure) noexcept {
+    pressure_ = std::isfinite(pressure) ? std::clamp(pressure, 0.0f, 1.0f) : 0.0f;
 }
 
 std::string_view cell_state_name(CellState s) noexcept {
@@ -331,16 +356,37 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
         float distance;
     };
     std::vector<Want> to_load;
+    // Memory pressure (ADR-0302) shrinks every radius and turns prefetch off.
+    const float squeeze = 1.0f - pressure_ * (1.0f - std::clamp(settings_.pressure_min_scale, 0.0f, 1.0f));
+    const float ahead = pressure_ > 0.0f || !std::isfinite(settings_.prefetch_seconds) ? 0.0f : std::max(settings_.prefetch_seconds, 0.0f);
+    std::uint32_t prefetching = 0;
     for (auto& [id, cell] : cells_) {
         collect(cell);
         const float radius = cell.desc->load_radius > 0.0f ? cell.desc->load_radius : world_.load_radius;
         float nearest = std::numeric_limits<float>::infinity(); // in units of each source's radius
+        float predicted = std::numeric_limits<float>::infinity();
         bool keep = false;
         for (const StreamingSource& s : sources) {
-            const float r = radius * s.radius_scale;
+            const float r = radius * s.radius_scale * squeeze;
             const float d = distance_to(cell.desc->bounds, s.position);
-            if (d <= r) nearest = std::min(nearest, r > 0.0f ? d / r : 0.0f);
-            if (d <= r + world_.unload_margin * s.radius_scale) keep = true;
+            if (d <= r || d <= 0.0f) nearest = std::min(nearest, r > 0.0f ? d / r : 0.0f);
+            if (d <= r + world_.unload_margin * s.radius_scale || d <= 0.0f) keep = true;
+            if (ahead > 0.0f && r > 0.0f) {
+                math::Vec3 step = s.velocity * ahead;
+                const float len = math::length(step), cap = 2.0f * radius * s.radius_scale;
+                if (std::isfinite(len) && len > 1e-3f) {
+                    if (len > cap) step = step * (cap / len);
+                    const float dp = distance_to(cell.desc->bounds, s.position + step);
+                    if (dp <= r) {
+                        predicted = std::min(predicted, 1.0f + dp / r); // after every current want
+                        keep = true;
+                    }
+                }
+            }
+        }
+        if (!std::isfinite(nearest) && std::isfinite(predicted)) {
+            nearest = predicted;
+            ++prefetching;
         }
         const bool want = std::isfinite(nearest);
         switch (cell.state) {
@@ -364,11 +410,16 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
             }
             break;
         case CellState::Active:
-            if (!keep) deactivate(scene, cell);
+            if (!keep) {
+                deactivate(scene, cell);
+                if (pressure_ > 0.0f) ++totals_.pressure_unloads;
+            }
             break;
         case CellState::Failed: break; // stays failed (logged once)
         }
     }
+    totals_.prefetching = prefetching;
+    totals_.pressure = pressure_;
     // Start loads nearest first, within the concurrency limit.
     std::uint32_t loading = 0;
     for (const auto& [id, cell] : cells_)

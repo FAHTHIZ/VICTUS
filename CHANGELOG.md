@@ -7,6 +7,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Visibility and world residency audit and design notes ([docs/VISIBILITY_AND_RESIDENCY.md](docs/VISIBILITY_AND_RESIDENCY.md)), mapping culling, occlusion, LOD, streaming, residency and simulation relevance to their code and decisions (issue #5).
+- World streaming prefetch: a moving streaming source (or the camera) also loads the cells it will reach in the next 2 seconds, after the cells it needs now; `StreamingSource::velocity`, `StreamerSettings::prefetch_seconds`, `gather_sources(scene, fallback, dt, fallback_velocity)` (ADR-0302).
+- Memory-aware world streaming: when the asset cache nears or passes its budget the player shrinks cell load radii (to half at full pressure) and stops prefetching, never unloading the cell the player is in; `WorldStreamer::set_pressure`, `world::residency_pressure`, and `pressure`, `prefetching` and `pressure_unloads` in `StreamerStats` (ADR-0302).
+- World streaming stress test: teleports, fast movement and flapping memory pressure with background cell reads, checking every update that cells are whole, not duplicated and keep their edits (ADR-0302).
 - `victus check` and the Problems panel report localization problems: string tables that do not parse, `UiText` and script keys (`loc.text`, `loc.plural`, `loc.ordinal`, `set_text_key` with literal keys) missing from the default locale, and how many keys each other locale has not translated (ADR-0301).
 - Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
 
@@ -17,6 +21,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Changed
 
+- `rendering.asset_budget_mb` defaults to -1 (auto): phones get an asset memory budget sized from their RAM (256-1536 MB) with texture streaming on, desktop stays unlimited. An explicit 0 still means unlimited and is now saved (ADR-0302).
 - Orion's armour follows the design sheet more closely: a bold solid silver V with "VICTUS" lettering under it on the breastplate, small red indicator lights down both sides of the chest and ribs and on the belt, and a near-black visor around the red slit eyes.
 - Orion's bare head now has fair skin, grey-blue eyes and a fuller short crop made of about 2,400 layered strand cards over the scalp shell, instead of a flat painted cap.
 

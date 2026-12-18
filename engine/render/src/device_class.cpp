@@ -149,4 +149,20 @@ DeviceClass classify_device(const DeviceProfile& device, QualityTier fallback) {
     return out;
 }
 
+ResidencyPolicy residency_policy(const DeviceProfile& device, QualityTier tier) {
+    ResidencyPolicy out;
+    if (!device.mobile) {
+        out.reason = "desktop: no asset budget";
+        return out;
+    }
+    std::uint32_t mb = device.ram_mb > 0 ? std::clamp<std::uint32_t>(device.ram_mb / 6u, 256u, 1536u) : 512u;
+    if (tier == QualityTier::Low) mb = mb * 3u / 4u;
+    mb = std::max<std::uint32_t>(mb / 64u * 64u, 192u);
+    out.budget_mb = mb;
+    out.mip_streaming = true;
+    out.reason = device.ram_mb > 0 ? std::format("phone with {} MB RAM: {} MB asset budget, texture streaming on", device.ram_mb, mb)
+                                   : std::format("phone, RAM unknown: {} MB asset budget, texture streaming on", mb);
+    return out;
+}
+
 } // namespace victus::render
