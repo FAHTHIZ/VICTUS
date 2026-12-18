@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/audio/audio.hpp"
+#include "victus/audio/microphone.hpp"
 
 #include "acoustics.hpp"
 #include "reverb.hpp"
@@ -318,6 +319,7 @@ ma_node_vtable kReverbVtable{reverb_process, nullptr, 1, 1, MA_NODE_FLAG_CONTINU
 
 struct AudioEngine::Impl {
     EngineOptions options;
+    Microphone mic; // ADR-0393: opened only on request
     PackVfs vfs; // outlives `engine` (uninitialized explicitly in ~AudioEngine)
     ma_engine engine{};
     bool engine_ok{false};
@@ -1137,6 +1139,7 @@ AudioEngine::~AudioEngine() {
 Result<std::unique_ptr<AudioEngine>> AudioEngine::create(const EngineOptions& options) {
     auto impl = std::make_unique<Impl>();
     impl->options = options;
+    impl->mic.set_device_allowed(!options.null_device && !audio_disabled_by_env());
     impl->volume.fill(1.0f);
     ma_engine_config cfg = ma_engine_config_init();
     cfg.pResourceManagerVFS = reinterpret_cast<ma_vfs*>(&impl->vfs);
@@ -1165,6 +1168,8 @@ Result<std::unique_ptr<AudioEngine>> AudioEngine::create(const EngineOptions& op
 }
 
 bool AudioEngine::has_device() const noexcept { return impl_->device; }
+Microphone& AudioEngine::microphone() noexcept { return impl_->mic; }
+const Microphone& AudioEngine::microphone() const noexcept { return impl_->mic; }
 std::uint32_t AudioEngine::sample_rate() const noexcept { return ma_engine_get_sample_rate(&impl_->engine); }
 std::uint32_t AudioEngine::channels() const noexcept { return ma_engine_get_channels(&impl_->engine); }
 

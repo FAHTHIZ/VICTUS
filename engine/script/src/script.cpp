@@ -295,6 +295,9 @@ void open_victus_libs(lua_State* L) {
                                   {"set_reverb_damping", audio_set_reverb_damping}, {"reverb_damping", audio_reverb_damping},
                                   {"set_ducking", audio_set_ducking}, {"ducking", audio_ducking},
                                   {"acoustics", audio_acoustics},
+                                  {"microphone_start", audio_microphone_start},
+                                  {"microphone_stop", audio_microphone_stop},
+                                  {"microphone", audio_microphone},
                                   {nullptr, nullptr}};
     register_lib(L, "audio", audio_fns);
     const luaL_Reg ui_fns[] = {{"screen_size", ui_screen_size}, {"pointer_over_ui", ui_pointer_over},

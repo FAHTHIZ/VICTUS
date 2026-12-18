@@ -46,6 +46,8 @@
 
 namespace victus::audio {
 
+class Microphone;
+
 using scene::Entity;
 
 enum class Bus : std::uint8_t { Master, Music, Sfx, Ui, Ambient, Voice };
@@ -202,6 +204,11 @@ public:
     AudioEngine& operator=(const AudioEngine&) = delete;
 
     [[nodiscard]] bool has_device() const noexcept;
+    // Opt-in microphone with voice activity detection (ADR-0393). Never opened unless a game
+    // calls start(); with a null device or VICTUS_NO_AUDIO it refuses to open but still accepts
+    // fed samples.
+    [[nodiscard]] Microphone& microphone() noexcept;
+    [[nodiscard]] const Microphone& microphone() const noexcept;
     [[nodiscard]] std::uint32_t sample_rate() const noexcept;
     [[nodiscard]] std::uint32_t channels() const noexcept;
 
