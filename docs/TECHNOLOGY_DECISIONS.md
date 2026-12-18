@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0393: Opt-in microphone with voice activity detection
+
+**Status:** Accepted (2026-12-18).
+
+**Context.** Games increasingly listen: a horror game that hears you gasp, a vigil where you answer aloud, a party game that wants to know someone is talking. VICTUS had no capture path at all. Speech recognition is a much larger problem (models, languages, licences); what most of these games need first is a reliable "someone is speaking now" and a level, with the player's privacy respected.
+
+**Decision.** `audio::Microphone`, owned by every `AudioEngine` and reached with `engine.microphone()`. It never opens a device unless the game calls `start()` (Luau `audio.microphone_start(opts)`, which returns `false, reason` instead of raising when there is no microphone, permission is refused, or the run has no devices: a null-device engine or `VICTUS_NO_AUDIO`). The capture device is mono float at 16 kHz through miniaudio, separate from the output device. Samples are analysed in the device callback by `audio::VoiceDetector` and discarded; only `{active, speaking, level_db, floor_db, speech_seconds, last_utterance_seconds, utterances}` leave the engine (`audio.microphone()`). Detection: a 100 Hz one-pole high-pass, 10 ms frames, a noise floor by minimum statistics (the quietest frame of the last 3 s, rising with a 0.5 s time constant and falling at once), a frame counted as speech when at least 10 dB above the floor and above -50 dBFS, `speaking` after 60 ms of speech frames and until 300 ms without them. All seven settings are options. `Microphone::feed` accepts samples from elsewhere (a platform capture API, a recorded test clip) through the same detector, which is also how the tests and headless runs exercise it.
+
+**Why not a fixed threshold or a rising floor.** A fixed threshold fails in every room but the one it was tuned in. A floor that rises slowly and freezes during speech never recovers when a fan switches on: the fan looks like speech, so the floor never learns it. With minimum statistics the gaps between words keep the floor at the room, and a steady new noise becomes the floor within the window.
+
+**Consequences.** Games can react to the player's voice with no third-party code. Tests: `victus_audio_tests -tc="microphone*"` (6 cases: silence and steady noise, a syllabic voice over -40 dBFS noise turns on within 120 ms and off within 400 ms of the last syllable without teaching the floor, clicks and sub-threshold whispers, a fan switching on, 48 kHz single-sample feeding and NaN/infinity, the null-device engine refusing to open but accepting fed samples) and the Luau path in `victus_script_tests -tc="script: audio*"`. Limits (KNOWN_LIMITATIONS): energy only, so a loud cough or a radio in the room counts as speech; no speech recognition; no echo cancellation, so the game's own sound through speakers can trigger it (headphones avoid this); one default capture device, no device choice; Android needs the game to hold `RECORD_AUDIO`, which the player does not request yet; never tested on a physical microphone in CI.
+
 ### ADR-0392: Shadow-only render layer
 
 **Status:** Accepted (2026-12-18).

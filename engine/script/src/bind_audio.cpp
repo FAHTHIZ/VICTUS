@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: audio.* and entity audio methods.
 #include "script_internal.hpp"
+#include "victus/audio/microphone.hpp"
 
 namespace victus::script::detail {
 
@@ -279,6 +280,80 @@ int audio_acoustics(lua_State* L) {
     lua_setfield(L, -2, "rays");
     lua_pushnumber(L, st.occluded);
     lua_setfield(L, -2, "occluded");
+    return 1;
+}
+
+// ---- microphone (ADR-0393) ----
+// Opt-in: nothing listens until audio.microphone_start. Only levels and a speaking flag reach
+// scripts; samples are analysed and discarded inside the engine.
+
+namespace {
+void opt_float(lua_State* L, int idx, const char* key, float& out) {
+    lua_getfield(L, idx, key);
+    if (!lua_isnil(L, -1)) out = static_cast<float>(luaL_checknumber(L, -1));
+    lua_pop(L, 1);
+}
+} // namespace
+
+// audio.microphone_start({ margin_db=, min_db=, onset=, hangover=, floor_window=, highpass= }) -> ok, error
+int audio_microphone_start(lua_State* L) {
+    auto* a = audio_of(L);
+    if (!a) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, "no audio engine");
+        return 2;
+    }
+    audio::MicrophoneOptions o;
+    if (lua_istable(L, 1)) {
+        opt_float(L, 1, "margin_db", o.detector.margin_db);
+        opt_float(L, 1, "min_db", o.detector.min_db);
+        opt_float(L, 1, "onset", o.detector.onset);
+        opt_float(L, 1, "hangover", o.detector.hangover);
+        opt_float(L, 1, "floor_window", o.detector.floor_window);
+        opt_float(L, 1, "highpass", o.detector.highpass);
+    }
+    const Status st = a->microphone().start(o);
+    if (!st.ok()) {
+        // Keep the settings so samples fed by the host still use them.
+        a->microphone().configure(o.detector);
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, st.error().message.c_str());
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// audio.microphone_stop()
+int audio_microphone_stop(lua_State* L) {
+    if (auto* a = audio_of(L)) a->microphone().stop();
+    return 0;
+}
+
+// audio.microphone() -> { active, speaking, level_db, floor_db, speech_seconds, last_utterance_seconds,
+//                         utterances } or nil without an audio engine
+int audio_microphone(lua_State* L) {
+    auto* a = audio_of(L);
+    if (!a) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const audio::MicrophoneState st = a->microphone().state();
+    lua_createtable(L, 0, 7);
+    lua_pushboolean(L, st.active);
+    lua_setfield(L, -2, "active");
+    lua_pushboolean(L, st.voice.speaking);
+    lua_setfield(L, -2, "speaking");
+    lua_pushnumber(L, st.voice.level_db);
+    lua_setfield(L, -2, "level_db");
+    lua_pushnumber(L, st.voice.floor_db);
+    lua_setfield(L, -2, "floor_db");
+    lua_pushnumber(L, st.voice.speech_seconds);
+    lua_setfield(L, -2, "speech_seconds");
+    lua_pushnumber(L, st.voice.last_utterance_seconds);
+    lua_setfield(L, -2, "last_utterance_seconds");
+    lua_pushnumber(L, st.voice.utterances);
+    lua_setfield(L, -2, "utterances");
     return 1;
 }
 

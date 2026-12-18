@@ -53,7 +53,9 @@
 // `audio.set_muted(bus, m)/muted(bus)`, `audio.available()`; entity methods `play_audio()`,
 // `stop_audio()`, `pause_audio(paused)`, `audio_playing()` for the entity's AudioSource;
 // acoustics (ADR-0096): `audio.acoustics() -> {zone, zone_weight, underwater, decay, rays,
-// occluded}` and `entity:audio_occlusion() -> {blocked, gain, cutoff}` (nil when not traced).
+// occluded}` and `entity:audio_occlusion() -> {blocked, gain, cutoff}` (nil when not traced);
+// opt-in microphone (ADR-0393): `audio.microphone_start(opts) -> ok, err`, `audio.microphone_stop()`,
+// `audio.microphone() -> {active, speaking, level_db, floor_db, speech_seconds, utterances, ...}`.
 //
 // Navigation API (when a NavigationSystem is bound; the navmesh is built on first use from the
 // scene's static colliders): `nav.available()`, `nav.find_path(from, to) -> {points}, partial`,
