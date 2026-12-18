@@ -1,8 +1,12 @@
 # Digital Humans and Character Fidelity
 
-Status: planned major engine initiative. This is not a small rendering polish task.
+Status: active major engine initiative. The framework is named **VICTUS MIMIC**. This is not a small rendering polish task.
 
 VICTUS's direction includes photorealistic characters that remain convincing in motion, conversation, close-ups, changing light, and player interaction. The engine needs a substantial, integrated character-technology programme. The goal is not to copy proprietary RE ENGINE implementation, but to study published techniques and build an original, maintainable system suited to VICTUS's renderer, asset pipeline, Studio, and hardware targets.
+
+## VICTUS MIMIC
+
+**MIMIC** is the umbrella name for VICTUS's complete digital-human technology: character appearance, grooming, facial performance, eyes, animation, behaviour, and the authoring/runtime tools that connect them. It is not merely a character creator or a collection of cosmetic effects. Keep the public-facing name consistent as **VICTUS MIMIC**; subsystem names may use clear descriptive labels such as Hair/Groom, Face, Eyes, Motion, and Behaviour. Do not introduce competing branded names for individual subsystems without a deliberate naming decision.
 
 ## Existing VICTUS foundations
 
@@ -21,7 +25,7 @@ These are foundations, not a finished digital-human solution. A generic morph ta
 
 ### 1. Strand-based hair and groom pipeline
 
-Build a first-class hair system rather than treating hair as an ordinary static mesh.
+**Immediate engineering priority for VICTUS MIMIC.** Build one reusable, first-class grooming system rather than treating hair as an ordinary static mesh or implementing separate one-off effects. The same groom representation, authoring pipeline, rendering technology, and quality controls must support scalp hair, eyebrows, eyelashes, moustaches, beards, sideburns, and body hair (including fine/short hair where appropriate). These are different groom regions and presets over a shared system, not unrelated features.
 
 - Define an artist-authored groom/strand asset workflow, including import, validation, preview, editing metadata, and reproducible cooking.
 - Support strand guides, clumps, interpolation, density controls, root attachment, scalp masks, length, width, colour variation, and groom LOD generation.
@@ -94,17 +98,21 @@ The system must support VICTUS's 2D-to-photoreal direction and low-end hardware 
 
 Animation, hair simulation, eye behaviour, and facial evaluation should be scheduled according to visibility, distance, screen size, importance, and interaction state. Provide deterministic or controllable update modes where replay, networking, or testing requires them.
 
-## Suggested implementation sequence
+## Priority implementation sequence
 
-1. **Audit and contracts:** document current morph, skinning, animation, material, and import paths; define character asset conventions and benchmark representative rigs.
-2. **Facial foundations:** improve morph evaluation/blending, corrective shapes, face LOD, Studio diagnostics, and a standard test face.
-3. **Eyes and expression:** implement blink, eyelid deformation, gaze, saccades, eye materials, and a layered expression controller.
-4. **Dialogue performance:** connect phoneme/viseme timing, audio, emotion, gaze, and listening behaviour in one previewable system.
-5. **Hair foundations:** groom import/cooking, guide representation, simulation, and a reliable non-strand fallback.
-6. **Strand rendering:** implement strand shading, anti-aliasing, shadows, transmission, adaptive detail, and performance tiers.
-7. **Production tooling and validation:** build artist workflows, sample characters, stress scenes, profiling, hardware tests, and documented limitations.
+Hair is the next major vertical-slice priority. Do not spend the next cycle scattering effort across many small cosmetic additions. First audit the current renderer, asset pipeline, animation system, Studio architecture, and hardware constraints; then build and validate one complete grooming path end to end.
 
-The sequence can be adjusted after profiling and technical prototypes. Do not promise a production-quality strand system before its rendering, simulation, asset workflow, and performance have been demonstrated together.
+1. **Focused technical audit and benchmark:** inspect existing hair/groom code (if any), mesh and strand rendering paths, GPU capabilities, asset import/cooking, animation scheduling, collision systems, Studio extension points, and current performance budgets. Record what already exists before designing replacements. Research published strand-hair techniques and compare practical approaches; do not copy proprietary implementations.
+2. **MIMIC Groom foundation:** define a documented groom asset format and import/cooking contract; support guides, root attachment, scalp/region masks, clumping, interpolation, density, length, width, colour variation, and validation. Keep the representation extensible to scalp hair, eyebrows, eyelashes, moustaches, beards, sideburns, and body-hair regions.
+3. **Visible hair rendering vertical slice:** produce a close-up character with convincing strand-based scalp hair under varied lighting, stable anti-aliasing, correct depth/shadow integration, plausible hair shading, and no distracting transparency artifacts. Measure it rather than relying on screenshots alone.
+4. **Motion and simulation:** add controllable guide/bundle simulation with inertia, gravity, wind, damping, collision, attachment constraints, and stable interaction with head/body animation. Avoid independently simulating every render strand when guide-based approaches are more efficient.
+5. **Scalable quality tiers:** implement adaptive strand density/segmentation, groom LODs, culling, update scheduling, and reliable card/clump fallbacks. Benchmark low-, mid-, and high-end hardware; avoid abrupt transitions and ensure a useful fallback on low-end systems.
+6. **All-region reuse:** prove the same system works for eyebrows, eyelashes, moustaches, beards, sideburns, and body hair using region-specific guides, masks, density, length, and material presets. Do not build these as unrelated special effects.
+7. **Studio grooming workflow:** add import diagnostics, groom preview, guide/clump editing or a clearly scoped initial authoring workflow, simulation controls, LOD preview, validation warnings, and profiling. An artist must be able to create and iterate without editing engine internals.
+8. **Integrated character proof:** integrate groom assets with the existing Eyes, Expression, animation, skinning, materials, and character pipeline. Then continue the facial deformation, eyelid/eye-material, skin shading, dialogue-performance, and broader Studio workstreams based on measured gaps.
+9. **Production validation:** add automated import/simulation/LOD tests, deterministic regression scenes, visual comparisons, stress tests, and documented hardware budgets and limitations.
+
+The agent must inspect existing implementation before changing architecture, preserve working systems, and make incremental, testable changes. Do not claim production-quality strand hair until rendering, simulation, asset workflow, Studio authoring, region reuse, and performance have all been demonstrated together.
 
 ## Completion criteria
 
