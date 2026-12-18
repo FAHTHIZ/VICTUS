@@ -325,6 +325,21 @@ TEST_CASE("audio: inspect_clip decodes from memory and rejects bad data") {
     CHECK_FALSE(junk.error().message.empty());
 }
 
+TEST_CASE("audio: decode_clip_mono mixes channels down for analysis") {
+    std::vector<float> pcm(1000 * 2);
+    for (std::size_t f = 0; f < 1000; ++f) {
+        pcm[f * 2] = 0.5f;      // left
+        pcm[f * 2 + 1] = -0.1f; // right
+    }
+    auto mono = audio::decode_clip_mono(audio::encode_wav(pcm.data(), 1000, 2, 16000));
+    REQUIRE(mono.ok());
+    CHECK(mono->sample_rate == 16000);
+    REQUIRE(mono->samples.size() == 1000);
+    CHECK(mono->samples[500] == doctest::Approx(0.2f).epsilon(0.01));
+    CHECK(audio::decode_clip_mono(audio::encode_wav(pcm.data(), 1000, 2, 16000), 100).error().code == ErrorCode::LimitExceeded);
+    CHECK(audio::decode_clip_mono(std::vector<std::uint8_t>{1, 2, 3}).error().code == ErrorCode::ParseError);
+}
+
 TEST_CASE("audio: bus low-pass filters and the reverb send") {
     const auto dir = temp_dir("fx");
     write_tone(dir / "high.wav", 1.0f, 0.5f, 8000.0f);

@@ -3047,7 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
-### ADR-0352: Body shape, a runtime character creator
+### ADR-0353: Conversation voice lines drive lip sync
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** ADR-0349 can align a typed line to a recording's loudness envelope, but the Conversation behaviour (ADR-0351) only played a `#voice=` clip and lip-synced from the text at a guessed speed, so mouths drifted out of step with recorded dialogue. Unreal's and Unity's lip sync plug-ins analyse the audio; Godot has none built in.
+
+**Decision:**
+- `audio::decode_clip_mono(bytes, max_frames)` decodes a clip image with the engine's own decoders (the same path as `inspect_clip`, now one shared function) and averages the channels.
+- A Conversation line with `#voice=` resolves the clip under the assets folder, decodes and analyses it once (`analyse_voice`, cached per path for the script host's lifetime) and passes the envelope to `speak`, so phrases start and stop with the recording. `#duration=` is ignored when a voice drives the line.
+- A clip that cannot be resolved, read or decoded warns once for that speaker and the line falls back to text-only lip sync.
+
+**Consequences:**
+- Recorded dialogue is lip-synced without baking anything or writing code.
+- The first line with a new clip decodes it on the game thread (a few milliseconds for a short line); a project with long voice lines should keep them short or accept a hitch the first time each plays. Edited clips are re-read only by a new script host (Play again in Studio).
+
 
 **Status:** Accepted (2026-12-18).
 
