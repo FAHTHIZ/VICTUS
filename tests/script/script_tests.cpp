@@ -2743,6 +2743,54 @@ return { speaking = h:is_speaking(), fit = h:speak("Hi", 2) and h:speech().durat
     CHECK(r.value()["fit"].as_number() == doctest::Approx(2.0));
 }
 
+TEST_CASE("script: entity:speak follows a voice clip or the entity's AudioSource (ADR-0395)") {
+    TempDir d("victus_script_lipsync_voice");
+    // 0.4 s tone, 0.3 s silence, 0.4 s tone at 16 kHz: 1.1 s with two phrases.
+    constexpr std::uint32_t rate = 16000;
+    std::vector<float> pcm(static_cast<std::size_t>(rate * 1.1));
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        const float t = static_cast<float>(i) / rate;
+        if (t < 0.4f || t >= 0.7f) pcm[i] = 0.4f * std::sin(t * 2.0f * 3.14159265f * 220.0f);
+    }
+    REQUIRE(audio::write_wav(d.path / "line.wav", pcm.data(), pcm.size(), 1, rate).ok());
+    auto host = make_host(d);
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    Scene s;
+    s.create("Hero");
+    s.world().add<audio::AudioSourceComponent>(s.create("Radio")).clip = "line.wav";
+    s.create("Mute");
+    sim.tick(s, 1.0f / 60);
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local ok = h:speak("", { voice = "line.wav", play = false })
+local a = h:speech()
+local r = scene.find("Radio")
+local ok2 = r:speak("Hello there", { voice = true, play = false })
+local b = r:speech()
+local ok3 = h:speak("Hi", { voice = "missing.wav", duration = 2 })
+local c = h:speech()
+local err = not pcall(function() scene.find("Mute"):speak("Hi", { voice = true }) end)
+local badbus = not pcall(function() h:speak("Hi", { bus = "Nope" }) end)
+return { ok = ok, voiced = a.voiced, dur = a.duration, ok2 = ok2, voiced2 = b.voiced, dur2 = b.duration,
+         ok3 = ok3, voiced3 = c.voiced, dur3 = c.duration, err = err, badbus = badbus }
+)lua", &s);
+    if (!q.ok()) FAIL(q.error().message);
+    const auto& v = q.value();
+    CHECK(v["ok"].as_bool());
+    CHECK(v["voiced"].as_bool());
+    CHECK(v["dur"].as_number() == doctest::Approx(1.1).epsilon(0.05));
+    CHECK(v["ok2"].as_bool());
+    CHECK(v["voiced2"].as_bool());
+    CHECK(v["dur2"].as_number() == doctest::Approx(1.1).epsilon(0.05));
+    // An unreadable clip still lip-syncs from the text, fitted to `duration`.
+    CHECK(v["ok3"].as_bool());
+    CHECK_FALSE(v["voiced3"].as_bool());
+    CHECK(v["dur3"].as_number() == doctest::Approx(2.0));
+    CHECK(v["err"].as_bool());
+    CHECK(v["badbus"].as_bool());
+}
+
 TEST_CASE("script: conversations (entity:talk, is_talking, dialogue.get/set/active/stop/check)") {
     TempDir d("victus_script_dialogue");
     auto host = make_host(d);
