@@ -4018,8 +4018,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         std::array<float, 8> size_times, size_values;
         std::array<float, 8> speed_times, speed_values, spin_times, spin_values; // ADR-0211
         std::array<std::uint32_t, 4> curve_meta; // x colour keys, y size keys, z speed keys, w spin keys
+        Vec4 tint_min{1, 1, 1, 1}, tint_max{1, 1, 1, 1}; // ADR-0346 (flag 32: tint varies)
+        std::array<Vec4, 8> field_pos{}, field_axis{}, field_misc{};
+        std::array<std::uint32_t, 4> field_meta{};
     };
-    static_assert(sizeof(ParticleSimUniforms) == 816);
+    static_assert(sizeof(ParticleSimUniforms) == 1248);
     struct GpuParticleJob {
         const GpuParticleState* state;
         std::uint32_t spawns;
@@ -4163,6 +4166,16 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 if (g.flipbook.x * g.flipbook.y > 1.0f) flags |= 4u;
                 if (g.size.w > 0.0f) flags |= 8u;
                 if (e.material.texture) flags |= 16u;
+                u.tint_min = g.tint_min;
+                u.tint_max = g.tint_max;
+                if (!(g.tint_min.x == g.tint_max.x && g.tint_min.y == g.tint_max.y && g.tint_min.z == g.tint_max.z && g.tint_min.w == g.tint_max.w)) flags |= 32u;
+                const std::uint32_t nf = std::min<std::uint32_t>(g.field_count, 8u);
+                for (std::uint32_t f = 0; f < nf; ++f) {
+                    u.field_pos[f] = g.field_pos[f];
+                    u.field_axis[f] = g.field_axis[f];
+                    u.field_misc[f] = g.field_misc[f];
+                }
+                u.field_meta = {nf, 0u, 0u, 0u};
                 u.meta = {0u, 0u, st.serial, flags};
                 const auto fin = [](float x) { return std::isfinite(x) ? x : 0.0f; };
                 u.collide.w = std::clamp(fin(g.trail_alpha_end), 0.0f, 1.0f);

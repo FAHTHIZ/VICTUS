@@ -78,6 +78,7 @@ constexpr Blurb kBlurbs[] = {
     {"NavMeshSurface", "Marks the ground AI can walk on"},
     {"NetworkIdentity", "Shares this entity with the other players online"},
     {"ParticleEmitter", "Sparks, smoke, fire, dust and other effects"},
+    {"ParticleForceField", "Pulls, swirls or blows nearby particles (vacuums, portals, gusts)"},
     {"Perceptible", "Lets AI with Perception see or hear this entity"},
     {"Perception", "Lets AI see and hear what is around it"},
     {"ReflectionProbe", "Captures the surroundings for shiny reflections"},

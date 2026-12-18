@@ -1227,6 +1227,103 @@ TEST_CASE("gpu particles: speed and spin curves over life match the CPU referenc
     dev.destroy(target);
 }
 
+TEST_CASE("gpu particles: force fields and per-particle tints match the CPU reference (ADR-0346)") {
+    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    GpuFx fx;
+    {
+        auto& c = fx.emitter();
+        c.rate = 240;
+        c.max_particles = 160;
+        c.lifetime_min = 0.5f;
+        c.lifetime_max = 1.0f;
+        c.speed_min = 0.5f;
+        c.speed_max = 1.5f;
+        c.angle = 30;
+        c.tint_min = {1, 0.2f, 0.1f, 1};
+        c.tint_max = {0.2f, 0.4f, 1, 1};
+    }
+    {
+        const scene::Entity v = fx.s.create("Vortex");
+        fx.s.world().get<scene::Transform>(v)->position = {0.3f, 0.5f, 0};
+        auto& f = fx.s.world().add<particles::ParticleForceFieldComponent>(v);
+        f.kind = particles::ForceFieldKind::Vortex;
+        f.strength = 6;
+        f.radius = 3;
+        f.pull = 2;
+        const scene::Entity w = fx.s.create("Wind");
+        fx.s.world().get<scene::Transform>(w)->rotation = math::Quat::axis_angle({0, 0, 1}, -math::kPi * 0.5f); // +Y -> +X
+        auto& g = fx.s.world().add<particles::ParticleForceFieldComponent>(w);
+        g.kind = particles::ForceFieldKind::Wind;
+        g.strength = 3;
+        g.radius = 0;
+    }
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    RenderSettings rs = RenderSettings::preset(QualityTier::Medium);
+    rs.bloom = false;
+    r.set_settings(rs);
+    auto target = test::make_target(W, H);
+    std::vector<particles::GpuParticle> ref(160);
+    std::uint64_t seen = 0;
+    double last = 0;
+    fx.s.update_transforms();
+    fx.ps.update(fx.s, 0.0f);
+    for (int f = 0; f < 36; ++f) {
+        fx.ps.update(fx.s, 1.0f / 60.0f);
+        fx.s.update_transforms();
+        const particles::GpuEmitterView v = fx.view();
+        REQUIRE(v.fields.size() == 2);
+        const auto& c = fx.emitter();
+        for (auto& p : ref)
+            if (p.age < p.life) particles::gpu_integrate(c, p, static_cast<float>(v.time - last), last, v.fields, v.world);
+        for (const auto& rec : v.records) {
+            if (rec.index < seen || rec.time + rec.particle.life <= v.time) continue;
+            particles::GpuParticle p = rec.particle;
+            particles::gpu_integrate(c, p, static_cast<float>(v.time - rec.time), rec.time, v.fields, v.world);
+            ref[rec.particle.meta[0]] = p;
+        }
+        seen = v.spawned;
+        last = v.time;
+        (void)runtime::extract_scene(fx.s, assets, r, {}, nullptr);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+    }
+    const particles::GpuEmitterView v = fx.view();
+    const auto state = read_state(r, v.key);
+    REQUIRE(state.size() == 160);
+    auto drawn = r.read_gpu_particle_draw(v.key);
+    REQUIRE(drawn.ok());
+    std::uint32_t compared = 0;
+    float worst = 0, worst_color = 0, drift = 0, spread_r = 0;
+    float lo_r = 2, hi_r = -1;
+    for (std::size_t i = 0; i < state.size(); ++i) {
+        if (!(state[i].age < state[i].life) || !(ref[i].age < ref[i].life)) continue;
+        worst = std::max(worst, math::length(state[i].position - ref[i].position));
+        drift += state[i].position.x;
+        const particles::Billboard want = particles::gpu_billboard(fx.emitter(), state[i], math::Mat4::identity(), math::Mat4::identity());
+        const math::Color tint = particles::gpu_tint(fx.emitter(), static_cast<std::uint32_t>(i), state[i].meta[0]);
+        const ParticleInstance& got = drawn.value()[i];
+        worst_color = std::max({worst_color, std::abs(got.color.x - want.color.r * tint.r), std::abs(got.color.y - want.color.g * tint.g),
+                                std::abs(got.color.z - want.color.b * tint.b)});
+        lo_r = std::min(lo_r, tint.r), hi_r = std::max(hi_r, tint.r);
+        ++compared;
+    }
+    spread_r = hi_r - lo_r;
+    MESSAGE("force fields: " << compared << " particles, worst position error " << worst << " m, mean x " << drift / std::max(1u, compared)
+                             << ", worst tinted colour error " << worst_color << ", tint spread " << spread_r);
+    CHECK(compared > 60);
+    CHECK(worst < 5e-3f);
+    CHECK(worst_color < 1e-4f);
+    CHECK(drift / static_cast<float>(compared) > 0.1f); // the wind pushes along +X
+    CHECK(spread_r > 0.4f);
+    dev.destroy(target);
+}
+
 TEST_CASE("gpu particles: the overdraw view counts GPU and CPU emitters through runtime extraction (ADR-0212)") {
     VICTUS_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
