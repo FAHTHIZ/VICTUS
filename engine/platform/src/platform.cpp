@@ -34,6 +34,9 @@ Key map_scancode(SDL_Scancode sc) noexcept {
     switch (sc) {
     case SDL_SCANCODE_0: return Key::Num0;
     case SDL_SCANCODE_ESCAPE: return Key::Escape;
+    // Android's system Back button (and the AC Back key of some keyboards) acts as Escape, so
+    // games bound to Escape for pause or menus work on phones without extra bindings.
+    case SDL_SCANCODE_AC_BACK: return Key::Escape;
     case SDL_SCANCODE_RETURN: return Key::Enter;
     case SDL_SCANCODE_KP_ENTER: return Key::Enter;
     case SDL_SCANCODE_TAB: return Key::Tab;
@@ -159,6 +162,9 @@ void Window::set_text_input(bool enabled) {
 
 Result<std::unique_ptr<Platform>> Platform::create(const PlatformDesc& desc) {
     SDL_SetHint(SDL_HINT_APP_NAME, desc.app_name.c_str());
+    // Android: deliver the system Back button as a key (SDL_SCANCODE_AC_BACK, mapped to Escape
+    // below) instead of letting the system close the activity mid-game. Ignored elsewhere.
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_InitFlags flags = SDL_INIT_EVENTS;
     if (desc.video) flags |= SDL_INIT_VIDEO;
     if (desc.audio) flags |= SDL_INIT_AUDIO;
