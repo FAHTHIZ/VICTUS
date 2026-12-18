@@ -73,6 +73,8 @@ void GpuAssetCache::clear() {
     evict_shaders();
     if (terrain_shader_ && *terrain_shader_) ctx_->device().destroy(**terrain_shader_);
     terrain_shader_.reset();
+    if (eye_shader_ && *eye_shader_) ctx_->device().destroy(**eye_shader_);
+    eye_shader_.reset();
 }
 
 void GpuAssetCache::rebind(render::GpuContext& ctx) {
@@ -988,6 +990,14 @@ Result<rhi::ShaderHandle> GpuAssetCache::terrain_shader() {
     return *terrain_shader_;
 }
 
+Result<rhi::ShaderHandle> GpuAssetCache::eye_shader() {
+    if (!eye_shader_) {
+        eye_shader_ = create_surface_fragment(ctx_->device(), eye_surface_code(), "eye");
+        if (!*eye_shader_) VICTUS_LOG_ERROR("assets", "built-in eye shader: {}", eye_shader_->error().message);
+    }
+    return *eye_shader_;
+}
+
 const render::SurfaceVertexStage* GpuAssetCache::surface_vertex_stage(const Uuid& uuid) {
     if (!shaders_.contains(uuid)) (void)surface_shader(uuid);
     const auto it = vertex_stages_.find(uuid);
@@ -1116,6 +1126,17 @@ Result<const GpuModel*> GpuAssetCache::add_model(const Uuid& uuid, assets::Cooke
         m.occlusion_strength = m.metallic_roughness_texture ? src.occlusion_strength : 0.0f;
         m.normal_texture = tex_or(src.normal_texture);
         m.emissive_texture = tex_or(src.emissive_texture);
+        // Eyeballs get the built-in eye shader (ADR-0412); the draw scales its parameters.
+        std::optional<EyeSetup> eyes = find_eyes(model, static_cast<std::size_t>(&mesh - model.meshes.data()));
+        if (eyes) {
+            if (auto sh = eye_shader(); sh) {
+                m.surface_shader = *sh;
+                m.shader_params = eye_shader_params(*eyes, {1, 1, 1});
+            } else {
+                eyes.reset();
+            }
+        }
+        gpu->eyes.push_back(eyes);
         gpu->mesh_materials.push_back(m);
         // GPU owns the geometry now; keep only counts/bounds-relevant metadata on the CPU side
         // (and base vertices of meshes with morph targets, which are morphed on the CPU).
@@ -1506,6 +1527,11 @@ static_assert(static_cast<int>(gameplay::EnvironmentComponent::Fog::ExponentialS
               static_cast<int>(render::FogMode::ExponentialSquared));
 
 namespace {
+
+// Per-axis scale of a world matrix (its column lengths).
+math::Vec3 axis_scale(const math::Mat4& m) noexcept {
+    return {math::length(m[0].xyz()), math::length(m[1].xyz()), math::length(m[2].xyz())};
+}
 
 // Joint entities of skeletons, cached per (skeleton root, model) in a scene resource and
 // re-resolved when an entity dies or is renamed.
@@ -2257,6 +2283,8 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             if (!mr.material_asset.is_nil()) {
                 if (auto mat = assets.material(mr.material_asset); mat) m = *mat;
                 else ++stats.missing_assets;
+            } else if (mr.mesh_index < (*model)->eyes.size() && (*model)->eyes[mr.mesh_index]) {
+                m.shader_params = eye_shader_params(*(*model)->eyes[mr.mesh_index], axis_scale(wt.matrix));
             }
             m.base_color = {m.base_color.r * mr.base_color.r, m.base_color.g * mr.base_color.g,
                             m.base_color.b * mr.base_color.b, m.base_color.a * mr.base_color.a};
@@ -2429,6 +2457,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         for (std::size_t k = 0; k < cc->meshes.size(); ++k) {
             const std::uint32_t mi = cc->meshes[k];
             render::Material m = gm.mesh_materials[mi];
+            if (mi < gm.eyes.size() && gm.eyes[mi]) m.shader_params = eye_shader_params(*gm.eyes[mi], axis_scale(wt.matrix));
             m.base_color = {m.base_color.r * ca.tint.r, m.base_color.g * ca.tint.g, m.base_color.b * ca.tint.b, m.base_color.a * ca.tint.a};
             m.cast_shadows = ca.cast_shadows;
             apply_overrides(entity, m);
