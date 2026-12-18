@@ -1092,6 +1092,183 @@ std::uint32_t Editor::graph_promote_to_variable(std::uint32_t node, std::string_
     return id;
 }
 
+std::uint32_t Editor::graph_collapse_to_function(std::string_view name, std::string* why) {
+    const auto refuse = [&](std::string reason) -> std::uint32_t {
+        if (why) *why = std::move(reason);
+        return 0;
+    };
+    if (graph_.domain != graph::GraphDomain::Script) return refuse("only visual scripts have functions");
+    std::set<std::uint32_t> sel;
+    for (const std::uint32_t id : graph_selection_)
+        if (graph_.node(id)) sel.insert(id);
+    if (sel.empty()) return refuse("select the nodes to turn into a function first");
+    std::string fname(name);
+    if (fname.empty()) {
+        fname = "new_function";
+        for (int i = 2; graph_.function(fname); ++i) fname = std::format("new_function{}", i);
+    }
+    if (!valid_identifier(fname) || graph_.function(fname)) return refuse(std::format("'{}' is not a free function name", fname));
+    bool has_exec = false;
+    for (const std::uint32_t id : sel) {
+        const graph::GraphNode& n = *graph_.node(id);
+        const graph::NodeDesc* d = graph::find_node_desc(n.type);
+        if (!d) return refuse("the selection has an unknown node");
+        switch (d->kind) {
+        case NodeKind::Event:
+        case NodeKind::CustomEvent: return refuse(std::format("'{}' is an event; events cannot move into a function", d->title));
+        case NodeKind::FunctionEntry:
+        case NodeKind::FunctionReturn: return refuse("the selection already belongs to a function's start or end");
+        case NodeKind::Delay: return refuse("Delay cannot run inside a function (it finishes later)");
+        default: break;
+        }
+        if (d->kind == NodeKind::GetVariable || d->kind == NodeKind::SetVariable)
+            for (const auto& f : graph_.functions)
+                if (f.local(n.config["variable"].as_string_or(""))) return refuse("the selection uses a function's local variable");
+        for (const auto& pin : graph_.input_pins(n)) has_exec |= pin.type == PinType::Exec;
+        for (const auto& pin : graph_.output_pins(n)) has_exec |= pin.type == PinType::Exec;
+    }
+    if (!has_exec) return refuse("select at least one node with white exec pins; for a formula, use a Math Expression node");
+
+    const auto pin_type = [&](std::uint32_t node, std::string_view pin, bool output) {
+        const graph::GraphNode* n = graph_.node(node);
+        for (const auto& p : output ? graph_.output_pins(*n) : graph_.input_pins(*n))
+            if (p.name == pin) return p.type;
+        return PinType::Any;
+    };
+    // Classify the links that cross the selection's edge.
+    std::optional<std::pair<std::uint32_t, std::string>> exec_entry, exec_exit;
+    std::vector<graph::GraphLink> exec_in, exec_out;     // outside -> inside, inside -> outside
+    std::vector<std::pair<std::uint32_t, std::string>> data_sources; // outside outputs used inside
+    std::vector<std::pair<std::uint32_t, std::string>> data_results; // inside outputs used outside
+    for (const auto& l : graph_.links) {
+        const bool from_in = sel.contains(l.from_node), to_in = sel.contains(l.to_node);
+        if (from_in == to_in) continue;
+        const bool exec = pin_type(l.from_node, l.from_pin, true) == PinType::Exec;
+        if (exec && to_in) {
+            const std::pair<std::uint32_t, std::string> t{l.to_node, l.to_pin};
+            if (exec_entry && *exec_entry != t) return refuse("the selection is entered at more than one place; a function has one start");
+            exec_entry = t;
+            exec_in.push_back(l);
+        } else if (exec) {
+            const std::pair<std::uint32_t, std::string> t{l.to_node, l.to_pin};
+            if (exec_exit && *exec_exit != t) return refuse("the selection continues to more than one place; a function has one end");
+            exec_exit = t;
+            exec_out.push_back(l);
+        } else if (to_in) {
+            const std::pair<std::uint32_t, std::string> src{l.from_node, l.from_pin};
+            if (std::ranges::find(data_sources, src) == data_sources.end()) data_sources.push_back(src);
+        } else {
+            const std::pair<std::uint32_t, std::string> src{l.from_node, l.from_pin};
+            if (std::ranges::find(data_results, src) == data_results.end()) data_results.push_back(src);
+        }
+    }
+    if (!data_results.empty() && exec_out.empty())
+        return refuse("values leave the selection but its flow does not continue anywhere; link where it continues first");
+
+    // Parameter names come from the pins, made unique.
+    std::set<std::string> used;
+    const auto param_name = [&](std::string base) {
+        std::string clean;
+        for (char c : base) clean += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
+        if (clean.empty() || !std::isalpha(static_cast<unsigned char>(clean[0]))) clean = "value_" + clean;
+        if (clean == "in" || clean == "out" || clean == "self" || clean == "end") clean += "_value";
+        std::string out = clean;
+        for (int i = 2; used.contains(out); ++i) out = std::format("{}{}", clean, i);
+        used.insert(out);
+        return out;
+    };
+    graph::GraphFunction fn;
+    fn.name = fname;
+    fn.description = "Collapsed from nodes";
+    std::vector<std::string> in_names, out_names;
+    for (const auto& [node, pin] : data_sources) {
+        PinType t = pin_type(node, pin, true);
+        if (t == PinType::Any) t = PinType::Number;
+        in_names.push_back(param_name(pin));
+        fn.inputs.push_back({in_names.back(), t, type_default(t)});
+    }
+    for (const auto& [node, pin] : data_results) {
+        PinType t = pin_type(node, pin, true);
+        if (t == PinType::Any) t = PinType::Number;
+        out_names.push_back(param_name(pin));
+        fn.outputs.push_back({out_names.back(), t, {}});
+    }
+
+    // Bounds of the selection, and of everything else, to move the body below the graph.
+    float lo_x = 1e30f, lo_y = 1e30f, hi_x = -1e30f, hi_y = -1e30f, rest_hi_y = -1e30f;
+    for (const auto& n : graph_.nodes) {
+        const NodeBox b = node_box(graph_, n);
+        if (sel.contains(n.id)) {
+            lo_x = std::min(lo_x, n.x), lo_y = std::min(lo_y, n.y), hi_x = std::max(hi_x, n.x + b.w), hi_y = std::max(hi_y, n.y + b.h);
+        } else {
+            rest_hi_y = std::max(rest_hi_y, n.y + b.h);
+        }
+    }
+    for (const auto& c : graph_.comments) rest_hi_y = std::max(rest_hi_y, c.y + c.height);
+    const float body_y = std::round((std::max(rest_hi_y, hi_y) + 200.0f) / 8.0f) * 8.0f;
+    const float dy = body_y - lo_y;
+
+    graph_begin_edit();
+    graph_.functions.push_back(fn);
+    for (auto& n : graph_.nodes)
+        if (sel.contains(n.id)) n.y += dy;
+    const std::uint32_t entry = graph_.add_node("function.entry", std::round((lo_x - 260.0f) / 8.0f) * 8.0f, body_y);
+    const std::uint32_t ret = graph_.add_node("function.return", std::round((hi_x + 80.0f) / 8.0f) * 8.0f, body_y);
+    const std::uint32_t call = graph_.add_node("function.call", std::round(lo_x / 8.0f) * 8.0f, std::round(lo_y / 8.0f) * 8.0f);
+    for (const std::uint32_t id : {entry, ret, call}) graph_.node(id)->config.set("function", json::Value(fname));
+    // Rewire: crossing links now go through the Call outside and Entry/Return inside.
+    std::vector<graph::GraphLink> keep, add;
+    for (const auto& l : graph_.links) {
+        const bool from_in = sel.contains(l.from_node), to_in = sel.contains(l.to_node);
+        if (from_in == to_in) {
+            keep.push_back(l);
+            continue;
+        }
+        const bool exec = pin_type(l.from_node, l.from_pin, true) == PinType::Exec;
+        if (exec && to_in) {
+            add.push_back({l.from_node, l.from_pin, call, "in"});
+        } else if (exec) {
+            add.push_back({l.from_node, l.from_pin, ret, "in"});
+            add.push_back({call, "out", l.to_node, l.to_pin});
+        } else if (to_in) {
+            const auto k = static_cast<std::size_t>(std::ranges::find(data_sources, std::pair{l.from_node, l.from_pin}) - data_sources.begin());
+            add.push_back({l.from_node, l.from_pin, call, in_names[k]});
+            add.push_back({entry, in_names[k], l.to_node, l.to_pin});
+        } else {
+            const auto k = static_cast<std::size_t>(std::ranges::find(data_results, std::pair{l.from_node, l.from_pin}) - data_results.begin());
+            add.push_back({l.from_node, l.from_pin, ret, out_names[k]});
+            add.push_back({call, out_names[k], l.to_node, l.to_pin});
+        }
+    }
+    if (exec_entry) add.push_back({entry, "out", exec_entry->first, exec_entry->second});
+    graph_.links = std::move(keep);
+    for (const auto& l : add)
+        if (std::ranges::find(graph_.links, l) == graph_.links.end()) graph_.links.push_back(l);
+    // A frame titled after the function keeps its body together on the canvas.
+    std::vector<std::uint32_t> body(sel.begin(), sel.end());
+    body.push_back(entry);
+    body.push_back(ret);
+    {
+        float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
+        for (const std::uint32_t id : body) {
+            const graph::GraphNode& n = *graph_.node(id);
+            const NodeBox b = node_box(graph_, n);
+            bx0 = std::min(bx0, n.x), by0 = std::min(by0, n.y), bx1 = std::max(bx1, n.x + b.w), by1 = std::max(by1, n.y + b.h);
+        }
+        graph::GraphComment c;
+        c.id = 1;
+        for (const auto& other : graph_.comments) c.id = std::max(c.id, other.id + 1);
+        c.text = "Function " + fname;
+        c.x = bx0 - 24.0f, c.y = by0 - 48.0f, c.width = bx1 - bx0 + 48.0f, c.height = by1 - by0 + 72.0f;
+        c.color[0] = 0.35f, c.color[1] = 0.3f, c.color[2] = 0.55f;
+        graph_.comments.push_back(c);
+    }
+    graph_end_edit();
+    graph_set_primary(call);
+    if (why) why->clear();
+    return call;
+}
+
 void Editor::set_graph_zoom(float zoom) noexcept { graph_zoom_ = std::clamp(zoom, 0.2f, 2.5f); }
 
 void Editor::graph_frame(bool all) {
@@ -2396,6 +2573,15 @@ void Editor::draw_graph_canvas() {
         if (graph_.domain == graph::GraphDomain::Script && count == 1 && ImGui::MenuItem("Toggle Breakpoint", "F9"))
             (void)graph_toggle_breakpoint(graph_selected_);
         if (ImGui::MenuItem("Add Comment Around", "C")) (void)graph_add_comment_around(graph_selection_);
+        if (graph_.domain == graph::GraphDomain::Script && ImGui::MenuItem("Collapse to Function")) {
+            std::string why;
+            if (const auto call = graph_collapse_to_function({}, &why)) {
+                notify(std::format("Made function {}; rename it in the side panel", graph_.node(call)->config["function"].as_string_or("")));
+            } else {
+                notify("Cannot collapse to a function: " + why, true);
+            }
+        }
+        ImGui::SetItemTooltip("Move the selected nodes into a new function and call it from here (one undo step)");
         if (ImGui::MenuItem("Straighten Connections", "Q")) (void)graph_straighten_selection();
         if (ImGui::BeginMenu("Align", count > 1)) {
             if (ImGui::MenuItem("Left", "Shift+A")) (void)graph_align_selection(GraphAlign::Left);
