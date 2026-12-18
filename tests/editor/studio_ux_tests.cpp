@@ -1163,12 +1163,12 @@ TEST_CASE("studio lessons: a first 2D game built step by step, played to the goa
     const scene::Entity floor = h.ed->create_entity(editor::Primitive::Cube);
     REQUIRE(h.ed->add_component(floor, "Collider"));
     h.ed->edit_scene().world().get<scene::Transform>(floor)->position = {0, -0.5f, 0};
-    h.ed->edit_scene().world().get<scene::Transform>(floor)->scale = {22, 1, 6};
+    h.ed->edit_scene().world().get<scene::Transform>(floor)->scale = {6, 1, 22};
     h.frames(1);
     CHECK(h.ed->lesson_step() == 1);
     const scene::Entity hero = h.ed->create_entity(editor::Primitive::Cube);
     REQUIRE(h.ed->make_role(hero, editor::Role::Player));
-    h.ed->edit_scene().world().get<scene::Transform>(hero)->position = {-8, 1, 0};
+    h.ed->edit_scene().world().get<scene::Transform>(hero)->position = {0, 1, 8};
     h.frames(1);
     CHECK(h.ed->lesson_step() == 2);
     for (int i = 0; i < 3; ++i) h.ed->run_lesson_step(); // coin, enemy, goal
@@ -1182,7 +1182,7 @@ TEST_CASE("studio lessons: a first 2D game built step by step, played to the goa
         const scene::Entity p = s3.find_by_name("Player");
         REQUIRE_FALSE(p.is_null());
         CHECK(s3.world().get<scene::Transform>(p)->position.y > -0.2f); // stands on the floor
-        s3.world().get<scene::Transform>(p)->position = {8.2f, 0.6f, 0};
+        s3.world().get<scene::Transform>(p)->position = {0, 0.6f, -8.2f}; // the goal, ahead of the camera
     }
     for (int i = 0; i < 120 && h.ed->lesson_step() < 6; ++i) h.frames(1);
     CHECK(h.ed->lesson_step() == 6);
