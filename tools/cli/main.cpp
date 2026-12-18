@@ -395,9 +395,9 @@ int cmd_skeleton(const std::vector<std::string>& a) {
         d.set("collapsed_triangles_dual_quaternion", static_cast<double>(c_dqs));
         doc.set("corrective", std::move(d));
         text += std::format("corrective {} ({} shapes): {} vertices on {} meshes, max offset {:.2f} cm, residual {:.4f} mm; "
-                            "collapsed triangles at {:.0f} deg: LBS {}, LBS+corrective {}, DQS {}\n",
+                            "collapsed triangles at {:.0f} deg: LBS {}, LBS+corrective {}, DQS {} (corrective {} DQS)\n",
                             r->morph, r->morphs.size(), r->vertices, r->meshes, r->max_offset * 100.0f, r->max_residual * 1000.0f,
-                            c.degrees, c_lbs, c_fixed, c_dqs);
+                            c.degrees, c_lbs, c_fixed, c_dqs, c_fixed <= c_dqs ? "matches" : "differs from");
     }
     if (!p.get("write").empty()) {
         if (auto st = fs::write_text_atomic(fs::Path(p.get("write")), json::stringify(doc, true)); !st) return error(st.error().message);
