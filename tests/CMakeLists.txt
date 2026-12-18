@@ -411,14 +411,25 @@ victus_add_test(victus_audio_tests
     LABELS audio)
 target_compile_definitions(victus_audio_tests PRIVATE VICTUS_MINIAUDIO_DATA_DIR="${VICTUS_MINIAUDIO_DIR}/data")
 
-# The animation suite drives retargeting and foot placement through runtime (graphical build only).
+# The animation suite runs headless; only foot placement drives the physics ground probe through
+# runtime, so it joins the suite in graphical builds (ADR-0320).
+set(_victus_anim_extra_sources)
+set(_victus_anim_extra_deps)
+# The clip pipeline tests read the shipped GLBs with cgltf (the graphical build already has it).
+if(NOT TARGET victus_cgltf)
+    add_library(victus_cgltf STATIC ${PROJECT_SOURCE_DIR}/engine/assets/src/cgltf_impl.c)
+    target_include_directories(victus_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
+endif()
 if(VICTUS_WITH_GRAPHICS)
+    set(_victus_anim_extra_sources animation/foot_placement_tests.cpp)
+    set(_victus_anim_extra_deps VICTUS::Runtime VICTUS::Physics)
+endif()
 victus_add_test(victus_animation_tests
     SOURCES animation/animation_tests.cpp animation/sprite_animation_tests.cpp animation/controller_tests.cpp animation/ik_tests.cpp animation/layer_tests.cpp animation/retarget_tests.cpp animation/morph_tests.cpp animation/crowd_tests.cpp
-        animation/foot_placement_tests.cpp animation/spring_tests.cpp
-    DEPS VICTUS::Animation VICTUS::Runtime VICTUS::Physics VICTUS::Core
+        animation/spring_tests.cpp animation/clip_pipeline_tests.cpp ${_victus_anim_extra_sources}
+    DEPS VICTUS::Animation VICTUS::Core victus_cgltf ${_victus_anim_extra_deps}
     LABELS animation)
-endif()
+target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 victus_add_test(victus_gameui_tests
     SOURCES gameui/gameui_tests.cpp
