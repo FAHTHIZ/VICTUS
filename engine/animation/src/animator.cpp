@@ -2,6 +2,7 @@
 #include "victus/animation/animation.hpp"
 #include "victus/animation/crowd.hpp"
 #include "victus/animation/hand_pose.hpp"
+#include "victus/animation/body_shape.hpp"
 #include "victus/animation/lipsync.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/animation/retarget.hpp"
@@ -70,6 +71,7 @@ void register_components() {
     register_foot_placement_components();
     register_spring_bone_components();
     register_hand_pose_components();
+    register_body_shape_components();
     register_lipsync_components();
     register_crowd_components();
 }
@@ -164,6 +166,12 @@ struct AnimatorState {
         std::array<HandShape, 2> shape{};
         std::array<bool, 2> active{};
     } hands; // HandPose (hand_pose.hpp)
+    struct Body {
+        const AnimationSet* set{nullptr}; // the set `rig` was built for
+        BodyRig rig;
+        std::vector<math::Mat4> skin; // per node, for BodySkinComponent
+        bool active{false};           // reshaped this update
+    } body; // BodyShape (body_shape.hpp)
 };
 
 struct SystemBinding {
@@ -895,6 +903,21 @@ void update_detail(Work& w, float dt) {
     for (LayerRun& lr : s.layers) lr.run.max_lod = s.ctl.max_lod;
 }
 
+// BodyShape (body_shape.hpp): stretches the body joints' offsets and computes the skin-only
+// girth scales; sync_body_skins() hands them to the renderer after the parallel pass.
+void apply_body(Scene& scene, Work& w) {
+    AnimatorState& s = *w.s;
+    s.body.active = false;
+    const auto* bs = scene.world().get<BodyShapeComponent>(w.entity);
+    if (!bs || !bs->enabled || !s.set || body_is_neutral(*bs)) return;
+    if (s.body.set != s.set.get()) {
+        s.body.rig = build_body_rig(*s.set);
+        s.body.set = s.set.get();
+    }
+    if (!s.body.rig.valid) return;
+    s.body.active = apply_body_shape(s.body.rig, *s.set, *bs, s.pose, s.body.skin, &s.animated) > 0;
+}
+
 // HandPose (hand_pose.hpp): bends the fingers toward each hand's preset, easing between presets.
 void apply_hands(Scene& scene, Work& w, float dt) {
     AnimatorState& s = *w.s;
@@ -1157,6 +1180,7 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
     }
     apply_twists(s);
     apply_hands(scene, w, dt);
+    apply_body(scene, w);
     ease_detail(s);
     write_pose(scene, w);
 }
@@ -1213,8 +1237,28 @@ void evaluate(Scene& scene, Work& w, float dt) {
     }
 
     apply_hands(scene, w, dt);
+    apply_body(scene, w);
     ease_detail(s);
     write_pose(scene, w);
+}
+
+// Publishes the BodyShape skin scales to the renderer (BodySkinComponent on the Animator
+// entity) and drops them when the shape is gone. Runs after evaluation: adding is structural.
+void sync_body_skins(Scene& scene, std::span<const Work> work) {
+    auto& world = scene.world();
+    for (const Work& w : work) {
+        const Entity e = w.entity;
+        const auto* s = world.get<AnimatorState>(e);
+        if (!s || !s->body.active) {
+            if (world.has<BodySkinComponent>(e)) world.remove<BodySkinComponent>(e);
+            continue;
+        }
+        auto* out = world.get<BodySkinComponent>(e);
+        if (!out) out = &world.add<BodySkinComponent>(e);
+        s = world.get<AnimatorState>(e); // the add may have moved columns
+        out->joints = s->bindings;
+        out->skin = s->body.skin;
+    }
 }
 
 // Adds MorphWeights (rest weights) to bound mesh entities of weight nodes that lack it. True
@@ -1559,6 +1603,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
         else if (!w.a->controller.empty()) ++stats_.controller_errors;
         if (w.s->detail < 1.0f) ++stats_.detail_reduced;
     }
+    sync_body_skins(scene, work);
     // IK post-processes the pose every animator just wrote (and procedural rigs without one);
     // foot placement sets the foot targets first and tilts the feet after.
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
@@ -1580,6 +1625,9 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
         w.s = s = scene.world().get<AnimatorState>(e);
     }
     evaluate(scene, w, dt);
+    sync_body_skins(scene, std::span<const Work>(&w, 1));
+    s = scene.world().get<AnimatorState>(e);
+    a = scene.world().get<AnimatorComponent>(e);
     stats_ = {};
     stats_.animators = 1;
     stats_.missing_models = s->set ? 0 : 1;

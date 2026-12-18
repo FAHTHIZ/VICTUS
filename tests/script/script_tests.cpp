@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Luau scripting: lifecycle, entity/scene/input API, sandboxing, budgets, errors, hot reload.
 #include "victus/animation/hand_pose.hpp"
+#include "victus/animation/body_shape.hpp"
 #include "victus/ai/ai.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/particles/particles.hpp"
@@ -946,6 +947,43 @@ return { ok1 = ok1, ok2 = ok2, bad = bad, none = none, curl = curl, left = hp.le
     CHECK(hp->index == doctest::Approx(0.2f));
     CHECK(hp->pinky == doctest::Approx(1.0f));
     CHECK_FALSE(s.world().has<animation::HandPoseComponent>(root));
+}
+
+TEST_CASE("script: body shape API (entity:set_body, entity:body)") {
+    TempDir d("victus_script_body");
+    auto host = make_host(d);
+    Scene s;
+    const Entity root = s.create("Hero");
+    const Entity model = s.create("Model", root);
+    s.world().add<animation::AnimatorComponent>(model);
+    (void)s.create("Prop");
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local before = h:body()
+local ok1 = h:set_body("heroic")
+local ok2 = h:set_body({ height = 1.1, muscle = 2, legs = -4 })
+local bad = h:set_body("blob")
+local none = scene.find("Prop"):set_body("giant")
+local from = h:set_body({ preset = "child", head = 1.2 })
+local b = h:body()
+return { before = before.height, ok1 = ok1, ok2 = ok2, bad = bad, none = none, from = from, head = b.head,
+         height = b.height, muscle = b.muscle, nobody = scene.find("Prop"):body() == nil }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["before"].as_number() == doctest::Approx(1.0));
+    CHECK(q.value()["ok1"].as_bool());
+    CHECK(q.value()["ok2"].as_bool());
+    CHECK_FALSE(q.value()["bad"].as_bool());
+    CHECK_FALSE(q.value()["none"].as_bool());
+    CHECK(q.value()["from"].as_bool());
+    CHECK(q.value()["head"].as_number() == doctest::Approx(1.2));
+    CHECK(q.value()["height"].as_number() == doctest::Approx(0.62)); // the child preset
+    CHECK(q.value()["muscle"].as_number() == doctest::Approx(0.3));
+    CHECK(q.value()["nobody"].as_bool());
+    const auto* b = s.world().get<animation::BodyShapeComponent>(model); // on the Animator
+    REQUIRE(b);
+    CHECK(b->head == doctest::Approx(1.2f));
+    CHECK_FALSE(s.world().has<animation::BodyShapeComponent>(root));
 }
 
 TEST_CASE("script: animation playback API") {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/runtime/scene_rendering.hpp"
 #include "victus/render/skinning.hpp"
+#include "victus/animation/body_shape.hpp"
 #include "victus/assets/correctives.hpp"
 #include "victus/render/reflection_capture.hpp"
 #include "victus/tilemap/tilemap.hpp"
@@ -2301,11 +2302,16 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                     const auto& jb = gm.joint_bounds[mr.mesh_index];
                     palette.resize(skin.joints.size());
                     math::Aabb bounds;
+                    // BodyShape (ADR-0352): per-joint girth scales in the bind frame, not inherited.
+                    const auto* body = w.get<animation::BodySkinComponent>(root);
                     for (std::size_t j = 0; j < skin.joints.size(); ++j) {
-                        const Entity je = skin.joints[j] < nodes.size() ? nodes[skin.joints[j]] : Entity{};
+                        const std::uint32_t node = skin.joints[j];
+                        const Entity je = node < nodes.size() ? nodes[node] : Entity{};
                         const auto* jw = je != Entity{} ? w.get<WorldTransform>(je) : nullptr;
                         // Unbound joints keep the bind pose relative to the mesh (identity skin matrix).
-                        const math::Mat4 world_skin = jw ? jw->matrix * skin.inverse_bind[j] : wt.matrix;
+                        math::Mat4 world_skin = jw ? jw->matrix * skin.inverse_bind[j] : wt.matrix;
+                        if (jw && body && node < body->skin.size() && node < body->joints.size() && body->joints[node] == je)
+                            world_skin = jw->matrix * body->skin[node] * skin.inverse_bind[j];
                         palette[j] = jw ? inv_model * world_skin : math::Mat4{};
                         if (j < jb.size() && jb[j].valid()) {
                             const math::Aabb b = jb[j].transformed(world_skin);

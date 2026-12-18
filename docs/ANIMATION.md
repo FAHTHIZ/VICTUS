@@ -514,6 +514,40 @@ self.entity:set_hand_curl({ index = 0.1, middle = 1, ring = 1, pinky = 1, thumb 
 local hp = self.entity:hand_pose()                  -- { left, right, left_weight, right_weight }
 ```
 
+## Body shape
+
+A `BodyShape` component on an Animator entity reshapes the character it animates: a runtime
+character creator in the spirit of MakeHuman and MetaHuman Creator. Add it in the inspector and
+drag the sliders, or pick a preset from a script.
+
+| BodyShape field | Meaning |
+|---|---|
+| `height` | overall scale; the feet stay on the ground |
+| `head`, `hands`, `feet` | size of the head (eyes, jaw and attachments under it), hands and fingers, feet and toes |
+| `neck`, `torso`, `arms`, `legs` | length of the neck, the spine and chest, the upper and lower arms, the thighs and shins (the pelvis rises with the legs) |
+| `shoulders`, `hips` | shoulder width (collarbone length), hip width and girth |
+| `chest`, `waist` | chest and waist girth |
+| `muscle`, `weight` | 0..1, 0.5 average: thicker limbs, chest and neck with muscle; waist, hips and thighs with weight |
+
+All the size fields are 1 for the model as authored. Presets: `average`, `athletic`, `heroic`,
+`slender`, `heavy`, `stocky`, `child`, `elder`, `giant`.
+
+Lengths move the joints (after the controller, layers, twist drivers and hand poses, before
+skeleton LOD and IK, so every clip, IK target and hand pose still fits). Girth is a skin-only scale
+per joint that the renderer applies in the skinning palette: it is not inherited, so a thicker
+thigh does not inflate the foot and a sword in `Socket.Hand.R` keeps its size. It works on any rig
+with the VICTUS humanoid joint names. A neutral or disabled shape costs nothing.
+
+```lua
+self.entity:set_body("heroic")
+self.entity:set_body({ preset = "slender", height = 1.08, legs = 1.05 })  -- a preset, then changes
+self.entity:set_body({ muscle = 0.9 })                                     -- only the listed fields
+local b = self.entity:body()                                               -- { height, head, ..., enabled }
+```
+
+In C++, `animation::build_body_rig` and `animation::apply_body_shape`
+(`victus/animation/body_shape.hpp`) reshape any `NodePose` buffer and return the skin scales.
+
 ## Editor
 
 Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.
