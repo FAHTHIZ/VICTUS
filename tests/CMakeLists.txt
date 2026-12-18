@@ -511,7 +511,7 @@ if(TARGET victus_editor_tests)
 endif()
 
 victus_add_test(victus_gameplay_tests
-    SOURCES gameplay/schedule_tests.cpp
+    SOURCES gameplay/schedule_tests.cpp gameplay/dialogue_tests.cpp
     DEPS VICTUS::Gameplay VICTUS::Core
     LABELS gameplay)
 
