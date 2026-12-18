@@ -989,6 +989,7 @@ struct SceneStats {
     std::uint32_t mirror_surfaces{0};  // ADR-0282: mirrors drawn (after culling)
     std::uint32_t peripheral_hidden{0}; // ADR-0284: draws in view but hidden near the view centre
     std::uint32_t peripheral_faded{0};  // ADR-0284: draws partly dithered out by peripheral visibility
+    std::uint32_t distance_faded{0};    // ADR-0407: instance-group clusters dissolving at their draw distance
     bool mirror_reflection{false};     // ADR-0282: a mirror (not water) owns the planar reflection
     std::uint32_t planar_reflection_draws{0}; // ADR-0260: opaque draws in the planar reflection (0: none rendered)
     std::uint32_t reflection_probes{0}, probe_draws{0}; // probes used / visible draws lit by a probe
@@ -1151,9 +1152,13 @@ public:
     // Per-submission distance limits, tested per cluster against the nearest point of its bounds:
     // clusters farther than `max_distance` are skipped, those farther than `shadow_distance` draw
     // lit but cast no shadow (ADR-0164). Returns the instances submitted (0 for unknown ids).
+    // `fade_distance` (ADR-0407): clusters whose nearest point lies within this many metres of
+    // `max_distance` keep only a share of their pixels (the LOD cross-fade dither), falling
+    // linearly to none at `max_distance`, so the edge dissolves instead of popping. 0 = hard cut.
     struct InstanceGroupDraw {
         float max_distance{std::numeric_limits<float>::infinity()};
         float shadow_distance{std::numeric_limits<float>::infinity()};
+        float fade_distance{0.0f};
     };
     std::uint32_t submit_instance_group(std::uint32_t id, const InstanceGroupDraw& draw);
     std::uint32_t submit_instance_group(std::uint32_t id); // no distance limits
@@ -1287,6 +1292,7 @@ private:
         rhi::BufferHandle palette_src{}; // external baked palette (ADR-0200); null = this frame's palette_
         std::uint8_t lod{0};      // level of detail picked for this frame
         float lod_fade{0.0f};     // cross-fade (ADR-0184): > 0 keeps dither < f, < 0 keeps dither >= -f, 0 solid
+        float distance_keep{1.0f}; // ADR-0407: share kept by an instance-group cluster's distance fade (1 = solid)
         std::uint8_t shadow_lod{0}; // level used by the shadow passes (lod + shadow_lod_bias)
         std::array<std::uint8_t, 4> cascade_lod{}; // level per directional cascade (>= shadow_lod)
         math::Aabb world_bounds;  // skinned only (static draws use mesh bounds * model)
@@ -1676,7 +1682,7 @@ private:
         std::uint8_t fade_from{0}, fade_step{0}, fade_lod{0};
         bool held{false}, rain{false}, in_view{false};
         bool reflected{false}; // ADR-0260: drawn into this frame's planar water reflection
-        std::uint8_t peripheral{0}; // ADR-0284: 1 hidden near the view centre, 2 faded (lod_fade carries it)
+        std::uint8_t peripheral{0}; // ADR-0284: 1 hidden near the view centre, 2 faded (lod_fade carries it); 3 distance-faded (ADR-0407)
         std::uint32_t receiver_culled{0}; // cascades skipped by shadow receiver culling
     };
     struct FrameScratch;

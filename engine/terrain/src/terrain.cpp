@@ -86,6 +86,8 @@ void register_components() {
             .field(&FoliageComponent::max_height, "max_height", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&FoliageComponent::offset, "offset", {.min = -100, .max = 100, .speed = 0.01f, .tooltip = "Metres along the instance up (negative sinks)"})
             .field(&FoliageComponent::draw_distance, "draw_distance", {.min = 0, .max = 1e5f, .speed = 1})
+            .field(&FoliageComponent::fade_distance, "fade_distance",
+                   {.min = 0, .max = 1e5f, .speed = 0.5f, .tooltip = "Metres before the draw distance over which foliage dissolves instead of popping"})
             .field(&FoliageComponent::seed, "seed")
             .field(&FoliageComponent::max_instances, "max_instances", {.min = 1, .max = static_cast<float>(kMaxFoliageInstances)});
         const scene::ComponentSchema* ffields = &f.commit();

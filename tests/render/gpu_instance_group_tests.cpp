@@ -322,3 +322,57 @@ TEST_CASE("gpu instance groups: retained static keys sharing low bits stay disti
     CHECK(st.static_retained == kCount);
     ctx.destroy(cube);
 }
+
+TEST_CASE("gpu instance group: clusters dissolve over the fade distance instead of popping (ADR-0407)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    auto& r = *sr.value();
+    auto cube = ctx.create_mesh(make_cube(), "group_fade_cube").value();
+    Material m;
+    m.base_color = {0.9f, 0.9f, 0.9f, 1};
+    m.unlit = true;
+    const std::vector<Mat4> models = grid(32, 2.0f); // 1024 copies over 64 m
+    SceneRenderer::InstanceGroupDesc desc;
+    desc.mesh = &cube;
+    desc.material = m;
+    desc.models = models;
+    desc.cluster_size = 16;
+    auto id = r.create_instance_group(desc);
+    REQUIRE(id.ok());
+    const Camera3D cam = Camera3D::look_at({0, 30, 40}, {0, 0, 0});
+    // Covered pixels: those that differ from the empty frame (the sky is bright too).
+    const Shot empty = shoot(r, cam, false, [](SceneRenderer&) {});
+    const auto lit = [&](const Shot& s) {
+        std::size_t n = 0;
+        for (std::size_t i = 0; i + 3 < s.px.size(); i += 4) {
+            int d = 0;
+            for (std::size_t k = 0; k < 3; ++k) d = std::max(d, std::abs(int(s.px[i + k]) - int(empty.px[i + k])));
+            if (d > 24) ++n;
+        }
+        return n;
+    };
+    SceneRenderer::InstanceGroupDraw hard;
+    hard.max_distance = 55;
+    const Shot cut = shoot(r, cam, false, [&](SceneRenderer& s) { s.submit_instance_group(id.value(), hard); });
+    SceneRenderer::InstanceGroupDraw soft = hard;
+    soft.fade_distance = 20;
+    const Shot faded = shoot(r, cam, false, [&](SceneRenderer& s) { s.submit_instance_group(id.value(), soft); },
+                             "instance_group_distance_fade");
+    SceneRenderer::InstanceGroupDraw none = hard;
+    none.fade_distance = 0;
+    const Shot zero = shoot(r, cam, false, [&](SceneRenderer& s) { s.submit_instance_group(id.value(), none); });
+    MESSAGE("lit pixels: hard " << lit(cut) << ", faded " << lit(faded) << "; faded clusters " << faded.stats.distance_faded);
+    // A zero band is the old hard cut, pixel for pixel.
+    CHECK(max_diff(cut.px, zero.px) == 0);
+    CHECK(cut.stats.distance_faded == 0);
+    // The band dithers some clusters out partly: fewer covered pixels, but the near ones stay solid.
+    CHECK(faded.stats.distance_faded > 0);
+    CHECK(lit(faded) < lit(cut));
+    CHECK(lit(faded) > lit(cut) / 3);
+    // Same clusters are submitted (none dropped before the far edge).
+    CHECK(faded.stats.group_clusters <= cut.stats.group_clusters);
+    r.destroy_instance_group(id.value());
+    ctx.destroy(cube);
+}
