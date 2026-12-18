@@ -1,0 +1,73 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.267
+Welcome back to VICTUS. This time we will build a small 3D
+
+00:00:04.267 --> 00:00:08.533
+adventure, from an empty scene, in about a minute and a half.
+
+00:00:08.533 --> 00:00:09.600
+Still no code.
+
+00:00:10.200 --> 00:00:13.701
+The Getting Started panel has the same seven steps as the 2D
+
+00:00:13.701 --> 00:00:17.202
+lesson. The orange button does each step for you, and every step
+
+00:00:17.202 --> 00:00:20.120
+ticks itself off the moment the Studio sees it done.
+
+00:00:20.720 --> 00:00:24.511
+First, the floor: a long, flat cube with a collider.
+
+00:00:24.511 --> 00:00:29.061
+Look at the viewport. Real lighting, soft shadows and a sky, straight
+
+00:00:29.061 --> 00:00:29.440
+away.
+
+00:00:30.040 --> 00:00:32.200
+The blue cube becomes the player.
+
+00:00:32.200 --> 00:00:36.520
+Make it a Player gives it walking, jumping, health, and a camera
+
+00:00:36.520 --> 00:00:37.960
+that follows from behind.
+
+00:00:38.560 --> 00:00:41.680
+A small golden sphere becomes a coin.
+
+00:00:42.280 --> 00:00:46.160
+The red cube is an enemy that patrols across the path.
+
+00:00:46.760 --> 00:00:49.920
+And the tall green block at the far end is the goal.
+
+00:00:50.520 --> 00:00:53.799
+Press Play. The camera drops in behind the player.
+
+00:00:53.799 --> 00:00:55.620
+Hold W to walk forward.
+
+00:00:55.620 --> 00:00:59.991
+We collect the coin, slip past the enemy, and reach the goal.
+
+00:00:59.991 --> 00:01:00.720
+You win!
+
+00:01:01.320 --> 00:01:05.184
+Press Stop. The scene returns to how it was, so you can
+
+00:01:05.184 --> 00:01:07.760
+experiment as much as you like while playing.
+
+00:01:08.360 --> 00:01:11.920
+Save with Control S, and that is a complete 3D game.
+
+00:01:11.920 --> 00:01:15.804
+From here, try Make it a Moving Platform, or drop in your
+
+00:01:15.804 --> 00:01:19.040
+own models from Blender. See you in the next lesson.
