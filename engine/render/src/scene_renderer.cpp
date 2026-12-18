@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/render/scene_renderer.hpp"
+#include "victus/render/white_balance.hpp"
 
 #include "victus/render/image.hpp"
 
@@ -374,6 +375,10 @@ struct ExposureUniforms {
 };
 struct PostUniforms {
     Vec4 params, params2, params3, params4;
+};
+// tonemap.frag: the post block plus the white-balance matrix rows (ADR-0403; wb0.w = 1 applies it).
+struct TonemapUniforms {
+    Vec4 params, params2, params3, params4, wb0, wb1, wb2;
 };
 struct AlphaTestUniforms {
     Vec4 uv, params;
@@ -6547,7 +6552,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     auto tonemap = post_pipeline("tonemap.frag", tonemap_format);
     if (!tonemap) return std::move(tonemap).error();
     const RGTexture ldr = ldr_buffer ? graph.create_texture("ldr_color", color_desc(ldr_format, pw, ph)) : out;
-    PostUniforms post{};
+    TonemapUniforms post{};
     const Tonemapper op = env_.tonemap ? env_.tonemapper : Tonemapper::None;
     post.params = {env_.exposure, env_.vignette, rhi::is_srgb(tonemap_format) ? 0.0f : 1.0f, static_cast<float>(op)};
     post.params2 = {bloom_result.valid() ? env_.bloom_intensity : 0.0f, exposure_now.valid() ? 1.0f : 0.0f,
@@ -6556,8 +6561,15 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     post.params3 = {env_.contrast, (fxaa && !sharpen_pass) ? 1.0f : 0.0f, linear_out ? 1.0f : 0.0f, 0.0f};
     post.params4 = {env_.lens_distortion, env_.chromatic_aberration, env_.film_grain,
                     static_cast<float>(post_frame_ % 4096u)};
+    if (!white_balance_is_identity(env_.white_balance, env_.white_balance_tint)) {
+        const WhiteBalanceMatrix wb = white_balance_matrix(env_.white_balance, env_.white_balance_tint);
+        post.wb0 = {wb[0], wb[1], wb[2], 1.0f};
+        post.wb1 = {wb[3], wb[4], wb[5], 0.0f};
+        post.wb2 = {wb[6], wb[7], wb[8], 0.0f};
+    }
     if (capture_mode_) { // scene-referred radiance: the viewer's exposure applies later
         post.params4 = {};
+        post.wb0 = {};
         post.params.x = 1.0f;
         post.params2.y = 0.0f;
         post.params2.z = 1.0f;

@@ -30,6 +30,7 @@ victus_add_module(render
         src/irradiance_bake.cpp
         src/lightmap.cpp
         src/device_class.cpp
+        src/white_balance.cpp
         src/gpu_context.cpp
         src/image.cpp
         src/image_compare.cpp

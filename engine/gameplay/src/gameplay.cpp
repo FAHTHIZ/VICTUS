@@ -443,6 +443,8 @@ void register_components() {
             .field(&E::lens_distortion, "lens_distortion", {.min = -1, .max = 1, .speed = 0.01f, .tooltip = "Barrel (> 0) or pincushion (< 0) lens distortion"})
             .field(&E::chromatic_aberration, "chromatic_aberration", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Lateral colour fringing toward the frame edges"})
             .field(&E::film_grain, "film_grain", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Animated sensor noise, strongest in the shadows"})
+            .field(&E::white_balance, "white_balance", {.min = 1667, .max = 25000, .speed = 10.0f, .tooltip = "Colour temperature shown as white, in kelvin (6500 = daylight, no change; 3200 = tungsten film)"})
+            .field(&E::white_balance_tint, "white_balance_tint", {.min = -1, .max = 1, .speed = 0.01f, .tooltip = "Green-magenta balance; positive removes green"})
             .field(&E::bloom_intensity, "bloom_intensity", {.min = 0, .max = 4, .speed = 0.005f})
             .field(&E::bloom_threshold, "bloom_threshold", {.min = 0, .max = 64, .speed = 0.01f})
             .field(&E::ao_intensity, "ao_intensity", {.min = 0, .max = 4, .speed = 0.01f})

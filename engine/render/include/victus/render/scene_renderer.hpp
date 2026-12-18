@@ -594,6 +594,10 @@ struct Environment {
     float lens_distortion{0.0f};
     float chromatic_aberration{0.0f};
     float film_grain{0.0f};
+    // Camera white balance (ADR-0403): the colour temperature shown as white (6500 = off) and a
+    // green-magenta tint (-1..1, > 0 removes green). Applied in linear light before tonemapping.
+    float white_balance{6500.0f};
+    float white_balance_tint{0.0f};
     bool tonemap{true};            // false: no tonemapping curve (clamp only)
     Tonemapper tonemapper{Tonemapper::Aces};
     float exposure_compensation{0.0f}; // EV stops applied after manual/auto exposure
