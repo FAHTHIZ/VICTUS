@@ -61,6 +61,7 @@ constexpr Blurb kBlurbs[] = {
     {"Animator", "Plays animations from an animation controller (.vanim)"},
     {"Eyes", "Living eyes: natural blinks, saccades, gaze at a target or tagged entity, head follow and eyelids"},
     {"Expression", "Emotions on the face, head and eyes (happy, sad, angry, mixes), idle face motion and reactions; lines' emotions drive it"},
+    {"MotionMatching", "Pose-database locomotion: picks the best frame of the idle, walk and run clips for where the character is going (Unreal Pose Search style)"},
     {"BodyShape", "Character creator: height, proportions, muscle and weight sliders for any humanoid, with presets"},
     {"AudioListener", "The ears of the scene, usually on the camera or player"},
     {"AudioSource", "Plays a sound from where this entity is"},
