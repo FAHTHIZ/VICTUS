@@ -227,7 +227,8 @@ void Editor::run_lesson_step() {
     }
     Scene& s = *scene_;
     auto& w = s.world();
-    // Everything sits on one line so the level reads left to right: start, coin, enemy, goal.
+    // Everything sits on one line: start, coin, enemy, goal. In 2D it reads left to right; in 3D it
+    // runs away from the follow camera, so W (forward) leads to the goal (ADR-0399).
     const auto place = [&](Entity e, math::Vec3 p2, math::Vec3 p3) { w.get<Transform>(e)->position = two_d ? p2 : p3; };
     const auto tint = [&](Entity e, math::Color c) {
         if (auto* sp = w.get<SpriteComponent>(e)) sp->tint = c;
@@ -250,7 +251,7 @@ void Editor::run_lesson_step() {
             w.add<physics::RigidBody2DComponent>(e).type = physics::BodyType::Static;
             w.add<physics::Collider2DComponent>(e).size = {18, 1};
         } else {
-            w.get<Transform>(e)->scale = {22, 1, 6};
+            w.get<Transform>(e)->scale = {6, 1, 22};
             w.add<physics::RigidBodyComponent>(e).type = physics::BodyType::Static;
             w.add<physics::ColliderComponent>(e);
         }
@@ -261,7 +262,7 @@ void Editor::run_lesson_step() {
     case LessonGoal::Player: {
         const Entity e = make(Primitive::Cube);
         if (e.is_null()) return;
-        place(e, {-7, -2.5f, 0}, {-8, 0.5f, 0});
+        place(e, {-7, -2.5f, 0}, {0, 0.5f, 8});
         if (two_d) w.get<SpriteComponent>(e)->size = {0.8f, 1.0f};
         tint(e, {0.25f, 0.5f, 0.95f, 1});
         (void)make_role(e, Role::Player);
@@ -274,7 +275,7 @@ void Editor::run_lesson_step() {
     case LessonGoal::Coin: {
         const Entity e = make(Primitive::Sphere);
         if (e.is_null()) return;
-        place(e, {-3.5f, -2.2f, 0}, {-4, 0.8f, 0});
+        place(e, {-3.5f, -2.2f, 0}, {0, 0.8f, 4});
         if (two_d) w.get<SpriteComponent>(e)->size = {0.5f, 0.5f};
         else w.get<Transform>(e)->scale = {0.5f, 0.5f, 0.5f};
         tint(e, {1.0f, 0.82f, 0.15f, 1});
@@ -284,7 +285,7 @@ void Editor::run_lesson_step() {
     case LessonGoal::Enemy: {
         const Entity e = make(Primitive::Cube);
         if (e.is_null()) return;
-        place(e, {1, -2.65f, 0}, {0, 0.4f, 0});
+        place(e, {1, -2.65f, 0}, {-1.5f, 0.4f, 0});
         if (two_d) w.get<SpriteComponent>(e)->size = {0.9f, 0.7f};
         else w.get<Transform>(e)->scale = {0.8f, 0.8f, 0.8f};
         tint(e, {0.9f, 0.25f, 0.2f, 1});
@@ -295,7 +296,7 @@ void Editor::run_lesson_step() {
     case LessonGoal::Goal: {
         const Entity e = make(Primitive::Cube);
         if (e.is_null()) return;
-        place(e, {7.5f, -2.25f, 0}, {8.5f, 1, 0});
+        place(e, {7.5f, -2.25f, 0}, {0, 1, -8.5f});
         if (two_d) w.get<SpriteComponent>(e)->size = {0.6f, 1.5f};
         else w.get<Transform>(e)->scale = {0.6f, 2, 0.6f};
         tint(e, {0.3f, 0.95f, 0.45f, 1});
