@@ -297,7 +297,7 @@ tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure 
 </ol>'''),
     ('lesson', 'Build one from nothing', '''<p>In <strong>Getting Started</strong>, press <strong>3D adventure</strong>. You get an empty 3D scene with a camera, a sun and an environment, and the same seven steps as the 2D lesson: floor, player, coin, enemy, goal, play, save. In 3D the objects are cubes from <strong>Entity › Cube</strong>.</p>''' +
      shot(B, 'lesson3d_1', 'The 3D lesson after step 1: a long green floor in an empty 3D scene', 'Step 1: the floor.') +
-     shot(B, 'lesson3d_5', 'The 3D lesson after five steps: floor, player, coin, enemy and goal cubes along the floor', 'Five steps in. Press Play to try it.')),
+     shot(B, 'lesson3d_5', 'The 3D lesson after five steps: player, coin, enemy and goal cubes one behind the other along a long floor', 'Five steps in. Press Play, click the viewport and hold W: the goal is straight ahead.')),
     ('look', 'Make it look good', f'''<ul class="do">
 <li>Select <strong>Environment</strong> to change the sky, fog and ambient light.</li>
 <li>Select a cube and press <strong>New</strong> next to Material for its own colour, metal and roughness.</li>
