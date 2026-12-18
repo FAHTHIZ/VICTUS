@@ -257,6 +257,7 @@ struct ScriptHost::Impl {
         };
         std::unordered_map<Entity, Talk, ecs::EntityHash> talks;
         Entity talking;
+        Entity locked_player; // its input is withheld while the conversation runs (lock_player)
         std::map<std::string, json::Value, std::less<>> dialogue_vars;
         // #voice= clips analysed for lip sync, by path (null: unreadable, warned once).
         std::unordered_map<std::string, std::shared_ptr<const animation::VoiceEnvelope>> voices;
@@ -317,7 +318,9 @@ struct ScriptHost::Impl {
         if (!scene) return;
         if (const auto* r = scene->world().resource<gameplay::InputRouting>(); r && r->route)
             input = r->route(e, default_input);
+        if (e == behaviours.locked_player && !e.is_null() && !unlocked_read) input = nullptr; // in a conversation
     }
+    bool unlocked_read{false}; // route() ignores locked_player (the dialogue box reading its keys)
 
     // Scene resources that point at this host (capture probes) check it is still alive.
     std::shared_ptr<char> alive = std::make_shared<char>();

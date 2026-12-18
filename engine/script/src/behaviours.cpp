@@ -267,6 +267,7 @@ void register_behaviour_components() {
             .field(&CV::lip_sync, "lip_sync", {.tooltip = "Speakers move their mouths with the words"})
             .field(&CV::expressions, "expressions", {.tooltip = "Speakers' faces follow the line's emotion (smile, frown, surprise)"})
             .field(&CV::sound, "sound", {.tooltip = "Played when each line appears", .hint = "audio"})
+            .field(&CV::lock_player, "lock_player", {.tooltip = "The player cannot move, look or act while talking"})
             .commit();
         using GR = GameRulesComponent;
         scene::Schema<GR>("GameRules", cat)
@@ -466,6 +467,13 @@ Vec3 approach(Vec3 v, Vec3 target, float step) {
 
 const gameplay::InputSource* input_for(ScriptHost::Impl& h, Entity e) {
     h.route(e);
+    return h.input;
+}
+// The player's input even while a conversation holds it (the dialogue box's own keys).
+const gameplay::InputSource* dialogue_input(ScriptHost::Impl& h, Entity e) {
+    h.unlocked_read = true;
+    h.route(e);
+    h.unlocked_read = false;
     return h.input;
 }
 float action_value(ScriptHost::Impl& h, const gameplay::InputSource* in, std::string_view name) {
@@ -2036,6 +2044,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
     if (list.empty()) {
         if (b.dialogue_shown) hide_dialogue_box(s);
         b.dialogue_shown = false;
+        b.locked_player = {};
         return;
     }
     for (const Entity tr : list) {
@@ -2193,7 +2202,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
             continue;
         }
         if (!active) continue;
-        const auto* in = input_for(h, t.player);
+        const auto* in = dialogue_input(h, t.player);
         const bool confirm = action_pressed(h, in, "interact");
         switch (t.runner->state()) {
             case gameplay::DialogueState::Line: {
@@ -2233,13 +2242,17 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
     // the box shows the conversation on screen
     const Entity on = b.talking;
     auto it = on.is_null() ? b.talks.end() : b.talks.find(on);
-    if (it != b.talks.end() && it->second.runner && it->second.runner->active()) {
+    const bool open = it != b.talks.end() && it->second.runner && it->second.runner->active();
+    if (open) {
         draw_dialogue(h, s, it->second);
         b.dialogue_shown = true;
     } else if (b.dialogue_shown) {
         hide_dialogue_box(s);
         b.dialogue_shown = false;
     }
+    // lock_player: the talking player's controls rest until the conversation ends
+    const auto* oc = open ? s.world().get<ConversationComponent>(on) : nullptr;
+    b.locked_player = oc && oc->lock_player && s.world().alive(it->second.player) ? it->second.player : Entity{};
 }
 
 // Nearest ancestor-or-self with a network id (the entity whose poses the server records).

@@ -3047,7 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
-### ADR-0353: Conversation voice lines drive lip sync
+### ADR-0354: Conversations hold the player's controls
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The Conversation box reads Move Y to pick a choice and Interact to confirm, the same keys that walk and act, so choosing an answer also walked the player away (ADR-0351), and a first-person player kept looking around. Unreal and Unity dialogue set-ups switch the player to a UI input mode while a conversation runs; Godot add-ons pause the player's process.
+
+**Decision:**
+- `ConversationComponent::lock_player` (default on). While a conversation is on screen, the script host routes no input to the talking player: movement and other behaviours on it, and Luau or visual scripts on it, read no keys, mouse or pad.
+- The dialogue box reads the same player's input through an unlocked route, so W/S/E (or the mapped actions) keep working. The lock follows the conversation that is on screen and is released the frame it ends, the player is destroyed or the component is removed.
+
+**Consequences:**
+- A choice can be picked without moving; nothing else needs code.
+- Other players and NPCs keep their input; scripts on other entities that read input (a pause menu on a manager object, for example) are not affected.
+- A game that wants the player to walk while an NPC talks (barks, walk-and-talk) unticks Lock Player.
+
 
 **Status:** Accepted (2026-12-18).
 
@@ -3094,7 +3108,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 **Consequences:**
 - An NPC with a written scene, branching choices, talking mouth and facial expressions needs only a Conversation component.
 - The box layout is fixed (bottom of the screen, six choices); restyle it by editing the `Dialogue (Conversation)` UI entities or build your own UI from the events.
-- Movement keys also move the player while a choice is open (the behaviour does not lock movement).
+- Movement keys also move the player while a choice is open (the behaviour does not lock movement; lifted by ADR-0354).
 
 ### ADR-0350: Branching dialogue written as a screenplay
 
