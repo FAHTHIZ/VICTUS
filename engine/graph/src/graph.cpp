@@ -239,6 +239,10 @@ std::vector<NodeDesc> build_library() {
     stmt("anim.set_morph_weight", "Animation", "Set Morph Weight",
          {self_entity, make_pin("target", T::String, "Smile"), make_pin("weight", T::Number, 1)}, {},
          "{entity}:set_morph_weight({target}, {weight})", "Sets a morph target (blend shape) weight on the entity's mesh");
+    stmt("anim.speak", "Animation", "Speak Line", {self_entity, make_pin("text", T::String, "Hello there!"), make_pin("duration", T::Number, 0)},
+         {}, "{entity}:speak({text}, {duration})", "Lip-syncs a typed line on the character (duration 0: natural pace)");
+    stmt("anim.stop_speaking", "Animation", "Stop Speaking", {self_entity}, {}, "{entity}:stop_speaking()",
+         "Stops the character's line; the mouth eases back");
     stmt("anim.set_ik_target", "Animation", "Set IK Target", {self_entity, make_pin("target", T::Vector, vec(0, 0, 0)), make_pin("weight", T::Number, 1)},
          {}, "{entity}:set_ik_target({target}, {weight})", "Points the entity's IKConstraint at a world position");
 
