@@ -340,6 +340,7 @@ Entity World::clone(Entity src) {
 }
 
 const std::vector<Archetype*>& World::match(const QueryDesc& desc) {
+    std::lock_guard lock(query_mutex_);
     QueryCache& cache = queries_[desc];
     for (; cache.scanned < archetypes_.size(); ++cache.scanned) {
         Archetype* a = archetypes_[cache.scanned].get();
