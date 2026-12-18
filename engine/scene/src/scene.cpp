@@ -17,6 +17,7 @@ const char* render_layer_name(RenderLayer layer) {
     switch (layer) {
     case RenderLayer::ReflectionOnly: return "reflection_only";
     case RenderLayer::MainOnly: return "main_only";
+    case RenderLayer::ShadowOnly: return "shadow_only";
     case RenderLayer::All: break;
     }
     return "all";
@@ -26,6 +27,7 @@ bool parse_render_layer(std::string_view name, RenderLayer& out) {
     if (name == "all") out = RenderLayer::All;
     else if (name == "reflection_only") out = RenderLayer::ReflectionOnly;
     else if (name == "main_only") out = RenderLayer::MainOnly;
+    else if (name == "shadow_only") out = RenderLayer::ShadowOnly;
     else return false;
     return true;
 }

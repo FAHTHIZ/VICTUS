@@ -232,6 +232,9 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
         RenderLayer l{};
         CHECK(parse_render_layer("main_only", l));
         CHECK(l == RenderLayer::MainOnly);
+        CHECK(parse_render_layer("shadow_only", l)); // ADR-0392
+        CHECK(l == RenderLayer::ShadowOnly);
+        CHECK(std::string(render_layer_name(RenderLayer::ShadowOnly)) == "shadow_only");
         CHECK_FALSE(parse_render_layer("mirror", l));
         CHECK(std::string(render_layer_name(RenderLayer::All)) == "all");
         Scene d;

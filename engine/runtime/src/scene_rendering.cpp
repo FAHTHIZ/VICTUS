@@ -2030,6 +2030,9 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     const auto apply_layer = [](const scene::MeshRendererComponent& mr, render::Material& m) {
         m.reflection_only = mr.layer == scene::RenderLayer::ReflectionOnly;
         m.main_only = mr.layer == scene::RenderLayer::MainOnly;
+        // ADR-0392: a shadow without a body. It always casts (that is all it does).
+        m.shadow_only = mr.layer == scene::RenderLayer::ShadowOnly;
+        if (m.shadow_only) m.cast_shadows = true;
         m.peripheral_inner_deg = mr.peripheral_inner; // ADR-0284
         m.peripheral_outer_deg = mr.peripheral_outer;
     };
