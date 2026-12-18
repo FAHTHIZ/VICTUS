@@ -344,6 +344,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     input.set_clipboard_platform((*plat).get());
     bool text_input_on = false;
     gameplay::Simulation sim;
+    sim.jobs = &workers; // parallel systems (ADR-0305); `workers` outlives `sim`
     gameplay::add_builtin_systems(sim);
     gameui::add_ui_systems(sim);
     script::add_script_systems(sim, **scripts);

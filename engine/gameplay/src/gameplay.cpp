@@ -4,6 +4,7 @@
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/gameplay/water.hpp"
 
+#include "victus/core/jobs.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/scene/reflect.hpp"
 
@@ -127,7 +128,52 @@ void Simulation::build_order() {
                 order.push_back(members[k]);
             }
         if (!cycle.empty()) diagnostics_.push_back("ordering cycle among: " + cycle + " (registration order kept)");
+
+        // Batches (ADR-0305): consecutive parallel systems join the current batch while they do
+        // not conflict with, or have an ordering constraint against, any of its members.
+        auto& batches = batches_[p];
+        batches.clear();
+        const auto touches = [](const std::vector<std::string>& keys, const std::string& k) {
+            return std::find(keys.begin(), keys.end(), k) != keys.end() ||
+                   std::find(keys.begin(), keys.end(), "*") != keys.end() || (k == "*" && !keys.empty());
+        };
+        const auto conflict = [&](const SystemOptions& a, const SystemOptions& b) {
+            for (const auto& w : a.writes)
+                if (touches(b.writes, w) || touches(b.reads, w)) return true;
+            for (const auto& w : b.writes)
+                if (touches(a.reads, w)) return true;
+            return false;
+        };
+        const auto ordered = [&](const SystemInfo& a, const SystemInfo& b) {
+            const auto names = [](const std::vector<std::string>& v, const std::string& n) {
+                return std::find(v.begin(), v.end(), n) != v.end();
+            };
+            return names(a.options.after, b.name) || names(a.options.before, b.name) || names(b.options.after, a.name) ||
+                   names(b.options.before, a.name);
+        };
+        for (const std::size_t i : order) {
+            const SystemInfo& s = systems_[i];
+            bool join = s.options.parallel && !batches.empty() && systems_[batches.back().front()].options.parallel;
+            if (join)
+                for (const std::size_t m : batches.back())
+                    if (conflict(s.options, systems_[m].options) || ordered(s, systems_[m])) {
+                        join = false;
+                        break;
+                    }
+            if (join) batches.back().push_back(i);
+            else batches.push_back({i});
+        }
     }
+}
+
+std::vector<std::vector<std::string>> Simulation::schedule_batches(Phase phase) {
+    build_order();
+    std::vector<std::vector<std::string>> out;
+    for (const auto& b : batches_[static_cast<std::size_t>(phase)]) {
+        auto& names = out.emplace_back();
+        for (const std::size_t i : b) names.push_back(systems_[i].name);
+    }
+    return out;
 }
 
 std::vector<std::string> Simulation::schedule(Phase phase) {
@@ -139,30 +185,72 @@ std::vector<std::string> Simulation::schedule(Phase phase) {
 
 const std::vector<std::string>& Simulation::schedule_diagnostics() {
     build_order();
+    if (!runtime_diagnostics_.empty()) {
+        for (auto& d : runtime_diagnostics_)
+            if (std::find(diagnostics_.begin(), diagnostics_.end(), d) == diagnostics_.end()) diagnostics_.push_back(std::move(d));
+        runtime_diagnostics_.clear();
+    }
     return diagnostics_;
 }
 
 void Simulation::run_phase(scene::Scene& scene, Phase phase, const FrameTime& t) {
     build_order();
-    for (const std::size_t i : order_[static_cast<std::size_t>(phase)]) {
-        SystemInfo& s = systems_[i];
-        if (!s.enabled || !s.fn) continue;
+    // Decides on the calling thread whether `s` runs this pass and with which delta.
+    const auto due = [&](SystemInfo& s, FrameTime& st) {
+        if (!s.enabled || !s.fn) return false;
         const std::uint32_t interval = s.options.interval;
         const std::uint64_t pass = s.passes++;
-        if (interval <= 1) {
-            ++s.runs;
-            profiler::ScopedZone zone(s.zone ? s.zone : "system");
-            s.fn(scene, t);
+        st = t;
+        if (interval > 1) {
+            s.pending_dt += t.dt;
+            if ((pass + s.options.offset) % interval != 0) return false;
+            st.dt = static_cast<float>(s.pending_dt);
+            s.pending_dt = 0;
+        }
+        ++s.runs;
+        return true;
+    };
+    const bool workers = jobs && jobs->worker_count() > 0;
+    struct Run {
+        SystemInfo* system;
+        FrameTime time;
+    };
+    std::vector<Run> runs;
+    for (const auto& batch : batches_[static_cast<std::size_t>(phase)]) {
+        runs.clear();
+        for (const std::size_t i : batch) {
+            FrameTime st;
+            if (due(systems_[i], st)) runs.push_back({&systems_[i], st});
+        }
+        if (runs.size() < 2 || !workers) {
+            for (const Run& r : runs) {
+                profiler::ScopedZone zone(r.system->zone ? r.system->zone : "system");
+                r.system->fn(scene, r.time);
+            }
             continue;
         }
-        s.pending_dt += t.dt;
-        if ((pass + s.options.offset) % interval != 0) continue;
-        FrameTime st = t;
-        st.dt = static_cast<float>(s.pending_dt);
-        s.pending_dt = 0;
-        ++s.runs;
-        profiler::ScopedZone zone(s.zone ? s.zone : "system");
-        s.fn(scene, st);
+        // Parallel batch (ADR-0305): every member but the first on a worker, the first here.
+        const std::uint64_t version = scene.world().structural_version();
+        const std::size_t alive = scene.world().alive_count();
+        jobs::Counter counter;
+        for (std::size_t k = 1; k < runs.size(); ++k)
+            jobs->submit(
+                [&scene, r = runs[k]] {
+                    profiler::ScopedZone zone(r.system->zone ? r.system->zone : "system");
+                    r.system->fn(scene, r.time);
+                },
+                &counter);
+        {
+            profiler::ScopedZone zone(runs[0].system->zone ? runs[0].system->zone : "system");
+            runs[0].system->fn(scene, runs[0].time);
+        }
+        jobs->wait(counter);
+        ++parallel_batches_;
+        if (scene.world().structural_version() != version || scene.world().alive_count() != alive) {
+            std::string names;
+            for (const Run& r : runs) names += (names.empty() ? "" : ", ") + r.system->name;
+            runtime_diagnostics_.push_back("parallel systems made structural changes (use Commands): " + names);
+        }
     }
 }
 

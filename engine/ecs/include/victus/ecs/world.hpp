@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <new>
 #include <string>
@@ -311,13 +312,14 @@ public:
         --iterating_;
     }
 
-    // Matching archetypes for a query, cached and updated incrementally.
+    // Matching archetypes for a query, cached and updated incrementally. Safe to call from
+    // several threads while no structural change runs (parallel systems, ADR-0305).
     [[nodiscard]] const std::vector<Archetype*>& match(const QueryDesc& desc);
     [[nodiscard]] const std::vector<std::unique_ptr<Archetype>>& archetypes() const noexcept { return archetypes_; }
 
     void flush() { commands_.apply(*this); }
     [[nodiscard]] Commands& commands() noexcept { return commands_; }
-    [[nodiscard]] bool iterating() const noexcept { return iterating_ > 0; }
+    [[nodiscard]] bool iterating() const noexcept { return iterating_.load(std::memory_order_relaxed) > 0; }
 
     // World-global singletons ("resources"), owned by the world.
     template <typename T, typename... Args>
@@ -374,9 +376,10 @@ private:
     std::vector<std::unique_ptr<Archetype>> archetypes_;
     std::unordered_map<Signature, Archetype*> by_signature_;
     std::unordered_map<QueryDesc, QueryCache, DescHash> queries_;
+    std::mutex query_mutex_; // guards queries_ (match() from parallel systems)
     Archetype* empty_{nullptr};
     Commands commands_;
-    int iterating_{0};
+    std::atomic<int> iterating_{0};
     std::unordered_map<std::type_index, std::shared_ptr<void>> resources_;
 };
 
