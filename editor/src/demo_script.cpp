@@ -86,12 +86,16 @@ Result<std::vector<DemoAction>> parse_demo_script(std::string_view text) {
             const std::string_view v = next_word(line);
             if (v != "on" && v != "off") return bad("pointer takes on or off");
             a.down = v == "on";
+        } else if (verb == "export") {
+            a.kind = K::Export;
+            a.arg = std::string(next_word(line));
+            if (a.arg != "open" && a.arg != "run" && a.arg != "close") return bad("export takes open, run or close");
         } else if (verb == "tap") {
             a.kind = K::Tap;
             a.arg = std::string(next_word(line));
             if (a.arg.empty()) return bad("tap takes a key name");
         } else {
-            return bad(std::format("unknown action '{}' (lesson, step, play, stop, select, save, key, tap, notify, pointer, quit)", verb));
+            return bad(std::format("unknown action '{}' (lesson, step, play, stop, select, save, key, tap, notify, pointer, export, quit)", verb));
         }
         if (!trim(line).empty()) return bad(std::format("unexpected '{}'", trim(line)));
         out.push_back(std::move(a));
@@ -109,6 +113,9 @@ DemoDirector::DemoDirector(std::vector<DemoAction> actions) : actions_(std::move
         case K::Play: targets_[i] = "toolbar.play", aim_viewport = true; break;
         case K::Stop: targets_[i] = "toolbar.stop", aim_viewport = false; break;
         case K::Save: targets_[i] = "toolbar.save"; break;
+        case K::Export:
+            targets_[i] = actions_[i].arg == "open" ? "toolbar.export" : actions_[i].arg == "run" ? "export.run" : "export.close";
+            break;
         case K::Key:
         case K::Tap:
             // The lessons say "click the viewport" before playing, so the pointer does that.
@@ -212,6 +219,11 @@ bool DemoDirector::update(Editor& ed, float seconds) {
             if (a.kind == K::Tap) taps_.push_back(a.arg);
             break;
         case K::Pointer: pointer_ = a.down; break;
+        case K::Export:
+            if (a.arg == "open") ed.open_export_dialog();
+            else if (a.arg == "run") ed.request_export_run();
+            else ed.request_export_close();
+            break;
         case K::Quit: return false;
         }
     }

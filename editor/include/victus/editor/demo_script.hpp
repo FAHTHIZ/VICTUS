@@ -13,13 +13,15 @@
 //   31   select Player
 //   32   save
 //   33   pointer off          # hide the on-screen pointer (on by default)
+//   35   export open          # the toolbar's Export Game button; then export run, export close
 //   34   quit
 //
 // Times are absolute seconds from the start and must not go backwards. Blank lines and text after
 // '#' are ignored.
 //
 // The director draws a pointer that glides to the control each action presses (the lesson's
-// step button, Play, Stop, Save, and the viewport before the first key) and shows a click
+// step button, Play, Stop, Save, Export and the Export dialog's buttons, and the viewport
+// before the first key) and shows a click
 // ripple there, so viewers of a recording see what was clicked (ADR-0400).
 #pragma once
 
@@ -35,7 +37,7 @@ namespace victus::editor {
 class Editor;
 
 struct DemoAction {
-    enum class Kind : std::uint8_t { Lesson, Step, Play, Stop, Select, Save, Key, Tap, Notify, Pointer, Quit };
+    enum class Kind : std::uint8_t { Lesson, Step, Play, Stop, Select, Save, Key, Tap, Notify, Pointer, Export, Quit };
     float time{0};
     Kind kind{Kind::Quit};
     std::string arg;  // lesson name, entity name, key name or message

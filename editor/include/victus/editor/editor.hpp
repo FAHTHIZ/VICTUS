@@ -1159,6 +1159,10 @@ public:
 
     // ---- export (File > Export Game, the same as `victus export`) ----
     void open_export_dialog();
+    // Press the Export dialog's Export or Close button on its next frame, as a click would (demo
+    // timelines, ADR-0404). Close waits for a running export to finish.
+    void request_export_run() { export_run_request_ = true; }
+    void request_export_close() { export_close_request_ = true; }
     // <project>/build/<GameName>: where Export Game writes unless the user picks a folder.
     [[nodiscard]] fs::Path default_export_dir() const;
     // Starts exporting on a worker thread; fails at once on an obviously wrong folder or while
@@ -1795,6 +1799,7 @@ private:
     std::future<Result<player::ExportReport>> export_future_;
     std::optional<player::ExportReport> export_report_;
     std::string export_error_, export_output_, export_name_;
+    bool export_run_request_{false}, export_close_request_{false};
     double export_started_at_{0};
     bool show_export_{false};
     std::future<Result<player::BundleResult>> bundle_future_;

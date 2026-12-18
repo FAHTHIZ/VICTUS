@@ -413,7 +413,10 @@ TEST_CASE("studio export: Export Game builds a runnable folder off the UI thread
     ImGui::SetCurrentContext(h.ui->imgui());
     CHECK_FALSE(h.ed->start_export(h.dir / "out", "Game").ok()); // no project
     REQUIRE(h.ed->create_project(h.dir / "Tiny Game", "Tiny Game", "2d").ok());
-    CHECK(h.ed->default_export_dir() == h.dir / "Tiny Game" / "build" / "Tiny_Game");
+    // Next to the project: the exporter refuses folders inside it (ADR-0404).
+    CHECK(h.ed->default_export_dir() == h.dir / "Tiny Game Export");
+    if (h.ed->start_export(h.dir / "Tiny Game" / "build" / "Tiny", "Tiny").ok()) h.ed->wait_for_export();
+    CHECK(h.ed->export_error().find("outside the project") != std::string::npos);
 
     // The dialog opens with defaults and renders while the project check runs.
     h.ed->open_export_dialog();
@@ -3359,5 +3362,38 @@ TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR
     REQUIRE(h.ed->start_lesson_project(Lesson::First3D, h.dir).ok());
     CHECK(std::filesystem::is_directory(h.dir / "My First 3D Game 2"));
     CHECK_FALSE(h.ed->start_lesson_project(Lesson::None, h.dir).ok());
+    h.frames(2);
+}
+
+TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR-0404)") {
+    using victus::editor::DemoAction;
+    auto ok = victus::editor::parse_demo_script("1 export open\n2 export run\n3 export close\n");
+    REQUIRE(ok.ok());
+    CHECK(ok.value()[0].kind == DemoAction::Kind::Export);
+    CHECK(ok.value()[1].arg == "run");
+    const victus::editor::DemoDirector d(ok.value());
+    CHECK(d.target(0) == "toolbar.export");
+    CHECK(d.target(1) == "export.run");
+    CHECK(d.target(2) == "export.close");
+    CHECK_FALSE(victus::editor::parse_demo_script("1 export now\n").ok());
+
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->start_lesson_project(victus::editor::Lesson::First2D, h.dir).ok());
+    REQUIRE(h.ed->save_scene().ok());
+    h.ed->open_export_dialog();
+    h.frames(3);
+    h.ed->request_export_run();
+    for (int i = 0; i < 600 && !h.ed->exporting() && !h.ed->last_export().has_value() && h.ed->export_error().empty(); ++i) h.frames(1);
+    INFO(h.ed->export_error());
+    CHECK((h.ed->exporting() || h.ed->last_export().has_value()));
+    h.ed->wait_for_export();
+    h.frames(2);
+    CHECK(h.ed->export_error().empty());
+    REQUIRE(h.ed->last_export().has_value());
+    CHECK(h.ed->last_export()->files > 0);
+    h.ed->request_export_close();
     h.frames(2);
 }

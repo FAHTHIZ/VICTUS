@@ -44,7 +44,7 @@
     <section class="step" id="export"><h2><span class="n">01</span>Export from the Studio</h2><ol class="do">
 <li>Save your scene (<kbd>Ctrl</kbd>+<kbd>S</kbd>).</li>
 <li>Choose <strong>File › Export Game</strong>, or the export button next to Undo and Redo.</li>
-<li>Check the game name and folder. The dialog suggests <code>build/&lt;GameName&gt;</code> inside your project.</li>
+<li>Check the game name and folder. The dialog suggests a folder next to your project, named after it with <em>Export</em> on the end. Folders inside the project are refused.</li>
 <li>Press <strong>Export</strong>. The Studio keeps working while it builds.</li>
 </ol><figure><div class="frame"><img class="zoom" src="../assets/img/export_dialog.webp" width="620" height="335" alt="The Export Game dialog with Game name, Folder and a line saying no problems were found" loading="lazy" decoding="async"></div><figcaption>Export is blocked while the project has errors, with a button that shows them.</figcaption></figure></section><section class="step" id="share"><h2><span class="n">02</span>Share it</h2><p>When it finishes, the dialog shows how many files were written and where. Share the <strong>whole folder</strong>: zip it and send it. Players run the program inside.</p>
 <p>The export runs on the kind of computer you built it on: export on Windows for Windows players, on macOS for Mac players.</p></section><section class="step" id="cli"><h2><span class="n">03</span>Export from a terminal</h2><div class="code"><pre><code>victus check MyGame                                  <span class="c"># find problems first</span>
