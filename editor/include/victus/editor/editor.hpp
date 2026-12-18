@@ -2026,6 +2026,7 @@ private:
     float graph_zoom_{1.0f};
     math::Vec2 graph_canvas_size_{800.0f, 500.0f};   // last drawn canvas, for framing
     math::Vec2 graph_canvas_origin_{};              // its screen top-left
+    int graph_frame_pending_{0};                    // canvas draws left that frame the whole graph
     std::string graph_drop_variable_;               // variable dropped on the canvas, for the Get/Set menu
     std::uint32_t graph_menu_pin_node_{0};          // pin right-clicked for the pin menu
     std::string graph_menu_pin_;
