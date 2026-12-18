@@ -442,9 +442,16 @@ victus_add_test(victus_text_tests
     LABELS text)
 target_compile_definitions(victus_text_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
+# The physics particle collider (ADR-0306) lives in runtime: graphical builds only.
+set(_victus_particles_extra_sources)
+set(_victus_particles_extra_deps)
+if(VICTUS_WITH_GRAPHICS)
+    set(_victus_particles_extra_sources particles/particle_physics_tests.cpp)
+    set(_victus_particles_extra_deps VICTUS::Runtime VICTUS::Physics)
+endif()
 victus_add_test(victus_particles_tests
-    SOURCES particles/particles_tests.cpp
-    DEPS VICTUS::Particles VICTUS::Core
+    SOURCES particles/particles_tests.cpp ${_victus_particles_extra_sources}
+    DEPS VICTUS::Particles VICTUS::Core ${_victus_particles_extra_deps}
     LABELS particles)
 
 victus_add_test(victus_navigation_tests

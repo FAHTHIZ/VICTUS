@@ -15,4 +15,18 @@ animation::GroundProbe physics_ground_probe(const physics::PhysicsWorld& world) 
     };
 }
 
+particles::ParticleCollider physics_particle_collider(const physics::PhysicsWorld& world, std::uint32_t mask) {
+    const physics::PhysicsWorld* w = &world;
+    return [w, mask](const math::Vec3& from, const math::Vec3& to, particles::ParticleHit& out) {
+        const math::Vec3 d = to - from;
+        const float len = math::length(d);
+        if (!(len > 1e-7f)) return false;
+        const auto hit = w->raycast(from, d * (1.0f / len), len, mask);
+        if (!hit) return false;
+        out.point = hit->point;
+        out.normal = hit->normal;
+        return true;
+    };
+}
+
 } // namespace victus::runtime

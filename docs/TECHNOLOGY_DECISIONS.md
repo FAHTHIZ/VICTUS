@@ -3065,6 +3065,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Vix can be dropped into any scene and played with an Animator; the same GLB feeds the Asset Store listing and the brand docs ([Brand](BRAND.md#3d-vix)).
 - Changing Vix's outline or palette in the brand scripts and rerunning the generator updates the 3D model too.
 - The 3D Vix has no Ink outline; it relies on lighting. No C++ test covers it yet; the Python validation in CI is the guard.
+### ADR-0306: CPU particle collision through a pluggable collider
+**Status:** Accepted (2026-12-18).
+**Context:** CPU emitters passed through everything; only GPU emitters collided, and only with what the camera saw (depth buffer, ADR-0097). Sparks, rain, debris and shell casings need to land on the level, and sub-emitters could not react to impacts (ADR-0108 listed "no collision trigger"). Unity's particle Collision module offers World mode (raycasts against scene colliders), bounce, dampen, lifetime loss and "kill on collision", plus a Collision sub-emitter trigger; Godot's CPUParticles3D has no collision at all, and its GPU particles use separate collision shapes or heightfields. The particles module (layer 4) must not depend on physics (also layer 4).
+**Decision:**
+- `ParticleSettings::collider` / `ParticleSystem::set_collider` take a `ParticleCollider` (`bool(from, to, ParticleHit&)`, world space). The particle module stays physics-free; `runtime::physics_particle_collider(PhysicsWorld&)` adapts Jolt raycasts (triggers excluded) and the player, Studio Play sessions, Studio network clients and `victus run` install it.
+- CPU emitters with `collision` on test each particle's step segment (point particles, local-space emitters through the entity transform). On a hit the particle is placed 1 mm off the surface, the normal velocity is reflected by `bounce` and the tangential velocity scaled by `1 - friction` (the same fields as the GPU path).
+- New fields `collision_kill` (die on first contact) and `collision_life_loss` (fraction of the lifetime lost per contact); new `SubEmitterTrigger::Collision` bursts the sub-emitter at the contact point. Death sub-emitters also fire for particles killed by contact.
+- `ParticleStats::collision_queries` and `collisions` count collider calls and contacts each update.
+- The collider is called from the particle jobs, so it must be thread safe; particles update in PostUpdate after the physics step, when Jolt narrow-phase queries may run concurrently.
+**Consequences:** existing CPU emitters with `collision` already on (previously ignored) now collide in the player. Cost is one raycast per moving colliding particle per update, including resting particles pressed into the ground by gravity, so large colliding emitters cost proportionally; no performance measurement was made. Particles have no radius, each step reacts to one surface (fast particles in corners can slip through a second surface for one frame), collision is 3D only (no 2D physics collider) and GPU emitters keep depth-buffer collision.
 
 ### ADR-0340: Keep the VICTUS name and complete the brand around Vix
 
