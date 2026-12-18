@@ -2562,3 +2562,49 @@ return { surface = q.surface, depth = q.depth, ny = q.normal.y, cx = q.current.x
     CHECK(q.value()["sub"].as_number() == doctest::Approx(0.5).epsilon(0.2));
     CHECK(q.value()["sw"].as_string() == "Pool");
 }
+
+TEST_CASE("script: lip sync (speak, is_speaking, speech, stop_speaking)") {
+    TempDir d("victus_script_lipsync");
+    auto host = make_host(d);
+    auto set = std::make_shared<animation::AnimationSet>();
+    set->nodes.push_back({.name = "Head", .parent = -1, .rest = {}});
+    set->mesh_morphs.push_back({.names = {"jawOpen", "mouthClose", "mouthPucker"}, .defaults = {0.0f, 0.0f, 0.0f}});
+    const Uuid model = Uuid::generate();
+    animation::AnimationSystem anim;
+    anim.add_set(model, set);
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    animation::add_animation_systems(sim, anim);
+    Scene s;
+    const Entity hero = s.create("Hero");
+    const Entity head = s.create("Head", hero);
+    s.world().add<scene::MeshRendererComponent>(head).mesh_asset = model;
+    sim.tick(s, 1.0f / 60);
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local ok = h:speak("Hello, how are you?")
+local sp = h:speech()
+return { ok = ok, speaking = h:is_speaking(), duration = sp.duration, phonemes = sp.phonemes,
+         none = scene.find("Head"):speech() == nil }
+)lua", &s);
+    if (!q.ok()) FAIL(q.error().message);
+    CHECK(q.value()["ok"].as_bool());
+    CHECK(q.value()["speaking"].as_bool());
+    CHECK(q.value()["duration"].as_number() > 0.5);
+    CHECK(q.value()["phonemes"].as_string().starts_with("HH AH L OW"));
+    CHECK(q.value()["none"].as_bool());
+    float jaw = 0;
+    for (int i = 0; i < 30; ++i) {
+        sim.tick(s, 1.0f / 60);
+        jaw = std::max(jaw, anim.morph_weight(s, head, "jawOpen").value_or(0.0f));
+    }
+    CHECK(jaw > 0.3f);
+    auto r = host->eval(R"lua(
+local h = scene.find("Hero")
+h:stop_speaking()
+return { speaking = h:is_speaking(), fit = h:speak("Hi", 2) and h:speech().duration }
+)lua", &s);
+    if (!r.ok()) FAIL(r.error().message);
+    CHECK_FALSE(r.value()["speaking"].as_bool());
+    CHECK(r.value()["fit"].as_number() == doctest::Approx(2.0));
+}

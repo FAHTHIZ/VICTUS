@@ -408,6 +408,32 @@ local open = face:morph_weight("JawOpen")         -- number, or nil for an unkno
 
 Visual scripts: Set Morph Weight. C++: `AnimationSystem::morph_targets`, `set_morph_weight`, `morph_weight` (0-based index or name), `render::apply_morphs`. Morphing runs on the CPU for each entity whose weights are not all zero and uploads a new vertex copy only when the weights change; keep morphing to faces and hero props rather than crowds (see KNOWN_LIMITATIONS).
 
+## Lip sync
+
+Type a line and a character says it (ADR-0349). Add a **LipSync** component to the character root, or call `speak` from a script:
+
+```lua
+local hero = scene.find("Orion")
+hero:speak("Hello there. Is anyone home?")        -- natural pace
+hero:speak("We have to go, now!", 1.6)             -- fit the line to a 1.6 s voice clip
+if hero:is_speaking() then print(hero:speech().viseme) end
+hero:stop_speaking()
+```
+
+How it works: the text becomes ARPAbet phonemes (a dictionary of irregular words, then the NRL letter-to-sound rules; numbers are read out; `[V IH K S]` spells a name exactly), the phonemes are timed with punctuation pauses, mapped to the 15 Oculus/MPEG-4 visemes and blended with coarticulation, so a "b" closes the lips even between two open vowels while a "d" lets the vowels show through. The visemes drive ARKit mouth targets (`jawOpen`, `mouthClose`, `mouthFunnel`, `mouthPucker`, `mouthStretch_L/R`, `mouthSmile_L/R`, `mouthRollLower/Upper`, `mouthUpperUp_L/R`, `mouthLowerDown_L/R`, `mouthPress_L/R`, `tongueOut`; the unsided names too) on every mesh under the character. A mesh with Oculus or Ready Player Me targets (`viseme_sil` ... `viseme_U`) gets the visemes directly. The `jaw_bone` (default `Jaw`) turns by `jaw_angle` degrees about `jaw_axis` at full `jawOpen`.
+
+| Field | Meaning |
+|---|---|
+| `text` | The line. |
+| `playing`, `loop`, `time` | Playback. `speak` sets the text and starts from 0. |
+| `rate` | Speaking-rate multiplier. |
+| `duration` | > 0 stretches the line to exactly this many seconds. |
+| `intensity` | Articulation strength (0.6 mumbles, 1.3 over-articulates). |
+| `weight` | Blend over the animated face; targets the lip sync does not drive (blinks, brows) are never touched. |
+| `smoothing` | Attack and release of each blend shape, seconds. |
+
+Recorded voice: in C++, `analyse_voice(pcm, sample_rate)` gives a loudness envelope and `speak(scene, e, text, &envelope)` aligns the typed line to the recording, phrase by phrase, and shuts the mouth in silences. `build_track(envelope)` lip-syncs a recording with no text. The pure functions (`text_to_phonemes`, `build_track`, `sample_visemes`, `mouth_weights`) are usable on their own, for example to bake a clip.
+
 ## Corrective shapes
 
 A corrective is a morph target whose weight follows one joint's angle (ADR-0220). Use it where linear blend skinning loses volume, such as a forearm that twists or an elbow or knee that bends, without switching the whole mesh to dual quaternion skinning. List correctives in a model's import settings and every re-import applies them; the source file is unchanged:

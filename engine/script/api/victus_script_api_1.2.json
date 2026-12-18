@@ -231,6 +231,7 @@
         "hurt",
         "ik_state",
         "is_local",
+        "is_speaking",
         "item_count",
         "items",
         "joint_state",
@@ -306,6 +307,8 @@
         "set_visible",
         "set_wind",
         "shown_text",
+        "speak",
+        "speech",
         "sprite",
         "sprite_animation",
         "sprite_clips",
@@ -313,6 +316,7 @@
         "stop",
         "stop_audio",
         "stop_sequence",
+        "stop_speaking",
         "stop_timer",
         "tags",
         "text",
@@ -379,4 +383,3 @@
     "update"
   ]
 }
-

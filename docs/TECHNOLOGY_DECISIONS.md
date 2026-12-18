@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0349: Lip sync from typed lines and recorded voice
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Characters had ARKit mouth blend shapes and a `Face_Talk` clip, but a typed line of dialogue could not move a mouth in sync, and a recorded voice line could not either. Unreal gets lip sync from MetaHuman Animator and plugins, Unity from third-party assets (SALSA, Oculus Lipsync), Godot has none built in. Speech-recognition models would add a dependency and a large download; the engine must work offline on phones.
+
+**Decision:**
+- A pure, deterministic pipeline in `animation/lipsync.hpp`: English text to ARPAbet with a small dictionary of irregular words and the NRL letter-to-sound rules (Elovitz et al. 1976, a US government work), numbers read out, `[ARPAbet]` brackets for names; phoneme durations from Klatt-style tables with punctuation pauses; the 15 Oculus/MPEG-4 visemes (diphthongs split in two, /h/ pre-shaping the next vowel); Cohen-Massaro dominance-function coarticulation (lip closures dominate, tongue visemes are weak so vowels show through); a viseme-to-facial-action table onto ARKit names (`jawOpen`, `mouthClose`, `mouthFunnel`, `mouthPucker`, `mouthStretch_L/R`, ...).
+- `analyse_voice` reduces PCM to a 100 Hz loudness and brightness envelope (Hann-windowed RMS normalised between the 10th and 95th percentile, first-difference energy share). With text and a recording, phrases are warped onto voiced segments (one to one when the counts match, otherwise speech time is spread over the voiced time) and the mouth closes in silences. A recording alone drives open vowels, fricatives and closures.
+- A `LipSync` component plays a line on a character: it finds every descendant mesh with mouth targets (or Oculus/Ready Player Me `viseme_*` targets, which are then driven directly), optionally turns a jaw joint, smooths each weight and blends over the Animator's output by `weight`, without compounding and without touching targets it does not own (blinks, brows). It runs last in `AnimationSystem::update`. Luau `entity:speak`, `stop_speaking`, `is_speaking`, `speech`; graph nodes Speak Line and Stop Speaking.
+
+**Consequences:**
+- Any character with ARKit or viseme blend shapes speaks typed dialogue with no authoring, and recorded lines align without manual keys.
+- English only; letter-to-sound rules miss some irregular words (the dictionary covers the most common ones). Alignment uses loudness, not phoneme recognition, so a line read much faster in one place than another is aligned per phrase, not per syllable.
+- Talking faces change morph weights every frame, so their CPU morphing and upload (ADR-0076) run every frame while speaking.
+
 ### ADR-0348: Ready-made particle effects library
 
 **Status:** Accepted (2026-12-18).

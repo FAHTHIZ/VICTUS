@@ -1094,6 +1094,55 @@ int entity_morph_weight(lua_State* L) {
     return 1;
 }
 
+// entity:speak(text [, duration]) -> bool: lip-syncs a typed line on the character (ADR-0349).
+// duration > 0 fits the line into that many seconds (to match a voice clip).
+int entity_speak(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    std::size_t n = 0;
+    const char* text = luaL_checklstring(L, 2, &n);
+    const auto duration = static_cast<float>(luaL_optnumber(L, 3, 0.0));
+    lua_pushboolean(L, animation::speak(s, e, std::string_view{text, n}, nullptr, duration));
+    return 1;
+}
+
+// entity:stop_speaking(): the mouth eases back to the animated face.
+int entity_stop_speaking(lua_State* L) {
+    auto& s = scene_of(L);
+    animation::stop_speaking(s, check_live(L, 1, s));
+    return 0;
+}
+
+// entity:is_speaking() -> bool
+int entity_is_speaking(lua_State* L) {
+    auto& s = scene_of(L);
+    lua_pushboolean(L, animation::lipsync_status(s, check_live(L, 1, s)).playing);
+    return 1;
+}
+
+// entity:speech() -> {playing, time, duration, viseme, phonemes} | nil without a LipSync
+int entity_speech(lua_State* L) {
+    auto& s = scene_of(L);
+    const animation::LipSyncStatus st = animation::lipsync_status(s, check_live(L, 1, s));
+    if (!st.valid) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 5);
+    lua_pushboolean(L, st.playing);
+    lua_setfield(L, -2, "playing");
+    lua_pushnumber(L, st.time);
+    lua_setfield(L, -2, "time");
+    lua_pushnumber(L, st.duration);
+    lua_setfield(L, -2, "duration");
+    const std::string_view v = animation::viseme_name(st.viseme);
+    lua_pushlstring(L, v.data(), v.size());
+    lua_setfield(L, -2, "viseme");
+    lua_pushlstring(L, st.phonemes.data(), st.phonemes.size());
+    lua_setfield(L, -2, "phonemes");
+    return 1;
+}
+
 // entity:animation_clips() -> {names...} (empty until the model resolves)
 int entity_animation_clips(lua_State* L) {
     const AssetLoadPause pause{L, "animation_clips"};
