@@ -48,6 +48,7 @@ std::uint64_t settings_hash(const FoliageComponent& f) noexcept {
     add(&f.min_scale, sizeof f.min_scale), add(&f.max_scale, sizeof f.max_scale);
     add(&f.align_to_normal, sizeof f.align_to_normal), add(&f.random_yaw, sizeof f.random_yaw);
     add(&f.max_slope, sizeof f.max_slope), add(&f.min_height, sizeof f.min_height), add(&f.max_height, sizeof f.max_height);
+    add(&f.use_density, sizeof f.use_density);
     add(&f.offset, sizeof f.offset), add(&f.seed, sizeof f.seed), add(&f.max_instances, sizeof f.max_instances);
     return h;
 }
@@ -112,9 +113,14 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
             if (x < x0 || z < z0 || (last_x ? x > x1 : x >= x1) || (last_z ? z > z1 : z >= z1)) continue;
             const float keep = r.next(), scale_t = r.next(), yaw_t = r.next();
             const float u = x / size.x + 0.5f, v = z / size.z + 0.5f;
+            // Splat weight and painted density (ADR-0409) thin the same candidates, so painting
+            // density back in restores exactly the plants that were there.
+            const float density = f.use_density ? hf.foliage_density(u, v) : 1.0f;
             if (layer >= 0) {
                 const float w = hf.weights(u, v)[layer];
-                if (w < min_weight || keep >= w) continue;
+                if (w < min_weight || keep >= w * density) continue;
+            } else if (keep >= density) {
+                continue;
             }
             // Height on the drawn triangles (not the bilinear sample) so instances sit on the mesh.
             const auto y = local_height(hf, size, x, z);

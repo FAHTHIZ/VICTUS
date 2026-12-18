@@ -131,11 +131,14 @@ bool Editor::begin_terrain_stroke(Entity t, math::Vec3 world_point, bool invert)
     terrain_stroke_.brush = terrain_brush_;
     if (invert && terrain_brush_.mode == terrain::BrushMode::Raise) terrain_stroke_.brush.mode = terrain::BrushMode::Lower;
     else if (invert && terrain_brush_.mode == terrain::BrushMode::Lower) terrain_stroke_.brush.mode = terrain::BrushMode::Raise;
+    else if (invert && terrain_brush_.mode == terrain::BrushMode::Plant) terrain_stroke_.brush.mode = terrain::BrushMode::Clear;
+    else if (invert && terrain_brush_.mode == terrain::BrushMode::Clear) terrain_stroke_.brush.mode = terrain::BrushMode::Plant;
     terrain_stroke_.to_local = math::inverse(terrain::rigid_matrix(wt->matrix));
     terrain_stroke_.last = terrain_stroke_.to_local.transform_point(world_point);
     terrain_stroke_.original.resolution = data->resolution;
     terrain_stroke_.original.heights = data->heights;
     terrain_stroke_.original.splat = data->splat;
+    terrain_stroke_.original.foliage = data->foliage;
     return true;
 }
 
@@ -187,7 +190,8 @@ void Editor::end_terrain_stroke() {
     if (st.changed.empty() || !terrains_) return; // nothing changed: no undo entry
     const auto data = terrains_->data(st.data);
     if (!data) return;
-    push_terrain_edit(st.brush.mode == terrain::BrushMode::Paint ? "Paint terrain" : "Sculpt terrain", st.data,
+    const bool foliage = st.brush.mode == terrain::BrushMode::Plant || st.brush.mode == terrain::BrushMode::Clear;
+    push_terrain_edit(foliage ? "Paint foliage" : st.brush.mode == terrain::BrushMode::Paint ? "Paint terrain" : "Sculpt terrain", st.data,
                       terrain::copy_region(st.original, st.changed), terrain::copy_region(*data, st.changed));
 }
 
@@ -263,6 +267,8 @@ void Editor::terrain_viewport_input(math::Vec2 origin, math::Vec2 size, bool hov
         if (ImGui::IsKeyPressed(ImGuiKey_3, false)) terrain_brush_.mode = terrain::BrushMode::Smooth;
         if (ImGui::IsKeyPressed(ImGuiKey_4, false)) terrain_brush_.mode = terrain::BrushMode::Flatten;
         if (ImGui::IsKeyPressed(ImGuiKey_5, false)) terrain_brush_.mode = terrain::BrushMode::Paint;
+        if (ImGui::IsKeyPressed(ImGuiKey_6, false)) terrain_brush_.mode = terrain::BrushMode::Plant;
+        if (ImGui::IsKeyPressed(ImGuiKey_7, false)) terrain_brush_.mode = terrain::BrushMode::Clear;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) terrain_brush_.radius = std::max(terrain_brush_.radius / 1.15f, 0.25f);
         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) terrain_brush_.radius = std::min(terrain_brush_.radius * 1.15f, 512.0f);
     }
@@ -292,8 +298,10 @@ void Editor::draw_terrain_overlay(render::SceneRenderer& r) {
             prev = p;
         }
     };
-    const math::Color color = terrain_brush_.mode == terrain::BrushMode::Paint ? math::Color{0.3f, 0.8f, 1.0f, 1}
-                                                                               : math::Color{1.0f, 0.75f, 0.2f, 1};
+    const bool foliage = terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear;
+    const math::Color color = foliage                                      ? math::Color{0.35f, 0.95f, 0.35f, 1}
+                              : terrain_brush_.mode == terrain::BrushMode::Paint ? math::Color{0.3f, 0.8f, 1.0f, 1}
+                                                                                 : math::Color{1.0f, 0.75f, 0.2f, 1};
     ring(terrain_brush_.radius, color);
     if (terrain_brush_.falloff > 0.01f && terrain_brush_.falloff < 0.99f)
         ring(terrain_brush_.radius * (1.0f - terrain_brush_.falloff), {color.r * 0.6f, color.g * 0.6f, color.b * 0.6f, 1});
@@ -314,9 +322,10 @@ void Editor::draw_terrain_tools() {
         ImGui::TextDisabled("Sculpting works in 3D scenes.");
     static constexpr terrain::BrushMode kModes[] = {terrain::BrushMode::Raise, terrain::BrushMode::Lower,
                                                     terrain::BrushMode::Smooth, terrain::BrushMode::Flatten,
-                                                    terrain::BrushMode::Paint};
+                                                    terrain::BrushMode::Paint, terrain::BrushMode::Plant,
+                                                    terrain::BrushMode::Clear};
     for (std::size_t i = 0; i < std::size(kModes); ++i) {
-        if (i) ImGui::SameLine();
+        if (i && i != 5) ImGui::SameLine(); // foliage brushes on their own row
         const std::string label(terrain::brush_mode_name(kModes[i]));
         if (ImGui::RadioButton(std::format("{} ({})", label, i + 1).c_str(), terrain_brush_.mode == kModes[i])) {
             terrain_brush_.mode = kModes[i];
@@ -336,7 +345,9 @@ void Editor::draw_terrain_tools() {
         if (ImGui::Combo("Layer", &layer, kLayers, static_cast<int>(std::size(kLayers))))
             terrain_brush_.layer = static_cast<std::uint32_t>(layer);
     }
-    ImGui::TextDisabled("Shift inverts raise/lower, [ and ] resize, 1-5 pick a mode.");
+    if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear)
+        ImGui::TextDisabled("Plant and Clear paint where Foliage grows (all species on this terrain).");
+    ImGui::TextDisabled("Shift swaps raise/lower and plant/clear, [ and ] resize, 1-7 pick a mode.");
     ImGui::Separator();
     int seed = static_cast<int>(terrain_generate_.seed & 0x7fffffff);
     if (ImGui::InputInt("Seed", &seed)) terrain_generate_.seed = static_cast<std::uint64_t>(std::max(seed, 0));
@@ -354,7 +365,7 @@ void Editor::draw_terrain_tools() {
         if (auto e = add_foliage(t, layer); !e) notify("add foliage failed: " + e.error().message, true);
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("scatters on the paint layer");
+    ImGui::TextDisabled("scatters on the paint layer; Plant/Clear (6, 7) thin it");
     if (!dirty_terrains_.empty()) ImGui::TextDisabled("%zu edited terrain(s) are written on save.", dirty_terrains_.size());
     ImGui::End();
 }

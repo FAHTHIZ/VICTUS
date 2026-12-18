@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Foliage brushes: Terrain Tools gain Plant (6) and Clear (7), which paint where foliage grows (paths, clearings, groves) into a density mask saved with the terrain (`.vterrain` version 2; fields without one stay version 1); every species follows it unless `use_density` is off, and `terrain.brush` accepts `mode = "plant"` / `"clear"` (ADR-0409).
 - Characters no longer stare: Eyes look away from the person they attend to about a quarter of the time while listening and over half while speaking (new `gaze_aversion`, `speaking_aversion`), in short down-and-aside glances; shy, thinking and sad characters look away more, angry and determined ones hold the gaze; `entity:gaze().averted` reports it (ADR-0408).
 - Foliage dissolves over its last `fade_distance` metres (new Foliage field, default 20 m) instead of popping in and out in clusters at the draw distance; `InstanceGroupDraw::fade_distance` gives any retained instance group the same fade (ADR-0407).
 - Scripts can sculpt and paint terrain while the game runs: `terrain.brush(x, z, { mode = "lower", radius = 3, depth = 2 })` digs a crater, `"raise"`, `"smooth"`, `"flatten"` (to a world `height`) and `"paint"` (a `layer`) work like the Studio brushes, and `terrain.reset()` restores the saved shape. Edits go to a private copy, so Play never changes the saved level, and only the touched chunks, foliage and collider are rebuilt (ADR-0406).
