@@ -25,6 +25,8 @@ These are foundations, not a finished digital-human solution. A generic morph ta
 
 ### 1. Strand-based hair and groom pipeline
 
+**Progress (2026-12-18):** audit done (no strand code existed; hair is ADR-0232 cards). Groom foundation landed as `engine/groom` (ADR-0367, [GROOM.md](GROOM.md)). Rendering, simulation, LOD fallbacks, Studio and validation are open.
+
 **Immediate engineering priority for VICTUS MIMIC.** Build one reusable, first-class grooming system rather than treating hair as an ordinary static mesh or implementing separate one-off effects. The same groom representation, authoring pipeline, rendering technology, and quality controls must support scalp hair, eyebrows, eyelashes, moustaches, beards, sideburns, and body hair (including fine/short hair where appropriate). These are different groom regions and presets over a shared system, not unrelated features.
 
 - Define an artist-authored groom/strand asset workflow, including import, validation, preview, editing metadata, and reproducible cooking.

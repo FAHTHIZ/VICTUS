@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0367: VICTUS MIMIC Groom: one strand representation for every region
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** DIGITAL_HUMANS.md makes strand hair the immediate VICTUS MIMIC priority. The audit found no strand or groom code: character hair is alpha-tested, double-sided anisotropic cards (ADR-0232) baked into the `_Hair` mesh. Unreal (Groom/Hair Strands) and Unity (Hair package) render strands; Godot has none. Their weak points are per-region special cases, heavy Alembic import as the only authoring path and no automatic low-end fallback.
+
+**Decision:**
+- New layer-4 module `engine/groom` with no render or scene dependency, so cooking, tests and tools run headless.
+- A groom is layers; each layer is one region (scalp, eyebrows, eyelashes, moustache, beard, sideburns, body) with a `Style` preset. Every region uses the same guides, interpolation, LOD and format; regions differ only by numbers.
+- Guides are grown on a surface (positions, normals, indices, per-vertex mask) by area- and mask-weighted dart throwing; the rest shape comes from comb, lift and droop, kept outside a fitted head sphere.
+- Render strands are interpolated from their 3 nearest guides (inverse-distance squared), keep their offset in a frame that turns with the guides, and add clumping, curl and frizz in that frame, so any guide motion (simulation, skinning) deforms them coherently and a rigid move is exact.
+- LOD is a prefix: strands are stored shuffled so the first N are spread evenly, and width grows by 1/sqrt(fraction) to keep coverage. Segments can drop per LOD too.
+- `.vgroom` JSON (`victus.groom` v1) stores layers, styles and guides; render strands are cooked deterministically from the mesh and seed, not stored.
+
+**Consequences:**
+- Brows, lashes and beards are presets, not features; a new region is a new preset.
+- CPU deform of a full 20k-strand scalp at 13 points takes about 21 ms single-threaded (-O2); runtime will deform on the GPU from guides, the CPU path is the reference and fallback.
+- No rendering, simulation or Studio panel yet; hair cards remain the shipped look until the strand slice is validated.
+
 ### ADR-0366: Motion matching: pose database locomotion
 
 **Status:** Accepted (2026-12-18).

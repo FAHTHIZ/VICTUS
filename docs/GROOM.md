@@ -1,0 +1,34 @@
+# VICTUS MIMIC Groom
+
+Strand hair for every region from one system (ADR-0367). Part of [VICTUS MIMIC](DIGITAL_HUMANS.md).
+
+## Audit (2026-12-18)
+
+- No strand, guide or groom code existed. Character hair is alpha-tested, double-sided hair cards with anisotropic shading (ADR-0232), baked into each character's `_Hair` mesh.
+- Reusable pieces: camera-facing ribbon expansion in a vertex shader (`render/shaders/ribbon.vert`, `SceneRenderer::submit_ribbons`), the job system for parallel deform, skinned bone transforms for root attachment, and the TAA resolve for sub-pixel strands.
+- Status: foundation only. Hair cards remain the shipped look until strands are rendered, simulated and validated together.
+
+## Model
+
+| Concept | Meaning |
+|---|---|
+| Region | scalp, eyebrows, eyelashes, moustache, beard, sideburns, body (synonyms: hair, brows, lashes, mustache) |
+| Style | density, guide spacing, length, segments, comb direction, lift, droop, width root/tip, clump strength and shape, curl radius and frequency, frizz, colour and variation. `region_style(r)` gives a preset |
+| Surface | positions, normals, triangle indices, optional per-vertex mask (0..1) where hair grows |
+| Guide | a polyline grown from a root on the surface; the simulated and authored curve |
+| Strand | 3 guide indices and weights, a clump guide, an offset in the guide frame, length, width, curl phase, seed, colour tint |
+| Layer | one region: style, guides and the cooked strands |
+
+`grow_layer(surface, style, seed)` places guides by area- and mask-weighted dart throwing, shapes them from comb, lift and droop and keeps them outside a least-squares head sphere. `build_strands` interpolates render strands. `deform_strands(layer, guides, lod, out)` rebuilds the strand points from any guide positions (rest, simulated or skinned) into a `StrandBuffer` (xyz + width per point, colour per strand).
+
+## LOD
+
+Strands are stored shuffled so any prefix is spread evenly over the surface. `Lod{strands, max_segments}` draws the first fraction and widens strands by 1/sqrt(fraction) so coverage holds. Segment count can drop per LOD.
+
+## Format
+
+`.vgroom` is JSON: `{"format": "victus.groom", "version": 1, "layers": [{"region", "style", "seed", "guides"}]}`. Render strands are not stored; they are cooked from the mesh and seed, deterministically.
+
+## Performance
+
+A full scalp (about 20 000 strands, 13 points each) deforms in about 21 ms single-threaded at -O2 on the CPU reference path. The runtime path will expand strands on the GPU from guides.
