@@ -31,6 +31,12 @@
     "events": {
       "emit": "function"
     },
+    "game": {
+      "add_score": "function",
+      "lose": "function",
+      "score": "function",
+      "win": "function"
+    },
     "input": {
       "action": "function",
       "action_pressed": "function",
@@ -38,10 +44,12 @@
       "actions": "function",
       "axis": "function",
       "bindings": "function",
+      "capture_mouse": "function",
       "down": "function",
       "gamepad_axis": "function",
       "gamepad_button": "function",
       "gamepad_connected": "function",
+      "mouse_captured": "function",
       "mouse_delta": "function",
       "mouse_down": "function",
       "mouse_position": "function",
@@ -218,6 +226,8 @@
         "has",
         "has_authority",
         "has_tag",
+        "heal",
+        "hurt",
         "ik_state",
         "is_local",
         "item_count",

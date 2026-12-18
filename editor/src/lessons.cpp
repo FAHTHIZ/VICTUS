@@ -67,7 +67,7 @@ constexpr std::array<StepText, 7> kSteps = {{
 
 bool any_behaviour_role(ecs::World& w, Entity e) {
     return w.has<script::PlatformerMovementComponent>(e) || w.has<script::TopDownMovementComponent>(e) ||
-           w.has<script::HazardComponent>(e) || w.has<script::CollectibleComponent>(e) ||
+           w.has<script::FirstPersonMovementComponent>(e) || w.has<script::HazardComponent>(e) || w.has<script::CollectibleComponent>(e) ||
            w.has<script::GoalComponent>(e) || w.has<script::PatrolComponent>(e);
 }
 
@@ -164,7 +164,9 @@ bool Editor::lesson_step_done(std::size_t i) {
     switch (kSteps[i].goal) {
     case LessonGoal::Floor: return has_floor(*scene_, two_d);
     case LessonGoal::Player:
-        return w.count<script::PlatformerMovementComponent>() + w.count<script::TopDownMovementComponent>() > 0;
+        return w.count<script::PlatformerMovementComponent>() + w.count<script::TopDownMovementComponent>() +
+                   w.count<script::FirstPersonMovementComponent>() >
+               0;
     case LessonGoal::Coin: return w.count<script::CollectibleComponent>() > 0;
     case LessonGoal::Enemy: {
         bool found = false;

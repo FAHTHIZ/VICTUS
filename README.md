@@ -44,7 +44,7 @@ VICTUS is pre-release software. No version has been tagged and no externally shi
 
 ## Four ways to build, one runtime
 
-1. **Behaviours.** Fifteen ready-made components for movement, health, hazards, pickups, enemies, shooting, spawning, checkpoints, goals and game rules with a HUD. Add one to an object and it starts acting that way. The Inspector's "Make it a..." menu turns any object into a Player, Enemy, Coin, Door and more in one click.
+1. **Behaviours.** Twenty-one ready-made components for platformer, top-down and first-person movement, flashlights, flickering lights, health, hazards, pickups, enemies, shooting, spawning, checkpoints, goals and game rules with a HUD. Add one to an object and it starts acting that way. The Inspector's "Make it a..." menu turns any object into a Player, Enemy, Coin, Door and more in one click.
 2. **Visual scripting.** Node graphs that compile to Luau: functions, events, Delay and loops, with comment frames, node breakpoints and live pin values in the editor.
 3. **Luau.** Sandboxed scripts with memory and time budgets, hot reload, a broad engine API and a source debugger over DAP.
 4. **C++ and native plugins.** The engine's own C++ API, and plugins loaded through a versioned C ABI.

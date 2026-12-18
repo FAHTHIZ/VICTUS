@@ -481,6 +481,11 @@ void Editor::frame(float dt) {
     if (stopped) {
         // the game is stopped in the debugger
     } else if (play_state_ == PlayState::Playing && play_scene_) {
+        if (game_mouse_captured_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) game_mouse_released_ = true;
+        if (game_mouse_released_ && viewport_focused_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            !ImGui::GetIO().WantCaptureMouse)
+            game_mouse_released_ = false;
+        gameplay::set_mouse_look_suspended(*play_scene_, gameplay::mouse_capture_wanted(*play_scene_) && !game_mouse_captured_);
         tick_play(dt);
         if (debug_stop_after_resume_) { // Stop was pressed while a script was stopped
             debug_stop_after_resume_ = false;
@@ -491,6 +496,18 @@ void Editor::frame(float dt) {
         if (terrains_) terrains_->update(active_scene());                   // terrain chunks in edit mode
         if (tilemaps_) tilemaps_->update(active_scene());                   // tile sets for drawing
         (void)procgen::build_trees(active_scene());                         // tree meshes (ADR-0243)
+    }
+    {
+        // Mouse-look games (ADR-0343) lock the cursor while Play has the viewport; Escape gives it back.
+        const bool want_capture = window_ && play_scene_ && play_state_ == PlayState::Playing && viewport_focused_ && !stopped &&
+                                  !game_mouse_released_ && gameplay::mouse_capture_wanted(*play_scene_) &&
+                                  gameui::editing(*play_scene_).is_null();
+        if (want_capture != game_mouse_captured_) {
+            window_->set_relative_mouse(want_capture);
+            game_mouse_captured_ = want_capture;
+            if (want_capture) notify("Mouse captured for the game: press Escape to release it, click the viewport to capture it again");
+        }
+        if (play_state_ != PlayState::Playing) game_mouse_released_ = false;
     }
     if (!stopped) {
         update_graph_debug(dt);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Inspector > "Make it a...": one click turns the selected object into a player, enemy, coin,
-// hazard, checkpoint, goal, moving platform, key, door, sign, switch, jump pad or talker by adding the Behaviours that role needs (ADR-0120), plus the scene
+// hazard, checkpoint, goal, moving platform, key, door, sign, switch, jump pad, talker, first-person player,
+// flashlight, flickering light, battery or scare by adding the Behaviours that role needs (ADR-0120), plus the scene
 // pieces it depends on (Game Rules, a camera that follows the player). One undo step.
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
@@ -30,7 +31,7 @@ struct RoleInfo {
     const char* tooltip;
 };
 
-constexpr std::array<RoleInfo, 13> kRoles = {{
+constexpr std::array<RoleInfo, 18> kRoles = {{
     {Role::Player, "Player", "Player", "Moves with the keyboard or a gamepad, has health and respawns. The camera follows it."},
     {Role::Enemy, "Enemy", "Enemy", "Walks back and forth and hurts the player; jump on it to defeat it."},
     {Role::Coin, "Coin", "Coin", "Adds 1 to the score when the player touches it."},
@@ -49,6 +50,15 @@ constexpr std::array<RoleInfo, 13> kRoles = {{
     {Role::JumpPad, "Jump Pad", "Jump Pad", "A spring: the player bounces high when landing on it."},
     {Role::Talker, "Talker", "Villager",
      "A character the player talks to with E. Each | in Trigger > Message starts a new line of the conversation."},
+    {Role::FirstPersonPlayer, "First-Person Player", "Player",
+     "Walk with WASD, look with the mouse, sprint with Shift, crouch with C. A camera at eye height comes with it."},
+    {Role::Flashlight, "Flashlight", "Flashlight",
+     "A torch the player switches with F. Put it under the first-person camera so it points where the player looks."},
+    {Role::FlickeringLight, "Flickering Light", "Flickering Light", "A failing light that stutters and cuts out. Pick Candle, Pulse or Strobe in Light Flicker > Mode."},
+    {Role::Battery, "Battery", "Battery", "Recharges the player's Flashlight when picked up (Collectible > Amount 1 = a full battery)."},
+    {Role::Scare, "Scare", "Scare Zone",
+     "An invisible zone that reveals the object named in Trigger > Target (\"Scare\") when the player walks in. "
+     "Hide that object first (Mesh Renderer > Visible off)."},
 }};
 
 bool default_name(std::string_view n) {
@@ -83,9 +93,14 @@ bool Editor::make_role(Entity e, Role role) {
     const bool wants_rules = role != Role::Hazard && role != Role::Checkpoint && role != Role::MovingPlatform &&
                             role != Role::Key && role != Role::Door && role != Role::Sign &&
                             role != Role::JumpPad && role != Role::Switch &&
-                            role != Role::Talker;
-    const bool wants_follow = role == Role::Player && follow.is_null() && !camera.is_null() && camera != e;
+                            role != Role::Talker && role != Role::Flashlight && role != Role::FlickeringLight &&
+                            role != Role::Scare;
+    const bool wants_follow = role == Role::Player && follow.is_null() && !camera.is_null() && camera != e &&
+                              !w.has<script::FirstPersonMovementComponent>(e);
     if (wants_follow) touched.push_back(s.uuid(camera));
+    // A first-person player looks through its own camera: a following camera would fight it.
+    const bool drops_follow = role == Role::FirstPersonPlayer && !follow.is_null() && follow != e;
+    if (drops_follow) touched.push_back(s.uuid(follow));
     auto before = capture(s, touched);
 
     const RoleInfo* info = nullptr;
@@ -94,9 +109,11 @@ bool Editor::make_role(Entity e, Role role) {
     if (auto* n = w.get<Name>(e); n && info && default_name(n->value)) n->value = info->name;
 
     bool changed = false;
+    bool eyes = false; // a first-person player still needs its camera
     switch (role) {
     case Role::Player: {
-        if (!w.has<script::PlatformerMovementComponent>(e) && !w.has<script::TopDownMovementComponent>(e)) {
+        if (!w.has<script::PlatformerMovementComponent>(e) && !w.has<script::TopDownMovementComponent>(e) &&
+            !w.has<script::FirstPersonMovementComponent>(e)) {
             if (two_d) w.add<script::PlatformerMovementComponent>(e);
             else w.add<script::TopDownMovementComponent>(e);
             changed = true;
@@ -241,6 +258,88 @@ bool Editor::make_role(Entity e, Role role) {
             changed = true;
         }
         break;
+    case Role::FirstPersonPlayer: {
+        if (!w.has<script::FirstPersonMovementComponent>(e)) {
+            w.remove<script::PlatformerMovementComponent>(e);
+            w.remove<script::TopDownMovementComponent>(e);
+            w.add<script::FirstPersonMovementComponent>(e);
+            changed = true;
+        }
+        if (!w.has<script::HealthComponent>(e)) {
+            w.add<script::HealthComponent>(e).on_death = script::DeathAction::Respawn;
+            changed = true;
+        }
+        if (drops_follow) {
+            w.remove<script::CameraFollowComponent>(follow);
+            changed = true;
+        }
+        // Your body is not drawn from inside it.
+        if (auto* mr = w.get<MeshRendererComponent>(e); mr && mr->visible) {
+            mr->visible = false;
+            changed = true;
+        }
+        bool has_eyes = false;
+        for (const Entity c : s.children(e)) has_eyes = has_eyes || w.has<CameraComponent>(c);
+        if (!has_eyes) eyes = true; // created after the snapshot below
+        break;
+    }
+    case Role::Flashlight: {
+        if (!w.has<LightComponent>(e)) {
+            auto& l = w.add<LightComponent>(e);
+            l.type = LightComponent::Type::Spot;
+            l.color = {1.0f, 0.93f, 0.8f, 1};
+            l.intensity = 14;
+            l.range = 20;
+            l.inner_angle_degrees = 14;
+            l.outer_angle_degrees = 26;
+            changed = true;
+        }
+        if (!w.has<script::FlashlightComponent>(e)) {
+            w.add<script::FlashlightComponent>(e);
+            changed = true;
+        }
+        break;
+    }
+    case Role::FlickeringLight: {
+        if (!w.has<LightComponent>(e)) {
+            auto& l = w.add<LightComponent>(e);
+            l.type = LightComponent::Type::Point;
+            l.color = {0.85f, 0.95f, 1.0f, 1};
+            l.intensity = 4;
+            l.range = 8;
+            changed = true;
+        }
+        if (!w.has<script::LightFlickerComponent>(e)) {
+            w.add<script::LightFlickerComponent>(e).mode = script::FlickerMode::Broken;
+            changed = true;
+        }
+        break;
+    }
+    case Role::Battery:
+        if (!w.has<script::CollectibleComponent>(e)) {
+            auto& c = w.add<script::CollectibleComponent>(e);
+            c.kind = script::CollectibleKind::Battery;
+            c.amount = 1;
+            changed = true;
+        }
+        if (!two_d && !w.has<gameplay::RotatorComponent>(e)) {
+            w.add<gameplay::RotatorComponent>(e).degrees_per_second = 90;
+            changed = true;
+        }
+        break;
+    case Role::Scare:
+        if (!w.has<script::TriggerComponent>(e)) {
+            auto& t = w.add<script::TriggerComponent>(e);
+            t.action = script::TriggerAction::Show;
+            t.target = "Scare";
+            t.once = true;
+            changed = true;
+        }
+        if (auto* mr = w.get<MeshRendererComponent>(e); mr && mr->visible) {
+            mr->visible = false; // the zone itself is invisible
+            changed = true;
+        }
+        break;
     case Role::Sign:
         if (!w.has<script::TriggerComponent>(e)) {
             auto& t = w.add<script::TriggerComponent>(e);
@@ -249,6 +348,25 @@ bool Editor::make_role(Entity e, Role role) {
             changed = true;
         }
         break;
+    }
+    if (eyes) {
+        const Entity cam = s.create("Eyes", e);
+        auto& cc = w.add<CameraComponent>(cam);
+        cc.primary = true;
+        cc.fov_y_degrees = 70;
+        w.get<Transform>(cam)->position = {0, w.get<script::FirstPersonMovementComponent>(e)->eye_height, 0};
+        // The view comes from the new eyes now.
+        w.each<CameraComponent>([&](Entity other, CameraComponent& oc) {
+            if (other != cam && oc.primary) {
+                const Uuid id = s.uuid(other);
+                bool known = false;
+                for (const auto& b : before) known = known || b.uuid == id;
+                if (!known) before.push_back(capture(s, {id}).front());
+                oc.primary = false;
+            }
+        });
+        before.push_back(EntityState{s.uuid(cam), std::nullopt});
+        changed = true;
     }
     if (wants_rules && rules.is_null()) {
         rules = s.create("Game Rules");
