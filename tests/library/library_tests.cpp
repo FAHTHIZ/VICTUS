@@ -337,13 +337,13 @@ TEST_CASE("library: assets round-trip through JSON (provenance records)") {
 TEST_CASE("library: first-party vegetation OBJ assets are searchable and installable") {
     FixtureHttp http;
     const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
-    http.responses[base + "catalogue.json"] = R"({"format":"victus-library","version":1,"assets":[
+    http.responses[base + "catalogue.json"] = R"j({"format":"victus-library","version":1,"assets":[
         {"id":"victus_veg_grass_tuft","name":"Grass Tuft (Starter)","type":"model","category":"Vegetation",
          "description":"CC0 grass starter mesh.","tags":["vegetation","foliage","grass"],"author":"VICTUS","licence":"CC0-1.0",
          "files":[{"path":"vegetation/models/grass_tuft.obj","bytes":240}],"triangles":5},
         {"id":"victus_veg_fern_starter","name":"Fern (Starter)","type":"model","category":"Vegetation",
          "description":"CC0 fern starter mesh.","tags":["vegetation","foliage","fern"],"author":"VICTUS","licence":"CC0-1.0",
-         "files":[{"path":"vegetation/models/fern_starter.obj","bytes":300}],"triangles":12}]})";
+         "files":[{"path":"vegetation/models/fern_starter.obj","bytes":300}],"triangles":12}]})j";
     auto v = provider("victus");
     SearchQuery q;
     q.text = "grass";
