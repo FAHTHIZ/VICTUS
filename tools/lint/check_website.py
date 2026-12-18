@@ -24,7 +24,7 @@ class Page(html.parser.HTMLParser):
         a = {k: v or "" for k, v in attrs}
         if "id" in a:
             self.ids.add(a["id"])
-        for key in ("href", "src", "data-full"):
+        for key in ("href", "src", "data-full", "poster"):
             if key in a:
                 self.refs.append((tag, a[key]))
         if "srcset" in a:

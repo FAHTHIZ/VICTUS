@@ -316,7 +316,8 @@ int main(int argc, char** argv) {
     }
     const auto record_every = static_cast<std::uint64_t>(std::max(1.0, args.get_number("record-every", 1)));
     const bool fixed_clock = demo || record;
-    std::uint64_t demo_frames = 0;
+    std::uint64_t demo_frames = 0, clock_frames = 0;
+    std::vector<std::uint8_t> record_pixels;
 
     rhi::TextureHandle frame;
     std::uint32_t fw = 0, fh = 0;
@@ -408,17 +409,22 @@ int main(int argc, char** argv) {
         const bool last_frame = max_frames && n + 1 >= max_frames;
         const Step s = run_frame(last_frame);
         if (s == Step::Quit || s == Step::Abort || aborted) break;
-        if (s == Step::Skipped) continue;
-        if (record && n % record_every == 0) {
-            if (auto px = dev.read_texture(frame); px) {
-                auto& bytes = px.value();
-                for (std::size_t i = 3; i < bytes.size(); i += 4) bytes[i] = 255;
-                if (std::fwrite(bytes.data(), 1, bytes.size(), record) != bytes.size()) {
-                    exit_code = fail("record", make_error(ErrorCode::IoError, "write failed"));
-                    break;
+        // Recording follows the fixed clock, not the drawn frames: a frame the Studio could not
+        // draw (no swapchain image) repeats the last picture, so the video never drifts from the
+        // demo timeline or a voice-over laid on it.
+        if (record && clock_frames++ % record_every == 0) {
+            if (s == Step::Drawn && frame) {
+                if (auto px = dev.read_texture(frame); px) {
+                    record_pixels = std::move(px).value();
+                    for (std::size_t i = 3; i < record_pixels.size(); i += 4) record_pixels[i] = 255;
                 }
             }
+            if (!record_pixels.empty() && std::fwrite(record_pixels.data(), 1, record_pixels.size(), record) != record_pixels.size()) {
+                exit_code = fail("record", make_error(ErrorCode::IoError, "write failed"));
+                break;
+            }
         }
+        if (s == Step::Skipped) continue;
         if (last_frame) {
             if (const std::string path = args.get("screenshot"); !path.empty()) {
                 auto px = dev.read_texture(frame);
