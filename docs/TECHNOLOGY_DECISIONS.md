@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0408: Eyes avert their gaze in conversation, modulated by speech and emotion
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Eyes (ADR-0362) locked onto a `target` or attended entity and held it for as long as it was there, so every talking character stared without a break; KNOWN_LIMITATIONS listed "no gaze avoidance or emotion-driven gaze". People hold mutual gaze about 70-75 % of the time when listening and about 40 % when speaking, look away in glances of about a second, more when thinking or ashamed and less when angry (Argyle and Cook, Gaze and Mutual Gaze; Doherty-Sneddon on gaze aversion during thought). Character systems in games (Unreal MetaHuman gaze tools, Ready At Dawn and Naughty Dog GDC talks) add exactly this to keep conversations alive.
+
+**Decision:**
+- `EyesComponent::gaze_aversion` (0.25) and `speaking_aversion` (0.55): share of time away from the focus while listening, and while the character's LipSync is playing. 0 stares as before.
+- While a focus exists the eyes alternate holds and look-aways with lognormal durations: look-aways average 1.1 s, holds are as long as the share needs (clamped 0.4-20 s); a new focus is always looked at first. A look-away offsets the fixation by 9-22 degrees to one side and 4-13 degrees down, or 6-13 degrees up when the emotion raises the eyes (thinking). Each switch starts a saccade, so gaze blinks and head follow work as for any gaze shift.
+- Expression profiles carry an aversion multiplier in `EyeBias::aversion` (shy 2.4, thinking 2.0, sad 1.7, afraid 1.5, worried 1.4, tired 1.3, confused 1.2; listening and contempt 0.6, determined 0.4, angry 0.3), blended with the emotion mix and intensity like the other gaze biases.
+- `EyesStatus::averted`/`aversions` and `entity:gaze().averted` report it (no new Luau name).
+
+**Consequences:** Conversations and NPCs that attend to the player look alive instead of locked on. Existing scenes change: anything with Eyes and a focus now looks away part of the time (set `gaze_aversion` and `speaking_aversion` to 0 for the old stare). Aversion is stochastic, not timed to phrase boundaries or turn-taking in the dialogue. Tests: `victus_animation_tests -tc="*social gaze*"`, `-tc="*avert their gaze*"`.
+
 ### ADR-0406: Scripts sculpt and paint terrain on a private run-time copy
 
 **Status:** Accepted (2026-12-18).

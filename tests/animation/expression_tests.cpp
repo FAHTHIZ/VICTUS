@@ -251,3 +251,26 @@ TEST_CASE("expression: layers compose with lip sync, which keeps part of the smi
     r.run(1.5f);
     CHECK(r.w("mouthSmile_L") == doctest::Approx(smiling).epsilon(0.03));
 }
+
+TEST_CASE("expression: shy characters avert their gaze more than angry ones (ADR-0408)") {
+    register_components();
+    const auto away = [](const char* emotion) {
+        Rig r;
+        r.eyes();
+        r.eyes().gaze_aversion = 0.25f;
+        r.expr().emotion = emotion;
+        const Entity partner = r.scene.create("Partner");
+        r.place(partner, {0.0f, 1.68f, 1.5f});
+        r.eyes().target = r.scene.uuid(partner);
+        int n = 0;
+        for (int i = 0; i < 60 * 90; ++i) {
+            r.run(1.0f / 60.0f);
+            if (eyes_status(r.scene, r.character).averted) ++n;
+        }
+        return static_cast<float>(n) / (60.0f * 90.0f);
+    };
+    const float shy = away("shy"), neutral = away("neutral"), angry = away("angry");
+    CHECK(shy > neutral + 0.1f);
+    CHECK(angry < neutral);
+    CHECK(angry < 0.15f);
+}
