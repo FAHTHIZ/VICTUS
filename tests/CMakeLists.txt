@@ -433,7 +433,7 @@ victus_add_test(victus_animation_tests
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 victus_add_test(victus_groom_tests
-    SOURCES groom/groom_tests.cpp
+    SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp
     DEPS VICTUS::Groom VICTUS::Core
     LABELS groom)
 

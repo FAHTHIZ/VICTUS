@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "victus/groom/simulation.hpp"
+
+#include "victus/core/jobs.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace victus::groom {
+namespace {
+
+using math::Quat;
+using math::Vec3;
+
+Vec3 place(const Attachment& at, Vec3 p) noexcept { return at.position + at.rotation.rotate(p * at.scale); }
+
+float len(Vec3 v) noexcept { return std::sqrt(math::dot(v, v)); }
+
+// Shortest rotation taking unit `a` to unit `b`.
+Quat between(Vec3 a, Vec3 b) noexcept {
+    const float d = math::dot(a, b);
+    if (d > 0.999999f) return {};
+    if (d < -0.999999f) {
+        Vec3 axis = math::cross(Vec3{1, 0, 0}, a);
+        if (math::dot(axis, axis) < 1e-6f) axis = math::cross(Vec3{0, 1, 0}, a);
+        return Quat::axis_angle(axis, 3.14159265f);
+    }
+    const Vec3 c = math::cross(a, b);
+    return math::normalize(Quat{c.x, c.y, c.z, 1.0f + d});
+}
+
+Vec3 unit(Vec3 v) noexcept {
+    const float l = len(v);
+    return l > 1e-12f ? v * (1.0f / l) : Vec3{0, 1, 0};
+}
+
+Attachment blend(const Attachment& a, const Attachment& b, float t) noexcept {
+    return {a.position + (b.position - a.position) * t, math::slerp(a.rotation, b.rotation, t), a.scale + (b.scale - a.scale) * t};
+}
+
+// Pushes `p` out of the colliders; returns the push (zero when free).
+Vec3 collide(Vec3& p, float margin, std::span<const Sphere> spheres, std::span<const Capsule> capsules) noexcept {
+    Vec3 push{};
+    for (const Sphere& s : spheres) {
+        const Vec3 d = p - s.centre;
+        const float r = s.radius + margin, l2 = math::dot(d, d);
+        if (l2 < r * r) {
+            const float l = std::sqrt(l2);
+            const Vec3 n = l > 1e-9f ? d * (1.0f / l) : Vec3{0, 1, 0};
+            const Vec3 q = s.centre + n * r;
+            push = push + (q - p);
+            p = q;
+        }
+    }
+    for (const Capsule& c : capsules) {
+        const Vec3 ab = c.b - c.a;
+        const float ab2 = math::dot(ab, ab);
+        const float t = ab2 > 0 ? std::clamp(math::dot(p - c.a, ab) / ab2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 k = c.a + ab * t, d = p - k;
+        const float r = c.radius + margin, l2 = math::dot(d, d);
+        if (l2 < r * r) {
+            const float l = std::sqrt(l2);
+            const Vec3 n = l > 1e-9f ? d * (1.0f / l) : Vec3{0, 1, 0};
+            const Vec3 q = k + n * r;
+            push = push + (q - p);
+            p = q;
+        }
+    }
+    return push;
+}
+
+} // namespace
+
+void GuideSim::reset(const Layer& layer, const Attachment& at) {
+    guides_ = static_cast<std::uint32_t>(layer.guides.size());
+    per_ = guides_ ? static_cast<std::uint32_t>(layer.guides[0].points.size()) : 0;
+    rest_.clear();
+    rest_.reserve(std::size_t(guides_) * per_);
+    for (const Guide& g : layer.guides) {
+        for (std::uint32_t j = 0; j < per_; ++j) rest_.push_back(j < g.points.size() ? g.points[j] : g.points.back());
+    }
+    rest_len_.assign(rest_.size(), 0.0f);
+    phase_.assign(guides_, 0.0f);
+    for (std::uint32_t g = 0; g < guides_; ++g) {
+        phase_[g] = static_cast<float>((g * 2654435761u) >> 8) * (6.2831853f / 16777216.0f);
+        for (std::uint32_t j = 1; j < per_; ++j)
+            rest_len_[g * per_ + j] = len(rest_[g * per_ + j] - rest_[g * per_ + j - 1]);
+    }
+    fix_.assign(rest_.size(), Vec3{});
+    time_ = 0;
+    snap(at);
+}
+
+void GuideSim::snap(const Attachment& at) {
+    pos_.resize(rest_.size());
+    for (std::size_t i = 0; i < rest_.size(); ++i) pos_[i] = place(at, rest_[i]);
+    prev_ = pos_;
+    at_ = at;
+    has_at_ = true;
+    stats_ = {};
+    stats_.guides = guides_;
+    stats_.points = static_cast<std::uint32_t>(pos_.size());
+}
+
+void GuideSim::step(float dt, const Attachment& at, const SimSettings& s, std::span<const Sphere> spheres,
+                    std::span<const Capsule> capsules, jobs::JobSystem* jobs) {
+    if (guides_ == 0) return;
+    if (!has_at_ || s.kinematic || !(dt > 0) || len(at.position - at_.position) > s.teleport_distance) {
+        const bool teleport = has_at_ && !s.kinematic && dt > 0;
+        snap(at);
+        stats_.reset = teleport;
+        return;
+    }
+    dt = std::min(dt, 1.0f / 15.0f); // a hitch is simulated as a slower frame, not a huge step
+    const std::uint32_t n = std::max(s.substeps, 1u);
+    const float h = dt / static_cast<float>(n);
+    const Attachment from = at_;
+    auto run = [&](std::size_t g0, std::size_t g1) {
+        for (std::uint32_t k = 0; k < n; ++k)
+            substep(h, blend(from, at, static_cast<float>(k + 1) / static_cast<float>(n)),
+                    blend(from, at, static_cast<float>(k + 1) / static_cast<float>(n)), time_ + h * static_cast<float>(k + 1), s,
+                    spheres, capsules, g0, g1);
+    };
+    if (jobs && guides_ >= 128)
+        jobs->parallel_for(0, guides_, 64, run);
+    else
+        run(0, guides_);
+    time_ += dt;
+    at_ = at;
+
+    stats_ = {};
+    stats_.guides = guides_;
+    stats_.points = static_cast<std::uint32_t>(pos_.size());
+    for (std::uint32_t g = 0; g < guides_; ++g)
+        for (std::uint32_t j = 1; j < per_; ++j) {
+            const std::size_t i = std::size_t(g) * per_ + j;
+            const float r = rest_len_[i] * at.scale;
+            if (r > 0) stats_.max_stretch = std::max(stats_.max_stretch, std::abs(len(pos_[i] - pos_[i - 1]) / r - 1.0f));
+            Vec3 p = pos_[i];
+            const Vec3 push = collide(p, 0.0f, spheres, capsules);
+            stats_.max_penetration = std::max(stats_.max_penetration, len(push));
+        }
+}
+
+void GuideSim::substep(float h, const Attachment&, const Attachment& to, float t, const SimSettings& s,
+                       std::span<const Sphere> spheres, std::span<const Capsule> capsules, std::size_t g0, std::size_t g1) {
+    const float keep = std::exp(-std::max(s.damping, 0.0f) * h);
+    const float drag = 1.0f - std::exp(-std::max(s.drag, 0.0f) * h);
+    const float vmax = s.max_speed * h;
+    const float gs = std::clamp(s.global_stiffness, 0.0f, 1.0f), ls = std::clamp(s.local_stiffness, 0.0f, 1.0f);
+    const float margin = s.collision_margin;
+    const bool windy = math::dot(s.wind, s.wind) > 0;
+    const std::uint32_t iters = std::max(s.iterations, 1u);
+    const float last = static_cast<float>(std::max(per_, 2u) - 1);
+    for (std::size_t g = g0; g < g1; ++g) {
+        Vec3* p = pos_.data() + g * per_;
+        Vec3* q = prev_.data() + g * per_;
+        const Vec3* r = rest_.data() + g * per_;
+        const float* rl = rest_len_.data() + g * per_;
+        Vec3* fx = fix_.data() + g * per_;
+        // Wind with per-guide gusts (two incommensurate sines, cheap and smooth).
+        Vec3 wind = s.wind;
+        if (windy && s.wind_turbulence > 0) {
+            const float ph = phase_[g];
+            const float gust = 1.0f + s.wind_turbulence * (0.6f * std::sin(1.7f * t + ph) + 0.4f * std::sin(4.3f * t + 2.1f * ph));
+            const Vec3 side = math::cross(unit(s.wind), Vec3{0, 1, 0});
+            wind = s.wind * gust + side * (len(s.wind) * s.wind_turbulence * 0.3f * std::sin(2.9f * t + 1.3f * ph));
+        }
+        // Integrate (Verlet with damping, gravity, wind drag); the root is pinned.
+        const Vec3 root = place(to, r[0]);
+        q[0] = p[0];
+        p[0] = root;
+        for (std::uint32_t j = 1; j < per_; ++j) {
+            Vec3 v = (p[j] - q[j]) * keep;
+            if (windy) v = v + (wind * h - v) * drag;
+            const float sp = len(v);
+            if (sp > vmax) v = v * (vmax / sp);
+            q[j] = p[j];
+            p[j] = p[j] + v + s.gravity * (h * h);
+        }
+        for (std::uint32_t it = 0; it < iters; ++it) {
+            // Shape: global pull to the attached rest pose (stronger at the root) and local pull of
+            // each segment toward its rest bend relative to its parent segment.
+            Vec3 parent_rest = unit(to.rotation.rotate(r[1] - r[0]));
+            Vec3 parent_now = parent_rest;
+            for (std::uint32_t j = 1; j < per_; ++j) {
+                const float u = static_cast<float>(j) / last;
+                const float gj = gs * (1.0f + (s.global_tip - 1.0f) * u);
+                if (gj > 0) p[j] = p[j] + (place(to, r[j]) - p[j]) * gj;
+                const Vec3 seg_rest = to.rotation.rotate(r[j] - r[j - 1]) * to.scale;
+                if (ls > 0) {
+                    const Vec3 target = p[j - 1] + between(parent_rest, parent_now).rotate(seg_rest);
+                    p[j] = p[j] + (target - p[j]) * (j == 1 ? std::max(ls, 0.9f) : ls);
+                }
+                parent_rest = unit(seg_rest);
+                parent_now = unit(p[j] - p[j - 1]);
+            }
+            // Inextensibility (follow-the-leader from the root) with collisions resolved point by point,
+            // so a contact bends the strand instead of stretching the segments after it.
+            for (std::uint32_t j = 1; j < per_; ++j) {
+                const float seg = rl[j] * to.scale;
+                const Vec3 before = p[j];
+                p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
+                const Vec3 push = collide(p[j], margin, spheres, capsules);
+                if (math::dot(push, push) > 0) {
+                    // Restore the length, then settle contact last: a draped strand may stretch a
+                    // fraction of a millimetre rather than sink into the body.
+                    p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
+                    collide(p[j], margin, spheres, capsules);
+                    if (s.friction > 0) {
+                        const Vec3 nrm = unit(push), v = p[j] - q[j];
+                        q[j] = q[j] + (v - nrm * math::dot(v, nrm)) * std::clamp(s.friction, 0.0f, 1.0f);
+                    }
+                }
+                fx[j] = p[j] - before;
+            }
+        }
+        // DFTL velocity correction: the FTL fix pushed into a point's child is removed from its velocity.
+        if (s.length_damping > 0)
+            for (std::uint32_t j = 1; j + 1 < per_; ++j) q[j] = q[j] + fx[j + 1] * s.length_damping;
+    }
+}
+
+} // namespace victus::groom
