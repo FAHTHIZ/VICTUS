@@ -27,6 +27,8 @@
 //   params[0].y  world size of one pixel per metre of view depth (2 tan(fov/2) / render height)
 //   params[0].z  minimum width in metres in shadow passes (dense hair casts a solid shadow; the
 //                hair shading model's layered shadow lookup turns it into transmittance)
+//   params[0].w  coverage floor (0..1): without TAA to resolve the dither, 1 draws widened
+//                strands solid (stable, slightly thicker hair) instead of as noise (ADR-0371)
 // VICTUS_STRAND_VARIANTS
 layout(location = 0) in vec3 in_pos; // x strand in the chunk, y point along it, z side (-1 or +1)
 layout(location = 2) in vec2 in_uv;  // x points per strand, y 0 at the root .. 1 at the tip
@@ -47,7 +49,8 @@ layout(location = 15) in vec4 in_prev_row2;
 layout(set = 0, binding = 15) uniform highp usampler2D vx_storage0;
 vec4 strand_vec4(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }
 #elif defined(VICTUS_MSL)
-layout(std430, set = 0, binding = 0) readonly buffer Joints { mat4 joints[]; } palette;
+// Metal (SDL_GPU): storage buffers follow the two uniform buffers, so the palette is buffer(2).
+layout(std430, set = 0, binding = 2) readonly buffer Joints { mat4 joints[]; } palette;
 vec4 strand_vec4(uint t) { return palette.joints[t >> 2u][int(t & 3u)]; }
 #else
 layout(std430, set = 0, binding = 0) readonly buffer Joints { mat4 joints[]; } palette;
@@ -126,6 +129,7 @@ StrandVertex strand_vertex(mat4 model, uint first, uint i, uint points, float si
         drawn = max(width, vx_material.params[0].x * pixel);
     }
     v.coverage = drawn > 0.0 ? clamp(width / drawn, 0.0, 1.0) : 0.0;
+    if (width > 0.0) v.coverage = max(v.coverage, clamp(vx_material.params[0].w, 0.0, 1.0));
     v.world = world + s * (0.5 * drawn * side);
     return v;
 }

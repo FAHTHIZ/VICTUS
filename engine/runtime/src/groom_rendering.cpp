@@ -50,6 +50,11 @@ void GroomCache::extract(scene::Scene& scene, render::GpuContext& ctx, render::S
     bool stage_checked = false;
     const float height = static_cast<float>(render_height ? render_height : 720u);
     const float pixel = 2.0f * std::tan(std::max(camera.fov_y, 1e-3f) * 0.5f) / height;
+    // Quality tiers (ADR-0371): hair_detail scales the size LOD is picked from; without TAA the
+    // coverage dither would show as noise, so strands draw solid at their widened width.
+    const render::RenderSettings& rs = renderer.settings();
+    const float detail = std::isfinite(rs.hair_detail) ? std::clamp(rs.hair_detail, 0.1f, 4.0f) : 1.0f;
+    const float coverage_floor = rs.taa || renderer.stats().taa ? 0.0f : 1.0f;
     const auto now = std::chrono::steady_clock::now();
     scene.world().each<groom::GroomComponent, scene::WorldTransform>(
         [&](scene::Entity e, const groom::GroomComponent& c, const scene::WorldTransform& wt) {
@@ -111,7 +116,7 @@ void GroomCache::extract(scene::Scene& scene, render::GpuContext& ctx, render::S
                         ls.sim.step(dt, at, ss, std::span(&head, 1), {}, jobs);
                     stats.groom_guides += ls.sim.guide_count();
                 }
-                const groom::Lod lod = groom::select_lod(px, c.quality, layer.style.segments);
+                const groom::Lod lod = groom::select_lod(px * detail, c.quality, layer.style.segments);
                 groom::deform_strands(layer, ls.sim.positions(), lod, ls.strands, jobs);
                 if (ls.strands.strands == 0) continue;
                 const std::uint32_t points = ls.strands.points_per_strand;
@@ -126,7 +131,7 @@ void GroomCache::extract(scene::Scene& scene, render::GpuContext& ctx, render::S
                 m.hair_tilt = c.shift;
                 m.hair_scatter = std::clamp(c.scatter, 0.0f, 1.0f) / 0.6f;
                 m.vertex_stage = stage;
-                m.shader_params[0] = {1.0f, pixel, 0.0015f, 0.0f};
+                m.shader_params[0] = {1.0f, pixel, 0.0015f, coverage_floor};
                 const std::uint32_t strands_per = render::kStrandChunkStrands;
                 for (std::uint32_t k = 0; k < chunks; ++k) {
                     Aabb b;

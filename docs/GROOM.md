@@ -56,7 +56,7 @@ ADR-0369. Strands render through the existing skinned-instance path:
 | `hair_shadow_density` | how fast light dies inside the hair volume (1/m) |
 | `roughness` | longitudinal width of the highlights |
 
-Strands thinner than a pixel are drawn one pixel wide and keep their true share of it through a per-strand dither that TAA resolves; keep TAA on for strand hair.
+Strands thinner than a pixel are drawn one pixel wide and keep their true share of it through a per-strand dither that TAA resolves. Without TAA (Low and Medium tiers) the runtime draws them solid instead, and `RenderSettings::hair_detail` lowers strand counts on those tiers (ADR-0371).
 
 ## Scene component
 
@@ -84,7 +84,8 @@ Masks come from `region_mask(surface, region, head_sphere, forward)` until heads
 | Guide simulation (ADR-0368) | done |
 | Strand rendering and hair shading (ADR-0369) | done |
 | Runtime: `Groom` scene component, head-joint attachment, per-frame sim, screen-size LOD, parallel deform, serialization (ADR-0370) | done |
-| Low tiers: guide-only and clump strands, card fallback, quality-tier budgets | next |
+| Quality-tier budgets and solid strands without TAA (ADR-0371) | done |
+| Low tiers: guide-only and clump strands, card fallback | next |
 | All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
 | Studio groom panel: preview, stats, LOD and sim controls, validation, profiling | planned |
 | GPU interpolation from guides, release benchmarks per tier | planned |
