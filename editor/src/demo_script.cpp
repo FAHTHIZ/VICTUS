@@ -3,6 +3,12 @@
 #include "victus/editor/demo_script.hpp"
 
 #include "victus/editor/editor.hpp"
+#include "widgets.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
 
 #include <charconv>
 #include <format>
@@ -75,12 +81,17 @@ Result<std::vector<DemoAction>> parse_demo_script(std::string_view text) {
             const std::string_view dir = next_word(line);
             if (a.arg.empty() || (dir != "down" && dir != "up")) return bad("key takes a key name and down or up");
             a.down = dir == "down";
+        } else if (verb == "pointer") {
+            a.kind = K::Pointer;
+            const std::string_view v = next_word(line);
+            if (v != "on" && v != "off") return bad("pointer takes on or off");
+            a.down = v == "on";
         } else if (verb == "tap") {
             a.kind = K::Tap;
             a.arg = std::string(next_word(line));
             if (a.arg.empty()) return bad("tap takes a key name");
         } else {
-            return bad(std::format("unknown action '{}' (lesson, step, play, stop, select, save, key, tap, notify, quit)", verb));
+            return bad(std::format("unknown action '{}' (lesson, step, play, stop, select, save, key, tap, notify, pointer, quit)", verb));
         }
         if (!trim(line).empty()) return bad(std::format("unexpected '{}'", trim(line)));
         out.push_back(std::move(a));
@@ -88,10 +99,94 @@ Result<std::vector<DemoAction>> parse_demo_script(std::string_view text) {
     return out;
 }
 
+DemoDirector::DemoDirector(std::vector<DemoAction> actions) : actions_(std::move(actions)) {
+    using K = DemoAction::Kind;
+    targets_.resize(actions_.size());
+    bool aim_viewport = false;
+    for (std::size_t i = 0; i < actions_.size(); ++i) {
+        switch (actions_[i].kind) {
+        case K::Step: targets_[i] = "lesson.step"; break;
+        case K::Play: targets_[i] = "toolbar.play", aim_viewport = true; break;
+        case K::Stop: targets_[i] = "toolbar.stop", aim_viewport = false; break;
+        case K::Save: targets_[i] = "toolbar.save"; break;
+        case K::Key:
+        case K::Tap:
+            // The lessons say "click the viewport" before playing, so the pointer does that.
+            if (aim_viewport) targets_[i] = "viewport";
+            aim_viewport = false;
+            break;
+        default: break;
+        }
+    }
+}
+
+namespace {
+
+bool anchor_centre(const std::string& name, float out[2]) {
+    ImVec2 lo, hi;
+    if (name.empty() || !kit::find_anchor(name, lo, hi)) return false;
+    // Buttons are clicked in the middle; the viewport off to the lower right, so the pointer
+    // does not sit on the player the camera follows.
+    const float fx = name == "viewport" ? 0.8f : 0.5f, fy = name == "viewport" ? 0.85f : 0.5f;
+    out[0] = lo.x + (hi.x - lo.x) * fx;
+    out[1] = lo.y + (hi.y - lo.y) * fy;
+    return true;
+}
+
+} // namespace
+
+void DemoDirector::draw_pointer(float seconds) {
+    if (!pointer_) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (pos_[0] < 0) {
+        if (!anchor_centre("viewport", pos_)) pos_[0] = display.x * 0.5f, pos_[1] = display.y * 0.5f;
+    }
+    // Glide toward the next action that presses something, arriving just before it runs.
+    constexpr float kGlide = 0.7f, kSettle = 0.1f;
+    for (std::size_t j = next_; j < actions_.size(); ++j) {
+        if (targets_[j].empty()) continue;
+        const float start = actions_[j].time - kGlide;
+        if (seconds < start) break;
+        float to[2];
+        if (!anchor_centre(targets_[j], to)) break;
+        if (glide_ != j) {
+            glide_ = j;
+            from_[0] = pos_[0], from_[1] = pos_[1];
+        }
+        const float u = std::clamp((seconds - start) / (kGlide - kSettle), 0.0f, 1.0f);
+        const float s = u * u * (3.0f - 2.0f * u);
+        pos_[0] = from_[0] + (to[0] - from_[0]) * s;
+        pos_[1] = from_[1] + (to[1] - from_[1]) * s;
+        break;
+    }
+    const ImVec2 p(std::round(pos_[0]), std::round(pos_[1]));
+    if (click_time_ >= 0 && seconds - click_time_ < 0.45f) {
+        const float k = (seconds - click_time_) / 0.45f;
+        dl->AddCircle(p, 6.0f + 22.0f * k, IM_COL32(255, 170, 40, static_cast<int>(230 * (1.0f - k))), 32, 3.0f);
+        dl->AddCircleFilled(p, 9.0f * (1.0f - k), IM_COL32(255, 170, 40, static_cast<int>(120 * (1.0f - k))));
+    }
+    // A classic arrow pointer, white with a dark outline, tip at the point.
+    constexpr float kS = 1.35f;
+    const ImVec2 arrow[] = {{0, 0}, {0, 17}, {4, 13}, {7, 20}, {10, 19}, {7, 12}, {12, 12}};
+    ImVec2 pts[7];
+    for (int i = 0; i < 7; ++i) pts[i] = ImVec2(p.x + arrow[i].x * kS, p.y + arrow[i].y * kS);
+    ImVec2 shadow[7];
+    for (int i = 0; i < 7; ++i) shadow[i] = ImVec2(pts[i].x + 1.5f, pts[i].y + 2.0f);
+    dl->AddConcavePolyFilled(shadow, 7, IM_COL32(0, 0, 0, 90));
+    dl->AddConcavePolyFilled(pts, 7, IM_COL32(255, 255, 255, 255));
+    dl->AddPolyline(pts, 7, IM_COL32(20, 20, 24, 255), 1.5f, ImDrawFlags_Closed);
+}
+
 bool DemoDirector::update(Editor& ed, float seconds) {
     while (next_ < actions_.size() && actions_[next_].time <= seconds) {
+        const std::size_t index = next_;
         const DemoAction& a = actions_[next_++];
         using K = DemoAction::Kind;
+        if (float at[2]; anchor_centre(targets_[index], at)) {
+            pos_[0] = at[0], pos_[1] = at[1];
+            click_time_ = seconds;
+        }
         switch (a.kind) {
         case K::Lesson: (void)ed.start_lesson(a.arg == "2d" ? Lesson::First2D : Lesson::First3D); break;
         case K::Step: ed.run_lesson_step(); break;
@@ -116,6 +211,7 @@ bool DemoDirector::update(Editor& ed, float seconds) {
             input_.set_key(a.arg, a.kind == K::Tap || a.down);
             if (a.kind == K::Tap) taps_.push_back(a.arg);
             break;
+        case K::Pointer: pointer_ = a.down; break;
         case K::Quit: return false;
         }
     }

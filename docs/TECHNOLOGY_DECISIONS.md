@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0400: Demo recordings show a pointer; narrow Inspector fields fit their numbers
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The narrated tutorial videos (ADR-0398) showed things happening with nothing showing what was clicked. Demo actions call Studio functions directly, so there is no real mouse to capture. The recordings also showed two beginner problems: narrow Inspector columns cut numbers off ("1.0" for "1.000" in Tint and UV Region), and in a short Getting Started panel the current step's button from step 3 onwards was below the fold with nothing showing that it was there.
+
+**Decision:** Controls a timeline presses register a named screen rectangle with `kit::mark_anchor` (clipped to what their window shows): `lesson.step`, `toolbar.play`, `toolbar.stop`, `toolbar.save` and `viewport`. `DemoDirector::draw_pointer` draws an arrow pointer on the foreground draw list that glides to the control of the next action over 0.6 s, arrives 0.1 s before it runs and shows an orange click ripple; the first key after Play aims at the lower right of the viewport ("click the viewport"). A `pointer on|off` verb hides it. `kit::fit_float_format` picks the most decimals (up to the field's own) that fit every value of a 2-, 3- or 4-component drag field at the current width; `kit::color_edit` shows the R G B A numbers when they fit and only a swatch (values in its tooltip, picker on click) when they do not, like Unity's and Godot's colour fields. The Getting Started panel scrolls a newly current step's button into view once.
+
+**Consequences:** Recordings show every click. Display rounding never changes stored values: dragging and Ctrl+click typing keep full precision. Anchors are kept from the previous frame, so a control that moves in the frame its action runs is clicked where it was. docs/FIRST_HOUR_COMPARISON.md records the first-hour comparison with other engines that found these problems.
+
 ### ADR-0399: The 3D lesson runs away from the camera
 
 **Status:** Accepted (2026-12-18).

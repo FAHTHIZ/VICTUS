@@ -13,6 +13,7 @@
 #include "victus/ui/style.hpp"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <array>
 #include <filesystem>
@@ -145,6 +146,7 @@ bool Editor::start_lesson(Lesson l) {
     if (auto st = save_scene_as(rel); !st.ok()) notify(st.error().message, true);
     lesson_ = l;
     lesson_step_ = 0;
+    lesson_scrolled_ = static_cast<std::size_t>(-1);
     lesson_won_ = false;
     show_panel(Panel::GettingStarted);
     notify(two_d ? "Lesson started: your first 2D game" : "Lesson started: your first 3D game");
@@ -337,6 +339,13 @@ void Editor::draw_lesson() {
             ImGui::PopTextWrapPos();
             ImGui::Dummy(ImVec2(0, tk::kSpace1));
             if (kit::icon_text_button(kSteps[i].action, kit::Icon::Rocket, true)) run_lesson_step();
+            kit::mark_anchor("lesson.step");
+            // A new current step scrolls its button into view once (ADR-0400): in a short panel the
+            // button of step 3 onwards was below the fold, and nothing showed that it was there.
+            if (lesson_scrolled_ != i) {
+                lesson_scrolled_ = i;
+                ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+            }
             ImGui::Unindent(tk::kSpace4);
             ImGui::Dummy(ImVec2(0, tk::kSpace2));
         }

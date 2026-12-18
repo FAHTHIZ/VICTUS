@@ -1393,6 +1393,7 @@ private:
     void draw_lesson_picker();
     Lesson lesson_{Lesson::None};
     std::size_t lesson_step_{0};
+    std::size_t lesson_scrolled_{static_cast<std::size_t>(-1)}; // step last scrolled into view
     bool lesson_won_{false};
     bool add_component_raw(scene::Entity e, std::string_view id); // no undo (inside an inspector edit)
     std::unordered_set<Uuid, UuidHash> hierarchy_keep_, hierarchy_reveal_;

@@ -89,6 +89,22 @@ bool icon_button(const char* id, Icon icon, const char* tooltip, bool selected =
 /// A button with a leading icon and a text label. `primary` uses the accent fill.
 bool icon_text_button(const char* label, Icon icon, bool primary = false, bool enabled = true, ImVec2 size = {0, 0});
 
+/// Named screen rectangles of the controls a demo timeline presses (ADR-0400), so a recording
+/// can show a pointer moving to them. mark_anchor() stores the last item's rectangle (or the one
+/// given); find_anchor() returns the latest one under that name.
+void mark_anchor(const char* name);
+void mark_anchor(const char* name, ImVec2 min, ImVec2 max);
+[[nodiscard]] bool find_anchor(std::string_view name, ImVec2& min, ImVec2& max);
+
+/// printf format for an `n`-component drag field at the next item width: `decimals` places when
+/// every value fits its box, fewer when the column is narrow, so "1.000" never shows as "1.0".
+/// Dragging and Ctrl+click typing keep full precision; only the display rounds.
+const char* fit_float_format(const float* v, int n, int decimals = 3);
+
+/// Colour field that shows R G B (A) numbers when the column has room for them and only a
+/// swatch when it does not (click it for the picker, hover for the values).
+bool color_edit(const char* label, float* rgba, bool alpha);
+
 /// Bold section heading (Inter Bold at `scale` x the base size) with optional muted subtitle.
 void heading(std::string_view text, float scale = ui::tokens::kTypeHeading);
 void subtitle(std::string_view text);
