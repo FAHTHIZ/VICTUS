@@ -179,6 +179,7 @@
         "add_tag",
         "add_torque",
         "anim_controller",
+        "anim_events",
         "anim_layer_weight",
         "anim_param",
         "anim_state",

@@ -426,7 +426,7 @@ if(VICTUS_WITH_GRAPHICS)
 endif()
 victus_add_test(victus_animation_tests
     SOURCES animation/animation_tests.cpp animation/sprite_animation_tests.cpp animation/controller_tests.cpp animation/ik_tests.cpp animation/layer_tests.cpp animation/retarget_tests.cpp animation/morph_tests.cpp animation/crowd_tests.cpp
-        animation/spring_tests.cpp animation/clip_pipeline_tests.cpp ${_victus_anim_extra_sources}
+        animation/spring_tests.cpp animation/clip_pipeline_tests.cpp animation/event_tests.cpp ${_victus_anim_extra_sources}
     DEPS VICTUS::Animation VICTUS::Core victus_cgltf ${_victus_anim_extra_deps}
     LABELS animation)
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

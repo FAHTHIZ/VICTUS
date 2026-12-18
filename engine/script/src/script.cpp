@@ -51,6 +51,7 @@ void open_victus_libs(lua_State* L) {
                                 {"anim_trigger", entity_anim_trigger},
                                 {"reset_anim_trigger", entity_reset_anim_trigger},
                                 {"anim_state", entity_anim_state},
+                                {"anim_events", entity_anim_events},
                                 {"anim_controller", entity_anim_controller},
                                 {"set_anim_layer_weight", entity_set_anim_layer_weight},
                                 {"anim_layer_weight", entity_anim_layer_weight},

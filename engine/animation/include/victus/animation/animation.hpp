@@ -54,10 +54,20 @@ struct Channel {
     }
 };
 
+// A named point in a clip (ADR-0321): a footstep, a weapon's hit frame, a hand-off. Playback fires
+// an AnimationEvent each time it passes the marker; marker-synced blends and transitions (ADR-0322)
+// line clips up by them. Controllers add markers by clip name (ControllerMarker).
+struct ClipMarker {
+    std::string name;
+    float time{0}; // seconds, 0..duration
+    friend bool operator==(const ClipMarker&, const ClipMarker&) = default;
+};
+
 struct Clip {
     std::string name;
     float duration{0}; // seconds (last key time)
     std::vector<Channel> channels;
+    std::vector<ClipMarker> markers; // any order; validate() checks names and times
 };
 
 struct NodePose {
@@ -105,7 +115,8 @@ struct MorphNode {
 // Weights channels of nodes without targets, or wider than the node's target count, are dropped.
 void expand_morph_weights(AnimationSet& set, std::span<const MorphNode> morphs);
 
-// Validates node indices, key ordering, finite values and value counts.
+// Validates node indices, key ordering, finite values and value counts, and that markers have a
+// name and a time inside the clip.
 [[nodiscard]] Status validate(const Clip& clip, std::size_t node_count);
 
 // Keyframe reduction (as Unity's import option): removes keys that interpolation between the kept
@@ -171,6 +182,19 @@ struct AnimatorComponent {
     float detail_fade{0.3f};
 };
 
+// A marker that playback passed during the latest update of one Animator (ADR-0321).
+struct AnimationEvent {
+    std::string name;  // marker name
+    std::string clip;  // clip the marker belongs to
+    std::string state; // controller state playing the clip ("" in plain clip mode)
+    std::string layer; // controller layer ("" for the base layer and plain clips)
+    // Share of the pose of the state that fired it: cross-fade weight x layer weight. A blend
+    // space fires the markers of its highest-weight clip only, at the state's weight.
+    float weight{1};
+    float time{0};     // marker time in the clip, seconds
+};
+inline constexpr std::size_t kMaxEventsPerUpdate = 64; // per Animator; further events are dropped
+
 // Root motion extracted by the latest update of one Animator.
 struct RootMotion {
     bool active{false};    // a root-motion state contributed this update
@@ -225,6 +249,7 @@ struct AnimatorStatus {
 struct AnimationStats {
     std::uint32_t animators{0}, channels_sampled{0}, nodes_written{0}, missing_models{0};
     std::uint32_t controlled{0}, transitions{0}, controller_errors{0};
+    std::uint32_t events{0}; // AnimationEvents fired by the latest update (ADR-0321)
     std::uint32_t lod_skipped{0}; // animators not due this frame under simulation LOD (ADR-0165)
     std::uint32_t detail_reduced{0}; // animators with detail joints eased out by skeleton LOD (ADR-0221)
     IkStats ik; // inverse kinematics applied after the animated pose (ik.hpp)
@@ -305,6 +330,11 @@ public:
     bool update_entity(scene::Scene& scene, scene::Entity e, float dt);
     // Root motion of the entity's latest update (zero when none).
     [[nodiscard]] RootMotion root_motion(scene::Scene& scene, scene::Entity e);
+    // Markers passed by the entity's latest update (ADR-0321), in the order they were passed per
+    // state; empty when none fired, the entity has no Animator or simulation LOD skipped it. A
+    // marker name fires at most once per layer per update (the highest-weight occurrence wins), so
+    // a cross-fade between two walk cycles does not double a footstep.
+    [[nodiscard]] std::vector<AnimationEvent> events(scene::Scene& scene, scene::Entity e);
     // Starts `clip` on the entity's Animator. fade < 0 uses the component's crossfade.
     // Returns false when the entity has no Animator or the clip does not exist.
     bool play(scene::Scene& scene, scene::Entity e, std::string_view clip, float fade = -1.0f, bool restart = true);

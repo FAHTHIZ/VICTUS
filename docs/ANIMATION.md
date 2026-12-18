@@ -103,6 +103,47 @@ end
 
 `entity:root_motion()` returns `{active, applied, position, yaw}`; `active` is false when no root-motion state contributed. A full 360° turn inside one clip cannot be represented (each cycle's turn is taken as the shortest angle).
 
+### Markers and events
+
+A marker is a named point in a clip: a footstep, the frame a sword hits, the moment a hand lets go. Each time playback passes a marker, the Animator reports an animation event for that update, and scripts read it with `entity:anim_events()` (ADR-0321).
+
+Markers come from two places. A `Clip` can carry its own `markers` (C++, procedural clips, retargeted clips keep them). A controller can also add markers by clip name:
+
+```json
+"markers": [
+  { "clip": "Walk", "name": "foot_l", "at": 0.0 },
+  { "clip": "Walk", "name": "foot_r", "at": 0.5 },
+  { "clip": "Attack", "name": "hit", "time": 0.32 }
+]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `clip` | Clip name. The marker applies wherever the controller (or one of its layers) plays that clip. |
+| `name` | Event name, 1 to 256 bytes. Several markers may share a name. |
+| `at` / `time` | Position: `at` is normalized (0 to 1 of the clip), `time` is seconds (clamped to the clip). Give exactly one. |
+
+Layers use the controller's markers and cannot declare their own. Rules:
+
+- A marker fires on the update whose playback passes it. A marker at the start fires when the clip or state starts (also when a transition enters it at that offset). On a loop, the end of the clip is the same point as the start of the next cycle.
+- A long update (a slow frame, or simulation LOD catching up) fires each marker at most once, and a marker name fires at most once per layer per update; if two states pass it in the same update, the one with the higher weight is kept. So a cross-fade between two walk cycles does not play two footsteps.
+- A blend space fires only the markers of its highest-weight clip. Put the same marker names on every clip of a locomotion blend.
+- Events from the state fading out keep firing at their weight in the pose. `weight` is the state's cross-fade weight times the layer weight.
+- Paused Animators fire nothing. Backward playback fires markers in reverse order.
+- An Animator that simulation LOD skips this frame reports no events; the frame that catches up fires what was passed.
+
+```lua
+function Player:update(dt)
+    for _, ev in ipairs(self.robot:anim_events()) do
+        if (ev.name == "foot_l" or ev.name == "foot_r") and ev.weight >= 0.5 then
+            audio.play("sfx/step.wav", { position = self.entity.world_position })
+        end
+    end
+end
+```
+
+Each event is `{name, clip, state, layer, weight, time}`. `state` and `layer` are empty in plain clip mode and on the base layer, and `time` is the marker's time in its clip in seconds. In C++, `AnimationSystem::events(scene, entity)` returns the same list as `AnimationEvent`s, and `AnimationStats::events` counts the events fired in the latest update. Each Animator keeps at most 64 events per update.
+
 ## Errors
 
 `victus check` and `victus export` parse every `.vanim` and fail on the first problem in each, naming its element (`transitions[2].conditions[0]: unknown parameter "speeed"`). `victus check` also warns when a controller names a clip the Animator's model lacks, or takes root motion from a node it lacks. At run time a controller that fails to load is logged once and the Animator falls back to playing its `clip` directly; a missing clip is logged once and contributes the rest pose.
@@ -120,6 +161,7 @@ Luau (on an entity with an `Animator`; all return `false`/`nil` until the animat
 | `entity:anim_trigger(name)` / `entity:reset_anim_trigger(name)` | Sets or clears a trigger (`false` for non-trigger parameters). The transition that fires on it consumes it. |
 | `entity:anim_state()` | The current state's name, or `nil`. |
 | `entity:anim_controller()` | `{valid, controller, error, state, previous_state, normalized_time, blend, states, parameters = {name = value}, types = {name = "float"\|"int"\|"bool"\|"trigger"}, weights = {{clip, weight, missing}}}` |
+| `entity:anim_events()` | `{{name, clip, state, layer, weight, time}}`: the markers the latest update passed (see Markers and events). |
 | `entity:root_motion()` | `{active, applied, position, yaw}`: world-space travel and turn of the latest update of a root-motion state (see Root motion). |
 | `entity:play_animation(state, fade?)` | With a controller, jumps to a state by name. |
 | `entity:animation()` | Also reports `controlled`, `state` and `normalized_time`. |
