@@ -1189,15 +1189,66 @@ int entity_morph_weight(lua_State* L) {
     return 1;
 }
 
-// entity:speak(text [, duration]) -> bool: lip-syncs a typed line on the character (ADR-0349).
-// duration > 0 fits the line into that many seconds (to match a voice clip).
+// entity:speak(text [, duration | opts]) -> bool: lip-syncs a typed line on the character (ADR-0349).
+// A number fits the line into that many seconds (to match a voice clip). A table (ADR-0395):
+//   { voice = "audio/line.ogg" | true, play = true, volume = 1, bus = "Voice", duration = 0 }
+// `voice` aligns the mouth to the recording's loudness (decoded once per path); `true` uses the
+// entity's own AudioSource clip. `play` (default true) starts the clip: the AudioSource when
+// voice = true, otherwise a one-shot at the entity. Empty text lip-syncs from the recording alone.
+// Without an audio engine, or if the clip cannot be read, the line still lip-syncs from its text.
 int entity_speak(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
     std::size_t n = 0;
     const char* text = luaL_checklstring(L, 2, &n);
-    const auto duration = static_cast<float>(luaL_optnumber(L, 3, 0.0));
-    lua_pushboolean(L, animation::speak(s, e, std::string_view{text, n}, nullptr, duration));
+    float duration = 0.0f;
+    std::string clip;
+    bool from_source = false, play = true;
+    audio::OneShot shot;
+    shot.bus = audio::Bus::Voice;
+    if (lua_istable(L, 3)) {
+        lua_getfield(L, 3, "voice");
+        if (lua_isboolean(L, -1)) from_source = lua_toboolean(L, -1) != 0;
+        else if (!lua_isnil(L, -1)) clip = luaL_checkstring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "play");
+        if (!lua_isnil(L, -1)) play = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "duration");
+        if (!lua_isnil(L, -1)) duration = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "volume");
+        if (!lua_isnil(L, -1)) shot.volume = static_cast<float>(luaL_checknumber(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "bus");
+        if (!lua_isnil(L, -1)) {
+            const char* bus = luaL_checkstring(L, -1);
+            const auto b = audio::parse_bus(bus);
+            if (!b) luaL_error(L, "unknown audio bus '%s' (Master, Music, Sfx, Ui, Ambient, Voice)", bus);
+            shot.bus = *b;
+        }
+        lua_pop(L, 1);
+    } else if (!lua_isnoneornil(L, 3)) {
+        duration = static_cast<float>(luaL_checknumber(L, 3));
+    }
+    if (from_source) {
+        if (const auto* src = s.world().get<audio::AudioSourceComponent>(e)) clip = src->clip;
+        else luaL_error(L, "entity:speak voice = true needs an AudioSource on the entity");
+    }
+    const animation::VoiceEnvelope* voice = clip.empty() ? nullptr : lip_sync_voice(host_of(L), e, clip);
+    const bool ok = animation::speak(s, e, std::string_view{text, n}, voice, duration);
+    if (ok && play && !clip.empty()) {
+        if (auto* a = audio::engine_of(s)) {
+            if (from_source) {
+                (void)a->play(s, e);
+            } else {
+                if (const auto* w = s.world().get<scene::WorldTransform>(e)) shot.position = w->matrix[3].xyz();
+                else if (const auto* t = s.world().get<scene::Transform>(e)) shot.position = t->position;
+                (void)a->play_one_shot(clip, shot);
+            }
+        }
+    }
+    lua_pushboolean(L, ok);
     return 1;
 }
 
@@ -1215,7 +1266,8 @@ int entity_is_speaking(lua_State* L) {
     return 1;
 }
 
-// entity:speech() -> {playing, time, duration, viseme, phonemes} | nil without a LipSync
+// entity:speech() -> {playing, time, duration, viseme, phonemes, voiced} | nil without a LipSync
+// (voiced: the line follows a recording, ADR-0395)
 int entity_speech(lua_State* L) {
     auto& s = scene_of(L);
     const animation::LipSyncStatus st = animation::lipsync_status(s, check_live(L, 1, s));
@@ -1223,7 +1275,9 @@ int entity_speech(lua_State* L) {
         lua_pushnil(L);
         return 1;
     }
-    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 6);
+    lua_pushboolean(L, st.has_voice);
+    lua_setfield(L, -2, "voiced");
     lua_pushboolean(L, st.playing);
     lua_setfield(L, -2, "playing");
     lua_pushnumber(L, st.time);

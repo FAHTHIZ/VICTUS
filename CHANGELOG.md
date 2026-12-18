@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- `entity:speak(text, { voice = clip | true })` plays a voice clip or the entity's AudioSource and moves the mouth with the recording; `entity:speech().voiced` (ADR-0395).
 - Scene: `Light` has `enabled` and `Sprite` has `visible`, so either can be switched off and on again without losing its intensity or tint. Trigger Show and Hide now switch lights and 2D lights too, and a half-transparent sprite comes back half-transparent; `entity:set_visible` works on sprites and lights (ADR-0394).
 - Audio: opt-in microphone with voice activity detection. `audio.microphone_start(opts)` opens the default capture device (returning `false, reason` when there is none), `audio.microphone()` reports `speaking`, the level and the room's noise floor, and `audio.microphone_stop()` closes it. Audio is analysed and discarded, never kept. C++ `AudioEngine::microphone()`, `audio::VoiceDetector` (ADR-0393).
 - Rendering: `shadow_only` render layer. A MeshRenderer on it casts into every shadow map and is never drawn in the main view or reflections; pair it with a `reflection_only` twin for something that is only in the mirror but still has a shadow in the room. Luau `entity:set_render_layer("shadow_only")` (ADR-0392).

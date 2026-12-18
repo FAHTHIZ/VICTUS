@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0395: entity:speak follows a voice clip
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Lip sync (ADR-0349) aligns a line to a recording's loudness, but only conversations (`#voice=` lines) and C++ could hand it the envelope. A script playing a voiced line had to guess `duration`, so mouths ran ahead of or behind the voice, and nothing linked the mouth to the AudioSource that was speaking.
+
+**Decision:**
+- `entity:speak(text, opts)` takes a table as well as the old number: `{ voice = path | true, play = true, volume = 1, bus = "Voice", duration = 0 }`.
+- `voice = path` decodes the clip once per path through the cache conversations already use, aligns the line to its voiced frames and (with `play`) starts it as a one-shot at the entity on the Voice bus. `voice = true` takes the entity's own AudioSource clip and starts that source, so its spatial, filter and binaural settings apply.
+- Empty text lip-syncs from the recording alone. An unreadable clip warns once and the line falls back to the text (fitted to `duration`); no audio engine means the mouth moves silently.
+- `entity:speech()` gains `voiced`. No new names, so the 1.2 API snapshot is unchanged in shape.
+
+**Consequences:** Voiced lines in scripts need one call. Decoding is synchronous on first use, and a streamed or live source (the microphone, ADR-0393) cannot drive the mouth yet.
+
 ### ADR-0394: Lights and sprites can be switched off without losing their settings
 
 **Status:** Accepted (2026-12-18).

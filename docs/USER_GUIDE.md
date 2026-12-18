@@ -332,7 +332,7 @@ Lights and cameras in models: glTF files keep their lights (`KHR_lights_punctual
 
 Morph targets: faces and shapes exported with glTF morph targets (blend shapes) import with their names and default weights, and their weight animations play, cross-fade and layer like bone animation. From a script call `entity:set_morph_weight("Smile", 0.8)` (or a 1-based index) and read back with `entity:morph_weight("Smile")`; `entity:morph_targets()` lists the names. See [Morph targets](ANIMATION.md#morph-targets).
 
-Lip sync: add a LipSync component to a character (or call `entity:speak("Hello there!")` from a script, or the Speak Line node) and its mouth says the line, using its ARKit or `viseme_*` blend shapes and its `Jaw` joint. `entity:speak(text, seconds)` fits the line to a voice clip's length. See [Lip sync](ANIMATION.md#lip-sync).
+Lip sync: add a LipSync component to a character (or call `entity:speak("Hello there!")` from a script, or the Speak Line node) and its mouth says the line, using its ARKit or `viseme_*` blend shapes and its `Jaw` joint. `entity:speak(text, seconds)` fits the line to a voice clip's length; `entity:speak(text, { voice = "audio/line.ogg" })` plays the clip and moves the mouth with its loudness, and `{ voice = true }` uses the character's own AudioSource (ADR-0395). See [Lip sync](ANIMATION.md#lip-sync).
 
 ### Sprite animation
 
