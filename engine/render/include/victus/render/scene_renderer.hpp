@@ -154,6 +154,15 @@ struct Material {
     // by responsive * coverage, so the resolve trusts the current frame there (blended draws have
     // no motion vectors and would otherwise ghost when they move). 0 = off, the default.
     float responsive{0.0f};
+    // Strand hair shading model (ADR-0369, VICTUS MIMIC Groom): Marschner R/TT/TRT lobes along the
+    // mesh tangent (the strand direction) with approximate multiple scattering and a layered sun
+    // shadow that lets light through the hair in front. Meant for strand_vertex_stage() draws, whose
+    // vertex alpha is the strand's pixel coverage (dithered, resolved by TAA). base_color times the
+    // vertex colour is the fibre colour; roughness is the longitudinal roughness (about 0.25-0.4).
+    bool hair{false};
+    float hair_tilt{0.04f};             // cuticle tilt in radians (shifts R towards the root, TT/TRT to the tip)
+    float hair_scatter{1.0f};           // multiple-scattering strength (0 = single scattering only)
+    float hair_shadow_density{150.0f};  // 1/m: how quickly hair in front of a strand dims the sun
 };
 
 enum class FogMode : std::uint8_t { None, Linear, Exponential, ExponentialSquared };
@@ -1195,6 +1204,12 @@ public:
     // Drawn in the particle pass (soft depth fade), ordered back to front with particle batches.
     void submit_ribbons(std::span<const RibbonPoint> points, std::span<const std::uint32_t> strips,
                         const ParticleMaterial& material, const math::Aabb& bounds);
+    // Built-in vertex stage for groom strands (ADR-0369, strand.vert; layout in render/strands.hpp):
+    // set it as Material::vertex_stage (with Material::hair) and draw make_strand_chunk_mesh()
+    // through submit_skinned(), the strand points as the joint palette. Shadows, the motion pass
+    // and batching work as for any skinned draw. Owned by the renderer; null when the device lacks
+    // the shaders (the caller falls back to cards).
+    [[nodiscard]] const SurfaceVertexStage* strand_vertex_stage();
     // Local reflection probe: draws whose bounds centre lies inside `box` use the probe's cube
     // (box-projected) for reflections and its SH for diffuse light instead of the scene
     // environment; the smallest containing box wins. The map must outlive the frame.
@@ -1249,7 +1264,7 @@ public:
     // Every Material field packed as 32-bit words (floats by bit pattern); equal signatures mean
     // identical materials (ADR-0229). Public so file-local helpers in the renderer can fill it.
     struct MaterialSignature {
-        std::array<std::uint32_t, 80> words; // 74 used, padded to ten whole 32-byte hash blocks
+        std::array<std::uint32_t, 80> words; // 77 used, padded to ten whole 32-byte hash blocks
         bool operator==(const MaterialSignature&) const noexcept = default;
     };
 private:
@@ -1413,6 +1428,8 @@ private:
     rhi::PipelineDesc opaque_desc_, skinned_desc_, lightmap_desc_;
     rhi::PipelineDesc shadow_desc_;                    // sun/local/rain shadow depth (static)
     rhi::ShaderHandle pbr_fragment_, shadow_fragment_, shadow_alpha_fragment_;
+    std::optional<SurfaceVertexStage> strand_stage_; // ADR-0369, created on first use
+    bool strand_stage_failed_{false};
     // Vertex-function shadow pipelines by the stage's static shadow shader handle: [skinned * 2 + cut].
     std::unordered_map<std::uint64_t, std::array<rhi::PipelineHandle, 4>> surface_shadow_pipelines_;
     // Surface shader pipelines by shader handle: [blend][variant][double_sided]; all invalid

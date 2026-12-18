@@ -2,6 +2,7 @@
 // Built-in project templates. Each produces a scene that runs immediately (Play) with the
 // built-in behaviours, so a new project shows motion, lighting and a camera on first launch.
 #include "victus/animation/animation.hpp"
+#include "victus/groom/component.hpp"
 #include "victus/assets/material.hpp"
 #include "victus/render/image.hpp"
 #include "victus/ai/ai.hpp"
@@ -2992,6 +2993,7 @@ void register_components() {
     physics::register_components();
     audio::register_components();
     animation::register_components();
+    groom::register_components();
     particles::register_components();
     gameui::register_components();
     navigation::register_components();

@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: Apache-2.0
+// Groom strand rendering (ADR-0369): the strand chunk layout, and strands drawn through the
+// built-in strand vertex stage with the hair shading model: they cover the pixels they should,
+// thin strands keep a coverage share instead of vanishing or thickening, they shade by the hair
+// model, and they cast sun shadows.
+#include "gpu_fixture.hpp"
+#include "victus/render/scene_renderer.hpp"
+#include "victus/render/strands.hpp"
+#include "victus/groom/component.hpp"
+#include "victus/runtime/scene_rendering.hpp"
+#include "victus/scene/scene.hpp"
+
+#include <cmath>
+
+using namespace victus;
+using namespace victus::render;
+using victus::test::gpu;
+
+TEST_CASE("strand chunks: mesh encodes strand, point and side; packing pads the last chunk") {
+    const MeshData m = make_strand_chunk_mesh(5);
+    CHECK(m.vertices.size() == kStrandChunkStrands * 5 * 2);
+    CHECK(m.indices.size() == kStrandChunkStrands * 4 * 6);
+    CHECK(m.skinned());
+    CHECK(m.vertices[0].position == math::Vec3{0, 0, -1});
+    CHECK(m.vertices[1].position == math::Vec3{0, 0, 1});
+    CHECK(m.vertices.back().position == math::Vec3{kStrandChunkStrands - 1.0f, 4, 1});
+    CHECK(m.vertices.back().uv == math::Vec2{5, 1});
+    for (std::uint32_t i : m.indices) CHECK(i < m.vertices.size());
+    CHECK(make_strand_chunk_mesh(1).vertices.size() == kStrandChunkStrands * kMinStrandPoints * 2);
+
+    // 70 strands of 3 points: two chunks, the second padded with zero-width strands.
+    std::vector<math::Vec4> pts;
+    std::vector<math::Vec3> cols;
+    for (int s = 0; s < 70; ++s) {
+        for (int p = 0; p < 3; ++p) pts.push_back({float(s), float(p), 0, 0.001f});
+        cols.push_back({0.1f * float(s % 10), 0, 0});
+    }
+    std::vector<math::Mat4> out;
+    CHECK(pack_strand_chunks(pts, cols, 3, out) == 2);
+    CHECK(out.size() == 2 * strand_chunk_matrices(3));
+    const auto at = [&](std::size_t i) { return out[i / 4].c[i % 4]; };
+    CHECK(at(0).x == 0);
+    CHECK(at(2).y == 2);
+    CHECK(at(3).x == doctest::Approx(0.0f)); // colour of strand 0
+    CHECK(at(3).w == 1);
+    const std::size_t s69 = 69 * strand_stride(3);
+    CHECK(at(s69).x == 69);
+    CHECK(at(s69 + 3).x == doctest::Approx(0.9f));
+    CHECK(at(70 * strand_stride(3)).w == 0); // padding
+    CHECK(pack_strand_chunks(pts, cols, 1, out) == 0);
+    CHECK(out.empty());
+}
+
+namespace {
+constexpr std::uint32_t W = 160, H = 120;
+
+// A sheet of vertical strands hanging in front of the camera, x in [-0.3, 0.3], y in [-0.3, 0.3].
+void hanging_sheet(std::uint32_t strands, float width, std::vector<math::Mat4>& out, std::uint32_t& chunks) {
+    constexpr std::uint32_t points = 9;
+    std::vector<math::Vec4> pts;
+    std::vector<math::Vec3> cols;
+    for (std::uint32_t s = 0; s < strands; ++s) {
+        const float x = -0.3f + 0.6f * (static_cast<float>(s) + 0.5f) / static_cast<float>(strands);
+        for (std::uint32_t p = 0; p < points; ++p) {
+            const float t = static_cast<float>(p) / (points - 1);
+            pts.push_back({x + 0.01f * std::sin(t * 6.0f + x * 40.0f), 0.3f - 0.6f * t, 0.02f * t, width * (1.0f - 0.5f * t)});
+        }
+        cols.push_back({0.35f, 0.2f, 0.1f});
+    }
+    chunks = pack_strand_chunks(pts, cols, points, out);
+}
+
+struct Shot {
+    std::vector<std::uint8_t> px;
+};
+
+int lum(const std::vector<std::uint8_t>& px, std::size_t i) { return px[i] + px[i + 1] + px[i + 2]; }
+} // namespace
+
+TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts shadows (ADR-0369)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    const SurfaceVertexStage* stage = r.strand_vertex_stage();
+    REQUIRE(stage != nullptr);
+    CHECK(r.strand_vertex_stage() == stage);
+    auto chunk = ctx.create_mesh(make_strand_chunk_mesh(9), "strand_chunk").value();
+    auto ground = ctx.create_mesh(make_plane({1.6f, 1.6f}, 8), "ground").value();
+
+    struct Opt {
+        std::uint32_t strands{400};
+        float width{0.004f};
+        bool hair{true}, draw{true}, ground{false}, sun_behind{false}, shadows{false};
+    };
+    auto shot = [&](const Opt& o, const char* save) {
+        RenderSettings s = RenderSettings::preset(QualityTier::High);
+        s.taa = s.fxaa = s.bloom = s.ssao = s.auto_exposure = false;
+        s.render_scale = 1.0f;
+        s.occlusion_culling = false; // each shot is a different scene: no last-frame depth to cull by
+        r.set_settings(s);
+        Camera3D cam = Camera3D::look_at({0, 0, 1.2f}, {0, 0, 0}, {0, 1, 0});
+        cam.fov_y = math::radians(45.0f);
+        DirectionalLight sun;
+        sun.direction = o.sun_behind ? math::Vec3{0.1f, -0.2f, 1.0f} : math::Vec3{-0.3f, -0.8f, -0.6f};
+        sun.intensity = 3.0f;
+        sun.shadows = o.shadows;
+        Environment env{};
+        r.begin(cam, sun, env);
+        std::vector<math::Mat4> pal;
+        std::uint32_t chunks = 0;
+        hanging_sheet(o.strands, o.width, pal, chunks);
+        Material m;
+        m.base_color = {1, 1, 1, 1};
+        m.roughness = 0.3f;
+        m.hair = o.hair;
+        m.vertex_stage = stage;
+        const float pixel = 2.0f * std::tan(cam.fov_y * 0.5f) / static_cast<float>(H);
+        m.shader_params[0] = {1.0f, pixel, 0.002f, 0.0f};
+        const math::Aabb bounds{{-0.35f, -0.35f, -0.05f}, {0.35f, 0.35f, 0.1f}};
+        const std::uint32_t per = strand_chunk_matrices(9);
+        if (o.draw)
+            for (std::uint32_t c = 0; c < chunks; ++c)
+                r.submit_skinned(chunk, m, math::Mat4::identity(), std::span(pal).subspan(c * per, per), bounds, 1000 + c);
+        if (o.ground) {
+            Material g;
+            g.base_color = {0.7f, 0.7f, 0.7f, 1};
+            r.submit(ground, g, math::Mat4::translation({0, -0.32f, 0}));
+        }
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        MESSAGE(save << ": submitted " << r.stats().submitted << " visible " << r.stats().visible << " culled "
+                     << r.stats().culled << " shadow draws " << r.stats().shadow_draws);
+        auto px = dev.read_texture(target).value();
+        test::save_output(save, W, H, px);
+        dev.destroy(target);
+        return px;
+    };
+
+    const auto empty = shot({.draw = false}, "strands_empty");
+    const auto thick = shot({}, "strands_thick");
+    // Strands cover the sheet's area and nothing far outside it.
+    auto changed = [&](const std::vector<std::uint8_t>& a, int x0, int x1, int y0, int y1) {
+        int n = 0;
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x < x1; ++x) {
+                const std::size_t i = (static_cast<std::size_t>(y) * W + x) * 4;
+                if (std::abs(lum(a, i) - lum(empty, i)) > 6) ++n;
+            }
+        return n;
+    };
+    // The sheet spans about +-0.3 m at 1.2 m: +-0.3 / (1.2 tan 22.5) of the half height.
+    const int half = static_cast<int>(0.3f / (1.2f * std::tan(math::radians(22.5f))) * (H / 2.0f));
+    const int cx = W / 2, cy = H / 2;
+    const int inner = changed(thick, cx - half + 4, cx + half - 4, cy - half + 4, cy + half - 4);
+    const int area = (2 * half - 8) * (2 * half - 8);
+    MESSAGE("thick strands cover " << inner << " of " << area << " px");
+    CHECK(inner > area * 6 / 10);
+    CHECK(changed(thick, 0, 8, 0, H) == 0);
+    CHECK(changed(thick, W - 8, W, 0, H) == 0);
+
+    // Thin strands (60 um, far below a pixel) are widened to one pixel and keep about their true
+    // share of it: fewer pixels than thick ones, but far from none.
+    const auto thin = shot({.strands = 200, .width = 0.00006f}, "strands_thin");
+    const int thin_px = changed(thin, cx - half, cx + half, cy - half, cy + half);
+    MESSAGE("thin strands cover " << thin_px << " px");
+    CHECK(thin_px > 20);
+    CHECK(thin_px < inner / 2);
+
+    // The hair model differs from the default surface on the same strands.
+    const auto plain = shot({.hair = false}, "strands_plain");
+    CHECK((plain != thick));
+    // Backlit hair transmits (TT): strands are lit although the sun comes from behind them.
+    const auto back = shot({.sun_behind = true}, "strands_backlit");
+    CHECK(changed(back, cx - half + 4, cx + half - 4, cy - half + 4, cy + half - 4) > area / 3);
+
+    // Strands cast a sun shadow on the ground below them; the sun travels towards -x, so the
+    // shadow reaches out left of the sheet, where no strand covers the ground.
+    const auto lit = shot({.draw = false, .ground = true, .shadows = true}, "strands_ground");
+    const auto shaded = shot({.ground = true, .shadows = true}, "strands_ground_shadow");
+    long sum_lit = 0, sum_shaded = 0;
+    for (int y = cy + half - 12; y < cy + half + 4; ++y)
+        for (int x = cx - half - 12; x < cx - half - 1; ++x) {
+            const std::size_t i = (static_cast<std::size_t>(y) * W + x) * 4;
+            sum_lit += lum(lit, i), sum_shaded += lum(shaded, i);
+        }
+    MESSAGE("ground brightness " << sum_lit << " -> " << sum_shaded);
+    CHECK(sum_shaded < sum_lit * 19 / 20); // the bright sky fill keeps sun shadows soft here
+}
+
+TEST_CASE("gpu strands: TAA and motion vectors draw moving strands (ADR-0369)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    const SurfaceVertexStage* stage = r.strand_vertex_stage();
+    REQUIRE(stage != nullptr);
+    auto chunk = ctx.create_mesh(make_strand_chunk_mesh(9), "strand_chunk").value();
+    RenderSettings s = RenderSettings::preset(QualityTier::High);
+    s.taa = true;
+    s.render_scale = 1.0f;
+    r.set_settings(s);
+    std::vector<std::uint8_t> last;
+    for (int frame = 0; frame < 4; ++frame) {
+        Camera3D cam = Camera3D::look_at({0, 0, 1.2f}, {0, 0, 0}, {0, 1, 0});
+        DirectionalLight sun;
+        sun.direction = {-0.3f, -0.8f, -0.6f};
+        r.begin(cam, sun, {});
+        std::vector<math::Mat4> pal;
+        std::uint32_t chunks = 0;
+        hanging_sheet(200, 0.0005f, pal, chunks);
+        for (math::Mat4& m : pal)
+            for (math::Vec4& c : m.c)
+                if (c.w > 0 && c.w < 0.9f) c.x += 0.01f * static_cast<float>(frame); // move points, not colours
+        Material m;
+        m.hair = true;
+        m.vertex_stage = stage;
+        m.shader_params[0] = {1.0f, 2.0f * std::tan(cam.fov_y * 0.5f) / H, 0.002f, 0.0f};
+        const std::uint32_t per = strand_chunk_matrices(9);
+        for (std::uint32_t c = 0; c < chunks; ++c)
+            r.submit_skinned(chunk, m, math::Mat4::identity(), std::span(pal).subspan(c * per, per),
+                             math::Aabb{{-0.4f, -0.4f, -0.1f}, {0.4f, 0.4f, 0.1f}}, 2000 + c);
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        last = dev.read_texture(target).value();
+        dev.destroy(target);
+    }
+    test::save_output("strands_taa", W, H, last);
+    int bright = 0;
+    for (std::size_t i = 0; i < last.size(); i += 4) bright += lum(last, i) > 30;
+    CHECK(bright > 100);
+}
+
+// ADR-0370: a Groom component drawn through runtime extraction. Scalp, brows, lashes and a beard
+// grown on the procedural head appear where they should, the LOD trims strands with distance
+// and a disabled component draws nothing.
+TEST_CASE("gpu strands: Groom components draw through scene extraction with distance LOD (ADR-0370)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    groom::register_components();
+    scene::Scene s;
+    const scene::Entity sun = s.create("Sun");
+    s.world().add<scene::LightComponent>(sun).intensity = 3.0f;
+    s.world().get<scene::Transform>(sun)->rotation = math::Quat::axis_angle({1, 0, 0}, -0.9f);
+    const scene::Entity head = s.create("Head");
+    s.world().get<scene::Transform>(head)->position = {0, 1.6f, 0};
+    auto& g = s.world().add<groom::GroomComponent>(head);
+    g.regions = "scalp, eyebrows, eyelashes, beard";
+    g.density_scale = 1.0f;
+    g.root_color = g.tip_color = {0.9f, 0.55f, 0.2f, 1.0f}; // ginger: easy to find against grey
+    g.simulate = false;
+    // The head the groom sits on: a grey sphere just inside the groom's procedural surface.
+    const scene::Entity skull = s.create("Skull");
+    s.world().get<scene::Transform>(skull)->position = {0, 1.6f, 0};
+    s.world().get<scene::Transform>(skull)->scale = {0.19f, 0.21f, 0.22f};
+    auto& mr = s.world().add<scene::MeshRendererComponent>(skull);
+    mr.primitive = "sphere";
+    mr.base_color = {0.3f, 0.3f, 0.3f, 1};
+    s.update_transforms();
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    RenderSettings rs = RenderSettings::preset(QualityTier::High);
+    rs.bloom = rs.fxaa = rs.auto_exposure = rs.ssao = rs.occlusion_culling = false;
+    rs.taa = true;
+    r.set_settings(rs);
+    constexpr std::uint32_t GW = 128, GH = 128;
+    const auto shoot = [&](const Camera3D& cam, const char* name, runtime::ExtractStats& st) {
+        runtime::SceneViewSettings sv;
+        sv.environment.draw_sky = false;
+        sv.environment.clear_color = {0.25f, 0.25f, 0.25f, 1};
+        std::vector<std::uint8_t> px;
+        for (int pass = 0; pass < 8; ++pass) { // later frames know the render height; TAA resolves the dither
+            st = runtime::extract_scene(s, assets, r, sv, &cam);
+            auto target = test::make_target(GW, GH);
+            auto cmd = dev.begin_commands();
+            REQUIRE(r.render(cmd, target, GW, GH, rhi::Format::RGBA8_UNORM).ok());
+            cmd.submit_and_wait();
+            px = dev.read_texture(target).value();
+            dev.destroy(target);
+        }
+        test::save_output(name, GW, GH, px);
+        return px;
+    };
+    const auto hair_pixels = [&](const std::vector<std::uint8_t>& px, std::uint32_t y0, std::uint32_t y1) {
+        std::uint32_t n = 0;
+        for (std::uint32_t y = y0; y < y1; ++y)
+            for (std::uint32_t x = 0; x < GW; ++x) {
+                const std::uint32_t p = test::pixel(px, GW, x, y);
+                n += test::channel(p, 0) > test::channel(p, 2) + 15;
+            }
+        return n;
+    };
+    // Front view, head filling the frame.
+    runtime::ExtractStats near_stats;
+    const auto front = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_front", near_stats);
+    CHECK(near_stats.grooms == 1);
+    CHECK(near_stats.groom_chunks > 10);
+    CHECK(near_stats.groom_strands > 1000);
+    const std::uint32_t top = hair_pixels(front, GH / 8, GH / 2), chin = hair_pixels(front, GH * 5 / 8, GH * 3 / 4);
+    MESSAGE("front: hair px top " << top << ", chin " << chin << ", strands " << near_stats.groom_strands);
+    CHECK(top > GW * 6); // scalp and fringe
+    CHECK(chin > GW);    // beard
+    CHECK(hair_pixels(front, GH * 7 / 8, GH) == 0); // nothing grows below the head
+    // Without the beard region the chin is (nearly) bare.
+    s.world().get<groom::GroomComponent>(head)->regions = "scalp, eyebrows, eyelashes";
+    runtime::ExtractStats shaved_stats;
+    const auto shaved = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_shaved", shaved_stats);
+    const std::uint32_t shaved_chin = hair_pixels(shaved, GH * 5 / 8, GH * 3 / 4);
+    MESSAGE("shaved chin " << shaved_chin);
+    CHECK(shaved_chin * 3 < chin);
+    CHECK(shaved_stats.groom_strands < near_stats.groom_strands);
+    // Far away: fewer strands for the same groom.
+    runtime::ExtractStats far_stats;
+    (void)shoot(Camera3D::look_at({0, 1.62f, 8.0f}, {0, 1.58f, 0}), "groom_far", far_stats);
+    MESSAGE("far strands " << far_stats.groom_strands);
+    CHECK(far_stats.groom_strands < near_stats.groom_strands / 4);
+    CHECK(far_stats.groom_strands > 0);
+    // Disabled: nothing.
+    s.world().get<groom::GroomComponent>(head)->enabled = false;
+    runtime::ExtractStats off;
+    const auto none = shoot(Camera3D::look_at({0, 1.6f, 0.36f}, {0, 1.58f, 0}), "groom_off", off);
+    CHECK(off.grooms == 0);
+    CHECK(hair_pixels(none, 0, GH) == 0);
+}

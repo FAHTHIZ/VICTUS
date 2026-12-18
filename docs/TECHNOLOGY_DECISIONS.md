@@ -3157,6 +3157,42 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - A telephone or monitor voice is `{highpass = 300, lowpass = 3400, distortion = 0.3}` on one source.
 - Drive is memoryless and not oversampled; strong drive on bright material aliases slightly. Drive runs after the filters, as a small speaker clips after its electronics band-limit the signal; putting a second low-pass after the drive would hide the aliasing and is a possible refinement.
 - Parameter changes switch coefficients at block boundaries without smoothing; sweeping a filter quickly can click. A smoothed version is the next step if a game sweeps.
+### ADR-0370: VICTUS MIMIC Groom scene component and runtime
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Grooms could be grown, simulated and drawn (ADR-0367 to ADR-0369), but only from C++: no scene component, no per-frame update and no LOD choice. Unreal attaches a Groom component to a skeletal mesh socket and picks LODs by screen size; Unity's Hair package does the same with a HairInstance component. Characters in VICTUS are entity hierarchies (one entity per joint), and many heads have no painted hair masks.
+
+**Decision:**
+- `groom::GroomComponent` ("Groom", category Character), registered with the project components, describes a groom by regions (comma-separated names), seed, head radius, length, density and width scales, optional root and tip colour overrides (alpha 0 keeps each region's preset), curl, simulation (on/off, stiffness, wind, gravity), a LOD quality bias and the hair shading controls. It is reflected, so it saves with scenes and shows in the Studio inspector with no extra code.
+- Until heads carry painted masks, the groom grows on `make_head_surface(head_radius)`, a smooth ellipsoid, with `region_mask()` per region: procedural masks in the head frame (+Y up, `forward` the face) for the scalp hairline, brows, upper lash lines, moustache, beard (mouth left clear), sideburns and full-coverage body. `build_component_groom()` is deterministic per component.
+- The runtime keeps per-entity state in `GpuAssetCache::grooms()` (private `runtime::GroomCache`), rebuilt when the component changes. Each `extract_scene()` call steps every layer's `GuideSim` with the entity's world transform as attachment (steady-clock dt, clamped to 1/20 s; several views in one frame share one step; brows, lashes and `simulate = false` are kinematic), collides with the head sphere, deforms strands (in parallel on the cache's job system), packs chunks and submits them with the strand vertex stage. The groom follows whatever entity it is on, so put it on a character's head joint entity.
+- `select_lod(pixels, quality, segments)` picks LOD from the projected head height: the strand fraction falls with the square of the size (constant strands per pixel) and the segment count linearly; quality scales the size. `deform_strands` widens kept strands so coverage holds.
+- `ExtractStats` reports grooms, strands drawn, chunk draws and simulated guides.
+
+**Consequences:**
+- Any entity can carry hair for all seven regions from the inspector; LOD, simulation and shadows need no setup.
+- Strand points are still built on the CPU each frame; a full-density scalp near the camera costs several milliseconds on low-end CPUs. Lower `density_scale` or `quality` on those tiers until GPU interpolation lands.
+- The procedural head only fits roughly human proportions; real heads need painted masks or mesh-based growth (planned with the Studio groom panel). Strands are excluded from reflection-probe captures.
+
+### ADR-0369: VICTUS MIMIC Groom strand rendering
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Groom strands (ADR-0367) and their simulation (ADR-0368) had no renderer; characters still drew hair cards. A full scalp is tens of thousands of strands, each far thinner than a pixel at normal distances, and must cast shadows, produce motion vectors for TAA and light like hair rather than plastic. The renderer already batches skinned instances, uploads CPU joint palettes, tracks previous palettes per `motion_id` for motion vectors and lets a material replace the vertex stage (`SurfaceVertexStage`, ADR-0244).
+
+**Decision:**
+- Strands are drawn as skinned instances of one small "strand chunk" mesh (`render/strands.hpp`, 64 strands per chunk). Each vertex encodes (strand, point, side); the instance's joint palette holds the strand points (xyz + width) and one colour per strand instead of matrices. A groom is many chunks of the same mesh and material, so it batches into a few instanced draws and reuses palette upload, culling, shadow casting and motion vectors unchanged. LOD is the number of chunks drawn (strands are stored shuffled, so any prefix thins evenly).
+- `SceneRenderer::strand_vertex_stage()` provides the built-in vertex stage (`shaders/strand.vert`, forward, shadow and motion variants). Each segment becomes a ribbon facing the viewer of the pass; the view ray is derived from the pass's view-projection, so the same code serves the camera, orthographic sun cascades and perspective local-light shadows.
+- Sub-pixel strands are widened to `min_pixels` (shader_params[0].x) and keep their true coverage as a per-fragment dither (interleaved gradient noise shifted per strand and per frame) that TAA resolves, so thin hair neither aliases nor thickens. Shadow passes widen strands to a minimum width so dense hair casts a solid shadow.
+- `Material::hair` switches pbr.frag to a hair shading model written from the published Marschner et al. 2003 lobes in the energy-conserving form of Karis 2016 ("Physically Based Hair Shading in Unreal", SIGGRAPH course notes): R, TT and TRT longitudinal Gaussians with cuticle tilt, azimuthal approximations, absorption from the strand colour, an approximate multiple-scattering term, and a layered shadow lookup (three cascade samples toward the sun with Beer-Lambert density) for self-shadowing. Clustered local lights and ambient light (irradiance around a view-facing normal, environment reflection with fibre Fresnel) are included. No proprietary code was used.
+- Strand fragments may discard, so strands skip the depth pre-pass and SSAO, like other cut-out surfaces.
+
+**Consequences:**
+- Strands get shadows, TAA, motion blur inputs, fog and every quality tier's post chain with no new render pass.
+- Cost scales with strand count times points; the CPU still builds strand points (`deform_strands`) and uploads them each frame. GPU-side interpolation from guides is the next optimisation.
+- Hair is not order-independent transparent: coverage is stochastic and depends on TAA (or many frames) to converge; with TAA off, thin hair shows dither noise. Depth of field and SSR treat strands as opaque.
+- Rect lights are shaded as points for hair; there is no deep-opacity map for local lights.
 
 ### ADR-0368: VICTUS MIMIC Groom guide simulation
 

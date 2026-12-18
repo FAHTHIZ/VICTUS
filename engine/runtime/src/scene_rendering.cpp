@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/runtime/scene_rendering.hpp"
+#include "groom_rendering.hpp"
 #include "victus/render/skinning.hpp"
 #include "victus/animation/body_shape.hpp"
 #include "victus/assets/correctives.hpp"
@@ -31,7 +32,13 @@ using namespace victus::scene;
 
 GpuAssetCache::~GpuAssetCache() { clear(); }
 
+GroomCache& GpuAssetCache::grooms() {
+    if (!grooms_) grooms_ = std::make_shared<GroomCache>();
+    return *grooms_;
+}
+
 void GpuAssetCache::clear() {
+    if (grooms_) grooms_->clear(*ctx_);
     if (loader_) loader_->forget_all();
     // The embedded-texture registry stays: its keys are deterministic and late results must be recognised.
     resident_.clear();
@@ -652,6 +659,7 @@ void GpuAssetCache::set_async_loading(jobs::JobSystem* jobs, const AsyncLoadingS
         loader_.reset();
     }
     async_settings_ = settings;
+    jobs_ = jobs;
     if (!jobs || !db_) return;
     assets::AssetDatabase* db = db_;
     loader_ = std::make_unique<assets::AsyncLoader>(
@@ -2678,6 +2686,10 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         ++stats.particle_emitters;
         stats.particles += static_cast<std::uint32_t>(v.billboards.size());
     }
+    // Strand grooms (ADR-0370); left out of reflection probe captures.
+    if (!assets.capturing_probes())
+        assets.grooms().extract(scene, assets.context(), renderer, camera, renderer.stats().render_height,
+                                assets.job_system(), stats);
     return stats;
 }
 
