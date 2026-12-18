@@ -116,6 +116,15 @@ std::vector<NodeDesc> build_library() {
     behaviour_event("event.score_changed", "On Score Changed", "score_changed", {make_pin("score", T::Number)}, "The Game Rules score changed");
     behaviour_event("event.game_won", "On Game Won", "game_won", {make_pin("score", T::Number)}, "The player won (Game Rules, a Goal or a Trigger)");
     behaviour_event("event.game_lost", "On Game Lost", "game_lost", {make_pin("score", T::Number)}, "The player ran out of lives or time");
+    behaviour_event("event.conversation_started", "On Conversation Started", "conversation_started", {make_pin("by_name", T::String)},
+                    "This entity's Conversation began (by_name: the player)");
+    behaviour_event("event.conversation_ended", "On Conversation Ended", "conversation_ended", {make_pin("by_name", T::String)},
+                    "This entity's Conversation finished or the player walked away");
+    behaviour_event("event.dialogue_line", "On Dialogue Line", "dialogue_line",
+                    {make_pin("speaker", T::String), make_pin("text", T::String), make_pin("emotion", T::String)},
+                    "This entity's Conversation showed a line");
+    behaviour_event("event.dialogue_choice", "On Dialogue Choice", "dialogue_choice", {make_pin("choice", T::Number)},
+                    "The player picked a choice in this entity's Conversation (1 = the first shown)");
     behaviour_event("event.footstep", "On Footstep", "footstep", {}, "A First-Person Movement player took a step");
     behaviour_event("event.flashlight_empty", "On Flashlight Empty", "flashlight_empty", {}, "This entity's Flashlight battery ran out");
 
@@ -257,6 +266,11 @@ std::vector<NodeDesc> build_library() {
          "Takes health from an entity with Health (respecting its safety time); at zero it dies like any Behaviour victim");
     stmt("game.heal", "Game", "Heal", {self_entity, make_pin("amount", T::Number, 1)}, {make_pin("healed", T::Bool)},
          "{=healed} = {entity}:heal({amount}, self.entity)", "Gives health back to an entity with Health, up to its max");
+    stmt("dialogue.talk", "Dialogue", "Start Conversation", {self_entity, make_pin("section", T::String, "")}, {make_pin("started", T::Bool)},
+         "{=started} = {entity}:talk({section})", "Starts the entity's Conversation (section empty: its start), wherever the player is");
+    stmt("dialogue.stop", "Dialogue", "End Conversation", {}, {}, "dialogue.stop()", "Ends the conversation on screen");
+    stmt("dialogue.set", "Dialogue", "Set Dialogue Variable", {make_pin("name", T::String, "met_guard"), make_pin("value", T::Any, true)}, {},
+         "dialogue.set({name}, {value})", "Sets a variable the screenplays read in conditions and {text}");
     stmt("input.capture_mouse", "Input", "Capture Mouse", {make_pin("capture", T::Bool, true)}, {}, "input.capture_mouse({capture})",
          "Hides and locks the cursor for mouse look (Escape frees it until the player clicks the game)");
     stmt("light.set_intensity", "Lighting", "Set Light Brightness", {self_entity, make_pin("intensity", T::Number, 3)}, {},

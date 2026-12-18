@@ -253,6 +253,7 @@ struct ScriptHost::Impl {
             float prev_move{0};        // move_y last frame, for one step per push
             Entity speaker;            // speaking object (lip sync, expression)
             std::uint32_t line_serial{0};
+            bool forced{false};        // started by entity:talk(): walking away does not end it
         };
         std::unordered_map<Entity, Talk, ecs::EntityHash> talks;
         Entity talking;
@@ -921,6 +922,17 @@ std::optional<float> behaviours_score(scene::Scene& s);
 bool behaviours_end_game(scene::Scene& s, bool won);
 bool behaviours_hurt(ScriptHost::Impl& h, scene::Scene& s, Entity target, float amount, Entity source);
 bool behaviours_heal(scene::Scene& s, Entity target, float amount, Entity source);
+// Conversations (ADR-0351): entity:talk asks the Conversation to start on the next update;
+// dialogue.stop ends the one on screen.
+bool behaviours_talk(scene::Scene& s, Entity e, std::string_view section);
+void behaviours_stop_talk(ScriptHost::Impl& h, scene::Scene& s);
+int entity_talk(lua_State* L);
+int entity_is_talking(lua_State* L);
+int dialogue_get(lua_State* L);
+int dialogue_set(lua_State* L);
+int dialogue_active(lua_State* L);
+int dialogue_stop(lua_State* L);
+int dialogue_check(lua_State* L);
 int game_add_score(lua_State* L);
 int game_score(lua_State* L);
 int game_win(lua_State* L);

@@ -28,6 +28,13 @@
     "bridge": {
       "open": "function"
     },
+    "dialogue": {
+      "active": "function",
+      "check": "function",
+      "get": "function",
+      "set": "function",
+      "stop": "function"
+    },
     "events": {
       "emit": "function"
     },
@@ -232,6 +239,7 @@
         "ik_state",
         "is_local",
         "is_speaking",
+        "is_talking",
         "item_count",
         "items",
         "joint_state",
@@ -319,6 +327,7 @@
         "stop_speaking",
         "stop_timer",
         "tags",
+        "talk",
         "text",
         "tile",
         "tile_bounds",

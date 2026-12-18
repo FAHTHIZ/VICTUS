@@ -470,6 +470,78 @@ int game_lose(lua_State* L) {
     return 1;
 }
 
+// ---- conversations (ADR-0351) -----------------------------------------------------------------
+
+// entity:talk([section]) -> true when the entity's Conversation will start on the next update
+// (in range or not; walking away does not end it). False: no Conversation, or already talking.
+int entity_talk(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    std::size_t n = 0;
+    const char* section = luaL_optlstring(L, 2, "", &n);
+    lua_pushboolean(L, behaviours_talk(s, e, std::string_view{section, n}));
+    return 1;
+}
+
+// entity:is_talking() -> true while the entity's Conversation is playing.
+int entity_is_talking(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const auto* c = s.world().get<ConversationComponent>(e);
+    lua_pushboolean(L, c && (c->talking || c->requested));
+    return 1;
+}
+
+// dialogue.get(name) -> the conversation variable (nil when never set).
+int dialogue_get(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    const auto& vars = host_of(L).behaviours.dialogue_vars;
+    auto it = vars.find(std::string_view{name});
+    if (it == vars.end() || it->second.is_null()) lua_pushnil(L);
+    else push_json(L, it->second);
+    return 1;
+}
+
+// dialogue.set(name, value): sets a variable every conversation in the scene reads (number,
+// boolean, string or nil). Running conversations see it on their next condition.
+int dialogue_set(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    auto& h = host_of(L);
+    Value v = to_json(L, 2);
+    if (!v.is_null() && !v.is_number() && !v.is_bool() && !v.is_string()) luaL_error(L, "dialogue.set: value must be a number, boolean, string or nil");
+    h.behaviours.dialogue_vars[name] = v;
+    for (auto& [e, t] : h.behaviours.talks)
+        if (t.runner) t.runner->set_variable(name, v);
+    return 0;
+}
+
+// dialogue.active() -> the entity whose conversation is on screen, or nil.
+int dialogue_active(lua_State* L) {
+    auto& h = host_of(L);
+    auto& s = scene_of(L);
+    const Entity e = h.behaviours.talking;
+    if (e.is_null() || !s.world().alive(e)) lua_pushnil(L);
+    else push_entity(L, e);
+    return 1;
+}
+
+// dialogue.stop(): ends the conversation on screen.
+int dialogue_stop(lua_State* L) {
+    behaviours_stop_talk(host_of(L), scene_of(L));
+    return 0;
+}
+
+// dialogue.check(text) -> true, or false and the first error ("line 3: ...") of a screenplay.
+int dialogue_check(lua_State* L) {
+    std::size_t n = 0;
+    const char* text = luaL_checklstring(L, 1, &n);
+    auto d = gameplay::parse_dialogue(std::string_view{text, n});
+    lua_pushboolean(L, d.ok());
+    if (d.ok()) return 1;
+    lua_pushstring(L, d.error().message.c_str());
+    return 2;
+}
+
 // entity:hurt(amount [, source]) -> true when the hit landed (Health, not invulnerable or dead).
 int entity_hurt(lua_State* L) {
     auto& s = scene_of(L);

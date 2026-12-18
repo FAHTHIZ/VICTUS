@@ -96,3 +96,19 @@ E during typing shows the whole line).
   conversations with the object named Guard have finished).
 
 `victus check` and export compile every `.vdlg` file and point at the line of any mistake.
+
+## Scripts and visual graphs
+
+```lua
+local guard = scene.find("Guard")
+dialogue.set("player_name", "Ada")   -- read in screenplays as {player_name} or in conditions
+guard:talk("pass")                   -- start at # pass, wherever the player is
+if guard:is_talking() then ... end
+local who = dialogue.active()        -- the entity whose conversation is on screen, or nil
+dialogue.stop()
+local ok, err = dialogue.check(text) -- false, "line 3: ..." for a broken screenplay
+```
+
+Visual graphs have Start Conversation, End Conversation and Set Dialogue Variable nodes, and the
+events On Conversation Started, On Conversation Ended, On Dialogue Line (speaker, text, emotion)
+and On Dialogue Choice (choice number).

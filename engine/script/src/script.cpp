@@ -79,6 +79,8 @@ void open_victus_libs(lua_State* L) {
                                 {"ragdoll_get_up", entity_ragdoll_get_up},
                                 {"damage", entity_damage},
                                 {"hurt", entity_hurt},
+                                {"talk", entity_talk},
+                                {"is_talking", entity_is_talking},
                                 {"heal", entity_heal},
                                 {"destructible_state", entity_destructible_state},
                                 {"cloth_state", entity_cloth_state},
@@ -248,6 +250,9 @@ void open_victus_libs(lua_State* L) {
     register_lib(L, "input", input_fns);
     const luaL_Reg game_fns[] = {{"add_score", game_add_score}, {"score", game_score}, {"win", game_win}, {"lose", game_lose}, {nullptr, nullptr}};
     register_lib(L, "game", game_fns);
+    const luaL_Reg dialogue_fns[] = {{"get", dialogue_get}, {"set", dialogue_set}, {"active", dialogue_active},
+                                     {"stop", dialogue_stop}, {"check", dialogue_check}, {nullptr, nullptr}};
+    register_lib(L, "dialogue", dialogue_fns);
     const luaL_Reg time_fns[] = {{"delta", time_delta},
                                  {"now", time_now},
                                  {"frame", time_frame},
