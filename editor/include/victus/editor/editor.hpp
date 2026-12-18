@@ -839,6 +839,18 @@ public:
     void graph_frame(bool all = false);
     // Centres the view on a node and selects it (diagnostics, runtime errors, search).
     void graph_focus_node(std::uint32_t node);
+    // Find in graph (Ctrl+F): every node or comment frame whose title, type, comment, literal input
+    // value or config (variable, function, event name, formula) contains `query`, case-insensitive,
+    // in reading order (top to bottom, then left to right). `text` is the matching field.
+    struct GraphFindHit {
+        std::uint32_t node{0};    // 0 for a comment frame
+        std::uint32_t comment{0}; // comment frame id when node == 0
+        std::string title;        // node title or comment text
+        std::string text;         // the field that matched, e.g. "message = \"Hello\""
+    };
+    [[nodiscard]] std::vector<GraphFindHit> graph_find(std::string_view query) const;
+    // Centres the view on a find hit (and selects it when it is a node).
+    void graph_focus_hit(const GraphFindHit& hit);
     // Palette search: node types of the open graph's library matching every word of `query`,
     // best first (title prefix, then title, then type, category and tooltip).
     [[nodiscard]] std::vector<const graph::NodeDesc*> graph_search_nodes(std::string_view query) const;
@@ -2057,6 +2069,9 @@ private:
     bool graph_node_moved_{false};
     math::Vec2 graph_palette_pos_{};
     std::string graph_palette_search_;
+    std::string graph_find_query_;                  // Ctrl+F find bar text
+    int graph_find_index_{-1};                      // current hit, -1 before the first jump
+    bool graph_find_focus_{false};                  // give the find field keyboard focus next draw
     std::string rename_buffer_;
     Uuid renaming_;
 
