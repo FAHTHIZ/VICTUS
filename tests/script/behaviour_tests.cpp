@@ -1469,6 +1469,42 @@ TEST_CASE("behaviours: a Conversation line with #voice= lip-syncs from the recor
     CHECK_FALSE(missing.has_voice);
 }
 
+TEST_CASE("behaviours: a Conversation holds the player's controls until it ends") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    const Entity p = g.player_2d({0, 0.6f});
+    const Entity npc = g.sprite("Npc", {1.5f, 0.5f});
+    auto& cv = g.scene.world().add<ConversationComponent>(npc);
+    cv.script = "Npc: Wait.\n* Fine. -> END\n* No. -> END\n";
+    cv.text_speed = 0;
+    g.run(20);
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    const float x0 = g.scene.world().get<Transform>(p)->position.x;
+    g.hold("D", 30); // walking is held
+    CHECK(std::abs(g.scene.world().get<Transform>(p)->position.x - x0) < 0.05f);
+    g.hold("E", 3); // the dialogue keys still work: to the choice
+    g.run(2);
+    g.hold("S", 3);
+    g.run(2);
+    g.hold("E", 3);
+    g.run(3);
+    CHECK_FALSE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    g.hold("D", 30); // free again
+    CHECK(g.scene.world().get<Transform>(p)->position.x > x0 + 0.3f);
+    // lock_player off: the player walks during the next conversation
+    g.scene.world().get<ConversationComponent>(npc)->lock_player = false;
+    g.scene.world().get<Transform>(p)->position = {0, 0.6f, 0};
+    g.run(20);
+    g.hold("E", 3);
+    g.run(3);
+    REQUIRE(g.scene.world().get<ConversationComponent>(npc)->talking);
+    const float x1 = g.scene.world().get<Transform>(p)->position.x;
+    g.hold("A", 20);
+    CHECK(g.scene.world().get<Transform>(p)->position.x < x1 - 0.3f);
+}
+
 TEST_CASE("behaviours: a Conversation with a broken screenplay reports the line once") {
     Game g;
     g.ground_2d({0, -0.5f}, {40, 1});
