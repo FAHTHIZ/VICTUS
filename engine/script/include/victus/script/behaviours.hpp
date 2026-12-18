@@ -338,6 +338,8 @@ struct ConversationComponent {
     bool inside{false};
     bool talking{false};
     int conversations{0};            // finished conversations
+    bool requested{false};           // entity:talk(): start on the next update, in range or not
+    std::string requested_section;
 };
 
 // Moves towards a target in range (and stops chasing once it gets far enough away).
