@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Start screen Learn page: Start the 2D lesson, Start the 3D lesson (one click creates the project and opens the lesson) and Watch it first (ADR-0401).
 - Demo recordings draw a pointer that glides to each button the timeline presses and ripples on the click; `pointer on|off` timeline verb. Inspector vector fields round to fit narrow columns and colour fields fall back to a swatch; the Getting Started panel scrolls the current step into view. New docs/FIRST_HOUR_COMPARISON.md compares the first hour with Unity, Godot, Unreal, GameMaker and Construct (ADR-0400).
 - The 3D lesson lays its level out ahead of the follow camera, so W (forward) leads to the coin and the goal instead of off the floor (ADR-0399).
 - Narrated lesson videos: `tools/website/build_video.py` records a demo spec with voice-over, captions and a poster; the website's 2D lesson opens with a 96-second narrated video of the Studio building and winning the game. Recordings follow the fixed clock, so voice and picture stay in step (ADR-0398).

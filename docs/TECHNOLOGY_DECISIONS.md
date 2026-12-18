@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0401: Guided lessons start from the start screen
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The two guided lessons (ADR-0396) could be started only from the Getting Started panel inside an open project. A beginner on the start screen first had to pick a template, name a project and create it, and nothing told them a lesson was waiting. Unity offers its tutorials from the Hub and Construct's guide starts at New Project (docs/FIRST_HOUR_COMPARISON.md).
+
+**Decision:** The start screen's Learn page opens with "Learn by building": Start the 2D lesson, Start the 3D lesson and Watch it first (the narrated video on the website). `Editor::start_lesson_project` creates "My First 2D Game" or "My First 3D Game" (numbered "2", "3" and so on when the name is taken) in the New Project location from the empty 2D or 3D template, opens it and starts the lesson.
+
+**Consequences:** One click from the start screen to step 1. The project location is the same as New Project's, so a beginner finds the lesson project in Recent afterwards. Watch it first needs a browser and a connection; the lessons themselves work offline.
+
 ### ADR-0400: Demo recordings show a pointer; narrow Inspector fields fit their numbers
 
 **Status:** Accepted (2026-12-18).

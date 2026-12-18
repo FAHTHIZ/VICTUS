@@ -295,6 +295,19 @@ void step(int n, const char* title, const char* body) {
 
 // ---- API ----------------------------------------------------------------------------------------
 
+Status Editor::start_lesson_project(Lesson l, const fs::Path& location) {
+    if (l == Lesson::None) return make_error(ErrorCode::InvalidArgument, "no lesson");
+    const std::string base = l == Lesson::First2D ? "My First 2D Game" : "My First 3D Game";
+    std::string name = base;
+    for (int n = 2; !new_project_problem(location, name).empty(); ++n) {
+        if (n > 99) return make_error(ErrorCode::InvalidArgument, new_project_problem(location, base));
+        name = std::format("{} {}", base, n);
+    }
+    if (auto st = create_project(location / name, name, l == Lesson::First2D ? "2d" : "3d"); !st.ok()) return st;
+    if (!start_lesson(l)) return make_error(ErrorCode::InvalidArgument, "the project opened but the lesson could not start");
+    return {};
+}
+
 std::string Editor::new_project_problem(const fs::Path& location, std::string_view name) {
     std::string_view trimmed = name;
     if (trimmed.empty() || trimmed.find_first_not_of(' ') == std::string_view::npos) return "Give your project a name.";
@@ -810,6 +823,27 @@ void Editor::draw_launcher_samples() {
 }
 
 void Editor::draw_launcher_learn() {
+    // Guided lessons first (ADR-0401): before this the lessons were reachable only from a project's
+    // Getting Started panel, so a beginner on the start screen never learned they existed.
+    kit::heading("Learn by building", tk::kTypeTitle);
+    kit::subtitle("A guided lesson makes a new project and walks you through a small game in seven steps: floor, player, "
+                  "coin, enemy, goal, play, save. Every step has a button that does it for you. No code.");
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    const auto lesson_button = [&](const char* label, Lesson l) {
+        if (kit::icon_text_button(label, kit::Icon::Rocket, true)) {
+            launcher_error_.clear();
+            if (auto st = start_lesson_project(l, fs::Path(new_location_)); !st.ok()) launcher_error_ = st.error().message;
+        }
+    };
+    lesson_button("Start the 2D lesson", Lesson::First2D);
+    ImGui::SameLine();
+    lesson_button("Start the 3D lesson", Lesson::First3D);
+    ImGui::SameLine();
+    if (kit::icon_text_button("Watch it first", kit::Icon::Play))
+        (void)open_url("https://fahthiz.github.io/VICTUS/learn/first-2d-game.html");
+    kit::tooltip("Opens the narrated video of the 2D lesson on the VICTUS website");
+    if (!launcher_error_.empty()) ImGui::TextColored(tk::kDanger, "%s", launcher_error_.c_str());
+    ImGui::Dummy(ImVec2(0, tk::kSpace6));
     kit::heading("Your first ten minutes", tk::kTypeTitle);
     kit::subtitle(
         "Everything below works offline. Hover any button in the editor for a short explanation and its shortcut.");

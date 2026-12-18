@@ -903,6 +903,9 @@ public:
     // Lessons (Getting Started panel). start_lesson saves the current scene when it can (refuses
     // when an unsaved, never-saved scene would be lost) and opens a new scene file for the lesson.
     bool start_lesson(Lesson l);
+    // From the start screen: creates "My First 2D Game" / "My First 3D Game" (numbered when taken)
+    // in `location` from the empty 2D or 3D template, opens it and starts the lesson (ADR-0401).
+    [[nodiscard]] Status start_lesson_project(Lesson l, const fs::Path& location);
     void stop_lesson() noexcept;
     [[nodiscard]] Lesson lesson() const noexcept { return lesson_; }
     [[nodiscard]] std::size_t lesson_step() const noexcept { return lesson_step_; }
