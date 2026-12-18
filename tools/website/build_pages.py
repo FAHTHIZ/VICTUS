@@ -343,7 +343,7 @@ tutorial('learn/ship-your-game.html', 'Ship your game', 'Export a VICTUS game as
     ('export', 'Export from the Studio', '''<ol class="do">
 <li>Save your scene (<kbd>Ctrl</kbd>+<kbd>S</kbd>).</li>
 <li>Choose <strong>File › Export Game</strong>, or the export button next to Undo and Redo.</li>
-<li>Check the game name and folder. The dialog suggests <code>build/&lt;GameName&gt;</code> inside your project.</li>
+<li>Check the game name and folder. The dialog suggests a folder next to your project, named after it with <em>Export</em> on the end. Folders inside the project are refused.</li>
 <li>Press <strong>Export</strong>. The Studio keeps working while it builds.</li>
 </ol>''' + crop(B, 'export_dialog', 'The Export Game dialog with Game name, Folder and a line saying no problems were found', 'Export is blocked while the project has errors, with a button that shows them.', 620, 335)),
     ('share', 'Share it', '''<p>When it finishes, the dialog shows how many files were written and where. Share the <strong>whole folder</strong>: zip it and send it. Players run the program inside.</p>

@@ -3057,6 +3057,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences:** What stays fixed for the run: the packed HDR format and half precision (chosen from the launch tier, ADR-0050/0126) and the Low environment bake size; the log says so when the tier changes. Script API 1.2 gains `graphics.*` and `game.quit` (extended in place, no release yet). Tests: script test "graphics settings and game.quit (ADR-0404)".
 
+### ADR-0404: Export defaults to a folder next to the project; demo timelines can export
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The Export dialog suggested `<project>/build/<GameName>`, but the exporter refuses any folder inside the project, because the next export would pack the previous one. A beginner who opened File > Export Game and pressed Export without changing anything got "export folder must be outside the project folder". No test pressed Export with the suggested folder, so this went unnoticed. Separately, demo timelines (ADR-0396) could not show exporting, so the Ship your game tutorial had no video.
+
+**Decision:** The suggested folder is now `<project> Export` next to the project folder, for example `VICTUS Projects/My Game Export`. When the folder field points inside the project, the dialog says so in red, offers "Use the suggested folder" and disables Export. Demo timelines gain `export open` (the toolbar's Export Game button), `export run` (the dialog's Export button, waiting for the project check) and `export close`, each with a pointer target. The Studio exposes `request_export_run` and `request_export_close` for this.
+
+**Consequences:** Export works on the first press with the defaults, which a test now covers end to end. Exports no longer sit inside the project, so they stay out of version control without a .gitignore entry. The exporter's rule is unchanged.
+
 ### ADR-0403: Camera white balance in the tonemap pass
 
 **Status:** Accepted (2026-12-18).
