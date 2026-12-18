@@ -68,6 +68,7 @@ void build(Rig& r, int n, std::int32_t tier, bool eyes = false) {
         a->detail_lod_tier = tier;
         // The animator alone: Eyes (on by default) would turn the head and eyes on top.
         if (!eyes) r.scene.world().remove<animation::EyesComponent>(*e);
+        r.scene.world().remove<animation::ExpressionComponent>(*e); // and its idle face motion
         r.roots.push_back(*e);
     }
     animation::AnimationSettings settings;

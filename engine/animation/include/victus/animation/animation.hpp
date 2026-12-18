@@ -11,6 +11,7 @@
 #include "victus/animation/foot_placement.hpp"
 #include "victus/animation/ik.hpp"
 #include "victus/animation/eyes.hpp"
+#include "victus/animation/expression.hpp"
 #include "victus/animation/lipsync.hpp"
 #include "victus/animation/spring_bone.hpp"
 #include "victus/animation/sprite.hpp"
@@ -257,6 +258,7 @@ struct AnimationStats {
     IkStats ik; // inverse kinematics applied after the animated pose (ik.hpp)
     FootPlacementStats feet; // foot placement before IK (foot_placement.hpp; needs a ground probe)
     SpringBoneStats springs; // secondary motion after IK (spring_bone.hpp, ADR-0263)
+    ExpressionStats expression; // emotions and reactions, first face layer (expression.hpp, ADR-0364)
     EyesStats eyes;       // blinking, gaze and head-eye coordination before springs (eyes.hpp, ADR-0362)
     LipSyncStats lipsync; // mouth shapes from typed lines and voice, applied last (lipsync.hpp, ADR-0349)
 };

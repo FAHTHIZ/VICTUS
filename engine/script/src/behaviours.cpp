@@ -2062,6 +2062,52 @@ void look_at_speaker(Scene& s, Talk& t, Entity owner, Entity speaker) {
     }
 }
 
+// The entity carrying a character's Expression: the object itself or its Animator below it.
+Entity expression_of(Scene& s, Entity e) {
+    if (e.is_null() || !s.world().alive(e)) return {};
+    if (s.world().has<animation::ExpressionComponent>(e)) return e;
+    const Entity a = animator_of(s, e);
+    return !a.is_null() && s.world().has<animation::ExpressionComponent>(a) ? a : Entity{};
+}
+
+// A participant's face for this line (ADR-0364). With an Expression component the line's emotion
+// drives it (any emotion name or mix; other words map through the Face layer's families) and the
+// Face layer stays neutral; listeners with a neutral face look attentive. Without one, the Face
+// layer's expression parameter as before. `emotion` "" = back to the participant's own emotion.
+template <typename Talk>
+void perform(Scene& s, Talk& t, Entity who, std::string_view emotion, bool listening) {
+    const Entity x = expression_of(s, who);
+    if (x.is_null()) {
+        set_expression(s, who, emotion.empty() ? 0 : expression_for(emotion));
+        return;
+    }
+    auto* ec = s.world().get<animation::ExpressionComponent>(x);
+    auto saved = std::find_if(t.emotion_saved.begin(), t.emotion_saved.end(), [&](const auto& g) { return g.first == x; });
+    if (saved == t.emotion_saved.end()) {
+        t.emotion_saved.emplace_back(x, ec->emotion);
+        saved = std::prev(t.emotion_saved.end());
+    }
+    std::string next = saved->second;
+    if (!emotion.empty()) {
+        if (!animation::parse_emotion(emotion).empty()) next = std::string(emotion);
+        else if (const int f = expression_for(emotion); f != 0) next = f == 2 ? "happy" : f == 3 ? "sad" : "surprised";
+    }
+    if (emotion.empty() && listening) {
+        const auto own = animation::parse_emotion(saved->second);
+        if (own.empty() || (own.size() == 1 && own[0].name == "neutral")) next = "listening";
+    }
+    ec->emotion = std::move(next);
+    set_expression(s, who, 0);
+}
+
+template <typename Talk>
+void restore_emotions(Scene& s, Talk& t) {
+    for (const auto& [x, emotion] : t.emotion_saved)
+        if (s.world().alive(x))
+            if (auto* ec = s.world().get<animation::ExpressionComponent>(x)) ec->emotion = emotion;
+    t.emotion_saved.clear();
+}
+
 template <typename Talk>
 void restore_gaze(Scene& s, Talk& t) {
     for (const auto& [eyes, target] : t.gaze_saved)
@@ -2139,7 +2185,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
             const Entity sp = speaker_entity(s, cfg, tr, t.player, line.speaker);
             if (!t.speaker.is_null() && t.speaker != sp && s.world().alive(t.speaker)) {
                 if (cfg.lip_sync) animation::stop_speaking(s, t.speaker);
-                if (cfg.expressions) set_expression(s, t.speaker, 0);
+                if (cfg.expressions) perform(s, t, t.speaker, {}, true);
             }
             t.speaker = sp;
             ++t.line_serial;
@@ -2154,8 +2200,11 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                 const animation::VoiceEnvelope* env =
                     cfg.lip_sync && !voice.empty() ? voice_envelope(h, sp, std::string(voice)) : nullptr;
                 if (cfg.lip_sync) (void)animation::speak(s, sp, line.text, env, env ? 0.0f : duration);
-                if (cfg.expressions) set_expression(s, sp, expression_for(line.emotion));
+                if (cfg.expressions) perform(s, t, sp, line.emotion, false);
             }
+            if (cfg.expressions)
+                for (const Entity other : {tr, t.player})
+                    if (!other.is_null() && other != sp && expression_of(s, other) != expression_of(s, sp)) perform(s, t, other, {}, true);
             if (const std::string_view voice = line.tag("voice"); !voice.empty()) play_at(h, s, sp.is_null() ? tr : sp, std::string(voice), "Conversation voice");
             else play_at(h, s, tr, cfg.sound, "Conversation");
             Value p = Value::object();
@@ -2183,6 +2232,7 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
                 }
                 t.speaker = {};
                 restore_gaze(s, t);
+                restore_emotions(s, t);
                 c = s.world().get<ConversationComponent>(tr);
                 c->talking = false;
                 ++c->conversations;

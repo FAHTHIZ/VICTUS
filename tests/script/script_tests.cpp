@@ -1019,6 +1019,40 @@ return { before = before == nil, ok = ok, b = b, none = none, back = back }
     CHECK(s.world().get<animation::EyesComponent>(model)->target == s.uuid(lamp));
 }
 
+TEST_CASE("script: expression API (entity:set_emotion, entity:emotion, entity:react)") {
+    TempDir d("victus_script_expression");
+    auto host = make_host(d);
+    Scene s;
+    const Entity root = s.create("Hero");
+    const Entity model = s.create("Model", root);
+    s.world().add<animation::AnimatorComponent>(model);
+    (void)s.create("Prop");
+    auto q = host->eval(R"lua(
+local h = scene.find("Hero")
+local before = h:emotion()
+local ok = h:set_emotion("happy 0.6, surprised 0.3", 0.8)
+local now = h:emotion()
+local r = h:react("nod")
+local bad = h:react("cartwheel")
+local none = scene.find("Prop"):emotion()
+return { before = before == nil, ok = ok, emotion = now.emotion, dominant = now.dominant, r = r, bad = bad, none = none == nil }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["before"].as_bool());
+    CHECK(q.value()["ok"].as_bool());
+    CHECK(q.value()["emotion"].as_string() == "happy 0.6, surprised 0.3");
+    CHECK(q.value()["dominant"].as_string() == "happy");
+    CHECK(q.value()["r"].as_bool());
+    CHECK_FALSE(q.value()["bad"].as_bool());
+    CHECK(q.value()["none"].as_bool());
+    const auto* x = s.world().get<animation::ExpressionComponent>(model); // added on the Animator
+    REQUIRE(x);
+    CHECK(x->intensity == doctest::Approx(0.8f));
+    CHECK_FALSE(s.world().has<animation::ExpressionComponent>(root));
+    auto q2 = host->eval(R"lua(return scene.find("Hero"):set_emotion("banana"))lua", &s);
+    CHECK_FALSE(q2.ok()); // typos surface
+}
+
 TEST_CASE("script: animation playback API") {
     TempDir d("victus_script_animation");
     d.write("scripts/dancer.luau", R"lua(

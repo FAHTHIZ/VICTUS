@@ -3,6 +3,7 @@
 #include "victus/animation/eyes.hpp"
 
 #include "victus/animation/animation.hpp"
+#include "face_channels.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/scene/reflect.hpp"
 
@@ -101,11 +102,6 @@ constexpr std::array<std::array<std::string_view, 3>, LidCount> kLidTargets{{
 struct LidMesh {
     Entity mesh, holder;
     std::vector<std::pair<std::uint32_t, std::uint8_t>> targets; // index -> Lid
-    struct Slot {
-        float written{0}, base{0};
-        bool valid{false};
-    };
-    std::vector<Slot> applied;
 };
 
 struct Saccade {
@@ -140,6 +136,8 @@ struct EyesState {
     float head_yaw{0}, head_pitch{0};
     float lid_blink{0}, yaw{0}, pitch{0};
     float fade{0};
+    EyeBias bias;           // from Expression this frame
+    std::uint32_t bias_frame{0}, frame{0};
 };
 
 namespace {
@@ -168,16 +166,8 @@ void release_joint(Scene& scene, EyeJoint& j) {
 }
 
 void release(Scene& scene, EyesState& st) {
+    // Lid weights go back through the face channels once nothing writes them.
     for (EyeJoint* j : {&st.eye[0], &st.eye[1], &st.head, &st.neck}) release_joint(scene, *j);
-    for (LidMesh& m : st.lids) {
-        auto* w = scene.world().alive(m.holder) ? scene.world().get<MorphWeightsComponent>(m.holder) : nullptr;
-        for (std::size_t k = 0; k < m.targets.size(); ++k) {
-            LidMesh::Slot& sl = m.applied[k];
-            const std::uint32_t index = m.targets[k].first;
-            if (w && sl.valid && index < w->weights.size() && w->weights[index] == sl.written) w->weights[index] = sl.base;
-            sl = {};
-        }
-    }
 }
 
 void bind_joint(Scene& scene, Entity root, std::string_view name, const AnimationSet* set, EyeJoint& j) {
@@ -203,7 +193,6 @@ void scan(Scene& scene, AnimationSystem& sys, Entity root, const EyesComponent& 
     bind_joint(scene, root, c.eye_right, set.get(), st.eye[1]);
     bind_joint(scene, root, c.head_bone, set.get(), st.head);
     bind_joint(scene, root, c.neck_bone, set.get(), st.neck);
-    std::vector<LidMesh> previous = std::move(st.lids);
     st.lids.clear();
     std::vector<Entity> stack{root};
     while (!stack.empty()) {
@@ -228,9 +217,6 @@ void scan(Scene& scene, AnimationSystem& sys, Entity root, const EyesComponent& 
         if (!scene.world().has<MorphWeightsComponent>(e) && !parent.is_null() && scene.world().has<MorphWeightsComponent>(parent) &&
             !scene.world().has<scene::MeshRendererComponent>(parent))
             m.holder = parent;
-        m.applied.assign(m.targets.size(), LidMesh::Slot{});
-        for (const LidMesh& old : previous)
-            if (old.mesh == m.mesh && old.holder == m.holder && old.targets == m.targets) m.applied = old.applied;
         st.lids.push_back(std::move(m));
     }
     st.model = set ? scene.world().get<AnimatorComponent>(root)->model : Uuid{};
@@ -280,7 +266,7 @@ float smooth(float current, float target, float tau, float dt) noexcept {
 }
 
 // Where the character wants to look this frame (world), before saccade dynamics.
-Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, const Frame& view, float dt) {
+Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, const Frame& view, float dt, const EyeBias& bias) {
     ecs::World& world = scene.world();
     // Explicit target, then the nearest attended entity in front.
     Entity focus = c.target.is_nil() ? Entity{} : scene.find(c.target);
@@ -314,11 +300,12 @@ Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, 
         st.force_saccade = true;
     }
     // Idle glances and fixation micro-saccades, both as angle offsets from the view.
-    if (c.wander > 0 && focus.is_null()) {
+    const float wander = finite_or(c.wander, 0.0f) * std::clamp(finite_or(bias.wander, 1.0f), 0.0f, 4.0f);
+    if (wander > 0 && focus.is_null()) {
         st.glance_wait -= dt;
         if (st.glance_wait <= 0) {
             st.glance_wait = std::clamp(lognormal(st.rng, 2.4f, 0.6f), 0.6f, 8.0f);
-            const float w = std::min(finite_or(c.wander, 0.0f), 60.0f) * kDeg;
+            const float w = std::min(wander, 60.0f) * kDeg;
             if (uniform(st.rng) < 0.35f) st.glance_yaw = st.glance_pitch = 0; // back to straight ahead
             else {
                 st.glance_yaw = (uniform(st.rng) * 2 - 1) * w;
@@ -354,27 +341,32 @@ Vec3 fixation(Scene& scene, Entity root, const EyesComponent& c, EyesState& st, 
     body.left = math::normalize(math::cross(body.up, body.fwd));
     float yaw = st.glance_yaw, pitch = st.glance_pitch;
     if (!focus.is_null()) angles(body, math::normalize(point - view.pos), yaw, pitch);
-    yaw += st.micro_yaw;
-    pitch += st.micro_pitch;
+    // Emotion: a sad character looks down, a thinking one up and aside; less so at a target.
+    const float hold = focus.is_null() ? 1.0f : 0.4f;
+    yaw += st.micro_yaw + finite_or(bias.yaw, 0.0f) * kDeg * hold;
+    pitch += st.micro_pitch + finite_or(bias.pitch, 0.0f) * kDeg * hold;
     return view.pos + direction(body, yaw, pitch) * distance;
 }
 
-void write_lids(Scene& scene, const EyesComponent& c, EyesState& st, const std::array<float, LidCount>& v, float blend, EyesStats& stats) {
+void write_lids(Scene& scene, const EyesComponent& c, EyesState& st, const std::array<float, LidCount>& v, float blend,
+                std::uint32_t frame, EyesStats& stats) {
     for (LidMesh& m : st.lids) {
-        auto* w = scene.world().get<MorphWeightsComponent>(m.holder);
-        if (!w) continue;
-        for (std::size_t k = 0; k < m.targets.size(); ++k) {
-            const auto [index, lid] = m.targets[k];
-            if (w->weights.size() <= index) w->weights.resize(index + 1u, 0.0f);
-            float& out = w->weights[index];
-            LidMesh::Slot& sl = m.applied[k];
-            const float base = sl.valid && out == sl.written ? sl.base : out;
+        for (const auto& [index, lid] : m.targets) {
+            const FaceChannel ch = face_channel(scene.world(), m.holder, index, frame);
+            if (!ch) continue;
+            float& out = *ch.weight;
             const float value = v[lid];
-            float r;
-            if (lid == BlinkL || lid == BlinkR) r = c.own_blinks ? base + (value - base) * blend : std::max(base, value * blend);
-            else r = clamp01(base + value * blend);
-            sl = {r, base, true};
-            out = r;
+            if (lid == BlinkL || lid == BlinkR) {
+                if (c.own_blinks) {
+                    // Replace the animated blink; keep what the Expression layer added (tired lids).
+                    const float added = std::max(0.0f, out - ch.base);
+                    out += (clamp01(value + added * (1.0f - value)) - out) * blend;
+                } else {
+                    out = std::max(out, value * blend);
+                }
+            } else {
+                out = clamp01(out + value * blend);
+            }
             ++stats.weights;
         }
     }
@@ -400,13 +392,14 @@ float minimum_jerk(float u) noexcept {
     return x * x * x * (10.0f - 15.0f * x + 6.0f * x * x);
 }
 
-float step_blink(BlinkTimer& t, const EyesComponent& c, float dt, bool force) noexcept {
+float step_blink(BlinkTimer& t, const EyesComponent& c, float dt, bool force, float rate_scale) noexcept {
     if (!c.blink) {
         t.phase = -1;
         return 0.0f;
     }
     if (!std::isfinite(dt) || dt < 0) dt = 0;
-    const float mean = 60.0f / std::clamp(finite_or(c.blink_rate, 17.0f), 0.5f, 120.0f);
+    const float rate = finite_or(c.blink_rate, 17.0f) * std::clamp(finite_or(rate_scale, 1.0f), 0.1f, 10.0f);
+    const float mean = 60.0f / std::clamp(rate, 0.5f, 120.0f);
     auto schedule = [&] { t.wait = std::max(0.45f, lognormal(t.rng, mean, 0.55f)); };
     auto start = [&](float into) {
         t.phase = into;
@@ -473,7 +466,7 @@ void register_eyes_components() {
     });
 }
 
-EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
+EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt, std::uint32_t frame) {
     EyesStats stats;
     ecs::World& world = scene.world();
     std::vector<Entity> missing, orphans;
@@ -508,8 +501,16 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
     });
     for (auto& [h, w] : add_weights)
         if (!world.has<MorphWeightsComponent>(h)) world.add<MorphWeightsComponent>(h).weights = std::move(w);
+    std::vector<Entity> holders;
+    world.each<EyesComponent, EyesState>([&](Entity, EyesComponent&, EyesState& st) {
+        for (const LidMesh& m : st.lids)
+            if (!world.has<FaceChannelsState>(m.holder)) holders.push_back(m.holder);
+    });
+    for (const Entity h : holders) ensure_face_channels(world, h);
 
     world.each<EyesComponent, EyesState>([&](Entity e, EyesComponent& c, EyesState& st) {
+        st.frame = frame;
+        const EyeBias bias = st.bias_frame == frame ? st.bias : EyeBias{};
         if (!st.seeded) {
             st.rng = c.seed ? c.seed : static_cast<std::uint32_t>(UuidHash{}(scene.uuid(e)) | 1u);
             st.blink.rng = st.rng * 2654435761u + 1u;
@@ -534,7 +535,7 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
         const EyeJoint& view_joint = !st.head.e.is_null() ? st.head : (!st.eye[0].e.is_null() ? st.eye[0] : st.eye[1]);
         if (c.look && have_eyes && !view_joint.e.is_null()) {
             const Frame view = frame_of(scene, view_joint);
-            const Vec3 want = fixation(scene, e, c, st, view, dt);
+            const Vec3 want = fixation(scene, e, c, st, view, dt, bias);
             if (!st.has_gaze) {
                 st.gaze = want;
                 st.has_gaze = true;
@@ -563,7 +564,8 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
             st.force_saccade = false;
 
             // ---- head and neck follow the fixation, slower than the eyes ----
-            if (!st.head.e.is_null() && c.head_follow > 0) {
+            const bool head_bias = bias.head_pitch != 0 || bias.head_yaw != 0 || bias.head_roll != 0;
+            if (!st.head.e.is_null() && (c.head_follow > 0 || head_bias)) {
                 const Frame hf = frame_of(scene, !st.neck.e.is_null() ? st.neck : st.head);
                 float yaw = 0, pitch = 0;
                 angles(hf, math::normalize(want - hf.pos), yaw, pitch);
@@ -573,7 +575,13 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
                 st.head_yaw = smooth(st.head_yaw, gy, c.head_speed, dt);
                 st.head_pitch = smooth(st.head_pitch, gp, c.head_speed, dt);
                 const float hy = st.head_yaw * blend, hp = st.head_pitch * blend;
-                const Quat q = Quat::axis_angle(hf.up, hy) * Quat::axis_angle(hf.left, -hp);
+                Quat q = Quat::axis_angle(hf.up, hy) * Quat::axis_angle(hf.left, -hp);
+                if (head_bias) {
+                    const auto deg = [&](float v) { return std::clamp(finite_or(v, 0.0f), -45.0f, 45.0f) * kDeg * blend; };
+                    const Vec3 up = q.rotate(hf.up), left = q.rotate(hf.left), fwd = q.rotate(hf.fwd);
+                    q = Quat::axis_angle(fwd, -deg(bias.head_roll)) * Quat::axis_angle(left, -deg(bias.head_pitch)) *
+                        Quat::axis_angle(up, deg(bias.head_yaw)) * q;
+                }
                 if (!st.neck.e.is_null()) {
                     turn_joint(scene, st.neck, math::slerp(Quat{}, q, 0.4f));
                     turn_joint(scene, st.head, math::slerp(Quat{}, q, 0.6f));
@@ -611,19 +619,28 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt) {
 
         // ---- blinks and lids ----
         const std::uint32_t before = st.blink.count;
-        st.lid_blink = step_blink(st.blink, c, dt, st.force_blink);
+        st.lid_blink = step_blink(st.blink, c, dt, st.force_blink, bias.blink_rate);
         st.force_blink = false;
         stats.blinks += st.blink.count - before;
         if (!st.lids.empty()) {
             const float pl = std::max(1.0f, finite_or(c.eye_pitch_limit, 24.0f));
             const float down = std::max(0.0f, -st.pitch / pl), up = std::max(0.0f, st.pitch / pl);
             const float follow = clamp01(c.lids_follow);
-            const float lid = clamp01(st.lid_blink + follow * down * 0.35f * (1.0f - st.lid_blink));
+            const float droop = clamp01(follow * down * 0.35f + std::max(0.0f, finite_or(bias.lid, 0.0f)));
+            const float lid = clamp01(st.lid_blink + droop * (1.0f - st.lid_blink));
             const float wide = clamp01(follow * up * 0.4f * (1.0f - st.lid_blink));
-            write_lids(scene, c, st, {lid, lid, wide, wide}, blend, stats);
+            write_lids(scene, c, st, {lid, lid, wide, wide}, blend, frame, stats);
         }
     });
     return stats;
+}
+
+void set_eye_bias(Scene& scene, Entity e, const EyeBias& bias, std::uint32_t frame) {
+    if (!scene.world().alive(e)) return;
+    if (auto* st = scene.world().get<EyesState>(e)) {
+        st->bias = bias;
+        st->bias_frame = frame;
+    }
 }
 
 bool look_at(Scene& scene, Entity e, Uuid target) {

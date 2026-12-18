@@ -199,6 +199,7 @@ void stop_speaking(scene::Scene& scene, scene::Entity e);
 [[nodiscard]] LipSyncStatus lipsync_status(scene::Scene& scene, scene::Entity e);
 
 // Advances every LipSync and writes face weights; AnimationSystem::update calls it last.
-LipSyncStats apply_lip_sync(scene::Scene& scene, AnimationSystem& system, float dt);
+// `frame` from the face channels (AnimationSystem::update).
+LipSyncStats apply_lip_sync(scene::Scene& scene, AnimationSystem& system, float dt, std::uint32_t frame);
 
 } // namespace victus::animation

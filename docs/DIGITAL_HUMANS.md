@@ -55,6 +55,8 @@ Progress: the `Eyes` component (ADR-0362, [ANIMATION.md](ANIMATION.md#eyes)) cov
 
 ### 4. Expressive facial performance and reactions
 
+Progress: the `Expression` component (ADR-0364, [ANIMATION.md](ANIMATION.md#expression)) adds 17 FACS-based emotion profiles over brows, eyes, cheeks, nose, mouth, head pose and gaze, weighted mixes, asymmetry, breathing-linked idle motion and micro expressions, and reactions (nod, shake, brow flash, think, hesitate, wince, laugh, gasp, listen). Expression, Eyes and lip sync share one face-channel resolver with a fixed order (ADR-0363), and lip sync keeps part of the emotion's mouth. Conversations drive it from line emotions. Open: authored pose libraries and expression tracks, Studio preview and animation-event control.
+
 - Build an expression layer that can combine authored poses, animation clips, morph targets, procedural controls, and gameplay-driven signals.
 - Support subtle idle motion and micro-behaviours: small gaze shifts, blinks, asymmetry, breathing-linked facial movement, listening responses, and restrained expression changes.
 - Build emotion profiles that affect brows, eyes, cheeks, mouth, head pose, gaze, and timing, not merely one Animator parameter or a single mouth shape.

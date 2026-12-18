@@ -1301,6 +1301,74 @@ int entity_gaze(lua_State* L) {
     return 1;
 }
 
+// The entity holding a character's Expression (as eyes_entity; `add` gives an Animator one).
+static scene::Entity expression_entity(scene::Scene& s, scene::Entity e, bool add) {
+    std::vector<scene::Entity> layer{e};
+    scene::Entity animator;
+    for (int depth = 0; depth < 5 && !layer.empty(); ++depth) {
+        std::vector<scene::Entity> next;
+        for (const scene::Entity x : layer) {
+            if (s.world().has<animation::ExpressionComponent>(x)) return x;
+            if (animator.is_null() && s.world().has<animation::AnimatorComponent>(x)) animator = x;
+            for (const scene::Entity c : s.children(x)) next.push_back(c);
+        }
+        layer = std::move(next);
+    }
+    if (add && !animator.is_null()) {
+        s.world().add<animation::ExpressionComponent>(animator);
+        return animator;
+    }
+    return {};
+}
+
+// entity:set_emotion(name | mix [, intensity]) -> bool: "happy", "sad 0.5", "happy 0.6, surprised
+// 0.3" (ADR-0364). Unknown names are an error so typos surface.
+int entity_set_emotion(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const std::string_view text = luaL_checkstring(L, 2);
+    const float intensity = lua_isnoneornil(L, 3) ? -1.0f : static_cast<float>(luaL_checknumber(L, 3));
+    if (!text.empty() && animation::parse_emotion(text).empty())
+        luaL_error(L, "set_emotion: unknown emotion '%s'", std::string(text).c_str());
+    const Entity x = expression_entity(s, e, true);
+    lua_pushboolean(L, !x.is_null() && animation::set_emotion(s, x, text, intensity));
+    return 1;
+}
+
+// entity:emotion() -> {emotion, dominant, settle, reaction} | nil without Expression
+int entity_emotion(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity x = expression_entity(s, check_live(L, 1, s), false);
+    if (x.is_null()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const animation::ExpressionStatus st = animation::expression_status(s, x);
+    lua_createtable(L, 0, 4);
+    lua_pushstring(L, st.emotion.c_str());
+    lua_setfield(L, -2, "emotion");
+    lua_pushstring(L, st.dominant.c_str());
+    lua_setfield(L, -2, "dominant");
+    lua_pushnumber(L, st.settle);
+    lua_setfield(L, -2, "settle");
+    lua_pushstring(L, st.reaction.c_str());
+    lua_setfield(L, -2, "reaction");
+    return 1;
+}
+
+// entity:react(name [, intensity [, duration]]) -> bool: nod, shake, brow_flash, think, hesitate,
+// wince, laugh, gasp, listen over the current emotion.
+int entity_react(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    const std::string_view name = luaL_checkstring(L, 2);
+    const float intensity = static_cast<float>(luaL_optnumber(L, 3, 1.0));
+    const float duration = static_cast<float>(luaL_optnumber(L, 4, 0.0));
+    const Entity x = expression_entity(s, e, true);
+    lua_pushboolean(L, !x.is_null() && animation::react(s, x, name, intensity, duration));
+    return 1;
+}
+
 // entity:animation_clips() -> {names...} (empty until the model resolves)
 int entity_animation_clips(lua_State* L) {
     const AssetLoadPause pause{L, "animation_clips"};

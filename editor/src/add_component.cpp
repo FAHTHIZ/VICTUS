@@ -60,6 +60,7 @@ constexpr Blurb kBlurbs[] = {
     {"Script", "Runs a Luau or visual script on this entity"},
     {"Animator", "Plays animations from an animation controller (.vanim)"},
     {"Eyes", "Living eyes: natural blinks, saccades, gaze at a target or tagged entity, head follow and eyelids"},
+    {"Expression", "Emotions on the face, head and eyes (happy, sad, angry, mixes), idle face motion and reactions; lines' emotions drive it"},
     {"BodyShape", "Character creator: height, proportions, muscle and weight sliders for any humanoid, with presets"},
     {"AudioListener", "The ears of the scene, usually on the camera or player"},
     {"AudioSource", "Plays a sound from where this entity is"},
