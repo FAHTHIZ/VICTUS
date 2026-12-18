@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0404: Graphics settings from scripts (`graphics`, `game.quit`)
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The quality tier and render scale were fixed at launch (`--quality`, `rendering.quality` in the project), so a game could not offer the options screen every shipped PC and phone game has: a player on a weak GPU had no way to lower the tier, and a main menu had no Quit. Unity (`QualitySettings.SetQualityLevel`), Unreal (`UGameUserSettings::SetOverallScalabilityLevel`, `ApplySettings`) and Godot (`RenderingServer`/`Viewport.scaling_3d_scale`) all change these at run time from game code.
+
+**Decision:** A `GraphicsSettings` scene resource (gameplay) carries requests from scripts to the host. Luau: `graphics.quality()`, `graphics.set_quality(name)` (`low`, `medium`, `high`, `ultra`, `auto`; returns false for anything else), `graphics.render_scale()`, `graphics.set_render_scale(s)` (clamped 0.25..2), `graphics.fps()` (measured by the host, smoothed over about a second), `graphics.set_draw_world(on)` / `graphics.draw_world()` (off: the 3D world is not extracted or rendered at all and the frame is black under the UI, for a title or loading screen that covers everything; turning it back on resets TAA history and auto exposure so the first frame back is clean) and `game.quit()`. The player applies requests between frames: a new tier rebuilds `RenderSettings` from the tier preset with the same project and command-line overrides, keeps the current render scale, and resets dynamic resolution to the new maximum; `auto` returns to the tier the device classification chose at launch. `game.quit()` ends the run after the frame. Escape quits a windowed run only when no input action is bound to it: a game that binds Escape (a pause or back input) handles it and offers its own Quit, so pressing Escape on a pause screen with the cursor free no longer closes the window. It still releases a captured cursor first. Headless runs keep the requests pending and report them back, so a game's settings logic runs under `victus simulate`. Persisting the choice is the game's job (its save slot), as with every other option.
+
+**Consequences:** What stays fixed for the run: the packed HDR format and half precision (chosen from the launch tier, ADR-0050/0126) and the Low environment bake size; the log says so when the tier changes. Script API 1.2 gains `graphics.*` and `game.quit` (extended in place, no release yet). Tests: script test "graphics settings and game.quit (ADR-0404)".
+
 ### ADR-0403: Camera white balance in the tonemap pass
 
 **Status:** Accepted (2026-12-18).

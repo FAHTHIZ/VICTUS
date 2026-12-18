@@ -256,8 +256,13 @@ void open_victus_libs(lua_State* L) {
                                   {"gamepad_axis", input_gamepad_axis},
                                   {nullptr, nullptr}};
     register_lib(L, "input", input_fns);
-    const luaL_Reg game_fns[] = {{"add_score", game_add_score}, {"score", game_score}, {"win", game_win}, {"lose", game_lose}, {nullptr, nullptr}};
+    const luaL_Reg game_fns[] = {{"add_score", game_add_score}, {"score", game_score}, {"win", game_win}, {"lose", game_lose}, {"quit", game_quit}, {nullptr, nullptr}};
     register_lib(L, "game", game_fns);
+    const luaL_Reg graphics_fns[] = {{"quality", graphics_quality},         {"set_quality", graphics_set_quality},
+                                     {"render_scale", graphics_render_scale}, {"set_render_scale", graphics_set_render_scale},
+                                     {"fps", graphics_fps},                 {"set_draw_world", graphics_set_draw_world},
+                                     {"draw_world", graphics_draw_world},   {nullptr, nullptr}};
+    register_lib(L, "graphics", graphics_fns);
     const luaL_Reg dialogue_fns[] = {{"get", dialogue_get}, {"set", dialogue_set}, {"active", dialogue_active},
                                      {"stop", dialogue_stop}, {"check", dialogue_check}, {nullptr, nullptr}};
     register_lib(L, "dialogue", dialogue_fns);

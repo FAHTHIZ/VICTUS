@@ -155,15 +155,21 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     if (!created_view) return std::move(created_view).error();
     std::unique_ptr<runtime::SceneView> view = std::move(created_view).value();
     const char* hdr_format = view->renderer().hdr_format() == rhi::Format::R11G11B10_FLOAT ? "R11G11B10F" : "RGBA16F";
-    render::RenderSettings quality = render::RenderSettings::preset(*tier);
-    if (proj->settings().render_scale > 0.0f) quality.render_scale = proj->settings().render_scale;
-    quality.temporal_upscale = proj->settings().temporal_upscale;
-    if (o.render_scale) quality.render_scale = *o.render_scale;
-    if (o.taa) quality.taa = *o.taa;
-    if (o.taa && !*o.taa) quality.taa_below_scale = 0.0f; // --taa off: no switch at low scales either
-    if (o.reactive_mask) quality.reactive_mask = *o.reactive_mask;
-    if (o.msaa_samples) quality.msaa_samples = *o.msaa_samples;
-    quality = quality.sanitized();
+    // The tier preset with the project's and the command line's overrides; also used when a
+    // game's options screen switches tier at run time (graphics.set_quality, ADR-0404).
+    const render::QualityTier auto_tier = *tier;
+    const auto settings_for = [&](render::QualityTier t) {
+        render::RenderSettings q = render::RenderSettings::preset(t);
+        if (proj->settings().render_scale > 0.0f) q.render_scale = proj->settings().render_scale;
+        q.temporal_upscale = proj->settings().temporal_upscale;
+        if (o.render_scale) q.render_scale = *o.render_scale;
+        if (o.taa) q.taa = *o.taa;
+        if (o.taa && !*o.taa) q.taa_below_scale = 0.0f; // --taa off: no switch at low scales either
+        if (o.reactive_mask) q.reactive_mask = *o.reactive_mask;
+        if (o.msaa_samples) q.msaa_samples = *o.msaa_samples;
+        return q.sanitized();
+    };
+    render::RenderSettings quality = settings_for(*tier);
     view->renderer().set_settings(quality);
     // Dynamic resolution holds the project's target frame rate in interactive runs (fixed-step,
     // recorded and replayed runs keep a constant scale so captures stay deterministic).
@@ -569,6 +575,21 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         VICTUS_LOG_INFO("player", "GPU device recreated: {}", dev->capabilities().driver_name);
         return {};
     };
+    // What the game's options screen sees (ADR-0404): the tier and scale in effect, and the rate.
+    {
+        auto& g = gameplay::graphics_settings(scene);
+        g.quality = std::string(render::quality_tier_name(*tier));
+        g.render_scale = quality.render_scale;
+    }
+    // A game that binds Escape to an action (a pause or back input) handles it and offers its own
+    // Quit (game.quit, ADR-0404); Escape then never closes the window. It still frees the cursor.
+    bool escape_bound = false;
+    for (const auto& a : proj->settings().input.actions)
+        for (const auto* side : {&a.positive, &a.negative})
+            for (const auto& b : *side)
+                if (b.kind == gameplay::InputBinding::Kind::Key && b.key == "Escape") escape_bound = true;
+    double fps_window_start = platform::Platform::seconds();
+    std::uint32_t fps_window_frames = 0;
     bool master_was_muted = false;
     // Mouse capture for mouse-look games (ADR-0343): Escape releases the cursor, a click takes it back.
     bool window_focused = true, mouse_released = false, mouse_captured = false;
@@ -605,7 +626,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         const bool escape = (*plat)->input().key_pressed(platform::Key::Escape);
         if (escape && mouse_captured) {
             mouse_released = true;
-        } else if (escape && !o.fullscreen && o.max_frames == 0 && gameui::editing(scene).is_null()) {
+        } else if (escape && !escape_bound && !o.fullscreen && o.max_frames == 0 && gameui::editing(scene).is_null()) {
             break;
         }
         if (mouse_released && (*plat)->input().mouse_pressed(platform::MouseButton::Left)) mouse_released = false;
@@ -662,6 +683,49 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                 mouse_captured = want_capture;
             }
         }
+        // Graphics settings asked for by the game (ADR-0404), applied between frames.
+        {
+            auto& g = gameplay::graphics_settings(scene);
+            if (g.quit_requested) break;
+            if (!g.requested_quality.empty() || g.requested_render_scale > 0.0f) {
+                if (!g.requested_quality.empty()) {
+                    const auto t = g.requested_quality == "auto" ? std::optional<render::QualityTier>(auto_tier)
+                                                                 : render::parse_quality_tier(g.requested_quality);
+                    if (t && *t != *tier) {
+                        const float scale = quality.render_scale;
+                        tier = *t;
+                        quality = settings_for(*tier);
+                        quality.render_scale = scale; // the scale is its own setting
+                        quality = quality.sanitized();
+                        VICTUS_LOG_INFO("player", "quality -> {} (asked for by the game)", render::quality_tier_name(*tier));
+                    }
+                }
+                if (g.requested_render_scale > 0.0f) {
+                    quality.render_scale = g.requested_render_scale;
+                    quality = quality.sanitized();
+                }
+                view->renderer().set_settings(quality);
+                if (dynamic_resolution) {
+                    render::DynamicResolutionSettings ds = dynamic_resolution->settings();
+                    ds.max_scale = quality.render_scale;
+                    ds.min_scale = std::min(proj->settings().dynamic_resolution_min, quality.render_scale);
+                    dynamic_resolution.emplace(ds, quality.render_scale);
+                }
+                report.quality = std::string(render::quality_tier_name(*tier));
+                g.quality = report.quality;
+                g.render_scale = quality.render_scale;
+                g.requested_quality.clear();
+                g.requested_render_scale = 0.0f;
+            }
+            ++fps_window_frames;
+            const double t = platform::Platform::seconds();
+            if (t - fps_window_start >= 1.0) {
+                const float rate = static_cast<float>(fps_window_frames / (t - fps_window_start));
+                g.fps = g.fps > 0.0f ? g.fps * 0.5f + rate * 0.5f : rate;
+                fps_window_start = t;
+                fps_window_frames = 0;
+            }
+        }
         // Platform text input (IME, on-screen keyboard on phones) only while a UI text field edits.
         if (const bool want_text = !gameui::editing(scene).is_null(); want_text != text_input_on) {
             (*window)->set_text_input(want_text);
@@ -715,7 +779,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         VICTUS_PROFILE_SCOPE("frame.render");
         const std::uint64_t draws_before = dev->stats().draw_calls;
-        auto rendered = view->render(cmd, scene, cache, frame, fw, fh);
+        runtime::SceneViewOptions view_options;
+        view_options.draw_world = gameplay::graphics_settings(scene).draw_world; // ADR-0404
+        auto rendered = view->render(cmd, scene, cache, frame, fw, fh, view_options);
         if (!rendered) {
             result = std::move(rendered).error();
             cmd.submit();

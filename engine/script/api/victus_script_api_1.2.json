@@ -44,8 +44,18 @@
     "game": {
       "add_score": "function",
       "lose": "function",
+      "quit": "function",
       "score": "function",
       "win": "function"
+    },
+    "graphics": {
+      "draw_world": "function",
+      "fps": "function",
+      "quality": "function",
+      "render_scale": "function",
+      "set_draw_world": "function",
+      "set_quality": "function",
+      "set_render_scale": "function"
     },
     "input": {
       "action": "function",
