@@ -73,3 +73,26 @@ while (run.active()) {
 
 Variables persist across `start()` calls; save them with `variables()` and restore them with
 `set_variables()`.
+
+## Conversations without code
+
+Add a **Conversation** behaviour to a character (ADR-0351) and set **Dialogue** to a `.vdlg` file
+(or type the screenplay into **Script**). When the player comes within **Range** and presses
+Interact (E), the conversation plays in a dialogue box at the bottom of the screen: the speaker's
+name, the line typed out at **Text Speed**, and the choices (W/S or the arrow keys pick, E selects;
+E during typing shows the whole line).
+
+- Speakers are the objects with those names; use **Speakers** (`Guard=Gate Guard; You=Player`)
+  when they differ. A speaker moves its mouth with the words (lip sync) and its Animator's
+  `expression` parameter follows the emotion in parentheses: `smile`, `happy`, `laugh` (2),
+  `frown`, `sad`, `angry` (3), `surprise`, `scared` (4), anything else neutral (0).
+- `#voice=vo/line.ogg` plays a recorded line at the speaker; `#duration=2.5` fits the lip sync
+  to that length.
+- `<<event open_gate>>` fires the gameplay event `open_gate` (listen for it in a script or a
+  visual graph). Every conversation also fires `conversation_started`, `dialogue_line`,
+  `dialogue_choice` and `conversation_ended`.
+- Variables are shared by all conversations in the scene. Conditions can also read `score`,
+  `health`, `item.Key` (how many Keys the player carries) and `talked.Guard` (how many
+  conversations with the object named Guard have finished).
+
+`victus check` and export compile every `.vdlg` file and point at the line of any mistake.

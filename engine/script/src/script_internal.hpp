@@ -20,6 +20,7 @@
 #include "victus/core/log.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/gameplay/capture.hpp"
+#include "victus/gameplay/dialogue.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/terrain/terrain.hpp"
@@ -240,6 +241,23 @@ struct ScriptHost::Impl {
         float message_left{0};
         Uuid message_owner;
         bool message_shown{false};
+        // Conversations (ADR-0351): one runner per Conversation object, the one on screen, and
+        // the variables every conversation in the scene shares.
+        struct Talk {
+            std::shared_ptr<gameplay::DialogueRunner> runner;
+            std::string source;        // text the runner was compiled from (recompiled on change)
+            std::string error;         // compile error, reported once
+            Entity player;
+            float shown{0};            // characters typed out so far
+            int selected{0};           // highlighted choice
+            float prev_move{0};        // move_y last frame, for one step per push
+            Entity speaker;            // speaking object (lip sync, expression)
+            std::uint32_t line_serial{0};
+        };
+        std::unordered_map<Entity, Talk, ecs::EntityHash> talks;
+        Entity talking;
+        std::map<std::string, json::Value, std::less<>> dialogue_vars;
+        bool dialogue_shown{false};
     bool start_pending{false};
     std::optional<float> best_score; // read from the save folder once
     bool title_shown{false};

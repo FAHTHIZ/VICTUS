@@ -620,6 +620,8 @@ Icon icon_for(assets::AssetKind kind) noexcept {
         return Icon::Font;
     case K::AnimController:
         return Icon::Animation;
+    case K::Dialogue:
+        return Icon::Font;
     case K::Unknown:
         break;
     }
@@ -637,6 +639,7 @@ ImVec4 tint_for(assets::AssetKind kind) noexcept {
     case K::BehaviorTree:
     case K::Sequence:
     case K::AnimController:
+    case K::Dialogue:
         return tk::kSuccess;
     case K::Material:
     case K::Shader:

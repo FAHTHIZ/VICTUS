@@ -311,6 +311,35 @@ struct TriggerComponent {
     int line{0};                  // next conversation line
 };
 
+// A branching conversation (ADR-0351): when the player comes within `range` and presses Interact
+// (E), the `.vdlg` screenplay (gameplay/dialogue.hpp, docs/DIALOGUE.md) plays in a dialogue box
+// with the speaker's name, typed-out text and choices (W/S or the arrows pick, E or Space
+// confirms; E also skips the typing and moves on). Each speaker is the object with that name (or
+// as mapped in `speakers`, "Guard=Gate Guard; You=Player"): it lip-syncs the line (ADR-0349) and
+// its Animator's "expression" parameter follows the line's emotion (smile, frown, surprise...).
+// `<<event name>>` fires a gameplay event named `name`; variables are shared by every
+// conversation in the scene, and `score`, `item.<Name>` (count the player carries) and
+// `talked.<Object>` (finished conversations with that object) can be read in conditions.
+struct ConversationComponent {
+    std::string dialogue;            // .vdlg asset path, e.g. dialogue/guard.vdlg
+    std::string script;              // inline screenplay, used when `dialogue` is empty
+    std::string start;               // section to start at; empty = the first
+    std::string speakers;            // "Name=Object; ..." when speaker names differ from object names
+    std::string player_tag{"Player"};
+    float range{2.5f};               // metres between this object's bounds and the player's
+    bool press_to_talk{true};        // false: starts as soon as the player comes in range
+    bool once{false};                // only the first conversation
+    std::string prompt;              // shown in range; empty = "Press E to talk"
+    float text_speed{45.0f};         // characters per second; 0 = whole line at once
+    bool lip_sync{true};             // speakers move their mouths (LipSync)
+    bool expressions{true};          // set the speaker Animator's "expression" from the emotion
+    std::string sound;               // played when a line appears (optional blip)
+    // runtime
+    bool inside{false};
+    bool talking{false};
+    int conversations{0};            // finished conversations
+};
+
 // Moves towards a target in range (and stops chasing once it gets far enough away).
 struct ChaseComponent {
     std::string target_tag{"Player"};

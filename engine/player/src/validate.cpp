@@ -8,6 +8,7 @@
 #include "victus/animation/retarget.hpp"
 #include "victus/animation/sprite.hpp"
 #include "victus/assets/database.hpp"
+#include "victus/gameplay/dialogue.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/gameui/localization.hpp"
 #include "victus/platform/platform.hpp"
@@ -45,6 +46,7 @@ std::string_view to_string(Category c) noexcept {
         case Category::Scene: return "scene";
         case Category::Entity: return "entity";
         case Category::Localization: return "localization";
+        case Category::Dialogue: return "dialogue";
     }
     return "unknown";
 }
@@ -248,6 +250,22 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         if (!c)
             sink.error(Category::AnimController, r.path, r.path + ": " + c.error().message,
                        "Fix the controller's states, parameters or transitions.")
+                .asset = r.uuid;
+    }
+
+    // Dialogue screenplays: each must compile; unreachable sections are warnings.
+    for (const assets::AssetRecord& r : (*db)->records()) {
+        if (r.kind != assets::AssetKind::Dialogue) continue;
+        auto text = fs::read_text((*db)->source_path(r));
+        std::vector<gameplay::DialogueDiagnostic> notes;
+        auto d = text ? gameplay::parse_dialogue(*text, &notes) : Result<gameplay::Dialogue>(std::move(text).error());
+        if (!d) {
+            sink.error(Category::Dialogue, r.path, r.path + ": " + d.error().message, "Fix the screenplay (see docs/DIALOGUE.md).").asset = r.uuid;
+            continue;
+        }
+        for (const auto& n : notes)
+            sink.add(Severity::Warning, Category::Dialogue, r.path, std::format("{}: line {}: {}", r.path, n.line, n.message),
+                     "Jump to the section with -> name, or remove it.")
                 .asset = r.uuid;
     }
 

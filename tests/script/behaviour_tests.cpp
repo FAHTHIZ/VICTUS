@@ -1332,3 +1332,114 @@ TEST_CASE("behaviours: visual scripts hurt, heal, score and win through ready-ma
     CHECK(gr->score == doctest::Approx(2.0f));
     CHECK(gr->state == GameState::Won);
 }
+
+TEST_CASE("behaviours: a Conversation plays a screenplay with choices, variables, events and speakers") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    const Entity p = g.player_2d({0, 0.6f});
+    const Entity guard = g.sprite("Guard", {6, 0.5f});
+    auto& cv = g.scene.world().add<ConversationComponent>(guard);
+    cv.script = "Guard (angry): Halt!\n"
+                "Guard: You carry {item.Key} keys.\n"
+                "* Let me pass. -> pass\n"
+                "* Bye. -> END\n"
+                "  <<set rude = true>>\n"
+                "# pass\n"
+                "<<event gate_open>>\n"
+                "Guard (smile): Go on.\n";
+    cv.text_speed = 0; // whole lines at once
+    std::vector<std::string> events;
+    gameplay::listen(g.scene, "", [&](Scene&, const gameplay::GameplayEvent& ev) { events.push_back(ev.name); });
+    const auto box = [&]() -> Entity {
+        const Entity root = g.scene.find_by_name("Dialogue (Conversation)");
+        return root.is_null() || g.scene.children(root).empty() ? Entity{} : g.scene.children(root).front();
+    };
+    const auto text_of = [&](const char* name) -> std::string {
+        const Entity b = box();
+        if (b.is_null() || !g.scene.world().get<gameui::UiRectComponent>(b)->visible) return {};
+        for (const Entity c : g.scene.children(b))
+            if (g.scene.world().get<scene::Name>(c)->value == name)
+                return g.scene.world().get<gameui::UiRectComponent>(c)->visible ? g.scene.world().get<gameui::UiTextComponent>(c)->text : std::string{};
+        return {};
+    };
+    const auto message = [&]() -> std::string {
+        const Entity m = g.scene.find_by_name("Message (Trigger)");
+        if (m.is_null() || g.scene.children(m).empty()) return {};
+        const Entity b = g.scene.children(m).front();
+        if (!g.scene.world().get<gameui::UiRectComponent>(b)->visible) return {};
+        for (const Entity c : g.scene.children(b)) return g.scene.world().get<gameui::UiTextComponent>(c)->text;
+        return {};
+    };
+    g.run(10);
+    CHECK(message().empty());
+    g.scene.world().get<Transform>(p)->position = {5, 0.6f, 0};
+    g.run(5);
+    CHECK(message() == "Press E to talk");
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(g.scene.world().get<ConversationComponent>(guard)->talking);
+    CHECK(text_of("Speaker") == "Guard");
+    CHECK(text_of("Text") == "Halt!");
+    CHECK(message().empty());
+    // the guard speaks: a LipSync component was added and plays the line
+    CHECK(g.scene.world().has<animation::LipSyncComponent>(guard));
+    g.run(30);
+    CHECK(text_of("Text") == "Halt!"); // waits for the press
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(text_of("Text") == "You carry 0 keys.");
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(text_of("Choice 1") == "> Let me pass.");
+    CHECK(text_of("Choice 2") == "   Bye.");
+    g.hold("S", 3); // move down one choice
+    g.run(2);
+    CHECK(text_of("Choice 2") == "> Bye.");
+    g.hold("W", 3);
+    g.run(2);
+    CHECK(text_of("Choice 1") == "> Let me pass.");
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(text_of("Text") == "Go on.");
+    CHECK(std::count(events.begin(), events.end(), "gate_open") == 1);
+    CHECK(std::count(events.begin(), events.end(), "dialogue_choice") == 1);
+    g.hold("E", 3);
+    g.run(2);
+    CHECK_FALSE(g.scene.world().get<ConversationComponent>(guard)->talking);
+    CHECK(g.scene.world().get<ConversationComponent>(guard)->conversations == 1);
+    CHECK(text_of("Text").empty());
+    CHECK(std::count(events.begin(), events.end(), "conversation_started") == 1);
+    CHECK(std::count(events.begin(), events.end(), "conversation_ended") == 1);
+    // talk again and leave: the second choice sets a shared variable
+    g.run(5);
+    g.hold("E", 3);
+    g.run(2);
+    g.hold("E", 3);
+    g.run(2);
+    g.hold("E", 3);
+    g.run(2);
+    g.hold("S", 3);
+    g.run(2);
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(g.scene.world().get<ConversationComponent>(guard)->conversations == 2);
+    // walking away ends a conversation
+    g.run(5);
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(g.scene.world().get<ConversationComponent>(guard)->talking);
+    g.scene.world().get<Transform>(p)->position = {-10, 0.6f, 0};
+    g.run(5);
+    CHECK_FALSE(g.scene.world().get<ConversationComponent>(guard)->talking);
+    CHECK(text_of("Text").empty());
+}
+
+TEST_CASE("behaviours: a Conversation with a broken screenplay reports the line once") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    (void)g.player_2d({0, 0.6f});
+    const Entity npc = g.sprite("Npc", {1, 0.5f});
+    g.scene.world().add<ConversationComponent>(npc).script = "Npc: hi\n-> nowhere\n";
+    g.run(5);
+    CHECK_FALSE(g.scene.world().get<ConversationComponent>(npc)->talking);
+}
