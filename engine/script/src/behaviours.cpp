@@ -1004,7 +1004,8 @@ void first_person_step(ScriptHost::Impl& h, Scene& s, physics::PhysicsWorld* pw,
 
 // The loudness envelope of a #voice= clip (decoded and analysed once per path), or null when it
 // cannot be read; the line then lip-syncs from its text alone.
-const animation::VoiceEnvelope* voice_envelope(ScriptHost::Impl& h, Entity e, const std::string& clip) {
+const animation::VoiceEnvelope* voice_envelope(ScriptHost::Impl& h, Entity e, const std::string& clip,
+                                               std::string_view what = "Conversation voice") {
     auto& cache = h.behaviours.voices;
     if (const auto it = cache.find(clip); it != cache.end()) return it->second.get();
     std::shared_ptr<const animation::VoiceEnvelope> env;
@@ -1020,7 +1021,7 @@ const animation::VoiceEnvelope* voice_envelope(ScriptHost::Impl& h, Entity e, co
         if (!v->openness.empty()) env = std::move(v);
         else error = "no samples";
     }
-    if (!error.empty()) warn_once(h, e, std::format("Conversation voice '{}' cannot drive lip sync: {}", clip, error));
+    if (!error.empty()) warn_once(h, e, std::format("{} '{}' cannot drive lip sync: {}", what, clip, error));
     return cache.emplace(clip, std::move(env)).first->second.get();
 }
 
@@ -2786,6 +2787,10 @@ bool any_behaviour(Scene& s) {
 }
 
 } // namespace
+
+const animation::VoiceEnvelope* lip_sync_voice(ScriptHost::Impl& h, Entity e, const std::string& clip) {
+    return clip.empty() ? nullptr : voice_envelope(h, e, clip, "Voice clip");
+}
 
 void behaviours_fixed_update(ScriptHost::Impl& h, Scene& s, float dt) {
     if (!any_behaviour(s)) return;

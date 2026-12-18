@@ -416,6 +416,8 @@ Type a line and a character says it (ADR-0349). Add a **LipSync** component to t
 local hero = scene.find("Orion")
 hero:speak("Hello there. Is anyone home?")        -- natural pace
 hero:speak("We have to go, now!", 1.6)             -- fit the line to a 1.6 s voice clip
+hero:speak("Who is there?", { voice = "audio/who.ogg" }) -- play the clip, mouth follows its loudness (ADR-0395)
+radio:speak("", { voice = true })                  -- its own AudioSource clip, from the recording alone
 if hero:is_speaking() then print(hero:speech().viseme) end
 hero:stop_speaking()
 ```

@@ -806,6 +806,9 @@ int entity_morph_targets(lua_State* L);
 int entity_set_morph_weight(lua_State* L);
 int entity_morph_weight(lua_State* L);
 int entity_speak(lua_State* L);
+// Loudness envelope of a voice clip for lip sync, decoded once per path (null: unreadable, warned
+// once on `e`). Shared by conversations and entity:speak (ADR-0395).
+const animation::VoiceEnvelope* lip_sync_voice(ScriptHost::Impl& h, Entity e, const std::string& clip);
 int entity_stop_speaking(lua_State* L);
 int entity_is_speaking(lua_State* L);
 int entity_speech(lua_State* L);
