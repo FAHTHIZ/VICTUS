@@ -68,6 +68,50 @@ Vec3 cubic(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float t) noexcept {
     return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t);
 }
 
+// Circumradius of three points in the horizontal plane (infinity when they are in a line).
+float flat_radius(Vec3 a, Vec3 b, Vec3 c) noexcept {
+    const Vec3 ab = flat(b - a), bc = flat(c - b), ca = flat(a - c);
+    const float area2 = std::abs(ab.x * (c.z - a.z) - ab.z * (c.x - a.x)); // twice the area
+    if (area2 < 1e-6f) return std::numeric_limits<float>::infinity();
+    return math::length(ab) * math::length(bc) * math::length(ca) / (2.0f * area2);
+}
+
+// Smallest bend radius along a polyline.
+float min_radius(const std::vector<Vec3>& p) noexcept {
+    float best = std::numeric_limits<float>::infinity();
+    for (std::size_t i = 1; i + 1 < p.size(); ++i) best = std::min(best, flat_radius(p[i - 1], p[i], p[i + 1]));
+    return best;
+}
+
+std::vector<float> cumulative(const std::vector<Vec3>& p) {
+    std::vector<float> d(p.size(), 0.0f);
+    for (std::size_t i = 1; i < p.size(); ++i) d[i] = d[i - 1] + math::length(p[i] - p[i - 1]);
+    return d;
+}
+
+// The part of polyline `p` (cumulative distances `d`) between distances s0 and s1, with the
+// distance of each kept point measured from s0.
+void slice(const std::vector<Vec3>& p, const std::vector<float>& d, float s0, float s1, std::vector<Vec3>& out,
+           std::vector<float>& out_d) {
+    auto at = [&](float s) {
+        auto it = std::upper_bound(d.begin(), d.end(), s);
+        std::size_t i = std::clamp<std::size_t>(static_cast<std::size_t>(it - d.begin()), 1, p.size() - 1);
+        const float t = d[i] > d[i - 1] ? std::clamp((s - d[i - 1]) / (d[i] - d[i - 1]), 0.0f, 1.0f) : 0.0f;
+        return p[i - 1] + (p[i] - p[i - 1]) * t;
+    };
+    out.clear();
+    out_d.clear();
+    out.push_back(at(s0));
+    out_d.push_back(0.0f);
+    for (std::size_t i = 0; i < p.size(); ++i)
+        if (d[i] > s0 + 0.05f && d[i] < s1 - 0.05f) {
+            out.push_back(p[i]);
+            out_d.push_back(d[i] - s0);
+        }
+    out.push_back(at(s1));
+    out_d.push_back(s1 - s0);
+}
+
 struct Incident {
     std::uint32_t road;
     Vec3 out; // horizontal unit direction from the node along the road
@@ -121,6 +165,14 @@ Result<RoadNetwork> parse_road_network(const json::Value& doc) {
         road.lanes_back = static_cast<std::uint32_t>(std::max<std::int64_t>(r["lanes_back"].as_int(1), 0));
         road.lane_width = r["lane_width"].as_float(3.5f);
         road.speed_limit = r["speed_limit"].as_float(13.9f);
+        const json::Value& shape = r["shape"];
+        for (std::size_t k = 0; k < shape.size(); ++k) {
+            const json::Value& p = shape[k];
+            if (p.size() != 3)
+                return make_error(ErrorCode::ParseError, "road network: road " + std::to_string(i) + " shape point " +
+                                                             std::to_string(k) + " needs 3 numbers");
+            road.shape.push_back({p[0].as_float(), p[1].as_float(), p[2].as_float()});
+        }
         net.add_road(road);
     }
     if (auto problems = validate(net); !problems.empty())
@@ -158,10 +210,61 @@ json::Value road_network_to_json(const RoadNetwork& net) {
         o.set("lanes_back", static_cast<std::int64_t>(r.lanes_back));
         o.set("lane_width", r.lane_width);
         o.set("speed_limit", r.speed_limit);
+        if (!r.shape.empty()) {
+            json::Value shape = json::Value::array();
+            for (const Vec3& p : r.shape) {
+                json::Value q = json::Value::array();
+                q.push(p.x);
+                q.push(p.y);
+                q.push(p.z);
+                shape.push(std::move(q));
+            }
+            o.set("shape", std::move(shape));
+        }
         roads.push(std::move(o));
     }
     doc.set("roads", std::move(roads));
     return doc;
+}
+
+std::vector<Vec3> road_centerline(const RoadNetwork& net, const Road& road, float spacing) {
+    if (road.a >= net.nodes.size() || road.b >= net.nodes.size()) return {};
+    std::vector<Vec3> k;
+    k.reserve(road.shape.size() + 2);
+    k.push_back(net.nodes[road.a].position);
+    for (const Vec3& p : road.shape)
+        if (math::length(p - k.back()) > 0.01f) k.push_back(p);
+    if (math::length(net.nodes[road.b].position - k.back()) > 0.01f || k.size() == 1) k.push_back(net.nodes[road.b].position);
+    if (k.size() <= 2) return k;
+    // Centripetal Catmull-Rom (alpha 0.5; Barry-Goldman evaluation) through every control point,
+    // with mirrored end points so the curve leaves each node towards its neighbour.
+    spacing = std::max(spacing, 0.1f);
+    const std::size_t n = k.size();
+    auto ctrl = [&](std::ptrdiff_t i) {
+        if (i < 0) return k[0] * 2.0f - k[1];
+        if (i >= static_cast<std::ptrdiff_t>(n)) return k[n - 1] * 2.0f - k[n - 2];
+        return k[static_cast<std::size_t>(i)];
+    };
+    std::vector<Vec3> out;
+    out.push_back(k[0]);
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+        const auto si = static_cast<std::ptrdiff_t>(i);
+        const Vec3 p0 = ctrl(si - 1), p1 = ctrl(si), p2 = ctrl(si + 1), p3 = ctrl(si + 2);
+        const float t0 = 0, t1 = t0 + std::sqrt(std::max(math::length(p1 - p0), 1e-4f));
+        const float t2 = t1 + std::sqrt(std::max(math::length(p2 - p1), 1e-4f));
+        const float t3 = t2 + std::sqrt(std::max(math::length(p3 - p2), 1e-4f));
+        const int steps = std::clamp(static_cast<int>(std::ceil(math::length(p2 - p1) / spacing)), 1, 512);
+        for (int sidx = 1; sidx <= steps; ++sidx) {
+            const float t = t1 + (t2 - t1) * static_cast<float>(sidx) / static_cast<float>(steps);
+            const Vec3 a1 = p0 * ((t1 - t) / (t1 - t0)) + p1 * ((t - t0) / (t1 - t0));
+            const Vec3 a2 = p1 * ((t2 - t) / (t2 - t1)) + p2 * ((t - t1) / (t2 - t1));
+            const Vec3 a3 = p2 * ((t3 - t) / (t3 - t2)) + p3 * ((t - t2) / (t3 - t2));
+            const Vec3 b1 = a1 * ((t2 - t) / (t2 - t0)) + a2 * ((t - t0) / (t2 - t0));
+            const Vec3 b2 = a2 * ((t3 - t) / (t3 - t1)) + a3 * ((t - t1) / (t3 - t1));
+            out.push_back(sidx == steps ? p2 : b1 * ((t2 - t) / (t2 - t1)) + b2 * ((t - t1) / (t2 - t1)));
+        }
+    }
+    return out;
 }
 
 std::vector<std::string> validate(const RoadNetwork& net) {
@@ -181,6 +284,15 @@ std::vector<std::string> validate(const RoadNetwork& net) {
         if (r.lanes > 8 || r.lanes_back > 8) out.push_back(name + " has more than 8 lanes in one direction");
         if (!(r.lane_width > 0.5f)) out.push_back(name + " lane width must be above 0.5 m");
         if (!(r.speed_limit > 0)) out.push_back(name + " speed limit must be positive");
+        if (r.shape.size() > 1024) out.push_back(name + " has more than 1024 shape points");
+        bool finite = true;
+        for (const Vec3& p : r.shape) finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+        if (!finite) out.push_back(name + " has a non-finite shape point");
+        else if (!r.shape.empty() && r.shape.size() <= 1024 && r.a < n && r.b < n) {
+            const float half = 0.5f * static_cast<float>(r.lanes + r.lanes_back) * r.lane_width;
+            if (min_radius(road_centerline(net, r)) < half)
+                out.push_back(name + " bends tighter than the road is wide");
+        }
     }
     for (std::size_t i = 0; i < net.nodes.size(); ++i) {
         const Vec3 p = net.nodes[i].position;
@@ -259,6 +371,62 @@ std::uint32_t LaneGraph::nearest_lane(Vec3 p, float* s_out) const {
     return best;
 }
 
+namespace {
+
+// Driving lanes of one direction of a curved road (ADR-0304): the centre line trimmed by the
+// clearance at each end, offset sideways per lane along its local normal. Every lane measures
+// distance along the trimmed centre line so neighbours stay aligned for lane changes; bends
+// whose radius caps the speed (lateral acceleration kLateralAccel) are listed in `bends`.
+void build_curved_lanes(LaneGraph& g, const Road& r, std::uint32_t ri, int dir, const std::vector<Vec3>& center,
+                        float ra, float rb, float side, float spacing, std::vector<std::uint32_t>& ids) {
+    std::vector<Vec3> poly = center;
+    if (dir == 1) std::reverse(poly.begin(), poly.end());
+    const std::vector<float> d = cumulative(poly);
+    const float len = d.back();
+    if (ra + rb > len - 1.0f) {
+        const float k = std::max(len - 1.0f, 0.0f) / std::max(ra + rb, 1e-3f);
+        ra *= k;
+        rb *= k;
+    }
+    std::vector<Vec3> q;
+    std::vector<float> qd;
+    slice(poly, d, ra, len - rb, q, qd);
+    const std::uint32_t count = dir == 0 ? r.lanes : r.lanes_back;
+    const std::uint32_t other = dir == 0 ? r.lanes_back : r.lanes;
+    const float divider = 0.5f * (static_cast<float>(other) - static_cast<float>(count)) * r.lane_width;
+    std::vector<Vec3> right(q.size());
+    for (std::size_t i = 0; i < q.size(); ++i) {
+        const Vec3 t = q[std::min(i + 1, q.size() - 1)] - q[i == 0 ? 0 : i - 1];
+        right[i] = safe_normalize(math::cross(flat(t), kUp), {1, 0, 0}) * side;
+    }
+    for (std::uint32_t k = 0; k < count; ++k) {
+        const float off = divider + (static_cast<float>(count - k) - 0.5f) * r.lane_width;
+        Lane lane;
+        lane.road = ri;
+        lane.node = dir == 0 ? r.b : r.a;
+        lane.index = k;
+        lane.speed_limit = r.speed_limit;
+        lane.width = r.lane_width;
+        lane.points.resize(q.size());
+        for (std::size_t i = 0; i < q.size(); ++i) lane.points[i] = q[i] + right[i] * off;
+        lane.distance = qd;
+        lane.length = qd.back();
+        // Radius from the points about one sample spacing either side, so closely spaced points
+        // (where the trimmed ends meet the samples) do not read as sharp bends.
+        for (std::size_t i = 1; i + 1 < q.size(); ++i) {
+            std::size_t lo = i - 1, hi = i + 1;
+            while (lo > 0 && qd[i] - qd[lo] < spacing) --lo;
+            while (hi + 1 < q.size() && qd[hi] - qd[i] < spacing) ++hi;
+            const float v = std::sqrt(kLateralAccel * flat_radius(lane.points[lo], lane.points[i], lane.points[hi]));
+            if (v < r.speed_limit) lane.bends.emplace_back(qd[i], std::max(v, 2.0f));
+        }
+        ids.push_back(static_cast<std::uint32_t>(g.lanes.size()));
+        g.lanes.push_back(std::move(lane));
+    }
+}
+
+} // namespace
+
 LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& settings) {
     VICTUS_PROFILE_SCOPE("traffic.build_lane_graph");
     LaneGraph g;
@@ -269,6 +437,7 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
     // Usable roads and each node's incident roads.
     std::vector<std::vector<Incident>> incident(node_count);
     std::vector<bool> usable(net.roads.size(), false);
+    std::vector<std::vector<Vec3>> centerline(net.roads.size()); // curved roads only (ADR-0304)
     for (std::uint32_t ri = 0; ri < net.roads.size(); ++ri) {
         const Road& r = net.roads[ri];
         if (r.a >= node_count || r.b >= node_count || r.a == r.b || r.lanes + r.lanes_back == 0) continue;
@@ -276,8 +445,15 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
         if (math::length(d) < 1.0f) continue;
         usable[ri] = true;
         const Vec3 u = math::normalize(d);
-        incident[r.a].push_back({ri, u});
-        incident[r.b].push_back({ri, u * -1.0f});
+        if (r.shape.empty()) {
+            incident[r.a].push_back({ri, u});
+            incident[r.b].push_back({ri, u * -1.0f});
+        } else {
+            centerline[ri] = road_centerline(net, r, settings.curve_spacing);
+            const auto& c = centerline[ri];
+            incident[r.a].push_back({ri, safe_normalize(flat(c[1] - c[0]), u)});
+            incident[r.b].push_back({ri, safe_normalize(flat(c[c.size() - 2] - c.back()), u * -1.0f)});
+        }
     }
     // Stable angular order around each node (signal phases follow it).
     for (auto& list : incident)
@@ -308,6 +484,11 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
             const std::uint32_t from = dir == 0 ? r.a : r.b, to = dir == 0 ? r.b : r.a;
             const std::uint32_t count = dir == 0 ? r.lanes : r.lanes_back;
             const std::uint32_t other = dir == 0 ? r.lanes_back : r.lanes;
+            if (!centerline[ri].empty()) {
+                build_curved_lanes(g, r, ri, dir, centerline[ri], radius[from], radius[to], side, std::max(settings.curve_spacing, 0.1f),
+                                   lane_ids[ri][static_cast<std::size_t>(dir)]);
+                continue;
+            }
             const Vec3 pa = net.nodes[from].position, pb = net.nodes[to].position;
             const float len = math::length(flat(pb - pa));
             float ra = radius[from], rb = radius[to];
@@ -384,8 +565,9 @@ LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& sett
                     const Lane& li = g.lanes[in_lane];
                     const Lane& lo = g.lanes[out_lane];
                     const Vec3 p0 = li.points.back(), p3 = lo.points.front();
-                    const Vec3 t0 = safe_normalize(li.points.back() - li.points.front(), {0, 0, 1});
-                    const Vec3 t3 = safe_normalize(lo.points.back() - lo.points.front(), {0, 0, 1});
+                    // End tangents of the lanes joined (their last and first segments: roads may curve).
+                    const Vec3 t0 = safe_normalize(li.points.back() - li.points[li.points.size() - 2], {0, 0, 1});
+                    const Vec3 t3 = safe_normalize(lo.points[1] - lo.points.front(), {0, 0, 1});
                     const float chord = math::length(p3 - p0);
                     const float cosang = std::clamp(math::dot(flat(t0), flat(t3)), -1.0f, 1.0f);
                     const bool u_turn = cosang < -0.9f;
@@ -613,6 +795,12 @@ void ensure_congestion(TrafficWorld& tw) {
     for (std::size_t i = 0; i < g.lanes.size(); ++i) {
         const Lane& l = g.lanes[i];
         float t = l.length / std::max(l.speed_limit, 0.5f);
+        // Bends (ADR-0304): each listed point stands for the stretch up to the next point.
+        for (std::size_t b = 0; b < l.bends.size(); ++b) {
+            const float next = b + 1 < l.bends.size() ? l.bends[b + 1].first : l.length;
+            const float stretch = std::clamp(next - l.bends[b].first, 0.0f, 2.0f * tw.graph->settings.curve_spacing);
+            t += stretch * (1.0f / l.bends[b].second - 1.0f / std::max(l.speed_limit, 0.5f));
+        }
         if (l.signal < g.signals.size()) {
             const float red = red_time(g, l), cycle = g.signals[l.signal].cycle();
             if (cycle > 0) t += red * red / (2.0f * cycle);
@@ -1178,6 +1366,22 @@ void update_traffic(scene::Scene& scene, float dt) {
                 const float vn = std::min(std::max(c.max_speed, 0.1f), g.lanes[c.next].speed_limit);
                 if (vn < v0) v0 = std::max(std::min(v0, std::sqrt(vn * vn + 2.0f * b * std::max(rem, 0.0f))), 0.1f);
             }
+            // Bends ahead on this lane and the next (ADR-0304): arrive at each at its speed. The
+            // IDM free-road term brakes gently above v0, so a car too fast for a bend also gets
+            // the constant deceleration that reaches the bend speed at the bend (`bend_brake`).
+            float bend_brake = std::numeric_limits<float>::infinity();
+            const auto brake_for = [&](const Lane& l, float offset) {
+                for (const auto& [at, vb] : l.bends) {
+                    const float ahead = at + offset - c.distance;
+                    if (ahead < -g.settings.curve_spacing) continue;
+                    if (ahead > 250.0f) break;
+                    v0 = std::min(v0, std::sqrt(vb * vb + 2.0f * b * std::max(ahead, 0.0f)));
+                    if (c.speed > vb) bend_brake = std::min(bend_brake, (vb * vb - c.speed * c.speed) / (2.0f * std::max(ahead, 1.0f)));
+                }
+            };
+            if (!lane.bends.empty()) brake_for(lane, 0.0f);
+            if (c.next != kNone && rem < 250.0f && !g.lanes[c.next].bends.empty()) brake_for(g.lanes[c.next], lane.length);
+            v0 = std::max(v0, 0.1f);
             const float v = c.speed;
             float acc = a_max * (1.0f - std::pow(v / v0, 4.0f));
             if (std::isfinite(lead.gap)) {
@@ -1186,6 +1390,7 @@ void update_traffic(scene::Scene& scene, float dt) {
                 const float gap = std::max(lead.gap - (lead.light ? 0.5f : 0.0f), 0.1f);
                 acc -= a_max * (s_star / gap) * (s_star / gap);
             }
+            acc = std::min(acc, bend_brake);
             acc = std::max(acc, -9.0f);
             float nv = v + acc * h;
             float ds;

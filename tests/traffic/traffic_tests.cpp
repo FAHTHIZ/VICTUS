@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <map>
 #include <memory>
 #include <vector>
@@ -663,4 +664,177 @@ TEST_CASE("traffic: routed cars avoid a blocked road and come back once it clear
     const auto* loaded = copy.world().get<TrafficAgentComponent>(copy.find(s.uuid(taxi)));
     REQUIRE(loaded != nullptr);
     CHECK_FALSE(loaded->avoid_traffic);
+}
+
+namespace {
+
+// A road from (0,0,0) to (R,0,R) bending along a quarter circle of radius R around (R,0,0),
+// plus straight roads of `lead` metres before and after it.
+RoadNetwork quarter_bend(float R, float lead, std::uint32_t lanes = 1) {
+    RoadNetwork net;
+    const auto s = net.add_node({0, 0, -lead}), a = net.add_node({0, 0, 0}), b = net.add_node({R, 0, R});
+    const auto e = net.add_node({R + lead, 0, R});
+    net.add_road({s, a, lanes, lanes, 3.5f, 20.0f});
+    Road bend{a, b, lanes, lanes, 3.5f, 20.0f};
+    for (int k = 1; k < 6; ++k) {
+        const float t = 1.5707963f * static_cast<float>(k) / 6.0f;
+        bend.shape.push_back({R - R * std::cos(t), 0, R * std::sin(t)});
+    }
+    net.add_road(bend);
+    net.add_road({b, e, lanes, lanes, 3.5f, 20.0f});
+    return net;
+}
+
+} // namespace
+
+TEST_CASE("traffic: curved road centre lines pass through their shape points smoothly (ADR-0304)") {
+    const RoadNetwork net = quarter_bend(40.0f, 50.0f);
+    const auto c = road_centerline(net, net.roads[1], 2.0f);
+    REQUIRE(c.size() > 20);
+    CHECK(math::length(c.front() - net.nodes[1].position) < 1e-3f);
+    CHECK(math::length(c.back() - net.nodes[2].position) < 1e-3f);
+    for (const Vec3& p : net.roads[1].shape) {
+        float best = 1e9f;
+        for (const Vec3& q : c) best = std::min(best, math::length(q - p));
+        CHECK(best < 1e-3f);
+    }
+    for (std::size_t i = 1; i < c.size(); ++i) {
+        CHECK(math::length(c[i] - c[i - 1]) < 3.0f);
+        // Within a metre of the circle the shape points sample.
+        CHECK(std::abs(math::length(c[i] - Vec3{40, 0, 0}) - 40.0f) < 1.0f);
+        if (i + 1 < c.size()) {
+            const Vec3 u = math::normalize(c[i] - c[i - 1]), v = math::normalize(c[i + 1] - c[i]);
+            CHECK(math::dot(u, v) > std::cos(0.2f)); // no kinks
+        }
+    }
+    // A straight road is just its two nodes.
+    CHECK(road_centerline(net, net.roads[0]).size() == 2);
+}
+
+TEST_CASE("traffic: road shapes round-trip through .vroads and are validated (ADR-0304)") {
+    const RoadNetwork net = quarter_bend(40.0f, 50.0f);
+    auto back = parse_road_network(road_network_to_json(net));
+    REQUIRE(back.ok());
+    REQUIRE(back.value().roads[1].shape.size() == 5);
+    CHECK(back.value().roads[1].shape[2].x == doctest::Approx(net.roads[1].shape[2].x));
+    CHECK(back.value().roads[0].shape.empty());
+    CHECK_FALSE(road_network_to_json(net)["roads"][0].find("shape"));
+
+    auto bad = parse_road_network(std::string_view(R"({"format":"victus.roads","version":1,"nodes":[{"position":[0,0,0]},{"position":[50,0,0]}],
+        "roads":[{"a":0,"b":1,"shape":[[10,0]]}]})"));
+    CHECK_FALSE(bad.ok());
+    // A hairpin tighter than the road is wide is refused.
+    RoadNetwork tight;
+    tight.add_node({0, 0, 0});
+    tight.add_node({4, 0, 0});
+    Road hair{0, 1, 2, 2, 3.5f, 13.9f};
+    hair.shape = {{0, 0, 3}, {4, 0, 3}};
+    tight.add_road(hair);
+    const auto problems = validate(tight);
+    REQUIRE_FALSE(problems.empty());
+    CHECK(problems.front().find("bends tighter") != std::string::npos);
+    RoadNetwork nan_net = quarter_bend(40.0f, 50.0f);
+    nan_net.roads[1].shape[0].x = std::numeric_limits<float>::quiet_NaN();
+    CHECK_FALSE(validate(nan_net).empty());
+}
+
+TEST_CASE("traffic: curved roads get aligned offset lanes with bend speeds (ADR-0304)") {
+    const RoadNetwork net = quarter_bend(30.0f, 60.0f, 2);
+    const LaneGraph g = build_lane_graph(net);
+    std::vector<std::uint32_t> curved;
+    for (std::uint32_t i = 0; i < g.lanes.size(); ++i)
+        if (!g.lanes[i].connector && g.lanes[i].road == 1) curved.push_back(i);
+    REQUIRE(curved.size() == 4);
+    const auto center = road_centerline(net, net.roads[1]);
+    for (const std::uint32_t id : curved) {
+        const Lane& l = g.lanes[id];
+        REQUIRE(l.points.size() == l.distance.size());
+        CHECK(l.points.size() > 10);
+        // Lanes sit their offset away from the centre line: 1.75 m and 5.25 m.
+        const float expect = l.index == 0 ? 5.25f : 1.75f;
+        for (std::size_t i = 0; i < l.points.size(); i += 4) {
+            float best = 1e9f;
+            for (std::size_t j = 1; j < center.size(); ++j) {
+                const Vec3 a = center[j - 1], ab = center[j] - a;
+                const float t = std::clamp(math::dot(l.points[i] - a, ab) / math::dot(ab, ab), 0.0f, 1.0f);
+                best = std::min(best, math::length(l.points[i] - (a + ab * t)));
+            }
+            CHECK(best == doctest::Approx(expect).epsilon(0.08));
+        }
+        // Neighbours share distances, so a lane change keeps the place along the road.
+        if (l.inner != kNone) {
+            CHECK(g.lanes[l.inner].length == doctest::Approx(l.length));
+            CHECK(g.lanes[l.inner].distance.size() == l.distance.size());
+        }
+        // Radius 30 m with 3 m/s^2 lateral: about 9.5 m/s, below the 20 m/s limit.
+        REQUIRE_FALSE(l.bends.empty());
+        float slowest = 1e9f;
+        for (const auto& [at, v] : l.bends) {
+            CHECK(at >= 0.0f);
+            CHECK(at <= l.length);
+            slowest = std::min(slowest, v);
+        }
+        CHECK(slowest > 6.0f);
+        CHECK(slowest < 12.0f);
+    }
+    // Straight lanes have no bends; junction connectors leave in the lane's own direction.
+    for (const Lane& l : g.lanes) {
+        if (!l.connector && l.road != 1) CHECK(l.bends.empty());
+        if (!l.connector || l.prev.empty()) continue;
+        const Lane& in = g.lanes[l.prev.front()];
+        const Vec3 tin = math::normalize(in.points.back() - in.points[in.points.size() - 2]);
+        const Vec3 tc = math::normalize(l.points[1] - l.points[0]);
+        if (math::dot(tin, math::normalize(l.points.back() - l.points.front())) > -0.5f) CHECK(math::dot(tin, tc) > 0.97f);
+    }
+}
+
+TEST_CASE("traffic: cars slow for a bend and speed up after it (ADR-0304)") {
+    const RoadNetwork net = quarter_bend(30.0f, 150.0f);
+    scene::Scene s;
+    register_components();
+    set_traffic_graph(s, std::make_shared<LaneGraph>(build_lane_graph(net)));
+    const LaneGraph& g = *traffic_graph(s);
+    std::uint32_t lead_in = kNone, bend = kNone;
+    for (std::uint32_t i = 0; i < g.lanes.size(); ++i) {
+        const Lane& l = g.lanes[i];
+        if (l.connector) continue;
+        if (l.road == 0 && l.node == 1) lead_in = i;
+        if (l.road == 1 && l.node == 2) bend = i;
+    }
+    REQUIRE(lead_in != kNone);
+    REQUIRE(bend != kNone);
+    float slowest_bend = 1e9f;
+    for (const auto& [at, v] : g.lanes[bend].bends) slowest_bend = std::min(slowest_bend, v);
+
+    const scene::Entity car = s.create("Car");
+    TrafficAgentComponent c;
+    c.lane = lead_in;
+    c.distance = 0.0f;
+    c.max_speed = 20.0f;
+    c.speed = 20.0f;
+    s.world().add<TrafficAgentComponent>(car, c);
+    float top_before = 0, worst_in_bend = 0, top_after = 0;
+    bool entered = false, left = false;
+    for (int f = 0; f < 30 * 40; ++f) {
+        update_traffic(s, kDt);
+        const auto* t = s.world().get<TrafficAgentComponent>(car);
+        const Lane& l = g.lanes[t->lane];
+        if (t->lane == lead_in) top_before = std::max(top_before, t->speed);
+        if (t->lane == bend && t->distance > 0.25f * l.length && t->distance < 0.75f * l.length) {
+            entered = true;
+            worst_in_bend = std::max(worst_in_bend, t->speed);
+        }
+        if (entered && !l.connector && l.road == 2) {
+            left = true;
+            top_after = std::max(top_after, t->speed);
+        }
+        // The car (its centre, half a length behind the front bumper) stays on its lane.
+        const Vec3 p = s.world().get<scene::Transform>(car)->position;
+        if (t->distance > t->length) CHECK(math::length(p - g.point_at(t->lane, t->distance - 0.5f * t->length)) < 0.5f);
+    }
+    REQUIRE(entered);
+    REQUIRE(left);
+    CHECK(top_before > 15.0f);
+    CHECK(worst_in_bend < slowest_bend + 1.0f);
+    CHECK(top_after > worst_in_bend + 3.0f);
 }

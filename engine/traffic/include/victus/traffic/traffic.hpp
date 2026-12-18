@@ -20,7 +20,12 @@
 //
 //     {"format": "victus.roads", "version": 1,
 //      "nodes": [{"position": [x, y, z]}, ...],
-//      "roads": [{"a": 0, "b": 1, "lanes": 1, "lanes_back": 1, "lane_width": 3.5, "speed_limit": 13.9}, ...]}
+//      "roads": [{"a": 0, "b": 1, "lanes": 1, "lanes_back": 1, "lane_width": 3.5, "speed_limit": 13.9,
+//                 "shape": [[x, y, z], ...]}, ...]}
+//
+// `shape` (optional, ADR-0304) lists points the road passes through between its nodes; the road
+// follows a smooth centripetal Catmull-Rom curve through node a, the shape points and node b, and
+// cars slow for its bends.
 #pragma once
 #include "victus/core/json.hpp"
 #include "victus/core/math.hpp"
@@ -56,6 +61,9 @@ struct Road {
     std::uint32_t lanes_back{1};
     float lane_width{3.5f};
     float speed_limit{13.9f};
+    // Curved roads (ADR-0304): points the centre line passes through between a and b, in order.
+    // Empty = straight.
+    std::vector<math::Vec3> shape;
 };
 
 struct RoadNetwork {
@@ -70,6 +78,10 @@ struct RoadNetwork {
         return static_cast<std::uint32_t>(roads.size() - 1);
     }
 };
+
+// The smooth centre line of `road` from node a to node b, sampled about every `spacing` metres
+// (just the two nodes for a straight road). Empty when the road's nodes are missing.
+[[nodiscard]] std::vector<math::Vec3> road_centerline(const RoadNetwork& net, const Road& road, float spacing = 2.0f);
 
 // A grid of `columns` x `rows` intersections `block` metres apart, centred on `origin`, joined by
 // two-way roads with `lanes` lanes each way. The simplest city layout and a test fixture.
@@ -88,6 +100,7 @@ struct LaneGraphSettings {
     bool left_hand{false};          // drive on the left (UK, Japan, India...)
     float intersection_radius{0};   // m cleared around nodes with 3+ roads; 0 = from the widest road
     float connector_spacing{1.0f};  // m between points on curved connector lanes
+    float curve_spacing{2.0f};      // m between points on curved roads (ADR-0304)
     bool u_turns_at_dead_ends{true};
     // Signal timing for intersections with 3+ roads, seconds per approach.
     float green{12.0f};
@@ -115,6 +128,11 @@ struct Lane {
     std::uint32_t inner{kNone};
     std::uint32_t outer{kNone};
     bool connector{false};
+    // Curved driving lanes (ADR-0304): places where a bend caps the speed below `speed_limit`,
+    // as (distance along the lane, m/s) in increasing distance. Cars brake to reach each one.
+    // Neighbouring lanes measure distance along the shared road centre line, so on a bend the
+    // inner lane is a little shorter in metres and the outer a little longer than `length`.
+    std::vector<std::pair<float, float>> bends;
 };
 
 // A split-phase controller: each approach road gets green, then amber, then all-red, in turn.
