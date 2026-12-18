@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0410: Body shape shapes the face through the head, jaw and eye joints
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** BodyShape (ADR-0352) reshaped the body but scaled the head only as a whole, so every character made from one model had the same face; KNOWN_LIMITATIONS listed "no face shaping". MakeHuman, MetaHuman Creator and game character creators (Skyrim, Black Desert) all expose at least face width, face length, jaw, chin and eye size. The starter characters' bare heads weight the face to Head and the lower face and chin to Jaw, and carry Eye.L/R joints, so the joints already split the face into regions that can be scaled.
+
+**Decision:**
+- New `BodyShapeComponent` fields, all 1 = as authored: `face_width`, `face_length`, `jaw`, `chin` (clamped to 0.75..1.25) and `eyes` (0.85..1.15).
+- `BodyRig::Joint` gains `face` (`FacePart::Head`, `Jaw`, `Eye`, found by the VICTUS humanoid names) and the model's side, up and forward axes in the joint's bind frame, from the accumulated rest rotation.
+- Head skin scales by face width along side and face length along up; Jaw skin by jaw width along side and chin along forward-down (0.8 forward, 0.6 down); Eye skin uniformly. The skin scales multiply the existing head-group scale and, like girth, are not inherited.
+- Child offsets under a face joint get the same scale, so eyes, jaw, teeth and head sockets stay in place on a wider or longer face, while their own size does not change (a hat in `Socket.Head` moves up with a longer head, not bigger).
+- Presets set only the body and keep the face; `body_is_neutral` includes the face fields. `entity:set_body` / `entity:body` take and report the new fields (no new Luau name).
+
+**Consequences:** Every starter character can get a distinct face from the inspector or a script at no extra cost. It is joint-based, not sculpted targets: no nose, cheekbone, brow or lip shapes, and a rig whose face is skinned only to Head gets width and length but no jaw or chin. Tests: `victus_asset_tests -tc="*face width*"`, `victus_script_tests -tc="*body shape API*"`.
+
 ### ADR-0409: Plant and Clear brushes paint a saved foliage density mask
 
 **Status:** Accepted (2026-12-18).

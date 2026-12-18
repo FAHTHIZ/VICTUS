@@ -725,13 +725,17 @@ constexpr BodyField kBodyFields[] = {
     {"arms", &animation::BodyShapeComponent::arms},           {"legs", &animation::BodyShapeComponent::legs},
     {"hands", &animation::BodyShapeComponent::hands},         {"feet", &animation::BodyShapeComponent::feet},
     {"muscle", &animation::BodyShapeComponent::muscle},       {"weight", &animation::BodyShapeComponent::weight},
+    {"face_width", &animation::BodyShapeComponent::face_width}, {"face_length", &animation::BodyShapeComponent::face_length},
+    {"jaw", &animation::BodyShapeComponent::jaw},             {"chin", &animation::BodyShapeComponent::chin},
+    {"eyes", &animation::BodyShapeComponent::eyes},
 };
 } // namespace
 
 // entity:set_body(preset_or_table) -> bool. A preset name ("average", "athletic", "heroic",
 // "slender", "heavy", "stocky", "child", "elder", "giant") replaces the whole shape; a table sets
 // only the listed fields (height, head, neck, torso, shoulders, chest, waist, hips, arms, legs,
-// hands, feet: 0.25..3, 1 = as authored; muscle, weight: 0..1, 0.5 = average) and may name a
+// hands, feet: 0.25..3, 1 = as authored; muscle, weight: 0..1, 0.5 = average; face_width,
+// face_length, jaw, chin: 0.75..1.25 and eyes: 0.85..1.15, applied at evaluation) and may name a
 // `preset` to start from. Adds a BodyShape to the entity's Animator if it has none. False when
 // there is no Animator or the preset is unknown.
 int entity_set_body(lua_State* L) {
