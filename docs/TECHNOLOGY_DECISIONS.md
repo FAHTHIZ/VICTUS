@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0366: Motion matching: pose database locomotion
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Locomotion was a `.vanim` state machine with 1D/2D blend spaces: every start, stop, plant and strafe needs a state and transitions wired by hand, and the result still blends between a few clips. Unreal 5 ships Pose Search (motion matching), which picks the next frame from a clip database by matching the current pose and the desired trajectory; Unity and Godot have no built-in equivalent. ROADMAP "Animation depth" lists motion matching.
+
+**Decision:**
+- A `MotionMatching` component on the Animator entity (`animation/motion_matching.hpp`). While enabled it replaces the Animator's clip or controller; hands, body shape, IK, foot placement, springs and the face layers still run after it.
+- Database (`MotionDatabase::build`): the listed clips (default: names starting Idle, Walk, Run, Sprint, Jog), sampled at 30 Hz. Clips whose name contains Start or Stop are one-shots; others loop. Each frame stores 27 features in the character frame: both feet's position and velocity, the hips velocity, and the trajectory position (xz) and facing (xz) 1/3, 2/3 and 1 s ahead.
+- In-place clips: the root velocity is implied by the planted (lower) foot, which stays still in the world, plus any real hips travel, smoothed over 0.2 s. The starter characters' in-place library works unchanged.
+- Normalisation: per-dimension mean and a per-group deviation (foot positions, foot velocities, hips velocity, trajectory positions, trajectory facing), times `pose_weight` or `trajectory_weight`.
+- Query: the features of the frame on screen plus a predicted trajectory from a critically damped spring toward the desired velocity (Holden, "Spring-It-On"); facing turns toward the movement when `face_movement`. Desired velocity is measured from the entity's own movement (`follow_movement`, any mover) or set by a script (`desired_velocity`; the character's velocity then follows it with the same spring).
+- Search every `search_interval` (0.1 s) or when a one-shot ends: a scan pruned by bounding boxes over 16 and 64 frames with early-out distance accumulation, identical to the brute-force result. Frames of the playing clip within 0.2 s of now count as continuing; a switch needs `switch_cost` improvement. One-shot frames in their last 0.2 s are never entered.
+- Switches are inertialized (ADR-0262) over `transition`; `speed_warp` scales the playback rate by actual / clip speed within 0.8 to 1.25 to reduce foot sliding.
+- Databases are cached per model and settings and shared by every character using them; evaluation runs in the parallel animator jobs.
+
+**Consequences:**
+- Adding clips adds behaviour without wiring states; the result is continuous motion with no cross-fade cost.
+- Turns in place and actions (jump, interact) are not in the default database; list them explicitly. Clip loop status is inferred from names.
+- There is no root motion from the database; the character's mover drives position, as with the starter controllers.
 ### ADR-0365: Collapse to Function
 
 Status: Accepted (2026-12)

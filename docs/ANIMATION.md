@@ -612,6 +612,33 @@ while speaking and keeps `speech_mouth` of the emotion. A Conversation sets each
 emotion from the line (`Guard (angry): Halt!`), gives neutral listeners `listening` and restores
 everyone's emotion at the end.
 
+## Motion matching
+
+Add a `MotionMatching` component to an Animator entity and the character chooses its animation
+frame by frame from a pose database instead of a state machine (ADR-0366, like Unreal 5 Pose
+Search). The database is built from `clips` (comma-separated; empty means every clip whose name
+starts with Idle, Walk, Run, Sprint or Jog). Clips named ...Start or ...Stop play once; the others
+loop. In-place clips are fine: their speed comes from the planted foot.
+
+Every `search_interval` seconds the system compares the pose on screen and the trajectory the
+character is about to follow (positions and facing 1/3, 2/3 and 1 s ahead) with every database
+frame and jumps to the best one when it beats continuing by `switch_cost`. Jumps are inertialized
+over `transition` seconds. `speed_warp` nudges the playback rate (0.8 to 1.25) toward the actual
+speed so feet slide less.
+
+| Field | Meaning |
+|---|---|
+| `follow_movement` | Desired velocity from how the entity moves (character controller, nav agent, script). Off: `desired_velocity` |
+| `desired_velocity` | World m/s when `follow_movement` is off |
+| `face_movement` | Predict the character turning to face its movement (off for strafing) |
+| `pose_weight`, `trajectory_weight` | How much the current pose versus the future path matters |
+| `trajectory_halflife` | How fast the predicted path reaches the desired velocity |
+
+Characters with the same model share one database. `AnimationSystem::motion_matching_status`
+reports the clip and time playing, the match cost, the speed, the playback rate and the number of
+switches; `AnimationStats::motion_matching` counts characters, searches and switches per update.
+Disabling the component hands the character back to its clip or controller.
+
 ## Editor
 
 Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.

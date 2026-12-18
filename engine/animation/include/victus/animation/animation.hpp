@@ -249,6 +249,25 @@ struct AnimatorStatus {
     std::uint32_t bound_nodes{0}, animated_nodes{0};
 };
 
+// Motion matching (motion_matching.hpp, ADR-0366).
+struct MotionMatchingStats {
+    std::uint32_t characters{0}; // MotionMatching components evaluated
+    std::uint32_t searches{0};   // database searches this update
+    std::uint32_t switches{0};   // jumps to a different frame
+};
+
+struct MotionMatchingStatus {
+    bool active{false};
+    std::string error;
+    std::string clip;
+    float time{0};
+    float cost{0};       // cost of the frame playing at the last search
+    float speed{0};      // desired speed (m/s)
+    float rate{1};       // playback rate (speed warp)
+    std::uint32_t database_frames{0};
+    std::uint32_t switches{0}; // since the component started
+};
+
 struct AnimationStats {
     std::uint32_t animators{0}, channels_sampled{0}, nodes_written{0}, missing_models{0};
     std::uint32_t controlled{0}, transitions{0}, controller_errors{0};
@@ -261,6 +280,7 @@ struct AnimationStats {
     ExpressionStats expression; // emotions and reactions, first face layer (expression.hpp, ADR-0364)
     EyesStats eyes;       // blinking, gaze and head-eye coordination before springs (eyes.hpp, ADR-0362)
     LipSyncStats lipsync; // mouth shapes from typed lines and voice, applied last (lipsync.hpp, ADR-0349)
+    MotionMatchingStats motion_matching; // pose-database locomotion (motion_matching.hpp, ADR-0366)
 };
 
 // Reads a .vanim asset's text by its path (relative to the assets folder).
@@ -366,6 +386,8 @@ public:
     bool set_layer_weight(scene::Scene& scene, scene::Entity e, std::string_view layer, float weight);
     [[nodiscard]] std::optional<float> layer_weight(scene::Scene& scene, scene::Entity e, std::string_view layer);
     [[nodiscard]] ControllerStatus controller_status(scene::Scene& scene, scene::Entity e);
+    // Live view of a MotionMatching component (motion_matching.hpp); inactive without one.
+    [[nodiscard]] MotionMatchingStatus motion_matching_status(scene::Scene& scene, scene::Entity e);
     [[nodiscard]] std::vector<std::string> clips(scene::Scene& scene, scene::Entity e);
     // Morph targets of the mesh on `e` (its MeshRenderer, else the first child MeshRenderer whose
     // mesh has targets): names in target order, empty when there are none or the model is not

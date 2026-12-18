@@ -1,0 +1,579 @@
+// SPDX-License-Identifier: Apache-2.0
+// Motion matching: pose database, search and the per-character runtime (ADR-0366).
+#include "victus/animation/motion_matching.hpp"
+#include "motion_matching_run.hpp"
+#include "victus/animation/spring.hpp"
+#include "victus/scene/reflect.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <format>
+#include <limits>
+#include <map>
+#include <mutex>
+
+namespace victus::animation {
+
+using namespace math;
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+constexpr std::size_t kSmallBlock = 16, kLargeBlock = 64;
+// Feature groups (normalised together): begin index, size.
+constexpr std::array<std::pair<std::size_t, std::size_t>, 5> kGroups{{{0, 6}, {6, 6}, {12, 3}, {15, 6}, {21, 6}}};
+constexpr std::size_t kTrajectoryBegin = 15;
+
+float wrap_angle(float a) noexcept {
+    while (a > kPi) a -= 2 * kPi;
+    while (a < -kPi) a += 2 * kPi;
+    return a;
+}
+
+// Rotates about +Y by `a` radians (maps +Z to (sin a, 0, cos a)).
+Vec3 rot_y(Vec3 v, float a) noexcept {
+    const float c = std::cos(a), s = std::sin(a);
+    return {v.x * c + v.z * s, v.y, -v.x * s + v.z * c};
+}
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+std::int32_t find_node(const AnimationSet& set, std::string_view name) {
+    for (std::size_t i = 0; i < set.nodes.size(); ++i)
+        if (set.nodes[i].name == name) return static_cast<std::int32_t>(i);
+    return -1;
+}
+
+struct Global {
+    Vec3 p;
+    Quat r;
+};
+
+// Model-space position and rotation of `node` for `pose` (chains are short: walk to the root).
+Global global_of(const AnimationSet& set, std::span<const NodePose> pose, std::int32_t node) {
+    Global g{};
+    std::array<std::int32_t, 64> chain{};
+    std::size_t n = 0;
+    for (std::int32_t i = node; i >= 0 && n < chain.size(); i = set.nodes[static_cast<std::size_t>(i)].parent)
+        chain[n++] = i;
+    for (std::size_t k = n; k-- > 0;) {
+        const NodePose& p = pose[static_cast<std::size_t>(chain[k])];
+        const Vec3 t{p.translation.x, p.translation.y, p.translation.z};
+        g.p = g.p + g.r.rotate(t);
+        g.r = normalize(g.r * p.rotation);
+    }
+    return g;
+}
+
+float yaw_of(Quat delta) noexcept {
+    const Vec3 f = delta.rotate({0, 0, 1});
+    if (f.x * f.x + f.z * f.z < 1e-8f) return 0.0f;
+    return std::atan2(f.x, f.z);
+}
+
+float box_distance(std::span<const float> q, const float* lo, const float* hi) noexcept {
+    float d = 0;
+    for (std::size_t i = 0; i < kMotionFeatureCount; ++i) {
+        const float v = q[i] < lo[i] ? lo[i] - q[i] : (q[i] > hi[i] ? q[i] - hi[i] : 0.0f);
+        d += v * v;
+    }
+    return d;
+}
+
+} // namespace
+
+std::vector<std::string> default_motion_clips(const AnimationSet& set) {
+    std::vector<std::string> out;
+    for (const Clip& c : set.clips) {
+        const std::string n = lower(c.name);
+        for (const char* prefix : {"idle", "walk", "run", "sprint", "jog"})
+            if (n.starts_with(prefix)) {
+                out.push_back(c.name);
+                break;
+            }
+    }
+    return out;
+}
+
+Result<std::shared_ptr<const MotionDatabase>> MotionDatabase::build(const AnimationSet& set,
+                                                                     const MotionDatabaseSettings& settings) {
+    const std::int32_t foot[2] = {find_node(set, settings.left_foot), find_node(set, settings.right_foot)};
+    const std::int32_t hips = find_node(set, settings.hips);
+    if (foot[0] < 0 || foot[1] < 0 || hips < 0)
+        return make_error(ErrorCode::NotFound, std::format("motion matching: the model has no '{}', '{}' or '{}' joint",
+                                                           settings.left_foot, settings.right_foot, settings.hips));
+    const std::vector<std::string> names = settings.clips.empty() ? default_motion_clips(set) : settings.clips;
+    auto db = std::make_shared<MotionDatabase>();
+    const float rate = std::clamp(settings.sample_rate, 5.0f, 120.0f);
+    db->frame_dt_ = 1.0f / rate;
+    db->animated_.assign(set.nodes.size(), 0);
+
+    std::vector<NodePose> rest(set.nodes.size()), pose(set.nodes.size());
+    for (std::size_t i = 0; i < set.nodes.size(); ++i) rest[i] = set.nodes[i].rest;
+    const Quat hips_rest = global_of(set, rest, hips).r;
+
+    std::vector<float> raw;
+    for (const std::string& name : names) {
+        const std::int32_t ci = set.find_clip(name);
+        if (ci < 0) continue;
+        const Clip& clip = set.clips[static_cast<std::size_t>(ci)];
+        for (const Channel& ch : clip.channels)
+            if (ch.node < set.nodes.size()) db->animated_[ch.node] = 1;
+        // Loop clips: the last key equals the first, so it is not a frame of its own.
+        const bool loop = !(lower(name).find("start") != std::string::npos || lower(name).find("stop") != std::string::npos);
+        const float dur = std::max(clip.duration, 0.0f);
+        std::size_t count = std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(dur * rate)));
+        if (!loop) ++count;
+        const float step = count > 1 ? (loop ? dur / static_cast<float>(count) : dur / static_cast<float>(count - 1)) : db->frame_dt_;
+        // Per-frame model-space samples.
+        std::vector<Vec3> fp[2], hp;
+        std::vector<float> yaw;
+        for (auto& v : fp) v.resize(count);
+        hp.resize(count);
+        yaw.resize(count);
+        for (std::size_t f = 0; f < count; ++f) {
+            pose = rest;
+            sample(clip, std::min(static_cast<float>(f) * step, dur), pose);
+            for (int s = 0; s < 2; ++s) fp[s][f] = global_of(set, pose, foot[s]).p;
+            const Global h = global_of(set, pose, hips);
+            hp[f] = h.p;
+            yaw[f] = yaw_of(math::normalize(h.r * hips_rest.conjugate()));
+        }
+        auto at = [&](std::ptrdiff_t f) -> std::size_t {
+            const auto c = static_cast<std::ptrdiff_t>(count);
+            if (loop) return static_cast<std::size_t>(((f % c) + c) % c);
+            return static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(f, 0, c - 1));
+        };
+        auto velocity = [&](const std::vector<Vec3>& v, std::size_t f) {
+            if (count < 2) return Vec3{};
+            const auto i = static_cast<std::ptrdiff_t>(f);
+            const std::size_t a = at(i - 1), b = at(i + 1);
+            const float span = static_cast<float>((loop ? 2 : static_cast<std::ptrdiff_t>(b) - static_cast<std::ptrdiff_t>(a))) * step;
+            return span > 0 ? (v[b] - v[a]) * (1.0f / span) : Vec3{};
+        };
+        // Implied in-place velocity: the planted (lower) foot stays put in the world.
+        std::vector<Vec3> fv[2], hv(count), implied(count), root(count);
+        for (auto& v : fv) v.resize(count);
+        for (std::size_t f = 0; f < count; ++f) {
+            for (int s = 0; s < 2; ++s) fv[s][f] = velocity(fp[s], f);
+            hv[f] = velocity(hp, f);
+            const int planted = fp[0][f].y <= fp[1][f].y ? 0 : 1;
+            implied[f] = {-fv[planted][f].x, 0.0f, -fv[planted][f].z};
+        }
+        // Smooth the root over ~0.2 s: contacts alternate, the body sways.
+        const auto half = static_cast<std::ptrdiff_t>(std::max(1.0f, std::round(0.1f / step)));
+        std::vector<Vec3> implied_s(count);
+        float speed_sum = 0;
+        for (std::size_t f = 0; f < count; ++f) {
+            Vec3 a{}, b{};
+            for (std::ptrdiff_t k = -half; k <= half; ++k) {
+                a = a + implied[at(static_cast<std::ptrdiff_t>(f) + k)];
+                b = b + Vec3{hv[at(static_cast<std::ptrdiff_t>(f) + k)].x, 0, hv[at(static_cast<std::ptrdiff_t>(f) + k)].z};
+            }
+            const float inv = 1.0f / static_cast<float>(2 * half + 1);
+            implied_s[f] = a * inv;
+            root[f] = (a + b) * inv;
+            speed_sum += length(root[f]);
+        }
+        Range r;
+        r.clip = ci;
+        r.first = static_cast<std::uint32_t>(db->frame_range_.size());
+        r.count = static_cast<std::uint32_t>(count);
+        r.loop = loop;
+        r.speed = speed_sum / static_cast<float>(count);
+        r.step = step;
+        r.duration = dur;
+        const auto range_index = static_cast<std::uint32_t>(db->ranges_.size());
+        db->ranges_.push_back(r);
+        for (std::size_t f = 0; f < count; ++f) {
+            const float y0 = yaw[f];
+            const Vec3 origin{hp[f].x, 0.0f, hp[f].z};
+            std::array<float, kMotionFeatureCount> x{};
+            std::size_t k = 0;
+            for (int s = 0; s < 2; ++s) {
+                const Vec3 p = rot_y(fp[s][f] - origin, -y0);
+                x[k++] = p.x, x[k++] = p.y, x[k++] = p.z;
+            }
+            for (int s = 0; s < 2; ++s) {
+                const Vec3 v = rot_y(fv[s][f] + implied_s[f], -y0);
+                x[k++] = v.x, x[k++] = v.y, x[k++] = v.z;
+            }
+            const Vec3 h = rot_y(hv[f] + implied_s[f], -y0);
+            x[k++] = h.x, x[k++] = h.y, x[k++] = h.z;
+            std::array<Vec3, 3> tp{}, td{};
+            for (std::size_t t = 0; t < 3; ++t) {
+                const auto frames = static_cast<std::ptrdiff_t>(std::lround(kMotionTrajectoryTimes[t] / step));
+                Vec3 p{};
+                const auto f0 = static_cast<std::ptrdiff_t>(f);
+                for (std::ptrdiff_t j = 0; j < frames; ++j) p = p + root[at(f0 + j)] * step;
+                const std::size_t end = at(f0 + frames);
+                tp[t] = rot_y(p, -y0);
+                const float dy = wrap_angle(yaw[end] - y0);
+                td[t] = {std::sin(dy), 0, std::cos(dy)};
+            }
+            for (std::size_t t = 0; t < 3; ++t) x[k++] = tp[t].x, x[k++] = tp[t].z;
+            for (std::size_t t = 0; t < 3; ++t) x[k++] = td[t].x, x[k++] = td[t].z;
+            raw.insert(raw.end(), x.begin(), x.end());
+            db->frame_range_.push_back(range_index);
+            // One-shots near their end are not entered (they would end at once).
+            const bool near_end = !loop && count > 1 && static_cast<float>(count - 1 - f) * step < 0.2f && f > 0;
+            db->searchable_.push_back(near_end ? 0 : 1);
+        }
+    }
+    const std::size_t n = db->frame_range_.size();
+    if (n == 0) return make_error(ErrorCode::NotFound, "motion matching: no clip of the database is in the model");
+
+    // Normalisation: per-dimension mean, per-group deviation (dimensions of a group share a scale
+    // so their relative sizes are kept), then the group weight.
+    std::array<float, kMotionFeatureCount> sd{};
+    for (std::size_t d = 0; d < kMotionFeatureCount; ++d) {
+        double m = 0;
+        for (std::size_t f = 0; f < n; ++f) m += raw[f * kMotionFeatureCount + d];
+        m /= static_cast<double>(n);
+        double v = 0;
+        for (std::size_t f = 0; f < n; ++f) {
+            const double e = raw[f * kMotionFeatureCount + d] - m;
+            v += e * e;
+        }
+        db->mean_[d] = static_cast<float>(m);
+        sd[d] = static_cast<float>(std::sqrt(v / static_cast<double>(n)));
+    }
+    for (std::size_t g = 0; g < kGroups.size(); ++g) {
+        const auto [b, c] = kGroups[g];
+        float s = 0;
+        for (std::size_t d = b; d < b + c; ++d) s += sd[d];
+        s /= static_cast<float>(c);
+        const float w = (g < 3 ? settings.pose_weight : settings.trajectory_weight) / std::max(s, 1e-3f);
+        for (std::size_t d = b; d < b + c; ++d) db->scale_[d] = w;
+    }
+    db->features_ = std::move(raw);
+    for (std::size_t f = 0; f < n; ++f) db->normalize({db->features_.data() + f * kMotionFeatureCount, kMotionFeatureCount});
+
+    // Bounding boxes of 16 and 64 consecutive frames (searchable ones only).
+    auto boxes = [&](std::size_t block, std::vector<float>& lo, std::vector<float>& hi) {
+        const std::size_t blocks = (n + block - 1) / block;
+        lo.assign(blocks * kMotionFeatureCount, std::numeric_limits<float>::max());
+        hi.assign(blocks * kMotionFeatureCount, -std::numeric_limits<float>::max());
+        for (std::size_t f = 0; f < n; ++f) {
+            if (!db->searchable_[f]) continue;
+            const std::size_t b = f / block;
+            for (std::size_t d = 0; d < kMotionFeatureCount; ++d) {
+                const float v = db->features_[f * kMotionFeatureCount + d];
+                lo[b * kMotionFeatureCount + d] = std::min(lo[b * kMotionFeatureCount + d], v);
+                hi[b * kMotionFeatureCount + d] = std::max(hi[b * kMotionFeatureCount + d], v);
+            }
+        }
+    };
+    boxes(kSmallBlock, db->small_min_, db->small_max_);
+    boxes(kLargeBlock, db->large_min_, db->large_max_);
+    return std::shared_ptr<const MotionDatabase>(std::move(db));
+}
+
+float MotionDatabase::time_of(std::size_t frame) const noexcept {
+    const Range& r = range_of(frame);
+    return std::min(static_cast<float>(frame - r.first) * r.step, r.duration);
+}
+
+std::int32_t MotionDatabase::frame_at(std::int32_t clip, float time) const noexcept {
+    for (const Range& r : ranges_) {
+        if (r.clip != clip) continue;
+        auto i = static_cast<std::int64_t>(std::lround(time / std::max(r.step, 1e-6f)));
+        const auto c = static_cast<std::int64_t>(r.count);
+        i = r.loop ? ((i % c) + c) % c : std::clamp<std::int64_t>(i, 0, c - 1);
+        return static_cast<std::int32_t>(r.first + static_cast<std::uint32_t>(i));
+    }
+    return -1;
+}
+
+std::array<float, kMotionFeatureCount> MotionDatabase::raw_features(std::size_t frame) const noexcept {
+    std::array<float, kMotionFeatureCount> out{};
+    for (std::size_t d = 0; d < kMotionFeatureCount; ++d)
+        out[d] = features_[frame * kMotionFeatureCount + d] / scale_[d] + mean_[d];
+    return out;
+}
+
+void MotionDatabase::normalize(std::span<float> raw) const noexcept {
+    for (std::size_t d = 0; d < kMotionFeatureCount && d < raw.size(); ++d) raw[d] = (raw[d] - mean_[d]) * scale_[d];
+}
+
+float MotionDatabase::cost(std::span<const float> query, std::size_t frame) const noexcept {
+    const float* x = features_.data() + frame * kMotionFeatureCount;
+    float d = 0;
+    for (std::size_t i = 0; i < kMotionFeatureCount; ++i) {
+        const float e = query[i] - x[i];
+        d += e * e;
+    }
+    return d;
+}
+
+MotionDatabase::Match MotionDatabase::search_brute(std::span<const float> query, std::int32_t exclude_begin,
+                                                   std::int32_t exclude_end) const noexcept {
+    Match best{-1, std::numeric_limits<float>::max()};
+    for (std::size_t f = 0; f < frames(); ++f) {
+        if (!searchable_[f]) continue;
+        const auto fi = static_cast<std::int32_t>(f);
+        if (fi >= exclude_begin && fi < exclude_end) continue;
+        const float c = cost(query, f);
+        if (c < best.cost) best = {fi, c};
+    }
+    return best;
+}
+
+MotionDatabase::Match MotionDatabase::search(std::span<const float> query, std::int32_t exclude_begin,
+                                             std::int32_t exclude_end) const noexcept {
+    Match best{-1, std::numeric_limits<float>::max()};
+    const std::size_t n = frames();
+    for (std::size_t lb = 0; lb * kLargeBlock < n; ++lb) {
+        if (box_distance(query, &large_min_[lb * kMotionFeatureCount], &large_max_[lb * kMotionFeatureCount]) >= best.cost)
+            continue;
+        const std::size_t s_end = std::min((lb + 1) * kLargeBlock, n);
+        for (std::size_t sb = lb * kLargeBlock; sb < s_end; sb += kSmallBlock) {
+            const std::size_t b = sb / kSmallBlock;
+            if (box_distance(query, &small_min_[b * kMotionFeatureCount], &small_max_[b * kMotionFeatureCount]) >= best.cost)
+                continue;
+            const std::size_t f_end = std::min(sb + kSmallBlock, n);
+            for (std::size_t f = sb; f < f_end; ++f) {
+                if (!searchable_[f]) continue;
+                const auto fi = static_cast<std::int32_t>(f);
+                if (fi >= exclude_begin && fi < exclude_end) continue;
+                // Early-out accumulation: stop once this frame cannot win.
+                const float* x = features_.data() + f * kMotionFeatureCount;
+                float d = 0;
+                std::size_t i = 0;
+                for (; i < kMotionFeatureCount && d < best.cost; ++i) {
+                    const float e = query[i] - x[i];
+                    d += e * e;
+                }
+                if (i == kMotionFeatureCount && d < best.cost) best = {fi, d};
+            }
+        }
+    }
+    return best;
+}
+
+std::array<float, kMotionFeatureCount> motion_query(const MotionDatabase& db, std::size_t pose_frame,
+                                                    std::span<const Vec3, 3> positions,
+                                                    std::span<const Vec3, 3> directions) {
+    std::array<float, kMotionFeatureCount> q = db.raw_features(pose_frame);
+    std::size_t k = kTrajectoryBegin;
+    for (std::size_t t = 0; t < 3; ++t) q[k++] = positions[t].x, q[k++] = positions[t].z;
+    for (std::size_t t = 0; t < 3; ++t) q[k++] = directions[t].x, q[k++] = directions[t].z;
+    return q;
+}
+
+void predict_trajectory(Vec3 velocity, Vec3 desired, float halflife, bool face_movement, std::span<Vec3, 3> positions,
+                        std::span<Vec3, 3> directions) {
+    constexpr int kSteps = 30;
+    constexpr float h = 1.0f / kSteps;
+    Vec3 v{velocity.x, 0, velocity.z}, a{}, p{};
+    const Vec3 goal{desired.x, 0, desired.z};
+    const float speed = length(goal);
+    float yaw = 0, yaw_v = 0;
+    const float target = face_movement && speed > 0.2f ? std::atan2(goal.x, goal.z) : 0.0f;
+    std::size_t t = 0;
+    for (int i = 1; i <= kSteps && t < 3; ++i) {
+        spring_toward(v, a, goal, halflife, h);
+        p = p + v * h;
+        float off = wrap_angle(yaw - target);
+        decay_spring(off, yaw_v, halflife, h);
+        yaw = target + off;
+        if (std::abs(static_cast<float>(i) * h - kMotionTrajectoryTimes[t]) < 0.5f * h) {
+            positions[t] = p;
+            directions[t] = {std::sin(yaw), 0, std::cos(yaw)};
+            ++t;
+        }
+    }
+    for (; t < 3; ++t) positions[t] = p, directions[t] = {std::sin(yaw), 0, std::cos(yaw)};
+}
+
+void register_motion_matching_components() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        scene::Schema<MotionMatchingComponent>("MotionMatching", "Animation")
+            .field(&MotionMatchingComponent::enabled, "enabled")
+            .field(&MotionMatchingComponent::clips, "clips",
+                   {.tooltip = "Comma-separated clips of the pose database; empty = Idle*, Walk*, Run*, Sprint*, Jog*"})
+            .field(&MotionMatchingComponent::follow_movement, "follow_movement",
+                   {.tooltip = "Desired velocity from how the entity moves (else desired_velocity)"})
+            .field(&MotionMatchingComponent::desired_velocity, "desired_velocity", {.speed = 0.01f, .tooltip = "World m/s"})
+            .field(&MotionMatchingComponent::face_movement, "face_movement",
+                   {.tooltip = "The character turns to face where it goes"})
+            .field(&MotionMatchingComponent::search_interval, "search_interval",
+                   {.min = 0.016f, .max = 1, .speed = 0.005f, .tooltip = "seconds between searches"})
+            .field(&MotionMatchingComponent::transition, "transition",
+                   {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Inertialized switch duration (seconds)"})
+            .field(&MotionMatchingComponent::trajectory_halflife, "trajectory_halflife",
+                   {.min = 0.01f, .max = 2, .speed = 0.01f, .tooltip = "Responsiveness of the predicted trajectory"})
+            .field(&MotionMatchingComponent::pose_weight, "pose_weight", {.min = 0, .max = 10, .speed = 0.01f})
+            .field(&MotionMatchingComponent::trajectory_weight, "trajectory_weight", {.min = 0, .max = 10, .speed = 0.01f})
+            .field(&MotionMatchingComponent::switch_cost, "switch_cost",
+                   {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "How much better a new frame must be than continuing"})
+            .field(&MotionMatchingComponent::speed_warp, "speed_warp",
+                   {.tooltip = "Adapt the playback rate to the actual speed (0.8..1.25) so feet do not slide"})
+            .commit();
+    });
+}
+
+// ---- runtime ----
+
+namespace {
+
+struct DbKey {
+    const AnimationSet* set;
+    std::string clips;
+    float pose, trajectory;
+    auto operator<=>(const DbKey&) const = default;
+};
+struct DbEntry {
+    std::weak_ptr<const AnimationSet> set;
+    std::shared_ptr<const MotionDatabase> db;
+    std::string error;
+};
+std::mutex g_db_mutex;
+std::map<DbKey, DbEntry> g_dbs;
+
+std::vector<std::string> split_clips(std::string_view list) {
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    while (i <= list.size()) {
+        const std::size_t j = std::min(list.find(',', i), list.size());
+        std::string_view s = list.substr(i, j - i);
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+        if (!s.empty()) out.emplace_back(s);
+        i = j + 1;
+    }
+    return out;
+}
+
+} // namespace
+
+bool attach_motion_database(MotionMatchRun& run, const MotionMatchingComponent& c,
+                            const std::shared_ptr<const AnimationSet>& set) {
+    if (!set) return false;
+    if (run.set.lock() == set && run.clips == c.clips && run.pose_weight == c.pose_weight &&
+        run.trajectory_weight == c.trajectory_weight)
+        return run.db != nullptr;
+    run = MotionMatchRun{};
+    run.set = set;
+    run.clips = c.clips;
+    run.pose_weight = c.pose_weight;
+    run.trajectory_weight = c.trajectory_weight;
+    const DbKey key{set.get(), c.clips, c.pose_weight, c.trajectory_weight};
+    std::lock_guard lock(g_db_mutex);
+    // Forget databases of unloaded models.
+    for (auto it = g_dbs.begin(); it != g_dbs.end();) it = it->second.set.expired() ? g_dbs.erase(it) : std::next(it);
+    auto it = g_dbs.find(key);
+    if (it == g_dbs.end() || it->second.set.lock() != set) {
+        MotionDatabaseSettings s;
+        s.clips = split_clips(c.clips);
+        s.pose_weight = c.pose_weight;
+        s.trajectory_weight = c.trajectory_weight;
+        auto built = MotionDatabase::build(*set, s);
+        DbEntry e;
+        e.set = set;
+        if (built) e.db = *built;
+        else e.error = built.error().message;
+        it = g_dbs.insert_or_assign(key, std::move(e)).first;
+    }
+    run.db = it->second.db;
+    run.error = it->second.error;
+    return run.db != nullptr;
+}
+
+MotionStep step_motion_matching(MotionMatchRun& run, const MotionMatchingComponent& c, const AnimationSet& set,
+                                const Mat4& world, float dt, std::vector<NodePose>& pose, std::uint8_t max_lod) {
+    MotionStep out;
+    const MotionDatabase& db = *run.db;
+    const float adt = std::abs(dt);
+    // Where the character is and faces.
+    const Vec3 pos = world.transform_point({0, 0, 0});
+    const Vec3 fwd = world.transform_vector({0, 0, 1});
+    const float yaw = (fwd.x * fwd.x + fwd.z * fwd.z) > 1e-8f ? std::atan2(fwd.x, fwd.z) : 0.0f;
+    if (run.has_last && adt > 0) {
+        Vec3 v = (pos - run.last_pos) * (1.0f / adt);
+        v.y = 0;
+        if (length(v) > 30.0f) v = run.velocity; // teleport: keep the last estimate
+        const float k = 1.0f - std::exp(-adt / 0.06f);
+        run.velocity = run.velocity + (v - run.velocity) * k;
+    }
+    run.last_pos = pos;
+    run.has_last = true;
+    const Vec3 desired_world = c.follow_movement ? run.velocity : Vec3{c.desired_velocity.x, 0, c.desired_velocity.z};
+    // Scripted desire: the character's own velocity follows it with the trajectory spring (the
+    // entity may not move at all, e.g. a preview), so the prediction starts where it is heading.
+    if (!c.follow_movement) spring_toward(run.simulated, run.simulated_acc, desired_world, c.trajectory_halflife, adt);
+    const Vec3 desired = rot_y(desired_world, -yaw);
+    const Vec3 current = rot_y(c.follow_movement ? run.velocity : run.simulated, -yaw);
+    run.speed = length(desired);
+
+    // Advance playback.
+    bool ended = false;
+    if (run.frame >= 0) {
+        const auto& r = db.range_of(static_cast<std::size_t>(run.frame));
+        run.time += adt * run.rate;
+        if (r.loop && r.duration > 0) run.time = std::fmod(run.time, r.duration);
+        else if (run.time >= r.duration - 0.5f * r.step) {
+            run.time = std::min(run.time, r.duration);
+            ended = true;
+        }
+        run.frame = db.frame_at(r.clip, run.time);
+    }
+
+    run.search_timer -= adt;
+    bool switched = false;
+    if (run.frame < 0 || ended || run.search_timer <= 0.0f) {
+        run.search_timer = std::max(c.search_interval, 0.016f);
+        std::array<Vec3, 3> tp{}, td{};
+        predict_trajectory(current, desired, c.trajectory_halflife, c.face_movement, tp, td);
+        const std::size_t pose_frame = run.frame >= 0 ? static_cast<std::size_t>(run.frame) : 0;
+        auto q = motion_query(db, pose_frame, tp, td);
+        db.normalize(q);
+        float current_cost = std::numeric_limits<float>::max();
+        std::int32_t ex_b = -1, ex_e = -1;
+        if (run.frame >= 0 && !ended) {
+            current_cost = db.cost(q, static_cast<std::size_t>(run.frame));
+            // Frames of the playing clip near now are "continue", not a switch.
+            const auto& r = db.range_of(static_cast<std::size_t>(run.frame));
+            const auto near = static_cast<std::int32_t>(std::lround(0.2f / std::max(r.step, 1e-4f)));
+            ex_b = std::max(run.frame - near, static_cast<std::int32_t>(r.first));
+            ex_e = std::min(run.frame + near + 1, static_cast<std::int32_t>(r.first + r.count));
+        }
+        const MotionDatabase::Match m = db.search(q, ex_b, ex_e);
+        out.searched = true;
+        run.cost = std::min(current_cost, m.cost);
+        if (m.frame >= 0 && (run.frame < 0 || ended || m.cost < current_cost - c.switch_cost)) {
+            switched = run.frame >= 0;
+            run.frame = m.frame;
+            run.time = db.time_of(static_cast<std::size_t>(m.frame));
+            run.cost = m.cost;
+            if (switched) ++run.switches;
+        }
+    }
+    out.switched = switched;
+
+    // Speed warp toward the actual speed.
+    const auto& r = db.range_of(static_cast<std::size_t>(run.frame));
+    float target_rate = 1.0f;
+    if (c.speed_warp && r.speed > 0.3f && run.speed > 0.3f) target_rate = std::clamp(run.speed / r.speed, 0.8f, 1.25f);
+    run.rate += (target_rate - run.rate) * (1.0f - std::exp(-adt / 0.15f));
+
+    const Clip& clip = set.clips[static_cast<std::size_t>(r.clip)];
+    pose.resize(set.nodes.size());
+    for (std::size_t i = 0; i < set.nodes.size(); ++i) pose[i] = set.nodes[i].rest;
+    out.channels = sample(clip, run.time, pose, set.nodes, max_lod);
+    if (switched && !run.hist_last.empty() && c.transition > 0.0f)
+        run.inertia.begin(run.hist_prev, run.hist_last, run.hist_dt, pose, c.transition);
+    if (run.inertia.active()) run.inertia.apply(pose, adt);
+    std::swap(run.hist_prev, run.hist_last);
+    run.hist_last = pose;
+    run.hist_dt = adt;
+    return out;
+}
+
+} // namespace victus::animation
