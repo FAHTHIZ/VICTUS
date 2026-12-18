@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Rendering: `shadow_only` render layer. A MeshRenderer on it casts into every shadow map and is never drawn in the main view or reflections; pair it with a `reflection_only` twin for something that is only in the mirror but still has a shadow in the room. Luau `entity:set_render_layer("shadow_only")` (ADR-0392).
 - Audio: binaural voice. A spatial `AudioSource` with `binaural` on (or `audio.play(clip, {position = p, binaural = true})`) is rendered through a spherical-head model: the far ear hears it up to 0.66 ms later and darker, and a source a hand's width from one ear is much louder there, so a whisper sounds at the ear instead of panned to one side (ADR-0391).
 - Audio: per-source high-pass, low-pass and drive. `AudioSource` has `highpass`, `lowpass` (Hz) and `distortion` (0..1) fields, read every frame, and `audio.play` takes the same options, so one sound can come through a telephone, radio or baby monitor while the rest of its bus stays clean (ADR-0390).
 - VICTUS MIMIC Groom guide simulation: hair guides move with inertia, gravity, gusting wind and damping, keep their length (follow-the-leader with DFTL), hold their styled shape, rest on head spheres and shoulder capsules with friction, survive hitches and teleports, and run in parallel deterministically; render strands follow them (ADR-0368).

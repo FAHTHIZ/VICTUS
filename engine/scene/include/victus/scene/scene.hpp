@@ -93,7 +93,8 @@ struct LightComponent {
 };
 // Which views draw a mesh (ADR-0282): All, only planar reflections (water, Mirror), or only the
 // main view (left out of reflections).
-enum class RenderLayer : std::uint8_t { All, ReflectionOnly, MainOnly };
+// ShadowOnly (ADR-0392): cast into every shadow map, never drawn in the main view or reflections.
+enum class RenderLayer : std::uint8_t { All, ReflectionOnly, MainOnly, ShadowOnly };
 [[nodiscard]] const char* render_layer_name(RenderLayer layer);
 [[nodiscard]] bool parse_render_layer(std::string_view name, RenderLayer& out);
 // References a mesh inside an asset (glTF/model) by asset UUID and sub-mesh index, plus a
