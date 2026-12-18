@@ -91,6 +91,21 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         VICTUS_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
         return stats;
     }
+    if (!options.draw_world) {
+        // Nothing of the world is visible (a full-screen menu, ADR-0404): no extraction, no passes.
+        rhi::RenderPassDesc rp;
+        rhi::ColorAttachment color;
+        color.texture = target;
+        color.load = rhi::LoadOp::Clear;
+        color.clear = math::Color{0, 0, 0, 1};
+        rp.colors.push_back(color);
+        auto pass = cmd.begin_render_pass(rp);
+        pass.end();
+        renderer_->reset_history();    // the first frame back has no valid temporal history
+        renderer_->reset_adaptation(); // and its exposure starts from the scene, not from black
+        VICTUS_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
+        return stats;
+    }
     stats.extract = extract_scene(scene, assets, *renderer_, options.settings, options.camera_3d);
     if (options.overlay_3d) options.overlay_3d(*renderer_);
     VICTUS_TRY_STATUS(renderer_->render(cmd, target, width, height, format_));

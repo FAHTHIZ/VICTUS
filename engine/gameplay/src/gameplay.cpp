@@ -293,6 +293,11 @@ void set_mouse_look_suspended(scene::Scene& scene, bool suspended) {
     if (auto* m = mouse_capture_for(scene, suspended)) m->suspended = suspended;
 }
 
+GraphicsSettings& graphics_settings(scene::Scene& scene) {
+    if (auto* g = scene.world().resource<GraphicsSettings>()) return *g;
+    return scene.world().set_resource<GraphicsSettings>();
+}
+
 void Simulation::tick(scene::Scene& scene, float dt) {
     VICTUS_PROFILE_SCOPE("simulation.tick");
     dt = std::clamp(dt, 0.0f, max_frame_dt);

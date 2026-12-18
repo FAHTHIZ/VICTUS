@@ -266,6 +266,49 @@ return M
     CHECK(host->stats().errors == 0);
 }
 
+TEST_CASE("script: graphics settings and game.quit (ADR-0404)") {
+    TempDir d("victus_script_graphics");
+    d.write("scripts/gfx.luau", R"lua(
+local M = {}
+function M:start()
+    assert(graphics.quality() == "high", "host-reported tier")
+    assert(math.abs(graphics.render_scale() - 0.8) < 1e-6, "host-reported scale")
+    assert(graphics.fps() == nil, "no rate yet")
+    assert(graphics.set_quality("ultra-max") == false, "unknown tier refused")
+    assert(graphics.quality() == "high", "a refused tier changes nothing")
+    assert(graphics.set_quality("low") == true, "known tier")
+    assert(graphics.quality() == "low", "the request is visible at once")
+    graphics.set_render_scale(9)
+    assert(graphics.render_scale() == 2, "clamped to 2")
+    graphics.set_render_scale(0.7)
+    assert(graphics.draw_world() == true, "the world is drawn by default")
+    graphics.set_draw_world(false)
+    assert(graphics.draw_world() == false, "a full-screen menu hides it")
+    game.quit()
+end
+return M
+)lua");
+    Scene s;
+    {
+        auto& g = gameplay::graphics_settings(s);
+        g.quality = "high";
+        g.render_scale = 0.8f;
+    }
+    scripted(s, "Root", "scripts/gfx.luau");
+    auto host = make_host(d);
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    sim.tick(s, 1.0f / 60.0f);
+    for (const auto& e : host->recent_errors()) MESSAGE(e);
+    CHECK(host->stats().errors == 0);
+    const auto& g = gameplay::graphics_settings(s);
+    CHECK(g.requested_quality == "low");
+    CHECK(g.requested_render_scale == doctest::Approx(0.7f));
+    CHECK(g.quit_requested);
+    CHECK_FALSE(g.draw_world);
+    CHECK(g.quality == "high"); // only the host changes what is in effect
+}
+
 TEST_CASE("script: input actions, gamepads and rebinding") {
     TempDir d("victus_script_actions");
     d.write("scripts/actions.luau", R"lua(

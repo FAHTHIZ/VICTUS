@@ -28,6 +28,7 @@ struct SceneViewOptions {
     std::function<void(render::SpriteBatch&)> overlay_2d;   // extra sprites/lines after extraction
     math::Color clear_2d{0.08f, 0.085f, 0.1f, 1};
     bool draw_ui{true};                           // in-game UI canvases over the frame
+    bool draw_world{true};                        // false: 3D mode clears to black and draws the UI only
 };
 
 struct SceneViewStats {

@@ -5,6 +5,9 @@
 #include "victus/particles/effects.hpp"
 #include "victus/script/behaviours.hpp"
 
+#include <algorithm>
+#include <string_view>
+
 namespace victus::script::detail {
 
 
@@ -467,6 +470,85 @@ int game_win(lua_State* L) {
 
 int game_lose(lua_State* L) {
     lua_pushboolean(L, behaviours_end_game(scene_of(L), false));
+    return 1;
+}
+
+// game.quit() asks the host to close the game after this frame (a main menu's Quit, ADR-0404).
+// Headless runs have no window: the request is recorded and ignored.
+int game_quit(lua_State* L) {
+    gameplay::graphics_settings(scene_of(L)).quit_requested = true;
+    return 0;
+}
+
+// ---- graphics settings (ADR-0404) -------------------------------------------------------------
+
+namespace {
+bool known_quality(std::string_view q) {
+    return q == "low" || q == "medium" || q == "high" || q == "ultra" || q == "auto";
+}
+} // namespace
+
+// graphics.quality() -> the tier being asked for, else the tier in effect, else nil (headless).
+int graphics_quality(lua_State* L) {
+    const auto& g = gameplay::graphics_settings(scene_of(L));
+    const std::string& q = !g.requested_quality.empty() ? g.requested_quality : g.quality;
+    if (q.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, q.data(), q.size());
+    return 1;
+}
+
+// graphics.set_quality(name) switches the render tier ("low", "medium", "high", "ultra" or
+// "auto") from the next frame. Returns false for an unknown name.
+int graphics_set_quality(lua_State* L) {
+    size_t n = 0;
+    const char* q = luaL_checklstring(L, 1, &n);
+    const std::string_view name(q, n);
+    if (!known_quality(name)) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    gameplay::graphics_settings(scene_of(L)).requested_quality.assign(name);
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// graphics.render_scale() -> the 3D resolution scale asked for or in effect (nil when unknown).
+int graphics_render_scale(lua_State* L) {
+    const auto& g = gameplay::graphics_settings(scene_of(L));
+    const float s = g.requested_render_scale > 0.0f ? g.requested_render_scale : g.render_scale;
+    if (s > 0.0f) lua_pushnumber(L, s);
+    else lua_pushnil(L);
+    return 1;
+}
+
+// graphics.set_render_scale(s) sets the 3D resolution scale (clamped to 0.25..2; dynamic
+// resolution, when the project uses it, then stays at or below it).
+int graphics_set_render_scale(lua_State* L) {
+    const double s = luaL_checknumber(L, 1);
+    if (!(s == s)) luaL_argerror(L, 1, "render scale is NaN");
+    gameplay::graphics_settings(scene_of(L)).requested_render_scale = static_cast<float>(std::clamp(s, 0.25, 2.0));
+    return 0;
+}
+
+// graphics.set_draw_world(on): false skips the 3D world (the frame is black under the UI), for a
+// menu that covers the whole screen; true draws it again from the next frame.
+int graphics_set_draw_world(lua_State* L) {
+    gameplay::graphics_settings(scene_of(L)).draw_world = lua_toboolean(L, 1) != 0;
+    return 0;
+}
+
+// graphics.draw_world() -> whether the 3D world is drawn.
+int graphics_draw_world(lua_State* L) {
+    lua_pushboolean(L, gameplay::graphics_settings(scene_of(L)).draw_world);
+    return 1;
+}
+
+// graphics.fps() -> frames per second measured by the host, smoothed over about a second (nil
+// headless or before the first second).
+int graphics_fps(lua_State* L) {
+    const auto& g = gameplay::graphics_settings(scene_of(L));
+    if (g.fps > 0.0f) lua_pushnumber(L, g.fps);
+    else lua_pushnil(L);
     return 1;
 }
 
