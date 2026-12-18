@@ -166,7 +166,7 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
     // Parameters.
     const json::Value* params = nullptr;
     if (in_layer) {
-        for (const std::string_view key : {"parameters", "layers", "root_node", "version", "twist"})
+        for (const std::string_view key : {"parameters", "layers", "root_node", "version", "twist", "markers"})
             if (doc.find(key))
                 return fail("document", std::format("\"{}\" is not allowed in a layer (layers share the controller's)", key));
         c->parameters = *inherited;
@@ -443,7 +443,7 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
         json::Value machine = json::Value::object();
         for (const std::string_view key : {"default_state", "states", "transitions"})
             if (const json::Value* v = lv.find(key)) machine.set(std::string(key), *v);
-        for (const std::string_view key : {"parameters", "layers", "root_node", "twist"})
+        for (const std::string_view key : {"parameters", "layers", "root_node", "twist", "markers"})
             if (lv.find(key)) return fail(where, std::format("\"{}\" is not allowed in a layer", key));
         auto m = parse_machine(machine, c->name, &c->parameters);
         if (!m) return nest_error(std::move(m).error(), where);
@@ -467,6 +467,29 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
         for (const ControllerTwist& o : c->twists)
             if (o.joint == t.joint) return fail(where, "joint \"" + t.joint + "\" already has a twist driver");
         c->twists.push_back(std::move(t));
+    }
+
+    // Clip markers (ADR-0321).
+    const json::Value* markers = nullptr;
+    if (st = read_array(doc, "markers", "document", Controller::kMaxMarkers, markers); !st) return std::move(st).error();
+    for (std::size_t i = 0; markers && i < markers->size(); ++i) {
+        const json::Value& mv = (*markers)[i];
+        const std::string where = std::format("markers[{}]", i);
+        if (!mv.is_object()) return fail(where, "a marker must be an object");
+        ControllerMarker m;
+        if (st = read_string(mv, "clip", where, m.clip, true); !st) return std::move(st).error();
+        if (st = read_string(mv, "name", where, m.name, true); !st) return std::move(st).error();
+        if (m.name.size() > 256) return fail(where, "\"name\" is longer than 256 bytes");
+        const bool has_at = mv.find("at") != nullptr, has_time = mv.find("time") != nullptr;
+        if (has_at == has_time) return fail(where, "a marker needs exactly one of \"at\" (0..1) or \"time\" (seconds)");
+        if (has_at) {
+            if (st = read_number(mv, "at", where, m.at); !st) return std::move(st).error();
+            if (m.at < 0 || m.at > 1) return fail(where, "\"at\" must be in [0, 1]");
+        } else {
+            if (st = read_number(mv, "time", where, m.time); !st) return std::move(st).error();
+            if (m.time < 0) return fail(where, "\"time\" must be >= 0");
+        }
+        c->markers.push_back(std::move(m));
     }
     return std::shared_ptr<const Controller>(std::move(c));
 }
@@ -597,6 +620,18 @@ json::Value Controller::to_json() const {
             tw.push(std::move(o));
         }
         doc.set("twist", std::move(tw));
+    }
+    if (!markers.empty()) {
+        json::Value ms = json::Value::array();
+        for (const ControllerMarker& m : markers) {
+            json::Value o = json::Value::object();
+            o.set("clip", m.clip);
+            o.set("name", m.name);
+            if (m.at >= 0) o.set("at", m.at);
+            else o.set("time", m.time);
+            ms.push(std::move(o));
+        }
+        doc.set("markers", std::move(ms));
     }
     return doc;
 }

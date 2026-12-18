@@ -118,6 +118,18 @@ struct ControllerTransition {
     friend bool operator==(const ControllerTransition&, const ControllerTransition&) = default;
 };
 
+// A marker the controller adds to a clip by name (ADR-0321), on top of the clip's own markers:
+//     "markers": [ { "clip": "Walk", "name": "foot_l", "at": 0.0 },
+//                  { "clip": "Walk", "name": "foot_r", "time": 0.4 } ]
+// `at` is normalized (0..1 of the clip), `time` in seconds (clamped to the clip); exactly one is set.
+// Layers use the controller's markers.
+struct ControllerMarker {
+    std::string clip, name;
+    float at{-1};   // normalized position, or < 0
+    float time{-1}; // seconds, or < 0
+    friend bool operator==(const ControllerMarker&, const ControllerMarker&) = default;
+};
+
 class Controller;
 
 // How a layer combines with the layers below it (ADR-0074).
@@ -178,6 +190,7 @@ class Controller {
     static constexpr std::size_t kMaxLayers = 16;
     static constexpr std::size_t kMaxMaskNodes = 256;
     static constexpr std::size_t kMaxTwists = 64;
+    static constexpr std::size_t kMaxMarkers = 4096;
 
     // Validates names, references and values. Errors name the offending element.
     [[nodiscard]] static Result<std::shared_ptr<const Controller>> parse(std::string_view text, std::string name = {});
@@ -206,6 +219,7 @@ class Controller {
     std::string root_node;
     std::vector<ControllerLayer> layers; // applied in order after the base layer
     std::vector<ControllerTwist> twists; // applied after the layers, before IK
+    std::vector<ControllerMarker> markers; // clip markers added by name (ADR-0321); layers use these
 };
 
 // 1D blend weights: linear between the two thresholds around x, clamped at the ends.

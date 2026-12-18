@@ -11,6 +11,7 @@
 #include "victus/scene/reflect.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <mutex>
@@ -79,6 +80,14 @@ struct Playback {
     float norm{0};
     bool finished{false};
     float last{0}; // norm before the latest advance (exit-time crossings of looping states)
+    bool fresh{true}; // entered since events were last collected: a marker at the start fires (ADR-0321)
+};
+
+// A clip marker resolved for one blend point: normalized phase in the clip (ADR-0321).
+struct PhaseMarker {
+    std::string name;
+    float phase{0}; // 0..1
+    float time{0};  // seconds
 };
 
 // Controller runtime (ADR-0068). Parameters live here, not in the component: they are game
@@ -89,6 +98,7 @@ struct ControllerRun {
     std::vector<float> params;
     const AnimationSet* resolved_for{nullptr};
     std::vector<std::vector<std::int32_t>> clips; // state -> point -> set clip index (-1 missing)
+    std::vector<std::vector<std::vector<PhaseMarker>>> markers; // state -> point -> markers by phase
     std::vector<std::vector<float>> thresholds;   // Blend1D states
     std::vector<std::vector<Vec2>> points;        // Blend2D states
     Playback cur, prev;
@@ -143,6 +153,8 @@ struct AnimatorState {
     std::vector<LayerRun> layers;
     std::vector<NodePose> base_out; // base layer output before layers (frozen-fade source)
     RootMotion motion; // latest update
+    std::vector<AnimationEvent> events; // markers passed by the latest update (ADR-0321)
+    bool clip_fresh{true}; // plain clip mode: clip (re)started since events were last collected
     float detail{1.0f}; // skeleton LOD (ADR-0221): weight of the detail nodes' animation (0 = at rest, not sampled)
     struct Hands {
         const AnimationSet* set{nullptr}; // the set `rig` was built for
@@ -218,6 +230,7 @@ void sync_clip(AnimatorState& s, AnimatorComponent& a) {
         s.previous = -1;
     }
     if (next != s.current) a.time = a.speed < 0.0f && next >= 0 ? s.set->clips[static_cast<std::size_t>(next)].duration : 0.0f;
+    if (next != s.current) s.clip_fresh = true;
     s.current = next;
     s.clip_name = a.clip;
     s.finished = false;
@@ -282,11 +295,30 @@ void init_controller(AnimatorState& s, std::shared_ptr<const Controller> c, cons
     init_run(s.ctl);
 }
 
+// Markers of one clip: its own and those `owner` (the base controller) adds by clip name, as
+// normalized phases sorted ascending.
+std::vector<PhaseMarker> resolve_markers(const Clip& clip, const Controller& owner) {
+    std::vector<PhaseMarker> out;
+    const float d = clip.duration;
+    auto add = [&](const std::string& name, float time) {
+        time = std::clamp(time, 0.0f, std::max(d, 0.0f));
+        out.push_back({name, d > 0 ? time / d : 0.0f, time});
+    };
+    for (const ClipMarker& m : clip.markers) add(m.name, m.time);
+    for (const ControllerMarker& m : owner.markers)
+        if (m.clip == clip.name) add(m.name, m.at >= 0 ? m.at * d : m.time);
+    std::stable_sort(out.begin(), out.end(), [](const PhaseMarker& a, const PhaseMarker& b) { return a.phase < b.phase; });
+    return out;
+}
+
 // Resolves clip names against the model (serial: logs each missing clip once per binding).
-// Resolves one machine's clip names; marks the nodes its clips animate in `animated`.
-void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<std::uint8_t>& animated) {
+// Resolves one machine's clip names; marks the nodes its clips animate in `animated`. Markers come
+// from the clips and from `owner` (the base controller, whose markers layers share).
+void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<std::uint8_t>& animated,
+                       const Controller& owner) {
     const Controller& c = *r.ctrl;
     r.clips.assign(c.states.size(), {});
+    r.markers.assign(c.states.size(), {});
     for (std::size_t i = 0; i < c.states.size(); ++i) {
         const ControllerState& st = c.states[i];
         auto add = [&](const std::string& name) {
@@ -298,6 +330,8 @@ void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<st
                 for (const Channel& ch : set->clips[static_cast<std::size_t>(ci)].channels)
                     if (ch.node < animated.size()) animated[ch.node] = 1;
             r.clips[i].push_back(ci);
+            r.markers[i].push_back(ci >= 0 ? resolve_markers(set->clips[static_cast<std::size_t>(ci)], owner)
+                                           : std::vector<PhaseMarker>{});
         };
         if (st.motion == MotionType::Clip && !st.clip.empty()) add(st.clip);
         for (const BlendPoint& bp : st.points) add(bp.clip);
@@ -307,10 +341,10 @@ void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<st
 // Layer influence per node: inside the mask (a listed node or its descendants; empty mask = all),
 // outside `exclude` subtrees (the nearest listed ancestor decides), and animated by a layer clip.
 void resolve_layer(LayerRun& lr, const ControllerLayer& def, const AnimationSet& set, std::vector<std::uint8_t>& animated,
-                   const std::string& path) {
+                   const std::string& path, const Controller& owner) {
     const std::size_t n = set.nodes.size();
     std::vector<std::uint8_t> mine(n, 0);
-    resolve_run_clips(lr.run, &set, mine);
+    resolve_run_clips(lr.run, &set, mine, owner);
     lr.run.resolved_for = &set;
     auto listed = [&](const std::vector<std::string>& names, std::size_t node) {
         return std::find(names.begin(), names.end(), set.nodes[node].name) != names.end();
@@ -363,10 +397,10 @@ void resolve_controller_clips(AnimatorState& s) {
     r.resolved_for = s.set.get();
     const Controller& c = *r.ctrl;
     s.animated.assign(s.set ? s.set->nodes.size() : 0, 0);
-    resolve_run_clips(r, s.set.get(), s.animated);
+    resolve_run_clips(r, s.set.get(), s.animated, c);
     if (s.set)
         for (std::size_t i = 0; i < s.layers.size() && i < c.layers.size(); ++i)
-            resolve_layer(s.layers[i], c.layers[i], *s.set, s.animated, r.path);
+            resolve_layer(s.layers[i], c.layers[i], *s.set, s.animated, r.path, c);
     r.twists.clear();
     for (const ControllerTwist& t : c.twists) {
         if (!s.set) break;
@@ -561,6 +595,103 @@ void advance_playback(ControllerRun& r, const AnimationSet* set, const AnimatorC
     }
     pb.norm = std::clamp(pb.norm + delta, 0.0f, 1.0f);
     if ((delta > 0 && pb.norm >= 1.0f) || (delta < 0 && pb.norm <= 0.0f)) pb.finished = true;
+}
+
+// ---- animation events (ADR-0321) ----
+
+// Where playback moving from `a` to `b` (normalized, unwrapped for loops) passes `phase`: the first
+// k + phase (loops) or phase itself (one-shots) in (a, b], or [a, b] when `inclusive` (just
+// entered); mirrored for backward playback. NaN when it is not passed.
+float marker_crossing(float a, float b, float phase, bool loop, bool inclusive) noexcept {
+    if (!loop) {
+        if (b >= a) return ((inclusive ? phase >= a : phase > a) && phase <= b) ? phase : NAN;
+        return ((inclusive ? phase <= a : phase < a) && phase >= b) ? phase : NAN;
+    }
+    // On a loop a marker at the very end is the wrap point: entering at 0 has not reached it (and,
+    // backwards, entering at the end has not reached a marker at 0).
+    if (b >= a) {
+        float x = std::ceil(a - phase) + phase;
+        if (x <= a && !(inclusive && x == a && phase < 1.0f)) x += 1.0f;
+        return x <= b ? x : NAN;
+    }
+    float x = std::floor(a - phase) + phase;
+    if (x >= a && !(inclusive && x == a && phase > 0.0f)) x -= 1.0f;
+    return x >= b ? x : NAN;
+}
+
+// Adds an event; one per marker name and layer per update, keeping the highest weight.
+void push_event(std::vector<AnimationEvent>& out, AnimationEvent ev) {
+    for (AnimationEvent& e : out)
+        if (e.name == ev.name && e.layer == ev.layer) {
+            if (ev.weight > e.weight) e = std::move(ev);
+            return;
+        }
+    if (out.size() < kMaxEventsPerUpdate) out.push_back(std::move(ev));
+}
+
+// Fires the markers of `markers` passed between normalized times a and b, in the order passed.
+void fire_markers(std::span<const PhaseMarker> markers, float a, float b, bool loop, bool inclusive, float weight,
+                  const std::string& clip, std::string_view state, std::string_view layer, std::vector<AnimationEvent>& out) {
+    if (markers.empty() || !(weight > 0.0f) || (a == b && !inclusive)) return;
+    if (!loop) {
+        a = std::clamp(a, 0.0f, 1.0f);
+        b = std::clamp(b, 0.0f, 1.0f);
+    }
+    std::array<std::pair<float, std::size_t>, kMaxEventsPerUpdate> hits{};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < markers.size() && count < hits.size(); ++i)
+        if (const float x = marker_crossing(a, b, markers[i].phase, loop, inclusive); !std::isnan(x)) hits[count++] = {x, i};
+    std::sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(count),
+              [&](const auto& l, const auto& r) { return b >= a ? l.first < r.first : l.first > r.first; });
+    for (std::size_t h = 0; h < count; ++h) {
+        const PhaseMarker& m = markers[hits[h].second];
+        push_event(out, {.name = m.name, .clip = clip, .state = std::string(state), .layer = std::string(layer),
+                         .weight = std::min(weight, 1.0f), .time = m.time});
+    }
+}
+
+// Point of the state's blend with the largest weight among resolved clips (r.weights must be
+// current), or -1. Its markers stand for the whole blend, so a walk/run blend steps once per foot.
+std::int32_t leader_point(const ControllerRun& r, std::size_t state) {
+    std::int32_t lead = -1;
+    float best = 0.0f;
+    const auto& clips = r.clips[state];
+    for (std::size_t k = 0; k < r.weights.size() && k < clips.size(); ++k)
+        if (clips[k] >= 0 && r.weights[k] > best) {
+            best = r.weights[k];
+            lead = static_cast<std::int32_t>(k);
+        }
+    return lead;
+}
+
+// Events of one controller playback over its latest advance (pb.last -> pb.norm), from the
+// leader clip of its blend. Clears pb.fresh.
+void collect_events(ControllerRun& r, const AnimationSet& set, Playback& pb, float weight, std::string_view layer,
+                    std::vector<AnimationEvent>& out) {
+    const bool inclusive = pb.fresh;
+    pb.fresh = false;
+    if (pb.state < 0 || !(weight > 0.0f)) return;
+    const auto si = static_cast<std::size_t>(pb.state);
+    if (si >= r.markers.size() || si >= r.clips.size()) return;
+    (void)state_weights(r, &set, pb.state);
+    const std::int32_t lead = leader_point(r, si);
+    if (lead < 0 || static_cast<std::size_t>(lead) >= r.markers[si].size()) return;
+    const ControllerState& st = r.ctrl->states[si];
+    const Clip& clip = set.clips[static_cast<std::size_t>(r.clips[si][static_cast<std::size_t>(lead)])];
+    fire_markers(r.markers[si][static_cast<std::size_t>(lead)], pb.last, pb.norm, st.loop, inclusive, weight, clip.name,
+                 st.name, layer, out);
+}
+
+// Plain clip playback: the clip's own markers passed while its time moved by `delta` from `t0`.
+void collect_clip_events(const Clip& clip, float t0, float delta, bool loop, bool inclusive, float weight,
+                         std::vector<AnimationEvent>& out) {
+    if (clip.markers.empty()) return;
+    const float d = clip.duration;
+    std::vector<PhaseMarker> ms;
+    ms.reserve(clip.markers.size());
+    for (const ClipMarker& m : clip.markers) ms.push_back({m.name, d > 0 ? std::clamp(m.time / d, 0.0f, 1.0f) : 0.0f, m.time});
+    const float a = d > 0 ? t0 / d : 0.0f, b = d > 0 ? (t0 + delta) / d : 0.0f;
+    fire_markers(ms, a, b, loop && d > 0, inclusive, weight, clip.name, {}, {}, out);
 }
 
 // Samples a state's (blended) pose into `out` (sized to the node count).
@@ -855,6 +986,12 @@ void sample_layer_state(LayerRun& lr, const ControllerLayer& def, const Animatio
     to_delta(out, ref);
 }
 
+// Weight of a state entered this frame in this frame's pose: one step into its cross-fade.
+float entry_weight(const ControllerRun& r, float dt) noexcept {
+    if (!r.fading || !(r.fade_duration > 0.0f)) return 1.0f;
+    return std::clamp(std::abs(dt) / r.fade_duration, 0.0f, 1.0f);
+}
+
 void evaluate_layer(AnimatorState& s, LayerRun& lr, const ControllerLayer& def, AnimatorComponent& a, float dt, Work& w) {
     ControllerRun& r = lr.run;
     ControllerRun& base = s.ctl;
@@ -874,6 +1011,16 @@ void evaluate_layer(AnimatorState& s, LayerRun& lr, const ControllerLayer& def, 
     };
     follow_base(r.cur);
     if (r.fading && !r.frozen) follow_base(r.prev);
+    float weight = std::clamp(lr.weight, 0.0f, 1.0f);
+    if (!def.weight_parameter.empty()) weight *= std::clamp(param_or(base, def.weight_parameter, 1.0f), 0.0f, 1.0f);
+    if (a.playing) {
+        const float pre = r.fading && r.fade_duration > 0.0f
+                              ? std::clamp((r.fade_elapsed + std::abs(dt)) / r.fade_duration, 0.0f, 1.0f)
+                              : 1.0f;
+        collect_events(r, set, r.cur, weight * pre, def.name, s.events);
+        if (r.fading && !r.frozen) collect_events(r, set, r.prev, weight * (1.0f - pre), def.name, s.events);
+    }
+    bool entered = false;
     if (a.playing) {
         if (const ControllerTransition* t = pick_transition(r)) {
             for (const Condition& cond : t->conditions)
@@ -884,8 +1031,11 @@ void evaluate_layer(AnimatorState& s, LayerRun& lr, const ControllerLayer& def, 
             enter_run(r, lr.out, n, t->to, t->duration, t->offset);
             follow_base(r.cur); // a synced looping state enters in step, not at its offset
             ++w.transitions;
+            entered = true;
         }
     }
+    if (entered) // markers at the entry point of the new state
+        collect_events(r, set, r.cur, weight * entry_weight(r, dt), def.name, s.events);
     sample_layer_state(lr, def, set, r.cur, s.base_out, lr.out, lr.ref, w.channels);
     if (r.fading) {
         const std::vector<NodePose>* src = &r.frozen_pose;
@@ -901,8 +1051,6 @@ void evaluate_layer(AnimatorState& s, LayerRun& lr, const ControllerLayer& def, 
             r.frozen_pose.clear();
         }
     }
-    float weight = std::clamp(lr.weight, 0.0f, 1.0f);
-    if (!def.weight_parameter.empty()) weight *= std::clamp(param_or(base, def.weight_parameter, 1.0f), 0.0f, 1.0f);
     if (!(weight > 0.0f)) return;
     const NodePose identity{{0, 0, 0}, {}, {1, 1, 1}};
     for (std::size_t i = 0; i < n && i < s.pose.size() && i < lr.out.size() && i < lr.influence.size(); ++i) {
@@ -929,11 +1077,19 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
     advance_playback(r, &set, a, r.cur, step);
     if (r.fading && !r.frozen) advance_playback(r, &set, a, r.prev, step);
     if (a.playing) {
+        const float pre = r.fading && r.fade_duration > 0.0f
+                              ? std::clamp((r.fade_elapsed + std::abs(dt)) / r.fade_duration, 0.0f, 1.0f)
+                              : 1.0f;
+        collect_events(r, set, r.cur, pre, {}, s.events);
+        if (r.fading && !r.frozen) collect_events(r, set, r.prev, 1.0f - pre, {}, s.events);
+    }
+    if (a.playing) {
         if (const ControllerTransition* t = pick_transition(r)) {
             for (const Condition& cond : t->conditions)
                 if (cond.op == ConditionOp::Trigger) r.params[static_cast<std::size_t>(cond.index)] = 0;
             enter_state(s, a, t->to, t->duration, t->offset, t->inertial);
             ++w.transitions;
+            collect_events(r, set, r.cur, entry_weight(r, dt), {}, s.events); // markers at the entry point
         }
     }
     sample_state(r, set, r.cur, s.pose, w.channels);
@@ -1006,6 +1162,7 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
 void evaluate(Scene& scene, Work& w, float dt) {
     AnimatorState& s = *w.s;
     AnimatorComponent& a = *w.a;
+    s.events.clear();
     update_detail(w, dt);
     if (s.set && s.ctl.ctrl && s.ctl.cur.state >= 0) {
         evaluate_controller(scene, w, dt);
@@ -1016,6 +1173,14 @@ void evaluate(Scene& scene, Work& w, float dt) {
     const Clip& clip = s.set->clips[static_cast<std::size_t>(s.current)];
     const float delta = a.playing ? dt * a.speed : 0.0f;
     if (a.playing) {
+        const float cur_weight = s.previous >= 0 && s.fade_duration > 0.0f
+                                     ? std::clamp((s.fade_elapsed + std::abs(dt)) / s.fade_duration, 0.0f, 1.0f)
+                                     : 1.0f;
+        collect_clip_events(clip, a.time, delta, a.loop, s.clip_fresh, cur_weight, s.events);
+        if (s.previous >= 0)
+            collect_clip_events(s.set->clips[static_cast<std::size_t>(s.previous)], s.previous_time, delta, a.loop, false,
+                                1.0f - cur_weight, s.events);
+        s.clip_fresh = false;
         s.finished = false;
         a.time = advance(a.time, delta, clip.duration, a.loop, s.finished);
     } else {
@@ -1352,6 +1517,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
         const gameplay::LodTick lod = gameplay::simulation_lod_tick(world.get<gameplay::SimulationLodComponent>(e), dt);
         if (!lod.due) {
             ++lod_skipped;
+            s.events.clear(); // events belong to the update that fired them
             return;
         }
         Work w{e, &a, &s};
@@ -1386,6 +1552,7 @@ void AnimationSystem::update(Scene& scene, float dt) {
         stats_.channels_sampled += w.channels;
         stats_.nodes_written += w.written;
         stats_.transitions += w.transitions;
+        stats_.events += static_cast<std::uint32_t>(w.s->events.size());
         if (w.s->ctl.ctrl) ++stats_.controlled;
         else if (!w.a->controller.empty()) ++stats_.controller_errors;
         if (w.s->detail < 1.0f) ++stats_.detail_reduced;
@@ -1416,6 +1583,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.channels_sampled = w.channels;
     stats_.nodes_written = w.written;
     stats_.transitions = w.transitions;
+    stats_.events = static_cast<std::uint32_t>(s->events.size());
     if (s->ctl.ctrl) stats_.controlled = 1;
     else if (!a->controller.empty()) stats_.controller_errors = 1;
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
@@ -1423,6 +1591,12 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     finish_foot_placement(scene);
     stats_.springs = apply_spring_bones(scene, dt);
     return true;
+}
+
+std::vector<AnimationEvent> AnimationSystem::events(Scene& scene, Entity e) {
+    if (!scene.world().alive(e)) return {};
+    const auto* s = scene.world().get<AnimatorState>(e);
+    return s ? s->events : std::vector<AnimationEvent>{};
 }
 
 RootMotion AnimationSystem::root_motion(Scene& scene, Entity e) {
@@ -1457,6 +1631,7 @@ bool AnimationSystem::play(Scene& scene, Entity e, std::string_view clip, float 
         if (restart) {
             a->time = a->speed < 0.0f ? set->clips[static_cast<std::size_t>(set->find_clip(clip))].duration : 0.0f;
             s->finished = false;
+            s->clip_fresh = true;
         }
         return true;
     }

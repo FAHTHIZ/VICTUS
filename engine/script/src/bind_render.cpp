@@ -827,6 +827,35 @@ int entity_anim_state(lua_State* L) {
     return 1;
 }
 
+// entity:anim_events() -> array of {name, clip, state, layer, weight, time}: the clip markers the
+// latest animation update passed (ADR-0321), empty when none fired or there is no Animator.
+int entity_anim_events(lua_State* L) {
+    const AssetLoadPause pause{L, "anim_events"};
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    std::vector<animation::AnimationEvent> events;
+    if (auto* sys = animation::system_of(s)) events = sys->events(s, e);
+    lua_createtable(L, static_cast<int>(events.size()), 0);
+    int i = 1;
+    for (const animation::AnimationEvent& ev : events) {
+        lua_createtable(L, 0, 6);
+        lua_pushlstring(L, ev.name.data(), ev.name.size());
+        lua_setfield(L, -2, "name");
+        lua_pushlstring(L, ev.clip.data(), ev.clip.size());
+        lua_setfield(L, -2, "clip");
+        lua_pushlstring(L, ev.state.data(), ev.state.size());
+        lua_setfield(L, -2, "state");
+        lua_pushlstring(L, ev.layer.data(), ev.layer.size());
+        lua_setfield(L, -2, "layer");
+        lua_pushnumber(L, ev.weight);
+        lua_setfield(L, -2, "weight");
+        lua_pushnumber(L, ev.time);
+        lua_setfield(L, -2, "time");
+        lua_rawseti(L, -2, i++);
+    }
+    return 1;
+}
+
 // entity:root_motion() -> {active, applied, position = world-space travel of the latest animation
 // update (vector), yaw = radians}. Zero/false until a root-motion state runs.
 int entity_root_motion(lua_State* L) {

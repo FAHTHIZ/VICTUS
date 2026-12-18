@@ -1100,6 +1100,53 @@ return { state = h:anim_state(), jump = h:anim_param("jump") }
     CHECK(s.world().get<scene::Name>(hips)->value == "Result:truetruefalsetruefalse");
 }
 
+TEST_CASE("script: entity:anim_events reads the markers of the latest animation update") {
+    TempDir d("victus_script_anim_events");
+    d.write("scripts/steps.luau", R"lua(
+local Steps = {}
+function Steps:update(dt)
+    for _, ev in ipairs(self.entity:anim_events()) do
+        self.log = (self.log or "") .. ev.name .. "/" .. ev.clip .. "/" .. ev.state .. "/" .. ev.layer .. "/" ..
+                   string.format("%.2f", ev.weight) .. ";"
+    end
+    self.hips = self.hips or scene.find("Hips")
+    self.hips.name = self.log or ""
+end
+return Steps
+)lua");
+    auto host = make_host(d);
+    auto set = std::make_shared<animation::AnimationSet>();
+    set->nodes.push_back({.name = "Hips", .parent = -1, .rest = {}});
+    animation::Clip walk{.name = "Walk", .duration = 1.0f};
+    walk.channels.push_back({.node = 0, .path = animation::Path::Translation, .interpolation = animation::Interpolation::Linear,
+                             .times = {0, 1}, .values = {0, 0, 0, 1, 0, 0}});
+    walk.markers = {{"foot_l", 0.25f}};
+    set->clips.push_back(std::move(walk));
+    const Uuid model = Uuid::generate();
+    animation::AnimationSystem anim;
+    anim.add_set(model, set);
+    auto ctrl = animation::Controller::parse(R"({ "version": 1, "states": [ { "name": "Move", "clip": "Walk" } ],
+        "markers": [ { "clip": "Walk", "name": "foot_r", "at": 0.75 } ] })");
+    REQUIRE(ctrl.ok());
+    anim.add_controller("anim/steps.vanim", ctrl.value());
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    animation::add_animation_systems(sim, anim);
+    Scene s;
+    const Entity hero = scripted(s, "Hero", "scripts/steps.luau");
+    const Entity hips = s.create("Hips", hero);
+    auto& a = s.world().add<animation::AnimatorComponent>(hero);
+    a.model = model;
+    a.controller = "anim/steps.vanim";
+    s.create("Prop");
+    for (int i = 0; i < 70; ++i) sim.tick(s, 1.0f / 60); // 70 frames: passes 0.25 s and 0.75 s once each
+    CHECK(s.world().get<scene::Name>(hips)->value == "foot_l/Walk/Move//1.00;foot_r/Walk/Move//1.00;");
+    auto q = host->eval(R"lua(return { n = #scene.find("Prop"):anim_events() })lua", &s);
+    if (!q.ok()) MESSAGE(q.error().message);
+    REQUIRE(q.ok());
+    CHECK(q.value()["n"].as_number() == doctest::Approx(0)); // no Animator
+}
+
 TEST_CASE("script: sprite animation API") {
     TempDir d("victus_script_sprites");
     d.write("scripts/hero.luau", R"lua(

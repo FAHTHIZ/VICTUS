@@ -3092,6 +3092,33 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Every brand image can be rebuilt from two scripts; colour changes are made once in the palette.
 - The Studio splash is artwork only; the editor still shows its current splash until it is wired in.
 - The HP collision remains a known risk, documented in [Naming](NAMING.md); the name has to be revisited before any commercial use of it.
+
+### ADR-0321: Clip markers and animation events
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Nothing in the engine could say "the left foot lands now" or "the sword hits now". Scripts had only the normalized time of the current state, so footstep sounds, hit frames and effects were timed by hand and drifted when a blend space changed the cycle length. The roadmap's animation depth item asks for footstep markers on clips, and marker-based sync (ADR-0322) needs markers to exist first.
+
+**Decision:**
+- `Clip::markers` (`ClipMarker{name, time}` in seconds), checked by `validate`, and carried over by retargeting.
+- A controller's top-level `"markers"` adds markers by clip name, normalized (`at`) or in seconds (`time`). They apply wherever the controller or its layers play that clip; layers cannot declare their own.
+- Each update, each Animator records the markers its playback passed as `AnimationEvent{name, clip, state, layer, weight, time}`. They are read with `AnimationSystem::events` and Luau `entity:anim_events()`, and counted in `AnimationStats::events`.
+- Crossings are tested on the unwrapped normalized time between the previous and the new playback position:
+  - A state or clip that has just started includes its start point. On a loop, the end is the wrap point, not the start.
+  - Backward playback is mirrored.
+  - One update fires each marker at most once.
+- Every playing state fires events: the current one, the one fading out, and a state entered by a transition this update at its entry point. `weight` is the state's cross-fade weight times the layer weight.
+- A blend space fires only its highest-weight clip's markers.
+- A marker name fires at most once per layer per update (the highest weight wins), and each Animator keeps at most 64 events per update.
+- Paused animators fire nothing. LOD-skipped animators report no events, and the update that catches up fires what it passed.
+
+**Consequences:**
+- Footsteps, hits and effects can follow the animation exactly, at any playback rate or blend.
+- Leader-only blend spaces mean markers on the non-leading clips of a blend never fire. Locomotion blends should name their markers the same on every clip.
+- The once-per-name rule merges two genuinely different same-named markers that fall in one update. That only happens at very high playback rates or with very long frames.
+- The cooked model format and the glTF and FBX importers do not carry markers yet, so imported clips get markers from controllers only.
+- Luau gains `entity:anim_events`. It was added to API 1.2 in place: no release has shipped 1.2 yet, as with earlier 1.x additions.
+
 ### ADR-0320: Headless animation tests and end-to-end clip pipeline tests
 
 **Status:** Accepted (2026-12-18).

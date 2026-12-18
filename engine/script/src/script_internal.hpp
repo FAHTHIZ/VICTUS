@@ -766,6 +766,7 @@ int entity_anim_param(lua_State* L);
 int entity_anim_trigger(lua_State* L);
 int entity_reset_anim_trigger(lua_State* L);
 int entity_anim_state(lua_State* L);
+int entity_anim_events(lua_State* L);
 int entity_anim_controller(lua_State* L);
 int entity_set_anim_layer_weight(lua_State* L);
 int entity_anim_layer_weight(lua_State* L);
