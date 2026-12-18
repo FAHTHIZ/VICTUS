@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/animation/animation.hpp"
 #include "face_channels.hpp"
+#include "motion_matching_run.hpp"
 #include "victus/animation/crowd.hpp"
 #include "victus/animation/hand_pose.hpp"
 #include "victus/animation/body_shape.hpp"
@@ -77,6 +78,7 @@ void register_components() {
     register_lipsync_components();
     register_eyes_components();
     register_expression_components();
+    register_motion_matching_components();
     register_crowd_components();
 }
 
@@ -176,6 +178,8 @@ struct AnimatorState {
         std::vector<math::Mat4> skin; // per node, for BodySkinComponent
         bool active{false};           // reshaped this update
     } body; // BodyShape (body_shape.hpp)
+    std::shared_ptr<MotionMatchRun> mm; // MotionMatching runtime (motion_matching.hpp), while it has one
+    bool mm_active{false};              // motion matching wrote the latest pose
 };
 
 struct SystemBinding {
@@ -256,6 +260,7 @@ struct Work {
     AnimatorComponent* a;
     AnimatorState* s;
     std::uint32_t channels{0}, written{0}, transitions{0};
+    bool mm{false}, mm_searched{false}, mm_switched{false}; // motion matching this update
     float dt{0}; // this animator's delta (simulation LOD may sum skipped frames)
     int tier{0}; // SimulationLod tier (0 without the component)
 };
@@ -1189,11 +1194,51 @@ void evaluate_controller(Scene& scene, Work& w, float dt) {
     write_pose(scene, w);
 }
 
+// Motion matching (ADR-0366) replaces the clip or controller while its component is enabled.
+// False when it does not apply (no component, disabled, or the database cannot be built).
+bool evaluate_motion_matching(Scene& scene, Work& w, float dt) {
+    AnimatorState& s = *w.s;
+    const auto* c = scene.world().get<MotionMatchingComponent>(w.entity);
+    if (!c || !c->enabled || !s.set) {
+        if (s.mm && !c) s.mm.reset();
+        return false;
+    }
+    if (!s.mm) s.mm = std::make_shared<MotionMatchRun>();
+    MotionMatchRun& run = *s.mm;
+    const MotionDatabase* before = run.db.get();
+    if (!attach_motion_database(run, *c, s.set)) return false;
+    if (!s.mm_active || before != run.db.get()) {
+        const auto nodes = run.db->animated_nodes();
+        s.animated.assign(nodes.begin(), nodes.end());
+        s.animated.resize(s.set->nodes.size(), 0);
+    }
+    const MotionStep step = step_motion_matching(run, *c, *s.set, scene.world_matrix(w.entity), dt, s.pose,
+                                                 s.detail > 0.0f ? std::uint8_t{0xff} : std::uint8_t{0});
+    w.channels += step.channels;
+    w.mm = true;
+    w.mm_searched = step.searched;
+    w.mm_switched = step.switched;
+    s.mm_active = true;
+    s.motion = {};
+    s.finished = false;
+    w.a->time = run.time;
+    apply_hands(scene, w, dt);
+    apply_body(scene, w);
+    ease_detail(s);
+    write_pose(scene, w);
+    return true;
+}
+
 void evaluate(Scene& scene, Work& w, float dt) {
     AnimatorState& s = *w.s;
     AnimatorComponent& a = *w.a;
     s.events.clear();
     update_detail(w, dt);
+    if (evaluate_motion_matching(scene, w, dt)) return;
+    if (s.mm_active) { // motion matching just stopped: the clip or controller takes over again
+        s.mm_active = false;
+        mark_animated(s);
+    }
     if (s.set && s.ctl.ctrl && s.ctl.cur.state >= 0) {
         evaluate_controller(scene, w, dt);
         return;
@@ -1612,6 +1657,9 @@ void AnimationSystem::update(Scene& scene, float dt) {
         if (w.s->ctl.ctrl) ++stats_.controlled;
         else if (!w.a->controller.empty()) ++stats_.controller_errors;
         if (w.s->detail < 1.0f) ++stats_.detail_reduced;
+        if (w.mm) ++stats_.motion_matching.characters;
+        if (w.mm_searched) ++stats_.motion_matching.searches;
+        if (w.mm_switched) ++stats_.motion_matching.switches;
     }
     sync_body_skins(scene, work);
     // IK post-processes the pose every animator just wrote (and procedural rigs without one);
@@ -1650,6 +1698,7 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     stats_.nodes_written = w.written;
     stats_.transitions = w.transitions;
     stats_.events = static_cast<std::uint32_t>(s->events.size());
+    stats_.motion_matching = {w.mm ? 1u : 0u, w.mm_searched ? 1u : 0u, w.mm_switched ? 1u : 0u};
     if (s->ctl.ctrl) stats_.controlled = 1;
     else if (!a->controller.empty()) stats_.controller_errors = 1;
     stats_.feet = prepare_foot_placement(scene, impl_->settings.ground, dt);
@@ -1843,6 +1892,28 @@ std::optional<float> AnimationSystem::parameter(Scene& scene, Entity e, std::str
     const std::int32_t i = r->ctrl->find_parameter(name);
     if (i < 0) return std::nullopt;
     return r->params[static_cast<std::size_t>(i)];
+}
+
+MotionMatchingStatus AnimationSystem::motion_matching_status(Scene& scene, Entity e) {
+    MotionMatchingStatus out;
+    AnimatorComponent* a = nullptr;
+    AnimatorState* s = impl_->ensure(scene, e, a);
+    if (!s || !scene.world().has<MotionMatchingComponent>(e) || !s->mm) return out;
+    const MotionMatchRun& run = *s->mm;
+    out.error = run.error;
+    out.active = s->mm_active && run.db && run.frame >= 0;
+    if (!run.db) return out;
+    out.database_frames = static_cast<std::uint32_t>(run.db->frames());
+    if (run.frame >= 0 && s->set) {
+        const auto& r = run.db->range_of(static_cast<std::size_t>(run.frame));
+        out.clip = s->set->clips[static_cast<std::size_t>(r.clip)].name;
+    }
+    out.time = run.time;
+    out.cost = run.cost;
+    out.speed = run.speed;
+    out.rate = run.rate;
+    out.switches = run.switches;
+    return out;
 }
 
 ControllerStatus AnimationSystem::controller_status(Scene& scene, Entity e) {

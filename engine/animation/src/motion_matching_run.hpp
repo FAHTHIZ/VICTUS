@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+// Per-animator motion matching runtime (ADR-0366), owned by the animator state.
+#pragma once
+#include "victus/animation/motion_matching.hpp"
+#include "victus/animation/spring.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace victus::animation {
+
+struct MotionMatchRun {
+    std::weak_ptr<const AnimationSet> set; // the set the database was built for
+    std::string clips;                     // component clip list it was built with
+    float pose_weight{-1}, trajectory_weight{-1};
+    std::shared_ptr<const MotionDatabase> db;
+    std::string error;
+    std::int32_t frame{-1}; // database frame playing (-1 = not started)
+    float time{0};          // seconds into its clip
+    float search_timer{0};
+    float rate{1}, speed{0}, cost{0};
+    std::uint32_t switches{0};
+    bool has_last{false};
+    math::Vec3 last_pos, velocity; // world, measured from the entity's movement
+    math::Vec3 simulated, simulated_acc; // world, following desired_velocity (scripted desire)
+    Inertializer inertia;
+    std::vector<NodePose> hist_last, hist_prev;
+    float hist_dt{0};
+};
+
+struct MotionStep {
+    bool searched{false}, switched{false};
+    std::uint32_t channels{0};
+};
+
+// (Re)binds the shared database for the component's clip list; false when it cannot be built
+// (run.error says why).
+bool attach_motion_database(MotionMatchRun& run, const MotionMatchingComponent& c,
+                            const std::shared_ptr<const AnimationSet>& set);
+// Searches when due, advances playback and writes the pose (rest + clip, inertialized).
+MotionStep step_motion_matching(MotionMatchRun& run, const MotionMatchingComponent& c, const AnimationSet& set,
+                                const math::Mat4& world, float dt, std::vector<NodePose>& pose, std::uint8_t max_lod);
+
+} // namespace victus::animation
