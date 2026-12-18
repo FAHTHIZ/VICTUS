@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0368: VICTUS MIMIC Groom guide simulation
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Strands must move with inertia, gravity and wind and rest on the head and shoulders without stretching or exploding on hitches. Unreal's Niagara-based groom solver and Unity's Hair package both simulate guides and interpolate render strands; we keep the same split (ADR-0367) but need a solver cheap enough for low-end tiers.
+
+**Decision:**
+- `GuideSim` (`groom/simulation.hpp`) simulates only guides; render strands follow through `deform_strands`, which is exact under rigid motion.
+- Position-based dynamics per substep: damped Verlet with gravity and a wind drag (per-guide gusts from two incommensurate sines, so no noise textures); roots pinned to the `Attachment` (bone position, rotation, scale) interpolated across substeps.
+- Shape: a global pull toward the attached rest pose that fades from root to tip, and a local pull of each segment toward its rest bend relative to its parent segment; the first segment is held stiffly so roots keep their angle.
+- Inextensibility by follow-the-leader with the DFTL velocity correction (Müller et al. 2012), with sphere and capsule contacts resolved point by point (contact wins over length) and tangential friction.
+- Safety: dt clamped to 1/15 s, a speed limit, teleport detection that snaps to rest, and a `kinematic` mode that follows the rest pose (lashes, brows, far LOD).
+- Guides run in parallel through the job system; results are bit-identical to serial.
+
+**Consequences:**
+- A 224-guide scalp at 13 points costs about 9 ms per frame in a debug build and well under 1 ms optimized; render-strand cost is the GPU's.
+- No strand-to-strand collision or volume preservation yet; dense hair can interpenetrate itself, which the interpolation hides at normal viewing distance.
+- Skinned roots on deforming faces (beards on a talking jaw) are not driven yet; they use the head attachment.
+
 ### ADR-0367: VICTUS MIMIC Groom: one strand representation for every region
 
 **Status:** Accepted (2026-12-18).

@@ -25,6 +25,21 @@ Strand hair for every region from one system (ADR-0367). Part of [VICTUS MIMIC](
 
 Strands are stored shuffled so any prefix is spread evenly over the surface. `Lod{strands, max_segments}` draws the first fraction and widens strands by 1/sqrt(fraction) so coverage holds. Segment count can drop per LOD.
 
+## Simulation
+
+`GuideSim` (ADR-0368) simulates guides only; render strands follow. Each step: `sim.step(dt, attachment, settings, spheres, capsules, jobs)`, then `deform_strands(layer, sim.positions(), lod, out)`.
+
+| Setting | Effect |
+|---|---|
+| `gravity`, `wind`, `wind_turbulence`, `drag` | external forces; wind gusts per guide |
+| `damping` | velocity loss per second |
+| `global_stiffness`, `global_tip` | pull toward the styled pose, fading to the tip |
+| `local_stiffness` | how strongly each segment keeps its styled bend |
+| `length_damping` | DFTL correction that removes the follow-the-leader jitter |
+| `collision_margin`, `friction` | contact with head spheres and body capsules |
+| `substeps`, `iterations` | quality versus cost |
+| `kinematic` | follow the styled pose exactly (lashes, brows, far LOD) |
+
 ## Format
 
 `.vgroom` is JSON: `{"format": "victus.groom", "version": 1, "layers": [{"region", "style", "seed", "guides"}]}`. Render strands are not stored; they are cooked from the mesh and seed, deterministically.
