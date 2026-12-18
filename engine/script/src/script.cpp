@@ -321,7 +321,8 @@ void open_victus_libs(lua_State* L) {
                                 {nullptr, nullptr}};
     register_lib(L, "nav", nav_fns);
     const luaL_Reg terrain_fns[] = {{"height", terrain_height}, {"sample", terrain_sample},
-                                    {"raycast", terrain_raycast}, {nullptr, nullptr}};
+                                    {"raycast", terrain_raycast}, {"brush", terrain_brush},
+                                    {"reset", terrain_reset}, {nullptr, nullptr}};
     register_lib(L, "terrain", terrain_fns);
     const luaL_Reg ai_fns[] = {{"available", ai_available}, {"report_noise", ai_report_noise}, {nullptr, nullptr}};
     register_lib(L, "ai", ai_fns);

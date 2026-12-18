@@ -165,7 +165,7 @@ Cinematics: add `SequencePlayer` with a `.vseq` timeline (JSON tracks for transf
 
 ### Terrain
 
-Terrain: Create > Terrain adds a generated `.vterrain` heightfield. Select it and use Window > Terrain Tools to raise, lower, smooth, flatten or paint layers in the viewport (one undo step per stroke; edits are saved with the scene). Scripts can query the ground with `terrain.height(x, z)`, `terrain.sample(x, z)` (height, normal, layer weights) and `terrain.raycast(origin, dir)`. "Add Foliage" in Terrain Tools creates a child whose mesh is scattered over the current paint layer (tune density, slope, height range and draw distance on its Foliage component).
+Terrain: Create > Terrain adds a generated `.vterrain` heightfield. Select it and use Window > Terrain Tools to raise, lower, smooth, flatten or paint layers in the viewport (one undo step per stroke; edits are saved with the scene). Scripts can query the ground with `terrain.height(x, z)`, `terrain.sample(x, z)` (height, normal, layer weights) and `terrain.raycast(origin, dir)`, and change it while the game runs with `terrain.brush(x, z, { mode = "lower", radius = 3, depth = 2 })` (also `raise`, `smooth`, `flatten` to a world `height`, and `paint` a `layer`); `terrain.reset()` brings back the saved shape. Run-time edits never change the saved level. "Add Foliage" in Terrain Tools creates a child whose mesh is scattered over the current paint layer (tune density, slope, height range and draw distance on its Foliage component).
 
 ### Input
 
