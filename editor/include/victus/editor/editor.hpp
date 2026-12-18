@@ -818,6 +818,13 @@ public:
     std::uint32_t graph_insert_reroute(const graph::GraphLink& link, float x, float y);
     // Removes every link touching one pin of a node (input or output). One undo step.
     bool graph_break_pin_links(std::uint32_t node, std::string_view pin, bool output);
+    // A Get (or Set) node for a graph variable or function local at (x, y), as dropped from the
+    // side panel. 0 when there is no such variable.
+    std::uint32_t graph_add_variable_node(std::string_view variable, bool set, float x, float y);
+    // Blueprint's Promote to Variable: a new exposed variable typed after the data pin, with a Get
+    // node wired into an input pin (keeping its value as the default) or a Set node fed by an
+    // output pin. One undo step; returns the new Get/Set node, 0 for exec or unknown pins.
+    std::uint32_t graph_promote_to_variable(std::uint32_t node, std::string_view pin, bool output);
     // Canvas view: zoom (0.2..2.5) and the pan offset, in screen pixels.
     [[nodiscard]] float graph_zoom() const noexcept { return graph_zoom_; }
     void set_graph_zoom(float zoom) noexcept;
@@ -2019,6 +2026,10 @@ private:
     float graph_zoom_{1.0f};
     math::Vec2 graph_canvas_size_{800.0f, 500.0f};   // last drawn canvas, for framing
     math::Vec2 graph_canvas_origin_{};              // its screen top-left
+    std::string graph_drop_variable_;               // variable dropped on the canvas, for the Get/Set menu
+    std::uint32_t graph_menu_pin_node_{0};          // pin right-clicked for the pin menu
+    std::string graph_menu_pin_;
+    bool graph_menu_pin_output_{false};
     std::optional<math::Vec2> graph_box_start_;     // marquee selection anchor (graph space)
     bool graph_box_additive_{false};
     std::vector<std::uint32_t> graph_box_base_;     // selection before an additive marquee

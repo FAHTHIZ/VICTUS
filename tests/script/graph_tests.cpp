@@ -1049,3 +1049,85 @@ TEST_CASE("graph: Switch, Gate, Cooldown, Break, step, Sequence outputs and Rero
     CHECK(gameplay::has_tag(s, e, "Cool.Out"));
     CHECK(gameplay::has_tag(s, e, "Cool.Blocked"));
 }
+
+TEST_CASE("graph: Math Expression turns a typed formula into one node (ADR-0361)") {
+    // Parsing: inputs in order of first use, functions and constants are not inputs.
+    auto m = parse_math_expression("a * 2 + sin(b) - a / pi");
+    REQUIRE(m.ok());
+    CHECK(m.inputs == std::vector<std::string>{"a", "b"});
+    CHECK(m.code.find("math.sin({b})") != std::string::npos);
+    CHECK(m.code.find("math.pi") != std::string::npos);
+    m = parse_math_expression("-x ^ 2");
+    REQUIRE(m.ok());
+    CHECK(m.code == "(-({x} ^ 2))"); // like Luau: -(x^2)
+    CHECK(parse_math_expression("lerp(lo, hi, t) + clamp(v, 0, 1) + min(1, 2, 3) + 1.5e3").ok());
+    // Mistakes read like plain sentences, and the typed names stay as pins.
+    CHECK(parse_math_expression("").error.find("type a formula") != std::string::npos);
+    CHECK(parse_math_expression("a +").error.find("ends too early") != std::string::npos);
+    CHECK(parse_math_expression("(a + b").error.find("missing ')'") != std::string::npos);
+    CHECK(parse_math_expression("foo(a)").error.find("unknown function 'foo'") != std::string::npos);
+    CHECK(parse_math_expression("sin + 1").error.find("needs its value in brackets") != std::string::npos);
+    CHECK(parse_math_expression("clamp(a, b)").error.find("clamp takes 3 values") != std::string::npos);
+    CHECK(parse_math_expression("a $ b").error.find("unexpected '$'") != std::string::npos);
+    CHECK(parse_math_expression("end + 1").error.find("reserved") != std::string::npos);
+    CHECK(parse_math_expression("a b").error.find("unexpected 'b'") != std::string::npos);
+    const auto broken = parse_math_expression("speed * dt +");
+    CHECK_FALSE(broken.ok());
+    CHECK(broken.inputs == std::vector<std::string>{"speed", "dt"});
+    std::string many;
+    for (int i = 0; i < 17; ++i) many += std::format("{}v{}", i ? " + " : "", i);
+    CHECK(parse_math_expression(many).error.find("at most 16") != std::string::npos);
+
+    // Pins follow the formula; the default is a + b.
+    ScriptGraph g;
+    const auto start = g.add_node("event.start");
+    const auto ex = g.add_node("math.expression");
+    CHECK(g.input_pins(*g.node(ex)).size() == 2);
+    g.node(ex)->config.set("expression", "a * 2 + pow(b, 2) - clamp(c, 0, 1) + frac(d) + lerp(0, 10, 0.5)");
+    const auto ins = g.input_pins(*g.node(ex));
+    REQUIRE(ins.size() == 4);
+    CHECK(ins[2].name == "c");
+    CHECK(ins[2].type == PinType::Number);
+    g.node(ex)->inputs.set("a", 5);
+    g.node(ex)->inputs.set("b", 3);
+    g.node(ex)->inputs.set("c", 7);
+    g.node(ex)->inputs.set("d", 2.25);
+    // 10 + 9 - 1 + 0.25 + 5 = 23.25
+    const auto eq = g.add_node("math.equal");
+    REQUIRE(g.connect(ex, "result", eq, "a"));
+    g.node(eq)->inputs.set("b", 23.25);
+    const auto br = g.add_node("flow.branch");
+    REQUIRE(g.connect(start, "out", br, "in"));
+    REQUIRE(g.connect(eq, "result", br, "condition"));
+    const auto tag_ok = g.add_node("tag.add");
+    g.node(tag_ok)->inputs.set("tag", "Expr.OK");
+    REQUIRE(g.connect(br, "true", tag_ok, "in"));
+    const auto compiled = compile_graph(g, {.source_name = "scripts/expr.vgraph"});
+    INFO(compiled.error_text());
+    REQUIRE(compiled.ok());
+    INFO(compiled.source);
+    CHECK(check_syntax(compiled.source, "expr").ok());
+
+    // A broken formula is an error on the node.
+    ScriptGraph bad = g;
+    bad.node(ex)->config.set("expression", "a + (");
+    CHECK(has_error(compile_graph(bad).diagnostics, ex, "Math Expression"));
+
+    GraphDir d;
+    d.write("scripts/expr.vgraph", serialize_graph(g));
+    script::register_components();
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    Scene s;
+    const Entity e = s.create("E");
+    s.world().add<ScriptComponent>(e).script = "scripts/expr.vgraph";
+    Keys keys;
+    gameplay::FrameTime t;
+    t.dt = 1.0f / 60.0f;
+    for (int i = 0; i < 2; ++i) (*host)->update(s, t, &keys);
+    INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
+    CHECK((*host)->stats().errors == 0);
+    CHECK(gameplay::has_tag(s, e, "Expr.OK"));
+}

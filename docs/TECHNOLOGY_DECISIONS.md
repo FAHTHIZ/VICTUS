@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0361: Math Expression node
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The most repeated complaint about visual scripting in Unity Visual Scripting, Unreal Blueprints and Godot's removed VisualScript is that simple arithmetic takes many nodes and wires: `x = a * 2 + b` is a one-liner in code but four nodes and six wires in a graph. Unreal answers this with its Math Expression node; Unity and Godot never did.
+
+**Decision:** `math.expression` (Math > Math Expression) holds one formula in `config.expression` (default `a + b`). `parse_math_expression` lexes and parses it with a small recursive-descent parser (precedence `+ -` < `* / %` < unary `-` < `^`, right-associative power, as in Luau) and produces Luau with `{name}` placeholders, so the compiler inlines it like any pure node. Every name that is not a function or constant becomes a Number input pin in order of first use (up to 16). Constants: `pi`, `tau`, `e`. Functions: abs, sign, floor, ceil, round, frac, sqrt, exp, log, pow, sin, cos, tan, asin, acos, atan, atan2, min, max (2 to 8 values), clamp, lerp, saturate, deg, rad. The Studio shows the formula as the node title and edits it in the details panel with the error under the field.
+
+**Consequences:** Formulas are checked at compile time with plain-language errors on the node ("the formula ends too early", "clamp takes 3 values"). While a formula is invalid its pins come from a lexical scan, so typing does not drop links. Only numbers are supported; vectors and comparisons still use their own nodes.
+
 ### ADR-0360: Blueprint-grade graph canvas and flow-control nodes
 
 **Status:** Accepted (2026-12-18).
