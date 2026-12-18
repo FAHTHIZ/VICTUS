@@ -80,7 +80,9 @@ Add a **Conversation** behaviour to a character (ADR-0351) and set **Dialogue** 
 (or type the screenplay into **Script**). When the player comes within **Range** and presses
 Interact (E), the conversation plays in a dialogue box at the bottom of the screen: the speaker's
 name, the line typed out at **Text Speed**, and the choices (W/S or the arrow keys pick, E selects;
-E during typing shows the whole line).
+E during typing shows the whole line). While the box is open the player stands still: its
+movement, looking, jumping, shooting and its own scripts' input are held (untick **Lock Player** to
+let it walk during the conversation).
 
 - Speakers are the objects with those names; use **Speakers** (`Guard=Gate Guard; You=Player`)
   when they differ. A speaker moves its mouth with the words (lip sync) and its Animator's

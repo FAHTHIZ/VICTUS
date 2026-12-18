@@ -334,6 +334,9 @@ struct ConversationComponent {
     bool lip_sync{true};             // speakers move their mouths (LipSync)
     bool expressions{true};          // set the speaker Animator's "expression" from the emotion
     std::string sound;               // played when a line appears (optional blip)
+    // The player's own controls (movement, looking, jumping, shooting, its scripts' input) are
+    // held while the conversation is open; the dialogue keys still work (ADR-0354).
+    bool lock_player{true};
     // runtime
     bool inside{false};
     bool talking{false};
