@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0342: Hello Vix sample, and screenshots rather than pictures on the website
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** 3D Vix (ADR-0341) had no example that played it in the engine, and the sample projects were all full games. The owner asked for a small starter that puts Vix on a ground plane with a camera and light, loops `Idle_Hover` through an animation controller and switches to `Wave` and `Celebrate`. The no-code Trigger's Animate action (ADR-0288) can play a clip on another object, but only when a player touches the trigger, so it needs a player character that this scene does not have. The website said "every picture on this site is a real capture", which a preview of Vix rendered offline would contradict.
+
+**Decision:**
+- `samples/hello_vix` is a plain project with no new engine code: one scene (camera, sun, environment, ground plane, Vix with an `Animator` and a `Script`, and a HUD), the controller `assets/anim/vix.vanim` and a short Luau script. The controller's default state `Idle` loops `Idle_Hover`; any-state transitions on the `wave` and `celebrate` triggers cross-fade into the one-shot `Wave` and `Celebrate` states, which go back to `Idle` at `exit_time` 1. The script fires the triggers from the `wave` (1, W) and `celebrate` (2, C) input actions and shows the controller's state on the HUD.
+- `scenes/autoplay.vscene` turns on the script's `autoplay` property, which fires the triggers in turn every 3.5 s. The `victus_sample_hello_vix` CTest runs it headless for 840 frames and checks that the status line reads "Waves 2    Celebrations 2". The script counts the states the controller entered, not the triggers it fired, so the test fails if the controller never plays the clips.
+- Projects load assets only from their own `assets/` folder, so the sample keeps a copy of `victus_vix.glb`. `tools/library/vix_model.py` writes both copies, and `--check` and `--validate` (in CI) fail when they differ.
+- The sample ships in release archives with the other samples, and the Studio launcher lists it, because it lists every project in the samples folder.
+- The website's home page gets a Meet Vix section showing the offline preview, captioned as an offline render and not an engine capture. Its footers now say "every screenshot" is a real capture and call Vix's portraits artwork.
+
+**Consequences:**
+- The CTest is the first check that the engine imports and plays the node-animated Vix GLB. It runs only in builds with graphics and tools, like the other sample tests.
+- Changing Vix means rerunning `vix_model.py`, which updates the sample too; CI catches a stale copy.
+- The 3D Vix on the website is not an engine capture yet. Swap it for a `victus run --screenshot` of Hello Vix once one is taken.
+
 ### ADR-0341: Vix ships as a node-animated 3D library character generated in Python
 
 **Status:** Accepted (2026-12-18).

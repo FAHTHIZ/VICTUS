@@ -213,5 +213,7 @@ Materials use the palette above. The 3D shell is glossy plastic with a clearcoat
 
 The ten clips map to the 2D expressions: `Idle_Hover` (front view), `Happy_Bounce` (happy), `Thinking`, `Sad_Droop` (sad), `Error_Shake` (error), `Celebrate` (celebrating), plus `Wave`, `Fly_Forward`, `Turn_Left` and `Turn_Right` for moving Vix around a scene. The 3D model has no Ink outline; on screen, light and the shell's shading separate it from the background. For flat artwork keep using the SVGs.
 
+The [Hello Vix sample](../samples/hello_vix/README.md) is the shortest way to see it move: one scene with an animation controller that loops `Idle_Hover` and plays `Wave` and `Celebrate` on a key press (ADR-0342).
+
 <p align="center"><img src="../library/characters/victus_vix_clips.png" alt="One frame from each of the ten Vix clips" width="900" /></p>
 

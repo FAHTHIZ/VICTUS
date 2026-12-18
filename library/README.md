@@ -99,7 +99,7 @@ Vix, the VICTUS mascot ([docs/BRAND.md](../docs/BRAND.md#3d-vix)), as an animate
 
 21,442 triangles, 9 PBR materials, 10 clips (18.2 s), 599 KB, 0.77 x 0.50 x 0.94 m, ground-contact pivot, facing +Z. File: [`characters/victus_vix.glb`](characters/victus_vix.glb)
 
-Vix has no skin: every moving part is its own node, and each clip animates translation, rotation and scale of `Body`, `Eye`, `Fin_Steps`, `Fin_Slab`, `Antenna`, `Antenna_Tip`, `Hand_R`, `Hand_L`, `Light_1` to `Light_4` and `Plume` (under the root `Vix`). Drop the GLB in a scene and set an Animator's `clip_source` to it. Sockets: `Socket_Hand_R` (hold a tool) and `Socket_Head` (hats, name tags). Clip metadata is in `extras.victus` on the root node and in `catalogue.json`, as for the props.
+Vix has no skin: every moving part is its own node, and each clip animates translation, rotation and scale of `Body`, `Eye`, `Fin_Steps`, `Fin_Slab`, `Antenna`, `Antenna_Tip`, `Hand_R`, `Hand_L`, `Light_1` to `Light_4` and `Plume` (under the root `Vix`). Put the GLB in an Animator's `model` and play its clips directly or through a controller; [samples/hello_vix](../samples/hello_vix/README.md) does exactly that. Sockets: `Socket_Hand_R` (hold a tool) and `Socket_Head` (hats, name tags). Clip metadata is in `extras.victus` on the root node and in `catalogue.json`, as for the props.
 
 | Clip | Seconds | Loop | Motion |
 |---|---|---|---|

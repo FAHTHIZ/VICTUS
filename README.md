@@ -118,6 +118,8 @@ The sample games in [`samples/`](samples/) are finished games made with engine f
   </tr>
 </table>
 
+To start smaller, [Hello Vix](samples/hello_vix/README.md) is one scene: the animated mascot hovers on a stage, and an animation controller plays its Wave and Celebrate clips when you press 1 or 2.
+
 ## Status
 
 VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. iOS, Web, XR and consoles are not started.
@@ -136,7 +138,9 @@ VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in
 
 Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and [SUPPORT.md](SUPPORT.md) for where to ask questions. Please report security issues privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-The name, logo, colours and Vix the mascot are described in [Brand](docs/BRAND.md); the study of the name is in [Naming](docs/NAMING.md).
+The name, logo, colours and Vix the mascot are described in [Brand](docs/BRAND.md); the study of the name is in [Naming](docs/NAMING.md). Vix is also an animated 3D character in the [VICTUS Library](library/README.md#characters) (CC0, ten clips), used by the Hello Vix sample.
+
+<p align="center"><img src="library/characters/victus_vix_clips.png" alt="One frame from each of 3D Vix's ten animation clips" width="800"></p>
 
 ## License
 
