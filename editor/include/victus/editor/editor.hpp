@@ -825,6 +825,12 @@ public:
     // node wired into an input pin (keeping its value as the default) or a Set node fed by an
     // output pin. One undo step; returns the new Get/Set node, 0 for exec or unknown pins.
     std::uint32_t graph_promote_to_variable(std::uint32_t node, std::string_view pin, bool output);
+    // Collapse to Function: moves the selected nodes into a new function `name` (empty: a free
+    // new_functionN) below the graph, framed by a comment, and puts a Call node where they were.
+    // Values flowing in become inputs, values used afterwards become outputs, the one exec entry
+    // and exit go through the Call. One undo step; returns the Call node, or 0 with the reason in
+    // `why` (events, Delay, several entries or exits, no exec nodes...).
+    std::uint32_t graph_collapse_to_function(std::string_view name = {}, std::string* why = nullptr);
     // Canvas view: zoom (0.2..2.5) and the pan offset, in screen pixels.
     [[nodiscard]] float graph_zoom() const noexcept { return graph_zoom_; }
     void set_graph_zoom(float zoom) noexcept;

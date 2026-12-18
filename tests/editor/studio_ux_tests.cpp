@@ -3189,3 +3189,67 @@ TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and
     h.frames(3);
     CHECK(ed.graph_zoom() >= 0.2f);
 }
+
+TEST_CASE("studio: Collapse to Function moves nodes into a function and keeps the program (ADR-0365)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path root = h.dir / "Collapse";
+    REQUIRE(h.ed->create_project(root, "Collapse", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto id = ed.create_graph("scripts/Collapse.vgraph");
+    REQUIRE(id.ok());
+    REQUIRE(ed.open_graph_editor(*id).ok());
+    const std::uint32_t start = 1, log = 2; // the starter graph: On Start -> Log
+    // On Start -> [Add Tag (tag = Join(text, "!"))] -> Log(message = Join.text)
+    const auto join = ed.graph_add_node("string.concat", 200, 160);
+    REQUIRE(join != 0);
+    const auto tag = ed.graph_add_node("tag.add", 300, 0);
+    const auto txt = ed.graph_add_node("const.string", 0, 160);
+    REQUIRE(ed.graph_set_literal(txt, "value", json::Value("Hi")));
+    REQUIRE(ed.graph_set_literal(join, "b", json::Value("!")));
+    REQUIRE(ed.graph_connect(txt, "value", join, "a"));
+    REQUIRE(ed.graph_connect(join, "text", tag, "tag"));
+    REQUIRE(ed.graph_connect(start, "out", tag, "in"));
+    REQUIRE(ed.graph_connect(tag, "out", log, "in"));
+    REQUIRE(ed.graph_connect(join, "text", log, "message"));
+    REQUIRE(ed.graph_diagnostics().empty());
+
+    // Refusals explain themselves.
+    std::string why;
+    ed.graph_select({start});
+    CHECK(ed.graph_collapse_to_function({}, &why) == 0);
+    CHECK(why.find("event") != std::string::npos);
+    ed.graph_select({join});
+    CHECK(ed.graph_collapse_to_function({}, &why) == 0);
+    CHECK(why.find("exec") != std::string::npos);
+
+    const std::size_t links_before = ed.editing_graph().links.size();
+    ed.graph_select({tag, join});
+    const auto call = ed.graph_collapse_to_function("make_tag", &why);
+    INFO(why);
+    REQUIRE(call != 0);
+    const auto* fn = ed.editing_graph().function("make_tag");
+    REQUIRE(fn != nullptr);
+    REQUIRE(fn->inputs.size() == 1);  // the text from outside
+    REQUIRE(fn->outputs.size() == 1); // Join's text, used by Log
+    CHECK(fn->inputs[0].type == graph::PinType::String);
+    const auto& g = ed.editing_graph();
+    const auto linked = [&](std::uint32_t a, std::string_view ap, std::uint32_t b, std::string_view bp) {
+        return std::ranges::any_of(g.links, [&](const graph::GraphLink& l) { return l.from_node == a && l.from_pin == ap && l.to_node == b && l.to_pin == bp; });
+    };
+    CHECK(linked(start, "out", call, "in"));
+    CHECK(linked(call, "out", log, "in"));
+    CHECK(linked(call, fn->outputs[0].name, log, "message"));
+    CHECK(linked(txt, "value", call, fn->inputs[0].name));
+    CHECK(g.node(tag)->y > g.node(log)->y); // the body moved below the graph
+    CHECK(ed.graph_diagnostics().empty());
+    CHECK(ed.editing_graph().comments.size() == 1);
+    // One undo restores the original wiring.
+    REQUIRE(ed.graph_undo());
+    CHECK(ed.editing_graph().function("make_tag") == nullptr);
+    CHECK(ed.editing_graph().links.size() == links_before);
+    REQUIRE(ed.graph_redo());
+    h.frames(2);
+}
