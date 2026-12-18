@@ -3157,6 +3157,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - A telephone or monitor voice is `{highpass = 300, lowpass = 3400, distortion = 0.3}` on one source.
 - Drive is memoryless and not oversampled; strong drive on bright material aliases slightly. Drive runs after the filters, as a small speaker clips after its electronics band-limit the signal; putting a second low-pass after the drive would hide the aliasing and is a possible refinement.
 - Parameter changes switch coefficients at block boundaries without smoothing; sweeping a filter quickly can click. A smoothed version is the next step if a game sweeps.
+### ADR-0371: Groom hair on every quality tier
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Strand coverage below a pixel is a dither that TAA resolves (ADR-0369). The Low and Medium tiers turn TAA off, so their hair showed as sparkling noise, and they paid the same strand cost as High although they run on weaker GPUs and CPUs.
+
+**Decision:**
+- `RenderSettings::hair_detail` scales the projected size that groom LOD is chosen from (ADR-0370): Low 0.35, Medium 0.6, High and Ultra 1. Strand counts fall with its square and segment counts linearly.
+- The strand vertex stage takes a coverage floor (`shader_params[0].w`). The runtime sets it to 1 when the frame has no TAA, so widened strands draw solid: stable, slightly thicker hair rather than noise. With TAA it stays 0 and strands keep their true coverage.
+- The Metal build of `strand.vert` now reads the strand points from buffer(2), after the two uniform buffers, as SDL_GPU binds them (it overlapped the frame uniforms before).
+
+**Consequences:**
+- Low tier draws about a tenth of the High tier's strands at the same distance and its hair is readable without TAA.
+- Without TAA, sub-pixel hair looks heavier than with it. Hair cards remain the cheaper option for crowds.
+
 ### ADR-0370: VICTUS MIMIC Groom scene component and runtime
 
 **Status:** Accepted (2026-12-18).

@@ -781,6 +781,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.lod_error_pixels = 2.0f;
         s.shadow_lod_bias = 1;
         s.foliage_lod_bias = 1;
+        s.hair_detail = 0.35f;
         s.msaa_samples = 4;
         s.foliage_distance_scale = 0.7f;
         s.foliage_shadow_fraction = 0.5f;
@@ -812,6 +813,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.taa = false;
         s.max_point_lights = 256;
         s.lod_error_pixels = 1.5f;
+        s.hair_detail = 0.6f;
         s.foliage_distance_scale = 0.85f;
         s.foliage_shadow_fraction = 0.75f;
         s.max_anisotropy = 4;
