@@ -311,7 +311,9 @@ tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure 
 # ---------------------------------------------------------------- hybrid
 tutorial('learn/hybrid-game.html', 'A hybrid 2.5D game', 'Make a hybrid 2.5D game in VICTUS: flat 2D characters on lit 3D islands with real shadows, the HD-2D look.',
          'Hybrid means 2D characters in a 3D world. The sprites are lit by the scene\'s sun and cast real shadows on the ground. It is the look made famous by HD-2D games, and in VICTUS it needs no code.',
-         ['15 minutes', 'Hybrid 2D + 3D', 'No code'], [
+         ['15 minutes', 'Hybrid 2D + 3D', 'No code', 'Video'], [
+    ('watch', 'Watch it first', video(B, 'hybrid-game', 'Video: a tour of the Hybrid 2.5D template in VICTUS Studio, narrated: sprite settings, then a run to the flag',
+          'About a minute, narrated, with captions: what makes the template hybrid, the sprite settings that matter in 3D, and a run from the start to the flag. Recorded straight from VICTUS Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>Hybrid</strong> filter.</li>
 <li>Pick <strong>Hybrid 2.5D</strong>, name it and press <strong>Create Project</strong>.</li>
