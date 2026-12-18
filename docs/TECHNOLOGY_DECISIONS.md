@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0405: sample.json gives start-screen samples a beginner summary, tags and order
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The start screen's Samples page showed the first paragraph of each sample's README, which is written for contributors. A first-time user read "perceptual rendering checks (ADR-0104)", "chase you over the navmesh" and "loops its `Idle_Hover` clip". The list was sorted by name, so a renderer test set sat among the games with nothing saying it was not one.
+
+**Decision:** A sample folder can hold an optional `sample.json` with `summary` (plain language, shown instead of the README paragraph), `tags` (shown in the card footer, for example "2D - Platformer"), `audience` ("developers" sorts the sample last and labels it "For engine developers") and `order` (lower first). Without the file the README paragraph is used, as before. All shipped samples have one; Reference Scenes is marked for developers.
+
+**Consequences:** The Samples page reads like a games list, beginners first. READMEs stay technical for contributors. Samples outside the repo work unchanged.
+
 ### ADR-0404: Graphics settings from scripts (`graphics`, `game.quit`)
 
 **Status:** Accepted (2026-12-18).

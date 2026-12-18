@@ -1,0 +1,9 @@
+{
+  "summary": "Four fixed scenes the engine's rendering tests compare against, picture by picture. Useful when you change the renderer; there is no game to play.",
+  "tags": [
+    "3D",
+    "Rendering tests"
+  ],
+  "audience": "developers",
+  "order": 90
+}
