@@ -2159,6 +2159,7 @@ function M:update()
     for i = 1, 20 do terrain.brush(20, 20, { mode = "flatten", radius = 4, height = 7, falloff = 0 }) end
     assert(math.abs(terrain.height(20, 20) - 7) < 0.1, "flatten " .. tostring(terrain.height(20, 20)))
     for i = 1, 10 do terrain.brush(20, 20, { mode = "paint", layer = 1, radius = 4 }) end
+    for i = 1, 4 do terrain.brush(-20, -20, { mode = "clear", radius = 5 }) end -- a clearing (ADR-0409)
     assert(terrain.brush(500, 500, { radius = 2 }) == 0, "off every terrain")
     assert(not pcall(terrain.brush, 0, 0, { mode = "dig" }), "unknown mode")
     assert(not pcall(terrain.brush, 0, 0, { mode = "flatten" }), "flatten needs height")
@@ -2197,6 +2198,12 @@ return M
     CHECK(shared->heights == original); // the asset data never changes
     CHECK(terrain::has_edits(s, ground));
     CHECK(terrain::sample_at(s, ground, 20, 20)->weights[1] > 0.9f);
+    {
+        const terrain::Heightfield* own = s.world().get<terrain::TerrainRuntime>(ground)->local.get();
+        REQUIRE(own);
+        CHECK(own->foliage_density(12.0f / 64.0f, 12.0f / 64.0f) == 0.0f); // world (-20, -20)
+        CHECK_FALSE(shared->has_foliage_mask());
+    }
     CHECK(terrain::height_at(s, ground, 4, -3).value_or(0) == doctest::Approx(10 - 2).epsilon(0.01));
     // terrain.reset from a script.
     d.write("scripts/reset.luau", R"lua(

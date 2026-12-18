@@ -54,6 +54,8 @@ std::string_view brush_mode_name(BrushMode mode) noexcept {
     case BrushMode::Smooth: return "Smooth";
     case BrushMode::Flatten: return "Flatten";
     case BrushMode::Paint: return "Paint";
+    case BrushMode::Plant: return "Plant";
+    case BrushMode::Clear: return "Clear";
     }
     return "Raise";
 }
@@ -97,6 +99,11 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
     const float height_scale = size.y > 1e-6f ? 1.0f / size.y : 0.0f;
     const math::Vec4 onehot{brush.layer == 0 ? 1.0f : 0.0f, brush.layer == 1 ? 1.0f : 0.0f, brush.layer == 2 ? 1.0f : 0.0f,
                             brush.layer == 3 ? 1.0f : 0.0f};
+    const bool foliage_mode = brush.mode == BrushMode::Plant || brush.mode == BrushMode::Clear;
+    if (foliage_mode) {
+        if (brush.mode == BrushMode::Plant && !hf.has_foliage_mask()) return {}; // already full everywhere
+        hf.ensure_foliage_mask();
+    }
     SampleRect changed;
     for (std::int32_t iz = area.z0; iz <= area.z1; ++iz)
         for (std::int32_t ix = area.x0; ix <= area.x1; ++ix) {
@@ -147,6 +154,19 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
                 hf.splat[i] = packed;
                 break;
             }
+            case BrushMode::Plant:
+            case BrushMode::Clear: {
+                // Like Paint: a full-strength dab moves most of the way; at least one step.
+                const float k = std::clamp(strength * amount * w * 4.0f, 0.0f, 1.0f);
+                const float cur = static_cast<float>(hf.foliage[i]);
+                const float goal = brush.mode == BrushMode::Plant ? 255.0f : 0.0f;
+                float next = cur + (goal - cur) * k;
+                if (k > 0.0f && std::lround(next) == std::lround(cur) && cur != goal) next = cur + (goal > cur ? 1.0f : -1.0f);
+                const auto v = static_cast<std::uint8_t>(std::clamp(std::lround(next), 0l, 255l));
+                did = v != hf.foliage[i];
+                hf.foliage[i] = v;
+                break;
+            }
             }
             if (did) changed.merge({ix, iz, ix, iz});
         }
@@ -161,11 +181,14 @@ HeightfieldRegion copy_region(const Heightfield& hf, SampleRect rect) {
     if (out.rect.empty()) return out;
     out.heights.reserve(out.rect.count());
     out.splat.reserve(out.rect.count());
+    const bool mask = hf.has_foliage_mask();
+    if (mask) out.foliage.reserve(out.rect.count());
     for (std::int32_t z = out.rect.z0; z <= out.rect.z1; ++z)
         for (std::int32_t x = out.rect.x0; x <= out.rect.x1; ++x) {
             const std::size_t i = hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z));
             out.heights.push_back(hf.heights[i]);
             out.splat.push_back(hf.splat[i]);
+            if (mask) out.foliage.push_back(hf.foliage[i]);
         }
     return out;
 }
@@ -175,12 +198,16 @@ void paste_region(Heightfield& hf, const HeightfieldRegion& region) {
     if (hf.empty() || r.empty() || r.x0 < 0 || r.z0 < 0 || r.x1 >= static_cast<std::int32_t>(hf.resolution) ||
         r.z1 >= static_cast<std::int32_t>(hf.resolution) || region.heights.size() != r.count() || region.splat.size() != r.count())
         return;
+    // A region without a mask was copied before the first foliage stroke: full density.
+    const bool mask = region.foliage.size() == r.count();
+    if (mask || hf.has_foliage_mask()) hf.ensure_foliage_mask();
     std::size_t k = 0;
     for (std::int32_t z = r.z0; z <= r.z1; ++z)
         for (std::int32_t x = r.x0; x <= r.x1; ++x, ++k) {
             const std::size_t i = hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z));
             hf.heights[i] = std::clamp(region.heights[k], 0.0f, 1.0f);
             hf.splat[i] = region.splat[k];
+            if (hf.has_foliage_mask()) hf.foliage[i] = mask ? region.foliage[k] : 255u;
         }
     hf.touch(r.x0, r.z0, r.x1, r.z1);
 }

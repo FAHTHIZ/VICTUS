@@ -2520,6 +2520,34 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
     CHECK(s.children(t).empty());
     ed.redo();
     CHECK(s.children(t).size() == 1);
+
+    // Clear paints a clearing into the foliage (ADR-0409): one undo step, saved with the field.
+    REQUIRE(s.children(t).size() == 1);
+    const Entity grove = s.children(t)[0]; // redo recreated the entity
+    h.frames(2);
+    REQUIRE(s.world().get<terrain::FoliageRuntime>(grove));
+    const std::uint32_t grown = s.world().get<terrain::FoliageRuntime>(grove)->instances;
+    ed.select(t, false); // adding foliage selected the new child
+    ed.terrain_brush() = {.mode = terrain::BrushMode::Clear, .radius = 12, .strength = 1};
+    const std::size_t undo_clear = ed.undo_stack().size();
+    REQUIRE(ed.begin_terrain_stroke(t, p));
+    for (int i = 0; i < 6; ++i) ed.continue_terrain_stroke(p, 0.5f);
+    ed.end_terrain_stroke();
+    CHECK(ed.undo_stack().size() == undo_clear + 1);
+    REQUIRE(data->has_foliage_mask());
+    CHECK(data->foliage[centre] == 0);
+    h.frames(2);
+    const std::uint32_t thinned = s.world().get<terrain::FoliageRuntime>(grove)->instances;
+    CHECK(thinned < grown);
+    REQUIRE(ed.save_scene().ok());
+    auto with_mask = terrain::load_file(file);
+    REQUIRE(with_mask.ok());
+    CHECK(with_mask->foliage == data->foliage);
+    ed.undo();
+    CHECK(data->foliage[centre] == 255);
+    h.frames(2);
+    CHECK(s.world().get<terrain::FoliageRuntime>(grove)->instances == grown);
+
     Entity none = s.create("Empty");
     CHECK_FALSE(ed.add_foliage(none).ok());
 }

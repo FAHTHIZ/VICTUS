@@ -659,3 +659,79 @@ TEST_CASE("terrain: run-time edits sculpt a private copy and update only what th
     // Entities without a terrain are refused.
     CHECK(deform(play, grass, dig, 12, -3, 1.0f).empty());
 }
+
+TEST_CASE("terrain: Plant and Clear paint the foliage density, saved and undone with the field (ADR-0409)") {
+    const math::Vec3 size{64, 16, 64};
+    auto flat = make_flat(65, 0.5f);
+    REQUIRE(flat.ok());
+    Heightfield hf = std::move(*flat);
+    hf.touch_all();
+    FoliageComponent f;
+    f.layer = -1;
+    f.density = 1.0f;
+    const float spacing = foliage_spacing(size, f);
+    const auto count = [&](const Heightfield& h, const FoliageComponent& fc) {
+        std::size_t n = 0;
+        for (std::uint32_t cz = 0; cz < 2; ++cz)
+            for (std::uint32_t cx = 0; cx < 2; ++cx) n += scatter_chunk(h, size, fc, spacing, cx, cz).size();
+        return n;
+    };
+    const std::size_t full = count(hf, f);
+    CHECK_FALSE(hf.has_foliage_mask());
+    CHECK(hf.foliage_density(0.5f, 0.5f) == 1.0f);
+    // Plant on a field without a mask changes nothing (already full) and makes no mask.
+    CHECK(apply_brush(hf, size, {.mode = BrushMode::Plant, .radius = 6, .strength = 1}, 0, 0, 1.0f).empty());
+    CHECK_FALSE(hf.has_foliage_mask());
+
+    // Clear a clearing in the middle: no plants inside, the rest untouched.
+    const HeightfieldRegion before = copy_region(hf, {20, 20, 44, 44});
+    CHECK(before.foliage.empty());
+    SampleRect changed;
+    for (int i = 0; i < 4; ++i)
+        changed.merge(apply_brush(hf, size, {.mode = BrushMode::Clear, .radius = 8, .strength = 1, .falloff = 0.2f}, 0, 0, 1.0f));
+    REQUIRE(hf.has_foliage_mask());
+    CHECK_FALSE(changed.empty());
+    CHECK(hf.foliage_density(0.5f, 0.5f) == 0.0f);
+    CHECK(hf.foliage_density(0.05f, 0.05f) == 1.0f);
+    const std::size_t cleared = count(hf, f);
+    CHECK(cleared < full - 150); // a circle of radius ~7 m at one plant per square metre
+    CHECK(cleared > full - 260);
+    for (std::uint32_t cz = 0; cz < 2; ++cz)
+        for (std::uint32_t cx = 0; cx < 2; ++cx)
+            for (const auto& m : scatter_chunk(hf, size, f, spacing, cx, cz)) {
+                const math::Vec3 p = m.transform_point({});
+                CHECK(p.x * p.x + p.z * p.z > 6.0f * 6.0f);
+            }
+    // Species can opt out; layer-driven ones are thinned too.
+    FoliageComponent ignore = f;
+    ignore.use_density = false;
+    CHECK(count(hf, ignore) == full);
+
+    // Saved as version 2 and read back; a field without a mask is still written as version 1.
+    const auto bytes = serialize(hf);
+    CHECK(bytes.size() == 16 + 65u * 65u * 7 + 8);
+    CHECK(bytes[4] == 2);
+    auto back = deserialize(bytes);
+    REQUIRE(back.ok());
+    CHECK(back->foliage == hf.foliage);
+    CHECK(count(*back, f) == cleared);
+    auto plain = make_flat(65, 0.5f);
+    REQUIRE(plain.ok());
+    const auto v1 = serialize(*plain);
+    CHECK(v1[4] == 1);
+    CHECK(v1.size() == 16 + 65u * 65u * 6 + 8);
+    REQUIRE(deserialize(v1).ok());
+    CHECK_FALSE(deserialize(v1)->has_foliage_mask());
+
+    // Undo: pasting the region copied before the first stroke brings full density back, and
+    // planting restores the very same plants (density thins a fixed set of candidates).
+    const HeightfieldRegion after = copy_region(hf, {20, 20, 44, 44});
+    CHECK(after.foliage.size() == after.rect.count());
+    paste_region(hf, before);
+    CHECK(count(hf, f) == full);
+    paste_region(hf, after);
+    CHECK(count(hf, f) == cleared);
+    for (int i = 0; i < 6; ++i) (void)apply_brush(hf, size, {.mode = BrushMode::Plant, .radius = 10, .strength = 1}, 0, 0, 1.0f);
+    CHECK(count(hf, f) == full);
+    CHECK(brush_mode_name(BrushMode::Clear) == "Clear");
+}
