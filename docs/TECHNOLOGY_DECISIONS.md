@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0394: Lights and sprites can be switched off without losing their settings
+
+**Status:** Accepted (2026-12-18).
+
+**Context.** A `MeshRenderer` has `visible`, a `Light2D` has `enabled`, but a 3D `Light` and a `Sprite` had no switch. The Trigger Show and Hide actions (ADR-0120) therefore left lights burning, and hid sprites by setting the tint's alpha to 0, so a half-transparent ghost came back fully opaque. Scripts had to zero a light's intensity and remember it, which fights Flashlight and LightFlicker, since those write the intensity every frame. `entity:set_visible` raised an error on a sprite or light.
+
+**Decision.** `LightComponent::enabled` (default on) and `SpriteComponent::visible` (default on), saved only when off, so existing scenes are unchanged. A disabled light is skipped by the renderer and by the lightmap bake. A hidden sprite is not drawn in 2D or as a 3D card, and its `ShadowCaster2D` casts nothing. The inspector has an Enabled checkbox on Light and a Visible checkbox on Sprite. Trigger Show/Hide now switches meshes, sprites, lights and 2D lights in the target's tree, and leaves tints and intensities alone. `entity:set_visible` / `entity:visible` fall through MeshRenderer → Sprite → Light → Light2D after the UI cases, so every call that worked before does the same thing.
+
+**Consequences.** A hidden light keeps its intensity, and the Flashlight or LightFlicker on it carries on, so it reappears in step. Tests: `victus_scene_tests -tc="scene: save/load round trip*"` (off states and kept values round-trip, defaults write nothing) and `victus_script_tests -tc="behaviours: Show and Hide switch lights*"` (a 0.5-alpha ghost with a lamp and a 2D glow is revealed with its alpha and intensity intact, and scripts switch the same flags). Particle emitters are still not touched by Show/Hide.
+
 ### ADR-0393: Opt-in microphone with voice activity detection
 
 **Status:** Accepted (2026-12-18).
@@ -3425,7 +3435,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:**
 - First-person and horror templates (and beginners) build on Behaviours alone.
-- Crouching lowers the eyes but not the capsule, so a crouched player does not fit under lower gaps. Show and Hide do not switch lights; hiding a sprite sets its alpha to 0 and showing it again restores full alpha.
+- Crouching lowers the eyes but not the capsule, so a crouched player does not fit under lower gaps. Show and Hide do not switch lights; hiding a sprite sets its alpha to 0 and showing it again restores full alpha (both fixed by ADR-0394).
 
 ### ADR-0342: Hello Vix sample, and screenshots rather than pictures on the website
 

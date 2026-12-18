@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: In-game UI (ui.*), materials, colours, sprites, tilemaps, animation and particle entity methods.
 #include "script_internal.hpp"
+#include "victus/gameplay/gameplay.hpp"
 #include "victus/animation/hand_pose.hpp"
 #include "victus/animation/body_shape.hpp"
 
@@ -138,7 +139,7 @@ int entity_text(lua_State* L) {
 }
 
 // entity:set_visible(bool): the UiCanvas when the entity is a canvas root, else its UiRect, else
-// its MeshRenderer.
+// its MeshRenderer, else its Sprite, else its Light or Light2D (`enabled`, ADR-0394).
 int entity_set_visible(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
@@ -146,7 +147,10 @@ int entity_set_visible(lua_State* L) {
     if (auto* c = s.world().get<gameui::UiCanvasComponent>(e)) c->visible = v;
     else if (auto* r = s.world().get<gameui::UiRectComponent>(e)) r->visible = v;
     else if (auto* m = s.world().get<scene::MeshRendererComponent>(e)) m->visible = v;
-    else luaL_error(L, "entity has no UiRect, UiCanvas or MeshRenderer component");
+    else if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->visible = v;
+    else if (auto* l = s.world().get<scene::LightComponent>(e)) l->enabled = v;
+    else if (auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) l2->enabled = v;
+    else luaL_error(L, "entity has no UiRect, UiCanvas, MeshRenderer, Sprite, Light or Light2D component");
     return 0;
 }
 
@@ -156,6 +160,9 @@ int entity_visible(lua_State* L) {
     if (const auto* c = s.world().get<gameui::UiCanvasComponent>(e)) lua_pushboolean(L, c->visible);
     else if (const auto* r = s.world().get<gameui::UiRectComponent>(e)) lua_pushboolean(L, r->visible);
     else if (const auto* m = s.world().get<scene::MeshRendererComponent>(e)) lua_pushboolean(L, m->visible);
+    else if (const auto* sp = s.world().get<scene::SpriteComponent>(e)) lua_pushboolean(L, sp->visible);
+    else if (const auto* l = s.world().get<scene::LightComponent>(e)) lua_pushboolean(L, l->enabled);
+    else if (const auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) lua_pushboolean(L, l2->enabled);
     else lua_pushnil(L);
     return 1;
 }
