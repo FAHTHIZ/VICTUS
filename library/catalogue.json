@@ -2051,89 +2051,153 @@
    ],
    "seconds": 6.0
   },
-   {
-    "id": "victus_veg_grass_tuft",
-    "name": "Grass Tuft (Starter)",
-    "type": "model",
-    "category": "Vegetation",
-    "description": "Original CC0 low-poly grass clump starter mesh. OBJ source, ground-contact pivot; blockout asset for foliage import and scatter validation, not a final photoreal plant.",
-    "tags": [
-     "vegetation",
-     "foliage",
-     "grass",
-     "ground-cover",
-     "starter"
-    ],
-    "author": "VICTUS",
-    "licence": "CC0-1.0",
-    "files": [
-     {
-      "path": "vegetation/models/grass_tuft.obj",
-      "bytes": 404
-     }
-    ],
-    "triangles": 5,
-    "size": [
-     0.07,
-     0.03,
-     0.29
-    ]
-   },
-   {
-    "id": "victus_veg_fern_starter",
-    "name": "Fern (Starter)",
-    "type": "model",
-    "category": "Vegetation",
-    "description": "Original CC0 fern silhouette blockout mesh. OBJ source with ground-contact pivot; starter asset for understory placement and representation workflow.",
-    "tags": [
-     "vegetation",
-     "foliage",
-     "fern",
-     "understory",
-     "starter"
-    ],
-    "author": "VICTUS",
-    "licence": "CC0-1.0",
-    "files": [
-     {
-      "path": "vegetation/models/fern_starter.obj",
-      "bytes": 559
-     }
-    ],
-    "triangles": 12,
-    "size": [
-     0.3,
-     0.01,
-     0.38
-    ]
-   },
-   {
-    "id": "victus_veg_sapling_starter",
-    "name": "Broadleaf Sapling (Starter)",
-    "type": "model",
-    "category": "Vegetation",
-    "description": "Original CC0 stylised sapling blockout mesh. OBJ source with ground-contact pivot; starter asset for tree species and scale testing, not a final production tree.",
-    "tags": [
-     "vegetation",
-     "foliage",
-     "sapling",
-     "tree",
-     "starter"
-    ],
-    "author": "VICTUS",
-    "licence": "CC0-1.0",
-    "files": [
-     {
-      "path": "vegetation/models/sapling_starter.obj",
-      "bytes": 546
-     }
-    ],
-    "triangles": 10,
-    "size": [
-     0.64,
-     0.56,
-     0.9
-    ]
-   }
+  {
+   "id": "victus_veg_grass_tuft",
+   "name": "Grass Tuft (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 low-poly grass clump starter mesh. OBJ source, ground-contact pivot; blockout asset for foliage import and scatter validation, not a final photoreal plant.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "grass",
+    "ground-cover",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/grass_tuft.obj",
+     "bytes": 404
+    }
+   ],
+   "triangles": 5,
+   "size": [
+    0.07,
+    0.03,
+    0.29
+   ]
+  },
+  {
+   "id": "victus_veg_fern_starter",
+   "name": "Fern (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 fern silhouette blockout mesh. OBJ source with ground-contact pivot; starter asset for understory placement and representation workflow.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "fern",
+    "understory",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/fern_starter.obj",
+     "bytes": 559
+    }
+   ],
+   "triangles": 12,
+   "size": [
+    0.3,
+    0.01,
+    0.38
+   ]
+  },
+  {
+   "id": "victus_veg_sapling_starter",
+   "name": "Broadleaf Sapling (Starter)",
+   "type": "model",
+   "category": "Vegetation",
+   "description": "Original CC0 stylised sapling blockout mesh. OBJ source with ground-contact pivot; starter asset for tree species and scale testing, not a final production tree.",
+   "tags": [
+    "vegetation",
+    "foliage",
+    "sapling",
+    "tree",
+    "starter"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "vegetation/models/sapling_starter.obj",
+     "bytes": 546
+    }
+   ],
+   "triangles": 10,
+   "size": [
+    0.64,
+    0.56,
+    0.9
+   ]
+  },
+  {
+   "id": "victus_vix",
+   "name": "Vix (VICTUS Mascot)",
+   "type": "model",
+   "category": "Characters",
+   "description": "Vix, the VICTUS mascot, as a low-poly animated 3D character matching the brand character sheet: Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the VICTUS mark as fins, antenna, floating hands, four chest build lights and a thruster flame. Node animation (no skin) on Body, Eye, Fin_Steps, Fin_Slab, Antenna, Hand_L/R, Light_1-4 and Plume. Clips: Idle_Hover, Happy_Bounce, Wave, Thinking, Celebrate, Sad_Droop, Error_Shake, Fly_Forward, Turn_Left, Turn_Right.",
+   "tags": [
+    "vix",
+    "mascot",
+    "robot",
+    "character",
+    "victus",
+    "brand",
+    "animated",
+    "hover",
+    "cute"
+   ],
+   "author": "VICTUS",
+   "licence": "CC0-1.0",
+   "files": [
+    {
+     "path": "characters/victus_vix.glb",
+     "bytes": 613232,
+     "md5": "c53a9ceddc7590eb08e9b502086278a7",
+     "sha256": "c7d2dbc857dfc8f723c334cc80c483da684f2811104b8fe794a4b4864b805da2"
+    }
+   ],
+   "preview": "characters/victus_vix.png",
+   "clips": [
+    "Idle_Hover",
+    "Happy_Bounce",
+    "Wave",
+    "Thinking",
+    "Celebrate",
+    "Sad_Droop",
+    "Error_Shake",
+    "Fly_Forward",
+    "Turn_Left",
+    "Turn_Right"
+   ],
+   "clipCount": 10,
+   "triangles": 21442,
+   "materials": [
+    "Vix_Eye",
+    "Vix_Fin",
+    "Vix_Fin_Depth",
+    "Vix_Graphite",
+    "Vix_Light",
+    "Vix_Plume",
+    "Vix_Shell",
+    "Vix_Tip",
+    "Vix_Visor"
+   ],
+   "sockets": [
+    "Socket_Hand_R",
+    "Socket_Head"
+   ],
+   "size": [
+    0.771,
+    0.499,
+    0.94
+   ],
+   "seconds": 18.2
+  }
  ]
 }
