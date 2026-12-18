@@ -3083,6 +3083,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Headless CI now runs the animation tests (81 cases), so animation regressions show up without a GPU.
 - The tests read about 100 MB of GLBs and run in well under a second on the build machine.
 - `build_library.py --check` reports all five packs as out of date even before this change, with numpy 2.5 on Linux, so the byte-exact check depends on the numpy and platform floating-point build. Only the pack whose source changed was rebuilt and committed.
+### ADR-0305: Parallel gameplay systems by declared access
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** The gameplay scheduler (ADR-0165) runs every system of a phase one after another on the main thread. The player already owns a worker pool for physics, visibility and asset decoding, and the ECS has parallel iteration within one query (`par_each`), but independent systems (say, an AI tick and a particle update) could not use spare cores at the same time. The ECS query cache was also filled in lazily without a lock, so two systems querying at once would race.
+
+**Decision:**
+- `SystemOptions` gains `parallel`, `reads` and `writes`. Keys are free-form names (components, resources, subsystems); `*` means everything. Two systems conflict when one writes a key the other reads or writes.
+- After the topological order is built, each phase is grouped into batches. A parallel system joins the current batch when the batch is parallel and the system neither conflicts with nor has an `after`/`before` constraint with any member; otherwise it starts a new batch. Non-parallel systems are always alone in a batch, so a system that declares nothing runs exactly as before, in the same order.
+- `Simulation::jobs` (null by default; the player sets its worker pool) runs a batch with two or more due systems on the pool, the first member on the calling thread; batches run in order and wait for each other. Without a pool, or with no workers, everything runs in order on the calling thread. Interval bookkeeping (`passes`, `pending_dt`, `runs`) stays on the calling thread, so intervals behave the same either way. `schedule_batches(phase)` exposes the grouping and `parallel_batches()` counts batches run on workers.
+- `ecs::World::match` takes a mutex and `iterating_` is atomic, so queries from parallel systems are safe while no structural change runs. A batch that changed the world's structural version or entity count is reported in `schedule_diagnostics()`, naming its members.
+
+**Consequences:**
+- Game modules and engine systems can opt in one at a time; a test shows a parallel run is bit-identical to a sequential one when writes are disjoint, and that batch members really overlap.
+- Correctness depends on accurate declarations: an undeclared shared write is a data race the scheduler cannot see. The structural-change check runs after the batch, so it reports the misuse but cannot prevent the race. No built-in system is marked parallel yet, each needs its access audited first, and no speed-up is claimed without measurements. Native plugins (C ABI, `victus.systems.1`) and Luau systems cannot opt in.
 
 ### ADR-0304: Curved roads for traffic
 

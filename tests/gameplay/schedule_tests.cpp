@@ -2,6 +2,7 @@
 // Simulation schedule (ADR-0165, GAP-09): system ordering constraints, cycle reporting, per-system
 // intervals with exact accumulated time, and simulation LOD tiers with hysteresis, staggering and
 // conserved per-entity time.
+#include "victus/core/jobs.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/scene/reflect.hpp"
@@ -9,10 +10,12 @@
 
 #include <doctest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace victus;
@@ -281,4 +284,132 @@ TEST_CASE("simulation lod: assignment cost for 20,000 agents (Release evidence)"
                                            << st->tiers[2] << "/" << st->tiers[3]);
     CHECK(st->entities == 20000);
     CHECK(st->tiers[0] + st->tiers[1] + st->tiers[2] + st->tiers[3] == 20000);
+}
+
+// ---- parallel systems (ADR-0305) ------------------------------------------------------------
+
+namespace {
+
+struct ParA {
+    float v{0};
+};
+struct ParB {
+    float v{0};
+};
+struct ParC {
+    float v{0};
+};
+
+SystemOptions par(std::vector<std::string> reads, std::vector<std::string> writes) {
+    SystemOptions o;
+    o.parallel = true;
+    o.reads = std::move(reads);
+    o.writes = std::move(writes);
+    return o;
+}
+
+} // namespace
+
+TEST_CASE("parallel systems are batched by declared access and ordering") {
+    Simulation sim;
+    const auto noop = [](Scene&, const FrameTime&) {};
+    sim.add_system("a", Phase::Update, noop, par({}, {"ParA"}));
+    sim.add_system("b", Phase::Update, noop, par({"Transform"}, {"ParB"}));
+    sim.add_system("c", Phase::Update, noop, par({"ParA"}, {}));          // reads what a writes
+    sim.add_system("d", Phase::Update, noop, par({"Transform"}, {"ParC"})); // reads with b's reads: fine
+    sim.add_system("seq", Phase::Update, noop);                             // not parallel: alone
+    sim.add_system("e", Phase::Update, noop, par({}, {"ParA"}));
+    SystemOptions f = par({}, {"ParB"});
+    f.after = {"e"};
+    sim.add_system("f", Phase::Update, noop, f); // ordered after e: next batch
+    sim.add_system("g", Phase::Update, noop, par({}, {"ParC"}));
+    sim.add_system("all", Phase::Update, noop, par({"*"}, {}));             // conflicts with every writer
+    const auto batches = sim.schedule_batches(Phase::Update);
+    const std::vector<std::vector<std::string>> expect{{"a", "b"}, {"c", "d"}, {"seq"}, {"e"}, {"f", "g"}, {"all"}};
+    CHECK(batches == expect);
+    CHECK(sim.schedule(Phase::Update) == std::vector<std::string>{"a", "b", "c", "d", "seq", "e", "f", "g", "all"});
+    CHECK(sim.schedule_diagnostics().empty());
+    // Two read-only systems share a batch.
+    Simulation ro;
+    ro.add_system("r1", Phase::Update, noop, par({"*"}, {}));
+    ro.add_system("r2", Phase::Update, noop, par({"ParA"}, {}));
+    CHECK(ro.schedule_batches(Phase::Update).size() == 1);
+}
+
+TEST_CASE("a parallel batch runs its systems at the same time on workers") {
+    jobs::JobSystem js(2);
+    Simulation sim;
+    sim.jobs = &js;
+    std::atomic<int> started{0};
+    std::atomic<bool> overlapped{false};
+    const auto meet = [&](Scene&, const FrameTime&) {
+        started.fetch_add(1);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (started.load() < 2 && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+        if (started.load() >= 2) overlapped = true;
+    };
+    sim.add_system("x", Phase::Update, meet, par({}, {"ParA"}));
+    sim.add_system("y", Phase::Update, meet, par({}, {"ParB"}));
+    Scene s;
+    sim.tick(s, 1.0f / 60.0f);
+    CHECK(overlapped.load());
+    CHECK(sim.parallel_batches() == 1);
+    // Without a job system the same schedule runs in order on this thread.
+    Simulation seq;
+    std::vector<std::string> ran;
+    seq.add_system("x", Phase::Update, [&](Scene&, const FrameTime&) { ran.push_back("x"); }, par({}, {"ParA"}));
+    seq.add_system("y", Phase::Update, [&](Scene&, const FrameTime&) { ran.push_back("y"); }, par({}, {"ParB"}));
+    seq.tick(s, 1.0f / 60.0f);
+    CHECK(ran == std::vector<std::string>{"x", "y"});
+    CHECK(seq.parallel_batches() == 0);
+}
+
+TEST_CASE("parallel systems give the same results as running in order, intervals included") {
+    const auto run = [](jobs::JobSystem* js) {
+        Scene s;
+        for (int i = 0; i < 5000; ++i) {
+            const auto e = s.create("e" + std::to_string(i));
+            s.world().add<ParA>(e, ParA{static_cast<float>(i)});
+            s.world().add<ParB>(e, ParB{1.0f});
+            if (i % 3 == 0) s.world().add<ParC>(e, ParC{});
+        }
+        Simulation sim;
+        sim.jobs = js;
+        sim.add_system("grow_a", Phase::Update, [](Scene& sc, const FrameTime& t) {
+            sc.world().each<ParA>([&](ParA& a) { a.v += t.dt * 2.0f; });
+        }, par({}, {"ParA"}));
+        sim.add_system("grow_b", Phase::Update, [](Scene& sc, const FrameTime& t) {
+            sc.world().each<ParB>([&](ParB& b) { b.v = b.v * 1.01f + t.dt; });
+        }, par({}, {"ParB"}));
+        SystemOptions slow = par({"ParA"}, {"ParC"});
+        slow.interval = 3;
+        sim.add_system("mix_c", Phase::Update, [](Scene& sc, const FrameTime& t) {
+            sc.world().each<ParA, ParC>([&](ParA& a, ParC& c) { c.v += a.v * t.dt; });
+        }, slow);
+        for (int f = 0; f < 30; ++f) sim.tick(s, 1.0f / 30.0f);
+        double sum = 0;
+        s.world().each<ParA, ParB>([&](ParA& a, ParB& b) { sum += a.v + b.v; });
+        s.world().each<ParC>([&](ParC& c) { sum += c.v; });
+        return std::pair{sum, sim.find("mix_c")->runs};
+    };
+    jobs::JobSystem js(2);
+    const auto [seq_sum, seq_runs] = run(nullptr);
+    const auto [par_sum, par_runs] = run(&js);
+    CHECK(par_sum == seq_sum); // disjoint writes: bit-identical
+    CHECK(par_runs == seq_runs);
+    CHECK(seq_runs == 10);
+}
+
+TEST_CASE("structural changes inside a parallel batch are reported") {
+    jobs::JobSystem js(2);
+    Simulation sim;
+    sim.jobs = &js;
+    sim.add_system("spawner", Phase::Update, [](Scene& sc, const FrameTime&) { (void)sc.create("oops"); }, par({}, {"ParA"}));
+    sim.add_system("idle", Phase::Update, [](Scene&, const FrameTime&) {}, par({}, {"ParB"}));
+    Scene s;
+    sim.tick(s, 1.0f / 60.0f);
+    const auto& d = sim.schedule_diagnostics();
+    REQUIRE(d.size() == 1);
+    CHECK(d.front().find("structural changes") != std::string::npos);
+    CHECK(d.front().find("spawner") != std::string::npos);
 }

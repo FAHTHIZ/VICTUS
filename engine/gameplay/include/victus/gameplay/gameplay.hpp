@@ -13,6 +13,10 @@
 #include <string_view>
 #include <vector>
 
+namespace victus::jobs {
+class JobSystem;
+}
+
 namespace victus::gameplay {
 
 struct FrameTime {
@@ -199,6 +203,17 @@ struct SystemOptions {
     std::vector<std::string> before;
     std::uint32_t interval{1};
     std::uint32_t offset{0};
+    // Parallel systems (ADR-0305). A system with `parallel` set may run on a worker thread at
+    // the same time as neighbouring parallel systems of its phase whose access does not
+    // conflict. `reads` and `writes` name what it touches: component names, resource names or
+    // any shared key ("Transform", "physics", "audio"); "*" means everything. Two systems
+    // conflict when one writes a key the other reads or writes. A parallel system must not
+    // make structural changes (create or destroy entities, add or remove components, set
+    // resources); queue them on Commands instead. Systems without `parallel` run alone, in
+    // order, exactly as before.
+    bool parallel{false};
+    std::vector<std::string> reads;
+    std::vector<std::string> writes;
 };
 
 struct SystemInfo {
@@ -227,8 +242,17 @@ public:
     [[nodiscard]] const std::vector<SystemInfo>& systems() const noexcept { return systems_; }
     // Names of a phase's systems in the order they run.
     [[nodiscard]] std::vector<std::string> schedule(Phase phase);
-    // Cycles and unknown `after`/`before` names found when the order was last built.
+    // Cycles and unknown `after`/`before` names found when the order was last built, and
+    // parallel batches that made structural changes.
     [[nodiscard]] const std::vector<std::string>& schedule_diagnostics();
+    // A phase's systems grouped into the batches that run together (ADR-0305): each inner list
+    // runs at the same time when `jobs` has workers; batches run one after another.
+    [[nodiscard]] std::vector<std::vector<std::string>> schedule_batches(Phase phase);
+    // Worker threads for parallel systems; null (the default) or a pool without workers runs
+    // every system on the calling thread in schedule order. Owned by the host.
+    jobs::JobSystem* jobs{nullptr};
+    // Parallel batches run and systems run in them on workers since construction.
+    [[nodiscard]] std::uint64_t parallel_batches() const noexcept { return parallel_batches_; }
 
     // Advances by `dt` seconds (clamped to max_frame_dt). Updates world transforms at the end.
     void tick(scene::Scene& scene, float dt);
@@ -247,6 +271,9 @@ private:
     void build_order();
     std::vector<SystemInfo> systems_;
     std::array<std::vector<std::size_t>, 4> order_; // indices into systems_ per phase
+    std::array<std::vector<std::vector<std::size_t>>, 4> batches_; // order_ grouped (ADR-0305)
+    std::uint64_t parallel_batches_{0};
+    std::vector<std::string> runtime_diagnostics_;
     std::vector<std::string> diagnostics_;
     bool order_dirty_{true};
     float fixed_dt_;
