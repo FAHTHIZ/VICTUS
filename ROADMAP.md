@@ -24,7 +24,7 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 ## Vehicles and simulation
 
 - [~] **Vehicles:** tracked vehicles, motorcycles with lean, vehicle audio, networked and LOD-scaled vehicles.
-- [ ] **City scale:** curved roads for traffic (lane changes, obstacles, routed driving, pedestrian crossings and congestion-aware routing landed in ADR-0289 to ADR-0291, ADR-0293, ADR-0300 and ADR-0303), crowds handed between baked and full animation, HLOD and impostors.
+- [ ] **City scale:** a Studio road editor for traffic (lane changes, obstacles, routed driving, pedestrian crossings, congestion-aware routing and curved roads landed in ADR-0289 to ADR-0291, ADR-0293, ADR-0300, ADR-0303 and ADR-0304), crowds handed between baked and full animation, HLOD and impostors.
 
 ## Terrain and vegetation
 

@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0304: Curved roads for traffic
+
+**Status:** Accepted (2026-12-18).
+
+**Context:** Roads in `.vroads` (ADR-0167) were straight lines between nodes; only junction connectors curved. City layouts with bends, ring roads and on-ramps needed many short straight roads with fake two-road junctions between them, and cars took those kinks at full speed.
+
+**Decision:**
+- `Road.shape` (JSON `"shape": [[x, y, z], ...]`, written only when set) lists points the centre line passes through. `road_centerline` samples a centripetal Catmull-Rom curve (alpha 0.5, mirrored end points) through node a, the shape points and node b every `LaneGraphSettings::curve_spacing` (2 m). Centripetal parametrisation does not loop or overshoot between unevenly spaced points. Straight roads keep the old two-point lanes, so existing networks build identical graphs.
+- Driving lanes of a curved road are the centre line trimmed by each end's clearance, offset along the local normal. All lanes of a direction take the trimmed centre-line distances as their `distance`, so neighbours share their length and a lane change keeps the position along the road (ADR-0289). The cost is that on a bend a car on the outer lane covers slightly more ground than its speed says, and one on the inner lane slightly less.
+- Each lane lists `bends`: sample points where the bend radius (taken over about one sample spacing either side) caps speed below the limit at 3 m/s² lateral acceleration. Agents cap their desired speed so they reach each bend ahead on the current or next lane at its speed, and when they are already too fast they also brake at the constant deceleration that gets there. The free-flow time used by congestion-aware routing (ADR-0303) includes the bends.
+- Junction connectors take their end tangents from the joined lanes' end segments rather than their chords, so they join curved roads smoothly. The incident direction of a curved road at a node is its tangent there.
+- `validate` refuses shape points that are not finite, more than 1024 points, and bends whose radius is below half the road's width (the inner lanes would fold over).
+
+**Consequences:**
+- Networks can model bends, ring roads and ramps with real speed behaviour. Every existing straight network builds and drives as before (existing traffic tests unchanged).
+- No banking, no superelevation, and heights interpolate along the curve (no terrain conformance); there is still no Studio road editor, so shapes are authored in the file. Bend speeds use one lateral acceleration for every car.
+
 ### ADR-0303: Congestion-aware routing for traffic
 
 **Status:** Accepted (2026-12-18).

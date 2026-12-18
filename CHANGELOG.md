@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Curved roads for traffic: a road in `.vroads` can list `shape` points it passes through; lanes follow a smooth curve, cars slow down for bends and speed up after, and junctions join curved roads smoothly; `traffic::road_centerline`, `Lane::bends`, `LaneGraphSettings::curve_spacing` (ADR-0304).
 - Congestion-aware routing for traffic: routed cars take the quickest way by estimated travel time (speed limits, mean red waits, cars currently on each lane) and drive around jams; `TrafficAgent.avoid_traffic`, `route_next_fastest`, `route_time`, `lane_travel_time` and `TrafficStats.congested_lanes` (ADR-0303).
 - Visibility and world residency audit and design notes ([docs/VISIBILITY_AND_RESIDENCY.md](docs/VISIBILITY_AND_RESIDENCY.md)), mapping culling, occlusion, LOD, streaming, residency and simulation relevance to their code and decisions (issue #5).
 - World streaming prefetch: a moving streaming source (or the camera) also loads the cells it will reach in the next 2 seconds, after the cells it needs now; `StreamingSource::velocity`, `StreamerSettings::prefetch_seconds`, `gather_sources(scene, fallback, dt, fallback_velocity)` (ADR-0302).

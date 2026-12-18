@@ -106,7 +106,7 @@ Traffic: add a `TrafficNetwork` component to an empty entity and give it a child
   "roads": [{ "a": 0, "b": 1, "lanes": 1, "lanes_back": 1, "lane_width": 3.5, "speed_limit": 13.9 }] }
 ```
 
-Speeds are metres per second (13.9 = 50 km/h). Add `SimulationLod` to cars so distant ones update less often. C++ code can build networks with `traffic::grid_network`, `traffic::build_lane_graph` and `traffic::spawn_traffic`, and read `traffic::traffic_stats(scene)`.
+Speeds are metres per second (13.9 = 50 km/h). To curve a road, give it a `shape`: the points it passes through between its two nodes, for example `"shape": [[40, 0, 15], [80, 0, 15]]`. The road follows a smooth curve through them, and cars slow down for bends (to a speed that keeps sideways acceleration near 3 m/s²) and speed up again after. A bend tighter than the road is wide is refused when the file loads. Add `SimulationLod` to cars so distant ones update less often. C++ code can build networks with `traffic::grid_network`, `traffic::build_lane_graph` and `traffic::spawn_traffic`, and read `traffic::traffic_stats(scene)`.
 
 ### Audio
 
