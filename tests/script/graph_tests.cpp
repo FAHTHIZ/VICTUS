@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <set>
@@ -1193,4 +1194,100 @@ TEST_CASE("graph: Find Cover and Find Point Away run environment queries (ADR-04
     const math::Vec3 r = s.world().get<scene::Transform>(runner)->position;
     CHECK(r.z < 2.5f); // close to 5 m back from z = 7 (the outer ring is offset half a step)
     CHECK(math::length(r - math::Vec3{0, 0, 10}) > 7.5f);
+}
+
+namespace {
+// A long chain: On Update -> `steps` x (Set count = count + 1), each step 3 nodes.
+ScriptGraph chain_graph(int steps) {
+    ScriptGraph g;
+    g.variables.push_back({"count", PinType::Number, json::Value(0), true});
+    std::uint32_t prev = g.add_node("event.update");
+    for (int i = 0; i < steps; ++i) {
+        const auto get = g.add_node("variable.get");
+        g.node(get)->config.set("variable", "count");
+        const auto add = g.add_node("math.add");
+        g.node(add)->inputs.set("b", 1);
+        const auto set = g.add_node("variable.set");
+        g.node(set)->config.set("variable", "count");
+        REQUIRE(g.connect(prev, "out", set, "in"));
+        REQUIRE(g.connect(get, "value", add, "a"));
+        REQUIRE(g.connect(add, "result", set, "value"));
+        prev = set;
+    }
+    return g;
+}
+double ms_since(std::chrono::steady_clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+} // namespace
+
+// Performance budget for large graphs (ADR-0474). The gates are loose so Debug and sanitizer
+// builds pass; the Release numbers are recorded in docs/KNOWN_LIMITATIONS.md. The scaling check
+// catches quadratic work in validation or compilation.
+TEST_CASE("graph: large graphs validate, compile, load and run within budget") {
+    struct Timing {
+        double validate, compile, round_trip;
+    };
+    auto measure = [](int steps) {
+        const ScriptGraph g = chain_graph(steps);
+        auto t0 = std::chrono::steady_clock::now();
+        const auto diags = validate_graph(g);
+        const double v = ms_since(t0);
+        CHECK(std::none_of(diags.begin(), diags.end(), [](const GraphDiagnostic& d) { return d.severity == GraphDiagnostic::Severity::Error; }));
+        t0 = std::chrono::steady_clock::now();
+        const CompiledGraph c = compile_graph(g, {.source_name = "big.vgraph"});
+        const double cm = ms_since(t0);
+        REQUIRE(c.ok());
+        t0 = std::chrono::steady_clock::now();
+        auto back = parse_graph(serialize_graph(g));
+        const double rt = ms_since(t0);
+        REQUIRE(back.ok());
+        CHECK(back->nodes.size() == g.nodes.size());
+        return Timing{v, cm, rt};
+    };
+    const Timing small = measure(250);  // 751 nodes
+    const Timing large = measure(1000); // 3001 nodes
+    if (std::getenv("VICTUS_GRAPH_SCALE")) { // optional: a 12001-node graph
+        const Timing h = measure(4000);
+        MESSAGE("12001 nodes: validate " << h.validate << " ms, compile " << h.compile << " ms, save+load " << h.round_trip << " ms");
+    }
+    MESSAGE("751 nodes: validate " << small.validate << " ms, compile " << small.compile << " ms, save+load " << small.round_trip << " ms");
+    MESSAGE("3001 nodes: validate " << large.validate << " ms, compile " << large.compile << " ms, save+load " << large.round_trip << " ms");
+    CHECK(large.validate < 2000.0);
+    CHECK(large.compile < 2000.0);
+    CHECK(large.round_trip < 2000.0);
+    // 4x the nodes must not cost more than 8x the time (linear or n log n, not quadratic: before
+    // ADR-0474 collect_reach scanned every exec link per node and took ~13x).
+    // The small-graph time is floored at 1 ms so timer noise on tiny numbers cannot fail it.
+    CHECK(large.compile < 8.0 * std::max(small.compile, 1.0));
+    CHECK(large.validate < 8.0 * std::max(small.validate, 1.0));
+
+    // Running: 100 entities each run the 3001-node graph's 1000 statements per update.
+    GraphDir d;
+    d.write("scripts/big.vgraph", serialize_graph(chain_graph(1000)));
+    script::register_components();
+    Scene s;
+    std::vector<Entity> es;
+    for (int i = 0; i < 100; ++i) {
+        es.push_back(s.create("E" + std::to_string(i)));
+        s.world().add<ScriptComponent>(es.back()).script = "scripts/big.vgraph";
+    }
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    gameplay::FrameTime t;
+    t.dt = 1.0f / 60.0f;
+    auto t0 = std::chrono::steady_clock::now();
+    (*host)->update(s, t, nullptr); // loads, compiles, starts
+    const double first = ms_since(t0);
+    constexpr int kFrames = 20;
+    t0 = std::chrono::steady_clock::now();
+    for (int f = 0; f < kFrames; ++f) (*host)->update(s, t, nullptr);
+    const double per_frame = ms_since(t0) / kFrames;
+    MESSAGE("100 entities x 1000 graph statements: first update " << first << " ms, then " << per_frame << " ms per update");
+    CHECK((*host)->stats().errors == 0);
+    auto count = (*host)->eval("return 0");
+    CHECK(count.ok());
+    CHECK(per_frame < 1000.0);
 }

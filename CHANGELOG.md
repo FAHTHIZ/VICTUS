@@ -138,6 +138,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Fixed
 
+- Visual script graphs validate and compile in close to linear time: finding the nodes an event reaches no longer scans every exec link per node, so a 12,001-node graph validates in 27 ms instead of 139 ms (ADR-0474). A new test sets a performance budget for large graphs.
+
 - Windows and macOS builds after the noise-c switch (ADR-0467). noise-c's Curve448 and NewHope backends are no longer compiled, because MSVC rejects their GCC extensions and VICTUS uses only Curve25519. This also removes two constants clang flagged as unused in `secure.cpp` and an `<ostream>` include MSVC needed in the graph tests.
 - Studio Export Game on macOS refused to export again into a folder holding an earlier `<Game>.app` ("the folder already has other files in it"). The Studio now recognizes previous exports the same way `victus export` does.
 - The skeleton-LOD eye test could miss its first blink in a few percent of runs because the blink seed came from a random entity UUID; it now uses a fixed seed.

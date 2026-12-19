@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0474: Performance budget for large visual script graphs
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** The matrix listed "no performance budget for large graphs" for visual scripting. Measuring a chain of 1,000 Set Variable steps (3,001 nodes) showed that validation and compilation grew close to quadratically: 4x the nodes took about 13x the time, and 12,001 nodes took 139 ms to validate. The cause was `Compiler::collect_reach`, which scanned every exec link for each node it reached.
+
+**Decision.**
+- `collect_reach` now reads a node's exec outputs as the contiguous range of the ordered `exec_out_` map. The emitted Luau is unchanged, because the reach set is still ordered.
+- The new test "graph: large graphs validate, compile, load and run within budget" measures validation, compilation, save and load at 751 and 3,001 nodes. It gates each step at under 2 s, requires 4x the nodes to cost under 8x the time, and runs 100 entities on the 3,001-node graph.
+- Setting `VICTUS_GRAPH_SCALE=1` adds a 12,001-node measurement.
+
+**Consequences.**
+- Release build in the 2-core Linux sandbox:
+  - 3,001 nodes: validation 5.8 ms, compilation 4.2 ms, save and load 10.4 ms.
+  - 12,001 nodes: validation 26.7 ms (was 138.8 ms), compilation 21.0 ms (was 116.8 ms).
+  - 100 entities running 1,000 statements each: about 1.0 ms per update; the first update, which loads and compiles, takes 11 ms (was 18 ms).
+- The gates are loose so Debug and sanitizer builds pass. They catch complexity regressions, not small slowdowns.
+- Wide graphs with many events, and Studio's canvas with large graphs, are not measured yet.
+
 ### ADR-0473: Traffic queries in the Luau API
 
 **Status:** Accepted (2026-12-19)
