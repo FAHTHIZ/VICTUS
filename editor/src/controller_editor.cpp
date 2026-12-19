@@ -338,6 +338,18 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
             ctrl_state_ = 0;
         }
     }
+    // What the preview or the running game plays now, for the graph (base layer only).
+    ctrl_live_state_.clear();
+    ctrl_live_previous_.clear();
+    if (layer < 0)
+        if (animation::AnimationSystem* sys = animation_inspected()) {
+            const animation::ControllerStatus st = sys->controller_status(active_scene(), e);
+            if (st.valid && st.controller == path) {
+                ctrl_live_state_ = st.state;
+                ctrl_live_previous_ = st.previous_state;
+                ctrl_live_time_ = st.normalized_time;
+            }
+        }
     // Wide panels: the graph fills the left, the details scroll on the right (ADR-0492); narrow
     // ones stack a fixed-height graph above the details.
     const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
@@ -877,6 +889,17 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
         }
         dl->AddRectFilled(p, q, body, 6.0f);
         dl->AddRect(p, q, sel ? IM_COL32(90, 170, 255, 255) : IM_COL32(20, 20, 24, 255), 6.0f, sel ? 2.5f : 1.0f);
+        if (i >= 0 && !ctrl_live_state_.empty()) {
+            // playing: a green bar of the state's normalized time; fading out: a dim outline
+            const std::string& name = c.states[static_cast<std::size_t>(i)].name;
+            if (name == ctrl_live_state_) {
+                const float t = ctrl_live_time_ - std::floor(ctrl_live_time_);
+                dl->AddRectFilled({p.x + 4.0f, q.y - 4.0f * zoom - 2.0f}, {p.x + 4.0f + (node.x - 8.0f) * t, q.y - 2.0f}, IM_COL32(90, 220, 120, 255), 2.0f);
+                dl->AddRect({p.x - 3.0f, p.y - 3.0f}, {q.x + 3.0f, q.y + 3.0f}, IM_COL32(90, 220, 120, 255), 8.0f, 2.0f);
+            } else if (name == ctrl_live_previous_) {
+                dl->AddRect({p.x - 3.0f, p.y - 3.0f}, {q.x + 3.0f, q.y + 3.0f}, IM_COL32(90, 220, 120, 110), 8.0f, 1.5f);
+            }
+        }
         const std::string label = i < 0 ? std::string("Any State") : c.states[static_cast<std::size_t>(i)].name;
         const std::string sub = i < 0 ? std::string() : c.states[static_cast<std::size_t>(i)].motion == MotionType::Clip
                                                             ? c.states[static_cast<std::size_t>(i)].clip
