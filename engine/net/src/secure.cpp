@@ -239,8 +239,6 @@ private:
         AwaitAuth,      // server: keys agreed, waiting for the auth message
         Open,
     };
-    static constexpr std::size_t kR = static_cast<std::size_t>(Channel::Reliable);
-    static constexpr std::size_t kU = static_cast<std::size_t>(Channel::Unreliable);
     struct Peer {
         State state{State::AwaitHello};
         double started{-1};
