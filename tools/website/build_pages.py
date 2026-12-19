@@ -4,7 +4,10 @@
 Edit the lessons here, run it, and commit both this file and the pages it writes. Screenshots
 live in website/assets/img and come from the Studio itself (victus_editor --screenshot).
 """
-import pathlib, html
+import pathlib, html, sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import courses  # noqa: E402  (the long courses, ADR-0456)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "website"
 REPO = 'https://github.com/FAHTHIZ/VICTUS'
@@ -17,7 +20,7 @@ PAGES = [  # (path, nav label)
     ('learn/first-3d-game.html', '3D game'),
     ('learn/hybrid-game.html', 'Hybrid game'),
     ('learn/ship-your-game.html', 'Ship it'),
-]
+] + [(p, label) for p, label, _, _ in courses.COURSES]
 
 
 def head(title, desc, base, current):
@@ -357,7 +360,10 @@ victus export MyGame --out MyGame-export
 <p>The game's files are packed into <code>game/game.vpak</code> and compressed. To stop anyone swapping in other files, sign the pack: <code>victus pack keygen --out mygame.key</code> once, then export with <code>--sign-key mygame.key</code>. Keep the key private.</p>
 <p>Android packaging is described in <a href="{BLOB}docs/ANDROID.md">Android</a>.</p>'''),
     ('credits', 'Credits and licences', f'''<p>Assets installed from the Asset Store are listed in <code>CREDITS.md</code> at the top of your project, and export copies it next to the game. Credits marked <em>attribution required</em> must appear in your game. See <a href="{BLOB}docs/THIRD_PARTY_AND_LICENSES.md">third-party licences</a> for the engine's own.</p>'''),
-], prev=('learn/hybrid-game.html', 'A hybrid 2.5D game'))
+], prev=('learn/hybrid-game.html', 'A hybrid 2.5D game'), nxt=(courses.COURSES[0][0], courses.COURSES[0][2]))
+
+# ---------------------------------------------------------------- long courses
+courses.build(tutorial, code, note, shot, B, BLOB)
 
 # ---------------------------------------------------------------- docs index
 docs = [
@@ -417,7 +423,7 @@ path = ''.join(f'<li><a href="{p}">{t}</a><p>{d}</p></li>' for p, t, d in [
     ('learn/first-3d-game.html', 'Make a 3D game', 'The same steps, one dimension up.'),
     ('learn/hybrid-game.html', 'Make a hybrid game', '2D characters in a 3D world.'),
     ('learn/ship-your-game.html', 'Ship it', 'One folder your friends can run.'),
-])
+] + [(p, t, d) for p, _, t, d in courses.COURSES])
 facts = ''.join(f'<div><h3>{h}</h3><p>{d}</p></div>' for h, d in [
     ('Behaviours instead of code', 'Player, Enemy, Coin, Hazard, Moving Platform, Door and more. One click in the Inspector, working the moment you press Play.'),
     ('Lessons that check your work', 'Getting Started ticks each step off when the Studio sees it done, and can do any step for you while you watch.'),
