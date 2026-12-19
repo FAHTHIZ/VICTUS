@@ -576,6 +576,8 @@ public:
     void start_controller_link(std::int32_t from) noexcept { ctrl_link_from_ = from; }
     void frame_controller_graph() noexcept { ctrl_graph_fit_ = true; }
     [[nodiscard]] float controller_graph_zoom() const noexcept { return ctrl_graph_zoom_; }
+    // The base-layer state the graph shows as playing ("" when nothing previews or plays it).
+    [[nodiscard]] const std::string& controller_graph_live_state() const noexcept { return ctrl_live_state_; }
     Status link_controller_states(std::int32_t from, std::int32_t to);
     // Why the edited controller would not load ("" when it would).
     [[nodiscard]] std::string controller_problem() const;
@@ -2351,6 +2353,8 @@ private:
     // controller graph (ADR-0492)
     math::Vec2 ctrl_graph_pan_{0.0f, 0.0f};
     float ctrl_graph_zoom_{1.0f};
+    std::string ctrl_live_state_, ctrl_live_previous_; // what the preview or game plays (base layer)
+    float ctrl_live_time_{0.0f};
     bool ctrl_graph_fit_{true};          // frame all nodes on the next draw
     std::int32_t ctrl_graph_layer_{-2};  // machine the view was framed for
     std::int32_t ctrl_graph_drag_{-2};  // node being moved (-1 Any State), -2 none
