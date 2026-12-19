@@ -290,7 +290,7 @@ Installed assets go to `assets/library/<source>/<name>` and are imported straigh
 
 ### Basics
 
-In the editor: Play/Stop runs the scene in place on a copy (edits made during play are discarded), Ctrl+S saves, Ctrl+Z/Ctrl+Y undo/redo, F frames the selection, right-drag orbits, middle-drag pans, the wheel zooms. Drop `.gltf`/`.glb`/`.png`/`.jpg` files into the project's `assets/` folder and press Reimport; drag a model from the asset table into the viewport to instantiate it, or a `.luau` script onto an entity's Script component (double-click attaches it to the selection).
+In the editor: Play/Stop runs the scene in place on a copy (edits made during play are discarded), Ctrl+S saves, Ctrl+Z/Ctrl+Y undo/redo, F frames the selection, End drops the selection to the floor (each selected object, with its children, moves straight down until its bounds rest on the mesh or terrain below it; also in the Edit menu, one undo step), Ctrl+Shift+1 to 9 store the current view as a camera bookmark and Ctrl+1 to 9 return to it (Edit > Camera Bookmarks lists them; bookmarks are kept per scene in the project's `.victus` folder on this computer), right-drag orbits, middle-drag pans, the wheel zooms. Drop `.gltf`/`.glb`/`.png`/`.jpg` files into the project's `assets/` folder and press Reimport; drag a model from the asset table into the viewport to instantiate it, or a `.luau` script onto an entity's Script component (double-click attaches it to the selection).
 
 ### Lights
 

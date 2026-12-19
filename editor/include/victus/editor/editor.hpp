@@ -926,6 +926,15 @@ public:
     [[nodiscard]] std::size_t hierarchy_matches() const noexcept { return hierarchy_matches_; }
     [[nodiscard]] bool is_selected(scene::Entity e) const;
     void frame_selected();
+    // Drop to Floor (End; Unreal's End key, ADR-0419): moves each selected object, with its children,
+    // straight down until its bounds rest on the mesh or terrain below it. One undo step; returns how
+    // many moved (objects with nothing below stay where they are).
+    std::size_t drop_to_floor();
+    // Viewport camera bookmarks (ADR-0420): slots 1..9 per scene, kept in .victus/camera_bookmarks.json.
+    // Ctrl+Shift+N stores, Ctrl+N recalls. Return false without a project, for a bad slot or an empty one.
+    bool store_camera_bookmark(int slot);
+    bool recall_camera_bookmark(int slot);
+    [[nodiscard]] std::vector<int> camera_bookmark_slots() const;
     // Selects from the primary selection to `to` in hierarchy order (Shift+click); `to` becomes primary.
     void select_range(scene::Entity to);
     // Selects pickable entities whose bounds centre projects inside the viewport-pixel rectangle
@@ -1606,6 +1615,8 @@ private:
     std::filesystem::path last_capture_;
     std::vector<Uuid> selection_;
     EditorCamera camera_;
+    [[nodiscard]] std::string camera_bookmark_scene_key() const;
+    void camera_bookmark_shortcuts();
     render::Camera2D last_cam2d_;
     std::unique_ptr<project::RecentProjects> recent_;
     std::shared_ptr<log::RingSink> log_sink_;
