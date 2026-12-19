@@ -398,6 +398,7 @@ victus_add_test(victus_physics_tests
         physics/water_buoyancy_tests.cpp
         physics/vehicle_tests.cpp
         physics/cloth_tests.cpp
+        physics/physics_budget_tests.cpp
     DEPS VICTUS::Physics VICTUS::Core
     LABELS physics)
 
