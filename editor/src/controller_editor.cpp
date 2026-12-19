@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <cmath>
 #include <format>
+#include <functional>
 
 namespace victus::editor {
 
@@ -113,11 +114,16 @@ Status Editor::open_controller(std::string_view asset_path) {
     if (!text) return make_error(text.error().code, *clean + ": " + text.error().message);
     auto parsed = Controller::parse(*text, *clean);
     if (!parsed) return make_error(parsed.error().code, *clean + ": " + parsed.error().message);
+    // A layer picked before any controller was open (select_controller_layer, --show
+    // animation-edit:<n>) is kept; switching controllers starts on the base layer.
+    const bool keep_layer = !ctrl_doc_ && ctrl_layer_ >= 0 && static_cast<std::size_t>(ctrl_layer_) < (*parsed)->layers.size();
     ControllerDoc doc;
     doc.path = *clean;
     doc.c = **parsed;
     ctrl_doc_ = std::move(doc);
-    ctrl_state_ = ctrl_doc_->c.default_state;
+    ctrl_layer_ = keep_layer ? ctrl_layer_ : -1;
+    ctrl_state_ = keep_layer ? ctrl_doc_->c.layers[static_cast<std::size_t>(ctrl_layer_)].machine->default_state
+                             : ctrl_doc_->c.default_state;
     ctrl_message_.clear();
     return {};
 }
@@ -175,7 +181,6 @@ Status Editor::edit_controller(const std::function<Status(Controller&)>& fn) {
     ctrl_doc_->c = std::move(copy);
     ctrl_doc_->dirty = true;
     ctrl_message_.clear();
-    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
     return {};
 }
 
@@ -185,7 +190,6 @@ bool Editor::undo_controller_edit() {
     ctrl_doc_->c = std::move(ctrl_doc_->undo.back());
     ctrl_doc_->undo.pop_back();
     ctrl_doc_->dirty = true;
-    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
     return true;
 }
 
@@ -195,7 +199,6 @@ bool Editor::redo_controller_edit() {
     ctrl_doc_->c = std::move(ctrl_doc_->redo.back());
     ctrl_doc_->redo.pop_back();
     ctrl_doc_->dirty = true;
-    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
     return true;
 }
 
@@ -249,7 +252,10 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
     }
     // Draw from a snapshot: an edit replaces doc.c's vectors, which would leave the references
     // below dangling for the rest of the frame.
-    const Controller c = doc.c;
+    const Controller whole = doc.c;
+    if (ctrl_layer_ >= static_cast<std::int32_t>(whole.layers.size()) ||
+        (ctrl_layer_ >= 0 && !whole.layers[static_cast<std::size_t>(ctrl_layer_)].machine))
+        ctrl_layer_ = -1;
 
     // toolbar
     ImGui::BeginDisabled(!doc.dirty);
@@ -280,23 +286,60 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
     if (const std::string problem = controller_problem(); !problem.empty())
         ImGui::TextColored({1.0f, 0.4f, 0.35f, 1}, "Will not load: %s", problem.c_str());
     if (!ctrl_message_.empty()) ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "%s", ctrl_message_.c_str());
-    if (!c.layers.empty())
-        ImGui::TextDisabled("%zu layer(s) keep their settings; their parameter names follow renames.", c.layers.size());
 
-    auto apply = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
-    // Drags write straight into the document while held and become one undo step on release.
-    auto live = [&](auto&& fn) {
-        if (ImGui::IsItemActivated()) ctrl_drag_before_ = doc.c;
-        const bool done = ImGui::IsItemDeactivatedAfterEdit();
-        if (ImGui::IsItemActive() || done) fn(doc.c);
-        if (done && ctrl_drag_before_ && !same(*ctrl_drag_before_, doc.c)) {
-            doc.undo.push_back(std::move(*ctrl_drag_before_));
-            if (doc.undo.size() > kMaxUndo) doc.undo.erase(doc.undo.begin());
-            doc.redo.clear();
-            doc.dirty = true;
-        }
-        if (ImGui::IsItemDeactivated()) ctrl_drag_before_.reset();
+    // Edits of the whole controller (parameters, layers) and of the machine being shown (the base
+    // states or a layer's).
+    auto apply_base = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
+    const std::int32_t layer = ctrl_layer_;
+    auto apply = [&](auto&& fn) {
+        (void)edit_controller([&](Controller& x) { return animation::edit_machine(x, layer, fn); });
     };
+    // Drags write straight into the document while held and become one undo step on release.
+    auto live_on = [&](std::int32_t target, auto&& fn) {
+        controller_live_edit([&](Controller& x) {
+            (void)animation::edit_machine(x, target, [&](Controller& m) {
+                fn(m);
+                return Status{};
+            });
+        });
+    };
+    auto live = [&](auto&& fn) { live_on(layer, fn); };
+    auto live_base = [&](auto&& fn) { live_on(-1, fn); };
+
+    // layer picker: the base state machine or one of the layers
+    const char* const shown = layer < 0 ? "Base Layer" : whole.layers[static_cast<std::size_t>(layer)].name.c_str();
+    ImGui::SetNextItemWidth(180);
+    if (ImGui::BeginCombo("Layer", shown)) {
+        if (ImGui::Selectable("Base Layer", layer < 0)) {
+            ctrl_layer_ = -1;
+            ctrl_state_ = whole.default_state;
+        }
+        for (std::int32_t li = 0; li < static_cast<std::int32_t>(whole.layers.size()); ++li)
+            if (whole.layers[static_cast<std::size_t>(li)].machine &&
+                ImGui::Selectable(std::format("{}##layer{}", whole.layers[static_cast<std::size_t>(li)].name, li).c_str(), li == layer)) {
+                ctrl_layer_ = li;
+                ctrl_state_ = whole.layers[static_cast<std::size_t>(li)].machine->default_state;
+            }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Add Layer")) {
+        std::int32_t made = -1;
+        apply_base([&](Controller& x) -> Status {
+            auto r = animation::add_layer(x, animation::unique_layer_name(x, "Layer"));
+            if (!r) return std::move(r).error();
+            made = *r;
+            return {};
+        });
+        if (made >= 0) {
+            ctrl_layer_ = made;
+            ctrl_state_ = 0;
+        }
+    }
+    if (layer >= 0) draw_controller_layer(e, whole, layer);
+    if (ctrl_layer_ != layer) return; // switched or removed this frame
+    const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
+    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(c.states.size()) - 1));
 
     // states
     if (ImGui::CollapsingHeader("States##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -385,9 +428,12 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
                 const bool released = ImGui::IsItemDeactivatedAfterEdit();
                 live([&](Controller& x) { x.states[static_cast<std::size_t>(si)].points[p].at = {at[0], at[1]}; });
                 if (released && !two) { // 1D thresholds stay sorted (the format requires it)
-                    auto& pts = doc.c.states[static_cast<std::size_t>(si)].points;
-                    std::stable_sort(pts.begin(), pts.end(),
-                                     [](const animation::BlendPoint& a, const animation::BlendPoint& b) { return a.at.x < b.at.x; });
+                    (void)animation::edit_machine(doc.c, layer, [&](Controller& m) {
+                        auto& pts = m.states[static_cast<std::size_t>(si)].points;
+                        std::stable_sort(pts.begin(), pts.end(),
+                                         [](const animation::BlendPoint& a, const animation::BlendPoint& b) { return a.at.x < b.at.x; });
+                        return Status{};
+                    });
                 }
                 ImGui::SameLine();
                 if (ImGui::SmallButton("x")) apply([&](Controller& x) { return animation::remove_blend_point(x, si, p); });
@@ -557,7 +603,7 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
             std::string name = p.name;
             if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && name != p.name))
-                apply([&](Controller& x) { return animation::rename_parameter(x, pi, name); });
+                apply_base([&](Controller& x) { return animation::rename_parameter(x, pi, name); });
             ImGui::SameLine();
             ImGui::TextDisabled("%s", std::string(animation::param_type_name(p.type)).c_str());
             if (p.type == ParamType::Float || p.type == ParamType::Int || p.type == ParamType::Bool) {
@@ -574,17 +620,17 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
                 } else {
                     ImGui::DragFloat("##def", &v, p.type == ParamType::Int ? 1.0f : 0.01f, 0, 0, p.type == ParamType::Int ? "%.0f" : "%.2f");
                     const bool is_int = p.type == ParamType::Int;
-                    live([&](Controller& x) { x.parameters[static_cast<std::size_t>(pi)].default_value = is_int ? std::round(v) : v; });
+                    live_base([&](Controller& x) { x.parameters[static_cast<std::size_t>(pi)].default_value = is_int ? std::round(v) : v; });
                 }
                 if (commit)
-                    apply([&](Controller& x) {
+                    apply_base([&](Controller& x) {
                         x.parameters[static_cast<std::size_t>(pi)].default_value =
                             p.type == ParamType::Int ? std::round(v) : v;
                         return Status{};
                     });
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton("x")) apply([&](Controller& x) { return animation::remove_parameter(x, pi); });
+            if (ImGui::SmallButton("x")) apply_base([&](Controller& x) { return animation::remove_parameter(x, pi); });
             ImGui::PopID();
         }
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
@@ -595,7 +641,7 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
         ImGui::SameLine();
         if (ImGui::Button("Add Parameter")) {
             const std::string base = ctrl_new_param_.empty() ? std::string("param") : ctrl_new_param_;
-            apply([&](Controller& x) {
+            apply_base([&](Controller& x) {
                 return as_status(animation::add_parameter(x, animation::unique_parameter_name(x, base),
                                                           static_cast<ParamType>(ctrl_new_param_type_)));
             });
@@ -603,6 +649,155 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
         }
     }
     ImGui::TextDisabled("Save writes %s; the preview and a running game pick it up.", doc.path.c_str());
+}
+
+void Editor::controller_live_edit(const std::function<void(Controller&)>& fn) {
+    if (!ctrl_doc_) return;
+    if (ImGui::IsItemActivated()) ctrl_drag_before_ = ctrl_doc_->c;
+    const bool done = ImGui::IsItemDeactivatedAfterEdit();
+    if (ImGui::IsItemActive() || done) fn(ctrl_doc_->c);
+    if (done && ctrl_drag_before_ && !same(*ctrl_drag_before_, ctrl_doc_->c)) {
+        ctrl_doc_->undo.push_back(std::move(*ctrl_drag_before_));
+        if (ctrl_doc_->undo.size() > kMaxUndo) ctrl_doc_->undo.erase(ctrl_doc_->undo.begin());
+        ctrl_doc_->redo.clear();
+        ctrl_doc_->dirty = true;
+    }
+    if (ImGui::IsItemDeactivated()) ctrl_drag_before_.reset();
+}
+
+void Editor::draw_controller_layer(Entity e, const Controller& whole, std::int32_t layer) {
+    const animation::ControllerLayer& l = whole.layers[static_cast<std::size_t>(layer)];
+    auto apply_base = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
+    ImGui::PushID("layer");
+    if (ImGui::CollapsingHeader(std::format("Layer: {}###layersettings", l.name).c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        std::string name = l.name;
+        if (ImGui::InputText("Name", &name, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && name != l.name))
+            apply_base([&](Controller& x) { return animation::rename_layer(x, layer, name); });
+        float w = l.weight;
+        ImGui::SliderFloat("Weight", &w, 0.0f, 1.0f, "%.2f");
+        controller_live_edit([&](Controller& x) { x.layers[static_cast<std::size_t>(layer)].weight = w; });
+        std::string wp = l.weight_parameter;
+        if (param_combo("Weight Parameter", whole, wp, true, true))
+            apply_base([&](Controller& x) {
+                x.layers[static_cast<std::size_t>(layer)].weight_parameter = wp;
+                return Status{};
+            });
+        int blend = l.blend == animation::LayerBlend::Additive ? 1 : 0;
+        if (ImGui::Combo("Blend", &blend, "Override\0Additive\0"))
+            apply_base([&](Controller& x) {
+                auto& xl = x.layers[static_cast<std::size_t>(layer)];
+                xl.blend = blend ? animation::LayerBlend::Additive : animation::LayerBlend::Override;
+                if (!blend) xl.reference = animation::AdditiveReference::FirstFrame;
+                return Status{};
+            });
+        if (l.blend == animation::LayerBlend::Additive) {
+            int ref = l.reference == animation::AdditiveReference::Rest ? 1 : 0;
+            if (ImGui::Combo("Reference", &ref, "First frame\0Rest pose\0"))
+                apply_base([&](Controller& x) {
+                    x.layers[static_cast<std::size_t>(layer)].reference =
+                        ref ? animation::AdditiveReference::Rest : animation::AdditiveReference::FirstFrame;
+                    return Status{};
+                });
+        }
+        bool sync = l.sync;
+        if (ImGui::Checkbox("Sync to Base Layer", &sync))
+            apply_base([&](Controller& x) {
+                x.layers[static_cast<std::size_t>(layer)].sync = sync;
+                return Status{};
+            });
+        ImGui::BeginDisabled(layer == 0);
+        if (ImGui::Button("Move Up")) {
+            apply_base([&](Controller& x) { return animation::move_layer(x, layer, layer - 1); });
+            ctrl_layer_ = layer - 1;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(layer + 1 >= static_cast<std::int32_t>(whole.layers.size()));
+        if (ImGui::Button("Move Down")) {
+            apply_base([&](Controller& x) { return animation::move_layer(x, layer, layer + 1); });
+            ctrl_layer_ = layer + 1;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Remove Layer")) {
+            apply_base([&](Controller& x) { return animation::remove_layer(x, layer); });
+            ctrl_layer_ = -1;
+            ctrl_state_ = whole.default_state;
+        }
+    }
+    if (ctrl_layer_ == layer && ImGui::CollapsingHeader("Bone Mask###bonemask", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", l.mask.empty() && l.mask_weights.empty()
+                                      ? "No bones listed: the layer moves every animated bone. Pick Mask on a bone to limit it to that bone and its children."
+                                      : "Each bone follows its nearest listed ancestor: Mask 1, Exclude 0, Weight in between.");
+        ImGui::PopTextWrapPos();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##maskfilter", "filter bones", &ctrl_mask_filter_);
+        Scene& s = active_scene();
+        std::string lower_filter = ctrl_mask_filter_;
+        std::transform(lower_filter.begin(), lower_filter.end(), lower_filter.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        const auto row = [&](const std::string& bone) {
+            float weight = 0.5f;
+            const animation::MaskMode mode = animation::layer_mask_mode(l, bone, &weight);
+            ImGui::SameLine(std::max(ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + 8.0f, ImGui::GetWindowWidth() * 0.45f));
+            ImGui::SetNextItemWidth(90);
+            int m = static_cast<int>(mode);
+            if (ImGui::Combo("##mode", &m, "-\0Mask\0Exclude\0Weight\0"))
+                apply_base([&](Controller& x) {
+                    return animation::set_layer_mask(x, layer, bone, static_cast<animation::MaskMode>(m), weight);
+                });
+            if (mode == animation::MaskMode::Weight) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(90);
+                float v = weight;
+                ImGui::SliderFloat("##w", &v, 0.0f, 1.0f, "%.2f");
+                controller_live_edit([&](Controller& x) { (void)animation::set_layer_mask(x, layer, bone, animation::MaskMode::Weight, v); });
+            }
+        };
+        std::function<void(Entity)> node = [&](Entity n) {
+            const Name* nm = s.world().get<Name>(n);
+            if (!nm) return;
+            ImGui::PushID(static_cast<int>(n.index));
+            const std::string& bone = nm->value;
+            if (!lower_filter.empty()) {
+                std::string lower = bone;
+                std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                if (lower.find(lower_filter) != std::string::npos) {
+                    ImGui::TextUnformatted(bone.c_str());
+                    row(bone);
+                }
+                for (const Entity ch : s.children(n)) node(ch);
+            } else {
+                const auto kids = s.children(n);
+                const bool open = ImGui::TreeNodeEx(bone.c_str(), (kids.empty() ? ImGuiTreeNodeFlags_Leaf : 0) |
+                                                                      ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
+                row(bone);
+                if (open) {
+                    for (const Entity ch : kids) node(ch);
+                    ImGui::TreePop();
+                }
+            }
+            ImGui::PopID();
+        };
+        for (const Entity ch : s.children(e)) node(ch);
+        // Listed names that are not bones of this character (typos, another rig).
+        std::vector<std::string> missing;
+        const auto check = [&](const std::string& bone) {
+            if (s.find_by_name(bone).is_null()) missing.push_back(bone);
+        };
+        for (const auto& n : l.mask) check(n);
+        for (const auto& n : l.exclude) check(n);
+        for (const auto& [n, w] : l.mask_weights) check(n);
+        for (const std::string& n : missing) {
+            ImGui::PushID(n.c_str());
+            ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "%s is not a bone of this character", n.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Remove"))
+                apply_base([&](Controller& x) { return animation::set_layer_mask(x, layer, n, animation::MaskMode::None); });
+            ImGui::PopID();
+        }
+    }
+    ImGui::PopID();
 }
 
 } // namespace victus::editor

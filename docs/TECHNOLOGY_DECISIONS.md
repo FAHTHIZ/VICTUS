@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0489: Layer editing and a bone-mask picker in the controller editor
+Status: Accepted (2026-12-19)
+
+Context: ADR-0488 made the base state machine editable in Studio, but layers (an upper-body shoot or wave, a face layer, additive breathing) and their masks were still JSON edits. The mask was the worst part: node names typed by hand, which fail silently on a typo, and a limitation listed since ADR-0159 ("no bone picker"). Unity edits layers in the Animator's Layers tab with an Avatar Mask asset, and Unreal edits per-bone blend masks on the skeleton tree. In both, masks are picked from the skeleton, not typed.
+
+Decision: `controller_edit.hpp` gains:
+- `add_layer`, which creates an override layer whose machine has one empty state and the controller's parameters.
+- `rename_layer`, `remove_layer` and `move_layer`, since layers apply in order.
+- `layer_mask_mode` and `set_layer_mask(node, None|Include|Exclude|Weight, weight)`. A node sits in at most one of `mask`, `exclude` and `mask_weights`, which is the rule the loader enforces.
+- `edit_machine(c, layer, fn)`, which runs the existing state, blend and transition operations on a copy of a layer's machine, with the controller's parameters, and keeps the copy only on success.
+
+The Studio Edit tab gains a Layer picker (Base Layer or any layer) and Add Layer. A selected layer shows its settings: name, weight (a drag is one undo step), weight parameter, Override or Additive blend, the additive reference, Sync to Base Layer, Move Up or Down, and Remove. A Bone Mask tree is built from the character's own hierarchy. Each bone has a Mask, Exclude or Weight choice and a weight slider, and a filter box flattens the tree. Mask names that are not bones of this character are flagged, with a Remove button. The states and transitions sections below edit the selected layer's machine, and parameters stay controller-wide. `--show animation-edit:<n>` opens layer n.
+
+In-window tab bars (the Animation window and the script debugger) now draw the accent overline on the selected tab. The theme paints the selected tab in the panel colour, so without it the unselected tab looked like the active one.
+
+Consequences: Layered characters can be set up end to end in Studio, and mask typos are visible. Twists, markers, the root node, and transition offset or allow-self are still file edits. The bone tree lists the Animator entity's descendants, so a model whose skeleton is not under the Animator shows no bones; the mask can still be edited in the file. In the 900-pixel-high Studio window the bone tree sits below the layer settings and needs scrolling. Only its rendering through the test harness was checked, not a screenshot of the tree itself.
+
 ### ADR-0488: Animation controller editing API and the Studio controller editor
 Status: Accepted (2026-12-19)
 
