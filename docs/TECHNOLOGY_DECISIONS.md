@@ -15,7 +15,7 @@ A candidate is not adopted until exact version, license, platform matrix and mai
 | Navigation | Recast & Detour v1.6.0, tiled navmesh with per-tile rebuilds | Accepted (ADR-0019, ADR-0168) |
 | Animation | Owned `victus::animation` sampling glTF channels, GPU skinning (ozz-animation rejected) | Accepted (ADR-0015) |
 | Editor UI | Dear ImGui 1.93 docking on the VICTUS RHI | Accepted (ADR-0005) |
-| Asset interchange | glTF 2.0 (cgltf 1.15); FBX and OBJ through ufbx 0.23.1. OpenUSD not evaluated | Accepted (ADR-0008, ADR-0173); USD open |
+| Asset interchange | glTF 2.0 (cgltf 1.15); FBX and OBJ through ufbx 0.25.0. OpenUSD not evaluated | Accepted (ADR-0008, ADR-0173); USD open |
 | Audio | miniaudio 0.11.26 behind `victus::audio` | Accepted (ADR-0010) |
 | Scripting | Luau 0.747 (sandboxed VM, gradual types) behind `victus::script`; visual graphs compile to Luau | Accepted (ADR-0008, ADR-0058, ADR-0155) |
 | Networking | ENet 1.3.18 behind `net::Transport`; Monocypher 4.0.3 for encrypted sessions | Accepted (ADR-0020, ADR-0028) |
