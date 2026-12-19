@@ -1684,8 +1684,8 @@ bool AnimationSystem::update_entity(Scene& scene, Entity e, float dt) {
     if (!s) return false;
     Work w{e, a, s};
     if (std::vector<Work> one{w}; add_morph_components(scene, one)) {
-        w.a = a = scene.world().get<AnimatorComponent>(e);
-        w.s = s = scene.world().get<AnimatorState>(e);
+        w.a = scene.world().get<AnimatorComponent>(e);
+        w.s = scene.world().get<AnimatorState>(e);
     }
     evaluate(scene, w, dt);
     sync_body_skins(scene, std::span<const Work>(&w, 1));

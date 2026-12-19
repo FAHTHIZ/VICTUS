@@ -33,7 +33,7 @@ const render::GpuMesh* GroomCache::chunk_mesh(render::GpuContext& ctx, std::uint
         VICTUS_LOG_ERROR("runtime", "groom strand chunk mesh: {}", mesh.error().message);
         return nullptr;
     }
-    return &chunk_meshes_.emplace(points, std::move(*mesh)).first->second;
+    return &chunk_meshes_.emplace(points, *mesh).first->second;
 }
 
 void GroomCache::clear(render::GpuContext& ctx) {

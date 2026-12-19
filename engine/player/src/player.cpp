@@ -693,7 +693,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                                                                  : render::parse_quality_tier(g.requested_quality);
                     if (t && *t != *tier) {
                         const float scale = quality.render_scale;
-                        tier = *t;
+                        tier = t;
                         quality = settings_for(*tier);
                         quality.render_scale = scale; // the scale is its own setting
                         quality = quality.sanitized();
