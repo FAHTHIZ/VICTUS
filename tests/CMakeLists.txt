@@ -435,6 +435,12 @@ victus_add_test(victus_animation_tests
     LABELS animation)
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
+victus_add_test(victus_human_tests
+    SOURCES human/human_tests.cpp
+    DEPS VICTUS::Human
+    LABELS human)
+target_compile_definitions(victus_human_tests PRIVATE VICTUS_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
+
 victus_add_test(victus_groom_tests
     SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_component_tests.cpp
     DEPS VICTUS::Groom VICTUS::Scene VICTUS::Core

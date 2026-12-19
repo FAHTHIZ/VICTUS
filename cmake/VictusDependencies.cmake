@@ -346,6 +346,30 @@ function(victus_fetch_monocypher)
     victus_third_party_tsan(victus_monocypher)
 endfunction()
 
+# libdeflate 1.27 (MIT). https://github.com/ebiggers/libdeflate/releases/tag/v1.27
+# gzip decoding of the vendored MakeHuman targets and base mesh for the MIMIC human generator
+# (engine/human, ADR-0423). Only the decompressor is built.
+function(victus_fetch_libdeflate)
+    if(TARGET victus_libdeflate)
+        return()
+    endif()
+    FetchContent_Declare(libdeflate
+        URL https://github.com/ebiggers/libdeflate/archive/refs/tags/v1.27.tar.gz
+        URL_HASH SHA256=ba2050017be82bac2b18b0bb0e27f1991fc2365cbe5ad5582e05371c617ab1cb
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR victus_no_cmake)
+    FetchContent_MakeAvailable(libdeflate)
+    set(_ld ${libdeflate_SOURCE_DIR}/lib)
+    add_library(victus_libdeflate STATIC ${_ld}/deflate_decompress.c ${_ld}/gzip_decompress.c ${_ld}/crc32.c
+                                         ${_ld}/utils.c ${_ld}/x86/cpu_features.c ${_ld}/arm/cpu_features.c)
+    target_include_directories(victus_libdeflate SYSTEM PUBLIC ${libdeflate_SOURCE_DIR})
+    target_compile_definitions(victus_libdeflate PRIVATE LIBDEFLATE_STATIC)
+    target_compile_definitions(victus_libdeflate INTERFACE LIBDEFLATE_STATIC)
+    set_target_properties(victus_libdeflate PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+    target_compile_options(victus_libdeflate PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    victus_third_party_tsan(victus_libdeflate)
+endfunction()
+
 # glslang 16.6.0 (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0; see its LICENSE.txt).
 # https://github.com/KhronosGroup/glslang/releases/tag/16.6.0
 # GLSL -> SPIR-V for project surface shaders compiled at run time (engine/shadercompiler,
