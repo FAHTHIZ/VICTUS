@@ -16,6 +16,10 @@
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/runtime/builtin_fonts.hpp"
 #include "victus/text/text.hpp"
+#include "victus/gameui/gameui.hpp"
+#include "victus/gameui/localization.hpp"
+#include "victus/core/fs.hpp"
+#include "victus/assets/database.hpp"
 #include "victus/gameplay/water.hpp"
 
 #include <algorithm>
@@ -48,7 +52,7 @@ std::shared_ptr<text::Font> world_font(std::span<const unsigned char> data, cons
 } // namespace
 
 Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_view str, bool bold, std::uint8_t align,
-                                                                  float wrap_lines) {
+                                                                  float wrap_lines, std::string_view font) {
     if (!std::isfinite(wrap_lines) || wrap_lines < 0) wrap_lines = 0;
     std::string key(str);
     key.push_back('\0');
@@ -56,6 +60,8 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
     key.push_back(static_cast<char>('0' + std::min<std::uint8_t>(align, 2)));
     const auto wrap_px = static_cast<std::uint32_t>(std::lround(std::min(wrap_lines, 1000.0f) * kWorldTextLinePixels));
     key.append(std::to_string(wrap_px));
+    key.push_back('\0');
+    key.append(font);
     if (auto it = world_texts_.find(key); it != world_texts_.end()) {
         it->second.last_used = world_text_frame_;
         return &it->second;
@@ -80,6 +86,34 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
         }
     }
     if (stack->empty()) return make_error(ErrorCode::DeviceError, "built-in fonts failed to load");
+    const text::FontStack* use = stack.get();
+    if (!font.empty()) {
+        // A project font first, with the built-in faces behind it for glyphs it lacks (ADR-0426).
+        std::string fkey(font);
+        fkey.push_back('\0');
+        fkey.push_back(bold ? 'b' : 'm');
+        auto fit = world_font_custom_.find(fkey);
+        if (fit == world_font_custom_.end()) {
+            auto custom = std::make_shared<text::FontStack>();
+            if (db_) {
+                if (auto path = fs::resolve_under(db_->assets_dir(), font)) {
+                    if (auto bytes = fs::read_binary(*path, 64ull << 20)) {
+                        auto face = text::Font::create({reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()},
+                                                       std::string(font));
+                        if (face) {
+                            custom->add(std::move(face).value());
+                            for (const auto& f : stack->faces()) custom->add(f);
+                        } else {
+                            VICTUS_LOG_WARN("runtime", "TextRender font '{}': {}", font, face.error().message);
+                        }
+                    }
+                }
+            }
+            if (custom->empty()) VICTUS_LOG_WARN("runtime", "TextRender font '{}' could not be loaded; using the built-in font", font);
+            fit = world_font_custom_.emplace(std::move(fkey), std::move(custom)).first;
+        }
+        if (!fit->second->empty()) use = fit->second.get();
+    }
     // A typed "\n" (backslash, n) is a line break too, since the Inspector edits one line.
     std::string shaped;
     shaped.reserve(str.size());
@@ -94,8 +128,19 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
     text::LayoutOptions lo;
     lo.size = kWorldTextLinePixels;
     lo.wrap_width = static_cast<float>(wrap_px);
+    // Too wide or tall for one texture: draw at fewer pixels per line rather than cut it off.
+    {
+        const text::Layout probe = text::layout_text(*use, shaped, lo);
+        const float extent = std::max(probe.width(), probe.height()) + 2.0f * kWorldTextPadding;
+        const auto cap = static_cast<float>(kWorldTextMaxPixels);
+        if (extent > cap) {
+            const float k = std::max(cap / extent * 0.98f, 4.0f / kWorldTextLinePixels);
+            lo.size = std::max(4.0f, std::floor(kWorldTextLinePixels * k));
+            lo.wrap_width = static_cast<float>(wrap_px) * (lo.size / kWorldTextLinePixels);
+        }
+    }
     const auto ta = align == 0 ? text::TextAlign::Left : align == 2 ? text::TextAlign::Right : text::TextAlign::Center;
-    const text::TextBitmap bmp = text::rasterize_text(*stack, shaped, lo, ta, kWorldTextPadding, 2048);
+    const text::TextBitmap bmp = text::rasterize_text(*use, shaped, lo, ta, kWorldTextPadding, kWorldTextMaxPixels);
     if (bmp.empty()) return make_error(ErrorCode::InvalidArgument, "nothing to draw");
     render::Image img;
     img.width = bmp.width;
@@ -110,7 +155,7 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
     auto tex = ctx_->create_texture(img, opt);
     if (!tex) return std::move(tex).error();
     WorldText& wt = world_texts_[key];
-    wt = {*tex, bmp.width, bmp.height, bmp.lines, world_text_frame_};
+    wt = {*tex, bmp.width, bmp.height, bmp.lines, world_text_frame_, lo.size};
     return &wt;
 }
 
@@ -2634,20 +2679,23 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     // World-space text (ADR-0424): cached text textures on double-sided cards, like 3D sprites.
     assets.trim_world_text();
     if (w.count<gameplay::TextRenderComponent>() > 0) {
+        const gameui::Localization* loc = gameui::localization_of(scene);
         const render::GpuMesh* card = assets.primitive("plane");
         const math::Mat4 camera_basis = math::inverse(camera.view);
         const math::Mat4 stand_up = math::Mat4::rotation(math::Quat::axis_angle({1, 0, 0}, math::radians(90.0f)));
         w.each<gameplay::TextRenderComponent, WorldTransform>([&](Entity entity, const gameplay::TextRenderComponent& tr,
                                                                  const WorldTransform& wt) {
-            if (!tr.visible || tr.text.empty() || !(tr.size > 0) || !std::isfinite(tr.size) || tr.color.a <= 0) return;
+            if (!tr.visible || (tr.text.empty() && tr.key.empty()) || !(tr.size > 0) || !std::isfinite(tr.size) || tr.color.a <= 0) return;
             if (!card) {
                 ++stats.missing_assets;
                 return;
             }
             const float wrap = tr.max_width > 0 && std::isfinite(tr.max_width) ? tr.max_width / tr.size : 0.0f;
-            auto text = assets.world_text(tr.text, tr.bold, static_cast<std::uint8_t>(tr.align), wrap);
+            const std::string shown = gameui::shown_text(tr.text, tr.key, static_cast<gameui::TextCount>(tr.plural), tr.count, loc);
+            if (shown.empty()) return;
+            auto text = assets.world_text(shown, tr.bold, static_cast<std::uint8_t>(tr.align), wrap, tr.font);
             if (!text) return; // only blank text has nothing to draw
-            const float mpp = tr.size / GpuAssetCache::kWorldTextLinePixels; // metres per texel
+            const float mpp = tr.size / (*text)->pixels_per_line; // metres per texel
             const float cw = static_cast<float>((*text)->width) * mpp, ch = static_cast<float>((*text)->height) * mpp;
             render::Material m;
             m.base_color_texture = (*text)->texture;

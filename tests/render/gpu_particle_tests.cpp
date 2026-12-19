@@ -8,6 +8,7 @@
 #include "victus/render/scene_renderer.hpp"
 #include "victus/render/sprite_batch.hpp"
 #include "victus/runtime/scene_rendering.hpp"
+#include "victus/gameui/localization.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -1512,4 +1513,51 @@ TEST_CASE("gpu particles: TextRender draws world-space text from a cached textur
     s.world().get<gameplay::TextRenderComponent>(sign)->text = "   ";
     const auto [es3, px3] = shot();
     CHECK(es3.world_texts == 0);
+}
+
+TEST_CASE("gpu particles: TextRender shows translations and scales down very wide text (ADR-0426)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    gameplay::register_components();
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    // Wide text is drawn at fewer pixels per line instead of being cut off.
+    const std::string wide(300, 'W');
+    auto big = assets.world_text(wide, false, 1, 0);
+    REQUIRE(big.ok());
+    CHECK((*big)->width <= runtime::GpuAssetCache::kWorldTextMaxPixels);
+    CHECK((*big)->pixels_per_line < runtime::GpuAssetCache::kWorldTextLinePixels);
+    CHECK((*big)->pixels_per_line >= 4.0f);
+    auto small = assets.world_text("Hi", false, 1, 0);
+    REQUIRE(small.ok());
+    CHECK((*small)->pixels_per_line == doctest::Approx(runtime::GpuAssetCache::kWorldTextLinePixels));
+    // A font that cannot be loaded (no database here) falls back to the built-in faces.
+    auto fallback = assets.world_text("Hi", false, 1, 0, "fonts/missing.ttf");
+    REQUIRE(fallback.ok());
+    CHECK((*fallback)->width == (*small)->width);
+
+    // A keyed TextRender draws its translation: the texture matches the translated string.
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam);
+    s.world().get<scene::Transform>(cam)->position = {0, 0, 5};
+    auto& tr = s.world().add<gameplay::TextRenderComponent>(s.create("Sign"));
+    tr.text = "EXIT";
+    tr.key = "sign.exit";
+    auto loc = std::make_shared<gameui::Localization>("en");
+    auto table = gameui::StringTable::parse(R"({"strings":{"sign":{"exit":"A much longer translated sign"}}})");
+    REQUIRE(table.ok());
+    loc->add("en", std::move(table).value());
+    gameui::bind_localization(s, loc);
+    s.update_transforms();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    const runtime::ExtractStats es = runtime::extract_scene(s, assets, *sr.value(), {}, nullptr);
+    CHECK(es.world_texts == 1);
+    auto translated = assets.world_text("A much longer translated sign", false, 1, 0);
+    auto literal = assets.world_text("EXIT", false, 1, 0);
+    REQUIRE(translated.ok());
+    REQUIRE(literal.ok());
+    // The extraction made the translated texture; asking for EXIT made one more.
+    CHECK(assets.world_text_count() == 5);
+    CHECK((*translated)->width > (*literal)->width * 3);
 }

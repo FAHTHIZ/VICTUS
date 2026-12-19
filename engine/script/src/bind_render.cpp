@@ -20,8 +20,13 @@ int entity_set_text(lua_State* L) {
         field->text.assign(text, len); // text fields: no change event (scripts already know)
         return 0;
     }
+    if (auto* tr = s.world().get<gameplay::TextRenderComponent>(e); tr && !s.world().has<gameui::UiTextComponent>(e)) {
+        tr->text.assign(text, len); // world-space text (ADR-0424)
+        tr->key.clear();
+        return 0;
+    }
     auto* t = s.world().get<gameui::UiTextComponent>(e);
-    if (!t) luaL_error(L, "entity has no UiText or UiTextInput component");
+    if (!t) luaL_error(L, "entity has no UiText, UiTextInput or TextRender component");
     t->text.assign(text, len);
     t->key.clear(); // literal text from a script replaces any localization key
     return 0;
@@ -90,9 +95,10 @@ int entity_scroll(lua_State* L) {
 int entity_set_text_key(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
-    auto* t = s.world().get<gameui::UiTextComponent>(e);
-    if (!t) luaL_error(L, "entity has no UiText component");
-    t->key = lua_isnoneornil(L, 2) ? std::string() : std::string(luaL_checkstring(L, 2));
+    std::string key = lua_isnoneornil(L, 2) ? std::string() : std::string(luaL_checkstring(L, 2));
+    if (auto* t = s.world().get<gameui::UiTextComponent>(e)) t->key = std::move(key);
+    else if (auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) tr->key = std::move(key);
+    else luaL_error(L, "entity has no UiText or TextRender component");
     return 0;
 }
 
@@ -102,9 +108,11 @@ int entity_set_text_count(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
     auto* t = s.world().get<gameui::UiTextComponent>(e);
-    if (!t) luaL_error(L, "entity has no UiText component");
+    auto* tr = t ? nullptr : s.world().get<gameplay::TextRenderComponent>(e);
+    if (!t && !tr) luaL_error(L, "entity has no UiText or TextRender component");
     const auto n = static_cast<float>(luaL_checknumber(L, 2));
-    gameui::TextCount kind = t->plural == gameui::TextCount::None ? gameui::TextCount::Cardinal : t->plural;
+    const gameui::TextCount was = t ? t->plural : static_cast<gameui::TextCount>(tr->plural);
+    gameui::TextCount kind = was == gameui::TextCount::None ? gameui::TextCount::Cardinal : was;
     if (!lua_isnoneornil(L, 3)) {
         const std::string_view k = luaL_checkstring(L, 3);
         if (k == "cardinal") kind = gameui::TextCount::Cardinal;
@@ -112,8 +120,13 @@ int entity_set_text_count(lua_State* L) {
         else if (k == "none") kind = gameui::TextCount::None;
         else luaL_error(L, "set_text_count: kind must be \"cardinal\", \"ordinal\" or \"none\"");
     }
-    t->count = n;
-    t->plural = kind;
+    if (t) {
+        t->count = n;
+        t->plural = kind;
+    } else {
+        tr->count = n;
+        tr->plural = static_cast<gameplay::TextRenderComponent::Count>(kind);
+    }
     return 0;
 }
 
@@ -121,9 +134,11 @@ int entity_set_text_count(lua_State* L) {
 int entity_shown_text(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
-    const auto* t = s.world().get<gameui::UiTextComponent>(e);
-    if (!t) luaL_error(L, "entity has no UiText component");
-    const std::string out = gameui::shown_text(*t, &host_of(L).loc());
+    std::string out;
+    if (const auto* t = s.world().get<gameui::UiTextComponent>(e)) out = gameui::shown_text(*t, &host_of(L).loc());
+    else if (const auto* tr = s.world().get<gameplay::TextRenderComponent>(e))
+        out = gameui::shown_text(tr->text, tr->key, static_cast<gameui::TextCount>(tr->plural), tr->count, &host_of(L).loc());
+    else luaL_error(L, "entity has no UiText or TextRender component");
     lua_pushlstring(L, out.data(), out.size());
     return 1;
 }
@@ -133,6 +148,7 @@ int entity_text(lua_State* L) {
     const Entity e = check_live(L, 1, s);
     const auto* t = s.world().get<gameui::UiTextComponent>(e);
     if (t) lua_pushlstring(L, t->text.data(), t->text.size());
+    else if (const auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) lua_pushlstring(L, tr->text.data(), tr->text.size());
     else if (const auto* field = s.world().get<gameui::UiTextInputComponent>(e)) lua_pushlstring(L, field->text.data(), field->text.size());
     else lua_pushnil(L);
     return 1;
@@ -150,7 +166,8 @@ int entity_set_visible(lua_State* L) {
     else if (auto* sp = s.world().get<scene::SpriteComponent>(e)) sp->visible = v;
     else if (auto* l = s.world().get<scene::LightComponent>(e)) l->enabled = v;
     else if (auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) l2->enabled = v;
-    else luaL_error(L, "entity has no UiRect, UiCanvas, MeshRenderer, Sprite, Light or Light2D component");
+    else if (auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) tr->visible = v;
+    else luaL_error(L, "entity has no UiRect, UiCanvas, MeshRenderer, Sprite, Light, Light2D or TextRender component");
     return 0;
 }
 
@@ -163,6 +180,7 @@ int entity_visible(lua_State* L) {
     else if (const auto* sp = s.world().get<scene::SpriteComponent>(e)) lua_pushboolean(L, sp->visible);
     else if (const auto* l = s.world().get<scene::LightComponent>(e)) lua_pushboolean(L, l->enabled);
     else if (const auto* l2 = s.world().get<gameplay::Light2DComponent>(e)) lua_pushboolean(L, l2->enabled);
+    else if (const auto* tr = s.world().get<gameplay::TextRenderComponent>(e)) lua_pushboolean(L, tr->visible);
     else lua_pushnil(L);
     return 1;
 }

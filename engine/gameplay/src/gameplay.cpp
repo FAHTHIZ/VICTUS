@@ -580,6 +580,11 @@ void register_components() {
         using TR = TextRenderComponent;
         scene::Schema<TR>("TextRender", "Rendering")
             .field(&TR::text, "text", {.tooltip = "What it says; a line break or \\n starts a new line"})
+            .field(&TR::key, "key", {.tooltip = "Localization key (assets/localization/<locale>.vstrings); empty = show text"})
+            .enumeration(&TR::plural, "plural", {"none", "cardinal", "ordinal"},
+                         {.tooltip = "Pick the key's plural form for count (\"1 coin\" / \"5 coins\", \"1st\" / \"2nd\")"})
+            .field(&TR::count, "count", {.speed = 1.0f, .tooltip = "Number for the plural form and {count}"})
+            .field(&TR::font, "font", {.tooltip = "Font asset path under assets/ (.ttf/.otf); empty = built-in"})
             .field(&TR::size, "size", {.min = 0.001f, .max = 1000, .speed = 0.01f, .tooltip = "Line height in metres"})
             .field(&TR::color, "color")
             .enumeration(&TR::align, "align", {"left", "center", "right"})
