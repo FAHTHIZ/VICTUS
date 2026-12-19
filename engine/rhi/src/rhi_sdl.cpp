@@ -320,7 +320,18 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         VICTUS_LOG_WARN("rhi", "{}; running on OpenGL ES 3.0 without compute", device.error().message);
         return fallback;
     }
-    const SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
+    // DXIL (ADR-0466) is offered only when Direct3D 12 is asked for (preferred_driver or the
+    // SDL_GPU_DRIVER hint) or when no Vulkan/Metal device exists: SDL tries D3D12 before Vulkan,
+    // so offering DXIL unconditionally would silently move every Windows user off the
+    // validated Vulkan path.
+    // VICTUS_GPU_DRIVER names the SDL_GPU driver ("vulkan", "direct3d12", "metal") like it
+    // already selects "gles" above.
+    std::string driver_name = desc.preferred_driver;
+    if (const char* env = SDL_getenv("VICTUS_GPU_DRIVER"); driver_name.empty() && env && *env) driver_name = env;
+    const char* driver_hint = SDL_getenv("SDL_GPU_DRIVER");
+    const bool want_d3d12 = driver_name == "direct3d12" || (driver_name.empty() && driver_hint && std::string_view(driver_hint) == "direct3d12");
+    SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
+    bool dxil = want_d3d12;
     // Optional Vulkan features are relaxed for Android coverage. VICTUS shaders never write
     // gl_ClipDistance or draw indirect with a first instance, and no pipeline uses depth clamping by
     // default, so those are always off: Mali-G52-class drivers lack depthClamp and shaderClipDistance,
@@ -342,12 +353,12 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, desc.low_power);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
+        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, dxil);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, anisotropy);
-        if (!desc.preferred_driver.empty())
-            SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, desc.preferred_driver.c_str());
+        if (!driver_name.empty()) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, driver_name.c_str());
 #ifdef SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER
         Vulkan12Features vk12;
         SDL_GPUVulkanOptions vk{};
@@ -379,9 +390,21 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         const std::string first = SDL_GetError();
         anisotropy = false;
         dev = try_create(false, false);
+        if (!dev && !dxil && driver_name.empty() && !(driver_hint && *driver_hint)) {
+            // Last resort: a Windows machine without a Vulkan driver can still run on D3D12.
+            dxil = true;
+            anisotropy = true;
+            dev = try_create(true, false);
+            if (!dev) {
+                anisotropy = false;
+                dev = try_create(false, false);
+            }
+            if (dev) VICTUS_LOG_WARN("rhi", "no Vulkan/Metal device ({}); using {}", first, SDL_GetGPUDeviceDriver(dev));
+        }
         if (!dev) return make_error(ErrorCode::DeviceError, std::format("no compatible GPU device: {}", first));
-        VICTUS_LOG_WARN("rhi", "GPU device created without anisotropic filtering ({})", first);
+        if (!anisotropy) VICTUS_LOG_WARN("rhi", "GPU device created without anisotropic filtering ({})", first);
     }
+    if (dxil) formats |= SDL_GPU_SHADERFORMAT_DXIL;
 
     auto device = std::unique_ptr<Device>(new Device());
     device->device_ = dev;
@@ -605,6 +628,10 @@ Result<ShaderHandle> Device::create_shader(const ShaderDesc& desc) {
         ci.code = reinterpret_cast<const Uint8*>(desc.msl.data());
         ci.code_size = desc.msl.size();
         if (entry == "main") entry = "main0"; // SPIRV-Cross renames main for MSL
+    } else if ((impl_->formats & SDL_GPU_SHADERFORMAT_DXIL) && !desc.dxil.empty()) {
+        ci.format = SDL_GPU_SHADERFORMAT_DXIL; // SPIRV-Cross keeps "main" for HLSL
+        ci.code = desc.dxil.data();
+        ci.code_size = desc.dxil.size();
     } else {
         return make_error(ErrorCode::Unsupported, std::format("shader '{}' has no bytecode for backend {}", desc.name, caps_.driver_name));
     }
@@ -713,6 +740,10 @@ Result<ComputePipelineHandle> Device::create_compute_pipeline(const ComputePipel
         ci.code = reinterpret_cast<const Uint8*>(desc.msl.data());
         ci.code_size = desc.msl.size();
         if (entry == "main") entry = "main0";
+    } else if ((impl_->formats & SDL_GPU_SHADERFORMAT_DXIL) && !desc.dxil.empty()) {
+        ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+        ci.code = desc.dxil.data();
+        ci.code_size = desc.dxil.size();
     } else {
         return make_error(ErrorCode::Unsupported,
                           std::format("compute shader '{}' has no bytecode for backend {}", desc.name, caps_.driver_name));

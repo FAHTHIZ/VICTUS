@@ -20,6 +20,7 @@ Result<rhi::ShaderHandle> create_builtin_shader(rhi::Device& device, std::string
     d.spirv = s->spirv;
     d.msl = s->msl;
     d.glsl_es = s->glsl_es;
+    d.dxil = s->dxil;
     d.samplers = s->samplers;
     d.storage_textures = s->storage_textures;
     d.storage_buffers = s->storage_buffers;
@@ -36,6 +37,7 @@ Result<rhi::ComputePipelineHandle> create_builtin_compute_pipeline(rhi::Device& 
     d.name = std::string(name);
     d.spirv = s->spirv;
     d.msl = s->msl;
+    d.dxil = s->dxil;
     d.samplers = s->samplers;
     d.readonly_storage_textures = s->storage_textures;
     d.readonly_storage_buffers = s->storage_buffers;
