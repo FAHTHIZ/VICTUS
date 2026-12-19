@@ -2185,6 +2185,70 @@ TEST_CASE("editor: File > Previous Versions lists earlier saves and restores one
     CHECK(h.ed->scene_versions_open());
 }
 
+TEST_CASE("editor: Previous Versions restores prefabs and victus.project (ADR-0461)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MoreVersions", "MoreVersions", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->save_scene().ok());
+
+    // Project settings: two saves keep two earlier versions; restoring brings the old name back.
+    const std::string original = h.ed->project()->settings().name;
+    h.ed->project()->settings().name = "Renamed Once";
+    REQUIRE(h.ed->project()->save().ok());
+    h.ed->project()->settings().name = "Renamed Twice";
+    REQUIRE(h.ed->project()->save().ok());
+    const auto pv = h.ed->file_versions("victus.project");
+    REQUIRE(pv.size() >= 2);
+    CHECK(pv[0].valid);
+    CHECK(pv[0].entities == 0);
+    REQUIRE(h.ed->restore_file_version("victus.project", 1).ok());
+    CHECK(h.ed->project()->settings().name == "Renamed Once");
+    REQUIRE(h.ed->restore_file_version("victus.project", 1).ok()); // undo the restore
+    CHECK(h.ed->project()->settings().name == "Renamed Twice");
+    CHECK_FALSE(h.ed->restore_file_version("victus.project", 9).ok());
+    CHECK_FALSE(h.ed->restore_file_version("textures/nope.png", 1).ok());
+
+    // A prefab saved twice: restoring version 1 updates its instance in the scene.
+    const Entity lamp = h.ed->create_entity(editor::Primitive::Cube);
+    h.ed->rename(lamp, "Crate");
+    const Entity bulb = h.ed->create_entity(editor::Primitive::PointLight, lamp);
+    auto made = h.ed->create_prefab(lamp, "prefabs/crate.vprefab");
+    REQUIRE(made.ok());
+    auto& world = h.ed->edit_scene().world();
+    world.get<scene::LightComponent>(bulb)->intensity = 2.0f;
+    REQUIRE(h.ed->apply_prefab(bulb).ok());
+    world.get<scene::LightComponent>(bulb)->intensity = 3.0f;
+    REQUIRE(h.ed->apply_prefab(bulb).ok());
+    REQUIRE(h.ed->save_scene().ok());
+    const auto prefab_versions = h.ed->file_versions("prefabs/crate.vprefab");
+    REQUIRE(prefab_versions.size() == 2);
+    CHECK(prefab_versions[0].entities >= 1);
+    const auto files = h.ed->versioned_files();
+    CHECK(std::any_of(files.begin(), files.end(), [](const editor::VersionedFile& f) { return f.path == "prefabs/crate.vprefab"; }));
+    CHECK(std::any_of(files.begin(), files.end(), [](const editor::VersionedFile& f) { return f.path == "victus.project"; }));
+    CHECK(files.front().path == h.ed->scene_path());
+    // Unsaved scene edits block a prefab restore (it rewrites instances).
+    (void)h.ed->create_entity(editor::Primitive::Sphere);
+    CHECK_FALSE(h.ed->restore_file_version("prefabs/crate.vprefab", 1).ok());
+    h.ed->undo();
+    REQUIRE_FALSE(h.ed->dirty());
+    REQUIRE(h.ed->restore_file_version("prefabs/crate.vprefab", 1).ok());
+    const auto intensity = [&] {
+        const Entity b = h.ed->edit_scene().children(h.ed->edit_scene().find_by_name("Crate")).at(0);
+        return h.ed->edit_scene().world().get<scene::LightComponent>(b)->intensity;
+    };
+    CHECK(intensity() == doctest::Approx(2.0f));
+    h.frames(2); // the hot reloader sees our own write and leaves the instance alone
+    CHECK(intensity() == doctest::Approx(2.0f));
+
+    h.ed->open_file_versions("prefabs/crate.vprefab");
+    h.frames(2);
+    CHECK(h.ed->scene_versions_open());
+    (void)original;
+}
+
 TEST_CASE("editor: unsaved edits are autosaved and recovered after a crash") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;

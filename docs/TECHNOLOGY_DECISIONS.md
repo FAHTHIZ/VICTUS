@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0461: Previous Versions for prefabs and victus.project
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** ADR-0430 added File > Previous Versions for the open scene only. Prefabs and `victus.project` are also saved with `fs::write_safely`, so they already keep two verified earlier saves beside them. A bad Apply to a prefab, or a settings change that broke the game, still had no way back from the Studio.
+
+**Decision.**
+- `Editor::versioned_files()` lists every file with earlier saves: the open scene first, then `victus.project` and each prefab asset. `file_versions(file)` and `restore_file_version(file, generation)` work on any of them, and `scene_versions` and `restore_scene_version` now call them.
+- The Previous Versions window has a file picker. Prefabs and scenes also get Previous Versions... in the Assets right-click menu, which opens the window on that file.
+- Every restore checks the chosen version first: scenes load into a probe scene, prefabs go through `parse_prefab`, and project settings are opened from a scratch copy with `Project::open`. Then `fs::restore_generation` runs with the matching document validator, so the replaced save becomes version 1 and the restore can be undone the same way.
+- After a restore, the open scene is reopened. A restored prefab updates its instances in the open scene and is recorded as the Studio's own write, so the hot reloader does not apply it twice. A restored `victus.project` replaces the in-memory settings.
+- Restores are refused while playing. Restoring the open scene or a prefab is also refused while the scene has unsaved edits, because both rewrite the open scene.
+
+**Consequences.** There are still only two generations per file, there is no preview or diff of a version, and materials, tile sets and editor layout keep no history. Settings that are read once at startup, such as the window size, take effect on the next Play or when the project is reopened.
+
 ### ADR-0460: Environment queries for behaviour trees
 
 **Status:** Accepted (2026-12-19).
