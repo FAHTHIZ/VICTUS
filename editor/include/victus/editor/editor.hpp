@@ -137,13 +137,21 @@ struct HelpTopic {
 // "create project"), what the user can do about it, and the technical detail last.
 [[nodiscard]] std::string startup_error_text(std::string_view stage, const Error& error);
 
-// An earlier verified save of the open scene (File > Previous Versions, ADR-0430).
+// An earlier verified save of a scene, prefab or victus.project (File > Previous Versions,
+// ADR-0430, ADR-0461).
 struct SceneVersion {
     std::uint32_t generation{0}; // 1 = the save before the current one
     std::int64_t modified_unix{0};
     std::uint64_t bytes{0};
-    std::size_t entities{0};     // entities in the saved document
+    std::size_t entities{0};     // entities in the saved document (0 for victus.project)
     bool valid{false};           // parses as JSON
+};
+
+// A file Previous Versions can restore: the open scene, a prefab asset or the project settings.
+struct VersionedFile {
+    std::string path;            // asset path, or "victus.project" for the project settings
+    std::string label;           // "Scene: levels/one.vscene", "Prefab: ...", "Project settings"
+    std::size_t versions{0};
 };
 
 // A sample project the launcher offers (a folder under EditorOptions::samples_dir).
@@ -1412,6 +1420,15 @@ public:
     // loads, makes it the current file (the replaced save becomes version 1) and reopens it.
     [[nodiscard]] std::vector<SceneVersion> scene_versions() const;
     [[nodiscard]] Status restore_scene_version(std::uint32_t generation);
+    // Every file with earlier saves (ADR-0461): the open scene first, then victus.project and prefabs.
+    [[nodiscard]] std::vector<VersionedFile> versioned_files() const;
+    [[nodiscard]] std::vector<SceneVersion> file_versions(std::string_view file) const;
+    [[nodiscard]] Status restore_file_version(std::string_view file, std::uint32_t generation);
+    // Opens Previous Versions on `file` (empty: the open scene).
+    void open_file_versions(std::string file) {
+        versions_file_ = std::move(file);
+        show_scene_versions_ = true;
+    }
     void open_scene_versions() noexcept { show_scene_versions_ = true; }
     [[nodiscard]] bool scene_versions_open() const noexcept { return show_scene_versions_; }
     [[nodiscard]] bool trash_open() const noexcept { return show_trash_; }
@@ -1818,6 +1835,7 @@ private:
     bool show_asset_refs_{false};
     bool show_trash_{false};
     bool show_scene_versions_{false};
+    std::string versions_file_; // the file Previous Versions shows (empty: the open scene)
     void draw_scene_versions();
     bool confirm_empty_trash_{false};
     Uuid asset_focus_;

@@ -261,6 +261,10 @@ void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
     if (ImGui::MenuItem("Find References")) open_asset_references(r.uuid);
     if (ImGui::MenuItem("Rename or Move...", "F2")) begin_rename_asset(r.uuid);
     if (ImGui::MenuItem("Delete...", "Delete")) begin_delete_asset(r.uuid);
+    if (r.kind == assets::AssetKind::Prefab) {
+        const bool has = !file_versions(r.path).empty();
+        if (ImGui::MenuItem("Previous Versions...", nullptr, false, has)) open_file_versions(r.path);
+    }
     ImGui::Separator();
     if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(r.path.c_str());
     if (ImGui::MenuItem("Copy ID")) ImGui::SetClipboardText(r.uuid.to_string().c_str());
