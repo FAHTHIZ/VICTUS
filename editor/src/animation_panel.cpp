@@ -191,7 +191,7 @@ void Editor::draw_animation_panel() {
     anim_edit_tab_drawn_ = false;
     const std::string path = a->controller;
     ImGui::TextDisabled("%s", path.c_str());
-    if (ImGui::BeginTabBar("##animtabs")) {
+    if (ImGui::BeginTabBar("##animtabs", ImGuiTabBarFlags_DrawSelectedOverline)) {
         const int request = std::exchange(anim_tab_request_, 0);
         if (ImGui::BeginTabItem("Inspect", nullptr, request == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
             draw_animation_inspect(e);

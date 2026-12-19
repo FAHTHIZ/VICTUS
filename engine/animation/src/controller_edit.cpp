@@ -260,6 +260,96 @@ Status remove_parameter(Controller& c, std::int32_t parameter) {
     return {};
 }
 
+// ---- layers (ADR-0489) ----
+
+std::string unique_layer_name(const Controller& c, std::string_view base) {
+    return unique(base, [&](std::string_view n) { return c.find_layer(n) >= 0; });
+}
+
+Result<std::int32_t> add_layer(Controller& c, std::string_view name) {
+    if (auto st = check_name(name, "layer"); !st) return st.error();
+    if (c.find_layer(name) >= 0) return invalid(std::format("a layer named \"{}\" already exists", name));
+    if (c.layers.size() >= Controller::kMaxLayers) return make_error(ErrorCode::LimitExceeded, "animation controller: too many layers");
+    auto m = std::make_shared<Controller>();
+    m->name = c.name;
+    m->parameters = c.parameters;
+    ControllerState empty;
+    empty.name = "Empty";
+    m->states.push_back(std::move(empty));
+    ControllerLayer l;
+    l.name = std::string(name);
+    l.machine = std::move(m);
+    c.layers.push_back(std::move(l));
+    return static_cast<std::int32_t>(c.layers.size() - 1);
+}
+
+Status rename_layer(Controller& c, std::int32_t layer, std::string_view name) {
+    if (layer < 0 || static_cast<std::size_t>(layer) >= c.layers.size()) return invalid("no such layer");
+    ControllerLayer& l = c.layers[static_cast<std::size_t>(layer)];
+    if (l.name == name) return {};
+    if (auto st = check_name(name, "layer"); !st) return st;
+    if (c.find_layer(name) >= 0) return invalid(std::format("a layer named \"{}\" already exists", name));
+    l.name = std::string(name);
+    return {};
+}
+
+Status remove_layer(Controller& c, std::int32_t layer) {
+    if (layer < 0 || static_cast<std::size_t>(layer) >= c.layers.size()) return invalid("no such layer");
+    c.layers.erase(c.layers.begin() + layer);
+    return {};
+}
+
+Status move_layer(Controller& c, std::int32_t layer, std::int32_t to) {
+    const auto n = static_cast<std::int32_t>(c.layers.size());
+    if (layer < 0 || layer >= n || to < 0 || to >= n) return invalid("no such layer");
+    if (layer == to) return {};
+    ControllerLayer l = std::move(c.layers[static_cast<std::size_t>(layer)]);
+    c.layers.erase(c.layers.begin() + layer);
+    c.layers.insert(c.layers.begin() + to, std::move(l));
+    return {};
+}
+
+MaskMode layer_mask_mode(const ControllerLayer& l, std::string_view node, float* weight) {
+    if (std::find(l.mask.begin(), l.mask.end(), node) != l.mask.end()) return MaskMode::Include;
+    if (std::find(l.exclude.begin(), l.exclude.end(), node) != l.exclude.end()) return MaskMode::Exclude;
+    for (const auto& [n, w] : l.mask_weights)
+        if (n == node) {
+            if (weight) *weight = w;
+            return MaskMode::Weight;
+        }
+    return MaskMode::None;
+}
+
+Status set_layer_mask(Controller& c, std::int32_t layer, std::string_view node, MaskMode mode, float weight) {
+    if (layer < 0 || static_cast<std::size_t>(layer) >= c.layers.size()) return invalid("no such layer");
+    if (node.empty() || node.size() > 256) return invalid("a mask entry needs a node name");
+    ControllerLayer& l = c.layers[static_cast<std::size_t>(layer)];
+    std::erase(l.mask, node);
+    std::erase(l.exclude, node);
+    std::erase_if(l.mask_weights, [&](const auto& e) { return e.first == node; });
+    const std::size_t entries = l.mask.size() + l.exclude.size() + l.mask_weights.size();
+    if (mode != MaskMode::None && entries >= Controller::kMaxMaskNodes)
+        return make_error(ErrorCode::LimitExceeded, "animation controller: too many mask entries");
+    switch (mode) {
+    case MaskMode::None: break;
+    case MaskMode::Include: l.mask.emplace_back(node); break;
+    case MaskMode::Exclude: l.exclude.emplace_back(node); break;
+    case MaskMode::Weight: l.mask_weights.emplace_back(std::string(node), std::clamp(weight, 0.0f, 1.0f)); break;
+    }
+    return {};
+}
+
+Status edit_machine(Controller& c, std::int32_t layer, const std::function<Status(Controller&)>& fn) {
+    if (layer < 0) return fn(c);
+    if (static_cast<std::size_t>(layer) >= c.layers.size()) return invalid("no such layer");
+    ControllerLayer& l = c.layers[static_cast<std::size_t>(layer)];
+    Controller m = l.machine ? *l.machine : Controller{};
+    m.parameters = c.parameters; // conditions and blend spaces resolve against the controller's
+    if (auto st = fn(m); !st) return st;
+    l.machine = std::make_shared<Controller>(std::move(m));
+    return {};
+}
+
 Status validate(const Controller& c) {
     auto r = Controller::from_json(c.to_json(), c.name);
     if (!r) return r.error();

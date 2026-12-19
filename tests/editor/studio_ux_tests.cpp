@@ -3733,3 +3733,78 @@ TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse inval
     h.ed->undo();
     CHECK(s.world().get<animation::AnimatorComponent>(robot)->controller.empty());
 }
+
+TEST_CASE("studio controller editor: layers, the bone-mask picker and layer states (ADR-0489)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlLayers", "CtrlLayers", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3);
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    const std::size_t layers = h.ed->edited_controller()->layers.size();
+
+    std::int32_t wave = -1;
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) -> Status {
+        auto r = animation::add_layer(c, "Wave");
+        if (!r) return std::move(r).error();
+        wave = *r;
+        return {};
+    }).ok());
+    REQUIRE(wave == static_cast<std::int32_t>(layers));
+    h.ed->select_controller_layer(wave);
+    h.frames(2); // layer settings, the layer's states
+    CHECK(h.ed->controller_layer() == wave);
+    // Mask the right arm, weight the chest, through the same calls the bone rows make.
+    const scene::Entity arm = s.find_by_name("UpperArm.R");
+    REQUIRE_FALSE(arm.is_null());
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        return animation::set_layer_mask(c, wave, "UpperArm.R", animation::MaskMode::Include);
+    }).ok());
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        return animation::set_layer_mask(c, wave, "Chest", animation::MaskMode::Weight, 0.4f);
+    }).ok());
+    // A state with the Wave clip on the layer, entered by a new trigger.
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) {
+        return animation::add_parameter(c, "wave", animation::ParamType::Trigger).ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "param");
+    }).ok());
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        return animation::edit_machine(c, wave, [](animation::Controller& m) -> Status {
+            auto st = animation::add_state(m, "Waving", "Interact");
+            if (!st) return st.error();
+            auto t = animation::add_transition(m, -1, *st);
+            if (!t) return t.error();
+            return animation::add_condition(m, *t, m.find_parameter("wave"));
+        });
+    }).ok());
+    h.frames(2);
+    CHECK(h.ed->controller_problem().empty());
+    REQUIRE(h.ed->save_controller().ok());
+
+    // The saved layer runs: firing the trigger plays Waving on the layer.
+    REQUIRE(h.ed->begin_animation_preview(robot));
+    REQUIRE(h.ed->fire_animation_trigger(robot, "wave"));
+    h.frames(3);
+    animation::AnimationSystem* sys = h.ed->animation_inspected();
+    REQUIRE(sys != nullptr);
+    const animation::ControllerStatus st = sys->controller_status(s, robot);
+    REQUIRE(st.valid);
+    REQUIRE(st.layers.size() == layers + 1);
+    CHECK(st.layers.back().name == "Wave");
+    CHECK(st.layers.back().state == "Waving");
+    CHECK(st.layers.back().affected_nodes > 0);
+    h.ed->end_animation_preview();
+
+    // Undo walks back through the layer edits; removing the layer returns the picker to Base.
+    CHECK(h.ed->undo_controller_edit());
+    CHECK(h.ed->edited_controller()->layers.back().machine->find_state("Waving") < 0);
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) { return animation::remove_layer(c, wave); }).ok());
+    h.frames(2);
+    CHECK(h.ed->controller_layer() == -1);
+    CHECK(h.ed->edited_controller()->layers.size() == layers);
+}

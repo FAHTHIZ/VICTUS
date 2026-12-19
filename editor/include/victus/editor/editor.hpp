@@ -559,6 +559,9 @@ public:
     Status edit_controller(const std::function<Status(animation::Controller&)>& fn);
     bool undo_controller_edit();
     bool redo_controller_edit();
+    // Which state machine the Edit tab shows: -1 the base layer, else a layer index.
+    void select_controller_layer(std::int32_t layer) noexcept { ctrl_layer_ = layer; }
+    [[nodiscard]] std::int32_t controller_layer() const noexcept { return ctrl_layer_; }
     [[nodiscard]] bool controller_dirty() const noexcept { return ctrl_doc_ && ctrl_doc_->dirty; }
     // Why the edited controller would not load ("" when it would).
     [[nodiscard]] std::string controller_problem() const;
@@ -2311,6 +2314,8 @@ private:
     bool show_animation_{false};
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);
+    void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
+    void draw_controller_layer(scene::Entity e, const animation::Controller& whole, std::int32_t layer);
     struct ControllerDoc {
         std::string path;
         animation::Controller c;
@@ -2320,6 +2325,8 @@ private:
     };
     std::optional<ControllerDoc> ctrl_doc_;
     std::int32_t ctrl_state_{0};   // selected state in the Edit tab
+    std::int32_t ctrl_layer_{-1};  // machine shown: -1 base, else a layer index
+    std::string ctrl_mask_filter_;
     std::string ctrl_message_;     // last refused edit
     std::string ctrl_new_param_;
     int ctrl_new_param_type_{0};

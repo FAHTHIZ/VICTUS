@@ -9,6 +9,7 @@
 #include "victus/animation/controller.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -47,6 +48,23 @@ Status remove_condition(Controller& c, std::int32_t transition, std::size_t cond
 Result<std::int32_t> add_parameter(Controller& c, std::string_view name, ParamType type, float default_value = 0);
 Status rename_parameter(Controller& c, std::int32_t parameter, std::string_view name);
 Status remove_parameter(Controller& c, std::int32_t parameter);
+
+// Layers (ADR-0489). add_layer appends an override layer whose machine has one empty state (no
+// influence until it gets a clip) and the controller's parameters. Names are unique.
+[[nodiscard]] std::string unique_layer_name(const Controller& c, std::string_view base);
+Result<std::int32_t> add_layer(Controller& c, std::string_view name);
+Status rename_layer(Controller& c, std::int32_t layer, std::string_view name);
+Status remove_layer(Controller& c, std::int32_t layer);
+Status move_layer(Controller& c, std::int32_t layer, std::int32_t to); // reorders (layers apply in order)
+// How a layer's mask lists a node: not at all, in `mask` (1), in `exclude` (0) or in
+// `mask_weights` with a 0..1 weight. Setting a mode takes the node out of the other lists.
+enum class MaskMode : std::uint8_t { None, Include, Exclude, Weight };
+[[nodiscard]] MaskMode layer_mask_mode(const ControllerLayer& l, std::string_view node, float* weight = nullptr);
+Status set_layer_mask(Controller& c, std::int32_t layer, std::string_view node, MaskMode mode, float weight = 0.5f);
+// Applies `fn` to an editable copy of a layer's state machine (the state, blend and transition
+// operations above work on it; parameters stay the controller's) and keeps it when `fn`
+// succeeds. layer -1 edits the base machine (`c` itself).
+Status edit_machine(Controller& c, std::int32_t layer, const std::function<Status(Controller&)>& fn);
 
 // The checks a load runs (Controller::from_json(to_json())).
 Status validate(const Controller& c);
