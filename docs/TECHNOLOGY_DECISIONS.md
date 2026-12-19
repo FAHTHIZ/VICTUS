@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0482: Prefab overrides of single array elements
+
+Status: Accepted (2026-12-19)
+
+Context: field overrides (ADR-0292) work on top-level fields, so editing one point of a route, one key of a gradient or one entry of a list in an instance overrode the whole list. Later prefab changes to the other entries then never reached that instance. Unity records overrides per property path down to array elements (`points.Array.data[1]`), with the array size as its own property; Unreal keeps per-element deltas for instanced arrays.
+
+Decision:
+- A `PrefabOverride::field` may name one element, `field[index]`. Older files have no brackets and load unchanged; nothing new is written unless an element is edited.
+- `override_changes` (and nested detection on Apply) reports changed elements of arrays whose elements are lists or objects (point lists, gradient keys, slot tables) when the length stayed the same. Arrays of plain numbers (vectors, colours) stay one value, as do arrays whose length changed: only a whole-field override can keep a length.
+- Coverage: a whole-component override covers its fields, a field covers its elements. Marking the wider one replaces the narrower ones; reverting a field reverts its elements; `is_field_overridden(field)` is true when any of its elements is overridden.
+- Updates write element overrides on top of the prefab's current array. An element the prefab's array no longer has is dropped with it. Apply with `field[index]` writes only that element into the prefab (a level whose array is too short takes the instance's whole array).
+- Studio marks a list field as overridden when any element is, and its Revert reverts the list.
+
+Consequences: instances keep individual edited entries while the rest of the list follows the prefab. Identity is by index: inserting into the middle of a prefab's list shifts which entry an override applies to, as in Unity. Studio cannot yet revert or apply one element on its own (the field's menu acts on the whole list).
+
 ### ADR-0481: Dialogue choices carry nested content
 
 Status: Accepted (2026-12-19)

@@ -2063,7 +2063,9 @@ bool Editor::inspect_components(Entity e) {
                 // Overridden prefab fields (ADR-0297): an accent bar at the left edge and a
                 // right-click "Revert to prefab".
                 const bool whole = std::find(overridden.begin(), overridden.end(), std::string()) != overridden.end();
-                if (!whole && std::find(overridden.begin(), overridden.end(), f.name) == overridden.end()) continue;
+                // An array field is marked when any of its elements is overridden (ADR-0482).
+                const auto mine = [&](const std::string& o) { return o == f.name || (o.starts_with(f.name + "[") && o.ends_with("]")); };
+                if (!whole && std::none_of(overridden.begin(), overridden.end(), mine)) continue;
                 const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
                 const float x = ImGui::GetWindowPos().x + 2.0f;
                 ImGui::GetWindowDrawList()->AddRectFilled({x, lo.y}, {x + 3.0f, hi.y}, ImGui::GetColorU32(ui::tokens::kInfo));
