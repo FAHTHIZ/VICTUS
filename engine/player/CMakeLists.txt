@@ -34,7 +34,6 @@ victus_add_notice("Recast & Detour 1.6.0 (zlib)" "${recastnavigation_SOURCE_DIR}
 victus_add_notice("ENet 1.3.18 (MIT)" "${enet_SOURCE_DIR}/LICENSE")
 victus_add_notice("Monocypher 4.0.3 (CC0-1.0, alternatively BSD-2-Clause)" "${monocypher_SOURCE_DIR}/LICENCE.md")
 victus_add_notice("noise-c cfe25410 (MIT)" "${noise_c_SOURCE_DIR}/COPYING")
-victus_add_notice("Goldilocks p448, included in noise-c (MIT)" "${noise_c_SOURCE_DIR}/src/crypto/goldilocks/LICENSE.txt")
 victus_add_notice("Zstandard 1.6.0 (BSD-3-Clause)" "${zstd_SOURCE_DIR}/LICENSE")
 victus_add_notice("libdeflate 1.27 (MIT)" "${libdeflate_SOURCE_DIR}/COPYING")
 victus_add_notice("miniaudio 0.11.26 (public domain or MIT-0)" "${miniaudio_SOURCE_DIR}/LICENSE")

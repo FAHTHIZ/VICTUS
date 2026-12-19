@@ -7,6 +7,8 @@
 #include "victus/graph/graph.hpp"
 #include "victus/graph/material_graph.hpp"
 
+#include <ostream>
+#include <sstream>
 #include <string>
 
 using namespace victus;
