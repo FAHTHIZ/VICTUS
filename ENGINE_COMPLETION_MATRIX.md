@@ -45,7 +45,7 @@
 | Behaviours, gameplay framework (`gameplay`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 34 tests | - |
 | In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
 | Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
-| Sequencer and cinematics (`sequencer`) | Experimental | P | Y | Y | Y | Y | Y | P | P | P | N | P | Y | 15 tests + editor tests | Copy/paste/scale of keys; curve editor multi-select; camera rails |
+| Sequencer and cinematics (`sequencer`) | Experimental | P | Y | Y | Y | Y | Y | P | P | P | N | P | Y | 15 tests + editor tests (key clipboard and scaling, ADR-0480) | Curve editor multi-select; camera rails |
 | Networking and multiplayer (`net`) | Experimental | P | Y | P | Y | Y | Y | P | Y | P | P | N | Y | 39 net cases plus the Noise vector test | Cryptographer review of the unreliable-key step on top of Noise NX (ADR-0467); interest management |
 | Studio editor (`editor`, `ui`) | Usable on Linux | P | Y | Y | P | - | Y | Y | Y | Y | P | P | Y | editor + studio_ux tests (GPU) | Real-time collaboration; undo for every panel; Windows/macOS interactive use |
 | Packaging and export (`player`, `victus export`) | Usable on host platform | P | Y | Y | Y | - | Y | Y | Y | Y | P | P | Y | export tests; CLI smoke exports every template | Cross-platform export from one machine; signed releases |
@@ -105,3 +105,5 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 2026-12-19 | `2a62817c` | DXIL for all 74 built-in shader variants, opt-in Direct3D 12 device, Windows WARP CI step (ADR-0466) | `shader compiler: built-in shaders carry validated DXIL for their stage` (local: 4/4 shader-compiler cases, 2154 assertions); WARP lane result pending |
 | 2026-12-19 | ADR-0478 commit | Deleted prefab parts stay deleted through updates, nested resolves, reloads; Studio Restore | `victus_scene_tests` 38/38 cases, 755 assertions (local headless Release); 7 of the 9 new cases fail with the skip disabled; the Studio test case is checked by CI only (local GPU build not finished) |
 | 2026-12-19 | ADR-0479 commit | FABRIK chain pole and per-joint limits; limits on both passes fix a stall (1.16 m short before, 3e-5 m after, 40 degree 4-bone case) | `victus_animation_tests` 128/128 cases, 27,542 assertions (local headless Release) |
+| 2026-12-19 | ADR-0478 follow-up | Studio test for deleted prefab parts run locally | `victus_editor_tests` sequencer and prefab cases 10/10, 670 assertions (Vulkan on llvmpipe, Release), including the ADR-0478 case |
+| 2026-12-19 | ADR-0480 commit | Sequencer key clipboard (copy, paste at playhead) and selection scaling with slope adjustment | `editor: sequencer copy, paste and scale of a key selection (ADR-0480)` 54/54 assertions (Vulkan on llvmpipe, Release) |

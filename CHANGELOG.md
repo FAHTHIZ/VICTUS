@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Sequencer keys can be copied, pasted and scaled (ADR-0480): Copy / Paste (Ctrl+C / Ctrl+V, pasting at the playhead onto the selected matching track) and Scale... (about the first key or the playhead, bezier slopes adjusted) act on the key selection as one undo step each.
+
 - IK chains take a pole and per-joint limits (ADR-0479): `IkConstraint` with `Chain` now bends toward its `pole` entity, and `joint_limits` (joint index, degrees keys) set a cone per joint; `solve_fabrik` gains a `FabrikOptions` overload. Limited chains now apply limits on both FABRIK passes, so they reach targets they used to stall short of.
 
 - Deleting a prefab part now sticks (ADR-0478): the instance records the deletion (`PrefabInstance.removed`, saved only when not empty), so prefab updates, nested resolves and reloads no longer bring the entity back. Revert brings everything back; the instance root's Overrides section lists each deleted entity with Restore; Apply writes the deletion into the prefab; unpacking keeps deletions inside nested instances. Previously a deleted prefab entity silently came back on the next update.
