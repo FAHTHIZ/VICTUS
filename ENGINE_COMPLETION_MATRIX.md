@@ -38,7 +38,7 @@
 | Audio (`audio`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 51 tests; saved mix (ADR-0458) | Never heard on a physical device; no streaming DSP graph editor |
 | AI: behaviour trees, perception, environment queries (`ai`) | Usable | P | Y | Y | Y | Y | Y | Y | P | Y | P | P | Y | 11 tests + script tests | Utility AI, more test depth for EQS |
 | Navigation 3D/2D (`navigation`) | Usable | P | Y | P | Y | Y | Y | P | Y | Y | P | P | Y | 24 tests | 2D navmesh and avoidance; off-main-thread 2D planning |
-| Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | N | Y | P | P | P | N | N | Y | traffic 17, procgen 10 | Road editor in Studio, crowds, HLOD/impostors |
+| Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | traffic 17, procgen 10, script test for `traffic.*` and routed arrival (ADR-0473) | Road editor in Studio, crowds, HLOD/impostors |
 | Terrain, foliage, vegetation (`terrain`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | 14 tests | Species assets with LODs, wind, biome brushes (docs/VEGETATION_PRODUCTION_SPEC.md) |
 | Scripting: Luau (`script`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 176 tests; debugger adapter smoke | Sandboxed mod permissions |
 | Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | N | P | Y | `tests/graph` (6 cases, document model alone, headless), `tests/script/graph_tests.cpp` (16 cases, compile and run in the script host), 3 GPU-free material-graph cases in `tests/render/gpu_material_graph_tests.cpp` | Debugging/stepping parity with Luau; no performance budget for large graphs |
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |
+| 2026-12-19 | (this commit) | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |
+| 2026-12-19 | `ba96f525` | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |
 | 2026-12-19 | `ee2d3156` | Windows GPU tests on lavapipe CI step (plan item 5, ADR-0471) | Step added; no Windows result yet (archive hashes checked locally, YAML parses) |
 | 2026-12-19 | `e3a59ac8` | Starter maps import as BC7 (plan item 7, ADR-0470) | `templates: starter material maps import as BC7` (PSNR colour 46.9 dB, normal 32.0 dB); cold `victus new` 43.5 s before and after; texture-compression asset and GPU tests pass |
 | 2026-12-19 | `e47ad63c` | Surface shaders compile on worker jobs under async loading (plan item 6, ADR-0469) | `gpu: surface shaders compile on worker jobs with asynchronous loading` plus the other surface-shader GPU tests, 8/8 cases on lavapipe (local) |
