@@ -420,7 +420,8 @@ int cmd_human(const std::vector<std::string>& a) {
         .option("name", "character name", "Human")
         .option("height", "metres from soles to the top of the head (0 = the sliders' size)", "0")
         .option("gender", "0 female .. 1 male, overrides the .mhm value")
-        .option("data", "MakeHuman asset folder (base.obj, targets/, default.mhskel ...)", VICTUS_MAKEHUMAN_DIR)
+        .option("data", "MakeHuman asset folder (base.obj, targets/, default.mhskel ...); default: VICTUS_MAKEHUMAN_DIR, "
+                        "data/makehuman beside bin/, else the source tree")
         .flag("no-eyes", "skip the eye proxy")
         .flag("no-clips", "do not copy the starter characters' clip library");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
@@ -449,7 +450,9 @@ int cmd_human(const std::vector<std::string>& a) {
         clips = std::move(m).value();
         o.clips_from = &*clips;
     }
-    auto model = assets::build_human_model(spec, fs::Path(p.get("data")), o);
+    const fs::Path data = p.has("data") ? fs::Path(p.get("data")) : assets::default_makehuman_dir();
+    if (data.empty()) return error("the MakeHuman data is not installed; pass --data <folder>");
+    auto model = assets::build_human_model(spec, data, o);
     if (!model) return error(model.error().message);
     project::CharacterValidationOptions vo;
     vo.require_controller_clips = clips.has_value();

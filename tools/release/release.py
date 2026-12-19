@@ -9,7 +9,7 @@
                                            separate archive, write SHA256SUMS.txt
 
 Packaging produces, in --out:
-  victus-<version>-<platform>.tar.gz|zip          bin/ (stripped), samples/, LICENSE, notices, docs
+  victus-<version>-<platform>.tar.gz|zip          bin/ (stripped), samples/, data/makehuman/, LICENSE, notices, docs
   victus-<version>-<platform>-symbols.tar.gz|zip  Linux: .build-id/aa/rest.debug
                                                   macOS: <exe>.dSYM, Windows: <exe>.pdb
   SHA256SUMS.txt (appended, one line per archive)
@@ -209,6 +209,12 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
         if (root / "samples" / s).is_dir():
             shutil.copytree(root / "samples" / s, stage / "samples" / s,
                             ignore=shutil.ignore_patterns(".victus", "*.vpak", "build"))
+    # MakeHuman CC0 character data for .mhm assets and `victus human` (ADR-0431).
+    makehuman = root / "third_party" / "makehuman"
+    if makehuman.is_dir():
+        shutil.copytree(makehuman, stage / "data" / "makehuman")
+    elif require_all:
+        raise ReleaseError(f"{makehuman} is missing")
     try:
         _, notes = changelog_section(version, root)
     except ReleaseError:

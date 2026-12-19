@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <map>
 #include <unordered_map>
 
@@ -137,6 +139,42 @@ std::vector<std::int32_t> match_shapes(std::span<const std::string> ours, std::s
 }
 
 } // namespace
+
+fs::Path find_makehuman_dir(const fs::Path& exe_dir, std::string_view env, const fs::Path& source_dir) {
+    const auto has_data = [](const fs::Path& d) {
+        std::error_code ec;
+        return !d.empty() && (std::filesystem::is_regular_file(d / "base.obj", ec) ||
+                              std::filesystem::is_regular_file(d / "base.obj.gz", ec));
+    };
+    if (!env.empty()) return has_data(fs::Path(env)) ? fs::Path(env) : fs::Path{};
+    if (!exe_dir.empty())
+        for (const fs::Path& c : {exe_dir.parent_path() / "data" / "makehuman", exe_dir / "data" / "makehuman"})
+            if (has_data(c)) return c;
+    return has_data(source_dir) ? source_dir : fs::Path{};
+}
+
+fs::Path default_makehuman_dir() {
+    const char* env = std::getenv("VICTUS_MAKEHUMAN_DIR");
+    fs::Path source;
+#ifdef VICTUS_MAKEHUMAN_SOURCE_DIR
+    source = VICTUS_MAKEHUMAN_SOURCE_DIR;
+#endif
+    return find_makehuman_dir(fs::executable_dir(), env ? env : "", source);
+}
+
+Result<CookedModel> import_mhm(const fs::Path& mhm, const fs::Path& makehuman_dir) {
+    if (makehuman_dir.empty())
+        return make_error(ErrorCode::NotFound, "the MakeHuman character data is not installed (data/makehuman beside the "
+                                               "Studio's bin folder, or set VICTUS_MAKEHUMAN_DIR)");
+    auto text = fs::read_text(mhm, 4u << 20);
+    if (!text) return std::move(text).error();
+    auto spec = human::parse_mhm(text.value());
+    if (!spec) return std::move(spec).error();
+    HumanModelOptions o;
+    o.name = mhm.stem().string();
+    if (o.name.empty()) o.name = "Human";
+    return build_human_model(spec.value(), makehuman_dir, o);
+}
 
 math::Color human_skin_color(const human::Phenotype& p) noexcept {
     // Linear RGB averages of MakeHuman's litsphere skin tones.
