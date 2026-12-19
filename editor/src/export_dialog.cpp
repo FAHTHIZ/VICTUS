@@ -34,7 +34,7 @@ fs::Path Editor::default_export_dir() const {
     if (!project_) return {};
     // Next to the project, not inside it: the exporter refuses folders inside the project (an
     // export there would be packed into the next export), so the old <project>/build default
-    // failed on the first press of Export (ADR-0404).
+    // failed on the first press of Export (ADR-0414).
     const fs::Path root = project_->root().lexically_normal();
     const fs::Path folder = root.has_filename() ? root : root.parent_path();
     return folder.parent_path() / (folder.filename().string() + " Export");
