@@ -356,6 +356,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Security
 
+- Zstandard 1.5.7 → 1.6.0 (CVE-2026-124851: streaming decompression of malformed data could expose uninitialised memory, plus about 20 other memory-safety fixes); `.vpak` entries decompress through it. SDL3 3.4.20 → 3.4.22 (SDL_GPU swapchain and Vulkan resolve fixes, Windows DPI and IME fixes).
 - Monocypher 4.0.2 → 4.0.3, which fixes a timing leak in Ed25519 signatures (used to sign `.vpak` packs).
 - Untrusted-input hardening for glTF, archives, project files and network packets is described in [SECURITY.md](SECURITY.md) and docs/THIRD_PARTY_AND_LICENSES.md (cgltf advisories are mitigated, not fixed upstream).
 
