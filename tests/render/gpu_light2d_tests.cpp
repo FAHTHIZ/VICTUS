@@ -383,6 +383,52 @@ TEST_CASE("gpu: 2d light - shadow casters block shadowed lights only") {
     CHECK(channel(test::pixel(c.px, W, 56, 32), 0) < 8);   // behind it
 }
 
+TEST_CASE("gpu: 2d light - soft shadows widen behind the caster (ADR-0422)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    const math::Vec2 box[4] = {{-0.1f, -0.1f}, {0.1f, -0.1f}, {0.1f, 0.1f}, {-0.1f, 0.1f}};
+    const auto scene = [&](float softness) {
+        return [=](render::SpriteBatch& b) {
+            b.set_lighting({0, 0, 0, 1});
+            render::Light2D l;
+            l.position = {-0.75f, 0};
+            l.radius = 3.0f;
+            l.shadows = true;
+            l.shadow_softness = softness;
+            b.add_light(l);
+            b.add_shadow_caster(box);
+            b.draw(full_white(true));
+        };
+    };
+    // Rows in the upper half of column x whose red lies strictly between 20 % and 80 % of the lit
+    // value at the top of that column: the width of the shadow edge there, in pixels.
+    const auto edge_width = [](const Frame& f, int x) {
+        const int lit = channel(test::pixel(f.px, W, x, 1), 0);
+        int n = 0;
+        for (int y = 1; y < 32; ++y) {
+            const int v = channel(test::pixel(f.px, W, x, y), 0);
+            if (v > lit / 5 && v < lit * 4 / 5) ++n;
+        }
+        return n;
+    };
+    const Frame hard = draw(scene(0.0f), "light2d_shadow_hard");
+    const Frame soft = draw(scene(0.25f), "light2d_shadow_soft");
+    CHECK(soft.stats.shadowed_lights == 1);
+    // Hard edges stay one or two pixels wide everywhere.
+    CHECK(edge_width(hard, 60) <= 2);
+    // Soft edges widen with distance behind the caster: sharp at contact, wide far away.
+    const int near_edge = edge_width(soft, 38), far_edge = edge_width(soft, 61);
+    CHECK(near_edge <= 3);
+    CHECK(far_edge >= 4);
+    CHECK(far_edge > near_edge);
+    // The umbra behind the caster stays dark (a light wider than the caster lets a little penumbra
+    // in even on the centre line) and the open area stays lit.
+    CHECK(channel(test::pixel(soft.px, W, 51, 32), 0) < 24);
+    CHECK(channel(test::pixel(soft.px, W, 10, 32), 0) > 150);
+    // Invalid softness falls back to hard shadows.
+    const Frame nan = draw(scene(std::nanf("")), "light2d_shadow_nan");
+    CHECK(edge_width(nan, 60) <= 2);
+}
+
 TEST_CASE("gpu: 2d light - ShadowCaster2D and sprite normal maps through SceneView") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;

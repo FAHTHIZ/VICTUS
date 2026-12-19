@@ -2781,6 +2781,7 @@ std::uint32_t extract_lights_2d(Scene& scene, render::SpriteBatch& batch) {
         out.height = l.height * (scale > 0.0f ? scale : 1.0f);
         out.shadows = l.shadows;
         out.shadow_strength = l.shadow_strength;
+        out.shadow_softness = std::isfinite(l.shadow_softness) ? std::max(l.shadow_softness, 0.0f) * (scale > 0.0f ? scale : 1.0f) : 0.0f;
         lights.push_back(out);
     });
     if (!any) return 0;

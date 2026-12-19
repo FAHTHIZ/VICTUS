@@ -58,6 +58,10 @@ struct Light2D {
     float height{1.0f};              // world units above the sprite plane, for normal-mapped sprites
     bool shadows{false};             // shadow casters block this light (ADR-0255)
     float shadow_strength{1.0f};     // 0 = no darkening, 1 = fully dark in shadow
+    // Radius of the light's emitting area in world units (ADR-0422). 0 = a point: hard shadow
+    // edges. Above 0 the edges soften with a penumbra that widens with the distance behind the
+    // caster (contact hardening): sharp where a shadow meets its caster, soft far behind it.
+    float shadow_softness{0.0f};
 };
 
 struct SpriteBatchStats {
@@ -145,7 +149,8 @@ private:
     rhi::PipelineHandle pipeline_, additive_pipeline_, lit_pipeline_, light_pipeline_, normal_pipeline_, shadow_pipeline_;
     rhi::TextureHandle light_target_, normal_target_, shadow_target_;
     bool has_normal_maps_{false}; // a lit batch this frame has a normal map
-    std::vector<math::Vec2> caster_points_, caster_fill_, shadow_vertices_;
+    std::vector<math::Vec2> caster_points_, caster_fill_;
+    std::vector<math::Vec3> shadow_vertices_; // xy world position, z occluder distance / light radius
     std::vector<Caster> casters_;
     std::vector<ShadowRange> shadow_ranges_;
     rhi::BufferHandle shadow_buffer_;
