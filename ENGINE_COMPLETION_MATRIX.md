@@ -46,7 +46,7 @@
 | In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
 | Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
 | Sequencer and cinematics (`sequencer`) | Experimental | P | Y | Y | Y | Y | Y | P | P | P | N | P | Y | 15 tests + editor tests | Copy/paste/scale of keys; curve editor multi-select; camera rails |
-| Networking and multiplayer (`net`) | Experimental | P | Y | P | Y | Y | Y | P | Y | P | P | N | Y | 38 tests | Homegrown secure handshake needs expert review or a vetted Noise implementation; interest management |
+| Networking and multiplayer (`net`) | Experimental | P | Y | P | Y | Y | Y | P | Y | P | P | N | Y | 39 net cases plus the Noise vector test | Cryptographer review of the unreliable-key step on top of Noise NX (ADR-0467); interest management |
 | Studio editor (`editor`, `ui`) | Usable on Linux | P | Y | Y | P | - | Y | Y | Y | Y | P | P | Y | editor + studio_ux tests (GPU) | Real-time collaboration; undo for every panel; Windows/macOS interactive use |
 | Packaging and export (`player`, `victus export`) | Usable on host platform | P | Y | Y | Y | - | Y | Y | Y | Y | P | P | Y | export tests; CLI smoke exports every template | Cross-platform export from one machine; signed releases |
 | Plugins and modding (`plugin`) | Usable for trusted native code | P | Y | Y | Y | P | Y | P | P | P | - | P | Y | 8 tests + plugin smoke | Sandboxed, permissioned plugins; hot reload |
@@ -80,14 +80,15 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 6 | Disk shader cache and off-render-thread surface-shader compile (graphics item 7) | - | Second load of a project with surface shaders runs zero glslang compiles | Open |
 | 7 | Compressed textures by default for 3D material imports without slowing `victus new` (graphics item 3) | - | New 3D project imports BC7 material maps; `victus new` time within 10% of today | Open |
 | 8 | Dedicated visual-scripting test suite (`tests/graph`) | - | Graph compile/execute/serialize regression tests independent of the editor | Done: `victus_graph_tests` (format versions, pin rules, connect, damaged files, material round trip; 6 cases, 270 assertions locally). The earlier "0 tests" note was wrong: 16 script-host graph cases and 3 material-graph cases already existed. The new probes of duplicate/missing links and bad ids found no bug |
-| 9 | Net secure handshake: spec-conformant Noise or vetted library, after specialist review | - | Interop test vectors from the Noise specification pass | Open (needs review; no homegrown crypto) |
+| 9 | Net secure handshake: spec-conformant Noise or vetted library, after specialist review | - | Interop test vectors from the Noise specification pass | Done (ADR-0467): noise-c Noise NX handshake and CipherStates; the cacophony vector test and 39/39 net cases (1,379 assertions) pass locally. Open: specialist review of the unreliable-key step |
 | 10 | Physical hardware runs (Windows GPU PC, Apple Silicon, Android phone) | 1, 4, 5 | `tools/hardware/run_validation.sh` results folder per device in `docs/HARDWARE_VALIDATION.md` | Blocked: needs maintainer hardware |
 
 ## Session log (evidence for each completed item)
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | `tests/graph` suite (plan item 8) | `victus_graph_tests` 6/6 cases, 270 assertions (local Release) |
+| 2026-12-19 | (this commit) | Noise NX through noise-c replaces the homegrown handshake (plan item 9, ADR-0467) | `noise: Noise_NX_25519_ChaChaPoly_BLAKE2b matches the cacophony test vector`; victus_net_tests 39/39 cases, 1,379 assertions (local Release) |
+| 2026-12-19 | `46798a34` | `tests/graph` suite (plan item 8) | `victus_graph_tests` 6/6 cases, 270 assertions (local Release) |
 | 2026-12-19 | `dfa49a44` | CI (macOS Release, run 50489239354): Studio re-export into a folder holding a previous `<Game>.app` was refused (the Studio checked only `export.json` at the top; it now shares `player::holds_previous_export` with the exporter); the Orion's Eyes blink test used a UUID-derived seed and missed the 8 s window in a few percent of runs (now seeded) | `skeleton lod: Orion's Eyes*` locally; macOS confirmation pending CI |
 | 2026-12-19 | `38fb2c02` | CI: macOS export tests read the `.app` bundle; asset walks tolerate vanishing atomic-save temp files; clang-tidy use-after-move | CI run on `main` (see GitHub Actions for `38fb2c02`) |
 | 2026-12-19 | `7aa93ebe` | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |

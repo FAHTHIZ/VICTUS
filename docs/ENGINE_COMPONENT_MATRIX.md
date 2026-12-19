@@ -19,7 +19,7 @@ This is the first deliverable of the ownership programme. Update it as evidence 
 | 9 | Export defaulted to uncompressed textures; 3D material textures still default to `none` | M | Export default fixed (ADR-0429); the import default is open |
 | 10 | No 2D navigation; no user audio buses; no sequencer video export; no cross-platform export templates | M-L | 2D navigation done (ADR-0440); video export from the CLI (ADR-0436, no Studio button yet); audio buses and cross-platform export templates open |
 | 11 | Studio did not follow OS display scaling and had no UI to restore earlier scene saves | S | Fixed (ADR-0430 for scene versions) |
-| 12 | `engine/net/src/secure.cpp` uses a homegrown NX-style handshake | M | Open: needs specialist review, then a move to a spec-conformant Noise implementation or a vetted library |
+| 12 | `engine/net/src/secure.cpp` uses a homegrown NX-style handshake | M | Done (ADR-0467): Noise_NX_25519_ChaChaPoly_BLAKE2b through noise-c, checked against the cacophony vector; the unreliable-key composition still wants specialist review |
 
 ## Workstream: Graphics and content
 
