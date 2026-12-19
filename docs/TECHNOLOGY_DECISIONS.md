@@ -3047,6 +3047,81 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0456: Long game courses on the website
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The website's lessons build one small game each in about fifteen minutes. They show the Behaviours but none of Studio 2 (ADR-0450 to ADR-0455), visual scripts, Luau, AI, audio, streaming or characters, so there was no path from a first game to a full one.
+
+**Decision.** Six long courses in `tools/website/courses.py`, written into `website/learn/course-*.html` by `build_pages.py` with the same `tutorial()` page template: a Studio 2 tour, a 2D arcade shooter, a top-down 2D adventure, a hybrid 2.5D world, a first-person game and a third-person city. Each names the engine feature behind every part of the game and shows the same feature with Behaviours, a visual script and Luau where it helps. Node titles, field names, menu paths and Luau calls are taken from the engine source (graph node registry, reflected behaviour fields, the script bindings and the Studio menus).
+
+**Consequences.** The courses must be edited when a node, field, menu or function they name changes; `check_website.py` catches broken links but not renamed UI. They have no screenshots or videos yet: capture them with `victus_editor --screenshot` when the Studio 2 panels settle.
+
+### ADR-0455: Studio panels for engine systems that had none
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The engine matrix lists systems that only had APIs, scripts or CLI commands: MIMIC humans (`victus human`, `.mhm` import), world partitioning (`victus world`), audio buses (`audio.set_volume` in Luau), and the Environment component (dozens of fields in one long Inspector list). People who do not write code could not reach them, and the Studio gave no overview of what the engine can do.
+
+**Decision.** Five new panels, each in its own source file and each built only on existing public engine APIs:
+- **Systems** (`studio_systems.cpp`): a catalogue of 35 engine systems grouped by area, with what each does, its maturity from `docs/ENGINE_COMPONENT_MATRIX.md`, how many objects in the open scene use it (counted from ECS archetypes), a button that opens its Studio tool and an "Add to selected" menu for its components.
+- **Environment** (`studio_environment.cpp`): one-click looks (Clear Day, Golden Hour, Overcast, Night, Foggy, Rain, Snow, Neutral Studio), the quality tier, the Environment fields split into sky, camera, lens, shadows, fog, clouds and weather sections (reflected field editors, one undo step per drag), Bake Lighting, and the scene's post-process, fog, reflection and light probe volumes.
+- **Audio Mixer** (`studio_audio.cpp`): a strip per engine bus with volume, mute, ducking meter, reverb send, low-pass and sidechain ducking, the shared reverb, voice statistics, every sound source with preview, and "Copy as Luau" for the settings.
+- **World** (`studio_world.cpp`): a top-down map of the scene with the streaming grid, the `.vworld` the scene streams and its cells, "Create World" through `world::partition_scene` (the code `victus world` uses; the scene is saved first and reopened as the persistent scene, after a confirmation), and the scene's streaming sources, cities, traffic, trees, water and nav mesh surfaces.
+- **Character Creator** (`studio_character.cpp`): MakeHuman's macro sliders (`human::Phenotype`), all modelling modifiers from the vendored `modeling_modifiers.json`, presets and randomize; saving writes `assets/characters/<name>.mhm`, which ADR-0431 imports as a rigged Humanoid, and "Save & Place" puts it in the scene.
+
+**Consequences.** Every system in the matrix is reachable from the Studio. The panels change no file formats. Mixer settings belong to the Studio session (the engine has no saved mixer asset yet); "Copy as Luau" is the bridge until one exists. The Character Creator has no live 3D preview; the character appears after saving. Create World rewrites the scene file, so it asks first.
+
+### ADR-0454: Studio Place panel
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Adding a light, a character or a particle effect meant knowing which menu or which component to add to an empty object. Unity's GameObject menu, Unreal's Place Actors panel and Roblox's Toolbox show ready objects as a gallery.
+
+**Decision.** A Place panel with category chips (Shapes, Lights & Camera, Characters, Gameplay, 2D, Effects, World, UI), search and a tile per ready-made object. Each tile calls the same Studio functions as the menus (`create_entity`, `make_role`, `add_character`, `add_effect` for every particle preset, `create_terrain`, `add_component`, `create_ui_element`), so placing is one undo step and produces exactly what the menus did.
+
+**Consequences.** New objects need a tile to be discoverable here; the menus keep working as before.
+
+### ADR-0453: Systems catalogue in the Studio
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** See ADR-0455; the catalogue is the entry point for "what can this engine do".
+
+**Decision.** The catalogue is a static table in `studio_systems.cpp`. Maturity labels copy `docs/ENGINE_COMPONENT_MATRIX.md` by hand.
+
+**Consequences.** When a system's maturity changes in the matrix, the table must be updated too.
+
+### ADR-0452: Redesigned Inspector
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The Inspector drew labels after widgets, in ImGui's default style, with every component as a plain header, so long components (Environment, Character Controller) were hard to scan.
+
+**Decision.** A header with the object's icon, name, prefab/children/component chips and a filter box that matches component names, categories and field names; each component is a card with a colour and icon from its reflected category and its remove control in the header; every field is a labelled row (label left, widget right, `kit::prop`). The reflected field editors are unchanged, so every component keeps working.
+
+**Consequences.** Tests that look widgets up by label keep working because `kit::prop` keeps the original `##id`.
+
+### ADR-0451: Experience levels
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The engine serves people making a first game and people tuning a renderer. Showing every setting overwhelms the first; hiding settings frustrates the second.
+
+**Decision.** Guided, Creator (default) and Expert, switched from the workspace bar and saved in the Studio preferences (`experience`). Guided shows tips and hides expert-only sections (unknown components, lens effects, cloud details); Expert adds component categories, UUIDs and engine module names. Nothing is disabled at any level, only shown or hidden.
+
+**Consequences.** Panels check `experience()` where they hide detail; new panels should follow the same rule.
+
+### ADR-0450: VICTUS Studio 2 front end
+
+**Status:** Accepted (2026-12-19). Research and plan: `docs/STUDIO_REDESIGN.md`.
+
+**Context.** The Studio had panels for many systems but no overall structure: one default layout, no task-focused workspaces, and many engine systems with no UI at all.
+
+**Decision.** Keep Dear ImGui (ADR-0005) and the existing panels; add a design kit (`widgets_v2.cpp`: property rows, component cards, tiles, segmented controls, status dots), a workspace bar under the toolbar with Build, World, Logic, Art, Animate, Characters, Audio, UI and Debug tabs (Blender-style workspaces mapped onto layout presets; four new presets: Art, Characters, Audio, Interface), and the panels in ADR-0451 to ADR-0455. Open-panel masks grow to 64 bits.
+
+**Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
+
 ### ADR-0434: Luau definition file for external editors
 
 **Status:** Accepted (2026-12-19).
