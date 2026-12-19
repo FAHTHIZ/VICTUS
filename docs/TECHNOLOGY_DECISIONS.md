@@ -3047,6 +3047,30 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0488: Animation controller editing API and the Studio controller editor
+Status: Accepted (2026-12-19)
+
+Context: Studio's Animation window could only inspect and preview a `.vanim` state machine. Adding a state, a transition, a condition or a parameter meant editing JSON by hand, and renaming a parameter meant finding every condition, blend space, speed parameter, layer weight and layer machine that names it. That is a source-file workflow, not an editor workflow. Unity's Animator window and Godot's AnimationTree both edit the state machine as data with undo, and keep references consistent when something is renamed or deleted.
+
+Decision: `victus/animation/controller_edit.hpp` adds editing operations on a mutable `Controller` copy:
+- `add_state`, `rename_state`, `remove_state` and `set_default_state`, with transitions and state indices kept consistent.
+- `set_state_motion` (Clip, 1D or 2D blend space), `add_blend_point` and `remove_blend_point`.
+- `add_transition` (any-state with -1), `remove_transition`, plus `add_condition` and `remove_condition`, where a condition's operator is chosen by the parameter's type.
+- `add_parameter`, `rename_parameter` and `remove_parameter`. A rename updates the base machine, the layer machines (copy-on-write of the shared machines) and layer weight parameters. A remove refuses while a blend space, speed or layer weight still uses the parameter.
+- `validate`, which runs the same checks as a load.
+
+Every operation fails without changing the controller when the edit would be invalid. State transitions start with exit time 1, which plays the source state out (Unity's default). Any-state transitions start with no exit time, because they need a condition. A transition left without conditions gets exit time 1.
+
+In Studio, the Animation window gains an Edit tab (`editor/src/controller_editor.cpp`) for the selected Animator's controller:
+- A state list with add, delete and make-default.
+- State details: name, motion type, a clip picker fed by the model's clips, blend parameters and points, speed and its parameter, loop and root motion.
+- The selected state's outgoing transitions and the any-state transitions into it: target, fade, exit time, inertial, and conditions with typed operators.
+- Parameters with rename, default value, remove and add.
+
+The editor keeps its own undo history of controller snapshots (up to 128 steps); a drag becomes one step. It shows live why the document would not load, and Save refuses such a document. Save writes the file atomically, reloads the controller in a running game and restarts the edit preview so it reads the new file. Animators without a controller get New Controller (`anim/<name>.vanim`, one Idle state), which points the Animator at it as an undoable scene edit. The command palette offers "Animation: Edit Controller" and "Animation: New Controller", and `--show animation-edit` opens the tab from the command line.
+
+Consequences: Characters can be given and changed state machines without leaving Studio, and renames cannot leave dangling references. The editor is a list and detail form, not a node graph. Layers, masks, twists and markers are kept as authored but are not edited there yet (they stay file edits, shown read-only in Inspect). Controller undo is separate from scene undo, and an open controller with unsaved edits asks to be saved or discarded before another one opens.
+
 ### ADR-0487: Humanoid IK rig and live IK posing in Studio
 Status: Accepted (2026-12-19)
 

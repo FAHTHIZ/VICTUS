@@ -1,0 +1,608 @@
+// SPDX-License-Identifier: Apache-2.0
+// Animation controller editor (ADR-0488): the Animation window's Edit tab. It edits a copy of the
+// selected Animator's .vanim through victus/animation/controller_edit.hpp (states, blend spaces,
+// transitions and their conditions, parameters), keeps its own undo history of controller
+// snapshots, shows why the controller would not load, and on Save writes the file and reloads it
+// in the edit preview and the play session. Layers, masks, twists and markers keep their authored
+// values (edited in the file); the editor shows them read-only in the Inspect tab.
+#include "victus/editor/editor.hpp"
+
+#include "victus/animation/controller_edit.hpp"
+#include "victus/core/fs.hpp"
+#include "victus/core/json.hpp"
+
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <cmath>
+#include <format>
+
+namespace victus::editor {
+
+using namespace scene;
+namespace sfs = std::filesystem;
+using animation::Controller;
+using animation::MotionType;
+using animation::ParamType;
+
+namespace {
+
+constexpr std::size_t kMaxUndo = 128;
+
+template <class T> Status as_status(Result<T> r) {
+    if (!r) return std::move(r).error();
+    return {};
+}
+
+// Controller has no operator== (its layers share machines); the saved documents compare instead.
+bool same(const Controller& a, const Controller& b) {
+    return json::stringify(a.to_json(), false) == json::stringify(b.to_json(), false);
+}
+
+constexpr animation::ConditionOp kNumberOps[] = {
+    animation::ConditionOp::Greater, animation::ConditionOp::GreaterEqual, animation::ConditionOp::Less,
+    animation::ConditionOp::LessEqual, animation::ConditionOp::Equal, animation::ConditionOp::NotEqual,
+};
+
+// A combo over the controller's parameters (filtered by type); returns true when `name` changed.
+bool param_combo(const char* label, const Controller& c, std::string& name, bool floats_only, bool allow_none) {
+    bool changed = false;
+    if (ImGui::BeginCombo(label, name.empty() ? "(none)" : name.c_str())) {
+        if (allow_none && ImGui::Selectable("(none)", name.empty())) {
+            name.clear();
+            changed = true;
+        }
+        for (const auto& p : c.parameters) {
+            if (floats_only && p.type != ParamType::Float) continue;
+            if (ImGui::Selectable(p.name.c_str(), p.name == name)) {
+                name = p.name;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+// A clip picker: the model's clips, plus typing any name (clips may come from a clip source).
+bool clip_field(const char* label, const std::vector<std::string>& clips, std::string& clip) {
+    bool changed = false;
+    ImGui::PushID(label);
+    if (!clips.empty()) {
+        if (ImGui::BeginCombo("##pick", clip.empty() ? "(empty)" : clip.c_str(), ImGuiComboFlags_NoPreview)) {
+            for (const std::string& n : clips)
+                if (ImGui::Selectable(n.c_str(), n == clip)) {
+                    clip = n;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine(0, 2);
+    }
+    std::string text = clip;
+    if (ImGui::InputText(label, &text, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && text != clip)) {
+        clip = text;
+        changed = true;
+    }
+    if (!clip.empty() && !clips.empty() && std::find(clips.begin(), clips.end(), clip) == clips.end()) {
+        ImGui::SameLine();
+        ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "not in the model");
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+std::string state_label(const Controller& c, std::int32_t i) {
+    if (i < 0) return "Any State";
+    if (i >= static_cast<std::int32_t>(c.states.size())) return "?";
+    return c.states[static_cast<std::size_t>(i)].name;
+}
+
+} // namespace
+
+// ---- document -------------------------------------------------------------------------------
+
+Status Editor::open_controller(std::string_view asset_path) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    auto clean = fs::sanitize_relative(asset_path);
+    if (!clean) return std::move(clean).error();
+    auto text = fs::read_text(db_->assets_dir() / *clean, 16u << 20);
+    if (!text) return make_error(text.error().code, *clean + ": " + text.error().message);
+    auto parsed = Controller::parse(*text, *clean);
+    if (!parsed) return make_error(parsed.error().code, *clean + ": " + parsed.error().message);
+    ControllerDoc doc;
+    doc.path = *clean;
+    doc.c = **parsed;
+    ctrl_doc_ = std::move(doc);
+    ctrl_state_ = ctrl_doc_->c.default_state;
+    ctrl_message_.clear();
+    return {};
+}
+
+Result<std::string> Editor::create_controller(Entity e, std::string_view relative_path) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    Scene& s = active_scene();
+    if (play_scene_) return make_error(ErrorCode::InvalidArgument, "stop the game to create a controller");
+    if (e.is_null() || !s.world().get<animation::AnimatorComponent>(e))
+        return make_error(ErrorCode::InvalidArgument, "select an entity with an Animator");
+    std::string rel(relative_path);
+    if (rel.empty()) {
+        std::string base;
+        if (const Name* nm = s.world().get<Name>(e))
+            for (const char ch : nm->value)
+                if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '-') base += ch;
+        if (base.empty()) base = "Controller";
+        rel = "anim/" + base + ".vanim";
+        for (int i = 2; sfs::exists(db_->assets_dir() / rel); ++i) rel = std::format("anim/{}_{}.vanim", base, i);
+    } else if (!rel.ends_with(animation::kControllerExtension)) {
+        rel += animation::kControllerExtension;
+    }
+    auto clean = fs::sanitize_relative(rel);
+    if (!clean) return std::move(clean).error();
+    const sfs::path file = db_->assets_dir() / *clean;
+    if (sfs::exists(file)) return make_error(ErrorCode::AlreadyExists, *clean + " already exists");
+    Controller c;
+    c.name = *clean;
+    const auto* a = s.world().get<animation::AnimatorComponent>(e);
+    VICTUS_TRY_STATUS(as_status(animation::add_state(c, "Idle", a->clip)));
+    VICTUS_TRY_STATUS(animation::validate(c));
+    std::error_code ec;
+    sfs::create_directories(file.parent_path(), ec);
+    VICTUS_TRY_STATUS(fs::write_text_atomic(file, json::stringify(c.to_json(), true) + "\n"));
+    (void)db_->refresh();
+    auto before = capture(s, {s.uuid(e)});
+    s.world().get<animation::AnimatorComponent>(e)->controller = *clean;
+    record_edit("Create animation controller", std::move(before));
+    VICTUS_TRY_STATUS(open_controller(*clean));
+    notify("Created animation controller " + *clean);
+    return *clean;
+}
+
+Status Editor::edit_controller(const std::function<Status(Controller&)>& fn) {
+    if (!ctrl_doc_) return make_error(ErrorCode::InvalidArgument, "no animation controller open");
+    Controller copy = ctrl_doc_->c;
+    if (Status st = fn(copy); !st.ok()) {
+        ctrl_message_ = st.error().message;
+        return st;
+    }
+    if (same(copy, ctrl_doc_->c)) return {};
+    ctrl_doc_->undo.push_back(std::move(ctrl_doc_->c));
+    if (ctrl_doc_->undo.size() > kMaxUndo) ctrl_doc_->undo.erase(ctrl_doc_->undo.begin());
+    ctrl_doc_->redo.clear();
+    ctrl_doc_->c = std::move(copy);
+    ctrl_doc_->dirty = true;
+    ctrl_message_.clear();
+    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
+    return {};
+}
+
+bool Editor::undo_controller_edit() {
+    if (!ctrl_doc_ || ctrl_doc_->undo.empty()) return false;
+    ctrl_doc_->redo.push_back(std::move(ctrl_doc_->c));
+    ctrl_doc_->c = std::move(ctrl_doc_->undo.back());
+    ctrl_doc_->undo.pop_back();
+    ctrl_doc_->dirty = true;
+    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
+    return true;
+}
+
+bool Editor::redo_controller_edit() {
+    if (!ctrl_doc_ || ctrl_doc_->redo.empty()) return false;
+    ctrl_doc_->undo.push_back(std::move(ctrl_doc_->c));
+    ctrl_doc_->c = std::move(ctrl_doc_->redo.back());
+    ctrl_doc_->redo.pop_back();
+    ctrl_doc_->dirty = true;
+    ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(ctrl_doc_->c.states.size()) - 1));
+    return true;
+}
+
+std::string Editor::controller_problem() const {
+    if (!ctrl_doc_) return {};
+    const Status st = animation::validate(ctrl_doc_->c);
+    return st.ok() ? std::string() : st.error().message;
+}
+
+Status Editor::save_controller() {
+    if (!ctrl_doc_ || !db_) return make_error(ErrorCode::InvalidArgument, "no animation controller open");
+    if (const std::string problem = controller_problem(); !problem.empty())
+        return make_error(ErrorCode::InvalidArgument, "not saved, the controller would not load: " + problem);
+    const sfs::path file = db_->assets_dir() / ctrl_doc_->path;
+    VICTUS_TRY_STATUS(fs::write_text_atomic(file, json::stringify(ctrl_doc_->c.to_json(), true) + "\n"));
+    ctrl_doc_->dirty = false;
+    if (play_animation_) play_animation_->reload_controllers();
+    if (anim_backup_) {
+        const Entity target = animation_preview_target();
+        if (!target.is_null()) (void)begin_animation_preview(target); // the preview reads the file
+    }
+    notify("Saved " + ctrl_doc_->path);
+    return {};
+}
+
+void Editor::close_controller() {
+    ctrl_doc_.reset();
+    ctrl_message_.clear();
+}
+
+// ---- drawing --------------------------------------------------------------------------------
+
+void Editor::draw_controller_editor(Entity e, const std::string& path) {
+    if (!ctrl_doc_ || ctrl_doc_->path != path) {
+        if (ctrl_doc_ && ctrl_doc_->dirty) {
+            ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "%s has unsaved edits.", ctrl_doc_->path.c_str());
+            if (ImGui::Button("Save It")) (void)save_controller();
+            ImGui::SameLine();
+            if (ImGui::Button("Discard")) close_controller();
+            return;
+        }
+        if (Status st = open_controller(path); !st.ok()) {
+            ImGui::TextColored({1.0f, 0.4f, 0.35f, 1}, "%s", st.error().message.c_str());
+            return;
+        }
+    }
+    ControllerDoc& doc = *ctrl_doc_;
+    if (doc.clips.empty() && db_) {
+        animation::AnimationSystem probe(animation::AnimationSettings{.provider = assets::animation_provider(*db_)});
+        doc.clips = probe.clips(active_scene(), e);
+    }
+    // Draw from a snapshot: an edit replaces doc.c's vectors, which would leave the references
+    // below dangling for the rest of the frame.
+    const Controller c = doc.c;
+
+    // toolbar
+    ImGui::BeginDisabled(!doc.dirty);
+    if (ImGui::Button("Save")) {
+        if (Status st = save_controller(); !st.ok()) ctrl_message_ = st.error().message;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Revert")) {
+        const std::string p = doc.path;
+        close_controller();
+        (void)open_controller(p);
+        ImGui::EndDisabled();
+        return;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(doc.undo.empty());
+    if (ImGui::Button("Undo")) (void)undo_controller_edit();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(doc.redo.empty());
+    if (ImGui::Button("Redo")) (void)redo_controller_edit();
+    ImGui::EndDisabled();
+    if (doc.dirty) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("unsaved");
+    }
+    if (const std::string problem = controller_problem(); !problem.empty())
+        ImGui::TextColored({1.0f, 0.4f, 0.35f, 1}, "Will not load: %s", problem.c_str());
+    if (!ctrl_message_.empty()) ImGui::TextColored({1.0f, 0.65f, 0.25f, 1}, "%s", ctrl_message_.c_str());
+    if (!c.layers.empty())
+        ImGui::TextDisabled("%zu layer(s) keep their settings; their parameter names follow renames.", c.layers.size());
+
+    auto apply = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
+    // Drags write straight into the document while held and become one undo step on release.
+    auto live = [&](auto&& fn) {
+        if (ImGui::IsItemActivated()) ctrl_drag_before_ = doc.c;
+        const bool done = ImGui::IsItemDeactivatedAfterEdit();
+        if (ImGui::IsItemActive() || done) fn(doc.c);
+        if (done && ctrl_drag_before_ && !same(*ctrl_drag_before_, doc.c)) {
+            doc.undo.push_back(std::move(*ctrl_drag_before_));
+            if (doc.undo.size() > kMaxUndo) doc.undo.erase(doc.undo.begin());
+            doc.redo.clear();
+            doc.dirty = true;
+        }
+        if (ImGui::IsItemDeactivated()) ctrl_drag_before_.reset();
+    };
+
+    // states
+    if (ImGui::CollapsingHeader("States##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (std::int32_t i = 0; i < static_cast<std::int32_t>(c.states.size()); ++i) {
+            const auto& st = c.states[static_cast<std::size_t>(i)];
+            const char* kind = st.motion == MotionType::Clip ? (st.clip.empty() ? "empty" : st.clip.c_str())
+                               : st.motion == MotionType::Blend1D ? "1D blend"
+                                                                  : "2D blend";
+            if (ImGui::Selectable(std::format("{}{}  ({})##s{}", st.name, i == c.default_state ? "  [default]" : "", kind, i).c_str(),
+                                  i == ctrl_state_))
+                ctrl_state_ = i;
+        }
+        if (ImGui::Button("Add State")) {
+            std::int32_t added = -1;
+            apply([&](Controller& x) -> Status {
+                auto r = animation::add_state(x, animation::unique_state_name(x, "State"));
+                if (!r) return std::move(r).error();
+                added = *r;
+                return {};
+            });
+            if (added >= 0) ctrl_state_ = added;
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(c.states.size() <= 1);
+        if (ImGui::Button("Delete State")) apply([&](Controller& x) { return animation::remove_state(x, ctrl_state_); });
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(ctrl_state_ == c.default_state);
+        if (ImGui::Button("Make Default")) apply([&](Controller& x) { return animation::set_default_state(x, ctrl_state_); });
+        ImGui::EndDisabled();
+    }
+    if (ctrl_state_ < 0 || ctrl_state_ >= static_cast<std::int32_t>(c.states.size())) return;
+    const std::int32_t si = ctrl_state_;
+    const auto& st = c.states[static_cast<std::size_t>(si)];
+
+    if (ImGui::CollapsingHeader(std::format("State: {}###statedetails", st.name).c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PushID("state");
+        std::string name = st.name;
+        if (ImGui::InputText("Name", &name, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && name != st.name))
+            apply([&](Controller& x) { return animation::rename_state(x, si, name); });
+        int motion = static_cast<int>(st.motion);
+        if (ImGui::Combo("Motion", &motion, "Clip\0Blend 1D\0Blend 2D\0")) {
+            std::string px = st.param_x, py = st.param_y;
+            for (const auto& p : c.parameters)
+                if (p.type == ParamType::Float) {
+                    if (px.empty()) px = p.name;
+                    else if (py.empty() && p.name != px) py = p.name;
+                }
+            apply([&](Controller& x) { return animation::set_state_motion(x, si, static_cast<MotionType>(motion), px, py); });
+        }
+        if (st.motion == MotionType::Clip) {
+            std::string clip = st.clip;
+            if (clip_field("Clip", doc.clips, clip))
+                apply([&](Controller& x) {
+                    x.states[static_cast<std::size_t>(si)].clip = clip;
+                    return Status{};
+                });
+        } else {
+            const bool two = st.motion == MotionType::Blend2D;
+            std::string px = st.param_x, py = st.param_y;
+            if (param_combo(two ? "X Parameter" : "Parameter", c, px, true, false))
+                apply([&](Controller& x) {
+                    x.states[static_cast<std::size_t>(si)].param_x = px;
+                    return Status{};
+                });
+            if (two && param_combo("Y Parameter", c, py, true, false))
+                apply([&](Controller& x) {
+                    x.states[static_cast<std::size_t>(si)].param_y = py;
+                    return Status{};
+                });
+            for (std::size_t p = 0; p < st.points.size(); ++p) {
+                ImGui::PushID(static_cast<int>(p));
+                const auto& bp = st.points[p];
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
+                std::string clip = bp.clip;
+                if (clip_field("##clip", doc.clips, clip))
+                    apply([&](Controller& x) {
+                        x.states[static_cast<std::size_t>(si)].points[p].clip = clip;
+                        return Status{};
+                    });
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(two ? 110.0f : 60.0f);
+                float at[2] = {bp.at.x, bp.at.y};
+                if (two) ImGui::DragFloat2("##at", at, 0.01f);
+                else ImGui::DragFloat("##at", at, 0.01f);
+                const bool released = ImGui::IsItemDeactivatedAfterEdit();
+                live([&](Controller& x) { x.states[static_cast<std::size_t>(si)].points[p].at = {at[0], at[1]}; });
+                if (released && !two) { // 1D thresholds stay sorted (the format requires it)
+                    auto& pts = doc.c.states[static_cast<std::size_t>(si)].points;
+                    std::stable_sort(pts.begin(), pts.end(),
+                                     [](const animation::BlendPoint& a, const animation::BlendPoint& b) { return a.at.x < b.at.x; });
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) apply([&](Controller& x) { return animation::remove_blend_point(x, si, p); });
+                ImGui::PopID();
+            }
+            if (ImGui::Button("Add Point")) {
+                const float next = st.points.empty() ? 0.0f : st.points.back().at.x + 1.0f;
+                const std::string clip = doc.clips.empty() ? std::string() : doc.clips.front();
+                apply([&](Controller& x) { return animation::add_blend_point(x, si, clip, {next, 0.0f}); });
+            }
+        }
+        float speed = st.speed;
+        ImGui::DragFloat("Speed", &speed, 0.01f, -10.0f, 10.0f, "%.2f");
+        live([&](Controller& x) { x.states[static_cast<std::size_t>(si)].speed = speed; });
+        std::string sp = st.speed_parameter;
+        if (param_combo("Speed Parameter", c, sp, true, true))
+            apply([&](Controller& x) {
+                x.states[static_cast<std::size_t>(si)].speed_parameter = sp;
+                return Status{};
+            });
+        bool loop = st.loop, root = st.root_motion;
+        if (ImGui::Checkbox("Loop", &loop))
+            apply([&](Controller& x) {
+                x.states[static_cast<std::size_t>(si)].loop = loop;
+                return Status{};
+            });
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Root Motion", &root))
+            apply([&](Controller& x) {
+                x.states[static_cast<std::size_t>(si)].root_motion = root;
+                return Status{};
+            });
+        ImGui::PopID();
+    }
+
+    // transitions out of the selected state, then the any-state transitions into it
+    if (ImGui::CollapsingHeader("Transitions##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
+        auto draw_transition = [&](std::int32_t ti) {
+            const auto& t = c.transitions[static_cast<std::size_t>(ti)];
+            ImGui::PushID(ti);
+            ImGui::SeparatorText(std::format("{} -> {}", state_label(c, t.from), state_label(c, t.to)).c_str());
+            if (ImGui::BeginCombo("To", state_label(c, t.to).c_str())) {
+                for (std::int32_t k = 0; k < static_cast<std::int32_t>(c.states.size()); ++k)
+                    if (ImGui::Selectable(state_label(c, k).c_str(), k == t.to))
+                        apply([&](Controller& x) {
+                            x.transitions[static_cast<std::size_t>(ti)].to = k;
+                            return Status{};
+                        });
+                ImGui::EndCombo();
+            }
+            float dur = t.duration;
+            ImGui::DragFloat("Fade (s)", &dur, 0.01f, 0.0f, 10.0f, "%.2f");
+            live([&](Controller& x) { x.transitions[static_cast<std::size_t>(ti)].duration = std::max(0.0f, dur); });
+            bool has_exit = t.exit_time >= 0;
+            if (ImGui::Checkbox("Exit Time", &has_exit))
+                apply([&](Controller& x) {
+                    x.transitions[static_cast<std::size_t>(ti)].exit_time = has_exit ? 1.0f : -1.0f;
+                    return Status{};
+                });
+            if (has_exit) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(80);
+                float ex = t.exit_time;
+                ImGui::DragFloat("##exit", &ex, 0.01f, 0.0f, 10.0f, "%.2f");
+                live([&](Controller& x) { x.transitions[static_cast<std::size_t>(ti)].exit_time = std::max(0.0f, ex); });
+            }
+            bool inertial = t.inertial;
+            if (ImGui::Checkbox("Inertial", &inertial))
+                apply([&](Controller& x) {
+                    x.transitions[static_cast<std::size_t>(ti)].inertial = inertial;
+                    return Status{};
+                });
+            for (std::size_t ci = 0; ci < t.conditions.size(); ++ci) {
+                const auto& cond = t.conditions[ci];
+                ImGui::PushID(static_cast<int>(ci));
+                const std::int32_t pi = c.find_parameter(cond.parameter);
+                const ParamType type = pi >= 0 ? c.parameters[static_cast<std::size_t>(pi)].type : ParamType::Float;
+                ImGui::TextUnformatted(cond.parameter.c_str());
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(70);
+                if (type == ParamType::Trigger) {
+                    ImGui::TextDisabled("fired");
+                } else if (type == ParamType::Bool) {
+                    int v = cond.op == animation::ConditionOp::False ? 1 : 0;
+                    if (ImGui::Combo("##op", &v, "is true\0is false\0"))
+                        apply([&](Controller& x) {
+                            x.transitions[static_cast<std::size_t>(ti)].conditions[ci].op =
+                                v ? animation::ConditionOp::False : animation::ConditionOp::True;
+                            return Status{};
+                        });
+                } else {
+                    if (ImGui::BeginCombo("##op", std::string(animation::condition_op_name(cond.op)).c_str())) {
+                        for (const auto op : kNumberOps)
+                            if (ImGui::Selectable(std::string(animation::condition_op_name(op)).c_str(), op == cond.op))
+                                apply([&](Controller& x) {
+                                    x.transitions[static_cast<std::size_t>(ti)].conditions[ci].op = op;
+                                    return Status{};
+                                });
+                        ImGui::EndCombo();
+                    }
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(70);
+                    float v = cond.value;
+                    ImGui::DragFloat("##v", &v, 0.01f);
+                    live([&](Controller& x) { x.transitions[static_cast<std::size_t>(ti)].conditions[ci].value = v; });
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x")) apply([&](Controller& x) { return animation::remove_condition(x, ti, ci); });
+                ImGui::PopID();
+            }
+            if (!c.parameters.empty()) {
+                ImGui::SetNextItemWidth(140);
+                if (ImGui::BeginCombo("##addcond", "+ Condition")) {
+                    for (std::int32_t pi = 0; pi < static_cast<std::int32_t>(c.parameters.size()); ++pi)
+                        if (ImGui::Selectable(c.parameters[static_cast<std::size_t>(pi)].name.c_str()))
+                            apply([&](Controller& x) { return animation::add_condition(x, ti, pi); });
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine();
+            }
+            if (ImGui::Button("Remove Transition")) apply([&](Controller& x) { return animation::remove_transition(x, ti); });
+            ImGui::PopID();
+        };
+        bool any = false;
+        for (std::int32_t ti = 0; ti < static_cast<std::int32_t>(c.transitions.size()); ++ti)
+            if (c.transitions[static_cast<std::size_t>(ti)].from == si) {
+                draw_transition(ti);
+                any = true;
+            }
+        for (std::int32_t ti = 0; ti < static_cast<std::int32_t>(c.transitions.size()); ++ti)
+            if (c.transitions[static_cast<std::size_t>(ti)].from < 0 && c.transitions[static_cast<std::size_t>(ti)].to == si) {
+                draw_transition(ti);
+                any = true;
+            }
+        if (!any) ImGui::TextDisabled("No transitions: %s plays until a script changes it.", st.name.c_str());
+        ImGui::BeginDisabled(c.states.size() < 2);
+        if (ImGui::Button("Add Transition")) {
+            const std::int32_t to = si == 0 ? 1 : 0;
+            apply([&](Controller& x) { return as_status(animation::add_transition(x, si, to)); });
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(c.parameters.empty());
+        if (ImGui::Button("Add Any-State Transition Here")) {
+            // An any-state transition needs a condition: start with the first trigger or bool.
+            std::int32_t pick = 0;
+            for (std::int32_t pi = 0; pi < static_cast<std::int32_t>(c.parameters.size()); ++pi)
+                if (c.parameters[static_cast<std::size_t>(pi)].type == ParamType::Trigger ||
+                    c.parameters[static_cast<std::size_t>(pi)].type == ParamType::Bool) {
+                    pick = pi;
+                    break;
+                }
+            apply([&](Controller& x) -> Status {
+                auto r = animation::add_transition(x, -1, si);
+                if (!r) return std::move(r).error();
+                return animation::add_condition(x, *r, pick);
+            });
+        }
+        ImGui::EndDisabled();
+    }
+
+    // parameters
+    if (ImGui::CollapsingHeader("Parameters##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
+        for (std::int32_t pi = 0; pi < static_cast<std::int32_t>(c.parameters.size()); ++pi) {
+            const auto& p = c.parameters[static_cast<std::size_t>(pi)];
+            ImGui::PushID(pi);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
+            std::string name = p.name;
+            if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && name != p.name))
+                apply([&](Controller& x) { return animation::rename_parameter(x, pi, name); });
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", std::string(animation::param_type_name(p.type)).c_str());
+            if (p.type == ParamType::Float || p.type == ParamType::Int || p.type == ParamType::Bool) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(70);
+                float v = p.default_value;
+                bool commit = false;
+                if (p.type == ParamType::Bool) {
+                    bool b = v != 0.0f;
+                    if (ImGui::Checkbox("##def", &b)) {
+                        v = b ? 1.0f : 0.0f;
+                        commit = true;
+                    }
+                } else {
+                    ImGui::DragFloat("##def", &v, p.type == ParamType::Int ? 1.0f : 0.01f, 0, 0, p.type == ParamType::Int ? "%.0f" : "%.2f");
+                    const bool is_int = p.type == ParamType::Int;
+                    live([&](Controller& x) { x.parameters[static_cast<std::size_t>(pi)].default_value = is_int ? std::round(v) : v; });
+                }
+                if (commit)
+                    apply([&](Controller& x) {
+                        x.parameters[static_cast<std::size_t>(pi)].default_value =
+                            p.type == ParamType::Int ? std::round(v) : v;
+                        return Status{};
+                    });
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) apply([&](Controller& x) { return animation::remove_parameter(x, pi); });
+            ImGui::PopID();
+        }
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
+        ImGui::InputTextWithHint("##newparam", "new parameter", &ctrl_new_param_);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80);
+        ImGui::Combo("##newtype", &ctrl_new_param_type_, "Float\0Int\0Bool\0Trigger\0");
+        ImGui::SameLine();
+        if (ImGui::Button("Add Parameter")) {
+            const std::string base = ctrl_new_param_.empty() ? std::string("param") : ctrl_new_param_;
+            apply([&](Controller& x) {
+                return as_status(animation::add_parameter(x, animation::unique_parameter_name(x, base),
+                                                          static_cast<ParamType>(ctrl_new_param_type_)));
+            });
+            if (ctrl_message_.empty()) ctrl_new_param_.clear();
+        }
+    }
+    ImGui::TextDisabled("Save writes %s; the preview and a running game pick it up.", doc.path.c_str());
+}
+
+} // namespace victus::editor

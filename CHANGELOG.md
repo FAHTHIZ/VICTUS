@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio animation controller editor: an Edit tab in the Animation window for states, blend spaces, transitions, conditions and parameters, with undo, live validation, Save with hot reload and New Controller; `animation::controller_edit.hpp` keeps references consistent on rename and delete (ADR-0488).
 - Studio IK rig: one-step humanoid IK targets, poles and head look-at, live edit-mode posing by moving targets, Keep Pose (ADR-0487).
 - Studio effect preview scrub bar: drag to any moment of a particle effect, deterministic replay of the same moment (ADR-0485).
 - The website renders the documentation (ADR-0486): 34 guides and references as pages with a grouped sidebar, an on-this-page list, previous/next links and full-text search, at `website/docs/`.

@@ -157,6 +157,14 @@ std::vector<EditorCommand> Editor::commands() {
     add("Entity: Add Foot Placement", {}, !selection_.empty() && can_make_ragdoll(selected()),
         [this] { (void)add_foot_placement(selected()); });
     add("Entity: Add IK Rig", {}, !selection_.empty() && can_make_ragdoll(selected()), [this] { (void)add_ik_rig(selected()); });
+    {
+        const auto* anim = selection_.empty() ? nullptr : active_scene().world().get<animation::AnimatorComponent>(selected());
+        add("Animation: Edit Controller", {}, editing && anim && !anim->controller.empty(), [this] { show_animation_tab(true); });
+        add("Animation: New Controller", {}, editing && anim && anim->controller.empty(), [this] {
+            if (auto made = create_controller(selected()); !made) notify(made.error().message, true);
+            else show_animation_tab(true);
+        });
+    }
 
     // Help
     add("Help: Getting Started", {}, project_.has_value(), [this] { show_panel(Panel::GettingStarted); });

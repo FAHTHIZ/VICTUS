@@ -6,6 +6,7 @@
 #include "victus/core/profiler.hpp"
 #include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
+#include "victus/animation/controller.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
 #include "victus/ai/ai.hpp"
@@ -539,6 +540,30 @@ public:
     // Text form of the Animation window: "controller <path> state <S> time <t>", "fade from ...",
     // "weight <clip> <w>" and "param <name> <type> = <value>" lines; empty when nothing is inspected.
     [[nodiscard]] std::vector<std::string> animation_debug_lines(scene::Entity e);
+    // Controller editor (controller_editor.cpp, ADR-0488): the Animation window's Edit tab works on
+    // a copy of a .vanim. edit_controller applies `fn` to a copy and keeps it only when it
+    // succeeds (one undo step); save_controller refuses a controller that would not load, writes
+    // the file and reloads it in the preview and the play session.
+    Status open_controller(std::string_view asset_path);
+    // Shows the Animation window on its Edit tab (Inspect when `edit` is false) next frame.
+    void show_animation_tab(bool edit) {
+        show_panel(Panel::Animation);
+        anim_tab_request_ = edit ? 2 : 1;
+    }
+    [[nodiscard]] bool animation_edit_tab_drawn() const noexcept { return anim_edit_tab_drawn_; }
+    // Writes a new controller (one empty "Idle" state), points the Animator on `e` at it (an
+    // undoable edit) and opens it. `relative_path` defaults to anim/<entity name>.vanim.
+    Result<std::string> create_controller(scene::Entity e, std::string_view relative_path = {});
+    [[nodiscard]] animation::Controller* edited_controller() noexcept { return ctrl_doc_ ? &ctrl_doc_->c : nullptr; }
+    [[nodiscard]] std::string edited_controller_path() const { return ctrl_doc_ ? ctrl_doc_->path : std::string(); }
+    Status edit_controller(const std::function<Status(animation::Controller&)>& fn);
+    bool undo_controller_edit();
+    bool redo_controller_edit();
+    [[nodiscard]] bool controller_dirty() const noexcept { return ctrl_doc_ && ctrl_doc_->dirty; }
+    // Why the edited controller would not load ("" when it would).
+    [[nodiscard]] std::string controller_problem() const;
+    Status save_controller();
+    void close_controller();
     // View > Navigation Mesh: draws the navmesh (built from static colliders) in the viewport.
     void set_show_navmesh(bool show) noexcept { show_navmesh_ = show; }
     // View > IK and Foot Placement: IK chains and targets, and (in play) foot probe rays, ground
@@ -2284,6 +2309,23 @@ private:
     std::unique_ptr<animation::AnimationSystem> edit_animation_; // edit-mode preview of one Animator
     bool anim_preview_paused_{false};
     bool show_animation_{false};
+    void draw_controller_editor(scene::Entity e, const std::string& path);
+    void draw_animation_inspect(scene::Entity e);
+    struct ControllerDoc {
+        std::string path;
+        animation::Controller c;
+        std::vector<animation::Controller> undo, redo;
+        bool dirty{false};
+        std::vector<std::string> clips; // clips the Animator's model offers (for the pickers)
+    };
+    std::optional<ControllerDoc> ctrl_doc_;
+    std::int32_t ctrl_state_{0};   // selected state in the Edit tab
+    std::string ctrl_message_;     // last refused edit
+    std::string ctrl_new_param_;
+    int ctrl_new_param_type_{0};
+    int anim_tab_request_{0}; // 1 Inspect, 2 Edit (selected next frame)
+    bool anim_edit_tab_drawn_{false};
+    std::optional<animation::Controller> ctrl_drag_before_; // document before the held drag
     std::unordered_map<std::string, std::uint64_t> written_sequences_; // path -> hash of our last write
     // visual script graph editor (graph_panel.cpp)
     void draw_graph_editor();
