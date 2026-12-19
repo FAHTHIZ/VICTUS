@@ -93,6 +93,24 @@ Status read_names(const json::Value& obj, std::string_view key, std::string_view
 Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, std::string asset_name,
                                                         const std::vector<ControllerParam>* inherited);
 
+
+// Studio graph positions (ADR-0492): [x, y], finite and within a sane canvas.
+Result<math::Vec2> read_graph_pos(const json::Value& g, std::string_view where) {
+    if (!g.is_array() || g.size() != 2 || !g[0].is_number() || !g[1].is_number())
+        return fail(where, "\"graph\" must be [x, y]");
+    const math::Vec2 p{g[0].as_float(), g[1].as_float()};
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > 1e6f || std::abs(p.y) > 1e6f)
+        return fail(where, "\"graph\" coordinates must be finite and within +-1e6");
+    return p;
+}
+
+json::Value graph_pos(math::Vec2 p) {
+    json::Value a = json::Value::array();
+    a.push(std::round(p.x));
+    a.push(std::round(p.y));
+    return a;
+}
+
 } // namespace
 
 std::string_view param_type_name(ParamType t) noexcept {
@@ -291,7 +309,17 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
             s.root_motion = rm->as_bool();
             if (s.root_motion && in_layer) return fail(where, "root motion is only taken from the base layer");
         }
+        if (const json::Value* g = sv.find("graph")) {
+            auto pos = read_graph_pos(*g, where);
+            if (!pos) return std::move(pos).error();
+            s.graph = *pos;
+        }
         c->states.push_back(std::move(s));
+    }
+    if (const json::Value* g = doc.find("any_state_graph")) {
+        auto pos = read_graph_pos(*g, "document");
+        if (!pos) return std::move(pos).error();
+        c->any_state_graph = *pos;
     }
     if (const json::Value* d = doc.find("default_state")) {
         if (!d->is_string()) return fail("document", "\"default_state\" must be a string");
@@ -441,7 +469,7 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
                 if (dup(nm)) return fail(where, std::format("node \"{}\" is listed twice in mask/exclude/mask_weights", nm));
         }
         json::Value machine = json::Value::object();
-        for (const std::string_view key : {"default_state", "states", "transitions"})
+        for (const std::string_view key : {"default_state", "states", "transitions", "any_state_graph"})
             if (const json::Value* v = lv.find(key)) machine.set(std::string(key), *v);
         for (const std::string_view key : {"parameters", "layers", "root_node", "twist", "markers"})
             if (lv.find(key)) return fail(where, std::format("\"{}\" is not allowed in a layer", key));
@@ -552,9 +580,11 @@ json::Value Controller::to_json() const {
         if (!s.speed_parameter.empty()) o.set("speed_parameter", s.speed_parameter);
         if (!s.loop) o.set("loop", false);
         if (s.root_motion) o.set("root_motion", true);
+        if (s.graph) o.set("graph", graph_pos(*s.graph));
         ss.push(std::move(o));
     }
     doc.set("states", std::move(ss));
+    if (any_state_graph) doc.set("any_state_graph", graph_pos(*any_state_graph));
     if (!root_node.empty()) doc.set("root_node", root_node);
     json::Value ts = json::Value::array();
     for (const ControllerTransition& t : transitions) {
@@ -603,7 +633,7 @@ json::Value Controller::to_json() const {
             }
             if (l.machine) {
                 const json::Value m = l.machine->to_json();
-                for (const char* key : {"default_state", "states", "transitions"})
+                for (const char* key : {"default_state", "states", "transitions", "any_state_graph"})
                     if (const json::Value* v = m.find(key)) o.set(key, *v);
             }
             ls.push(std::move(o));

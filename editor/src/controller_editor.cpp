@@ -3,8 +3,8 @@
 // selected Animator's .vanim through victus/animation/controller_edit.hpp (states, blend spaces,
 // transitions and their conditions, parameters), keeps its own undo history of controller
 // snapshots, shows why the controller would not load, and on Save writes the file and reloads it
-// in the edit preview and the play session. Layers, masks, twists and markers keep their authored
-// values (edited in the file); the editor shows them read-only in the Inspect tab.
+// in the edit preview and the play session. Layers and bone masks are edited too (ADR-0489), and
+// a node graph shows and arranges the states (ADR-0492); twists and markers stay file edits.
 #include "victus/editor/editor.hpp"
 
 #include "victus/animation/controller_edit.hpp"
@@ -15,6 +15,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cctype>
 #include <filesystem>
 #include <cmath>
@@ -122,6 +123,7 @@ Status Editor::open_controller(std::string_view asset_path) {
     doc.c = **parsed;
     ctrl_doc_ = std::move(doc);
     ctrl_layer_ = keep_layer ? ctrl_layer_ : -1;
+    ctrl_graph_fit_ = true;
     ctrl_state_ = keep_layer ? ctrl_doc_->c.layers[static_cast<std::size_t>(ctrl_layer_)].machine->default_state
                              : ctrl_doc_->c.default_state;
     ctrl_message_.clear();
@@ -336,9 +338,32 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
             ctrl_state_ = 0;
         }
     }
+    // Wide panels: the graph fills the left, the details scroll on the right (ADR-0492); narrow
+    // ones stack a fixed-height graph above the details.
+    const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
+    const ImVec2 pane = ImGui::GetContentRegionAvail();
+    const bool side = pane.x >= 640.0f;
+    struct EndChildOnExit {
+        bool on;
+        ~EndChildOnExit() {
+            if (on) ImGui::EndChild();
+        }
+    } details_child{side};
+    if (side) {
+        ImGui::BeginChild("##ctrlgraphpane", ImVec2(std::floor(pane.x * 0.56f), 0), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        draw_controller_graph(c, layer, true);
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("##ctrldetails", ImVec2(0, 0));
+    } else if (ImGui::CollapsingHeader("Graph##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
+        draw_controller_graph(c, layer, false);
+    } else {
+        ctrl_graph_screen_.clear();
+    }
+    if (!ctrl_doc_) return;
     if (layer >= 0) draw_controller_layer(e, whole, layer);
     if (ctrl_layer_ != layer) return; // switched or removed this frame
-    const Controller& c = layer < 0 ? whole : *whole.layers[static_cast<std::size_t>(layer)].machine;
     ctrl_state_ = std::clamp(ctrl_state_, 0, std::max(0, static_cast<std::int32_t>(c.states.size()) - 1));
 
     // states
@@ -649,6 +674,273 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
         }
     }
     ImGui::TextDisabled("Save writes %s; the preview and a running game pick it up.", doc.path.c_str());
+}
+
+Status Editor::link_controller_states(std::int32_t from, std::int32_t to) {
+    if (!ctrl_doc_) return make_error(ErrorCode::InvalidArgument, "no controller is open");
+    const std::int32_t layer = ctrl_layer_;
+    return edit_controller([&](Controller& x) {
+        return animation::edit_machine(x, layer, [&](Controller& m) -> Status {
+            if (to < 0) return make_error(ErrorCode::InvalidArgument, "a transition cannot go to Any State");
+            auto r = animation::add_transition(m, from, to);
+            if (!r) return std::move(r).error();
+            if (from >= 0) return {};
+            // An any-state transition needs a condition: start with the first trigger or bool.
+            std::int32_t pick = -1;
+            for (std::int32_t pi = 0; pi < static_cast<std::int32_t>(m.parameters.size()); ++pi)
+                if (m.parameters[static_cast<std::size_t>(pi)].type == ParamType::Trigger ||
+                    m.parameters[static_cast<std::size_t>(pi)].type == ParamType::Bool) {
+                    pick = pi;
+                    break;
+                }
+            if (pick < 0 && !m.parameters.empty()) pick = 0;
+            if (pick < 0) return make_error(ErrorCode::InvalidArgument, "an Any State transition needs a parameter to test; add one first");
+            return animation::add_condition(m, *r, pick);
+        });
+    });
+}
+
+namespace {
+
+// Where the segment from the centre of `a` towards `towards` leaves the node rectangle.
+ImVec2 rect_exit(ImVec2 centre, ImVec2 half, ImVec2 towards) {
+    const float dx = towards.x - centre.x, dy = towards.y - centre.y;
+    const float tx = std::abs(dx) > 1e-4f ? half.x / std::abs(dx) : 1e9f;
+    const float ty = std::abs(dy) > 1e-4f ? half.y / std::abs(dy) : 1e9f;
+    const float t = std::min({tx, ty, 1.0f});
+    return {centre.x + dx * t, centre.y + dy * t};
+}
+
+} // namespace
+
+void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool fill) {
+    ImGuiIO& io = ImGui::GetIO();
+    const auto n = static_cast<std::int32_t>(c.states.size());
+    if (ctrl_graph_layer_ != layer) { // a different machine: frame it
+        ctrl_graph_layer_ = layer;
+        ctrl_graph_fit_ = true;
+        ctrl_link_from_ = -2;
+    }
+    const float zoom = ctrl_graph_zoom_;
+    const ImVec2 node{animation::kGraphNodeSize.x * zoom, animation::kGraphNodeSize.y * zoom};
+    // Side by side the canvas fills its pane; stacked it is a fixed 260 px.
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const ImVec2 size{std::max(avail.x, 200.0f), fill ? std::max(avail.y, 60.0f) : 260.0f};
+    const ImVec2 top = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##ctrlgraph", size,
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    const bool hovered = ImGui::IsItemHovered();
+    const bool activated = ImGui::IsItemActivated();
+    const bool active = ImGui::IsItemActive();
+    const bool deactivated = ImGui::IsItemDeactivated();
+    auto canvas = [&](std::int32_t i) { return i < 0 ? animation::any_state_position(c) : animation::graph_position(c, i); };
+    if (ctrl_graph_fit_) {
+        // Frame All: every node in view, at 25-100% zoom, with a margin.
+        math::Vec2 lo = canvas(-1), hi = lo;
+        for (std::int32_t i = 0; i < n; ++i) {
+            const math::Vec2 p = canvas(i);
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)};
+        }
+        hi = {hi.x + animation::kGraphNodeSize.x, hi.y + animation::kGraphNodeSize.y};
+        const float zx = (size.x - 24.0f) / std::max(hi.x - lo.x, 1.0f), zy = (size.y - 24.0f) / std::max(hi.y - lo.y, 1.0f);
+        ctrl_graph_zoom_ = std::clamp(std::min(zx, zy), 0.25f, 1.0f);
+        ctrl_graph_pan_ = {(size.x - (hi.x - lo.x) * ctrl_graph_zoom_) * 0.5f - lo.x * ctrl_graph_zoom_,
+                           (size.y - (hi.y - lo.y) * ctrl_graph_zoom_) * 0.5f - lo.y * ctrl_graph_zoom_};
+        ctrl_graph_fit_ = false;
+        return; // lay out with the new view next frame
+    }
+    if (hovered && io.MouseWheel != 0.0f) {
+        const float old = ctrl_graph_zoom_;
+        ctrl_graph_zoom_ = std::clamp(old * (io.MouseWheel > 0 ? 1.12f : 1.0f / 1.12f), 0.3f, 2.0f);
+        const float mx = io.MousePos.x - top.x, my = io.MousePos.y - top.y;
+        ctrl_graph_pan_ = {mx - (mx - ctrl_graph_pan_.x) * (ctrl_graph_zoom_ / old), my - (my - ctrl_graph_pan_.y) * (ctrl_graph_zoom_ / old)};
+    }
+    const ImVec2 origin{top.x + ctrl_graph_pan_.x, top.y + ctrl_graph_pan_.y};
+    auto at = [&](std::int32_t i) {
+        const math::Vec2 p = canvas(i);
+        return ImVec2{origin.x + p.x * zoom, origin.y + p.y * zoom};
+    };
+    ctrl_graph_screen_.assign(static_cast<std::size_t>(n) + 1, math::Vec4{});
+    for (std::int32_t i = -1; i < n; ++i) {
+        const ImVec2 p = at(i);
+        ctrl_graph_screen_[static_cast<std::size_t>(static_cast<std::int64_t>(i) + 1)] = {p.x, p.y, node.x, node.y};
+    }
+    // topmost node under the mouse (states draw after Any State, in order)
+    std::int32_t under = -2;
+    if (hovered || active)
+        for (std::int32_t i = n - 1; i >= -1; --i) {
+            const ImVec2 p = at(i);
+            if (io.MousePos.x >= p.x && io.MousePos.x < p.x + node.x && io.MousePos.y >= p.y && io.MousePos.y < p.y + node.y) {
+                under = i;
+                break;
+            }
+        }
+
+    // input: left selects / drags / completes a link, right opens a menu, middle pans
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape) && ctrl_link_from_ != -2) ctrl_link_from_ = -2;
+    if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false)) ctrl_graph_fit_ = true;
+    if (activated && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (ctrl_link_from_ != -2) {
+            if (under >= 0) {
+                if (const Status st = link_controller_states(ctrl_link_from_, under); st.ok()) ctrl_state_ = ctrl_link_from_ >= 0 ? ctrl_link_from_ : under;
+            } else if (under == -1) {
+                ctrl_message_ = "A transition cannot go to Any State.";
+            }
+            ctrl_link_from_ = -2;
+        } else if (under != -2) {
+            if (under >= 0) ctrl_state_ = under;
+            ctrl_graph_drag_ = under;
+            ctrl_drag_before_ = ctrl_doc_->c;
+        }
+    }
+    if (active && ctrl_graph_drag_ != -2 && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
+        const std::int32_t i = ctrl_graph_drag_;
+        const math::Vec2 p = canvas(i);
+        const math::Vec2 next{p.x + io.MouseDelta.x / zoom, p.y + io.MouseDelta.y / zoom};
+        (void)animation::edit_machine(ctrl_doc_->c, layer, [&](Controller& m) { return animation::set_graph_position(m, i, next); });
+    }
+    if (active && ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+        ctrl_graph_pan_.x += io.MouseDelta.x;
+        ctrl_graph_pan_.y += io.MouseDelta.y;
+    }
+    if (deactivated && ctrl_graph_drag_ != -2) {
+        // the whole move is one undo step
+        if (ctrl_drag_before_ && !same(*ctrl_drag_before_, ctrl_doc_->c)) {
+            ctrl_doc_->undo.push_back(std::move(*ctrl_drag_before_));
+            if (ctrl_doc_->undo.size() > kMaxUndo) ctrl_doc_->undo.erase(ctrl_doc_->undo.begin());
+            ctrl_doc_->redo.clear();
+            ctrl_doc_->dirty = true;
+        }
+        ctrl_drag_before_.reset();
+        ctrl_graph_drag_ = -2;
+    }
+    if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        if (ctrl_link_from_ != -2) {
+            ctrl_link_from_ = -2;
+        } else {
+            ctrl_graph_menu_ = under == -2 ? -3 : under;
+            ctrl_graph_menu_at_ = {(io.MousePos.x - origin.x) / zoom, (io.MousePos.y - origin.y) / zoom};
+            if (under >= 0) ctrl_state_ = under;
+            ImGui::OpenPopup("##ctrlgraphmenu");
+        }
+    }
+
+    // drawing
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 bottom{top.x + size.x, top.y + size.y};
+    dl->PushClipRect(top, bottom, true);
+    dl->AddRectFilled(top, bottom, ImGui::GetColorU32(ImGuiCol_FrameBg), 4.0f);
+    const ImU32 grid = ImGui::GetColorU32(ImGuiCol_Border, 0.35f);
+    const float step = 40.0f * zoom;
+    for (float gx = std::fmod(ctrl_graph_pan_.x, step); gx < size.x; gx += step)
+        dl->AddLine({top.x + gx, top.y}, {top.x + gx, bottom.y}, grid);
+    for (float gy = std::fmod(ctrl_graph_pan_.y, step); gy < size.y; gy += step)
+        dl->AddLine({top.x, top.y + gy}, {bottom.x, top.y + gy}, grid);
+
+    const ImVec2 half{node.x * 0.5f, node.y * 0.5f};
+    const ImU32 edge = ImGui::GetColorU32(ImGuiCol_Text, 0.55f);
+    const ImU32 edge_hot = IM_COL32(255, 190, 80, 255);
+    for (const auto& t : c.transitions) {
+        if (t.to < 0 || t.to >= n || t.from >= n) continue;
+        const ImVec2 a0 = at(t.from), b0 = at(t.to);
+        ImVec2 ca{a0.x + half.x, a0.y + half.y}, cb{b0.x + half.x, b0.y + half.y};
+        const ImU32 col = (t.from == ctrl_state_ || (t.from < 0 && t.to == ctrl_state_)) ? edge_hot : edge;
+        if (t.from == t.to) { // self transition: a loop on the right edge
+            dl->AddCircle({ca.x + half.x, ca.y}, 10.0f, col, 16, 1.5f);
+            continue;
+        }
+        // lanes: A->B and B->A sit side by side
+        const float dx = cb.x - ca.x, dy = cb.y - ca.y, len = std::max(std::sqrt(dx * dx + dy * dy), 1.0f);
+        const ImVec2 off{-dy / len * 5.0f, dx / len * 5.0f};
+        ca = {ca.x + off.x, ca.y + off.y};
+        cb = {cb.x + off.x, cb.y + off.y};
+        const ImVec2 s = rect_exit(ca, half, cb), e2 = rect_exit(cb, half, ca);
+        dl->AddLine(s, e2, col, 2.0f);
+        // arrowhead at the middle so overlapping ends stay readable
+        const ImVec2 m{(s.x + e2.x) * 0.5f, (s.y + e2.y) * 0.5f};
+        const ImVec2 d{dx / len, dy / len};
+        dl->AddTriangleFilled({m.x + d.x * 7.0f, m.y + d.y * 7.0f}, {m.x - d.x * 5.0f - d.y * 5.0f, m.y - d.y * 5.0f + d.x * 5.0f},
+                              {m.x - d.x * 5.0f + d.y * 5.0f, m.y - d.y * 5.0f - d.x * 5.0f}, col);
+    }
+    if (ctrl_link_from_ != -2 && ctrl_link_from_ < n) {
+        const ImVec2 a0 = at(ctrl_link_from_);
+        dl->AddLine({a0.x + half.x, a0.y + half.y}, io.MousePos, edge_hot, 2.0f);
+    }
+    for (std::int32_t i = -1; i < n; ++i) {
+        const ImVec2 p = at(i), q{p.x + node.x, p.y + node.y};
+        const bool sel = i >= 0 && i == ctrl_state_;
+        ImU32 body = i < 0 ? IM_COL32(52, 120, 110, 255) : i == c.default_state ? IM_COL32(150, 92, 40, 255) : IM_COL32(70, 74, 84, 255);
+        if (i == under) {
+            ImVec4 f = ImGui::ColorConvertU32ToFloat4(body);
+            body = ImGui::ColorConvertFloat4ToU32({std::min(f.x * 1.25f, 1.0f), std::min(f.y * 1.25f, 1.0f), std::min(f.z * 1.25f, 1.0f), 1.0f});
+        }
+        dl->AddRectFilled(p, q, body, 6.0f);
+        dl->AddRect(p, q, sel ? IM_COL32(90, 170, 255, 255) : IM_COL32(20, 20, 24, 255), 6.0f, sel ? 2.5f : 1.0f);
+        const std::string label = i < 0 ? std::string("Any State") : c.states[static_cast<std::size_t>(i)].name;
+        const std::string sub = i < 0 ? std::string() : c.states[static_cast<std::size_t>(i)].motion == MotionType::Clip
+                                                            ? c.states[static_cast<std::size_t>(i)].clip
+                                                            : (c.states[static_cast<std::size_t>(i)].motion == MotionType::Blend1D ? "1D blend" : "2D blend");
+        dl->PushClipRect(p, q, true);
+        ImFont* font = ImGui::GetFont();
+        const float fs = ImGui::GetFontSize() * std::max(zoom, 0.6f);
+        const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, label.c_str());
+        const bool two = !sub.empty() && zoom >= 0.6f;
+        const float ty = two ? p.y + 5.0f * zoom : p.y + (node.y - ts.y) * 0.5f;
+        dl->AddText(font, fs, {p.x + std::max(4.0f, (node.x - ts.x) * 0.5f), ty}, IM_COL32(240, 240, 240, 255), label.c_str());
+        if (two) {
+            const ImVec2 ss = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, sub.c_str());
+            dl->AddText(font, fs, {p.x + std::max(4.0f, (node.x - ss.x) * 0.5f), q.y - ss.y - 5.0f * zoom}, IM_COL32(190, 190, 190, 255), sub.c_str());
+        }
+        dl->PopClipRect();
+    }
+    // hint, bottom-left inside the canvas
+    const char* hint = ctrl_link_from_ != -2 ? "Click the target state (Esc cancels)"
+                                             : "Drag to arrange - right-click to link or add - wheel zooms - F frames all";
+    const ImVec2 hs = ImGui::CalcTextSize(hint);
+    dl->AddText({top.x + 6.0f, bottom.y - hs.y - 4.0f},
+                ctrl_link_from_ != -2 ? IM_COL32(255, 190, 80, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled), hint);
+    dl->PopClipRect();
+    if (hovered && under >= 0 && ctrl_link_from_ == -2 && !active) {
+        const auto& st = c.states[static_cast<std::size_t>(under)];
+        ImGui::SetTooltip("%s%s", st.name.c_str(), under == c.default_state ? " (default)" : "");
+    }
+
+    // context menu
+    if (ImGui::BeginPopup("##ctrlgraphmenu")) {
+        const std::int32_t i = ctrl_graph_menu_;
+        auto apply = [&](auto&& fn) {
+            (void)edit_controller([&](Controller& x) { return animation::edit_machine(x, layer, fn); });
+        };
+        if (i >= -1 && i < n) {
+            ImGui::BeginDisabled(n < 1 || (i < 0 && c.parameters.empty()));
+            if (ImGui::MenuItem("Add Transition From Here")) ctrl_link_from_ = i;
+            ImGui::EndDisabled();
+            if (i >= 0) {
+                ImGui::BeginDisabled(i == c.default_state);
+                if (ImGui::MenuItem("Make Default")) apply([&](Controller& x) { return animation::set_default_state(x, i); });
+                ImGui::EndDisabled();
+                ImGui::BeginDisabled(n <= 1);
+                if (ImGui::MenuItem("Delete State")) apply([&](Controller& x) { return animation::remove_state(x, i); });
+                ImGui::EndDisabled();
+            }
+        } else {
+            if (ImGui::MenuItem("Add State Here")) {
+                std::int32_t added = -1;
+                const math::Vec2 where{ctrl_graph_menu_at_.x - animation::kGraphNodeSize.x * 0.5f,
+                                       ctrl_graph_menu_at_.y - animation::kGraphNodeSize.y * 0.5f};
+                apply([&](Controller& x) -> Status {
+                    auto r = animation::add_state(x, animation::unique_state_name(x, "State"));
+                    if (!r) return std::move(r).error();
+                    added = *r;
+                    return animation::set_graph_position(x, added, where);
+                });
+                if (added >= 0) ctrl_state_ = added;
+            }
+            if (ImGui::MenuItem("Frame All", "F")) ctrl_graph_fit_ = true;
+        }
+        ImGui::EndPopup();
+    }
 }
 
 void Editor::controller_live_edit(const std::function<void(Controller&)>& fn) {

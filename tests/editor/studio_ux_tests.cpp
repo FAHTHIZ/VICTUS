@@ -3884,3 +3884,116 @@ TEST_CASE("studio controller editor: layers, the bone-mask picker and layer stat
     CHECK(h.ed->controller_layer() == -1);
     CHECK(h.ed->edited_controller()->layers.size() == layers);
 }
+
+TEST_CASE("studio controller graph: drag states, link them with the mouse, positions save (ADR-0492)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlGraph", "CtrlGraph", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    h.ed->apply_layout(editor::Layout::Animation);
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3);
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    // A second state to link to.
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) {
+        return animation::add_state(c, "Wave", "Idle").ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "add_state");
+    }).ok());
+    h.ed->frame_controller_graph(); // Frame All: every node in view
+    h.frames(3);
+    const auto* c = h.ed->edited_controller();
+    const std::int32_t wave = c->find_state("Wave");
+    REQUIRE(wave >= 0);
+    const auto any = h.ed->controller_graph_node_screen(-1);
+    const auto n0 = h.ed->controller_graph_node_screen(0);
+    const auto nw = h.ed->controller_graph_node_screen(wave);
+    REQUIRE(any);
+    REQUIRE(n0);
+    REQUIRE(nw);
+    CHECK(n0->z == doctest::Approx(animation::kGraphNodeSize.x * h.ed->controller_graph_zoom()));
+    CHECK(h.ed->controller_graph_zoom() <= 1.0f);
+    CHECK(n0->x != doctest::Approx(nw->x).epsilon(0.001)); // auto layout keeps them apart
+    REQUIRE(n0->y + n0->w < 900.0f);                       // on screen
+
+    ImGuiIO& io = ImGui::GetIO();
+    const auto click = [&](math::Vec4 r) {
+        io.AddMousePosEvent(r.x + r.z * 0.5f, r.y + r.w * 0.5f);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        h.frames(1);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        h.frames(2);
+    };
+
+    // Drag state 0 by (60, 30): it moves and the move is one undo step.
+    CHECK_FALSE(c->states[0].graph.has_value());
+    const float sx = n0->x + 20.0f, sy = n0->y + 10.0f;
+    io.AddMousePosEvent(sx, sy);
+    h.frames(1);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    h.frames(1);
+    for (int i = 1; i <= 6; ++i) {
+        io.AddMousePosEvent(sx + 10.0f * static_cast<float>(i), sy + 5.0f * static_cast<float>(i));
+        h.frames(1);
+    }
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    h.frames(2);
+    c = h.ed->edited_controller();
+    REQUIRE(c->states[0].graph.has_value());
+    const auto moved = h.ed->controller_graph_node_screen(0);
+    REQUIRE(moved);
+    CHECK(moved->x - n0->x == doctest::Approx(60.0f).epsilon(0.05));
+    CHECK(moved->y - n0->y == doctest::Approx(30.0f).epsilon(0.05));
+    CHECK(h.ed->controller_dirty());
+    REQUIRE(h.ed->undo_controller_edit());
+    CHECK_FALSE(h.ed->edited_controller()->states[0].graph.has_value());
+    REQUIRE(h.ed->redo_controller_edit());
+    h.frames(2);
+
+    // Link Idle -> Wave: start the link (the context menu's item) and click Wave.
+    const std::size_t transitions = h.ed->edited_controller()->transitions.size();
+    h.ed->start_controller_link(0);
+    CHECK(h.ed->controller_graph_linking());
+    h.frames(1);
+    click(*h.ed->controller_graph_node_screen(wave));
+    CHECK_FALSE(h.ed->controller_graph_linking());
+    c = h.ed->edited_controller();
+    REQUIRE(c->transitions.size() == transitions + 1);
+    CHECK(c->transitions.back().from == 0);
+    CHECK(c->transitions.back().to == wave);
+    CHECK(h.ed->controller_problem().empty());
+
+    // Clicking Any State as a target is refused and makes nothing.
+    h.ed->start_controller_link(wave);
+    h.frames(1);
+    click(*h.ed->controller_graph_node_screen(-1));
+    CHECK(h.ed->edited_controller()->transitions.size() == transitions + 1);
+    CHECK_FALSE(h.ed->controller_graph_linking());
+
+    // Any State -> Wave starts with a condition so the controller stays loadable.
+    REQUIRE(h.ed->edit_controller([](animation::Controller& x) {
+        return animation::add_parameter(x, "wave", animation::ParamType::Trigger).ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "p");
+    }).ok());
+    REQUIRE(h.ed->link_controller_states(-1, wave).ok());
+    c = h.ed->edited_controller();
+    CHECK(c->transitions.back().from == -1);
+    CHECK_FALSE(c->transitions.back().conditions.empty());
+    CHECK(h.ed->controller_problem().empty());
+    CHECK_FALSE(h.ed->link_controller_states(0, -1).ok());
+
+    // Save: the positions are written and read back.
+    REQUIRE(h.ed->save_controller().ok());
+    const std::string path = h.ed->edited_controller_path();
+    auto text = fs::read_text(h.dir / "CtrlGraph" / "assets" / path, 1u << 20);
+    REQUIRE(text);
+    CHECK(text->find("\"graph\"") != std::string::npos);
+    auto parsed = animation::Controller::parse(*text, path);
+    REQUIRE(parsed);
+    CHECK((*parsed)->states[0].graph == h.ed->edited_controller()->states[0].graph);
+    io.AddMousePosEvent(-1000, -1000);
+    h.frames(1);
+}
