@@ -315,6 +315,11 @@ TEST_CASE("studio workspace: every panel reopens from the Window menu, layout pr
     CHECK(h.ed->panel_open(editor::Panel::Sequencer));
     CHECK(docked("Animation"));
     CHECK(docked("Sequencer"));
+    // The workspace's tool is the visible tab of its dock, not Assets (workspace focus).
+    ImGuiWindow* anim = ImGui::FindWindowByName("Animation");
+    REQUIRE(anim);
+    REQUIRE(anim->DockNode);
+    CHECK(anim->DockNode->SelectedTabId == anim->TabId);
 
     h.ed->apply_layout(editor::Layout::Scripting);
     h.frames(4);

@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
         else if (args.get("show") == "crash-notice")
             ed.set_crash_notice(true);
         else if (args.get("show") == "animation")
-            ed.set_show_animation(true);
+            ed.show_panel(editor::Panel::Animation); // opened and brought in front of its dock tabs
         else if (args.get("show") == "getting-started")
             ed.show_panel(editor::Panel::GettingStarted);
         else if (args.get("show") == "help")
@@ -283,7 +283,7 @@ int main(int argc, char** argv) {
             ed.show_panel(editor::Panel::ProjectSettings);
         else if (args.get("show") == "animation-preview") {
             // The Animation window previewing the selected entity's controller in the edit scene.
-            ed.set_show_animation(true);
+            ed.show_panel(editor::Panel::Animation);
             const auto e = ed.selection().empty() ? scene::kNullEntity : ed.edit_scene().find(ed.selection().back());
             if (!ed.begin_animation_preview(e))
                 std::fprintf(stderr,
