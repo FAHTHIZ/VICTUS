@@ -3,7 +3,7 @@
 Source assets for the VICTUS character pipeline (`tools/characters`, docs/CHARACTERS.md,
 ADR-0179). Only MakeHuman **assets** are vendored; no MakeHuman program code (AGPL-3.0) is
 included or used — the pipeline reads these files with its own Apache-2.0 loaders
-(`tools/characters/mh.py`).
+(`tools/characters/mh.py`) and the C++ human generator (`engine/human`, ADR-0423).
 
 - Upstream: https://github.com/makehumancommunity/makehuman
 - Commit: `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` (2024-06-26)
@@ -20,7 +20,10 @@ included or used — the pipeline reads these files with its own Apache-2.0 load
 | `default_weights.mhw.gz` | `makehuman/data/rigs/default_weights.mhw` | reference skin weights, collapsed onto the VICTUS 60-joint layout |
 | `face-poseunits.bvh.gz`, `face-poseunits.json` | `makehuman/data/poseunits/` | facial pose units, baked into the 44 blend shapes |
 | `high-poly.obj.gz`, `high-poly.mhclo.gz` | `makehuman/data/eyes/high-poly/` | eyeball proxy and its fitting data |
-| `targets/*.target.gz` (24 files) | `makehuman/data/targets/macrodetails/` | macro targets: `universal-{male,female}-young-{min,average,max}muscle-{min,average,max}weight` and `{african,asian,caucasian}-{male,female}-young` |
+| `targets/*.target.gz` (559 files) | `makehuman/data/targets/<group>/` | macro targets for every age (`universal-{male,female}-{baby,child,young,old}-{min,average,max}muscle-{min,average,max}weight`, `{african,asian,caucasian}-{male,female}-{baby,child,young,old}`) and the detail targets of every modifier group except genitals and the macro-dependent BreastSize, Height and BodyProportions modifiers |
+| `modeling_modifiers.json` | `makehuman/data/modifiers/modeling_modifiers.json` | modifier list (names, groups, target pairs) read by `engine/human` |
+
+The targets and modifier list are fetched by `python3 tools/characters/vendor_makehuman.py` (`--check` lists missing files); it writes byte-reproducible `gzip -9n` files.
 
 To refresh: check out a newer upstream commit, copy the same paths, `gzip -9n` the text files,
 update the commit above and in `docs/THIRD_PARTY_AND_LICENSES.md`, rebuild the characters and

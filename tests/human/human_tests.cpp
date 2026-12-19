@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+// VICTUS MIMIC human generator (ADR-0423): gzip, MakeHuman targets, macro weighting, detail
+// modifiers, .mhm round trips, and real characters built from the vendored hm08 base mesh.
+#include "victus/human/human.hpp"
+
+#include <doctest.h>
+
+#include <cmath>
+#include <numeric>
+
+using namespace victus;
+using namespace victus::human;
+using math::Vec3;
+
+namespace {
+
+const fs::Path kDir = VICTUS_MAKEHUMAN_DIR;
+
+float weight_of(const std::vector<WeightedTarget>& ts, std::string_view name) {
+    for (const auto& t : ts)
+        if (t.name == name) return t.weight;
+    return 0.0f;
+}
+
+float family_sum(const std::vector<WeightedTarget>& ts, std::string_view prefix) {
+    float s = 0;
+    for (const auto& t : ts)
+        if (t.name.starts_with(prefix)) s += t.weight;
+    return s;
+}
+
+struct Base {
+    BaseMesh mesh;
+    std::vector<std::uint32_t> body;
+};
+
+const Base& base() {
+    static const Base b = [] {
+        auto m = read_obj(kDir / "base.obj");
+        REQUIRE(m.ok());
+        Base out{std::move(m.value()), {}};
+        out.body = face_vertices(out.mesh, out.mesh.faces_in("body"));
+        return out;
+    }();
+    return b;
+}
+
+const std::vector<Modifier>& modifiers() {
+    static const std::vector<Modifier> mods = [] {
+        auto text = fs::read_text(kDir / "modeling_modifiers.json");
+        REQUIRE(text.ok());
+        auto m = parse_modifiers(text.value());
+        REQUIRE(m.ok());
+        return std::move(m.value());
+    }();
+    return mods;
+}
+
+std::vector<Vec3> build(const HumanSpec& spec, TargetLibrary& lib) {
+    auto targets = spec_targets(spec, modifiers());
+    auto v = apply_targets(base().mesh.positions, lib, targets);
+    REQUIRE(v.ok());
+    return std::move(v.value());
+}
+
+} // namespace
+
+TEST_CASE("human: gunzip (libdeflate) decodes vendored assets and rejects damage") {
+    auto bytes = fs::read_binary(kDir / "base.obj.gz");
+    REQUIRE(bytes.ok());
+    const std::vector<std::uint8_t>& gz = bytes.value();
+    auto out = gunzip(gz);
+    REQUIRE(out.ok());
+    CHECK(out->size() > gz.size() * 2);
+
+    std::vector<std::uint8_t> bad = gz;
+    bad[bad.size() / 2] ^= 0x5a; // corrupt the deflate stream or its CRC
+    CHECK_FALSE(gunzip(bad).ok());
+    CHECK_FALSE(gunzip(std::span(gz.data(), gz.size() / 2)).ok());
+    std::vector<std::uint8_t> trailing = gz;
+    trailing.push_back(0);
+    CHECK_FALSE(gunzip(trailing).ok());
+    const std::uint8_t not_gz[20] = {'P', 'K'};
+    CHECK_FALSE(gunzip(not_gz).ok());
+    CHECK(gunzip(gz, 1024).error().code == ErrorCode::LimitExceeded);
+
+    auto t = read_target(kDir / "targets" / "universal-male-young-maxmuscle-maxweight.target");
+    REQUIRE(t.ok());
+    CHECK(t->index.size() > 5000);
+}
+
+TEST_CASE("human: parse_target reads MakeHuman target text") {
+    auto t = parse_target("# comment\n\n12 0.1 -0.2 0.3\n7 1 2 3 extra\r\n");
+    REQUIRE(t.ok());
+    REQUIRE(t->index.size() == 2);
+    CHECK(t->index[0] == 12);
+    CHECK(t->delta[0].y == doctest::Approx(-0.2f));
+    CHECK(t->index[1] == 7);
+    CHECK(t->delta[1].z == doctest::Approx(3.0f));
+    CHECK_FALSE(parse_target("1 2 3\n").ok());
+    CHECK_FALSE(parse_target("x 1 2 3\n").ok());
+    CHECK_FALSE(parse_target("1 nan 2 3\n").ok());
+}
+
+TEST_CASE("human: macro weights follow MakeHuman's breakpoints") {
+    Phenotype p; // average young adult, mixed ethnicity
+    auto t = macro_targets(p);
+    CHECK(weight_of(t, "universal-female-young-averagemuscle-averageweight") == doctest::Approx(0.5f));
+    CHECK(weight_of(t, "universal-male-young-averagemuscle-averageweight") == doctest::Approx(0.5f));
+    CHECK(family_sum(t, "universal-") == doctest::Approx(1.0f));
+    CHECK(weight_of(t, "asian-male-young") == doctest::Approx(0.5f / 3.0f));
+
+    p.gender = 1;
+    p.muscle = 0.75f;
+    p.weight = 0.0f;
+    p.age = 0.75f; // halfway from 25 to 90 years
+    p.african = 1;
+    p.asian = p.caucasian = 0;
+    t = macro_targets(p);
+    CHECK(family_sum(t, "universal-female") == 0.0f);
+    CHECK(weight_of(t, "universal-male-young-averagemuscle-minweight") == doctest::Approx(0.25f));
+    CHECK(weight_of(t, "universal-male-old-maxmuscle-minweight") == doctest::Approx(0.25f));
+    CHECK(weight_of(t, "african-male-old") == doctest::Approx(0.5f));
+    CHECK(family_sum(t, "universal-") == doctest::Approx(1.0f));
+
+    // Children blend baby and child targets; ages map to years both ways.
+    p.age = 0.1f;
+    t = macro_targets(p);
+    CHECK(weight_of(t, "african-male-baby") + weight_of(t, "african-male-child") == doctest::Approx(1.0f));
+    CHECK(age_years(0.0f) == doctest::Approx(1.0f));
+    CHECK(age_years(0.1875f) == doctest::Approx(10.0f));
+    CHECK(age_years(0.5f) == doctest::Approx(25.0f));
+    CHECK(age_years(1.0f) == doctest::Approx(90.0f));
+    CHECK(age_from_years(40.0f) == doctest::Approx(0.5f + 15.0f / 130.0f));
+    CHECK(age_from_years(age_years(0.3f)) == doctest::Approx(0.3f));
+    // Bad input stays finite and normalised.
+    p.gender = std::nanf("");
+    p.african = p.asian = p.caucasian = 0;
+    t = macro_targets(p);
+    CHECK(family_sum(t, "universal-") == doctest::Approx(1.0f));
+    CHECK(weight_of(t, "caucasian-female-baby") + weight_of(t, "caucasian-female-child") == doctest::Approx(0.5f / 3.0f));
+}
+
+TEST_CASE("human: detail modifiers from modeling_modifiers.json") {
+    const auto& mods = modifiers();
+    CHECK(mods.size() > 140);
+    const auto find = [&](std::string_view name) -> const Modifier* {
+        for (const auto& m : mods)
+            if (m.name == name) return &m;
+        return nullptr;
+    };
+    const Modifier* nose = find("nose/nose-trans-down|up");
+    REQUIRE(nose);
+    CHECK(nose->bipolar());
+    CHECK(nose->group == "nose");
+    auto t = modifier_targets(*nose, -0.4f);
+    REQUIRE(t.size() == 1);
+    CHECK(t[0].name == "nose-trans-down");
+    CHECK(t[0].weight == doctest::Approx(0.4f));
+    CHECK(modifier_targets(*nose, 2.0f)[0].weight == doctest::Approx(1.0f));
+    CHECK(modifier_targets(*nose, 0.0f).empty());
+    const Modifier* oval = find("head/head-oval");
+    REQUIRE(oval);
+    CHECK_FALSE(oval->bipolar());
+    CHECK(modifier_targets(*oval, -1.0f).empty());
+    // Every face modifier's targets are vendored.
+    TargetLibrary lib(kDir / "targets");
+    for (const auto& m : mods) {
+        if (m.group == "genitals") continue; // not vendored
+        for (float v : {-1.0f, 1.0f})
+            for (const auto& wt : modifier_targets(m, v)) {
+                INFO(wt.name);
+                CHECK(lib.get(wt.name).ok());
+            }
+    }
+}
+
+TEST_CASE("human: .mhm round trip") {
+    const char* mhm = "version v1.1.1\n"
+                      "name Ada Example\n"
+                      "skinMaterial skins/default.mhmat\n"
+                      "modifier macrodetails/Gender 0.000000\n"
+                      "modifier macrodetails/Age 0.687500\n"
+                      "modifier macrodetails-universal/Muscle 0.721000\n"
+                      "modifier macrodetails-universal/Weight 0.361000\n"
+                      "modifier macrodetails/African 0.100000\n"
+                      "modifier macrodetails/Asian 0.200000\n"
+                      "modifier macrodetails/Caucasian 0.700000\n"
+                      "modifier nose/nose-trans-down|up 0.250000\n"
+                      "modifier macrodetails-height/Height 0.600000\n";
+    auto spec = parse_mhm(mhm);
+    REQUIRE(spec.ok());
+    CHECK(spec->name == "Ada Example");
+    CHECK(spec->phenotype.gender == doctest::Approx(0.0f));
+    CHECK(spec->phenotype.age == doctest::Approx(0.6875f));
+    CHECK(spec->phenotype.muscle == doctest::Approx(0.721f));
+    CHECK(spec->phenotype.caucasian == doctest::Approx(0.7f));
+    CHECK(spec->modifiers.at("nose/nose-trans-down|up") == doctest::Approx(0.25f));
+    CHECK(spec->modifiers.at("macrodetails-height/Height") == doctest::Approx(0.6f)); // kept for round trips
+    auto again = parse_mhm(write_mhm(spec.value()));
+    REQUIRE(again.ok());
+    CHECK(again->name == spec->name);
+    CHECK(again->phenotype.weight == doctest::Approx(spec->phenotype.weight));
+    CHECK(again->phenotype.african == doctest::Approx(0.1f));
+    CHECK(again->modifiers == spec->modifiers);
+    CHECK_FALSE(parse_mhm("modifier nose/nose-trans-down|up\n").ok());
+    // Unknown modifiers are carried but do not add targets.
+    auto targets = spec_targets(spec.value(), modifiers());
+    CHECK(weight_of(targets, "nose-trans-up") == doctest::Approx(0.25f));
+    CHECK(weight_of(targets, "Height") == 0.0f);
+}
+
+TEST_CASE("human: hm08 humans from the vendored MakeHuman library") {
+    const Base& b = base();
+    CHECK(b.mesh.positions.size() > 19000);
+    CHECK(b.body.size() > 13000);
+    TargetLibrary lib(kDir / "targets");
+
+    HumanSpec man, woman, child, elder, heavy;
+    man.phenotype.gender = 1;
+    woman.phenotype.gender = 0;
+    child.phenotype.gender = 0.5f;
+    child.phenotype.age = age_from_years(8);
+    elder.phenotype.gender = 1;
+    elder.phenotype.age = age_from_years(80);
+    heavy = man;
+    heavy.phenotype.weight = 1;
+    const auto hm = build(man, lib), hw = build(woman, lib), hc = build(child, lib), he = build(elder, lib),
+               hh = build(heavy, lib);
+    const float h_man = mesh_height(hm, b.body), h_woman = mesh_height(hw, b.body), h_child = mesh_height(hc, b.body);
+    // hm08 is in decimetres: an average man is about 1.75 m, a woman shorter, an 8-year-old far shorter.
+    CHECK(h_man > 16.0f);
+    CHECK(h_man < 19.5f);
+    CHECK(h_woman < h_man);
+    CHECK(h_child < h_woman * 0.85f);
+    CHECK(mesh_height(he, b.body) > 14.0f);
+
+    // Weight adds volume: mean distance of torso vertices from the body's vertical axis.
+    const auto girth = [&](const std::vector<Vec3>& v) {
+        float ymin = 1e9f, ymax = -1e9f;
+        for (auto i : b.body) {
+            ymin = std::min(ymin, v[i].y);
+            ymax = std::max(ymax, v[i].y);
+        }
+        const float y0 = ymin + 0.55f * (ymax - ymin), y1 = ymin + 0.65f * (ymax - ymin);
+        double sum = 0;
+        int n = 0;
+        for (auto i : b.body)
+            if (v[i].y > y0 && v[i].y < y1 && std::abs(v[i].x) < 1.6f) {
+                sum += std::sqrt(double(v[i].x) * v[i].x + double(v[i].z) * v[i].z);
+                ++n;
+            }
+        return n ? float(sum / n) : 0.0f;
+    };
+    CHECK(girth(hh) > girth(hm) * 1.05f);
+
+    // A face modifier moves only the face: the nose moves up, the feet stay put.
+    HumanSpec nosy = man;
+    nosy.modifiers["nose/nose-trans-down|up"] = 1.0f;
+    const auto hn = build(nosy, lib);
+    float moved = 0, feet = 0;
+    for (auto i : b.body) {
+        const float d = math::length(hn[i] - hm[i]);
+        moved = std::max(moved, d);
+        if (hm[i].y < -7.0f) feet = std::max(feet, d);
+    }
+    CHECK(moved > 0.02f);
+    CHECK(feet == doctest::Approx(0.0f));
+
+    // OBJ output keeps the body's quads and round-trips through the parser.
+    const std::string obj = write_obj(b.mesh, hm, "body");
+    auto parsed = parse_obj(obj);
+    REQUIRE(parsed.ok());
+    CHECK(parsed->positions.size() == b.body.size());
+    CHECK(parsed->faces.size() == b.mesh.faces_in("body").size());
+    CHECK(mesh_height(parsed->positions, face_vertices(parsed.value(), parsed->faces_in(""))) == doctest::Approx(h_man).epsilon(1e-4));
+
+    // Bad names and missing targets are errors, not crashes.
+    CHECK_FALSE(lib.get("../base").ok());
+    CHECK(lib.get("no-such-target").error().code == ErrorCode::NotFound);
+    std::vector<WeightedTarget> missing{{"no-such-target", 1.0f}};
+    CHECK_FALSE(apply_targets(b.mesh.positions, lib, missing).ok());
+    const Vec3 tiny[1] = {};
+    std::vector<WeightedTarget> big{{"nose-trans-up", 1.0f}};
+    CHECK(apply_targets(tiny, lib, big).error().code == ErrorCode::InvalidArgument);
+}
