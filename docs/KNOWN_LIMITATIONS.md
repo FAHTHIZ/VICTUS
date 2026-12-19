@@ -10,6 +10,8 @@ Current baseline: 2026-11-22, code revision `203dbfd` (ADR-0203/0204). This page
 
 A maturity label is not a frame-rate or visual-quality guarantee. Each row names the tests that back it; see [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md) for what actually ran.
 
+The subsystem table also records strategic dependencies, not just missing features. VICTUS should progressively own the systems that define its product while retaining proven external libraries where replacement would add risk without measurable benefit. The engine-wide research and decision process is documented in [Engine ownership and component research](ENGINE_OWNERSHIP_AND_RESEARCH.md).
+
 | Subsystem | Maturity | What works | Main limitations |
 |---|---|---|---|
 | Core (jobs, memory, JSON, logging, fs, profiler zones) | Usable | Tested under ASan/UBSan/TSan; benchmarks | No allocation call stacks; one profiler per process |
