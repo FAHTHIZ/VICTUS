@@ -152,8 +152,15 @@ void Editor::draw_character_creator() {
 
     // Presets.
     kit::section_label("Start from");
+    const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (std::size_t i = 0; i < std::size(kPresets); ++i) {
-        if (i > 0 && ImGui::GetContentRegionAvail().x > 120) ImGui::SameLine();
+        // Wrap: stay on the line only while the next button fits before the panel's right edge.
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float bw = ImGui::CalcTextSize(kPresets[i].name).x + style.FramePadding.x * 2;
+        if (i > 0) {
+            const float line_end = ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw;
+            if (line_end <= right_edge) ImGui::SameLine();
+        }
         if (ImGui::Button(kPresets[i].name)) {
             const auto eth = std::array{p.african, p.asian, p.caucasian};
             p = kPresets[i].p;

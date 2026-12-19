@@ -47,11 +47,18 @@ void Editor::draw_audio_mixer() {
     ImGui::TextDisabled("  %u playing  |  %u mixed  |  %u waiting  |  %u one-shots", st.playing, st.real, st.virtual_voices, st.one_shots);
 
     // Channel strips.
-    const float strip_w = 92.0f;
+    // As many strips per row as fit (at least 78 px each), widened to fill the row, so a narrow
+    // dock wraps to a second row instead of hiding buses past the right edge.
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float avail = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    const int per_row = std::clamp(static_cast<int>((avail + gap) / (78.0f + gap)), 1, static_cast<int>(audio::kBusCount));
+    const float strip_w = std::min(132.0f, (avail - gap * static_cast<float>(per_row - 1)) / static_cast<float>(per_row));
     for (std::size_t i = 0; i < audio::kBusCount; ++i) {
         const auto bus = static_cast<audio::Bus>(i);
-        const std::string name(audio::bus_name(bus));
-        if (i > 0) ImGui::SameLine();
+        std::string name(audio::bus_name(bus));
+        if (bus == audio::Bus::Sfx) name = "SFX"; // engine names are Sfx and Ui (Luau accepts any case)
+        if (bus == audio::Bus::Ui) name = "UI";
+        if (i % static_cast<std::size_t>(per_row) != 0) ImGui::SameLine();
         ImGui::PushID(static_cast<int>(i));
         ImGui::BeginChild("##strip", ImVec2(strip_w, 300), ImGuiChildFlags_Borders);
         ImGui::TextUnformatted(name.c_str());

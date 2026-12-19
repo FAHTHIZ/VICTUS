@@ -57,6 +57,7 @@ def build(tutorial, code, note, shot, B, BLOB):
              ['<strong>Creator</strong>', 'Everyday work', 'The full Inspector, the Place panel and every workspace. Expert-only fields stay folded.'],
              ['<strong>Expert</strong>', 'Power users', 'Every engine setting and statistic: render internals, physics layers, network replication, profiler counters, raw component JSON.'],
          ]) + '<p>The switch never changes your project, only what is drawn, so switch freely. The choice is remembered per computer.</p>' +
+         shot(B, 's2_build', 'VICTUS Studio 2 Build workspace with the Player selected', 'The Build workspace in Creator level: Hierarchy, viewport, Inspector and Place.') +
          note('tip', 'Search beats menus', f'<p>Whatever the level, {kbd("Ctrl", "Shift", "P")} opens the command palette: type any action, panel, component or effect name and press Enter.</p>')),
         ('workspaces', 'Workspaces: one tab per job', '<p>Each tab of the workspace bar opens a layout made for one kind of work. Your own panel arrangement inside a workspace is kept.</p>' +
          table(['Tab', 'Opens', 'Use it to'], [
@@ -69,7 +70,7 @@ def build(tutorial, code, note, shot, B, BLOB):
              ['<strong>Audio</strong>', 'Audio Mixer', 'Buses, ducking, reverb and every sound source in the scene.'],
              ['<strong>UI</strong>', 'UI Editor', 'HUDs, menus and buttons.'],
              ['<strong>Debug</strong>', 'Profiler, Systems, Network, AI Debugger', 'Find what is slow or wrong while the game runs.'],
-         ])),
+         ]) + shot(B, 's2_world', 'VICTUS Studio 2 World workspace', 'The World workspace: a large viewport with the world tools beside it.')),
         ('place', 'The Place panel', '''<p><strong>Place</strong> is a searchable shelf of everything you can put in a scene. Click a tile to add it in front of the camera, already set up. Groups:</p>''' +
          table(['Group', 'Tiles'], [
              ['Shapes', 'Empty, Cube, Sphere, Plane, Cylinder'],
@@ -91,8 +92,10 @@ def build(tutorial, code, note, shot, B, BLOB):
          ul('how many objects in the open scene use each one,',
             '<strong>Open tool</strong>, which opens that system\'s editor panel,',
             '<strong>Add to selected...</strong>, which adds the system\'s components to the selected object.') +
-         '<p>It is the quickest way to answer "can VICTUS do X, and where is it?"</p>'),
+         '<p>It is the quickest way to answer "can VICTUS do X, and where is it?"</p>'
+         + shot(B, 's2_debug', 'VICTUS Studio 2 Debug workspace with Profiler and Systems', 'The Debug workspace: Profiler and Systems side by side.')),
         ('environment', 'Environment: sky, light and weather in one click', '''<p>Open the <strong>Art</strong> workspace. The <strong>Environment</strong> panel starts with eight <em>looks</em>: Clear Day, Golden Hour, Overcast, Night, Foggy, Rain, Snow and Neutral Studio. Click one and the sun, sky, fog, ambient light, exposure and post-processing all change together, as one undo step.</p>''' +
+         shot(B, 's2_art', 'VICTUS Studio 2 Art workspace with the Environment looks', 'The Art workspace: the eight Environment looks above the Sky and Ambient Light section.') +
          ul('A <strong>Quality</strong> switch (Low, Medium, High, Ultra) sets shadows, reflections and effects for the whole scene.',
             'Below it, the settings are in sections: Sun and Sky, Fog, Clouds, Lens Effects, Colour and Exposure, Ambient Occlusion, Reflections and more. They are the scene\'s Environment component, so scripts can read them too.',
             '<strong>Bake Lighting</strong> bakes lightmaps and light probes for static objects.',
@@ -103,7 +106,7 @@ def build(tutorial, code, note, shot, B, BLOB):
             '<strong>Ducking</strong> lowers one bus while another plays: duck Music under Voice so dialogue is always heard.',
             'The sources list shows every Audio Source in the scene; click one to select it.',
             '<strong>Copy as Luau</strong> copies the mixer settings as <code>audio.set_volume</code>, <code>audio.set_ducking</code> and <code>audio.set_reverb_send</code> lines, ready to paste into a script (a pause menu that lowers music, for example).',
-        )),
+        ) + shot(B, 's2_audio', 'VICTUS Studio 2 Audio Mixer with six bus strips', 'The Audio Mixer: one strip per bus, wrapping to fit the panel.')),
         ('world', 'World: big levels that stream', ul(
             'Open the <strong>World</strong> workspace. The World panel shows a map of the scene from above, with its objects as dots.',
             '<strong>Create World</strong> (after saving, with Play stopped) splits the scene into a grid of cells saved as their own files. In the game, only cells near a <strong>Streaming Source</strong> (usually on the player) are loaded.',
@@ -111,10 +114,10 @@ def build(tutorial, code, note, shot, B, BLOB):
         )),
         ('creator', 'The Character Creator', ul(
             'Open the <strong>Characters</strong> workspace, or <strong>Place › Characters › Create a Human...</strong>.',
-            'Phenotype sliders: Gender, Age, Muscle, Weight, Height, Proportions and Ancestry (African, Asian, Caucasian). Presets: Average, Hero, Child, Teen, Elder, Heavy.',
+            'Phenotype sliders: Gender, Age, Muscle, Weight, Height, Proportions and Ancestry (African, Asian, Caucasian). Presets: Average, Athletic Man, Athletic Woman, Heavy, Elder, Teen, Child.',
             'Detail sliders for face and body come from the bundled MakeHuman modifiers. <strong>Randomize</strong> rolls a new person; <strong>Reset details</strong> keeps the phenotype.',
             '<strong>Save</strong> writes <code>assets/characters/&lt;name&gt;.mhm</code> (it opens in MakeHuman and MPFB2 too) and imports it as a rigged character. <strong>Save &amp; Place</strong> also puts it in the scene.',
-        ) + note('', 'Honest limits', f'<p>The creator edits proportions with modifiers; it does not sculpt. Clothes and hair come from your own assets. See <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>')),
+        ) + shot(B, 's2_characters', 'VICTUS Studio 2 Character Creator', 'The Character Creator: presets, Body sliders, Ancestry and Face and Detail.') + note('', 'Honest limits', f'<p>The creator edits proportions with modifiers; it does not sculpt. Clothes and hair come from your own assets. See <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>')),
         ('coding', paths3, '<p>Every course shows the same feature three ways. Use whichever you like; they mix freely in one game.</p>' +
          ways('Click <strong>Make it a...</strong> or add a Behaviour, set fields in the Inspector.',
               '<strong>Assets › New Visual Script</strong>, then wire nodes (On Died → Add Score). The graph becomes Luau when you save, so it runs just as fast.',
@@ -452,7 +455,7 @@ return Sky''') + note('', 'Changing the look too', '<p>For night, switch the Env
             '<strong>Animate</strong> workspace › <strong>Sequencer</strong>. New sequence <code>intro</code>.',
             'Add a camera track: three keys flying over the lake, the village and down to the hero.',
             'Add an event track at the end that sends <code>intro_done</code>.',
-            'On the hero\'s script, <code>start</code> calls <code>self.entity:play_sequence("sequences/intro.vseq")</code>; a graph <em>On Sequence Event</em> node reacts to its event track.',
+            'A graph on the hero: <em>On Start</em> → <em>Play Sequence</em> <code>sequences/intro.vseq</code> (Luau: <code>self.entity:play_sequence("sequences/intro.vseq")</code>). <em>On Sequence Event</em> reacts to its event track.',
         )),
         ('sound', 'Sound of the valley', ol(
             '<strong>Place › World › Sound</strong> by the lake with a water loop, 3D, small range. Another with birds in the forest, bus <code>ambient</code>.',
@@ -501,7 +504,7 @@ return Sky''') + note('', 'Changing the look too', '<p>For night, switch the Env
         ('flashlight', 'Flashlight and batteries', ol(
             '<strong>Place › Gameplay › Flashlight</strong> and parent it to the player\'s camera. <kbd>F</kbd> toggles it; it drains.',
             'Scatter a few <strong>Place › Gameplay › Battery</strong> pickups; they refill it.',
-            'Graph on the player: <em>On Flashlight Empty</em> → <em>Play Sound</em> a dead-battery click. To let the monster hear it, add one Luau line in the player\'s script: <code>ai.report_noise(self.entity.world_position, 1)</code> when <code>on_event</code> gets <code>flashlight_empty</code>.',
+            'Graph on the player: <em>On Flashlight Empty</em> → <em>Play Sound</em> a dead-battery click → <em>Report Noise</em> at the player\'s <em>Get Position</em>, loudness <code>1</code>. The monster hears the click (Luau: <code>ai.report_noise(self.entity.world_position, 1)</code>).',
         )),
         ('scares', 'Scares', ol(
             '<strong>Place › Gameplay › Scare Zone</strong> on the cabin porch: entering it plays its sound and effect once.',
@@ -555,7 +558,7 @@ return Gun''')),
         ('goal', 'Escape', ol(
             'Five car parts as <strong>Make it a... › Key</strong>-style items, or Coins with Score To Win <code>5</code>.',
             'The car: a <strong>Goal</strong> with Require All Collectibles.',
-            'Sequencer: a short <code>escape</code> sequence of the headlights coming on and the camera pulling back. In the car\'s script, <code>on_event</code> for <code>game_won</code> calls <code>self.entity:play_sequence("sequences/escape.vseq")</code>.',
+            'Sequencer: a short <code>escape</code> sequence of the headlights coming on and the camera pulling back. A graph on the car: <em>On Game Won</em> → <em>Play Sequence</em> <code>sequences/escape.vseq</code>.',
         )),
         ('perf', 'Make it run well', ul(
             'Fog and shadows cost the most. In Environment, <strong>Quality</strong> Medium is a good default; Expert level shows each pass\'s cost in the Profiler.',
