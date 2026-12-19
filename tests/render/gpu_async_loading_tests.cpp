@@ -292,6 +292,33 @@ TEST_CASE("gpu mip streaming: texture levels follow the on-screen footprint and 
     CHECK(cache.texture_level(tiny) == 0u);
 }
 
+TEST_CASE("gpu texture size cap: large textures start at the first level that fits (ADR-0463)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    AsyncProject p = make_project();
+    const Uuid big = add_texture(p, "capped.png", 256);
+    const Uuid small = add_texture(p, "uncapped.png", 32);
+    runtime::GpuAssetCache cache(*gpu().ctx, p.db.get());
+    CHECK(cache.size_cap_level(256, 256, 9) == 0u); // no cap by default
+    cache.set_max_texture_size(64);
+    CHECK(cache.size_cap_level(256, 128, 9) == 2u);
+    CHECK(cache.size_cap_level(64, 64, 7) == 0u);
+    CHECK(cache.size_cap_level(4096, 4096, 1) == 0u); // a single level is kept as is
+    REQUIRE(cache.texture(big).ok());
+    CHECK(gpu_width(cache, big) == 64);
+    REQUIRE(cache.texture(small).ok());
+    CHECK(gpu_width(cache, small) == 32);
+    // With streaming on, a close-up footprint still cannot raise it above the cap.
+    cache.evict(big);
+    (void)cache.pump();
+    cache.set_residency({.min_idle_frames = 60, .mip_streaming = true, .min_streamed_size = 16, .mip_drop_frames = 2});
+    for (int i = 0; i < 3; ++i) {
+        (void)cache.pump();
+        (void)cache.texture(big);
+        cache.note_footprint(big, 300.0f);
+    }
+    CHECK(gpu_width(cache, big) == 64);
+}
+
 TEST_CASE("gpu mip streaming: extraction measures material and decal footprints (sync and async)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();

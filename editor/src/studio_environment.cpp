@@ -294,7 +294,6 @@ void Editor::draw_environment_panel() {
             const ComponentSchema* ks = find_schema(k.component);
             if (!ks) continue;
             ImGui::PushID(k.component);
-            int count = 0;
             for (const auto& a : w.archetypes()) {
                 if (a->size() == 0 || a->column_index(ks->id) < 0) continue;
                 for (const Entity e : a->entities()) {
@@ -303,7 +302,6 @@ void Editor::draw_environment_panel() {
                     const std::string label = std::format("{}  ({})", n ? n->value : std::string("Unnamed"), k.label);
                     if (ImGui::Selectable(label.c_str(), selected() == e)) select(e);
                     ImGui::PopID();
-                    ++count;
                 }
             }
             ImGui::BeginDisabled(!editing);

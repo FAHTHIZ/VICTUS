@@ -196,15 +196,16 @@ bool tile(const char* id, Icon ic, std::string_view title, std::string_view capt
         // Too long for the tile: cut at a word (or character) and end with "..." instead of
         // clipping mid-letter; the tooltip shows the whole caption.
         std::string cut;
-        if (f->CalcTextSizeA(fs, FLT_MAX, 0.0f, s.data(), s.data() + s.size()).x > maxw) {
+        const char* const text = s.data(); // with explicit ends below: s need not be null-terminated
+        if (f->CalcTextSizeA(fs, FLT_MAX, 0.0f, text, text + s.size()).x > maxw) {
             const float dots = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, "...").x;
             std::size_t n = s.size();
-            while (n > 0 && f->CalcTextSizeA(fs, FLT_MAX, 0.0f, s.data(), s.data() + n).x + dots > maxw) --n;
+            while (n > 0 && f->CalcTextSizeA(fs, FLT_MAX, 0.0f, text, text + n).x + dots > maxw) --n;
             while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n; // UTF-8
             std::size_t sp = s.substr(0, n).find_last_of(' ');
             if (sp != std::string_view::npos && sp > n / 2) n = sp;
             while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == ',')) --n;
-            cut.assign(s.data(), n);
+            cut.assign(s.substr(0, n));
             cut += "...";
             s = cut;
         }
