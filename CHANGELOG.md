@@ -121,6 +121,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `victus check` and the Problems panel report localization problems: string tables that do not parse, `UiText` and script keys (`loc.text`, `loc.plural`, `loc.ordinal`, `set_text_key` with literal keys) missing from the default locale, and how many keys each other locale has not translated (ADR-0301).
 - Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
 
+### Security
+- Multiplayer encryption now uses the standard Noise_NX_25519_ChaChaPoly_BLAKE2b handshake through noise-c, the Noise reference implementation, instead of a handshake designed in-house (ADR-0467). The secure session version moves to 2, so clients built before this change cannot join newer servers. Pinned server keys, passwords and both channels work as before; the largest encrypted packet is 65,509 bytes.
+
 ### Fixed
 - Studio Export Game on macOS refused to export again into a folder holding an earlier `<Game>.app` ("the folder already has other files in it"). The Studio now recognizes previous exports the same way `victus export` does.
 - The skeleton-LOD eye test could miss its first blink in a few percent of runs because the blink seed came from a random entity UUID; it now uses a fixed seed.

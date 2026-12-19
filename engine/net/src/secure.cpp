@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// Encrypted, authenticated sessions over any Transport (ADR-0028).
+// Encrypted, authenticated sessions over any Transport (ADR-0028, ADR-0467).
 //
-// Handshake (Noise "NX"-style, reliable channel):
-//   C -> S  0xA1 "VSEC" version ec                      ec = client ephemeral X25519 key
-//   S -> C  0xA2 es ss mac                              es = server ephemeral, ss = server static
-//   both:   h     = BLAKE2b("VICTUS-SECURE-1" ec es ss)
-//           c2s   = BLAKE2b(key h, X25519(e,e') || X25519(ec,ss) || "c2s")   s2c likewise
-//           mac   = empty XChaCha20-Poly1305 message under s2c (proves the server holds ss)
-//   C -> S  data{auth, password}   S -> C  data{accept} | data{reject, reason} + disconnect
-// Data packets: 0xA3 counter(u64 LE) ciphertext(kind byte + payload) mac(16); the nonce is the
-// counter and channel, the header and channel are authenticated. Counters are per direction and
-// channel: reliable ones must increase, unreliable ones pass a 64-packet replay window.
+// The handshake is Noise_NX_25519_ChaChaPoly_BLAKE2b (Noise Protocol Framework rev 34) run by
+// noise-c, the reference implementation; VICTUS does not define its own key agreement:
+//   C -> S  0xA1 "VSEC" version  noise message 1 (-> e)
+//   S -> C  0xA2                 noise message 2 (<- e, ee, s, es), empty payload
+// The prologue "VICTUS-SECURE-2" binds the version. After message 2 the client knows the server
+// holds the static key it presented (and refuses it if it is not the pinned one); Split gives
+// one CipherState per direction.
+//
+// Data packets: 0xA3 counter(u64 LE) ciphertext(kind byte + payload) mac(16), additional data =
+// the 9-byte header and the channel byte.
+// - Reliable channel: the Noise transport CipherStates with their own in-order nonces; a packet
+//   must carry exactly the next counter (replays and gaps are refused).
+// - Unreliable channel: packets may be lost or reordered, which Noise CipherStates do not allow,
+//   so each side picks a random 32-byte key for its unreliable packets and sends it in its first
+//   reliable message (auth / accept), i.e. inside the Noise channel. Unreliable packets carry an
+//   explicit nonce (Noise spec section 11.4) checked against a 64-packet replay window.
+// Then: C -> S data{auth, client unreliable key, password}
+//       S -> C data{accept, server unreliable key} | data{reject, reason} + disconnect
 #include "victus/net/net.hpp"
 
 #include "victus/core/log.hpp"
 #include "victus/core/os_random.hpp"
 
 #include <monocypher.h>
+#include <noise/protocol.h>
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <unordered_map>
@@ -104,14 +114,18 @@ namespace {
 constexpr std::uint8_t kClientHello = 0xA1;
 constexpr std::uint8_t kServerHello = 0xA2;
 constexpr std::uint8_t kData = 0xA3;
-constexpr std::uint8_t kVersion = 1;
-constexpr std::size_t kClientHelloSize = 1 + 4 + 1 + 32;
-constexpr std::size_t kServerHelloSize = 1 + 32 + 32 + 16;
+constexpr std::uint8_t kVersion = 2; // 1 was the pre-Noise handshake (ADR-0028)
+constexpr char kProtocol[] = "Noise_NX_25519_ChaChaPoly_BLAKE2b";
+constexpr char kPrologue[] = "VICTUS-SECURE-2";
+constexpr std::size_t kHelloPrefix = 1 + 4 + 1;
+constexpr std::size_t kNoiseMessage1 = 32;           // e
+constexpr std::size_t kNoiseMessage2 = 32 + 48 + 16; // e, encrypted s, empty payload tag
 constexpr std::size_t kHeader = 1 + 8;
+constexpr std::size_t kMac = 16;
 // Encrypted payload kinds.
 constexpr std::uint8_t kApp = 0, kAuth = 1, kAccept = 2, kReject = 3;
 constexpr std::size_t kMaxPassword = 256;
-static_assert(kSecureOverhead == kHeader + 1 + 16);
+static_assert(kSecureOverhead == kHeader + 1 + kMac);
 
 void put_u64(std::uint8_t* p, std::uint64_t v) {
     for (int i = 0; i < 8; ++i) p[i] = static_cast<std::uint8_t>(v >> (8 * i));
@@ -122,10 +136,31 @@ std::uint64_t get_u64(const std::uint8_t* p) {
     return v;
 }
 
+struct HandshakeDeleter {
+    void operator()(NoiseHandshakeState* s) const noexcept { noise_handshakestate_free(s); } // wipes its keys
+};
+struct CipherDeleter {
+    void operator()(NoiseCipherState* s) const noexcept { noise_cipherstate_free(s); }
+};
+using Handshake = std::unique_ptr<NoiseHandshakeState, HandshakeDeleter>;
+using Cipher = std::unique_ptr<NoiseCipherState, CipherDeleter>;
+
+Cipher new_cipher() {
+    NoiseCipherState* c = nullptr;
+    if (noise_cipherstate_new_by_id(&c, NOISE_CIPHER_CHACHAPOLY) != NOISE_ERROR_NONE) return {};
+    return Cipher(c);
+}
+
+std::string noise_error(std::string_view what, int err) {
+    char buf[96];
+    noise_strerror(err, buf, sizeof buf);
+    return std::string(what) + ": " + buf;
+}
+
 class SecureTransport final : public Transport {
 public:
     SecureTransport(std::unique_ptr<Transport> inner, SecureOptions o) : inner_(std::move(inner)), o_(std::move(o)) {
-        if (o_.server_secret) static_public_ = public_key_of(*o_.server_secret);
+        (void)noise_init();
     }
     ~SecureTransport() override {
         for (auto& [id, p] : peers_) p.wipe();
@@ -190,7 +225,7 @@ public:
     }
     std::string_view name() const override { return inner_->name(); }
     std::size_t max_payload() const override {
-        const std::size_t m = inner_->max_payload();
+        const std::size_t m = std::min<std::size_t>(inner_->max_payload(), NOISE_MAX_PAYLOAD_LEN);
         return m > kSecureOverhead ? m - kSecureOverhead : 0;
     }
     bool encrypted() const override { return true; }
@@ -199,34 +234,44 @@ private:
     enum class State : std::uint8_t {
         Connecting,     // client: transport connecting
         AwaitServer,    // client: hello sent
-        AwaitAccept,    // client: password sent
+        AwaitAccept,    // client: auth sent
         AwaitHello,     // server: waiting for the client hello
-        AwaitAuth,      // server: keys agreed, waiting for the password
+        AwaitAuth,      // server: keys agreed, waiting for the auth message
         Open,
     };
+    static constexpr std::size_t kR = static_cast<std::size_t>(Channel::Reliable);
+    static constexpr std::size_t kU = static_cast<std::size_t>(Channel::Unreliable);
     struct Peer {
         State state{State::AwaitHello};
         double started{-1};
-        Key e_secret{}, e_public{};
-        Key k_send{}, k_recv{};
+        Handshake hs;
+        Cipher send_r, recv_r; // Noise transport CipherStates (reliable channel)
+        Cipher send_u, recv_u; // explicit-nonce ChaChaPoly (unreliable channel)
+        Key send_u_key{}, recv_u_key{};
+        bool has_recv_u{false};
         Key remote_static{};
         bool has_remote_static{false};
         std::uint64_t send_counter[2]{0, 0};
-        std::uint64_t recv_max[2]{0, 0};
-        bool recv_any[2]{false, false};
-        std::uint64_t window[2]{0, 0}; // bit i: counter recv_max - i was seen
+        std::uint64_t recv_next{0};    // reliable: the only counter accepted next
+        std::uint64_t recv_max{0};     // unreliable: newest counter seen
+        bool recv_any{false};
+        std::uint64_t window{0};       // unreliable: bit i = counter recv_max - i was seen
         std::uint64_t rejected{0};
         void wipe() {
-            crypto_wipe(e_secret.data(), 32);
-            crypto_wipe(k_send.data(), 32);
-            crypto_wipe(k_recv.data(), 32);
+            hs.reset();
+            send_r.reset();
+            recv_r.reset();
+            send_u.reset();
+            recv_u.reset();
+            crypto_wipe(send_u_key.data(), 32);
+            crypto_wipe(recv_u_key.data(), 32);
+            has_recv_u = false;
         }
     };
 
-    static void nonce_for(std::uint8_t nonce[24], std::uint64_t counter, Channel ch) {
-        std::memset(nonce, 0, 24);
-        put_u64(nonce, counter);
-        nonce[8] = static_cast<std::uint8_t>(ch);
+    static void ad_for(std::uint8_t ad[kHeader + 1], const std::uint8_t* header, Channel ch) {
+        std::memcpy(ad, header, kHeader);
+        ad[kHeader] = static_cast<std::uint8_t>(ch);
     }
 
     void seal(PeerId id, Peer& p, Channel ch, std::uint8_t kind, std::span<const std::uint8_t> data) {
@@ -234,84 +279,105 @@ private:
             VICTUS_LOG_WARN("net", "dropping {}-byte packet (limit {})", data.size(), max_payload());
             return;
         }
+        NoiseCipherState* cs = ch == Channel::Reliable ? p.send_r.get() : p.send_u.get();
+        if (!cs || !noise_cipherstate_has_key(cs)) return; // a channel without keys never sends plaintext
         const auto c = static_cast<std::size_t>(ch);
-        const std::uint64_t counter = p.send_counter[c]++;
-        std::vector<std::uint8_t> pkt(kHeader + 1 + data.size() + 16);
+        const std::uint64_t counter = p.send_counter[c];
+        std::vector<std::uint8_t> pkt(kHeader + 1 + data.size() + kMac);
         pkt[0] = kData;
         put_u64(pkt.data() + 1, counter);
-        std::vector<std::uint8_t> plain(1 + data.size());
-        plain[0] = kind;
-        if (!data.empty()) std::memcpy(plain.data() + 1, data.data(), data.size());
-        std::uint8_t nonce[24];
-        nonce_for(nonce, counter, ch);
+        pkt[kHeader] = kind;
+        if (!data.empty()) std::memcpy(pkt.data() + kHeader + 1, data.data(), data.size());
         std::uint8_t ad[kHeader + 1];
-        std::memcpy(ad, pkt.data(), kHeader);
-        ad[kHeader] = static_cast<std::uint8_t>(ch);
-        crypto_aead_lock(pkt.data() + kHeader, pkt.data() + pkt.size() - 16, p.k_send.data(), nonce, ad, sizeof ad, plain.data(),
-                         plain.size());
-        crypto_wipe(plain.data(), plain.size());
+        ad_for(ad, pkt.data(), ch);
+        NoiseBuffer buf;
+        noise_buffer_set_inout(buf, pkt.data() + kHeader, 1 + data.size(), pkt.size() - kHeader);
+        // Both CipherStates count from 0 like send_counter, so the nonce on the wire is the one used.
+        const int err = noise_cipherstate_encrypt_with_ad(cs, ad, sizeof ad, &buf);
+        if (err != NOISE_ERROR_NONE) {
+            crypto_wipe(pkt.data(), pkt.size());
+            VICTUS_LOG_ERROR("net", "{}", noise_error("secure session cannot encrypt", err));
+            return;
+        }
+        ++p.send_counter[c];
         inner_->send(id, ch, pkt);
     }
 
     // Decrypts a data packet; false for forgeries, corruption and replays.
     bool open(Peer& p, Channel ch, const std::vector<std::uint8_t>& pkt, std::vector<std::uint8_t>& plain) {
         if (pkt.size() < kSecureOverhead || pkt[0] != kData) return false;
-        const auto c = static_cast<std::size_t>(ch);
         const std::uint64_t counter = get_u64(pkt.data() + 1);
-        if (p.recv_any[c]) {
-            if (ch == Channel::Reliable && counter <= p.recv_max[c]) return false;
-            if (ch == Channel::Unreliable && counter <= p.recv_max[c]) {
-                const std::uint64_t age = p.recv_max[c] - counter;
-                if (age >= 64 || ((p.window[c] >> age) & 1u)) return false;
-            }
-        }
-        std::uint8_t nonce[24];
-        nonce_for(nonce, counter, ch);
-        std::uint8_t ad[kHeader + 1];
-        std::memcpy(ad, pkt.data(), kHeader);
-        ad[kHeader] = static_cast<std::uint8_t>(ch);
-        const std::size_t n = pkt.size() - kHeader - 16;
-        plain.resize(n);
-        if (crypto_aead_unlock(plain.data(), pkt.data() + pkt.size() - 16, p.k_recv.data(), nonce, ad, sizeof ad,
-                               pkt.data() + kHeader, n) != 0)
-            return false;
-        // Authentic: advance the replay state.
-        if (!p.recv_any[c] || counter > p.recv_max[c]) {
-            const std::uint64_t shift = p.recv_any[c] ? counter - p.recv_max[c] : 0;
-            p.window[c] = shift >= 64 ? 0 : p.window[c] << shift;
-            p.window[c] |= 1u;
-            p.recv_max[c] = counter;
-            p.recv_any[c] = true;
+        NoiseCipherState* cs = nullptr;
+        if (ch == Channel::Reliable) {
+            if (!p.recv_r || counter != p.recv_next) return false; // ordered and lossless: exactly the next
+            cs = p.recv_r.get();
         } else {
-            p.window[c] |= std::uint64_t{1} << (p.recv_max[c] - counter);
+            if (!p.has_recv_u || !p.recv_u) return false;
+            if (p.recv_any && counter <= p.recv_max) {
+                const std::uint64_t age = p.recv_max - counter;
+                if (age >= 64 || ((p.window >> age) & 1u)) return false;
+            }
+            cs = p.recv_u.get();
+            // Explicit nonce: a fresh key schedule per packet, so reordering is allowed.
+            if (noise_cipherstate_init_key(cs, p.recv_u_key.data(), 32) != NOISE_ERROR_NONE ||
+                noise_cipherstate_set_nonce(cs, counter) != NOISE_ERROR_NONE)
+                return false;
+        }
+        std::uint8_t ad[kHeader + 1];
+        ad_for(ad, pkt.data(), ch);
+        plain.assign(pkt.begin() + kHeader, pkt.end());
+        NoiseBuffer buf;
+        noise_buffer_set_inout(buf, plain.data(), plain.size(), plain.size());
+        if (noise_cipherstate_decrypt_with_ad(cs, ad, sizeof ad, &buf) != NOISE_ERROR_NONE) {
+            crypto_wipe(plain.data(), plain.size());
+            plain.clear();
+            return false;
+        }
+        plain.resize(buf.size);
+        // Authentic: advance the replay state.
+        if (ch == Channel::Reliable) {
+            ++p.recv_next;
+        } else if (!p.recv_any || counter > p.recv_max) {
+            const std::uint64_t shift = p.recv_any ? counter - p.recv_max : 0;
+            p.window = shift >= 64 ? 0 : p.window << shift;
+            p.window |= 1u;
+            p.recv_max = counter;
+            p.recv_any = true;
+        } else {
+            p.window |= std::uint64_t{1} << (p.recv_max - counter);
         }
         return !plain.empty();
     }
 
-    // Derives both directions' keys and the transcript hash the confirmation authenticates.
-    void derive(Peer& p, const Key& ec, const Key& es, const Key& ss, const std::uint8_t dh1[32], const std::uint8_t dh2[32],
-                bool server) {
-        std::uint8_t transcript[15 + 96];
-        std::memcpy(transcript, "VICTUS-SECURE-1", 15); // NOLINT(bugprone-not-null-terminated-result): binary label, no terminator
-        std::memcpy(transcript + 15, ec.data(), 32);
-        std::memcpy(transcript + 47, es.data(), 32);
-        std::memcpy(transcript + 79, ss.data(), 32);
-        std::uint8_t h[32];
-        crypto_blake2b(h, 32, transcript, sizeof transcript);
-        std::uint8_t ikm[67];
-        std::memcpy(ikm, dh1, 32);
-        std::memcpy(ikm + 32, dh2, 32);
-        Key c2s{}, s2c{};
-        std::memcpy(ikm + 64, "c2s", 3); // NOLINT(bugprone-not-null-terminated-result): binary label
-        crypto_blake2b_keyed(c2s.data(), 32, h, 32, ikm, sizeof ikm);
-        std::memcpy(ikm + 64, "s2c", 3); // NOLINT(bugprone-not-null-terminated-result): binary label
-        crypto_blake2b_keyed(s2c.data(), 32, h, 32, ikm, sizeof ikm);
-        crypto_wipe(ikm, sizeof ikm);
-        p.k_send = server ? s2c : c2s;
-        p.k_recv = server ? c2s : s2c;
-        crypto_wipe(c2s.data(), 32);
-        crypto_wipe(s2c.data(), 32);
-        std::memcpy(transcript_hash_.data(), h, 32);
+    // A Noise NX handshake state for our role, with the prologue and (servers) the static key.
+    std::string start_handshake(Peer& p) {
+        const bool server = o_.server_secret.has_value();
+        NoiseHandshakeState* hs = nullptr;
+        int err = noise_handshakestate_new_by_name(&hs, kProtocol, server ? NOISE_ROLE_RESPONDER : NOISE_ROLE_INITIATOR);
+        if (err != NOISE_ERROR_NONE) return noise_error("cannot start the secure handshake", err);
+        p.hs.reset(hs);
+        err = noise_handshakestate_set_prologue(hs, kPrologue, sizeof kPrologue - 1);
+        if (err == NOISE_ERROR_NONE && server)
+            err = noise_dhstate_set_keypair_private(noise_handshakestate_get_local_keypair_dh(hs), o_.server_secret->data(), 32);
+        if (err == NOISE_ERROR_NONE) err = noise_handshakestate_start(hs);
+        return err == NOISE_ERROR_NONE ? std::string() : noise_error("cannot start the secure handshake", err);
+    }
+
+    // After the last handshake message: transport CipherStates and our unreliable key.
+    std::string split(Peer& p) {
+        NoiseCipherState *send = nullptr, *recv = nullptr;
+        if (const int err = noise_handshakestate_split(p.hs.get(), &send, &recv); err != NOISE_ERROR_NONE)
+            return noise_error("secure handshake failed", err);
+        p.send_r.reset(send);
+        p.recv_r.reset(recv);
+        p.hs.reset();
+        p.send_u = new_cipher();
+        p.recv_u = new_cipher();
+        if (!p.send_u || !p.recv_u) return "secure handshake failed: no ChaChaPoly cipher";
+        if (auto st = random_bytes(p.send_u_key); !st) return st.error().message;
+        if (noise_cipherstate_init_key(p.send_u.get(), p.send_u_key.data(), 32) != NOISE_ERROR_NONE)
+            return "secure handshake failed: cannot set the unreliable key";
+        return {};
     }
 
     void end_client(PeerId id, Peer& p, std::string reason, std::vector<TransportEvent>& out) {
@@ -338,17 +404,17 @@ private:
                 p.state = State::AwaitHello;
                 return;
             }
-            // Client: start the handshake with a fresh ephemeral key.
-            auto kp = generate_key_pair();
-            if (!kp) return end_client(ev.peer, p, kp.error().message, out);
-            p.e_secret = kp->secret;
-            p.e_public = kp->public_key;
-            crypto_wipe(kp->secret.data(), 32);
-            std::vector<std::uint8_t> hello(kClientHelloSize);
+            // Client: Noise message 1 (a fresh ephemeral key).
+            if (std::string why = start_handshake(p); !why.empty()) return end_client(ev.peer, p, std::move(why), out);
+            std::vector<std::uint8_t> hello(kHelloPrefix + kNoiseMessage1 + 16);
             hello[0] = kClientHello;
             std::memcpy(hello.data() + 1, "VSEC", 4);
             hello[5] = kVersion;
-            std::memcpy(hello.data() + 6, p.e_public.data(), 32);
+            NoiseBuffer buf;
+            noise_buffer_set_output(buf, hello.data() + kHelloPrefix, hello.size() - kHelloPrefix);
+            if (const int err = noise_handshakestate_write_message(p.hs.get(), &buf, nullptr); err != NOISE_ERROR_NONE)
+                return end_client(ev.peer, p, noise_error("secure handshake failed", err), out);
+            hello.resize(kHelloPrefix + buf.size);
             inner_->send(ev.peer, Channel::Reliable, hello);
             p.state = State::AwaitServer;
             return;
@@ -372,56 +438,50 @@ private:
         const auto& d = ev.data;
         switch (p.state) {
         case State::AwaitHello: {
-            if (ev.channel != Channel::Reliable || d.size() != kClientHelloSize || d[0] != kClientHello ||
+            if (ev.channel != Channel::Reliable || d.size() < kHelloPrefix || d[0] != kClientHello ||
                 std::memcmp(d.data() + 1, "VSEC", 4) != 0)
                 return end_server(id, p, "not a secure client (connect with encryption enabled)");
             if (d[5] != kVersion) return end_server(id, p, "unsupported secure session version");
-            Key ec{};
-            std::memcpy(ec.data(), d.data() + 6, 32);
-            auto kp = generate_key_pair();
-            if (!kp) return end_server(id, p, kp.error().message);
-            std::uint8_t dh1[32], dh2[32];
-            crypto_x25519(dh1, kp->secret.data(), ec.data());
-            crypto_x25519(dh2, o_.server_secret->data(), ec.data());
-            crypto_wipe(kp->secret.data(), 32);
-            derive(p, ec, kp->public_key, static_public_, dh1, dh2, true);
-            crypto_wipe(dh1, 32);
-            crypto_wipe(dh2, 32);
-            std::vector<std::uint8_t> reply(kServerHelloSize);
+            if (d.size() != kHelloPrefix + kNoiseMessage1) return end_server(id, p, "malformed secure hello");
+            if (std::string why = start_handshake(p); !why.empty()) return end_server(id, p, why);
+            NoiseBuffer in;
+            noise_buffer_set_input(in, const_cast<std::uint8_t*>(d.data() + kHelloPrefix), kNoiseMessage1);
+            if (const int err = noise_handshakestate_read_message(p.hs.get(), &in, nullptr); err != NOISE_ERROR_NONE)
+                return end_server(id, p, noise_error("bad secure hello", err));
+            std::vector<std::uint8_t> reply(1 + kNoiseMessage2 + 16);
             reply[0] = kServerHello;
-            std::memcpy(reply.data() + 1, kp->public_key.data(), 32);
-            std::memcpy(reply.data() + 33, static_public_.data(), 32);
-            std::uint8_t nonce[24];
-            nonce_for(nonce, ~std::uint64_t{0}, Channel::Reliable); // never used by data packets
-            crypto_aead_lock(nullptr, reply.data() + 65, p.k_send.data(), nonce, transcript_hash_.data(), 32, nullptr, 0);
+            NoiseBuffer outb;
+            noise_buffer_set_output(outb, reply.data() + 1, reply.size() - 1);
+            if (const int err = noise_handshakestate_write_message(p.hs.get(), &outb, nullptr); err != NOISE_ERROR_NONE)
+                return end_server(id, p, noise_error("secure handshake failed", err));
+            reply.resize(1 + outb.size);
+            if (std::string why = split(p); !why.empty()) return end_server(id, p, why);
             inner_->send(id, Channel::Reliable, reply);
             p.state = State::AwaitAuth;
             return;
         }
         case State::AwaitServer: {
-            if (ev.channel != Channel::Reliable || d.size() != kServerHelloSize || d[0] != kServerHello)
+            if (ev.channel != Channel::Reliable || d.size() != 1 + kNoiseMessage2 || d[0] != kServerHello)
                 return end_client(id, p, "the server does not use encryption (or is not a VICTUS server)", out);
-            Key es{}, ss{};
-            std::memcpy(es.data(), d.data() + 1, 32);
-            std::memcpy(ss.data(), d.data() + 33, 32);
+            NoiseBuffer in;
+            noise_buffer_set_input(in, const_cast<std::uint8_t*>(d.data() + 1), kNoiseMessage2);
+            if (noise_handshakestate_read_message(p.hs.get(), &in, nullptr) != NOISE_ERROR_NONE)
+                return end_client(id, p, "the server could not prove it holds its key", out);
+            Key ss{};
+            if (noise_dhstate_get_public_key(noise_handshakestate_get_remote_public_key_dh(p.hs.get()), ss.data(), 32) !=
+                NOISE_ERROR_NONE)
+                return end_client(id, p, "the server sent no static key", out);
             if (o_.expected_server_key && crypto_verify32(o_.expected_server_key->data(), ss.data()) != 0)
                 return end_client(id, p, "server key mismatch: expected " + key_to_hex(*o_.expected_server_key) + ", got " + key_to_hex(ss), out);
-            std::uint8_t dh1[32], dh2[32];
-            crypto_x25519(dh1, p.e_secret.data(), es.data());
-            crypto_x25519(dh2, p.e_secret.data(), ss.data());
-            derive(p, p.e_public, es, ss, dh1, dh2, false);
-            crypto_wipe(dh1, 32);
-            crypto_wipe(dh2, 32);
-            crypto_wipe(p.e_secret.data(), 32);
-            std::uint8_t nonce[24];
-            nonce_for(nonce, ~std::uint64_t{0}, Channel::Reliable);
-            if (crypto_aead_unlock(nullptr, d.data() + 65, p.k_recv.data(), nonce, transcript_hash_.data(), 32, nullptr, 0) != 0)
-                return end_client(id, p, "the server could not prove it holds its key", out);
+            if (std::string why = split(p); !why.empty()) return end_client(id, p, std::move(why), out);
             p.remote_static = ss;
             p.has_remote_static = true;
-            const std::span<const std::uint8_t> pw(reinterpret_cast<const std::uint8_t*>(o_.password.data()),
-                                                   std::min(o_.password.size(), kMaxPassword));
-            seal(id, p, Channel::Reliable, kAuth, pw);
+            const std::size_t pw = std::min(o_.password.size(), kMaxPassword);
+            std::vector<std::uint8_t> auth(32 + pw);
+            std::memcpy(auth.data(), p.send_u_key.data(), 32);
+            if (pw) std::memcpy(auth.data() + 32, o_.password.data(), pw);
+            seal(id, p, Channel::Reliable, kAuth, auth);
+            crypto_wipe(auth.data(), auth.size());
             p.state = State::AwaitAccept;
             return;
         }
@@ -438,14 +498,17 @@ private:
         const std::uint8_t kind = plain[0];
         switch (p.state) {
         case State::AwaitAuth: {
-            if (kind != kAuth || ev.channel != Channel::Reliable) return end_server(id, p, "expected authentication");
+            if (kind != kAuth || ev.channel != Channel::Reliable || plain.size() < 1 + 32)
+                return end_server(id, p, "expected authentication");
+            std::memcpy(p.recv_u_key.data(), plain.data() + 1, 32);
+            p.has_recv_u = true;
             bool ok = true;
             if (!o_.password.empty()) {
                 // Compare fixed-size hashes in constant time.
                 std::uint8_t want[32], got[32];
                 crypto_blake2b(want, 32, reinterpret_cast<const std::uint8_t*>(o_.password.data()),
                                std::min(o_.password.size(), kMaxPassword));
-                crypto_blake2b(got, 32, plain.data() + 1, plain.size() - 1);
+                crypto_blake2b(got, 32, plain.data() + 1 + 32, plain.size() - 1 - 32);
                 ok = crypto_verify32(want, got) == 0;
             }
             crypto_wipe(plain.data(), plain.size());
@@ -455,13 +518,16 @@ private:
                      std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(kWrong.data()), kWrong.size()));
                 return end_server(id, p, "wrong password");
             }
-            seal(id, p, Channel::Reliable, kAccept, {});
+            seal(id, p, Channel::Reliable, kAccept, p.send_u_key);
             p.state = State::Open;
             out.push_back({TransportEvent::Type::Connected, id, Channel::Reliable, {}, {}});
             return;
         }
         case State::AwaitAccept: {
-            if (kind == kAccept) {
+            if (kind == kAccept && plain.size() == 1 + 32) {
+                std::memcpy(p.recv_u_key.data(), plain.data() + 1, 32);
+                crypto_wipe(plain.data(), plain.size());
+                p.has_recv_u = true;
                 p.state = State::Open;
                 out.push_back({TransportEvent::Type::Connected, id, Channel::Reliable, {}, {}});
                 return;
@@ -480,8 +546,6 @@ private:
 
     std::unique_ptr<Transport> inner_;
     SecureOptions o_;
-    Key static_public_{};
-    Key transcript_hash_{};
     std::unordered_map<PeerId, Peer> peers_;
     std::vector<TransportEvent> scratch_;
     double now_{0};
@@ -494,3 +558,14 @@ std::unique_ptr<Transport> with_encryption(std::unique_ptr<Transport> inner, Sec
 }
 
 } // namespace victus::net
+
+// noise-c draws ephemeral keys through these hooks; VICTUS supplies its OS generator
+// (getrandom / arc4random / BCryptGenRandom) instead of noise-c's rand_os.c. A secure session
+// cannot continue without randomness, so a failure aborts.
+extern "C" void noise_rand_bytes(void* bytes, std::size_t size) {
+    if (!victus::os_random_bytes(std::span<std::uint8_t>(static_cast<std::uint8_t*>(bytes), size))) {
+        VICTUS_LOG_ERROR("net", "the operating system random number generator failed");
+        std::abort();
+    }
+}
+extern "C" void ed25519_randombytes_unsafe(void* bytes, std::size_t size) { noise_rand_bytes(bytes, size); }

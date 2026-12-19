@@ -18,7 +18,7 @@ A candidate is not adopted until exact version, license, platform matrix and mai
 | Asset interchange | glTF 2.0 (cgltf 1.15); FBX and OBJ through ufbx 0.25.0. OpenUSD not evaluated | Accepted (ADR-0008, ADR-0173); USD open |
 | Audio | miniaudio 0.11.26 behind `victus::audio` | Accepted (ADR-0010) |
 | Scripting | Luau 0.747 (sandboxed VM, gradual types) behind `victus::script`; visual graphs compile to Luau | Accepted (ADR-0008, ADR-0058, ADR-0155) |
-| Networking | ENet 1.3.18 behind `net::Transport`; Monocypher 4.0.3 for encrypted sessions | Accepted (ADR-0020, ADR-0028) |
+| Networking | ENet 1.3.18 behind `net::Transport`; Noise NX via noise-c (cfe25410) and Monocypher 4.0.3 for encrypted sessions | Accepted (ADR-0020, ADR-0028, ADR-0467) |
 
 The full list of pinned dependencies is printed by `python3 tools/deps/victus_deps.py list`.
 
@@ -3046,6 +3046,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Off-screen cells cost nothing in sorting, vertex building or upload.
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
+
+### ADR-0467: Noise NX through noise-c for encrypted multiplayer sessions
+
+**Status:** Accepted (2026-12-19). Supersedes the handshake part of ADR-0028.
+
+**Context.** ADR-0028's handshake was designed in-house: "Noise NX-style" with its own BLAKE2b key schedule, not byte-compatible with Noise. AGENTS.md forbids homegrown security protocols, and the component matrix listed this as an open P0 item. The session layer needs what ADR-0028 gave it: a server authenticated by its static X25519 key (which clients may pin), forward secrecy, a password check inside the encrypted channel, an ordered reliable channel and a lossy, reordering unreliable channel.
+
+**Decision.**
+- The handshake is `Noise_NX_25519_ChaChaPoly_BLAKE2b` (Noise rev 34), run by [noise-c](https://github.com/rweather/noise-c) (MIT), the C reference implementation listed by the Noise project. It is pinned to commit `cfe25410` by tarball SHA-256 and built from its portable reference backends (`victus_fetch_noise_c`). The prologue `VICTUS-SECURE-2` binds the wire version, which moves from 1 to 2. Version-1 clients are refused with "unsupported secure session version".
+- noise-c's `rand_os.c` is not compiled. `noise_rand_bytes` is VICTUS's OS generator (`os_random_bytes`), which already covers Windows, Linux, macOS and Android.
+- Reliable packets use the Noise transport CipherStates from Split. The receiver accepts only exactly the next counter, so a failed decrypt never moves the nonce: a forged packet with a far-future counter cannot stall the channel.
+- Unreliable packets may be lost or reordered, which Noise CipherStates do not support, and noise-c deliberately will not move a nonce backwards or export split keys. Each side therefore picks a random 32-byte key for its unreliable packets and sends it in its first reliable message (auth / accept), inside the Noise channel. Unreliable packets use ChaChaPoly with an explicit nonce (Noise spec section 11.4) and the existing 64-packet replay window. The key schedule is re-initialized for each received packet.
+- The header (type and counter) and the channel byte are authenticated as additional data, as before. The password is still compared as fixed-size BLAKE2b hashes in constant time.
+
+**Alternatives.** Keeping the ADR-0028 design was rejected by policy. Implementing Noise ourselves on Monocypher would still be our own security code. DTLS (OpenSSL or mbedTLS) is heavier and would need certificates. libsodium `crypto_kx` lacks server authentication without extra protocol design.
+
+**Consequences.** A test checks VICTUS's noise-c build against the published cacophony vector for this exact protocol (handshake bytes, the server's static key, four transport messages, tamper rejection). The 39 networking tests pass over memory, lossy-link and ENet UDP transports. The largest encrypted payload is 65,509 bytes (one Noise message is at most 65,535 bytes). The unreliable-key step is VICTUS's own composition on top of Noise and has not been reviewed by a cryptographer, and noise-c has had no upstream commits since 2023-12. Both are recorded in KNOWN_LIMITATIONS.
 
 ### ADR-0466: DXIL for the built-in shaders and an opt-in Direct3D 12 device
 
