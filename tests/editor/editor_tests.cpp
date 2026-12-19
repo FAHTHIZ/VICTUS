@@ -3610,3 +3610,50 @@ TEST_CASE("editor: particle effects preview in edit mode without touching the sc
     h.frames(1);
     CHECK(json::stringify(s.save(), false) == saved_before);
 }
+
+TEST_CASE("editor: effect preview scrubs deterministically to any time (ADR-0485)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "EffectScrub", "EffectScrub", "3d").ok());
+    h.frames(1);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity fire = ed.add_effect("fire", scene::kNullEntity, {0, 0, 0});
+    REQUIRE_FALSE(fire.is_null());
+    const std::string saved_before = json::stringify(s.save(), false);
+    ed.select(fire);
+    ed.update_effect_preview(1.0f / 30.0f); // starts the preview
+    REQUIRE(ed.effect_preview_root() == fire);
+    const float span = ed.effect_preview_span();
+    CHECK(span >= 1.0f);
+    CHECK(span <= 60.0f);
+
+    ed.seek_effect_preview(1.5f);
+    CHECK(ed.effect_preview_paused());
+    CHECK(ed.effect_preview_time() == doctest::Approx(1.5f).epsilon(0.001));
+    const std::uint32_t at_15 = ed.effect_preview_particles();
+    CHECK(at_15 > 0);
+    // Forward then back again: the same moment shows the same particles.
+    ed.seek_effect_preview(3.0f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(3.0f).epsilon(0.001));
+    ed.seek_effect_preview(1.5f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(1.5f).epsilon(0.001));
+    CHECK(ed.effect_preview_particles() == at_15);
+    // Paused after a seek: updates do not advance the clock.
+    for (int i = 0; i < 5; ++i) ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(1.5f).epsilon(0.001));
+    // Seeking to zero empties the effect; out-of-range times clamp.
+    ed.seek_effect_preview(0.0f);
+    CHECK(ed.effect_preview_time() == 0.0f);
+    CHECK(ed.effect_preview_particles() == 0);
+    ed.seek_effect_preview(-4.0f);
+    CHECK(ed.effect_preview_time() == 0.0f);
+    // Resuming continues from the scrubbed moment.
+    ed.seek_effect_preview(0.5f);
+    ed.set_effect_preview_paused(false);
+    ed.update_effect_preview(0.1f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(0.6f).epsilon(0.001));
+    h.frames(2); // the overlay with its scrub bar draws
+    CHECK(json::stringify(s.save(), false) == saved_before);
+}
