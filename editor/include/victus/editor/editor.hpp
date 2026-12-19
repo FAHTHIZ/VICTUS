@@ -490,6 +490,32 @@ public:
     // save, play, autosave skip and scene change).
     void set_show_animation(bool show) noexcept { show_animation_ = show; }
     [[nodiscard]] bool show_animation() const noexcept { return show_animation_; }
+    // Particle effect preview in edit mode (ADR-0484), like Unity's Particle Effect overlay and
+    // Godot's emitting preview: the selected effect simulates in the viewport without pressing
+    // Play. The effect is the selection's subtree, widened to the highest ancestor whose other
+    // descendants are all effect parts (emitters, force fields, lights), so selecting any layer of
+    // a preset previews the whole preset. All previews every emitter in the scene. Preview state
+    // is never saved (it is not a serialized component) and is cleared before Play.
+    enum class EffectPreview : std::uint8_t { Off, Selected, All };
+    void set_effect_preview(EffectPreview mode);
+    [[nodiscard]] EffectPreview effect_preview() const noexcept { return effect_preview_mode_; }
+    void set_effect_preview_paused(bool paused) noexcept { effect_preview_paused_ = paused; }
+    [[nodiscard]] bool effect_preview_paused() const noexcept { return effect_preview_paused_; }
+    void set_effect_preview_speed(float speed) noexcept;
+    [[nodiscard]] float effect_preview_speed() const noexcept { return effect_preview_speed_; }
+    // Kills the previewed particles and starts the effect over (one-shot effects replay).
+    void restart_effect_preview();
+    // Root entity of the effect being previewed (null when the selection holds no emitter).
+    [[nodiscard]] scene::Entity effect_preview_root();
+    // Fires one burst from every previewed emitter (emitters with Emitting off are started by
+    // gameplay, so they show nothing until then); returns the particles queued.
+    std::uint32_t emit_effect_preview();
+    [[nodiscard]] bool effect_preview_has_idle_emitters(); // a previewed emitter has Emitting off
+    // Seconds since the preview (re)started, and live particles in the last preview update.
+    [[nodiscard]] float effect_preview_time() const noexcept { return effect_preview_time_; }
+    [[nodiscard]] std::uint32_t effect_preview_particles() const noexcept;
+    // Advances the preview by `dt` real seconds (called every frame; public for tests).
+    void update_effect_preview(float dt);
     bool begin_animation_preview(scene::Entity e); // false without an Animator or while playing
     void end_animation_preview();
     [[nodiscard]] bool animation_previewing() const noexcept { return anim_backup_.has_value(); }
@@ -1705,6 +1731,17 @@ private:
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
     std::unique_ptr<particles::ParticleSystem> play_particles_;  // fresh per play session
+    // effect preview (effect_preview.cpp, ADR-0484)
+    std::unique_ptr<particles::ParticleSystem> effect_preview_system_;
+    EffectPreview effect_preview_mode_{EffectPreview::Selected};
+    bool effect_preview_paused_{false};
+    float effect_preview_speed_{1};
+    float effect_preview_time_{0};
+    float effect_preview_idle_{0}; // seconds every previewed one-shot emitter has been finished
+    Uuid effect_preview_uuid_;     // root of the last previewed effect (restart when it changes)
+    std::vector<scene::Entity> effect_preview_emitters_;
+    void stop_effect_preview();
+    void draw_effect_preview_overlay(math::Vec2 origin, math::Vec2 size);
     std::unique_ptr<navigation::NavigationSystem> play_navigation_; // fresh per play session
     std::unique_ptr<ai::AiSystem> play_ai_;                         // fresh per play session
     std::unique_ptr<sequencer::SequencerSystem> play_sequencer_;    // fresh per play session
