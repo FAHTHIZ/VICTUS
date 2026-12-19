@@ -365,46 +365,9 @@ victus export MyGame --out MyGame-export
 # ---------------------------------------------------------------- long courses
 courses.build(tutorial, code, note, shot, B, BLOB)
 
-# ---------------------------------------------------------------- docs index
-docs = [
-    ('Start here', [
-        ('README.md', 'README', 'What VICTUS is, quickstart and status'),
-        ('docs/GETTING_STARTED.md', 'Getting started', 'Build, test, create, run and export'),
-        ('docs/USER_GUIDE.md', 'User guide', 'Every Studio feature and behaviour, in plain words'),
-        ('docs/KNOWN_LIMITATIONS.md', 'Known limitations', 'What does not work yet, honestly'),
-    ]),
-    ('Make games', [
-        ('docs/SCRIPT_API.md', 'Script API', 'Luau scripting reference'),
-        ('docs/ANIMATION.md', 'Animation', 'State machines, blend spaces, IK, retargeting'),
-        ('docs/CHARACTERS.md', 'Characters', 'Orion, Nova and the starter rigs'),
-        ('docs/PHOTO_MESH.md', 'Photo to mesh', 'Turn a photo into a 3D model without AI'),
-        ('docs/SEQUENCER.md', 'Sequencer', 'Cutscenes and timelines'),
-        ('docs/AI.md', 'AI', 'Navmeshes, crowds and behaviour trees'),
-        ('docs/PLUGINS.md', 'Plugins', 'Native plugins with a versioned C ABI'),
-    ]),
-    ('Ship', [
-        ('docs/PLATFORM_SUPPORT.md', 'Platform support', 'What runs where'),
-        ('docs/ANDROID.md', 'Android', 'Packaging for phones'),
-        ('docs/DIAGNOSTICS.md', 'Diagnostics', 'Crash reports and problem bundles'),
-        ('docs/RELEASE_PROCESS.md', 'Release process', 'How VICTUS itself is released'),
-    ]),
-    ('How it works', [
-        ('docs/ARCHITECTURE.md', 'Architecture', 'Modules and how they fit together'),
-        ('docs/PERFORMANCE_STRATEGY.md', 'Performance', 'Budgets and how they are measured'),
-        ('docs/TECHNOLOGY_DECISIONS.md', 'Decision records', 'Why each choice was made'),
-        ('CHANGELOG.md', 'Changelog', 'What changed, release by release'),
-    ]),
-]
-groups = ''.join('<h2 class="group-title">' + g + '</h2><div class="doc-list">' + ''.join(
-    f'<a href="{BLOB}{p}">{t}<span>{d}</span></a>' for p, t, d in items) + '</div>' for g, items in docs)
-(ROOT / 'docs').mkdir(exist_ok=True)
-(ROOT / 'docs/index.html').write_text(head('Documentation · VICTUS', 'Every VICTUS document, grouped by what you want to do.', '../', 'docs/index.html') + f'''
-<div class="wrap" style="padding-block: var(--space-12) var(--space-20)">
-  <div class="section-head"><div class="eyebrow">Reference</div><h1>Documentation</h1>
-  <p>The step-by-step lessons live on this site. The full reference lives with the code on GitHub, so it always matches the version you build.</p></div>
-  {groups}
-</div>
-''' + foot('../'))
+# ---------------------------------------------------------------- documentation (ADR-0486)
+import build_docs  # noqa: E402
+build_docs.build(head, foot, ROOT, BLOB)
 print('ok')
 
 # ---------------------------------------------------------------- home

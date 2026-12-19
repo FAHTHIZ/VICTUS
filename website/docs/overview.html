@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview · VICTUS documentation</title>
+<meta name="description" content="What VICTUS is, quickstart, templates and status">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Overview · VICTUS documentation">
+<meta property="og:description" content="What VICTUS is, quickstart, templates and status">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="overview">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Overview</h1>
+      <p>What VICTUS is, quickstart, templates and status.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/README.md">View the source on GitHub</a></div>
+    </header>
+    <h2 id="about">About</h2>
+<p>VICTUS is an open-source game engine for 2D, 3D and hybrid 2.5D games, written in C++20, with its own editor, VICTUS Studio. The engine you use for your first game should still be the engine you use when you know what you are doing: start by assembling a level from ready-made Behaviours without writing code, move on to visual scripts and Luau when you want your own logic, and drop down to C++ and native plugins when you need the engine itself. All four work on the same runtime and the same project, so nothing you made earlier is thrown away.</p>
+<p>2D is a first-class workflow in VICTUS, not a flattened 3D mode, and the two mix: a Sprite can stand in a lit 3D world and cast a real shadow, which is how the Hybrid 2.5D template is built.</p>
+<p>VICTUS is pre-release software. No version has been tagged and no externally shipped game is recorded yet. What works today, and how well, is written down per subsystem in <a href="known-limitations.html">Known limitations</a>.</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/studio.jpg" alt="VICTUS Studio editing the No-Code Platformer: hierarchy, viewport, inspector with Platformer Movement, and the Getting Started guide" width="100%">
+</p>
+<div class="table-scroll"><table>
+  <tr>
+    <td width="33%"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/nocode_platformer.png" alt="The No-Code Platformer template running: player, slime, heart, coins, spikes and a HUD"><br><sub>No-Code Platformer, built only from Behaviours</sub></td>
+    <td width="33%"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/template_hybrid.jpg" alt="The Hybrid 2.5D template: a 2D sprite player, coins and a slime on lit 3D islands with trees, casting shadows"><br><sub>Hybrid 2.5D: sprites lit and shadowed in 3D</sub></td>
+    <td width="33%"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/nocode_3d.jpg" alt="The No-Code 3D Adventure: Orion on grassy islands over glowing lava, with coins, a guard and a HUD"><br><sub>No-Code 3D Adventure</sub></td>
+  </tr>
+</table></div>
+<h2 id="learn-with-videos">Learn with videos</h2>
+<p>The <a href="https://fahthiz.github.io/VICTUS/">VICTUS website</a> has narrated video courses recorded in the real Studio. Each one opens an <strong>empty</strong> project (no template content) and builds a complete, winnable game step by step: a 2D platformer, a hybrid 2.5D side-scroller and a 3D adventure. Every click in the videos is replayed by the Studio itself from a timeline in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/tools/website/demos"><code>tools/website/demos/</code></a>, so the videos are re-recorded whenever the Studio changes and never show features that do not exist. The written lessons beside them cover installing, a Studio tour and exporting a game.</p>
+<h2 id="four-ways-to-build-one-runtime">Four ways to build, one runtime</h2>
+<ol>
+<li><strong>Behaviours.</strong> Twenty-two ready-made components: Platformer, Top-Down and First-Person Movement, Camera Follow, Health, Hazard, Collectible, Spawner, Patrol, Chase, Moving Platform, Jump Pad, Projectile, Shooter, Lifetime, Checkpoint, Goal, Trigger, Game Rules (score, lives, timer and HUD), Flashlight, Light Flicker and Conversation, plus an Inventory. Add one to an object and it starts acting that way. The Inspector's <strong>Make it a...</strong> menu sets up eighteen roles in one click: Player, Enemy, Coin, Hazard, Checkpoint, Goal, Moving Platform, Key, Door, Sign, Jump Pad, Switch, Talker, First-Person Player, Flashlight, Flickering Light, Battery and Scare.</li>
+<li><strong>Visual scripting.</strong> Node graphs that compile to Luau: functions, custom events, Delay and loops, comment frames, node breakpoints and live pin values in the editor.</li>
+<li><strong>Luau.</strong> Sandboxed scripts with memory and time budgets, hot reload, a versioned engine API (<a href="script-api.html">Script API</a>) and a source debugger over the Debug Adapter Protocol (<code>victus debug-adapter</code>, with a <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/tools/vscode-victus/README.md">VS Code extension</a>).</li>
+<li><strong>C++ and native plugins.</strong> The engine's own C++ API, and plugins loaded through a versioned C ABI (<a href="plugins.html">Plugins</a>).</li>
+</ol>
+<p>Every Behaviour sends events (<code>collected</code>, <code>died</code>, <code>triggered</code>, <code>game_won</code> and others), so scripts and graphs can react to a no-code level without replacing it.</p>
+<h2 id="getting-started">Getting started</h2>
+<h3 id="build-from-source">Build from source</h3>
+<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/FAHTHIZ/VICTUS.git<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>VICTUS
+tools/setup/install_deps.sh<span class="w">          </span><span class="c1"># Linux/macOS toolchain (Windows: Visual Studio 2022, see the guide)</span>
+python3<span class="w"> </span>tools/setup/check_env.py<span class="w">     </span><span class="c1"># verify the toolchain</span>
+cmake<span class="w"> </span>--preset<span class="w"> </span>release<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>cmake<span class="w"> </span>--build<span class="w"> </span>--preset<span class="w"> </span>release
+
+<span class="nv">B</span><span class="o">=</span>build/release/bin
+<span class="nv">$B</span>/victus<span class="w"> </span>new<span class="w"> </span>MyGame<span class="w"> </span>--template<span class="w"> </span>empty2d<span class="w">  </span><span class="c1"># start from zero, or: nocode, nocode3d, hybrid, 3d, 2d ...</span>
+<span class="nv">$B</span>/victus_editor<span class="w"> </span>MyGame<span class="w">                  </span><span class="c1"># open it in VICTUS Studio</span>
+<span class="nv">$B</span>/victus<span class="w"> </span>run<span class="w"> </span>MyGame<span class="w">                     </span><span class="c1"># or play it directly</span>
+<span class="nv">$B</span>/victus<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>MyGame-export<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>./MyGame-export/MyGame
+</code></pre></div>
+<p>CMake fetches every dependency from pinned, hash-verified archives; no account or sign-in is needed. For development use the <code>dev</code> preset (<code>cmake --preset dev &amp;&amp; cmake --build --preset dev &amp;&amp; ctest --preset dev</code>); the other presets (<code>release-lto</code>, <code>asan</code>, <code>tsan</code>), Windows notes and troubleshooting are in <a href="getting-started.html">Getting started</a>.</p>
+<h3 id="your-first-game">Your first game</h3>
+<ol>
+<li>Open <code>victus_editor</code>, choose <strong>New Project</strong>, pick <strong>No-Code Platformer</strong> and press <strong>Create Project</strong>.</li>
+<li>Press <strong>Play</strong>. The level is already a game: run with A/D, jump with Space, stomp slimes, collect coins and reach the flag. Click the viewport first so the game gets the keyboard.</li>
+<li>Stop, select the Player and change <strong>Platformer Movement</strong> in the Inspector. Raise Jump Speed, or set Max Jumps to 3.</li>
+<li>Select any object and use <strong>Add Component &gt; Behaviours</strong>, or <strong>Make it a...</strong>, to turn it into an Enemy, Coin, Hazard or Jump Pad.</li>
+<li>Use <strong>File &gt; Export Game</strong> to write a standalone build you can send to a friend.</li>
+</ol>
+<p>Prefer a blank page? Pick <strong>Empty 2D</strong> or <strong>Empty 3D</strong> and follow the video courses on the website. The Getting Started panel inside Studio walks through the same first steps.</p>
+<h2 id="templates-and-samples">Templates and samples</h2>
+<p><code>victus templates</code> lists them; every template is also a card on the Studio start screen.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Template</th>
+<th>Command</th>
+<th>What you get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Empty 2D</td>
+<td><code>--template empty2d</code></td>
+<td>An orthographic camera and a light. Nothing else: the start of the 2D video course</td>
+</tr>
+<tr>
+<td>Empty 3D</td>
+<td><code>--template empty</code></td>
+<td>A camera and a sun. The start of the 3D and hybrid video courses</td>
+</tr>
+<tr>
+<td>No-Code Platformer</td>
+<td><code>--template nocode</code></td>
+<td>A complete side-scrolling level made only from Behaviours: double jump, coins, slimes, spikes, checkpoint, goal and a HUD</td>
+</tr>
+<tr>
+<td>No-Code 3D Adventure</td>
+<td><code>--template nocode3d</code></td>
+<td>A third-person obstacle course over lava with an animated character, a patrolling robot and a turret</td>
+</tr>
+<tr>
+<td>Hybrid 2.5D</td>
+<td><code>--template hybrid</code></td>
+<td>Pixel-art sprites on lit 3D islands with procedural trees and real sun shadows</td>
+</tr>
+<tr>
+<td>First-Person Explorer</td>
+<td><code>--template firstperson</code></td>
+<td>A sunny first-person course: WASD and mouse look, steps, ledges, coins and a goal</td>
+</tr>
+<tr>
+<td>Horror Hallway</td>
+<td><code>--template horror</code></td>
+<td>A dark first-person hallway with failing lamps, volumetric fog, film grain and a flashlight battery</td>
+</tr>
+<tr>
+<td>Body Cam Night Shift</td>
+<td><code>--template bodycam</code></td>
+<td>A rainy night through a distorted body camera with a REC overlay; find three pieces of evidence</td>
+</tr>
+<tr>
+<td>2D Game</td>
+<td><code>--template 2d</code></td>
+<td>A Box2D platformer whose gameplay is written in Luau</td>
+</tr>
+<tr>
+<td>3D Scene</td>
+<td><code>--template 3d</code></td>
+<td>A third-person Orion or Nova starter character, a navmesh companion, physics crates, a gate, particles, prefabs and save games</td>
+</tr>
+<tr>
+<td>Simulation</td>
+<td><code>--template simulation</code></td>
+<td>576 entities driven by native systems</td>
+</tr>
+<tr>
+<td>Multiplayer Arena</td>
+<td><code>--template multiplayer</code></td>
+<td>A networked coin arena: host with <code>victus serve</code>, join with <code>victus run --connect</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each command is <code>victus new MyGame --template ...</code>. The sample games in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/samples"><code>samples/</code></a> are finished games made with engine features alone, and CTest plays each of them to the end headlessly (<code>ctest -L samples</code>):</p>
+<ul>
+<li><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/platformer/README.md">Ruin Runner</a>: a three-level 2D platformer.</li>
+<li><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/arena/README.md">Robot Arena</a>: five waves of androids that chase you over the navmesh.</li>
+<li><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/dungeon_crawler/README.md">Dungeon Crawler</a>: generated tilemap floors, gems and slimes.</li>
+<li><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/hello_vix/README.md">Hello Vix</a>: one scene with the animated mascot; press 1 or 2 to play its Wave and Celebrate clips.</li>
+<li><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/reference_scenes/README.md">Reference scenes</a>: deterministic scenes for perceptual rendering checks.</li>
+</ul>
+<div class="table-scroll"><table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/sample_arena.jpg" alt="Robot Arena: Orion fights crimson Nova androids in a third-person arena with pillars and a wave HUD"><br><sub><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/arena/README.md">Robot Arena</a></sub></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/docs/images/sample_dungeon.png" alt="Dungeon Crawler: a pixel-art hero and slime in a stone maze"><br><sub><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/dungeon_crawler/README.md">Dungeon Crawler</a></sub></td>
+  </tr>
+</table></div>
+<h2 id="what-is-in-the-engine">What is in the engine</h2>
+<p>The engine is 34 modules under <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/engine"><code>engine/</code></a>, each with its own public headers, plus the Studio in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/editor"><code>editor/</code></a>, the <code>victus</code> command-line tool in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/tools/cli"><code>tools/cli/</code></a> and the standalone player in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/apps"><code>apps/</code></a>. Maturity varies a lot: the table in <a href="known-limitations.html">Known limitations</a> rates each subsystem as Usable, Beta, Experimental, Incomplete or Missing and names the tests behind the rating. No subsystem is rated production-ready.</p>
+<ul>
+<li><strong>Rendering</strong> (<code>render</code>, <code>rhi</code>, <code>shadercompiler</code>). One render graph over SDL_GPU (Vulkan, Metal, D3D12) with an OpenGL ES 3 fallback. Clustered forward PBR with clear coat, sheen, anisotropy and subsurface layers, cascaded and local shadows, contact shadows, baked lightmaps and SH light probes, reflection probes, IBL, a physical sky, SSAO, screen-space reflections, volumetric fog and clouds, weather, water, decals, mirrors, TAA and temporal upscaling, white balance, LODs and occlusion culling. Materials are <code>.vmat</code> assets, material graphs or GLSL surface shaders compiled at run time with a disk cache. Low to Ultra quality tiers let one scene target desktops and phones. There is no dynamic global illumination.</li>
+<li><strong>2D</strong> (<code>render</code>, <code>tilemap</code>, <code>navigation</code>). Sprite batching, sprite sheets and sprite animation, tilemaps with autotiling, pixel-art sampling, 2D lights with normal maps and shadow casters, 2D grid navigation, and Sprites that can billboard and cast shadows in 3D scenes.</li>
+<li><strong>Gameplay</strong> (<code>ecs</code>, <code>scene</code>, <code>gameplay</code>, <code>gameui</code>, <code>ui</code>, <code>text</code>). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).</li>
+<li><strong>Physics</strong> (<code>physics</code>). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.</li>
+<li><strong>AI and navigation</strong> (<code>ai</code>, <code>navigation</code>, <code>traffic</code>). Recast/Detour navmeshes, agents with avoidance and off-mesh links, behaviour trees with perception and a visual editor, and a lane-graph traffic system (experimental).</li>
+<li><strong>Animation and characters</strong> (<code>animation</code>, <code>human</code>, <code>groom</code>, <code>sequencer</code>). GPU skinning, <code>.vanim</code> state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. Orion and Nova are ready-made starter characters (<a href="characters.html">Characters</a>).</li>
+<li><strong>Worlds</strong> (<code>terrain</code>, <code>procgen</code>, <code>world</code>). Heightmap terrain with sculpt and paint tools and foliage scatter, procedural trees and a seeded procedural city, and world streaming in cells (all experimental).</li>
+<li><strong>Audio</strong> (<code>audio</code>). miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic materials.</li>
+<li><strong>Dialogue</strong> (<code>script</code>). <code>.vdlg</code> screenplays with choices, conditions, variables and events, played by the Conversation Behaviour (<a href="dialogue.html">Dialogue</a>).</li>
+<li><strong>Multiplayer</strong> (<code>net</code>). Server-authoritative sessions over ENet, encrypted by default, with prediction, interpolation, delta snapshots, lag compensation, listen servers and a dedicated <code>victus serve</code>. Tested on loopback only so far.</li>
+<li><strong>Assets</strong> (<code>assets</code>, <code>library</code>). Stable UUIDs with <code>.meta</code> files, a cooked cache, textures with BC/ASTC compression, glTF, FBX and OBJ, audio, meshoptimizer LODs, a <a href="photo-mesh.html">photo-to-mesh</a> tool, and an Asset Store with the first-party <a href="library.html">VICTUS Library</a> (CC0 characters, props, vegetation and animations) plus open CC0/CC BY providers, with per-asset licence tracking.</li>
+<li><strong>Studio</strong> (<code>editor</code>). Start screen with template previews and guided lessons, docked layouts, gizmos, undo, multi-select, Make it a... roles, asset browser with drag-and-drop import, material graphs, visual script and behaviour tree editors, terrain tools, tile painter, UI editor, sequencer, Problems panel, command palette, profiler, play-in-editor (with networked clients) and autosave with recovery.</li>
+<li><strong>Shipping</strong> (<code>player</code>, <code>platform</code>, <code>runtime</code>, <code>plugin</code>). <code>victus export</code> builds compressed, optionally signed <code>.vpak</code> packs and a standalone player; Android APK packaging; <code>victus check</code> validation; capture and replay for regression tests; crash reports and <code>victus diagnose</code> bundles; native plugins.</li>
+</ul>
+<p>Third-party libraries are pinned, hash-verified and kept behind VICTUS-owned interfaces. The full list and licences are in <a href="third-party-and-licenses.html">Third-party licenses</a>; the design is described in <a href="architecture.html">Architecture</a>.</p>
+<h2 id="the-victus-command-line-tool">The <code>victus</code> command-line tool</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new</code>, <code>templates</code>, <code>info</code></td>
+<td>Create a project from a template, list templates, show a project's settings and assets</td>
+</tr>
+<tr>
+<td><code>import</code>, <code>check</code>, <code>migrate</code></td>
+<td>Import changed assets, validate scenes and scripts, upgrade files from older versions</td>
+</tr>
+<tr>
+<td><code>run</code>, <code>simulate</code></td>
+<td>Play a scene (with screenshots, video capture, profiling, multiplayer), or run gameplay headless</td>
+</tr>
+<tr>
+<td><code>serve</code></td>
+<td>Host a dedicated multiplayer server</td>
+</tr>
+<tr>
+<td><code>export</code>, <code>pack</code></td>
+<td>Package a runnable game folder; sign, verify and list <code>.vpak</code> packs</td>
+</tr>
+<tr>
+<td><code>bake-lighting</code>, <code>world</code></td>
+<td>Bake lightmaps and probes; split a scene into streamed world cells</td>
+</tr>
+<tr>
+<td><code>library</code></td>
+<td>Search and install Asset Store content into a project</td>
+</tr>
+<tr>
+<td><code>human</code>, <code>photo</code>, <code>skeleton</code>, <code>character-check</code></td>
+<td>Generate MIMIC humans, make a mesh from a photo, inspect and migrate skeletons</td>
+</tr>
+<tr>
+<td><code>strings</code>, <code>script-api</code>, <code>plugins</code></td>
+<td>Localisation keys, the frozen Luau API, native plugins</td>
+</tr>
+<tr>
+<td><code>compare</code>, <code>diagnose</code>, <code>debug-adapter</code></td>
+<td>Perceptual image diffs, diagnostics bundles, the script debugger</td>
+</tr>
+</tbody>
+</table></div>
+<p>Run <code>victus &lt;command&gt; --help</code> for options.</p>
+<h2 id="status">Status</h2>
+<p>VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in CI. Studio is usable on Linux; nobody has used it on Windows or macOS yet. Every rendering result so far comes from Mesa's software renderers or CI's virtualised Apple GPU, so performance on physical GPUs and phones is not yet measured, and the Android build has not been installed on a device. Multi-user collaboration in Studio, iOS, Web, XR and consoles are not started.</p>
+<ul>
+<li><a href="known-limitations.html">Known limitations</a>: the maturity of each subsystem and its concrete limits.</li>
+<li><a href="platform-support.html">Platform support</a>: what has actually been built and run on each platform.</li>
+<li><a href="roadmap.html">Roadmap</a> and <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog</a>: what is next and what changed.</li>
+</ul>
+<h2 id="documentation">Documentation</h2>
+<p>All documents are also browsable on the <a href="https://fahthiz.github.io/VICTUS/docs/">website's documentation pages</a>.</p>
+<ul>
+<li>Learning: the <a href="https://fahthiz.github.io/VICTUS/">video courses and lessons</a> (source in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/website"><code>website/</code></a>), <a href="getting-started.html">Getting started</a> and the <a href="user-guide.html">User guide</a>.</li>
+<li>Making games: <a href="script-api.html">Script API</a>, <a href="plugins.html">Plugins</a>, <a href="ai.html">Gameplay AI</a>, <a href="animation.html">Animation</a>, <a href="sequencer.html">Sequencer</a>, <a href="dialogue.html">Dialogue</a>, <a href="characters.html">Characters</a>, <a href="digital-humans.html">Digital humans</a>, <a href="groom.html">Groom</a>, <a href="vegetation.html">Vegetation</a>, <a href="photo-mesh.html">Photo to mesh</a>, <a href="android.html">Android</a> and <a href="diagnostics.html">Diagnostics</a>.</li>
+<li>Engine internals: <a href="architecture.html">Architecture</a>, <a href="performance-strategy.html">Performance</a>, <a href="visibility-and-residency.html">Visibility and residency</a>, <a href="hardware-validation.html">Hardware validation</a>, <a href="release-process.html">Release process</a>, <a href="engine-ownership-and-research.html">Engine ownership and component research</a> with its <a href="engine-component-matrix.html">component matrix</a>, and the <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">decision records</a> cited as ADR numbers in the code.</li>
+</ul>
+<h2 id="community-and-contributing">Community and contributing</h2>
+<p>Bug reports, ideas and pull requests are welcome. Start with <a href="contributing.html">CONTRIBUTING.md</a> for the build, test and commit conventions, and <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/SUPPORT.md">SUPPORT.md</a> for where to ask questions. Please report security issues privately as described in <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/SECURITY.md">SECURITY.md</a>. Everyone taking part is expected to follow the <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CODE_OF_CONDUCT.md">Code of Conduct</a>.</p>
+<p>The name, logo, colours and Vix the mascot are described in <a href="brand.html">Brand</a>; the study of the name is in <a href="naming.html">Naming</a>. Vix is also an animated 3D character in the <a href="library.html#characters">VICTUS Library</a> (CC0, ten clips), used by the Hello Vix sample.</p>
+<p align="center"><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/characters/victus_vix_clips.png" alt="One frame from each of 3D Vix's ten animation clips" width="800"></p>
+<h2 id="license">License</h2>
+<p>VICTUS is licensed under the <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/LICENSE">Apache License 2.0</a>. Third-party components keep their own licences and notices; see <a href="third-party-and-licenses.html">Third-party licenses</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a class="next" href="getting-started.html"><span>Next</span>Getting started</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#about">About</a></li><li class="h2"><a href="#learn-with-videos">Learn with videos</a></li><li class="h2"><a href="#four-ways-to-build-one-runtime">Four ways to build, one runtime</a></li><li class="h2"><a href="#getting-started">Getting started</a></li><li class="h3"><a href="#build-from-source">Build from source</a></li><li class="h3"><a href="#your-first-game">Your first game</a></li><li class="h2"><a href="#templates-and-samples">Templates and samples</a></li><li class="h2"><a href="#what-is-in-the-engine">What is in the engine</a></li><li class="h2"><a href="#the-victus-command-line-tool">The victus command-line tool</a></li><li class="h2"><a href="#status">Status</a></li><li class="h2"><a href="#documentation">Documentation</a></li><li class="h2"><a href="#community-and-contributing">Community and contributing</a></li><li class="h2"><a href="#license">License</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

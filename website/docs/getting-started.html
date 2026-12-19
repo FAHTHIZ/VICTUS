@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · VICTUS documentation</title>
+<meta name="description" content="Build, test, create, run and export">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Getting started · VICTUS documentation">
+<meta property="og:description" content="Build, test, create, run and export">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="getting-started">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Getting started</h1>
+      <p>Build, test, create, run and export.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/GETTING_STARTED.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>This guide takes you from a clean machine to a running game, an open editor and an exported build. Every command here is exercised by CI or by the CLI smoke test (<code>victus_cli_smoke</code>) on Linux; Windows and macOS build and run the non-GPU tests in CI (see <a href="platform-support.html">Platform support</a>).</p>
+<h2 id="1-install-the-tools">1. Install the tools</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>What you need</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux (Ubuntu 24.04+/Debian, Fedora)</td>
+<td><code>tools/setup/install_deps.sh</code> installs CMake, Ninja, a compiler and the X11/Wayland/audio headers SDL3 needs, plus Mesa's software Vulkan driver for GPU tests. The Ubuntu list is the one CI uses; the Fedora list is maintained by hand.</td>
+</tr>
+<tr>
+<td>Windows 10/11 x64</td>
+<td>Visual Studio 2022 (17.8 or newer) with &quot;Desktop development with C++&quot;, CMake 3.24+ (bundled with VS), Python 3.10+, Git. A Vulkan-capable GPU driver to render (D3D12 is not supported yet).</td>
+</tr>
+<tr>
+<td>macOS 14+ (Apple Silicon)</td>
+<td>Xcode command line tools (<code>xcode-select --install</code>), then <code>tools/setup/install_deps.sh</code> (Homebrew: CMake, Ninja, Python). Rendering uses Metal.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Then check the machine:</p>
+<div class="code"><pre><code>python3<span class="w"> </span>tools/setup/check_env.py
+</code></pre></div>
+<p>It reports each required and optional tool and exits non-zero if something required is missing. All third-party libraries (SDL3, Luau, Jolt, Box2D, miniaudio, Recast, ENet, glslang, ...) are downloaded by CMake on the first configure from pinned, SHA-256-verified release archives; no account or SDK sign-in is needed. Pins live in <code>cmake/VictusDependencies.cmake</code>; <code>python3 tools/deps/victus_deps.py list</code> prints them.</p>
+<h2 id="2-build-and-test">2. Build and test</h2>
+<p>With Ninja (Linux, macOS, or a Visual Studio Developer prompt):</p>
+<div class="code"><pre><code>cmake<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w">                 </span><span class="c1"># Debug, tests on, warnings as errors -&gt; build/dev</span>
+cmake<span class="w"> </span>--build<span class="w"> </span>--preset<span class="w"> </span>dev
+ctest<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w">                 </span><span class="c1"># all suites; GPU suites skip when no Vulkan/Metal device exists</span>
+</code></pre></div>
+<p>Other presets: <code>release</code> (optimised, used for benchmarks), <code>asan</code> (AddressSanitizer + UBSan) and <code>tsan</code> (ThreadSanitizer). Without presets (for example with the Visual Studio generator):</p>
+<div class="code"><pre><code>cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build<span class="w"> </span>-DCMAKE_BUILD_TYPE<span class="o">=</span>Release
+cmake<span class="w"> </span>--build<span class="w"> </span>build<span class="w"> </span>--config<span class="w"> </span>Release<span class="w"> </span>--parallel
+ctest<span class="w"> </span>--test-dir<span class="w"> </span>build<span class="w"> </span>-C<span class="w"> </span>Release<span class="w"> </span>--output-on-failure
+</code></pre></div>
+<p>Binaries land in <code>build/&lt;preset&gt;/bin/</code> (<code>build/bin/&lt;Config&gt;/</code> with multi-config generators). A Debug build with tests needs about 5.5 GB of disk and takes roughly 40 minutes on 2 cores the first time; later builds are incremental.</p>
+<p>To build only the headless core (ECS, scene, scripting, physics, audio mixing, navigation, networking, gameplay; no renderer, editor, player or <code>victus</code> CLI), for example on a server or a machine without graphics headers:</p>
+<div class="code"><pre><code>cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build/headless<span class="w"> </span>-G<span class="w"> </span>Ninja<span class="w"> </span>-DVICTUS_WITH_GRAPHICS<span class="o">=</span>OFF<span class="w"> </span>-DVICTUS_BUILD_TESTS<span class="o">=</span>ON
+cmake<span class="w"> </span>--build<span class="w"> </span>build/headless
+ctest<span class="w"> </span>--test-dir<span class="w"> </span>build/headless<span class="w">   </span><span class="c1"># 19 suites</span>
+</code></pre></div>
+<p>Useful environment variables for tests:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VICTUS_REQUIRE_GPU=1</code></td>
+<td>GPU suites fail instead of skipping when no device is found (CI on Linux sets it).</td>
+</tr>
+<tr>
+<td><code>VICTUS_NO_GPU=1</code></td>
+<td>Skip GPU suites (sanitizer lanes, machines without a driver).</td>
+</tr>
+<tr>
+<td><code>VICTUS_NO_AUDIO=1</code></td>
+<td>Mix audio without opening an output device.</td>
+</tr>
+<tr>
+<td><code>SDL_VIDEO_DRIVER=offscreen</code></td>
+<td>Run graphical tests without a display.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Run one suite or one case: <code>./build/dev/bin/victus_physics_tests -tc=&quot;*character*&quot;</code> (doctest filters), or by label: <code>ctest --preset dev -L editor</code>.</p>
+<h2 id="3-create-and-run-a-project">3. Create and run a project</h2>
+<div class="code"><pre><code><span class="nv">B</span><span class="o">=</span>build/dev/bin
+<span class="nv">$B</span>/victus<span class="w"> </span>templates<span class="w">                          </span><span class="c1"># 3d, 2d, hybrid, nocode, nocode3d, simulation, multiplayer</span>
+<span class="nv">$B</span>/victus<span class="w"> </span>new<span class="w"> </span>MyGame<span class="w"> </span>--template<span class="w"> </span>3d<span class="w">           </span><span class="c1"># MyGame/victus.project, scenes/, assets/</span>
+<span class="nv">$B</span>/victus<span class="w"> </span>run<span class="w"> </span>MyGame<span class="w">                         </span><span class="c1"># play it in a window</span>
+<span class="nv">$B</span>/victus<span class="w"> </span>check<span class="w"> </span>MyGame<span class="w">                       </span><span class="c1"># validate scenes, scripts, shaders, trees, sequences</span>
+<span class="nv">$B</span>/victus<span class="w"> </span>simulate<span class="w"> </span>MyGame<span class="w"> </span>--frames<span class="w"> </span><span class="m">600</span><span class="w"> </span>--hold<span class="w"> </span>D<span class="w">   </span><span class="c1"># headless: gameplay + scripts, no GPU</span>
+</code></pre></div>
+<h2 id="4-open-the-editor">4. Open the editor</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/victus_editor<span class="w"> </span>MyGame<span class="w">       </span><span class="c1"># or with no argument for the project launcher</span>
+</code></pre></div>
+<p>Press Play to run the scene on an isolated copy (Stop restores the authored scene), click the viewport so the game receives the keyboard, and use Ctrl+S to save. The <a href="user-guide.html#editor">User guide</a> describes gizmos, prefabs, the material and graph editors, terrain tools, the sequencer and the debuggers.</p>
+<h2 id="5-export-a-game">5. Export a game</h2>
+<div class="code"><pre><code><span class="nv">$B</span>/victus<span class="w"> </span><span class="nb">export</span><span class="w"> </span>MyGame<span class="w"> </span>--out<span class="w"> </span>MyGame-export
+./MyGame-export/MyGame
+</code></pre></div>
+<p><code>victus export</code> re-imports stale assets, validates every scene and script, and writes the player executable, <code>game/game.vpak</code> (cooked assets only, byte-reproducible), <code>THIRD_PARTY_NOTICES.txt</code> and <code>export.json</code>. It exports for the platform you are on. Android APKs are built with Gradle from an export; see <a href="android.html">Android</a>.</p>
+<h2 id="6-before-you-contribute">6. Before you contribute</h2>
+<div class="code"><pre><code>python3<span class="w"> </span>tools/shaders/compile_shaders.py<span class="w"> </span>--check<span class="w">     </span><span class="c1"># generated shader library up to date</span>
+python3<span class="w"> </span>tools/deps/victus_deps.py<span class="w"> </span>check<span class="w">      </span><span class="c1"># dependency pins match the manifest</span>
+python3<span class="w"> </span>tools/lint/run_clang_tidy.py<span class="w"> </span>-p<span class="w"> </span>build/dev<span class="w">    </span><span class="c1"># static analysis (needs clang-tidy)</span>
+</code></pre></div>
+<p>See <a href="contributing.html">CONTRIBUTING.md</a> for the workflow and commit conventions.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Could NOT find X11</code> / Wayland errors during configure</td>
+<td>Install the headers: <code>tools/setup/install_deps.sh</code>.</td>
+</tr>
+<tr>
+<td>GPU tests are skipped</td>
+<td>No Vulkan (Linux/Windows) or Metal (macOS) device was found. On Linux install <code>mesa-vulkan-drivers</code>; check with <code>vulkaninfo --summary</code>. Windows CI runners have no GPU, so GPU suites skip there.</td>
+</tr>
+<tr>
+<td><code>victus run</code> opens no window on a headless server</td>
+<td>Use <code>victus simulate</code> (no GPU) or <code>xvfb-run -a victus run ...</code>.</td>
+</tr>
+<tr>
+<td>First configure is slow or fails on download</td>
+<td>CMake downloads the pinned archives (about 300 MB unpacked) into <code>build/&lt;preset&gt;/_deps</code>. Re-run configure after a network failure; hashes are verified, so a partial download is rejected rather than used.</td>
+</tr>
+<tr>
+<td><code>fatal error: generated shader library is stale</code> in CI</td>
+<td>You edited <code>engine/render/shaders/*</code>; install glslang + SPIRV-Cross and run <code>python3 tools/shaders/compile_shaders.py</code>.</td>
+</tr>
+<tr>
+<td>Editor tests take minutes</td>
+<td>They drive the real editor on a software rasteriser (lavapipe); <code>ctest -j2</code> and <code>-LE editor</code> help during iteration.</td>
+</tr>
+<tr>
+<td>Out of disk</td>
+<td>A Debug build with tests is ~5.5 GB; <code>release</code> is smaller. Delete <code>build/&lt;preset&gt;</code> to start over.</td>
+</tr>
+</tbody>
+</table></div>
+
+    <nav class="pager" aria-label="Next and previous"><a href="overview.html"><span>Previous</span>Overview</a><a class="next" href="user-guide.html"><span>Next</span>User guide</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#1-install-the-tools">1. Install the tools</a></li><li class="h2"><a href="#2-build-and-test">2. Build and test</a></li><li class="h2"><a href="#3-create-and-run-a-project">3. Create and run a project</a></li><li class="h2"><a href="#4-open-the-editor">4. Open the editor</a></li><li class="h2"><a href="#5-export-a-game">5. Export a game</a></li><li class="h2"><a href="#6-before-you-contribute">6. Before you contribute</a></li><li class="h2"><a href="#troubleshooting">Troubleshooting</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

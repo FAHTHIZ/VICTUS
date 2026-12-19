@@ -1,0 +1,2005 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component matrix · VICTUS documentation</title>
+<meta name="description" content="Every engine component and its status">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Component matrix · VICTUS documentation">
+<meta property="og:description" content="Every engine component and its status">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="engine-component-matrix">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Component matrix</h1>
+      <p>Every engine component and its status.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/ENGINE_COMPONENT_MATRIX.md">View the source on GitHub</a></div>
+    </header>
+    
+<p><strong>Date:</strong> 2026-12-19. <strong>Repository state:</strong> <code>main</code> at <code>0f245a04</code>. <strong>Method:</strong> three parallel audits of the live tree (graphics and content; characters, simulation and media; foundation, authoring and delivery), each reading the implementation, public API, tests, CI and pinned dependencies and comparing them with upstream releases and other engines through primary sources (release notes, source, documentation). Model: the orchestrating agent ran on Claude Opus 5.5, and the three audit sub-agents ran on the default model with web search. The audits were read-only: they ran no builds, tests or benchmarks, so claims marked unverified or [U] remain hypotheses until code, tests or captures confirm them (see <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/AGENTS.md">AGENTS.md</a> and <a href="engine-ownership-and-research.html">Engine ownership and component research</a>).</p>
+<p>This is the first deliverable of the ownership programme. Update it as evidence arrives; do not treat a row as settled because it is written here.</p>
+<h2 id="combined-priorities-normal-user-impact-first">Combined priorities (normal-user impact first)</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Finding</th>
+<th>Size</th>
+<th>State (2026-12-19)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>main</code> CI has not been green since 2026-11-30, and no release has been tagged, so there are no downloadable binaries</td>
+<td>M</td>
+<td>CI fixed: run 50453127103 (<code>9c53d6ee</code>) passed every job on Linux, Windows and macOS (macOS Debug still running at the time of writing); main runs are no longer cancelled by later pushes. Release dry run 50450903614 built Linux and Windows; no release is tagged yet</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The packaged Studio's Samples page was empty</td>
+<td>S</td>
+<td>Fixed (samples are found beside <code>bin/</code>)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Studio fails silently when it cannot start (for example, without Vulkan)</td>
+<td>S</td>
+<td>Fixed: startup failures show a dialog with the reason and what to try (<code>fail_startup</code>, <code>editor::startup_error_text</code>), and the Studio is a GUI executable on Windows (ADR-0433)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Security pin bumps: Monocypher 4.0.3 (Ed25519 timing leak), zstd 1.6.0, ufbx 0.25.0, SDL 3.4.22, stb</td>
+<td>S each</td>
+<td>Monocypher, zstd, SDL, ufbx (with FBX/OBJ fuzz cases) and stb (<code>21866938</code>, stb_image 2.34) done</td>
+</tr>
+<tr>
+<td>5</td>
+<td>D3D12 is unusable because no DXIL is generated, so Windows runs on Vulkan only, and docs claim D3D12</td>
+<td>L</td>
+<td>Open</td>
+</tr>
+<tr>
+<td>6</td>
+<td>No GPU tests on Windows CI (mesa-dist-win lavapipe is the candidate)</td>
+<td>S/M</td>
+<td>Open</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Fixed-step physics has no render interpolation, so motion judders on screens that are not 60 Hz</td>
+<td>M</td>
+<td>Fixed (ADR-0432)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>The MIMIC human had no route into a project</td>
+<td>M</td>
+<td><code>.mhm</code> files now import as rigged models (ADR-0431); the Studio creator panel is open</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Export defaulted to uncompressed textures; 3D material textures still default to <code>none</code></td>
+<td>M</td>
+<td>Export default fixed (ADR-0429); the import default is open</td>
+</tr>
+<tr>
+<td>10</td>
+<td>No 2D navigation; no user audio buses; no sequencer video export; no cross-platform export templates</td>
+<td>M-L</td>
+<td>2D navigation done (ADR-0440); video export from the CLI (ADR-0436, no Studio button yet); audio buses and cross-platform export templates open</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Studio did not follow OS display scaling and had no UI to restore earlier scene saves</td>
+<td>S</td>
+<td>Fixed (ADR-0430 for scene versions)</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>engine/net/src/secure.cpp</code> uses a homegrown NX-style handshake</td>
+<td>M</td>
+<td>Done (ADR-0467): Noise_NX_25519_ChaChaPoly_BLAKE2b through noise-c, checked against the cacophony vector; the unreliable-key composition still wants specialist review</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="workstream-graphics-and-content">Workstream: Graphics and content</h2>
+<ul>
+<li>Workstream: engine/rhi, engine/render, engine/shadercompiler, tools/shaders, engine/assets, engine/text, engine/ui</li>
+<li>Repo inspected: the repository at HEAD <code>0f245a04</code> (read-only; no builds, no tests run, no git writes). Ownership-doc baseline referenced: <code>2c6d16a</code>.</li>
+<li>Date / access date for every URL below: <strong>2026-12-19</strong>.</li>
+<li>Model/tools: running on the session's default model with web search and fetch tools (plus read-only shell/<code>rg</code> and <code>gh api</code> queries against public GitHub repos).</li>
+<li>Evidence rules: &quot;tested&quot; means a test exists in the tree (file + case names/counts); I did NOT run any test or benchmark. Upstream versions come from GitHub releases/tags API or the vendor's release page on the access date. Anything not confirmed from a primary source is labelled <strong>UNVERIFIED</strong>.</li>
+</ul>
+<hr />
+<h3 id="1-matrix">1. Matrix</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Purpose</th>
+<th>Implemented &amp; tested (evidence)</th>
+<th>Key deps (pinned → latest upstream)</th>
+<th>Maturity</th>
+<th>Biggest gap vs best-in-class</th>
+<th>Ownership decision</th>
+<th>Priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>engine/rhi (SDL_GPU backend)</td>
+<td>Thin VICTUS RHI over SDL_GPU: Vulkan (Linux/Windows/Android), Metal (Apple); GLES 3.0 fallback (<code>rhi_gles.cpp</code>, ADR-0144)</td>
+<td><code>rhi.hpp</code> 470 lines, <code>rhi_sdl.cpp</code> 1310, <code>rhi_gles.cpp</code> 1544. Tests: <code>tests/render/gpu_*_tests.cpp</code> (e.g. <code>gpu_device_loss_tests</code> 3, <code>gpu_gles_tests</code> 13, <code>gpu_texture_compression_tests</code> 1), <code>device_class_tests.cpp</code> (already classifies <code>direct3d12 (Microsoft Basic Render Driver)</code>). CI: Linux lavapipe with <code>VICTUS_REQUIRE_GPU=1</code>; Windows runs <strong>no</strong> GPU tests</td>
+<td>SDL3 <strong>3.4.20</strong> (Zlib) → <strong>3.4.22</strong> (2026-12-01)</td>
+<td>Usable on Vulkan/lavapipe + CI virtual Apple GPU; Windows rendering never executed in CI</td>
+<td><strong>No D3D12</strong>: no DXIL produced; <code>rhi_sdl.cpp:323</code> requests only `SPIRV</td>
+<td>MSL`, so SDL never picks D3D12. Windows PCs without a Vulkan ICD cannot render. No GPU timestamps (SDL_GPU API limitation)</td>
+<td>Own interface + retain backend (SDL_GPU)</td>
+</tr>
+<tr>
+<td>engine/render</td>
+<td>Scene renderer (PBR, shadows, post, sprites, lightmaps, skinning, strands), render graph</td>
+<td><code>scene_renderer.cpp</code> 6735 lines; 382 <code>TEST_CASE</code>s in ~90 files under <code>tests/render/</code> (golden-image via NVIDIA FLIP <code>image_compare</code>)</td>
+<td>meshoptimizer <strong>v1.3</strong> (MIT, current); xatlas <code>f700c779</code> (MIT, upstream last push 2024-06-16, 0 commits ahead); NVIDIA FLIP <code>d3ab02a4</code> (BSD-3, 2 commits behind main)</td>
+<td>Usable for tested paths; all results on lavapipe / virtual GPUs; physical-device readiness unproven</td>
+<td>No per-pass GPU timing; no dynamic GI; no shader/pipeline pre-warm strategy comparable to Godot 4.4 ubershaders</td>
+<td>Own</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>engine/shadercompiler</td>
+<td>Runtime GLSL→SPIR-V (glslang), SPIR-V→MSL/ESSL (SPIRV-Cross), reflection for project surface shaders</td>
+<td><code>shader_compiler.cpp</code> 248 lines; <code>tests/render/shader_compiler_tests.cpp</code> (3), <code>gpu_surface_shader_tests</code> (4), <code>gpu_hot_reload_tests</code> (1)</td>
+<td>glslang <strong>16.6.0</strong> (BSD-3/mixed) → <strong>16.7.0</strong> (2026-12-01); SPIRV-Cross <strong>vulkan-sdk-1.4.363.0</strong> (Apache-2.0) → <strong>vulkan-sdk-1.4.370.0</strong> (commit 2026-12-02). HLSL backends disabled (<code>VictusDependencies.cmake:381,412</code>)</td>
+<td>Functional; ADR-0035 risks open</td>
+<td>No DXIL/HLSL output; compiles on render thread; <strong>no disk shader cache</strong>, no async compile</td>
+<td>Own interface + retain glslang/SPIRV-Cross; add DXC (Extend upstream)</td>
+<td>P0 (DXIL), P1 (cache)</td>
+</tr>
+<tr>
+<td>tools/shaders</td>
+<td>Offline builtin shader build: glslangValidator→SPIR-V, spirv-cross→MSL 2.1 / GLSL ES 3.00, committed <code>builtin_shaders.cpp</code> (~76k lines), <code>--check</code> hash gate</td>
+<td><code>compile_shaders.py</code> 340 lines; 68 shader sources in <code>engine/render/shaders/</code>; CI <code>--check</code></td>
+<td>same as above; DXC not pinned yet (ADR-0003 names &quot;DXC v1.9.2609 linux&quot;). DXC latest <strong>v1.10.2611</strong> (2026-12-02)</td>
+<td>Solid, reproducible</td>
+<td>No DXIL column in generated table although <code>ShaderDesc::dxil</code> span already exists</td>
+<td>Own</td>
+<td><strong>P0</strong></td>
+</tr>
+<tr>
+<td>engine/assets — import</td>
+<td>glTF (cgltf), FBX/OBJ (ufbx, ADR-0173), images (stb_image), import queue (ADR-0189)</td>
+<td><code>importers.cpp</code> 1253, <code>fbx_import.cpp</code> 766; <code>tests/assets/</code> 123 cases (<code>asset_tests</code> 26, <code>fbx_import_tests</code> 8, <code>import_queue</code> 4); <code>tests/robustness/parser_fuzz_tests.cpp</code> 16 cases (glTF, cooked, images, FBX binary/ASCII and OBJ since 2026-12-19)</td>
+<td>cgltf <strong>v1.15</strong> (MIT) = latest tag (2025-02-09), 4 open 2026 CVEs mitigated locally; ufbx <strong>v0.25.0</strong> (MIT/Unlicense, bumped from v0.23.1 on 2026-12-19); stb <code>9600522d</code> (2026-11-12) → 22 commits behind incl. stb_image BMP/GIF/empty-image fixes</td>
+<td>Usable; defensive validation (<code>validate_accessors()</code>, commit <code>0a6be3c</code>)</td>
+<td>glTF: Draco primitives skipped (<code>importers.cpp:812</code>); no <code>EXT/KHR_meshopt_compression</code>, <code>KHR_texture_transform</code>, <code>KHR_texture_basisu</code>, <code>EXT_texture_webp</code>; unknown required extensions rejected (<code>:1209-1213</code>)</td>
+<td>Retain intentionally (cgltf, ufbx, stb) + own validation layer</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>engine/assets — cook/cache/compression</td>
+<td>Cooked format v15, shared cooked cache (ADR-0189/<code>shared_cooked_cache_dir</code>), BC1/BC3/BC7/ASTC4x4/ASTC6x6 codecs</td>
+<td><code>cooked.cpp</code>, <code>texture_compression.cpp</code>; <code>texture_compression_tests</code> 9; <code>gpu_texture_compression_tests</code> 1</td>
+<td>bc7enc_rdo <code>b9438627</code> (MIT/Unlicense, = upstream head, last push 2026-07-31); astcenc <strong>5.7.1</strong> (Apache-2.0, current)</td>
+<td>Works, but <strong>default <code>compression = &quot;none&quot;</code></strong> (<code>importers.hpp:61</code>)</td>
+<td>Normal users ship uncompressed textures (~5.6 MB GPU per 1K RGBA8 map with mips; 3D template export 73 MB vpak per KNOWN_LIMITATIONS); no BC4/BC5 for normal/ORM; no KTX2/Basis</td>
+<td>Own (pipeline) + retain codecs</td>
+<td><strong>P0/P1</strong></td>
+</tr>
+<tr>
+<td>engine/assets — streaming/residency</td>
+<td>Async loader, LRU residency budget (ADR-0088), mip streaming, mobile auto budget</td>
+<td><code>async_loader</code> 6 tests; residency tests in <code>tests/assets</code></td>
+<td>—</td>
+<td>Usable, basic</td>
+<td>No virtual texturing / sampler feedback (Unreal SVT); no texture-budget warning at export</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>engine/text</td>
+<td>HarfBuzz shaping + SheenBidi bidi + stb_truetype scanline rasteriser → RGBA8 bitmap glyph atlas (ADR-0224)</td>
+<td><code>text.cpp</code> 749 lines; <code>tests/text/text_tests.cpp</code> 14 (incl. deterministic corrupted-font fuzz)</td>
+<td>HarfBuzz <strong>15.2.0</strong> (MIT-Modern-Variant, current); SheenBidi <strong>3.0.0</strong> (Apache-2.0) → <strong>v3.1.0</strong> (2026-12-06, Unicode 18)</td>
+<td>Usable for Latin/Cyrillic/Greek/Arabic/Bengali</td>
+<td>No SDF/MSDF (blurry when scaled/3D); <strong>no CJK font, no system-font fallback</strong>; atlas RGBA8 (4× memory of R8)</td>
+<td>Own layout/atlas, retain HarfBuzz/SheenBidi</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>engine/ui</td>
+<td>Dear ImGui docking context rendered through VICTUS RHI (editor/debug UI); in-game UI is <code>engine/gameui</code></td>
+<td><code>ui_context.cpp</code> 335, <code>theme.cpp</code> 95; <code>tests/render/gpu_ui_tests.cpp</code> (1), <code>tests/editor/studio_ux_tests.cpp</code>, <code>asset_store_tests.cpp</code></td>
+<td>Dear ImGui <strong>v1.93.0-docking</strong> <code>b916186e</code> (MIT) → <strong>v1.93.1</strong> (2026-11-26; 107 commits between pin and v1.93.1-docking)</td>
+<td>Usable for editor</td>
+<td>Editor text via ImGui's own font path (no HarfBuzz shaping/bidi in editor UI — see notes); few UI tests</td>
+<td>Retain intentionally (ImGui)</td>
+<td>P2</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="2-per-component-notes">2. Per-component notes</h3>
+<h4 id="21-enginerhi--sdl_gpu-backend-and-why-d3d12-is-not-used">2.1 engine/rhi — SDL_GPU backend, and why D3D12 is not used</h4>
+<ul>
+<li><strong>Root cause (code):</strong> <code>rhi_sdl.cpp:323</code> sets <code>formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL</code> and the device-create properties set only the SPIR-V and MSL shader booleans. SDL picks a driver whose shader formats overlap with the ones the app requests, so <code>direct3d12</code> is never a candidate. <code>create_shader</code> (~lines 599-609) tries SPIR-V, then MSL, then fails with &quot;has no bytecode for backend&quot;. <code>ShaderDesc</code>/<code>ComputePipelineDesc</code> already have a <code>std::span&lt;const uint8_t&gt; dxil</code> field that is never filled. This matches ADR-0003 (<code>docs/TECHNOLOGY_DECISIONS.md</code> ~l.33-42): &quot;D3D12 requires DXIL (not yet generated) so Windows currently uses SDL_GPU's Vulkan driver.&quot;</li>
+<li><strong>What SDL_GPU D3D12 needs:</strong> per <a href="https://wiki.libsdl.org/SDL3/SDL_CreateGPUShader">SDL_CreateGPUShader</a>, DXBC/DXIL shaders must use fixed register spaces: vertex textures/samplers <code>t/s</code> space0 and uniforms <code>b</code> space1; fragment <code>t/s</code> space2 and <code>b</code> space3; samplers first, then storage textures, then storage buffers in consecutive registers (SPIR-V uses sets 0/1 vertex, 2/3 fragment). In SDL 3.4.22's <a href="https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/src/gpu/d3d12/SDL_gpu_d3d12.c">SDL_gpu_d3d12.c</a> the device always advertises DXBC, plus DXIL if Shader Model ≥ 6.0, at feature level 11_0; the adapter is chosen with <code>IDXGIFactory6::EnumAdapterByGpuPreference</code> index 0 (no explicit WARP enumeration).</li>
+<li><strong>DXIL options evaluated:</strong>
+<ol>
+<li><strong>SPIRV-Cross HLSL backend + DXC</strong> (recommended offline path). SPIRV-Cross is already pinned (Apache-2.0); only <code>SPIRV_CROSS_ENABLE_HLSL</code> is switched off (<code>VictusDependencies.cmake:412</code>). <a href="https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611">DXC v1.10.2611</a> (2026-12-02, SM 6.10 retail) ships Linux binaries, so DXIL can be produced on the Linux build host and committed like the existing MSL/ESSL. Licence: University of Illinois/NCSA (the <a href="https://www.nuget.org/packages/Microsoft.Direct3D.DXC">Microsoft.Direct3D.DXC NuGet</a> ships <code>LICENSE-LLVM.txt</code>). Since v1.8.2502 the validator hash is open source, and since v1.8.2505 the compiler always uses its internal validator, so <code>dxil.dll</code> is no longer needed for signed output (same NuGet page; see also <a href="https://github.com/microsoft/DirectXShaderCompiler/pull/6853">DXC PR #6853</a>).</li>
+<li><strong><a href="https://github.com/libsdl-org/SDL_shadercross">SDL_shadercross</a></strong> (Zlib) wraps the same chain (SPIR-V → SPIRV-Cross HLSL SM6.0 → DXC → DXIL, or FXC → DXBC) and already applies SDL's register-space convention (<a href="https://moonside.games/posts/introducing-sdl-shadercross/">Moonside intro</a>, <a href="https://discourse.libsdl.org/t/sdl-shadercross-docs-initial-shot-at-full-coverage-of-wikiheaders-friendly-documentation/70316">docs announcement</a>). Risk: no GitHub release/tag found on 2026-12-19 (latest commit <code>45ffcfb83004</code>, 2026-12-18), so it would have to be pinned by commit. It also needs a <code>dxcompiler</code> shared library at run time. Good as a reference or test oracle for the remap; either use its CLI offline or copy the remap rules (Zlib permits this, with attribution).</li>
+<li><strong>Mesa <code>spirv_to_dxil</code></strong> (MIT), which is what Godot uses. Godot's D3D12 driver (experimental since 4.3) converts SPIR-V→DXIL through Mesa NIR, with binding-remap callbacks and patchable DXIL for specialization constants (<a href="https://docs.godotengine.org/en/stable/engine_details/architecture/internal_rendering_architecture.html">Godot internal rendering architecture</a>, <a href="https://godotengine.org/article/d3d12-adventures-in-shaderland/">Godot &quot;D3D12 adventures in shaderland&quot;</a>). This avoids HLSL entirely but pulls a large Mesa subtree. Too heavy for VICTUS now.</li>
+<li><strong>FXC/DXBC</strong> (<code>d3dcompiler_47</code>): Windows-only proprietary OS component, SM5.1, can't run in the Linux offline pipeline. Not recommended.</li>
+</ol>
+</li>
+<li><strong>Runtime project surface shaders</strong> (<code>engine/runtime/src/surface_shader.cpp:28,60</code> → <code>shadercompiler::compile_glsl</code>) are a second problem. Builtins can be cooked offline, but user surface shaders are compiled at load time. Phase 1: produce DXIL at <strong>export/cook time</strong> on the developer machine, using a DXC that is pinned and hash-verified like the other tools. If DXIL is missing for a custom shader, keep Vulkan as the backend (no silent material loss). Phase 2: optional runtime DXC (<code>dxcompiler.dll</code>/<code>libdxcompiler.so</code>, NCSA) for editor hot-reload on D3D12.</li>
+<li><strong>Backend policy for normal users:</strong> keep Vulkan as the Windows default (it is the tested path). Fall back to D3D12 automatically when no Vulkan ICD is present: some Windows VMs, remote desktops, and older or locked-down iGPU drivers lack one. Expose <code>SDL_GPU_DRIVER=direct3d12</code> for opt-in. <strong>UNVERIFIED</strong>: what share of Windows users lack a Vulkan ICD; no primary data found.</li>
+<li><strong>D3D12 WARP for Windows CI:</strong> <a href="https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp">Microsoft's WARP guide</a> says WARP supports D3D12 feature levels 12_0/12_1 and appears in DXGI enumeration on systems without a GPU. A redistributable <a href="https://www.nuget.org/packages/Microsoft.Direct3D.WARP">Microsoft.Direct3D.WARP NuGet</a> (1.0.23, SM 6.10) can be loaded by full path before D3D initialisation. Other projects run D3D12-on-WARP on GitHub-hosted <code>windows-2025</code> runners: wgpu's README lists &quot;Windows/DX12 … using WARP&quot; (<a href="https://docs.rs/crate/wgpu/27.0.1/source/README.md">wgpu README</a>), its <a href="https://github.com/gfx-rs/wgpu/blob/trunk/.github/workflows/ci.yml">CI workflow</a> installs pinned DXC + WARP, and the <a href="https://github.com/shim9610/figgy/blob/master/ci/README.md">figgy CI README</a> documents a WARP lane. A community CI file reports WARP JIT crashes under parallel device creation (~1 in 60 runs) and runs serially (<a href="https://github.com/LLg/solidcraft-cad/blob/main/.github/workflows/ci.yml">solidcraft ci.yml</a>; single-project observation, UNVERIFIED in general). Whether <strong>SDL_GPU's</strong> adapter-0 selection lands on &quot;Microsoft Basic Render Driver&quot; on <code>windows-latest</code> is plausible but <strong>UNVERIFIED</strong>; it needs one CI experiment.</li>
+<li><strong>Vulkan on Windows CI without D3D12:</strong> <a href="https://github.com/pal1000/mesa-dist-win/releases">mesa-dist-win 26.3.2</a> (2026-12-18, MIT) ships lavapipe (<code>vulkan_lvp.dll</code> + <code>lvp_icd.x86_64.json</code>). Pointing <code>VK_DRIVER_FILES</code> at it would let the existing Vulkan GPU tests run on Windows today, independent of DXIL work (<a href="https://vulkan.org/user/pages/09.events/vulkanised-2025/T5-Lucas-Fryzek-Igalia.pdf">Vulkanised 2025 lavapipe talk</a>). This is the cheapest way to run Windows rendering code in CI.</li>
+<li><strong>SDL bump:</strong> <a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">SDL 3.4.22</a> (2026-12-01) fixes an 8x8 swapchain for minimised windows with the GPU API on Windows, Vulkan framebuffer lookup on resolve textures (VICTUS uses MSAA resolve), and Windows IME issues. It is a patch release and low risk.</li>
+<li><strong>Other gaps:</strong> device loss is inferred from 30 consecutive failures, not from an API event. There are no GPU timestamp queries (SDL_GPU 3.4 exposes none, so per-pass GPU timing is impossible without a native backend). fp16 is requested through a Vulkan 1.2 features struct workaround. The in-flight frame bound is 3 (ADR-0249). Lavapipe needs a raised <code>vm.max_map_count</code>.</li>
+<li><strong>Docs inconsistency (user-facing trust issue):</strong> <code>README.md:87</code>, <code>website/index.html:100</code>, <code>tools/website/build_pages.py:425</code>, <code>CITATION.cff:12</code> and <code>CHANGELOG.md:218,275</code> claim D3D12 rendering, but ADR-0003, <code>docs/PLATFORM_SUPPORT.md</code> and <code>docs/GETTING_STARTED.md</code> (&quot;D3D12 is not supported yet&quot;) say otherwise.</li>
+<li><strong>Ownership:</strong> own the RHI interface and keep SDL_GPU as the backend. Writing native D3D12/Vulkan/Metal backends would mean ~3× maintenance and is unjustified while SDL_GPU covers the feature set. Licence cost: Zlib, none.</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>(a) Builtin DXIL is generated and <code>--check</code> is green.</li>
+<li>(b) <code>SDL_GPU_DRIVER=direct3d12</code> passes <code>victus_gpu_tests</code> on WARP on <code>windows-latest</code>, with golden images within the same FLIP tolerances as lavapipe.</li>
+<li>(c) Windows lavapipe lane is green.</li>
+<li>(d) Docs claims match the CI evidence.</li>
+</ul>
+</li>
+</ul>
+<h4 id="22-enginerender">2.2 engine/render</h4>
+<ul>
+<li><strong>Strengths:</strong> a large tested surface (382 cases) with perceptual golden comparison (NVIDIA FLIP), a render graph, lightmaps via xatlas, and meshoptimizer-based LOD/optimisation.</li>
+<li><strong>Best-in-class comparison:</strong> Godot 4.4 added ubershaders plus pipeline precompilation at load to remove first-use stutter, with monitors for pipeline compilations (<a href="https://docs.godotengine.org/en/stable/tutorials/performance/pipeline_compilations.html">Godot pipeline compilations doc</a>, <a href="https://godotengine.org/releases/4.4/">Godot 4.4 release</a>). VICTUS has no equivalent pre-warm or stutter monitor.</li>
+<li><strong>No GPU timing:</strong> users can't see which pass is slow, so the profiler shows CPU time only. This is blocked by SDL_GPU; document it and add CPU-side pass counters (draws, triangles, pipeline binds) as a substitute.</li>
+<li><strong>Physical GPUs:</strong> all goldens were produced on lavapipe or a CI virtual Apple GPU. Real-driver differences (Intel/AMD/NVIDIA/Adreno/Mali) are untested; <code>device_class</code> heuristics exist but are not validated on hardware.</li>
+<li><strong>xatlas:</strong> stale (last upstream push 2024-06-16) but stable and offline-only, with limited attack surface (inputs come from the engine's own meshes). Retain intentionally.</li>
+<li><strong>Ownership:</strong> own (core differentiator). Third-party libraries only for maths/optimisation helpers.</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>Pipeline pre-warm at scene load, with a test asserting zero new pipelines are created after frame 2 in the showcase scene on lavapipe.</li>
+<li>CPU pass statistics exposed to the profiler.</li>
+</ul>
+</li>
+</ul>
+<h4 id="23-engineshadercompiler-and-toolsshaders">2.3 engine/shadercompiler and tools/shaders</h4>
+<ul>
+<li><strong>Offline pipeline:</strong> <code>compile_shaders.py</code> is reproducible: hash-checked generated output, variants <code>#fp16</code>, <code>#reactive</code>, <code>#shadow</code>/<code>#motion</code>, and reflection counts. Extending it with a DXIL column is mechanical:
+<ol>
+<li>Run <code>spirv-cross --hlsl --shader-model 60</code> with SDL register-space remaps (or the SDL_shadercross CLI).</li>
+<li>Run <code>dxc -T {vs,ps,cs}_6_0 -Fo</code>.</li>
+<li>Emit the bytes into <code>builtin_shaders.cpp</code>.</li>
+</ol>
+</li>
+<li><strong>Runtime compiler:</strong> glslang is built without HLSL/optimizer and SPIRV-Cross without HLSL (<code>VictusDependencies.cmake:381,412</code>). Turning on <code>SPIRV_CROSS_ENABLE_HLSL</code> adds HLSL text generation at negligible licence cost (Apache-2.0, already accepted). DXC is still needed to get DXIL.</li>
+<li><strong>ADR-0035 risks are still open:</strong> compilation runs on the render thread, with no disk cache and no async path. Godot ships a shader cache and pipeline precompilation (link above). Unity and Unreal both use persistent derived-data/shader caches (general knowledge; no primary source fetched, so UNVERIFIED in detail).</li>
+<li><strong>Proposed cache:</strong> key = SHA-256(source + variant + compiler versions + options), stored under the existing <code>assets::shared_cooked_cache_dir()</code> (ADR at <code>TECHNOLOGY_DECISIONS.md:1853</code>). It needs no new dependency (SHA-256 already in core per AGENTS.md crypto rule; <strong>UNVERIFIED</strong> which hash helper exists — reuse the cooked-cache hasher).</li>
+<li><strong>Upstream lag:</strong> glslang 16.6.0 → 16.7.0 (2026-12-01), SPIRV-Cross 1.4.363.0 → 1.4.370.0 (2026-12-02). Low risk; regenerate builtins and diff.</li>
+<li><strong>Alternatives considered:</strong> <a href="https://github.com/shader-slang/slang/releases">Slang v2026.24.2</a> (2026-12-18) emits SPIR-V/DXIL/MSL/WGSL from one front end. It would mean a language migration for 68 shaders plus user surface shaders, so it is <strong>not</strong> recommended now. Re-evaluate only if a WebGPU target is added.</li>
+<li><strong>Ownership:</strong> own the pipeline. Retain glslang and SPIRV-Cross, and extend with DXC (NCSA, permissive; maintenance = pin + hash per release).</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>Every builtin has DXIL whose container starts with <code>DXBC</code> magic (DXIL is in a DXBC container) and is validated by DXC's internal validator on Linux.</li>
+<li>Reflection counts from the HLSL path equal the SPIR-V counts.</li>
+<li>Second load of a project with surface shaders performs zero glslang invocations (cache hit counter).</li>
+</ul>
+</li>
+</ul>
+<h4 id="24-engineassets--import-gltf-fbxobj-images">2.4 engine/assets — import (glTF, FBX/OBJ, images)</h4>
+<ul>
+<li><strong>cgltf:</strong> v1.15 is still the latest tag, dated 2025-02-09 (<a href="https://github.com/jkuhlmann/cgltf/releases">cgltf releases</a>). Four 2026 CVEs (CVE-2026-75148, CVE-2026-32845, CVE-2026-112019, CVE-2026-112018) are listed in <code>osv_ignore</code> and mitigated by VICTUS's own <code>validate_accessors()</code> (commit <code>0a6be3c</code>) plus glTF fuzz cases. A third-party page claims a fix in &quot;1.16&quot; (<a href="https://feedly.com/cve/CVE-2026-32845">Feedly CVE-2026-32845</a>), but no v1.16 tag exists on GitHub as of 2026-12-19, so that claim is <strong>UNVERIFIED/contradicted</strong>. Upstream master has commits after v1.15 (sparse accessor read support, KHR_meshopt parsing). Keep the local validation layer; re-check monthly.</li>
+<li><strong>ufbx:</strong> VICTUS pins v0.23.1; upstream tagged v0.23.2 (2026-12-04), v0.24.0 (2026-12-06) and v0.25.0 (2026-12-13), including &quot;Fix handling degenerate NURBS bases&quot; (PR #283, branch &quot;nurbs-oob&quot;) and a binary int-array truncation fix (<a href="https://github.com/ufbx/ufbx">ufbx repo</a>). These are relevant to untrusted FBX files. <strong>Done 2026-12-19:</strong> bumped to v0.25.0, and <code>tests/robustness/parser_fuzz_tests.cpp</code> now mutates binary FBX, ASCII FBX and OBJ seeds.</li>
+<li><strong>stb:</strong> the pin <code>9600522d</code> (2026-11-12) is 22 commits behind master, including &quot;stb_image: Fix BMP dimension check&quot;, &quot;don't allow initial code size &lt;2 or &gt;8 bits in GIF&quot;, &quot;don't return success on empty image&quot; and &quot;Fix broken BMP height check&quot; (2026-11-12..19). Bump: stb_image decodes user images. stb_truetype security reporting was &quot;restricted further&quot; on 2026-12-11. VICTUS uses only <code>stbtt_Rasterize</code> on HarfBuzz outlines (<code>text.cpp:20</code>), so font <em>parsing</em> is done by HarfBuzz, which is OSS-Fuzz-covered (general knowledge, UNVERIFIED here).</li>
+<li><strong>glTF extension coverage vs. common exporters:</strong> the <a href="https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html">Blender glTF exporter</a> can emit Draco and EXT/KHR_meshopt_compression. VICTUS skips Draco primitives with a warning (<code>importers.cpp:812</code>), so users see missing meshes. It also rejects files that <em>require</em> any extension other than emissive_strength/unlit/mesh_quantization (<code>:1209-1213</code>). <a href="https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Vendor/EXT_meshopt_compression/README.md">EXT_meshopt_compression</a> decodes with <code>meshopt_decodeVertexBuffer</code>/<code>IndexBuffer</code>/<code>IndexSequence</code> plus filters, all in the already-pinned <a href="https://meshoptimizer.org/">meshoptimizer</a> v1.3, so it needs no new dependency. Draco needs <a href="https://github.com/google/draco/releases">google/draco</a> 1.5.9 (2026-10-16, Apache-2.0), a sizeable C++ library and new parser attack surface. Consider it after meshopt.</li>
+<li><strong>Missing common extensions:</strong> <code>KHR_texture_transform</code> (atlas/tiling from Blender), <code>KHR_texture_basisu</code>, <code>EXT_texture_webp</code>. Supported already: clearcoat, sheen, anisotropy, diffuse_transmission factors, lights_punctual.</li>
+<li><strong>Import queue</strong> can't interrupt an in-flight import (ADR-0189), so large FBX files block cancellation.</li>
+<li><strong>Ownership:</strong> retain cgltf, ufbx and stb intentionally (small, permissive, single-header). Own the validation and fuzz layer. Security cost: monthly advisory checks + bumps.</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>ufbx 0.25.0 and stb head bumped, with the dependency checker clean.</li>
+<li>FBX/OBJ fuzz cases added (≥10k mutated inputs, no ASan/UBSan finding).</li>
+<li>A gltfpack-compressed fixture imports with the same vertex count and bounds as the uncompressed source.</li>
+</ul>
+</li>
+</ul>
+<h4 id="25-engineassets--cook-cache-texture-compression-streaming">2.5 engine/assets — cook, cache, texture compression, streaming</h4>
+<ul>
+<li><strong>Default is uncompressed:</strong> <code>TextureImportSettings::compression</code> and model <code>texture_compression</code> default to <code>&quot;none&quot;</code> (<code>importers.hpp:61</code>, <code>importers.cpp:96,129</code>). Only the character pipeline sets <code>&quot;auto&quot;</code> (<code>engine/project/src/characters.cpp:85</code>). KNOWN_LIMITATIONS reports that compressing starter materials at <code>victus new</code> took ~3 min (vs 47 s total Debug), which is why it is off. The result is a 73 MB vpak for the 3D template, and a normal user never sees a budget warning.</li>
+<li><strong>Best-in-class comparison:</strong> Godot's importer &quot;Detect 3D&quot; automatically switches a texture to VRAM Compressed + mipmaps once it is used in 3D, and offers Basis Universal (<a href="https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_images.html">Godot importing images</a>). Unreal can enable streaming virtual texturing automatically above a size threshold (<a href="https://dev.epicgames.com/documentation/unreal-engine/streaming-virtual-texturing-in-unreal-engine?lang=en-US">Unreal SVT</a>, <a href="https://dev.epicgames.com/documentation/unreal-engine/virtual-texturing-settings-and-properties-in-unreal-engine?lang=en-US">VT settings</a>).</li>
+<li><strong>Fixing the cost problem:</strong> ship <strong>pre-cooked compressed starter materials</strong> in the template, or compress once into the machine-wide <code>shared_cooked_cache_dir()</code> so <code>victus new</code> doesn't recompress. Then make <code>&quot;auto&quot;</code> the default for textures referenced by 3D materials, and keep <code>&quot;none&quot;</code> for 2D/pixel-art/UI (filter = nearest or sprite usage).</li>
+<li><strong>Codecs:</strong> BC1/BC3/BC7/ASTC4x4/ASTC6x6 only. There is no BC5 (two-channel normal maps, which BC7 handles less efficiently) or BC4 (single-channel roughness/AO), and no ETC2 (SDL_GPU 3.4 does not expose ETC2 formats, per the project docs). Adding BC4/BC5 means new RHI <code>Format</code> enums mapped to <code>SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM</code>/<code>BC5_RG_UNORM</code> (exist in SDL3; <strong>UNVERIFIED</strong> against 3.4.20 headers in this audit) plus an encoder. bc7enc_rdo contains BC4/BC5 encoders (rgbcx), <strong>UNVERIFIED</strong> for the pinned commit.</li>
+<li><strong>KTX2/Basis:</strong> <a href="https://github.com/KhronosGroup/KTX-Software/releases">KTX-Software v4.4.2</a> (2025-10-04) and <a href="https://github.com/BinomialLLC/basis_universal/releases">basis_universal v2_50</a> (2026-08-03) exist. Adopting them would enable <code>KHR_texture_basisu</code> and one supercompressed format for desktop and mobile. Medium-large; P2.</li>
+<li><strong>Streaming:</strong> LRU residency + mip streaming is reasonable for the target audience. Virtual texturing is out of scope (P3).</li>
+<li><strong>Ownership:</strong> own the cook pipeline and formats. Retain bc7enc_rdo and astcenc (permissive, current).</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>New 3D template vpak ≤ 30 MB (from 73 MB), with GPU texture bytes for the showcase scene reduced ≥ 3×.</li>
+<li><code>victus new</code> ≤ +5 s versus today, using the pre-cooked/cached path.</li>
+<li>Export prints a warning when uncompressed textures exceed a budget.</li>
+</ul>
+</li>
+</ul>
+<h4 id="26-enginetext">2.6 engine/text</h4>
+<ul>
+<li><strong>Design:</strong> HarfBuzz 15.2.0 (current) handles shaping, SheenBidi handles bidi, and stb_truetype rasterises into an RGBA8 glyph atlas (256²→2048²). There are 14 tests, including corrupted-font fuzz.</li>
+<li><strong>Best-in-class comparison:</strong> Unity TextMeshPro recommends SDF atlases because they stay crisp under scaling/transforms and support outlines and shadows in-shader (<a href="https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.2/manual/FontAssets.html">TMP font assets</a>, <a href="https://docs.unity3d.com/Packages/com.unity.ugui@7.0/manual/TextMeshPro/FontAssetsSDF.html">About SDF fonts</a>). Godot offers MSDF font rendering and <strong>system font fallback</strong> (<a href="https://docs.godotengine.org/en/stable/tutorials/ui/gui_using_fonts.html">Godot using fonts</a>, <a href="https://docs.godotengine.org/en/stable/classes/class_resourceimporterdynamicfont.html">ResourceImporterDynamicFont</a>). <a href="https://github.com/Chlumsky/msdf-atlas-gen/releases">msdf-atlas-gen v1.4</a> (2026-03-05, MIT) is the reference MSDF generator.</li>
+<li><strong>Gaps:</strong>
+<ul>
+<li>No CJK font is bundled and there is no system fallback, so Chinese/Japanese/Korean players see tofu boxes. This is a major blocker for normal users.</li>
+<li>No SDF, so world-space and zoomed text is blurry.</li>
+<li>The RGBA8 atlas uses 4× the memory of an R8 coverage atlas.</li>
+<li>No IME composition window or touch selection handles (shared with gameui).</li>
+</ul>
+</li>
+<li><strong>SheenBidi</strong> 3.0.0 → <a href="https://github.com/Tehreer/SheenBidi/releases">v3.1.0</a> (2026-12-06, Unicode 18, uniform run iterator; API change, so check call sites).</li>
+<li><strong>Ownership:</strong> own layout and atlas. Retain HarfBuzz and SheenBidi intentionally. A single-channel SDF can be generated from stbtt outlines VICTUS already has; it needs no new dependency (stb_truetype has <code>stbtt_GetGlyphSDF</code>, but VICTUS rasterises HarfBuzz outlines, so it would need its own SDF from coverage or outlines; MSDF via msdf-atlas-gen is optional).</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>A CJK sample string renders without .notdef glyphs, via an optional fallback font or a system font (fontconfig on Linux, DirectWrite/CoreText enumeration elsewhere).</li>
+<li>SDF mode: at 4× magnification, edge FLIP error is lower than the bitmap mode in a golden test on lavapipe.</li>
+</ul>
+</li>
+</ul>
+<h4 id="27-engineui-dear-imgui">2.7 engine/ui (Dear ImGui)</h4>
+<ul>
+<li><strong>Design:</strong> ImGui docking context rendered through the VICTUS RHI for editor and debug UI. In-game UI lives in <code>engine/gameui</code> (outside this module; it uses ImGui vector rasterisation).</li>
+<li><strong>Upstream:</strong> <a href="https://github.com/ocornut/imgui/releases">Dear ImGui v1.93.1</a> (2026-11-26) is a maintenance release; there are 107 commits between the pin <code>b916186e</code> and <code>v1.93.1-docking</code>. Bump with a quick editor smoke test.</li>
+<li><strong>Best-in-class comparison:</strong> editor UIs in Godot (own Control nodes) and Unity (UI Toolkit) shape text and support RTL and CJK. ImGui does not use HarfBuzz, so complex scripts in editor labels and asset names are not shaped (general ImGui limitation; <strong>UNVERIFIED</strong> whether VICTUS patches this). For non-English normal users, editor asset names in Arabic, Bengali or CJK may render incorrectly.</li>
+<li><strong>Testing:</strong> only <code>gpu_ui_tests.cpp</code> (1 case) plus editor UX tests. Add a golden image of the default theme at 100% and 200% DPI.</li>
+<li><strong>Ownership:</strong> retain intentionally (MIT, widely used, cheap). <a href="https://github.com/mikke89/RmlUi/releases">RmlUi 6.3</a> (2026-08-22, MIT) is a possible future HTML/CSS-style option for in-game UI. Not recommended for the editor.</li>
+<li><strong>Milestones:</strong>
+<ul>
+<li>ImGui bumped.</li>
+<li>DPI golden tests added.</li>
+<li>Editor font atlas includes the same fallback chain as engine/text for asset names.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h3 id="3-top-10-implementable-improvements-ranked-by-impact-on-normal-users">3. Top 10 implementable improvements (ranked by impact on NORMAL users)</h3>
+<p>Every item is verifiable on Linux with no physical GPU (lavapipe), except where Windows CI is explicitly named.</p>
+<h4 id="1-generate-dxil-for-built-in-shaders-and-enable-sdl_gpus-d3d12-driver--size-l-split-into-mm">1. Generate DXIL for built-in shaders and enable SDL_GPU's D3D12 driver — Size <strong>L</strong> (split into M+M)</h4>
+<ul>
+<li><strong>Why:</strong> Windows machines without a Vulkan driver currently cannot render at all. D3D12 is the native Windows API, and the docs already promise it in several places.</li>
+<li><strong>Change:</strong>
+<ul>
+<li><code>tools/shaders/compile_shaders.py</code>: add a DXIL stage. SPIR-V → <code>spirv-cross --hlsl --shader-model 60</code> with SDL register-space remaps (vertex t/s space0, b space1; fragment t/s space2, b space3; samplers→storage textures→storage buffers) → <code>dxc -T vs_6_0|ps_6_0|cs_6_0</code>. Pin the DXC Linux release (v1.10.2611 or ADR-named v1.9.2609) with SHA-256 in <code>tools/deps/dependencies.json</code>. Emit a <code>dxil</code> array per shader in <code>engine/render/generated/builtin_shaders.cpp</code>.</li>
+<li><code>engine/rhi/src/rhi_sdl.cpp</code> ~l.323 and the property setup: add <code>SDL_GPU_SHADERFORMAT_DXIL</code> and <code>SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN</code>. In <code>create_shader</code> (~599-609) and the compute path, pass <code>desc.dxil</code> when the backend is D3D12.</li>
+<li>Backend selection: Vulkan first on Windows, D3D12 as automatic fallback.</li>
+<li>Phase 2: DXIL for project surface shaders at export time (<code>engine/runtime/src/surface_shader.cpp</code>, export pipeline). Keep Vulkan when they are missing.</li>
+</ul>
+</li>
+<li><strong>Verify (Linux):</strong>
+<ul>
+<li><code>compile_shaders.py --check</code> passes.</li>
+<li>A new doctest asserts every builtin has non-empty DXIL beginning with container magic <code>DXBC</code>.</li>
+<li><code>dxc</code>'s internal validator runs during generation (a failure aborts the build).</li>
+<li>Resource counts reflected from the HLSL step equal the SPIR-V reflection.</li>
+</ul>
+</li>
+<li><strong>Verify (Windows CI):</strong> see item 2.</li>
+</ul>
+<h4 id="2-run-gpu-tests-on-windows-ci-lavapipe-now-d3d12-warp-after-item-1--size-sm">2. Run GPU tests on Windows CI (lavapipe now, D3D12 WARP after item 1) — Size <strong>S/M</strong></h4>
+<ul>
+<li><strong>Change:</strong> <code>.github/workflows/ci.yml</code> windows job.
+<ol>
+<li>Download <a href="https://github.com/pal1000/mesa-dist-win/releases">mesa-dist-win 26.3.2</a> with a pinned hash and set <code>VK_DRIVER_FILES</code> to <code>lvp_icd.x86_64.json</code>. Run <code>victus_gpu_tests</code> with <code>VICTUS_REQUIRE_GPU=1</code>.</li>
+<li>Add a second step with <code>SDL_GPU_DRIVER=direct3d12</code> on WARP (optionally the pinned <a href="https://www.nuget.org/packages/Microsoft.Direct3D.WARP">Microsoft.Direct3D.WARP</a> DLL). Run serially, given reported WARP JIT flakiness under parallel device creation.</li>
+<li>Update <code>docs/PLATFORM_SUPPORT.md</code> (&quot;Skipped: no Vulkan device on CI runners&quot;).</li>
+</ol>
+</li>
+<li><strong>Verify:</strong> CI logs print the adapter name (<code>llvmpipe</code> / <code>Microsoft Basic Render Driver</code>; <code>device_class_tests.cpp:64</code> already knows the latter). Goldens pass with the existing FLIP thresholds. Whether SDL selects WARP as adapter 0 is UNVERIFIED and is the first thing this job proves.</li>
+</ul>
+<h4 id="3-compressed-textures-by-default-for-3d-materials-without-slowing-victus-new--size-m">3. Compressed textures by default for 3D materials, without slowing <code>victus new</code> — Size <strong>M</strong></h4>
+<ul>
+<li><strong>Change:</strong>
+<ul>
+<li><code>engine/assets/include/victus/assets/importers.hpp:61</code> and <code>importers.cpp:96,129</code>: add a usage-aware <code>&quot;auto&quot;</code> default. BC7 desktop / ASTC 4x4 mobile for textures referenced by 3D materials; <code>&quot;none&quot;</code> for sprites, UI and nearest-filtered textures (Godot &quot;Detect 3D&quot; behaviour).</li>
+<li>Ship pre-cooked compressed starter materials in <code>engine/project/src/templates.cpp</code> assets, or seed <code>shared_cooked_cache_dir()</code>.</li>
+<li>Add an export warning when uncompressed GPU texture bytes exceed a threshold.</li>
+</ul>
+</li>
+<li><strong>Verify (lavapipe supports BC):</strong>
+<ul>
+<li>An asset test asserts the format chosen per usage.</li>
+<li>The existing <code>gpu_texture_compression_tests</code> path renders BC7 starter materials.</li>
+<li>Template export size is measured in a test (target ≤ 30 MB from 73 MB).</li>
+<li><code>victus new</code> wall time is logged in CI (target ≤ +5 s).</li>
+</ul>
+</li>
+</ul>
+<h4 id="4-import-meshopt-compressed-gltf-and-khr_texture_transform--size-sm">4. Import meshopt-compressed glTF and <code>KHR_texture_transform</code> — Size <strong>S/M</strong></h4>
+<ul>
+<li><strong>Change:</strong> <code>engine/assets/src/importers.cpp</code>.
+<ul>
+<li>Accept <code>EXT_meshopt_compression</code>/<code>KHR_meshopt_compression</code> in the required-extensions list (~l.1209-1213). Decode the buffer views with the pinned meshoptimizer <code>meshopt_decodeVertexBuffer</code>/<code>meshopt_decodeIndexBuffer</code>/<code>meshopt_decodeIndexSequence</code> plus filters before accessor validation (<code>validate_accessors()</code> must run on the decoded data).</li>
+<li>Map <code>KHR_texture_transform</code> offset/scale/rotation into the material UV transform. Add a renderer uniform if one is missing; <strong>UNVERIFIED</strong> whether a UV transform exists.</li>
+</ul>
+</li>
+<li><strong>Verify:</strong>
+<ul>
+<li>Fixtures in <code>tests/fixtures</code> produced by gltfpack (<code>-cc</code>) and by Blender.</li>
+<li>Tests assert equal vertex/index counts and AABB versus the uncompressed source.</li>
+<li>The fuzz harness gains a meshopt-compressed seed.</li>
+</ul>
+</li>
+</ul>
+<h4 id="5-dependency-refresh-with-security-relevance--size-s-each-one-pr-per-dependency">5. Dependency refresh with security relevance — Size <strong>S</strong> each (one PR per dependency)</h4>
+<ul>
+<li><strong>Order:</strong>
+<ol>
+<li>ufbx v0.23.1→<strong>v0.25.0</strong> (NURBS OOB fix).</li>
+<li>stb <code>9600522d</code>→master (BMP/GIF/empty-image decode fixes).</li>
+<li>SDL 3.4.20→<strong>3.4.22</strong> (Windows GPU swapchain, Vulkan resolve-framebuffer fix).</li>
+<li>glslang 16.7.0.</li>
+<li>SPIRV-Cross vulkan-sdk-1.4.370.0 (regenerate builtins).</li>
+<li>Dear ImGui 1.93.1.</li>
+<li>SheenBidi 3.1.0 (API change; check <code>text.cpp</code> call sites).</li>
+</ol>
+</li>
+<li><strong>Change:</strong> <code>cmake/VictusDependencies.cmake</code>, <code>tools/deps/dependencies.json</code>, <code>docs/THIRD_PARTY_AND_LICENSES.md</code>.</li>
+<li><strong>Verify:</strong> dependency hash check, <code>compile_shaders.py --check</code> after regeneration, the full test suite on lavapipe, plus the GLES run.</li>
+</ul>
+<h4 id="6-fuzz-fbxobj-import-ufbx-path--size-s">6. Fuzz FBX/OBJ import (ufbx path) — Size <strong>S</strong></h4>
+<ul>
+<li><strong>Change:</strong> <code>tests/robustness/parser_fuzz_tests.cpp</code>: add cases mirroring the glTF case that mutate a small binary FBX, an ASCII FBX and an OBJ fixture, then call the <code>fbx_import.cpp</code> entry points. Also run the import queue's cancellation path.</li>
+<li><strong>Verify:</strong> an ASan/UBSan Linux build runs N≥10k deterministic mutations with no findings. No GPU is needed.</li>
+</ul>
+<h4 id="7-disk-shader-cache-and-off-render-thread-compile-for-surface-shaders--size-m">7. Disk shader cache and off-render-thread compile for surface shaders — Size <strong>M</strong></h4>
+<ul>
+<li><strong>Change:</strong>
+<ul>
+<li><code>engine/shadercompiler/src/shader_compiler.cpp</code>: add <code>compile_glsl_cached()</code> keyed by a hash of source + variant + options + glslang/SPIRV-Cross versions, stored under <code>assets::shared_cooked_cache_dir()</code>.</li>
+<li><code>engine/runtime/src/surface_shader.cpp:28,60</code>: call it from the async loader job instead of the render thread. Closes the ADR-0035 risks.</li>
+</ul>
+</li>
+<li><strong>Verify (lavapipe):</strong>
+<ul>
+<li>A test loads a project with N surface shaders twice; the second load reports a cache-hit count of N and zero glslang calls.</li>
+<li>A corrupted cache file falls back to recompiling (robustness test).</li>
+<li>Frame-time spikes are measured in <code>tests/perf</code>.</li>
+</ul>
+</li>
+</ul>
+<h4 id="8-cjk-and-system-font-fallback-for-text--size-m">8. CJK and system-font fallback for text — Size <strong>M</strong></h4>
+<ul>
+<li><strong>Change:</strong>
+<ul>
+<li><code>engine/text/src/text.cpp</code> and font registry: add a fallback chain. Bundled optional Noto Sans CJK subset as a downloadable or opt-in asset (size trade-off), plus system font lookup (fontconfig on Linux; platform APIs elsewhere) behind a setting, like Godot's system fallback.</li>
+<li>Reuse the chain in the ImGui font atlas (<code>engine/ui/src/ui_context.cpp</code>) for editor asset names.</li>
+</ul>
+</li>
+<li><strong>Verify (Linux headless):</strong> a test shapes &quot;你好 / こんにちは / 안녕하세요&quot; and asserts no glyph id 0 when a CJK font is available. A golden image on lavapipe.</li>
+</ul>
+<h4 id="9-sdf-text-mode-and-an-r8-glyph-atlas--size-m">9. SDF text mode and an R8 glyph atlas — Size <strong>M</strong></h4>
+<ul>
+<li><strong>Change:</strong> <code>engine/text</code> atlas: store coverage as R8 (4× less memory). Add an SDF generation option (per-glyph distance transform of the rasterised coverage, or msdf-atlas-gen MIT as an optional dependency). Add an SDF text shader in <code>engine/render/shaders</code> plus regeneration.</li>
+<li><strong>Verify:</strong> a golden test at 1× and 4× scale on lavapipe, with FLIP error at 4× lower than bitmap mode. An atlas-bytes test shows the R8 reduction.</li>
+</ul>
+<h4 id="10-make-docs-and-claims-match-reality-and-add-bc4bc5-for-normalorm-maps--size-s-docs--m-codecs">10. Make docs and claims match reality, and add BC4/BC5 for normal/ORM maps — Size <strong>S</strong> (docs) + <strong>M</strong> (codecs)</h4>
+<ul>
+<li><strong>Docs:</strong> fix the D3D12 claims in <code>README.md:87</code>, <code>website/index.html:100</code>, <code>tools/website/build_pages.py:425</code>, <code>CITATION.cff:12</code> and <code>CHANGELOG.md:218,275</code>. They should say &quot;Windows uses Vulkan; D3D12 planned (ADR-0003)&quot; until item 1 lands.
+<ul>
+<li>Verify with a grep-based docs test (<code>tests/tools</code>) that fails if &quot;D3D12&quot; is claimed while the generated table has no DXIL.</li>
+</ul>
+</li>
+<li><strong>Codecs:</strong> add RHI formats BC4/BC5 (<code>engine/rhi/include/.../rhi.hpp</code>, <code>rhi_sdl.cpp</code> format map, GLES via <code>GL_EXT_texture_compression_rgtc</code>) and encoders in <code>texture_compression.cpp</code> (bc7enc_rdo's rgbcx if present at the pin, UNVERIFIED). Use BC5 for normal maps under <code>&quot;auto&quot;</code>.
+<ul>
+<li>Verify with codec round-trip PSNR tests in <code>texture_compression_tests</code> and a lavapipe render of a BC5 normal-mapped sphere against the RGBA8 golden.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h3 id="4-summary-of-upstream-status-checked-2026-12-19">4. Summary of upstream status (checked 2026-12-19)</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>VICTUS pin</th>
+<th>Latest upstream (date)</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDL3</td>
+<td>3.4.20</td>
+<td><a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">3.4.22</a> (2026-12-01)</td>
+<td>Behind (GPU/IME fixes)</td>
+</tr>
+<tr>
+<td>glslang</td>
+<td>16.6.0</td>
+<td><a href="https://github.com/KhronosGroup/glslang/releases">16.7.0</a> (2026-12-01)</td>
+<td>Behind</td>
+</tr>
+<tr>
+<td>SPIRV-Cross</td>
+<td>vulkan-sdk-1.4.363.0</td>
+<td><a href="https://github.com/KhronosGroup/SPIRV-Cross/tags">vulkan-sdk-1.4.370.0</a> (2026-12-02)</td>
+<td>Behind</td>
+</tr>
+<tr>
+<td>DXC (planned)</td>
+<td>none</td>
+<td><a href="https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611">v1.10.2611</a> (2026-12-02)</td>
+<td>Not integrated</td>
+</tr>
+<tr>
+<td>SDL_shadercross (candidate)</td>
+<td>none</td>
+<td>commit <code>45ffcfb83004</code> (2026-12-18), no tags</td>
+<td>No release yet</td>
+</tr>
+<tr>
+<td>cgltf</td>
+<td>v1.15</td>
+<td><a href="https://github.com/jkuhlmann/cgltf/releases">v1.15</a> (2025-02-09)</td>
+<td>Current tag; 4 CVEs mitigated locally; &quot;1.16 fix&quot; claim UNVERIFIED</td>
+</tr>
+<tr>
+<td>ufbx</td>
+<td>v0.25.0</td>
+<td><a href="https://github.com/ufbx/ufbx">v0.25.0</a> (2026-12-13)</td>
+<td>Current (bumped 2026-12-19)</td>
+</tr>
+<tr>
+<td>stb</td>
+<td><code>21866938</code> (2026-12-11)</td>
+<td>master (2026-12-11)</td>
+<td>Current (bumped 2026-12-19)</td>
+</tr>
+<tr>
+<td>meshoptimizer</td>
+<td>v1.3</td>
+<td>v1.3 (2026-09-25)</td>
+<td>Current</td>
+</tr>
+<tr>
+<td>astcenc</td>
+<td>5.7.1</td>
+<td>5.7.1</td>
+<td>Current</td>
+</tr>
+<tr>
+<td>bc7enc_rdo</td>
+<td><code>b9438627</code></td>
+<td>same (2026-07-31)</td>
+<td>Current (no releases)</td>
+</tr>
+<tr>
+<td>xatlas</td>
+<td><code>f700c779</code></td>
+<td>same (last push 2024-06-16)</td>
+<td>Stale upstream, retained</td>
+</tr>
+<tr>
+<td>NVIDIA FLIP</td>
+<td><code>d3ab02a4</code></td>
+<td>main +2 commits</td>
+<td>Slightly behind (test-only)</td>
+</tr>
+<tr>
+<td>HarfBuzz</td>
+<td>15.2.0</td>
+<td>15.2.0</td>
+<td>Current</td>
+</tr>
+<tr>
+<td>SheenBidi</td>
+<td>3.0.0</td>
+<td><a href="https://github.com/Tehreer/SheenBidi/releases">v3.1.0</a> (2026-12-06)</td>
+<td>Behind (API change)</td>
+</tr>
+<tr>
+<td>Dear ImGui</td>
+<td>v1.93.0-docking</td>
+<td><a href="https://github.com/ocornut/imgui/releases">v1.93.1</a> (2026-11-26)</td>
+<td>Behind (maintenance)</td>
+</tr>
+<tr>
+<td>Mesa lavapipe (CI only)</td>
+<td>distro package</td>
+<td>mesa-dist-win <a href="https://github.com/pal1000/mesa-dist-win/releases">26.3.2</a> for Windows (2026-12-18)</td>
+<td>Candidate for Windows CI</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="workstream-characters-simulation-and-media">Workstream: Characters, simulation and media</h2>
+<ul>
+<li><strong>Date / access date for every URL below:</strong> 2026-12-19</li>
+<li><strong>Repository baseline:</strong> the read-only working tree (ownership doc baseline <code>2c6d16a7</code>, KNOWN_LIMITATIONS baseline <code>203dbfd</code>). No files in the repo were modified, nothing was built or run.</li>
+<li><strong>Model / tools used:</strong> the session's default model with web search and fetch tools; plus read-only shell (<code>rg</code>, <code>gh api</code> for upstream release/compare metadata, <code>curl</code> to the OSV.dev query API). No benchmarks, builds, GPU or device runs were performed for this note; every performance statement is either quoted from VICTUS docs/tests or marked <strong>unverified</strong>.</li>
+<li><strong>Scope:</strong> <code>engine/human</code>, <code>groom</code>, <code>animation</code>, <code>physics</code> (Jolt, Box2D), <code>navigation</code> (Recast/Detour), <code>ai</code>, <code>gameplay</code>, <code>traffic</code>, <code>world</code>, <code>procgen</code>, <code>terrain</code>, <code>tilemap</code>, <code>particles</code>, <code>audio</code> (miniaudio, stb_vorbis), <code>sequencer</code>, <code>net</code> (ENet, Monocypher).</li>
+<li><strong>Evidence conventions:</strong> &quot;tests&quot; = doctest <code>TEST_CASE</code> count under <code>tests/&lt;module&gt;/</code> (counted with <code>rg -c TEST_CASE</code>); names quoted are real test names. &quot;Studio&quot; = presence in <code>editor/src/*.cpp</code>. &quot;Unverified&quot; = not checked against code/tests/primary source.</li>
+</ul>
+<hr />
+<h3 id="1-ownership-matrix">1. Ownership matrix</h3>
+<p>Upstream status gathered with <code>gh api repos/&lt;owner&gt;/&lt;repo&gt;/releases|tags|compare</code> and the OSV.dev <code>GIT</code> ecosystem query on 2026-12-19.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Purpose</th>
+<th>Implemented &amp; tested (evidence)</th>
+<th>Key deps (pinned → licence → latest upstream)</th>
+<th>Maturity (KNOWN_LIMITATIONS)</th>
+<th>Biggest gap vs best-in-class</th>
+<th>Ownership decision</th>
+<th>Priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>human (MIMIC)</td>
+<td>Parametric human generator (macro + detail modifiers, <code>.mhm</code>, rig to VICTUS Humanoid, ARKit shapes)</td>
+<td>1485 LOC; 10 tests in <code>tests/human/human_tests.cpp</code>, <code>rig_tests.cpp</code> (&quot;macro weights follow MakeHuman's breakpoints&quot;, &quot;.mhm round trip&quot;, &quot;rig_human builds the VICTUS Humanoid like the character pipeline&quot;, &quot;hm08 humans from the vendored MakeHuman library&quot;); CLI <code>victus human</code>; <strong>no scene component, no Studio panel</strong> (no <code>Human*Component</code> in public header; no editor file references <code>engine/human</code>)</td>
+<td>MakeHuman assets commit <code>a8bc2d54</code> (CC0-1.0), Faceunits01 (CC0, SHA-256 pinned), libdeflate 1.27 (MIT) → latest v1.27 (2026-12-01), current</td>
+<td>Experimental</td>
+<td>No in-editor creator; untextured skin/eyes, no LODs, no teeth/tongue, no clothing/hair from <code>.mhm</code>; MetaHuman Creator has full in-tool authoring, LODs and groom</td>
+<td><strong>Own</strong> (topology, phenotype model, rig, Studio workbench); retain MakeHuman import as optional compatibility path</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>groom</td>
+<td>Strand hair: growth, interpolation, LOD, <code>.vgroom</code>, guide sim, strand render</td>
+<td>1404 LOC; 27 tests (<code>groom_tests.cpp</code>, <code>groom_sim_tests.cpp</code>, <code>groom_component_tests.cpp</code>: &quot;LOD keeps an even prefix…&quot;, &quot;.vgroom round trips and cooks identical strands&quot;, &quot;deforming a full scalp stays within a frame budget&quot;); GPU test &quot;gpu strands&quot; (per KNOWN_LIMITATIONS)</td>
+<td>none external</td>
+<td>Experimental</td>
+<td>Grows on procedural head, not the character mesh; CPU-built strand points per frame; no self-collision, no Studio groom panel, no card/mesh fallback generation; UE groom has GPU sim/interp, cards+meshes LOD, DCC Alembic import</td>
+<td><strong>Own</strong></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>animation</td>
+<td>Clips, skinning, <code>.vanim</code> state machines, blend spaces, IK, foot placement, retarget, motion matching, eyes, expression, lipsync, spring bones, crowds, sprite anim</td>
+<td>11169 LOC; 129 tests across 16 files (<code>motion_matching_tests.cpp</code>, <code>retarget_tests.cpp</code>, <code>ik_tests.cpp</code>, <code>foot_placement_tests.cpp</code>, <code>lipsync_tests.cpp</code>, <code>layer_tests.cpp</code>, <code>event_tests.cpp</code>…); <code>benchmarks/animation_bench.cpp</code>; Studio <code>animation_panel.cpp</code>, <code>foot_tools.cpp</code>, <code>skeleton_tools.cpp</code></td>
+<td>none external for runtime (glTF via cgltf 1.15 with 4 open advisories mitigated; FBX via ufbx 0.23.1 — owned by asset workstream)</td>
+<td>Usable (MM Experimental)</td>
+<td>No bone-map/retarget editor and no humanoid pose correction; markers not imported from glTF/FBX; no sync markers; CPU morphs; Godot has BoneMap/SkeletonProfile retargeting at import, UE has IK Retargeter and Pose Search</td>
+<td><strong>Own</strong></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>physics 3D</td>
+<td>Rigid bodies, CCT, joints, ragdolls, vehicles, cloth, destruction, buoyancy, heightfields</td>
+<td><code>jolt_world.cpp</code> etc., 7451 LOC; 106 tests (<code>physics_tests.cpp</code>, <code>ragdoll_tests.cpp</code>, <code>vehicle_tests.cpp</code>, <code>cloth_tests.cpp</code>, <code>destruction_tests.cpp</code>, <code>mesh_collider_tests.cpp</code>, <code>water_buoyancy_tests.cpp</code>); <code>benchmarks/physics_bench.cpp</code>; Studio <code>ragdoll_tools.cpp</code>, <code>vehicle_tools.cpp</code>; Luau <code>physics</code> lib (48 bound fields in <code>bind_physics.cpp</code>). Public header mentions Jolt only in comments; no Jolt types in API</td>
+<td>Jolt <strong>v5.7.0</strong> (MIT, SHA-256 pinned) → latest <strong>v5.7.0 (2026-11-14)</strong>, current; master 46 commits ahead; no OSV entries</td>
+<td>Usable</td>
+<td><strong>No render interpolation of fixed-step bodies</strong> (<code>gameplay::FrameTime</code> has no alpha; no &quot;interpolat&quot; hits in <code>engine/physics</code>/<code>engine/runtime</code>) → visible jitter at refresh ≠ 60 Hz; no convex decomposition</td>
+<td><strong>Own interface + retain backend</strong></td>
+<td>P0 (interpolation)</td>
+</tr>
+<tr>
+<td>physics 2D</td>
+<td>Box2D bodies, colliders (poly ≤256 pts, chain), joints, CCT 2D, tilemap colliders</td>
+<td><code>box2d_world.cpp</code>, <code>polygon.cpp</code>; tests <code>polygon_chain_2d_tests.cpp</code>, <code>character_joint_2d_tests.cpp</code></td>
+<td>Box2D <strong>v3.2.0</strong> (MIT) → latest <strong>v3.2.0 (2026-10-19)</strong>, current; no OSV entries</td>
+<td>Usable</td>
+<td>No 2D ragdolls/buoyancy/occlusion; same interpolation gap; tilemap edge outlines retrace whole map on edit</td>
+<td><strong>Own interface + retain backend</strong></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>navigation</td>
+<td>Recast navmesh (tiled), Detour queries, DetourCrowd agents, NavLinks</td>
+<td>1753 LOC (<code>navigation.cpp</code>); 17 tests (&quot;large levels build tiled navmeshes and rebuild only touched tiles&quot;, &quot;height-field holes are not walkable…&quot;, &quot;agents avoid each other&quot;); <code>benchmarks/navigation_bench.cpp</code>; Luau <code>nav</code> lib</td>
+<td>Recast &amp; Detour <strong>v1.6.0</strong> (zlib) → latest release <strong>v1.6.0 (2023-05-21)</strong>, but <code>main</code> is <strong>367 commits ahead</strong> incl. &quot;Fix crash on large-scale navmesh generation (assert triggered) (#796)&quot; (2026-02-27); no OSV entries</td>
+<td>Usable</td>
+<td><strong>No 2D navigation at all</strong> (no 2D/grid/tilemap path in <code>navigation.hpp</code>; Godot has <code>NavigationRegion2D/Agent2D</code>, GDevelop grid pathfinding); no DetourTileCache obstacles; NavLinks straight-line, no anim hook</td>
+<td><strong>Own interface + retain backend</strong> (+ own 2D grid/A*)</td>
+<td>P0 (2D nav)</td>
+</tr>
+<tr>
+<td>ai</td>
+<td>Behaviour trees, blackboard, perception, Luau tasks, debugger</td>
+<td>1427 LOC; 8 tests (<code>ai_tests.cpp</code>: &quot;perception sees teams in the cone, respects walls and memory, and hears noises&quot;, &quot;simulation LOD ticks far trees less often…&quot;); Studio <code>bt_editor.cpp</code>, <code>bt_document.cpp</code>, <code>ai_debugger.cpp</code></td>
+<td>none</td>
+<td>Usable</td>
+<td>No environment queries (UE EQS), no utility AI / state-machine alternative, only 8 tests</td>
+<td><strong>Own</strong></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>gameplay</td>
+<td>Simulation loop/phases, behaviours, dialogue <code>.vdlg</code>, save, input map, water, capture, sim LOD</td>
+<td>5950 LOC; 31 tests in <code>tests/gameplay</code> (dialogue ×~14, schedule, post volume, line renderer) + save/capture tests elsewhere (unverified count)</td>
+<td>zstd (saves; owned by core workstream)</td>
+<td>Usable</td>
+<td>Fixed-step loop has no interpolation alpha (see physics); no general interactable component; no dialogue graph view</td>
+<td><strong>Own</strong></td>
+<td>P0 (alpha in <code>FrameTime</code>)</td>
+</tr>
+<tr>
+<td>traffic</td>
+<td>Lane graph, IDM/MOBIL cars, signals, routing</td>
+<td>1866 LOC; 17 tests (&quot;2,000 agents on a 10x10 grid (measurement)&quot;, &quot;routed cars avoid a blocked road…&quot;)</td>
+<td>none</td>
+<td>Experimental</td>
+<td>No Studio road editor or lane overlay; split-phase signals only; SUMO/UE ZoneGraph have authored lanes, turn lanes, richer junction control</td>
+<td><strong>Own</strong></td>
+<td>P3</td>
+</tr>
+<tr>
+<td>world</td>
+<td><code>.vworld</code> cell streaming, additive load, prefetch, memory pressure</td>
+<td>884 LOC; 14 tests (&quot;streamer stays consistent under teleports, fast movement and memory pressure&quot;, &quot;partition_scene splits root subtrees into grid cells&quot;)</td>
+<td>none</td>
+<td>(inside &quot;Scene and serialization&quot;: Usable)</td>
+<td>No Studio world view, no data layers, no nav-tile streaming with cells; UE World Partition auto-grids, has data layers and editor minimap</td>
+<td><strong>Own</strong></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>procgen</td>
+<td>Procedural city (roads/lots/buildings/peds) and trees</td>
+<td>1920 LOC; 10 tests (<code>city_tests.cpp</code> &quot;generation time&quot;, &quot;zebra crossings link…&quot;; <code>tree_tests.cpp</code>)</td>
+<td>none</td>
+<td>Experimental</td>
+<td>Not a general PCG graph; city only previews in Play; UE PCG is a node graph with editor preview</td>
+<td><strong>Own</strong></td>
+<td>P3</td>
+</tr>
+<tr>
+<td>terrain</td>
+<td>Heightfield LOD chunks, sculpt/paint, holes, foliage scatter, collision, navmesh</td>
+<td>1900 LOC; 14 tests (&quot;.vterrain round trip and corrupt input rejection&quot;, &quot;holes cut the mesh, collision…&quot;); Studio <code>terrain_tools.cpp</code>; Luau <code>terrain.*</code> (8 binds)</td>
+<td>Jolt heightfield (above)</td>
+<td>Experimental</td>
+<td>Single-layer surface; foliage is one MeshRenderer per species, no impostors; no erosion/heightmap import pipeline UI (unverified); UE Landscape, Godot Terrain3D (addon) have layered materials, larger worlds</td>
+<td><strong>Own</strong></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>tilemap</td>
+<td>Grid tilemaps, autotile terrains, colliders</td>
+<td>836 LOC; 9 tests (&quot;terrain painting picks tiles from neighbour masks&quot;, &quot;edge outlines collide outside solids and inside rooms&quot;); Studio <code>tilemaps.cpp</code>, <code>sprite_sheets.cpp</code></td>
+<td>none</td>
+<td>(2D rendering: Usable)</td>
+<td>Square grid only (no <code>hex</code>/<code>isometric</code> in <code>tilemap.hpp</code>), no animated tiles, no packed atlases, no navigation; Godot TileSet supports <code>TILE_SHAPE_ISOMETRIC</code>/<code>HEXAGON</code></td>
+<td><strong>Own</strong></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>particles</td>
+<td>CPU+GPU emitters, trails, collisions, sub-emitters, mesh particles, lights, 20 presets</td>
+<td>2829 LOC; 51 tests (<code>particles_tests.cpp</code>, <code>particle_physics_tests.cpp</code>); <code>benchmarks/particles_bench.cpp</code>; Studio: presets menu in <code>panels.cpp:1511</code>, inspector fields only</td>
+<td>none</td>
+<td>Experimental</td>
+<td>No curve/graph authoring (Niagara, VFX Graph, Godot process material); presets use a soft disc (no smoke/flame flipbooks ship); 3D-only GPU emitters</td>
+<td><strong>Own</strong></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>audio</td>
+<td>miniaudio playback, 6 fixed buses, 3D, streaming, reverb, ducking, binaural, mic, occlusion</td>
+<td>3012 LOC; 47 tests (<code>audio_tests.cpp</code>, <code>reverb_tests.cpp</code>, <code>binaural_tests.cpp</code>, <code>acoustics_tests.cpp</code>, <code>voice_fx_tests.cpp</code>, <code>microphone_tests.cpp</code>); <code>benchmarks/audio_bench.cpp</code>; Luau <code>audio</code> (22 binds)</td>
+<td>miniaudio <strong>0.11.26</strong> (Unlicense/MIT-0) → latest <strong>0.11.26 (2026-10-31)</strong>, current; OSV: CVE-2024-41147 (dr_flac, v0.11.21) and CVE-2026-150624 (dr_wav, &quot;up to 0.11.25&quot;) — both predate the pin; stb_vorbis v1.22 patched at configure time</td>
+<td>Usable</td>
+<td><code>enum class Bus {Master, Music, Sfx, Ui, Ambient, Voice}</code> is fixed — no user buses, no per-bus effect chains, no mixer UI, no interactive music/crossfade; Store sounds can't be auditioned</td>
+<td><strong>Own interface + retain backend</strong></td>
+<td>P1</td>
+</tr>
+<tr>
+<td>sequencer</td>
+<td><code>.vseq</code> tracks, events, property/camera/anim/audio tracks, curve editor</td>
+<td>1850 LOC; 15 tests (&quot;camera cuts switch the primary camera and restore it&quot;, &quot;bezier segments follow key slopes…&quot;); Studio <code>sequencer_panel.cpp</code> (1732 LOC)</td>
+<td>none</td>
+<td>Experimental</td>
+<td>No render/video export (UE Movie Render Queue, Unity Recorder), no multi-key select</td>
+<td><strong>Own</strong></td>
+<td>P2</td>
+</tr>
+<tr>
+<td>net</td>
+<td>Authoritative server, prediction, interpolation, delta snapshots, lag comp, encryption</td>
+<td>4248 LOC; 38 tests (<code>net_tests.cpp</code>: &quot;malformed and abusive client traffic is dropped, then kicked&quot;, &quot;two clients over a lossy, delayed link play together&quot;); Studio <code>network_panel.cpp</code>; Luau <code>net</code> (14 binds)</td>
+<td>ENet <strong>v1.3.18</strong> (MIT; tag commit 2024-04-15) → <strong>no newer tag; <code>master</code> has 17 unreleased commits</strong> incl. &quot;Fix undefined behaviour with signed left shift in fragment calculations&quot;, &quot;add some safety checks to enet_packet_resize&quot;, &quot;fragment fixes&quot;, &quot;bound totalWaitingData decrement&quot; (2024-06 → 2026-06); Monocypher <strong>4.0.2</strong> (CC0/BSD-2) → <strong>4.0.3 (2026-06-15) &quot;Fixed timing leak vulnerability in EdDSA/Ed25519 signatures&quot;</strong> — VICTUS is behind</td>
+<td>Experimental</td>
+<td><strong>Custom &quot;NX-style&quot; handshake (ADR-0028, <code>engine/net/src/secure.cpp</code>) is a homegrown protocol</strong> — conflicts with AGENTS.md guardrail; no NAT traversal/relay/lobby (GameNetworkingSockets has both)</td>
+<td><strong>Own interface + retain backend</strong>; crypto protocol → replace with vetted spec implementation after review</td>
+<td>P0 (deps + protocol review)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="2-per-component-notes-1">2. Per-component notes</h3>
+<h4 id="21-human-mimic--makehuman">2.1 human (MIMIC / MakeHuman)</h4>
+<ul>
+<li><strong>Code:</strong> <code>engine/human/include/victus/human/human.hpp</code> only; generation is exposed as functions (<code>assets::build_human_model</code>, CLI <code>victus human</code>). No ECS component, no Luau binding found (<code>rg</code> over <code>engine/script/src</code> shows no <code>human</code> lib), no Studio file referencing it.</li>
+<li><strong>Data coupling:</strong> hm08 topology, <code>modeling_modifiers.json</code> names, <code>.mhskel</code>/<code>.mhw</code> rig data are the internal contract today (<code>third_party/makehuman/*</code>, 1034 gzip assets).</li>
+<li><strong>Best-in-class:</strong> MetaHuman Creator provides an in-tool parametric/blend creation workflow with LODs, groom and rig (<a href="https://dev.epicgames.com/documentation/metahuman/metahuman-creator?lang=en-US">MetaHuman Creator docs</a>). Godot/Unity have no first-party human generator — this is a genuine VICTUS differentiator for non-expert users.</li>
+<li><strong>Quality gaps:</strong> untextured skin/eyes, no LOD chain, no teeth/tongue meshes, <code>.mhm</code> clothes/hair/eyebrow proxies ignored, genital modifiers ignored (KNOWN_LIMITATIONS).</li>
+<li><strong>Tests:</strong> 10 cases are mostly format/maths; there is no deformation-quality or per-pose regression test (e.g. volume loss at elbows) — gap.</li>
+<li><strong>Performance:</strong> generation time not benchmarked (no <code>human</code> entry in <code>benchmarks/</code>). Unverified.</li>
+<li><strong>Ownership:</strong> Own. Licence cost of current path is low (CC0 assets; AGPL app code not used). Strategic cost is high coupling. Keep libdeflate (current, MIT).</li>
+<li><strong>Milestones:</strong> (M1) <code>HumanComponent</code> storing VICTUS-named parameters (not MakeHuman names) + cooked mesh cache keyed by parameter hash; acceptance: scene round-trip test, regeneration &lt; 1 s at -O2 on the 2-vCPU VM (to be measured). (M2) Studio &quot;Character&quot; panel with sliders + presets + undo; acceptance: editor test creates/edits/saves a human. (M3) original-topology vertical slice per ownership doc §2.</li>
+</ul>
+<h4 id="22-groom">2.2 groom</h4>
+<ul>
+<li><strong>Code:</strong> <code>groom.hpp</code>, <code>simulation.hpp</code>, <code>component.hpp</code>; runtime rendering in <code>engine/runtime/src/groom_rendering.cpp</code>.</li>
+<li><strong>Best-in-class:</strong> UE groom: strands imported from DCC (Alembic), GPU interpolation, strands/cards/meshes LOD representations, Niagara-based simulation (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/hair-rendering-and-simulation-in-unreal-engine">UE Hair Rendering and Simulation</a>).</li>
+<li><strong>Gaps:</strong> grows only on a procedural head (<code>GroomComponent</code> head masks), not on MIMIC mesh → cannot be used on real characters; CPU strand rebuild each frame; needs TAA to converge; no self-collision; shipped characters still use cards.</li>
+<li><strong>Performance:</strong> a frame-budget test exists (&quot;deforming a full scalp stays within a frame budget&quot;); GPU cost unmeasured (no GPU timestamps in SDL_GPU, per KNOWN_LIMITATIONS).</li>
+<li><strong>Ownership:</strong> Own (differentiating, no dependency).</li>
+<li><strong>Milestones:</strong> (M1) grow on an arbitrary skinned mesh + UV mask texture; acceptance: test that roots stay within ε of the deformed MIMIC scalp across a clip. (M2) auto-generate hair cards LOD from strands for Low tier; acceptance: lavapipe golden image at Low/High. (M3) move interpolation to compute; acceptance: CPU time per frame drops ≥ 50 % in <code>groom</code> bench (to add).</li>
+</ul>
+<h4 id="23-animation">2.3 animation</h4>
+<ul>
+<li><strong>Code breadth:</strong> 15 public headers incl. <code>motion_matching.hpp</code>, <code>retarget.hpp</code>, <code>ik.hpp</code>, <code>foot_placement.hpp</code>, <code>lipsync.hpp</code>, <code>crowd.hpp</code>, <code>sprite.hpp</code>. 129 tests — the best-tested module in this workstream.</li>
+<li><strong>Best-in-class:</strong> UE Motion Matching (Pose Search database query) (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-matching-in-unreal-engine">UE docs</a>); Learned Motion Matching paper (Holden et al., SIGGRAPH 2020, <a href="https://dl.acm.org/doi/10.1145/3386569.3392440">ACM DOI</a>); UE IK Retargeter (<a href="https://dev.epicgames.com/documentation/unreal-engine/ik-rig-animation-retargeting-in-unreal-engine?lang=en-US">docs</a>); Godot import-time retargeting with BoneMap + SkeletonProfile (<a href="https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/retargeting_3d_skeletons.html">Godot docs</a>); UE sync groups/markers (<a href="https://dev.epicgames.com/documentation/unreal-engine/animation-sync-groups-in-unreal-engine?lang=en-US">docs</a>); Godot AnimationTree (<a href="https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html">docs</a>).</li>
+<li><strong>Gaps that hit normal users most:</strong> (a) importing a Mixamo/third-party FBX and retargeting relies on bone-name matching with no bone-map editor or pose correction (A-pose vs T-pose); (b) clip markers (footsteps) are not read from glTF/FBX; (c) no Studio marker editor; (d) layer masks have no bone picker.</li>
+<li><strong>Quality:</strong> morph targets are CPU per entity with position/normal only; retargeting skips morphs.</li>
+<li><strong>Performance:</strong> <code>benchmarks/animation_bench.cpp</code> exists; numbers not re-run here.</li>
+<li><strong>Ownership:</strong> Own. No third-party runtime; keep cgltf/ufbx in asset pipeline.</li>
+<li><strong>Milestones:</strong> (M1) humanoid bone-map auto-detection with confidence + editable map stored in <code>.meta</code>; acceptance: tests retarget a Mixamo-named and a Blender Rigify-named skeleton fixture onto VICTUS Humanoid with ≤ 2° rest-pose error after pose correction. (M2) glTF <code>extras</code>/FBX take markers import; acceptance: round-trip fixture test.</li>
+</ul>
+<h4 id="24-physics-jolt-3d-box2d-2d">2.4 physics (Jolt 3D, Box2D 2D)</h4>
+<ul>
+<li><strong>API isolation:</strong> good — <code>physics.hpp</code> exposes VICTUS components (<code>RigidBodyComponent</code>, <code>ColliderComponent</code>, <code>RagdollComponent</code>, <code>ClothComponent</code>, <code>VehicleComponent</code>, 2D equivalents) and only names Jolt in comments; Jolt/Box2D types confined to <code>src/jolt_world.cpp</code>/<code>box2d_world.cpp</code>. Exit path exists in principle.</li>
+<li><strong>Upstream health:</strong> Jolt v5.7.0 is the latest release (<a href="https://github.com/jrouwe/JoltPhysics/releases">releases</a>); Box2D v3.2.0 is latest (<a href="https://github.com/erincatto/box2d/releases">releases</a>, notes list native task system, large worlds, recording/replay, dynamic character mover). Both actively pushed (Dec 2026). No OSV advisories.</li>
+<li><strong>Godot comparison:</strong> Godot ships Jolt as an alternative 3D backend since 4.4 (<a href="https://docs.godotengine.org/en/stable/tutorials/physics/using_jolt_physics.html">Godot: Using Jolt Physics</a>) — independent validation of the backend choice.</li>
+<li><strong>Critical gap: physics interpolation.</strong> <code>gameplay::Simulation</code> runs <code>FixedUpdate</code> at <code>fixed_dt</code> (default 1/60) with an accumulator but <code>FrameTime</code> holds only <code>time/dt/frame</code>; no interpolation alpha or previous-transform storage was found (<code>rg -i interpolat engine/physics engine/runtime/src</code> → no hits). Godot documents exactly this jitter problem and solves it with physics interpolation (<a href="https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html">Godot physics interpolation intro</a>). On 120/144 Hz monitors bodies and characters will visibly stutter. (Severity inferred from code, not observed on a display — unverified visually.)</li>
+<li><strong>Other gaps:</strong> no convex decomposition (dynamic mesh colliders use hull); ragdolls not networked; vehicles 3D wheeled only; chatter for motor frequencies &gt; ~6 Hz.</li>
+<li><strong>Performance:</strong> <code>benchmarks/physics_bench.cpp</code> exists; AVX/AVX2 disabled for portability (<code>cmake/VictusDependencies.cmake</code> line 74) — a measurable throughput cost on modern x86 (unmeasured).</li>
+<li><strong>Ownership:</strong> Own interface + retain Jolt and Box2D. Replacement would be disproportionate; both MIT, single maintainers each (bus-factor risk; trigger reconsideration if releases stop for &gt; 18 months).</li>
+<li><strong>Milestones:</strong> (M1) physics interpolation (see Top-10 #1). (M2) optional AVX2 dispatch build of Jolt measured in <code>physics_bench</code>; acceptance: ≥ 10 % step-time gain or drop the idea. (M3) V-HACD-style convex decomposition at import (would add a dependency → ADR).</li>
+</ul>
+<h4 id="25-navigation-recastdetour">2.5 navigation (Recast/Detour)</h4>
+<ul>
+<li><strong>Code:</strong> single <code>navigation.cpp</code>; components <code>NavMeshSurfaceComponent</code>, <code>NavAgentComponent</code>, <code>NavLinkComponent</code> (no Recast types in the header — good isolation).</li>
+<li><strong>Upstream:</strong> v1.6.0 is the last tagged release (2023-05-21, <a href="https://github.com/recastnavigation/recastnavigation/releases">releases</a>); <code>main</code> is 367 commits ahead, most recently a large-navmesh assertion crash fix (#796, 2026-02-27). VICTUS's own tiled path targets exactly &quot;large levels&quot; — the fix is relevant. No OSV entries.</li>
+<li><strong>Best-in-class:</strong> Godot NavigationServer covers 2D and 3D with regions, agents, links and avoidance (<a href="https://docs.godotengine.org/en/stable/tutorials/navigation/navigation_introduction_3d.html">3D</a>, <a href="https://docs.godotengine.org/en/latest/tutorials/navigation/navigation_introduction_2d.html">2D</a>); Unity AI Navigation package with NavMesh surfaces, links, obstacles (<a href="https://docs.unity3d.com/Packages/com.unity.ai.navigation@2.0/manual/index.html">docs</a>); GDevelop provides grid-based pathfinding behaviours for beginners (<a href="https://wiki.gdevelop.io/gdevelop5/behaviors/pathfinding/">GDevelop wiki</a>).</li>
+<li><strong>Biggest normal-user gap:</strong> <strong>no 2D pathfinding</strong>. VICTUS has a strong 2D stack (Box2D, tilemaps, sprites) but a top-down/platformer user cannot make an enemy walk to the player without writing their own A*.</li>
+<li><strong>Other gaps:</strong> moving obstacles re-cook tiles instead of carving (Detour's <code>dtTileCache::addObstacle</code> exists, <a href="https://recastnav.com/classdtTileCache.html">docs</a>, but <code>DetourTileCache</code> is not compiled into <code>victus_recast</code>); NavLinks no jump arc/anim hook/area cost; tiles not streamed with world cells.</li>
+<li><strong>Ownership:</strong> Own interface + retain Recast/Detour (zlib, minimal cost). Own a small 2D grid/A* navigator (tiny, no dependency).</li>
+<li><strong>Milestones:</strong> (M1) 2D grid nav (Top-10 #2). (M2) pin Recast to a reviewed <code>main</code> commit or backport #796; acceptance: existing 17 nav tests pass + new large-tile test. (M3) DetourTileCache obstacles; acceptance: moving <code>NavObstacle</code> updates paths without tile re-cook (assert <code>NavStats</code> rebuild count == 0).</li>
+</ul>
+<h4 id="26-ai">2.6 ai</h4>
+<ul>
+<li>8 tests only for BT, blackboard, perception, LOD, JSON — thin for a &quot;Usable&quot; label versus 129 for animation.</li>
+<li><strong>Best-in-class:</strong> UE Environment Query System for spatial queries (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/environment-query-system-overview-in-unreal-engine">EQS overview</a>); Unity Behavior package graph editor (<a href="https://docs.unity3d.com/Packages/com.unity.behavior@1.0/manual/behavior-graph.html">docs</a>); UE MassEntity for crowds (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/mass-entity-in-unreal-engine">docs</a>).</li>
+<li><strong>Gaps:</strong> no EQS-like &quot;find best cover/flank point&quot;; no utility/state-machine alternative for beginners; BT editor lacks multi-select.</li>
+<li><strong>Ownership:</strong> Own.</li>
+<li><strong>Milestone:</strong> small <code>ai::query</code> (generate points on navmesh ring/grid, score by distance/visibility/path length, return best) + BT leaf + Luau <code>ai.query</code>; acceptance: deterministic test picks cover behind a wall in a fixture.</li>
+</ul>
+<h4 id="27-gameplay">2.7 gameplay</h4>
+<ul>
+<li>Contains the simulation loop (<code>gameplay.hpp</code> <code>Simulation</code>), dialogue (<code>.vdlg</code>, ~14 tests), save, input map, water, capture/replay, sim LOD, framework (timers/attributes/inventory).</li>
+<li><strong>Gap:</strong> the loop is where interpolation alpha must live (Top-10 #1). Dialogue has no graph view; gameplay framework has no general interactable component.</li>
+<li><strong>Ownership:</strong> Own.</li>
+</ul>
+<h4 id="28-traffic">2.8 traffic</h4>
+<ul>
+<li>IDM car-following and MOBIL lane change, citing the standard models (<a href="https://www.akesting.de/download/MOBIL_TRR_2007.pdf">MOBIL paper, Kesting/Treiber/Helbing 2007</a>); a 2,000-agent measurement test exists.</li>
+<li><strong>Best-in-class:</strong> SUMO (microscopic sim, rich junction/signal programmes) (<a href="https://eclipse.dev/sumo/docs/">SUMO docs</a>); UE City Sample uses Mass/ZoneGraph for traffic (<a href="https://docs.unrealengine.com/5.1/en-US/city-sample-project-unreal-engine-demonstration/">City Sample</a>).</li>
+<li><strong>Gaps:</strong> no Studio road editor (only <code>TrafficNetwork</code> in <code>add_component.cpp</code>), no turn lanes, no protected turns.</li>
+<li><strong>Ownership:</strong> Own; P3 because it is niche for typical users.</li>
+</ul>
+<h4 id="29-world">2.9 world</h4>
+<ul>
+<li>Solid tests (14) including teleport/memory-pressure stress.</li>
+<li><strong>Best-in-class:</strong> UE World Partition (automatic grid, data layers, one-file-per-actor, editor world view) (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine">docs</a>).</li>
+<li><strong>Gaps:</strong> no Studio world view or partition UI (no editor file references streaming); nav tiles not streamed with cells; no data layers.</li>
+<li><strong>Ownership:</strong> Own. Milestone: Studio &quot;Partition Scene into Cells&quot; command wrapping existing <code>partition_scene</code>; acceptance: editor test produces <code>.vworld</code> + cells and the player streams them.</li>
+</ul>
+<h4 id="210-procgen">2.10 procgen</h4>
+<ul>
+<li>City + tree generators, deterministic, with a generation-time test.</li>
+<li><strong>Best-in-class:</strong> UE PCG framework (node graph, editor preview) (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-content-generation-overview">docs</a>); WFC for tile/level gen (<a href="https://github.com/mxgmn/WaveFunctionCollapse">mxgmn/WaveFunctionCollapse</a>).</li>
+<li><strong>Gaps:</strong> city appears only in Play (no edit-mode preview); no general rule/graph; no 2D/tilemap generator (a WFC/rooms-and-corridors tilemap generator would serve far more normal users than the city).</li>
+<li><strong>Ownership:</strong> Own.</li>
+</ul>
+<h4 id="211-terrain">2.11 terrain</h4>
+<ul>
+<li>Heightfield LOD with skirts, brushes, holes, foliage scatter, runtime edits; Studio <code>terrain_tools.cpp</code>.</li>
+<li><strong>Best-in-class:</strong> UE Landscape (layered paint, splines, World Partition integration) (<a href="https://dev.epicgames.com/documentation/unreal-engine/landscape-outdoor-terrain-in-unreal-engine?lang=en-US">docs</a>); Godot community Terrain3D addon (clipmap terrain, MIT) (<a href="https://github.com/TokisanGames/Terrain3D">TokisanGames/Terrain3D</a>).</li>
+<li><strong>Gaps:</strong> one MeshRenderer per foliage species, no impostors; single-layer holes; runtime edits not saved.</li>
+<li><strong>Ownership:</strong> Own.</li>
+</ul>
+<h4 id="212-tilemap">2.12 tilemap</h4>
+<ul>
+<li>Autotile terrain painting, merged collision boxes, edge outlines, scene JSON; Studio <code>tilemaps.cpp</code> (372 LOC).</li>
+<li><strong>Best-in-class:</strong> Godot TileSet supports square, isometric, half-offset square and hexagon tile shapes plus terrains, animated tiles, physics and navigation layers per tile (<a href="https://docs.godotengine.org/en/stable/classes/class_tileset.html">TileSet class</a>, <a href="https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html">Using TileSets</a>); Unity Tilemap supports rectangular, hexagonal and isometric grids (<a href="https://docs.unity3d.com/Manual/tilemaps/tilemaps-landing.html">Unity Tilemaps</a>).</li>
+<li><strong>Gaps:</strong> square only; no animated tiles; grid sprite sheets only; no per-tile navigation; whole-map outline retrace on each edit.</li>
+<li><strong>Ownership:</strong> Own. 2D is the main entry path for GDevelop-class users → P1.</li>
+</ul>
+<h4 id="213-particles">2.13 particles</h4>
+<ul>
+<li>Feature list is broad (GPU 2^20, sorting, sub-emitters, trails, collisions, lights, 20 presets); 51 tests; bench exists.</li>
+<li><strong>Best-in-class:</strong> Niagara modular emitters/systems (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-niagara-effects-for-unreal-engine">overview</a>); Unity VFX Graph node authoring (<a href="https://docs.unity3d.com/Packages/com.unity.visualeffectgraph@17.0/manual/index.html">docs</a>); Godot GPU/CPU particles with process material and curves (<a href="https://docs.godotengine.org/en/stable/tutorials/3d/particles/index.html">docs</a>); GDevelop particle emitter object for beginners (<a href="https://wiki.gdevelop.io/gdevelop5/objects/particles_emitter/">wiki</a>).</li>
+<li><strong>Gaps for normal users:</strong> presets render a soft disc only (no smoke/fire/spark flipbooks shipped) → effects look placeholder; inspector-only editing without curve widgets or a live &quot;restart/preview&quot; button (preview behaviour in edit mode unverified); 2D games get no GPU emitters.</li>
+<li><strong>Ownership:</strong> Own.</li>
+</ul>
+<h4 id="214-audio-miniaudio">2.14 audio (miniaudio)</h4>
+<ul>
+<li><strong>Upstream:</strong> miniaudio 0.11.26 is latest (2026-10-31); OSV shows CVE-2026-150624 affecting dr_wav &quot;up to 0.11.25&quot; (published 2026-12-13) — VICTUS pin already contains the fix, but <code>tools/deps/dependencies.json</code> <code>osv_ignore</code> should not need it; recommend recording it in THIRD_PARTY notes as &quot;fixed by pin&quot;. stb_vorbis is patched in-tree at configure time (robustness fuzzer found bugs) — a good <strong>Extend upstream</strong> pattern; consider upstreaming the patch.</li>
+<li><strong>API:</strong> miniaudio types not exposed in public header (good). But <code>Bus</code> is a closed enum of six — mixing structure is hard-coded.</li>
+<li><strong>Best-in-class:</strong> Godot audio buses: any number of buses, effect chains per bus, saved bus layout (<a href="https://docs.godotengine.org/en/stable/tutorials/audio/audio_buses.html">docs</a>) and <code>AudioStreamInteractive</code> for interactive music transitions (<a href="https://docs.godotengine.org/en/stable/classes/class_audiostreaminteractive.html">class</a>); Unity Audio Mixer window with groups, snapshots, effects (<a href="https://docs.unity3d.com/Manual/AudioMixer.html">docs</a>); UE MetaSounds procedural graphs (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/metasounds-in-unreal-engine">docs</a>); Steam Audio for HRTF, occlusion, reflections (<a href="https://valvesoftware.github.io/steam-audio/">Steam Audio</a>); FMOD Studio for middleware workflows (<a href="https://fmod.com/docs/2.01/studio">FMOD docs</a>).</li>
+<li><strong>Gaps:</strong> no user buses/effect chains/mixer UI; no music playlist/crossfade/stingers; spherical-head binaural (no measured HRTF); no audio profiling; asset-store sounds cannot be auditioned.</li>
+<li><strong>Ownership:</strong> Own interface + retain miniaudio (public domain/MIT-0, very low cost). Keep Steam Audio as an evaluated optional backend only if HRTF demand appears (Apache-2.0 since 2023 — unverified here).</li>
+</ul>
+<h4 id="215-sequencer">2.15 sequencer</h4>
+<ul>
+<li><code>.vseq</code>, step/linear/smooth/cubic keys, events, camera cuts, anim/audio tracks; Studio panel 1732 LOC with record key and curve editor.</li>
+<li><strong>Best-in-class:</strong> Unity Timeline (<a href="https://docs.unity3d.com/Packages/com.unity.timeline@7.0/manual/index.html">docs</a>); UE Sequencer + Movie Render Queue for offline renders (<a href="https://dev.epicgames.com/documentation/unreal-engine/render-cinematics-in-unreal-engine?application_version=5.4">MRQ</a>).</li>
+<li><strong>Gap (closed by ADR-0436 for the CLI):</strong> <code>victus run --frames N --video clip.mp4</code> records video with audio through ffmpeg; the Studio sequencer still has no Export button.</li>
+<li><strong>Ownership:</strong> Own. Video encoding should use an external encoder (ffmpeg CLI if present) rather than a new codec dependency — do not implement codecs.</li>
+</ul>
+<h4 id="216-net-enet--monocypher">2.16 net (ENet + Monocypher)</h4>
+<ul>
+<li><strong>Upstream ENet:</strong> latest tag v1.3.18 (commit 2024-04-15); 17 commits on <code>master</code> since, several touching untrusted-input paths (fragment shift UB #256/#257, <code>enet_packet_resize</code> checks, <code>totalWaitingData</code> accounting, &quot;fragment fixes&quot;) (<a href="https://github.com/lsalzman/enet/compare/v1.3.18...master">compare v1.3.18…master</a>). VICTUS has a malformed-traffic test but that test exercises VICTUS session code, not every ENet fragment path (unverified). No OSV entries for ENet.</li>
+<li><strong>Upstream Monocypher:</strong> 4.0.3 (2026-06-15) fixes &quot;timing leak vulnerability in EdDSA/Ed25519 signatures&quot; (<a href="https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3">release</a>). VICTUS pins 4.0.2 and uses <code>crypto_ed25519_sign</code> in <code>engine/core/src/pack.cpp:317</code> for <code>.vpak</code> signing (developer-side) and X25519/BLAKE2b/XChaCha20 in <code>engine/net/src/secure.cpp</code>. ADR-0028 itself says &quot;Review Monocypher's changelog and advisories before updating&quot; — the update is now due.</li>
+<li><strong>Protocol risk:</strong> ADR-0028 records a self-designed &quot;Noise NX-style&quot; handshake that is &quot;not a byte-compatible Noise implementation (simplified key schedule…)&quot;. AGENTS.md: &quot;Never create homegrown cryptography or security-sensitive protocols&quot;. Recommendation: obtain specialist review, then replace with a spec-conformant Noise <code>NX</code> implementation (e.g. Noise-C, or a minimal spec-tested implementation verified against the official Noise test vectors) (<a href="https://noiseprotocol.org/noise.html">Noise spec rev 34</a>), or adopt a library that already ships encryption + NAT traversal such as Valve GameNetworkingSockets (BSD-3, unverified licence detail) (<a href="https://github.com/ValveSoftware/GameNetworkingSockets">repo</a>) or yojimbo/netcode (<a href="https://github.com/mas-bandwidth/yojimbo">repo</a>). Requires ADR; do not rush.</li>
+<li><strong>Best-in-class gameplay networking:</strong> Godot high-level multiplayer (RPCs, MultiplayerSynchronizer/Spawner) (<a href="https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html">docs</a>); Unity Netcode for GameObjects (<a href="https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.0/manual/index.html">docs</a>) and Netcode for Entities prediction (<a href="https://docs.unity3d.com/Packages/com.unity.netcode@6.7/manual/prediction.html">docs</a>); UE Iris (experimental) (<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/iris-replication-system-in-unreal-engine">docs</a>).</li>
+<li><strong>Gaps:</strong> no NAT traversal/relay/lobby → normal users cannot play with friends over the internet without port forwarding; no host migration; rewind ignores animation poses.</li>
+<li><strong>Ownership:</strong> Own the session/replication layer; retain ENet behind <code>Transport</code>; crypto protocol → <strong>Replace</strong> with a vetted spec implementation after review (security-sensitive; P0 review, P1 implementation).</li>
+</ul>
+<hr />
+<h3 id="3-top-10-implementable-improvements-ranked-by-impact-on-normal-users-1">3. Top 10 implementable improvements (ranked by impact on normal users)</h3>
+<p>Verification assumes Linux, no physical GPU, lavapipe available, 2 CPU cores. &quot;Build&quot; means the existing CMake presets; tests are doctest targets in <code>tests/&lt;module&gt;</code>.</p>
+<ol>
+<li><strong>Physics / fixed-step render interpolation</strong> (removes visible jitter for every physics or <code>fixed_update</code> game on non-60 Hz displays).
+<ul>
+<li>Change: <code>engine/gameplay/include/victus/gameplay/gameplay.hpp</code> add <code>float alpha</code> (accumulator / fixed_dt) to <code>FrameTime</code> and expose <code>Simulation::interpolation_alpha()</code>; <code>engine/gameplay/src/gameplay.cpp</code> <code>Simulation::tick</code> (line ~301) compute it after the fixed loop; store previous/current pose for entities with <code>RigidBodyComponent</code>/<code>RigidBody2DComponent</code>/<code>CharacterController*</code> (new <code>scene::InterpolatedTransform</code> or a field on the body component, opt-out <code>interpolate</code> flag like Unity/Godot); blend in <code>engine/runtime/src/scene_rendering.cpp</code> where <code>WorldTransform</code> is read (line ~1509) or in a <code>PostUpdate</code> system before extraction; reset on teleport (<code>set_transform</code> from scripts/net).</li>
+<li>Size: M.</li>
+<li>Verify: unit test ticking <code>Simulation</code> at dt = 1/144 with fixed_dt 1/60 asserts rendered position is monotonic and within one fixed-step of the physics position; capture test with <code>victus run --frames 120 --capture-dir</code> at a 1/144 step and <code>victus compare</code> temporal error lower than without interpolation (lavapipe).</li>
+</ul>
+</li>
+<li><strong>2D navigation for tilemaps and 2D colliders</strong> (the most common &quot;enemy chases player&quot; need in 2D games; GDevelop/Godot have it). <strong>Done (ADR-0440):</strong> <code>NavGrid2D</code>/<code>NavAgent2D</code>, <code>nav.find_path_2d</code>, and <code>entity:set_destination</code> for 2D agents; top-down only.
+<ul>
+<li>Change: new <code>engine/navigation/include/victus/navigation/grid2d.hpp</code> + <code>src/grid2d.cpp</code>: walkability grid built from <code>tilemap::TilemapComponent</code> collision tiles and static <code>Collider2DComponent</code>s, A* with 8-way + corner-cutting rule, path smoothing (string-pulling); <code>NavAgent2DComponent</code> (speed, radius, target); system in <code>Phase::Update</code>; Luau <code>nav.find_path_2d</code>/<code>agent:move_to</code> in <code>engine/script/src/bind_world.cpp</code>; reflect for inspector in <code>editor/src/add_component.cpp</code>.</li>
+<li>Size: M.</li>
+<li>Verify: headless doctest in <code>tests/navigation/</code> (maze fixture: path exists/does not exist, shortest length, rebuild after tile edit, agent reaches goal within N ticks); CPU-only.</li>
+</ul>
+</li>
+<li><strong>Bump Monocypher 4.0.2 → 4.0.3 and ENet to a reviewed post-1.3.18 commit (or backport fixes)</strong>.
+<ul>
+<li>Change: <code>cmake/VictusDependencies.cmake</code> (<code>victus_fetch_monocypher</code> line ~324, <code>victus_fetch_enet</code> line ~294) URLs + SHA-256; <code>tools/deps/dependencies.json</code>; <code>docs/THIRD_PARTY_AND_LICENSES.md</code> rows; CHANGELOG. ENet has no new tag → either pin a commit tarball (<code>archive/&lt;sha&gt;.tar.gz</code>) or apply the specific fixes as a configure-time patch using the existing anchored-patch pattern from <code>victus_patch_stb_vorbis</code>.</li>
+<li>Size: S.</li>
+<li>Verify: <code>ctest -R &quot;net|pack&quot;</code> (38 net tests incl. &quot;malformed and abusive client traffic is dropped, then kicked&quot;; pack signing tests in core); run <code>tests/robustness/parser_fuzz_tests.cpp</code> targets; <code>tools/deps/victus_deps.py</code> verification.</li>
+</ul>
+</li>
+<li><strong>Human generator as a scene component + Studio &quot;Character&quot; panel</strong> (MIMIC is a unique selling point but invisible to non-CLI users).
+<ul>
+<li>Change: <code>engine/human/include/victus/human/human.hpp</code> add <code>HumanComponent</code> (VICTUS-named parameters, preset id, seed) + reflection; system that calls <code>assets::build_human_model</code> on change with a parameter-hash cache in <code>.victus/</code>; <code>editor/src/panels.cpp</code> (or new <code>editor/src/human_panel.cpp</code>) sliders/presets with undo through <code>undo.cpp</code>; Luau setter.</li>
+<li>Size: L (M for component + inspector-only sliders first).</li>
+<li>Verify: scene round-trip doctest; editor test that edits a slider, undoes, saves; lavapipe golden image of a default human in <code>samples/reference_scenes</code>.</li>
+</ul>
+</li>
+<li><strong>User-defined audio buses with effect chains + mixer panel</strong> (Godot/Unity users expect to add a &quot;Footsteps&quot; bus and a reverb/EQ on it).
+<ul>
+<li>Change: <code>engine/audio/include/victus/audio/audio.hpp</code> keep <code>Bus</code> enum as built-in IDs but add <code>BusId</code>/named buses loaded from a project <code>audio_buses.json</code> (parent, volume, mute/solo, effect list from existing <code>voice_fx</code>/<code>reverb</code> processors); <code>AudioSourceComponent::bus</code> becomes name/ID with migration of old enum values; <code>engine/audio/src/audio.cpp</code> build a miniaudio node graph per bus; Studio mixer panel with meters; Luau <code>audio.set_bus_volume(name, db)</code>.</li>
+<li>Size: M–L.</li>
+<li>Verify: headless miniaudio null-device tests rendering offline and measuring RMS/attenuation per bus (pattern already used in <code>reverb_tests.cpp</code>, <code>voice_fx_tests.cpp</code>); scene migration test for old enum values.</li>
+</ul>
+</li>
+<li><strong>Ship real flipbook textures for the 20 particle presets + preview controls</strong> (effects look placeholder today).
+<ul>
+<li>Change: author CC0 smoke/fire/spark/dust flipbooks (procedurally generated by a script under <code>tools/</code> to keep provenance clean) into engine assets; update <code>engine/particles/src/effects.cpp</code> presets to reference them; add &quot;Restart / Play in edit mode&quot; button in inspector (<code>editor/src/panels.cpp</code> near line 1511).</li>
+<li>Size: M.</li>
+<li>Verify: lavapipe golden captures per preset (<code>victus run --frames N --capture-dir</code> + <code>victus compare</code>); <code>particles_tests.cpp</code> check every preset resolves its texture.</li>
+</ul>
+</li>
+<li><strong>Tilemap: isometric/hex grids and animated tiles</strong>.
+<ul>
+<li>Change: <code>engine/tilemap/include/victus/tilemap/tilemap.hpp</code> add <code>shape</code> (square/isometric/hex-pointy/hex-flat) and per-tile <code>frames</code>/<code>fps</code>; cell↔world conversion in <code>tilemap.cpp</code>; renderer tile placement + sort; Studio painting picks cells through the same conversion (<code>editor/src/tilemaps.cpp</code>); collider generation for iso/hex as polygons (Box2D polygon path).</li>
+<li>Size: M.</li>
+<li>Verify: doctests for cell↔world round trip and neighbour masks per shape; lavapipe golden of each grid shape; collider test that a character stands on an iso tile.</li>
+</ul>
+</li>
+<li><strong>Sequencer export to PNG sequence (and MP4 when <code>ffmpeg</code> is on PATH)</strong>.
+<ul>
+<li>Change: <code>tools/cli/main.cpp</code> new <code>victus render-sequence &lt;scene&gt; --sequence x.vseq --fps 30 --out dir</code> reusing the deterministic <code>--frames/--capture-dir</code> path; Studio sequencer &quot;Export…&quot; button in <code>editor/src/sequencer_panel.cpp</code> that spawns the CLI; optional ffmpeg invocation (no codec dependency).</li>
+<li>Size: S–M.</li>
+<li>Verify: CLI test renders a 1 s sequence on lavapipe, asserts frame count == fps × length and frame N matches a golden via <code>victus compare</code>.</li>
+</ul>
+</li>
+<li><strong>Retargeting bone-map auto-detect + editor for imported humanoids (Mixamo, Rigify, UE Mannequin naming)</strong>.
+<ul>
+<li>Change: <code>engine/animation/include/victus/animation/retarget.hpp</code> add <code>HumanoidBoneMap</code> with name-pattern + hierarchy heuristics and confidence; rest-pose (A/T) correction; persist in model <code>.meta</code>; editor table/bone picker in <code>editor/src/skeleton_tools.cpp</code>.</li>
+<li>Size: M.</li>
+<li>Verify: fixtures (small glTF skeletons with three naming conventions) in <code>tests/fixtures</code>; tests assert full mapping and ≤ 2° rest-pose delta after correction; visual check via lavapipe capture of a retargeted walk.</li>
+</ul>
+</li>
+<li><strong>Recast pin update + DetourTileCache obstacles for moving objects</strong> (doors, crates and vehicles currently re-cook navmesh tiles).
+<ul>
+<li>Change: <code>cmake/VictusDependencies.cmake</code> <code>victus_fetch_recast</code> (pin a reviewed <code>main</code> commit including #796, add <code>DetourTileCache</code> sources to <code>victus_recast</code>); <code>engine/navigation/src/navigation.cpp</code> add <code>NavObstacleComponent</code> (box/cylinder) mapped to <code>dtTileCache::addObstacle/removeObstacle</code>; Studio add-component entry.</li>
+<li>Size: M.</li>
+<li>Verify: existing 17 navigation tests; new test: a moving obstacle blocks/unblocks a corridor with path change and zero full tile re-cooks; <code>benchmarks/navigation_bench.cpp</code> before/after.</li>
+</ul>
+</li>
+</ol>
+<p><strong>Not ranked but P0 process item:</strong> commission a specialist review of <code>engine/net/src/secure.cpp</code> / ADR-0028 and write an ADR to move to a spec-conformant Noise or an established transport-security library; until then, document in KNOWN_LIMITATIONS that the session encryption is a custom protocol without external review.</p>
+<hr />
+<h3 id="4-upstream-status-summary-gathered-2026-12-19">4. Upstream status summary (gathered 2026-12-19)</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>VICTUS pin</th>
+<th>Latest upstream</th>
+<th>Upstream activity</th>
+<th>Advisories (OSV GIT query)</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jolt Physics</td>
+<td>v5.7.0</td>
+<td>v5.7.0, 2026-11-14 (<a href="https://github.com/jrouwe/JoltPhysics/releases">releases</a>)</td>
+<td>pushed 2026-12-16, master +46</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Box2D</td>
+<td>v3.2.0</td>
+<td>v3.2.0, 2026-10-19 (<a href="https://github.com/erincatto/box2d/releases">releases</a>)</td>
+<td>pushed 2026-12-15</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Recast &amp; Detour</td>
+<td>v1.6.0</td>
+<td>v1.6.0, 2023-05-21; main +367 (<a href="https://github.com/recastnavigation/recastnavigation/releases">releases</a>)</td>
+<td>last commit 2026-02-27 (#796 crash fix)</td>
+<td>none</td>
+<td>pin reviewed commit / backport</td>
+</tr>
+<tr>
+<td>ENet</td>
+<td>v1.3.18 (2024-04-15)</td>
+<td>no newer tag; master +17 (<a href="https://github.com/lsalzman/enet/compare/v1.3.18...master">compare</a>)</td>
+<td>last commit 2026-06-23</td>
+<td>none listed</td>
+<td>pin commit or patch</td>
+</tr>
+<tr>
+<td>miniaudio</td>
+<td>0.11.26</td>
+<td>0.11.26, 2026-10-31 (<a href="https://github.com/mackron/miniaudio/releases">releases</a>)</td>
+<td>pushed 2026-11-24</td>
+<td>CVE-2024-41147, CVE-2026-150624 (both ≤ 0.11.25; not affecting pin per descriptions)</td>
+<td>document</td>
+</tr>
+<tr>
+<td>stb_vorbis</td>
+<td>v1.22 + VICTUS patch</td>
+<td>v1.22 (latest per VICTUS comment; not re-verified)</td>
+<td>stb pushed 2026-12-19</td>
+<td>patched locally</td>
+<td>consider upstream PR</td>
+</tr>
+<tr>
+<td>Monocypher</td>
+<td>4.0.2</td>
+<td><strong>4.0.3, 2026-06-15</strong> (<a href="https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3">release</a>)</td>
+<td>pushed 2026-11-29</td>
+<td>timing leak in EdDSA fixed in 4.0.3 (not in OSV)</td>
+<td><strong>update</strong></td>
+</tr>
+<tr>
+<td>libdeflate</td>
+<td>1.27</td>
+<td>1.27, 2026-12-01 (<a href="https://github.com/ebiggers/libdeflate/releases">releases</a>)</td>
+<td>pushed 2026-12-13</td>
+<td>none checked</td>
+<td>none</td>
+</tr>
+<tr>
+<td>MakeHuman assets</td>
+<td>commit a8bc2d54</td>
+<td>not re-checked</td>
+<td>—</td>
+<td>n/a (CC0 data)</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5-open-questions--unverified">5. Open questions / unverified</h3>
+<ul>
+<li>Whether any VICTUS code path already smooths physics transforms outside <code>engine/physics</code> and <code>engine/runtime/src</code> (only those trees and <code>gameplay.hpp</code> were searched).</li>
+<li>Whether particle emitters preview in edit mode (inspector code not read in full).</li>
+<li>Real cost of AVX-disabled Jolt; GPU cost of groom and GPU particles (no GPU timestamps available).</li>
+<li>GameNetworkingSockets and Steam Audio licence specifics were not re-read today.</li>
+</ul>
+<h2 id="workstream-foundation-authoring-and-delivery">Workstream: Foundation, authoring and delivery</h2>
+<p><strong>Workstream:</strong> engine/core, ecs, platform, runtime, player, scene, project, script (Luau), graph, plugin, library (Asset Store), gameui, editor/ (VICTUS Studio), apps/, platforms/android, tools/ (cli, release, deps, crash, setup, vscode-victus), CI (.github/workflows), packaging/export, samples, docs/onboarding, website.</p>
+<p><strong>Date of research:</strong> 2026-12-19 (all URLs accessed 2026-12-19 unless stated).
+<strong>Repository state inspected:</strong> <code>main</code> at <code>0f245a047ba026299921bd3f4a0ebd6b161830cd</code> (2026-12-19 10:52 +06), read-only. No builds or tests were run by this agent; every &quot;tested&quot; claim below is from reading test sources, CMake test registrations and CI run metadata, not from local execution.
+<strong>Model/tools used:</strong> the session's default model with web search and fetch tools, plus read-only shell (<code>rg</code>, <code>git log</code>, <code>gh api</code>/<code>gh run</code> queries against public GitHub data, <code>curl</code> to api.osv.dev). No other models or specialist tools were used.</p>
+<p>Legend: <strong>[V]</strong> verified from code/CI/upstream primary source in this session; <strong>[U]</strong> unverified (stated by docs only, or inferred); test counts are <code>TEST_CASE</code> occurrences (doctest subcases not counted).</p>
+<hr />
+<h3 id="0-executive-answer-why-normal-users-cannot-use-victus-yet">0. Executive answer: why normal users cannot use VICTUS yet</h3>
+<p>Ordered by how much each blocks a non-expert compared with Godot, Unity, GDevelop, Construct or Roblox Studio:</p>
+<ol>
+<li>
+<p><strong>No downloadable build exists.</strong> No git tag and no GitHub release [V: <code>git tag</code> empty, <code>gh release list</code> empty]. The website says &quot;there is no prebuilt download yet: you build it from source&quot; (<code>website/index.html:101</code>). Building needs a C++20 toolchain, CMake, Python and a full engine build. That takes a long time on 2 cores (the docs do not measure it). Godot 4.8 is a ~64–68 MB zip you extract and run, with no account and no installer (<a href="https://godotengine.org/download/windows/">Godot download page</a>). Construct 3 runs in a browser with nothing to install (<a href="https://www.construct.net/en/make-games/manuals/construct-3/getting-started/get-construct-3">Construct manual</a>). GDevelop has desktop, web and mobile editors (<a href="https://gdevelop.io/features">GDevelop features</a>).</p>
+</li>
+<li>
+<p><strong>The release pipeline exists but has never completed.</strong> <code>.github/workflows/release.yml</code> builds, tests and packages Linux, Windows and macOS archives with symbols, an SBOM and checksums. Both dry runs on 2026-11-18 failed (runs 44313240171 and 44321781036). A third was queued at 2026-12-19T05:00Z by another agent [V: <code>gh run list --workflow release.yml</code>].</p>
+</li>
+<li>
+<p><strong><code>main</code> CI is red.</strong> In the last 40 CI runs, 0 succeeded, 5 failed and 33 were cancelled. The last green <code>main</code> run was the scheduled run on 2026-11-30 (46433419950) [V]. Run 50434103447 (2026-12-19) failed in several places:</p>
+<ul>
+<li>the TSan lane: <code>skeleton_lod_tests.cpp:333</code> (<code>closed &gt; 0.9f</code>);</li>
+<li>clang-tidy: an uninitialised <code>Error::code</code> in <code>core/result.hpp:31</code>, reached from <code>human.cpp:318</code>;</li>
+<li>macOS GPU: <code>gpu_particle_tests.cpp:1434</code>;</li>
+<li>all six build-and-test jobs, plus headless.</li>
+</ul>
+<p>RELEASE_PROCESS.md requires &quot;a green VICTUS CI run&quot; before a tag, so a release is currently blocked.</p>
+</li>
+<li>
+<p><strong>Windows and macOS have never been used interactively</strong> (PLATFORM_SUPPORT.md). Windows is Vulkan-only: no DXIL is generated, so SDL_GPU's D3D12 backend cannot be used. Windows CI runners skip every GPU suite. Android has never been installed on a device or emulator.</p>
+</li>
+<li>
+<p><strong>First-launch failures are silent on desktop.</strong> Every <code>victus_editor</code> startup failure (no Vulkan device, swapchain or UI) goes through <code>fail()</code> in <code>editor/app/main.cpp:40</code>. That function only prints to stderr; only device loss shows a message box. The editor CMake has no <code>WIN32_EXECUTABLE</code>, macOS bundle, <code>Info.plist</code>, icon or <code>.desktop</code> entry [V: <code>rg</code> found none]. A Windows user double-clicking the editor gets a console window, and if there is no Vulkan driver the window vanishes with no explanation.</p>
+</li>
+<li>
+<p><strong>A release archive would open to an empty Samples page.</strong> <code>release.py</code> copies <code>samples/</code> into the archive. The launcher only looks in <code>VICTUS_SAMPLES_DIR</code> or the compile-time source path (<code>editor/app/main.cpp:146-150</code>), so users must set an environment variable (KNOWN_LIMITATIONS &quot;Studio samples page&quot;).</p>
+</li>
+<li>
+<p><strong>No signing, installers, auto-update or OS integration</strong> (RELEASE_PROCESS.md &quot;Not done by the pipeline&quot;). SmartScreen and Gatekeeper warn on every launch.</p>
+</li>
+<li>
+<p><strong>Export targets only the host desktop from Studio.</strong> The Studio export dialog forces <code>target=&quot;desktop&quot;</code> for the host OS (<code>editor/src/export_dialog.cpp:74</code>). There is no cross-export, no Web, no iOS, and no Android from Studio (APK only via Gradle in CI). Godot offers per-platform export templates downloadable from the editor, plus one-click deploy to a connected Android device (<a href="https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html">Godot export docs</a>, <a href="https://docs.godotengine.org/en/3.6/tutorials/export/exporting_basics.html">one-click deploy (3.6 docs)</a>). GDevelop has one-click cloud builds for Android, desktop and iOS (<a href="https://gdevelop.io/page/how-to-publish-a-video-game-with-gdevelop">GDevelop publishing</a>).</p>
+</li>
+<li>
+<p><strong>No in-Studio script editing or autocomplete.</strong> The Studio source view is read-only (KNOWN_LIMITATIONS &quot;Scripting&quot;). Only the Luau VM, Compiler, Ast, Common and Bytecode are built; Luau.Analysis is not, so there is no type checking or linting. The VS Code extension (<code>tools/vscode-victus</code>) is a debugger only and ships no luau-lsp definition file. Roblox Studio's editor has data-model-aware autocomplete, type checking and Script Analysis (<a href="https://create.roblox.com/docs/en-us/studio/script-editor">Roblox Script Editor</a>). luau-lsp supports custom-environment globals via <code>luau-lsp.types.definitionFiles</code> (<a href="https://github.com/JohnnyMorganz/luau-lsp">luau-lsp README</a>).</p>
+</li>
+<li>
+<p><strong>Studio is English only.</strong> It ignores OS display scaling and has had no moderated usability test (KNOWN_LIMITATIONS &quot;Studio guidance&quot;; In-game UI row).</p>
+</li>
+</ol>
+<p>The engine itself has broad, well-tested foundations (section 1). The blockers are almost all <strong>delivery and first-run experience</strong>, and most are fixable in focused changes (section 3).</p>
+<hr />
+<h3 id="1-component-matrix">1. Component matrix</h3>
+<p>The maturity column quotes KNOWN_LIMITATIONS.md (baseline 2026-11-22, <code>203dbfd</code>) where a row exists. &quot;Latest upstream&quot; comes from GitHub Releases API queries on 2026-12-19.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Purpose</th>
+<th>Implemented &amp; tested (evidence)</th>
+<th>Key deps (pinned → licence → latest upstream, date)</th>
+<th>Maturity</th>
+<th>Biggest gap vs best-in-class</th>
+<th>Ownership decision</th>
+<th>Priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>core</td>
+<td>Jobs, memory, JSON, logging, fs, hashing, pack (<code>.vpak</code>), zip, compression, crash handler, CLI parser, migration</td>
+<td>4.8k src lines; <code>victus_core_tests</code> (83 cases across 16 files, e.g. <code>jobs_tests</code>, <code>json_tests</code>, <code>pack_tests</code>, <code>crash_tests</code>, <code>migration_tests</code>); ASan/UBSan/TSan lanes; <code>benchmarks/core_bench.cpp</code></td>
+<td>zstd <strong>1.5.7</strong> BSD-3/GPLv2 → <strong>v1.6.0 (2026-11-23)</strong> with CVE-2026-124851 and many memory-safety fixes. Monocypher <strong>4.0.2</strong> CC0/BSD-2 → <strong>4.0.3 (2026-06-15)</strong>: &quot;Fixed timing leak vulnerability in EdDSA/Ed25519 signatures&quot;. libdeflate <strong>1.27</strong> MIT (current, 2026-12-01)</td>
+<td>Usable</td>
+<td>No allocation call stacks; crash handler runs in-process with no minidumps or upload; <code>Error</code> has an uninitialised field (clang-tidy failure)</td>
+<td>Own (core contracts); retain zstd, libdeflate, Monocypher intentionally behind <code>compress.hpp</code>/<code>pack.hpp</code></td>
+<td>P0 (upgrade zstd and Monocypher, fix <code>result.hpp</code>)</td>
+</tr>
+<tr>
+<td>ecs</td>
+<td>Archetype SoA world, queries, command buffers, phases, sim LOD</td>
+<td><code>world.hpp</code> 451 lines; src 358 lines; <code>victus_ecs_tests</code> (11 cases, <code>tests/ecs/world_tests.cpp</code>); <code>scene_bench</code></td>
+<td>none (first-party). Reference: Flecs v4.2.0 (2026-11-04), EnTT v4.0.0 (2026-07-23), both candidates only</td>
+<td>Usable</td>
+<td>Parallel batches are opt-in, trusted declarations and unused by built-ins; Luau and plugins cannot declare systems; no ECS debugger/inspector of archetypes</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>platform</td>
+<td>SDL3 windowing, input, lifecycle, message box</td>
+<td>529 src lines; <code>victus_platform_tests</code> (4 cases, <code>input_state_tests.cpp</code>); gamepad/touch via injected events</td>
+<td>SDL3 <strong>3.4.20</strong> Zlib → <strong>3.4.22 (2026-12-01)</strong>, which includes &quot;Fixed getting an 8x8 swap chain for minimized windows with the GPU API on Windows&quot;, &quot;Fixed Vulkan framebuffer lookup on resolve textures in the GPU API&quot; and Windows IME/DPI fixes (<a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">release notes</a>)</td>
+<td>Usable on desktop Linux</td>
+<td>Windows/macOS windows never used interactively; no OS DPI-scale following in Studio</td>
+<td>Own interface, retain SDL3</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>runtime</td>
+<td>Scene rendering glue, scene view, hot reload, game UI bridge, world streaming, lightmaps</td>
+<td>~5k src lines; covered indirectly by <code>victus_gpu_tests</code>/<code>victus_render_tests</code> (e.g. <code>tests/render/gpu_scene_tests.cpp</code>), <code>runtime_bench.cpp</code>; no dedicated <code>tests/runtime</code></td>
+<td>via render/rhi (other workstream)</td>
+<td>Usable (implicitly)</td>
+<td>No direct unit suite; behaviour only verified through GPU pixel probes on lavapipe/Metal-CI</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>player</td>
+<td>Standalone game executable, export, validate, migrate, mobile, diagnostics bundle, bake-lighting driver</td>
+<td>2.8k src lines; <code>victus_export_tests</code> (29 cases: <code>export_tests</code> 9, <code>validate_tests</code> 9, <code>mobile_tests</code> 4, <code>diagnostics_tests</code> 4, <code>bake_lighting_tests</code> 2, <code>migrate_tests</code> 1); <code>victus_cli_smoke</code>, <code>victus_device_loss</code>, <code>victus_cli_diagnostics</code></td>
+<td>zstd, Monocypher (pack signing)</td>
+<td>Usable on host platform</td>
+<td>No cross-export, installers, OS code signing or patching; signing trust anchor is <code>export.json</code> beside the pack</td>
+<td>Own</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>scene</td>
+<td>Versioned JSON scenes, reflection, prefabs (nested, variants, overrides)</td>
+<td>2.5k src lines; <code>victus_scene_tests</code> (29 cases: <code>scene_tests</code>, <code>prefab_tests</code>, <code>prefab_nested_tests</code>, <code>migration_tests</code>)</td>
+<td>none</td>
+<td>Usable</td>
+<td>Overrides per top-level field only; no real migration step exists yet (all v1/v2 no-op); no text-merge tooling</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>project</td>
+<td><code>victus.project</code>, templates (10 ids incl. nocode, nocode3d, hybrid, horror, bodycam), starter materials/characters</td>
+<td>4.3k src lines (<code>templates.cpp</code> ~3k); <code>victus_project_tests</code> (32 cases)</td>
+<td>ambientCG/Poly Haven CC0 starter assets</td>
+<td>Usable</td>
+<td>Starter materials 1K JPEG imported uncompressed (~6 MB embedded); 3D template exports 73 MB pack by default (<code>--target all</code>)</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>script (Luau)</td>
+<td>Sandboxed VM, budgets, hot reload, engine API (versioned JSON 1.0/1.1/1.2), DAP debugger, Behaviours</td>
+<td>11.5k src lines; <code>victus_script_tests</code> (173 cases across 13 files: <code>api_tests</code>, <code>behaviour_tests</code>, <code>debugger_tests</code>, <code>save_tests</code>, …); <code>victus_cli_debug_adapter</code> (<code>dap_smoke.py</code>); <code>script_bench.cpp</code></td>
+<td>Luau <strong>0.747</strong> MIT → <strong>0.751 (2026-12-18)</strong>. 0.751 runtime fixes: bit32 shift overflow, <code>table.find</code> negative-index wrap, debugger resume inside <code>xpcall</code>, several NCG bugs (<a href="https://github.com/luau-lang/luau/releases/tag/0.751">0.751 notes</a>)</td>
+<td>Usable</td>
+<td>No in-Studio editor, autocomplete or type checking (Analysis not built); API snapshot has names only, not signatures; no attach to a running player</td>
+<td>Own API/bindings; retain Luau VM intentionally</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>graph</td>
+<td>Visual scripting and material graph model, compiler to Luau/GLSL</td>
+<td>2.5k src lines; <code>tests/script/graph_tests.cpp</code> (15 cases) in <code>victus_script_tests</code>; Studio <code>graph_panel.cpp</code> (2.9k lines)</td>
+<td>none</td>
+<td>Beta</td>
+<td>No graph diff/merge; inlined pure nodes show value only on consuming pin; event-sheet style (GDevelop/Construct) not offered</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>plugin</td>
+<td>Native C ABI (<code>victus_plugin.h</code> API 1.1), <code>.vplugin</code> manifests, editor/player plugins</td>
+<td>995 src lines; <code>victus_plugin_tests</code> (8 cases + <code>test_plugin.c</code>); <code>victus_cli_plugins</code> (<code>plugins_smoke.cmake</code>)</td>
+<td>none</td>
+<td>Usable for trusted native code</td>
+<td>No sandbox/permissions, no hot reload, no custom component/panel/asset interfaces, host-platform only. Godot GDExtension exposes the whole API via <code>extension_api.json</code> (<a href="https://docs.godotengine.org/en/stable/engine_details/engine_api/gdextension/what_is_gdextension.html">Godot docs</a>)</td>
+<td>Own</td>
+<td>P3</td>
+</tr>
+<tr>
+<td>library (Asset Store)</td>
+<td>8 providers, licence gate, staged installs, provenance, CREDITS.md</td>
+<td>2.2k src lines; <code>victus_library_tests</code> (23 cases: <code>library_tests</code> 15, <code>install_tests</code> 8, URL→file fake client); <code>tests/editor/asset_store_tests.cpp</code> (2)</td>
+<td>System <code>curl</code> via <code>victus::process</code> (no TLS linked; <code>engine/library/src/http.cpp:91</code>)</td>
+<td>Usable online</td>
+<td>No offline starter pack; HTML-backed providers fragile; sounds not auditionable; Kenney manual download</td>
+<td>Own catalogue/install; retain system curl intentionally</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>gameui</td>
+<td>In-game UI canvases/widgets, localisation, CLDR plurals</td>
+<td>2.2k src lines; <code>victus_gameui_tests</code> (20 cases); <code>gameui_bench.cpp</code></td>
+<td>HarfBuzz/SheenBidi (text workstream)</td>
+<td>Usable</td>
+<td>No theme/style editor, no IME composition, no touch selection handles; never user-tested</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>editor (VICTUS Studio)</td>
+<td>Docked Studio: launcher, hierarchy, inspector, gizmos, undo, asset browser, Asset Store, graph/material/sequencer/terrain/BT/UI editors, profiler, debuggers, export dialog, guide/lessons, safe mode, autosave</td>
+<td>~26.8k lines in 50 <code>.cpp</code> files; 3,890 <code>ImGui::</code> calls; <code>victus_editor_tests</code> (97 cases: <code>editor_tests</code> 35, <code>studio_ux_tests</code> 53, <code>gizmo_tests</code> 7, <code>asset_store_tests</code> 2) under Xvfb; CI &quot;Editor and player smoke test&quot;</td>
+<td>Dear ImGui <strong>v1.93.0-docking</strong> (<code>b916186e</code>) MIT → <strong>v1.93.1 (2026-11-26)</strong></td>
+<td>Usable on Linux only</td>
+<td>Never run by a person on Windows/macOS; no synthetic-mouse UI automation; English only; no OS DPI; read-only script view; startup errors stderr-only</td>
+<td>Own Studio UX; retain Dear ImGui intentionally behind <code>engine/ui</code></td>
+<td>P0</td>
+</tr>
+<tr>
+<td>apps/player, apps/android</td>
+<td>Thin <code>main</code> for desktop player (69 lines) and Android (38 lines, shows <code>SDL_ShowSimpleMessageBox</code> on failure)</td>
+<td>CI build; Android APK built + <code>tools/android/check_apk.sh</code> in CI <code>android</code> job</td>
+<td>SDL3; NDK <strong>r29</strong> → <strong>r30 (2026-09-08)</strong>, r31-beta1 (2026-12-01); AGP <strong>9.5.1</strong> (latest unverified [U]); Gradle CI 9.9.1 → <strong>v9.9.4 (2026-12-10)</strong></td>
+<td>Android: Incomplete</td>
+<td>APK never installed on emulator/device; no AAB/Play signing flow; Studio cannot build APK</td>
+<td>Own; retain SDL Java glue</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>platforms/android</td>
+<td>Gradle project consuming an export</td>
+<td>CI <code>android</code> job (&quot;Export the 3D template&quot;, &quot;Build the APK&quot;, &quot;Check the APK&quot;)</td>
+<td>AGP/Gradle/SDK (Apache-2.0 / Android SDK License)</td>
+<td>Incomplete</td>
+<td>No emulator lane; <code>RECORD_AUDIO</code> not requested; GLES only verified on Mesa</td>
+<td>Own</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>tools/cli (<code>victus</code>)</td>
+<td><code>new</code>, <code>run</code>, <code>export</code>, <code>check</code>, <code>build</code>, <code>import</code>, <code>plugins</code>, <code>library</code>, <code>strings</code>, <code>migrate</code>, <code>bake-lighting</code>, <code>compare</code>, <code>debug-adapter</code>, <code>diagnostics</code>, <code>human</code>, <code>skeleton</code>, <code>serve</code>, <code>templates</code>, <code>test</code>, <code>version</code></td>
+<td><code>tools/cli/main.cpp</code> 2.2k lines; <code>victus_cli_smoke</code>, <code>victus_cli_determinism</code>, <code>victus_cli_render_compare</code>, <code>victus_reference_scenes</code>, <code>victus_perf_budgets</code></td>
+<td>—</td>
+<td>Usable</td>
+<td>No <code>doctor</code>/environment self-check in the shipped binary (only <code>tools/setup/check_env.py</code> for source builds)</td>
+<td>Own</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>tools/release, tools/deps, tools/crash, tools/setup</td>
+<td>Packaging, version/changelog check, SBOM (CycloneDX 1.6), OSV query, pin verification, crash symbolisation, toolchain install</td>
+<td><code>victus_release_tools</code> (<code>tests/tools/release_tests.py</code>), CI <code>dependencies</code> job (pins, OSV, SBOM), <code>victus_docs_lint</code></td>
+<td>api.osv.dev</td>
+<td>Pipeline built, never completed</td>
+<td>OSV gate does <strong>not</strong> see the zstd 1.6.0 CVE (OSV returns <code>{}</code> for zstd 1.5.7 and &quot;not found&quot; for CVE-2026-124851 on 2026-12-19 [V]). No &quot;behind latest upstream&quot; check; no provenance attestation</td>
+<td>Own</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>CI (<code>.github/workflows</code>)</td>
+<td>ci.yml (shaders, vegetation, character pipeline, deps, clang-tidy, build-and-test ×6, sanitizers, android, headless), release.yml, pages.yml</td>
+<td>Last green main run 2026-11-30; 0/40 recent runs green [V]</td>
+<td>GitHub-hosted runners (no GPU)</td>
+<td>Red</td>
+<td>Windows GPU suites skipped (no software Vulkan installed on Windows runners); main red for ≥1 day; tidy not a required check</td>
+<td>Own</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>packaging/export (<code>.vpak</code>)</td>
+<td>Reproducible packs, per-entry zstd, BLAKE2b-256, optional Ed25519</td>
+<td><code>pack_tests</code>, <code>export_tests</code>, <code>validate_tests</code>, <code>parser_fuzz_tests</code> (15 cases in <code>victus_robustness_tests</code>)</td>
+<td>zstd, Monocypher</td>
+<td>Usable on host</td>
+<td>No installers/AppImage/DMG/MSIX; no OS signing; Windows editor is a console app</td>
+<td>Own format; retain codecs</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>samples</td>
+<td>arena, dungeon_crawler, hello_vix, platformer, reference_scenes, render_showcase</td>
+<td><code>samples/CMakeLists.txt</code> + <code>run_sample_test.cmake</code>; reference scenes with lavapipe goldens</td>
+<td>CC0 ambientCG textures</td>
+<td>Usable in source tree</td>
+<td>Not discoverable from a release archive (env var needed)</td>
+<td>Own</td>
+<td>P0 (S fix)</td>
+</tr>
+<tr>
+<td>docs/onboarding, website</td>
+<td>README, GETTING_STARTED, USER_GUIDE, Studio Help/Getting Started checklist, lessons (<code>editor/src/lessons.cpp</code>), GitHub Pages site with 6 lessons</td>
+<td><code>victus_docs_lint</code> (<code>tools/lint/check_docs.py</code>); pages.yml</td>
+<td>—</td>
+<td>Good content, source-build only</td>
+<td>Install lesson is &quot;build from source&quot;; no video/GIF; English only</td>
+<td>Own</td>
+<td>P1</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="2-per-component-notes-2">2. Per-component notes</h3>
+<h4 id="21-core">2.1 core</h4>
+<ul>
+<li><strong>Scope [V]:</strong> 22 headers (<code>jobs</code>, <code>memory</code>, <code>json</code>, <code>fs</code>, <code>pack</code>, <code>zip</code>, <code>compress</code>, <code>crash</code>, <code>migration</code>, <code>profiler</code>, <code>cli</code>, <code>os_random</code>, …) and 4.8k source lines. It has its own JSON parser and its own job system; Taskflow and enkiTS are listed only as candidates.</li>
+<li><strong>Tests [V]:</strong> 83 cases across 16 files, plus fuzz tests in <code>parser_fuzz_tests.cpp</code> covering untrusted parsers (pack, zip, JSON and others). The CI sanitizer lanes run them.</li>
+<li><strong>zstd advisory [V]:</strong> pinned 1.5.7. Upstream v1.6.0 (2026-11-23) fixes about 20 memory-safety bugs and links CVE-2026-124851 (streaming decompression could expose uninitialised memory) (<a href="https://github.com/facebook/zstd/releases/tag/v1.6.0">zstd v1.6.0</a>).
+<ul>
+<li>VICTUS uses one-shot <code>ZSTD_decompressDCtx</code> (<code>core/src/pack.cpp:474</code>) and <code>ZSTD_decompress</code> (<code>core/src/compress.cpp:39</code>), not streaming. So the headline CVE probably does not apply [U], but other decoder fixes may.</li>
+<li><code>.vpak</code> packs, saves and mod content are untrusted input. Upgrade, then re-run the <code>pack_tests</code> fuzzers.</li>
+</ul>
+</li>
+<li><strong>Monocypher advisory [V]:</strong> 4.0.3 (2026-06-15) fixes an Ed25519 signing timing leak (<a href="https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3">Monocypher 4.0.3</a>). VICTUS signs in <code>pack.cpp:317</code> (developer machine, export time) and verifies in <code>pack.cpp:378</code>. The risk is mainly to a developer's signing key in shared or CI environments. It is a drop-in update; VICTUS has been about 6 months behind.</li>
+<li><strong>Correctness [V]:</strong> clang-tidy on 2026-12-19 reports <code>struct Error</code> (<code>core/result.hpp:31</code>) &quot;Value assigned to field 'code' in implicit constructor is uninitialized&quot;. A default member initialiser fixes it, and CI turns green for that job.</li>
+<li><strong>Gaps:</strong> no allocation call stacks; one profiler per process; no GPU timings (an SDL_GPU limit). Best-in-class engines (Unreal Insights, Unity Profiler, Tracy) provide memory call stacks and timelines. Tracy is already a recorded candidate (BSD-3).</li>
+<li><strong>Ownership:</strong> own contracts (<code>Result</code>, <code>fs</code>, <code>pack</code>, <code>migration</code>). Deliberately keep zstd, libdeflate and Monocypher, because security-sensitive codecs and crypto must not be homegrown (AGENTS.md guardrail).</li>
+<li><strong>Milestone (acceptance):</strong>
+<ul>
+<li>zstd 1.6.0 and Monocypher 4.0.3 pinned with hashes;</li>
+<li><code>victus_deps.py check</code> passes;</li>
+<li><code>victus_core_tests</code> and <code>victus_robustness_tests</code> pass under ASan/UBSan;</li>
+<li>the THIRD_PARTY row is updated.</li>
+</ul>
+</li>
+</ul>
+<h4 id="22-ecs">2.2 ecs</h4>
+<ul>
+<li><strong>Current state [V]:</strong> a first-party archetype SoA world (<code>world.hpp</code>, 451 lines) with only 11 unit cases. Parallel batches (ADR-0305) are opt-in, and no built-in system uses them.</li>
+<li><strong>Flecs [V]:</strong> v4.2.0 (2026-11-04) is a mature reference with pipelines, an automatic scheduler and a web explorer. VICTUS should study the scheduling and introspection ideas, not adopt the library (AGENTS: no simultaneous foundation replacement).</li>
+<li><strong>Godot comparison [U]:</strong> Godot uses a node tree rather than an ECS. For normal users, the scene-tree experience matters more than ECS internals.</li>
+<li><strong>Gaps:</strong> no archetype/entity inspector in Studio for advanced users, and Luau or plugin systems cannot declare parallel access.</li>
+<li><strong>Ownership:</strong> Own, since it is core to the data model and serialization.</li>
+<li><strong>Milestone:</strong> one built-in system (e.g. Rotator/Oscillator) opts in to parallel batches. Acceptance: <code>scene_bench</code> shows a speed-up on 2 threads; TSan stays clean.</li>
+</ul>
+<h4 id="23-platform-sdl3">2.3 platform (SDL3)</h4>
+<ul>
+<li><strong>Current state [V]:</strong> a thin wrapper (529 lines) with 4 input-state tests. Windows and macOS windows have never been used by a person.</li>
+<li><strong>SDL 3.4.22 [V]:</strong> fixes several issues directly relevant to the untested Windows path (SDL_GPU swapchain when minimised, Vulkan resolve framebuffer, DPI and IME) (<a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">SDL 3.4.22</a>). It is a bug-fix release within 3.4, so the upgrade risk is low [U].</li>
+<li><strong>Missing:</strong> Studio does not follow OS display scaling (fixed 90–175 % steps). SDL3 exposes <code>SDL_GetWindowDisplayScale</code> [U, from SDL3 API knowledge; verify in the wiki].</li>
+<li><strong>Startup errors:</strong> <code>Platform::show_error_box</code> exists (<code>platform.cpp:219</code>), but the editor's <code>fail()</code> does not call it. This one-line fix is high value.</li>
+<li><strong>Ownership:</strong> own the interface and keep SDL3, which is the right choice for windowing and input across OSes.</li>
+<li><strong>Milestone:</strong> SDL 3.4.22, plus the default UI scale taken from the display scale. Acceptance: a unit test with an injected scale; the <code>--ui-scale</code> override still wins.</li>
+</ul>
+<h4 id="24-runtime">2.4 runtime</h4>
+<ul>
+<li><strong>Current state [V]:</strong> the glue between ECS, renderer, physics and scripts (scene_view, hot_reload, world_streaming, game_ui). It has no dedicated test directory; it is exercised via the GPU suites and <code>runtime_bench</code>.</li>
+<li><strong>Gap:</strong> regressions only show up through pixel probes on lavapipe or Metal CI. Add CPU-side tests (e.g. hot-reload of a script and material without a GPU, using <code>-DVICTUS_WITH_GRAPHICS=OFF</code> where possible).</li>
+<li><strong>Ownership:</strong> Own.</li>
+<li><strong>Milestone:</strong> <code>tests/runtime/hot_reload_tests.cpp</code> runs in the headless job.</li>
+</ul>
+<h4 id="25-player-and-export">2.5 player and export</h4>
+<ul>
+<li><strong>What exists [V]:</strong> export writes <code>game/</code> with <code>game.vpak</code> plus the player binary, copied from <code>executable_dir()/victus_player</code> (<code>engine/player/src/export.cpp:43-45</code>).</li>
+<li><strong>Signing and texture targets [V]:</strong>
+<ul>
+<li>signing uses Ed25519 with the public key in <code>export.json</code>, so a replaced <code>export.json</code> or executable is not detected (KNOWN_LIMITATIONS);</li>
+<li>texture targets are <code>all</code>, <code>desktop</code> and <code>android</code>;</li>
+<li>the CLI defaults to <code>all</code> (73 MB for the 3D template), while Studio uses <code>desktop</code>.</li>
+</ul>
+</li>
+<li><strong>Godot comparison [V]:</strong> Godot exports through per-platform templates that the editor downloads (<a href="https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html">Godot export docs</a>). VICTUS's equivalent would be prebuilt <code>victus_player</code> binaries for each OS, attached to the release and downloadable from Studio. This is the single biggest step towards cross-export, which is already on the roadmap as &quot;[~] cross-platform export from one machine&quot;.</li>
+<li><strong>GDevelop comparison [V]:</strong> cloud builds for Android, desktop and iOS, with a free daily quota (<a href="https://gdevelop.io/page/how-to-publish-a-video-game-with-gdevelop">GDevelop publishing</a>). A cloud service is not appropriate for VICTUS now; GitHub Actions on the user's own fork could serve the same role [U].</li>
+<li><strong>Gaps:</strong>
+<ul>
+<li>the exported Windows game is a console-subsystem executable [U]: <code>apps/player/CMakeLists.txt</code> has no <code>WIN32</code> flag, so the same pattern as the editor applies;</li>
+<li>no icon or version resource; no macOS <code>.app</code> bundle; no AppImage.</li>
+</ul>
+</li>
+<li><strong>Ownership:</strong> own (export format, manifest and player).</li>
+<li><strong>Milestones:</strong>
+<ol>
+<li>Release archives include <code>export-templates/&lt;platform&gt;/victus_player[.exe]</code>, and <code>victus export --platform windows</code> picks the matching template. Acceptance: on Linux, <code>victus export --platform windows</code> produces a folder whose <code>.exe</code> passes PE header validation, and Windows CI runs it headless with <code>--frames 10</code>.</li>
+<li>Windows GUI subsystem plus icon. Acceptance: <code>dumpbin /headers</code> shows subsystem 2 (GUI) in CI.</li>
+</ol>
+</li>
+</ul>
+<h4 id="26-scene">2.6 scene</h4>
+<ul>
+<li><strong>Current state [V]:</strong> versioned JSON; unknown components are preserved; nested prefabs and variants; 29 cases. All formats are still at v1 (prefab v2 is a no-op step), so the migration framework (ADR-0100) has never been exercised by a real transformation.</li>
+<li><strong>Godot comparison [U]:</strong> Godot's <code>.tscn</code> is a diff-friendly text format. VICTUS JSON is fine; key-order stability and git merge friendliness should be tested.</li>
+<li><strong>Milestone:</strong> a golden test in which a v1 scene loads through a real (dummy) v1→v2 migration, to prove the path before it is needed. Acceptance: a new case in <code>tests/scene/migration_tests.cpp</code>.</li>
+<li><strong>Ownership:</strong> Own. Priority P2.</li>
+</ul>
+<h4 id="27-project-and-templates">2.7 project and templates</h4>
+<ul>
+<li><strong>Current state [V]:</strong> <code>templates.cpp</code> (~3k lines) builds 10 templates in code. The 3D templates bake lighting at creation (ADR-0134). Starter materials are 1K JPEGs embedded and imported uncompressed.</li>
+<li><strong>Unity comparison [U]:</strong> Unity Hub and Godot's Project Manager list templates and demo projects downloaded on demand (<a href="https://docs.godotengine.org/en/latest/tutorials/assetlib/using_assetlib.html">Godot AssetLib docs</a>). VICTUS ships templates in the binary, which is better for offline use.</li>
+<li><strong>Gap:</strong> <code>victus new</code> with BC/ASTC compression took 3 min vs 47 s (Debug), so pre-cooked variants are pending (KNOWN_LIMITATIONS). First-project time-to-play matters most for a normal user, and no measurement exists for Release builds [U].</li>
+<li><strong>Milestone:</strong> measure <code>victus new --template nocode3d</code> wall time in the Release CI lane and record it in PERFORMANCE_STRATEGY. Acceptance: under 30 s on a 2-vCPU runner [target, unmeasured].</li>
+</ul>
+<h4 id="28-script-luau">2.8 script (Luau)</h4>
+<ul>
+<li>
+<p><strong>Strengths [V]:</strong></p>
+<ul>
+<li>sandboxed VM with budgets and hot reload;</li>
+<li>DAP debugger in Studio and headless, with a VS Code extension;</li>
+<li>versioned API JSON (1.0–1.2) containing <code>globals</code>, <code>types</code> and <code>callbacks</code>;</li>
+<li>173 test cases.</li>
+</ul>
+</li>
+<li>
+<p><strong>Luau 0.751 [V]:</strong> 0.747 is 4 weekly releases behind 0.751 (2026-12-18). The 0.751 runtime fixes touch <code>bit32</code>, <code>table.find</code>, the debugger in <code>xpcall</code> (relevant to VICTUS's DAP debugger) and NCG (not used [U]; VICTUS builds VM and Compiler only).</p>
+</li>
+<li>
+<p><strong>Sandboxing [V]:</strong> the Luau sandbox guide says to never load untrusted bytecode (<a href="https://luau.org/sandbox">luau.org/sandbox</a>). VICTUS compiles from source at load (<code>script_internal.hpp:414</code>, <code>script.cpp:1073</code>), which matches that guidance.</p>
+</li>
+<li>
+<p><strong>Biggest normal-user gap [V]:</strong></p>
+<ul>
+<li>no editing in Studio and no autocomplete or type errors;</li>
+<li>Roblox Studio provides autocomplete, type checking and Script Analysis built on Luau.Analysis (<a href="https://create.roblox.com/docs/en-us/studio/script-editor">Roblox Script Editor</a>; <a href="https://create.roblox.com/docs/en-us/luau">Roblox Luau docs</a>);</li>
+<li>Roblox recommends the Luau Language Server (luau-lsp) for external editors (<a href="https://create.roblox.com/docs/en-us/scripting/sync">Roblox Script Sync</a>), and luau-lsp loads custom globals via <code>luau-lsp.types.definitionFiles</code> (<a href="https://github.com/JohnnyMorganz/luau-lsp">luau-lsp</a>; latest 1.71.0, 2026-12-13 [V]).</li>
+</ul>
+</li>
+<li>
+<p><strong>Cheapest high-value path:</strong></p>
+<ol>
+<li><code>victus api --luau-defs</code> generates a <code>victus.d.luau</code> definition file from <code>victus_script_api_1.2.json</code>.</li>
+<li><code>victus new</code> writes <code>.vscode/settings.json</code> and <code>.luaurc</code> into new projects.</li>
+<li>Studio gains &quot;Open in VS Code&quot; (or the OS default editor). Hot reload already exists.</li>
+</ol>
+<p>Limitation: the API snapshot has names only, without argument lists, so the first version would type most members as <code>any</code>. Signatures can then be added to the JSON incrementally.</p>
+</li>
+<li>
+<p><strong>Second step:</strong> build <code>Luau.Analysis</code> into <code>victus check</code> for lint and type errors, shown in the Studio Problems panel (<code>editor/src/problems.cpp</code>). Cost: a larger CLI binary [U]; same MIT licence.</p>
+</li>
+<li>
+<p><strong>Ownership:</strong> own the API, bindings and Behaviours. Keep Luau deliberately: it is mature, fuzzed and permissively licensed (MIT), and its owner, Roblox, maintains it with weekly releases.</p>
+</li>
+<li>
+<p><strong>Milestone (acceptance):</strong></p>
+<ul>
+<li>the generated definition file exists for every global in <code>victus_script_api_1.2.json</code>;</li>
+<li>a CI step runs <code>luau-analyze --definitions=victus.d.luau</code> over the template scripts with zero &quot;unknown global&quot; errors.</li>
+</ul>
+</li>
+</ul>
+<h4 id="29-graph-visual-scripting">2.9 graph (visual scripting)</h4>
+<ul>
+<li><strong>Current state [V]:</strong> a graph model that compiles to Luau, with functions, events, Delay, comment frames, breakpoints and pin values; 15 cases in <code>graph_tests.cpp</code>; editor <code>graph_panel.cpp</code>.</li>
+<li><strong>GDevelop and Construct [U]:</strong> both centre no-code logic on event sheets (condition → action rows) rather than node graphs (see <a href="https://gdevelop.io/features">GDevelop features</a>; not re-verified in this session). VICTUS's Behaviours plus Inspector &quot;Make it a...&quot; cover the GDevelop &quot;behaviours&quot; half. There is no condition/action sheet [U: product decision].</li>
+<li><strong>Gap:</strong> no graph diff/merge; Beta maturity.</li>
+<li><strong>Ownership:</strong> Own. Priority P2. An event-sheet view compiling to the same graph IR is a candidate, but is not in the top 10 (L size).</li>
+</ul>
+<h4 id="210-plugin">2.10 plugin</h4>
+<ul>
+<li><strong>Current state [V]:</strong> a C ABI 1.1 with manifests, dependency order, failure isolation and a Studio Plugins panel; 8 cases plus a smoke test. No sandbox (correctly documented as not for untrusted mods).</li>
+<li><strong>Godot comparison [V]:</strong> GDExtension exposes the full engine API through a machine-readable <code>extension_api.json</code> and bindings (<a href="https://docs.godotengine.org/en/stable/engine_details/engine_api/gdextension/what_is_gdextension.html">Godot docs</a>). Godot's AssetLib installs editor addons from inside the editor (<a href="https://docs.godotengine.org/en/latest/tutorials/plugins/editor/installing_plugins.html">Godot installing plugins</a>).</li>
+<li><strong>Relevance:</strong> low for normal users, high for the ecosystem later.</li>
+<li><strong>Ownership:</strong> Own. Priority P3.</li>
+<li><strong>Milestone:</strong> editor plugins can add a panel. Acceptance: <code>test_plugin.c</code> adds a panel and <code>editor_tests</code> asserts it renders under Xvfb.</li>
+</ul>
+<h4 id="211-library-asset-store">2.11 library (Asset Store)</h4>
+<ul>
+<li><strong>Current state [V]:</strong> 8 providers; installs are licence-gated (commercial use, modification and redistribution required); HTTPS via the system <code>curl</code> with an <code>=https</code> protocol restriction, size caps and timeouts (<code>http.cpp:98</code>); 23+2 cases with a fake HTTP client.</li>
+<li><strong>Godot comparison [V]:</strong> Godot's AssetLib in the Project Manager offers templates and demos; in the editor it offers addons (<a href="https://docs.godotengine.org/en/latest/tutorials/assetlib/using_assetlib.html">Godot AssetLib</a>).</li>
+<li><strong>Gaps [V]:</strong>
+<ul>
+<li>no offline starter pack, so a normal user without a network has only the built-in materials;</li>
+<li>HTML-backed providers (BigSoundBank, NPS, Kenney listing) can break silently, and no scheduled live-provider canary exists in CI;</li>
+<li>sounds cannot be previewed before install.</li>
+</ul>
+</li>
+<li><strong>Ownership:</strong> own the catalogue and installer; keep the system curl deliberately. It avoids linking a TLS stack and inherits OS certificate stores. Risk: curl missing on old Windows builds (needs Windows 10 1803+ per the <code>http.hpp</code> comment).</li>
+<li><strong>Milestone:</strong> a weekly CI job that queries each provider's search endpoint and fails on schema change. Acceptance: the job is green, and a deliberately broken fixture makes it fail.</li>
+</ul>
+<h4 id="212-gameui">2.12 gameui</h4>
+<ul>
+<li><strong>Current state [V]:</strong> canvases and widgets, rich text, localisation with CLDR plurals for about 80 languages, HarfBuzz shaping; 20 cases plus a benchmark.</li>
+<li><strong>Gaps [V]:</strong> no theme/style editor, no IME composition, no touch selection handles, never tried by a person.</li>
+<li><strong>Comparison [U]:</strong> Godot provides a Theme editor, and Unity offers UI Toolkit with USS styling.</li>
+<li><strong>Ownership:</strong> Own. Priority P2.</li>
+</ul>
+<h4 id="213-editor-victus-studio">2.13 editor (VICTUS Studio)</h4>
+<ul>
+<li>
+<p><strong>Breadth [V]:</strong></p>
+<ul>
+<li>~26.8k lines in 50 source files, built on Dear ImGui docking;</li>
+<li>launcher with New/Recent/Samples pages; command palette; guide and lessons; safe mode; autosave/recovery;</li>
+<li>export dialog; Asset Store; UI, BT, graph, material, sequencer and terrain editors;</li>
+<li>profiler and debuggers; diagnostics dialog;</li>
+<li>97 test cases under Xvfb.</li>
+</ul>
+<p>Feature breadth is high for a pre-release engine.</p>
+</li>
+<li>
+<p><strong>Dear ImGui [V]:</strong> pinned v1.93.0-docking. Upstream v1.93.1 (2026-11-26) is a patch release (<a href="https://github.com/ocornut/imgui/releases/tag/v1.93.1">ImGui releases</a>).</p>
+</li>
+<li>
+<p><strong>Testing gap [V]:</strong> viewport input is &quot;tested through APIs rather than synthetic mouse events&quot;. Dear ImGui Test Engine automates real clicks and keys on named widgets, with screenshots. Its licence is free for open-source projects released under an OSI licence and for small entities, but it is not MIT (<a href="https://www.dearimgui.com/licenses/">Dear ImGui licences</a>; <a href="https://github.com/ocornut/imgui_test_engine">imgui_test_engine</a>).</p>
+<ul>
+<li>VICTUS (Apache-2.0, open source) qualifies for the free licence. Commercial forks above USD 2M turnover would need a paid licence, so it should be test-only, never shipped, and flagged for owner/legal review per THIRD_PARTY rule 10.</li>
+<li>Alternative: drive the existing <code>demo_script.cpp</code> scripted-action runner with synthetic SDL events. That is first-party and has no licence question.</li>
+</ul>
+</li>
+<li>
+<p><strong>Packaging gaps [V]:</strong> no Windows GUI subsystem, macOS <code>.app</code> or Linux <code>.desktop</code>/icon. Startup errors go to stderr only (<code>main.cpp:40</code>).</p>
+</li>
+<li>
+<p><strong>Accessibility gaps:</strong> English only; ignores OS scaling; no screen-reader support (an inherent Dear ImGui limit [U]).</p>
+</li>
+<li>
+<p><strong>Ownership:</strong> own Studio UX; keep Dear ImGui deliberately. Replacing the immediate-mode UI would be a huge rewrite with no user benefit now. Reconsider if accessibility or IME requirements become blocking.</p>
+</li>
+<li>
+<p><strong>Milestones:</strong></p>
+<ol>
+<li>Startup error dialog. Acceptance: <code>VICTUS_GPU_FAIL</code>-style injection at device creation shows <code>show_error_box</code>, verified via a test hook that records the message under Xvfb.</li>
+<li>Samples are found next to the executable. Acceptance: a unit test with a temp layout <code>bin/</code> plus <code>samples/</code>.</li>
+<li>Studio smoke test with synthetic mouse events: click New Project → No-Code Platformer → Create → Play → Stop under Xvfb plus lavapipe.</li>
+</ol>
+</li>
+</ul>
+<h4 id="214-appsandroid-and-platformsandroid">2.14 apps/android and platforms/android</h4>
+<ul>
+<li><strong>Current state [V]:</strong>
+<ul>
+<li>the CI <code>android</code> job exports the 3D template, builds the APK with Gradle and runs <code>check_apk.sh</code>;</li>
+<li>NDK r29 is pinned, while upstream r30 has been stable since 2026-09-08 and r31-beta1 exists (<a href="https://github.com/android/ndk/releases">NDK releases</a>);</li>
+<li>Gradle in CI is 9.9.1, while upstream v9.9.4 was released 2026-12-10;</li>
+<li>the latest AGP version is not verified in this session [U].</li>
+</ul>
+</li>
+<li><strong>Gap:</strong> never installed or run. An emulator lane on GitHub Linux runners with KVM (reactivecircus/android-emulator-runner) is a known pattern [U], and SwiftShader/ANGLE in the emulator provides GLES and Vulkan without a GPU [U]. This would turn &quot;builds&quot; into &quot;launches and renders N frames&quot;.</li>
+<li><strong>Godot comparison [V]:</strong> one-click deploy over adb to a connected device (<a href="https://docs.godotengine.org/en/3.6/tutorials/export/exporting_basics.html">Godot 3.6 export docs</a>).</li>
+<li><strong>Ownership:</strong> Own. Priority P1.</li>
+</ul>
+<h4 id="215-tools-cli-release-deps-crash-setup">2.15 tools (cli, release, deps, crash, setup)</h4>
+<ul>
+<li><strong><code>victus</code> CLI [V]:</strong> broad (about 20 subcommands).</li>
+<li><strong><code>release.py</code> [V]:</strong> builds per-platform archives with split symbols, and its own tests run in CI. The symbolizer matches build-ids.</li>
+<li><strong>Dependency gate gap [V]:</strong>
+<ul>
+<li><code>victus_deps.py osv</code> relies on OSV. On 2026-12-19, OSV returned no vulnerabilities for <code>pkg:github/facebook/zstd@1.5.7</code> and &quot;Vulnerability not found&quot; for CVE-2026-124851, even though upstream's release notes link that CVE.</li>
+<li>So the &quot;dependencies&quot; job passed while a security release was outstanding.</li>
+<li>Add a <code>victus_deps.py outdated</code> command that queries the GitHub Releases API per pin. It should fail when a pin is behind a release whose notes match <code>CVE|security|vulnerab</code> (or warn on any lag).</li>
+</ul>
+</li>
+<li><strong>Supply-chain provenance [V]:</strong> GitHub artifact attestations (Sigstore-signed SLSA provenance, free for public repos, verify with <code>gh attestation verify</code>) can be added to release.yml with <code>actions/attest@v4</code> (<a href="https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations">GitHub docs</a>). This is cheap and complements SHA256SUMS.</li>
+<li><strong><code>tools/setup</code> [V]:</strong> <code>install_deps.sh</code> and <code>check_env.py</code> are for source builds only.</li>
+<li><strong>Ownership:</strong> Own. Priority P0 for the deps check.</li>
+</ul>
+<h4 id="216-ci">2.16 CI</h4>
+<ul>
+<li><strong>Coverage [V]:</strong> a good matrix: Linux, Windows and macOS in Debug and Release; ASan/UBSan and TSan; headless; clang-tidy; Android; a shader regeneration check.</li>
+<li><strong>P0 [V]:</strong> <code>main</code> red since at least 2026-12-18 (run 50335298432 failed); 33 of the last 40 runs cancelled by <code>cancel-in-progress</code> on rapid pushes. Agents are committing faster than CI can finish (runs take 1h16m–2h7m).
+<ul>
+<li>Recommendation: a merge queue, or a &quot;do not push to main while CI is red&quot; rule; <code>cancel-in-progress</code> only on non-main refs (already the case for main [V: line 16]); a fast smoke lane.</li>
+</ul>
+</li>
+<li><strong>Windows GPU [V]:</strong> every Windows GPU suite is skipped because runners have no Vulkan ICD. mesa-dist-win ships lavapipe for Windows (latest 26.3.2, 2026-12-18 [V via GitHub API]). Installing it on the Windows runner and setting <code>VK_DRIVER_FILES</code> (or the older <code>VK_ICD_FILENAMES</code>) would run the GPU suites on Windows for the first time [U: needs a prototype]. That moves Windows rendering from &quot;never executed&quot; to &quot;executed on a software rasteriser&quot;, the same evidence level as Linux today.</li>
+<li><strong>macOS [V]:</strong> the GPU job runs on a paravirtualised GPU, and a particle test failed there on 2026-12-19. Thresholds may need per-backend tuning, as already done for lavapipe.</li>
+<li><strong>Ownership:</strong> Own. Priority P0.</li>
+</ul>
+<h4 id="217-packaging-and-distribution">2.17 packaging and distribution</h4>
+<ul>
+<li><strong>Comparison [V]:</strong>
+<ul>
+<li>Godot: self-contained zip, no installer; optional Steam, Scoop, Homebrew and Flathub for desktop integration (<a href="https://docs.godotengine.org/en/latest/about/faq.html">Godot FAQ</a>);</li>
+<li>Unity: Hub-managed installs with per-platform &quot;build support&quot; modules (<a href="https://docs.unity.com/en-us/hub/add-modules">Unity Hub add modules</a>).</li>
+</ul>
+</li>
+<li><strong>Windows signing [V]:</strong>
+<ul>
+<li>Microsoft lists Azure Artifact Signing at about USD 9.99/month (individuals in the USA and Canada only; organisations in the USA, Canada, EU and UK), OV certificates at USD 150–300/year, and SignPath Foundation as free for qualifying open-source projects (<a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options">Microsoft Learn</a>);</li>
+<li>all of them still build SmartScreen reputation over time;</li>
+<li>this needs maintainer identity or accounts: [!] owner action.</li>
+</ul>
+</li>
+<li><strong>Linux [V]:</strong> AppImage via linuxdeploy (<code>--executable</code>, <code>--desktop-file</code>, <code>--icon-file</code>, <code>--output appimage</code>) turns the archive into a double-clickable app (<a href="https://docs.appimage.org/packaging-guide/from-source/linuxdeploy-user-guide.html">AppImage docs</a>). Note that linuxdeploy's last push was 2026-08-01 [V], so it is maintained but slow. VICTUS statically links SDL [V: THIRD_PARTY], so bundling is light.</li>
+<li><strong>macOS [U]:</strong> an ad-hoc-signed <code>.app</code> bundle improves double-click behaviour; notarisation needs an Apple Developer account ([!] owner).</li>
+<li><strong>Ownership:</strong> own the scripts; keep platform tools. Priority P0 (archives) / P1 (AppImage and <code>.app</code>).</li>
+</ul>
+<h4 id="218-samples-docs-onboarding-website">2.18 samples, docs, onboarding, website</h4>
+<ul>
+<li><strong>Content [V]:</strong>
+<ul>
+<li>the README &quot;Your first game&quot; path (Open → No-Code Platformer → Play → change Jump Speed → Export) is good and matches what GDevelop and Construct promise;</li>
+<li>the website has 6 lessons with real screenshots;</li>
+<li>Studio ships a Getting Started checklist and Help topics.</li>
+</ul>
+</li>
+<li><strong>Problem [V]:</strong> step 0 is a source build. The install lesson cannot become &quot;download, extract, run&quot; until a release exists (blocker 1).</li>
+<li><strong>Gaps:</strong>
+<ul>
+<li>no measured &quot;time to first play&quot; from a clean machine;</li>
+<li>English only;</li>
+<li>no external usability test (the roadmap's 1.0 criteria already require one);</li>
+<li>the samples-discovery bug means the shipped samples are invisible.</li>
+</ul>
+</li>
+<li><strong>Milestone:</strong> after the first pre-release, rewrite <code>website/learn/install.html</code> to &quot;Download for Linux / Windows / macOS&quot;, with the build-from-source route moved to an &quot;advanced&quot; section. Acceptance: <code>victus_docs_lint</code> passes, and the link targets resolve to the release assets.</li>
+<li><strong>Ownership:</strong> Own. Priority P1.</li>
+</ul>
+<hr />
+<h3 id="3-top-10-implementable-improvements-ranked-by-normal-user-impact">3. Top 10 implementable improvements (ranked by normal-user impact)</h3>
+<p>Every item can be verified on Linux with no GPU: lavapipe for Vulkan, Xvfb (or <code>SDL_VIDEO_DRIVER=offscreen</code>) for windows, and GitHub-hosted runners for Windows and macOS. Size: S is under 1 day, M is 1–4 days, L is over 1 week. All file paths exist on <code>main@0f245a0</code>.</p>
+<h4 id="1-get-main-green-then-complete-the-first-release-dry-run-p0-m">1. Get <code>main</code> green, then complete the first release dry run (P0, M)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li><code>engine/core/include/victus/core/result.hpp:31</code>: default-initialise <code>Error::code</code> (and every field) so clang-tidy passes;</li>
+<li>fix or re-threshold the TSan <code>tests/assets/skeleton_lod_tests.cpp:333</code> (<code>closed &gt; 0.9f</code>; under TSan the measured saving is noisy);</li>
+<li>fix or re-threshold the macOS <code>tests/render/gpu_particle_tests.cpp:1434</code>;</li>
+<li>triage the Linux and Windows build-and-test failures from run 50434103447.</li>
+</ul>
+</li>
+<li><strong>Then:</strong> dispatch <code>release.yml</code> with <code>tag=v0.2.0</code> until all three platform jobs pass, and record the run in <code>docs/RELEASE_PROCESS.md</code> &quot;Release history&quot;.</li>
+<li><strong>Process:</strong> add a CONTRIBUTING/AGENTS rule not to push feature commits while <code>main</code> is red. Optionally add a concurrency group so a newer push does not cancel a nearly finished <code>main</code> run.</li>
+<li><strong>Verify:</strong>
+<ul>
+<li><code>gh run list --workflow ci.yml --branch main --status success</code> shows a run after the fix;</li>
+<li>locally, <code>cmake --preset dev &amp;&amp; ctest --preset dev -R &quot;victus_core_tests|victus_asset_tests&quot;</code> with <code>VK_ICD_FILENAMES</code> pointing at lavapipe;</li>
+<li>a release dry-run artifact exists for all three platforms.</li>
+</ul>
+</li>
+</ul>
+<h4 id="2-make-the-shipped-editor-find-its-samples-p0-s">2. Make the shipped editor find its samples (P0, S)</h4>
+<ul>
+<li><strong>Change:</strong> in <code>editor/app/main.cpp:146-150</code>, before falling back to <code>VICTUS_SOURCE_SAMPLES_DIR</code>, check <code>fs::executable_dir()/../samples</code>, which matches the archive layout written by <code>tools/release/release.py:209-217</code>. Then remove the &quot;set VICTUS_SAMPLES_DIR&quot; note from <code>release.py</code> and the KNOWN_LIMITATIONS &quot;Studio samples page&quot; bullet. Optionally move the resolution into a testable function <code>editor::resolve_samples_dir(exe_dir, env, source_dir)</code>.</li>
+<li><strong>Verify:</strong> a new case in <code>tests/editor/studio_ux_tests.cpp</code> creates a temp <code>bin/</code> and <code>samples/hello_vix/sample.json</code>, and asserts the launcher's sample list is non-empty. Extend the release.yml &quot;Packaged CLI runs&quot; step with <code>victus_editor --page samples</code> under Xvfb or offscreen with a <code>--frames</code> exit [U: check that flag exists] and assert the log lists the samples.</li>
+</ul>
+<h4 id="3-show-a-readable-error-dialog-when-studio-cannot-start-and-ship-gui-subsystem-binaries-p0-s">3. Show a readable error dialog when Studio cannot start, and ship GUI-subsystem binaries (P0, S)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li><code>editor/app/main.cpp:40</code> <code>fail()</code>: also call <code>platform::Platform::show_error_box(&quot;VICTUS Studio could not start&quot;, …)</code>, with plain-language hints per stage. For <code>gpu</code>: &quot;VICTUS needs a Vulkan driver (Windows/Linux) or Metal (macOS). Update your graphics driver…&quot; plus a link to GETTING_STARTED troubleshooting;</li>
+<li>do the same for <code>apps/player/main.cpp</code>; Android already does this;</li>
+<li><code>editor/CMakeLists.txt</code> and <code>apps/player/CMakeLists.txt</code>: <code>set_target_properties(... WIN32_EXECUTABLE ON)</code>, keeping stderr logging to the existing log file; add a Windows <code>.rc</code> with icon and version, and a macOS <code>MACOSX_BUNDLE</code> with an <code>Info.plist</code> template.</li>
+</ul>
+</li>
+<li><strong>Verify:</strong> a test runs <code>victus_editor</code> with <code>VICTUS_GPU_FAIL</code> or an invalid <code>SDL_GPU_DRIVER</code> and asserts exit code 1 plus a recorded dialog message (add an env hook <code>VICTUS_ERROR_BOX_LOG=&lt;file&gt;</code> so the box is written to a file in tests). Windows CI checks the PE subsystem with <code>dumpbin /headers</code> or Python <code>pefile</code>.</li>
+</ul>
+<h4 id="4-publish-a-v0x-pre-release-with-download-extract-run-archives-and-an-install-page-p0-m-owner-tags">4. Publish a v0.x pre-release with &quot;download, extract, run&quot; archives and an install page (P0, M; owner tags)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li>after item 1, follow <code>docs/RELEASE_PROCESS.md</code>: bump <code>CMakeLists.txt:3</code>, date the CHANGELOG section, tag <code>v0.2.0-rc.1</code> (published as a pre-release by <code>release.yml</code> <code>pre=(--prerelease)</code>);</li>
+<li>add <code>actions/attest@v4</code> with <code>id-token: write</code> and <code>attestations: write</code> to the <code>publish</code> job;</li>
+<li>rewrite <code>website/learn/install.html</code> and the README &quot;Getting started&quot; so the first route is the downloadable archive, with Gatekeeper/SmartScreen instructions (already drafted in RELEASE_PROCESS.md), and move build-from-source below it.</li>
+</ul>
+</li>
+<li><strong>Verify:</strong>
+<ul>
+<li><code>gh attestation verify victus-*.tar.gz -R FAHTHIZ/VICTUS</code>;</li>
+<li>the release.yml &quot;Packaged CLI runs&quot; step already runs <code>victus version</code>, <code>new</code> and <code>check</code>;</li>
+<li>extend it to <code>victus run dist/smoke --frames 60</code> on Linux with lavapipe (<code>VICTUS_REQUIRE_GPU=1</code> already set);</li>
+<li><code>victus_docs_lint</code> passes.</li>
+</ul>
+</li>
+</ul>
+<h4 id="5-export-templates-cross-export-desktop-games-from-one-machine-p1-m">5. Export templates: cross-export desktop games from one machine (P1, M)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li><code>tools/release/release.py</code>: add <code>export-templates/&lt;platform&gt;/victus_player[.exe]</code> (stripped) to each archive, and publish a combined <code>victus-X.Y.Z-export-templates.zip</code>;</li>
+<li><code>engine/player/include/victus/player/export.hpp</code> <code>ExportOptions</code>: add <code>platform</code> (host | linux-x86_64 | windows-x86_64 | macos-arm64);</li>
+<li><code>engine/player/src/export.cpp:43-45,443</code> <code>default_player()</code>: resolve from <code>executable_dir()/../export-templates/&lt;platform&gt;/</code> or a user templates dir;</li>
+<li><code>tools/cli/main.cpp:1456</code> gets a <code>--platform</code> option;</li>
+<li><code>editor/src/export_dialog.cpp:74</code> gets a platform combo that greys out missing templates with a &quot;Download templates&quot; button (download via the existing <code>library::http</code> curl client, verified against SHA256SUMS).</li>
+</ul>
+</li>
+<li><strong>Comparison [V]:</strong> Godot's Export Template Manager is the reference (<a href="https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html">Godot export docs</a>).</li>
+<li><strong>Verify:</strong> on Linux, <code>victus export MyGame --platform windows-x86_64 --player &lt;fixture.exe&gt;</code> yields a folder with <code>MyGame.exe</code> and <code>game/game.vpak</code>. Unit test in <code>tests/export/export_tests.cpp</code> with a dummy template file. The Windows CI job runs the cross-exported game produced by the Linux job (artifact hand-off) headless for 10 frames.</li>
+</ul>
+<h4 id="6-luau-autocomplete-and-type-checking-outside-studio-plus-open-script-in-editor-p1-m">6. Luau autocomplete and type-checking outside Studio, plus &quot;Open script in editor&quot; (P1, M)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li>new CLI subcommand <code>victus api --luau-defs &lt;out&gt;</code> in <code>tools/cli/main.cpp</code>, generating <code>declare</code> statements from <code>engine/script/api/victus_script_api_1.2.json</code> (<code>globals</code>, <code>types</code>, <code>callbacks</code>), with members typed as <code>any</code> where the snapshot lacks signatures;</li>
+<li><code>engine/project/src/templates.cpp</code>: new projects get <code>.luaurc</code> and <code>.vscode/settings.json</code> with <code>&quot;luau-lsp.types.definitionFiles&quot;: [&quot;victus.d.luau&quot;]</code>;</li>
+<li><code>tools/vscode-victus/package.json</code>: recommend the luau-lsp extension;</li>
+<li>Studio: an &quot;Open in external editor&quot; action in the assets panel and Script Debugger (<code>editor/src/assets_panel.cpp</code>, <code>script_debugger.cpp</code>) using <code>SDL_OpenURL(file://…)</code> or the OS default; hot reload already picks up the changes.</li>
+</ul>
+</li>
+<li><strong>Background [V]:</strong> luau-lsp's <code>definitionFiles</code> mechanism (<a href="https://github.com/JohnnyMorganz/luau-lsp">luau-lsp</a>); the Roblox Script Sync and LSP recommendation (<a href="https://create.roblox.com/docs/en-us/scripting/sync">Roblox docs</a>).</li>
+<li><strong>Verify:</strong> CI downloads <code>luau-analyze</code> from the pinned Luau release (0.747 tag, hash-checked) and runs <code>luau-analyze --definitions=victus.d.luau</code> over <code>engine/project</code> template scripts and <code>samples/**/*.luau</code>, expecting zero <code>UnknownGlobal</code>. A unit test asserts every global in the JSON appears in the output.</li>
+</ul>
+<h4 id="7-run-the-gpu-suites-on-windows-ci-with-lavapipe-for-windows-p1-m-prototype-first">7. Run the GPU suites on Windows CI with lavapipe-for-Windows (P1, M; prototype first)</h4>
+<ul>
+<li>
+<p><strong>Change:</strong> <code>.github/workflows/ci.yml</code> build-and-test on <code>windows-latest</code>:</p>
+<ol>
+<li>download a pinned, hash-checked mesa-dist-win release (26.3.2, 2026-12-18 [V]);</li>
+<li>set <code>VK_DRIVER_FILES</code> to its <code>lvp_icd.x86_64.json</code>;</li>
+<li>set <code>VICTUS_REQUIRE_GPU=1</code> so suites fail instead of skip;</li>
+<li>run <code>victus_gpu_tests</code> plus the windowed swapchain smoke.</li>
+</ol>
+<p>Record mesa-dist-win as a CI-only dependency in THIRD_PARTY (Mesa is MIT; the mesa-dist-win packaging licence needs verification [U]).</p>
+</li>
+<li>
+<p><strong>Why it matters:</strong> &quot;Windows rendering has never been executed&quot; (PLATFORM_SUPPORT.md) is the largest platform-evidence gap. This gives software-rasteriser evidence equal to Linux, without hardware.</p>
+</li>
+<li>
+<p><strong>Verify:</strong> the CI log shows <code>victus_gpu_tests</code> passing on Windows. Update the <code>docs/PLATFORM_SUPPORT.md</code> Windows column from &quot;Skipped&quot; to &quot;Vulkan via lavapipe (mesa-dist-win), CI&quot;.</p>
+</li>
+</ul>
+<h4 id="8-upgrade-security-relevant-pins-and-add-an-outdatedsecurity-gate-p0-sm">8. Upgrade security-relevant pins and add an &quot;outdated/security&quot; gate (P0, S–M)</h4>
+<ul>
+<li><strong>Upgrades</strong> (each a separate commit with hash, THIRD_PARTY row and CHANGELOG &quot;Security&quot; line):
+<ul>
+<li>zstd 1.5.7 → 1.6.0 (CVE-2026-124851 plus memory-safety fixes);</li>
+<li>Monocypher 4.0.2 → 4.0.3 (Ed25519 timing leak);</li>
+<li>SDL3 3.4.20 → 3.4.22 (SDL_GPU Windows/Vulkan fixes);</li>
+<li>Luau 0.747 → 0.751 (runtime and debugger fixes);</li>
+<li>Dear ImGui v1.93.0 → v1.93.1 (patch).</li>
+</ul>
+</li>
+<li><strong>Where:</strong> <code>cmake/VictusDependencies.cmake</code> (lines 32, 53, 333, 528) and <code>third_party/imgui</code>.</li>
+<li><strong>Gate:</strong> add <code>outdated</code> to <code>tools/deps/victus_deps.py</code>, which compares each pin to <code>GET /repos/{owner}/{repo}/releases/latest</code>. It fails when the newer release notes match <code>CVE|security|vulnerab|timing leak|use-after-free|out-of-bounds</code>, and warns otherwise. Run it in the weekly <code>dependencies</code> job. Note that OSV missed the zstd CVE on 2026-12-19 [V].</li>
+<li><strong>Verify:</strong>
+<ul>
+<li><code>python3 tools/deps/victus_deps.py check &amp;&amp; … osv &amp;&amp; … outdated</code>;</li>
+<li><code>ctest --preset dev -R &quot;victus_core_tests|victus_robustness_tests|victus_script_tests|victus_platform_tests&quot;</code> under ASan;</li>
+<li>the GPU suites on lavapipe for the SDL bump;</li>
+<li>a release_tests-style unit test with recorded API JSON fixtures, so no network is needed.</li>
+</ul>
+</li>
+</ul>
+<h4 id="9-studio-smoke-test-with-synthetic-mouse-and-keyboard-first-game-in-5-clicks-p1-m">9. Studio smoke test with synthetic mouse and keyboard: &quot;first game in 5 clicks&quot; (P1, M)</h4>
+<ul>
+<li><strong>Change:</strong> extend <code>editor/src/demo_script.cpp</code>, which already has scripted actions such as <code>open</code> for the export dialog, with <code>click &lt;widget label&gt;</code>, <code>key &lt;name&gt;</code> and <code>wait &lt;frames&gt;</code>. Inject real <code>SDL_EVENT_MOUSE_BUTTON_DOWN/UP</code> and <code>SDL_EVENT_KEY_DOWN</code> events through <code>SDL_PushEvent</code>, positioned at ImGui item rects looked up by ID. That way the full input path (SDL → platform → ImGui → editor) is exercised, unlike the current API-level tests.</li>
+<li><strong>Script:</strong> Launcher → New Project → No-Code Platformer → Create → Play → press D for 60 frames → Stop → File &gt; Export Game → Export.</li>
+<li><strong>Assertions:</strong> the player's x position increased; the export folder exists; zero error log lines.</li>
+<li><strong>Alternative:</strong> Dear ImGui Test Engine. Its free licence covers OSI-licensed open-source use, but it is non-MIT, so owner/legal review is needed (<a href="https://www.dearimgui.com/licenses/">licence</a>).</li>
+<li><strong>Verify:</strong> a new ctest <code>victus_studio_first_game</code> under <code>xvfb-run</code> plus lavapipe on Linux CI. The same test runs on macOS CI (Metal) and, after item 7, on Windows. It is the first time the Windows/macOS editor is driven end to end, even if not by a person.</li>
+</ul>
+<h4 id="10-os-integrated-packages-appimage-macos-app-windows-iconzip-and-studio-following-os-dpi-p1-m">10. OS-integrated packages: AppImage, macOS <code>.app</code>, Windows icon/zip, and Studio following OS DPI (P1, M)</h4>
+<ul>
+<li><strong>Changes:</strong>
+<ul>
+<li><code>tools/release/release.py</code>: on Linux, run pinned linuxdeploy with <code>--executable victus_editor --desktop-file packaging/linux/victus-studio.desktop --icon-file assets/brand/... --output appimage</code>. linuxdeploy is a build-time tool and is not redistributed;</li>
+<li>on macOS, assemble <code>VICTUS Studio.app</code> (bundle from item 3) and ad-hoc sign it with <code>codesign -s -</code>;</li>
+<li>on Windows, embed the icon and version resource (item 3);</li>
+<li>Studio DPI: in <code>editor/app/main.cpp:140</code>, set <code>default_ui_scale = 1.15f * SDL_GetWindowDisplayScale(window)</code> and clamp to the existing presets. Document that a user-chosen scale overrides it.</li>
+</ul>
+</li>
+<li><strong>Background [V]:</strong> the linuxdeploy flags are from the <a href="https://docs.appimage.org/packaging-guide/from-source/linuxdeploy-user-guide.html">AppImage docs</a>.</li>
+<li><strong>Owner actions [!]:</strong> Windows Authenticode via SignPath Foundation (free for OSS) or Azure Artifact Signing, and Apple notarisation, need owner accounts (<a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options">Microsoft Learn signing options</a>). They are not counted in this item.</li>
+<li><strong>Verify:</strong>
+<ul>
+<li>Linux CI runs <code>./VICTUS_Studio-x86_64.AppImage --appimage-extract-and-run --version</code> [U: add a <code>--version</code> flag to the editor if missing];</li>
+<li>macOS CI runs <code>codesign --verify</code> and <code>open -W -a &quot;VICTUS Studio.app&quot; --args --version</code>;</li>
+<li>a unit test of the scale function with injected display scales 1.0, 1.5 and 2.0.</li>
+</ul>
+</li>
+</ul>
+<h4 id="also-considered-not-in-top-10">Also considered (not in top 10)</h4>
+<ul>
+<li><strong>Android emulator lane (P1, M):</strong> KVM on Linux runners plus SwiftShader in the emulator. Acceptance: the APK installs, launches and logs 300 frames rendered. Needs a prototype; emulator GPU emulation behaviour is unverified [U].</li>
+<li><strong>Offline starter asset pack (P2, M):</strong> a CC0 bundle from Kenney or ambientCG shipped in the release archive and installed via <code>library::install</code>.</li>
+<li><strong>Event-sheet view over graph IR (P2, L):</strong> a GDevelop/Construct-style no-code logic view.</li>
+<li><strong><code>victus doctor</code> (P2, S):</strong> in the shipped CLI, reports the Vulkan/Metal device, display scale, curl presence and writable data dir, reusing <code>tools/setup/check_env.py</code> logic in C++.</li>
+<li><strong>Real migration path test (P2, S):</strong> in <code>tests/scene/migration_tests.cpp</code>.</li>
+</ul>
+<hr />
+<h3 id="4-dependency-status-summary-this-workstream">4. Dependency status summary (this workstream)</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>Pinned</th>
+<th>Latest upstream (date)</th>
+<th>Status</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDL3</td>
+<td>3.4.20</td>
+<td>3.4.22 (2026-12-01)</td>
+<td>Behind 1 patch; SDL_GPU Windows/Vulkan fixes</td>
+<td><a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">SDL releases</a></td>
+</tr>
+<tr>
+<td>Luau</td>
+<td>0.747</td>
+<td>0.751 (2026-12-18)</td>
+<td>Behind 4 weekly releases; runtime and debugger fixes</td>
+<td><a href="https://github.com/luau-lang/luau/releases/tag/0.751">Luau releases</a></td>
+</tr>
+<tr>
+<td>Dear ImGui</td>
+<td>v1.93.0-docking <code>b916186e</code></td>
+<td>v1.93.1 (2026-11-26)</td>
+<td>Behind 1 patch</td>
+<td><a href="https://github.com/ocornut/imgui/releases/tag/v1.93.1">ImGui releases</a></td>
+</tr>
+<tr>
+<td>zstd</td>
+<td>1.5.7</td>
+<td>v1.6.0 (2026-11-23)</td>
+<td><strong>Security release</strong> (CVE-2026-124851 per upstream; not in OSV on 2026-12-19)</td>
+<td><a href="https://github.com/facebook/zstd/releases/tag/v1.6.0">zstd v1.6.0</a></td>
+</tr>
+<tr>
+<td>Monocypher</td>
+<td>4.0.2</td>
+<td>4.0.3 (2026-06-15)</td>
+<td><strong>Security fix</strong> (Ed25519 timing leak)</td>
+<td><a href="https://github.com/LoupVaillant/Monocypher/releases/tag/4.0.3">Monocypher 4.0.3</a></td>
+</tr>
+<tr>
+<td>libdeflate</td>
+<td>1.27</td>
+<td>v1.27 (2026-12-01)</td>
+<td>Current</td>
+<td><a href="https://github.com/ebiggers/libdeflate/releases/tag/v1.27">libdeflate v1.27</a></td>
+</tr>
+<tr>
+<td>doctest</td>
+<td>2.5.3</td>
+<td>v2.5.3 (2026-07-06)</td>
+<td>Current (test-only)</td>
+<td>GitHub Releases API</td>
+</tr>
+<tr>
+<td>Android NDK</td>
+<td>r29 (29.0.14206865)</td>
+<td>r30 (2026-09-08); r31-beta1 (2026-12-01)</td>
+<td>Behind 1 stable</td>
+<td><a href="https://github.com/android/ndk/releases">NDK releases</a></td>
+</tr>
+<tr>
+<td>Gradle (CI)</td>
+<td>9.9.1</td>
+<td>v9.9.4 (2026-12-10)</td>
+<td>Behind patches (build-time)</td>
+<td><a href="https://github.com/gradle/gradle/releases">Gradle releases</a></td>
+</tr>
+<tr>
+<td>AGP</td>
+<td>9.5.1</td>
+<td>not verified [U]</td>
+<td>Unknown</td>
+<td>—</td>
+</tr>
+<tr>
+<td>system curl (Asset Store)</td>
+<td>OS-provided</td>
+<td>n/a</td>
+<td>Version varies per OS; inherits OS patching</td>
+<td><code>engine/library/include/victus/library/http.hpp</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Reference projects checked (not dependencies):</p>
+<ul>
+<li>Godot 4.8-stable (2026-12-10);</li>
+<li>GDevelop v5.6.289 (2026-12-09);</li>
+<li>Flecs v4.2.0 (2026-11-04);</li>
+<li>EnTT v4.0.0 (2026-07-23);</li>
+<li>luau-lsp 1.71.0 (2026-12-13);</li>
+<li>mesa-dist-win 26.3.2 (2026-12-18).</li>
+</ul>
+<p>All dates are from the GitHub Releases API on 2026-12-19.</p>
+<hr />
+<h3 id="5-uncertainties-and-things-not-verified">5. Uncertainties and things not verified</h3>
+<ul>
+<li>Build time from a clean machine on 2 cores and in CI is not measured here; CI build-and-test jobs take 1h16m–2h7m including tests [V: run durations].</li>
+<li>Whether the exported Windows game is a console-subsystem binary is inferred from the missing <code>WIN32_EXECUTABLE</code> in <code>apps/player/CMakeLists.txt</code>; no binary was inspected.</li>
+<li>Whether lavapipe from mesa-dist-win works with SDL_GPU on GitHub Windows runners is untested and needs a prototype (item 7).</li>
+<li>Whether zstd CVE-2026-124851 affects VICTUS's one-shot decompression paths is not established; the upgrade is recommended anyway.</li>
+<li>Dear ImGui Test Engine licence applicability to VICTUS forks needs owner/legal review.</li>
+<li>The latest AGP version and SDL3's display-scale API exact name were not verified in this session.</li>
+<li>No test, build, benchmark or device run was performed by this agent.</li>
+</ul>
+
+    <nav class="pager" aria-label="Next and previous"><a href="engine-ownership-and-research.html"><span>Previous</span>Engine ownership</a><a class="next" href="studio-redesign.html"><span>Next</span>Studio design</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#combined-priorities-normal-user-impact-first">Combined priorities (normal-user impact first)</a></li><li class="h2"><a href="#workstream-graphics-and-content">Workstream: Graphics and content</a></li><li class="h3"><a href="#1-matrix">1. Matrix</a></li><li class="h3"><a href="#2-per-component-notes">2. Per-component notes</a></li><li class="h3"><a href="#3-top-10-implementable-improvements-ranked-by-impact-on-normal-users">3. Top 10 implementable improvements (ranked by impact on NORMAL users)</a></li><li class="h3"><a href="#4-summary-of-upstream-status-checked-2026-12-19">4. Summary of upstream status (checked 2026-12-19)</a></li><li class="h2"><a href="#workstream-characters-simulation-and-media">Workstream: Characters, simulation and media</a></li><li class="h3"><a href="#1-ownership-matrix">1. Ownership matrix</a></li><li class="h3"><a href="#2-per-component-notes-1">2. Per-component notes</a></li><li class="h3"><a href="#3-top-10-implementable-improvements-ranked-by-impact-on-normal-users-1">3. Top 10 implementable improvements (ranked by impact on normal users)</a></li><li class="h3"><a href="#4-upstream-status-summary-gathered-2026-12-19">4. Upstream status summary (gathered 2026-12-19)</a></li><li class="h3"><a href="#5-open-questions--unverified">5. Open questions / unverified</a></li><li class="h2"><a href="#workstream-foundation-authoring-and-delivery">Workstream: Foundation, authoring and delivery</a></li><li class="h3"><a href="#0-executive-answer-why-normal-users-cannot-use-victus-yet">0. Executive answer: why normal users cannot use VICTUS yet</a></li><li class="h3"><a href="#1-component-matrix">1. Component matrix</a></li><li class="h3"><a href="#2-per-component-notes-2">2. Per-component notes</a></li><li class="h3"><a href="#3-top-10-implementable-improvements-ranked-by-normal-user-impact">3. Top 10 implementable improvements (ranked by normal-user impact)</a></li><li class="h3"><a href="#4-dependency-status-summary-this-workstream">4. Dependency status summary (this workstream)</a></li><li class="h3"><a href="#5-uncertainties-and-things-not-verified">5. Uncertainties and things not verified</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
