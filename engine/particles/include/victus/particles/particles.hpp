@@ -410,6 +410,10 @@ public:
     [[nodiscard]] std::span<const ParticleViewer> viewers() const noexcept { return viewers_; }
     // Force fields used by the last update (ADR-0346), in world space.
     [[nodiscard]] std::span<const ForceField> force_fields() const noexcept { return fields_; }
+    // Restricts the simulation to emitters the filter accepts (ADR-0484: Studio previews only
+    // the selected effect in edit mode). Rejected emitters lose their particles and runtime
+    // state, so they draw nothing; an empty filter (the default) simulates every emitter.
+    void set_filter(std::function<bool(scene::Entity)> filter) { filter_ = std::move(filter); }
 
 private:
     ParticleSettings settings_;
@@ -417,6 +421,7 @@ private:
     std::vector<ParticleViewer> viewers_;
     bool explicit_viewers_{false};
     std::vector<ForceField> fields_;
+    std::function<bool(scene::Entity)> filter_;
     struct Work;
     std::vector<Work> work_;
 };
@@ -427,6 +432,8 @@ void register_components();
 // Installs "particles.update" (Phase::PostUpdate, after scripts and physics moved the emitters).
 void add_particle_systems(gameplay::Simulation& sim, ParticleSystem& system);
 
+// Removes the runtime state (live particles, cycle time) of every emitter in `scene`.
+void clear_simulation(scene::Scene& scene);
 // Queues `count` extra particles on the next update (emitter need not be emitting).
 bool emit(scene::Scene& scene, scene::Entity e, std::uint32_t count);
 // Kills every live particle and restarts the cycle.

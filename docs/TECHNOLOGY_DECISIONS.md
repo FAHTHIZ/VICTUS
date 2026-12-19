@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0484: Particle effect preview in Studio edit mode
+
+Status: Accepted (2026-12-19)
+
+Context: Particles simulated only in Play: an edit-mode viewport showed every emitter as an empty gizmo, so tuning an effect meant Play, look, Stop, change a value, Play again. Every mainstream editor previews effects while editing: Unity simulates the selected Particle System hierarchy with a Scene-view overlay (Play/Pause/Restart/Stop, playback speed, time and particle count), Unreal's Niagara previews in the level viewport and the effect editor, Godot runs emitters with `emitting` in the editor.
+
+Decision: Studio runs a second `ParticleSystem` on the edit scene while editing. `ParticleSystem::set_filter` restricts it to the previewed emitters; rejected emitters lose their runtime state, so they draw nothing. The previewed effect is the selection's subtree widened to the highest ancestor whose other descendants are all effect parts (emitters, force fields, lights), so selecting one layer of a preset previews the whole preset, as Unity previews the root of a nested system. `Editor::EffectPreview` is Selected (default), All or Off (View > Effect Preview, or the overlay). The overlay at the viewport's lower right shows the name, time and live count with Pause, Restart, Stop, a 0.1x-4x speed and the All toggle; Emit appears when an emitter has Emitting off (gameplay-started effects) and fires one burst through `particles::emit` without touching the component. One-shot effects replay 0.75 s after every emitter finished. A step is clamped to 0.1 s so a stalled frame does not jump the effect ahead. The runtime state is the particles module's own unserialized component; `particles::clear_simulation` drops it when the preview stops, the mode changes, a different effect is selected and before Play. Play copies the scene through save/load, so preview particles cannot reach it either way. No physics collider is installed (there is no physics world while editing).
+
+Consequences: Effects can be tuned live in the inspector. The editor test checks: whole-preset selection, other effects stay empty, a saved-scene byte comparison before and after previewing (and after Play/Stop), pause, speed and step clamping, restart, one-shot replay, Emit on an idle emitter without changing it, All and Off, and that the frame loop drives the preview and Play clears it. No scrubbing or seeking yet: the particles module simulates forward only, so seeking would mean re-simulating from 0 (planned with a cap, like Unity's).
+
 ### ADR-0483: Constant-stack exec chains and an opt-in Direct3D 12 fallback
 
 Status: Accepted (2026-12-19)

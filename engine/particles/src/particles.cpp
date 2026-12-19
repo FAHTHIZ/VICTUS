@@ -1227,7 +1227,10 @@ void ParticleSystem::update(Scene& scene, float dt) {
     ecs::World& world = scene.world();
     std::vector<Entity> missing, orphans;
     world.each<ParticleEmitterComponent>([&](Entity e, ParticleEmitterComponent&) {
-        if (!world.has<EmitterState>(e)) missing.push_back(e);
+        const bool wanted = !filter_ || filter_(e);
+        const bool has = world.has<EmitterState>(e);
+        if (wanted && !has) missing.push_back(e);
+        if (!wanted && has) orphans.push_back(e); // filtered out (ADR-0484): drop its particles
     });
     world.each_excluding<EmitterState>(ecs::World::Exclude<ParticleEmitterComponent>{}, [&](Entity e, EmitterState&) { orphans.push_back(e); });
     for (const Entity e : missing) world.add<EmitterState>(e);
@@ -1448,6 +1451,13 @@ bool emit(Scene& scene, Entity e, std::uint32_t count) {
     auto* s = world.get<EmitterState>(e);
     s->pending = std::min(kHardCap, s->pending + std::min(count, kHardCap));
     return true;
+}
+
+void clear_simulation(Scene& scene) {
+    ecs::World& world = scene.world();
+    std::vector<Entity> all;
+    world.each<EmitterState>([&](Entity e, EmitterState&) { all.push_back(e); });
+    for (const Entity e : all) world.remove<EmitterState>(e);
 }
 
 bool reset(Scene& scene, Entity e) {

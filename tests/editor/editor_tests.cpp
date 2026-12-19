@@ -22,6 +22,8 @@
 #include "victus/graph/material_graph.hpp"
 #include "victus/script/script.hpp"
 #include "victus/tilemap/tilemap.hpp"
+#include "victus/particles/effects.hpp"
+#include "victus/particles/particles.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <fstream>
@@ -3469,4 +3471,142 @@ TEST_CASE("editor: New Scene keeps the HDR sky its sun is calibrated for, or a d
     CHECK(sun_intensity(s2) == doctest::Approx(scene::LightComponent{}.intensity));
     MESSAGE("New Scene viewport: " << hdr_clip * 100.0 << " % clipped white pixels with the HDR sky");
     CHECK(hdr_clip < 0.02); // the sky renders without blowing out
+}
+
+TEST_CASE("editor: particle effects preview in edit mode without touching the scene (ADR-0484)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "EffectPreview", "EffectPreview", "3d").ok());
+    h.frames(1);
+    auto& ed = *h.ed;
+    using Mode = editor::Editor::EffectPreview;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity fire = ed.add_effect("fire", scene::kNullEntity, {0, 0, 0});
+    const scene::Entity boom = ed.add_effect("explosion", scene::kNullEntity, {6, 0, 0});
+    REQUIRE_FALSE(fire.is_null());
+    REQUIRE_FALSE(boom.is_null());
+    const auto emitters_of = [&](scene::Entity root) {
+        std::vector<scene::Entity> out, todo{root};
+        while (!todo.empty()) {
+            const scene::Entity e = todo.back();
+            todo.pop_back();
+            if (s.world().has<particles::ParticleEmitterComponent>(e)) out.push_back(e);
+            for (const scene::Entity c : s.children(e)) todo.push_back(c);
+        }
+        return out;
+    };
+    const auto alive = [&](scene::Entity root) {
+        std::uint32_t n = 0;
+        for (const scene::Entity e : emitters_of(root)) n += particles::status(s, e).alive;
+        return n;
+    };
+    const auto fire_emitters = emitters_of(fire);
+    REQUIRE(fire_emitters.size() >= 2);
+    const std::string saved_before = json::stringify(s.save(), false);
+
+    // Nothing selected: nothing simulates.
+    ed.select(scene::kNullEntity);
+    CHECK(ed.effect_preview() == Mode::Selected); // on by default
+    ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(ed.effect_preview_root().is_null());
+    CHECK(alive(fire) == 0);
+
+    // Selecting one layer of the fire previews the whole preset and only it.
+    ed.select(fire_emitters.front());
+    CHECK(ed.effect_preview_root() == fire);
+    for (int i = 0; i < 30; ++i) ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(1.0f).epsilon(0.01));
+    CHECK(alive(fire) > 0);
+    CHECK(ed.effect_preview_particles() == alive(fire));
+    CHECK(alive(boom) == 0);
+    std::size_t layers_alive = 0;
+    for (const scene::Entity e : fire_emitters) layers_alive += particles::status(s, e).alive > 0;
+    CHECK(layers_alive >= 2);
+
+    // The preview changes nothing that is saved.
+    CHECK(json::stringify(s.save(), false) == saved_before);
+
+    // Pause freezes the effect; speed scales the clock.
+    ed.set_effect_preview_paused(true);
+    const float t_paused = ed.effect_preview_time();
+    const std::uint64_t emitted_paused = particles::status(s, fire_emitters.front()).emitted;
+    for (int i = 0; i < 10; ++i) ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(ed.effect_preview_time() == t_paused);
+    CHECK(particles::status(s, fire_emitters.front()).emitted == emitted_paused);
+    ed.set_effect_preview_paused(false);
+    ed.set_effect_preview_speed(0.5f);
+    ed.update_effect_preview(0.1f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(t_paused + 0.05f));
+    ed.set_effect_preview_speed(1.0f);
+    // A stalled frame never jumps the effect ahead by more than 0.1 s.
+    ed.update_effect_preview(5.0f);
+    CHECK(ed.effect_preview_time() == doctest::Approx(t_paused + 0.15f));
+
+    // Restart starts over.
+    ed.restart_effect_preview();
+    CHECK(ed.effect_preview_time() == 0.0f);
+    CHECK(alive(fire) == 0);
+
+    // Selecting the explosion moves the preview: the fire empties, the explosion plays once,
+    // then replays after a short pause.
+    ed.select(boom);
+    CHECK(ed.effect_preview_root() == boom);
+    ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(alive(fire) == 0);
+    for (int i = 0; i < 5; ++i) ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(alive(boom) > 0);
+    const float boom_len = particles::effect_duration(s, boom);
+    REQUIRE(boom_len > 0.0f);
+    bool replayed = false;
+    float last_t = ed.effect_preview_time();
+    for (int i = 0; i < static_cast<int>((boom_len + 2.0f) * 30.0f) && !replayed; ++i) {
+        ed.update_effect_preview(1.0f / 30.0f);
+        replayed = ed.effect_preview_time() < last_t;
+        last_t = ed.effect_preview_time();
+    }
+    CHECK(replayed);
+
+    // An emitter with Emitting off (started by gameplay) shows nothing until Emit fires a burst;
+    // the component is not changed.
+    {
+        // Component pointers do not survive the preview adding its runtime state (archetype moves).
+        const auto emitter = [&] { return s.world().get<particles::ParticleEmitterComponent>(fire_emitters.front()); };
+        REQUIRE(emitter() != nullptr);
+        emitter()->emitting = false;
+        ed.select(fire_emitters.front());
+        ed.update_effect_preview(1.0f / 30.0f);
+        CHECK(ed.effect_preview_has_idle_emitters());
+        particles::reset(s, fire_emitters.front());
+        ed.update_effect_preview(1.0f / 30.0f);
+        CHECK(particles::status(s, fire_emitters.front()).alive == 0);
+        CHECK(ed.emit_effect_preview() > 0);
+        ed.update_effect_preview(1.0f / 30.0f);
+        CHECK(particles::status(s, fire_emitters.front()).alive > 0);
+        CHECK_FALSE(emitter()->emitting);
+        emitter()->emitting = true;
+    }
+
+    // All previews every effect; Off clears every particle.
+    ed.set_effect_preview(Mode::All);
+    for (int i = 0; i < 10; ++i) ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(alive(fire) > 0);
+    CHECK(alive(boom) > 0);
+    ed.set_effect_preview(Mode::Off);
+    ed.update_effect_preview(1.0f / 30.0f);
+    CHECK(alive(fire) == 0);
+    CHECK(alive(boom) == 0);
+    CHECK(ed.effect_preview_particles() == 0);
+
+    // The overlay draws (and the frame loop drives the preview) without errors; Play clears it.
+    ed.set_effect_preview(Mode::Selected);
+    ed.select(fire);
+    h.frames(5);
+    CHECK(alive(fire) > 0);
+    ed.play();
+    h.frames(1);
+    CHECK(alive(fire) == 0); // the authored scene's preview state is gone during Play
+    ed.stop();
+    h.frames(1);
+    CHECK(json::stringify(s.save(), false) == saved_before);
 }

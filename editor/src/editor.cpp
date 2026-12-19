@@ -1545,6 +1545,7 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     gizmo_cancel(); // a half-finished drag never leaks into play mode
     end_sequence_preview(); // play the authored scene, not the previewed pose
     end_animation_preview();
+    stop_effect_preview(); // Play starts every effect from its first frame
     // Commit any in-flight inspector edit to the authored scene first.
     if (pending_dirty_ && !pending_before_.empty()) record_edit("Edit", std::move(pending_before_));
     pending_before_.clear();
