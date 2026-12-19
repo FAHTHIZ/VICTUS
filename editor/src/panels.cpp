@@ -2,6 +2,7 @@
 // Editor UI: launcher, dockspace workspace and panels (Dear ImGui).
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
+#include "studio_internal.hpp"
 
 #include "editor_client.hpp"
 
@@ -41,7 +42,7 @@ constexpr const char* kAssetsWindow = "Assets";
 
 bool color_edit(const char* label, math::Color& c, bool alpha = true) {
     float v[4] = {c.r, c.g, c.b, c.a};
-    const bool changed = kit::color_edit(label, v, alpha);
+    const bool changed = kit::color_edit(kit::prop(label), v, alpha);
     if (changed) c = {v[0], v[1], v[2], v[3]};
     return changed;
 }
@@ -75,14 +76,14 @@ void gradient_preview(const std::vector<scene::GradientKey>& keys) {
 
 bool vec3_edit(const char* label, math::Vec3& v, float speed = 0.05f) {
     float f[3] = {v.x, v.y, v.z};
-    const bool changed = ImGui::DragFloat3(label, f, speed, 0, 0, kit::fit_float_format(f, 3));
+    const bool changed = ImGui::DragFloat3(kit::prop(label), f, speed, 0, 0, kit::fit_float_format(f, 3));
     if (changed) v = {f[0], f[1], f[2]};
     return changed;
 }
 
 bool vec2_edit(const char* label, math::Vec2& v, float speed = 0.05f) {
     float f[2] = {v.x, v.y};
-    const bool changed = ImGui::DragFloat2(label, f, speed, 0, 0, kit::fit_float_format(f, 2));
+    const bool changed = ImGui::DragFloat2(kit::prop(label), f, speed, 0, 0, kit::fit_float_format(f, 2));
     if (changed) v = {f[0], f[1]};
     return changed;
 }
@@ -151,7 +152,9 @@ bool reference_field(const char* id_label, const std::string& display, const std
     bool changed = false;
     ImGui::PushID(id_label);
     const ImGuiStyle& st = ImGui::GetStyle();
-    const float full = ImGui::CalcItemWidth();
+    const bool row = kit::in_props(); // label-left property list (ADR-0450)
+    if (row) (void)kit::prop(display.c_str());
+    const float full = row ? ImGui::GetContentRegionAvail().x : ImGui::CalcItemWidth();
     const float h = ImGui::GetFrameHeight();
     const float main_w = std::max(h, full - h - st.ItemInnerSpacing.x);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
@@ -186,8 +189,10 @@ bool reference_field(const char* id_label, const std::string& display, const std
         changed = true;
     }
     ImGui::EndDisabled();
-    ImGui::SameLine(0, st.ItemInnerSpacing.x);
-    ImGui::TextUnformatted(display.c_str());
+    if (!row) {
+        ImGui::SameLine(0, st.ItemInnerSpacing.x);
+        ImGui::TextUnformatted(display.c_str());
+    }
     ImGui::SetNextWindowSizeConstraints(ImVec2(std::max(main_w, 280.0f), 0), ImVec2(FLT_MAX, h * 14));
     if (ImGui::BeginPopup("##refpick")) {
         static std::string query;
@@ -248,8 +253,8 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     const float lo = f.bounded() ? f.min : 0.0f, hi = f.bounded() ? f.max : 0.0f;
     bool changed = false;
     switch (f.kind) {
-    case scene::FieldKind::Bool: changed = ImGui::Checkbox(label, &f.ref<bool>(comp)); break;
-    case scene::FieldKind::Float: changed = ImGui::DragFloat(label, &f.ref<float>(comp), speed, lo, hi, "%.3f"); break;
+    case scene::FieldKind::Bool: changed = ImGui::Checkbox(kit::prop(label), &f.ref<bool>(comp)); break;
+    case scene::FieldKind::Float: changed = ImGui::DragFloat(kit::prop(label), &f.ref<float>(comp), speed, lo, hi, "%.3f"); break;
     case scene::FieldKind::Int:
     case scene::FieldKind::UInt: {
         if (f.hint == "bitmask16") {
@@ -272,7 +277,7 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
             break;
         }
         int v = static_cast<int>(f.get_int(comp));
-        if (ImGui::DragInt(label, &v, 0.1f, static_cast<int>(lo), static_cast<int>(hi))) {
+        if (ImGui::DragInt(kit::prop(label), &v, 0.1f, static_cast<int>(lo), static_cast<int>(hi))) {
             if (f.kind == scene::FieldKind::UInt && v < 0) v = 0;
             f.set_int(comp, v);
             changed = true;
@@ -397,7 +402,7 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     case scene::FieldKind::Color: changed = color_edit(label, f.ref<math::Color>(comp)); break;
     case scene::FieldKind::String: {
         auto& str = f.ref<std::string>(comp);
-        changed = ImGui::InputText(label, &str);
+        changed = ImGui::InputText(kit::prop(label), &str);
         // Asset-path fields accept a drop from the asset table when the kind matches the hint.
         const assets::AssetKind want = f.hint == "audio"           ? assets::AssetKind::Audio
                                        : f.hint == "sequence"      ? assets::AssetKind::Sequence
@@ -422,7 +427,7 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
         int cur = static_cast<int>(f.get_int(comp));
         const std::string preview =
             cur >= 0 && cur < static_cast<int>(f.enum_names.size()) ? kit::humanize(f.enum_names[cur]) : "?";
-        if (ImGui::BeginCombo(label, preview.c_str())) {
+        if (ImGui::BeginCombo(kit::prop(label), preview.c_str())) {
             for (int i = 0; i < static_cast<int>(f.enum_names.size()); ++i) {
                 const std::string item = kit::humanize(f.enum_names[i]) + "##" + f.enum_names[i];
                 if (ImGui::Selectable(item.c_str(), i == cur) && i != cur) {
@@ -480,6 +485,12 @@ std::string asset_label(assets::AssetDatabase* db, const Uuid& id) {
 }
 
 } // namespace
+
+kit::Icon studio_entity_icon(scene::Scene& s, scene::Entity e, ImVec4& tint) { return entity_icon(s, e, tint); }
+
+bool edit_reflected_field(const scene::FieldInfo& field, void* component, assets::AssetDatabase* db, const scene::Scene* scene) {
+    return field_edit(field, component, db, scene);
+}
 
 // ---- frame --------------------------------------------------------------------------------------
 
@@ -577,6 +588,7 @@ void Editor::draw_workspace(float) {
     ImGui::BeginDisabled(stopped);
     draw_menu_bar();
     draw_toolbar();
+    draw_workspace_bar();
     ImGui::EndDisabled();
     const float status_h = ImGui::GetFrameHeight();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -630,6 +642,12 @@ void Editor::draw_workspace(float) {
     draw_plugins_panel();
     draw_behavior_tree_editor();
     draw_ui_editor();
+    draw_place_panel();
+    draw_systems_panel();
+    draw_environment_panel();
+    draw_character_creator();
+    draw_audio_mixer();
+    draw_world_panel();
     draw_trash();
     draw_scene_versions();
     draw_asset_dialogs();
@@ -1656,12 +1674,20 @@ bool Editor::inspect_components(Entity e) {
     Scene& s = active_scene();
     ecs::World& w = s.world();
     bool changed = false;
-    const ImGuiTreeNodeFlags header = ImGuiTreeNodeFlags_DefaultOpen;
+    changed |= draw_inspector_header(e);
+    kit::begin_props();
+    struct PropsScope {
+        PropsScope() = default;
+        PropsScope(const PropsScope&) = delete;
+        PropsScope& operator=(const PropsScope&) = delete;
+        ~PropsScope() { kit::end_props(); }
+    } props_scope;
+    // The property filter (ADR-0450): hides components whose name does not match and, inside
+    // reflected components, the fields that do not match.
+    const auto shown = [this](std::string_view name) { return inspector_filter_.empty() || kit::contains_icase(name, inspector_filter_); };
 
-    if (Name* n = w.get<Name>(e)) changed |= ImGui::InputText("Name", &n->value);
-    ImGui::TextDisabled("UUID %s", s.uuid(e).to_string().c_str());
-
-    if (Transform* t = w.get<Transform>(e); t && ImGui::CollapsingHeader("Transform", header)) {
+    if (Transform* t = w.get<Transform>(e); t && shown("Transform Position Rotation Scale") &&
+                                             kit::component_card("Transform", kit::Icon::Move, ui::tokens::kAccent, nullptr)) {
         changed |= vec3_edit("Position", t->position);
         // Euler editing with a cache so values do not jump while dragging.
         if (euler_cache_.entity != s.uuid(e) || !(euler_cache_.rotation == t->rotation)) {
@@ -1678,52 +1704,56 @@ bool Editor::inspect_components(Entity e) {
     }
     bool remove_camera = false, remove_light = false, remove_mesh = false, remove_sprite = false, remove_rot = false,
          remove_osc = false, remove_script = false;
-    const auto removable = [](const char* label, bool& remove) {
+    // A component card with a remove button; the icon and stripe come from the category.
+    const auto removable = [&shown](const char* label, bool& remove, std::string_view category = "Gameplay") {
+        const char* end = ImGui::FindRenderedTextEnd(label);
+        if (!shown(std::string_view(label, static_cast<std::size_t>(end - label)))) return false;
         bool keep = true;
-        const bool open = ImGui::CollapsingHeader(label, &keep, ImGuiTreeNodeFlags_DefaultOpen);
+        const kit::CategoryStyle cs = kit::category_style(category);
+        const bool open = kit::component_card(label, cs.icon, cs.color, &keep);
         if (!keep) remove = true;
         return open;
     };
-    if (auto* c = w.get<CameraComponent>(e); c && removable("Camera", remove_camera)) {
+    if (auto* c = w.get<CameraComponent>(e); c && removable("Camera", remove_camera, "Rendering")) {
         int proj = static_cast<int>(c->projection);
-        if (ImGui::Combo("Projection", &proj, "Perspective\0Orthographic\0")) {
+        if (ImGui::Combo(kit::prop("Projection"), &proj, "Perspective\0Orthographic\0")) {
             c->projection = static_cast<CameraComponent::Projection>(proj);
             changed = true;
         }
         if (c->projection == CameraComponent::Projection::Perspective)
-            changed |= ImGui::DragFloat("Field of View", &c->fov_y_degrees, 0.2f, 5.0f, 170.0f, "%.1f deg");
+            changed |= ImGui::DragFloat(kit::prop("Field of View"), &c->fov_y_degrees, 0.2f, 5.0f, 170.0f, "%.1f deg");
         else {
-            changed |= ImGui::DragFloat("Ortho Height", &c->ortho_height, 0.05f, 0.01f, 10000.0f);
-            changed |= ImGui::Checkbox("Pixel Snap", &c->pixel_snap);
+            changed |= ImGui::DragFloat(kit::prop("Ortho Height"), &c->ortho_height, 0.05f, 0.01f, 10000.0f);
+            changed |= ImGui::Checkbox(kit::prop("Pixel Snap"), &c->pixel_snap);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("2D: round the camera position to whole screen pixels");
         }
-        changed |= ImGui::DragFloat("Near", &c->z_near, 0.01f, 0.001f, c->z_far);
-        changed |= ImGui::DragFloat("Far", &c->z_far, 1.0f, c->z_near, 100000.0f);
-        changed |= ImGui::Checkbox("Primary", &c->primary);
+        changed |= ImGui::DragFloat(kit::prop("Near"), &c->z_near, 0.01f, 0.001f, c->z_far);
+        changed |= ImGui::DragFloat(kit::prop("Far"), &c->z_far, 1.0f, c->z_near, 100000.0f);
+        changed |= ImGui::Checkbox(kit::prop("Primary"), &c->primary);
     }
-    if (auto* l = w.get<LightComponent>(e); l && removable("Light", remove_light)) {
+    if (auto* l = w.get<LightComponent>(e); l && removable("Light", remove_light, "Rendering")) {
         int type = static_cast<int>(l->type);
-        if (ImGui::Combo("Type", &type, "Directional\0Point\0Spot\0Area\0")) {
+        if (ImGui::Combo(kit::prop("Type"), &type, "Directional\0Point\0Spot\0Area\0")) {
             l->type = static_cast<LightComponent::Type>(type);
             changed = true;
         }
-        changed |= ImGui::Checkbox("Enabled", &l->enabled);
+        changed |= ImGui::Checkbox(kit::prop("Enabled"), &l->enabled);
         changed |= color_edit("Color", l->color, false);
-        changed |= ImGui::DragFloat("Intensity", &l->intensity, 0.05f, 0.0f, 1000.0f);
-        if (l->type != LightComponent::Type::Directional) changed |= ImGui::DragFloat("Range", &l->range, 0.05f, 0.01f, 1000.0f);
+        changed |= ImGui::DragFloat(kit::prop("Intensity"), &l->intensity, 0.05f, 0.0f, 1000.0f);
+        if (l->type != LightComponent::Type::Directional) changed |= ImGui::DragFloat(kit::prop("Range"), &l->range, 0.05f, 0.01f, 1000.0f);
         if (l->type == LightComponent::Type::Spot) {
-            changed |= ImGui::DragFloat("Inner Angle", &l->inner_angle_degrees, 0.25f, 0.0f, l->outer_angle_degrees, "%.1f deg");
-            changed |= ImGui::DragFloat("Outer Angle", &l->outer_angle_degrees, 0.25f, 0.1f, 89.5f, "%.1f deg");
+            changed |= ImGui::DragFloat(kit::prop("Inner Angle"), &l->inner_angle_degrees, 0.25f, 0.0f, l->outer_angle_degrees, "%.1f deg");
+            changed |= ImGui::DragFloat(kit::prop("Outer Angle"), &l->outer_angle_degrees, 0.25f, 0.1f, 89.5f, "%.1f deg");
         }
         if (l->type == LightComponent::Type::Point) {
-            changed |= ImGui::DragFloat("Radius", &l->radius, 0.01f, 0.0f, 100.0f, "%.2f m");
+            changed |= ImGui::DragFloat(kit::prop("Radius"), &l->radius, 0.01f, 0.0f, 100.0f, "%.2f m");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Size of the bulb: larger gives softer, wider highlights");
         }
         if (l->type == LightComponent::Type::Area) {
-            changed |= ImGui::DragFloat("Width", &l->width, 0.01f, 0.01f, 1000.0f, "%.2f m");
-            changed |= ImGui::DragFloat("Height", &l->height, 0.01f, 0.01f, 1000.0f, "%.2f m");
+            changed |= ImGui::DragFloat(kit::prop("Width"), &l->width, 0.01f, 0.01f, 1000.0f, "%.2f m");
+            changed |= ImGui::DragFloat(kit::prop("Height"), &l->height, 0.01f, 0.01f, 1000.0f, "%.2f m");
         }
-        changed |= ImGui::Checkbox("Shadows", &l->shadows);
+        changed |= ImGui::Checkbox(kit::prop("Shadows"), &l->shadows);
         if (l->type == LightComponent::Type::Area && !l->baked && ImGui::IsItemHovered())
             ImGui::SetTooltip("Area lights cast shadows only when Baked");
         if (l->type == LightComponent::Type::Spot) {
@@ -1739,24 +1769,24 @@ bool Editor::inspect_components(Entity e) {
                                              "Texture tiled across the world as seen from the sun (leaf dapples, window "
                                              "frames, caustics): its colour tints the sunlight.");
             if (!l->cookie.is_nil()) {
-                changed |= ImGui::DragFloat("Cookie Size", &l->cookie_size, 0.1f, 0.01f, 10000.0f, "%.2f m");
+                changed |= ImGui::DragFloat(kit::prop("Cookie Size"), &l->cookie_size, 0.1f, 0.01f, 10000.0f, "%.2f m");
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Metres covered by one repeat of the cookie");
             }
         }
         if (l->type != LightComponent::Type::Directional) {
-            changed |= ImGui::Checkbox("Baked", &l->baked);
+            changed |= ImGui::Checkbox(kit::prop("Baked"), &l->baked);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Bake Lighting stores this light (with soft shadows) in the lightmap and light probes;\n"
                                   "it is then not lit in real time while that lightmap is loaded");
         }
     }
-    if (auto* m = w.get<MeshRendererComponent>(e); m && removable("Mesh Renderer", remove_mesh)) {
+    if (auto* m = w.get<MeshRendererComponent>(e); m && removable("Mesh Renderer", remove_mesh, "Rendering")) {
         if (m->mesh_asset.is_nil()) {
             static constexpr const char* kPrims[] = {"cube", "sphere", "plane", "cylinder"};
             int cur = 0;
             for (int i = 0; i < 4; ++i)
                 if (m->primitive == kPrims[i]) cur = i;
-            if (ImGui::Combo("Primitive", &cur, "cube\0sphere\0plane\0cylinder\0")) {
+            if (ImGui::Combo(kit::prop("Primitive"), &cur, "cube\0sphere\0plane\0cylinder\0")) {
                 m->primitive = kPrims[cur];
                 changed = true;
             }
@@ -1793,19 +1823,18 @@ bool Editor::inspect_components(Entity e) {
         }
         changed |= color_edit(m->material_asset.is_nil() ? "Base Color" : "Tint", m->base_color);
         if (m->material_asset.is_nil()) {
-            changed |= ImGui::SliderFloat("Metallic", &m->metallic, 0.0f, 1.0f);
-            changed |= ImGui::SliderFloat("Roughness", &m->roughness, 0.0f, 1.0f);
+            changed |= ImGui::SliderFloat(kit::prop("Metallic"), &m->metallic, 0.0f, 1.0f);
+            changed |= ImGui::SliderFloat(kit::prop("Roughness"), &m->roughness, 0.0f, 1.0f);
         }
-        changed |= ImGui::Checkbox("Cast Shadows", &m->cast_shadows);
-        ImGui::SameLine();
-        changed |= ImGui::Checkbox("Visible", &m->visible);
-        changed |= ImGui::Checkbox("Static Lighting", &m->lightmapped);
+        changed |= ImGui::Checkbox(kit::prop("Cast Shadows"), &m->cast_shadows);
+        changed |= ImGui::Checkbox(kit::prop("Visible"), &m->visible);
+        changed |= ImGui::Checkbox(kit::prop("Static Lighting"), &m->lightmapped);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Receives baked lighting (lightmap) after Bake Lighting. The object must not move afterwards.");
         {
             static const char* kLayers[] = {"All views", "Reflections only", "Main view only"};
             int layer = static_cast<int>(m->layer);
-            if (ImGui::Combo("Render Layer", &layer, kLayers, 3)) {
+            if (ImGui::Combo(kit::prop("Render Layer"), &layer, kLayers, 3)) {
                 m->layer = static_cast<RenderLayer>(layer);
                 changed = true;
             }
@@ -1815,7 +1844,7 @@ bool Editor::inspect_components(Entity e) {
         {
             // Peripheral visibility (ADR-0284).
             bool on = m->peripheral_outer > 0.0f;
-            if (ImGui::Checkbox("Peripheral Only", &on)) {
+            if (ImGui::Checkbox(kit::prop("Peripheral Only"), &on)) {
                 m->peripheral_inner = on ? 10.0f : 0.0f;
                 m->peripheral_outer = on ? 30.0f : 0.0f;
                 changed = true;
@@ -1824,7 +1853,7 @@ bool Editor::inspect_components(Entity e) {
                 ImGui::SetTooltip("Hidden when looked at directly; fades in towards the edge of view.");
             if (on) {
                 float range[2] = {m->peripheral_inner, m->peripheral_outer};
-                if (ImGui::DragFloat2("Hidden / Solid Angle", range, 0.25f, 0.0f, 180.0f, "%.1f deg")) {
+                if (ImGui::DragFloat2(kit::prop("Hidden / Solid Angle"), range, 0.25f, 0.0f, 180.0f, "%.1f deg")) {
                     m->peripheral_outer = std::clamp(range[1], 0.1f, 180.0f);
                     m->peripheral_inner = std::clamp(range[0], 0.0f, m->peripheral_outer);
                     changed = true;
@@ -1832,7 +1861,7 @@ bool Editor::inspect_components(Entity e) {
             }
         }
     }
-    if (auto* sp = w.get<SpriteComponent>(e); sp && removable("Sprite", remove_sprite)) {
+    if (auto* sp = w.get<SpriteComponent>(e); sp && removable("Sprite", remove_sprite, "Rendering")) {
         ImGui::Text("Texture: %s", asset_label(db_.get(), sp->texture_asset).c_str());
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
@@ -1877,25 +1906,24 @@ bool Editor::inspect_components(Entity e) {
         changed |= vec2_edit("Size", sp->size);
         changed |= vec2_edit("Pivot", sp->pivot, 0.01f);
         changed |= color_edit("Tint", sp->tint);
-        changed |= ImGui::DragInt("Layer", &sp->layer);
-        changed |= ImGui::Checkbox("Flip X", &sp->flip_x);
-        ImGui::SameLine();
-        changed |= ImGui::Checkbox("Flip Y", &sp->flip_y);
-        changed |= ImGui::Checkbox("Unlit", &sp->unlit);
-        changed |= ImGui::Checkbox("Visible", &sp->visible);
+        changed |= ImGui::DragInt(kit::prop("Layer"), &sp->layer);
+        changed |= ImGui::Checkbox(kit::prop("Flip X"), &sp->flip_x);
+        changed |= ImGui::Checkbox(kit::prop("Flip Y"), &sp->flip_y);
+        changed |= ImGui::Checkbox(kit::prop("Unlit"), &sp->unlit);
+        changed |= ImGui::Checkbox(kit::prop("Visible"), &sp->visible);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ignore lights: 2D lights in 2D scenes, the sun and lamps in 3D scenes");
         if (ImGui::TreeNodeEx("In 3D scenes", ImGuiTreeNodeFlags_SpanAvailWidth)) {
             static constexpr const char* kFacing[] = {"Fixed", "Face camera (upright)", "Face camera (fully)"};
             int facing = static_cast<int>(sp->billboard);
-            if (ImGui::Combo("Facing", &facing, kFacing, 3)) {
+            if (ImGui::Combo(kit::prop("Facing"), &facing, kFacing, 3)) {
                 sp->billboard = static_cast<SpriteComponent::Billboard>(facing);
                 changed = true;
             }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Fixed keeps the card in its own XY plane. Upright turns it to the camera around the\n"
                                   "vertical axis (characters, trees); fully also tilts it (signs, effects).");
-            changed |= ImGui::Checkbox("Cast Shadows", &sp->cast_shadows);
-            changed |= ImGui::SliderFloat("Alpha Cutoff", &sp->alpha_cutoff, 0.0f, 1.0f, "%.2f");
+            changed |= ImGui::Checkbox(kit::prop("Cast Shadows"), &sp->cast_shadows);
+            changed |= ImGui::SliderFloat(kit::prop("Alpha Cutoff"), &sp->alpha_cutoff, 0.0f, 1.0f, "%.2f");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pixels more transparent than this are cut out (0 = draw the whole quad)");
             ImGui::TreePop();
         }
@@ -1903,7 +1931,7 @@ bool Editor::inspect_components(Entity e) {
             ImGui::TextDisabled("UV region set by the Sprite Animator");
         } else {
             float uv[4] = {sp->uv.x, sp->uv.y, sp->uv.z, sp->uv.w};
-            if (ImGui::DragFloat4("UV Region", uv, 0.001f, 0.0f, 1.0f, kit::fit_float_format(uv, 4))) {
+            if (ImGui::DragFloat4(kit::prop("UV Region"), uv, 0.001f, 0.0f, 1.0f, kit::fit_float_format(uv, 4))) {
                 sp->uv = {uv[0], uv[1], uv[2], uv[3]};
                 changed = true;
             }
@@ -1912,25 +1940,25 @@ bool Editor::inspect_components(Entity e) {
     }
     if (auto* r = w.get<gameplay::RotatorComponent>(e); r && removable("Rotator", remove_rot)) {
         changed |= vec3_edit("Axis", r->axis, 0.01f);
-        changed |= ImGui::DragFloat("Degrees / s", &r->degrees_per_second, 0.5f);
+        changed |= ImGui::DragFloat(kit::prop("Degrees / s"), &r->degrees_per_second, 0.5f);
     }
     if (auto* o = w.get<gameplay::OscillatorComponent>(e); o && removable("Oscillator", remove_osc)) {
         changed |= vec3_edit("Amplitude", o->amplitude, 0.01f);
-        changed |= ImGui::DragFloat("Frequency (Hz)", &o->frequency, 0.01f, 0.0f, 100.0f);
-        changed |= ImGui::DragFloat("Phase (rad)", &o->phase, 0.01f);
+        changed |= ImGui::DragFloat(kit::prop("Frequency (Hz)"), &o->frequency, 0.01f, 0.0f, 100.0f);
+        changed |= ImGui::DragFloat(kit::prop("Phase (rad)"), &o->phase, 0.01f);
     }
-    if (auto* sc = w.get<script::ScriptComponent>(e); sc && removable("Script", remove_script)) changed |= inspect_script(*sc);
+    if (auto* sc = w.get<script::ScriptComponent>(e); sc && removable("Script", remove_script, "Script")) changed |= inspect_script(*sc);
     // Gameplay framework state: items can be edited (a starting Key), timers and attributes are
     // shown as they run so play mode shows what the game is doing.
     bool remove_inv = false, remove_timers = false, remove_attrs = false;
     if (auto* inv = w.get<gameplay::InventoryComponent>(e); inv && removable("Inventory", remove_inv)) {
         int cap = static_cast<int>(inv->capacity);
-        if (ImGui::DragInt("Slots", &cap, 0.2f, 0, 1 << 16)) {
+        if (ImGui::DragInt(kit::prop("Slots"), &cap, 0.2f, 0, 1 << 16)) {
             inv->capacity = static_cast<std::uint32_t>(std::max(cap, 0));
             changed = true;
         }
         int stack = static_cast<int>(inv->max_stack);
-        if (ImGui::DragInt("Per Stack", &stack, 0.2f, 1, 1 << 30)) {
+        if (ImGui::DragInt(kit::prop("Per Stack"), &stack, 0.2f, 1, 1 << 30)) {
             inv->max_stack = static_cast<std::uint32_t>(std::max(stack, 1));
             changed = true;
         }
@@ -1940,11 +1968,11 @@ bool Editor::inspect_components(Entity e) {
             ImGui::PushID(static_cast<int>(i));
             auto& st = inv->slots[i];
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
-            changed |= ImGui::InputTextWithHint("##item", "Item name", &st.item);
+            changed |= ImGui::InputTextWithHint(kit::prop("##item"), "Item name", &st.item);
             ImGui::SameLine();
             int n = static_cast<int>(st.count);
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - 8);
-            if (ImGui::DragInt("##count", &n, 0.1f, 1, 1 << 30)) {
+            if (ImGui::DragInt(kit::prop("##count"), &n, 0.1f, 1, 1 << 30)) {
                 st.count = static_cast<std::uint32_t>(std::max(n, 1));
                 changed = true;
             }
@@ -2011,10 +2039,25 @@ bool Editor::inspect_components(Entity e) {
         if (!comp) continue;
         ImGui::PushID(schema->name.c_str());
         bool remove = false;
-        const std::string comp_header = kit::humanize(schema->name) + "###" + schema->name;
-        if (removable(comp_header.c_str(), remove)) {
+        const std::string pretty = kit::humanize(schema->name);
+        const std::string comp_header = pretty + "###" + schema->name;
+        // With a filter, a component shows when its name or any of its fields match.
+        const bool name_match = shown(pretty) || shown(schema->category);
+        bool any_field = false;
+        if (!name_match)
+            for (const auto& f : schema->fields) any_field = any_field || shown(kit::humanize(f.label.empty() ? f.name : f.label));
+        if (!name_match && !any_field) {
+            ImGui::PopID();
+            continue;
+        }
+        if (any_field) ImGui::SetNextItemOpen(true);
+        const kit::CategoryStyle cs = kit::category_style(schema->category);
+        bool keep_comp = true;
+        const std::string_view badge = experience_ == Experience::Expert ? std::string_view(schema->category) : std::string_view{};
+        if (kit::component_card(comp_header.c_str(), cs.icon, cs.color, &keep_comp, badge)) {
             const std::vector<std::string> overridden = prefab_overridden_fields(s, e, schema->name);
             for (const auto& f : schema->fields) {
+                if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) continue;
                 changed |= field_edit(f, comp, db_.get(), &s);
                 // Overridden prefab fields (ADR-0297): an accent bar at the left edge and a
                 // right-click "Revert to prefab".
@@ -2059,6 +2102,7 @@ bool Editor::inspect_components(Entity e) {
                 ImGui::PopID();
             }
         }
+        if (!keep_comp) remove = true;
         if (remove) remove_schema = schema;
         ImGui::PopID();
     }
@@ -2067,7 +2111,7 @@ bool Editor::inspect_components(Entity e) {
         changed = true;
     }
     if (const auto* u = w.get<UnknownComponents>(e); u && !u->components.empty()) {
-        if (ImGui::CollapsingHeader("Unknown Components")) {
+        if (experience_ != Experience::Guided && ImGui::CollapsingHeader("Unknown Components")) {
             for (const auto& [name, value] : u->components) ImGui::BulletText("%s (preserved)", name.c_str());
         }
     }
@@ -2108,8 +2152,8 @@ bool Editor::inspect_components(Entity e) {
 // Script path (drop a .luau asset), enable toggle, and the module's public fields. Fields keep the
 // script's default until edited; edited values are stored as per-entity overrides.
 bool Editor::inspect_script(script::ScriptComponent& c) {
-    bool changed = ImGui::Checkbox("Enabled", &c.enabled);
-    changed |= ImGui::InputTextWithHint("Script", "scripts/name.luau", &c.script);
+    bool changed = ImGui::Checkbox(kit::prop("Enabled"), &c.enabled);
+    changed |= ImGui::InputTextWithHint(kit::prop("Script"), "scripts/name.luau", &c.script);
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
             Uuid id;
@@ -2144,17 +2188,17 @@ bool Editor::inspect_script(script::ScriptComponent& c) {
         json::Value next;
         if (cur.is_number()) {
             float f = static_cast<float>(cur.as_number());
-            if ((edited = ImGui::DragFloat(prop_label.c_str(), &f, 0.05f))) next = json::Value(static_cast<double>(f));
+            if ((edited = ImGui::DragFloat(kit::prop(prop_label.c_str()), &f, 0.05f))) next = json::Value(static_cast<double>(f));
         } else if (cur.is_bool()) {
             bool b = cur.as_bool();
-            if ((edited = ImGui::Checkbox(prop_label.c_str(), &b))) next = json::Value(b);
+            if ((edited = ImGui::Checkbox(kit::prop(prop_label.c_str()), &b))) next = json::Value(b);
         } else if (cur.is_string()) {
             std::string str = cur.as_string();
-            if ((edited = ImGui::InputText(prop_label.c_str(), &str))) next = json::Value(str);
+            if ((edited = ImGui::InputText(kit::prop(prop_label.c_str()), &str))) next = json::Value(str);
         } else if (cur.is_array() && cur.size() == 3) {
             float v[3];
             for (std::size_t i = 0; i < 3; ++i) v[i] = static_cast<float>(cur[i].as_number());
-            if ((edited = ImGui::DragFloat3(prop_label.c_str(), v, 0.05f))) {
+            if ((edited = ImGui::DragFloat3(kit::prop(prop_label.c_str()), v, 0.05f))) {
                 next = json::Value::array();
                 for (float x : v) next.push(json::Value(static_cast<double>(x)));
             }

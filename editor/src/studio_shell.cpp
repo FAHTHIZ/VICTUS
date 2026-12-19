@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: Apache-2.0
+// Studio 2 shell (ADR-0450, ADR-0451): workspace tabs and the experience level under the
+// toolbar, the Inspector header card, and the undo helpers the new panels share.
+#include "victus/editor/editor.hpp"
+#include "studio_internal.hpp"
+#include "widgets.hpp"
+
+#include "victus/render/scene_renderer.hpp"
+#include "victus/scene/prefab.hpp"
+
+#include <imgui.h>
+#include <imgui_internal.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <string>
+
+namespace victus::editor {
+
+using namespace scene;
+
+const char* experience_name(Experience e) noexcept {
+    switch (e) {
+    case Experience::Guided:
+        return "Guided";
+    case Experience::Creator:
+        return "Creator";
+    case Experience::Expert:
+        return "Expert";
+    case Experience::Count:
+        break;
+    }
+    return "";
+}
+
+std::span<const WorkspaceTab> workspace_tabs() noexcept {
+    static constexpr std::array<WorkspaceTab, 9> kTabs = {{
+        {"Build", Layout::Default, "Place objects, set them up and play: the usual starting point"},
+        {"World", Layout::LevelDesign, "A large viewport for levels: terrain, placement, streaming worlds"},
+        {"Logic", Layout::Scripting, "Visual scripts, behaviour trees and Luau, with the debugger"},
+        {"Art", Layout::Art, "Materials, sky, lighting, post-processing and bakes"},
+        {"Animate", Layout::Animation, "Animation clips, state machines and the Sequencer timeline"},
+        {"Characters", Layout::Characters, "Create humans with sliders, then rig, animate and ragdoll them"},
+        {"Audio", Layout::Audio, "Mixer buses, sound sources, reverb zones and acoustics"},
+        {"UI", Layout::Interface, "HUDs and menus in the UI Editor"},
+        {"Debug", Layout::Debugging, "Profiler, systems, network, AI and script debugging"},
+    }};
+    return kTabs;
+}
+
+void Editor::set_experience(Experience e) {
+    if (e == Experience::Count || e == experience_) return;
+    experience_ = e;
+    save_preferences();
+    switch (e) {
+    case Experience::Guided:
+        notify("Guided: fewer settings at once, with tips. Change it any time under the toolbar.");
+        if (!guide_dismissed_) show_getting_started_ = true;
+        break;
+    case Experience::Creator:
+        notify("Creator: the everyday set of tools and settings.");
+        break;
+    case Experience::Expert:
+        notify("Expert: every setting, IDs, categories and denser panels.");
+        break;
+    case Experience::Count:
+        break;
+    }
+}
+
+void Editor::draw_workspace_bar() {
+    namespace tk = ui::tokens;
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
+    const float h = ImGui::GetFrameHeight() + tk::kSpace1 * 2.0f;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tk::kSpace3, tk::kSpace1));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tk::kSpace1, tk::kSpace1));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, tk::kSurfaceBase);
+    if (ImGui::BeginViewportSideBar("##workspacebar", vp, ImGuiDir_Up, h, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const bool custom = !active_custom_layout_.empty();
+        // Left: one tab per workspace; the active one is underlined in the accent colour.
+        for (const WorkspaceTab& t : workspace_tabs()) {
+            const bool on = !custom && layout_ == t.layout;
+            ImGui::SameLine();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const ImVec2 ts = ImGui::CalcTextSize(t.name);
+            const ImVec2 sz(ts.x + tk::kSpace4 * 2.0f, ImGui::GetFrameHeight());
+            ImGui::PushID(t.name);
+            if (ImGui::InvisibleButton("##ws", sz)) apply_layout(t.layout);
+            const bool hov = ImGui::IsItemHovered();
+            ImGui::PopID();
+            kit::mark_anchor((std::string("workspace.") + t.name).c_str());
+            if (hov || on)
+                dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), ImGui::GetColorU32(on ? tk::kSurfaceRaised : tk::kSurfacePanel), tk::kRadius);
+            if (on) dl->AddRectFilled(ImVec2(p.x + tk::kSpace3, p.y + sz.y - 2.0f), ImVec2(p.x + sz.x - tk::kSpace3, p.y + sz.y), ImGui::GetColorU32(tk::kAccent), 1.0f);
+            dl->AddText(ImVec2(p.x + tk::kSpace4, p.y + (sz.y - ts.y) * 0.5f), ImGui::GetColorU32(on ? tk::kText : tk::kTextMuted), t.name);
+            if (hov) ImGui::SetTooltip("%s workspace\n%s", t.name, t.hint);
+        }
+        if (custom) {
+            ImGui::SameLine(0, tk::kSpace4);
+            kit::pill(active_custom_layout_, ui::Tone::Info);
+            kit::tooltip("Your saved layout (Window > Layout)");
+        }
+
+        // Right: graphics quality and the experience level.
+        static constexpr const char* kExperience[] = {"Guided", "Creator", "Expert"};
+        const float exp_w = std::max(210.0f, ImGui::CalcTextSize("GuidedCreatorExpert").x + tk::kSpace4 * 6);
+        const float q_w = 118.0f;
+        const float right = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const float x0 = right - exp_w - q_w - tk::kSpace4;
+        ImGui::SameLine();
+        if (ImGui::GetCursorPosX() + tk::kSpace4 < x0) {
+            ImGui::SetCursorPosX(x0);
+            ImGui::SetNextItemWidth(q_w);
+            static constexpr render::QualityTier kTiers[] = {render::QualityTier::Low, render::QualityTier::Medium, render::QualityTier::High,
+                                                              render::QualityTier::Ultra};
+            const std::string preview = std::string(render::quality_tier_name(quality_));
+            if (ImGui::BeginCombo("##quality", preview.c_str())) {
+                for (render::QualityTier t : kTiers) {
+                    const std::string name(render::quality_tier_name(t));
+                    if (ImGui::Selectable(name.c_str(), t == quality_) && t != quality_)
+                        if (auto st = set_quality(t); !st.ok()) notify(st.error().message, true);
+                }
+                ImGui::EndCombo();
+            }
+            kit::tooltip("Graphics quality of the viewport and of exported games (Project Settings > Rendering)");
+            ImGui::SameLine(0, tk::kSpace4);
+            int exp = static_cast<int>(experience_);
+            if (kit::segmented("##experience", &exp, kExperience, 3, exp_w)) set_experience(static_cast<Experience>(exp));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Guided: fewer settings, with tips.  Creator: the everyday set.  Expert: everything, denser.");
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
+bool Editor::draw_inspector_header(Entity e) {
+    namespace tk = ui::tokens;
+    Scene& s = active_scene();
+    ecs::World& w = s.world();
+    bool changed = false;
+    ImVec4 tint;
+    const kit::Icon ic = studio_entity_icon(s, e, tint);
+    const float big = std::round(ImGui::GetFrameHeight() * 1.6f);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + big, p.y + big), ImGui::GetColorU32(ui::with_alpha(tint, 0.14f)), tk::kRadiusLarge);
+    kit::draw_icon(dl, ic, ImVec2(p.x + big * 0.2f, p.y + big * 0.2f), big * 0.6f, ImGui::GetColorU32(tint));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + big + tk::kSpace3, p.y));
+    ImGui::BeginGroup();
+    if (Name* n = w.get<Name>(e)) {
+        ImGui::SetNextItemWidth(std::max(60.0f, avail - big - tk::kSpace3));
+        ImGui::PushFont(kit::bold_font(), 0.0f);
+        changed |= ImGui::InputText("##entity_name", &n->value);
+        ImGui::PopFont();
+        kit::tooltip("Name of this object (scripts can find it by name)");
+    }
+    // Facts about the object as chips: prefab, children, component count, ID (Expert).
+    std::size_t comps = 0;
+    for (const ComponentSchema* sc : schemas())
+        if (w.get_raw(e, sc->id)) ++comps;
+    if (!scene::instance_root(s, e).is_null()) {
+        kit::pill("Prefab", ui::Tone::Info);
+        ImGui::SameLine();
+    }
+    if (const std::size_t kids = s.children(e).size(); kids > 0) {
+        kit::pill(std::format("{} children", kids), ui::Tone::Muted);
+        ImGui::SameLine();
+    }
+    kit::pill(std::format("{} components", comps), ui::Tone::Muted);
+    if (experience_ == Experience::Expert) {
+        ImGui::SameLine();
+        const std::string id = s.uuid(e).to_string();
+        ImGui::TextDisabled("%s", id.c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Unique ID - click to copy");
+        if (ImGui::IsItemClicked()) ImGui::SetClipboardText(id.c_str());
+    }
+    ImGui::EndGroup();
+    ImGui::SetCursorScreenPos(ImVec2(p.x, std::max(ImGui::GetCursorScreenPos().y, p.y + big + tk::kSpace2)));
+    ImGui::Dummy(ImVec2(0, tk::kSpace1));
+    (void)kit::search_input("##inspector_filter", "Filter settings (e.g. mass, color, shadow)", inspector_filter_);
+    if (experience_ == Experience::Guided && inspector_filter_.empty())
+        ImGui::TextDisabled("Tip: right-click a setting to reset or revert it; hover a name to learn what it does.");
+    return changed;
+}
+
+void Editor::panel_edit_begin(PanelEdit& edit, Entity e) {
+    Scene& s = active_scene();
+    const Uuid id = s.uuid(e);
+    if (edit.dirty && edit.entity != id) {
+        record_edit("Edit", std::move(edit.before));
+        edit.dirty = false;
+    }
+    if (!edit.dirty) {
+        edit.before = capture(s, {id});
+        edit.entity = id;
+    }
+}
+
+void Editor::panel_edit_end(PanelEdit& edit, bool changed, const char* label) {
+    if (changed) edit.dirty = true;
+    if (edit.dirty && !ImGui::IsAnyItemActive()) {
+        record_edit(label, std::move(edit.before));
+        edit.before.clear();
+        edit.dirty = false;
+    }
+}
+
+bool Editor::edit_schema_fields(Entity e, const ComponentSchema& schema, bool (*keep)(std::string_view)) {
+    void* comp = active_scene().world().get_raw(e, schema.id);
+    if (!comp) return false;
+    bool changed = false;
+    ImGui::PushID(schema.name.c_str());
+    for (const FieldInfo& f : schema.fields) {
+        if (keep && !keep(f.name)) continue;
+        changed |= edit_reflected_field(f, comp, db_.get(), &active_scene());
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+} // namespace victus::editor

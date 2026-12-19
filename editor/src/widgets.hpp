@@ -143,4 +143,47 @@ bool install_fonts();
 [[nodiscard]] Icon icon_for(assets::AssetKind kind) noexcept;
 [[nodiscard]] ImVec4 tint_for(assets::AssetKind kind) noexcept;
 
+// ---- Studio 2 design system (ADR-0450) -----------------------------------------------------------
+// Label-left property rows, component cards, tiles, segmented controls and switches. Panels use
+// these instead of ImGui's label-right defaults so every settings list reads the same way.
+
+/// Opens a property list: until end_props(), prop() draws its label in a left column.
+void begin_props();
+void end_props();
+[[nodiscard]] bool in_props() noexcept;
+
+/// Inside begin_props()/end_props(): draws the visible part of `label` (text before "##") in
+/// the left column, sizes the next item to fill the value column and returns a hidden label
+/// with the same ID ("##..."). Outside a property list it returns `label` unchanged, so
+/// `ImGui::DragFloat(kit::prop("Speed"), ...)` works everywhere.
+[[nodiscard]] const char* prop(const char* label);
+
+/// Icon and stripe colour for a component category ("Physics 3D", "Rendering", ...).
+struct CategoryStyle {
+    Icon icon;
+    ImVec4 color;
+};
+[[nodiscard]] CategoryStyle category_style(std::string_view category) noexcept;
+
+/// A component card header: category stripe, icon, bold title, optional badge and a remove
+/// button when `keep` is given (set to false when pressed). Returns true while expanded.
+bool component_card(const char* label, Icon icon, ImVec4 accent, bool* keep, std::string_view badge = {},
+                    bool default_open = true);
+
+/// A small uppercase-free section caption with a hairline under it.
+void section_label(std::string_view text);
+
+/// A row of mutually exclusive buttons; `value` indexes `items`. Returns true when changed.
+bool segmented(const char* id, int* value, const char* const* items, int count, float width = 0.0f);
+
+/// An iOS-style on/off switch with the label on its right (or none for "##id").
+bool toggle(const char* label, bool* value);
+
+/// A clickable tile: big icon, title and a muted caption (Place palette, Systems hub, launcher).
+bool tile(const char* id, Icon icon, std::string_view title, std::string_view caption, ImVec2 size, ImVec4 accent,
+          bool selected = false);
+
+/// A coloured dot plus text, e.g. maturity "Stable" / "Preview".
+void status_dot(std::string_view text, ImVec4 color);
+
 } // namespace victus::editor::kit

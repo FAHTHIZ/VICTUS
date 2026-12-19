@@ -40,6 +40,7 @@
 #include "victus/runtime/scene_lightmap.hpp"
 #include "victus/runtime/scene_view.hpp"
 #include "victus/scene/prefab.hpp"
+#include "victus/scene/reflect.hpp"
 #include "victus/graph/graph.hpp"
 #include "victus/script/script.hpp"
 #include "victus/ui/ui.hpp"
@@ -193,12 +194,34 @@ enum class Panel : std::uint8_t {
     ImportQueue,
     Plugins,
     UiEditor,
+    // Studio 2 (ADR-0450): one-click placement, the engine systems catalogue, sky and
+    // lighting, the MIMIC character creator, the audio mixer and world streaming.
+    Place,
+    Systems,
+    Environment,
+    CharacterCreator,
+    AudioMixer,
+    World,
     Count
 };
+static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
 [[nodiscard]] const char* panel_title(Panel panel) noexcept;
 
 // Workspace presets: which panels are open and where they dock.
-enum class Layout : std::uint8_t { Default, LevelDesign, Animation, Scripting, Debugging, Count };
+enum class Layout : std::uint8_t { Default, LevelDesign, Animation, Scripting, Debugging, Art, Characters, Audio, Interface, Count };
+
+// How much the Studio shows at once (ADR-0451). Guided hides expert detail and offers
+// suggestions; Creator is the everyday set; Expert shows every engine setting and statistic.
+enum class Experience : std::uint8_t { Guided, Creator, Expert, Count };
+[[nodiscard]] const char* experience_name(Experience e) noexcept;
+
+// The workspace tabs under the toolbar (ADR-0450): each opens a layout preset.
+struct WorkspaceTab {
+    const char* name;
+    Layout layout;
+    const char* hint;
+};
+[[nodiscard]] std::span<const WorkspaceTab> workspace_tabs() noexcept;
 [[nodiscard]] const char* layout_name(Layout layout) noexcept;
 
 enum class PlayState : std::uint8_t { Editing, Playing, Paused };
@@ -1152,6 +1175,12 @@ public:
     void set_new_project_filter(int filter) noexcept { template_filter_ = filter; }
 
     // ---- workspace ----
+    // Experience level (ADR-0451); saved with the preferences.
+    [[nodiscard]] Experience experience() const noexcept { return experience_; }
+    void set_experience(Experience e);
+    // Inspector property filter (ADR-0450): empty shows everything.
+    void set_inspector_filter(std::string text) { inspector_filter_ = std::move(text); }
+    [[nodiscard]] const std::string& inspector_filter() const noexcept { return inspector_filter_; }
     [[nodiscard]] bool panel_open(Panel panel) const noexcept;
     void set_panel_open(Panel panel, bool open) noexcept;
     // Opens the panel and brings it to the front.
@@ -1162,7 +1191,7 @@ public:
     // Named layouts saved by the user: open panels and where every panel is docked.
     struct CustomLayout {
         std::string name;
-        std::uint32_t panels{0};
+        std::uint64_t panels{0};
         std::string ini; // ImGui window and docking settings
     };
     [[nodiscard]] const std::vector<CustomLayout>& custom_layouts() const noexcept { return custom_layouts_; }
@@ -1426,6 +1455,39 @@ public:
     [[nodiscard]] render::GpuContext& gpu() noexcept { return gpu_; }
 
 private:
+    // ---- Studio 2 shell and panels (ADR-0450..0455; studio_shell.cpp, studio_*.cpp) ----
+    void draw_workspace_bar();
+    bool draw_inspector_header(scene::Entity e);
+    void draw_place_panel();
+    void draw_systems_panel();
+    void draw_environment_panel();
+    void draw_character_creator();
+    void draw_audio_mixer();
+    void draw_world_panel();
+    // Undo for Studio 2 panels that edit an entity outside the Inspector: one step per drag or
+    // typed value, like the Inspector, but with its own pending state so both can be open.
+    struct PanelEdit {
+        Uuid entity;
+        std::vector<EntityState> before;
+        bool dirty{false};
+    };
+    void panel_edit_begin(PanelEdit& edit, scene::Entity e);
+    void panel_edit_end(PanelEdit& edit, bool changed, const char* label);
+    // Draws the reflected fields of `schema` on `e` whose names pass `keep` (all when null).
+    bool edit_schema_fields(scene::Entity e, const scene::ComponentSchema& schema, bool (*keep)(std::string_view) = nullptr);
+    PanelEdit environment_edit_, audio_edit_, world_edit_;
+    Experience experience_{Experience::Creator};
+    std::string inspector_filter_;
+    std::string place_filter_;
+    int place_category_{0};
+    std::string systems_filter_;
+    int systems_category_{0};
+    bool show_place_{false};
+    bool show_systems_{false};
+    bool show_environment_{false};
+    bool show_character_creator_{false};
+    bool show_audio_mixer_{false};
+    bool show_world_panel_{false};
     Editor(render::GpuContext& gpu, ui::UiContext& ui, platform::Platform* platform, platform::Window* window);
 
     // UI (panels.cpp / launcher.cpp)
@@ -1467,10 +1529,10 @@ private:
     void draw_window_menu();
     bool* panel_flag(Panel panel) noexcept;
     // Which panels are open, one bit per Panel; saved with the preferences when it changes.
-    [[nodiscard]] std::uint32_t open_panels() const noexcept;
-    void set_open_panels(std::uint32_t mask) noexcept;
+    [[nodiscard]] std::uint64_t open_panels() const noexcept;
+    void set_open_panels(std::uint64_t mask) noexcept;
     void save_workspace_if_changed();
-    std::uint32_t saved_panels_{0};
+    std::uint64_t saved_panels_{0};
     bool panels_restored_{false}; // the preferences named the open panels
     std::vector<CustomLayout> custom_layouts_;
     std::string active_custom_layout_; // shown ticked in Window > Layout

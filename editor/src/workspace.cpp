@@ -72,6 +72,18 @@ const char* window_id(Panel p) noexcept {
         return "Plugins";
     case Panel::UiEditor:
         return "UI Editor";
+    case Panel::Place:
+        return "Place";
+    case Panel::Systems:
+        return "Systems";
+    case Panel::Environment:
+        return "Environment";
+    case Panel::CharacterCreator:
+        return "Character Creator";
+    case Panel::AudioMixer:
+        return "Audio Mixer";
+    case Panel::World:
+        return "World";
     case Panel::Count:
         break;
     }
@@ -132,6 +144,18 @@ const char* panel_hint(Panel p) noexcept {
         return "Native plugins in this project: load state, errors, Studio commands, enable and reload";
     case Panel::UiEditor:
         return "Lay out HUDs and menus: drag, resize, anchor and preview them on different screens";
+    case Panel::Place:
+        return "Everything you can put in a scene, as tiles: shapes, lights, characters, effects, terrain and ready-made game parts";
+    case Panel::Systems:
+        return "Every engine system, what it does, whether this scene uses it and where to set it up";
+    case Panel::Environment:
+        return "Sky, sun, fog, post-processing, graphics quality and lighting bakes for the whole scene";
+    case Panel::CharacterCreator:
+        return "Make a rigged human (MIMIC) with sliders, then place it as a playable character";
+    case Panel::AudioMixer:
+        return "Buses, volumes, mute and solo, and every sound source in the scene";
+    case Panel::World:
+        return "Large worlds: streaming sources, partition cells, cities and traffic";
     case Panel::Count:
         break;
     }
@@ -150,6 +174,14 @@ const char* layout_hint(Layout l) noexcept {
         return "Graph Editor in the middle, Console below";
     case Layout::Debugging:
         return "Profiler, Console, Network and AI Debugger together";
+    case Layout::Art:
+        return "Materials, sky, lighting and assets around a large viewport";
+    case Layout::Characters:
+        return "Character Creator, Animation and the Inspector";
+    case Layout::Audio:
+        return "Audio Mixer and sound settings beside the scene";
+    case Layout::Interface:
+        return "UI Editor in the middle for HUDs and menus";
     case Layout::Count:
         break;
     }
@@ -185,6 +217,14 @@ const char* layout_name(Layout l) noexcept {
         return "Scripting";
     case Layout::Debugging:
         return "Debugging";
+    case Layout::Art:
+        return "Art";
+    case Layout::Characters:
+        return "Characters";
+    case Layout::Audio:
+        return "Audio";
+    case Layout::Interface:
+        return "Interface";
     case Layout::Count:
         break;
     }
@@ -235,6 +275,18 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_plugins_;
     case Panel::UiEditor:
         return &show_ui_editor_;
+    case Panel::Place:
+        return &show_place_;
+    case Panel::Systems:
+        return &show_systems_;
+    case Panel::Environment:
+        return &show_environment_;
+    case Panel::CharacterCreator:
+        return &show_character_creator_;
+    case Panel::AudioMixer:
+        return &show_audio_mixer_;
+    case Panel::World:
+        return &show_world_panel_;
     default:
         return nullptr;
     }
@@ -255,14 +307,14 @@ void Editor::set_panel_open(Panel p, bool open) noexcept {
     if (bool* flag = panel_flag(p)) *flag = open;
 }
 
-std::uint32_t Editor::open_panels() const noexcept {
-    std::uint32_t mask = 0;
+std::uint64_t Editor::open_panels() const noexcept {
+    std::uint64_t mask = 0;
     for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
-        if (panel_open(static_cast<Panel>(i))) mask |= 1u << i;
+        if (panel_open(static_cast<Panel>(i))) mask |= std::uint64_t{1} << i;
     return mask;
 }
 
-void Editor::set_open_panels(std::uint32_t mask) noexcept {
+void Editor::set_open_panels(std::uint64_t mask) noexcept {
     for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
         set_panel_open(static_cast<Panel>(i), (mask >> i) & 1u);
 }
@@ -271,7 +323,7 @@ void Editor::set_open_panels(std::uint32_t mask) noexcept {
 // editor_layout.ini. Only a project workspace counts: the start screen shows no panels.
 void Editor::save_workspace_if_changed() {
     if (!project_) return;
-    const std::uint32_t mask = open_panels();
+    const std::uint64_t mask = open_panels();
     if (mask == saved_panels_) return;
     saved_panels_ = mask;
     save_preferences();
@@ -333,9 +385,14 @@ void Editor::apply_layout(Layout l) noexcept {
         show_getting_started_ = true;
     switch (l) {
     case Layout::Default:
+        set_panel_open(Panel::TerrainTools, true); // shows only with a terrain selected
+        set_panel_open(Panel::Place, true);
+        break;
     case Layout::LevelDesign:
         set_panel_open(Panel::TerrainTools, true);
-        break; // shows only with a terrain selected
+        set_panel_open(Panel::Place, true);
+        set_panel_open(Panel::World, true);
+        break;
     case Layout::Animation:
         set_panel_open(Panel::Animation, true);
         set_panel_open(Panel::Sequencer, true);
@@ -352,6 +409,24 @@ void Editor::apply_layout(Layout l) noexcept {
         set_panel_open(Panel::Network, true);
         set_panel_open(Panel::AiDebugger, true);
         set_panel_open(Panel::ScriptDebugger, true);
+        set_panel_open(Panel::Systems, true);
+        break;
+    case Layout::Art:
+        set_panel_open(Panel::Environment, true);
+        set_panel_open(Panel::MaterialEditor, true);
+        set_panel_open(Panel::Place, true);
+        break;
+    case Layout::Characters:
+        set_panel_open(Panel::CharacterCreator, true);
+        set_panel_open(Panel::Animation, true);
+        focus_panel_ = static_cast<int>(Panel::CharacterCreator);
+        break;
+    case Layout::Audio:
+        set_panel_open(Panel::AudioMixer, true);
+        break;
+    case Layout::Interface:
+        set_panel_open(Panel::UiEditor, true);
+        focus_panel_ = static_cast<int>(Panel::UiEditor);
         break;
     case Layout::Count:
         break;
@@ -377,14 +452,14 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         // Getting Started sits under the Hierarchy so the Inspector stays visible beside it.
         ImGuiID left_bottom = show_getting_started_ ? ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.55f, nullptr, &left) : right;
         dock(Panel::GettingStarted, left_bottom);
-        dock(Panel::Hierarchy, left);
+        dock_all({Panel::Hierarchy, Panel::Place}, left);
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,
                   Panel::InputActions},
                  right);
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
-                  Panel::Network, Panel::ScriptDebugger},
+                  Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
                  bottom);
-        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
+        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -392,14 +467,15 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.16f, nullptr, &center);
         ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.22f, nullptr, &center);
         ImGuiID left_bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.45f, nullptr, &left);
-        dock(Panel::Hierarchy, left);
-        dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue}, left_bottom);
+        dock_all({Panel::Hierarchy, Panel::World}, left);
+        dock_all({Panel::Place, Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue}, left_bottom);
         dock_all(
             {Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::InputActions},
             right);
-        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
+        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
-        dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger},
+        dock_all({Panel::Animation, Panel::Sequencer, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger,
+                  Panel::AudioMixer, Panel::Systems},
                  left_bottom);
         break;
     }
@@ -413,8 +489,11 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             {Panel::Inspector, Panel::MaterialEditor, Panel::TerrainTools, Panel::TilePalette, Panel::InputActions},
             right);
         dock_all({Panel::Animation, Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue}, bottom);
-        dock_all({Panel::Sequencer, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger}, bottom_right);
-        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
+        dock_all({Panel::Sequencer, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::ScriptDebugger, Panel::AudioMixer,
+                  Panel::World, Panel::Systems},
+                 bottom_right);
+        dock(Panel::Place, left);
+        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -429,9 +508,10 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
             {Panel::Inspector, Panel::MaterialEditor, Panel::InputActions, Panel::TerrainTools, Panel::TilePalette},
             right);
         dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler, Panel::Animation, Panel::Sequencer,
-                  Panel::Network, Panel::AiDebugger},
+                  Panel::Network, Panel::AiDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
                  bottom);
-        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
+        dock(Panel::Place, left_bottom);
+        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::GraphEditor, Panel::Viewport, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -444,8 +524,38 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Inspector, Panel::AiDebugger, Panel::Network, Panel::MaterialEditor, Panel::InputActions,
                   Panel::TerrainTools, Panel::TilePalette},
                  right);
-        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Assets, Panel::Animation, Panel::Sequencer}, bottom);
-        dock(Panel::Profiler, bottom_right);
+        dock_all({Panel::ScriptDebugger, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Assets, Panel::Animation, Panel::Sequencer,
+                  Panel::AudioMixer, Panel::World},
+                 bottom);
+        dock_all({Panel::Profiler, Panel::Systems}, bottom_right);
+        dock(Panel::Place, left);
+        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
+        dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
+        break;
+    }
+    case Layout::Art:
+    case Layout::Characters:
+    case Layout::Audio:
+    case Layout::Interface: {
+        // Studio 2 workspaces (ADR-0450): the workspace's main tool on the right (Art,
+        // Characters, Audio) or in the middle (Interface), the usual panels around it.
+        ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
+        ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, l == Layout::Interface ? 0.24f : 0.30f, nullptr, &center);
+        ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+        ImGuiID left_bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.5f, nullptr, &left);
+        dock(Panel::Hierarchy, left);
+        dock_all({Panel::Place, Panel::World}, left_bottom);
+        const Panel main_tool = l == Layout::Art          ? Panel::Environment
+                                : l == Layout::Characters ? Panel::CharacterCreator
+                                : l == Layout::Audio      ? Panel::AudioMixer
+                                                          : Panel::Inspector;
+        dock(main_tool, right);
+        dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::AudioMixer,
+                  Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger},
+                 right);
+        dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler,
+                  Panel::Network, Panel::ScriptDebugger, Panel::Systems},
+                 bottom);
         dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
@@ -469,16 +579,18 @@ void Editor::draw_window_menu() {
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Content");
+    item(Panel::Place);
     item(Panel::AssetStore);
     item(Panel::ImportQueue);
     ImGui::Separator();
     ImGui::TextDisabled("Tools");
-    for (Panel p : {Panel::Animation, Panel::Sequencer, Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor,
-                    Panel::TilePalette, Panel::TerrainTools, Panel::InputActions, Panel::Plugins, Panel::ProjectSettings, Panel::History})
+    for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
+                    Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
+                    Panel::TerrainTools, Panel::InputActions, Panel::Plugins, Panel::ProjectSettings, Panel::History})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Profiler, Panel::Network, Panel::AiDebugger})
+    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::Network, Panel::AiDebugger})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Learn");
