@@ -1481,6 +1481,49 @@ TEST_CASE("behaviours: a Conversation plays a screenplay with choices, variables
     CHECK(text_of("Text").empty());
 }
 
+TEST_CASE("behaviours: Conversation lines follow the locale through #id (ADR-0415, ADR-0416)") {
+    Game g;
+    g.ground_2d({0, -0.5f}, {40, 1});
+    (void)g.player_2d({0, 0.6f});
+    const Entity guard = g.sprite("Guard", {1, 0.5f});
+    auto& cv = g.scene.world().add<ConversationComponent>(guard);
+    cv.script = "Guard: Halt, traveller! #id=gate.halt\n* Hello. #id=gate.hello -> END\n* Bye. -> END\n";
+    cv.text_speed = 0;
+    const fs::Path loc = g.project.root / "assets" / "localization";
+    std::filesystem::create_directories(loc);
+    // the English table holds an old copy of the line: the screenplay still wins in English
+    REQUIRE(fs::write_text_atomic(loc / "en.vstrings", R"({"strings": {"gate": {"halt": "Halt!"}, "speaker": {"Guard": "Gate Guard"}}})").ok());
+    REQUIRE(fs::write_text_atomic(loc / "fr.vstrings",
+                                  R"({"strings": {"gate": {"halt": "Halte, voyageur !", "hello": "Bonjour."}, "speaker": {"Guard": "Garde"}}})")
+                .ok());
+    CHECK(g.host->reload_localization() == 2);
+    const auto text_of = [&](const char* name) -> std::string {
+        const Entity root = g.scene.find_by_name("Dialogue (Conversation)");
+        if (root.is_null() || g.scene.children(root).empty()) return {};
+        for (const Entity c : g.scene.children(g.scene.children(root).front()))
+            if (g.scene.world().get<scene::Name>(c)->value == name) return g.scene.world().get<gameui::UiTextComponent>(c)->text;
+        return {};
+    };
+    g.run(3);
+    REQUIRE(g.host->eval("scene.find('Guard'):talk()", &g.scene).ok());
+    g.run(2);
+    CHECK(text_of("Text") == "Halt, traveller!");
+    CHECK(text_of("Speaker") == "Gate Guard"); // display names come from the default table
+    REQUIRE(g.host->eval("dialogue.stop()", &g.scene).ok());
+    g.run(2);
+    CHECK_FALSE(g.scene.world().get<ConversationComponent>(guard)->talking);
+    REQUIRE(g.host->eval("return loc.set_locale('fr')", &g.scene).ok());
+    REQUIRE(g.host->eval("scene.find('Guard'):talk()", &g.scene).ok());
+    g.run(2);
+    CHECK(text_of("Text") == "Halte, voyageur !");
+    CHECK(text_of("Speaker") == "Garde");
+    CHECK(g.scene.world().has<animation::LipSyncComponent>(guard)); // still the Guard entity speaking
+    g.hold("E", 3);
+    g.run(2);
+    CHECK(text_of("Choice 1") == "> Bonjour.");
+    CHECK(text_of("Choice 2") == "   Bye."); // untranslated: as written
+}
+
 TEST_CASE("behaviours: a Conversation line with #voice= lip-syncs from the recording") {
     Game g;
     g.ground_2d({0, -0.5f}, {40, 1});
