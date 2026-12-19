@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -158,6 +159,9 @@ public:
     [[nodiscard]] math::Vec2 pixel_size() const noexcept;  // framebuffer pixels
     [[nodiscard]] float display_scale() const noexcept;
     void set_title(const std::string& title);
+    // Title-bar, taskbar and dock icon from RGBA8 pixels (row-major, top row first). False when
+    // the size does not match or the window system refuses it (e.g. headless drivers).
+    bool set_icon(std::span<const std::uint8_t> rgba, int width, int height);
     void set_relative_mouse(bool enabled);
     void set_text_input(bool enabled);
     [[nodiscard]] void* native() const noexcept { return handle_; } // SDL_Window*, for engine backends only
@@ -226,6 +230,10 @@ public:
     [[nodiscard]] static Result<std::uint64_t> copy_bundled(const std::string& path, const std::string& dest);
     // True on phones and tablets (touch-first input, small screens, battery and thermal limits).
     [[nodiscard]] static bool is_mobile() noexcept;
+    // Windows GUI-subsystem executables (the Studio, exported games; ADR-0433) start without a
+    // console. Started from a terminal with no redirected output, this attaches the terminal so
+    // --help, errors and logs still print. No-op elsewhere and when output is already redirected.
+    static void attach_parent_console() noexcept;
     // Installed system RAM in MiB (0 when unknown); used for device-class quality (ADR-0127).
     [[nodiscard]] static std::uint32_t system_ram_mb() noexcept;
     [[nodiscard]] std::string clipboard() const;

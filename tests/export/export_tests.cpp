@@ -9,6 +9,7 @@
 #include "victus/core/pack.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/player/export.hpp"
+#include "victus/player/player.hpp"
 #include "victus/project/project.hpp"
 #include "victus/render/image.hpp"
 #include "victus/scene/scene.hpp"
@@ -485,4 +486,46 @@ TEST_CASE("export: the scene's baked lightmap ships with it; a missing bake is a
     auto pk = pack::Pack::open(r->pack);
     REQUIRE(pk.ok());
     CHECK((*pk)->contains("scenes/main.vlightmap"));
+}
+
+TEST_CASE("export: window.icon round-trips and ships verbatim in the pack (ADR-0433)") {
+    // The built-in VICTUS icon decodes.
+    auto def = render::decode_image(player::default_icon_png());
+    REQUIRE(def.ok());
+    CHECK(def->width == 192);
+    CHECK(def->height == 192);
+
+    TempDir tmp("victus_export_icon");
+    const fs::Path src = make_project(tmp.path);
+    {
+        auto p = project::Project::open(src);
+        REQUIRE(p.ok());
+        CHECK(p->settings().window_icon.empty());
+        p->settings().window_icon = "assets/textures/logo.png";
+        REQUIRE(p->save().ok());
+    }
+    auto p = project::Project::open(src);
+    REQUIRE(p.ok());
+    CHECK(p->settings().window_icon == "assets/textures/logo.png");
+
+    player::ExportOptions o;
+    o.project = src;
+    o.include_player = false;
+    o.output = tmp.path / "out";
+    auto r = player::export_game(o);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    auto pk = pack::Pack::open(r->pack);
+    REQUIRE(pk.ok());
+    auto icon = (*pk)->read(player::kPackedWindowIcon);
+    REQUIRE(icon.ok());
+    CHECK(*icon == fs::read_binary(src / "assets" / "textures" / "logo.png").value());
+    auto decoded = render::decode_image(*icon);
+    REQUIRE(decoded.ok());
+    CHECK(decoded->width == 32);
+
+    // A missing icon fails the export instead of shipping a game with the wrong icon.
+    p->settings().window_icon = "assets/textures/missing.png";
+    REQUIRE(p->save().ok());
+    o.output = tmp.path / "out2";
+    CHECK_FALSE(player::export_game(o).ok());
 }

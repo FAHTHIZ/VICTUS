@@ -94,3 +94,4 @@ target_link_libraries(victus_editor PRIVATE victus_editor_core VICTUS::Platform)
 # Development builds find the bundled samples in the source tree (VICTUS_SAMPLES_DIR overrides).
 target_compile_definitions(victus_editor PRIVATE VICTUS_SOURCE_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 victus_configure_target(victus_editor)
+victus_windows_gui_app(victus_editor "VICTUS Studio")

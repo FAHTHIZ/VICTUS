@@ -18,6 +18,7 @@
 #include "victus/core/build_info.hpp"
 #include "victus/core/cli.hpp"
 #include "victus/core/crash.hpp"
+#include "victus/player/player.hpp"
 #include "victus/core/log.hpp"
 #include "victus/editor/demo_script.hpp"
 #include "victus/editor/editor.hpp"
@@ -64,6 +65,7 @@ int device_lost(editor::Editor& ed, const rhi::Device& dev) {
 } // namespace
 
 int main(int argc, char** argv) {
+    platform::Platform::attach_parent_console(); // GUI subsystem on Windows (ADR-0433)
     cli::Parser args("victus_editor", "VICTUS Editor");
     args.positional("project", "project folder to open")
         .option("new", "create a project in this folder, then open it")
@@ -130,6 +132,8 @@ int main(int argc, char** argv) {
     wd.maximized = max_frames == 0;
     auto window = plat.value()->create_window(wd);
     if (!window) return fail_startup("window", window.error());
+    if (auto st = player::apply_window_icon(*window.value(), player::default_icon_png()); !st)
+        VICTUS_LOG_WARN("editor", "window icon: {}", st.error().message);
     auto device = rhi::Device::create({});
     if (!device) return fail_startup("gpu", device.error());
     auto& dev = *device.value();

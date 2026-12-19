@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/player/export.hpp"
+#include "victus/player/player.hpp"
 #include "victus/plugin/plugin.hpp"
 #include "victus/animation/sprite.hpp"
 
@@ -111,6 +112,11 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     pack::PackWriter pw;
     std::vector<std::string> errors;
     VICTUS_TRY_STATUS(pw.add_file("victus.project", proj->file()));
+    // The window icon (ADR-0433) verbatim, beside any cooked copy the asset pass adds.
+    if (const std::string& icon = proj->settings().window_icon; !icon.empty()) {
+        if (auto st = pw.add_file(std::string(kPackedWindowIcon), proj->root() / icon); !st)
+            errors.push_back(std::format("window.icon {}: {}", icon, st.error().message));
+    }
 
     // Assets: cooked form for imported kinds, verbatim bytes for everything else.
     std::set<std::string> asset_paths;

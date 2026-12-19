@@ -36,6 +36,7 @@ Value settings_to_json(const ProjectSettings& s) {
     window.set("width", s.window_width);
     window.set("height", s.window_height);
     window.set("vsync", s.vsync);
+    if (!s.window_icon.empty()) window.set("icon", s.window_icon);
     v.set("window", std::move(window));
     Value rendering = Value::object();
     rendering.set("quality", s.render_quality);
@@ -69,6 +70,7 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     s.window_width = static_cast<int>(std::clamp<std::int64_t>(w["width"].as_int(1280), 64, 16384));
     s.window_height = static_cast<int>(std::clamp<std::int64_t>(w["height"].as_int(720), 64, 16384));
     s.vsync = w["vsync"].as_bool(true);
+    s.window_icon = w["icon"].as_string_or("");
     const Value& r = v["rendering"];
     s.render_quality = r["quality"].as_string_or("high");
     if (s.render_quality != "low" && s.render_quality != "medium" && s.render_quality != "high" &&

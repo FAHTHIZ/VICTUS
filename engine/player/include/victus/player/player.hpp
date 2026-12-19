@@ -12,7 +12,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
+
+namespace victus::platform {
+class Window;
+}
 
 namespace victus::player {
 
@@ -123,5 +129,17 @@ struct PlayerReport {
     return mobile || tier == render::QualityTier::Low || tier == render::QualityTier::Medium;
 }
 [[nodiscard]] Result<PlayerReport> run(const PlayerOptions& options);
+
+// Window icons (ADR-0433). The VICTUS icon as an encoded PNG (192x192), used by the Studio and by
+// games without a `window.icon`.
+[[nodiscard]] std::span<const std::uint8_t> default_icon_png() noexcept;
+// Where exports pack the verbatim `window.icon` file (its assets/ copy may be cooked).
+inline constexpr std::string_view kPackedWindowIcon = ".victus/window_icon";
+// Sets the project's `window.icon` (or the VICTUS icon) on the window; a missing or unreadable
+// icon logs a warning and keeps the VICTUS icon.
+void apply_project_icon(platform::Window& window, const fs::Path& project_root, const std::string& icon);
+// Decodes `encoded` (PNG/JPEG/TGA/BMP), scales it down to at most 256x256 and sets it on the
+// window; on failure the window keeps its icon and the error says why.
+[[nodiscard]] Status apply_window_icon(platform::Window& window, std::span<const std::uint8_t> encoded);
 
 } // namespace victus::player
