@@ -1072,6 +1072,8 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
         local = {dc->size * -0.5f, dc->size * 0.5f};
     } else if (const auto* fv = s.world().get<gameplay::FogVolumeComponent>(e)) {
         local = {fv->size * -0.5f, fv->size * 0.5f}; // the fog box (outlined when selected)
+    } else if (const auto* pv = s.world().get<gameplay::PostProcessVolumeComponent>(e); pv && !pv->global) {
+        local = {pv->size * -0.5f, pv->size * 0.5f}; // the volume's box (outlined when selected, ADR-0418)
     } else {
         local = {{-0.25f, -0.25f, -0.25f}, {0.25f, 0.25f, 0.25f}};
     }

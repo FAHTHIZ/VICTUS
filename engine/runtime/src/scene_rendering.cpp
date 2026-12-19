@@ -1890,7 +1890,8 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
     w.each<gameplay::EnvironmentComponent>([&](const gameplay::EnvironmentComponent& e) {
         if (has_env) return;
         has_env = true;
-        apply_environment(e, env, sun);
+        // Post-process volumes around the camera override parts of the look (ADR-0418).
+        apply_environment(gameplay::blend_post_volumes(scene, e, camera.position), env, sun);
         if (!e.lightmap.empty()) {
             env.lightmap = assets.lightmap(e.lightmap);
             if (env.lightmap.valid()) {

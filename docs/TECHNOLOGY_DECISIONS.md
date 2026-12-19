@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0418: Post-process volumes blend over the scene Environment
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** The scene's look came from one `Environment` component, so a cave, an interior or a flashback could only change exposure or grading through a script that edited the Environment every frame. Unity (Volume) and Unreal (PostProcessVolume) both let designers place boxes that change post-processing as the camera enters them.
+
+**Decision:** `PostProcessVolume` is a box in the entity's space, or `global`, with `weight`, `priority`, `blend_distance` and grouped overrides: exposure, colour grading, vignette, bloom, lens effects, distance fog and ambient occlusion. Each group has one tick box rather than one per value, which keeps the inspector short and matches how the values are tuned together. `gameplay::blend_post_volumes` starts from the Environment, takes the volumes whose factor at the camera is above zero (weight times a linear fade over the distance to the oriented box, measured in metres) and lerps each ticked group, lowest priority first. Volumes with the same priority apply in scene order. The renderer calls it where it reads the Environment, so the editor viewport, play mode and exported games agree, and the code is testable without a GPU.
+
+**Consequences:** Areas get their own look without scripts, and transitions are smooth. Only values that are cheap to change per frame are covered. Sky, sun, shadows, volumetric fog and clouds stay scene-wide, and fog mode and tonemapper do not blend. Volumes are boxes. A scene without an Environment ignores them.
+
 ### ADR-0417: NavLink: authored off-mesh connections
 
 **Status:** Accepted (2026-12-19).
