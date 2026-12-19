@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Prefab instances can override single list entries (ADR-0482): editing one point of a route or one gradient key records `field[index]` instead of the whole list, so prefab changes to the other entries still arrive. Apply writes just that entry; reverting the list reverts its entries.
+
 - Dialogue choices can hold nested content (ADR-0481): lines, branches and further choices indented under a `*` choice play when it is picked, then follow its `-> section` or continue after the group. `<<set>>`/`<<event>>` directly under a choice still run on the pick. Changed: other indented lines under a choice now belong to it instead of following the group.
 
 - Sequencer keys can be copied, pasted and scaled (ADR-0480): Copy / Paste (Ctrl+C / Ctrl+V, pasting at the playhead onto the selected matching track) and Scale... (about the first key or the playhead, bezier slopes adjusted) act on the key selection as one undo step each.
