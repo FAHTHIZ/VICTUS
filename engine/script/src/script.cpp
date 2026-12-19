@@ -315,7 +315,7 @@ void open_victus_libs(lua_State* L) {
                                 {"ordinal", loc_ordinal},       {"ordinal_category", loc_ordinal_category},
                                 {nullptr, nullptr}};
     register_lib(L, "loc", loc_fns);
-    const luaL_Reg nav_fns[] = {{"available", nav_available},       {"find_path", nav_find_path},
+    const luaL_Reg nav_fns[] = {{"available", nav_available},       {"find_path", nav_find_path}, {"find_path_2d", nav_find_path_2d},
                                 {"nearest", nav_nearest},           {"raycast", nav_raycast},
                                 {"random_point", nav_random_point}, {"rebuild", nav_rebuild},
                                 {nullptr, nullptr}};

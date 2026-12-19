@@ -3137,6 +3137,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0440: Top-down 2D navigation on a walkability grid
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Navigation was 3D only: Recast builds navmeshes from 3D colliders and terrains, so a 2D game (tilemaps, Collider2D walls) had no way to make an enemy walk to the player around walls short of hand-written steering. Godot (NavigationRegion2D), GameMaker (mp_grid) and GDevelop (pathfinding behaviour) all ship this, and "enemy chases the player" is one of the first things a 2D game needs.
+
+**Decision.** `engine/navigation/grid2d.hpp` adds a uniform walkability grid over the XY plane. Obstacles are Collider2D shapes on entities without a RigidBody2D or with a Static one (boxes, circles and capsules as polygons, polygons, closed outside-colliding chains filled, open chains and inside loops as walls; triggers and one-way platforms ignored) and the boxes and loops of StaticShapes2D, which tilemaps write (loops filled even-odd, so holes stay walkable; one-way boxes ignored), all in world space through `world_matrix`. A cell is blocked when its centre is inside an obstacle or within `agent_radius` of an edge; only the cells in each obstacle's grown bounds are tested. Bounds default to the obstacles' plus a margin, and areas above 4M cells fail with a message instead of allocating. Paths use A* with an octile heuristic, 8-way moves that never cut a blocked corner, a straight line when the way is clear, the nearest free cell when an end is inside an obstacle, and the reachable node closest to the goal (partial) when it is walled off; string pulling over grid line of sight keeps only corner points. `Navigator2D` lives inside `NavigationSystem` (`nav2d()`), so every host that already runs navigation (player, editor Play, simulate, server) gets it with no new wiring; it does nothing in scenes without NavAgent2D. The grid rebuilds when a signature of static 2D geometry and the NavGrid2D settings changes (checked every 0.25 s). Agents re-plan every `repath_interval`, after rebuilds and on a new destination, and move by `move_character` (CharacterController2D, x/y for top-down controllers), `set_linear_velocity` (2D bodies) or their Transform. The script API reuses `entity:set_destination/stop/nav_state` (routed to the 2D navigator for NavAgent2D entities) and adds `nav.find_path_2d`; `nav.rebuild()` rebuilds the grid too.
+
+**Consequences.** Tests cover straight paths, detours with clearance and near-shortest length, walled-off goals, tilemap boxes and loops with holes, one-way boxes, oversized grids, rebuilds on a new wall, Transform agents and top-down CharacterController2D agents, and the script API. Limits: a uniform grid (cost grows with area / cell_size^2; no navmesh, area costs or crowd avoidance between agents), planning on the main thread, a change check that walks every 2D collider, kinematic and dynamic 2D bodies ignored, no editor overlay, and no side-view platformer navigation (jump links, gravity).
+
 ### ADR-0439: Linux AppImage exports
 
 **Status:** Accepted (2026-12-19).
