@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0473: Traffic queries in the Luau API
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** Scripts could steer traffic only through generic component edits (`entity:set("TrafficAgent", {...})`) and the `traffic_arrived` event, no script test covered either, and gameplay could not ask how long a drive takes or where the nearest road is.
+
+**Decision.** A read-only `traffic` library: `available`, `stats`, `nearest_road(position)` (lane, distance, point, direction, speed limit, light, travel time) and `route_time(from, to)`, which wraps the congestion-aware `route_time` of ADR-0303. Positions are world space, converted through the TrafficNetwork entity's frame. Cars are still controlled through their `TrafficAgent` component, so there is one way to change their state and saves keep working. The names are added to the unreleased 1.2 snapshot.
+
+**Consequences.** The test "script: a script sends a car to a destination and traffic.* queries the roads" covers the whole route from Luau: a script sets a destination and receives `traffic_arrived`. Lanes are exposed as plain indices, which change when the network is rebuilt. Scripts cannot change signal timing or spawn traffic.
+
 ### ADR-0472: World streaming in the Luau API
 
 **Status:** Accepted (2026-12-19)

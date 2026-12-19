@@ -21,6 +21,7 @@
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
 #include "victus/world/world.hpp"
+#include "victus/traffic/traffic.hpp"
 
 #include "doctest.h"
 
@@ -3150,4 +3151,58 @@ return world.available() and world.name() == "Line"
     CHECK(st.events().back().id == 4);
     world::bind(s, nullptr);
     CHECK(world::streamer_of(s) == nullptr);
+}
+
+TEST_CASE("script: a script sends a car to a destination and traffic.* queries the roads (ADR-0473)") {
+    TempDir d("victus_script_traffic");
+    traffic::register_components();
+    d.write("scripts/taxi.luau", R"lua(
+local M = {}
+function M:start()
+    assert(traffic.available())
+    local road = traffic.nearest_road(vector.create(150, 0, 140))
+    assert(road and road.speed_limit > 0 and road.light ~= nil and road.travel_time > 0)
+    self.eta = traffic.route_time(self.entity.position, vector.create(150, 0, 140))
+    assert(self.eta and self.eta > 0)
+    self.entity:set("TrafficAgent", {route = true, destination = {150, 0, 140}})
+end
+function M:on_event(name, payload)
+    if name == "traffic_arrived" then self.entity.name = "Arrived:" .. tostring(payload.lane) end
+end
+return M
+)lua");
+    auto host = make_host(d);
+    Scene s;
+    // No traffic: the queries answer nil.
+    auto none = host->eval(R"lua(
+return not traffic.available() and traffic.stats() == nil and traffic.nearest_road(vector.create(0, 0, 0)) == nil
+   and traffic.route_time(vector.create(0, 0, 0), vector.create(1, 0, 1)) == nil
+)lua", &s);
+    if (!none.ok()) MESSAGE(none.error().message);
+    REQUIRE(none.ok());
+    CHECK(none->as_bool());
+
+    traffic::set_traffic_graph(s, std::make_shared<traffic::LaneGraph>(traffic::build_lane_graph(traffic::grid_network(4, 4, 100.0f))));
+    const auto cars = traffic::spawn_traffic(s, 1, 9);
+    REQUIRE(cars.size() == 1);
+    auto& sc = s.world().add<ScriptComponent>(cars[0]);
+    sc.script = "scripts/taxi.luau";
+    gameplay::Simulation sim(1.0f / 30.0f);
+    script::add_script_systems(sim, *host);
+    sim.add_system("traffic", gameplay::Phase::Update, [](Scene& sc2, const gameplay::FrameTime& t) {
+        traffic::update_traffic(sc2, static_cast<float>(t.dt));
+    });
+    for (int f = 0; f < 30 * 300 && !s.world().get<traffic::TrafficAgentComponent>(cars[0])->arrived; ++f) sim.tick(s, 1.0f / 30.0f);
+    for (int f = 0; f < 3; ++f) sim.tick(s, 1.0f / 30.0f);
+    for (const auto& err : host->recent_errors()) MESSAGE(err);
+    CHECK(host->stats().errors == 0);
+    const auto* c = s.world().get<traffic::TrafficAgentComponent>(cars[0]);
+    REQUIRE(c->arrived);
+    CHECK(s.world().get<scene::Name>(cars[0])->value.starts_with("Arrived:"));
+    auto q = host->eval(R"lua(
+local st = traffic.stats()
+return st.agents == 1 and st.routed == 1
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q->as_bool());
 }
