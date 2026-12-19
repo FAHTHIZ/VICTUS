@@ -567,6 +567,7 @@ void Editor::frame(float dt) {
     else draw_workspace(dt);
     draw_modals();
     draw_export_dialog();
+    poll_video_export(); // also when the Sequencer panel is closed
     poll_lighting_bake();
     draw_diagnostics_dialog();
     draw_about_dialog();

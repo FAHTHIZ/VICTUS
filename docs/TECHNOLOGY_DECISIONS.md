@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0462: Sequencer Export Video
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** ADR-0436 made `victus run --video` record a deterministic run with sound, but only from a terminal, and the component matrix listed the missing Studio button as the Sequencer's main gap. Recording inside the Studio process would need a second swapchain-sized render loop with its own fixed-step clock, offline audio and a scene copy, all while the editor keeps drawing.
+
+**Decision.** The Sequencer toolbar gets Export Video..., a dialog with the output file (project-relative or absolute; the extension picks the format), frame rate (divisors of 60), length (0 = the open sequence's duration, at most 600 s) and size (0 = the project's window size). `Editor::video_export_command` builds `victus run <project> --scene <scene> --frames ceil(seconds*60) --video <file> --video-fps N --no-hot-reload [--width W --height H]`, and `start_video_export` runs it as a `process::ChildProcess` with the project as working directory. The CLI is found next to the Studio's executable, through `VICTUS_CLI`, or on `PATH`. The recording plays the saved files, so it is refused while the scene or the sequence has unsaved changes or while playing. `poll_video_export` runs every frame (also with the Sequencer closed), drains the child's output, and reports success only for exit code 0 and a non-empty file; otherwise the recorder's last line (for example a missing ffmpeg) is shown. Export can be cancelled, which kills the recorder.
+
+**Consequences.** The recorder gets its own window, GPU device and audio, and the Studio stays responsive while it runs; on lavapipe a 1 s, 320x180 clip of the 3D starter scene takes about 12 s. The clip still starts at the scene's beginning: the dialog warns when no enabled SequencePlayer plays the sequence on start, because then the sequence will not appear. There is no preview of the encoded file in the Studio, no progress bar beyond the recorder's printed lines, and the recorder window opens on the desktop while it runs. Tests check the command line, the refusals, and success and failure through stand-in recorder scripts (POSIX); the real CLI and ffmpeg path was checked by hand with the same arguments.
+
 ### ADR-0461: Previous Versions for prefabs and victus.project
 
 **Status:** Accepted (2026-12-19).
@@ -3243,7 +3253,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Decision.** `victus run <project> --frames N --video clip.mp4 [--video-fps 30]` records the fixed-step run (`player::PlayerOptions::video`, `video_fps`). Frames are read back and piped as raw RGBA to an ffmpeg child process (`player::VideoEncoder`, through `process::ChildProcess`), so no codec is linked into the engine or shipped with games; ffmpeg is found through `VICTUS_FFMPEG` or `PATH`, and a missing ffmpeg is a clear error that points to `--capture-dir`. The frame rate must divide 60: every `60/fps`-th 1/60 s step is encoded, so recordings stay as deterministic as captures. The audio engine runs without a device during a recording and its mix is pulled for every step (sample-exact over the run), written to a temporary WAV and muxed in at the end with the video stream copied. The extension picks the format: `.mp4`/`.mov`/`.mkv` use 4:2:0 at CRF 18 (with odd sizes padded by a pixel), `.webm` uses CRF 32, `.gif` uses a single generated palette and no audio.
 
-**Consequences.** The horror template's first 2 s record to an H.264/AAC MP4 with audible audio in about 19 s on lavapipe. Recording is a CLI feature: the Studio's Sequencer has no Export button yet, the clip always starts at the scene's beginning (sequences with `play_on_start` play as in the game), input cannot be scripted beyond what the scene does on its own, and resolution follows `--width`/`--height`. A frame-size change during a recording (a window resize) stops the run with an error.
+**Consequences.** The horror template's first 2 s record to an H.264/AAC MP4 with audible audio in about 19 s on lavapipe. Recording was a CLI feature at first (the Sequencer's Export Video button came with ADR-0462); the clip always starts at the scene's beginning (sequences with `play_on_start` play as in the game), input cannot be scripted beyond what the scene does on its own, and resolution follows `--width`/`--height`. A frame-size change during a recording (a window resize) stops the run with an error.
 
 ### ADR-0435: Export-time texture compression
 
