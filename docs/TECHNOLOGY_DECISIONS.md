@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0463: 1024 px texture cap on software rasterisers
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** ADR-0435 makes the player upload RGBA8 on software rasterisers (llvmpipe, SwiftShader, WARP) because sampling BC/ASTC there is about 15x slower. The starter characters carry 2048 px maps that import as BC7, so on lavapipe each one became a 22 MB RGBA8 mip chain: the 3D template held 865 MB of textures instead of the roughly 220 MB it holds compressed, and `victus_perf_budgets` failed on CI for the 3D and multiplayer templates and the arena sample.
+
+**Decision.** `runtime::GpuAssetCache::set_max_texture_size(px)` uploads textures larger than `px` from the first mip level that fits (`size_cap_level`), for loose and model-embedded textures and for mip-streaming re-uploads, which cannot raise a texture above the cap. The residency accounting counts only the uploaded levels. The player sets 1024 px when it detects a software rasteriser; `VICTUS_MAX_TEXTURE_SIZE` sets any cap (0 = none) on every device.
+
+**Consequences.** The 3D template's textures on lavapipe drop from 865 MB to 395 MB (arena 830 to 361 MB, multiplayer 475 to 240 MB). That is still above the old budgets, which were measured with BC7 uploads, so the three `gpu.texture_bytes` budgets were raised to the new values plus 25%. Software-rendered runs show at most 1024 px texture detail, which their usual 640x360 to 1080p output does not resolve. Hardware GPUs are unchanged.
+
 ### ADR-0462: Sequencer Export Video
 
 **Status:** Accepted (2026-12-19).

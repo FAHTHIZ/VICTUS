@@ -186,6 +186,13 @@ public:
     // it off on software rasterisers (ADR-0435); applies to textures uploaded afterwards.
     void set_allow_compressed(bool allow) noexcept { allow_compressed_ = allow; }
     [[nodiscard]] bool allow_compressed() const noexcept { return allow_compressed_; }
+    // Largest texture edge uploaded (0 = no limit): larger textures start at the first mip level
+    // that fits. The player sets 1024 on software rasterisers, where RGBA8 decodes of 2048 px
+    // block-compressed maps would take four times their GPU memory (ADR-0463).
+    void set_max_texture_size(std::uint32_t px) noexcept { max_texture_size_ = px; }
+    [[nodiscard]] std::uint32_t max_texture_size() const noexcept { return max_texture_size_; }
+    // The first level of a `levels`-level, w x h texture within max_texture_size().
+    [[nodiscard]] std::uint32_t size_cap_level(std::uint32_t w, std::uint32_t h, std::size_t levels) const noexcept;
 
     // Reflection probe captures (managed by extract_scene, keyed by entity).
     struct ProbeCapture {
@@ -372,6 +379,7 @@ private:
     // VICTUS_NO_COMPRESSED_TEXTURES=1 uploads the RGBA8 mips instead of BC/ASTC variants: software
     // rasterisers (lavapipe) decode block formats per sample, which makes test captures very slow.
     bool allow_compressed_{std::getenv("VICTUS_NO_COMPRESSED_TEXTURES") == nullptr};
+    std::uint32_t max_texture_size_{0};
     std::uint32_t compressed_uploads_{0};
     std::unordered_map<std::uint64_t, ProbeCapture> probes_;
     std::unique_ptr<render::SceneRenderer> probe_renderer_;
