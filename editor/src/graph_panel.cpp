@@ -1077,15 +1077,13 @@ std::uint32_t Editor::graph_promote_to_variable(std::uint32_t node, std::string_
     graph_.variables.push_back(v);
     const std::uint32_t id = graph_.add_node(output ? "variable.set" : "variable.get", output ? nx + 280.0f : nx - 200.0f, ny);
     graph_.node(id)->config.set("variable", json::Value(v.name));
-    bool linked = output ? graph_.connect(node, pin, id, "value") : graph_.connect(id, "value", node, pin);
+    const bool linked = output ? graph_.connect(node, pin, id, "value") : graph_.connect(id, "value", node, pin);
     if (!linked) {
         // Variable get/set pins may use another name; take the first data pin that fits.
         const graph::GraphNode* vn = graph_.node(id);
         for (const auto& p : output ? graph_.input_pins(*vn) : graph_.output_pins(*vn))
-            if (p.type != PinType::Exec && (output ? graph_.connect(node, pin, id, p.name) : graph_.connect(id, p.name, node, pin))) {
-                linked = true;
+            if (p.type != PinType::Exec && (output ? graph_.connect(node, pin, id, p.name) : graph_.connect(id, p.name, node, pin)))
                 break;
-            }
     }
     graph_end_edit();
     graph_set_primary(id);
