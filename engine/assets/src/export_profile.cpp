@@ -12,6 +12,10 @@ Result<TextureExportProfile> texture_export_profile(std::string_view target) {
     if (p.target == "all") return p;
     if (p.target == "desktop") {
         p.drop_mobile_codecs = true;
+        // Every desktop GPU the player supports samples BC7 (the GLES fallback decodes it on the
+        // CPU at load, as phones without ASTC do), so large levels ship compressed only (ADR-0435).
+        p.rgba8_max_size = 64;
+        p.compress_codecs = {TextureCodec::BC7};
         return p;
     }
     if (p.target == "android") {
@@ -20,14 +24,31 @@ Result<TextureExportProfile> texture_export_profile(std::string_view target) {
         p.max_size = 1024;
         p.drop_desktop_codecs = true;
         p.rgba8_max_size = 64;
+        p.compress_codecs = {TextureCodec::ASTC4x4};
         return p;
     }
     return make_error(ErrorCode::InvalidArgument, std::format("unknown export target '{}' (all, desktop, android)", target));
 }
 
-void apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, TextureProfileStats* stats) {
-    if (t.hdr || t.mips.empty()) return;
+Status apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, TextureProfileStats* stats, bool compressible) {
+    if (t.hdr || t.mips.empty()) return {};
     if (stats) ++stats->textures;
+    // Export-time compression (ADR-0435): before the size cap, so every level gets a variant.
+    if (compressible && !p.compress_codecs.empty() && t.has_rgba8() &&
+        std::max(t.mips[0].width, t.mips[0].height) >= p.compress_min_size) {
+        const bool usable = std::ranges::any_of(t.compressed, [&](const CompressedMips& v) {
+            return v.levels.size() == t.mips.size() &&
+                   (is_desktop_codec(v.codec) ? !p.drop_desktop_codecs : !p.drop_mobile_codecs);
+        });
+        if (!usable) {
+            for (const TextureCodec codec : p.compress_codecs) {
+                auto c = compress_mips(t.mips, codec, t.srgb);
+                if (!c) return std::move(c).error();
+                t.compressed.push_back(std::move(*c));
+            }
+            if (stats) ++stats->textures_compressed;
+        }
+    }
     // Variants whose level count does not match are never used by the runtime: drop them.
     const std::size_t before = t.compressed.size();
     std::erase_if(t.compressed, [&](const CompressedMips& v) {
@@ -53,27 +74,29 @@ void apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, Text
             if (stats) ++stats->rgba8_stripped;
         }
     }
+    return {};
 }
 
-void apply_texture_profile(CookedModel& m, const TextureExportProfile& p, TextureProfileStats* stats) {
-    for (auto& t : m.textures) apply_texture_profile(t, p, stats);
+Status apply_texture_profile(CookedModel& m, const TextureExportProfile& p, TextureProfileStats* stats) {
+    for (auto& t : m.textures) VICTUS_TRY_STATUS(apply_texture_profile(t, p, stats, true));
+    return {};
 }
 
 Result<std::vector<std::uint8_t>> apply_texture_profile(std::span<const std::uint8_t> bytes, const TextureExportProfile& p,
-                                                        TextureProfileStats* stats) {
+                                                        TextureProfileStats* stats, bool compressible) {
     if (p.target == "all") return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
     auto header = read_header(bytes);
     if (!header) return std::move(header).error();
     if (header->kind == AssetKind::Texture) {
         auto t = deserialize_texture(bytes);
         if (!t) return std::move(t).error();
-        apply_texture_profile(*t, p, stats);
+        VICTUS_TRY_STATUS(apply_texture_profile(*t, p, stats, compressible));
         return serialize(*header, *t);
     }
     if (header->kind == AssetKind::Model) {
         auto m = deserialize_model(bytes);
         if (!m) return std::move(m).error();
-        apply_texture_profile(*m, p, stats);
+        VICTUS_TRY_STATUS(apply_texture_profile(*m, p, stats));
         return serialize(*header, *m);
     }
     return std::vector<std::uint8_t>(bytes.begin(), bytes.end());

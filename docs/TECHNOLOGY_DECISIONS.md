@@ -3122,6 +3122,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0435: Export-time texture compression
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Textures import as RGBA8 unless their settings ask for `compression: auto`, and compressing at import made `victus new` for the 3D template take minutes, so the default stayed `none`. Shipped games therefore sampled RGBA8 (four to eight times the GPU memory and bandwidth of BC7/ASTC) and carried both RGBA8 and any compressed copies in their packs. Godot compresses 3D textures automatically ("Detect 3D") and Unity and Unreal compress by default per platform.
+
+**Decision.** `victus export` (and the Studio's export, which uses the same options) compresses at export time. `TextureExportProfile::compress_codecs` is BC7 for `desktop` and ASTC 4x4 for `android` (`all` keeps the cache as is). A texture is compressed when the target has no usable variant, it is at least 64 px, and it is a 3D surface: a texture embedded in a model, or one referenced by a material whose filter is linear (nearest-filtered materials are pixel art; textures used by no material may be sprites or UI and stay exact). Desktop exports now also drop the RGBA8 copy of levels above 64 px when a BC variant remains, like Android exports with ASTC; the GLES fallback decodes those levels on the CPU at load (`rgba8_level`). Encoded results are kept in `.victus/export_cache`, keyed by the cooked bytes, the profile and the engine version. `--no-texture-compression` (`ExportOptions::compress_textures`) turns it off; `export.json` records `textures_compressed`.
+
+**Consequences.** The 3D template's desktop pack goes from 97.6 MB to 75.8 MB and its 16 material textures use a quarter of the GPU memory; the first export took about 10 s more, re-exports reuse the cache. The editor and `victus run` still sample what the import produced, so GPU memory there is unchanged. BC7 is lossy: a material texture that must stay exact needs a nearest filter or export with `--no-texture-compression`. Import-time `compression` settings still win (their variants are kept). Software rasterisers (llvmpipe, SwiftShader, WARP) decode block formats on every sample, which made the compressed 3D template about 15x slower per frame on lavapipe; the player therefore uploads RGBA8 there (decoding BC/ASTC-only levels once at load through `assets::rgba8_level`), bringing it back to about 1 s per frame, and `VICTUS_COMPRESSED_TEXTURES=1` keeps the compressed upload for testing that path.
+
 ### ADR-0434: Luau definition file for external editors
 
 **Status:** Accepted (2026-12-19).

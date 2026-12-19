@@ -8,11 +8,13 @@
 // on the CPU on the rare device that cannot sample ASTC). This shrinks a pack roughly 5-8x.
 #pragma once
 #include "victus/assets/cooked.hpp"
+#include "victus/assets/texture_compression.hpp"
 #include "victus/core/result.hpp"
 
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace victus::assets {
 
@@ -24,9 +26,15 @@ struct TextureExportProfile {
     // Levels whose larger side exceeds this keep no RGBA8 copy when a compressed variant
     // remains (0 = keep every RGBA8 level). Small levels stay for CPU users (lightmap colour).
     std::uint32_t rgba8_max_size{0};
+    // Export-time compression (ADR-0435): textures with no variant this target samples are
+    // block-compressed with these codecs (desktop BC7, android ASTC 4x4; "all" none). Only
+    // textures marked compressible (model textures, textures of linear-filtered materials) and
+    // at least `compress_min_size` px on their longer side.
+    std::vector<TextureCodec> compress_codecs;
+    std::uint32_t compress_min_size{64};
 };
 
-// "all" (unchanged cache), "desktop" (drops ASTC) or "android" (ASTC only above 64 px, 1024 px cap).
+// "all" (unchanged cache), "desktop" (drops ASTC, BC-only above 64 px) or "android" (ASTC only above 64 px, 1024 px cap).
 [[nodiscard]] Result<TextureExportProfile> texture_export_profile(std::string_view target);
 
 struct TextureProfileStats {
@@ -34,16 +42,21 @@ struct TextureProfileStats {
     std::size_t levels_dropped{0};   // top mips removed by max_size
     std::size_t variants_dropped{0};
     std::size_t rgba8_stripped{0};   // levels now stored only compressed
+    std::size_t textures_compressed{0}; // block-compressed at export (ADR-0435)
+    std::size_t textures_cached{0};     // ... reused from an earlier export's cache
 };
 
 // Applies `profile` in place. HDR textures are left untouched. Keeps the invariant that every
 // compressed variant has one level per entry of `mips`.
-void apply_texture_profile(CookedTexture& texture, const TextureExportProfile& profile, TextureProfileStats* stats = nullptr);
-void apply_texture_profile(CookedModel& model, const TextureExportProfile& profile, TextureProfileStats* stats = nullptr);
+// `compressible` allows export-time compression of a texture lacking the target's codecs.
+// Model textures are always compressible (they are 3D surfaces).
+[[nodiscard]] Status apply_texture_profile(CookedTexture& texture, const TextureExportProfile& profile,
+                                           TextureProfileStats* stats = nullptr, bool compressible = false);
+[[nodiscard]] Status apply_texture_profile(CookedModel& model, const TextureExportProfile& profile, TextureProfileStats* stats = nullptr);
 
 // Re-encodes a cooked texture or model file for `profile`. Other asset kinds, and the "all"
 // profile, return the bytes unchanged.
 [[nodiscard]] Result<std::vector<std::uint8_t>> apply_texture_profile(std::span<const std::uint8_t> cooked, const TextureExportProfile& profile,
-                                                                     TextureProfileStats* stats = nullptr);
+                                                                     TextureProfileStats* stats = nullptr, bool compressible = false);
 
 } // namespace victus::assets
