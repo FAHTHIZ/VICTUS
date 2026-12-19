@@ -51,6 +51,7 @@ Parameter values are runtime state: they are not saved with the scene, and a loa
 | `speed` | Playback rate of the state (default 1, must be ≥ 0). The Animator's `speed` multiplies it. |
 | `speed_parameter` | Optional float/int parameter multiplied into the rate (for example a walk cycle that speeds up with movement). |
 | `loop` | `true` (default) loops; `false` holds the last frame and marks the state finished. |
+| `graph` | `[x, y]`: where Studio's controller graph draws the state (ADR-0492). Editor layout only, ignored by the game. States without it are laid out on a grid. A machine can also carry `"any_state_graph": [x, y]` for its Any State node. |
 | `root_motion` | `true` makes the state move the character instead of animating its root node in place (see Root motion). Default `false`. |
 
 A state needs exactly one of `clip`, `blend1d` or `blend2d`. Blend spaces are phase-synced: every clip in the space plays at the same normalized time, and one cycle lasts the weighted sum of the clips' durations (each divided by its point `speed`), so a walk and a run blended together keep their footfalls aligned.

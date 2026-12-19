@@ -3047,6 +3047,28 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0492: A node graph for the controller editor
+
+**Status:** Accepted (2026-12-19)
+
+**Context:** The controller editor (ADR-0488) was a list and a detail form. That works for editing one state but hides the shape of a state machine: which states lead where, what the Any State node feeds, and whether a state can be reached at all. Unity's Animator, Unreal's animation blueprint state machines and Godot's AnimationTree all show states as boxes and transitions as arrows. They also store each node's position with the asset so the layout survives a reload.
+
+**Decision:**
+- `.vanim` states may carry `"graph": [x, y]`, and a machine (the base or a layer's) may carry `"any_state_graph": [x, y]`. Both are editor layout only and are ignored at run time. Positions are validated (finite, within +-1e6) and rounded to whole units when set. States without one are placed on a four-column grid in state order. Older engines ignore the keys because unknown keys were already allowed.
+- `graph_position`, `any_state_position`, `set_graph_position` and `kGraphNodeSize` are part of controller_edit.hpp, so tools and tests use the same layout as Studio.
+- In the Edit tab, panels at least 640 px wide show the graph full height on the left and the details on the right. Narrower panels stack a 260 px graph above the details.
+  - The graph frames all nodes when a controller or layer is opened (and on F or Frame All), zooms with the wheel (0.3-2x) and pans with the middle button.
+  - Clicking a state selects it in the details. Dragging moves it, and each drag is one controller undo step.
+  - Right-clicking a state offers Add Transition From Here (then click the target; Esc or right-click cancels), Make Default and Delete State. Right-clicking empty canvas offers Add State Here.
+  - The default state is orange, Any State is teal and the selected state is outlined. Arrows have mid-line heads and are offset so that A->B and B->A stay apart. The selected state's arrows are highlighted.
+- Links go through `Editor::link_controller_states`. An Any State link starts with a condition on the first trigger or bool, so the controller stays loadable. Links to Any State are refused.
+- Hit-testing is done by hand on one canvas item, as in the behavior-tree editor, rather than one ImGui item per node, so overlapping nodes resolve to the topmost.
+
+**Consequences:**
+- Layouts are saved with the controller and diff as two numbers per state.
+- There is no edge selection (transitions are edited from the source state's details), no box selection or multi-move, no grid snapping and no minimap. The graph does not highlight the state the preview is playing.
+- At the 1280x720 test resolution the bottom-docked Animation panel leaves the graph about 70 px tall. Framing keeps every node visible, but the panel is meant to be enlarged or undocked for serious work.
+
 ### ADR-0491: Narrated video courses built from empty projects
 Status: Accepted (2026-12-19)
 
