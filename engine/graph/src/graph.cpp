@@ -1327,6 +1327,7 @@ private:
     // Per event function.
     std::set<std::uint32_t> reach_;
     std::vector<std::pair<std::uint32_t, std::string>> path_; // (node, exec input) being emitted
+    std::set<std::pair<std::uint32_t, std::string>> on_path_;  // the same pairs, for O(log n) loop checks
     int loop_depth_{0};                                       // For Range / While loops around the current statement
     std::set<std::uint32_t> expr_stack_;
     std::string text_;
@@ -1588,14 +1589,18 @@ private:
 
     // Nodes that run in the same Luau function as `id`. A Delay's completed path runs later from
     // on_event, so it is not followed.
-    void collect_reach(std::uint32_t id, std::set<std::uint32_t>& out) {
-        if (!out.insert(id).second) return;
-        const bool delay = descs_.at(id)->kind == NodeKind::Delay;
-        // exec_out_ is ordered by (node, pin): this node's outputs are one contiguous range.
-        std::vector<std::uint32_t> next;
-        for (auto it = exec_out_.lower_bound({id, std::string()}); it != exec_out_.end() && it->first.first == id; ++it)
-            if (!(delay && it->first.second == "completed")) next.push_back(it->second.node);
-        for (const std::uint32_t n : next) collect_reach(n, out);
+    // Iterative (an explicit stack) so long chains cannot overflow the call stack (ADR-0483).
+    void collect_reach(std::uint32_t start, std::set<std::uint32_t>& out) {
+        std::vector<std::uint32_t> stack{start};
+        while (!stack.empty()) {
+            const std::uint32_t id = stack.back();
+            stack.pop_back();
+            if (!out.insert(id).second) continue;
+            const bool delay = descs_.at(id)->kind == NodeKind::Delay;
+            // exec_out_ is ordered by (node, pin): this node's outputs are one contiguous range.
+            for (auto it = exec_out_.lower_bound({id, std::string()}); it != exec_out_.end() && it->first.first == id; ++it)
+                if (!(delay && it->first.second == "completed")) stack.push_back(it->second.node);
+        }
     }
 
     // Declares the locals of every statement output in the current function and emits the exec
@@ -1619,6 +1624,7 @@ private:
         }
         reached_any_.insert(entry);
         path_.clear();
+        on_path_.clear();
         loop_depth_ = 0;
         follow(entry, exec_pin);
     }
@@ -1647,30 +1653,59 @@ private:
         if (opt_.trace) line(std::format("__vg_trace({})", id), id);
     }
 
-    void emit_exec(std::uint32_t id, const std::string& in_pin = "in") {
-        if (lines_ > kMaxLines) return;
-        // A node may be reached again through a different exec input (a Gate's exit closing the
-        // same gate), but never through the same one.
-        if (std::find(path_.begin(), path_.end(), std::pair{id, in_pin}) != path_.end()) {
-            error(id, {}, "exec loop: this node runs itself again (use For Range or While for repetition)");
-            return;
+    // Emits the exec chain starting at `start`. A follow() that is the last thing a node emits
+    // (straight-line statements, a loop's `completed`) continues this loop instead of recursing,
+    // so a chain of thousands of statements uses constant stack: the recursive form overflowed
+    // MSVC Debug's 1 MB stack at 1000 statements (ADR-0483). Nested bodies still recurse, one
+    // level per nesting depth.
+    void emit_exec(std::uint32_t start, const std::string& start_pin = "in") {
+        const std::size_t base = path_.size();
+        std::uint32_t id = start;
+        std::string in_pin = start_pin;
+        // Moves to the node connected to `id`'s `pin` and returns true, or returns false when the
+        // pin is unconnected.
+        const auto tail = [&](const char* pin) {
+            auto it = exec_out_.find({id, pin});
+            if (it == exec_out_.end()) return false;
+            id = it->second.node;
+            in_pin = it->second.pin;
+            return true;
+        };
+        for (bool next = true; next;) {
+            next = false;
+            if (lines_ > kMaxLines) break;
+            // A node may be reached again through a different exec input (a Gate's exit closing the
+            // same gate), but never through the same one.
+            if (on_path_.contains({id, in_pin})) {
+                error(id, {}, "exec loop: this node runs itself again (use For Range or While for repetition)");
+                break;
+            }
+            next = emit_node(id, in_pin, tail);
         }
+        while (path_.size() > base) {
+            on_path_.erase(path_.back());
+            path_.pop_back();
+        }
+    }
+
+    // Emits one node; returns the result of `tail(pin)` when the node ends by continuing into its
+    // `pin` output, false otherwise. The node stays on path_ until the whole chain is done.
+    template <class Tail> bool emit_node(std::uint32_t id, const std::string& in_pin, Tail&& tail) {
         const NodeDesc& d = *descs_.at(id);
         const GraphNode& n = *nodes_.at(id);
         reached_any_.insert(id);
         path_.emplace_back(id, in_pin);
+        on_path_.emplace(id, in_pin);
         switch (d.kind) {
         case NodeKind::Statement:
             trace(id);
             line(expand(id, d.code), id);
-            follow(id, "out");
-            break;
+            return tail("out");
         case NodeKind::SetVariable: {
             trace(id);
             const auto ins = g_.input_pins(n);
             line(field(n) + " = " + input_expr(id, ins[1]), id);
-            follow(id, "out");
-            break;
+            return tail("out");
         }
         case NodeKind::Branch: {
             trace(id);
@@ -1709,8 +1744,7 @@ private:
             line(std::format("for {} = {}, {}{} do", local_name(id, "index"), input_expr(id, ins[1]), input_expr(id, ins[2]), step), id);
             in_loop([&] { follow(id, "body"); });
             line("end", id);
-            follow(id, "completed");
-            break;
+            return tail("completed");
         }
         case NodeKind::Switch: {
             trace(id);
@@ -1806,7 +1840,7 @@ private:
             trace(id);
             line("do break end", id);
             break;
-        case NodeKind::Reroute: follow(id, "out"); break;
+        case NodeKind::Reroute: return tail("out");
         case NodeKind::FunctionCall: {
             trace(id);
             const std::string name = n.config["function"].as_string_or("");
@@ -1814,8 +1848,7 @@ private:
             for (const auto& p : g_.output_pins(n))
                 if (p.type != PinType::Exec) lhs += (lhs.empty() ? "" : ", ") + local_name(id, p.name);
             line((lhs.empty() ? std::string() : lhs + " = ") + std::format("self:{}({})", name, join_inputs(id, 1)), id);
-            follow(id, "out");
-            break;
+            return tail("out");
         }
         case NodeKind::FunctionReturn: {
             if (!in_function_) {
@@ -1832,8 +1865,7 @@ private:
             const auto ins = g_.input_pins(n);
             line(std::format("self.entity:start_timer(\"vg.delay.{}\", {}, false)", id, input_expr(id, ins[1])), id);
             delays_.insert(id);
-            follow(id, "out");
-            break;
+            return tail("out");
         }
         case NodeKind::While: {
             trace(id);
@@ -1841,8 +1873,7 @@ private:
             line("while " + input_expr(id, ins[1]) + " do", id);
             in_loop([&] { follow(id, "body"); });
             line("end", id);
-            follow(id, "completed");
-            break;
+            return tail("completed");
         }
         case NodeKind::FlipFlop:
             trace(id);
@@ -1870,7 +1901,7 @@ private:
             break;
         default: error(id, {}, std::format("'{}' cannot be used in an exec chain", d.title)); break;
         }
-        path_.pop_back();
+        return false;
     }
 
     std::set<std::uint32_t> delays_; // Delay nodes emitted so far (their completed paths go to on_event)
