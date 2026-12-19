@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0423: MakeHuman-compatible human generator on MakeHuman's own CC0 data
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** MIMIC characters come from the MakeHuman base mesh (ADR-0179), but the only run-time body control is BodyShape (ADR-0352), which rescales joints; it cannot add muscle, fat, cheekbones or a different nose. MakeHuman, the mature open-source character creator, solves this with artist-made sparse vertex targets driven by macro sliders and detail modifiers, and its assets are CC0. Its program code is AGPL-3.0 and Python, so it cannot be linked. Re-inventing a body model would be weaker than MakeHuman's twenty years of targets.
+
+**Decision:** A layer-2 `human` module re-implements MakeHuman's documented model in C++ and reads its formats: `.target` files, `modeling_modifiers.json`, `.mhm` character files (MakeHuman and MPFB2) and the hm08 OBJ. Macro weights follow MakeHuman's breakpoints (age 1/11/25/90 years, three muscle and weight levels, ethnicity normalised), detail modifiers add their decr/incr target by the slider's sign. The CC0 macro targets for every age and every detail target except genitals and macro-dependent BreastSize/Height/BodyProportions are vendored gzip-compressed by `tools/characters/vendor_makehuman.py` from the pinned upstream commit. gzip is decoded by libdeflate 1.27 (MIT) rather than a hand-written inflater.
+
+**Consequences:** Any `.mhm` made in MakeHuman or MPFB2 reproduces the same shape in VICTUS, and the engine has MakeHuman's full sculpted range. The repository grows by about 9 MB of compressed targets. Output is a deformed static mesh: rigging, skin weights, proxies, clothes and the Studio creator are follow-up work. Ignored modifiers are kept in the spec so files round-trip.
+
 ### ADR-0422: Soft 2D shadows with contact hardening
 
 **Status:** Accepted (2026-12-19).

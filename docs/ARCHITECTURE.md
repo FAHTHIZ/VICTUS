@@ -28,6 +28,7 @@ Every engine module is a static library `victus_<name>` (alias `VICTUS::<Name>`)
 | 1 | `text` | Text shaping (HarfBuzz), bidirectional and script runs (SheenBidi), line layout, carets and a glyph atlas for UI text (ADR-0224) |
 | 1 | `graph` | Typed node-graph documents, validation, serialization, compilers to Luau source and GLSL surface functions (no Luau or GPU dependency) |
 | 2 | `rhi` | Device, resources, pipelines, swapchain on SDL_GPU |
+| 2 | `human` | VICTUS MIMIC human generator: MakeHuman-compatible macro and detail targets on the hm08 base mesh, `.mhm` and `.target` files (ADR-0423) |
 | 2 | `scene` | Entities with UUIDs, hierarchy, transforms, reflection and serialization |
 | 3 | `render` | Render graph, SceneRenderer (3D), SpriteBatch (2D), built-in shaders |
 | 3 | `gameplay` | Fixed-step Simulation, systems, input sources, gameplay components |

@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- MIMIC human generator (`engine/human`, like MakeHuman): builds a character from the CC0 MakeHuman base mesh with MakeHuman's own macro sliders (gender, age from 1 to 90 years, muscle, weight, African/Asian/Caucasian mix) and its detail modifiers for the face, head, torso, hips, arms and legs, reading and writing MakeHuman/MPFB2 `.mhm` files and `.target` files; the full CC0 target library is vendored and gzip is decoded with libdeflate (ADR-0423).
 - Soft 2D shadows: `Light2D` gains `shadow_softness`, the size of the light source in world units. Above 0, 2D shadow edges soften with a penumbra that is sharp where the shadow meets its caster and widens behind it, like a real lamp (contact hardening); 0 keeps the hard edges (ADR-0422).
 - LineRenderer component (like Unity's LineRenderer): a camera-facing ribbon through a list of points in entity or world space, with width and colour from start to end along its length, loop, glow intensity, additive blending, an optional texture and soft depth fade; drawn in the particle pass. Reflected components gain a `Vec3List` field kind for point lists, edited row by row in the Inspector (ADR-0421).
 - Viewport camera bookmarks in the Studio (like Unreal's): Ctrl+Shift+1 to 9 store the editor camera and Ctrl+1 to 9 return to it, per scene, from Edit > Camera Bookmarks or the command palette too; they are kept in `.victus/camera_bookmarks.json` (ADR-0420).
