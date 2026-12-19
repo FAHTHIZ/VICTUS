@@ -196,18 +196,83 @@ TEST_CASE("human: .mhm round trip") {
     CHECK(spec->phenotype.muscle == doctest::Approx(0.721f));
     CHECK(spec->phenotype.caucasian == doctest::Approx(0.7f));
     CHECK(spec->modifiers.at("nose/nose-trans-down|up") == doctest::Approx(0.25f));
-    CHECK(spec->modifiers.at("macrodetails-height/Height") == doctest::Approx(0.6f)); // kept for round trips
+    CHECK(spec->phenotype.height == doctest::Approx(0.6f));
+    CHECK_FALSE(spec->modifiers.contains("macrodetails-height/Height"));
     auto again = parse_mhm(write_mhm(spec.value()));
     REQUIRE(again.ok());
     CHECK(again->name == spec->name);
     CHECK(again->phenotype.weight == doctest::Approx(spec->phenotype.weight));
     CHECK(again->phenotype.african == doctest::Approx(0.1f));
     CHECK(again->modifiers == spec->modifiers);
+    CHECK(again->phenotype.height == doctest::Approx(0.6f));
+    CHECK(again->phenotype.breast_size == doctest::Approx(0.5f));
     CHECK_FALSE(parse_mhm("modifier nose/nose-trans-down|up\n").ok());
     // Unknown modifiers are carried but do not add targets.
     auto targets = spec_targets(spec.value(), modifiers());
     CHECK(weight_of(targets, "nose-trans-up") == doctest::Approx(0.25f));
     CHECK(weight_of(targets, "Height") == 0.0f);
+    // The four remaining macros parse into the phenotype.
+    auto more = parse_mhm("modifier macrodetails-proportions/BodyProportions 0.9\nmodifier breast/BreastSize 0.25\n"
+                          "modifier breast/BreastFirmness 1\n");
+    REQUIRE(more.ok());
+    CHECK(more->phenotype.proportions == doctest::Approx(0.9f));
+    CHECK(more->phenotype.breast_size == doctest::Approx(0.25f));
+    CHECK(more->phenotype.breast_firmness == doctest::Approx(1.0f));
+    CHECK(more->modifiers.empty());
+}
+
+TEST_CASE("human: height, proportions and breast macros (ADR-0428)") {
+    Phenotype p; // all averages: no height, proportion or breast targets
+    auto t = macro_targets(p);
+    CHECK(family_sum(t, "female-young-averagemuscle-averageweight-") == 0.0f);
+    p.gender = 0;
+    p.height = 1;
+    p.proportions = 0.75f;
+    p.breast_size = 0.0f;
+    p.breast_firmness = 0.5f;
+    t = macro_targets(p);
+    CHECK(weight_of(t, "female-young-averagemuscle-averageweight-maxheight") == doctest::Approx(1.0f));
+    CHECK(weight_of(t, "female-young-averagemuscle-averageweight-idealproportions") == doctest::Approx(0.5f));
+    CHECK(weight_of(t, "female-young-averagemuscle-averageweight-mincup-averagefirmness") == doctest::Approx(1.0f));
+    CHECK(family_sum(t, "male-") == 0.0f);
+    p.gender = 1;
+    t = macro_targets(p);
+    for (const auto& w : t) CHECK(w.name.find("cup-") == std::string::npos); // MakeHuman has no male breast targets
+    p.age = 0; // babies: height only
+    t = macro_targets(p);
+    CHECK(weight_of(t, "male-baby-averagemuscle-averageweight-maxheight") == doctest::Approx(1.0f));
+    CHECK(family_sum(t, "male-baby-averagemuscle-averageweight-idealproportions") == 0.0f);
+
+    // Every target they name is vendored, and they change the body the right way.
+    TargetLibrary lib(kDir / "targets");
+    HumanSpec avg, tall, short_, busty;
+    avg.phenotype.gender = tall.phenotype.gender = short_.phenotype.gender = busty.phenotype.gender = 0;
+    tall.phenotype.height = 1;
+    short_.phenotype.height = 0;
+    busty.phenotype.breast_size = 1;
+    const Base& b = base();
+    const auto ha = build(avg, lib), ht = build(tall, lib), hs = build(short_, lib), hb = build(busty, lib);
+    CHECK(mesh_height(ht, b.body) > mesh_height(ha, b.body) * 1.04f);
+    CHECK(mesh_height(hs, b.body) < mesh_height(ha, b.body) * 0.96f);
+    float ymin = 1e9f, ymax = -1e9f;
+    for (auto i : b.body) ymin = std::min(ymin, ha[i].y), ymax = std::max(ymax, ha[i].y);
+    float front_a = -1e9f, front_b = -1e9f; // the bust is the front-most body point at chest height
+    for (auto i : b.body)
+        if (const float r = (ha[i].y - ymin) / (ymax - ymin); r > 0.66f && r < 0.78f && std::abs(ha[i].x) < 2.0f) {
+            front_a = std::max(front_a, ha[i].z);
+            front_b = std::max(front_b, hb[i].z);
+        }
+    CHECK(front_b > front_a + 0.1f);
+    for (const auto& age : {0.0f, 0.1f, 0.3f, 0.5f, 0.8f})
+        for (const auto& g : {0.0f, 0.4f, 1.0f}) {
+            HumanSpec s;
+            s.phenotype = {.gender = g, .age = age, .muscle = 0.9f, .weight = 0.2f};
+            s.phenotype.height = 0.2f;
+            s.phenotype.proportions = 0.1f;
+            s.phenotype.breast_size = 0.8f;
+            s.phenotype.breast_firmness = 0.3f;
+            CHECK(apply_targets(b.mesh.positions, lib, spec_targets(s, modifiers())).ok());
+        }
 }
 
 TEST_CASE("human: hm08 humans from the vendored MakeHuman library") {

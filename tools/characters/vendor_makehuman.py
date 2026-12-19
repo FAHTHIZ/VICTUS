@@ -3,9 +3,10 @@
 """Vendors the CC0 MakeHuman targets used by the MIMIC human generator (engine/human, ADR-0423).
 
 Downloads, from the pinned upstream commit in third_party/makehuman/README.md:
-  * every macro target (universal gender/age/muscle/weight and race gender/age), and
+  * every macro target (universal gender/age/muscle/weight, race gender/age, height, proportions
+    and breast size/firmness), and
   * the face, head and body detail targets of modeling_modifiers.json (every group except the
-    macro-dependent BreastSize/Height/BodyProportions modifiers and genitals), plus the modifier list,
+    genitals), plus the modifier list,
 and writes them gzip -9n compressed (byte-reproducible) under third_party/makehuman/targets.
 Also vendors the CC0 "Faceunits 01" asset pack (Mika Suominen; the 52 ARKit face shapes as hm08
 targets, ADR-0427) from its pinned zip into third_party/makehuman/faceunits.
@@ -58,6 +59,25 @@ def wanted(mods):
                                   f"universal-{g}-{a}-{m}muscle-{w}weight.target"))
             for r in RACES:
                 files.append((f"macrodetails/{r}-{g}-{a}.target", f"{r}-{g}-{a}.target"))
+            # Height, proportions and breast macros (ADR-0428): "average" levels have no file;
+            # upstream has no baby proportions or breasts and no male breasts.
+            for m in LEVELS:
+                for w in LEVELS:
+                    stem = f"{g}-{a}-{m}muscle-{w}weight"
+                    for h in ("min", "max"):
+                        files.append((f"macrodetails/height/{stem}-{h}height.target", f"{stem}-{h}height.target"))
+                    if a == "baby":
+                        continue
+                    for pr in ("uncommon", "ideal"):
+                        files.append((f"macrodetails/proportions/{stem}-{pr}proportions.target",
+                                      f"{stem}-{pr}proportions.target"))
+                    if g != "female":
+                        continue
+                    for c in LEVELS:
+                        for f in LEVELS:
+                            if c == f == "average":
+                                continue
+                            files.append((f"breast/{stem}-{c}cup-{f}firmness.target", f"{stem}-{c}cup-{f}firmness.target"))
     for group in mods:
         if group["group"] not in DETAIL_GROUPS:
             continue

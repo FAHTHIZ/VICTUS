@@ -58,6 +58,11 @@ struct Phenotype {
     float african{1.0f / 3.0f};
     float asian{1.0f / 3.0f};
     float caucasian{1.0f / 3.0f};
+    // The remaining MakeHuman macros (ADR-0428), all 0 .. 0.5 average .. 1.
+    float height{0.5f};          // macrodetails-height/Height: short .. tall for the age
+    float proportions{0.5f};     // macrodetails-proportions/BodyProportions: uncommon .. regular .. ideal
+    float breast_size{0.5f};     // breast/BreastSize: cup size (female targets)
+    float breast_firmness{0.5f}; // breast/BreastFirmness
 };
 
 [[nodiscard]] float age_years(float age) noexcept;
@@ -84,7 +89,8 @@ struct Modifier {
     [[nodiscard]] bool bipolar() const noexcept { return !min_target.empty(); }
 };
 
-// Parses MakeHuman's modeling_modifiers.json. Macro groups (macrovar entries) are skipped.
+// Parses MakeHuman's modeling_modifiers.json. Macro groups (macrovar entries) are skipped: the
+// macros are Phenotype fields, weighted by macro_targets.
 [[nodiscard]] Result<std::vector<Modifier>> parse_modifiers(std::string_view json);
 // Targets for one modifier value (clamped to its range); empty at 0.
 [[nodiscard]] std::vector<WeightedTarget> modifier_targets(const Modifier& m, float value);

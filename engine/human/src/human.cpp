@@ -165,6 +165,7 @@ std::vector<WeightedTarget> macro_targets(const Phenotype& p) {
     const float gw[2] = {1.0f - g, g};
     const auto aw = age_weights(p.age);
     const auto mw = tri(p.muscle), ww = tri(p.weight);
+    const auto hw = tri(p.height), pw = tri(p.proportions), cw = tri(p.breast_size), fw = tri(p.breast_firmness);
     float race[3] = {std::isfinite(p.african) ? std::max(p.african, 0.0f) : 0.0f,
                      std::isfinite(p.asian) ? std::max(p.asian, 0.0f) : 0.0f,
                      std::isfinite(p.caucasian) ? std::max(p.caucasian, 0.0f) : 0.0f};
@@ -189,6 +190,29 @@ std::vector<WeightedTarget> macro_targets(const Phenotype& p) {
                 if (w <= kEpsilon) continue;
                 out.push_back({std::string(kRace[ri]) + "-" + kGender[gi] + "-" + kAge[ai], w});
             }
+            // Height, proportions and breasts, each weighted by gender, age, muscle and weight like
+            // the universal targets. "average" levels have no file (no offset); MakeHuman ships no
+            // baby proportions or breast targets and no male breast targets.
+            for (int mi = 0; mi < 3; ++mi)
+                for (int wi = 0; wi < 3; ++wi) {
+                    const float gamw = ga * mw[mi] * ww[wi];
+                    if (gamw <= kEpsilon) continue;
+                    const std::string stem = std::string(kGender[gi]) + "-" + kAge[ai] + "-" + kLevel[mi] + "muscle-" +
+                                             kLevel[wi] + "weight-";
+                    if (const float w = gamw * hw[0]; w > kEpsilon) out.push_back({stem + "minheight", w});
+                    if (const float w = gamw * hw[2]; w > kEpsilon) out.push_back({stem + "maxheight", w});
+                    if (ai > 0) {
+                        if (const float w = gamw * pw[0]; w > kEpsilon) out.push_back({stem + "uncommonproportions", w});
+                        if (const float w = gamw * pw[2]; w > kEpsilon) out.push_back({stem + "idealproportions", w});
+                    }
+                    if (ai > 0 && gi == 0)
+                        for (int ci = 0; ci < 3; ++ci)
+                            for (int fi = 0; fi < 3; ++fi) {
+                                const float w = gamw * cw[ci] * fw[fi];
+                                if ((ci == 1 && fi == 1) || w <= kEpsilon) continue;
+                                out.push_back({stem + kLevel[ci] + "cup-" + kLevel[fi] + "firmness", w});
+                            }
+                }
         }
     }
     return out;
@@ -265,7 +289,11 @@ Result<HumanSpec> parse_mhm(std::string_view text) {
         else if (macro && key == "African") race[0] = std::max(v, 0.0f);
         else if (macro && key == "Asian") race[1] = std::max(v, 0.0f);
         else if (macro && key == "Caucasian") race[2] = std::max(v, 0.0f);
-        else spec.modifiers[std::string(name)] = v; // detail, height, proportions, breast ...
+        else if (macro && key == "Height") spec.phenotype.height = clamp01(v);
+        else if (macro && key == "BodyProportions") spec.phenotype.proportions = clamp01(v);
+        else if (name == "breast/BreastSize") spec.phenotype.breast_size = clamp01(v);
+        else if (name == "breast/BreastFirmness") spec.phenotype.breast_firmness = clamp01(v);
+        else spec.modifiers[std::string(name)] = v; // detail modifiers (and any we do not know, kept)
         return true;
     });
     if (!error.empty()) return make_error(ErrorCode::ParseError, "mhm: " + error);
@@ -291,6 +319,10 @@ std::string write_mhm(const HumanSpec& spec) {
     line("macrodetails/Caucasian", p.caucasian);
     line("macrodetails-universal/Muscle", p.muscle);
     line("macrodetails-universal/Weight", p.weight);
+    line("macrodetails-height/Height", p.height);
+    line("macrodetails-proportions/BodyProportions", p.proportions);
+    line("breast/BreastSize", p.breast_size);
+    line("breast/BreastFirmness", p.breast_firmness);
     for (const auto& [name, v] : spec.modifiers) line(name, v);
     return out;
 }
