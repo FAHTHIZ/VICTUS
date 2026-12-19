@@ -324,7 +324,7 @@ void open_victus_libs(lua_State* L) {
                                     {"raycast", terrain_raycast}, {"brush", terrain_brush},
                                     {"reset", terrain_reset}, {nullptr, nullptr}};
     register_lib(L, "terrain", terrain_fns);
-    const luaL_Reg ai_fns[] = {{"available", ai_available}, {"report_noise", ai_report_noise}, {nullptr, nullptr}};
+    const luaL_Reg ai_fns[] = {{"available", ai_available}, {"report_noise", ai_report_noise}, {"query", ai_query}, {nullptr, nullptr}};
     register_lib(L, "ai", ai_fns);
     const luaL_Reg sequencer_fns[] = {{"available", sequencer_available}, {nullptr, nullptr}};
     register_lib(L, "sequencer", sequencer_fns);

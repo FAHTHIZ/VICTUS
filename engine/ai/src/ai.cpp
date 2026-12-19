@@ -113,6 +113,50 @@ std::string label(const Node& n) {
 
 } // namespace
 
+// The query world for `e` (ADR-0460): keys resolve through `extra` first, then the blackboard
+// (positions, or entities by their world position); line of sight uses physics raycasts and
+// reachability the navmesh, when the scene has them.
+static QueryWorld query_world(Scene& s, Entity e, const Blackboard* bb, std::function<std::optional<math::Vec3>(std::string_view)> extra) {
+    auto* nav = navigation::navigation_of(s);
+    if (nav) (void)nav->ensure_built_async(s);
+    const bool use_nav = nav && nav->valid();
+    const physics::PhysicsWorld* phys = physics::world_of(s);
+    QueryWorld w;
+    w.self = world_position(s, e);
+    w.resolve = [&s, bb, extra = std::move(extra)](std::string_view key) -> std::optional<math::Vec3> {
+        if (extra)
+            if (auto p = extra(key)) return p;
+        const Value* v = bb ? bb->find(key) : nullptr;
+        if (!v) return std::nullopt;
+        if (const math::Vec3* p = std::get_if<math::Vec3>(v)) return *p;
+        if (const Entity* t = std::get_if<Entity>(v))
+            if (!t->is_null() && s.world().alive(*t)) return world_position(s, *t);
+        return std::nullopt;
+    };
+    if (phys) {
+        w.line_clear = [phys, e](math::Vec3 a, math::Vec3 b) {
+            const math::Vec3 d = b - a;
+            const float dist = math::length(d);
+            if (dist < 1e-4f) return true;
+            const auto hit = phys->raycast(a, d / dist, dist, physics::kAllLayers, e);
+            return !hit || hit->distance >= dist - 0.05f;
+        };
+    }
+    if (use_nav) {
+        w.project = [nav](math::Vec3 p) { return nav->nearest(p, {1.0f, 4.0f, 1.0f}); };
+        w.path_length = [nav](math::Vec3 a, math::Vec3 b) -> std::optional<float> {
+            std::vector<math::Vec3> path;
+            bool partial = false;
+            if (!nav->find_path(a, b, path, &partial) || partial || path.empty()) return std::nullopt;
+            float len = 0;
+            math::Vec3 prev = a;
+            for (const math::Vec3& p : path) len += math::length(p - prev), prev = p;
+            return len;
+        };
+    }
+    return w;
+}
+
 struct AiSystem::Impl {
     TreeLoader loader;
     std::unordered_map<std::string, CachedTree> cache;
@@ -392,42 +436,7 @@ struct AiSystem::Impl {
     // line of sight (physics raycasts) and navmesh reachability. Best point -> `key`.
     NodeStatus env_query(const Node& n) {
         if (!s->world().alive(e)) return NodeStatus::Failure;
-        auto* nav = navigation::navigation_of(*s);
-        if (nav) (void)nav->ensure_built_async(*s);
-        const bool use_nav = nav && nav->valid();
-        const physics::PhysicsWorld* phys = physics::world_of(*s);
-        QueryWorld w;
-        w.self = world_position(*s, e);
-        w.resolve = [this](std::string_view key) -> std::optional<math::Vec3> {
-            const Value* v = bb->find(key);
-            if (!v) return std::nullopt;
-            if (const math::Vec3* p = std::get_if<math::Vec3>(v)) return *p;
-            if (const Entity* t = std::get_if<Entity>(v))
-                if (!t->is_null() && s->world().alive(*t)) return world_position(*s, *t);
-            return std::nullopt;
-        };
-        if (phys) {
-            w.line_clear = [this, phys](math::Vec3 a, math::Vec3 b) {
-                const math::Vec3 d = b - a;
-                const float dist = math::length(d);
-                if (dist < 1e-4f) return true;
-                const auto hit = phys->raycast(a, d / dist, dist, physics::kAllLayers, e);
-                return !hit || hit->distance >= dist - 0.05f;
-            };
-        }
-        if (use_nav) {
-            w.project = [nav](math::Vec3 p) { return nav->nearest(p, {1.0f, 4.0f, 1.0f}); };
-            w.path_length = [nav](math::Vec3 a, math::Vec3 b) -> std::optional<float> {
-                std::vector<math::Vec3> path;
-                bool partial = false;
-                if (!nav->find_path(a, b, path, &partial) || partial || path.empty()) return std::nullopt;
-                float len = 0;
-                math::Vec3 prev = a;
-                for (const math::Vec3& p : path) len += math::length(p - prev), prev = p;
-                return len;
-            };
-        }
-        const QueryResult r = run_query(n.query, w);
+        const QueryResult r = run_query(n.query, query_world(*s, e, bb, {}));
         if (r.items.empty()) return NodeStatus::Failure;
         bb->set(n.key, r.items.front().position);
         bb->set(n.key + "_score", static_cast<double>(r.items.front().score));
@@ -611,6 +620,16 @@ const PerceptionState* AiSystem::perception(Scene& scene, Entity e) const {
     if (impl_->scene != &scene) return nullptr;
     const auto it = impl_->perception.find(e);
     return it == impl_->perception.end() ? nullptr : &it->second;
+}
+
+QueryResult AiSystem::query(Scene& scene, Entity e, const EnvQuery& q,
+                            std::function<std::optional<math::Vec3>(std::string_view)> extra) {
+    QueryResult r;
+    if (!scene.world().alive(e)) {
+        r.error = "entity was destroyed";
+        return r;
+    }
+    return run_query(q, query_world(scene, e, blackboard(scene, e), std::move(extra)));
 }
 
 void AiSystem::report_noise(math::Vec3 position, float loudness, Entity source) {

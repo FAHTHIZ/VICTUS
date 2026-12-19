@@ -4,6 +4,7 @@
   "globals": {
     "ai": {
       "available": "function",
+      "query": "function",
       "report_noise": "function"
     },
     "audio": {
