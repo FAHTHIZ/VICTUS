@@ -188,6 +188,12 @@
       "frame": "function",
       "now": "function"
     },
+    "traffic": {
+      "available": "function",
+      "nearest_road": "function",
+      "route_time": "function",
+      "stats": "function"
+    },
     "ui": {
       "click": "function",
       "focus": "function",

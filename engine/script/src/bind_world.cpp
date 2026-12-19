@@ -802,4 +802,114 @@ int world_stats(lua_State* L) {
     return 1;
 }
 
+// ---- traffic (traffic.*; read-only queries over the scene's lane graph, ADR-0473) ----
+namespace {
+// The graph's frame: positions scripts pass and get are world space; the graph may live in the
+// local space of its TrafficNetwork entity.
+math::Mat4 traffic_to_world(scene::Scene& s) {
+    const auto* tw = s.world().resource<traffic::TrafficWorld>();
+    if (!tw || tw->frame.is_null() || !s.world().alive(tw->frame)) return math::Mat4::identity();
+    return s.world_matrix(tw->frame);
+}
+math::Vec3 transform_point(const math::Mat4& m, const math::Vec3& p) { return m.transform_point(p); }
+const char* light_name(traffic::Light l) {
+    switch (l) {
+    case traffic::Light::Green: return "green";
+    case traffic::Light::Amber: return "amber";
+    case traffic::Light::Red: return "red";
+    }
+    return "green";
+}
+} // namespace
+
+// traffic.available() -> true when the scene has a lane graph.
+int traffic_available(lua_State* L) {
+    const auto* g = traffic::traffic_graph(scene_of(L));
+    lua_pushboolean(L, g && !g->lanes.empty());
+    return 1;
+}
+
+// traffic.stats() -> {agents, updated, stopped, waiting_at_light, routed, arrivals,
+// congested_lanes, mean_speed} for the last traffic update, or nil without traffic.
+int traffic_stats(lua_State* L) {
+    const traffic::TrafficStats* st = traffic::traffic_graph(scene_of(L)) ? traffic::traffic_stats(scene_of(L)) : nullptr;
+    if (!st) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 8);
+    auto num = [&](const char* k, double v) {
+        lua_pushnumber(L, v);
+        lua_setfield(L, -2, k);
+    };
+    num("agents", st->agents);
+    num("updated", st->updated);
+    num("stopped", st->stopped);
+    num("waiting_at_light", st->waiting_at_light);
+    num("routed", st->routed);
+    num("arrivals", st->arrivals);
+    num("congested_lanes", st->congested_lanes);
+    num("mean_speed", st->mean_speed);
+    return 1;
+}
+
+// traffic.nearest_road(position) -> {lane, distance, point, direction, speed_limit, light,
+// travel_time} for the lane nearest the world position, or nil without traffic.
+int traffic_nearest_road(lua_State* L) {
+    auto& s = scene_of(L);
+    const math::Vec3 p = check_vec3(L, 1);
+    const traffic::LaneGraph* g = traffic::traffic_graph(s);
+    if (!g || g->lanes.empty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const math::Mat4 to_world = traffic_to_world(s);
+    const math::Vec3 local = transform_point(math::inverse(to_world), p);
+    float dist = 0;
+    const std::uint32_t lane = g->nearest_lane(local, &dist);
+    if (lane >= g->lanes.size()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    math::Vec3 tangent{};
+    const math::Vec3 at = g->point_at(lane, dist, &tangent);
+    const auto* tw = s.world().resource<traffic::TrafficWorld>();
+    lua_createtable(L, 0, 7);
+    lua_pushinteger(L, static_cast<int>(lane));
+    lua_setfield(L, -2, "lane");
+    lua_pushnumber(L, dist);
+    lua_setfield(L, -2, "distance");
+    push_vec3(L, transform_point(to_world, at));
+    lua_setfield(L, -2, "point");
+    const math::Vec3 wt = transform_point(to_world, at + tangent) - transform_point(to_world, at);
+    push_vec3(L, math::length(wt) > 1e-6f ? wt / math::length(wt) : wt);
+    lua_setfield(L, -2, "direction");
+    lua_pushnumber(L, g->lanes[lane].speed_limit);
+    lua_setfield(L, -2, "speed_limit");
+    lua_pushstring(L, light_name(g->light(lane, tw ? tw->time : 0.0)));
+    lua_setfield(L, -2, "light");
+    lua_pushnumber(L, traffic::lane_travel_time(s, lane));
+    lua_setfield(L, -2, "travel_time");
+    return 1;
+}
+
+// traffic.route_time(from, to) -> estimated seconds to drive from the road nearest `from` to the
+// road nearest `to` (speed limits, expected red-light waits, current congestion), or nil when
+// there is no traffic or no way there.
+int traffic_route_time(lua_State* L) {
+    auto& s = scene_of(L);
+    const math::Vec3 a = check_vec3(L, 1), b = check_vec3(L, 2);
+    const traffic::LaneGraph* g = traffic::traffic_graph(s);
+    if (!g || g->lanes.empty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const math::Mat4 inv = math::inverse(traffic_to_world(s));
+    const std::uint32_t la = g->nearest_lane(transform_point(inv, a)), lb = g->nearest_lane(transform_point(inv, b));
+    const float t = la < g->lanes.size() && lb < g->lanes.size() ? traffic::route_time(s, la, lb) : INFINITY;
+    if (!std::isfinite(t)) lua_pushnil(L);
+    else lua_pushnumber(L, t);
+    return 1;
+}
+
 } // namespace victus::script::detail

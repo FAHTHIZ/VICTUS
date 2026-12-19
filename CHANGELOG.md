@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Scripts can query traffic (ADR-0473): `traffic.nearest_road(position)` (lane, point, direction, speed limit, light, travel time), `traffic.route_time(from, to)`, `traffic.stats()` and `traffic.available()`, added to the unreleased script API 1.2; a script test now drives a routed car to `traffic_arrived`.
+
 - Scripts can follow world streaming (ADR-0472): a read-only `world` library (`world.is_loaded`, `world.state`, `world.cells`, `world.cell_at`, `world.cell_of`, `world.stats`, ...) and the `on_cell_loaded(name, id)` / `on_cell_unloaded(name, id)` callbacks, added to the unreleased script API 1.2.
 
 - Windows CI runs the whole GPU suite on Vulkan through Mesa lavapipe (pinned mesa-dist-win 26.3.2 and the LunarG Vulkan runtime loader, both SHA-256 checked), as an informational step for now (ADR-0471).
