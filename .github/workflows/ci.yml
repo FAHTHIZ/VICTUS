@@ -134,7 +134,9 @@ jobs:
         run: |
           # Linux runners have Mesa lavapipe (software Vulkan): GPU tests must run there.
           if [ "$RUNNER_OS" = "Linux" ]; then export VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
-          ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure
+          # Two test binaries at a time: the three GPU/Studio suites alone took 20 of the 27 serial
+          # minutes on Linux Release. Frame-time gates stay RUN_SERIAL (tests/CMakeLists.txt).
+          ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure --parallel 2
       - name: GPU backend report
         shell: bash
         run: |
@@ -231,7 +233,7 @@ jobs:
           cmake --build build --parallel
           ccache -s
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --parallel 2
 
   sanitizers:
     strategy:
@@ -268,4 +270,4 @@ jobs:
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
           # The parser fuzz suite (victus_robustness_tests) runs 1 000 mutations per target here.
           if [ "${{ matrix.sanitize }}" = "address,undefined" ]; then export VICTUS_FUZZ_ITERATIONS=1000; fi
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure --parallel 2
