@@ -135,3 +135,33 @@ TEST_CASE("studio 2: the Environment panel edits the scene's Environment and the
     h.frames(3);
     CHECK(Studio2::active(editor::panel_title(editor::Panel::Environment)));
 }
+
+TEST_CASE("studio2: the Audio Mixer saves its mix to victus.project and keeps it across Play") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio2 h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MixProj", "MixProj", "3d").ok());
+    audio::AudioEngine* a = h.ed->audio();
+    if (!a) return; // audio unavailable on this machine
+    a->set_bus_volume(audio::Bus::Music, 0.5f);
+    a->set_bus_reverb_send(audio::Bus::Sfx, 0.4f);
+    a->set_bus_ducking(audio::Bus::Music, {.enabled = true, .trigger = audio::Bus::Voice});
+    REQUIRE(h.ed->save_audio_mix_to_project().ok());
+
+    auto reopened = project::Project::open(h.dir / "MixProj");
+    REQUIRE(reopened.ok());
+    const json::Value* saved = reopened->settings().extra.find("audio");
+    REQUIRE(saved != nullptr);
+    auto mix = audio::mix_from_json(*saved);
+    REQUIRE(mix.ok());
+    CHECK(mix->buses[static_cast<std::size_t>(audio::Bus::Music)].volume == doctest::Approx(0.5f));
+    CHECK(mix->buses[static_cast<std::size_t>(audio::Bus::Music)].duck.enabled);
+
+    ImGui::SetCurrentContext(h.ui->imgui());
+    h.ed->play();
+    h.frames(2);
+    CHECK(a->bus_ducking(audio::Bus::Music).enabled); // stop_all on Play kept the mix (sends follow reverb zones in play)
+    h.ed->stop();
+    CHECK(a->bus_ducking(audio::Bus::Music).enabled);
+    CHECK(a->bus_reverb_send(audio::Bus::Sfx) == doctest::Approx(0.4f));
+}

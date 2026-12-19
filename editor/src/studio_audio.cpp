@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Audio Mixer panel (ADR-0455): one channel strip per engine bus (volume, mute, low-pass, reverb
 // send, sidechain ducking), the shared reverb, voice statistics and every sound source in the
-// scene grouped by bus with preview. Bus settings live in the audio engine for this Studio
-// session; "Copy as Luau" turns them into the script lines that set them in a game.
+// scene grouped by bus with preview. "Save to Project" keeps the mix in victus.project, where the
+// game applies it at start and on every scene change (ADR-0458); "Copy as Luau" turns it into
+// script lines instead.
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
 
@@ -39,6 +40,26 @@ void Editor::draw_audio_mixer() {
         ImGui::TextColored(tk::kWarning, "Audio is not available (no output device, or it failed to start).");
         ImGui::End();
         return;
+    }
+    // Saved mix: compare the live mixer with victus.project each frame (six buses, cheap).
+    {
+        const json::Value live = audio::mix_to_json(audio::capture_mix(*a));
+        const json::Value saved = audio::mix_to_json(project_audio_mix());
+        const bool playing = play_state_ != PlayState::Editing;
+        const bool dirty = !(live == saved);
+        ImGui::BeginDisabled(!dirty || playing || !project_);
+        if (kit::icon_text_button("Save to Project", kit::Icon::Save)) {
+            if (auto r = save_audio_mix_to_project(); !r.ok()) notify("audio mix: " + r.error().message, true);
+            else notify("Audio mix saved to victus.project");
+        }
+        kit::tooltip("The game starts with this mix and restores its effects on every scene change");
+        ImGui::SameLine();
+        if (ImGui::Button("Revert")) audio::apply_mix(*a, project_audio_mix());
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (playing) ImGui::TextDisabled("Stop Play to save");
+        else if (dirty) ImGui::TextColored(tk::kWarning, "Unsaved changes");
+        else ImGui::TextDisabled("Saved in project");
     }
     const audio::AudioStats st = a->stats();
     const audio::AcousticState ac = a->acoustics();
