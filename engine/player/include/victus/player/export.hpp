@@ -29,7 +29,8 @@ struct ExportOptions {
     bool include_player{true};      // false = pack only (e.g. when the platform build adds its own)
     // Texture profile of the target platform (assets::texture_export_profile): "all" ships the
     // cooked cache as is, "desktop" drops ASTC, "android" ships ASTC at up to 1024 px (ADR-0149).
-    std::string target{"all"};
+    // "auto" (default): "desktop" when the host's desktop player is shipped, else "all".
+    std::string target{"auto"};
     // Pack compression (ADR-0154): zstd per entry, entries that do not shrink by 3 % stay raw.
     bool compress{true};
     int compression_level{12};
@@ -53,6 +54,10 @@ struct ExportReport {
     std::string signer;                // hex Ed25519 public key, empty when unsigned
     std::vector<std::string> warnings;
 };
+
+// The texture profile an export uses: `target` itself, or for "auto"/empty "desktop" when the
+// desktop player is shipped (its GPUs sample BC, not ASTC) and "all" for a pack-only export.
+[[nodiscard]] std::string resolve_export_target(std::string_view target, bool include_player);
 
 // Imports stale assets, validates every scene and script, then writes the export.
 [[nodiscard]] Result<ExportReport> export_game(const ExportOptions& options);
