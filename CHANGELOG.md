@@ -8,6 +8,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 - Saved audio mix (ADR-0458): the Audio Mixer's Save to Project writes bus volumes, mutes, low-pass, reverb sends, ducking and reverb into `victus.project`; games start with it and restore its effects on every scene change, and the Studio keeps the mixer across Play.
+- FBX and OBJ parser fuzz cases (binary FBX, ASCII FBX, OBJ) in the robustness suite.
 - Studio 2 polish (ADR-0457): weather icons for Environment looks, word-boundary caption cuts, wrapping Audio Mixer strips and Character Creator presets, workspaces that open on their main tool, graph nodes Play Sequence, Stop Sequence, Report Noise and Find Child, and Studio 2 screenshots in the courses.
 - 2D navigation (ADR-0440): `NavAgent2D` entities walk top-down paths around static 2D colliders and tilemap solids. A walkability grid (`NavGrid2D`: cell size, agent radius, diagonal moves, layers, bounds) is built automatically and rebuilt when walls or tiles change; A* with no corner cutting and line-of-sight smoothing; `entity:set_destination/stop/nav_state` drive 2D agents and `nav.find_path_2d(from, to)` returns paths to scripts.
 - Linux AppImage exports (ADR-0439): `victus export --bundle appimage` packs a game into one `<Game>.AppImage` with its name and icon, using appimagetool.
@@ -118,6 +119,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 No VICTUS version has been released yet. The first tagged release will be 0.2.0 (the version in CMakeLists.txt) and will move this section under `## [0.2.0] - YYYY-MM-DD`.
 
 ### Changed
+- ufbx 0.23.1 -> 0.25.0 (fixes an out-of-bounds read on degenerate NURBS bases and truncation of integer arrays in binary FBX files).
 - Exports are smaller: `victus export` and File > Export Game now default to `--target auto`, which ships only desktop texture formats with the desktop player (the 3D template's pack was about 73 MB with every format and 43 MB with desktop formats, measured 2026-11-22). `--pack-only` still defaults to every format; pass `--target all` to get the old behaviour (ADR-0429).
 - Graph Editor: a graph opens framed to fit (at most 100 %, at least 50 %), the minimap only appears when part of the graph is off screen and scales with the canvas, pin labels stay visible down to 45 % zoom, and the variable type box is wide enough to read "number".
 - The README opens with the new hero image of the VICTUS logo and Vix (ADR-0340).
