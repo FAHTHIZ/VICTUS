@@ -407,6 +407,7 @@ void register_components() {
             .field(&L2::height, "height", {.min = 0.001f, .max = 1000, .speed = 0.01f, .tooltip = "Height above the sprites: lower values light normal-mapped sprites at grazing angles"})
             .field(&L2::shadows, "shadows", {.tooltip = "ShadowCaster2D outlines block this light"})
             .field(&L2::shadow_strength, "shadow_strength", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "How dark the shadows are (1 = no light)"})
+            .field(&L2::shadow_softness, "shadow_softness", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "Size of the light source: 0 gives hard shadow edges, larger values soft edges that widen away from the caster"})
             .field(&L2::enabled, "enabled")
             .commit();
         using SC = ShadowCaster2DComponent;

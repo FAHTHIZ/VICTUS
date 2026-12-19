@@ -101,10 +101,10 @@ Result<std::unique_ptr<SpriteBatch>> SpriteBatch::create(GpuContext& ctx, rhi::F
     sp.name = "shadow2d";
     sp.vertex = shadow_vs.value();
     sp.fragment = shadow_fs.value();
-    sp.vertex_buffers = {{0, sizeof(Vec2), false}};
-    sp.attributes = {{0, 0, rhi::VertexFormat::Float2, 0}};
+    sp.vertex_buffers = {{0, sizeof(Vec3), false}};
+    sp.attributes = {{0, 0, rhi::VertexFormat::Float3, 0}};
     sp.cull = rhi::CullMode::None;
-    sp.color_targets = {{rhi::Format::R8_UNORM, rhi::BlendMode::Opaque}};
+    sp.color_targets = {{rhi::Format::RGBA8_UNORM, rhi::BlendMode::Opaque}};
     auto spipe = ctx.device().create_pipeline(sp);
     if (!spipe) return std::move(spipe).error();
     b->shadow_pipeline_ = spipe.value();
@@ -307,8 +307,10 @@ struct Light2DFrame {
     Vec4 center_radius;
 };
 struct Light2DParams {
-    Vec4 color, direction, params, screen;
+    Vec4 color, direction, params, screen, shadow;
 };
+// Widest soft-shadow filter radius in target pixels (ADR-0422).
+constexpr float kMaxPenumbraPixels = 48.0f;
 struct ShadowParams {
     Vec4 value;
 };
@@ -369,6 +371,8 @@ void SpriteBatch::build_shadows() {
         const auto touches = [&](const Caster& c) {
             return c.lo.x < lp.x + l.radius && c.hi.x > lp.x - l.radius && c.lo.y < lp.y + l.radius && c.hi.y > lp.y - l.radius;
         };
+        const float inv_radius = l.radius > 1e-6f ? 1.0f / l.radius : 0.0f;
+        const auto occluder = [&](Vec2 p) { return std::clamp(length(p - lp) * inv_radius, 0.0f, 1.0f); };
         const auto extrude = [&](Vec2 p) {
             const Vec2 dv = p - lp;
             const float len = length(dv);
@@ -379,7 +383,11 @@ void SpriteBatch::build_shadows() {
             for (std::uint32_t i = 0; i < c.count; ++i) {
                 const Vec2 a = caster_points_[c.first + i], b = caster_points_[c.first + (i + 1) % c.count];
                 const Vec2 ea = extrude(a), eb = extrude(b);
-                shadow_vertices_.insert(shadow_vertices_.end(), {a, b, eb, a, eb, ea});
+                // Occluder distance travels with each vertex along its extrusion ray, so every
+                // shadowed pixel knows how far from the light its caster edge is (ADR-0422).
+                const float da = occluder(a), db = occluder(b);
+                const Vec3 va{a.x, a.y, da}, vb{b.x, b.y, db}, vea{ea.x, ea.y, da}, veb{eb.x, eb.y, db};
+                shadow_vertices_.insert(shadow_vertices_.end(), {va, vb, veb, va, veb, vea});
             }
         }
         r.volume_count = static_cast<std::uint32_t>(shadow_vertices_.size()) - r.volume_first;
@@ -387,8 +395,10 @@ void SpriteBatch::build_shadows() {
         r.fill_first = static_cast<std::uint32_t>(shadow_vertices_.size());
         for (const Caster& c : casters_)
             if (!c.self_shadow && touches(c))
-                shadow_vertices_.insert(shadow_vertices_.end(), caster_fill_.begin() + c.fill_first,
-                                        caster_fill_.begin() + c.fill_first + c.fill_count);
+                for (std::uint32_t i = 0; i < c.fill_count; ++i) {
+                    const Vec2 p = caster_fill_[c.fill_first + i];
+                    shadow_vertices_.push_back({p.x, p.y, 0.0f});
+                }
         r.fill_count = static_cast<std::uint32_t>(shadow_vertices_.size()) - r.fill_first;
         shadow_ranges_.push_back(r);
     }
@@ -434,7 +444,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
 
     build_shadows();
     if (!shadow_ranges_.empty()) {
-        const std::size_t bytes = shadow_vertices_.size() * sizeof(Vec2);
+        const std::size_t bytes = shadow_vertices_.size() * sizeof(Vec3);
         if (bytes > shadow_capacity_) {
             if (shadow_buffer_) d.destroy(shadow_buffer_);
             shadow_buffer_ = {};
@@ -446,10 +456,15 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
             shadow_capacity_ = cap;
         }
         cmd.upload_buffer(shadow_buffer_, 0, {reinterpret_cast<const std::uint8_t*>(shadow_vertices_.data()), bytes});
-        VICTUS_TRY_STATUS(ensure_target(shadow_target_, rhi::Format::R8_UNORM, "light2d_shadow", width, height));
+        VICTUS_TRY_STATUS(ensure_target(shadow_target_, rhi::Format::RGBA8_UNORM, "light2d_shadow", width, height));
     }
 
     const rhi::TextureHandle normal_tex = normals ? normal_target_ : ctx_.white();
+    // Target pixels per world unit: the length on screen of a unit world X vector (2D views are
+    // orthographic, so it is the same everywhere; rotation-safe).
+    const float px_x = view_proj_.c[0].x * 0.5f * static_cast<float>(width);
+    const float px_y = view_proj_.c[0].y * 0.5f * static_cast<float>(height);
+    const float pixels_per_unit = std::sqrt(px_x * px_x + px_y * px_y);
     const auto draw_light = [&](rhi::RenderPass& pass, const Light2D& l, bool shadowed) {
         const Light2DFrame f{view_proj_, {l.position.x, l.position.y, l.radius, 0}};
         cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, f);
@@ -469,10 +484,15 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
         const float h = std::isfinite(l.height) ? std::max(l.height, 1e-3f) : 1.0f;
         const float strength = shadowed && std::isfinite(l.shadow_strength) ? std::clamp(l.shadow_strength, 0.0f, 1.0f) : 0.0f;
         p.params = {l.radius, falloff, h, strength};
-        p.screen = {inv_w, inv_h, normals ? 1.0f : 0.0f, 0};
+        // Soft shadows (ADR-0422): the light's emitting radius in target pixels, capped so a
+        // huge source cannot make the filter sample the whole screen.
+        const float softness = shadowed && std::isfinite(l.shadow_softness) ? std::max(l.shadow_softness, 0.0f) : 0.0f;
+        p.screen = {inv_w, inv_h, normals ? 1.0f : 0.0f, softness * pixels_per_unit};
+        p.shadow = {softness > 0.0f ? softness / std::max(l.radius, 1e-6f) : 0.0f, kMaxPenumbraPixels, 0, 0};
         cmd.push_uniforms(rhi::ShaderStage::Fragment, 0, p);
         pass.bind_texture(rhi::ShaderStage::Fragment, 0, normal_tex, ctx_.nearest_clamp());
-        pass.bind_texture(rhi::ShaderStage::Fragment, 1, shadowed ? shadow_target_ : ctx_.black(), ctx_.nearest_clamp());
+        pass.bind_texture(rhi::ShaderStage::Fragment, 1, shadowed ? shadow_target_ : ctx_.black(),
+                          softness > 0.0f ? ctx_.linear_clamp() : ctx_.nearest_clamp());
         pass.draw(6);
     };
 

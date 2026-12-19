@@ -614,6 +614,7 @@ struct Light2DComponent {
     float height{1.0f};               // above the sprite plane: shading of normal-mapped sprites (ADR-0255)
     bool shadows{false};              // ShadowCaster2D outlines block this light
     float shadow_strength{1.0f};      // 0 = no darkening, 1 = black in shadow
+    float shadow_softness{0.0f};      // emitting radius in world units: 0 = hard edges (ADR-0422)
     bool enabled{true};
 };
 
