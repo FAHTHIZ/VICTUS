@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0476: Performance budgets for destruction, cloth and vehicles
+
+Status: Accepted (2026-12-19)
+
+Context: the matrix had no performance evidence for the destruction, cloth and vehicle features of `physics`, so nobody knew what a scene full of them costs.
+
+Decision: `tests/physics/physics_budget_tests.cpp` builds three loads on the real Jolt backend and times `PhysicsWorld::step`: ten 32-piece destructible walls broken in the same frame (break spike and 180 steps of 320 loose fragments), sixteen 24 x 24 cloths (10,000 particles) and 32 four-wheel cars driven for 4 s. The tests check that the loads really happen (320 fragments, 10,000 particles, cars moving faster than 3 m/s) and use loose time limits (2 s break, 200-400 ms per step) so Debug and sanitizer builds pass; the measured numbers print as test messages. Release on the 2-core Linux sandbox: break 15 ms, fragments 2.1 ms per step, cloth 1.7 ms, cars 0.35 ms. No code change was needed: these costs fit a 16.6 ms frame.
+
+Consequences: regressions by an order of magnitude fail the tests; smaller regressions only show in the printed numbers. Budgets on other platforms and phones remain open.
+
 ### ADR-0475: Nearest-first motion matching search and a crowd budget
 
 **Status:** Accepted (2026-12-19)
