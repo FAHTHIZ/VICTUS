@@ -23,6 +23,8 @@ namespace {
 
 constexpr float kMaxPreviewStep = 0.1f;   // a stalled frame never jumps the effect ahead
 constexpr float kReplayPause = 0.75f;     // seconds a finished one-shot effect stays empty before replaying
+constexpr float kMaxSeek = 60.0f;       // longest scrub range in seconds
+constexpr float kSeekStep = 1.0f / 30.0f; // simulation step while seeking
 constexpr std::array<float, 6> kSpeeds{0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
 
 std::vector<Entity> subtree(const Scene& s, Entity root) {
@@ -69,7 +71,13 @@ Entity Editor::effect_preview_root() {
 }
 
 std::uint32_t Editor::effect_preview_particles() const noexcept {
-    return effect_preview_system_ ? effect_preview_system_->stats().alive : 0;
+    // Counted from the emitters' live state rather than the last update's stats, so a seek or
+    // restart that cleared the simulation reads 0 immediately.
+    if (!effect_preview_system_ || !scene_) return 0;
+    Scene& s = const_cast<Editor*>(this)->edit_scene();
+    std::uint32_t n = 0;
+    for (const Entity e : effect_preview_emitters_) n += particles::status(s, e).alive;
+    return n;
 }
 
 void Editor::stop_effect_preview() {
@@ -86,6 +94,38 @@ void Editor::restart_effect_preview() {
     for (const Entity e : effect_preview_emitters_) (void)particles::reset(*scene_, e);
     effect_preview_time_ = 0;
     effect_preview_idle_ = 0;
+}
+
+void Editor::seek_effect_preview(float seconds) {
+    if (!effect_preview_system_ || !scene_) return;
+    Scene& s = edit_scene();
+    const float target = std::clamp(seconds, 0.0f, kMaxSeek);
+    if (target < effect_preview_time_) {
+        // A fresh EmitterState is seeded from the emitter's seed/UUID, so replaying from zero is
+        // deterministic; particles::reset keeps the advanced random stream and would not be.
+        particles::clear_simulation(s);
+        effect_preview_time_ = 0;
+    }
+    while (effect_preview_time_ + 1e-4f < target) {
+        const float step = std::min(kSeekStep, target - effect_preview_time_);
+        effect_preview_system_->update(s, step);
+        effect_preview_time_ += step;
+    }
+    effect_preview_idle_ = 0;
+    effect_preview_paused_ = true;
+}
+
+float Editor::effect_preview_span() {
+    if (!scene_) return 1.0f;
+    Scene& s = edit_scene();
+    float span = 0;
+    for (const Entity e : effect_preview_emitters_) {
+        const auto* c = s.world().get<particles::ParticleEmitterComponent>(e);
+        if (!c) continue;
+        const float cycle = c->duration > 0 ? c->duration : 2.0f;
+        span = std::max(span, c->start_delay + cycle + std::max(c->lifetime_min, c->lifetime_max));
+    }
+    return std::clamp(span, 1.0f, kMaxSeek);
 }
 
 std::uint32_t Editor::emit_effect_preview() {
@@ -175,7 +215,7 @@ void Editor::draw_effect_preview_overlay(math::Vec2 origin, math::Vec2 size) {
     if (title.empty()) title = "Effect";
     const float pad = tk::kSpace3;
     const float w = std::min(size.x - pad * 2.0f, 24.0f * ImGui::GetFontSize());
-    const float h = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() + pad * 2.0f;
+    const float h = ImGui::GetFrameHeightWithSpacing() * 3.0f + ImGui::GetTextLineHeightWithSpacing() + pad * 2.0f;
     if (w < 8.0f * ImGui::GetFontSize() || size.y < h + pad * 2.0f) return; // viewport too small for the overlay
     ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - w - pad, origin.y + size.y - h - pad));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::with_alpha(tk::kSurfaceBase, 0.9f));
@@ -218,6 +258,12 @@ void Editor::draw_effect_preview_overlay(math::Vec2 origin, math::Vec2 size) {
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Playback speed of the preview");
+            // Scrub bar: drag to any moment of the effect (pauses the preview).
+            const float span = std::max(effect_preview_span(), effect_preview_time_);
+            float t = effect_preview_time_;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::SliderFloat("##fx_time", &t, 0.0f, span, "%.2f s")) seek_effect_preview(t);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Drag to scrub the effect; scrubbing pauses the preview");
             bool show_all = all;
             if (ImGui::Checkbox("Preview every effect in the scene", &show_all))
                 set_effect_preview(show_all ? EffectPreview::All : EffectPreview::Selected);

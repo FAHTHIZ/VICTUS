@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio effect preview scrub bar: drag to any moment of a particle effect, deterministic replay of the same moment (ADR-0485).
 
 - Studio previews particle effects while editing (ADR-0484). Selecting any layer of an effect plays the whole effect in the viewport. A viewport panel offers pause, restart, stop, playback speed, a one-shot replay loop, Emit for gameplay-started emitters and an option to preview every effect. Nothing is saved. Engine: `ParticleSystem::set_filter`, `particles::clear_simulation`.
 - Graph compiler: straight-line exec chains compile with constant stack depth, fixing a stack overflow on 1000-statement graphs in MSVC Debug; the D3D12 no-Vulkan fallback is now opt-in with `VICTUS_GPU_D3D12_FALLBACK=1` (ADR-0483).
