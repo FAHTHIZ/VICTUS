@@ -37,9 +37,19 @@
 using namespace victus;
 
 namespace {
+bool g_interactive = false; // no --frames: a person started the Studio and should see why it stopped
+
 int fail(const char* what, const Error& e) {
     std::fprintf(stderr, "victus_editor: %s: %s\n", what, e.message.c_str());
     return 1;
+}
+
+// A failure before the Studio's window works: also show a dialog, because a Studio started from a
+// file manager has no visible stderr.
+int fail_startup(const char* stage, const Error& e) {
+    const int code = fail(stage, e);
+    if (g_interactive) (void)platform::Platform::show_error_box("VICTUS Studio", editor::startup_error_text(stage, e));
+    return code;
 }
 
 // The GPU device stopped working (see rhi::DeviceHealth): keep the user's unsaved edits in the
@@ -97,6 +107,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     const auto max_frames = static_cast<std::uint64_t>(args.get_number("frames", 0));
+    g_interactive = max_frames == 0 && !args.has("screenshot") && !args.has("demo");
     const fs::Path data_dir = args.has("data-dir") ? fs::Path(args.get("data-dir")) : fs::user_data_dir();
     std::error_code ec;
     std::filesystem::create_directories(data_dir, ec);
@@ -111,28 +122,28 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "victus_editor: warning: crash reporting is off: %s\n", crash_session.error().message.c_str());
 
     auto plat = platform::Platform::create({});
-    if (!plat) return fail("platform", plat.error());
+    if (!plat) return fail_startup("platform", plat.error());
     platform::WindowDesc wd;
     wd.title = "VICTUS Editor";
     wd.width = static_cast<int>(args.get_number("width", 1600));
     wd.height = static_cast<int>(args.get_number("height", 900));
     wd.maximized = max_frames == 0;
     auto window = plat.value()->create_window(wd);
-    if (!window) return fail("window", window.error());
+    if (!window) return fail_startup("window", window.error());
     auto device = rhi::Device::create({});
-    if (!device) return fail("gpu", device.error());
+    if (!device) return fail_startup("gpu", device.error());
     auto& dev = *device.value();
-    if (auto st = dev.attach_window(*window.value()); !st) return fail("swapchain", st.error());
+    if (auto st = dev.attach_window(*window.value()); !st) return fail_startup("swapchain", st.error());
     VICTUS_LOG_INFO("editor", "VICTUS Editor {} on {} ({})", build::version(), dev.capabilities().driver_name,
                     plat.value()->video_driver());
     auto gpu = render::GpuContext::create(dev);
-    if (!gpu) return fail("renderer", gpu.error());
+    if (!gpu) return fail_startup("renderer", gpu.error());
 
     ui::UiOptions uo;
     uo.ini_path = (data_dir / "editor_layout.ini").string();
     auto ui =
         ui::UiContext::create(*gpu.value(), rhi::Format::RGBA8_UNORM, plat.value().get(), window.value().get(), uo);
-    if (!ui) return fail("ui", ui.error());
+    if (!ui) return fail_startup("ui", ui.error());
 
     editor::EditorOptions eo;
     eo.recent_file = data_dir / "recent_projects.json";
@@ -143,13 +154,17 @@ int main(int argc, char** argv) {
         eo.diagnostics_dir = crash_session.value()->directory();
         eo.previous_session_crashed = crash_session.value()->previous_session_ended_unexpectedly();
     }
-    if (const char* env = std::getenv("VICTUS_SAMPLES_DIR"); env && *env) eo.samples_dir = env;
+    {
+        // Release archives put samples/ beside bin/, so an unpacked download finds them with no setup.
+        const char* env = std::getenv("VICTUS_SAMPLES_DIR");
+        fs::Path source_samples;
 #ifdef VICTUS_SOURCE_SAMPLES_DIR
-    else if (std::error_code samples_ec; std::filesystem::is_directory(VICTUS_SOURCE_SAMPLES_DIR, samples_ec))
-        eo.samples_dir = VICTUS_SOURCE_SAMPLES_DIR;
+        source_samples = VICTUS_SOURCE_SAMPLES_DIR;
 #endif
+        eo.samples_dir = editor::find_samples_dir(fs::executable_dir(), env ? env : "", source_samples);
+    }
     auto ed_r = editor::Editor::create(*gpu.value(), *ui.value(), plat.value().get(), window.value().get(), eo);
-    if (!ed_r) return fail("editor", ed_r.error());
+    if (!ed_r) return fail_startup("editor", ed_r.error());
     auto& ed = *ed_r.value();
     if (args.has("ui-scale")) ed.set_ui_scale(static_cast<float>(args.get_number("ui-scale", 1.15)));
     if (args.has("page")) {
@@ -174,9 +189,9 @@ int main(int argc, char** argv) {
         const fs::Path dir = args.get("new");
         const std::string name = args.has("name") ? args.get("name") : dir.filename().string();
         if (auto st = ed.create_project(dir, name, args.get("template")); !st.ok())
-            return fail("create project", st.error());
+            return fail_startup("create project", st.error());
     } else if (const std::string p = args.get("project"); !p.empty()) {
-        if (auto st = ed.open_project(p); !st.ok()) return fail("open project", st.error());
+        if (auto st = ed.open_project(p); !st.ok()) return fail_startup("open project", st.error());
     }
     if (args.has("layout")) {
         const std::string want = args.get("layout");

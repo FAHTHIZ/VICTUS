@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- File > Previous Versions in the Studio: see the earlier saves of the open scene that VICTUS already keeps, and restore one if a change went wrong. The save it replaces becomes version 1, so a restore can itself be undone (ADR-0430).
 - MakeHuman's Height, BodyProportions, BreastSize and BreastFirmness sliders in the MIMIC human generator: `Phenotype` gains `height`, `proportions`, `breast_size` and `breast_firmness`, `.mhm` files carry them, and the matching CC0 targets are vendored, so MakeHuman and MPFB2 saves keep their height, proportions and bust (ADR-0428).
 - All 52 ARKit face shapes on generated MIMIC humans, from MakeHuman's CC0 "Faceunits 01" pack: blinks, brows, gaze lids, smiles, jaw, cheeks, nose and tongue shapes are morph targets on the body, so expressions, eye blinks and lip sync work on any generated character, and the starter characters' face clips play on them (ADR-0427).
 - TextRender localisation and fonts: a `key` with `plural`/`count` shows the string table's translation (shared with `UiText` through `gameui::shown_text`), `font` loads a project `.ttf`/`.otf` with the built-in faces as fallback, the text functions in scripts (`set_text`, `set_text_key`, `set_text_count`, `shown_text`, `text`, `set_visible`, `visible`) work on TextRender, `victus check` reports its missing keys, and text wider than 4096 px is drawn at fewer pixels per line instead of being cut off (ADR-0426).
@@ -329,6 +330,9 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 ### Fixed
 
 - CI: libdeflate builds as C11 so MSVC compiles its atomics fallback; a clang-tidy false positive on `Error` moves is suppressed; the Expression Asymmetry slider always moves a face (its random side no longer lands near zero); the eye-blink and LineRenderer GPU tests no longer depend on random partial blinks or the band's edge row.
+- The Studio follows the operating system's display scaling while it runs: moving the window to a monitor with another scale, or changing the system's scaling setting, resizes the interface instead of keeping the scale it started with.
+- When the Studio cannot start (no Vulkan driver, no display, a project it cannot open) it now shows a dialog that says what failed and what to try, instead of exiting with a message only on the console; automated runs (`--frames`, `--screenshot`, `--demo`) still exit without one.
+- An unpacked release download now lists its bundled sample games on the Studio's Samples page: the Studio looks for the `samples` folder beside its `bin` folder, so `VICTUS_SAMPLES_DIR` is no longer needed there.
 - Groom hair draped over a shoulder or the head no longer stretches its segments by up to 5 %: the solver alternates length and contact until both hold, so a drape stretches under 1 % with no extra cost (ADR-0368).
 - Ordinal plurals (`1st`, `2nd`, ...) read the language code from a temporary that was already destroyed, so a locale's ordinal rule could be missed; AddressSanitizer reported it as a stack use after scope.
 - The gameplay tests build on MSVC again (`<ostream>` for doctest's `std::string_view` printing) and the white balance tests build with libc++ (a local `apply` no longer collides with `std::apply` through argument-dependent lookup).

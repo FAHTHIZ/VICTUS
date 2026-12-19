@@ -153,6 +153,24 @@ TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
     CHECK(std::strcmp(g.NavWindow->Name, "Console") == 0);
 }
 
+TEST_CASE("studio launcher: an unpacked release finds its samples beside bin/") {
+    const sfs::path root = sfs::temp_directory_path() / "victus_samples_lookup";
+    std::error_code ec;
+    sfs::remove_all(root, ec);
+    sfs::create_directories(root / "bin");
+    sfs::create_directories(root / "src_samples");
+    // Nothing beside the executable: the source tree the build came from is used.
+    CHECK(editor::find_samples_dir(root / "bin", "", root / "src_samples") == root / "src_samples");
+    CHECK(editor::find_samples_dir(root / "bin", "", {}).empty());
+    // Release layout: <root>/bin/victus_editor and <root>/samples.
+    sfs::create_directories(root / "samples");
+    CHECK(editor::find_samples_dir(root / "bin", "", root / "src_samples") == root / "samples");
+    // VICTUS_SAMPLES_DIR wins, and a missing folder there gives no samples rather than a guess.
+    CHECK(editor::find_samples_dir(root / "bin", (root / "src_samples").string(), {}) == root / "src_samples");
+    CHECK(editor::find_samples_dir(root / "bin", (root / "missing").string(), {}).empty());
+    sfs::remove_all(root, ec);
+}
+
 TEST_CASE("studio launcher: new-project validation explains every problem in plain words") {
     const sfs::path root = sfs::temp_directory_path() / ("victus_np_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(root / "Busy");
@@ -3515,4 +3533,18 @@ TEST_CASE("studio: camera bookmarks store and recall the view per scene and pers
     h.ed->new_scene();
     CHECK(h.ed->camera_bookmark_slots().empty());
     CHECK_FALSE(h.ed->recall_camera_bookmark(3));
+}
+
+TEST_CASE("studio startup: a failed start explains itself in plain language") {
+    const Error e = make_error(ErrorCode::DeviceError, "no supported GPU backend");
+    const std::string gpu = editor::startup_error_text("gpu", e);
+    CHECK(gpu.find("graphics card") != std::string::npos);
+    CHECK(gpu.find("no supported GPU backend") != std::string::npos); // the detail stays for reports
+#if !defined(__APPLE__)
+    CHECK(gpu.find("Vulkan") != std::string::npos);
+#endif
+    CHECK(editor::startup_error_text("swapchain", e).find("graphics card") != std::string::npos);
+    CHECK(editor::startup_error_text("window", e).find("window") != std::string::npos);
+    CHECK(editor::startup_error_text("open project", e).find("could not open the project") != std::string::npos);
+    CHECK(editor::startup_error_text("editor", e).find("issue tracker") != std::string::npos);
 }

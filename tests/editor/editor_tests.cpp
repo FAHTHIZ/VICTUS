@@ -2143,6 +2143,48 @@ TEST_CASE("editor: a fatal error (GPU device lost) autosaves unsaved edits for r
     CHECK(saved_entities(h.ed->edit_scene()) == base + 1);
 }
 
+TEST_CASE("editor: File > Previous Versions lists earlier saves and restores one") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Versions", "Versions", "3d").ok());
+    h.frames(1);
+    REQUIRE(h.ed->save_scene().ok());
+    const std::size_t base = saved_entities(h.ed->edit_scene());
+    (void)h.ed->create_entity(editor::Primitive::Cube);
+    REQUIRE(h.ed->save_scene().ok()); // version 1: base
+    (void)h.ed->create_entity(editor::Primitive::Sphere);
+    REQUIRE(h.ed->save_scene().ok()); // version 1: base + cube, version 2: base
+    CHECK(saved_entities(h.ed->edit_scene()) == base + 2);
+
+    const auto versions = h.ed->scene_versions();
+    REQUIRE(versions.size() == 2);
+    CHECK(versions[0].generation == 1);
+    CHECK(versions[1].generation == 2);
+    CHECK(versions[0].valid);
+    CHECK(versions[0].modified_unix > 0);
+    CHECK(versions[0].bytes > 0);
+    CHECK(versions[0].entities > versions[1].entities);
+
+    // Unsaved edits are never thrown away by a restore.
+    (void)h.ed->create_entity(editor::Primitive::Cube);
+    CHECK_FALSE(h.ed->restore_scene_version(2).ok());
+    h.ed->undo();
+    REQUIRE_FALSE(h.ed->dirty());
+    CHECK_FALSE(h.ed->restore_scene_version(7).ok());
+
+    REQUIRE(h.ed->restore_scene_version(2).ok());
+    CHECK(saved_entities(h.ed->edit_scene()) == base);
+    CHECK_FALSE(h.ed->dirty());
+    // The save that was replaced is now version 1, so the restore can be undone.
+    REQUIRE(h.ed->restore_scene_version(1).ok());
+    CHECK(saved_entities(h.ed->edit_scene()) == base + 2);
+
+    h.ed->open_scene_versions();
+    h.frames(2); // the window draws with versions listed
+    CHECK(h.ed->scene_versions_open());
+}
+
 TEST_CASE("editor: unsaved edits are autosaved and recovered after a crash") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;

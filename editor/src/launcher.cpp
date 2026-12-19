@@ -336,6 +336,41 @@ std::string Editor::new_project_problem(const fs::Path& location, std::string_vi
     return {};
 }
 
+std::string startup_error_text(std::string_view stage, const Error& error) {
+    std::string what, help;
+    if (stage == "gpu" || stage == "swapchain" || stage == "renderer") {
+        what = "VICTUS Studio could not start the graphics card.";
+#if defined(__APPLE__)
+        help = "The Studio needs Metal (macOS 13 or later on Apple silicon or a Metal-capable Mac).";
+#else
+        help = "The Studio needs a graphics driver with Vulkan 1.1 or later. Install the latest driver from your "
+               "graphics card's maker (NVIDIA, AMD or Intel), restart the computer, and open the Studio again. "
+               "Remote desktop sessions and some virtual machines have no Vulkan driver.";
+#endif
+    } else if (stage == "platform" || stage == "window") {
+        what = "VICTUS Studio could not open its window.";
+        help = "Check that you are signed in to a desktop session with a display, then open the Studio again.";
+    } else if (stage == "open project" || stage == "create project") {
+        what = stage == "open project" ? "VICTUS Studio could not open the project." : "VICTUS Studio could not create the project.";
+        help = "Check that the folder exists and that you can write to it. Starting the Studio without a project "
+               "shows the launcher, where you can pick or create another one.";
+    } else {
+        what = "VICTUS Studio could not start.";
+        help = "Open the Studio again. If this keeps happening, report it on the VICTUS issue tracker "
+               "(github.com/FAHTHIZ/VICTUS/issues) with the detail below.";
+    }
+    return what + "\n\n" + help + "\n\nDetail (" + std::string(stage) + "): " + error.message;
+}
+
+fs::Path find_samples_dir(const fs::Path& exe_dir, std::string_view env, const fs::Path& source_dir) {
+    std::error_code ec;
+    if (!env.empty()) return sfs::is_directory(fs::Path(env), ec) ? fs::Path(env) : fs::Path{};
+    for (const fs::Path& c : {exe_dir.empty() ? fs::Path{} : exe_dir.parent_path() / "samples",
+                              exe_dir.empty() ? fs::Path{} : exe_dir / "samples", source_dir})
+        if (!c.empty() && sfs::is_directory(c, ec)) return c;
+    return {};
+}
+
 const std::vector<SampleInfo>& Editor::samples() const {
     if (samples_) return *samples_;
     samples_.emplace();
@@ -827,8 +862,9 @@ void Editor::draw_launcher_samples() {
     const auto& list = samples();
     if (list.empty()) {
         (void)kit::empty_state(kit::Icon::Rocket, "No samples found",
-                               "Samples ship in the samples folder of the VICTUS source and release packages. Set "
-                               "VICTUS_SAMPLES_DIR to point the launcher at them.");
+                               "Samples ship in the samples folder of the VICTUS source and release packages, which "
+                               "the Studio finds next to its bin folder. If you moved the Studio, set "
+                               "VICTUS_SAMPLES_DIR to that samples folder.");
         return;
     }
     const float width = std::min(ImGui::GetContentRegionAvail().x, 980.0f);
