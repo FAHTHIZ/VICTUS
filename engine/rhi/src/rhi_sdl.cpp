@@ -321,7 +321,7 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         return fallback;
     }
     // DXIL (ADR-0466) is offered only when Direct3D 12 is asked for (preferred_driver or the
-    // SDL_GPU_DRIVER hint) or when no Vulkan/Metal device exists: SDL tries D3D12 before Vulkan,
+    // SDL_GPU_DRIVER hint) or, with VICTUS_GPU_D3D12_FALLBACK=1, when no Vulkan/Metal device exists: SDL tries D3D12 before Vulkan,
     // so offering DXIL unconditionally would silently move every Windows user off the
     // validated Vulkan path.
     // VICTUS_GPU_DRIVER names the SDL_GPU driver ("vulkan", "direct3d12", "metal") like it
@@ -390,8 +390,13 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         const std::string first = SDL_GetError();
         anisotropy = false;
         dev = try_create(false, false);
-        if (!dev && !dxil && driver_name.empty() && !(driver_hint && *driver_hint)) {
-            // Last resort: a Windows machine without a Vulkan driver can still run on D3D12.
+        // Last resort: a Windows machine without a Vulkan driver can still run on D3D12, but only
+        // when VICTUS_GPU_D3D12_FALLBACK=1. D3D12 has not passed the GPU suite yet (the first
+        // WARP runs crashed in the first draw test), so an implicit fallback turned a clean "no GPU
+        // device" error into a crash (ADR-0483).
+        const char* d3d12_fallback = SDL_getenv("VICTUS_GPU_D3D12_FALLBACK");
+        const bool allow_fallback = d3d12_fallback && *d3d12_fallback && std::string_view(d3d12_fallback) != "0";
+        if (!dev && !dxil && allow_fallback && driver_name.empty() && !(driver_hint && *driver_hint)) {
             dxil = true;
             anisotropy = true;
             dev = try_create(true, false);

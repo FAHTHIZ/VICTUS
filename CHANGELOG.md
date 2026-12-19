@@ -8,6 +8,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Graph compiler: straight-line exec chains compile with constant stack depth, fixing a stack overflow on 1000-statement graphs in MSVC Debug; the D3D12 no-Vulkan fallback is now opt-in with `VICTUS_GPU_D3D12_FALLBACK=1` (ADR-0483).
 - Prefab instances can override single list entries (ADR-0482): editing one point of a route or one gradient key records `field[index]` instead of the whole list, so prefab changes to the other entries still arrive. Apply writes just that entry; reverting the list reverts its entries.
 
 - Dialogue choices can hold nested content (ADR-0481): lines, branches and further choices indented under a `*` choice play when it is picked, then follow its `-> section` or continue after the group. `<<set>>`/`<<event>>` directly under a choice still run on the pick. Changed: other indented lines under a choice now belong to it instead of following the group.
