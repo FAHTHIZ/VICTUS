@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0429: Exports default to the texture profile of the player they ship
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** `victus export` and Studio's File > Export Game defaulted to `--target all` (ADR-0149), which ships every cooked texture variant: BC for desktop GPUs and ASTC for phones. An export with the player is a desktop game for the host (Linux, Windows or macOS), so the ASTC variants are dead weight. On the 3D template that was a 73 MB `game.vpak` instead of 43 MB with `--target desktop` (measured 2026-11-22, PERFORMANCE_STRATEGY "Iteration times"). Studio users never saw the option, so every game they sent to a friend carried the waste. CI's Android job also exported with `all`, so its APK carried BC variants no phone uses.
+
+**Decision:** `ExportOptions::target` and the CLI's `--target` default to `auto`. `player::resolve_export_target` turns `auto` (or empty) into `desktop` when the desktop player is shipped and into `all` for `--pack-only`, whose destination is unknown. Explicit `all`, `desktop` and `android` are unchanged. `export.json` records the resolved profile. CI's Android job passes `--target android`, as docs/ANDROID.md already tells users to.
+
+**Consequences:** Desktop exports from Studio and the CLI drop ASTC variants and shrink (about 41 % on the 3D template by the 2026-11-22 measurement; not re-measured in this change). A desktop export copied to an ASTC-only device would decode textures on the CPU (ADR-0149 fallback) rather than fail. Pack-only exports keep every variant. `export_tests` covers the resolution rules.
+
 ### ADR-0428: MakeHuman's height, proportions and breast macros
 
 **Status:** Accepted (2026-12-19).

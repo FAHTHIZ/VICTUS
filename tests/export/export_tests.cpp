@@ -265,6 +265,15 @@ TEST_CASE("export: packs are compressed by default and can be signed (ADR-0154)"
     CHECK_FALSE(player::export_game(o).ok());
 }
 
+TEST_CASE("export: the default target ships desktop textures with the desktop player") {
+    CHECK(player::resolve_export_target("auto", true) == "desktop");
+    CHECK(player::resolve_export_target("", true) == "desktop");
+    CHECK(player::resolve_export_target("auto", false) == "all");
+    CHECK(player::resolve_export_target("android", true) == "android");
+    CHECK(player::resolve_export_target("all", true) == "all");
+    CHECK(player::ExportOptions{}.target == "auto");
+}
+
 TEST_CASE("export: the android target ships ASTC-only textures that still load and decode") {
     TempDir tmp("victus_export_android");
     const fs::Path src = make_project(tmp.path);
