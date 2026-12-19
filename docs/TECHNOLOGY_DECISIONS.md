@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0483: Constant-stack exec chains and an opt-in Direct3D 12 fallback
+
+Status: Accepted (2026-12-19)
+
+Context: CI run 50501135821 failed on three lanes. Windows Debug overflowed the 1 MB stack compiling the 3001-node graph of the large-graph budget test: `emit_exec` recursed once per statement through `follow`, and `collect_reach` recursed once per node. macOS Release failed the 4x-nodes scaling gate at 8.5x (one noisy sample; the other lanes were 4-5x). Windows Release and Debug crashed in the first GPU test of every GPU binary: with no Vulkan driver the RHI silently fell back to Direct3D 12 (ADR-0466), which has never passed the GPU suite, so the suites that used to skip cleanly crashed on WARP.
+
+Decision: `emit_exec` is a loop. A node whose last action is to continue into one exec output (statements, Set Variable, Reroute, function calls, Delay, and the `completed` output of For Range and While) hands that node back to the loop instead of recursing; nested bodies (branches, loop bodies, sequences) still recurse, one frame per nesting level. The exec-loop check uses a set beside the path vector (O(log n) instead of a linear scan). `collect_reach` uses an explicit stack. The scaling gate takes the best of three samples per size and allows 12x (quadratic is 16x). The implicit D3D12 fallback now needs `VICTUS_GPU_D3D12_FALLBACK=1`; an explicit `VICTUS_GPU_DRIVER=direct3d12` / `SDL_GPU_DRIVER=direct3d12` / `preferred_driver` request is unchanged, so the informational WARP CI step still runs.
+
+Consequences: A 10000-statement chain compiles on a 512 KB-stack thread (new test; the previous code crashes with SIGSEGV on it, checked locally). Machines without Vulkan get the "no compatible GPU device" error again instead of an unvalidated backend. The D3D12 crash on WARP is not diagnosed yet (no Windows machine here); it stays in KNOWN_LIMITATIONS until the WARP step is green.
+
 ### ADR-0482: Prefab overrides of single array elements
 
 Status: Accepted (2026-12-19)
