@@ -521,6 +521,7 @@ endif()
 
 victus_add_test(victus_gameplay_tests
     SOURCES gameplay/schedule_tests.cpp gameplay/dialogue_tests.cpp gameplay/post_volume_tests.cpp
+    gameplay/line_renderer_tests.cpp
     DEPS VICTUS::Gameplay VICTUS::Core
     LABELS gameplay)
 

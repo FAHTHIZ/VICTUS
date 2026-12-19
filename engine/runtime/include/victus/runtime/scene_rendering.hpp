@@ -483,6 +483,7 @@ struct ExtractStats {
     std::uint32_t particle_lights{0};                 // point lights carried by particles (ADR-0347, at most kMaxParticleLights)
     std::uint32_t decals{0}; // visible decal components submitted (before camera culling)
     std::uint32_t water_surfaces{0}; // visible water volumes submitted (before camera culling)
+    std::uint32_t line_renderers{0}; // LineRenderer ribbons submitted (ADR-0421)
     std::uint32_t fog_volumes{0};    // visible fog volumes submitted (ADR-0098; before camera culling)
     std::uint32_t mirrors{0};        // visible mirrors submitted (ADR-0282; before camera culling)
     std::uint32_t loading_assets{0}; // references skipped because their asset is still loading (async)

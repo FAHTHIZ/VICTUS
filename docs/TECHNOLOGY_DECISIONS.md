@@ -3047,6 +3047,12 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0421: LineRenderer reuses the particle ribbon pass and adds a Vec3List field kind
+**Status:** Accepted (2026-12-19).
+**Context:** Unity's LineRenderer and Unreal's spline/beam meshes cover lasers, ropes, cables and aiming guides. VICTUS already draws camera-facing ribbons for particle trails (`SceneRenderer::submit_ribbons`, ADR-0110) but had no component for authored lines, and reflection had no list of 3D points.
+**Decision:** `gameplay::LineRendererComponent` holds `points` (a new reflected `Vec3List` kind, `[[x, y, z], ...]`, at most `kMaxListLength` entries, edited row by row in the Inspector), `world_space`, `loop`, start/end width and colour, `intensity`, `texture`, `additive` and `softness`. `gameplay::line_points()` turns it into world-space ribbon points with width, colour and `v` interpolated by distance along the line (by index when it has no length), skipping non-finite points. Scene extraction submits one ribbon strip per line through the particle pass, so lines are depth sorted with particles, fade softly into geometry and need no new shaders. `ExtractStats::line_renderers` counts them.
+**Consequences:** Lines are unlit and do not cast shadows. The texture runs once along the line; tiling by length, corner and end-cap rounding and per-point width curves are not supported yet. Very long lines are culled as one bounding box.
+
 ### ADR-0420: Viewport camera bookmarks are per scene and local to the project checkout
 **Status:** Accepted (2026-12-19).
 **Context:** Large scenes need quick jumps between views. Unreal stores viewport bookmarks with Ctrl+number and recalls them with the number; in VICTUS the bare number keys already pick terrain brush modes.
