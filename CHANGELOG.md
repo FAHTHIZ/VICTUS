@@ -140,6 +140,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Fixed
 
+- World streaming: cells that unload in the same update now do so, and report `on_cell_unloaded`, in the world's cell order instead of hash order (ADR-0477).
+
 - Motion matching searches visit the nearest blocks of the database first, so a 12,026-frame search takes about 20 us instead of 110 us and 64 characters update in 0.17 ms instead of 0.83 ms (ADR-0475). A new test sets the budget.
 
 - Visual script graphs validate and compile in close to linear time: finding the nodes an event reaches no longer scans every exec link per node, so a 12,001-node graph validates in 27 ms instead of 139 ms (ADR-0474). A new test sets a performance budget for large graphs.
