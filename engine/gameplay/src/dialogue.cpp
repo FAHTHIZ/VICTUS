@@ -6,6 +6,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <map>
 #include <set>
 
 namespace victus::gameplay {
@@ -430,6 +432,37 @@ struct Compiler {
         return out;
     }
 
+    // `#key=value` tokens at the end of `s`, removed from it. Lines accept any `#x` token; choices
+    // (`strict`) only `#name` or `#name=value`, so a choice such as "Room #2" keeps its text.
+    static std::vector<DialogueTag> trailing_tags(std::string_view& s, bool strict) {
+        std::vector<DialogueTag> out;
+        for (;;) {
+            s = trim(s);
+            const std::size_t sp = s.find_last_of(" \t");
+            const std::string_view tok = sp == std::string_view::npos ? s : s.substr(sp + 1);
+            if (tok.size() < 2 || tok.front() != '#' || sp == std::string_view::npos) break;
+            if (strict && !is_ident_start(tok[1])) break;
+            const std::string_view kv = tok.substr(1);
+            const std::size_t eq = kv.find('=');
+            DialogueTag tag;
+            tag.key = std::string(kv.substr(0, eq));
+            if (eq != std::string_view::npos) tag.value = std::string(kv.substr(eq + 1));
+            out.insert(out.begin(), std::move(tag));
+            s = s.substr(0, sp);
+        }
+        return out;
+    }
+
+    // `#id=` must name a key (ADR-0415).
+    bool check_id(const std::vector<DialogueTag>& tags) {
+        for (const DialogueTag& tag : tags)
+            if (tag.key == "id" && (tag.value.empty() || tag.value.find_first_of("{}") != std::string::npos)) {
+                fail("#id needs a key, for example #id=guard.halt");
+                return false;
+            }
+        return true;
+    }
+
     void option(std::string_view s) {
         s = trim(s.substr(1));
         DialogueOption opt;
@@ -448,9 +481,12 @@ struct Compiler {
             s = trim(s.substr(e + 1));
         }
         const auto cmds = trailing_commands(s);
+        opt.tags = trailing_tags(s, true); // `* text -> target #id=x`
         if (const std::size_t arrow = s.rfind("->"); arrow != std::string_view::npos) {
             opt.target = std::string(trim(s.substr(arrow + 2)));
             s = trim(s.substr(0, arrow));
+            auto before = trailing_tags(s, true); // `* text #id=x -> target`
+            opt.tags.insert(opt.tags.begin(), before.begin(), before.end());
             if (opt.target != "END" && !valid_name(opt.target)) {
                 fail("bad section name '" + opt.target + "'");
                 return;
@@ -464,6 +500,7 @@ struct Compiler {
             fail(err);
             return;
         }
+        if (!check_id(opt.tags)) return;
         opt.text = std::string(s);
         if (!in_choice || d.program.empty() || d.program.back().op != Op::Choice) emit(Op::Choice);
         opt.commands_begin = opt.commands_end = static_cast<std::uint32_t>(d.option_commands.size());
@@ -476,20 +513,8 @@ struct Compiler {
         DialogueInstruction ins;
         ins.op = Op::Line;
         ins.line = line;
-        // trailing #tags
-        for (;;) {
-            s = trim(s);
-            const std::size_t sp = s.find_last_of(" \t");
-            const std::string_view tok = sp == std::string_view::npos ? s : s.substr(sp + 1);
-            if (tok.size() < 2 || tok.front() != '#' || sp == std::string_view::npos) break;
-            const std::string_view kv = tok.substr(1);
-            const std::size_t eq = kv.find('=');
-            DialogueTag t;
-            t.key = std::string(kv.substr(0, eq));
-            if (eq != std::string_view::npos) t.value = std::string(kv.substr(eq + 1));
-            ins.tags.insert(ins.tags.begin(), std::move(t));
-            s = s.substr(0, sp);
-        }
+        ins.tags = trailing_tags(s, false);
+        if (!check_id(ins.tags)) return;
         // speaker prefix: `Name:` or `Name (emotion):`; a leading `:` forces narration
         std::string_view text = s;
         if (!s.empty() && s.front() == ':') {
@@ -624,6 +649,21 @@ struct Compiler {
             for (const auto& ins : *list)
                 if (ins.op == Op::Set) vars.insert(ins.a);
         d.variables.assign(vars.begin(), vars.end());
+        // One id, one text: the same #id on two different texts would show one of them for both.
+        std::map<std::string, std::pair<std::string, std::uint32_t>, std::less<>> ids;
+        const auto note_id = [&](const std::vector<DialogueTag>& tags, const std::string& text, std::uint32_t at) {
+            const std::string_view id = dialogue_tag(tags, "id");
+            if (id.empty()) return;
+            auto [it, fresh] = ids.try_emplace(std::string(id), text, at);
+            if (!fresh && it->second.first != text)
+                warn(at, std::format("#id={} is also used on line {} for different text; both show the same translation", id,
+                                     it->second.second));
+        };
+        for (const auto& ins : d.program) {
+            if (ins.op == Op::Line) note_id(ins.tags, ins.c, ins.line);
+            if (ins.op == Op::Choice)
+                for (const auto& o : ins.options) note_id(o.tags, o.text, o.line);
+        }
         for (std::size_t i = 1; i < d.sections.size(); ++i) {
             if (!referenced.count(d.sections[i].name)) {
                 const std::uint32_t at = d.sections[i].start < d.program.size() ? d.program[d.sections[i].start].line : 0;
@@ -688,10 +728,31 @@ Result<DialogueValue> evaluate_dialogue_expression(std::string_view expr, const 
     return v;
 }
 
-std::string_view DialogueLine::tag(std::string_view key) const noexcept {
+std::string_view dialogue_tag(const std::vector<DialogueTag>& tags, std::string_view key) noexcept {
     for (const auto& t : tags)
         if (t.key == key) return t.value;
     return {};
+}
+
+std::string_view DialogueLine::tag(std::string_view key) const noexcept { return dialogue_tag(tags, key); }
+
+std::string dialogue_speaker_key(std::string_view speaker) { return "speaker." + std::string(speaker); }
+
+std::vector<DialogueString> dialogue_strings(const Dialogue& d) {
+    std::vector<DialogueString> out;
+    std::set<std::string, std::less<>> seen;
+    const auto add = [&](const std::vector<DialogueTag>& tags, const std::string& text, const std::string& speaker,
+                         std::uint32_t line, bool choice) {
+        const std::string_view id = dialogue_tag(tags, "id");
+        if (id.empty() || !seen.insert(std::string(id)).second) return;
+        out.push_back({std::string(id), text, speaker, line, choice});
+    };
+    for (const auto& ins : d.program) {
+        if (ins.op == Op::Line) add(ins.tags, ins.c, ins.a, ins.line, false);
+        if (ins.op == Op::Choice)
+            for (const auto& o : ins.options) add(o.tags, o.text, {}, o.line, true);
+    }
+    return out;
 }
 
 // ---------------------------------------------------------------- runner
@@ -798,6 +859,13 @@ std::string DialogueRunner::interpolate(std::string_view text, std::uint32_t lin
     return out;
 }
 
+std::string DialogueRunner::localized(const std::vector<DialogueTag>& tags, const std::string& text, std::uint32_t line) {
+    if (translate_)
+        if (const std::string_view id = dialogue_tag(tags, "id"); !id.empty())
+            if (auto tr = translate_(id); tr && !tr->empty()) return interpolate(*tr, line);
+    return interpolate(text, line);
+}
+
 void DialogueRunner::exec_commands(std::uint32_t begin, std::uint32_t end) {
     for (std::uint32_t i = begin; i < end && i < dialogue_->option_commands.size(); ++i) {
         const DialogueInstruction& ins = dialogue_->option_commands[i];
@@ -841,8 +909,11 @@ void DialogueRunner::run() {
         switch (ins.op) {
         case Op::Line:
             line_.speaker = ins.a;
+            line_.speaker_label = ins.a;
+            if (translate_ && !ins.a.empty())
+                if (auto label = translate_(dialogue_speaker_key(ins.a)); label && !label->empty()) line_.speaker_label = std::move(*label);
             line_.emotion = ins.b;
-            line_.text = interpolate(ins.c, ins.line);
+            line_.text = localized(ins.tags, ins.c, ins.line);
             line_.tags = ins.tags;
             line_.line = ins.line;
             state_ = DialogueState::Line;
@@ -853,7 +924,7 @@ void DialogueRunner::run() {
             for (std::uint32_t i = 0; i < ins.options.size(); ++i) {
                 const DialogueOption& o = ins.options[i];
                 if (!o.condition.empty() && !dialogue_truthy(eval(o.condition, o.line))) continue;
-                choices_.push_back({interpolate(o.text, o.line), i});
+                choices_.push_back({localized(o.tags, o.text, o.line), i});
             }
             if (choices_.empty()) {
                 ++pc_; // nothing to offer: fall through

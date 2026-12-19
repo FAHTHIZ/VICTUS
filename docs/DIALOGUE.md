@@ -41,6 +41,7 @@ Guard (frown): Watch your tongue.
 | plain text, or `: text` | Narration (no speaker). Start with `:` when the text itself contains a colon. |
 | `#key=value` at the end of a line | Tags: voice clip, duration, camera, anything the game reads. |
 | `{expr}` | Replaced by the value of an expression. |
+| `#id=key` at the end of a line or choice | The line's string id: with a translation for `key` in the active locale, that text is shown instead (see Localization). |
 | `# name` | Starts a section. Lines before the first section form `start`. A section ends the conversation unless it jumps. |
 | `-> name`, `-> END` | Jump to a section, or end. |
 | `* text -> name` | A choice. Consecutive `*` lines form one choice group. Without `->` the conversation continues after the group. |
@@ -56,6 +57,39 @@ Expressions use numbers, `true`/`false`, `"strings"`, variables, `! && || == != 
 parentheses and the functions `visited("section")`, `round`, `floor` and `abs`. A variable that was
 never set reads as `false`, `0` or `""`. Games can supply outside values (inventory counts, quest
 state) through a resolver.
+
+## Localization
+
+Give a line or a choice a string id with `#id=key`, and add the key to the project's string tables
+(`assets/localization/<locale>.vstrings`, see Localization in [USER_GUIDE.md](USER_GUIDE.md)):
+
+```text
+Guard (angry): Halt! Who goes there? #id=gate.halt
+Guard: Welcome, {name}. #id=gate.welcome
+* I'm a traveller. #id=gate.traveller -> friendly
+* [if item.pass > 0] Show the pass. -> pass #id=gate.pass
+```
+
+```json
+{"name": "Français", "strings": {
+    "gate": {"halt": "Halte ! Qui va là ?", "welcome": "Bienvenue, {name}.", "traveller": "Je suis voyageur."},
+    "speaker": {"Guard": "Garde"}
+}}
+```
+
+- The screenplay text is the source language and the fallback: a line whose key has no (or an
+  empty) translation in the current or default locale is shown as written.
+- `{expr}` works inside translations, so word order can change per language.
+- A choice's `#id` may come before or after `-> target`. On choices only `#name` tags count, so a
+  choice like `* Room #2` keeps its text.
+- Speaker names are translated through `speaker.<Name>` (for example `speaker.Guard`). The name in the
+  screenplay still picks the speaking entity for lip sync and gaze.
+- `victus check` warns about ids that are missing from the default locale's table, and the usual
+  per-locale check lists keys a language has not translated yet. Using one id on two different texts
+  is a compile warning; `#id=` without a key is an error.
+- From C++, `DialogueRunner::set_translator` supplies translations, `line().speaker_label` is the
+  name to show, and `dialogue_strings(dialogue)` lists every id with its text, speaker and line
+  (for exporting a script to translators).
 
 ## Running a dialogue from C++
 

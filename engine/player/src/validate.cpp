@@ -121,6 +121,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         std::string key;
         std::string entity_name; // UiText only
         Uuid entity_uuid;
+        bool dialogue{false}; // a screenplay `#id=` (ADR-0415): the written line shows when missing
     };
     std::vector<KeyUse> key_uses;
 
@@ -265,8 +266,11 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         }
         for (const auto& n : notes)
             sink.add(Severity::Warning, Category::Dialogue, r.path, std::format("{}: line {}: {}", r.path, n.line, n.message),
-                     "Jump to the section with -> name, or remove it.")
+                     n.message.find("#id=") != std::string::npos ? "Give each different line its own #id (ADR-0415)."
+                                                                 : "Jump to the section with -> name, or remove it.")
                 .asset = r.uuid;
+        // `#id=key` lines must exist in the string tables (reported with the other keys below)
+        for (gameplay::DialogueString& str : gameplay::dialogue_strings(*d)) key_uses.push_back({r.path, std::move(str.id), {}, {}, true});
     }
 
     const animation::SetProvider anim_sets = assets::animation_provider(**db);
@@ -590,7 +594,8 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             for (const KeyUse& u : key_uses) {
                 if (def->has_message(u.key) || !reported.insert({u.path, u.key}).second) continue;
                 std::string message =
-                    u.entity_name.empty()
+                    u.dialogue ? std::format("{}: dialogue #id '{}' is not in {}, so the line is shown as written", u.path, u.key, def_file)
+                    : u.entity_name.empty()
                         ? std::format("{}: localization key '{}' is not in {}, so the key itself is shown", u.path, u.key, def_file)
                         : std::format("{}: entity '{}' uses localization key '{}', which is not in {}, so its fallback text is shown",
                                       u.path, u.entity_name, u.key, def_file);

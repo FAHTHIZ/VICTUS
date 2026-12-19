@@ -4,7 +4,9 @@
 
 #include <doctest.h>
 
+#include <map>
 #include <memory>
+#include <optional>
 #include <ostream> // doctest prints std::string_view through operator<< (MSVC needs the full stream)
 #include <string>
 
@@ -228,4 +230,103 @@ Clerk: What'll it be?
     CHECK(v.line().text == "Back again?");
     CHECK(v.start("shop"));
     CHECK_FALSE(v.start("missing"));
+}
+
+// ---- localization (ADR-0415) ---------------------------------------------------------------
+
+namespace {
+constexpr std::string_view kLocalized = R"(# start
+Guard (angry): Halt! #id=gate.halt #camera=close
+Guard: State your business, {name}. #id=gate.business
+Narrator line without an id.
+* I'm a traveller. #id=gate.traveller -> friendly
+* [if has_pass] Show the pass. -> friendly #id=gate.pass
+* Room #2
+# friendly
+Guard: Welcome. #id=gate.welcome
+)";
+} // namespace
+
+TEST_CASE("dialogue: #id tags on lines and choices are parsed and listed (ADR-0415)") {
+    auto d = compile(kLocalized);
+    const auto& choice = d->program[3];
+    REQUIRE(choice.op == DialogueInstruction::Op::Choice);
+    REQUIRE(choice.options.size() == 3);
+    CHECK(choice.options[0].text == "I'm a traveller.");
+    CHECK(dialogue_tag(choice.options[0].tags, "id") == "gate.traveller");
+    CHECK(choice.options[0].target == "friendly");
+    CHECK(choice.options[1].text == "Show the pass.");
+    CHECK(choice.options[1].target == "friendly");
+    CHECK(dialogue_tag(choice.options[1].tags, "id") == "gate.pass");
+    CHECK(choice.options[2].text == "Room #2"); // not a tag: choices only take #name tags
+    CHECK(choice.options[2].tags.empty());
+    CHECK(d->program[0].c == "Halt!");
+    CHECK(dialogue_tag(d->program[0].tags, "camera") == "close");
+
+    const auto strings = dialogue_strings(*d);
+    REQUIRE(strings.size() == 5);
+    CHECK(strings[0].id == "gate.halt");
+    CHECK(strings[0].text == "Halt!");
+    CHECK(strings[0].speaker == "Guard");
+    CHECK(strings[0].line == 2);
+    CHECK(strings[1].text == "State your business, {name}.");
+    CHECK(strings[2].id == "gate.traveller");
+    CHECK(strings[2].choice);
+    CHECK(strings[3].id == "gate.pass");
+    CHECK(strings[4].id == "gate.welcome");
+    CHECK(dialogue_speaker_key("Guard") == "speaker.Guard");
+}
+
+TEST_CASE("dialogue: a translator replaces lines, choices and speaker names (ADR-0415)") {
+    std::map<std::string, std::string, std::less<>> fr{
+        {"gate.halt", "Halte !"},
+        {"gate.business", "Que voulez-vous, {name} ?"},
+        {"gate.traveller", "Je suis voyageur."},
+        {"speaker.Guard", "Garde"},
+        {"gate.welcome", ""}, // empty translations fall back to the screenplay
+    };
+    DialogueRunner r(compile(kLocalized));
+    r.set_translator([&](std::string_view id) -> std::optional<std::string> {
+        if (auto it = fr.find(id); it != fr.end()) return it->second;
+        return std::nullopt;
+    });
+    r.set_variable("name", DialogueValue("Ada"));
+    r.set_variable("has_pass", DialogueValue(true));
+    REQUIRE(r.start());
+    CHECK(r.line().text == "Halte !");
+    CHECK(r.line().speaker == "Guard"); // the entity name stays, for lip sync and gaze
+    CHECK(r.line().speaker_label == "Garde");
+    r.advance();
+    CHECK(r.line().text == "Que voulez-vous, Ada ?"); // {expr} works inside translations
+    r.advance();
+    CHECK(r.line().text == "Narrator line without an id.");
+    CHECK(r.line().speaker_label.empty());
+    r.advance();
+    REQUIRE(r.state() == DialogueState::Choice);
+    REQUIRE(r.choices().size() == 3);
+    CHECK(r.choices()[0].text == "Je suis voyageur.");
+    CHECK(r.choices()[1].text == "Show the pass."); // no translation: as written
+    REQUIRE(r.choose(0));
+    CHECK(r.line().text == "Welcome.");
+    CHECK(r.line().speaker_label == "Garde");
+
+    DialogueRunner plain(compile(kLocalized)); // without a translator everything is as written
+    REQUIRE(plain.start());
+    CHECK(plain.line().text == "Halt!");
+    CHECK(plain.line().speaker_label == "Guard");
+}
+
+TEST_CASE("dialogue: #id mistakes are reported (ADR-0415)") {
+    auto empty = parse_dialogue("Guard: Halt! #id=\n");
+    REQUIRE_FALSE(empty.ok());
+    CHECK(empty.error().message.find("line 1") != std::string::npos);
+    CHECK(empty.error().message.find("#id") != std::string::npos);
+    CHECK_FALSE(parse_dialogue("* Go #id -> END\n").ok());
+
+    std::vector<DialogueDiagnostic> warnings;
+    auto dup = parse_dialogue("A: One. #id=same\nA: Two. #id=same\nA: One. #id=same2\nA: One. #id=same2\n", &warnings);
+    REQUIRE(dup.ok());
+    REQUIRE(warnings.size() == 1); // the same id on the same text is fine
+    CHECK(warnings[0].line == 2);
+    CHECK(warnings[0].message.find("#id=same") != std::string::npos);
 }
