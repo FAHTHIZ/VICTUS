@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Windows CI runs the whole GPU suite on Vulkan through Mesa lavapipe (pinned mesa-dist-win 26.3.2 and the LunarG Vulkan runtime loader, both SHA-256 checked), as an informational step for now (ADR-0471).
+
 - New 3D projects import the 15 starter material maps as BC7, using about a quarter of the GPU memory (ADR-0470). The Fast BC7 encoder searches 8 partitions instead of 16, which kept a cold `victus new` at 43.5 s locally.
 
 - With asynchronous loading on, surface shaders and material graphs now compile on Background jobs (ADR-0469). Materials draw with built-in PBR until `pump()` installs the shader. `runtime::compile_surface_program` / `create_surface_program` split compiling from creating the shaders, and `AsyncLoadingStats` gains `shaders_compiling` and `shaders_compiled`.

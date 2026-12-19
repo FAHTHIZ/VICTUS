@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0471: Windows GPU tests on Mesa lavapipe in CI
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** Windows CI runners have no Vulkan driver, so `victus_gpu_tests` skipped on Windows and the Windows Vulkan path, which is the default backend there, had never rendered anything. The D3D12 WARP step (ADR-0466) only covers the opt-in backend and lacks runtime-compiled shaders.
+
+**Decision.** A Windows-only CI step downloads two pinned, SHA-256-checked archives:
+- the mesa-dist-win 26.3.2 MSVC release, which provides lavapipe as `vulkan_lvp.dll`;
+- the LunarG Vulkan Runtime 1.4.335.0 components, which provide `vulkan-1.dll` and `vulkaninfo`.
+
+The loader is copied next to `victus_gpu_tests.exe`, `VK_DRIVER_FILES` points at the lavapipe ICD only, and the whole GPU suite runs with `VICTUS_GPU_DRIVER=vulkan VICTUS_REQUIRE_GPU=1`. The step is `continue-on-error` until green runs are recorded in PLATFORM_SUPPORT.md, and both tools are CI-only (THIRD_PARTY_AND_LICENSES.md).
+
+**Consequences.** Windows gets the same software-Vulkan coverage as Linux: runtime surface shaders, terrain and eye shading included, MSVC-built code paths, and Windows file, path and DLL handling. lavapipe is a CPU rasteriser, so this says nothing about Windows GPU drivers (plan item 10). Results of the first runs are recorded in PLATFORM_SUPPORT.md as they arrive.
+
 ### ADR-0470: Starter material maps import as BC7; Fast BC7 searches 8 partitions
 
 **Status:** Accepted (2026-12-19)
