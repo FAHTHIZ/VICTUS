@@ -15,9 +15,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Foliage dissolves over its last `fade_distance` metres (new Foliage field, default 20 m) instead of popping in and out in clusters at the draw distance; `InstanceGroupDraw::fade_distance` gives any retained instance group the same fade (ADR-0407).
 - Scripts can sculpt and paint terrain while the game runs: `terrain.brush(x, z, { mode = "lower", radius = 3, depth = 2 })` digs a crater, `"raise"`, `"smooth"`, `"flatten"` (to a world `height`) and `"paint"` (a `layer`) work like the Studio brushes, and `terrain.reset()` restores the saved shape. Edits go to a private copy, so Play never changes the saved level, and only the touched chunks, foliage and collider are rebuilt (ADR-0406).
 - Samples page: optional `sample.json` (summary, tags, audience, order); shipped samples get plain-language summaries and Reference Scenes is labelled for engine developers and listed last (ADR-0405).
-- Export dialog suggests `<project> Export` next to the project and warns before Export when the folder is inside the project; the old `<project>/build` default was always refused. Demo timelines gain `export open`, `export run` and `export close` (ADR-0404).
+- Export dialog suggests `<project> Export` next to the project and warns before Export when the folder is inside the project; the old `<project>/build` default was always refused. Demo timelines gain `export open`, `export run` and `export close` (ADR-0414).
 - Export dialog names the system the game runs on (Windows PCs, Macs or Linux computers), suggests zipping the folder and says to export on each other system.
-- New Project page: a "First time making a game?" link opens the guided lessons (ADR-0403).
+- New Project page: a "First time making a game?" link opens the guided lessons (ADR-0413).
 - Graphics settings from scripts (ADR-0404): `graphics.quality`, `graphics.set_quality`, `graphics.render_scale`, `graphics.set_render_scale` and `graphics.fps` let a game's options screen change the render tier and resolution scale while it runs; `graphics.set_draw_world(false)` skips the 3D world entirely under a full-screen menu (no GPU time on a hidden scene); `game.quit()` closes the game (a main menu's Quit).
 - Player: Escape no longer closes a windowed game when the project binds Escape to an input action (a pause or back key); the game handles it (ADR-0404).
 - Camera white balance: Environment `white_balance` (kelvin shown as white, 6500 = unchanged) and `white_balance_tint` (green-magenta) apply a Bradford chromatic adaptation before tonemapping, so tungsten-lit interiors can be balanced like a photograph instead of rendering uniformly orange. One 3x3 multiply per pixel on every tier (ADR-0403).
@@ -313,6 +313,10 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- Groom hair draped over a shoulder or the head no longer stretches its segments by up to 5 %: the solver alternates length and contact until both hold, so a drape stretches under 1 % with no extra cost (ADR-0368).
+- Ordinal plurals (`1st`, `2nd`, ...) read the language code from a temporary that was already destroyed, so a locale's ordinal rule could be missed; AddressSanitizer reported it as a stack use after scope.
+- The gameplay tests build on MSVC again (`<ostream>` for doctest's `std::string_view` printing) and the white balance tests build with libc++ (a local `apply` no longer collides with `std::apply` through argument-dependent lookup).
+- ADR numbers 0403 and 0404 were each given to two decisions; the New Project lesson link is now ADR-0413 and the Export folder default ADR-0414.
 - Eyes on a rig without an imported model no longer drift off their target every two seconds: the rescan re-read the already turned eye as its rest pose (ADR-0362).
 - Library clip `Terminal_Type_Loop` no longer turns the head 6 degrees at the loop wrap (ADR-0320).
 - Studio on macOS: Cmd+click adds to the selection in the viewport and Hierarchy (Ctrl+left click is a right click there), and the UI Editor multi-select test uses Shift+click so it passes on macOS.

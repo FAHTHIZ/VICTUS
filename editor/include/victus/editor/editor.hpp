@@ -1163,7 +1163,7 @@ public:
     // ---- export (File > Export Game, the same as `victus export`) ----
     void open_export_dialog();
     // Press the Export dialog's Export or Close button on its next frame, as a click would (demo
-    // timelines, ADR-0404). Close waits for a running export to finish.
+    // timelines, ADR-0414). Close waits for a running export to finish.
     void request_export_run() { export_run_request_ = true; }
     void request_export_close() { export_close_request_ = true; }
     // <project>/build/<GameName>: where Export Game writes unless the user picks a folder.

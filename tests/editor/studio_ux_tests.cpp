@@ -413,7 +413,7 @@ TEST_CASE("studio export: Export Game builds a runnable folder off the UI thread
     ImGui::SetCurrentContext(h.ui->imgui());
     CHECK_FALSE(h.ed->start_export(h.dir / "out", "Game").ok()); // no project
     REQUIRE(h.ed->create_project(h.dir / "Tiny Game", "Tiny Game", "2d").ok());
-    // Next to the project: the exporter refuses folders inside it (ADR-0404).
+    // Next to the project: the exporter refuses folders inside it (ADR-0414).
     CHECK(h.ed->default_export_dir() == h.dir / "Tiny Game Export");
     if (h.ed->start_export(h.dir / "Tiny Game" / "build" / "Tiny", "Tiny").ok()) h.ed->wait_for_export();
     CHECK(h.ed->export_error().find("outside the project") != std::string::npos);
@@ -3365,7 +3365,7 @@ TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR
     h.frames(2);
 }
 
-TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR-0404)") {
+TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR-0414)") {
     using victus::editor::DemoAction;
     auto ok = victus::editor::parse_demo_script("1 export open\n2 export run\n3 export close\n");
     REQUIRE(ok.ok());

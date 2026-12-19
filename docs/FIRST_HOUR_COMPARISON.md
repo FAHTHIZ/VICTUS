@@ -38,7 +38,7 @@ This page compares what a complete beginner meets in their first hour with VICTU
 | In the 3D lesson, W (forward) walked the player off the side of the floor | Fixed (ADR-0399): the level runs ahead of the camera |
 | Inspector colour and UV fields cut numbers off ("1.0" for "1.000") in a narrow column | Fixed (ADR-0400): numbers round to fit, colours fall back to a swatch |
 | The lessons could only be started from inside a project, so the start screen never mentioned them | Fixed (ADR-0401): the Learn page starts either lesson in one click |
-| Pressing Export with the suggested folder failed: it was inside the project, which the exporter refuses | Fixed (ADR-0404): the suggestion is a folder next to the project, and the dialog warns first |
+| Pressing Export with the suggested folder failed: it was inside the project, which the exporter refuses | Fixed (ADR-0414): the suggestion is a folder next to the project, and the dialog warns first |
 | Samples page showed contributor READMEs (ADR numbers, "navmesh") and listed a renderer test set among the games | Fixed (ADR-0405): plain summaries and tags from sample.json; developer samples last and labelled |
 | In Edit mode the gizmo strip still overlaps the game HUD at the top left of the 2D template | Fixed (ADR-0402): the gizmo strip and render summary sit in a tool bar above the image |
 | Recordings show no mouse pointer, so viewers cannot see what is clicked | Fixed (ADR-0400): the demo director draws a pointer that glides to each control a timeline presses and shows a click ripple |
