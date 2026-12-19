@@ -3047,6 +3047,32 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0487: Humanoid IK rig and live IK posing in Studio
+Status: Accepted (2026-12-19)
+
+Context: IKConstraint (ADR-0073, ADR-0479) solved limbs only in Play and only after the user
+created target and pole entities by hand and typed their UUIDs into the constraint. In edit mode
+nothing solved, so moving a target showed nothing. Unity's Animation Rigging and Unreal's Control
+Rig both give a rig with manipulable effectors that pose the character in the editor.
+
+Decision: `animation::make_humanoid_ik_rig(scene, root, options)` finds hands, feet and the head by
+name (fingers, toes, twist and *End leaves excluded; a joint inside another of the same kind is
+skipped) and adds a TwoBone IKConstraint per limb with a target entity at the joint
+(match_rotation) and a pole placed half a limb length off the current bend (a straight limb:
+forward for knees, backward for elbows), plus a head+neck LookAt whose aim axis is the head's local
+axis along the character's forward. Targets live under an "IK Rig" child of the character, so they
+move with it and are keyable. `remove_ik_rig` removes the group and the constraints that point
+into it, restoring the animated pose. Studio adds an "IK rig" Inspector card, a command palette
+entry and View > IK Posing in Edit Mode. While the selection is the character or inside its rig,
+the editor solves only that character's constraints each frame from a backup of its authored bone
+rotations, so posing never edits the saved bones; the pose returns when the selection leaves, on
+save and on Play. Keep Pose writes the solved rotations as one undo step.
+
+Consequences: posing artists get a working workflow without Play. Live posing overwrites manual
+bone rotations of the posed character each frame (turn it off to rotate bones by hand). Bones are
+matched by name; a bone-map editor, full-body IK (moving the hips) and two-bone twist limits remain
+open.
+
 ### ADR-0486: The documentation is rendered on the website
 
 Status: Accepted (2026-12-19)

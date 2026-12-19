@@ -16,7 +16,7 @@ add_library(victus_editor_core STATIC
     src/terrain_tools.cpp
     src/ai_debugger.cpp
     src/animation_panel.cpp
-    src/effect_preview.cpp
+    src/effect_preview.cpp src/ik_tools.cpp
     src/sequencer_panel.cpp
     src/video_export.cpp
     src/editor_clients.cpp

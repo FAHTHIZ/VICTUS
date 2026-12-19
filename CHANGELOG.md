@@ -7,34 +7,22 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
-
+- Studio IK rig: one-step humanoid IK targets, poles and head look-at, live edit-mode posing by moving targets, Keep Pose (ADR-0487).
 - Studio effect preview scrub bar: drag to any moment of a particle effect, deterministic replay of the same moment (ADR-0485).
-
 - The website renders the documentation (ADR-0486): 34 guides and references as pages with a grouped sidebar, an on-this-page list, previous/next links and full-text search, at `website/docs/`.
 - Studio previews particle effects while editing (ADR-0484). Selecting any layer of an effect plays the whole effect in the viewport. A viewport panel offers pause, restart, stop, playback speed, a one-shot replay loop, Emit for gameplay-started emitters and an option to preview every effect. Nothing is saved. Engine: `ParticleSystem::set_filter`, `particles::clear_simulation`.
 - Graph compiler: straight-line exec chains compile with constant stack depth, fixing a stack overflow on 1000-statement graphs in MSVC Debug; the D3D12 no-Vulkan fallback is now opt-in with `VICTUS_GPU_D3D12_FALLBACK=1` (ADR-0483).
 - Prefab instances can override single list entries (ADR-0482): editing one point of a route or one gradient key records `field[index]` instead of the whole list, so prefab changes to the other entries still arrive. Apply writes just that entry; reverting the list reverts its entries.
-
 - Dialogue choices can hold nested content (ADR-0481): lines, branches and further choices indented under a `*` choice play when it is picked, then follow its `-> section` or continue after the group. `<<set>>`/`<<event>>` directly under a choice still run on the pick. Changed: other indented lines under a choice now belong to it instead of following the group.
-
 - Sequencer keys can be copied, pasted and scaled (ADR-0480): Copy / Paste (Ctrl+C / Ctrl+V, pasting at the playhead onto the selected matching track) and Scale... (about the first key or the playhead, bezier slopes adjusted) act on the key selection as one undo step each.
-
 - IK chains take a pole and per-joint limits (ADR-0479): `IkConstraint` with `Chain` now bends toward its `pole` entity, and `joint_limits` (joint index, degrees keys) set a cone per joint; `solve_fabrik` gains a `FabrikOptions` overload. Limited chains now apply limits on both FABRIK passes, so they reach targets they used to stall short of.
-
 - Deleting a prefab part now sticks (ADR-0478): the instance records the deletion (`PrefabInstance.removed`, saved only when not empty), so prefab updates, nested resolves and reloads no longer bring the entity back. Revert brings everything back; the instance root's Overrides section lists each deleted entity with Restore; Apply writes the deletion into the prefab; unpacking keeps deletions inside nested instances. Previously a deleted prefab entity silently came back on the next update.
-
 - Physics performance budget tests for destruction, cloth and vehicles (ADR-0476): 320 fragments break in about 15 ms, 10,000 cloth particles step in 1.7 ms, 32 cars in 0.35 ms (Release, 2-core Linux).
-
 - Scripts can query traffic (ADR-0473): `traffic.nearest_road(position)` (lane, point, direction, speed limit, light, travel time), `traffic.route_time(from, to)`, `traffic.stats()` and `traffic.available()`, added to the unreleased script API 1.2; a script test now drives a routed car to `traffic_arrived`.
-
 - Scripts can follow world streaming (ADR-0472): a read-only `world` library (`world.is_loaded`, `world.state`, `world.cells`, `world.cell_at`, `world.cell_of`, `world.stats`, ...) and the `on_cell_loaded(name, id)` / `on_cell_unloaded(name, id)` callbacks, added to the unreleased script API 1.2.
-
 - Windows CI runs the whole GPU suite on Vulkan through Mesa lavapipe (pinned mesa-dist-win 26.3.2 and the LunarG Vulkan runtime loader, both SHA-256 checked), as an informational step for now (ADR-0471).
-
 - New 3D projects import the 15 starter material maps as BC7, using about a quarter of the GPU memory (ADR-0470). The Fast BC7 encoder searches 8 partitions instead of 16, which kept a cold `victus new` at 43.5 s locally.
-
 - With asynchronous loading on, surface shaders and material graphs now compile on Background jobs (ADR-0469). Materials draw with built-in PBR until `pump()` installs the shader. `runtime::compile_surface_program` / `create_surface_program` split compiling from creating the shaders, and `AsyncLoadingStats` gains `shaders_compiling` and `shaders_compiled`.
-
 - Runtime shader compiles (surface shaders, material graphs, terrain and eye shading) are now cached on disk (ADR-0468). Entries are content-addressed and keyed on the engine build, stage, defines, output options and source; damaged entries are detected and recompiled; the per-user folder is capped at 64 MiB. `VICTUS_SHADER_CACHE` sets the folder or turns the cache off. `shadercompiler::set_cache_directory` and `cache_stats` are new APIs.
 - Graph document tests: `victus_graph_tests` checks the `.vgraph`/`.vmatgraph` format on its own, without Luau or a GPU: format versions, pin type names and link rules for script and material graphs, connecting pins, damaged or hand-edited files, and material graphs compiling to the same GLSL after a reload. It also runs in headless builds.
 - Direct3D 12 shaders (ADR-0466): every built-in shader now also ships as validated DXIL, so Windows machines can run VICTUS on Direct3D 12. Set `VICTUS_GPU_DRIVER=direct3d12` to choose it. It is also used automatically when no Vulkan driver exists. Vulkan stays the default. `VICTUS_GPU_DRIVER` now names any SDL_GPU driver. Shaders compiled at run time (custom surface shaders, material graphs, terrain and eye shading) do not have DXIL yet, so on D3D12 they fail to create and log an error. `tools/shaders/fetch_dxc.py` downloads the pinned DirectX Shader Compiler used by the generator.
