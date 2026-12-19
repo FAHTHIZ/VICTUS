@@ -90,6 +90,7 @@ struct QueryResult {
     std::vector<QueryItem> items; // candidates that passed every filter, best first
     std::uint32_t generated{0};
     std::uint32_t filtered{0};
+    std::vector<math::Vec3> rejected; // candidates a test (or the navmesh) dropped, for debug drawing
     std::string error;            // a referenced key was not set, etc.
     [[nodiscard]] std::optional<math::Vec3> best() const {
         return items.empty() ? std::nullopt : std::optional<math::Vec3>(items.front().position);

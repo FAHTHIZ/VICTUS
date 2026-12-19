@@ -3060,7 +3060,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The pure part (`query_candidates`, `run_query` over a `QueryWorld` of callbacks) does not depend on scenes, physics or navigation, so it is tested with fake worlds. The AI system supplies raycasts and navmesh callbacks.
 - The Studio Behaviour Tree Editor has a "Find Best Point" task, with a cover search as its default, and edits the generator and the test list.
 
-**Consequences.** There is no time slicing or caching: a 1,024-point query with line-of-sight and reachable tests costs one ray and one path per candidate in a single tick. There are no dot-product, overlap or custom script tests, and no in-viewport candidate drawing yet. Scripts call `ai.query(entity, spec)` with the node's fields, where `around` and `from` may also be vectors or entities, passed as private keys that are resolved before the blackboard.
+**Consequences.** There is no time slicing or caching: a 1,024-point query with line-of-sight and reachable tests costs one ray and one path per candidate in a single tick. There are no dot-product, overlap or custom script tests. The AI Debugger draws the last query each tree ran (rejected, passed and best points); queries run from scripts are not drawn. Scripts call `ai.query(entity, spec)` with the node's fields, where `around` and `from` may also be vectors or entities, passed as private keys that are resolved before the blackboard.
 
 ### ADR-0459: Hardware validation script and manual self-hosted workflow
 

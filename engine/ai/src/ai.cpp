@@ -166,6 +166,7 @@ struct AiSystem::Impl {
     std::unordered_map<Entity, Blackboard, ecs::EntityHash> blackboards;
     std::unordered_map<Entity, PerceptionState, ecs::EntityHash> perception;
     std::vector<Noise> noises;
+    std::unordered_map<Entity, QueryResult, ecs::EntityHash> last_query; // per entity, for debug drawing
     std::unordered_set<std::string> warned_actions;
     const Scene* scene{nullptr};
 
@@ -436,7 +437,7 @@ struct AiSystem::Impl {
     // line of sight (physics raycasts) and navmesh reachability. Best point -> `key`.
     NodeStatus env_query(const Node& n) {
         if (!s->world().alive(e)) return NodeStatus::Failure;
-        const QueryResult r = run_query(n.query, query_world(*s, e, bb, {}));
+        QueryResult& r = last_query[e] = run_query(n.query, query_world(*s, e, bb, {}));
         if (r.items.empty()) return NodeStatus::Failure;
         bb->set(n.key, r.items.front().position);
         bb->set(n.key + "_score", static_cast<double>(r.items.front().score));
@@ -581,6 +582,7 @@ void AiSystem::set_tree(Scene& scene, Entity e, std::shared_ptr<const BehaviorTr
         im.instances.clear();
         im.blackboards.clear();
         im.perception.clear();
+        im.last_query.clear();
         im.scene = &scene;
     }
     Instance& inst = im.instances[e];
@@ -611,6 +613,7 @@ Blackboard* AiSystem::blackboard(Scene& scene, Entity e) {
         im.instances.clear();
         im.blackboards.clear();
         im.perception.clear();
+        im.last_query.clear();
         im.scene = &scene;
     }
     return &im.blackboards[e];
@@ -643,6 +646,7 @@ void AiSystem::update(Scene& scene, float dt) {
         im.instances.clear();
         im.blackboards.clear();
         im.perception.clear();
+        im.last_query.clear();
         im.scene = &scene;
     }
     im.s = &scene;
@@ -717,6 +721,7 @@ void AiSystem::update(Scene& scene, float dt) {
         it = im.instances.erase(it);
     }
     std::erase_if(im.blackboards, [&](const auto& kv) { return !w.alive(kv.first); });
+    std::erase_if(im.last_query, [&](const auto& kv) { return !w.alive(kv.first) || !im.instances.contains(kv.first); });
     im.s = nullptr;
 }
 
@@ -772,6 +777,24 @@ void AiSystem::debug_lines(Scene& scene, std::vector<DebugLine>& out) const {
                            ps.visible ? kSeen : kLost});
         if (ps.heard) out.push_back({eye, ps.noise_position, kHeard});
     });
+    // The last environment query of each tree: small crosses for candidates (green passed, grey
+    // rejected) and a tall marker joined to the entity for the best point.
+    if (im.scene != &scene) return;
+    constexpr math::Color kPass{0.3f, 0.9f, 0.4f, 1}, kReject{0.5f, 0.5f, 0.5f, 1}, kBest{0.2f, 1.0f, 0.3f, 1};
+    const auto cross = [&](math::Vec3 p, float r, math::Color c) {
+        out.push_back({p - math::Vec3{r, 0, 0}, p + math::Vec3{r, 0, 0}, c});
+        out.push_back({p - math::Vec3{0, 0, r}, p + math::Vec3{0, 0, r}, c});
+    };
+    for (const auto& [e, r] : im.last_query) {
+        if (!scene.world().alive(e)) continue;
+        for (const math::Vec3& p : r.rejected) cross(p, 0.12f, kReject);
+        for (std::size_t i = 1; i < r.items.size(); ++i) cross(r.items[i].position, 0.18f, kPass);
+        if (r.items.empty()) continue;
+        const math::Vec3 best = r.items.front().position;
+        cross(best, 0.35f, kBest);
+        out.push_back({best, best + math::Vec3{0, 1.5f, 0}, kBest});
+        out.push_back({scene.world_matrix(e).transform_point({}), best, kBest});
+    }
 }
 
 // ---- registration and binding ---------------------------------------------------------------------
