@@ -1411,15 +1411,19 @@ std::string format_count(float count) {
 }
 
 std::string shown_text(const UiTextComponent& t, const Localization* loc) {
-    if (t.key.empty() || !loc) return t.text;
-    if (t.plural == TextCount::None) {
-        const std::string* s = loc->find(t.key);
-        return s ? *s : t.text;
+    return shown_text(t.text, t.key, t.plural, t.count, loc);
+}
+
+std::string shown_text(std::string_view text, std::string_view key, TextCount plural, float count, const Localization* loc) {
+    if (key.empty() || !loc) return std::string(text);
+    if (plural == TextCount::None) {
+        const std::string* s = loc->find(key);
+        return s ? *s : std::string(text);
     }
-    const PluralType type = t.plural == TextCount::Ordinal ? PluralType::Ordinal : PluralType::Cardinal;
-    const std::string* s = loc->find_plural(t.key, static_cast<double>(t.count), type);
-    if (!s) return t.text;
-    const std::string n = format_count(t.count);
+    const PluralType type = plural == TextCount::Ordinal ? PluralType::Ordinal : PluralType::Cardinal;
+    const std::string* s = loc->find_plural(key, static_cast<double>(count), type);
+    if (!s) return std::string(text);
+    const std::string n = format_count(count);
     return format_text(*s, [&](std::string_view name) -> std::optional<std::string> {
         if (name == "count") return n;
         return std::nullopt;
