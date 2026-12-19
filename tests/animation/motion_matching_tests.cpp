@@ -7,6 +7,7 @@
 
 #include <doctest.h>
 
+#include <chrono>
 #include <cmath>
 #include <random>
 #include <vector>
@@ -288,4 +289,100 @@ TEST_CASE("motion matching: characters sharing a model share one database") {
     const auto st = r.system.motion_matching_status(r.scene, r.character);
     CHECK_FALSE(st.active);
     CHECK(st.error.find("Foot.L") != std::string::npos);
+}
+
+// Performance budget (ADR-0475): a database the size of a few minutes of locomotion capture and a
+// crowd of motion-matched characters. Gates are loose for Debug and sanitizer builds; the Release
+// numbers are recorded in docs/KNOWN_LIMITATIONS.md.
+TEST_CASE("motion matching: large databases build, search and animate a crowd within budget") {
+    using clock = std::chrono::steady_clock;
+    const auto ms = [](clock::time_point t0) { return std::chrono::duration<double, std::milli>(clock::now() - t0).count(); };
+    auto set = std::make_shared<AnimationSet>();
+    *set = *biped();
+    set->clips.clear();
+    set->clips.push_back(idle());
+    // 48 gaits from 0.5 to 6 m/s with 8 s of keys each: 30 Hz x 8 s x 48 = ~11,500 frames (6.4 min).
+    std::vector<std::string> names{"Idle"};
+    for (int i = 0; i < 48; ++i) {
+        const float speed = 0.5f + 5.5f * static_cast<float>(i) / 47.0f;
+        Clip c = gait("Gait", speed, 0.6f + 0.6f * static_cast<float>(i % 5) / 4.0f);
+        // Stretch to 8 s by repeating the cycle.
+        const float period = c.duration;
+        const int cycles = static_cast<int>(std::ceil(8.0f / period));
+        for (auto& ch : c.channels) {
+            const std::size_t keys = ch.times.size();
+            for (int k = 1; k < cycles; ++k)
+                for (std::size_t j = 1; j < keys; ++j) {
+                    ch.times.push_back(ch.times[j] + period * static_cast<float>(k));
+                    ch.values.insert(ch.values.end(), ch.values.begin() + static_cast<std::ptrdiff_t>(j * 3),
+                                     ch.values.begin() + static_cast<std::ptrdiff_t>(j * 3 + 3));
+                }
+        }
+        c.duration = period * static_cast<float>(cycles);
+        c.name = "Walk_" + std::to_string(i);
+        names.push_back(c.name);
+        set->clips.push_back(std::move(c));
+    }
+    MotionDatabaseSettings settings;
+    settings.clips = names;
+    auto t0 = clock::now();
+    auto built = MotionDatabase::build(*set, settings);
+    const double build_ms = ms(t0);
+    REQUIRE(built.ok());
+    const auto& db = *built;
+    REQUIRE(db->frames() > 10000);
+
+    std::mt19937 rng(11);
+    std::normal_distribution<float> n(0.0f, 1.0f);
+    std::vector<std::array<float, kMotionFeatureCount>> queries(200);
+    for (auto& q : queries) {
+        const auto f = static_cast<std::size_t>(rng() % db->frames());
+        const auto x = db->features(f);
+        for (std::size_t d = 0; d < q.size(); ++d) q[d] = x[d] + 0.2f * n(rng);
+    }
+    t0 = clock::now();
+    float sink = 0;
+    for (const auto& q : queries) sink += db->search(q).cost;
+    const double pruned_us = ms(t0) * 1000.0 / static_cast<double>(queries.size());
+    t0 = clock::now();
+    for (const auto& q : queries) sink -= db->search_brute(q).cost;
+    const double brute_us = ms(t0) * 1000.0 / static_cast<double>(queries.size());
+    CHECK(std::abs(sink) < 1e-2f * static_cast<float>(queries.size())); // same answers
+
+    // 64 characters at 60 Hz searching every 0.1 s (the default), 2 s of animation.
+    Rig rig(set);
+    rig.scene.world().get<MotionMatchingComponent>(rig.character)->clips = [&] {
+        std::string s;
+        for (const auto& nm : names) s += (s.empty() ? "" : ",") + nm;
+        return s;
+    }();
+    std::vector<Entity> crowd{rig.hips};
+    for (int i = 1; i < 64; ++i) {
+        const Entity c = rig.scene.create("C" + std::to_string(i));
+        const Entity h = rig.scene.create("Hips", c);
+        rig.scene.create("Foot.L", h);
+        rig.scene.create("Foot.R", h);
+        auto& a = rig.scene.world().add<AnimatorComponent>(c);
+        a.model = rig.model;
+        a.clip = "Idle";
+        auto mm = rig.mm();
+        mm.desired_velocity = {0, 0, 0.5f + 5.0f * static_cast<float>(i) / 63.0f};
+        rig.scene.world().add<MotionMatchingComponent>(c, mm);
+        crowd.push_back(h);
+    }
+    rig.system.update(rig.scene, 1.0f / 60.0f); // builds the shared database
+    t0 = clock::now();
+    constexpr int kFrames = 120;
+    for (int f = 0; f < kFrames; ++f) rig.system.update(rig.scene, 1.0f / 60.0f);
+    const double frame_ms = ms(t0) / kFrames;
+    for (const Entity h : crowd) {
+        const Vec3 p = rig.scene.world().get<scene::Transform>(h)->position;
+        CHECK(std::isfinite(p.x + p.y + p.z));
+    }
+    MESSAGE("database: " << db->frames() << " frames built in " << build_ms << " ms; search " << pruned_us
+                         << " us pruned vs " << brute_us << " us brute force; 64 characters: " << frame_ms << " ms per update");
+    CHECK(build_ms < 30000.0);
+    CHECK(pruned_us < 5000.0);
+    CHECK(frame_ms < 200.0);
+    CHECK(pruned_us < brute_us * 0.5 + 10.0); // nearest-first pruning skips most of the database
 }
