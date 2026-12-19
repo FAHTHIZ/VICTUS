@@ -52,6 +52,16 @@ fs::Path default_player() {
 
 } // namespace
 
+bool holds_previous_export(const fs::Path& folder) {
+    std::error_code ec;
+    if (sfs::is_regular_file(folder / "export.json", ec)) return true;
+    for (const auto& entry : sfs::directory_iterator(folder, ec))
+        if ((entry.path().extension() == ".app" && sfs::is_regular_file(entry.path() / "Contents" / "Resources" / "export.json", ec)) ||
+            entry.path().extension() == ".AppImage")
+            return true;
+    return false;
+}
+
 std::string executable_base_name(std::string_view project_name) {
     // Letters, digits and '-' are kept; '.' only between two alphanumerics (so "v1.2" survives
     // but "../x" cannot form a relative path); every other run of characters becomes one '_'.
@@ -93,15 +103,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         return make_error(ErrorCode::InvalidArgument, "export folder must be outside the project folder");
     if (sfs::exists(out, ec)) {
         if (!sfs::is_directory(out, ec)) return make_error(ErrorCode::AlreadyExists, out.string() + " exists and is not a folder");
-        const auto holds_export = [&] {
-            if (sfs::is_regular_file(out / "export.json", ec)) return true;
-            for (const auto& entry : sfs::directory_iterator(out, ec))
-                if ((entry.path().extension() == ".app" && sfs::is_regular_file(entry.path() / "Contents" / "Resources" / "export.json", ec)) ||
-                    entry.path().extension() == ".AppImage")
-                    return true;
-            return false;
-        };
-        if (!sfs::is_empty(out, ec) && !holds_export())
+        if (!sfs::is_empty(out, ec) && !holds_previous_export(out))
             return make_error(ErrorCode::AlreadyExists, "export folder is not empty and holds no previous export: " + out.string());
     }
 

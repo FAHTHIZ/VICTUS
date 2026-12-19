@@ -121,6 +121,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
 
 ### Fixed
+- Studio Export Game on macOS refused to export again into a folder holding an earlier `<Game>.app` ("the folder already has other files in it"). The Studio now recognizes previous exports the same way `victus export` does.
+- The skeleton-LOD eye test could miss its first blink in a few percent of runs because the blink seed came from a random entity UUID; it now uses a fixed seed.
 - Software rasterisers no longer hold four times the texture memory (ADR-0463): the player caps textures at 1024 px there (`GpuAssetCache::set_max_texture_size`, `VICTUS_MAX_TEXTURE_SIZE` on any device), so the 3D template on lavapipe holds 395 MB of textures instead of 865 MB and `victus_perf_budgets` passes again; the three texture budgets measured with BC7 uploads were raised to the new values plus 25%.
 - CI: the macOS builds compile again (an unused counter in the Environment panel), and two clang-tidy findings are fixed (a string_view passed as a pointer in tile captions, an unneeded copy in game export).
 

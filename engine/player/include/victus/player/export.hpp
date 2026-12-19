@@ -83,6 +83,9 @@ inline constexpr std::string_view kPackFile = "game.vpak";
 
 // File-system safe executable base name for a project name ("My Game!" -> "My_Game").
 [[nodiscard]] std::string executable_base_name(std::string_view project_name);
+// True when `folder` holds an earlier export that may be replaced: a plain export (export.json),
+// a macOS <Game>.app bundle (ADR-0437) or a Linux AppImage (ADR-0439).
+[[nodiscard]] bool holds_previous_export(const fs::Path& folder);
 
 // How the player opens an exported game's pack (ADR-0154): `explicit_key` (hex) or else the
 // `signing_public_key` of the export.json next to `game_dir` becomes the only trusted signer.
