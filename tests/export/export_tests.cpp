@@ -747,3 +747,50 @@ TEST_CASE("export: Windows icon files and executable icons (ADR-0438)") {
     CHECK(player::set_windows_executable_icon("x.exe", *ico).error().code == ErrorCode::Unsupported);
 #endif
 }
+
+TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR-0439)") {
+    CHECK(player::resolve_export_bundle("appimage", true) == "appimage");
+    const std::string entry = player::linux_desktop_entry("Space\nGame", "Space_Game");
+    CHECK(entry.starts_with("[Desktop Entry]\n"));
+    CHECK(entry.find("Name=Space Game\n") != std::string::npos);
+    CHECK(entry.find("Exec=Space_Game\n") != std::string::npos);
+    CHECK(entry.find("Categories=Game;\n") != std::string::npos);
+#if !defined(_WIN32)
+    TempDir tmp("victus_export_appimage");
+    const fs::Path src = make_project(tmp.path);
+    const fs::Path fake_player = tmp.path / "fake_player";
+    REQUIRE(fs::write_text_atomic(fake_player, "#!/bin/sh\n").ok());
+    // Stand-in for appimagetool: records the AppDir's files as the "AppImage".
+    const fs::Path tool = tmp.path / "fake_appimagetool";
+    REQUIRE(fs::write_text_atomic(tool, "#!/bin/sh\n[ \"$1\" = --no-appstream ] || exit 3\ncd \"$2\" && find . -type f | sort > \"$3\"\n").ok());
+    std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+    ::setenv("VICTUS_APPIMAGETOOL", tool.c_str(), 1);
+    player::ExportOptions o;
+    o.project = src;
+    o.output = tmp.path / "out";
+    o.player_executable = fake_player;
+    o.executable_name = "Space Game";
+    o.bundle = "appimage";
+    auto r = player::export_game(o);
+    ::unsetenv("VICTUS_APPIMAGETOOL");
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    CHECK(r->executable == tmp.path / "out" / "Space_Game.AppImage");
+    CHECK_FALSE(std::filesystem::exists(tmp.path / "out" / "Space_Game.AppDir")); // removed once packed
+    auto listing = fs::read_text(r->executable);
+    REQUIRE(listing.ok());
+    for (const char* f : {"./AppRun\n", "./Space_Game.desktop\n", "./Space_Game.png\n", "./.DirIcon\n", "./usr/bin/Space_Game\n",
+                          "./usr/bin/game/game.vpak\n", "./usr/bin/export.json\n", "./usr/bin/THIRD_PARTY_NOTICES.txt\n"})
+        CHECK_MESSAGE(listing->find(f) != std::string::npos, f);
+    // Re-export over it; a missing tool fails before any work.
+    ::setenv("VICTUS_APPIMAGETOOL", tool.c_str(), 1);
+    CHECK(player::export_game(o).ok());
+    ::unsetenv("VICTUS_APPIMAGETOOL");
+    const char* path = std::getenv("PATH");
+    const std::string saved = path ? path : "";
+    ::setenv("PATH", "/nonexistent", 1);
+    auto missing = player::export_game(o);
+    ::setenv("PATH", saved.c_str(), 1);
+    REQUIRE_FALSE(missing.ok());
+    CHECK(missing.error().message.find("appimagetool") != std::string::npos);
+#endif
+}

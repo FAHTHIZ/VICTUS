@@ -31,6 +31,16 @@ namespace victus::player {
 // Explorer, shortcuts and the taskbar show it (ADR-0438). Windows only (Unsupported elsewhere).
 [[nodiscard]] Status set_windows_executable_icon(const fs::Path& exe, std::span<const std::uint8_t> ico);
 
+// Linux AppImage (ADR-0439). appimagetool from VICTUS_APPIMAGETOOL, else PATH (appimagetool,
+// appimagetool-x86_64.AppImage, appimagetool-aarch64.AppImage); NotFound with a hint otherwise.
+[[nodiscard]] Result<std::string> find_appimagetool();
+// Freedesktop entry for the AppDir root.
+[[nodiscard]] std::string linux_desktop_entry(std::string_view display_name, std::string_view executable);
+// Completes `app_dir` (which holds usr/bin/<executable> and its game) with AppRun, the desktop
+// entry and the icon, then runs appimagetool to write `out_file`.
+[[nodiscard]] Status build_appimage(const std::string& tool, const fs::Path& app_dir, std::string_view executable,
+                                    std::string_view display_name, const render::Image& icon, const fs::Path& out_file);
+
 // Reverse-DNS bundle identifier for a game name ("My Game!" -> "io.victus.game.my-game").
 [[nodiscard]] std::string bundle_identifier(std::string_view game_name);
 
