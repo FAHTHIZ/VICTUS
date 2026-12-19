@@ -142,6 +142,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Multiplayer encryption now uses the standard Noise_NX_25519_ChaChaPoly_BLAKE2b handshake through noise-c, the Noise reference implementation, instead of a handshake designed in-house (ADR-0467). The secure session version moves to 2, so clients built before this change cannot join newer servers. Pinned server keys, passwords and both channels work as before; the largest encrypted packet is 65,509 bytes.
 
 ### Fixed
+- Studio: the Animate workspace and `--show animation` bring the Animation panel in front of the Assets tab it shares a dock with.
 
 - World streaming: cells that unload in the same update now do so, and report `on_cell_unloaded`, in the world's cell order instead of hash order (ADR-0477).
 
