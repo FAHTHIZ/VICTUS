@@ -16,6 +16,9 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <limits>
+#include <map>
+#include <type_traits>
 
 namespace victus::editor {
 
@@ -771,6 +774,189 @@ int Editor::sequence_delete_selected() {
     return removed;
 }
 
+// ---- key clipboard and scaling (ADR-0480) ----------------------------------------------------
+
+namespace {
+float round_ms(float t) { return std::round(t * 1000.0f) / 1000.0f; }
+
+bool near_any(const std::vector<float>& times, float t, float eps = kSameTime) {
+    return std::any_of(times.begin(), times.end(), [&](float x) { return std::abs(x - t) <= eps; });
+}
+
+// Bezier slopes are per second: stretching time by `factor` divides them by it. Rotation keys
+// (quaternion slopes) and the non-curve key kinds have none to adjust.
+template <class K> void scale_slopes(K& k, float factor) {
+    if constexpr (requires { k.out_slope; }) {
+        if constexpr (!std::is_same_v<decltype(k.value), math::Quat>) {
+            k.in_slope = k.in_slope * (1.0f / factor);
+            k.out_slope = k.out_slope * (1.0f / factor);
+        }
+    }
+}
+
+void clear_keys(Track& t) {
+    t.position.clear();
+    t.rotation.clear();
+    t.scale.clear();
+    t.animation.clear();
+    t.audio.clear();
+    t.events.clear();
+    t.cameras.clear();
+    t.values.clear();
+}
+
+bool compatible(const Track& a, const Track& b) {
+    return a.type == b.type && (a.type != TrackType::Property || a.channels == b.channels);
+}
+
+// Keys at `groups` times as a selection; `keep(track, channel)` picks the lanes that are selected
+// (a transform key is selected on one lane and stands for all three).
+template <class Keep>
+std::vector<Editor::SeqKey> keys_at(Sequence& doc, const std::map<std::pair<int, int>, std::vector<float>>& groups, Keep&& keep) {
+    std::vector<Editor::SeqKey> out;
+    for (const auto& [where, times] : groups) {
+        const auto c = static_cast<Editor::SeqChannel>(where.second);
+        if (!keep(where.first, c)) continue;
+        with_channel(doc.tracks[static_cast<std::size_t>(where.first)], c, [&](auto& ks) {
+            for (int i = 0; i < static_cast<int>(ks.size()); ++i)
+                if (near_any(times, ks[static_cast<std::size_t>(i)].time, 1e-3f)) out.push_back({where.first, c, i});
+            return 0;
+        });
+    }
+    return out;
+}
+} // namespace
+
+int Editor::sequence_copy_selected() {
+    const std::vector<SeqKey> keys = sequence_selected_keys();
+    if (keys.empty()) return 0;
+    const auto groups = selection_times(*seq_doc_, keys);
+    float earliest = std::numeric_limits<float>::max();
+    for (const auto& [_, times] : groups)
+        for (const float t : times) earliest = std::min(earliest, t);
+    seq_clipboard_.clear();
+    for (const auto& [where, times] : groups) {
+        Track src = seq_doc_->tracks[static_cast<std::size_t>(where.first)];
+        auto it = std::find_if(seq_clipboard_.begin(), seq_clipboard_.end(), [&](const auto& e) { return e.first == where.first; });
+        if (it == seq_clipboard_.end()) {
+            Track empty = src;
+            clear_keys(empty);
+            seq_clipboard_.emplace_back(where.first, std::move(empty));
+            it = std::prev(seq_clipboard_.end());
+        }
+        const auto c = static_cast<SeqChannel>(where.second);
+        with_channel(src, c, [&](auto& from) {
+            with_channel(it->second, c, [&](auto& to) {
+                if constexpr (std::is_same_v<decltype(from), decltype(to)>)
+                    for (const auto& k : from)
+                        if (near_any(times, k.time)) {
+                            auto copy = k;
+                            copy.time = round_ms(k.time - earliest);
+                            to.push_back(std::move(copy));
+                        }
+                return 0;
+            });
+            return 0;
+        });
+    }
+    return static_cast<int>(keys.size());
+}
+
+int Editor::sequence_paste(float time) {
+    if (!seq_doc_ || seq_clipboard_.empty() || !std::isfinite(time)) return 0;
+    time = std::max(time, 0.0f);
+    const int n = static_cast<int>(seq_doc_->tracks.size());
+    std::vector<std::pair<int, const Track*>> plan;
+    if (seq_clipboard_.size() == 1 && seq_track_selected_ >= 0 && seq_track_selected_ < n &&
+        compatible(seq_doc_->tracks[static_cast<std::size_t>(seq_track_selected_)], seq_clipboard_[0].second)) {
+        plan.emplace_back(seq_track_selected_, &seq_clipboard_[0].second);
+    } else {
+        for (const auto& [track, keys] : seq_clipboard_)
+            if (track < n && compatible(seq_doc_->tracks[static_cast<std::size_t>(track)], keys)) plan.emplace_back(track, &keys);
+    }
+    if (plan.empty()) return 0;
+    std::map<std::pair<int, int>, std::vector<float>> pasted;
+    edit_sequence([&](Sequence& sq) {
+        for (const auto& [dst, clip] : plan) {
+            Track& w = sq.tracks[static_cast<std::size_t>(dst)];
+            Track c = *clip;
+            for (const SeqChannel ch : track_channels(c)) {
+                with_channel(c, ch, [&](auto& from) {
+                    with_channel(w, ch, [&](auto& to) {
+                        if constexpr (std::is_same_v<decltype(from), decltype(to)>)
+                            for (const auto& k : from) {
+                                if (to.size() >= Sequence::kMaxKeysPerChannel) break;
+                                auto copy = k;
+                                copy.time = round_ms(time + k.time);
+                                pasted[{dst, static_cast<int>(ch)}].push_back(copy.time);
+                                insert_key(to, std::move(copy));
+                            }
+                        return 0;
+                    });
+                    return 0;
+                });
+            }
+        }
+    });
+    // Transform keys are selected on their first pasted lane (position, then rotation, then scale).
+    const std::vector<SeqKey> now = keys_at(*seq_doc_, pasted, [&](int track, SeqChannel c) {
+        if (c == SeqChannel::Keys) return true;
+        for (const SeqChannel first : {SeqChannel::Position, SeqChannel::Rotation, SeqChannel::Scale})
+            if (pasted.contains({track, static_cast<int>(first)})) return first == c;
+        return false;
+    });
+    seq_selected_ = now.empty() ? SeqKey{} : now.front();
+    seq_multi_ = now.size() > 1 ? now : std::vector<SeqKey>{};
+    return static_cast<int>(now.size());
+}
+
+bool Editor::sequence_scale_selected(float factor, float pivot) {
+    const std::vector<SeqKey> keys = sequence_selected_keys();
+    if (keys.empty() || !std::isfinite(factor) || !std::isfinite(pivot) || factor <= 0) return false;
+    factor = std::clamp(factor, 0.01f, 100.0f);
+    const auto groups = selection_times(*seq_doc_, keys);
+    const SeqKey primary = seq_selected_;
+    const auto map_time = [&](float t) { return round_ms(std::max(pivot + (t - pivot) * factor, 0.0f)); };
+    const float primary_time = map_time(*sequence_key_time(primary));
+    std::map<std::pair<int, int>, std::vector<float>> scaled;
+    edit_sequence([&](Sequence& sq) {
+        for (const auto& [where, times] : groups) {
+            Track& w = sq.tracks[static_cast<std::size_t>(where.first)];
+            with_channel(w, static_cast<SeqChannel>(where.second), [&](auto& ks) {
+                using K = typename std::decay_t<decltype(ks)>::value_type;
+                std::vector<K> moved, rest;
+                for (const K& k : ks) (near_any(times, k.time) ? moved : rest).push_back(k);
+                // Keys stay in order (factor > 0); clamping at 0 or rounding can merge neighbours,
+                // and then the later key wins.
+                std::vector<K> merged;
+                for (K& k : moved) {
+                    k.time = map_time(k.time);
+                    scale_slopes(k, factor);
+                    if (!merged.empty() && std::abs(merged.back().time - k.time) <= kSameTime)
+                        merged.back() = std::move(k);
+                    else
+                        merged.push_back(std::move(k));
+                }
+                std::vector<float>& out = scaled[where];
+                for (const K& k : merged) out.push_back(k.time);
+                std::erase_if(rest, [&](const K& k) { return near_any(out, k.time); });
+                ks = std::move(rest);
+                for (K& k : merged) insert_key(ks, std::move(k));
+                return 0;
+            });
+        }
+    });
+    const std::vector<SeqKey> now = keys_at(*seq_doc_, scaled, [&](int track, SeqChannel c) {
+        return std::any_of(keys.begin(), keys.end(), [&](const SeqKey& k) { return k.track == track && k.channel == c; });
+    });
+    seq_selected_ = now.empty() ? SeqKey{} : now.front();
+    for (const SeqKey& k : now)
+        if (k.track == primary.track && k.channel == primary.channel && std::abs(*sequence_key_time(k) - primary_time) <= 1e-3f)
+            seq_selected_ = k;
+    seq_multi_ = now.size() > 1 ? now : std::vector<SeqKey>{};
+    return true;
+}
+
 // ---- curve editing ----------------------------------------------------------------------------
 
 int Editor::sequence_key_components(SeqKey key) const {
@@ -1180,6 +1366,38 @@ void Editor::draw_sequencer() {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
+    ImGui::BeginDisabled(!sequence_key_time(seq_selected_));
+    if (ImGui::Button("Copy")) sequence_copy_selected();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Copies the selected keys (Ctrl+C)");
+    ImGui::SameLine();
+    if (ImGui::Button("Scale...")) ImGui::OpenPopup("seq_scale");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Stretches or squeezes the selected keys' timing");
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("seq_scale")) {
+        ImGui::SetNextItemWidth(120);
+        ImGui::DragFloat("Factor", &seq_scale_factor_, 0.01f, 0.01f, 100.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+        float first = std::numeric_limits<float>::max();
+        for (const SeqKey& k : sequence_selected_keys())
+            if (const auto t = sequence_key_time(k)) first = std::min(first, *t);
+        if (ImGui::Button("About First Key") && first < std::numeric_limits<float>::max()) {
+            sequence_scale_selected(seq_scale_factor_, first);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("About Playhead")) {
+            sequence_scale_selected(seq_scale_factor_, seq_time_);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!sequence_can_paste());
+    if (ImGui::Button("Paste")) sequence_paste(seq_time_);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Pastes copied keys at the playhead, onto the selected track when it matches (Ctrl+V)");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
     ImGui::TextDisabled("Double-click a lane to add a key, drag keys to move them, click the ruler to scrub.");
 
     // ---- timeline ----
@@ -1414,6 +1632,8 @@ void Editor::draw_sequencer() {
                 sequence_box_select(0.0f, std::numeric_limits<float>::max(), 0, static_cast<int>(doc.tracks.size()) - 1);
             if (ImGui::IsKeyPressed(ImGuiKey_Escape)) sequence_clear_selection();
             if (ImGui::IsKeyPressed(ImGuiKey_Space)) sequence_preview_play(!seq_playing_);
+            if (ImGui::IsKeyPressed(ImGuiKey_C) && ImGui::GetIO().KeyCtrl) sequence_copy_selected();
+            if (ImGui::IsKeyPressed(ImGuiKey_V) && ImGui::GetIO().KeyCtrl) sequence_paste(seq_time_);
         }
         ImGui::EndChild();
     } // timeline

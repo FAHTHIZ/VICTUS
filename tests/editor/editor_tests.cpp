@@ -3162,6 +3162,104 @@ TEST_CASE("editor: sequencer multi-key and box selection (ADR-0464)") {
     h.frames(2);
 }
 
+TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "KeyClipboard", "KeyClipboard", "3d").ok());
+    h.frames(1);
+    auto& ed = *h.ed;
+    using sequencer::Interp;
+    using sequencer::Tangent;
+    using sequencer::TrackType;
+    using SeqKey = editor::Editor::SeqKey;
+    using SeqChannel = editor::Editor::SeqChannel;
+    auto path = ed.create_sequence("sequences/clip.vseq", 4.0f);
+    REQUIRE(path.ok());
+    REQUIRE(ed.open_sequence(*path).ok());
+    const int a = ed.sequence_add_track(TrackType::Event);
+    const int b = ed.sequence_add_track(TrackType::Event);
+    const int cam = ed.sequence_add_track(TrackType::Camera);
+    REQUIRE(ed.sequence_add_key(a, 0.5f, "first").valid());
+    REQUIRE(ed.sequence_add_key(a, 1.0f, "second").valid());
+    REQUIRE(ed.sequence_add_key(b, 0.75f, "other").valid());
+    const auto& doc = [&]() -> const sequencer::Sequence& { return *ed.editing_sequence(); };
+    const auto times = [&](int track) {
+        std::vector<float> out;
+        for (const auto& k : doc().tracks[static_cast<std::size_t>(track)].events) out.push_back(k.time);
+        return out;
+    };
+
+    CHECK_FALSE(ed.sequence_can_paste());
+    CHECK(ed.sequence_paste(1.0f) == 0);
+    // Copy two keys of track a and paste them at 2 s onto track b (the selected, matching track).
+    CHECK(ed.sequence_box_select(0.0f, 1.0f, a, a) == 2);
+    CHECK(ed.sequence_copy_selected() == 2);
+    REQUIRE(ed.sequence_can_paste());
+    h.frames(1);
+    REQUIRE(ed.sequence_add_key(b, 3.0f, "keep").valid()); // marks b as the selected track
+    CHECK(ed.sequence_paste(2.0f) == 2);
+    CHECK(times(b) == std::vector<float>{0.75f, 2.0f, 2.5f, 3.0f});
+    CHECK(doc().tracks[static_cast<std::size_t>(b)].events[1].name == "first");
+    CHECK(ed.sequence_selected_keys().size() == 2);
+    CHECK(times(a) == std::vector<float>{0.5f, 1.0f}); // the source is unchanged
+    // One undo step.
+    ed.sequence_undo();
+    CHECK(times(b) == std::vector<float>{0.75f, 3.0f});
+    // Pasting onto an incompatible selected track falls back to the source track; a pasted key
+    // replaces the key at the same time.
+    REQUIRE(ed.sequence_add_key(cam, 0.0f, "").valid()); // camera track selected
+    CHECK(ed.sequence_paste(1.0f) == 2);
+    CHECK(times(a) == std::vector<float>{0.5f, 1.0f, 1.5f});
+    CHECK(doc().tracks[static_cast<std::size_t>(a)].events[1].name == "first");
+
+    // Scale about the first key: 0.5, 1.0, 1.5 -> 0.5, 1.5, 2.5.
+    CHECK(ed.sequence_box_select(0.0f, 2.0f, a, a) == 3);
+    REQUIRE(ed.sequence_scale_selected(2.0f, 0.5f));
+    CHECK(times(a) == std::vector<float>{0.5f, 1.5f, 2.5f});
+    CHECK(ed.sequence_selected_keys().size() == 3);
+    // Stretching about the last key pushes earlier keys below 0: they clamp to 0 and merge, and
+    // the later key (1.5 s, "first") wins.
+    REQUIRE(ed.sequence_scale_selected(3.0f, 2.5f));
+    CHECK(times(a) == std::vector<float>{0.0f, 2.5f});
+    CHECK(doc().tracks[static_cast<std::size_t>(a)].events[0].name == "first");
+    ed.sequence_undo();
+    ed.sequence_undo();
+    CHECK(times(a) == std::vector<float>{0.5f, 1.0f, 1.5f});
+    CHECK_FALSE(ed.sequence_scale_selected(2.0f, 0.0f)); // undo cleared the selection
+
+    // Transform keys copy with all three lanes and bezier slopes scale with time.
+    const int tr = ed.sequence_add_track(TrackType::Transform);
+    REQUIRE(ed.edit_sequence([&](sequencer::Sequence& q) {
+        auto& t = q.tracks[static_cast<std::size_t>(tr)];
+        for (const float time : {0.0f, 1.0f}) {
+            t.position.push_back({.time = time, .value = {time, 0, 0}});
+            t.rotation.push_back({.time = time});
+            t.scale.push_back({.time = time, .value = {1, 1, 1}});
+        }
+        t.position[0].interp = Interp::Bezier;
+        t.position[0].tangent = Tangent::User;
+        t.position[0].out_slope = {4, 0, 0};
+    }));
+    const SeqKey p1{tr, SeqChannel::Position, 1};
+    CHECK(ed.sequence_box_select(0.0f, 1.0f, tr, tr) >= 2);
+    REQUIRE(ed.sequence_scale_selected(2.0f, 0.0f));
+    const auto& track = doc().tracks[static_cast<std::size_t>(tr)];
+    REQUIRE(track.position.size() == 2);
+    CHECK(track.position[1].time == doctest::Approx(2.0f));
+    CHECK(track.rotation[1].time == doctest::Approx(2.0f));
+    CHECK(track.scale[1].time == doctest::Approx(2.0f));
+    CHECK(track.position[0].out_slope.x == doctest::Approx(2.0f));
+    ed.sequence_select_key(p1);
+    CHECK(ed.sequence_copy_selected() == 1);
+    CHECK(ed.sequence_paste(3.0f) == 1);
+    CHECK(doc().tracks[static_cast<std::size_t>(tr)].position.size() == 3);
+    CHECK(doc().tracks[static_cast<std::size_t>(tr)].rotation.size() == 3);
+    CHECK(doc().tracks[static_cast<std::size_t>(tr)].scale.size() == 3);
+    CHECK(doc().duration >= 3.0f);
+    h.frames(2); // the timeline draws the pasted selection and the toolbar
+}
+
 TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;
