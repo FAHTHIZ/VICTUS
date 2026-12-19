@@ -1,6 +1,6 @@
 # Platform support matrix
 
-What has actually been executed on each platform, as of 2026-11-22 (rows checked against `.github/workflows/ci.yml` at `d160c0c`). "CI" means the GitHub-hosted runners in `.github/workflows/ci.yml`; none of them has a physical GPU. "Local" means the maintainer's Ubuntu 26.04 machine (GCC 15.2, Mesa lavapipe software Vulkan). No physical Android or Apple device has been used. The intended target order and requirements are in PLATFORM_STRATEGY.md.
+What has actually been executed on each platform, as of 2026-11-22 (rows checked against `.github/workflows/ci.yml` at `d160c0c`). "CI" means the GitHub-hosted runners in `.github/workflows/ci.yml`; none of them has a physical GPU. "Local" means the maintainer's Ubuntu 26.04 machine (GCC 15.2, Mesa lavapipe software Vulkan). No physical Android or Apple device has been used. The intended target order and requirements are in PLATFORM_STRATEGY.md. To add a physical-GPU row, run `tools/hardware/run_validation.sh` on the machine and attach its results ([HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md)).
 
 | | Linux x64 | Windows x64 | macOS arm64 | Android arm64 | iOS / Web / consoles |
 |---|---|---|---|---|---|

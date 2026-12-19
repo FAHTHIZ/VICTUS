@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0459: Hardware validation script and manual self-hosted workflow
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** No VICTUS rendering result comes from a physical GPU yet. Compute that could change this (cloud credits, donated machines, lab VMs) arrives as short-lived or borrowed Linux machines, often without anyone who knows the CI steps by heart. A run that is not written down the same way every time cannot update the platform matrix, and a software Vulkan device can be mistaken for a GPU.
+
+**Decision.**
+- `tools/hardware/run_validation.sh` does one complete, repeatable run on Linux: build packages, Release build with tests and benchmarks, machine and driver reports, the GPU suite on Vulkan and on OpenGL ES, the full ctest suite, a 300-frame windowed player run, the render showcase at 1920x1080 and every benchmark executable as `victus.bench.v1` JSON. Each step's pass or fail is recorded and the run continues, so one failure does not hide the rest. Results go into a dated, revision-named folder and a `.tar.gz`.
+- A run is called hardware only when `vulkaninfo` reports a discrete or integrated GPU. Otherwise the script exits with code 3, or with `--allow-software` labels the summary as a software run.
+- `.github/workflows/hardware.yml` runs the script on a self-hosted runner selected by label, only through `workflow_dispatch`, with read-only permissions, and uploads the results folder. It never runs on pull requests, because self-hosted runners in a public repository must not run code from forks.
+- The script does not install GPU drivers, upload anything, or edit documentation; results are attached to the change that updates the platform matrix.
+
+**Consequences.** Linux only; Windows, macOS and Android devices are still manual. GPU timings come from the benchmark executables only, with no per-pass GPU timestamps yet. The workflow needs a maintainer to register a runner, so nothing changes until a GPU machine is available.
+
 ### ADR-0458: Saved audio mix in victus.project
 
 **Status:** Accepted (2026-12-19).
