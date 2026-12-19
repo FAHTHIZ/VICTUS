@@ -404,6 +404,8 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
                                   R"({"strings": {"menu": {"start": "Jouer"}, "coins": {"other": "{count} pièces"}}})")
                 .ok());
     REQUIRE(fs::write_text_atomic(assets / "localization" / "de.vstrings", "{ not json").ok());
+    // ADR-0415: screenplay #id keys are checked too
+    REQUIRE(fs::write_text_atomic(assets / "dialogue" / "gate.vdlg", "Guard: Start? #id=menu.start\nGuard: Bye. #id=gate.bye\n").ok());
     REQUIRE(fs::write_text_atomic(assets / "scripts" / "menu.luau", R"lua(
         local Menu = {}
         function Menu:start()
@@ -438,6 +440,10 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     CHECK_FALSE(find(*r, "'menu.start'"));
     CHECK_FALSE(find(*r, "'coins'"));
     CHECK_FALSE(find(*r, "maybe.there"));
+    const auto* bye = find(*r, "dialogue/gate.vdlg: dialogue #id 'gate.bye' is not in localization/en.vstrings, so the line is shown as written");
+    REQUIRE(bye);
+    CHECK(bye->severity == player::Severity::Warning);
+    CHECK(bye->category == player::Category::Localization);
     const auto* fr = find(*r, "localization/fr.vstrings: 2 of 4 keys in localization/en.vstrings are not translated (hud.saved, menu.quit)");
     REQUIRE(fr);
     CHECK(fr->severity == player::Severity::Warning);

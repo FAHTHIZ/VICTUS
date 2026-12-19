@@ -18,7 +18,9 @@
 //     -> END
 //
 // Lines: `Speaker: text`, `Speaker (emotion): text`, or plain text for a narrator. `#key=value`
-// tags at the end of a line carry metadata (voice clip, duration, camera). `{expr}` in text is
+// tags at the end of a line carry metadata (voice clip, duration, camera). `#id=key` names the
+// line's string in the project's localization tables (ADR-0415); choices take tags too
+// (`* Show the pass. #id=gate.pass -> pass`). `{expr}` in text is
 // replaced by its value. Choices: consecutive `* text -> section` lines, optionally guarded by
 // `[if cond]` and followed by `<<set ...>>`/`<<event ...>>` commands that run when picked.
 // Flow: `# section`, `-> section`, `-> END`, `<<if cond>>`/`<<elseif cond>>`/`<<else>>`/`<<endif>>`,
@@ -55,6 +57,7 @@ struct DialogueTag {
 
 struct DialogueOption {
     std::string text;
+    std::vector<DialogueTag> tags; // `#key=value` after the text, e.g. #id=gate.pass (ADR-0415)
     std::string condition; // "" = always offered
     std::string target;    // section, "END", or "" = continue after the choice group
     std::uint32_t commands_begin{0}, commands_end{0}; // range in Dialogue::option_commands, run when picked
@@ -107,20 +110,41 @@ using DialogueResolver = std::function<std::optional<DialogueValue>(std::string_
                                                                  const DialogueResolver& resolve = {},
                                                                  const std::function<bool(std::string_view)>& visited = {});
 [[nodiscard]] bool dialogue_truthy(const DialogueValue& v) noexcept;
+[[nodiscard]] std::string_view dialogue_tag(const std::vector<DialogueTag>& tags, std::string_view key) noexcept;
+
+// Localization (ADR-0415). A line or choice with `#id=key` shows the translation of `key` when the
+// runner has a translator that knows it, else its own text; `{expr}` works in translations too.
+// Speakers are shown as the translation of `speaker.<Name>` when there is one.
+using DialogueTranslator = std::function<std::optional<std::string>(std::string_view id)>;
+
+// One translatable string of a dialogue: the text written in the screenplay for an `#id`.
+struct DialogueString {
+    std::string id;
+    std::string text;
+    std::string speaker; // "" for narration and choices
+    std::uint32_t line{0};
+    bool choice{false};
+};
+// Every `#id` of a dialogue in file order (lines, then each choice group's options where they
+// appear), one entry per id. Use it to write a default-locale table or to check one.
+[[nodiscard]] std::vector<DialogueString> dialogue_strings(const Dialogue& d);
+// The speaker names as localization keys (`speaker.<Name>`), in order of appearance.
+[[nodiscard]] std::string dialogue_speaker_key(std::string_view speaker);
 [[nodiscard]] std::string dialogue_to_string(const DialogueValue& v);
 
 // What the runner is waiting on.
 enum class DialogueState : std::uint8_t { Idle, Line, Choice, Waiting, Ended };
 
 struct DialogueLine {
-    std::string speaker, emotion, text; // text with {expressions} substituted
+    std::string speaker, emotion, text; // text with {expressions} substituted (translated when it has an #id)
+    std::string speaker_label;          // what to show for the speaker: its translation, else `speaker`
     std::vector<DialogueTag> tags;
     std::uint32_t line{0};
     [[nodiscard]] std::string_view tag(std::string_view key) const noexcept;
 };
 
 struct DialogueChoiceView {
-    std::string text;
+    std::string text; // translated when the option has an #id
     std::uint32_t option{0}; // index into the instruction's options (stable for choose())
 };
 
@@ -134,6 +158,9 @@ public:
 
     void set_dialogue(std::shared_ptr<const Dialogue> dialogue);
     void set_resolver(DialogueResolver resolve) { resolve_ = std::move(resolve); }
+    // Translates lines and choices with an `#id` and speaker names (ADR-0415); empty = as written.
+    // Takes effect from the next line or choice shown.
+    void set_translator(DialogueTranslator translate) { translate_ = std::move(translate); }
     // Starts at `section` (default: the first). False when there is no such section.
     bool start(std::string_view section = {});
     void stop(); // -> Ended
@@ -169,10 +196,12 @@ private:
     void exec_commands(std::uint32_t begin, std::uint32_t end);
     [[nodiscard]] DialogueValue eval(std::string_view expr, std::uint32_t line);
     [[nodiscard]] std::string interpolate(std::string_view text, std::uint32_t line);
+    [[nodiscard]] std::string localized(const std::vector<DialogueTag>& tags, const std::string& text, std::uint32_t line);
     void enter(std::uint32_t pc);
 
     std::shared_ptr<const Dialogue> dialogue_;
     DialogueResolver resolve_;
+    DialogueTranslator translate_;
     std::map<std::string, DialogueValue, std::less<>> vars_;
     std::map<std::string, std::uint32_t, std::less<>> visits_;
     DialogueState state_{DialogueState::Idle};

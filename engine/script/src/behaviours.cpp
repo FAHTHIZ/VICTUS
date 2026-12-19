@@ -9,6 +9,7 @@
 #include "victus/animation/animation.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/gameplay.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/scene/prefab.hpp"
 #include "victus/scene/reflect.hpp"
 
@@ -2010,7 +2011,7 @@ void draw_dialogue(ScriptHost::Impl& h, Scene& s, const ScriptHost::Impl::Behavi
     const math::Color accent{1.0f, 0.78f, 0.38f, 1};
     const math::Color dim{0.75f, 0.78f, 0.85f, 1};
     if (choosing) {
-        set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker, accent);
+        set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker_label, accent);
         set_ui_text(s, child_named(s, box, "Text"), {});
         const auto& ch = run.choices();
         for (int i = 0; i < kMaxChoices; ++i) {
@@ -2028,7 +2029,7 @@ void draw_dialogue(ScriptHost::Impl& h, Scene& s, const ScriptHost::Impl::Behavi
     for (int i = 0; i < kMaxChoices; ++i) set_ui_text(s, child_named(s, box, "Choice " + std::to_string(i + 1)), {});
     const std::string& full = run.line().text;
     const std::string shown = full.substr(0, utf8_prefix(full, static_cast<std::size_t>(t.shown)));
-    set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker, accent);
+    set_ui_text(s, child_named(s, box, "Speaker"), run.line().speaker_label, accent);
     // the narrator's lines (no speaker) are set in a softer colour
     set_ui_text(s, child_named(s, box, "Text"), shown.empty() ? std::string(" ") : shown,
                 run.line().speaker.empty() ? math::Color{0.82f, 0.85f, 0.92f, 1} : math::Color{1, 1, 1, 1});
@@ -2166,6 +2167,13 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
         const bool entered = !who.is_null() && !c->inside;
         c->inside = !who.is_null();
         const Entity player = c->talking ? t.player : who;
+        // `#id=key` lines, choices and `speaker.<Name>` read the active locale (ADR-0415)
+        t.runner->set_translator([&s](std::string_view id) -> std::optional<std::string> {
+            const gameui::Localization* loc = gameui::localization_of(s);
+            const std::string* v = loc ? loc->find(id) : nullptr;
+            if (!v) return std::nullopt;
+            return *v;
+        });
         // outside state the screenplay can read
         t.runner->set_resolver([&s, player](std::string_view name) -> std::optional<json::Value> {
             if (name == "score") {
