@@ -21,6 +21,15 @@
 
 #include <algorithm>
 #include <cmath>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <filesystem>
 
 using namespace victus;
@@ -692,4 +701,49 @@ TEST_CASE("export: bundle helpers (ADR-0437)") {
     CHECK_FALSE(player::make_icns(render::Image{}).ok());
     TempDir tmp("victus_bundle_folder");
     CHECK(player::default_game_folder(tmp.path) == tmp.path / "game");
+}
+
+TEST_CASE("export: Windows icon files and executable icons (ADR-0438)") {
+    render::Image src{100, 80, std::vector<std::uint8_t>(100 * 80 * 4, 200)};
+    auto ico = player::make_ico(src);
+    REQUIRE(ico.ok());
+    const auto rd16 = [&](std::size_t at) { return static_cast<std::uint32_t>((*ico)[at] | ((*ico)[at + 1] << 8)); };
+    const auto rd32 = [&](std::size_t at) { return rd16(at) | (rd16(at + 2) << 16); };
+    CHECK(rd16(0) == 0);
+    CHECK(rd16(2) == 1);
+    REQUIRE(rd16(4) == 6);
+    CHECK((*ico)[6] == 16);              // first entry 16 px
+    CHECK((*ico)[6 + 5 * 16] == 0);      // last entry 256 px (stored as 0)
+    const std::uint32_t png_at = rd32(6 + 5 * 16 + 12);
+    CHECK((*ico)[png_at + 1] == 'P');    // 256 px member is a PNG
+    const std::uint32_t dib_at = rd32(6 + 12);
+    CHECK(rd32(dib_at) == 40);           // 16 px member is a DIB with a BITMAPINFOHEADER
+    CHECK(rd32(dib_at + 8) == 32);       // ... of double height (XOR + AND mask)
+    CHECK(rd32(6 + 5 * 16 + 12) + rd32(6 + 5 * 16 + 8) == ico->size());
+    const std::vector<std::uint8_t> junk{1, 2, 3};
+    CHECK_FALSE(player::set_windows_executable_icon("x.exe", junk).ok());
+#if defined(_WIN32)
+    // Replace the icon of a copy of this test executable and read it back.
+    TempDir tmp("victus_exe_icon");
+    wchar_t self[MAX_PATH * 4]{};
+    const DWORD n = GetModuleFileNameW(nullptr, self, MAX_PATH * 4);
+    const fs::Path copy = tmp.path / "copy.exe";
+    REQUIRE(std::filesystem::copy_file(fs::Path(std::wstring(self, n)), copy));
+    const Status st = player::set_windows_executable_icon(copy, *ico);
+    REQUIRE_MESSAGE(st.ok(), (st.ok() ? "" : st.error().message));
+    HMODULE m = LoadLibraryExW(copy.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    REQUIRE(m != nullptr);
+    std::size_t groups = 0;
+    EnumResourceNamesW(m, MAKEINTRESOURCEW(14), [](HMODULE, LPCWSTR, LPWSTR, LONG_PTR p) -> BOOL { ++*reinterpret_cast<std::size_t*>(p); return TRUE; },
+                       reinterpret_cast<LONG_PTR>(&groups));
+    HRSRC r = FindResourceW(m, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(14));
+    CHECK(groups == 1);
+    if (r) {
+        const auto* bytes = static_cast<const std::uint8_t*>(LockResource(LoadResource(m, r)));
+        CHECK((bytes[4] | (bytes[5] << 8)) == 6);
+    }
+    FreeLibrary(m);
+#else
+    CHECK(player::set_windows_executable_icon("x.exe", *ico).error().code == ErrorCode::Unsupported);
+#endif
 }

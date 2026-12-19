@@ -24,6 +24,13 @@ namespace victus::player {
 // Apple icon image: PNG members at 16, 32, 64, 128, 256 and 512 px resized from `source`.
 [[nodiscard]] Result<std::vector<std::uint8_t>> make_icns(const render::Image& source);
 
+// Windows icon file: 16, 24, 32, 48 and 64 px as 32-bit DIBs and 256 px as PNG (ADR-0438).
+[[nodiscard]] Result<std::vector<std::uint8_t>> make_ico(const render::Image& source);
+
+// Replaces the icon group of a Windows executable with the images of `ico` (a .ico file), so
+// Explorer, shortcuts and the taskbar show it (ADR-0438). Windows only (Unsupported elsewhere).
+[[nodiscard]] Status set_windows_executable_icon(const fs::Path& exe, std::span<const std::uint8_t> ico);
+
 // Reverse-DNS bundle identifier for a game name ("My Game!" -> "io.victus.game.my-game").
 [[nodiscard]] std::string bundle_identifier(std::string_view game_name);
 
