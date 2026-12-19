@@ -1422,13 +1422,17 @@ TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (A
         return (channel(a, 1) - channel(b, 1)) - (channel(a, 0) - channel(b, 0));
     };
     // Above the centre, a thin horizontal band across the middle half of the frame.
-    int lit = 0;
+    // beam_row is the band's brightest row: its edge rows are only just over the threshold.
+    int lit = 0, best = 0;
     std::uint32_t beam_row = 0;
-    for (std::uint32_t y = 0; y < H; ++y)
-        if (greener(W / 2, y) > 15) {
-            ++lit;
+    for (std::uint32_t y = 0; y < H; ++y) {
+        const int g = greener(W / 2, y);
+        if (g > 15) ++lit;
+        if (g > best) {
+            best = g;
             beam_row = y;
         }
+    }
     CHECK(lit > 0);
     CHECK(lit < static_cast<int>(H / 4));
     CHECK(beam_row < H / 2);

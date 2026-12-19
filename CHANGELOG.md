@@ -327,6 +327,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Fixed
 
+- CI: libdeflate builds as C11 so MSVC compiles its atomics fallback; a clang-tidy false positive on `Error` moves is suppressed; the Expression Asymmetry slider always moves a face (its random side no longer lands near zero); the eye-blink and LineRenderer GPU tests no longer depend on random partial blinks or the band's edge row.
 - Groom hair draped over a shoulder or the head no longer stretches its segments by up to 5 %: the solver alternates length and contact until both hold, so a drape stretches under 1 % with no extra cost (ADR-0368).
 - Ordinal plurals (`1st`, `2nd`, ...) read the language code from a temporary that was already destroyed, so a locale's ordinal rule could be missed; AddressSanitizer reported it as a stack use after scope.
 - The gameplay tests build on MSVC again (`<ostream>` for doctest's `std::string_view` printing) and the white balance tests build with libc++ (a local `apply` no longer collides with `std::apply` through argument-dependent lookup).

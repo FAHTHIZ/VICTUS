@@ -312,6 +312,8 @@ TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and s
     build(r, 1, -1, true);
     const scene::Entity root = r.roots[0];
     REQUIRE(r.scene.world().has<animation::EyesComponent>(root)); // starter characters have Eyes
+    // Partial blinks are drawn at random per character; without them every blink closes fully.
+    r.scene.world().get<animation::EyesComponent>(root)->partial_blinks = 0;
     const std::vector<std::string> eyes{"Eye.L", "Eye.R"};
     std::vector<Quat> rest;
     for (const auto& e : eyes)

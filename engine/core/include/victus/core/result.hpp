@@ -28,7 +28,10 @@ enum class ErrorCode : std::uint16_t {
 
 [[nodiscard]] const char* to_string(ErrorCode code) noexcept;
 
-struct Error {
+// The analyzer loses std::variant's active index through some Result chains (engine/human's
+// target readers) and then reports moving an Error out of the inactive member; code always has a
+// default member initialiser, so that report is a false positive.
+struct Error { // NOLINT(clang-analyzer-core.uninitialized.Assign)
     ErrorCode code{ErrorCode::Unknown};
     std::string message;
 };
