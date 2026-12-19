@@ -8,16 +8,16 @@ This is the first deliverable of the ownership programme. Update it as evidence 
 
 | # | Finding | Size | State (2026-12-19) |
 |---|---------|------|--------------------|
-| 1 | `main` CI has not been green since 2026-11-30, and no release has been tagged, so there are no downloadable binaries | M | CI fixes in progress: libdeflate C11 on MSVC, a clang-tidy false positive, and flaky expression, eye-blink and LineRenderer tests; release dry run 50446367366 is running |
+| 1 | `main` CI has not been green since 2026-11-30, and no release has been tagged, so there are no downloadable binaries | M | CI fixed: run 50453127103 (`9c53d6ee`) passed every job on Linux, Windows and macOS (macOS Debug still running at the time of writing); main runs are no longer cancelled by later pushes. Release dry run 50450903614 built Linux and Windows; no release is tagged yet |
 | 2 | The packaged Studio's Samples page was empty | S | Fixed (samples are found beside `bin/`) |
-| 3 | Studio fails silently when it cannot start (for example, without Vulkan) | S | Open |
+| 3 | Studio fails silently when it cannot start (for example, without Vulkan) | S | Fixed: startup failures show a dialog with the reason and what to try (`fail_startup`, `editor::startup_error_text`), and the Studio is a GUI executable on Windows (ADR-0433) |
 | 4 | Security pin bumps: Monocypher 4.0.3 (Ed25519 timing leak), zstd 1.6.0, ufbx 0.25.0, SDL 3.4.22, stb | S each | Monocypher done; the rest are open |
 | 5 | D3D12 is unusable because no DXIL is generated, so Windows runs on Vulkan only, and docs claim D3D12 | L | Open |
 | 6 | No GPU tests on Windows CI (mesa-dist-win lavapipe is the candidate) | S/M | Open |
-| 7 | Fixed-step physics has no render interpolation, so motion judders on screens that are not 60 Hz | M | Open |
+| 7 | Fixed-step physics has no render interpolation, so motion judders on screens that are not 60 Hz | M | Fixed (ADR-0432) |
 | 8 | The MIMIC human had no route into a project | M | `.mhm` files now import as rigged models (ADR-0431); the Studio creator panel is open |
 | 9 | Export defaulted to uncompressed textures; 3D material textures still default to `none` | M | Export default fixed (ADR-0429); the import default is open |
-| 10 | No 2D navigation; no user audio buses; no sequencer video export; no cross-platform export templates | M-L | Open |
+| 10 | No 2D navigation; no user audio buses; no sequencer video export; no cross-platform export templates | M-L | 2D navigation done (ADR-0440); video export from the CLI (ADR-0436, no Studio button yet); audio buses and cross-platform export templates open |
 | 11 | Studio did not follow OS display scaling and had no UI to restore earlier scene saves | S | Fixed (ADR-0430 for scene versions) |
 | 12 | `engine/net/src/secure.cpp` uses a homegrown NX-style handshake | M | Open: needs specialist review, then a move to a spec-conformant Noise implementation or a vetted library |
 
