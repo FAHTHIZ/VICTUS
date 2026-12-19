@@ -632,3 +632,163 @@ TEST_CASE("twist drivers: a forearm twist joint shares the wrist roll, parent so
     INFO(range);
     CHECK(range.find("[-1, 1]") != std::string::npos);
 }
+
+// ---- controller editing (ADR-0488) -------------------------------------------------------------
+#include "victus/animation/controller_edit.hpp"
+
+namespace {
+constexpr const char* kEditable = R"({
+  "version": 1,
+  "parameters": [ { "name": "speed", "type": "float" }, { "name": "jump", "type": "trigger" },
+                  { "name": "grounded", "type": "bool", "default": true }, { "name": "aim", "type": "float", "default": 1 } ],
+  "default_state": "Locomotion",
+  "states": [
+    { "name": "Locomotion", "blend1d": { "parameter": "speed", "points": [ { "clip": "Idle", "at": 0 }, { "clip": "Run", "at": 4 } ] } },
+    { "name": "Jump", "clip": "Jump", "loop": false },
+    { "name": "Fall", "clip": "Fall" } ],
+  "transitions": [
+    { "from": "Locomotion", "to": "Jump", "duration": 0.1, "conditions": [ { "parameter": "jump" } ] },
+    { "from": "Jump", "to": "Fall", "duration": 0.2, "exit_time": 0.9 },
+    { "from": "Fall", "to": "Locomotion", "duration": 0.2, "conditions": [ { "parameter": "grounded", "op": "true" } ] } ],
+  "layers": [
+    { "name": "UpperBody", "mask": ["Spine"], "weight_parameter": "aim", "default_state": "None",
+      "states": [ { "name": "None" }, { "name": "Aim", "clip": "Aim" } ],
+      "transitions": [ { "from": "None", "to": "Aim", "duration": 0.5, "conditions": [ { "parameter": "jump" } ] } ] } ]
+})";
+Controller editable() {
+    auto r = Controller::parse(kEditable, "edit.vanim");
+    REQUIRE(r.ok());
+    return **r;
+}
+// The edited controller saves, loads and saves again to the same document.
+void round_trips(const Controller& c) {
+    const Status v = validate(c);
+    REQUIRE_MESSAGE(v.ok(), (v.ok() ? std::string() : v.error().message));
+    auto again = Controller::from_json(c.to_json());
+    REQUIRE(again.ok());
+    CHECK(json::stringify((*again)->to_json(), false) == json::stringify(c.to_json(), false));
+}
+} // namespace
+
+TEST_CASE("controller edit: states keep transitions and the default state consistent") {
+    Controller c = editable();
+    CHECK(unique_state_name(c, "Jump") == "Jump 2");
+    CHECK(unique_state_name(c, "Land") == "Land");
+    auto land = add_state(c, "Land", "Land");
+    REQUIRE(land.ok());
+    CHECK(*land == 3);
+    CHECK_FALSE(add_state(c, "Land").ok());   // duplicate
+    CHECK_FALSE(add_state(c, "").ok());       // unnamed
+    CHECK_FALSE(add_state(c, "*").ok());      // reserved
+    CHECK_FALSE(add_state(c, "a\"b").ok());   // would break the document
+    REQUIRE(add_transition(c, 2, *land, 0.1f).ok()); // Fall -> Land
+    auto any = add_transition(c, -1, 1);             // any state -> Jump
+    REQUIRE(any.ok());
+    CHECK_FALSE(validate(c).ok()); // an any-state transition needs a condition
+    REQUIRE(add_condition(c, *any, c.find_parameter("jump")).ok());
+    round_trips(c);
+
+    REQUIRE(rename_state(c, 2, "Falling").ok());
+    CHECK_FALSE(rename_state(c, 2, "Jump").ok());
+    CHECK(c.to_json()["transitions"][1]["to"].as_string() == "Falling");
+
+    // Removing Jump drops its three transitions and shifts the indices of the rest.
+    REQUIRE(set_default_state(c, 1).ok());
+    REQUIRE(remove_state(c, 1).ok());
+    CHECK(c.states.size() == 3);
+    CHECK(c.find_state("Jump") < 0);
+    CHECK(c.default_state == 0);
+    for (const ControllerTransition& t : c.transitions) {
+        CHECK(t.to >= 0);
+        CHECK(t.to < 3);
+        CHECK(t.from < 3);
+    }
+    const json::Value doc = c.to_json();
+    CHECK(doc["transitions"].size() == 2); // Falling -> Locomotion, Falling -> Land
+    CHECK(doc["transitions"][0]["from"].as_string() == "Falling");
+    CHECK(doc["transitions"][1]["to"].as_string() == "Land");
+    round_trips(c);
+
+    while (c.states.size() > 1) REQUIRE(remove_state(c, 0).ok());
+    CHECK_FALSE(remove_state(c, 0).ok()); // the last state stays
+    CHECK_FALSE(remove_state(c, 7).ok());
+    round_trips(c);
+}
+
+TEST_CASE("controller edit: blend spaces, transitions and conditions") {
+    Controller c = editable();
+    // Fall becomes a 1D blend over speed keeping its clip; points stay sorted.
+    REQUIRE(set_state_motion(c, 2, MotionType::Blend1D, "speed").ok());
+    CHECK(c.states[2].points.size() == 1);
+    CHECK(c.states[2].points[0].clip == "Fall");
+    REQUIRE(add_blend_point(c, 2, "FallFast", {6, 0}).ok());
+    REQUIRE(add_blend_point(c, 2, "FallSlow", {-1, 0}).ok());
+    CHECK(c.states[2].points.front().clip == "FallSlow");
+    CHECK_FALSE(set_state_motion(c, 2, MotionType::Blend1D, "grounded").ok()); // bools cannot blend
+    CHECK_FALSE(set_state_motion(c, 2, MotionType::Blend1D, "nope").ok());
+    round_trips(c);
+    REQUIRE(set_state_motion(c, 2, MotionType::Blend2D, "speed", "aim").ok());
+    round_trips(c);
+    REQUIRE(remove_blend_point(c, 2, 0).ok());
+    REQUIRE(set_state_motion(c, 2, MotionType::Clip).ok());
+    CHECK(c.states[2].clip == "Fall");
+    CHECK_FALSE(add_blend_point(c, 2, "X", {}).ok()); // a clip state has no points
+    round_trips(c);
+
+    // Conditions take the operator of their parameter's type.
+    auto t = add_transition(c, 0, 2, 0.3f);
+    REQUIRE(t.ok());
+    REQUIRE(add_condition(c, *t, c.find_parameter("speed")).ok());
+    REQUIRE(add_condition(c, *t, c.find_parameter("grounded")).ok());
+    REQUIRE(add_condition(c, *t, c.find_parameter("jump")).ok());
+    const auto& conds = c.transitions[static_cast<std::size_t>(*t)].conditions;
+    CHECK(conds[0].op == ConditionOp::Greater);
+    CHECK(conds[1].op == ConditionOp::True);
+    CHECK(conds[2].op == ConditionOp::Trigger);
+    round_trips(c);
+    REQUIRE(remove_condition(c, *t, 1).ok());
+    CHECK(c.transitions[static_cast<std::size_t>(*t)].conditions.size() == 2);
+    CHECK_FALSE(remove_condition(c, *t, 9).ok());
+    REQUIRE(remove_transition(c, *t).ok());
+    CHECK_FALSE(remove_transition(c, 99).ok());
+    CHECK_FALSE(add_transition(c, 5, 0).ok());
+    round_trips(c);
+}
+
+TEST_CASE("controller edit: parameters rename everywhere and refuse removal while used") {
+    Controller c = editable();
+    CHECK(unique_parameter_name(c, "speed") == "speed 2");
+    auto p = add_parameter(c, "crouch", ParamType::Bool, 1);
+    REQUIRE(p.ok());
+    CHECK(c.layers[0].machine->parameters.size() == c.parameters.size()); // layers mirror the list
+    CHECK_FALSE(add_parameter(c, "crouch", ParamType::Float).ok());
+    round_trips(c);
+
+    // Renaming "jump" reaches base and layer conditions; "aim" reaches the layer weight.
+    REQUIRE(rename_parameter(c, c.find_parameter("jump"), "leap").ok());
+    REQUIRE(rename_parameter(c, c.find_parameter("aim"), "aiming").ok());
+    REQUIRE(rename_parameter(c, c.find_parameter("speed"), "velocity").ok());
+    CHECK_FALSE(rename_parameter(c, c.find_parameter("leap"), "grounded").ok());
+    const json::Value doc = c.to_json();
+    CHECK(doc["transitions"][0]["conditions"][0]["parameter"].as_string() == "leap");
+    CHECK(doc["layers"][0]["weight_parameter"].as_string() == "aiming");
+    CHECK(doc["layers"][0]["transitions"][0]["conditions"][0]["parameter"].as_string() == "leap");
+    CHECK(doc["states"][0]["blend1d"]["parameter"].as_string() == "velocity");
+    round_trips(c);
+
+    // Used by a blend space / layer weight: refused with a message naming the use.
+    auto used = remove_parameter(c, c.find_parameter("velocity"));
+    REQUIRE_FALSE(used.ok());
+    CHECK(used.error().message.find("Locomotion") != std::string::npos);
+    CHECK_FALSE(remove_parameter(c, c.find_parameter("aiming")).ok());
+    // Used only by conditions: removed with them, in the base layer and the upper-body layer.
+    REQUIRE(remove_parameter(c, c.find_parameter("leap")).ok());
+    CHECK(c.find_parameter("leap") < 0);
+    CHECK(c.transitions[0].conditions.empty());
+    CHECK(c.layers[0].machine->transitions[0].conditions.empty());
+    CHECK(c.layers[0].machine->parameters.size() == c.parameters.size());
+    round_trips(c);
+    // Indices of the remaining conditions follow the shift.
+    const Condition& g = c.transitions[2].conditions[0];
+    CHECK(c.parameters[static_cast<std::size_t>(g.index)].name == "grounded");
+}

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Editing animation controllers (ADR-0488): the operations behind Studio's controller editor,
+// on a mutable copy of a parsed Controller. Each keeps state indices and name references
+// consistent (transitions, the default state, conditions, blend-space and speed parameters, layer
+// weight parameters and the layers' mirrored parameter lists) and fails without changing the
+// controller when the edit would make it invalid. Save with `Controller::to_json()`; `validate`
+// runs the same checks a load does.
+#pragma once
+#include "victus/animation/controller.hpp"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace victus::animation {
+
+// `base`, or `base 2`, `base 3`... whichever is not yet a state (parameter) name.
+[[nodiscard]] std::string unique_state_name(const Controller& c, std::string_view base);
+[[nodiscard]] std::string unique_parameter_name(const Controller& c, std::string_view base);
+
+// States. add_state appends a clip state (`clip` may be empty: an empty state) and returns its
+// index; the first state becomes the default. remove_state drops its transitions; the default
+// moves to the first remaining state. The last state cannot be removed.
+Result<std::int32_t> add_state(Controller& c, std::string_view name, std::string_view clip = {});
+Status rename_state(Controller& c, std::int32_t state, std::string_view name);
+Status remove_state(Controller& c, std::int32_t state);
+Status set_default_state(Controller& c, std::int32_t state);
+// Turns a state into a 1D (or 2D) blend space over float parameters, keeping its clip as the
+// first point; or back into a single clip (the first point's clip).
+Status set_state_motion(Controller& c, std::int32_t state, MotionType motion, std::string_view param_x = {},
+                        std::string_view param_y = {});
+Status add_blend_point(Controller& c, std::int32_t state, std::string_view clip, math::Vec2 at);
+Status remove_blend_point(Controller& c, std::int32_t state, std::size_t point);
+
+// Transitions. `from` -1 = any state. Returns the new index. New state transitions have exit
+// time 1 (play the source state out), any-state ones none; a transition left without conditions gets exit time 1 too, since
+// one of the two is required. An any-state transition also needs a condition before it validates.
+Result<std::int32_t> add_transition(Controller& c, std::int32_t from, std::int32_t to, float duration = 0.2f);
+Status remove_transition(Controller& c, std::int32_t transition);
+// Adds a condition on `parameter` with the operator its type suggests (true for bools, the
+// trigger for triggers, greater than 0 for numbers).
+Status add_condition(Controller& c, std::int32_t transition, std::int32_t parameter);
+Status remove_condition(Controller& c, std::int32_t transition, std::size_t condition);
+
+// Parameters. rename_parameter updates every reference; remove_parameter drops the conditions
+// that test it and fails while a blend space, state speed or layer weight still uses it.
+Result<std::int32_t> add_parameter(Controller& c, std::string_view name, ParamType type, float default_value = 0);
+Status rename_parameter(Controller& c, std::int32_t parameter, std::string_view name);
+Status remove_parameter(Controller& c, std::int32_t parameter);
+
+// The checks a load runs (Controller::from_json(to_json())).
+Status validate(const Controller& c);
+
+} // namespace victus::animation

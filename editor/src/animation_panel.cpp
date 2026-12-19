@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace victus::editor {
 
@@ -180,11 +181,37 @@ void Editor::draw_animation_panel() {
     ImGui::Text("%s", nm ? nm->value.c_str() : "(entity)");
     if (a->controller.empty()) {
         ImGui::TextDisabled("No controller: set the Animator's controller to a .vanim asset");
-        ImGui::TextDisabled("(drag one from the Assets panel onto the field).");
+        ImGui::TextDisabled("(drag one from the Assets panel onto the field), or make one:");
+        if (!play_scene_ && ImGui::Button("New Controller")) {
+            if (auto made = create_controller(e); !made) notify(made.error().message, true);
+        }
         ImGui::End();
         return;
     }
-    ImGui::TextDisabled("%s", a->controller.c_str());
+    anim_edit_tab_drawn_ = false;
+    const std::string path = a->controller;
+    ImGui::TextDisabled("%s", path.c_str());
+    if (ImGui::BeginTabBar("##animtabs")) {
+        const int request = std::exchange(anim_tab_request_, 0);
+        if (ImGui::BeginTabItem("Inspect", nullptr, request == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
+            draw_animation_inspect(e);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Edit", nullptr, request == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
+            anim_edit_tab_drawn_ = true;
+            if (play_scene_) ImGui::TextDisabled("Stop the game to edit the controller.");
+            else draw_controller_editor(e, path);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+}
+
+void Editor::draw_animation_inspect(Entity e) {
+    Scene& s = active_scene();
+    const auto* a = s.world().get<animation::AnimatorComponent>(e);
+    if (!a) return;
     if (!play_scene_) {
         if (!anim_backup_) {
             if (ImGui::Button("Preview")) (void)begin_animation_preview(e);
@@ -200,13 +227,11 @@ void Editor::draw_animation_panel() {
     }
     animation::AnimationSystem* sys = animation_inspected();
     if (!sys) {
-        ImGui::End();
         return;
     }
     const animation::ControllerStatus st = sys->controller_status(s, e);
     if (!st.valid) {
         ImGui::TextColored({1.0f, 0.4f, 0.35f, 1}, "%s", st.error.empty() ? "controller not loaded" : st.error.c_str());
-        ImGui::End();
         return;
     }
     const auto ctrl = sys->controller(a->controller);
@@ -306,7 +331,6 @@ void Editor::draw_animation_panel() {
         }
         if (play_scene_) ImGui::TextDisabled("Scripts may overwrite these every frame.");
     }
-    ImGui::End();
 }
 
 } // namespace victus::editor

@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
         .option("asset-grid", "show the Assets panel as a thumbnail grid with tiles of N pixels (0 = list)", "0")
         .option("show", "open a window after opening: input-actions, network, profiler, problems, export, report-problem, about, add-menu, add-component, "
                         "console, crash-notice, command-palette, animation, getting-started, help, history, project-settings, asset-store, a .vbt asset path, "
-                        "animation-preview (selected entity), material-editor (selected entity's material)")
+                        "animation-preview (selected entity), animation-edit (its controller editor), material-editor (selected entity's material)")
         .option("lesson", "start a lesson after opening: 2d or 3d (Getting Started > lessons)")
         .option("lesson-steps", "with --lesson: do this many steps with their buttons first", "0")
         .option("graph", "open this visual script (path relative to assets/) in the Graph Editor")
@@ -281,6 +281,8 @@ int main(int argc, char** argv) {
         }
         else if (args.get("show") == "project-settings")
             ed.show_panel(editor::Panel::ProjectSettings);
+        else if (args.get("show") == "animation-edit")
+            ed.show_animation_tab(true); // the controller editor (ADR-0488) for the selected Animator
         else if (args.get("show") == "animation-preview") {
             // The Animation window previewing the selected entity's controller in the edit scene.
             ed.show_panel(editor::Panel::Animation);

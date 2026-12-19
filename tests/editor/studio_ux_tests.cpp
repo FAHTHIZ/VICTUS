@@ -3,6 +3,7 @@
 // status bar, console counts) driven headlessly on the GPU.
 #include "../render/gpu_fixture.hpp"
 #include "victus/animation/animation.hpp"
+#include "victus/animation/controller_edit.hpp"
 #include "victus/core/log.hpp"
 #include "victus/editor/demo_script.hpp"
 #include "victus/editor/editor.hpp"
@@ -3644,4 +3645,91 @@ TEST_CASE("studio startup: a failed start explains itself in plain language") {
     CHECK(editor::startup_error_text("window", e).find("window") != std::string::npos);
     CHECK(editor::startup_error_text("open project", e).find("could not open the project") != std::string::npos);
     CHECK(editor::startup_error_text("editor", e).find("issue tracker") != std::string::npos);
+}
+
+TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse invalid saves, save reloads the preview (ADR-0488)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlEdit", "CtrlEdit", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    const std::string path = s.world().get<animation::AnimatorComponent>(robot)->controller;
+    REQUIRE_FALSE(path.empty());
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3); // the Edit tab opens the controller
+    CHECK(h.ed->animation_edit_tab_drawn());
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    CHECK(h.ed->edited_controller_path() == path);
+    CHECK_FALSE(h.ed->controller_dirty());
+    CHECK(h.ed->controller_problem().empty());
+    const std::size_t states = h.ed->edited_controller()->states.size();
+
+    // Add a Wave state, a trigger and a transition into it; each is one undo step.
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) { return animation::add_state(c, "Wave", "Idle").ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "add_state"); }).ok());
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) {
+        return animation::add_parameter(c, "wave", animation::ParamType::Trigger).ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "add_parameter");
+    }).ok());
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) -> Status {
+        auto t = animation::add_transition(c, -1, c.find_state("Wave"));
+        if (!t) return std::move(t).error();
+        return animation::add_condition(c, *t, c.find_parameter("wave"));
+    }).ok());
+    CHECK(h.ed->controller_dirty());
+    CHECK(h.ed->edited_controller()->states.size() == states + 1);
+    h.frames(2); // draws the new state, transition and parameter
+    const std::size_t transitions = h.ed->edited_controller()->transitions.size();
+    CHECK(h.ed->undo_controller_edit());
+    CHECK(h.ed->edited_controller()->transitions.size() == transitions - 1);
+    CHECK(h.ed->redo_controller_edit());
+    CHECK(h.ed->edited_controller()->transitions.size() == transitions);
+
+    // A refused edit leaves the document as it was.
+    const animation::Controller before = *h.ed->edited_controller();
+    CHECK_FALSE(h.ed->edit_controller([](animation::Controller& c) { return animation::rename_state(c, 0, "Wave"); }).ok());
+    CHECK(json::stringify(h.ed->edited_controller()->to_json(), false) == json::stringify(before.to_json(), false));
+
+    // An invalid document is not saved (it would break the Animator).
+    REQUIRE(h.ed->edit_controller([](animation::Controller& c) {
+        return animation::add_transition(c, -1, 0).ok() ? Status{} : make_error(ErrorCode::InvalidArgument, "add_transition"); // any-state, no condition yet
+    }).ok());
+    CHECK_FALSE(h.ed->controller_problem().empty());
+    h.frames(1);
+    CHECK_FALSE(h.ed->save_controller().ok());
+    CHECK(h.ed->undo_controller_edit());
+    CHECK(h.ed->controller_problem().empty());
+
+    // Save writes the file; the running preview picks the new state up.
+    REQUIRE(h.ed->begin_animation_preview(robot));
+    REQUIRE(h.ed->save_controller().ok());
+    CHECK_FALSE(h.ed->controller_dirty());
+    auto text = fs::read_text(h.dir / "CtrlEdit" / "assets" / path, 1u << 20);
+    REQUIRE(text);
+    auto reparsed = animation::Controller::parse(*text, path);
+    REQUIRE(reparsed);
+    CHECK((*reparsed)->find_state("Wave") >= 0);
+    CHECK((*reparsed)->find_parameter("wave") >= 0);
+    REQUIRE(h.ed->animation_previewing());
+    REQUIRE(h.ed->fire_animation_trigger(robot, "wave"));
+    h.frames(4);
+    const auto lines = h.ed->animation_debug_lines(robot);
+    REQUIRE_FALSE(lines.empty());
+    INFO(lines[0]);
+    CHECK(lines[0].find("state Wave") != std::string::npos);
+    h.ed->end_animation_preview();
+    CHECK_FALSE(h.ed->dirty()); // controller edits are asset edits, not scene edits
+
+    // An Animator without a controller gets a new one from the editor (an undoable scene edit).
+    s.world().get<animation::AnimatorComponent>(robot)->controller.clear();
+    auto made = h.ed->create_controller(robot);
+    REQUIRE(made);
+    CHECK(made->starts_with("anim/"));
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->controller == *made);
+    CHECK(h.ed->edited_controller_path() == *made);
+    CHECK(sfs::exists(h.dir / "CtrlEdit" / "assets" / *made));
+    h.ed->undo();
+    CHECK(s.world().get<animation::AnimatorComponent>(robot)->controller.empty());
 }
