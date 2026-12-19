@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0434: Luau definition file for external editors
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Scripts are edited outside the Studio (its source view is read-only), but editors knew nothing about the engine: no completion for `scene.find` or `entity:play_animation`, and a misspelt engine name only showed up as a runtime error. Roblox recommends luau-lsp for external editors, and luau-lsp loads custom environments through definition files (`luau-lsp.types.definitionFiles`); Godot and Unity ship editor integrations with their APIs.
+
+**Decision.** `script::luau_definitions` turns the API description (`describe_api`, the same data as the frozen snapshots, ADR-0155) into a definition file: `declare extern type Entity with`/`Bridge` (the current Luau definition syntax; luau-lsp 1.71 rejects the older `declare class`) with their properties and methods, `declare <library>: { fn: (...any) -> any }` for each library and `declare function` for top-level functions. `victus script-api --luau-defs FILE` writes it; given a project folder it calls `project::write_script_editor_support`, which writes `victus.d.luau` plus `.vscode/settings.json` (loading it, Roblox types off) and `.vscode/extensions.json` (recommending luau-lsp) when those do not exist. New projects get all three.
+
+**Consequences.** Completion and unknown-global checks work in VS Code and other luau-lsp editors with no setup beyond installing the extension. Functions are typed `(...any) -> any` because the snapshot records names only; argument and return types need signatures in the API description first. The file is not refreshed automatically when the engine is upgraded; `victus script-api --luau-defs <project>` does it.
+
 ### ADR-0433: Window icons and Windows GUI executables
 
 **Status:** Accepted (2026-12-19).

@@ -196,3 +196,31 @@ TEST_CASE("script budget: time the thread is blocked or descheduled is not charg
     REQUIRE_FALSE(both.ok());
     CHECK(both.error().message.find("time budget") != std::string::npos);
 }
+
+TEST_CASE("script api: Luau definitions declare every global, member and Entity method (ADR-0434)") {
+    auto api = script::describe_api();
+    REQUIRE(api.ok());
+    auto defs = script::luau_definitions(*api);
+    REQUIRE(defs.ok());
+    const std::string& d = *defs;
+    CHECK(d.find("declare extern type Entity with\n") != std::string::npos);
+    CHECK(d.find("declare extern type Bridge with\n") != std::string::npos);
+    CHECK(d.find("    function get(self, ...: any): any\n") != std::string::npos);
+    CHECK(d.find("    valid: boolean -- read-only\n") != std::string::npos);
+    CHECK(d.find("    position: any\n") != std::string::npos);
+    CHECK(d.find("declare scene: {\n") != std::string::npos);
+    CHECK(d.find("    find: (...any) -> any,\n") != std::string::npos);
+    CHECK(d.find("declare function require(...: any): any\n") != std::string::npos);
+    // Every symbol of the snapshot is declared.
+    auto symbols = script::api_symbols(*api);
+    REQUIRE(symbols.ok());
+    for (const std::string& s : *symbols) {
+        if (s.starts_with("callback:") || s.ends_with("=")) continue; // callbacks are script methods
+        std::string needle;
+        if (const auto colon = s.find(':'); colon != std::string::npos) needle = "function " + s.substr(colon + 1) + "(self";
+        else if (const auto dot = s.find('.'); dot != std::string::npos) needle = "    " + s.substr(dot + 1) + ":";
+        else needle = s;
+        CHECK_MESSAGE(d.find(needle) != std::string::npos, s);
+    }
+    CHECK_FALSE(script::luau_definitions(json::Value::object()).ok());
+}
