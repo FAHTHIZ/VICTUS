@@ -28,7 +28,7 @@
 | Asset pipeline: import, cook, cache (`assets`) | Usable | P | Y | Y | Y | - | Y | Y | Y | Y | P | P | Y | 124 tests + parser fuzz (glTF, FBX, OBJ, images); meshopt/texture-transform tests (ADR-0465) | Draco, KTX2/Basis, WebP; compressed textures by default at import; interruptible imports |
 | Streaming and residency (`assets`, `runtime`) | Usable, basic | P | Y | P | Y | - | Y | P | P | P | P | N | Y | Residency tests | Virtual texturing; budget covers render targets/particles; device-validated mobile budget |
 | Physics: rigid bodies, joints, characters (`physics`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 106 tests | Convex decomposition; networked ragdolls/vehicles |
-| Destruction, cloth, vehicles (`physics`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | Voronoi/cloth/vehicle tests | Hierarchical fracture; skinned cloth; tracks and motorcycles |
+| Destruction, cloth, vehicles (`physics`) | Experimental | P | Y | P | Y | P | Y | P | P | P | P | N | Y | Voronoi/cloth/vehicle tests; budget tests (ADR-0476): 320 fragments break in 15 ms and step in 2.1 ms, 10,000 cloth particles 1.7 ms, 32 cars 0.35 ms per step | Hierarchical fracture; skinned cloth; tracks and motorcycles |
 | Animation: clips, state machines, blend spaces (`animation`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 129 tests | Sync markers from importers, bone-mask picker |
 | IK, foot placement, retargeting (`animation`) | Usable with gaps | P | Y | P | Y | P | Y | P | Y | P | N | P | Y | IK/foot tests | Full-body IK, per-joint limits, pole targets, humanoid retarget pose correction, bone-map editor |
 | Motion matching (`animation`, ADR-0366) | Experimental | P | Y | P | Y | P | Y | P | P | N | P | N | Y | Motion-matching tests; crowd and search budget (ADR-0475) | Database tooling in Studio, sample game, budget on full-body rigs and phones |
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | Nearest-first motion matching search and crowd budget (ADR-0475) | search 110 to 20 us on 12,026 frames; animation tests 27,588 assertions pass locally |
+| 2026-12-19 | (this commit) | Physics budgets for destruction, cloth and vehicles (ADR-0476) | Release, 2-core sandbox: 10 walls x 32 pieces break in 15 ms, 2.1 ms per step after; 16 cloths (10,000 particles) 1.7 ms; 32 cars 0.35 ms per step; physics budget tests pass locally |
+| 2026-12-19 | b312997d | Nearest-first motion matching search and crowd budget (ADR-0475) | search 110 to 20 us on 12,026 frames; animation tests 27,588 assertions pass locally |
 | 2026-12-19 | `d0c42ca0` | Large-graph budget and linear-time graph reach (ADR-0474) | 12,001-node validate 139 ms to 27 ms; script tests 180/180, graph tests pass locally |
 | 2026-12-19 | `44884028` | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |
 | 2026-12-19 | `ba96f525` | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |

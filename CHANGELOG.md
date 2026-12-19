@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Physics performance budget tests for destruction, cloth and vehicles (ADR-0476): 320 fragments break in about 15 ms, 10,000 cloth particles step in 1.7 ms, 32 cars in 0.35 ms (Release, 2-core Linux).
+
 - Scripts can query traffic (ADR-0473): `traffic.nearest_road(position)` (lane, point, direction, speed limit, light, travel time), `traffic.route_time(from, to)`, `traffic.stats()` and `traffic.available()`, added to the unreleased script API 1.2; a script test now drives a routed car to `traffic_arrived`.
 
 - Scripts can follow world streaming (ADR-0472): a read-only `world` library (`world.is_loaded`, `world.state`, `world.cells`, `world.cell_at`, `world.cell_of`, `world.stats`, ...) and the `on_cell_loaded(name, id)` / `on_cell_unloaded(name, id)` callbacks, added to the unreleased script API 1.2.
