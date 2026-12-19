@@ -161,6 +161,17 @@ struct BaseMesh {
 // Reads a text file, or its gzip-compressed `path` + ".gz" copy (the vendored layout).
 [[nodiscard]] Result<std::string> read_text_maybe_gz(const fs::Path& path);
 
+// ---- face units (ADR-0427) ----------------------------------------------------------------------
+// The 52 ARKit face shapes ("browDownLeft" ... "tongueOut"), in ARKit's documented order, as
+// sculpted on hm08 by the CC0 "Faceunits 01" MakeHuman asset pack.
+[[nodiscard]] std::span<const char* const> arkit_face_units();
+struct FaceUnit {
+    std::string name;
+    Target target; // hm08 units (decimetres), like the modelling targets
+};
+// Reads `<makehuman_dir>/faceunits/<name>.target[.gz]` for every ARKit face unit.
+[[nodiscard]] Result<std::vector<FaceUnit>> read_face_units(const fs::Path& makehuman_dir);
+
 // ---- rig ---------------------------------------------------------------------------------------
 //
 // MakeHuman's reference skeleton (`default.mhskel`, 163 bones) places every joint at the mean of

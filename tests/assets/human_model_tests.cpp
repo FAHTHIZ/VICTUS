@@ -6,6 +6,7 @@
 #include "victus/assets/importers.hpp"
 #include "victus/project/characters.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -97,6 +98,31 @@ TEST_CASE("human model: a generated human validates as a character and shares th
         CHECK(std::min(a.at("Foot.L").y, a.at("Foot.R").y) > -0.05f);
     }
 
+    // The 52 ARKit face units, with Orion's face clips mapped onto them.
+    const auto& morphs = model->meshes[0].data.morphs;
+    REQUIRE(morphs.size() == human::arkit_face_units().size());
+    CHECK(render::validate_morphs(model->meshes[0].data).empty());
+    float jaw = 0;
+    for (std::size_t i = 0; i < morphs[24].positions.size(); ++i) jaw = std::max(jaw, -morphs[24].positions[i].y);
+    CHECK(morphs[24].name == "jawOpen");
+    CHECK(jaw > 0.005f); // the chin drops by centimetres
+    CHECK(jaw < 0.08f);
+    float blink_x = 0; // ARKit's Left is the character's own left: +X, the Eye.L side
+    for (auto v : morphs[8].vertices) blink_x += model->meshes[0].data.vertices[v].position.x;
+    CHECK(morphs[8].name == "eyeBlinkLeft");
+    CHECK(blink_x / static_cast<float>(morphs[8].vertices.size()) > 0.02f);
+    const animation::Clip* blink = nullptr;
+    for (const auto& c : model->animations)
+        if (c.name == "Face_Blink") blink = &c;
+    REQUIRE(blink);
+    bool drives_blink = false;
+    for (const auto& ch : blink->channels)
+        if (ch.path == animation::Path::Weights) {
+            CHECK(ch.width == morphs.size());
+            for (std::size_t k = 0; k < ch.values.size() / ch.width; ++k) drives_blink |= ch.values[k * ch.width + 8] > 0.5f;
+        }
+    CHECK(drives_blink); // eyeBlinkLeft
+
     // The skin tone follows the ethnicity mix.
     human::Phenotype dark;
     dark.african = 1;
@@ -138,6 +164,7 @@ TEST_CASE("human model: glTF export round trip and bad proxies") {
     auto model = assets::build_human_model(spec, kDir, o);
     REQUIRE(model.ok());
     CHECK(model->meshes.size() == 1);
+    CHECK(model->meshes[0].data.morphs.size() == 52);
     auto json = assets::export_gltf_json(*model);
     REQUIRE(json.ok());
     const auto& s = json.value();
@@ -151,6 +178,7 @@ TEST_CASE("human model: glTF export round trip and bad proxies") {
     report(r);
     CHECK(r.ok());
     CHECK(r.height == doctest::Approx(1.70).epsilon(0.02));
+    CHECK(r.morphs == 52);
 
     CHECK_FALSE(human::parse_mhclo("name x\nverts 0\n1 2\n").ok());
     CHECK_FALSE(assets::build_human_model(spec, kDir / "missing").ok());

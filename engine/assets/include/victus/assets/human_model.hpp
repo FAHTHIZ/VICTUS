@@ -16,15 +16,17 @@ struct HumanModelOptions {
     std::string name{"Human"};
     // Metres from soles to the top of the head; 0 keeps the size MakeHuman's sliders give.
     float height{0.0f};
-    bool eyes{true}; // fit MakeHuman's CC0 high-poly eye proxy
+    bool eyes{true};       // fit MakeHuman's CC0 high-poly eye proxy
+    bool face_units{true}; // the 52 ARKit blend shapes of Faceunits 01 on the body (ADR-0427)
     // Clips to share, matched by joint name: the starter characters use the same skeleton, so
-    // their clip library plays on a generated human. Hips translation is scaled by hip height.
+    // their clip library plays on a generated human. Hips translation is scaled by hip height and
+    // face clips' blend-shape weights are mapped onto the face units by ARKit name.
     const CookedModel* clips_from{nullptr};
 };
 
 // Builds the model from the MakeHuman assets in `makehuman_dir` (the vendored
 // third_party/makehuman layout: base.obj, targets/, modeling_modifiers.json, default.mhskel,
-// default_weights.mhw, high-poly.obj and high-poly.mhclo; each may be gzip-compressed).
+// default_weights.mhw, high-poly.obj, high-poly.mhclo and faceunits/; each may be gzip-compressed).
 [[nodiscard]] Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Path& makehuman_dir,
                                                     const HumanModelOptions& options = {});
 
