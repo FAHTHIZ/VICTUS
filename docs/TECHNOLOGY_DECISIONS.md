@@ -3047,6 +3047,12 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0493: Flipbook frame blending for particles
+**Status:** Accepted (2026-12-19)
+**Context:** Flipbooks stepped from one frame to the next. Smoke and fire sheets usually have 8 to 64 frames, so a particle living several seconds held each frame for a visible beat and the cuts read as stutter. Unity, Unreal and Godot all offer frame blending (two samples mixed by the fractional frame) as the standard fix, rather than demanding more frames.
+**Decision:** `ParticleEmitterComponent::flipbook_blend` (default off, reflected so it shows in the inspector and saves). `flipbook_frame_blended` returns a fractional frame: in once-over-life mode frame centres sit at (i+0.5)/n and the last frame never blends onward; in fps mode the last frame fades into the first. The per-instance grid word stays one float: a negative value `-(frames*256 + cols*16 + rows)` marks a blended flipbook, so the CPU instance layout and GPU particle buffer do not grow. `particle.vert` decodes it and emits the next frame's UV plus a flat blend weight; `particle.frag` mixes the two samples. GPU emitters get the same frame maths in `particle_sim.comp`, enabled by flag bit 64. Ribbons share the fragment shader and pass a zero weight.
+**Consequences:** One extra texture fetch per particle pixel when enabled, none when off. CPU frame maths is unit-tested; a GPU test renders a red/green 2x1 sheet and checks the halfway mix, a quarter mix, frame 0 unchanged and the loop wrap. 2D sprite particles and mesh particles still show the lower frame. Motion-vector flipbooks (optical-flow warping) are not implemented.
+
 ### ADR-0492: A node graph for the controller editor
 
 **Status:** Accepted (2026-12-19)

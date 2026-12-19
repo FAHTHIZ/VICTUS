@@ -55,6 +55,12 @@ function(victus_fetch_luau)
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         EXCLUDE_FROM_ALL SYSTEM)
     FetchContent_MakeAvailable(luau)
+    # Upstream 0.747 reads the DebugLuauUserDefinedClasses flag in BytecodeBuilder.cpp but the flag is
+    # defined in Luau.Ast (Parser.cpp), and Luau.Bytecode only links Luau.Common. Single-pass linkers then
+    # fail for executables that pull the bytecode builder in before the parser; declare the real edge.
+    if(TARGET Luau.Bytecode AND TARGET Luau.Ast)
+        target_link_libraries(Luau.Bytecode PUBLIC Luau.Ast)
+    endif()
     # Luau's sources are third-party: never apply VICTUS warnings-as-errors or sanitizer-only flags.
     foreach(t Luau.VM Luau.Compiler Luau.Ast Luau.Common Luau.Bytecode)
         if(TARGET ${t})

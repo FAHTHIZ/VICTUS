@@ -2916,6 +2916,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             curve(e.spin_over_life, p.spin_keys, p.spin_time, p.spin_value);
             p.world_space = e.world_space;
             p.collide = e.collision;
+            p.flipbook_blend = e.flipbook_blend;
             p.tint_min = {e.tint_min.r, e.tint_min.g, e.tint_min.b, e.tint_min.a}; // ADR-0346
             p.tint_max = {e.tint_max.r, e.tint_max.g, e.tint_max.b, e.tint_max.a};
             p.field_count = static_cast<std::uint32_t>(std::min(gv.fields.size(), particles::kMaxForceFields));

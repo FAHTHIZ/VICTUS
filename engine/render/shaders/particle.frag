@@ -8,6 +8,8 @@ layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_color;
 layout(location = 2) in float v_distance;
 layout(location = 3) in vec3 v_world;
+layout(location = 4) in vec2 v_uv_next;   // blended flipbooks (ADR-0493)
+layout(location = 5) flat in float v_blend;
 layout(set = 2, binding = 0) uniform sampler2D u_texture;
 layout(set = 2, binding = 1) uniform sampler2D u_depth;
 layout(set = 2, binding = 2) uniform sampler2DShadow u_shadow; // sun cascades (lit particles, ADR-0214)
@@ -139,7 +141,9 @@ vec3 particle_light(vec3 p) {
 }
 
 void main() {
-    vec4 c = texture(u_texture, v_uv) * v_color;
+    vec4 c = texture(u_texture, v_uv);
+    if (v_blend > 0.0) c = mix(c, texture(u_texture, v_uv_next), v_blend); // constant per quad
+    c *= v_color;
     if (u.lit.x > 0.5) c.rgb *= particle_light(v_world);
     float scene = u.proj.x / (textureLod(u_depth, gl_FragCoord.xy * u.screen.xy, 0.0).r + u.proj.y);
     float gap = scene - v_distance;

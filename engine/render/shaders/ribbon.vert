@@ -17,6 +17,8 @@ layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) out float v_distance; // view-space depth (clip w)
 layout(location = 3) out vec3 v_world;     // lit particles (ADR-0214)
+layout(location = 4) out vec2 v_uv_next;   // particle.frag's flipbook blend (ADR-0493): unused here
+layout(location = 5) flat out float v_blend;
 void main() {
     vec3 to_eye = frame.eye.xyz - in_pos_half.xyz;
     vec3 side = cross(in_tangent_v.xyz, to_eye);
@@ -28,4 +30,6 @@ void main() {
     v_uv = vec2(in_pos_half.w < 0.0 ? 0.0 : 1.0, in_tangent_v.w); // x across the trail, y along it
     v_color = in_color;
     v_distance = gl_Position.w;
+    v_uv_next = v_uv;
+    v_blend = 0.0;
 }

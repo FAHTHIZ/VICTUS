@@ -55,7 +55,7 @@ layout(std140, set = 2, binding = 0) uniform Params {
     vec4 collide;       // x bounce, y friction, z thickness (m), w trail alpha at the tail (fraction)
     vec4 eye_dt;        // xyz camera position, w frame dt
     vec4 screen;        // xy depth size, z/w linear depth = z / (depth + w)
-    uvec4 meta;         // x mode, y count, z frame serial, w flags (1 world space, 2 collision, 4 flipbook, 8 stretch, 16 textured)
+    uvec4 meta;         // x mode, y count, z frame serial, w flags (1 world space, 2 collision, 4 flipbook, 8 stretch, 16 textured, 32 tint, 64 flipbook blend)
     vec4 trail;         // x lifetime (s), y min distance (m), z width at the head (x size), w width at the tail (fraction)
     uvec4 trail_meta;   // x points per slot (0 = no trails)
     vec4 color_keys[8]; // ADR-0209 over-life colour gradient (particles::color_at)
@@ -251,6 +251,26 @@ uint flipbook_frame(Particle p) {
     return (f + uint(p.misc.w)) % n;
 }
 
+// particles::flipbook_frame_blended (ADR-0493): frame + fraction toward the next.
+float flipbook_frame_blended(Particle p) {
+    uint n = uint(u.flip.z);
+    if (n <= 1u) return 0.0;
+    float pos;
+    bool wraps = true;
+    if (u.flip.w > 0.0) {
+        pos = max(0.0, p.pos_age.w) * u.flip.w;
+    } else {
+        float t = p.vel_life.w > 0.0 ? clamp(p.pos_age.w / p.vel_life.w, 0.0, 1.0) : 0.0;
+        pos = clamp(t * float(n) - 0.5, 0.0, float(n - 1u));
+        wraps = false;
+    }
+    float whole = floor(pos);
+    float frac = pos - whole;
+    uint f = uint(whole);
+    if (!wraps && f >= n - 1u) frac = 0.0;
+    return float((f + uint(p.misc.w)) % n) + min(frac, 0.999);
+}
+
 // particles::gpu_tint
 vec4 tint_of(uint slot, uint serial) {
     if ((u.meta.w & 32u) == 0u) return u.tint_min;
@@ -275,8 +295,13 @@ Instance billboard(Particle p, uint slot) {
     o.color = vec4(col.rgb * max(0.0, u.size.z), clamp(col.a, 0.0, 1.0));
     float rotation = p.misc.x, aspect = 0.0;
     if ((u.meta.w & 4u) != 0u) {
-        o.params.y = float(flipbook_frame(p));
-        o.params.z = u.flip.x * 16.0 + u.flip.y;
+        if ((u.meta.w & 64u) != 0u) {
+            o.params.y = flipbook_frame_blended(p);
+            o.params.z = -(u.flip.z * 256.0 + u.flip.x * 16.0 + u.flip.y);
+        } else {
+            o.params.y = float(flipbook_frame(p));
+            o.params.z = u.flip.x * 16.0 + u.flip.y;
+        }
     }
     if ((u.meta.w & 8u) != 0u) {
         vec3 v = (world_space ? p.vel_life.xyz : (u.world * vec4(p.vel_life.xyz, 0.0)).xyz) *
