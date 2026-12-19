@@ -310,6 +310,9 @@ void Editor::load_preferences() {
     const json::Value& guide = (*doc)["getting_started"];
     guide_done_ = static_cast<std::uint32_t>(guide["done"].as_int(0)) & ((1u << static_cast<unsigned>(GuideStep::Count)) - 1u);
     guide_dismissed_ = guide["dismissed"].as_bool(false);
+    const std::string exp = (*doc)["experience"].as_string_or("");
+    for (int i = 0; i < static_cast<int>(Experience::Count); ++i)
+        if (exp == experience_name(static_cast<Experience>(i))) experience_ = static_cast<Experience>(i);
     const json::Value& ws = (*doc)["workspace"];
     if (ws.is_object()) {
         const std::string layout = ws["layout"].as_string_or("");
@@ -317,10 +320,10 @@ void Editor::load_preferences() {
             if (layout == layout_name(static_cast<Layout>(i))) layout_ = static_cast<Layout>(i);
         const json::Value& open = ws["panels"];
         if (open.is_array()) {
-            std::uint32_t mask = 0;
+            std::uint64_t mask = 0;
             for (std::size_t k = 0; k < open.size(); ++k)
                 for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
-                    if (open[k].as_string_or("") == panel_title(static_cast<Panel>(i))) mask |= 1u << i;
+                    if (open[k].as_string_or("") == panel_title(static_cast<Panel>(i))) mask |= std::uint64_t{1} << i;
             set_open_panels(mask);
             saved_panels_ = mask;
             panels_restored_ = true;
@@ -335,7 +338,7 @@ void Editor::load_preferences() {
             const json::Value& ps = c["panels"];
             for (std::size_t j = 0; ps.is_array() && j < ps.size(); ++j)
                 for (int i = 0; i < static_cast<int>(Panel::Count); ++i)
-                    if (ps[j].as_string_or("") == panel_title(static_cast<Panel>(i))) l.panels |= 1u << i;
+                    if (ps[j].as_string_or("") == panel_title(static_cast<Panel>(i))) l.panels |= std::uint64_t{1} << i;
             if (!l.name.empty()) custom_layouts_.push_back(std::move(l));
         }
     }
@@ -348,6 +351,7 @@ void Editor::save_preferences() const {
     guide.set("done", static_cast<double>(guide_done_));
     guide.set("dismissed", guide_dismissed_);
     doc.set("getting_started", std::move(guide));
+    doc.set("experience", experience_name(experience_));
     json::Value ws = json::Value::object();
     ws.set("layout", layout_name(layout_));
     json::Value open = json::Value::array();
