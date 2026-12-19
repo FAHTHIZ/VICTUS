@@ -697,7 +697,8 @@ Status Editor::write_prefab_asset(const Uuid& asset, const Prefab& prefab) {
     const assets::AssetRecord* rec = db_ ? db_->find(asset) : nullptr;
     if (!rec) return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
     const std::string text = json::stringify(prefab_to_json(prefab)) + "\n";
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), text));
+    // Transactional, like save_prefab_file: the replaced save becomes a Previous Version (ADR-0461).
+    VICTUS_TRY_STATUS(fs::write_safely(db_->source_path(*rec), text, {.validate = json::document_validator("victus.prefab")}));
     written_prefabs_[rec->path] = fnv1a64(text);
     if (thumbnails_) thumbnails_->invalidate(asset);
     prefab_levels_cache_.time = -1.0;
