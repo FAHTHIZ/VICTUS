@@ -1672,7 +1672,6 @@ private:
             return true;
         };
         for (bool next = true; next;) {
-            next = false;
             if (lines_ > kMaxLines) break;
             // A node may be reached again through a different exec input (a Gate's exit closing the
             // same gate), but never through the same one.
