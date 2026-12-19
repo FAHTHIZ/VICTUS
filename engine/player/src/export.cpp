@@ -96,7 +96,8 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         const auto holds_export = [&] {
             if (sfs::is_regular_file(out / "export.json", ec)) return true;
             for (const auto& entry : sfs::directory_iterator(out, ec))
-                if (entry.path().extension() == ".app" && sfs::is_regular_file(entry.path() / "Contents" / "Resources" / "export.json", ec))
+                if ((entry.path().extension() == ".app" && sfs::is_regular_file(entry.path() / "Contents" / "Resources" / "export.json", ec)) ||
+                    entry.path().extension() == ".AppImage")
                     return true;
             return false;
         };
@@ -105,15 +106,26 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     }
 
     const std::string bundle_mode = resolve_export_bundle(o.bundle, o.include_player);
-    if (bundle_mode.empty()) return make_error(ErrorCode::InvalidArgument, "bundle must be auto, app or none, not '" + o.bundle + "'");
-    if (bundle_mode == "app" && !o.include_player)
-        return make_error(ErrorCode::InvalidArgument, "a macOS app bundle needs the player (include_player)");
+    if (bundle_mode.empty())
+        return make_error(ErrorCode::InvalidArgument, "bundle must be auto, app, appimage or none, not '" + o.bundle + "'");
+    if (bundle_mode != "none" && !o.include_player)
+        return make_error(ErrorCode::InvalidArgument, "an app bundle or AppImage needs the player (include_player)");
+    const bool appimage = bundle_mode == "appimage";
+    std::string appimage_tool;
+    if (appimage) { // fail before the slow part when the tool is missing
+        auto tool = find_appimagetool();
+        if (!tool) return std::move(tool).error();
+        appimage_tool = std::move(tool).value();
+    }
     const std::string exe_base =
         o.executable_name.empty() ? executable_base_name(proj->settings().name) : executable_base_name(o.executable_name);
     // Where the pack, manifest and notices go (`res`) and where the player goes (`exe_dir`).
+    // AppImage (ADR-0439): an AppDir with everything in usr/bin, packed by appimagetool.
     const fs::Path bundle_dir = bundle_mode == "app" ? out / (exe_base + ".app") : fs::Path{};
-    const fs::Path res = bundle_dir.empty() ? out : bundle_dir / "Contents" / "Resources";
-    const fs::Path exe_dir = bundle_dir.empty() ? out : bundle_dir / "Contents" / "MacOS";
+    const fs::Path app_dir = appimage ? out / (exe_base + ".AppDir") : fs::Path{};
+    const fs::Path res = appimage ? app_dir / "usr" / "bin" : bundle_dir.empty() ? out : bundle_dir / "Contents" / "Resources";
+    const fs::Path exe_dir = appimage ? res : bundle_dir.empty() ? out : bundle_dir / "Contents" / "MacOS";
+    if (appimage) sfs::remove_all(app_dir, ec);
 
     ExportReport report;
     report.bundle = bundle_dir;
@@ -607,7 +619,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("engine_revision", build::git_revision());
     manifest.set("platform", std::format("{}-{}", build::platform(), build::architecture()));
     manifest.set("executable", report.executable.empty() ? std::string() : report.executable.filename().string());
-    manifest.set("bundle", bundle_dir.empty() ? std::string() : bundle_dir.filename().string());
+    manifest.set("bundle", appimage ? exe_base + ".AppImage" : bundle_dir.empty() ? std::string() : bundle_dir.filename().string());
     manifest.set("pack", std::format("{}/{}", kGameFolder, kPackFile));
     manifest.set("pack_bytes", static_cast<double>(report.pack_bytes));
     manifest.set("pack_version", static_cast<double>(pack::kPackVersion));
@@ -622,13 +634,27 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("files", std::move(files));
     manifest.set("plugins", std::move(plugin_names));
     VICTUS_TRY_STATUS(fs::write_text_atomic(res / "export.json", json::stringify(manifest, true) + "\n"));
+    if (appimage) {
+        render::Image img;
+        if (icon) img = *icon;
+        else {
+            auto def = render::decode_image(default_icon_png());
+            if (!def) return std::move(def).error();
+            img = std::move(def).value();
+        }
+        const fs::Path image = out / (exe_base + ".AppImage");
+        VICTUS_TRY_STATUS(build_appimage(appimage_tool, app_dir, exe_base, proj->settings().name, img, image));
+        sfs::remove_all(app_dir, ec);
+        report.bundle = image;
+        report.executable = image;
+    }
     VICTUS_LOG_INFO("export", "exported '{}' to {} ({} files, {} bytes)", proj->settings().name, out.string(), report.files,
                     report.pack_bytes);
     return report;
 }
 
 std::string resolve_export_bundle(std::string_view bundle, bool include_player) {
-    if (bundle == "app" || bundle == "none") return std::string(bundle);
+    if (bundle == "app" || bundle == "appimage" || bundle == "none") return std::string(bundle);
     if (!bundle.empty() && bundle != "auto") return {};
 #if defined(__APPLE__)
     return include_player ? "app" : "none";

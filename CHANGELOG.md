@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Linux AppImage exports (ADR-0439): `victus export --bundle appimage` packs a game into one `<Game>.AppImage` with its name and icon, using appimagetool.
 - Game icons on Windows executables (ADR-0438): `victus export` on Windows writes the project's `window.icon` into the game's `.exe`, so Explorer, shortcuts and the taskbar show it instead of the VICTUS icon.
 - macOS application bundles (ADR-0437): on macOS `victus export` writes `<Game>.app` with an Info.plist and an `.icns` icon made from `window.icon`; `--bundle app|none` overrides it. The player finds its game from its real executable path instead of `argv[0]`.
 - Video recording (ADR-0436): `victus run <project> --frames N --video clip.mp4` records the run with its audio through ffmpeg (`.mp4`, `.webm`, `.mov`, `.mkv`, `.gif`); `--video-fps` picks 60, 30, 20, 15 ... frames per second.

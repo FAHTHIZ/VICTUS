@@ -3122,6 +3122,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0439: Linux AppImage exports
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** A Linux export was a folder with an executable and `game/`. Players had to unpack an archive, keep the folder together and start the binary from a terminal or file manager; there was no name or icon for the desktop, and sharing meant zipping a folder. AppImage is the distribution-neutral single-file format Linux players already know.
+
+**Decision.** `victus export --bundle appimage` (`ExportOptions::bundle = "appimage"`) writes the export into `<Name>.AppDir/usr/bin` (player, `game/`, `export.json`, notices), adds an `AppRun` launcher script, a freedesktop entry (`Categories=Game;`), and a 256 px PNG icon from `window.icon` or the VICTUS icon (also as `.DirIcon`), then runs appimagetool to write `<Name>.AppImage` and removes the AppDir. appimagetool is found through `VICTUS_APPIMAGETOOL` or `PATH` before anything is exported, so a missing tool fails at once with a link to it; `APPIMAGE_EXTRACT_AND_RUN=1` is set so it also works without FUSE (containers, CI). The engine links nothing new. `auto` stays a plain folder on Linux because the tool is optional.
+
+**Consequences.** The 3D horror template exports to a 72 MB AppImage that runs with `--frames 2` and writes a screenshot. A failed appimagetool run keeps the AppDir for inspection. The AppImage is not signed (no `--sign`), has no update information and does not install a menu entry; players on systems without FUSE 2 or 3 need `--appimage-extract-and-run` or `APPIMAGE_EXTRACT_AND_RUN=1`, as with any AppImage.
+
 ### ADR-0438: Game icon in exported Windows executables
 
 **Status:** Accepted (2026-12-19).

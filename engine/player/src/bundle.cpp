@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/player/bundle.hpp"
 
+#include "victus/core/process.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -66,6 +69,15 @@ render::Image resize(const render::Image& src, std::uint32_t size) {
             }
         }
     return dst;
+}
+
+// appimagetool's ARCH names for this build.
+[[maybe_unused]] const char* build_arch() {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return "aarch64";
+#else
+    return "x86_64";
+#endif
 }
 
 void put_be32(std::vector<std::uint8_t>& out, std::uint32_t v) {
@@ -250,6 +262,60 @@ Status set_windows_executable_icon(const fs::Path& exe, std::span<const std::uin
     if (!EndUpdateResourceW(u, FALSE)) return make_error(ErrorCode::IoError, last_error_text("EndUpdateResource"));
     return {};
 #endif
+}
+
+Result<std::string> find_appimagetool() {
+    if (const char* env = std::getenv("VICTUS_APPIMAGETOOL"); env && *env) return std::string(env);
+    for (const char* name : {"appimagetool", "appimagetool-x86_64.AppImage", "appimagetool-aarch64.AppImage"})
+        if (auto found = process::find_executable(name)) return std::move(found).value();
+    return make_error(ErrorCode::NotFound, "--bundle appimage needs appimagetool (https://github.com/AppImage/appimagetool/releases) "
+                                           "on PATH or VICTUS_APPIMAGETOOL set to it; --bundle none writes a plain folder");
+}
+
+std::string linux_desktop_entry(std::string_view display_name, std::string_view executable) {
+    // Desktop entry values cannot contain newlines; Name is free text, Exec/Icon are our base name.
+    std::string name;
+    for (const char c : display_name) name += (c == '\n' || c == '\r') ? ' ' : c;
+    return std::format("[Desktop Entry]\nType=Application\nName={}\nExec={}\nIcon={}\nCategories=Game;\nTerminal=false\n", name,
+                       executable, executable);
+}
+
+Status build_appimage(const std::string& tool, const fs::Path& app_dir, std::string_view executable, std::string_view display_name,
+                      const render::Image& icon, const fs::Path& out_file) {
+    const std::string exe(executable);
+    VICTUS_TRY_STATUS(fs::write_text_atomic(app_dir / "AppRun", "#!/bin/sh\n# VICTUS game launcher (ADR-0439)\nHERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
+                                                                "exec \"$HERE/usr/bin/" + exe + "\" \"$@\"\n"));
+    std::error_code ec;
+    std::filesystem::permissions(app_dir / "AppRun", std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+                                                         std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+                                                         std::filesystem::perms::others_exec, ec);
+    VICTUS_TRY_STATUS(fs::write_text_atomic(app_dir / (exe + ".desktop"), linux_desktop_entry(display_name, exe)));
+    auto png = render::encode_png(resize(icon, 256));
+    if (!png) return std::move(png).error();
+    VICTUS_TRY_STATUS(fs::write_atomic(app_dir / (exe + ".png"), *png));
+    VICTUS_TRY_STATUS(fs::write_atomic(app_dir / ".DirIcon", *png));
+    // AppImage tools need FUSE unless told to extract themselves (containers, CI).
+#if !defined(_WIN32)
+    ::setenv("APPIMAGE_EXTRACT_AND_RUN", "1", 0);
+    ::setenv("ARCH", build_arch(), 0);
+#endif
+    std::filesystem::remove(out_file, ec);
+    process::LaunchOptions lo;
+    lo.args = {tool, "--no-appstream", app_dir.string(), out_file.string()};
+    auto child = process::ChildProcess::spawn(lo);
+    if (!child) return std::move(child).error();
+    (*child)->close_stdin();
+    // Drain stdout so a chatty tool cannot block on a full pipe.
+    while (true) {
+        auto line = (*child)->read_line(-1);
+        if (!line) break;
+    }
+    const auto code = (*child)->wait(-1);
+    if (!code || *code != 0 || !std::filesystem::is_regular_file(out_file, ec))
+        return make_error(ErrorCode::IoError, "appimagetool failed (exit " + (code ? std::to_string(*code) : std::string("?")) + "); the AppDir is kept in " + app_dir.string());
+    std::filesystem::permissions(out_file, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec |
+                                               std::filesystem::perms::others_exec, std::filesystem::perm_options::add, ec);
+    return {};
 }
 
 Result<std::vector<std::uint8_t>> make_icns(const render::Image& source) {
