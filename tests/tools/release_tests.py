@@ -56,6 +56,9 @@ def fake_root(tmp: Path, version: str = "0.3.0", changelog: str = CHANGELOG) -> 
     (root / "samples" / "arena" / ".victus").mkdir(parents=True)
     (root / "samples" / "arena" / "victus.project").write_text("{}\n")
     (root / "samples" / "arena" / ".victus" / "cache.bin").write_text("cache\n")
+    (root / "third_party" / "makehuman").mkdir(parents=True)
+    (root / "third_party" / "makehuman" / "base.obj.gz").write_bytes(b"obj")
+    (root / "third_party" / "makehuman" / "LICENSE.ASSETS.md").write_text("CC0\n")
     return root
 
 
@@ -156,7 +159,8 @@ class PackageTests(unittest.TestCase):
         self.assertIn(f"{original_id[2:]}.debug (victus)", (syms / "README.txt").read_text())
 
         for f in ["LICENSE", "README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.txt", "docs/USER_GUIDE.md",
-                  "samples/arena/victus.project", "RELEASE_NOTES.md", "bin/victus_player"]:
+                  "samples/arena/victus.project", "RELEASE_NOTES.md", "bin/victus_player",
+                  "data/makehuman/base.obj.gz", "data/makehuman/LICENSE.ASSETS.md"]:
             self.assertTrue((stage / f).is_file(), f)
         self.assertFalse((stage / "samples" / "arena" / ".victus").exists())
         self.assertIn("- crash reports", (stage / "RELEASE_NOTES.md").read_text())

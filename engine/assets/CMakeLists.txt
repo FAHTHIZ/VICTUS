@@ -32,3 +32,6 @@ victus_add_module(assets
         src/human_model.cpp
     DEPS VICTUS::Render VICTUS::Animation VICTUS::Physics VICTUS::Tilemap VICTUS::Terrain VICTUS::Human
     PRIVATE_DEPS victus_cgltf victus_ufbx victus_bc7enc victus_astcenc)
+# Development builds find the vendored MakeHuman CC0 data for .mhm imports in the source tree;
+# release archives ship it as data/makehuman (ADR-0431).
+target_compile_definitions(victus_assets PRIVATE VICTUS_MAKEHUMAN_SOURCE_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
