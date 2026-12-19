@@ -19,6 +19,7 @@
 #include "victus/core/math.hpp"
 #include "victus/core/result.hpp"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -156,5 +157,94 @@ struct BaseMesh {
 // Height of the body (max Y - min Y of the given vertices) in the mesh's units.
 [[nodiscard]] float mesh_height(std::span<const math::Vec3> positions, std::span<const std::uint32_t> vertices);
 [[nodiscard]] std::vector<std::uint32_t> face_vertices(const BaseMesh& mesh, std::span<const std::uint32_t> faces);
+
+// Reads a text file, or its gzip-compressed `path` + ".gz" copy (the vendored layout).
+[[nodiscard]] Result<std::string> read_text_maybe_gz(const fs::Path& path);
+
+// ---- rig ---------------------------------------------------------------------------------------
+//
+// MakeHuman's reference skeleton (`default.mhskel`, 163 bones) places every joint at the mean of
+// a vertex group, so it fits any shape made from targets; `default_weights.mhw` holds its skin
+// weights. rig_human uses both to turn a shaped hm08 body into a VICTUS Humanoid: the same
+// 60-joint layout, names, rest pose (A-pose, arms 40 degrees from vertical) and joint frames as
+// the shipped Orion and Nova characters (tools/characters/fit.py, ADR-0179), so every Humanoid
+// animation plays on it.
+
+struct Rig {
+    struct Bone {
+        std::string name;
+        std::string head, tail; // joint names
+        std::int32_t parent{-1};
+    };
+    std::vector<Bone> bones;    // parents before children
+    std::map<std::string, std::vector<std::uint32_t>, std::less<>> joints;
+    std::vector<std::vector<std::pair<std::uint32_t, float>>> weights; // per bone
+    [[nodiscard]] std::int32_t find(std::string_view bone) const noexcept;
+    // Mean of the joint's vertex group (zero when unknown or out of range).
+    [[nodiscard]] math::Vec3 joint_position(std::span<const math::Vec3> v, std::string_view joint) const noexcept;
+};
+
+[[nodiscard]] Result<Rig> parse_rig(std::string_view mhskel_json, std::string_view mhw_json);
+// Reads `dir`/default.mhskel and `dir`/default_weights.mhw (or their .gz copies).
+[[nodiscard]] Result<Rig> read_rig(const fs::Path& dir);
+
+// Linear blend skinning with MakeHuman/BVH semantics: `rotations` (one per bone, identity when
+// shorter) are world-aligned local rotations; a bone turns its subtree about its head joint.
+[[nodiscard]] std::vector<math::Vec3> pose_mesh(std::span<const math::Vec3> rest, const Rig& rig,
+                                                std::span<const math::Quat> rotations);
+
+// One VICTUS Humanoid joint in glTF space (metres, Y up, +Z forward, feet on y = 0).
+struct HumanoidJoint {
+    std::string name;
+    std::int32_t parent{-1};
+    math::Vec3 head, tail;
+    math::Quat rest; // world rest rotation: local +Y along head->tail, zero roll
+};
+
+// The VICTUS Humanoid layout as (name, parent) pairs: 21 core joints, twist and finger joints,
+// Jaw and eyes (60 joints).
+[[nodiscard]] std::vector<std::pair<std::string, std::int32_t>> humanoid_layout();
+
+struct RiggedHuman {
+    std::vector<math::Vec3> positions; // every base vertex, glTF space
+    std::vector<HumanoidJoint> joints;  // humanoid_layout() order
+    std::vector<std::array<std::uint16_t, 4>> skin_joints;
+    std::vector<std::array<float, 4>> skin_weights; // sum to 1
+    float scale{0.1f}; // base mesh units -> metres
+};
+
+struct RigOptions {
+    float height{0.0f}; // metres from soles to the top of the head; 0 keeps MakeHuman's size
+    bool a_pose{true};  // straighten the arms and close the stance like the shipped characters
+};
+
+// ---- proxies ------------------------------------------------------------------------------------
+//
+// A MakeHuman proxy (`.mhclo`: eyes, eyebrows, eyelashes, teeth, hair, clothes) binds each of its
+// vertices to a base-mesh triangle with barycentric weights plus an offset scaled by the body's
+// size along each axis, so it follows any shape (and pose) of the base.
+
+struct Proxy {
+    std::string name, obj_file;
+    std::vector<std::array<std::uint32_t, 3>> refs;
+    std::vector<math::Vec3> weights, offsets;
+    struct Scale {
+        std::uint32_t a{0}, b{0};
+        float reference{0}; // |a - b| along the axis on the original base; 0 = unscaled
+    };
+    std::array<Scale, 3> scale; // x, y, z
+};
+
+[[nodiscard]] Result<Proxy> parse_mhclo(std::string_view text);
+// Proxy vertex positions on `base` (any shape or pose of hm08). Refs past `base` give an error.
+[[nodiscard]] Result<std::vector<math::Vec3>> fit_proxy(const Proxy& proxy, std::span<const math::Vec3> base);
+// Skin weights for the proxy: the barycentric blend of its triangle's weights, top four kept.
+void proxy_skin(const Proxy& proxy, const struct RiggedHuman& human, std::vector<std::array<std::uint16_t, 4>>& joints,
+                std::vector<std::array<float, 4>>& weights);
+
+// `shaped` is the hm08 base after targets (apply_targets). Fails on a mesh or rig that does not
+// match hm08.
+[[nodiscard]] Result<RiggedHuman> rig_human(std::span<const math::Vec3> shaped, const BaseMesh& mesh, const Rig& rig,
+                                            const RigOptions& options = {});
 
 } // namespace victus::human

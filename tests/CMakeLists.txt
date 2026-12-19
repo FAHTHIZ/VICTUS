@@ -97,10 +97,12 @@ victus_add_test(victus_asset_tests
         assets/photo_mesh_tests.cpp
         assets/library_animation_tests.cpp
         assets/library_prop_tests.cpp
+        assets/human_model_tests.cpp
     DEPS VICTUS::Assets VICTUS::Project
     LABELS assets)
 target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
-    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    VICTUS_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
 
 victus_add_test(victus_robustness_tests
     SOURCES
@@ -436,7 +438,7 @@ victus_add_test(victus_animation_tests
 target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 victus_add_test(victus_human_tests
-    SOURCES human/human_tests.cpp
+    SOURCES human/human_tests.cpp human/rig_tests.cpp
     DEPS VICTUS::Human
     LABELS human)
 target_compile_definitions(victus_human_tests PRIVATE VICTUS_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
