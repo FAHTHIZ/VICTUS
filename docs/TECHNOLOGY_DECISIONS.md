@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0428: MakeHuman's height, proportions and breast macros
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** ADR-0423 left out four MakeHuman macro sliders: Height, BodyProportions, BreastSize and BreastFirmness. `.mhm` files that set them loaded but looked different from MakeHuman, and generated women had one fixed bust. MakeHuman ships CC0 targets for them, weighted by gender, age, muscle and weight like the universal targets.
+
+**Decision:** `Phenotype` gains `height`, `proportions`, `breast_size` and `breast_firmness` (0..1, 0.5 average), read from and written to `.mhm` under MakeHuman's modifier names. `macro_targets` weights them with MakeHuman's min/average/max split (`max(0, 1 - 2v)`, `max(0, 2v - 1)`, the rest average) times the gender, age, muscle and weight weights, emitting only the files upstream has: `min/maxheight` for every age, `uncommon/idealproportions` from child age up, and `{min,average,max}cup-{min,average,max}firmness` (except average-average) for women from child age up. `vendor_makehuman.py` adds the 468 targets from the pinned commit.
+
+**Consequences:** Saves from MakeHuman and MPFB2 now reproduce their height, proportions and bust, and the Studio creator can expose the full MakeHuman macro set. The repository grows by about 27 MB, mostly the height targets, which move every vertex. `rig_human` still normalises height when `RigOptions::height` is set; leave it at 0 to keep the Height slider's absolute size.
+
 ### ADR-0427: ARKit face shapes from MakeHuman's CC0 Faceunits 01 pack
 
 **Status:** Accepted (2026-12-19).
