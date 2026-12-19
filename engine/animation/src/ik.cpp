@@ -98,18 +98,70 @@ Vec3 clamp_direction(Vec3 d, Vec3 ref, float max_angle) noexcept {
 
 FabrikResult solve_fabrik(std::span<Vec3> p, Vec3 target, std::uint32_t max_iterations, float tolerance,
                           float max_bend) noexcept {
+    return solve_fabrik(p, target, FabrikOptions{.max_iterations = max_iterations, .tolerance = tolerance, .max_bend = max_bend});
+}
+
+namespace {
+// Turns the chain about the root-to-target axis so its bend faces `pole` (ADR-0479). A chain with
+// no bend away from that axis is bent slightly toward the pole first. Lengths are kept.
+void orient_toward_pole(std::span<Vec3> p, std::span<const float> len, Vec3 target, Vec3 pole) noexcept {
+    const std::size_t n = p.size();
+    if (n < 3) return;
+    const Vec3 root = p[0];
+    Vec3 axis = target - root;
+    if (length(axis) < kEps) axis = p[n - 1] - root;
+    if (length(axis) < kEps) return;
+    axis = normalize(axis);
+    const auto off_axis = [&](Vec3 v) { return v - axis * dot(v, axis); };
+    Vec3 want = off_axis(pole - root);
+    if (length(want) < kEps) return; // pole on the axis: no side to prefer
+    want = normalize(want);
+    Vec3 bend{};
+    for (std::size_t i = 1; i + 1 < n; ++i) bend = bend + off_axis(p[i] - root);
+    float total = 0;
+    for (const float l : len) total += l;
+    if (length(bend) < 1e-3f * std::max(total, kEps)) {
+        // Straight (or symmetric) chain: an arc toward the pole, a few percent of its length deep.
+        std::vector<Vec3> q(p.begin(), p.end());
+        for (std::size_t i = 1; i + 1 < n; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+            q[i] = q[i] + want * (0.05f * total * std::sin(std::numbers::pi_v<float> * t));
+        }
+        for (std::size_t i = 0; i + 1 < n; ++i) {
+            const Vec3 d = q[i + 1] - p[i];
+            p[i + 1] = p[i] + (length(d) > kEps ? normalize(d) : axis) * len[i];
+        }
+        return;
+    }
+    const Quat turn = rotation_between(normalize(bend), want); // both perpendicular to the axis
+    for (std::size_t i = 1; i < n; ++i) p[i] = root + turn.rotate(p[i] - root);
+}
+} // namespace
+
+FabrikResult solve_fabrik(std::span<Vec3> p, Vec3 target, const FabrikOptions& o) noexcept {
     FabrikResult out;
     const std::size_t n = p.size();
     if (n < 2) return out;
+    const std::uint32_t max_iterations = o.max_iterations;
+    const float tolerance = o.tolerance;
     std::vector<float> len(n - 1);
     float total = 0;
     for (std::size_t i = 0; i + 1 < n; ++i) total += len[i] = length(p[i + 1] - p[i]);
     const Vec3 root = p[0];
-    const bool limited = std::isfinite(max_bend) && max_bend < std::numbers::pi_v<float> - 1e-4f;
+    if (o.has_pole) orient_toward_pole(p, len, target, o.pole);
+    constexpr float kFree = std::numbers::pi_v<float> - 1e-4f;
+    std::vector<float> limit(n - 1);
+    bool limited = false;
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+        float l = i < o.joint_max_bend.size() ? o.joint_max_bend[i] : o.max_bend;
+        if (!std::isfinite(l)) l = std::numbers::pi_v<float>;
+        limit[i] = std::max(0.0f, l);
+        limited = limited || limit[i] < kFree;
+    }
     const Vec3 first_dir = len[0] > kEps ? (p[1] - p[0]) * (1.0f / len[0]) : Vec3{0, 1, 0};
     // Places joint i + 1 from joint i along `dir`, inside the cone around the previous bone.
     auto place = [&](std::size_t i, Vec3 dir) {
-        if (limited) dir = clamp_direction(dir, i == 0 ? first_dir : normalize(p[i] - p[i - 1]), max_bend);
+        if (limit[i] < kFree) dir = clamp_direction(dir, i == 0 ? first_dir : normalize(p[i] - p[i - 1]), limit[i]);
         p[i + 1] = p[i] + dir * len[i];
     };
     if (length(target - root) >= total) { // out of reach: straighten toward the target
@@ -128,7 +180,16 @@ FabrikResult solve_fabrik(std::span<Vec3> p, Vec3 target, std::uint32_t max_iter
     while (out.error > tolerance && out.iterations < max_iterations) {
         ++out.iterations;
         p[n - 1] = target; // backward: end on the target
-        for (std::size_t i = n - 1; i-- > 0;) p[i] = toward(p[i + 1], p[i], len[i], Vec3{0, -1, 0});
+        for (std::size_t i = n - 1; i-- > 0;) {
+            p[i] = toward(p[i + 1], p[i], len[i], Vec3{0, -1, 0});
+            // The bend at joint i + 1 is limited on the way back too, so the forward pass is not left
+            // with a pose it can only clamp away from the target (a stalled fixed point otherwise).
+            if (i + 2 < n && limit[i + 1] < kFree && len[i] > kEps) {
+                const Vec3 next_bone = normalize(p[i + 2] - p[i + 1]);
+                const Vec3 dir = clamp_direction((p[i + 1] - p[i]) * (1.0f / len[i]), next_bone, limit[i + 1]);
+                p[i] = p[i + 1] - dir * len[i];
+            }
+        }
         p[0] = root; // forward: root back in place (and the joint limits applied)
         for (std::size_t i = 0; i + 1 < n; ++i) {
             const Vec3 next = toward(p[i], p[i + 1], len[i], Vec3{0, 1, 0});
@@ -232,7 +293,8 @@ void register_ik_components() {
             .field(&IkConstraintComponent::weight, "weight", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&IkConstraintComponent::target, "target", {.tooltip = "Entity to reach; empty = target_position", .hint = "entity"})
             .field(&IkConstraintComponent::target_position, "target_position", {.speed = 0.01f, .tooltip = "World position (no target entity)"})
-            .field(&IkConstraintComponent::pole, "pole", {.tooltip = "two_bone: the knee/elbow bends toward this entity", .hint = "entity"})
+            .field(&IkConstraintComponent::pole, "pole",
+                   {.tooltip = "two_bone: the knee/elbow bends toward this entity; chain: the chain bends toward it", .hint = "entity"})
             .field(&IkConstraintComponent::match_rotation, "match_rotation", {.tooltip = "End joint takes the target entity's rotation"})
             .field(&IkConstraintComponent::chain_length, "chain_length", {.min = 0, .max = 64, .tooltip = "Parents the solver may rotate"})
             .field(&IkConstraintComponent::iterations, "iterations", {.min = 1, .max = 100})
@@ -242,6 +304,8 @@ void register_ik_components() {
             .field(&IkConstraintComponent::max_angle, "max_angle", {.min = 0, .max = 180, .speed = 0.5f, .tooltip = "look_at: degrees"})
             .field(&IkConstraintComponent::max_bend, "max_bend",
                    {.min = 0, .max = 180, .speed = 0.5f, .tooltip = "chain: largest bend at each joint, degrees (180 = free)"})
+            .field(&IkConstraintComponent::joint_limits, "joint_limits",
+                   {.tooltip = "chain: (joint, degrees) keys from the top of the chain, interpolated; empty = max_bend"})
             .commit();
     });
 }
@@ -325,8 +389,25 @@ IkStats apply_ik(Scene& scene) {
             } else {
                 for (std::size_t i = 0; i + 1 < n; ++i)
                     if (length(before[i + 1] - before[i]) < kEps) valid = false;
-                const FabrikResult r = solve_fabrik(after, target, std::max(1u, c.iterations), std::max(0.0f, c.tolerance),
-                                                    std::clamp(c.max_bend, 0.0f, 180.0f) * std::numbers::pi_v<float> / 180.0f);
+                constexpr float kRad = std::numbers::pi_v<float> / 180.0f;
+                FabrikOptions fo{.max_iterations = std::max(1u, c.iterations),
+                                 .tolerance = std::max(0.0f, c.tolerance),
+                                 .max_bend = std::clamp(c.max_bend, 0.0f, 180.0f) * kRad};
+                // Joint j's limit applies to the bone leaving joint j (index j).
+                std::vector<float> limits;
+                if (!c.joint_limits.empty()) {
+                    limits.resize(n - 1);
+                    for (std::size_t j = 0; j + 1 < n; ++j)
+                        limits[j] = std::clamp(scene::sample_curve(c.joint_limits, static_cast<float>(j), scene::kMaxListLength, c.max_bend),
+                                               0.0f, 180.0f) * kRad;
+                    fo.joint_max_bend = limits;
+                }
+                if (c.pole != Uuid{})
+                    if (const Entity pole = scene.find(c.pole); !pole.is_null()) {
+                        fo.has_pole = true;
+                        fo.pole = scene.world_matrix(pole).transform_point({});
+                    }
+                const FabrikResult r = solve_fabrik(after, target, fo);
                 if (!r.reached) ++stats.unreachable;
             }
             rotations_from_positions(before, after, world_rot);
@@ -363,6 +444,10 @@ void ik_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& emit) {
         if (!collect_chain(scene, end, count, chain)) return;
         for (std::size_t i = 0; i + 1 < chain.size(); ++i)
             emit(scene.world_matrix(chain[i]).transform_point({}), scene.world_matrix(chain[i + 1]).transform_point({}));
+        // Pole: a line from the middle of the chain to the pole entity.
+        if (c.pole != Uuid{} && c.solver != IkSolver::LookAt && chain.size() >= 3)
+            if (const Entity pole = scene.find(c.pole); !pole.is_null())
+                emit(scene.world_matrix(chain[chain.size() / 2]).transform_point({}), scene.world_matrix(pole).transform_point({}));
         Vec3 t;
         if (!target_of(scene, c, t, nullptr)) return;
         constexpr float s = 0.05f;

@@ -331,3 +331,110 @@ TEST_CASE("ik: IKConstraint serializes and runs after the animated pose") {
     ik_lines(leg.scene, [&](Vec3, Vec3) { ++lines; });
     CHECK(lines == 5); // two bones + three target cross strokes
 }
+
+// ---- ADR-0479: chain poles and per-joint limits ------------------------------------------------
+
+namespace {
+// Mean offset of the interior joints from the root-to-end line, projected on `side`.
+float bend_toward(const std::vector<Vec3>& p, Vec3 side) {
+    const Vec3 axis = math::normalize(p.back() - p.front());
+    float sum = 0;
+    for (std::size_t i = 1; i + 1 < p.size(); ++i) {
+        Vec3 d = p[i] - p.front();
+        d = d - axis * math::dot(d, axis);
+        sum += math::dot(d, side);
+    }
+    return sum / static_cast<float>(p.size() - 2);
+}
+std::vector<Vec3> straight_chain(std::size_t joints) {
+    std::vector<Vec3> p;
+    for (std::size_t i = 0; i < joints; ++i) p.push_back({0, static_cast<float>(i), 0});
+    return p;
+}
+} // namespace
+
+TEST_CASE("ik: a FABRIK pole decides which way a straight chain bends") {
+    for (const float side : {1.0f, -1.0f}) {
+        auto p = straight_chain(5); // 4 m along +Y
+        const FabrikResult r = solve_fabrik(p, {0, 2.5f, 0}, FabrikOptions{.max_iterations = 50, .tolerance = 1e-4f, .has_pole = true,
+                                                                          .pole = {side * 5.0f, 1.5f, 0}});
+        CHECK(r.reached);
+        CHECK(near(p.back(), {0, 2.5f, 0}, 2e-4f));
+        CHECK(bend_toward(p, {side, 0, 0}) > 0.2f); // bent toward the pole, not away or sideways
+        CHECK(std::abs(bend_toward(p, {0, 0, 1})) < 0.05f);
+        for (std::size_t i = 0; i + 1 < p.size(); ++i) CHECK(near(math::length(p[i + 1] - p[i]), 1.0f, 1e-4f));
+    }
+}
+
+TEST_CASE("ik: a FABRIK pole turns an existing bend to its side and keeps the limits") {
+    // Bent toward +Z; the pole on -X turns the bend there.
+    std::vector<Vec3> p{{0, 0, 0}, {0, 1, 0.3f}, {0, 2, 0.4f}, {0, 3, 0.3f}, {0, 4, 0}};
+    for (std::size_t i = 1; i < p.size(); ++i) p[i] = p[i - 1] + math::normalize(p[i] - p[i - 1]); // unit bones
+    const float limit = 40.0f * kPi / 180.0f;
+    const FabrikResult r = solve_fabrik(p, {0, 3.0f, 0}, FabrikOptions{.max_iterations = 60, .tolerance = 1e-4f, .max_bend = limit,
+                                                                       .has_pole = true, .pole = {-4, 2, 0}});
+    CHECK(r.error < 0.05f);
+    CHECK(bend_toward(p, {-1, 0, 0}) > 0.2f);
+    for (std::size_t i = 1; i + 1 < p.size(); ++i) CHECK(angle_between(p[i] - p[i - 1], p[i + 1] - p[i]) <= limit + 1e-3f);
+}
+
+TEST_CASE("ik: per-joint FABRIK limits hold each joint to its own cone") {
+    auto p = straight_chain(5);
+    // A stiff base (5 degrees) and a loose tip (90 degrees).
+    const std::vector<float> limits{5 * kPi / 180, 5 * kPi / 180, 90 * kPi / 180, 90 * kPi / 180};
+    const FabrikResult r = solve_fabrik(p, {2.0f, 2.5f, 0}, FabrikOptions{.max_iterations = 80, .tolerance = 1e-4f, .joint_max_bend = limits});
+    (void)r;
+    CHECK(angle_between(p[1] - p[0], {0, 1, 0}) <= 5 * kPi / 180 + 1e-3f);
+    CHECK(angle_between(p[1] - p[0], p[2] - p[1]) <= 5 * kPi / 180 + 1e-3f);
+    // The loose joints do the work: the end is far closer than a uniformly stiff chain gets.
+    auto q = straight_chain(5);
+    const FabrikResult stiff = solve_fabrik(q, {2.0f, 2.5f, 0}, FabrikOptions{.max_iterations = 80, .tolerance = 1e-4f, .max_bend = 5 * kPi / 180});
+    CHECK(math::length(p.back() - Vec3{2.0f, 2.5f, 0}) < stiff.error * 0.5f);
+    // Missing entries fall back to max_bend; the old overload equals the options form.
+    auto a = straight_chain(4), b = straight_chain(4);
+    (void)solve_fabrik(a, {1, 2, 0.5f}, 20, 1e-4f, 0.6f);
+    (void)solve_fabrik(b, {1, 2, 0.5f}, FabrikOptions{.max_iterations = 20, .tolerance = 1e-4f, .max_bend = 0.6f});
+    for (std::size_t i = 0; i < a.size(); ++i) CHECK(near(a[i], b[i], 1e-6f));
+}
+
+TEST_CASE("ik: IKConstraint chain uses the pole entity and joint_limits keys") {
+    Scene scene;
+    std::vector<Entity> tail{scene.create("Tail0")};
+    for (int i = 1; i < 5; ++i) {
+        tail.push_back(scene.create("Tail" + std::to_string(i), tail.back()));
+        scene.world().get<Transform>(tail.back())->position = {0, 1, 0};
+    }
+    const Entity pole = scene.create("Pole");
+    scene.world().get<Transform>(pole)->position = {0, 1.5f, -5}; // behind (-Z)
+    auto& c = scene.world().add<IkConstraintComponent>(tail.back());
+    c.solver = IkSolver::Chain;
+    c.chain_length = 4;
+    c.iterations = 50;
+    c.tolerance = 1e-4f;
+    c.target_position = {0, 2.5f, 0};
+    c.pole = scene.uuid(pole);
+    IkStats st = apply_ik(scene);
+    CHECK(st.solved == 1);
+    std::vector<Vec3> pos;
+    for (const Entity e : tail) pos.push_back(world_pos(scene, e));
+    CHECK(near(pos.back(), {0, 2.5f, 0}, 2e-3f));
+    CHECK(bend_toward(pos, {0, 0, -1}) > 0.2f);
+
+    // joint_limits: keys (joint, degrees); the base joint cannot leave its input direction.
+    for (std::size_t i = 0; i < tail.size(); ++i) scene.world().get<Transform>(tail[i])->rotation = {};
+    auto& c2 = *scene.world().get<IkConstraintComponent>(tail.back());
+    c2.pole = {};
+    c2.target_position = {2.0f, 2.5f, 0};
+    c2.joint_limits = {{0, 0.0f}, {1, 0.0f}, {2, 120.0f}};
+    (void)apply_ik(scene);
+    CHECK(near(world_dir(scene, tail[0], {0, 1, 0}), {0, 1, 0}, 2e-3f));
+
+    // Serialized with the component (and read back).
+    const json::Value saved = scene.save_entity(tail.back());
+    const json::Value& jl = saved["components"]["IKConstraint"]["joint_limits"];
+    REQUIRE(jl.is_array());
+    CHECK(jl.size() == 3);
+    scene.world().get<IkConstraintComponent>(tail.back())->joint_limits.clear();
+    REQUIRE(scene.restore_entity(saved));
+    CHECK(scene.world().get<IkConstraintComponent>(scene.find(scene.uuid(tail.back())))->joint_limits.size() == 3);
+}
