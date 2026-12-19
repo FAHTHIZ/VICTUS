@@ -8,6 +8,7 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -622,4 +623,116 @@ TEST_CASE("navigation: large levels build tiled navmeshes and rebuild only touch
     CHECK(nav.stats().builds == 3);
     CHECK(nav.agent_state(agent).reached);
     CHECK(horizontal(s.world().get<Transform>(agent)->position, {30, 0, 20}) < 0.6f);
+}
+
+namespace {
+// Two 8 x 8 platforms with a 2 m gap between x = -1 and x = 1, and a NavLink across it.
+Entity gap_level(Scene& s, bool bidirectional = true) {
+    box(s, {-5, -0.5f, 0}, {8, 1, 8}, "West");
+    box(s, {5, -0.5f, 0}, {8, 1, 8}, "East");
+    const Entity link = s.create("Jump");
+    s.world().get<Transform>(link)->position = {0, 0, 0};
+    NavLinkComponent l;
+    l.start = {-1.6f, 0, 0};
+    l.end = {1.6f, 0, 0};
+    l.bidirectional = bidirectional;
+    s.world().add<NavLinkComponent>(link, l);
+    return link;
+}
+} // namespace
+
+TEST_CASE("navigation: NavLinks connect gaps; one-way links and disabling them (ADR-0417)") {
+    for (const float tile : {0.0f, 3.0f}) {
+        CAPTURE(tile);
+        Scene s;
+        const Entity link = gap_level(s);
+        if (tile > 0) s.world().add<NavMeshSurfaceComponent>(s.create("Navigation")).tile_size = tile;
+        NavigationSystem nav;
+        REQUIRE(nav.ensure_built(s).ok());
+        CHECK(nav.stats().links == 1);
+        std::vector<math::Vec3> path;
+        bool partial = true;
+        REQUIRE(nav.find_path({-6, 0, 0}, {6, 0, 0}, path, &partial));
+        CHECK_FALSE(partial);
+        CHECK(horizontal(path.back(), {6, 0, 0}) < 0.3f);
+        bool at_start = false, at_end = false;
+        for (const auto& p : path) at_start |= horizontal(p, {-1.6f, 0, 0}) < 0.3f, at_end |= horizontal(p, {1.6f, 0, 0}) < 0.3f;
+        CHECK(at_start);
+        CHECK(at_end);
+        REQUIRE(nav.find_path({6, 0, 0}, {-6, 0, 0}, path, &partial));
+        CHECK_FALSE(partial); // bidirectional
+        std::vector<DebugLine> lines;
+        nav.debug_lines(lines);
+        CHECK(std::count_if(lines.begin(), lines.end(), [](const DebugLine& l) { return l.color.r > 0.9f && l.color.g < 0.5f; }) >= 9);
+
+        // one way: the drop can be taken east but not climbed back
+        s.world().get<NavLinkComponent>(link)->bidirectional = false;
+        REQUIRE(nav.ensure_built(s).ok());
+        REQUIRE(nav.find_path({-6, 0, 0}, {6, 0, 0}, path, &partial));
+        CHECK_FALSE(partial);
+        REQUIRE(nav.find_path({6, 0, 0}, {-6, 0, 0}, path, &partial));
+        CHECK(partial);
+
+        // disabled (or removed): the gap splits the level again
+        s.world().get<NavLinkComponent>(link)->enabled = false;
+        REQUIRE(nav.ensure_built(s).ok());
+        CHECK(nav.stats().links == 0);
+        REQUIRE(nav.find_path({-6, 0, 0}, {6, 0, 0}, path, &partial));
+        CHECK(partial);
+    }
+}
+
+TEST_CASE("navigation: agents cross a NavLink to reach the other side (ADR-0417)") {
+    Scene s;
+    (void)gap_level(s);
+    const Entity agent = s.create("Agent");
+    s.world().get<Transform>(agent)->position = {-6, 0, 0};
+    s.world().add<NavAgentComponent>(agent);
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    add_navigation_systems(sim, nav);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.set_destination(s, agent, {6, 0, 0}));
+    bool crossed = false;
+    int frames = 0;
+    for (; frames < 60 * 15 && !nav.agent_state(agent).reached; ++frames) {
+        sim.tick(s, 1.0f / 60.0f);
+        const math::Vec3 p = s.world().get<Transform>(agent)->position;
+        if (nav.agent_state(agent).on_link) {
+            crossed = true;
+            CHECK(std::fabs(p.z) < 0.5f); // straight along the link
+        }
+    }
+    CHECK(crossed);
+    CHECK(nav.agent_state(agent).reached);
+    CHECK_FALSE(nav.agent_state(agent).on_link);
+    CHECK(horizontal(s.world().get<Transform>(agent)->position, {6, 0, 0}) <= 0.25f);
+}
+
+TEST_CASE("navigation: CharacterController agents cross a NavLink without falling into the gap (ADR-0417)") {
+    auto world = physics::PhysicsWorld::create({});
+    REQUIRE(world.ok());
+    Scene s;
+    (void)gap_level(s);
+    const Entity npc = s.create("Npc");
+    s.world().get<Transform>(npc)->position = {-6, 0, 0};
+    s.world().add<physics::CharacterControllerComponent>(npc, physics::CharacterControllerComponent{});
+    NavAgentComponent a;
+    a.radius = 0.3f;
+    s.world().add<NavAgentComponent>(npc, a);
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    physics::add_physics_systems(sim, *world.value());
+    add_navigation_systems(sim, nav);
+    sim.tick(s, 1.0f / 60.0f);
+    REQUIRE(nav.set_destination(s, npc, {6, 0, 0}));
+    float min_y = 0;
+    for (int frames = 0; frames < 60 * 15 && !nav.agent_state(npc).reached; ++frames) {
+        sim.tick(s, 1.0f / 60.0f);
+        min_y = std::min(min_y, s.world().get<Transform>(npc)->position.y);
+    }
+    CHECK(nav.agent_state(npc).reached);
+    const math::Vec3 p = s.world().get<Transform>(npc)->position;
+    CHECK(horizontal(p, {6, 0, 0}) <= 0.35f);
+    CHECK(min_y > -0.5f);
 }

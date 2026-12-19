@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0417: NavLink: authored off-mesh connections
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** Agents could only walk where Recast found continuous walkable ground. A gap between two roofs, a ledge to drop from or a ladder split the navmesh, so `set_destination` gave a partial path. Unity (NavMesh Link) and Unreal (Nav Link Proxy) let designers place such connections by hand, and VICTUS listed the lack of them as a limitation.
+
+**Decision:** A `NavLink` component holds a `start` and an `end` point in the entity's space, a `radius`, `bidirectional` and `enabled`. Enabled links are gathered with the colliders, take part in the change signature (so moving or editing one rebuilds) and in the per-tile hashes of the tiles around both ends, and are passed to Detour as off-mesh connections for every tile; Detour keeps each link in the tile where it starts and joins its end across tiles. DetourCrowd already walks agents along a connection. Agents placed on the surface follow it directly. Agents with a CharacterController are placed along the link each frame, which the physics layer treats as a teleport, and get their walking velocity back when they land. Their external-move sync is skipped while crossing. `AgentState::on_link` and `nav_state().on_link` expose the crossing, and the navmesh debug lines draw each link as an arc.
+
+**Consequences:** Levels with gaps, drops and ladders become reachable without fake geometry. Crossing is Detour's straight-line move at twice walking speed, with no jump arc, no hook to play a climb or jump animation and no per-link cost. Those are left for later.
+
 ### ADR-0416: `victus strings` fills the default string table from dialogue ids
 
 **Status:** Accepted (2026-12-19).

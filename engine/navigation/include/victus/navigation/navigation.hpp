@@ -55,6 +55,18 @@ struct NavAgentComponent {
     friend bool operator==(const NavAgentComponent&, const NavAgentComponent&) = default;
 };
 
+// A jump, drop, ladder or gap the navmesh cannot walk (ADR-0417): agents path through it and
+// cross from `start` to `end` (local to the entity) in a straight line, like Unity's NavMesh Link
+// and Unreal's Nav Link Proxy. Both ends must be within `radius` of the navmesh.
+struct NavLinkComponent {
+    math::Vec3 start{0, 0, 0};
+    math::Vec3 end{0, 0, 2};
+    float radius{0.5f};          // how far from each end the navmesh may be
+    bool bidirectional{true};    // false: only from start to end (a drop)
+    bool enabled{true};
+    friend bool operator==(const NavLinkComponent&, const NavLinkComponent&) = default;
+};
+
 struct NavStats {
     bool valid{false};               // a navmesh exists
     std::uint32_t source_triangles{0};
@@ -63,6 +75,7 @@ struct NavStats {
     std::uint32_t builds{0};         // total builds since creation
     std::uint32_t tiles{0};          // tiles in the live navmesh (1 for a single-tile mesh)
     std::uint32_t tiles_rebuilt{0};  // tiles cooked by the last build
+    std::uint32_t links{0};          // enabled NavLink connections in the last build
     double build_ms{0};
     bool building{false};            // a background build is in flight (ensure_built_async)
     std::uint32_t agents{0};
@@ -77,6 +90,7 @@ struct AgentState {
     math::Vec3 destination;
     math::Vec3 velocity;
     float remaining_distance{0};  // straight-line distance to the destination
+    bool on_link{false};          // crossing a NavLink right now
 };
 
 struct RaycastResult {
@@ -153,7 +167,7 @@ private:
     NavStats stats_;
 };
 
-// Registers "NavMeshSurface" and "NavAgent" (inspector category "Navigation"). Idempotent.
+// Registers "NavMeshSurface", "NavAgent" and "NavLink" (inspector category "Navigation"). Idempotent.
 void register_components();
 // Installs "navigation.update" (Phase::Update, after scripts so destinations set this frame apply).
 void add_navigation_systems(gameplay::Simulation& sim, NavigationSystem& nav);

@@ -76,6 +76,14 @@ struct Geometry {
         float bmax[3]{-FLT_MAX, -FLT_MAX, -FLT_MAX};
     };
     std::vector<Source> sources;
+    // NavLink off-mesh connections (ADR-0417), world space.
+    struct Link {
+        float a[3], b[3];
+        float radius{0.5f};
+        bool bidirectional{true};
+        std::uint64_t hash{0};
+    };
+    std::vector<Link> links;
     std::size_t source_vert_begin{0};
     void begin_source() { source_vert_begin = verts.size(); }
     void end_source() {
@@ -354,6 +362,12 @@ std::uint64_t geometry_signature(Scene& scene, const NavMeshSurfaceComponent& s)
         hs.value(mesh); // cached geometry: a reloaded mesh is a new object
         hs.bytes(&m, sizeof(m));
     });
+    scene.world().each<NavLinkComponent>([&](Entity e, NavLinkComponent& l) {
+        hs.value(e.bits());
+        hs.value(l.start), hs.value(l.end), hs.value(l.radius), hs.value(l.bidirectional), hs.value(l.enabled);
+        const math::Mat4 m = scene.world_matrix(e);
+        hs.bytes(&m, sizeof(m));
+    });
     each_static_heightfield(scene, s.layer_mask, [&](Entity e, const physics::StaticHeightfieldComponent& c) {
         hs.value(e.bits());
         // height_revision: in-place edits (run-time sculpting, holes) re-cook the touched tiles.
@@ -416,6 +430,35 @@ rcConfig make_grid_config(const Geometry& geo, const NavMeshSurfaceComponent& s,
     rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &cfg.width, &cfg.height);
     return cfg;
 }
+
+// Off-mesh connection arrays for dtCreateNavMeshData (Detour keeps those that start in the tile).
+struct LinkParams {
+    std::vector<float> verts, rads;
+    std::vector<unsigned short> flags;
+    std::vector<unsigned char> areas, dirs;
+    std::vector<unsigned int> ids;
+    explicit LinkParams(const Geometry& geo) {
+        for (std::size_t i = 0; i < geo.links.size(); ++i) {
+            const Geometry::Link& l = geo.links[i];
+            verts.insert(verts.end(), {l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2]});
+            rads.push_back(l.radius);
+            flags.push_back(kWalkFlag);
+            areas.push_back(RC_WALKABLE_AREA);
+            dirs.push_back(l.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
+            ids.push_back(static_cast<unsigned int>(i));
+        }
+    }
+    void apply(dtNavMeshCreateParams& p) const {
+        if (rads.empty()) return;
+        p.offMeshConVerts = verts.data();
+        p.offMeshConRad = rads.data();
+        p.offMeshConFlags = flags.data();
+        p.offMeshConAreas = areas.data();
+        p.offMeshConDir = dirs.data();
+        p.offMeshConUserID = ids.data();
+        p.offMeshConCount = static_cast<int>(rads.size());
+    }
+};
 
 // Tile grid of a tiled navmesh. Two builds with equal layouts can swap individual tiles.
 struct TileLayout {
@@ -496,6 +539,16 @@ std::vector<std::uint64_t> tile_hashes(const Geometry& geo, const TileLayout& L)
                 t = (t ^ src.hash) * 1099511628211ull + 0x9e3779b97f4a7c15ull;
             }
     }
+    for (const Geometry::Link& l : geo.links) // a link lives in the tiles of its ends
+        for (const float* p : {l.a, l.b}) {
+            int x0, z0, x1, z1;
+            tile_range(L, p[0] - l.radius, p[2] - l.radius, p[0] + l.radius, p[2] + l.radius, x0, z0, x1, z1);
+            for (int z = z0; z <= z1; ++z)
+                for (int x = x0; x <= x1; ++x) {
+                    std::uint64_t& t = h[static_cast<std::size_t>(z) * static_cast<std::size_t>(L.tw) + static_cast<std::size_t>(x)];
+                    t = (t ^ l.hash) * 1099511628211ull + 0x9e3779b97f4a7c15ull;
+                }
+        }
     return h;
 }
 
@@ -679,6 +732,17 @@ NavigationSystem::BuildJob NavigationSystem::gather(Scene& scene) {
         add_heightfield(geo, rigid(scene.world_matrix(e)), c);
         geo.end_source();
     });
+    scene.world().each<NavLinkComponent>([&](Entity e, NavLinkComponent& l) {
+        if (!l.enabled) return;
+        const math::Mat4 m = scene.world_matrix(e);
+        const math::Vec3 a = m.transform_point(l.start), b = m.transform_point(l.end);
+        Geometry::Link link{{a.x, a.y, a.z}, {b.x, b.y, b.z}, std::max(l.radius, 0.05f), l.bidirectional, 0};
+        Hasher hl;
+        hl.bytes(link.a, sizeof link.a), hl.bytes(link.b, sizeof link.b), hl.value(link.radius), hl.value(link.bidirectional);
+        link.hash = hl.h;
+        geo.links.push_back(link);
+    });
+    stats_.links = static_cast<std::uint32_t>(geo.links.size());
     ++stats_.builds;
     if (wants_tiles(geo, s)) {
         const rcConfig cfg = make_grid_config(geo, s, true);
@@ -787,6 +851,8 @@ bool build_tile(const Geometry& geo, const std::vector<int>& tris, const NavMesh
     p.cs = cfg.cs;
     p.ch = cfg.ch;
     p.buildBvTree = true;
+    const LinkParams links(geo);
+    links.apply(p);
     if (!dtCreateNavMeshData(&p, data, size)) return fail("detour data");
     return true;
 }
@@ -930,6 +996,8 @@ std::shared_ptr<NavigationSystem::Cooked> NavigationSystem::cook(BuildJob job) {
     p.cs = cfg.cs;
     p.ch = cfg.ch;
     p.buildBvTree = true;
+    const LinkParams links(geo);
+    links.apply(p);
     if (!dtCreateNavMeshData(&p, &out->data, &out->size)) return fail("detour data");
     out->polygons = static_cast<std::uint32_t>(o.pmesh->npolys);
     out->vertices = static_cast<std::uint32_t>(o.pmesh->nverts);
@@ -1248,6 +1316,7 @@ AgentState NavigationSystem::agent_state(Entity agent) const {
         s.velocity = vec(ca->vel);
         s.partial = ca->partial;
         s.remaining_distance = a.has_destination && !a.reached ? math::length(a.destination - vec(ca->npos)) : 0.0f;
+        s.on_link = ca->state == DT_CROWDAGENT_STATE_OFFMESH;
     }
     return s;
 }
@@ -1299,6 +1368,8 @@ void NavigationSystem::update(Scene& scene, float dt) {
             im.crowd->updateAgentParameters(a.idx, &p);
         }
         const math::Vec3 origin = scene.world_matrix(e).transform_point({});
+        // Crossing a NavLink: Detour moves the agent, the entity follows (no external moves).
+        if (im.crowd->getAgent(a.idx)->state == DT_CROWDAGENT_STATE_OFFMESH) return;
         if (math::length(origin - a.written) > 1e-3f) {
             dtCrowdAgent* ca = im.crowd->getEditableAgent(a.idx);
             const math::Vec3 target = Impl::nav_position(scene, e, a);
@@ -1345,8 +1416,15 @@ void NavigationSystem::update(Scene& scene, float dt) {
 
         auto* t = w.get<scene::Transform>(e);
         if (!t) continue;
-        if (a.character) {
+        const bool on_link = ca->state == DT_CROWDAGENT_STATE_OFFMESH;
+        if (a.character && !on_link) {
             if (physics_world) physics_world->move_character(e, a.reached || !a.has_destination ? math::Vec3{} : math::Vec3{vel.x, 0, vel.z});
+        } else if (a.character) {
+            // On a link the character is placed along it (the controller sees a teleport each frame).
+            if (physics_world) physics_world->move_character(e, {});
+            const math::Vec3 p = vec(ca->npos);
+            const Entity parent = scene.parent(e);
+            t->position = parent.is_null() ? p : math::inverse(scene.world_matrix(parent)).transform_point(p);
         } else {
             math::Vec3 p = vec(ca->npos);
             p.y += a.params.base_offset;
@@ -1391,6 +1469,25 @@ void NavigationSystem::debug_lines(std::vector<DebugLine>& out, bool include_pat
             }
         }
     }
+    constexpr math::Color kLink{0.95f, 0.45f, 1.0f, 1.0f};
+    for (int t = 0; t < mesh.getMaxTiles(); ++t) { // NavLinks as arcs with a mark at the start
+        const dtMeshTile* tile = mesh.getTile(t);
+        if (!tile || !tile->header) continue;
+        for (int i = 0; i < tile->header->offMeshConCount; ++i) {
+            const dtOffMeshConnection& con = tile->offMeshCons[i];
+            const math::Vec3 a = vec(&con.pos[0]), b = vec(&con.pos[3]);
+            const float lift = 0.25f * math::length(b - a) + 0.2f;
+            math::Vec3 prev = a;
+            for (int k = 1; k <= 8; ++k) {
+                const float u = static_cast<float>(k) / 8.0f;
+                const math::Vec3 q = a + (b - a) * u + math::Vec3{0, lift * 4.0f * u * (1.0f - u), 0};
+                out.push_back({prev, q, kLink});
+                prev = q;
+            }
+            out.push_back({a, a + math::Vec3{0, 0.3f, 0}, kLink});
+            if (con.flags & DT_OFFMESH_CON_BIDIR) out.push_back({b, b + math::Vec3{0, 0.3f, 0}, kLink});
+        }
+    }
     if (!include_paths || !im.crowd) return;
     for (const auto& [e, a] : im.agents) {
         if (a.idx < 0 || !a.has_destination || a.reached) continue;
@@ -1431,6 +1528,13 @@ void register_components() {
             .field(&NavAgentComponent::avoidance, "avoidance", {.tooltip = "Steer around other agents"})
             .field(&NavAgentComponent::rotate, "rotate", {.tooltip = "Turn to face the movement direction"})
             .field(&NavAgentComponent::turn_speed, "turn_speed", {.min = 0, .max = 5000, .speed = 1, .tooltip = "degrees per second"})
+            .commit();
+        scene::Schema<NavLinkComponent>("NavLink", "Navigation")
+            .field(&NavLinkComponent::start, "start", {.speed = 0.01f, .tooltip = "Where agents step onto the link (local to the entity)"})
+            .field(&NavLinkComponent::end, "end", {.speed = 0.01f, .tooltip = "Where they land (local to the entity)"})
+            .field(&NavLinkComponent::radius, "radius", {.min = 0.05f, .max = 10, .speed = 0.01f, .tooltip = "How far from each end the navmesh may be (m)"})
+            .field(&NavLinkComponent::bidirectional, "bidirectional", {.tooltip = "Off: agents only go from start to end, as for a drop"})
+            .field(&NavLinkComponent::enabled, "enabled", {.tooltip = "Off: agents path as if the link were not there"})
             .commit();
     });
 }
