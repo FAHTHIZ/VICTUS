@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -75,6 +76,9 @@ struct ControllerState {
     // Root motion: the root node's horizontal (XZ) travel and yaw are taken out of the pose and
     // moved onto the Animator's entity instead (or reported to scripts), see docs/ANIMATION.md.
     bool root_motion{false};
+    // Where Studio's controller graph draws the state (ADR-0492); editor layout only, ignored at
+    // run time. Saved as "graph": [x, y]; unset states are laid out automatically.
+    std::optional<math::Vec2> graph;
     friend bool operator==(const ControllerState&, const ControllerState&) = default;
 };
 
@@ -215,6 +219,8 @@ class Controller {
     std::vector<ControllerState> states;
     std::vector<ControllerTransition> transitions;
     std::int32_t default_state{0};
+    // Studio graph position of the Any State node (ADR-0492; "any_state_graph": [x, y]).
+    std::optional<math::Vec2> any_state_graph;
     // Node whose motion root-motion states extract; empty = the model's first root node.
     std::string root_node;
     std::vector<ControllerLayer> layers; // applied in order after the base layer

@@ -66,6 +66,13 @@ Status set_layer_mask(Controller& c, std::int32_t layer, std::string_view node, 
 // succeeds. layer -1 edits the base machine (`c` itself).
 Status edit_machine(Controller& c, std::int32_t layer, const std::function<Status(Controller&)>& fn);
 
+// Graph layout (ADR-0492): where Studio draws a state (its stored "graph" position, else an
+// automatic grid slot) and the Any State node; setting one rounds to whole canvas units.
+inline constexpr math::Vec2 kGraphNodeSize{150.0f, 44.0f};
+[[nodiscard]] math::Vec2 graph_position(const Controller& c, std::int32_t state);
+[[nodiscard]] math::Vec2 any_state_position(const Controller& c);
+Status set_graph_position(Controller& c, std::int32_t state, math::Vec2 at); // state -1 = Any State
+
 // The checks a load runs (Controller::from_json(to_json())).
 Status validate(const Controller& c);
 

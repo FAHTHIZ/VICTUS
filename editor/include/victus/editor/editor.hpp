@@ -563,6 +563,20 @@ public:
     void select_controller_layer(std::int32_t layer) noexcept { ctrl_layer_ = layer; }
     [[nodiscard]] std::int32_t controller_layer() const noexcept { return ctrl_layer_; }
     [[nodiscard]] bool controller_dirty() const noexcept { return ctrl_doc_ && ctrl_doc_->dirty; }
+    // The Edit tab's graph (ADR-0492): where a node was drawn last frame (state -1 = Any State),
+    // whether a transition is being dragged out, and the link the graph makes (an any-state
+    // transition starts with a condition on the first trigger or bool so it is valid).
+    [[nodiscard]] std::optional<math::Vec4> controller_graph_node_screen(std::int32_t state) const {
+        if (state < -1) return std::nullopt;
+        const auto i = static_cast<std::size_t>(static_cast<std::int64_t>(state) + 1);
+        if (i >= ctrl_graph_screen_.size()) return std::nullopt;
+        return ctrl_graph_screen_[i];
+    }
+    [[nodiscard]] bool controller_graph_linking() const noexcept { return ctrl_link_from_ != -2; }
+    void start_controller_link(std::int32_t from) noexcept { ctrl_link_from_ = from; }
+    void frame_controller_graph() noexcept { ctrl_graph_fit_ = true; }
+    [[nodiscard]] float controller_graph_zoom() const noexcept { return ctrl_graph_zoom_; }
+    Status link_controller_states(std::int32_t from, std::int32_t to);
     // Why the edited controller would not load ("" when it would).
     [[nodiscard]] std::string controller_problem() const;
     Status save_controller();
@@ -2316,6 +2330,7 @@ private:
     void draw_animation_inspect(scene::Entity e);
     void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
     void draw_controller_layer(scene::Entity e, const animation::Controller& whole, std::int32_t layer);
+    void draw_controller_graph(const animation::Controller& c, std::int32_t layer, bool fill);
     struct ControllerDoc {
         std::string path;
         animation::Controller c;
@@ -2333,6 +2348,16 @@ private:
     int anim_tab_request_{0}; // 1 Inspect, 2 Edit (selected next frame)
     bool anim_edit_tab_drawn_{false};
     std::optional<animation::Controller> ctrl_drag_before_; // document before the held drag
+    // controller graph (ADR-0492)
+    math::Vec2 ctrl_graph_pan_{0.0f, 0.0f};
+    float ctrl_graph_zoom_{1.0f};
+    bool ctrl_graph_fit_{true};          // frame all nodes on the next draw
+    std::int32_t ctrl_graph_layer_{-2};  // machine the view was framed for
+    std::int32_t ctrl_graph_drag_{-2};  // node being moved (-1 Any State), -2 none
+    std::int32_t ctrl_link_from_{-2};   // node a new transition starts at, -2 when not linking
+    std::int32_t ctrl_graph_menu_{-2};  // node the context menu is for, -3 the empty canvas
+    math::Vec2 ctrl_graph_menu_at_{0.0f, 0.0f};
+    std::vector<math::Vec4> ctrl_graph_screen_; // [0] Any State, [i + 1] state i: x, y, w, h
     std::unordered_map<std::string, std::uint64_t> written_sequences_; // path -> hash of our last write
     // visual script graph editor (graph_panel.cpp)
     void draw_graph_editor();

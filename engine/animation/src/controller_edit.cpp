@@ -3,6 +3,7 @@
 #include "victus/animation/controller_edit.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <functional>
 #include <memory>
@@ -347,6 +348,34 @@ Status edit_machine(Controller& c, std::int32_t layer, const std::function<Statu
     m.parameters = c.parameters; // conditions and blend spaces resolve against the controller's
     if (auto st = fn(m); !st) return st;
     l.machine = std::make_shared<Controller>(std::move(m));
+    return {};
+}
+
+// ---- graph layout (ADR-0492) ----
+
+math::Vec2 graph_position(const Controller& c, std::int32_t state) {
+    if (valid_state(c, state)) {
+        if (const auto& g = c.states[static_cast<std::size_t>(state)].graph) return *g;
+        // Grid of four columns right of the Any State node, in state order.
+        const auto i = static_cast<float>(state);
+        const float col = std::fmod(i, 4.0f);
+        const float row = std::floor(i / 4.0f);
+        return {220.0f + col * 200.0f, 40.0f + row * 100.0f};
+    }
+    return any_state_position(c);
+}
+
+math::Vec2 any_state_position(const Controller& c) { return c.any_state_graph.value_or(math::Vec2{20.0f, 40.0f}); }
+
+Status set_graph_position(Controller& c, std::int32_t state, math::Vec2 at) {
+    if (!std::isfinite(at.x) || !std::isfinite(at.y)) return invalid("graph positions must be finite");
+    const math::Vec2 p{std::round(std::clamp(at.x, -1e6f, 1e6f)), std::round(std::clamp(at.y, -1e6f, 1e6f))};
+    if (state < 0) {
+        c.any_state_graph = p;
+        return {};
+    }
+    if (!valid_state(c, state)) return invalid("no such state");
+    c.states[static_cast<std::size_t>(state)].graph = p;
     return {};
 }
 

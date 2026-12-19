@@ -848,3 +848,32 @@ TEST_CASE("controller edit: layers, bone masks and layer machines (ADR-0489)") {
     CHECK(c.find_layer("Wave") < 0);
     round_trips(c);
 }
+
+TEST_CASE("controller edit: graph positions are saved, optional and validated (ADR-0492)") {
+    auto parsed = Controller::parse(kEditable, "edit.vanim");
+    REQUIRE(parsed);
+    Controller c = **parsed;
+    CHECK_FALSE(c.states[0].graph.has_value());
+    const math::Vec2 auto0 = graph_position(c, 0), auto1 = graph_position(c, 1);
+    CHECK(auto0.x != auto1.x); // distinct grid slots
+    REQUIRE(set_graph_position(c, 1, {310.4f, 95.6f}).ok());
+    REQUIRE(set_graph_position(c, -1, {5, 5}).ok());
+    CHECK(graph_position(c, 1).x == 310.0f);
+    CHECK(graph_position(c, 1).y == 96.0f);
+    CHECK_FALSE(set_graph_position(c, 99, {0, 0}).ok());
+    CHECK_FALSE(set_graph_position(c, 0, {std::numeric_limits<float>::quiet_NaN(), 0}).ok());
+    // Layer machines keep their own layout.
+    REQUIRE(edit_machine(c, 0, [](Controller& m) { return set_graph_position(m, -1, {7, 8}); }).ok());
+    round_trips(c);
+    const std::string text = json::stringify(c.to_json(), true);
+    auto again = Controller::parse(text, "edit.vanim");
+    REQUIRE(again);
+    CHECK((*again)->states[1].graph == std::optional<math::Vec2>(math::Vec2{310.0f, 96.0f}));
+    CHECK((*again)->any_state_graph == std::optional<math::Vec2>(math::Vec2{5.0f, 5.0f}));
+    CHECK((*again)->layers[0].machine->any_state_graph == std::optional<math::Vec2>(math::Vec2{7.0f, 8.0f}));
+    CHECK_FALSE((*again)->states[0].graph.has_value());
+    // Malformed positions fail with the element named.
+    auto bad = Controller::parse(R"({"states": [{"name": "A", "clip": "Idle", "graph": [1]}]})", "bad.vanim");
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().message.find("states[0]") != std::string::npos);
+}
