@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0425: Rigged MIMIC humans: MakeHuman's rig, weights and proxies, fitted in C++
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** ADR-0423 shapes the hm08 body but leaves a static mesh. The starter characters get their skeleton, skin weights, eyes and sockets from the offline Python pipeline in `tools/characters` (fit.py, build_characters.py), which cannot run in the engine or a shipped game. MakeHuman already solves rig fitting: its CC0 `default.mhskel` places every joint at the mean of reference vertices and `default_weights.mhw` paints the weights, and its `.mhclo` proxy format fits eyes, clothes and hair to any shaped body.
+
+**Decision:** `engine/human` reads `.mhskel`, `.mhw` and `.mhclo` and ports fit.py exactly (joint placement, the arm rest rotations, the bone map onto the 60-joint VICTUS Humanoid, twist weight redistribution, top-4 weights); tests compare against golden values from the Python pipeline. `assets::build_human_model` turns a `HumanSpec` into a `CookedModel` in the starter characters' layout: a Rig root, the skinned body, MakeHuman's CC0 high-poly eyes fitted by their proxy and bound rigidly to the eye joints, the eight sockets placed as build_characters.py places them, skin and eye materials, and optionally the clip library of a starter character retargeted by joint name (Hips translation scaled by hip height). `victus human [file.mhm] --out MODEL.gltf` exposes it on the command line.
+
+**Consequences:** Any MakeHuman or MPFB2 save becomes a character that passes `validate_character` and plays the shared controller and clips with no offline step, and the same code path can later drive a Studio creator. Materials are untextured factors (skin tone from the ethnicity mix) and there are no LODs or face morphs yet; clothes, hair and eyebrow proxies can be fitted with the same `.mhclo` code but are not vendored or loaded from `.mhm` yet.
+
 ### ADR-0424: TextRender draws text through a cached texture on a plane card
 
 **Status:** Accepted (2026-12-19).
