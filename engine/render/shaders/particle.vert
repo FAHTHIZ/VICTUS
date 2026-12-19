@@ -15,6 +15,8 @@ layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) out float v_distance; // view-space depth (clip w)
 layout(location = 3) out vec3 v_world;     // lit particles (ADR-0214)
+layout(location = 4) out vec2 v_uv_next;   // blended flipbooks (ADR-0493): the next frame
+layout(location = 5) flat out float v_blend; // 0 = one frame
 void main() {
     const vec2 corners[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 c = corners[gl_VertexIndex % 6];
@@ -25,10 +27,26 @@ void main() {
     gl_Position = frame.view_proj * vec4(world, 1.0);
     v_world = world;
     v_uv = c * vec2(0.5, -0.5) + 0.5;
-    if (in_params.z >= 17.0) { // flipbook: frames run left to right, top to bottom
-        float cols = floor(in_params.z / 16.0), rows = in_params.z - cols * 16.0;
-        float f = floor(in_params.y + 0.5);
-        v_uv = (v_uv + vec2(mod(f, cols), floor(f / cols))) / vec2(cols, rows);
+    v_uv_next = v_uv;
+    v_blend = 0.0;
+    float g = abs(in_params.z);
+    if (g >= 17.0) { // flipbook: frames run left to right, top to bottom
+        // negative: -(frames * 256 + grid), cross-fade frame y into the next (ADR-0493)
+        float frames = floor(g / 256.0);
+        g -= frames * 256.0;
+        float cols = floor(g / 16.0), rows = g - cols * 16.0;
+        bool blended = in_params.z < 0.0;
+        float f = blended ? floor(in_params.y) : floor(in_params.y + 0.5);
+        vec2 base = v_uv;
+        v_uv = (base + vec2(mod(f, cols), floor(f / cols))) / vec2(cols, rows);
+        if (blended) {
+            float n = frames > 0.0 ? frames : cols * rows;
+            float f1 = mod(f + 1.0, n);
+            v_uv_next = (base + vec2(mod(f1, cols), floor(f1 / cols))) / vec2(cols, rows);
+            v_blend = in_params.y - f;
+        } else {
+            v_uv_next = v_uv;
+        }
     }
     v_color = in_color;
     v_distance = gl_Position.w;

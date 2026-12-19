@@ -2147,3 +2147,56 @@ TEST_CASE("effect presets: prewarmed loops start developed; effects parent and s
     REQUIRE(r.load(json::parse(text).value()).ok());
     CHECK(r.find_by_name("Smoke Column") != scene::kNullEntity);
 }
+
+TEST_CASE("blended flipbooks carry the fraction toward the next frame (ADR-0493)") {
+    ParticleEmitterComponent c;
+    CHECK(flipbook_frame_blended(c, 0.5f, 1.0f, 0) == 0.0f);
+    CHECK(flipbook_grid(c) == 0.0f);
+    c.flipbook_columns = 4;
+    c.flipbook_rows = 2;
+    CHECK(flipbook_grid(c) == 4 * 16 + 2); // not blended: the plain grid
+    c.flipbook_blend = true;
+    CHECK(flipbook_grid(c) == -(8 * 256 + 4 * 16 + 2));
+    // Once over the life: frame centres at (i + 0.5) / 8; the first and last hold alone.
+    CHECK(near(flipbook_frame_blended(c, 0.0f, 1.0f, 0), 0.0f));
+    CHECK(near(flipbook_frame_blended(c, 0.25f, 1.0f, 0), 1.5f)); // 2 - 0.5
+    CHECK(near(flipbook_frame_blended(c, 1.0f, 1.0f, 0), 7.0f));  // last frame, no wrap to 0
+    CHECK(near(flipbook_frame_blended(c, 0.25f, 1.0f, 7), 0.5f)); // start offset wraps the integer part
+    // Looping at a rate blends the last frame into the first.
+    c.flipbook_fps = 10;
+    CHECK(near(flipbook_frame_blended(c, 0.75f, 1.0f, 0), 7.5f));
+    CHECK(near(flipbook_frame_blended(c, 0.84f, 1.0f, 0), 0.4f));
+    // The integer part always matches the nearest-frame mode's frame below it.
+    c.flipbook_fps = 0;
+    for (float a = 0.0f; a < 1.0f; a += 0.05f) {
+        const float f = flipbook_frame_blended(c, a, 1.0f, 0);
+        CHECK(f >= 0.0f);
+        CHECK(f < 8.0f);
+        CHECK(f - std::floor(f) < 1.0f);
+    }
+    // 2D sprites take the current (lower) frame of a blended billboard.
+    Billboard b;
+    b.grid = flipbook_grid(c);
+    b.frame = 4.9f;
+    const math::Vec4 uv = flipbook_uv(b); // frame 4: column 0, row 1
+    CHECK(near(uv.x, 0.0f));
+    CHECK(near(uv.y, 0.5f));
+    // Emitted billboards use the encoding and keep the motion.
+    Scene s;
+    const Entity e = s.create("Smoke");
+    auto& ec = s.world().add<ParticleEmitterComponent>(e);
+    ec.rate = 0;
+    ec.burst = 4;
+    ec.lifetime_min = ec.lifetime_max = 1.0f;
+    ec.flipbook_columns = ec.flipbook_rows = 4;
+    ec.flipbook_blend = true;
+    ParticleSystem sys;
+    sys.update(s, 0.0f);
+    sys.update(s, 0.3f);
+    const auto bs = billboards_of(s, e);
+    REQUIRE(bs.size() == 4);
+    for (const auto& x : bs) {
+        CHECK(x.grid == -(16 * 256 + 4 * 16 + 4));
+        CHECK(near(x.frame, 0.3f * 16 - 0.5f, 1e-3f));
+    }
+}

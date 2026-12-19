@@ -121,6 +121,9 @@ struct ParticleEmitterComponent {
     std::uint32_t flipbook_frames{0}; // frames used (0 = columns x rows)
     float flipbook_fps{0};            // 0: frames span each particle's life once; > 0: loop at this rate
     bool flipbook_random_start{false}; // each particle starts on a random frame
+    // Cross-fade each frame into the next (ADR-0493) so slow smoke and fire flipbooks play
+    // smoothly instead of stepping; costs a second texture fetch per pixel. 3D billboards only.
+    bool flipbook_blend{false};
     // Velocity stretch: a moving particle's length becomes size + speed x velocity_stretch
     // (seconds), aligned with its on-screen motion. 0 = square billboards that keep their spin.
     float velocity_stretch{0};
@@ -267,6 +270,12 @@ constexpr std::uint32_t kMaxSubEmitterEvents = 4096;
 [[nodiscard]] float max_speed_scale(const ParticleEmitterComponent& e);
 // Frame shown at `age` of `life` seconds, given the particle's start frame (exposed for tests).
 [[nodiscard]] std::uint32_t flipbook_frame(const ParticleEmitterComponent& e, float age, float life, std::uint32_t start);
+// Flipbook frame with its blend into the next one (ADR-0493): the integer part as flipbook_frame,
+// the fraction how far the particle is toward the next frame (0 on the last frame of a
+// once-over-life flipbook, which does not wrap).
+[[nodiscard]] float flipbook_frame_blended(const ParticleEmitterComponent& e, float age, float life, std::uint32_t start);
+// Billboard grid value for an emitter (0 when the flipbook is off; negative when blended).
+[[nodiscard]] float flipbook_grid(const ParticleEmitterComponent& e);
 // Usable frame count (columns x rows, clamped by flipbook_frames); 1 when the flipbook is off.
 [[nodiscard]] std::uint32_t flipbook_frame_count(const ParticleEmitterComponent& e);
 
@@ -276,8 +285,9 @@ struct Billboard {
     float size{0};
     math::Color color;
     float rotation{0}; // radians (screen plane; stretched particles point along their velocity)
-    float frame{0};    // flipbook frame
-    float grid{0};     // flipbook grid = columns * 16 + rows (0 = whole texture)
+    float frame{0};    // flipbook frame (with blending, the fraction is the mix into the next frame)
+    float grid{0};     // flipbook grid = columns * 16 + rows (0 = whole texture); blended (ADR-0493):
+                       // -(frames * 256 + columns * 16 + rows)
     float aspect{0};   // height / width along the rotated up axis (0 = square)
 };
 static_assert(sizeof(Billboard) == 48);
