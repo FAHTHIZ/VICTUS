@@ -465,6 +465,48 @@ struct FogVolumeComponent {
     bool visible{true};
 };
 
+// Post-process volume (ADR-0418), like Unity's Volume and Unreal's PostProcessVolume: while the
+// camera is inside the box (size scaled by the entity's transform), or everywhere when `global`,
+// the groups it overrides replace the scene Environment's values. Within `blend_distance` outside
+// the box it fades in; `weight` scales it; higher `priority` volumes apply on top of lower ones.
+struct PostProcessVolumeComponent {
+    bool enabled{true};
+    bool global{false};
+    math::Vec3 size{10.0f, 4.0f, 10.0f}; // metres
+    float blend_distance{2.0f};          // metres outside the box over which it fades in
+    float weight{1.0f};                  // 0..1
+    std::int32_t priority{0};
+    bool override_exposure{false};
+    float exposure_compensation{0.0f};   // EV
+    bool override_color{false};          // colour grading
+    float saturation{1.0f};
+    float contrast{1.0f};
+    float white_balance{6500.0f};
+    float white_balance_tint{0.0f};
+    bool override_vignette{false};
+    float vignette{0.25f};
+    bool override_bloom{false};
+    float bloom_intensity{0.05f};
+    float bloom_threshold{1.0f};
+    bool override_lens{false};           // lens distortion, chromatic aberration, film grain
+    float lens_distortion{0.0f};
+    float chromatic_aberration{0.0f};
+    float film_grain{0.0f};
+    bool override_fog{false};            // distance fog colour and amount (the fog mode stays the Environment's)
+    math::Color fog_color{0.62f, 0.72f, 0.85f, 1};
+    float fog_start{50.0f};
+    float fog_end{400.0f};
+    float fog_density{0.004f};
+    bool override_ao{false};
+    float ao_intensity{1.0f};
+};
+
+// How much a volume applies at `eye` (0..1): weight x the fade by distance outside the box.
+[[nodiscard]] float post_volume_factor(const PostProcessVolumeComponent& v, const math::Mat4& world, math::Vec3 eye);
+// The scene's environment seen from `eye`: `base` with every enabled PostProcessVolume blended in,
+// lowest priority first. Returns `base` unchanged when no volume applies.
+[[nodiscard]] EnvironmentComponent blend_post_volumes(scene::Scene& scene, const EnvironmentComponent& base, math::Vec3 eye);
+
 // Mirror (ADR-0282): a flat rectangle in the entity's local XY plane, reflecting towards local +Z,
 // sized by `size` times the entity's scale. Place it a few millimetres in front of its backing.
 // The nearest mirror in view takes the frame's planar reflection; others show fallback_color.
