@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0468: Content-addressed disk cache for runtime shader compiles
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** Surface shaders, material graphs, terrain and eye shading are compiled at runtime through `shadercompiler::compile_glsl` (glslang, then SPIRV-Cross for MSL and GLSL ES). Every project load and every exported-game start paid the full compile cost again. Unreal's DDC, Unity's ShaderCache and Godot's `.godot/shader_cache` all cache by a hash of the inputs and keep the cache outside version control.
+
+**Decision.** `compile_glsl` checks a disk cache before compiling and stores each successful result.
+- The key hashes a cache format number, `build::version()`, `build::git_revision()`, the stage, name, defines, `want_msl`, `want_essl` and the full source, with two 64-bit FNV-1a seeds (128 bits). The complete key material is stored in the entry and compared on read, so a hash collision cannot return the wrong shader. The cache is a local, non-adversarial store, so no cryptographic hash is needed.
+- Entries (`<key>.vxsc`) hold the magic `VXSC`, the format number, the key material, the resource counts and the SPIR-V, MSL and GLSL ES blobs, followed by a checksum. They are written with `fs::write_atomic`. A bad checksum, a truncated file, a different key or invalid SPIR-V is logged, the entry is deleted and the shader is recompiled. Failed compiles are never cached, so their diagnostics always come from a fresh compile.
+- The cache lives in one per-user folder, next to the shared cooked-asset cache, rather than inside each project: entries are content-addressed, so projects and exported games can share them safely. The default location can be overridden with `$VICTUS_SHADER_CACHE` (or turned off with `off`) or with `set_cache_directory`. Android has no default folder.
+- The folder is trimmed to 64 MiB, oldest first, the first time it is used in a process.
+- `cache_stats()` reports hits, glslang runs, writes and rejected entries.
+
+**Consequences.** A second load of the same shader runs no glslang work. Locally, the built-in shader compile test took 0.50 s with the cache off and 0.02 s with a warm cache. Writes that fail (read-only disk, full disk) only cost the cache. Because the key includes the git revision, every new engine build starts with a cold cache; a tarball build without git keys on the version only, so `kCacheFormat` must be bumped whenever the compiler output changes. Compiles still run on the calling thread (the off-render-thread compile is still open), and there is no cache for DXIL.
+
 ### ADR-0467: Noise NX through noise-c for encrypted multiplayer sessions
 
 **Status:** Accepted (2026-12-19). Supersedes the handshake part of ADR-0028.

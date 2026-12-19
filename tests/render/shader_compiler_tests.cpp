@@ -187,3 +187,114 @@ TEST_CASE("shader compiler: built-in shaders carry validated DXIL for their stag
     }
     CHECK(count == render::builtin_shaders().size());
 }
+
+// ADR-0468: the disk cache. A second compile of the same surface shader (a second project load)
+// runs no glslang; every input that changes the output changes the key; damaged entries are
+// rejected and recompiled; failures are never stored.
+TEST_CASE("shader compiler: disk cache hits on reload, keys on every input, survives damage") {
+    const std::filesystem::path previous = sc::cache_directory();
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "victus_shader_cache_test";
+    std::filesystem::remove_all(dir);
+    sc::set_cache_directory(dir);
+    sc::reset_cache_stats();
+
+    const std::string code = "void surface(SurfaceInput i, inout Surface s) { s.base_color *= 0.25; }\n";
+    const std::string src = render::surface_shader_source(code);
+    sc::CompileOptions o;
+    o.name = "cached.vshader";
+    o.want_essl = true;
+    auto first = sc::compile_glsl(src, sc::Stage::Fragment, o);
+    REQUIRE_MESSAGE(first.ok(), (first.ok() ? "" : first.error().message));
+    CHECK(sc::cache_stats().compiles == 1);
+    CHECK(sc::cache_stats().writes == 1);
+    CHECK(sc::cache_stats().hits == 0);
+
+    // "Second project load": identical output, zero glslang runs.
+    auto second = sc::compile_glsl(src, sc::Stage::Fragment, o);
+    REQUIRE(second.ok());
+    CHECK(sc::cache_stats().compiles == 1);
+    CHECK(sc::cache_stats().hits == 1);
+    CHECK(second->spirv == first->spirv);
+    CHECK(second->msl == first->msl);
+    CHECK(second->glsl_es == first->glsl_es);
+    CHECK(second->counts.samplers == first->counts.samplers);
+    CHECK(second->counts.uniform_buffers == first->counts.uniform_buffers);
+    CHECK(second->counts.storage_buffers == first->counts.storage_buffers);
+    CHECK(second->counts.storage_textures == first->counts.storage_textures);
+
+    // Every option that changes the output misses.
+    sc::CompileOptions no_essl = o;
+    no_essl.want_essl = false;
+    sc::CompileOptions no_msl = o;
+    no_msl.want_msl = false;
+    sc::CompileOptions defined = o;
+    defined.defines = {{"VICTUS_TEST_DEFINE", "1"}};
+    for (const sc::CompileOptions* v : {&no_essl, &no_msl, &defined}) {
+        const auto before = sc::cache_stats().compiles;
+        auto r = sc::compile_glsl(src, sc::Stage::Fragment, *v);
+        REQUIRE(r.ok());
+        CHECK(sc::cache_stats().compiles == before + 1);
+    }
+    CHECK(sc::cache_stats().hits == 1);
+    {
+        const auto before = sc::cache_stats().compiles;
+        REQUIRE(sc::compile_glsl(src + "\n// edited\n", sc::Stage::Fragment, o).ok());
+        CHECK(sc::cache_stats().compiles == before + 1);
+    }
+
+    // Damage every entry: flip a byte in the middle, truncate, garbage. Each is rejected, deleted
+    // and recompiled to the same result.
+    std::vector<std::filesystem::path> files;
+    for (const auto& e : std::filesystem::directory_iterator(dir)) files.push_back(e.path());
+    CHECK(files.size() == 5);
+    for (int mode = 0; mode < 3; ++mode) {
+        for (const auto& e : std::filesystem::directory_iterator(dir)) {
+            auto bytes = fs::read_binary(e.path());
+            REQUIRE(bytes.ok());
+            std::vector<std::uint8_t> b = *bytes;
+            if (mode == 0) b[b.size() / 2] ^= 0x5a;
+            if (mode == 1) b.resize(b.size() / 3);
+            if (mode == 2) b.assign(40, 0x41);
+            REQUIRE(fs::write_atomic(e.path(), b).ok());
+        }
+        const auto rejected = sc::cache_stats().rejected;
+        const auto compiles = sc::cache_stats().compiles;
+        auto again = sc::compile_glsl(src, sc::Stage::Fragment, o);
+        REQUIRE(again.ok());
+        CHECK(again->spirv == first->spirv);
+        CHECK(again->glsl_es == first->glsl_es);
+        CHECK(sc::cache_stats().rejected == rejected + 1);
+        CHECK(sc::cache_stats().compiles == compiles + 1);
+        auto hit = sc::compile_glsl(src, sc::Stage::Fragment, o);
+        REQUIRE(hit.ok());
+        CHECK(sc::cache_stats().compiles == compiles + 1);
+    }
+
+    // Failures are not stored: each retry runs glslang again and keeps its diagnostics.
+    const std::string bad = render::surface_shader_source("void surface(SurfaceInput i, inout Surface s) { s.nope = 1.0; }\n");
+    const auto writes = sc::cache_stats().writes;
+    const auto compiles = sc::cache_stats().compiles;
+    for (int i = 0; i < 2; ++i) {
+        std::vector<sc::Diagnostic> diags;
+        CHECK_FALSE(sc::compile_glsl(bad, sc::Stage::Fragment, o, &diags).ok());
+        CHECK_FALSE(diags.empty());
+    }
+    CHECK(sc::cache_stats().compiles == compiles + 2);
+    CHECK(sc::cache_stats().writes == writes);
+
+    // An empty directory turns the cache off; an unwritable one only costs the cache.
+    sc::set_cache_directory({});
+    {
+        const auto before = sc::cache_stats();
+        REQUIRE(sc::compile_glsl(src, sc::Stage::Fragment, o).ok());
+        CHECK(sc::cache_stats().compiles == before.compiles + 1);
+        CHECK(sc::cache_stats().hits == before.hits);
+    }
+    const std::filesystem::path blocker = dir / "not_a_dir";
+    REQUIRE(fs::write_atomic(blocker, std::vector<std::uint8_t>{1}).ok());
+    sc::set_cache_directory(blocker / "shaders");
+    CHECK(sc::compile_glsl(src, sc::Stage::Fragment, o).ok());
+
+    sc::set_cache_directory(previous);
+    std::filesystem::remove_all(dir);
+}

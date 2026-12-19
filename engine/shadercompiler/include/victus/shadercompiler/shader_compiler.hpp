@@ -5,6 +5,8 @@
 #pragma once
 #include "victus/core/result.hpp"
 
+#include <filesystem>
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -47,6 +49,31 @@ struct CompiledShader {
 // null) receives them individually.
 [[nodiscard]] Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const CompileOptions& options = {},
                                                   std::vector<Diagnostic>* diagnostics = nullptr);
+
+// ---- disk cache (ADR-0468) ----------------------------------------------------------------------
+// compile_glsl keeps successful results in a content-addressed disk cache, so loading a project
+// again (or another project using the same shaders) runs no glslang/SPIRV-Cross work. The key
+// covers the cache format, the engine version and git revision, the stage, name, defines, output
+// options and the full source. Entries carry a checksum; damaged, truncated or foreign files are
+// deleted and recompiled. Failed compiles are never cached.
+//
+// Default directory: $VICTUS_SHADER_CACHE, else the per-user cache next to the shared cooked-asset
+// cache (%LOCALAPPDATA%\VICTUS\Cache\shaders, ~/Library/Caches/VICTUS/shaders,
+// $XDG_CACHE_HOME/victus/shaders or ~/.cache/victus/shaders); none on Android until the app sets
+// one. VICTUS_SHADER_CACHE=off disables it. The folder is trimmed to 64 MiB (oldest files first)
+// the first time it is used in a process.
+inline constexpr std::uint64_t kShaderCacheLimitBytes = 64ull << 20;
+// Overrides the directory; an empty path turns the cache off.
+void set_cache_directory(std::filesystem::path dir);
+[[nodiscard]] std::filesystem::path cache_directory();
+struct CacheStats {
+    std::uint64_t hits{0};     // results read from disk
+    std::uint64_t compiles{0}; // glslang runs (misses, uncached calls and failures)
+    std::uint64_t writes{0};   // entries stored
+    std::uint64_t rejected{0}; // damaged entries deleted
+};
+[[nodiscard]] CacheStats cache_stats() noexcept;
+void reset_cache_stats() noexcept;
 
 // Resource counts of a SPIR-V module (bytes, as stored by CompiledShader::spirv).
 [[nodiscard]] Result<ResourceCounts> reflect(const std::vector<std::uint8_t>& spirv);

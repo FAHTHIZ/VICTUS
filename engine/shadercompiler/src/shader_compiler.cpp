@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/shadercompiler/shader_compiler.hpp"
 
+#include "victus/core/build_info.hpp"
+#include "victus/core/fs.hpp"
+#include "victus/core/hash.hpp"
+#include "victus/core/log.hpp"
+
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
 #include <SPIRV/GlslangToSpv.h>
@@ -8,6 +13,8 @@
 #include <spirv_msl.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -149,10 +156,12 @@ std::string essl_from_spirv(const std::vector<std::uint32_t>& words, Stage stage
     return text;
 }
 
-} // namespace
 
-Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const CompileOptions& options,
-                                    std::vector<Diagnostic>* diagnostics) {
+std::atomic<std::uint64_t> g_hits{0}, g_compiles{0}, g_writes{0}, g_rejected{0};
+
+Result<CompiledShader> compile_uncached(std::string_view source, Stage stage, const CompileOptions& options,
+                                        std::vector<Diagnostic>* diagnostics) {
+    g_compiles.fetch_add(1, std::memory_order_relaxed);
     ensure_initialized();
     const EShLanguage lang = language(stage);
     const std::string text(source);
@@ -233,6 +242,218 @@ Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const 
     }
     if (diagnostics) diagnostics->clear();
     return out;
+}
+
+// ---- disk cache ----
+
+// Bump when compile_uncached's output changes in a way the engine version would not capture.
+constexpr std::uint32_t kCacheFormat = 1;
+constexpr char kMagic[4] = {'V', 'X', 'S', 'C'};
+
+std::mutex g_cache_mutex;
+bool g_cache_resolved = false;
+bool g_cache_trimmed = false;
+std::filesystem::path g_cache_dir;
+
+std::filesystem::path default_cache_dir() {
+    if (const char* e = std::getenv("VICTUS_SHADER_CACHE")) {
+        const std::string_view v(e);
+        if (v == "off" || v == "0" || v == "none") return {};
+        if (!v.empty()) return std::filesystem::path(v);
+    }
+#if defined(_WIN32)
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) return std::filesystem::path(local) / "VICTUS" / "Cache" / "shaders";
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / "Library" / "Caches" / "VICTUS" / "shaders";
+#elif defined(__ANDROID__)
+    return {};
+#else
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return std::filesystem::path(xdg) / "victus" / "shaders";
+    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".cache" / "victus" / "shaders";
+#endif
+    return {};
+}
+
+// Removes the oldest entries until the folder is under the limit.
+void trim(const std::filesystem::path& dir) {
+    struct Entry {
+        std::filesystem::path path;
+        std::filesystem::file_time_type time;
+        std::uint64_t size;
+    };
+    std::vector<Entry> entries;
+    std::uint64_t total = 0;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != ".vxsc") continue;
+        std::error_code e2;
+        const auto size = it->file_size(e2);
+        const auto time = it->last_write_time(e2);
+        if (e2) continue;
+        entries.push_back({it->path(), time, size});
+        total += size;
+    }
+    if (total <= kShaderCacheLimitBytes) return;
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.time < b.time; });
+    for (const Entry& e : entries) {
+        if (total <= kShaderCacheLimitBytes) break;
+        if (std::filesystem::remove(e.path, ec)) total -= e.size;
+    }
+}
+
+std::filesystem::path active_cache_dir() {
+    std::lock_guard lock(g_cache_mutex);
+    if (!g_cache_resolved) {
+        g_cache_dir = default_cache_dir();
+        g_cache_resolved = true;
+    }
+    if (!g_cache_dir.empty() && !g_cache_trimmed) {
+        g_cache_trimmed = true;
+        trim(g_cache_dir);
+    }
+    return g_cache_dir;
+}
+
+struct Key {
+    std::uint64_t a{0}, b{0};
+    std::string material; // everything hashed, kept to rule out collisions on read
+};
+
+Key cache_key(std::string_view source, Stage stage, const CompileOptions& o) {
+    Key k;
+    std::string& m = k.material;
+    m = std::format("victus-shader-cache {}\n{}\n{}\nstage {}\nmsl {}\nessl {}\nname {}\n", kCacheFormat, build::version(), build::git_revision(),
+                    static_cast<int>(stage), o.want_msl ? 1 : 0, o.want_essl ? 1 : 0, o.name);
+    for (const auto& [n, v] : o.defines) m += std::format("define {}={}\n", n, v);
+    m += std::format("source {}\n", source.size());
+    m.append(source);
+    k.a = fnv1a64(m);
+    k.b = fnv1a64(m, 0x9e3779b97f4a7c15ull);
+    return k;
+}
+
+void put_u32(std::vector<std::uint8_t>& out, std::uint64_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+}
+void put_blob(std::vector<std::uint8_t>& out, std::span<const std::uint8_t> bytes) {
+    put_u32(out, bytes.size());
+    out.insert(out.end(), bytes.begin(), bytes.end());
+}
+std::span<const std::uint8_t> as_bytes(std::string_view s) { return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()}; }
+
+std::vector<std::uint8_t> encode(const Key& k, const CompiledShader& s) {
+    std::vector<std::uint8_t> out(kMagic, kMagic + 4);
+    put_u32(out, kCacheFormat);
+    put_blob(out, as_bytes(k.material));
+    put_u32(out, s.counts.samplers);
+    put_u32(out, s.counts.storage_textures);
+    put_u32(out, s.counts.storage_buffers);
+    put_u32(out, s.counts.uniform_buffers);
+    put_blob(out, s.spirv);
+    put_blob(out, as_bytes(s.msl));
+    put_blob(out, as_bytes(s.glsl_es));
+    const std::uint64_t sum = fnv1a64(std::span<const std::uint8_t>(out));
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(sum >> (8 * i)));
+    return out;
+}
+
+// False for anything that is not a complete entry for exactly this key.
+bool decode(std::span<const std::uint8_t> in, const Key& k, CompiledShader& s) {
+    if (in.size() < 4 + 4 + 8 || std::memcmp(in.data(), kMagic, 4) != 0) return false;
+    const std::size_t body = in.size() - 8;
+    std::uint64_t sum = 0;
+    for (int i = 0; i < 8; ++i) sum |= static_cast<std::uint64_t>(in[body + static_cast<std::size_t>(i)]) << (8 * i);
+    if (sum != fnv1a64(in.first(body))) return false;
+    std::size_t at = 4;
+    bool ok = true;
+    auto u32 = [&]() -> std::uint32_t {
+        if (at + 4 > body) {
+            ok = false;
+            return 0;
+        }
+        std::uint32_t v = 0;
+        for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(in[at + static_cast<std::size_t>(i)]) << (8 * i);
+        at += 4;
+        return v;
+    };
+    auto blob = [&]() -> std::span<const std::uint8_t> {
+        const std::uint32_t n = u32();
+        if (!ok || n > body - at) {
+            ok = false;
+            return {};
+        }
+        auto r = in.subspan(at, n);
+        at += n;
+        return r;
+    };
+    if (u32() != kCacheFormat) return false;
+    const auto material = blob();
+    if (!ok || material.size() != k.material.size() || std::memcmp(material.data(), k.material.data(), material.size()) != 0) return false;
+    s.counts.samplers = u32();
+    s.counts.storage_textures = u32();
+    s.counts.storage_buffers = u32();
+    s.counts.uniform_buffers = u32();
+    const auto spirv = blob();
+    const auto msl = blob();
+    const auto essl = blob();
+    if (!ok || at != body) return false;
+    if (spirv.size() < 20 || spirv.size() % 4 != 0 || spirv[0] != 0x03 || spirv[1] != 0x02 || spirv[2] != 0x23 || spirv[3] != 0x07) return false;
+    s.spirv.assign(spirv.begin(), spirv.end());
+    s.msl.assign(msl.begin(), msl.end());
+    s.glsl_es.assign(essl.begin(), essl.end());
+    return true;
+}
+
+} // namespace
+
+Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const CompileOptions& options,
+                                    std::vector<Diagnostic>* diagnostics) {
+    const std::filesystem::path dir = active_cache_dir();
+    if (dir.empty()) return compile_uncached(source, stage, options, diagnostics);
+    const Key key = cache_key(source, stage, options);
+    const std::filesystem::path file = dir / std::format("{:016x}{:016x}.vxsc", key.a, key.b);
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(file, ec)) {
+        if (auto bytes = fs::read_binary(file, 64ull << 20)) {
+            CompiledShader cached;
+            if (decode(*bytes, key, cached)) {
+                g_hits.fetch_add(1, std::memory_order_relaxed);
+                if (diagnostics) diagnostics->clear();
+                return cached;
+            }
+            g_rejected.fetch_add(1, std::memory_order_relaxed);
+            VICTUS_LOG_WARN("render", "shader cache: discarding damaged entry {}", file.string());
+            std::filesystem::remove(file, ec);
+        }
+    }
+    auto compiled = compile_uncached(source, stage, options, diagnostics);
+    if (compiled) {
+        std::filesystem::create_directories(dir, ec);
+        if (auto st = fs::write_atomic(file, encode(key, *compiled)); st) g_writes.fetch_add(1, std::memory_order_relaxed);
+        // A read-only or full disk only costs the cache, never the compile.
+    }
+    return compiled;
+}
+
+void set_cache_directory(std::filesystem::path dir) {
+    std::lock_guard lock(g_cache_mutex);
+    g_cache_dir = std::move(dir);
+    g_cache_resolved = true;
+    g_cache_trimmed = false;
+}
+
+std::filesystem::path cache_directory() { return active_cache_dir(); }
+
+CacheStats cache_stats() noexcept {
+    return {g_hits.load(std::memory_order_relaxed), g_compiles.load(std::memory_order_relaxed), g_writes.load(std::memory_order_relaxed),
+            g_rejected.load(std::memory_order_relaxed)};
+}
+
+void reset_cache_stats() noexcept {
+    g_hits = 0;
+    g_compiles = 0;
+    g_writes = 0;
+    g_rejected = 0;
 }
 
 Result<ResourceCounts> reflect(const std::vector<std::uint8_t>& spirv) {
