@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Dialogue choices can hold nested content (ADR-0481): lines, branches and further choices indented under a `*` choice play when it is picked, then follow its `-> section` or continue after the group. `<<set>>`/`<<event>>` directly under a choice still run on the pick. Changed: other indented lines under a choice now belong to it instead of following the group.
+
 - Sequencer keys can be copied, pasted and scaled (ADR-0480): Copy / Paste (Ctrl+C / Ctrl+V, pasting at the playhead onto the selected matching track) and Scale... (about the first key or the playhead, bezier slopes adjusted) act on the key selection as one undo step each.
 
 - IK chains take a pole and per-joint limits (ADR-0479): `IkConstraint` with `Chain` now bends toward its `pole` entity, and `joint_limits` (joint index, degrees keys) set a cone per joint; `solve_fabrik` gains a `FabrikOptions` overload. Limited chains now apply limits on both FABRIK passes, so they reach targets they used to stall short of.

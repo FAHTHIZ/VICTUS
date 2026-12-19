@@ -279,6 +279,16 @@ struct Compiler {
     };
     std::vector<IfFrame> ifs;
     bool in_choice{false};       // the previous statement was an option (or its command)
+    // Open choice groups, innermost last (ADR-0481). A group's options are the `*` lines at its
+    // indent; lines indented deeper than the group are the content of its latest option.
+    struct GroupFrame {
+        std::uint32_t choice_pc{0};
+        std::size_t indent{0};
+        int body_option{-1};     // option whose content is being compiled (-1 = none)
+        std::size_t body_ifs{0}; // open <<if>>s when that content started
+        std::vector<std::uint32_t> end_jumps; // content-ending jumps to patch to the group's end
+    };
+    std::vector<GroupFrame> groups;
     std::uint32_t line{0};
     std::string error;
 
@@ -416,7 +426,7 @@ struct Compiler {
         }
         // option commands are appended contiguously while the option is the last one parsed
         d.option_commands.push_back(std::move(ins));
-        d.program.back().options.back().commands_end = static_cast<std::uint32_t>(d.option_commands.size());
+        d.program[groups.back().choice_pc].options.back().commands_end = static_cast<std::uint32_t>(d.option_commands.size());
     }
 
     // Splits trailing `<<...>>` commands off a choice line.
@@ -464,7 +474,7 @@ struct Compiler {
         return true;
     }
 
-    void option(std::string_view s) {
+    void option(std::string_view s, std::size_t indent) {
         s = trim(s.substr(1));
         DialogueOption opt;
         opt.line = line;
@@ -503,9 +513,13 @@ struct Compiler {
         }
         if (!check_id(opt.tags)) return;
         opt.text = std::string(s);
-        if (!in_choice || d.program.empty() || d.program.back().op != Op::Choice) emit(Op::Choice);
+        // enter_line kept the group open only for an option at its indent with no open content.
+        if (groups.empty() || groups.back().indent != indent || groups.back().body_option >= 0) {
+            groups.push_back({.choice_pc = here(), .indent = indent});
+            emit(Op::Choice);
+        }
         opt.commands_begin = opt.commands_end = static_cast<std::uint32_t>(d.option_commands.size());
-        d.program.back().options.push_back(std::move(opt));
+        d.program[groups.back().choice_pc].options.push_back(std::move(opt));
         for (std::string_view c : cmds) command(c, true);
         in_choice = true;
     }
@@ -561,10 +575,72 @@ struct Compiler {
         if (d.program.empty() || (d.program.back().op != Op::End && !(d.program.back().op == Op::Jump && d.program.back().a == "END"))) emit(Op::End);
     }
 
+    static std::size_t indent_of(std::string_view raw) {
+        std::size_t n = 0;
+        for (const char c : raw) {
+            if (c == ' ') ++n;
+            else if (c == '\t') n += 4;
+            else break;
+        }
+        return n;
+    }
+    // Ends the content of the group's open option: it continues at its `-> target`, or after the
+    // group (patched when the group closes).
+    void close_body(GroupFrame& g) {
+        if (g.body_option < 0) return;
+        if (ifs.size() != g.body_ifs) {
+            line = ifs.back().line;
+            fail("<<if>> inside a choice's content needs its <<endif>> there too");
+            return;
+        }
+        const DialogueOption& o = d.program[g.choice_pc].options[static_cast<std::size_t>(g.body_option)];
+        if (o.target.empty()) {
+            g.end_jumps.push_back(here());
+            emit(Op::Jump);
+        } else {
+            emit(Op::Jump).a = o.target;
+        }
+        g.body_option = -1;
+    }
+    void close_group() {
+        GroupFrame g = std::move(groups.back());
+        groups.pop_back();
+        close_body(g);
+        for (std::uint32_t j : g.end_jumps) d.program[j].target = here();
+        for (DialogueOption& o : d.program[g.choice_pc].options) o.after_pc = here();
+    }
+    void close_groups() {
+        while (!groups.empty() && error.empty()) close_group();
+    }
+    // Closes groups and contents that a line at `indent` leaves. Returns true when the line is a
+    // leading option command (`<<set>>`/`<<event>>` indented under an option without content yet).
+    bool enter_line(std::size_t indent, bool option_line, bool option_command) {
+        while (!groups.empty() && error.empty()) {
+            GroupFrame& g = groups.back();
+            if (g.body_option >= 0) {
+                if (indent > g.indent) return false; // more content of the open option
+                close_body(g);
+                continue;
+            }
+            if (option_line && indent == g.indent) return false; // another option of this group
+            if (indent > g.indent) {
+                if (option_command && in_choice) return true;
+                g.body_option = static_cast<int>(d.program[g.choice_pc].options.size()) - 1;
+                g.body_ifs = ifs.size();
+                DialogueOption& o = d.program[g.choice_pc].options.back();
+                o.has_body = true;
+                o.body_pc = here();
+                return false;
+            }
+            close_group();
+        }
+        return false;
+    }
+
     void statement(std::string_view raw) {
-        const bool indented = !raw.empty() && is_space(raw.front());
         std::string_view s = trim(strip_comment(raw));
         if (s.empty()) return;
+        const std::size_t indent = indent_of(raw);
         if (s.front() == '#' && (s.size() == 1 || s[1] == ' ' || is_ident_start(s[1]))) {
             const std::string_view name = trim(s.substr(1));
             if (!valid_name(name)) {
@@ -575,14 +651,21 @@ struct Compiler {
                 fail("section '" + std::string(name) + "' is defined twice");
                 return;
             }
+            close_groups();
+            if (!error.empty()) return;
             close_section(); // statements before the first `#` already formed an implicit "start"
             d.sections.push_back({std::string(name), here()});
             in_choice = false;
             return;
         }
         if (d.sections.empty() && d.program.empty()) d.sections.push_back({"start", 0});
+        const bool is_command = s.substr(0, 2) == "<<";
+        const std::string_view head = is_command && s.size() >= 4 ? trim(s.substr(2, s.size() - 4)) : std::string_view{};
+        const bool option_command = is_command && (head.starts_with("set ") || head.starts_with("event ") || head.starts_with("emit "));
+        const bool leading_command = enter_line(indent, s.front() == '*', option_command);
+        if (!error.empty()) return;
         if (s.front() == '*') {
-            option(s);
+            option(s, indent);
             return;
         }
         if (s.substr(0, 2) == "<<") {
@@ -591,8 +674,7 @@ struct Compiler {
                 return;
             }
             const std::string_view body = s.substr(2, s.size() - 4);
-            const std::string_view head = trim(body);
-            if (in_choice && indented && (head.starts_with("set ") || head.starts_with("event ") || head.starts_with("emit "))) {
+            if (leading_command) {
                 command(body, true);
                 return;
             }
@@ -617,6 +699,8 @@ struct Compiler {
         if (d.sections.empty()) {
             d.sections.push_back({"start", 0});
         }
+        close_groups();
+        if (!error.empty()) return;
         close_section();
         if (d.program.empty() || d.program.back().op != Op::End) emit(Op::End);
         if (!error.empty()) return;
@@ -856,8 +940,10 @@ bool DialogueRunner::choose(std::size_t index) {
     const DialogueOption& o = dialogue_->program[pc_].options[choices_[index].option];
     exec_commands(o.commands_begin, o.commands_end);
     choices_.clear();
-    if (o.target.empty()) {
-        ++pc_;
+    if (o.has_body) {
+        pc_ = o.body_pc; // the content ends with a jump to the target or past the group
+    } else if (o.target.empty()) {
+        pc_ = o.after_pc;
     } else if (o.target_pc == kDialogueEnd) {
         state_ = DialogueState::Ended;
         return true;
@@ -989,7 +1075,7 @@ void DialogueRunner::run() {
                 choices_.push_back({localized(o.tags, o.text, o.line), i});
             }
             if (choices_.empty()) {
-                ++pc_; // nothing to offer: fall through
+                pc_ = ins.options.empty() ? pc_ + 1 : ins.options.front().after_pc; // nothing to offer: past the group
                 break;
             }
             state_ = DialogueState::Choice;
