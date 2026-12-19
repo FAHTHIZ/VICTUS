@@ -80,6 +80,7 @@ constexpr Blurb kBlurbs[] = {
     {"Light2D", "Lights sprites in a 2D scene"},
     {"MaterialOverrides", "Changes material colours and values just for this entity"},
     {"NavAgent", "Finds paths around obstacles and walks them"},
+    {"NavLink", "Lets agents jump a gap, drop off a ledge or climb a ladder"},
     {"NavMeshSurface", "Marks the ground AI can walk on"},
     {"NetworkIdentity", "Shares this entity with the other players online"},
     {"ParticleEmitter", "Sparks, smoke, fire, dust and other effects"},
