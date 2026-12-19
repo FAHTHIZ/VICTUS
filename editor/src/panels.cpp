@@ -555,6 +555,7 @@ void Editor::frame(float dt) {
         update_sequence_preview(dt);
         update_animation_preview(dt);
         update_effect_preview(dt);
+        update_ik_posing();
     }
     // Inspector property discovery follows script edits made in an external editor.
     (void)poll_imports(); // background imports that finished: swap them in (ADR-0189)
@@ -806,6 +807,7 @@ void Editor::draw_menu_bar() {
         ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
         ImGui::MenuItem("IK and Foot Placement", nullptr, &show_ik_);
+        if (bool live = ik_posing_enabled_; ImGui::MenuItem("IK Posing in Edit Mode", nullptr, &live)) set_ik_posing_enabled(live);
         ImGui::MenuItem("Bones", nullptr, &show_bones_);
         if (ImGui::BeginMenu("Effect Preview")) { // ADR-0484: particles simulate while editing
             if (ImGui::MenuItem("Selected Effect", nullptr, effect_preview_mode_ == EffectPreview::Selected)) set_effect_preview(EffectPreview::Selected);
@@ -2429,6 +2431,7 @@ void Editor::draw_inspector() {
         draw_prefab_section(e);
         if (!multi) draw_ragdoll_section(e);
         if (!multi) draw_foot_section(e);
+        if (!multi) draw_ik_rig_section(e);
         if (!multi) draw_skeleton_section(e);
         if (!multi) draw_vehicle_section(e);
         begin_inspector_frame(e);

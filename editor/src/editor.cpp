@@ -275,6 +275,7 @@ void Editor::close_project() {
     graph_error_.reset();
     graph_live_ = false;
     end_animation_preview();
+    end_ik_posing();
     edit_sprites_.reset();
     tilemaps_.reset();
     terrains_.reset();
@@ -397,6 +398,7 @@ void Editor::set_scene(std::unique_ptr<Scene> s, std::string path) {
     stop();
     end_sequence_preview(); // restores the outgoing scene before it goes away
     end_animation_preview();
+    end_ik_posing();
     gizmo_cancel();
     scene_ = std::move(s);
     scene_path_ = std::move(path);
@@ -435,6 +437,7 @@ Status Editor::save_scene() {
     sfs::create_directories(path->parent_path(), ec);
     end_sequence_preview(); // never save previewed transforms
     end_animation_preview();
+    end_ik_posing();
     VICTUS_TRY_STATUS(save_terrains());
     VICTUS_TRY_STATUS(scene_->save_file(*path));
     undo_.mark_saved();
@@ -1545,6 +1548,7 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     gizmo_cancel(); // a half-finished drag never leaks into play mode
     end_sequence_preview(); // play the authored scene, not the previewed pose
     end_animation_preview();
+    end_ik_posing();
     stop_effect_preview(); // Play starts every effect from its first frame
     // Commit any in-flight inspector edit to the authored scene first.
     if (pending_dirty_ && !pending_before_.empty()) record_edit("Edit", std::move(pending_before_));

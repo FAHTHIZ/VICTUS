@@ -1587,6 +1587,92 @@ TEST_CASE("studio feet: Add Foot Placement on Orion, undo, foot locking, and the
     CHECK(h.ed->foot_contact_count(robot) == 2);
 }
 
+TEST_CASE("studio IK rig: Add IK Rig on Orion, undo, live posing by moving a target, Keep Pose (ADR-0487)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "IkRig", "IkRig", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    h.ed->select(robot);
+    h.frames(2); // the "IK rig" card offers Add IK Rig
+    const scene::Entity hand = s.find_by_name("Hand.L");
+    REQUIRE_FALSE(hand.is_null());
+    const math::Quat hand_rest = s.world().get<scene::Transform>(hand)->rotation;
+    const math::Quat arm_rest = s.world().get<scene::Transform>(s.parent(hand))->rotation;
+
+    const std::size_t undo_before = h.ed->undo_stack().size();
+    const animation::IkRigReport r = h.ed->add_ik_rig(robot);
+    CHECK(r.constraints >= 4); // both hands and feet (and the head when the robot has one)
+    CHECK(h.ed->undo_stack().size() == undo_before + 1);
+    CHECK(h.ed->has_ik_rig(robot));
+    h.ed->undo();
+    CHECK_FALSE(h.ed->has_ik_rig(robot));
+    CHECK(s.world().get<animation::IkConstraintComponent>(s.find_by_name("Hand.L")) == nullptr);
+    CHECK(s.find_by_name("IK Target Hand.L").is_null());
+    h.ed->redo();
+    REQUIRE(h.ed->has_ik_rig(robot));
+    h.frames(2); // the card lists the targets
+    const scene::Entity target = s.find_by_name("IK Target Hand.L");
+    REQUIRE_FALSE(target.is_null());
+
+    // Selecting the target poses the robot live; moving it pulls the hand along.
+    h.ed->select(target);
+    h.frames(1);
+    CHECK(h.ed->ik_posing_root() == robot);
+    const math::Vec3 start = s.world_matrix(target).transform_point({});
+    const math::Vec3 goal = start + math::Vec3{0, 0.12f, 0.12f};
+    s.world().get<scene::Transform>(target)->position += math::Vec3{0, 0.12f, 0.12f}; // parent is unscaled
+    h.frames(2);
+    s.update_transforms();
+    const math::Vec3 reached = s.world_matrix(s.find_by_name("Hand.L")).transform_point({});
+    CHECK(math::length(reached - goal) < 0.03f);
+    CHECK_FALSE(s.world().get<scene::Transform>(s.parent(s.find_by_name("Hand.L")))->rotation == arm_rest);
+
+    // Leaving the character restores the authored pose: posing never edits the bones.
+    h.ed->select(scene::kNullEntity);
+    h.frames(1);
+    CHECK(h.ed->ik_posing_root().is_null());
+    CHECK(s.world().get<scene::Transform>(s.find_by_name("Hand.L"))->rotation == hand_rest);
+    CHECK(s.world().get<scene::Transform>(s.parent(s.find_by_name("Hand.L")))->rotation == arm_rest);
+
+    // Keep Pose writes the solved pose as one undo step; undo returns the authored pose.
+    h.ed->select(target);
+    h.frames(2);
+    const std::size_t undo_pose = h.ed->undo_stack().size();
+    CHECK(h.ed->keep_ik_pose());
+    CHECK(h.ed->undo_stack().size() == undo_pose + 1);
+    h.ed->select(scene::kNullEntity);
+    h.frames(1);
+    CHECK_FALSE(s.world().get<scene::Transform>(s.parent(s.find_by_name("Hand.L")))->rotation == arm_rest);
+    h.ed->undo();
+    CHECK(s.world().get<scene::Transform>(s.parent(s.find_by_name("Hand.L")))->rotation == arm_rest);
+
+    // Turning live posing off, or pressing Play, stops posing.
+    h.ed->select(target);
+    h.frames(1);
+    CHECK(h.ed->ik_posing_root() == robot);
+    h.ed->set_ik_posing_enabled(false);
+    h.frames(1);
+    CHECK(h.ed->ik_posing_root().is_null());
+    CHECK(s.world().get<scene::Transform>(s.parent(s.find_by_name("Hand.L")))->rotation == arm_rest);
+    h.ed->set_ik_posing_enabled(true);
+    h.frames(1);
+    h.ed->play();
+    h.frames(3);
+    CHECK(h.ed->ik_posing_root().is_null());
+    h.ed->stop();
+    h.frames(1);
+
+    // Remove takes the rig and its constraints in one undo step.
+    CHECK(h.ed->remove_ik_rig(robot) == r.constraints);
+    CHECK_FALSE(h.ed->has_ik_rig(robot));
+    h.ed->undo();
+    CHECK(h.ed->has_ik_rig(robot));
+}
+
 TEST_CASE("studio vehicle: Make Vehicle on a cube, undo removes the wheels, and the car simulates in play") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;
