@@ -1,0 +1,1104 @@
+{
+ "title": "Make a 2D platformer from an empty project",
+ "template": "empty2d",
+ "voice": "charon",
+ "poster": 508,
+ "assets": "tools/website/demos/assets",
+ "segments": [
+  {
+   "text": "Welcome to VICTUS. In this course we start from a completely empty 2D project, with nothing in it but a camera and a light, and we build a complete platformer level. A player who runs and double jumps, coins, a slime, spikes, a spring, a moving platform, a checkpoint and a goal flag. No template. Every click you see is made in the real Studio.",
+   "actions": [
+    [
+     0,
+     "chapter Your first 2D game | From an empty project to a finished level"
+    ]
+   ]
+  },
+  {
+   "text": "This is VICTUS Studio, with a project made from the Empty 2D template. On the left, the Hierarchy lists every object in the scene. Right now there is only the Main Camera and a Sun. In the middle is the viewport. On the right, the Inspector shows the components of whatever you select.",
+   "actions": [
+    [
+     1,
+     "panel hierarchy"
+    ],
+    [
+     4,
+     "select Main Camera"
+    ],
+    [
+     9,
+     "panel inspector"
+    ]
+   ]
+  },
+  {
+   "text": "The camera is orthographic: it looks straight at the scene with no perspective, and shows ten metres from bottom to top. In VICTUS, one unit is one metre, in 2D as well as in 3D.",
+   "actions": [
+    [
+     1,
+     "select Main Camera"
+    ],
+    [
+     4,
+     "camera 0 0 0 10"
+    ]
+   ]
+  },
+  {
+   "text": "Part one: bring in your art. Every file you drop on the Assets panel, or add with Import, is copied into your project and gets a stable ID, so you can rename and move it later without breaking anything.",
+   "actions": [
+    [
+     0,
+     "chapter Part 1 | Bring in your art"
+    ],
+    [
+     3.5,
+     "panel assets"
+    ]
+   ]
+  },
+  {
+   "text": "We import the starter pack from the website: a player, a slime, a coin, spikes, a spring, two flags, a cloud and a sky, plus a jump sound, a coin sound and some music. Pictures go to the textures folder, sounds to audio.",
+   "actions": [
+    [
+     0.5,
+     "import sky.png"
+    ],
+    [
+     1.2,
+     "import player.png"
+    ],
+    [
+     1.9,
+     "import slime.png"
+    ],
+    [
+     2.6,
+     "import coin.png"
+    ],
+    [
+     3.3,
+     "import spikes.png"
+    ],
+    [
+     4.0,
+     "import spring.png"
+    ],
+    [
+     4.7,
+     "import flag.png"
+    ],
+    [
+     5.4,
+     "import cloud.png"
+    ],
+    [
+     6.1,
+     "import jump.wav"
+    ],
+    [
+     6.8,
+     "import coin.wav"
+    ],
+    [
+     7.5,
+     "import music.wav"
+    ]
+   ]
+  },
+  {
+   "text": "First, the sky. In the Hierarchy, press Add, and choose Sprite. A sprite is a flat picture in the world. Name it Sky, give it the sky texture, and make it forty by fourteen metres, on layer minus ten, so it is drawn behind everything else.",
+   "actions": [
+    [
+     1.5,
+     "create sprite Sky"
+    ],
+    [
+     6,
+     "set Sprite {\"texture\": \"@textures/sky.png\", \"size\": [40, 14], \"layer\": -10}"
+    ],
+    [
+     9,
+     "camera 0 0 0 16"
+    ]
+   ]
+  },
+  {
+   "text": "A sky should not scroll away when the camera moves. Drag it onto the Main Camera to make it a child, and set its position to zero, zero, minus eleven. Now it travels with the view, far behind the level.",
+   "actions": [
+    [
+     1.5,
+     "parent Main Camera"
+    ],
+    [
+     5,
+     "move 0 0 -11"
+    ]
+   ]
+  },
+  {
+   "text": "Part two: solid ground. Add another sprite and call it Ground. Without a texture, a sprite is a plain rectangle, so tint it an earthy brown and stretch it to twenty four by six metres.",
+   "actions": [
+    [
+     0,
+     "chapter Part 2 | Solid ground"
+    ],
+    [
+     3.5,
+     "create sprite Ground"
+    ],
+    [
+     6,
+     "set Sprite {\"size\": [24, 6], \"tint\": [0.5, 0.32, 0.2, 1]}"
+    ],
+    [
+     9,
+     "move 2 -6 0"
+    ],
+    [
+     10,
+     "camera 2 -2 0 16"
+    ]
+   ]
+  },
+  {
+   "text": "A sprite is only a picture. For things to stand on it, it needs physics. Add a Rigid Body 2D and make it static, which means it never moves. Then add a Collider 2D the same size as the sprite. That is the shape physics actually touches.",
+   "actions": [
+    [
+     2,
+     "add RigidBody2D"
+    ],
+    [
+     4.5,
+     "set RigidBody2D {\"type\": \"static\"}"
+    ],
+    [
+     7,
+     "add Collider2D"
+    ],
+    [
+     9.5,
+     "set Collider2D {\"size\": [24, 6], \"friction\": 0.6}"
+    ]
+   ]
+  },
+  {
+   "text": "A thin strip of grass on top makes it read as ground. This one is a child of the Ground, so wherever the ground goes, the grass goes too. It sits two point eight five metres above the ground's centre.",
+   "actions": [
+    [
+     1,
+     "create sprite Grass"
+    ],
+    [
+     3,
+     "set Sprite {\"size\": [24, 0.3], \"tint\": [0.36, 0.72, 0.3, 1], \"layer\": 1}"
+    ],
+    [
+     5.5,
+     "parent Ground"
+    ],
+    [
+     7,
+     "move 0 2.85 0"
+    ]
+   ]
+  },
+  {
+   "text": "Now select the Ground and duplicate it with Control D, twice, for the second and third stretches of land. The copies keep their body, collider and grass. The gaps between them become pits the player has to jump over: a narrow one, then a wide one.",
+   "actions": [
+    [
+     1,
+     "select Ground"
+    ],
+    [
+     2.5,
+     "duplicate"
+    ],
+    [
+     3.2,
+     "rename Ground 2"
+    ],
+    [
+     4,
+     "move 29 -6 0"
+    ],
+    [
+     6,
+     "duplicate"
+    ],
+    [
+     6.7,
+     "rename Ground 3"
+    ],
+    [
+     7.5,
+     "move 60 -6 0"
+    ],
+    [
+     9,
+     "camera 31 -2 0 34"
+    ]
+   ]
+  },
+  {
+   "text": "Two tall invisible walls at the far ends keep the player inside the level. Each is just an empty object with a static body and a collider, one metre wide and eighteen tall.",
+   "actions": [
+    [
+     1,
+     "create empty Wall Left"
+    ],
+    [
+     2.5,
+     "move -10.5 2 0"
+    ],
+    [
+     3.5,
+     "add RigidBody2D"
+    ],
+    [
+     5,
+     "add Collider2D"
+    ],
+    [
+     6.5,
+     "set Collider2D {\"size\": [1, 18]}"
+    ],
+    [
+     8,
+     "duplicate"
+    ],
+    [
+     8.6,
+     "rename Wall Right"
+    ],
+    [
+     9.2,
+     "move 72.5 2 0"
+    ]
+   ]
+  },
+  {
+   "text": "Part three: the player. Add a sprite named Player, give it the player texture at point nine metres, on layer three so it is drawn in front, and put it at the start of the level.",
+   "actions": [
+    [
+     0,
+     "chapter Part 3 | The player"
+    ],
+    [
+     3.5,
+     "create sprite Player"
+    ],
+    [
+     6,
+     "set Sprite {\"texture\": \"@textures/player.png\", \"size\": [0.9, 0.9], \"layer\": 3}"
+    ],
+    [
+     8.5,
+     "move -6 -2.5 0"
+    ],
+    [
+     9.5,
+     "camera -3 -1 0 11"
+    ]
+   ]
+  },
+  {
+   "text": "To move with physics, the player needs a Character Controller 2D. It walks up slopes, stops at walls and falls with gravity. A gravity scale of two point six makes jumps snappy instead of floaty, and air control lets you steer while jumping.",
+   "actions": [
+    [
+     1.5,
+     "add CharacterController2D"
+    ],
+    [
+     6,
+     "set CharacterController2D {\"size\": [0.86, 0.9], \"gravity_scale\": 2.6, \"air_control\": 0.8}"
+    ]
+   ]
+  },
+  {
+   "text": "Now one click does the rest. Make it a, Player. VICTUS adds Platformer Movement for running and jumping, and Health. It makes the camera follow the player, and it adds Game Rules, which keeps the score, lives and timer, and draws them on screen.",
+   "actions": [
+    [
+     2,
+     "role Player"
+    ],
+    [
+     11,
+     "select Main Camera"
+    ],
+    [
+     14,
+     "select Player"
+    ]
+   ]
+  },
+  {
+   "text": "Platformer Movement has everything a platformer needs: speed, acceleration, jump height, coyote time and a jump buffer. Set the speed to seven, the jump speed to twelve and a half, and max jumps to two, for a double jump. Then pick the jump sound.",
+   "actions": [
+    [
+     6,
+     "set PlatformerMovement {\"speed\": 7, \"jump_speed\": 12.5, \"max_jumps\": 2}"
+    ],
+    [
+     11,
+     "set PlatformerMovement {\"jump_sound\": \"audio/jump.wav\"}"
+    ]
+   ]
+  },
+  {
+   "text": "Press Play to try it. Run with D, jump with Space, and press Space again in the air to double jump. Already, it feels like a game.",
+   "actions": [
+    [
+     1,
+     "play"
+    ],
+    [
+     3,
+     "key D down"
+    ],
+    [
+     4.2,
+     "tap Space"
+    ],
+    [
+     4.6,
+     "tap Space"
+    ],
+    [
+     5.6,
+     "key D up"
+    ],
+    [
+     6.2,
+     "key A down"
+    ],
+    [
+     7.0,
+     "key A up"
+    ],
+    [
+     7.4,
+     "tap Space"
+    ],
+    [
+     9.2,
+     "stop"
+    ]
+   ],
+   "hold": 10.2
+  },
+  {
+   "text": "Part four: platforms. A platform is a small ground. Add a sprite, tint it like wood, three metres by forty centimetres, and give it a static body and a collider.",
+   "actions": [
+    [
+     0,
+     "chapter Part 4 | Platforms"
+    ],
+    [
+     3.5,
+     "create sprite Platform"
+    ],
+    [
+     5,
+     "set Sprite {\"size\": [3, 0.4], \"tint\": [0.62, 0.42, 0.24, 1]}"
+    ],
+    [
+     6.5,
+     "move 23.5 -0.6 0"
+    ],
+    [
+     7,
+     "camera 25 -1 0 14"
+    ],
+    [
+     8,
+     "add RigidBody2D"
+    ],
+    [
+     8.8,
+     "set RigidBody2D {\"type\": \"static\"}"
+    ],
+    [
+     9.5,
+     "add Collider2D"
+    ]
+   ]
+  },
+  {
+   "text": "Turn on One Way on its collider. Now you can jump up through it from below and land on top, and hold down and jump to drop back through.",
+   "actions": [
+    [
+     1,
+     "set Collider2D {\"size\": [3, 0.4], \"one_way\": true}"
+    ]
+   ]
+  },
+  {
+   "text": "Duplicate it for a second, higher platform. This one should be solid from every side, so turn One Way off again.",
+   "actions": [
+    [
+     1,
+     "duplicate"
+    ],
+    [
+     1.7,
+     "rename Platform 2"
+    ],
+    [
+     2.4,
+     "move 27 1.6 0"
+    ],
+    [
+     4.5,
+     "set Collider2D {\"one_way\": false}"
+    ]
+   ]
+  },
+  {
+   "text": "Part five: coins. Add a sprite with the coin texture, half a metre wide. Turn on Unlit, so it always glows, whatever the lighting. Then, Make it a Coin. It gets a Collectible, which adds a point when the player touches it.",
+   "actions": [
+    [
+     0,
+     "chapter Part 5 | Coins"
+    ],
+    [
+     3.5,
+     "create sprite Coin"
+    ],
+    [
+     5,
+     "set Sprite {\"texture\": \"@textures/coin.png\", \"size\": [0.5, 0.5], \"unlit\": true, \"layer\": 2}"
+    ],
+    [
+     6.5,
+     "move -2 -2.3 0"
+    ],
+    [
+     7,
+     "camera -1 -1 0 11"
+    ],
+    [
+     11,
+     "role Coin"
+    ]
+   ]
+  },
+  {
+   "text": "Give it the coin sound. And add an Oscillator: it bobs the coin gently up and down, which tells the player it can be picked up.",
+   "actions": [
+    [
+     1,
+     "set Collectible {\"sound\": \"audio/coin.wav\"}"
+    ],
+    [
+     4,
+     "add Oscillator"
+    ],
+    [
+     5.5,
+     "set Oscillator {\"amplitude\": [0, 0.15, 0], \"frequency\": 0.8}"
+    ]
+   ]
+  },
+  {
+   "text": "Then duplicate the coin along the route. One before the spikes, a few high in the air where the spring throws you, one on each platform, and a trail across the wide pit, so the player knows where to jump.",
+   "actions": [
+    [
+     0.5,
+     "camera 22 0 0 30"
+    ],
+    [
+     1,
+     "duplicate"
+    ],
+    [
+     1.4,
+     "move 3 -2.3 0"
+    ],
+    [
+     2.2,
+     "duplicate"
+    ],
+    [
+     2.6,
+     "move 14 1.5 0"
+    ],
+    [
+     3.4,
+     "duplicate"
+    ],
+    [
+     3.8,
+     "move 17 2 0"
+    ],
+    [
+     4.6,
+     "duplicate"
+    ],
+    [
+     5.0,
+     "move 23.5 0.3 0"
+    ],
+    [
+     5.8,
+     "duplicate"
+    ],
+    [
+     6.2,
+     "move 27 2.5 0"
+    ],
+    [
+     7.0,
+     "duplicate"
+    ],
+    [
+     7.4,
+     "move 36 -2.3 0"
+    ],
+    [
+     8.2,
+     "duplicate"
+    ],
+    [
+     8.6,
+     "move 43 0.5 0"
+    ],
+    [
+     9.4,
+     "duplicate"
+    ],
+    [
+     9.8,
+     "move 46 0.5 0"
+    ],
+    [
+     10.6,
+     "duplicate"
+    ],
+    [
+     11.0,
+     "move 55 -2.3 0"
+    ]
+   ]
+  },
+  {
+   "text": "Part six: danger. Spikes are a sprite with the spikes texture, made a Hazard. Touching a hazard costs a heart and knocks the player back.",
+   "actions": [
+    [
+     0,
+     "chapter Part 6 | Danger"
+    ],
+    [
+     3.5,
+     "create sprite Spikes"
+    ],
+    [
+     5,
+     "set Sprite {\"texture\": \"@textures/spikes.png\", \"size\": [1.2, 0.5], \"layer\": 2}"
+    ],
+    [
+     6.5,
+     "move 8 -2.75 0"
+    ],
+    [
+     7,
+     "camera 8 -1 0 11"
+    ],
+    [
+     9,
+     "role Hazard"
+    ]
+   ]
+  },
+  {
+   "text": "A slime, on the second stretch of land. Make it an Enemy: it patrols back and forth, it hurts when it touches you, and jumping on its head stomps it. Its patrol goes four metres to the left and back, and it turns around at ledges instead of falling off.",
+   "actions": [
+    [
+     1,
+     "create sprite Slime"
+    ],
+    [
+     2.5,
+     "set Sprite {\"texture\": \"@textures/slime.png\", \"size\": [0.9, 0.8], \"layer\": 3}"
+    ],
+    [
+     4,
+     "move 33 -2.6 0"
+    ],
+    [
+     4.5,
+     "camera 32 -1 0 12"
+    ],
+    [
+     6.5,
+     "role Enemy"
+    ],
+    [
+     12,
+     "set Patrol {\"offset\": [-4, 0, 0], \"speed\": 1.6, \"turn_at_ledges\": true}"
+    ]
+   ]
+  },
+  {
+   "text": "Falling into a pit should cost a life. An empty object far below the level, with a long Collider 2D marked as a trigger, and a Hazard set to instant kill, does exactly that. Triggers detect things passing through them without blocking them.",
+   "actions": [
+    [
+     1,
+     "create empty Pit"
+    ],
+    [
+     2,
+     "move 30 -11 0"
+    ],
+    [
+     2.5,
+     "camera 30 -5 0 30"
+    ],
+    [
+     3.5,
+     "add Collider2D"
+    ],
+    [
+     5,
+     "set Collider2D {\"size\": [140, 2], \"is_trigger\": true}"
+    ],
+    [
+     8,
+     "add Hazard"
+    ],
+    [
+     9.5,
+     "set Hazard {\"instant_kill\": true, \"knockback\": 0}"
+    ]
+   ]
+  },
+  {
+   "text": "Part seven: springs and lifts. Put a spring just before the first pit, and Make it a Jump Pad. Set its strength to sixteen. Anything that lands on it is thrown high into the air.",
+   "actions": [
+    [
+     0,
+     "chapter Part 7 | Springs and lifts"
+    ],
+    [
+     3.5,
+     "create sprite Jump Pad"
+    ],
+    [
+     5,
+     "set Sprite {\"texture\": \"@textures/spring.png\", \"size\": [1.2, 0.6], \"layer\": 2}"
+    ],
+    [
+     6.5,
+     "move 12.2 -2.8 0"
+    ],
+    [
+     7,
+     "camera 13 -1 0 12"
+    ],
+    [
+     9,
+     "role Jump Pad"
+    ],
+    [
+     11,
+     "set JumpPad {\"strength\": 16}"
+    ]
+   ]
+  },
+  {
+   "text": "The last pit is seven metres wide. A moving platform can carry the player across. Give a wooden sprite a kinematic body, which moves by itself but is never pushed around, and a collider.",
+   "actions": [
+    [
+     1,
+     "create sprite Lift"
+    ],
+    [
+     2.5,
+     "set Sprite {\"size\": [3, 0.4], \"tint\": [0.62, 0.42, 0.24, 1]}"
+    ],
+    [
+     4,
+     "move 42.5 -0.6 0"
+    ],
+    [
+     4.5,
+     "camera 45 -1 0 16"
+    ],
+    [
+     6,
+     "add RigidBody2D"
+    ],
+    [
+     7.5,
+     "set RigidBody2D {\"type\": \"kinematic\"}"
+    ],
+    [
+     9,
+     "add Collider2D"
+    ],
+    [
+     10.5,
+     "set Collider2D {\"size\": [3, 0.4]}"
+    ]
+   ]
+  },
+  {
+   "text": "Then, Make it a Moving Platform, and set its path: five metres to the right, at one point six metres a second, with a short wait at each end. Anything standing on it rides along.",
+   "actions": [
+    [
+     1,
+     "role Moving Platform"
+    ],
+    [
+     4,
+     "set MovingPlatform {\"offset\": [5, 0, 0], \"speed\": 1.6, \"wait\": 0.8, \"wait_for_player\": true}"
+    ]
+   ]
+  },
+  {
+   "text": "Part eight: checkpoint and goal. A blue flag on the second stretch is a checkpoint. After touching it, losing a life brings the player back here instead of to the start.",
+   "actions": [
+    [
+     0,
+     "chapter Part 8 | Checkpoint and goal"
+    ],
+    [
+     3.5,
+     "create sprite Checkpoint"
+    ],
+    [
+     5,
+     "set Sprite {\"texture\": \"@textures/flag.png\", \"size\": [0.56, 1.4], \"tint\": [0.45, 0.7, 1, 1], \"layer\": 2}"
+    ],
+    [
+     6.5,
+     "move 19.5 -2.3 0"
+    ],
+    [
+     7,
+     "camera 19 -1 0 11"
+    ],
+    [
+     9,
+     "role Checkpoint"
+    ]
+   ]
+  },
+  {
+   "text": "And near the end, a big gold flag, Made a Goal. Reaching it wins the level.",
+   "actions": [
+    [
+     1,
+     "create sprite Goal Flag"
+    ],
+    [
+     2,
+     "set Sprite {\"texture\": \"@textures/flag.png\", \"size\": [0.8, 2], \"tint\": [1, 0.84, 0.3, 1], \"unlit\": true, \"layer\": 2}"
+    ],
+    [
+     3,
+     "move 68 -2 0"
+    ],
+    [
+     3.5,
+     "camera 66 -1 0 11"
+    ],
+    [
+     5,
+     "role Goal"
+    ]
+   ]
+  },
+  {
+   "text": "Select Game Rules to finish the setup: three lives, a title for the level, and the message shown when you win.",
+   "actions": [
+    [
+     1,
+     "select Game Rules"
+    ],
+    [
+     3,
+     "set GameRules {\"lives\": 3, \"title\": \"Slime Hills\", \"win_message\": \"Level complete!\"}"
+    ]
+   ]
+  },
+  {
+   "text": "Part nine: clouds, music, and a little code. Clouds are sprites without any physics, drawn behind the level on layer minus eight.",
+   "actions": [
+    [
+     0,
+     "chapter Part 9 | Clouds, music and a script"
+    ],
+    [
+     3.5,
+     "create sprite Cloud"
+    ],
+    [
+     4.5,
+     "set Sprite {\"texture\": \"@textures/cloud.png\", \"size\": [3.2, 1.6], \"tint\": [1, 1, 1, 0.92], \"layer\": -8}"
+    ],
+    [
+     5.5,
+     "move -4 1.4 -0.9"
+    ],
+    [
+     6,
+     "camera 0 0 0 14"
+    ],
+    [
+     7,
+     "duplicate"
+    ],
+    [
+     7.4,
+     "move 9 2.2 -0.9"
+    ],
+    [
+     8,
+     "duplicate"
+    ],
+    [
+     8.4,
+     "move 22 1.2 -0.9"
+    ],
+    [
+     9,
+     "duplicate"
+    ],
+    [
+     9.4,
+     "move 38 2.4 -0.9"
+    ],
+    [
+     10,
+     "duplicate"
+    ],
+    [
+     10.4,
+     "move 54 1.6 -0.9"
+    ]
+   ]
+  },
+  {
+   "text": "Now some Luau. This short script drifts an object slowly to the left, and wraps it back round once it has travelled far enough. Speed and span are fields at the top, so they show up in the Inspector, where anyone can tune them without opening the file.",
+   "actions": [
+    [
+     0.5,
+     "import cloud_drift.luau"
+    ],
+    [
+     2,
+     "code scripts/cloud_drift.luau"
+    ]
+   ]
+  },
+  {
+   "text": "Start runs once, when the game begins, and remembers where the cloud started. Update runs every frame, with the time since the last frame, so the speed is the same on any computer.",
+   "actions": [
+    [
+     11,
+     "code off"
+    ]
+   ]
+  },
+  {
+   "text": "Add a Script component to the first cloud, and point it at the file. Do the same for the others. Scripts hot reload: change the file while the game runs, and the clouds pick up the change immediately.",
+   "actions": [
+    [
+     1,
+     "select Cloud"
+    ],
+    [
+     2,
+     "add Script"
+    ],
+    [
+     3.5,
+     "set Script {\"script\": \"scripts/cloud_drift.luau\"}"
+    ],
+    [
+     5,
+     "select Cloud 2"
+    ],
+    [
+     5.5,
+     "add Script"
+    ],
+    [
+     6,
+     "set Script {\"script\": \"scripts/cloud_drift.luau\"}"
+    ],
+    [
+     7,
+     "select Cloud 3"
+    ],
+    [
+     7.5,
+     "add Script"
+    ],
+    [
+     8,
+     "set Script {\"script\": \"scripts/cloud_drift.luau\"}"
+    ],
+    [
+     9,
+     "select Cloud 4"
+    ],
+    [
+     9.5,
+     "add Script"
+    ],
+    [
+     10,
+     "set Script {\"script\": \"scripts/cloud_drift.luau\"}"
+    ],
+    [
+     11,
+     "select Cloud 5"
+    ],
+    [
+     11.5,
+     "add Script"
+    ],
+    [
+     12,
+     "set Script {\"script\": \"scripts/cloud_drift.luau\"}"
+    ]
+   ]
+  },
+  {
+   "text": "Last, music. An empty object with an Audio Source, playing the music track in a loop. Turn Spatial off, so it is not positioned in the world, and bring the volume down to a third.",
+   "actions": [
+    [
+     1,
+     "create empty Music"
+    ],
+    [
+     2.5,
+     "add AudioSource"
+    ],
+    [
+     4.5,
+     "set AudioSource {\"clip\": \"audio/music.wav\", \"loop\": true, \"stream\": true, \"spatial\": false, \"volume\": 0.3, \"play_on_start\": true}"
+    ]
+   ]
+  },
+  {
+   "text": "Save the scene with Control S. Everything you made is written to a readable text file in the scenes folder.",
+   "actions": [
+    [
+     1,
+     "save"
+    ]
+   ]
+  },
+  {
+   "text": "Part ten: play it. That is the whole level. Press Play, and let's run it from start to finish.",
+   "actions": [
+    [
+     0,
+     "chapter Part 10 | Play it"
+    ],
+    [
+     4.5,
+     "play"
+    ],
+    [
+     5.8,
+     "tap Space"
+    ]
+   ]
+  },
+  {
+   "text": "We grab the first coins, jump the spikes, and let the spring throw us over the first pit, through the coins in the sky. Touching the blue flag sets a checkpoint.",
+   "actions": [
+    [
+     0.4,
+     "key D down"
+    ],
+    [
+     1.96,
+     "key Space down"
+    ],
+    [
+     2.41,
+     "key Space up"
+    ],
+    [
+     4.6,
+     "key D up"
+    ]
+   ],
+   "hold": 9
+  },
+  {
+   "text": "Under the platforms, then over the slime. Or land on its head to stomp it. Then a double jump across the wide pit, and on to the gold flag.",
+   "actions": [
+    [
+     0.5,
+     "key D down"
+    ],
+    [
+     1.15,
+     "key Space down"
+    ],
+    [
+     1.6,
+     "key Space up"
+    ],
+    [
+     2.63,
+     "key Space down"
+    ],
+    [
+     3.08,
+     "key Space up"
+    ],
+    [
+     3.38,
+     "key Space down"
+    ],
+    [
+     3.83,
+     "key Space up"
+    ]
+   ],
+   "hold": 8
+  },
+  {
+   "text": "Level complete. A finished platformer, built from an empty project, with one tiny script.",
+   "actions": [
+    [
+     1,
+     "key D up"
+    ],
+    [
+     5,
+     "stop"
+    ]
+   ]
+  },
+  {
+   "text": "To share it, press Export. VICTUS packs the scenes, art and sounds into one file, and writes a standalone game you can send to anyone, no Studio needed.",
+   "actions": [
+    [
+     1,
+     "export open"
+    ],
+    [
+     9,
+     "export close"
+    ]
+   ]
+  },
+  {
+   "text": "In the next course, we take the same ideas into a lit 3D world, for a hybrid two point five D game. See you there.",
+   "actions": [
+    [
+     0,
+     "chapter Thanks for watching | Next: a hybrid 2.5D game"
+    ]
+   ]
+  }
+ ]
+}
