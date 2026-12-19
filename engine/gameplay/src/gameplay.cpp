@@ -577,6 +577,21 @@ void register_components() {
             .field(&LR::additive, "additive", {.tooltip = "Add light (lasers, beams) instead of blending over the scene"})
             .field(&LR::softness, "softness", {.min = 0, .max = 10, .speed = 0.005f, .tooltip = "Metres over which it fades where it meets geometry"})
             .commit();
+        using TR = TextRenderComponent;
+        scene::Schema<TR>("TextRender", "Rendering")
+            .field(&TR::text, "text", {.tooltip = "What it says; a line break or \\n starts a new line"})
+            .field(&TR::size, "size", {.min = 0.001f, .max = 1000, .speed = 0.01f, .tooltip = "Line height in metres"})
+            .field(&TR::color, "color")
+            .enumeration(&TR::align, "align", {"left", "center", "right"})
+            .field(&TR::pivot, "pivot", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Point of the text at the entity (0,0 bottom left .. 1,1 top right)"})
+            .field(&TR::max_width, "max_width", {.min = 0, .max = 10000, .speed = 0.05f, .tooltip = "Wrap lines longer than this many metres (0 = never)"})
+            .field(&TR::bold, "bold")
+            .enumeration(&TR::billboard, "billboard", {"none", "upright", "full"}, {.tooltip = "Turn to face the camera (upright keeps it vertical)"})
+            .field(&TR::unlit, "unlit", {.tooltip = "Ignore scene lighting, like a sign or a label"})
+            .field(&TR::intensity, "intensity", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Brightness when unlit; above 1 glows with bloom"})
+            .field(&TR::cast_shadows, "cast_shadows")
+            .field(&TR::visible, "visible")
+            .commit();
         using MI = MirrorComponent;
         scene::Schema<MI>("Mirror", "Rendering")
             .field(&MI::size, "size", {.min = 0.01f, .max = 1000, .speed = 0.01f, .tooltip = "Width and height in metres (scaled by the entity); reflects towards local +Z"})

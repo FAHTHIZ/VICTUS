@@ -543,6 +543,28 @@ std::size_t line_points(const LineRendererComponent& line, const math::Mat4& wor
 // Total length of the line in world space (loop included).
 [[nodiscard]] float line_length(const LineRendererComponent& line, const math::Mat4& world);
 
+// World-space text (ADR-0424), like Unreal's TextRender and TextMeshPro 3D: `text` (UTF-8, with
+// '\n' for new lines; Latin, Cyrillic, Greek, Bengali and Arabic with the built-in fonts) drawn on
+// a double-sided card in the entity's XY plane facing +Z, `size` metres per line, wrapped at
+// `max_width` metres when > 0. `pivot` is the point of the text block at the entity's origin
+// (0, 0 bottom left .. 1, 1 top right). Unlit by default so it reads like a sign or a label.
+struct TextRenderComponent {
+    enum class Align : std::uint8_t { Left, Center, Right };
+    enum class Billboard : std::uint8_t { None, Upright, Full };
+    std::string text{"Text"};
+    float size{0.5f}; // metres per line
+    math::Color color{1, 1, 1, 1};
+    Align align{Align::Center};
+    math::Vec2 pivot{0.5f, 0.5f};
+    float max_width{0.0f}; // metres; 0 = no wrapping
+    bool bold{false};
+    Billboard billboard{Billboard::None};
+    bool unlit{true};
+    float intensity{1.0f}; // unlit brightness; above 1 glows with bloom
+    bool cast_shadows{false};
+    bool visible{true};
+};
+
 // Mirror (ADR-0282): a flat rectangle in the entity's local XY plane, reflecting towards local +Z,
 // sized by `size` times the entity's scale. Place it a few millimetres in front of its backing.
 // The nearest mirror in view takes the frame's planar reflection; others show fallback_color.

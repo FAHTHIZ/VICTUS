@@ -215,4 +215,20 @@ private:
     AtlasStats stats_;
 };
 
+// Text drawn into an 8-bit coverage bitmap (world-space text, ADR-0424): `layout_text` with
+// `options`, every line aligned within the widest one, `padding` pixels of empty border on every
+// side. The bitmap is at most `max_size` pixels on each side (glyphs beyond it are clipped);
+// text without glyphs gives an empty bitmap.
+enum class TextAlign : std::uint8_t { Left, Center, Right };
+struct TextBitmap {
+    std::uint32_t width{0}, height{0};
+    std::vector<std::uint8_t> coverage; // width * height, row-major, top row first
+    std::uint32_t lines{0};
+    std::uint32_t missing{0}; // characters no face could draw
+    [[nodiscard]] bool empty() const noexcept { return coverage.empty(); }
+};
+[[nodiscard]] TextBitmap rasterize_text(const FontStack& fonts, std::string_view text, const LayoutOptions& options,
+                                        TextAlign align = TextAlign::Left, std::uint32_t padding = 2,
+                                        std::uint32_t max_size = 4096);
+
 } // namespace victus::text

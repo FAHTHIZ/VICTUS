@@ -691,4 +691,59 @@ const AtlasGlyph* GlyphAtlas::glyph(const Font& font, std::uint32_t id, float em
     return &glyphs_.emplace(key, g).first->second;
 }
 
+TextBitmap rasterize_text(const FontStack& fonts, std::string_view text, const LayoutOptions& options, TextAlign align,
+                          std::uint32_t padding, std::uint32_t max_size) {
+    TextBitmap out;
+    const Layout layout = layout_text(fonts, text, options);
+    out.missing = layout.missing;
+    out.lines = static_cast<std::uint32_t>(layout.lines.size());
+    if (layout.lines.empty() || layout.line_height <= 0) return out;
+    if (std::all_of(layout.lines.begin(), layout.lines.end(), [](const Line& l) { return l.glyphs.empty(); })) return out;
+    const float widest = layout.width();
+    const double w = std::ceil(static_cast<double>(widest)) + 2.0 * padding;
+    const double h = std::ceil(static_cast<double>(layout.height())) + 2.0 * padding;
+    if (!(w >= 1 && h >= 1)) return out;
+    out.width = static_cast<std::uint32_t>(std::min<double>(w, max_size));
+    out.height = static_cast<std::uint32_t>(std::min<double>(h, max_size));
+    out.coverage.assign(static_cast<std::size_t>(out.width) * out.height, 0);
+    // Rasterise every glyph first (the atlas may grow and move them), then copy.
+    GlyphAtlas atlas(512, 512, 4096, 4096);
+    for (const Line& line : layout.lines)
+        for (const Glyph& g : line.glyphs)
+            if (g.face < layout.faces.size() && layout.faces[g.face]) (void)atlas.glyph(*layout.faces[g.face], g.id, layout.em);
+    const std::span<const std::uint8_t> src = atlas.pixels();
+    const auto aw = static_cast<float>(atlas.width()), ah = static_cast<float>(atlas.height());
+    for (std::size_t li = 0; li < layout.lines.size(); ++li) {
+        const Line& line = layout.lines[li];
+        const float shift = align == TextAlign::Center ? (widest - line.width) * 0.5f : align == TextAlign::Right ? widest - line.width : 0.0f;
+        const float baseline = static_cast<float>(padding) + layout.ascent + layout.line_height * static_cast<float>(li);
+        for (const Glyph& g : line.glyphs) {
+            if (g.face >= layout.faces.size() || !layout.faces[g.face]) continue;
+            const AtlasGlyph* ag = atlas.glyph(*layout.faces[g.face], g.id, layout.em);
+            if (!ag || ag->empty) continue;
+            const int sx0 = static_cast<int>(std::lround(ag->u0 * aw)), sy0 = static_cast<int>(std::lround(ag->v0 * ah));
+            const int sx1 = static_cast<int>(std::lround(ag->u1 * aw)), sy1 = static_cast<int>(std::lround(ag->v1 * ah));
+            const int dx0 = static_cast<int>(std::lround(static_cast<float>(padding) + shift + g.x + ag->x0));
+            const int dy0 = static_cast<int>(std::lround(baseline + g.y + ag->y0));
+            for (int y = sy0; y < sy1; ++y) {
+                const int dy = dy0 + (y - sy0);
+                if (dy < 0 || dy >= static_cast<int>(out.height)) continue;
+                for (int x = sx0; x < sx1; ++x) {
+                    const int dx = dx0 + (x - sx0);
+                    if (dx < 0 || dx >= static_cast<int>(out.width)) continue;
+                    const std::uint8_t c = src[static_cast<std::size_t>(y) * atlas.width() + static_cast<std::size_t>(x)];
+                    std::uint8_t& d = out.coverage[static_cast<std::size_t>(dy) * out.width + static_cast<std::size_t>(dx)];
+                    d = std::max(d, c);
+                }
+            }
+        }
+    }
+    // Only spaces (or glyphs with no ink): nothing to show.
+    if (std::all_of(out.coverage.begin(), out.coverage.end(), [](std::uint8_t c) { return c == 0; })) {
+        out.width = out.height = 0;
+        out.coverage.clear();
+    }
+    return out;
+}
+
 } // namespace victus::text

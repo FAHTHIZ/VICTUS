@@ -113,3 +113,32 @@ TEST_CASE("line renderer: points round-trip through the scene file reflection") 
     bad.set("points", pts);
     CHECK_FALSE(lr->load(&b, bad).ok());
 }
+
+TEST_CASE("text render: fields round-trip through the scene file reflection (ADR-0424)") {
+    register_components();
+    const scene::ComponentSerializer* tr = scene::SerializerRegistry::instance().by_name("TextRender");
+    REQUIRE(tr);
+    TextRenderComponent a;
+    a.text = "Exit \xE2\x86\x92";
+    a.size = 0.25f;
+    a.align = TextRenderComponent::Align::Right;
+    a.billboard = TextRenderComponent::Billboard::Upright;
+    a.max_width = 3.0f;
+    a.bold = true;
+    const json::Value v = tr->save(&a);
+    CHECK(v["align"].as_string() == "right");
+    CHECK(v["billboard"].as_string() == "upright");
+    TextRenderComponent b;
+    REQUIRE(tr->load(&b, v).ok());
+    CHECK(b.text == a.text);
+    CHECK(b.size == doctest::Approx(0.25f));
+    CHECK(b.align == TextRenderComponent::Align::Right);
+    CHECK(b.billboard == TextRenderComponent::Billboard::Upright);
+    CHECK(b.max_width == doctest::Approx(3.0f));
+    CHECK(b.bold);
+    // Defaults: centred, facing its own +Z, unlit.
+    const TextRenderComponent d;
+    CHECK(d.align == TextRenderComponent::Align::Center);
+    CHECK(d.billboard == TextRenderComponent::Billboard::None);
+    CHECK(d.unlit);
+}

@@ -1436,3 +1436,80 @@ TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (A
     CHECK(greener(2, beam_row) <= 2); // ends at x = +-3 m, short of the frame's edges
     CHECK(greener(W / 2, H - 4) <= 2);
 }
+
+TEST_CASE("gpu particles: TextRender draws world-space text from a cached texture (ADR-0424)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    gameplay::register_components();
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam);
+    s.world().get<scene::Transform>(cam)->position = {0, 0, 5};
+    const scene::Entity sign = s.create("Sign");
+    auto& tr = s.world().add<gameplay::TextRenderComponent>(sign);
+    tr.text = "HELLO";
+    tr.size = 1.0f;
+    tr.color = {1, 0.1f, 0.1f, 1};
+    s.update_transforms();
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    RenderSettings rs = RenderSettings::preset(QualityTier::High);
+    rs.bloom = false;
+    rs.taa = false;
+    r.set_settings(rs);
+    auto shot = [&]() {
+        s.update_transforms();
+        const runtime::ExtractStats es = runtime::extract_scene(s, assets, r, {}, nullptr);
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        auto px = dev.read_texture(target).value();
+        dev.destroy(target);
+        return std::pair{es, px};
+    };
+    const auto [es, px] = shot();
+    test::save_output("text_render", W, H, px);
+    CHECK(es.world_texts == 1);
+    CHECK(assets.world_text_count() == 1);
+    s.world().get<gameplay::TextRenderComponent>(sign)->visible = false;
+    const auto [es0, bg] = shot();
+    CHECK(es0.world_texts == 0);
+    const auto redder = [&](std::uint32_t x, std::uint32_t y) {
+        const auto a = test::pixel(px, W, x, y), b = test::pixel(bg, W, x, y);
+        return (channel(a, 0) - channel(b, 0)) - (channel(a, 1) - channel(b, 1));
+    };
+    // Red letters around the centre, with gaps between strokes (text, not a filled card), and nothing far away.
+    int ink = 0, left = 0, right = 0;
+    for (std::uint32_t y = 0; y < H; ++y)
+        for (std::uint32_t x = 0; x < W; ++x)
+            if (redder(x, y) > 30) {
+                ++ink;
+                (x < W / 2 ? left : right)++;
+            }
+    CHECK(ink > 60);
+    CHECK(ink < static_cast<int>(W * H / 4));
+    CHECK(left > ink / 4); // centred on the entity
+    CHECK(right > ink / 4);
+    CHECK(redder(2, 2) <= 2);
+    CHECK(redder(W - 3, H - 3) <= 2);
+
+    // Same text: the cached texture is reused; new text adds one; stale ones are freed.
+    s.world().get<gameplay::TextRenderComponent>(sign)->visible = true;
+    (void)shot();
+    CHECK(assets.world_text_count() == 1);
+    s.world().get<gameplay::TextRenderComponent>(sign)->text = "Bye\\nnow";
+    const auto [es2, px2] = shot();
+    CHECK(es2.world_texts == 1);
+    CHECK(assets.world_text_count() == 2);
+    for (std::uint32_t i = 0; i <= runtime::GpuAssetCache::kWorldTextKeepFrames; ++i) assets.trim_world_text();
+    CHECK(assets.world_text_count() == 0);
+    // Blank text draws nothing.
+    s.world().get<gameplay::TextRenderComponent>(sign)->text = "   ";
+    const auto [es3, px3] = shot();
+    CHECK(es3.world_texts == 0);
+}
