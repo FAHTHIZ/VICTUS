@@ -61,7 +61,9 @@
 // scene's static colliders): `nav.available()`, `nav.find_path(from, to) -> {points}, partial`,
 // `nav.nearest(p, extent?)`, `nav.raycast(from, to) -> hit, point, normal`,
 // `nav.random_point(seed?)`, `nav.rebuild()`; entity methods for NavAgent entities
-// `set_destination(p)`, `stop()` and `nav_state()`.
+// `set_destination(p)`, `stop()` and `nav_state()`. Top-down 2D (ADR-0440):
+// `nav.find_path_2d(from, to) -> {points}, partial` on the grid built from static 2D colliders and
+// tilemaps; the same entity methods drive NavAgent2D entities (x and y of the point).
 //
 // Terrain API (Terrain entities resolved by a TerrainSystem): `terrain.height(x, z, entity?)`,
 // `terrain.sample(x, z, entity?) -> {entity, height, normal, weights}` and

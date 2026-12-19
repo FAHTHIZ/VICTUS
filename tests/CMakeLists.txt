@@ -473,7 +473,7 @@ victus_add_test(victus_particles_tests
     LABELS particles)
 
 victus_add_test(victus_navigation_tests
-    SOURCES navigation/navigation_tests.cpp
+    SOURCES navigation/navigation_tests.cpp navigation/grid2d_tests.cpp
     DEPS VICTUS::Navigation VICTUS::Physics VICTUS::Core
     LABELS navigation)
 

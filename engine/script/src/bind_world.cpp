@@ -219,6 +219,28 @@ int nav_find_path(lua_State* L) {
     return 2;
 }
 
+// nav.find_path_2d(from, to) -> {vector...}, partial on the top-down 2D grid (x and y; z = 0).
+// nil when `from` is buried in an obstacle with no free cell nearby.
+int nav_find_path_2d(lua_State* L) {
+    const math::Vec3 from = check_vec3(L, 1), to = check_vec3(L, 2);
+    auto& s = scene_of(L);
+    auto* n = navigation::navigation_of(s);
+    std::vector<math::Vec2> path;
+    bool partial = false;
+    if (n) (void)n->nav2d().ensure_built(s);
+    if (!n || !n->nav2d().find_path({from.x, from.y}, {to.x, to.y}, path, &partial)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, static_cast<int>(path.size()), 0);
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        push_vec3(L, {path[i].x, path[i].y, 0});
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_pushboolean(L, partial);
+    return 2;
+}
+
 // nav.nearest(point, extent?) -> vector or nil
 int nav_nearest(lua_State* L) {
     const math::Vec3 p = check_vec3(L, 1);
@@ -263,7 +285,16 @@ int nav_random_point(lua_State* L) {
 int nav_rebuild(lua_State* L) {
     auto& s = scene_of(L);
     auto* n = navigation::navigation_of(s);
-    lua_pushboolean(L, n && n->build(s).ok() && n->valid());
+    if (!n) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    // Scenes with 2D agents also get their grid rebuilt; the result is the navmesh's or the grid's.
+    bool has_2d = false;
+    s.world().each<navigation::NavAgent2DComponent>([&](Entity, navigation::NavAgent2DComponent&) { has_2d = true; });
+    const bool grid_ok = has_2d && n->nav2d().build(s).ok();
+    const bool mesh_ok = n->build(s).ok() && n->valid();
+    lua_pushboolean(L, mesh_ok || grid_ok);
     return 1;
 }
 
@@ -273,14 +304,18 @@ int entity_set_destination(lua_State* L) {
     const Entity e = check_live(L, 1, s);
     const math::Vec3 p = check_vec3(L, 2);
     auto* n = navigation::navigation_of(s);
-    lua_pushboolean(L, n && n->set_destination(s, e, p));
+    if (n && n->nav2d().is_agent(s, e)) lua_pushboolean(L, n->nav2d().set_destination(s, e, {p.x, p.y}));
+    else lua_pushboolean(L, n && n->set_destination(s, e, p));
     return 1;
 }
 
 int entity_stop(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
-    if (auto* n = navigation::navigation_of(s)) n->stop(s, e);
+    if (auto* n = navigation::navigation_of(s)) {
+        if (n->nav2d().is_agent(s, e)) n->nav2d().stop(s, e);
+        else n->stop(s, e);
+    }
     return 0;
 }
 
@@ -515,8 +550,19 @@ int sequencer_available(lua_State* L) {
 int entity_nav_state(lua_State* L) {
     auto& s = scene_of(L);
     const Entity e = check_live(L, 1, s);
-    const auto* n = navigation::navigation_of(s);
-    const navigation::AgentState st = n ? n->agent_state(e) : navigation::AgentState{};
+    auto* n = navigation::navigation_of(s);
+    navigation::AgentState st = n ? n->agent_state(e) : navigation::AgentState{};
+    if (n && n->nav2d().is_agent(s, e)) {
+        const navigation::Agent2DState a = n->nav2d().agent_state(e);
+        st = {};
+        st.active = a.active;
+        st.has_destination = a.has_destination;
+        st.reached = a.reached;
+        st.partial = a.partial;
+        st.destination = {a.destination.x, a.destination.y, 0};
+        st.velocity = {a.velocity.x, a.velocity.y, 0};
+        st.remaining_distance = a.remaining_distance;
+    }
     lua_createtable(L, 0, 7);
     lua_pushboolean(L, st.active);
     lua_setfield(L, -2, "active");

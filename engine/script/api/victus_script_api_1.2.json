@@ -107,6 +107,7 @@
     "nav": {
       "available": "function",
       "find_path": "function",
+      "find_path_2d": "function",
       "nearest": "function",
       "random_point": "function",
       "raycast": "function",
@@ -415,3 +416,4 @@
     "update"
   ]
 }
+

@@ -1839,6 +1839,64 @@ return { active = a.active, moving = a.has_destination, stopped = not b.has_dest
     CHECK(host->stats().errors == 0);
 }
 
+TEST_CASE("script: 2D grid navigation (nav.find_path_2d, NavAgent2D via set_destination)") {
+    TempDir d("victus_script_nav2d");
+    d.write("scripts/chaser.luau", R"lua(
+local Chaser = {}
+function Chaser:start()
+    self.ok = self.entity:set_destination(vector.create(3, 0, 0))
+end
+function Chaser:update(dt)
+    local st = self.entity:nav_state()
+    if st.reached and not self.done then
+        self.done = true
+        self.entity.name = "Arrived:" .. tostring(self.ok)
+    end
+end
+return Chaser
+)lua");
+    auto host = make_host(d);
+    navigation::register_components();
+    gameplay::Simulation sim;
+    script::add_script_systems(sim, *host);
+    navigation::NavigationSystem nav;
+    navigation::add_navigation_systems(sim, nav);
+    Scene s;
+    const Entity wall = s.create("Wall");
+    s.world().get<scene::Transform>(wall)->position = {0, 1, 0};
+    s.world().add<physics::Collider2DComponent>(wall).size = {1, 10}; // y in [-4, 6]
+    const Entity chaser = scripted(s, "Chaser", "scripts/chaser.luau");
+    s.world().get<scene::Transform>(chaser)->position = {-3, 0, 0};
+    s.world().add<navigation::NavAgent2DComponent>(chaser).speed = 5;
+    navigation::bind(s, &nav);
+    auto q = host->eval(R"lua(
+local path, partial = nav.find_path_2d(vector.create(-3, 0, 0), vector.create(3, 0, 0))
+return { corners = #path, partial = partial, last_x = path[#path].x, low = path[2].y }
+)lua", &s);
+    if (!q.ok()) MESSAGE(q.error().message);
+    REQUIRE(q.ok());
+    CHECK(q.value()["corners"].as_number() >= 3);
+    CHECK_FALSE(q.value()["partial"].as_bool());
+    CHECK(q.value()["last_x"].as_number() == doctest::Approx(3));
+    CHECK(q.value()["low"].as_number() < -4); // around the wall's bottom end
+    for (int i = 0; i < 60 * 8 && s.world().get<scene::Name>(chaser)->value == "Chaser"; ++i) sim.tick(s, 1.0f / 60);
+    CHECK(s.world().get<scene::Name>(chaser)->value == "Arrived:true");
+    const math::Vec3 p = s.world().get<scene::Transform>(chaser)->position;
+    CHECK(std::hypot(p.x - 3, p.y) < 0.15f);
+    auto st = host->eval(R"lua(
+local c = scene.find("Arrived:true")
+c:set_destination(vector.create(-3, 0, 0))
+local a = c:nav_state()
+c:stop()
+return { moving = a.has_destination, stopped = not c:nav_state().has_destination, rebuilt = nav.rebuild() }
+)lua", &s);
+    REQUIRE(st.ok());
+    CHECK(st.value()["moving"].as_bool());
+    CHECK(st.value()["stopped"].as_bool());
+    CHECK(st.value()["rebuilt"].as_bool());
+    CHECK(host->stats().errors == 0);
+}
+
 TEST_CASE("script: scene.instantiate creates prefab instances whose scripts run") {
     TempDir d("victus_script_prefab");
     script::register_components();
