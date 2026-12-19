@@ -724,6 +724,25 @@ TEST_CASE("fuzz: glTF import") {
     fuzz_bytes("gltf", {to_bytes(json::stringify(robot, false))}, import_bytes);
 }
 
+TEST_CASE("fuzz: FBX and OBJ import (ufbx)") {
+    assets::ModelImportSettings settings;
+    settings.optimize_meshes = false;
+    settings.import_textures = false;
+    const auto run = [&](std::string_view name) {
+        return [&settings, name](const Bytes& b, bool& ok) {
+            auto m = assets::import_fbx_memory(b, name, settings);
+            ok = m.ok();
+            if (ok && !assets::validate_model(*m).ok()) return std::string("import_fbx_memory returned an invalid model");
+            return verdict(m);
+        };
+    };
+    // Binary FBX (node records with offsets and array encodings), ASCII FBX, and OBJ text.
+    fuzz_bytes("fbx_binary", {read_file(source_path("tests/data/fbx/blender_293_half_skinned_7400_binary.fbx"))}, run("model.fbx"));
+    fuzz_bytes("fbx_ascii", {read_file(source_path("tests/data/fbx/maya_blend_shape_cube_7700_ascii.fbx")),
+                             read_file(source_path("tests/data/fbx/maya_anim_light_7500_ascii.fbx"))}, run("model.fbx"));
+    fuzz_bytes("obj", {read_file(source_path("tests/data/fbx/blender_293_half_skinned.obj"))}, run("model.obj"));
+}
+
 TEST_CASE("fuzz: terrain heightfields") {
     auto flat = terrain::make_flat(33, 1.5f);
     REQUIRE(flat.ok());
