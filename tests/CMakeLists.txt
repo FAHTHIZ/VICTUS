@@ -491,8 +491,8 @@ victus_add_test(victus_ai_tests
     LABELS ai)
 
 victus_add_test(victus_net_tests
-    SOURCES net/net_tests.cpp
-    DEPS VICTUS::Net VICTUS::Script VICTUS::Physics
+    SOURCES net/net_tests.cpp net/noise_vector_tests.cpp
+    DEPS VICTUS::Net VICTUS::Script VICTUS::Physics victus_noise_c
     LABELS net)
 
 victus_add_test(victus_sequencer_tests

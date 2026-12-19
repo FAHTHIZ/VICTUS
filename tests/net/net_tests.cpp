@@ -1296,7 +1296,7 @@ TEST_CASE("secure: handshake, encrypted exchange on both channels and pinned key
     CHECK(p.client->encrypted());
     CHECK(p.client->stats(p.to_server).encrypted);
     CHECK(p.client->stats(p.to_server).remote_key == key_to_hex(p.server_key.public_key));
-    CHECK(p.client->max_payload() == 64 * 1024 - kSecureOverhead);
+    CHECK(p.client->max_payload() == 65535 - kSecureOverhead); // a Noise message is at most 65535 bytes
     p.se.clear(), p.ce.clear();
     const auto secret = bytes("attack at dawn, the password is swordfish");
     p.client->send(p.to_server, Channel::Reliable, secret);
@@ -1434,6 +1434,13 @@ TEST_CASE("secure: forged, corrupted and replayed packets are discarded") {
     CHECK(p.se.size() == 40);
     p.se.clear();
     p.tap->inject(p.to_server, Channel::Unreliable, late[1].second); // 41 packets old, already seen
+    p.pump();
+    CHECK(p.se.empty());
+    // A forged reliable packet claiming a far-future counter must not advance the receiver: the
+    // genuine next packet still opens (a failed decrypt never moves the Noise nonce).
+    auto ahead = reliable;
+    ahead[1] = 0x00, ahead[2] = 0x10; // counter 4096
+    p.tap->inject(p.to_server, Channel::Reliable, ahead);
     p.pump();
     CHECK(p.se.empty());
     // The session still works afterwards.

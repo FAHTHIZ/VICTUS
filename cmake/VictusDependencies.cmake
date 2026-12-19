@@ -346,6 +346,49 @@ function(victus_fetch_monocypher)
     victus_third_party_tsan(victus_monocypher)
 endfunction()
 
+# noise-c (MIT), commit cfe25410 (2023-12-07). https://github.com/rweather/noise-c
+# The reference C implementation of the Noise Protocol Framework (rev 34). Multiplayer sessions
+# use its Noise_NX_25519_ChaChaPoly_BLAKE2b handshake and CipherStates instead of a handshake of
+# our own (engine/net/src/secure.cpp, ADR-0467). Built from its portable reference backends;
+# randomness comes from VICTUS's OS generator (engine/net/src/noise_rand.cpp) instead of
+# rand_os.c. Curve448, NewHope and AES-GCM are compiled only because the name tables reference
+# them; VICTUS never selects them.
+function(victus_fetch_noise_c)
+    if(TARGET victus_noise_c)
+        return()
+    endif()
+    FetchContent_Declare(noise_c
+        URL https://github.com/rweather/noise-c/archive/cfe25410979a87391bb9ac8d4d4bef64e9f268c6.tar.gz
+        URL_HASH SHA256=d95cdd666124e9d1175c0c24024d7cabcd71149a9dbfe0de3aca43c562f7ac12
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR victus_no_cmake)
+    FetchContent_MakeAvailable(noise_c)
+    set(d ${noise_c_SOURCE_DIR}/src)
+    add_library(victus_noise_c STATIC
+        ${d}/protocol/cipherstate.c ${d}/protocol/dhstate.c ${d}/protocol/errors.c
+        ${d}/protocol/handshakestate.c ${d}/protocol/hashstate.c ${d}/protocol/internal.c
+        ${d}/protocol/names.c ${d}/protocol/patterns.c ${d}/protocol/randstate.c
+        ${d}/protocol/signstate.c ${d}/protocol/symmetricstate.c ${d}/protocol/util.c
+        ${d}/backend/ref/cipher-aesgcm.c ${d}/backend/ref/cipher-chachapoly.c
+        ${d}/backend/ref/dh-curve25519.c ${d}/backend/ref/dh-curve448.c ${d}/backend/ref/dh-newhope.c
+        ${d}/backend/ref/hash-blake2b.c ${d}/backend/ref/hash-blake2s.c ${d}/backend/ref/hash-sha256.c
+        ${d}/backend/ref/hash-sha512.c ${d}/backend/ref/sign-ed25519.c
+        ${d}/crypto/aes/rijndael-alg-fst.c ${d}/crypto/blake2/blake2b.c ${d}/crypto/blake2/blake2s.c
+        ${d}/crypto/chacha/chacha.c ${d}/crypto/donna/poly1305-donna.c ${d}/crypto/ghash/ghash.c
+        ${d}/crypto/curve448/curve448.c ${d}/crypto/goldilocks/src/p448/arch_32/p448.c
+        ${d}/crypto/newhope/batcher.c ${d}/crypto/newhope/error_correction.c ${d}/crypto/newhope/fips202.c
+        ${d}/crypto/newhope/newhope.c ${d}/crypto/newhope/ntt.c ${d}/crypto/newhope/poly.c
+        ${d}/crypto/newhope/precomp.c ${d}/crypto/newhope/reduce.c ${d}/crypto/newhope/crypto_stream_chacha20.c
+        ${d}/crypto/sha2/sha256.c ${d}/crypto/sha2/sha512.c ${d}/crypto/ed25519/ed25519.c)
+    target_include_directories(victus_noise_c SYSTEM PUBLIC ${noise_c_SOURCE_DIR}/include)
+    target_include_directories(victus_noise_c PRIVATE ${d} ${d}/protocol ${d}/crypto/goldilocks/src/include
+        ${d}/crypto/goldilocks/src/p448 ${d}/crypto/goldilocks/src/p448/arch_32)
+    target_compile_definitions(victus_noise_c PRIVATE ED25519_CUSTOMHASH ED25519_CUSTOMRANDOM)
+    set_target_properties(victus_noise_c PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+    target_compile_options(victus_noise_c PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+    victus_third_party_tsan(victus_noise_c)
+endfunction()
+
 # libdeflate 1.27 (MIT). https://github.com/ebiggers/libdeflate/releases/tag/v1.27
 # gzip decoding of the vendored MakeHuman targets and base mesh for the MIMIC human generator
 # (engine/human, ADR-0423). Only the decompressor is built.
