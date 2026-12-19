@@ -551,13 +551,22 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             ++report.plugins;
         }
     }
+    // The project's window.icon, decoded once for the bundle and executable icons.
+    std::optional<render::Image> icon;
+    if (const std::string& rel = proj->settings().window_icon; !rel.empty() && o.include_player) {
+        if (auto img = render::load_image(proj->root() / rel)) icon = std::move(img).value();
+        else report.warnings.push_back(std::format("window.icon {}: {}; the executable keeps the VICTUS icon", rel, img.error().message));
+    }
+#if defined(_WIN32)
+    // Explorer, shortcuts and the taskbar show the executable's icon resource (ADR-0438).
+    if (icon && bundle_dir.empty()) {
+        auto ico = make_ico(*icon);
+        Status st = ico ? set_windows_executable_icon(report.executable, *ico) : Status(std::move(ico).error());
+        if (!st) report.warnings.push_back("cannot set the executable's icon: " + st.error().message);
+    }
+#endif
     if (!bundle_dir.empty()) {
         // Icon and Info.plist (ADR-0437): the project's window.icon, else the VICTUS icon.
-        std::optional<render::Image> icon;
-        if (const std::string& rel = proj->settings().window_icon; !rel.empty()) {
-            if (auto img = render::load_image(proj->root() / rel)) icon = std::move(img).value();
-            else report.warnings.push_back(std::format("window.icon {}: {}; the app uses the VICTUS icon", rel, img.error().message));
-        }
         if (!icon) {
             auto img = render::decode_image(default_icon_png());
             if (!img) return std::move(img).error();
