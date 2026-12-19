@@ -73,6 +73,12 @@ enum class Icon {
     Layout,
     Problems,
     Rocket,
+    // Weather (Environment looks, ADR-0457).
+    Moon,
+    Cloud,
+    Fog,
+    Rain,
+    Snow,
 };
 
 /// Draws `icon` into the square [min, min + size) with colour `col`.

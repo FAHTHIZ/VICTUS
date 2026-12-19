@@ -299,6 +299,14 @@ std::vector<NodeDesc> build_library() {
          "{entity}:set(\"Light\", { range = {range} })", "Changes how far the entity's point or spot Light reaches");
     stmt("flashlight.set_on", "Lighting", "Switch Flashlight", {self_entity, make_pin("on", T::Bool, true)}, {},
          "{entity}:set(\"Flashlight\", { on = {on} })", "Turns the entity's Flashlight behaviour on or off");
+    // Studio 2 courses (ADR-0457): cutscenes, monsters that hear and child lookups without Luau.
+    stmt("sequence.play", "Animation", "Play Sequence", {self_entity, make_pin("sequence", T::String, "sequences/intro.vseq")}, {},
+         "{entity}:play_sequence({sequence})", "Plays a Sequencer timeline on the entity (empty: its own Sequence Player's)");
+    stmt("sequence.stop", "Animation", "Stop Sequence", {self_entity}, {}, "{entity}:stop_sequence()",
+         "Stops the Sequencer timeline playing on the entity");
+    stmt("ai.report_noise", "Navigation", "Report Noise",
+         {make_pin("position", T::Vector, vec(0, 0, 0)), make_pin("loudness", T::Number, 1)}, {},
+         "ai.report_noise({position}, {loudness}, self.entity)", "Makes a noise that AI with hearing Perception can hear and investigate");
 
     auto pure = [&](std::string type, std::string category, std::string title, std::vector<PinDesc> ins, std::vector<PinDesc> outs,
                     std::vector<std::string> code, std::string tip = {}) {
@@ -310,6 +318,8 @@ std::vector<NodeDesc> build_library() {
     pure("const.string", "Values", "Text", {make_pin("value", T::String, "")}, {make_pin("value", T::String)}, {"{value}"});
     pure("const.vector", "Values", "Vector", {make_pin("value", T::Vector, vec(0, 0, 0))}, {make_pin("value", T::Vector)}, {"{value}"});
     pure("entity.self", "Entity", "Self", {}, {make_pin("entity", T::Entity)}, {"{self}.entity"}, "The entity running this graph");
+    pure("entity.find_child", "Entity", "Find Child", {self_entity, make_pin("name", T::String, "")}, {make_pin("child", T::Entity)},
+         {"{entity}:find_child({name})"}, "The entity's direct child with this name (nil when none)");
     pure("entity.find", "Entity", "Find Entity", {make_pin("name", T::String, "")}, {make_pin("entity", T::Entity)}, {"scene.find({name})"},
          "First entity with this name (nil when none)");
     pure("entity.position", "Entity", "Get Position", {self_entity}, {make_pin("position", T::Vector)}, {"{entity}.position"});
