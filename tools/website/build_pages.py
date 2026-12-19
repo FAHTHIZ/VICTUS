@@ -197,7 +197,7 @@ cmake --build --preset release''') +
 build/release/bin/victus_editor        # Linux and macOS
 build\\release\\bin\\victus_editor.exe    # Windows''') +
      '<p>You see the start screen. The <strong>New Project</strong> page shows a picture of every template; the filters above it narrow them to 2D, 3D, Hybrid or No code.</p>' +
-     shot(B, 'launcher', 'The VICTUS Studio start screen with seven template cards and a details panel on the right', 'The start screen. Pick a template, name the project, press Create Project.') +
+     shot(B, 'launcher', 'The VICTUS Studio start screen with template cards and a details panel on the right', 'The start screen. Pick a template, name the project, press Create Project.') +
      note('studio', 'Text too small?', '<p>Use <strong>Interface size</strong> at the bottom left of the start screen, or <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> anywhere in the Studio.</p>')),
     ('trouble', 'If something goes wrong', f'''
 <div class="table-scroll"><table>
@@ -386,6 +386,7 @@ cards = ''.join(f'''<a class="type" href="{p}"><img src="assets/img/{img}.webp" 
 <div class="body"><span class="tag">{tag}</span><h3>{h}</h3><p>{d}</p><span class="go">Start the lesson</span></div></a>''' for p, img, tag, h, d, alt in types)
 path = ''.join(f'<li><a href="{p}">{t}</a><p>{d}</p></li>' for p, t, d in [
     ('learn/install.html', 'Install VICTUS', 'Get the code and build the Studio.'),
+    ('learn/videos.html', 'Watch a course', 'A whole game, built from an empty project.'),
     ('learn/studio-tour.html', 'Tour the Studio', 'Five areas, each with one job.'),
     ('learn/first-2d-game.html', 'Make a 2D game', 'A platformer in seven steps.'),
     ('learn/first-3d-game.html', 'Make a 3D game', 'The same steps, one dimension up.'),
@@ -406,14 +407,23 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
     <div>
       <div class="eyebrow">Open-source game engine</div>
       <h1>Make a game <em>today</em>. 2D, 3D, or both.</h1>
-      <p class="lede">VICTUS Studio walks you from an empty scene to a game your friends can play, one checked step at a time. No code needed to start.</p>
+      <p class="lede">VICTUS Studio walks you from an empty scene to a game your friends can play. Watch a whole game being built from nothing, or follow the lessons one checked step at a time. No code needed to start.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="learn/install.html">Start the first lesson</a>
-        <a class="btn btn-ghost" href="{REPO}">View the source</a>
+        <a class="btn btn-primary" href="learn/videos.html">Watch the video courses</a>
+        <a class="btn btn-ghost" href="learn/install.html">Start the first lesson</a>
       </div>
+      <ul class="stats" aria-label="VICTUS in numbers">
+        <li><strong>12</strong> project templates</li>
+        <li><strong>18</strong> one-click roles</li>
+        <li><strong>20+</strong> Behaviours</li>
+        <li><strong>34</strong> engine modules</li>
+      </ul>
     </div>
     <div class="hero-shot">
-      <div class="frame"><div class="bar"><span></span><span></span><span></span></div><img class="zoom" src="assets/img/studio_hybrid-800.webp" srcset="assets/img/studio_hybrid-800.webp 800w, assets/img/studio_hybrid.webp 1600w" sizes="(max-width: 900px) 100vw, 560px" width="1600" height="900" alt="VICTUS Studio editing a hybrid 2.5D scene: a sprite character on a 3D island with trees and a shadow" data-full="assets/img/studio_hybrid.webp"></div>
+      <div class="frame"><div class="bar"><span></span><span></span><span></span></div><video class="hero-video" controls preload="none" playsinline width="1280" height="720" poster="assets/video/course-2d.jpg" aria-label="Video course: a 2D platformer built in VICTUS Studio from an empty project">
+        <source src="assets/video/course-2d.mp4" type="video/mp4"><track kind="captions" src="assets/video/course-2d.vtt" srclang="en" label="English">
+        <a href="learn/video-2d.html">Watch the 2D course</a></video></div>
+      <p class="hero-cap">A 2D platformer, built from an empty project in 9 minutes. <a href="learn/video-2d.html">Chapters and transcript</a></p>
       <img class="vix" src="assets/img/vix.svg" alt="Vix, the VICTUS mascot drone" width="150" height="150">
     </div>
   </div>
@@ -422,7 +432,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
 <section class="band" id="pick">
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">Pick your game</div><h2>Three kinds of game, one Studio</h2>
-    <p>Each lesson starts from a template that already plays, then builds the same game from nothing. Every screenshot and video on this site is a real capture from VICTUS, not a mock-up.</p></div>
+    <p>Each written lesson starts from a template that already plays, then builds the same game from nothing. The video courses start from an empty project. Every screenshot and video on this site is a real capture from VICTUS, not a mock-up.</p></div>
     <div class="types">{cards}</div>
   </div>
 </section>
@@ -440,11 +450,11 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
     <div>
       <div class="eyebrow">Inside the Studio</div>
       <h2>Start with a picture, not a blank page</h2>
-      <p>The New Project page shows a preview of all seven templates. Filter by 2D, 3D, Hybrid or No code, read what each one plays like, name it and press Create.</p>
-      <p>Three templates are complete games made only from Behaviours. The others show scripting, a 60-joint character rig, a 576-entity simulation and a networked arena.</p>
+      <p>The New Project page shows a preview of all twelve templates, from Empty 2D and Empty 3D to complete games. Filter by 2D, 3D, Hybrid, First person or No code, read what each one plays like, name it and press Create.</p>
+      <p>Six templates are complete games made only from Behaviours: a platformer, a 3D obstacle course, a hybrid 2.5D level, a horror hallway, a first-person course and a body-camera night shift. The others show scripting, a 576-entity simulation and a networked arena, or start from nothing.</p>
       <a class="btn btn-ghost" href="learn/studio-tour.html">Take the Studio tour</a>
     </div>
-    <div class="frame"><div class="bar"><span></span><span></span><span></span></div><img class="zoom" src="assets/img/launcher-800.webp" srcset="assets/img/launcher-800.webp 800w, assets/img/launcher.webp 1600w" sizes="(max-width: 900px) 100vw, 640px" width="1600" height="900" alt="The New Project page with seven template previews and a details panel" loading="lazy" data-full="assets/img/launcher.webp"></div>
+    <div class="frame"><div class="bar"><span></span><span></span><span></span></div><img class="zoom" src="assets/img/launcher-800.webp" srcset="assets/img/launcher-800.webp 800w, assets/img/launcher.webp 1600w" sizes="(max-width: 900px) 100vw, 640px" width="1600" height="900" alt="The New Project page with template previews and a details panel" loading="lazy" data-full="assets/img/launcher.webp"></div>
   </div>
 </section>
 
