@@ -9,7 +9,7 @@ repository-code: "https://github.com/FAHTHIZ/VICTUS"
 abstract: >-
   Independent, open-source C++20 game engine and editor for complete 2D and 3D games. VICTUS Studio
   builds whole games from no-code Behaviours, Luau scripts, visual graphs or C++, on an engine with
-  physically based rendering over Vulkan, Metal, D3D12 and OpenGL ES, Jolt and Box2D physics,
+  physically based rendering over Vulkan and Metal (via SDL_GPU) with an OpenGL ES 3 fallback, Jolt and Box2D physics,
   navigation and behaviour-tree AI, skeletal animation, spatial audio, server-authoritative
   multiplayer and one-command export.
 keywords:
