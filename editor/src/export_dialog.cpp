@@ -57,7 +57,7 @@ Status Editor::start_export(const fs::Path& output, std::string executable_name)
     std::error_code ec;
     if (sfs::exists(output, ec) && !sfs::is_directory(output, ec))
         return make_error(ErrorCode::InvalidArgument, "the export location is a file, not a folder");
-    if (sfs::is_directory(output, ec) && !sfs::is_empty(output, ec) && !sfs::exists(output / "export.json", ec))
+    if (sfs::is_directory(output, ec) && !sfs::is_empty(output, ec) && !player::holds_previous_export(output))
         return make_error(ErrorCode::AlreadyExists,
                           "the folder already has other files in it; pick an empty folder or a previous export");
     // Import anything stale here, on the UI thread, so the export does not write the asset

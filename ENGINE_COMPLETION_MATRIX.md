@@ -87,6 +87,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-19 | (this commit) | CI (macOS Release, run 50489239354): Studio re-export into a folder holding a previous `<Game>.app` was refused (the Studio checked only `export.json` at the top; it now shares `player::holds_previous_export` with the exporter); the Orion's Eyes blink test used a UUID-derived seed and missed the 8 s window in a few percent of runs (now seeded) | `skeleton lod: Orion's Eyes*` locally; macOS confirmation pending CI |
 | 2026-12-19 | `38fb2c02` | CI: macOS export tests read the `.app` bundle; asset walks tolerate vanishing atomic-save temp files; clang-tidy use-after-move | CI run on `main` (see GitHub Actions for `38fb2c02`) |
 | 2026-12-19 | `7aa93ebe` | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |
-| 2026-12-19 | (this commit) | DXIL for all 74 built-in shader variants, opt-in Direct3D 12 device, Windows WARP CI step (ADR-0466) | `shader compiler: built-in shaders carry validated DXIL for their stage` (local: 4/4 shader-compiler cases, 2154 assertions); WARP lane result pending |
+| 2026-12-19 | `2a62817c` | DXIL for all 74 built-in shader variants, opt-in Direct3D 12 device, Windows WARP CI step (ADR-0466) | `shader compiler: built-in shaders carry validated DXIL for their stage` (local: 4/4 shader-compiler cases, 2154 assertions); WARP lane result pending |

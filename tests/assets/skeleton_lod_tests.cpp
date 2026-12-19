@@ -314,6 +314,10 @@ TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and s
     REQUIRE(r.scene.world().has<animation::EyesComponent>(root)); // starter characters have Eyes
     // Partial blinks are drawn at random per character; without them every blink closes fully.
     r.scene.world().get<animation::EyesComponent>(root)->partial_blinks = 0;
+    // The default seed comes from the entity's random UUID; with a 3.5 s mean interval the first
+    // blink then missed the 8 s window in a few percent of runs. A fixed seed keeps it deterministic
+    // (the generator is VICTUS's own, so every platform draws the same intervals).
+    r.scene.world().get<animation::EyesComponent>(root)->seed = 7;
     const std::vector<std::string> eyes{"Eye.L", "Eye.R"};
     std::vector<Quat> rest;
     for (const auto& e : eyes)
