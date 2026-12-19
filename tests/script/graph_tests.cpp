@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Visual scripting graphs (ADR-0058): node library, deterministic serialization, validation,
 // compilation to Luau and running compiled graphs in the ScriptHost.
+#include "victus/ai/ai.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/graph/graph.hpp"
+#include "victus/physics/physics.hpp"
 #include "victus/script/graph.hpp" // deprecated forwarding header, kept for source compatibility
 #include "victus/script/script.hpp"
 
@@ -1130,4 +1132,65 @@ TEST_CASE("graph: Math Expression turns a typed formula into one node (ADR-0361)
     INFO(((*host)->recent_errors().empty() ? std::string() : (*host)->recent_errors().back()));
     CHECK((*host)->stats().errors == 0);
     CHECK(gameplay::has_tag(s, e, "Expr.OK"));
+}
+
+TEST_CASE("graph: Find Cover and Find Point Away run environment queries (ADR-0460)") {
+    GraphDir d;
+    // On Update -> Do Once -> Find Cover (from a position behind a wall) -> Branch(found) -> Set Position.
+    const auto make = [](const char* query, json::Value from) {
+        ScriptGraph g;
+        const auto update = g.add_node("event.update");
+        const auto once = g.add_node("flow.do_once");
+        const auto find = g.add_node(query);
+        g.node(find)->inputs.set("from", std::move(from));
+        g.node(find)->inputs.set("radius", 5);
+        const auto branch = g.add_node("flow.branch");
+        const auto move = g.add_node("entity.set_position");
+        REQUIRE(g.connect(update, "out", once, "in"));
+        REQUIRE(g.connect(once, "out", find, "in"));
+        REQUIRE(g.connect(find, "out", branch, "in"));
+        REQUIRE(g.connect(find, "found", branch, "condition"));
+        REQUIRE(g.connect(branch, "true", move, "in"));
+        REQUIRE(g.connect(find, "point", move, "position"));
+        return g;
+    };
+    json::Value enemy = json::Value::array();
+    for (float c : {0.0f, 0.0f, 10.0f}) enemy.push(c);
+    d.write("scripts/cover.vgraph", serialize_graph(make("ai.find_cover", enemy)));
+    d.write("scripts/flee.vgraph", serialize_graph(make("ai.find_point_away", enemy)));
+
+    script::register_components();
+    auto world = physics::PhysicsWorld::create({});
+    REQUIRE(world.ok());
+    HostOptions o;
+    o.assets_root = d.path;
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    gameplay::Simulation sim(1.0f / 50.0f);
+    physics::add_physics_systems(sim, *world.value());
+    ai::AiSystem brain;
+    ai::add_ai_systems(sim, brain);
+    script::add_script_systems(sim, **host);
+    Scene s;
+    const Entity wall = s.create("Wall");
+    s.world().get<scene::Transform>(wall)->position = {0, 1.5f, 4};
+    physics::ColliderComponent box;
+    box.size = {3, 3, 0.5f};
+    s.world().add<physics::ColliderComponent>(wall, box);
+    const Entity hider = s.create("Hider");
+    s.world().get<scene::Transform>(hider)->position = {0, 0, 6}; // in the open, in front of the wall
+    s.world().add<ScriptComponent>(hider).script = "scripts/cover.vgraph";
+    const Entity runner = s.create("Runner");
+    s.world().get<scene::Transform>(runner)->position = {0, 0, 7};
+    s.world().add<ScriptComponent>(runner).script = "scripts/flee.vgraph";
+    for (int i = 0; i < 4; ++i) sim.tick(s, 1.0f / 50.0f);
+    for (const auto& err : (*host)->recent_errors()) MESSAGE(err);
+    CHECK((*host)->stats().errors == 0);
+    // The hider moved behind the wall (z below 4); the runner moved away from the enemy.
+    const math::Vec3 h = s.world().get<scene::Transform>(hider)->position;
+    CHECK(h.z < 4.0f);
+    CHECK(std::fabs(h.x) < 1.6f);
+    const math::Vec3 r = s.world().get<scene::Transform>(runner)->position;
+    CHECK(r.z < 2.5f); // close to 5 m back from z = 7 (the outer ring is offset half a step)
+    CHECK(math::length(r - math::Vec3{0, 0, 10}) > 7.5f);
 }
