@@ -203,10 +203,14 @@ void GuideSim::substep(float h, const Attachment&, const Attachment& to, float t
                 p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
                 const Vec3 push = collide(p[j], margin, spheres, capsules);
                 if (math::dot(push, push) > 0) {
-                    // Restore the length, then settle contact last: a draped strand may stretch a
-                    // fraction of a millimetre rather than sink into the body.
-                    p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
-                    collide(p[j], margin, spheres, capsules);
+                    // Alternate length and contact a few times so the point slides along the body to
+                    // where both hold, then settle contact last: a draped strand may stretch a fraction
+                    // of a millimetre rather than sink into the body.
+                    for (int k = 0; k < 4; ++k) {
+                        p[j] = p[j - 1] + unit(p[j] - p[j - 1]) * seg;
+                        const Vec3 again = collide(p[j], margin, spheres, capsules);
+                        if (math::dot(again, again) <= 1e-14f) break;
+                    }
                     if (s.friction > 0) {
                         const Vec3 nrm = unit(push), v = p[j] - q[j];
                         q[j] = q[j] + (v - nrm * math::dot(v, nrm)) * std::clamp(s.friction, 0.0f, 1.0f);
