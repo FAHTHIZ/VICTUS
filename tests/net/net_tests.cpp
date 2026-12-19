@@ -1925,7 +1925,7 @@ LinkReport run_link(float rtt_ms, float jitter_ms, float loss, std::uint64_t see
     for (const auto& c : s.server->client_diagnostics())
         if (c.id == a.local_id()) {
             r.snapshot_kbps = static_cast<double>(c.bytes_sent - sent0) * 8.0 / 1000.0 / (frames * kDt);
-            r.bytes_per_snapshot = static_cast<double>(c.bytes_sent - sent0) / std::max<double>(1, c.snapshot_seq - snaps0);
+            r.bytes_per_snapshot = static_cast<double>(c.bytes_sent - sent0) / std::max(1.0, static_cast<double>(c.snapshot_seq - snaps0));
             r.dropped = c.packets_dropped;
             r.input_kbps = static_cast<double>(c.bytes_received - recv0) * 8.0 / 1000.0 / (frames * kDt);
             r.holds = c.input_holds;
