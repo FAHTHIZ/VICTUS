@@ -10,10 +10,12 @@
 #pragma once
 #include "victus/core/math.hpp"
 #include "victus/core/hash.hpp"
+#include "victus/ecs/world.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace victus::scene {
@@ -123,6 +125,34 @@ void register_ik_components();
 // A chain whose joints nothing re-animates (procedural rigs) solves from the pose it had before
 // IK first touched it, so weights below 1 do not drift toward the solution frame after frame.
 IkStats apply_ik(scene::Scene& scene);
+
+// ---- humanoid IK rig (ADR-0487) ------------------------------------------------------------
+
+// One-step IK rig for a humanoid under `root`, as Unity's Animation Rigging "Two Bone IK" setup
+// or Unreal's Control Rig basic IK: every hand and foot gets a TwoBone IKConstraint whose target
+// is a new entity at the joint (match_rotation on, so turning the target turns the hand) and whose
+// pole is a new entity in front of the knee or behind the elbow; the head gets a LookAt (head +
+// neck) at a target in front of the face. The targets live under a child of `root` named
+// "IK Rig", so they move with the character and are animatable like any entity. Bones are found by
+// name (hand/wrist, foot/ankle, head; fingers, toes and *End leaves excluded). Joints that already
+// have an IKConstraint are left alone. Weight starts at `weight`.
+struct IkRigOptions {
+    bool hands{true}, feet{true}, head{true};
+    bool poles{true};
+    float weight{1.0f};
+};
+struct IkRigReport {
+    std::uint32_t constraints{0}; // IKConstraints added
+    std::uint32_t targets{0};     // target and pole entities created
+    std::uint32_t skipped{0};     // joints found that already had an IKConstraint
+};
+inline constexpr std::string_view kIkRigGroupName = "IK Rig";
+IkRigReport make_humanoid_ik_rig(scene::Scene& scene, ecs::Entity root, const IkRigOptions& options = {});
+// The "IK Rig" child of `root`, or null.
+[[nodiscard]] ecs::Entity ik_rig_group(const scene::Scene& scene, ecs::Entity root);
+// Removes the rig: every IKConstraint under `root` whose target or pole is inside the group,
+// then the group. Constraints added by hand or by foot placement stay. Returns constraints removed.
+std::size_t remove_ik_rig(scene::Scene& scene, ecs::Entity root);
 
 // Debug lines for every enabled constraint: chain bones and a cross at the target.
 void ik_lines(scene::Scene& scene, const std::function<void(math::Vec3, math::Vec3)>& emit);

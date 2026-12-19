@@ -438,3 +438,132 @@ TEST_CASE("ik: IKConstraint chain uses the pole entity and joint_limits keys") {
     REQUIRE(scene.restore_entity(saved));
     CHECK(scene.world().get<IkConstraintComponent>(scene.find(scene.uuid(tail.back())))->joint_limits.size() == 3);
 }
+
+// ---- humanoid IK rig (ADR-0487) ----------------------------------------------------------------
+
+namespace {
+// A small humanoid: Hips > Spine > Neck > Head (+ HeadEnd), Spine > UpperArm.L > LowerArm.L >
+// Hand.L > Index1.L, Hips > UpperLeg.R > LowerLeg.R > Foot.R > Toe.R. Arms hang straight down.
+struct Humanoid {
+    Scene scene;
+    Entity root, hips, spine, neck, head, upper_arm, lower_arm, hand, index, upper_leg, lower_leg, foot, toe;
+    Humanoid() {
+        root = scene.create("Hero");
+        const auto bone = [&](const char* n, Entity parent, Vec3 offset) {
+            const Entity e = scene.create(n, parent);
+            scene.world().get<Transform>(e)->position = offset;
+            return e;
+        };
+        hips = bone("Hips", root, {0, 1, 0});
+        spine = bone("Spine", hips, {0, 0.3f, 0});
+        neck = bone("Neck", spine, {0, 0.3f, 0});
+        head = bone("Head", neck, {0, 0.1f, 0});
+        (void)bone("HeadEnd", head, {0, 0.2f, 0});
+        upper_arm = bone("UpperArm.L", spine, {0.2f, 0.2f, 0});
+        lower_arm = bone("LowerArm.L", upper_arm, {0, -0.3f, 0});
+        hand = bone("Hand.L", lower_arm, {0, -0.3f, 0});
+        index = bone("Index1.L", hand, {0, -0.08f, 0});
+        upper_leg = bone("UpperLeg.R", hips, {-0.1f, 0, 0});
+        lower_leg = bone("LowerLeg.R", upper_leg, {0, -0.45f, 0.02f}); // slight forward knee
+        foot = bone("Foot.R", lower_leg, {0, -0.45f, -0.02f});
+        toe = bone("Toe.R", foot, {0, -0.05f, 0.1f});
+        scene.update_transforms();
+    }
+};
+} // namespace
+
+TEST_CASE("ik: make_humanoid_ik_rig adds targets, poles and a head look-at that pose the body") {
+    register_components(); // IKConstraint must be reflected for the save/load round trip
+    Humanoid h;
+    Scene& s = h.scene;
+    const json::Value saved = s.save();
+    const IkRigReport r = make_humanoid_ik_rig(s, h.root);
+    CHECK(r.constraints == 3);  // hand, foot, head (fingers, toes and HeadEnd excluded)
+    CHECK(r.targets == 1 + 5);  // group + hand target/pole, foot target/pole, head look target
+    CHECK(r.skipped == 0);
+    const Entity group = ik_rig_group(s, h.root);
+    REQUIRE_FALSE(group.is_null());
+    CHECK(s.children(group).size() == 5);
+    for (const Entity e : {h.hand, h.foot, h.head}) REQUIRE(s.world().has<IkConstraintComponent>(e));
+    for (const Entity e : {h.index, h.toe, h.lower_arm, h.neck}) CHECK_FALSE(s.world().has<IkConstraintComponent>(e));
+    const IkConstraintComponent hand_ik = *s.world().get<IkConstraintComponent>(h.hand);
+    CHECK(hand_ik.solver == IkSolver::TwoBone);
+    CHECK(hand_ik.match_rotation);
+    const Entity hand_target = s.find(hand_ik.target);
+    REQUIRE_FALSE(hand_target.is_null());
+    CHECK(s.is_descendant(hand_target, group));
+    CHECK(near(world_pos(s, hand_target), world_pos(s, h.hand)));
+    REQUIRE_FALSE(s.find(hand_ik.pole).is_null());
+    // The knee pole sits in front of the (forward-bent) knee; the straight arm's elbow pole behind.
+    const IkConstraintComponent foot_ik = *s.world().get<IkConstraintComponent>(h.foot);
+    CHECK(world_pos(s, s.find(foot_ik.pole)).z > world_pos(s, h.lower_leg).z + 0.1f);
+    CHECK(world_pos(s, s.find(hand_ik.pole)).z < world_pos(s, h.lower_arm).z - 0.1f);
+    const IkConstraintComponent head_ik = *s.world().get<IkConstraintComponent>(h.head);
+    CHECK(head_ik.solver == IkSolver::LookAt);
+    CHECK(near(world_dir(s, h.head, head_ik.aim_axis), Vec3{0, 0, 1}));
+
+    // In place, the rig changes nothing: every target sits where its joint already is.
+    const Vec3 hand_before = world_pos(s, h.hand);
+    (void)apply_ik(s);
+    s.update_transforms();
+    CHECK(near(world_pos(s, h.hand), hand_before, 2e-3f));
+
+    // Moving the hand target pulls the hand there; the elbow bends toward its pole (behind).
+    const Vec3 reach = world_pos(s, h.upper_arm) + Vec3{0, -0.35f, 0.25f};
+    s.world().get<Transform>(hand_target)->position += reach - world_pos(s, hand_target);
+    s.update_transforms();
+    (void)apply_ik(s);
+    s.update_transforms();
+    CHECK(near(world_pos(s, h.hand), reach, 2e-3f));
+    CHECK(world_pos(s, h.lower_arm).z < reach.z);
+    // The head turns toward its look target moved to the side.
+    const Entity look = s.find(head_ik.target);
+    s.world().get<Transform>(look)->position.x += 3.0f;
+    s.update_transforms();
+    (void)apply_ik(s);
+    s.update_transforms();
+    CHECK(world_dir(s, h.head, head_ik.aim_axis).x > 0.3f);
+
+    // The rig saves and loads with its targets.
+    Scene copy;
+    REQUIRE(copy.load(s.save()).ok());
+    const Entity copy_root = copy.find(s.uuid(h.root));
+    CHECK_FALSE(ik_rig_group(copy, copy_root).is_null());
+    const auto* copied = copy.world().get<IkConstraintComponent>(copy.find(s.uuid(h.hand)));
+    REQUIRE(copied != nullptr);
+    CHECK(copy.find(copied->target) != scene::kNullEntity);
+
+    // A second call adds nothing; removal takes the rig and its constraints and keeps others.
+    const IkRigReport again = make_humanoid_ik_rig(s, h.root);
+    CHECK(again.constraints == 0);
+    CHECK(again.skipped == 3);
+    s.world().add<IkConstraintComponent>(h.toe); // a hand-made constraint without a rig target
+    CHECK(remove_ik_rig(s, h.root) == 3);
+    CHECK(ik_rig_group(s, h.root).is_null());
+    CHECK_FALSE(s.world().has<IkConstraintComponent>(h.hand));
+    CHECK(s.world().has<IkConstraintComponent>(h.toe));
+    CHECK(remove_ik_rig(s, h.root) == 0);
+    (void)saved;
+}
+
+TEST_CASE("ik: make_humanoid_ik_rig options and rigs without limbs") {
+    Humanoid h;
+    IkRigOptions o;
+    o.head = false;
+    o.poles = false;
+    o.weight = 0.5f;
+    const IkRigReport r = make_humanoid_ik_rig(h.scene, h.root, o);
+    CHECK(r.constraints == 2);
+    CHECK(r.targets == 1 + 2);
+    CHECK(h.scene.world().get<IkConstraintComponent>(h.hand)->pole == Uuid{});
+    CHECK(h.scene.world().get<IkConstraintComponent>(h.hand)->weight == doctest::Approx(0.5f));
+    CHECK_FALSE(h.scene.world().has<IkConstraintComponent>(h.head));
+
+    Scene s;
+    const Entity prop = s.create("Crate");
+    (void)s.create("Lid", prop);
+    const IkRigReport none = make_humanoid_ik_rig(s, prop);
+    CHECK(none.constraints == 0);
+    CHECK(ik_rig_group(s, prop).is_null());
+    CHECK(make_humanoid_ik_rig(s, scene::kNullEntity).constraints == 0);
+}

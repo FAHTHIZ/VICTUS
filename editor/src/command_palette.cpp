@@ -156,6 +156,7 @@ std::vector<EditorCommand> Editor::commands() {
         [this] { (void)make_ragdoll(selected()); });
     add("Entity: Add Foot Placement", {}, !selection_.empty() && can_make_ragdoll(selected()),
         [this] { (void)add_foot_placement(selected()); });
+    add("Entity: Add IK Rig", {}, !selection_.empty() && can_make_ragdoll(selected()), [this] { (void)add_ik_rig(selected()); });
 
     // Help
     add("Help: Getting Started", {}, project_.has_value(), [this] { show_panel(Panel::GettingStarted); });

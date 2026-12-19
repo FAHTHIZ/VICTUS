@@ -4,6 +4,7 @@
 // operation is also a plain method so tests and tools can drive the editor without input.
 #pragma once
 #include "victus/core/profiler.hpp"
+#include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
@@ -1168,6 +1169,21 @@ public:
     std::size_t remove_foot_placement(scene::Entity root);
     bool set_foot_locking(scene::Entity root, bool on);
     [[nodiscard]] std::size_t foot_contact_count(scene::Entity root) const;
+    // IK rig (Inspector "IK rig" card, ADR-0487). add_ik_rig builds hand/foot targets with poles
+    // and a head look-at (animation::make_humanoid_ik_rig) as one undo step; remove_ik_rig undoes
+    // it as another. While the selection is one of a character's IK targets or poles (or the
+    // character itself, once it has a rig), Studio solves its IK every frame in edit mode, so
+    // dragging a target poses the limb; the pose is a preview and returns to the authored pose
+    // when the selection leaves the character, on save and on Play. keep_ik_pose writes the
+    // solved pose into the bones as one undo step (for posing stills and sequencer keys).
+    animation::IkRigReport add_ik_rig(scene::Entity root, const animation::IkRigOptions& options = {});
+    std::size_t remove_ik_rig(scene::Entity root);
+    [[nodiscard]] bool has_ik_rig(scene::Entity root);
+    void set_ik_posing_enabled(bool on);
+    [[nodiscard]] bool ik_posing_enabled() const noexcept { return ik_posing_enabled_; }
+    [[nodiscard]] scene::Entity ik_posing_root(); // character being posed, or null
+    bool keep_ik_pose();
+    void update_ik_posing();
     // Skeleton and skinning (Inspector "Skeleton and skinning" card, ADR-0206).
     // skinned_model_of: the model asset of the first skinned mesh in `root`'s subtree (nil when none).
     [[nodiscard]] Uuid skinned_model_of(scene::Entity root);
@@ -1738,6 +1754,12 @@ private:
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
     std::unique_ptr<particles::ParticleSystem> play_particles_;  // fresh per play session
+    // IK posing (ik_tools.cpp, ADR-0487)
+    bool ik_posing_enabled_{true};
+    Uuid ik_pose_root_;
+    std::vector<std::pair<Uuid, scene::Transform>> ik_pose_backup_; // bones of the posed character
+    void end_ik_posing(bool restore = true);
+    void draw_ik_rig_section(scene::Entity e);
     // effect preview (effect_preview.cpp, ADR-0484)
     std::unique_ptr<particles::ParticleSystem> effect_preview_system_;
     EffectPreview effect_preview_mode_{EffectPreview::Selected};
