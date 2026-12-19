@@ -1454,7 +1454,7 @@ int cmd_export(const std::vector<std::string>& a) {
         .option("out", "output folder (created; must be empty or a previous export)", "")
         .option("name", "executable name (default: project name)", "")
         .option("player", "player executable to ship (default: victus_player next to victus)", "")
-        .option("target", "texture profile: all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap)", "all")
+        .option("target", "texture profile: auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("sign-key", "Ed25519 key file (`victus pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")

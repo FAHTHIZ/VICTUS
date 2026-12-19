@@ -70,6 +70,11 @@ std::string executable_base_name(std::string_view project_name) {
     return out.empty() ? std::string("Game") : out;
 }
 
+std::string resolve_export_target(std::string_view target, bool include_player) {
+    if (target.empty() || target == "auto") return include_player ? "desktop" : "all";
+    return std::string(target);
+}
+
 Result<ExportReport> export_game(const ExportOptions& o) {
     project::register_components();
     auto proj = project::Project::open(o.project);
@@ -99,7 +104,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     }
     for (const auto& m : imported.messages) report.warnings.push_back(m);
 
-    auto profile = assets::texture_export_profile(o.target);
+    auto profile = assets::texture_export_profile(resolve_export_target(o.target, o.include_player));
     if (!profile) return std::move(profile).error();
     report.target = profile->target;
     assets::TextureProfileStats profile_stats;

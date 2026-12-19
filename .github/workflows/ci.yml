@@ -195,7 +195,7 @@ jobs:
       - name: Export the 3D template
         run: |
           build-host/bin/victus new build-host/android3d --template 3d --name "Android 3D"
-          build-host/bin/victus export build-host/android3d --out build-host/android3d-export --name android3d
+          build-host/bin/victus export build-host/android3d --out build-host/android3d-export --name android3d --target android
       - name: Build the APK
         run: gradle -p platforms/android assembleDebug -Pvictus.game=$PWD/build-host/android3d-export -Pvictus.appName="VICTUS 3D"
       - name: Check the APK
