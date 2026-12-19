@@ -3047,6 +3047,15 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0424: TextRender draws text through a cached texture on a plane card
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** Unreal has TextRender and Unity has TextMeshPro 3D text for signs, labels and name tags. VICTUS could only show text in screen-space UI, so world text meant a hand-made texture per sign.
+
+**Decision:** `gameplay::TextRenderComponent` (text, size in metres per line, colour, align, pivot, max width, bold, billboard none/upright/full, unlit, intensity, cast shadows, visible) is drawn by scene extraction as the built-in plane primitive with alpha blending and both sides visible. `text::rasterize_text` lays the text out with the engine's shaper and copies glyph coverage into one bitmap; `GpuAssetCache::world_text` turns it into a white texture with the coverage as alpha (64 px per line, at most 2048 px wide), cached by text, weight, alignment and wrap, and freed after 120 frames unused. The material colour tints it, so recolouring is free. Text that has no ink (empty or only spaces) draws nothing. Studio estimates the text box from the longest line for picking and framing.
+
+**Consequences:** Only the built-in fonts are available (no custom font asset yet) and there is no `#key` string-table lookup for localisation. Each distinct text is its own texture, so fast-changing text (timers) makes a new texture per value, freed after 120 frames (two seconds at 60 fps) unused; a glyph-atlas mesh would be better for that. A line longer than 2048 px (roughly 55 characters at 64 px per line) is cut off; use `max_width` to wrap it. Seen from behind, `none` billboard text reads mirrored, like a window sign.
 ### ADR-0423: MakeHuman-compatible human generator on MakeHuman's own CC0 data
 
 **Status:** Accepted (2026-12-19).

@@ -14,6 +14,8 @@
 #include "victus/core/log.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/gameplay/gameplay.hpp"
+#include "victus/runtime/builtin_fonts.hpp"
+#include "victus/text/text.hpp"
 #include "victus/gameplay/water.hpp"
 
 #include <algorithm>
@@ -38,8 +40,96 @@ GroomCache& GpuAssetCache::grooms() {
     return *grooms_;
 }
 
+namespace {
+std::shared_ptr<text::Font> world_font(std::span<const unsigned char> data, const char* name) {
+    auto f = text::Font::create({reinterpret_cast<const std::uint8_t*>(data.data()), data.size()}, name, false);
+    return f ? std::move(f).value() : nullptr;
+}
+} // namespace
+
+Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_view str, bool bold, std::uint8_t align,
+                                                                  float wrap_lines) {
+    if (!std::isfinite(wrap_lines) || wrap_lines < 0) wrap_lines = 0;
+    std::string key(str);
+    key.push_back('\0');
+    key.push_back(bold ? 'b' : 'm');
+    key.push_back(static_cast<char>('0' + std::min<std::uint8_t>(align, 2)));
+    const auto wrap_px = static_cast<std::uint32_t>(std::lround(std::min(wrap_lines, 1000.0f) * kWorldTextLinePixels));
+    key.append(std::to_string(wrap_px));
+    if (auto it = world_texts_.find(key); it != world_texts_.end()) {
+        it->second.last_used = world_text_frame_;
+        return &it->second;
+    }
+    auto& stack = bold ? world_font_bold_ : world_font_medium_;
+    if (!stack) {
+        stack = std::make_shared<text::FontStack>();
+        if (bold) {
+            stack->add(world_font(detail::inter_Bold(), "Inter Bold"));
+            stack->add(world_font(detail::inter_Bold_latin_ext(), "Inter Bold Latin Extended"));
+            stack->add(world_font(detail::inter_Bold_cyrillic(), "Inter Bold Cyrillic"));
+            stack->add(world_font(detail::inter_Bold_greek(), "Inter Bold Greek"));
+            stack->add(world_font(detail::noto_Bengali_Bold(), "Noto Sans Bengali Bold"));
+            stack->add(world_font(detail::noto_Arabic_Bold(), "Noto Sans Arabic Bold"));
+        } else {
+            stack->add(world_font(detail::inter_Medium(), "Inter Medium"));
+            stack->add(world_font(detail::inter_Medium_latin_ext(), "Inter Medium Latin Extended"));
+            stack->add(world_font(detail::inter_Medium_cyrillic(), "Inter Medium Cyrillic"));
+            stack->add(world_font(detail::inter_Medium_greek(), "Inter Medium Greek"));
+            stack->add(world_font(detail::noto_Bengali_Medium(), "Noto Sans Bengali Medium"));
+            stack->add(world_font(detail::noto_Arabic_Medium(), "Noto Sans Arabic Medium"));
+        }
+    }
+    if (stack->empty()) return make_error(ErrorCode::DeviceError, "built-in fonts failed to load");
+    // A typed "\n" (backslash, n) is a line break too, since the Inspector edits one line.
+    std::string shaped;
+    shaped.reserve(str.size());
+    for (std::size_t i = 0; i < str.size(); ++i) {
+        if (str[i] == '\\' && i + 1 < str.size() && str[i + 1] == 'n') {
+            shaped.push_back('\n');
+            ++i;
+        } else {
+            shaped.push_back(str[i]);
+        }
+    }
+    text::LayoutOptions lo;
+    lo.size = kWorldTextLinePixels;
+    lo.wrap_width = static_cast<float>(wrap_px);
+    const auto ta = align == 0 ? text::TextAlign::Left : align == 2 ? text::TextAlign::Right : text::TextAlign::Center;
+    const text::TextBitmap bmp = text::rasterize_text(*stack, shaped, lo, ta, kWorldTextPadding, 2048);
+    if (bmp.empty()) return make_error(ErrorCode::InvalidArgument, "nothing to draw");
+    render::Image img;
+    img.width = bmp.width;
+    img.height = bmp.height;
+    img.pixels.resize(static_cast<std::size_t>(bmp.width) * bmp.height * 4);
+    for (std::size_t i = 0; i < bmp.coverage.size(); ++i) {
+        img.pixels[i * 4 + 0] = img.pixels[i * 4 + 1] = img.pixels[i * 4 + 2] = 255;
+        img.pixels[i * 4 + 3] = bmp.coverage[i];
+    }
+    render::TextureOptions opt;
+    opt.name = "world_text";
+    auto tex = ctx_->create_texture(img, opt);
+    if (!tex) return std::move(tex).error();
+    WorldText& wt = world_texts_[key];
+    wt = {*tex, bmp.width, bmp.height, bmp.lines, world_text_frame_};
+    return &wt;
+}
+
+void GpuAssetCache::trim_world_text() {
+    ++world_text_frame_;
+    for (auto it = world_texts_.begin(); it != world_texts_.end();) {
+        if (world_text_frame_ - it->second.last_used > kWorldTextKeepFrames) {
+            ctx_->device().destroy(it->second.texture);
+            it = world_texts_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void GpuAssetCache::clear() {
     if (grooms_) grooms_->clear(*ctx_);
+    for (auto& [key, wt] : world_texts_) ctx_->device().destroy(wt.texture);
+    world_texts_.clear();
     if (loader_) loader_->forget_all();
     // The embedded-texture registry stays: its keys are deterministic and late results must be recognised.
     resident_.clear();
@@ -2538,6 +2628,60 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
             const std::uint64_t motion_id = ((entity.bits() + 1) * 0x9E3779B97F4A7C15ull) ^ 0x5157u;
             renderer.submit(*card, m, model, motion_id ? motion_id : 1);
             ++stats.sprites;
+        });
+    }
+
+    // World-space text (ADR-0424): cached text textures on double-sided cards, like 3D sprites.
+    assets.trim_world_text();
+    if (w.count<gameplay::TextRenderComponent>() > 0) {
+        const render::GpuMesh* card = assets.primitive("plane");
+        const math::Mat4 camera_basis = math::inverse(camera.view);
+        const math::Mat4 stand_up = math::Mat4::rotation(math::Quat::axis_angle({1, 0, 0}, math::radians(90.0f)));
+        w.each<gameplay::TextRenderComponent, WorldTransform>([&](Entity entity, const gameplay::TextRenderComponent& tr,
+                                                                 const WorldTransform& wt) {
+            if (!tr.visible || tr.text.empty() || !(tr.size > 0) || !std::isfinite(tr.size) || tr.color.a <= 0) return;
+            if (!card) {
+                ++stats.missing_assets;
+                return;
+            }
+            const float wrap = tr.max_width > 0 && std::isfinite(tr.max_width) ? tr.max_width / tr.size : 0.0f;
+            auto text = assets.world_text(tr.text, tr.bold, static_cast<std::uint8_t>(tr.align), wrap);
+            if (!text) return; // only blank text has nothing to draw
+            const float mpp = tr.size / GpuAssetCache::kWorldTextLinePixels; // metres per texel
+            const float cw = static_cast<float>((*text)->width) * mpp, ch = static_cast<float>((*text)->height) * mpp;
+            render::Material m;
+            m.base_color_texture = (*text)->texture;
+            const float gain = tr.unlit ? std::max(0.0f, std::isfinite(tr.intensity) ? tr.intensity : 1.0f) : 1.0f;
+            m.base_color = {tr.color.r * gain, tr.color.g * gain, tr.color.b * gain, std::clamp(tr.color.a, 0.0f, 1.0f)};
+            m.metallic = 0.0f;
+            m.roughness = 0.9f;
+            m.unlit = tr.unlit;
+            m.double_sided = true;
+            m.cast_shadows = tr.cast_shadows;
+            m.blend = render::MaterialBlend::Alpha;
+            const math::Vec2 pivot{std::clamp(tr.pivot.x, 0.0f, 1.0f), std::clamp(tr.pivot.y, 0.0f, 1.0f)};
+            const math::Mat4 local = math::Mat4::translation({(0.5f - pivot.x) * cw, (0.5f - pivot.y) * ch, 0}) * stand_up *
+                                     math::Mat4::scale({cw, 1.0f, ch});
+            math::Mat4 model = wt.matrix * local;
+            if (tr.billboard != gameplay::TextRenderComponent::Billboard::None) {
+                math::Vec3 pos, scale;
+                math::Quat rot;
+                math::decompose(wt.matrix, pos, rot, scale);
+                math::Mat4 facing;
+                if (tr.billboard == gameplay::TextRenderComponent::Billboard::Upright) {
+                    const math::Vec3 to_camera = camera.position - pos;
+                    const float yaw = std::atan2(to_camera.x, to_camera.z);
+                    facing = math::Mat4::rotation(math::Quat::axis_angle({0, 1, 0}, std::isfinite(yaw) ? yaw : 0.0f));
+                } else {
+                    facing.c[0] = {camera_basis.c[0].xyz(), 0.0f};
+                    facing.c[1] = {camera_basis.c[1].xyz(), 0.0f};
+                    facing.c[2] = {camera_basis.c[2].xyz(), 0.0f};
+                }
+                model = math::Mat4::translation(pos) * facing * math::Mat4::scale(scale) * local;
+            }
+            const std::uint64_t motion_id = ((entity.bits() + 1) * 0x9E3779B97F4A7C15ull) ^ 0x7e47u;
+            renderer.submit(*card, m, model, motion_id ? motion_id : 1);
+            ++stats.world_texts;
         });
     }
 
