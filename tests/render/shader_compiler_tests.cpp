@@ -9,6 +9,8 @@
 #include "doctest.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <span>
 #include <cstdlib>
 #include <filesystem>
 #include <string_view>
@@ -150,4 +152,38 @@ TEST_CASE("shader compiler: surface shaders splice into pbr.frag with their own 
     CHECK(render::pbr_fragment_source().find("// VICTUS_SURFACE_CODE") != std::string_view::npos);
     // A surface function is required once the hook is enabled.
     CHECK_FALSE(sc::compile_glsl(src, sc::Stage::Fragment, o).ok());
+}
+
+// ADR-0466: every built-in shader embeds a DXIL container for Direct3D 12. dxc signs a container
+// only after its validator accepted it, so a non-zero digest means validated DXIL; the program
+// header must name the matching shader kind and shader model 6.0.
+TEST_CASE("shader compiler: built-in shaders carry validated DXIL for their stage") {
+    const auto u32 = [](std::span<const std::uint8_t> d, std::size_t at) {
+        return std::uint32_t(d[at]) | std::uint32_t(d[at + 1]) << 8 | std::uint32_t(d[at + 2]) << 16 | std::uint32_t(d[at + 3]) << 24;
+    };
+    std::size_t count = 0;
+    for (const auto& b : render::builtin_shaders()) {
+        CAPTURE(b.name);
+        const auto d = b.dxil;
+        REQUIRE(d.size() > 32);
+        CHECK(std::string_view(reinterpret_cast<const char*>(d.data()), 4) == "DXBC");
+        CHECK(std::any_of(d.begin() + 4, d.begin() + 20, [](std::uint8_t x) { return x != 0; }));
+        CHECK(u32(d, 24) == d.size());
+        const std::uint32_t parts = u32(d, 28);
+        REQUIRE(32 + 4 * std::size_t(parts) <= d.size());
+        bool found = false;
+        for (std::uint32_t p = 0; p < parts; ++p) {
+            const std::size_t off = u32(d, 32 + 4 * std::size_t(p));
+            REQUIRE(off + 12 <= d.size());
+            if (std::string_view(reinterpret_cast<const char*>(d.data() + off), 4) != "DXIL") continue;
+            found = true;
+            const std::uint32_t version = u32(d, off + 8); // (kind << 16) | (major << 4) | minor
+            const std::uint32_t kind = b.stage == rhi::ShaderStage::Fragment ? 0u : b.stage == rhi::ShaderStage::Vertex ? 1u : 5u;
+            CHECK((version >> 16) == kind);
+            CHECK((version & 0xffu) == 0x60u);
+        }
+        CHECK(found);
+        ++count;
+    }
+    CHECK(count == render::builtin_shaders().size());
 }

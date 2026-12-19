@@ -9,6 +9,8 @@ For every *.vert / *.frag / *.comp in engine/render/shaders this produces:
   * GLSL ES 3.00 (spirv-cross --es from a compile with -DVICTUS_ESSL=1, graphics shaders only)
     -> OpenGL ES backend (ADR-0144), or an empty string when the shader needs more than ES 3.00
     (validated with glslangValidator)
+  * DXIL (spirv-cross --hlsl --shader-model 60, then dxc with its validator; ADR-0466)
+    -> Direct3D 12, or no blob when the shader does not translate (D3D12 then refuses that shader)
 
 Generated files are committed so engine builds do not require shader tools.
 `--check` verifies (without any shader tools) that the generated file was produced
@@ -137,6 +139,69 @@ def essl_for(unit, tmp):
     return essl_from_spirv(spv, stage, tmp, stem)
 
 
+DXIL_PROFILE = {"Vertex": "vs_6_0", "Fragment": "ps_6_0", "Compute": "cs_6_0"}
+# Bump when the DXIL conversion changes so cached shaders regenerate their DXIL only.
+DXIL_REV = 1
+# The DXC release the committed DXIL was produced with (tools/shaders/fetch_dxc.py pins it).
+DXC_VERSION = "1.10.2611"
+
+
+def dxc_path():
+    import os
+    return os.environ.get("VICTUS_DXC") or shutil.which("dxc")
+
+
+def dxil_for(unit, tmp):
+    """(bytes, reason): DXIL for a unit, translated from its Vulkan SPIR-V.
+
+    The Vulkan SPIR-V already follows SDL_GPU's binding model, and SPIRV-Cross maps descriptor
+    set N binding B to register B in space N, which is exactly SDL_GPU's D3D12 register layout
+    (vertex t/s space0 + b space1, fragment t/s space2 + b space3, compute t space0 + u space1 +
+    b space2), so no remapping is needed. HLSL flattens uniform block members into globals named
+    <instance>_<member>, which can collide with a sampler of the same name (u.shadow and
+    u_shadow); those shaders are retried with debug names stripped.
+    """
+    stage = STAGES[unit.suffix]
+    stem = unit.name.replace("#", "_")
+    spv = tmp / (stem + ".dxil.spv")
+    defs = [f"-D{d}" for d in unit.defines]
+    run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", *defs, str(unit.path), "-o", str(spv)])
+    errors = []
+    for strip in (False, True):
+        src = spv
+        if strip:
+            if not shutil.which("spirv-opt"):
+                break
+            src = tmp / (stem + ".dxil.stripped.spv")
+            run(["spirv-opt", "--strip-debug", str(spv), "-o", str(src)])
+        r = subprocess.run(["spirv-cross", str(src), "--hlsl", "--shader-model", "60"], capture_output=True, text=True)
+        if r.returncode != 0:
+            errors.append(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "spirv-cross failed")
+            continue
+        hlsl = tmp / (stem + ".hlsl")
+        hlsl.write_text(r.stdout)
+        out = tmp / (stem + ".dxil")
+        r = subprocess.run([dxc_path(), "-T", DXIL_PROFILE[stage], "-E", "main", "-Qstrip_reflect", str(hlsl), "-Fo",
+                            str(out)], capture_output=True, text=True)
+        if r.returncode == 0:
+            return out.read_bytes(), None
+        errors.append(next((l for l in r.stderr.splitlines() if "error" in l), "dxc failed").strip())
+    return None, "; ".join(errors)
+
+
+DXIL_DECL = re.compile(r"\n// dxil rev=\d+\n(?:const std::uint8_t k_dxil_\d+\[\] = \{\n.*?\n\};|// no DXIL[^\n]*)", re.S)
+DXIL_FIELD = re.compile(r"(sizeof\(k_essl_\d+\) - 1\}, )(?:\{k_dxil_\d+, sizeof\(k_dxil_\d+\)\}, |\{\}, )?")
+
+
+def dxil_decl(i, data, why):
+    body = f"const std::uint8_t k_dxil_{i}[] = {{\n{c_bytes(data)}\n}};" if data else f"// no DXIL: {why}"
+    return f"// dxil rev={DXIL_REV}\n{body}"
+
+
+def dxil_field(i, data):
+    return f"{{k_dxil_{i}, sizeof(k_dxil_{i})}}, " if data else "{}, "
+
+
 def essl_from_spirv(spv, stage, tmp, stem):
     """GLSL ES 3.00 with GL clip space and "//!" slot comments, or (None, reason).
 
@@ -236,7 +301,7 @@ def previous_outputs():
 
 
 def renumber(text, old, new):
-    return re.sub(rf"\bk_(spirv|msl|essl)_{old}\b", lambda m: f"k_{m.group(1)}_{new}", text)
+    return re.sub(rf"\bk_(spirv|msl|essl|dxil)_{old}\b", lambda m: f"k_{m.group(1)}_{new}", text)
 
 
 def generate(recompile_all=False):
@@ -251,9 +316,18 @@ def generate(recompile_all=False):
         for tool in ("glslangValidator", "spirv-cross"):
             if not shutil.which(tool):
                 sys.exit(f"{tool} not found (needed to regenerate GLSL ES output)")
+    dxil_stale = [s.name for s in units() if s.name not in previous or previous[s.name][0] != digest(s)
+                  or f"// dxil rev={DXIL_REV}\n" not in previous[s.name][1]]
+    if dxil_stale:
+        if not dxc_path():
+            sys.exit("dxc not found: run tools/shaders/fetch_dxc.py and set VICTUS_DXC (or put dxc on PATH)")
+        ver = subprocess.run([dxc_path(), "--version"], capture_output=True, text=True).stdout
+        if DXC_VERSION not in ver:
+            print(f"warning: dxc is not {DXC_VERSION} ({ver.strip()}); DXIL may differ from the committed output")
     entries = []
     body = []
     no_essl = []
+    no_dxil = []
     with tempfile.TemporaryDirectory() as t:
         tmp = pathlib.Path(t)
         for i, src in enumerate(units()):
@@ -276,6 +350,15 @@ def generate(recompile_all=False):
                                               f"sizeof(k_msl_{i}) - 1}}, {{k_essl_{i}, sizeof(k_essl_{i}) - 1}}, ", 1)
                 elif stage != "Compute" and re.search(r'const char k_essl_\d+\[\] = "";', block):
                     no_essl.append(f"{src.name}: (cached)")
+                if f"// dxil rev={DXIL_REV}\n" not in block:
+                    block = DXIL_DECL.sub("", block)
+                    data, why = dxil_for(src, tmp)
+                    if why:
+                        no_dxil.append(f"{src.name}: {why}")
+                    block += "\n" + dxil_decl(i, data, why)
+                    entry = DXIL_FIELD.sub(lambda m: m.group(1) + dxil_field(i, data), entry, count=1)
+                elif "// no DXIL" in block:
+                    no_dxil.append(f"{src.name}: (cached)")
                 body.append(block)
                 entries.append(entry)
                 continue
@@ -288,13 +371,17 @@ def generate(recompile_all=False):
             body.append(f"const std::uint8_t k_spirv_{i}[] = {{\n{c_bytes(spv)}\n}};")
             body.append(f"const char k_msl_{i}[] =\n{c_string(msl)};")
             body.append(essl_decl(i, text))
+            data, why = dxil_for(src, tmp)
+            if why:
+                no_dxil.append(f"{src.name}: {why}")
+            body.append(dxil_decl(i, data, why))
             extra = ""
             if "threads" in c:
                 tx, ty, tz = c["threads"]
                 extra = f', {c["rw_storage_textures"]}, {c["rw_storage_buffers"]}, {{{tx}, {ty}, {tz}}}'
             entries.append(
                 f'    {{"{src.name}", rhi::ShaderStage::{STAGES[src.suffix]}, {{k_spirv_{i}, sizeof(k_spirv_{i})}}, '
-                f'{{k_msl_{i}, sizeof(k_msl_{i}) - 1}}, {{k_essl_{i}, sizeof(k_essl_{i}) - 1}}, {c["samplers"]}, {c["storage_textures"]}, '
+                f'{{k_msl_{i}, sizeof(k_msl_{i}) - 1}}, {{k_essl_{i}, sizeof(k_essl_{i}) - 1}}, {dxil_field(i, data)}{c["samplers"]}, {c["storage_textures"]}, '
                 f'{c["storage_buffers"]}, {c["uniform_buffers"]}{extra}}},')
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     text = "\n".join([
@@ -318,6 +405,8 @@ def generate(recompile_all=False):
     print(f"wrote {OUT_CPP.relative_to(ROOT)} ({len(entries)} shaders)")
     for line in no_essl:
         print(f"  no GLSL ES 3.00: {line}")
+    for line in no_dxil:
+        print(f"  no DXIL: {line}")
 
 
 def check():

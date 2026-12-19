@@ -142,6 +142,17 @@ jobs:
         run: |
           exe=build/bin/victus_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/victus_gpu_tests
           "$exe" | grep '\[victus\]' || true
+      - name: GPU tests on Direct3D 12 (WARP)
+        if: runner.os == 'Windows'
+        # ADR-0466: Windows runners have no GPU, but DXGI enumerates the WARP software adapter, so
+        # the whole GPU suite runs on SDL_GPU's D3D12 backend with the embedded DXIL. Informational
+        # until the first green runs are recorded in docs/PLATFORM_SUPPORT.md.
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          exe=build/bin/victus_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/victus_gpu_tests
+          VICTUS_GPU_DRIVER=direct3d12 VICTUS_REQUIRE_GPU=1 "$exe"
       - name: GPU tests on OpenGL ES
         if: runner.os == 'Linux'
         # ADR-0144: the whole GPU suite on the GLES backend (Mesa llvmpipe); compute tests skip.
