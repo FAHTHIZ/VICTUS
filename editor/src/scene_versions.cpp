@@ -141,7 +141,7 @@ Status Editor::restore_file_version(std::string_view file, std::uint32_t generat
     if (!text) return make_error(ErrorCode::NotFound, std::format("{} has no version {}", file, generation));
     {
         auto doc = json::parse(*text);
-        Status st = doc ? Status{} : Status(std::move(doc).error());
+        Status st = doc ? Status{} : Status(doc.error()); // copy: `doc` is read below when valid
         if (st.ok() && target->kind == VersionKind::Scene) {
             scene::Scene probe;
             st = probe.load(*doc);

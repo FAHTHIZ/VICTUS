@@ -464,8 +464,10 @@ TEST_CASE("studio export: Export Game builds a runnable folder off the UI thread
     REQUIRE_MESSAGE(h.ed->last_export().has_value(), h.ed->export_error());
     const auto& r = *h.ed->last_export();
     CHECK(r.files > 0);
-    CHECK(sfs::exists(out / "game" / "game.vpak"));
-    CHECK(sfs::exists(out / "export.json"));
+    // macOS exports an .app bundle (ADR-0437): the pack and manifest live in Contents/Resources.
+    const sfs::path res = r.bundle.empty() ? out : r.bundle / "Contents" / "Resources";
+    CHECK(sfs::exists(res / "game" / "game.vpak"));
+    CHECK(sfs::exists(res / "export.json"));
     CHECK(sfs::exists(r.executable));
     CHECK(r.executable.filename().string().starts_with("Tiny"));
     h.frames(2); // the dialog shows the result
