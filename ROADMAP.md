@@ -44,7 +44,7 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 
 - [~] **Untrusted input:** coverage-guided fuzzing in a nightly lane.
 - [~] **Packaging:** cross-platform export from one machine.
-- [!] **Hardware validation:** the editor and every template on a Windows PC with a GPU, an Apple Silicon Mac and an Android phone, with frame-time captures and an updated platform matrix.
+- [!] **Hardware validation:** the editor and every template on a Windows PC with a GPU, an Apple Silicon Mac and an Android phone, with frame-time captures and an updated platform matrix. Linux GPU runs are scripted (`tools/hardware/run_validation.sh`, [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md)); the hardware itself is still missing.
 - [ ] **iOS, Web and XR:** feasibility first; consoles only with platform-holder access.
 - [ ] **1.0:** external usability testing and stable release criteria.
 
