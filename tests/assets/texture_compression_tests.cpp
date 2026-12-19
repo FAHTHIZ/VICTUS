@@ -242,7 +242,7 @@ TEST_CASE("texture export profiles: android keeps ASTC, caps size and strips lar
     TextureExportProfile p = *android;
     p.max_size = 128;
     TextureProfileStats stats;
-    apply_texture_profile(t, p, &stats);
+    CHECK(apply_texture_profile(t, p, &stats).ok());
     CHECK(stats.textures == 1);
     CHECK(stats.levels_dropped == 1);
     CHECK(stats.variants_dropped == 1);
@@ -288,12 +288,12 @@ TEST_CASE("texture export profiles: android keeps ASTC, caps size and strips lar
     // Textures without an ASTC variant keep their RGBA8 levels; HDR textures are untouched.
     CookedTexture plain = cook_texture(test_image(64, 64), "plain", true, true, 4096);
     REQUIRE(compress_cooked_texture(plain, "bc7").ok());
-    apply_texture_profile(plain, *android);
+    CHECK(apply_texture_profile(plain, *android).ok());
     CHECK(plain.compressed.empty());
     CHECK(plain.has_rgba8());
     CookedTexture hdr = original;
     hdr.hdr = true;
-    apply_texture_profile(hdr, *android);
+    CHECK(apply_texture_profile(hdr, *android).ok());
     CHECK(hdr.compressed.size() == 2);
     CHECK(hdr.has_rgba8());
 }

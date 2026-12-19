@@ -5,6 +5,7 @@
 #include "../assets/gltf_writer.hpp"
 #include "doctest.h"
 #include "victus/assets/database.hpp"
+#include "victus/assets/material.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/core/pack.hpp"
 #include "victus/gameplay/gameplay.hpp"
@@ -528,4 +529,65 @@ TEST_CASE("export: window.icon round-trips and ships verbatim in the pack (ADR-0
     REQUIRE(p->save().ok());
     o.output = tmp.path / "out2";
     CHECK_FALSE(player::export_game(o).ok());
+}
+
+TEST_CASE("export: textures of linear 3D materials are block-compressed at export and cached (ADR-0435)") {
+    TempDir tmp("victus_export_texcomp");
+    const fs::Path src = make_project(tmp.path);
+    auto big = render::encode_png(render::make_checker(128, 8, 0xff2040c0u, 0xffc0a020u));
+    REQUIRE(big.ok());
+    write_bytes(src / "assets" / "textures" / "wall.png", *big);  // used by a linear material
+    write_bytes(src / "assets" / "textures" / "pixel.png", *big); // used by a nearest material
+    write_bytes(src / "assets" / "textures" / "sprite.png", *big); // used by no material
+    auto db = assets::AssetDatabase::open(src);
+    REQUIRE(db.ok());
+    REQUIRE((*db)->import_all().failed == 0);
+    const auto uuid = [&](const char* p) { return (*db)->find_path(p)->uuid; };
+    assets::MaterialAsset wall;
+    wall.base_color_texture = uuid("textures/wall.png");
+    REQUIRE(assets::save_material_file(src / "assets" / "materials" / "wall.vmat", wall).ok());
+    assets::MaterialAsset pixel;
+    pixel.base_color_texture = uuid("textures/pixel.png");
+    pixel.filter = assets::TextureFilter::Nearest;
+    REQUIRE(assets::save_material_file(src / "assets" / "materials" / "pixel.vmat", pixel).ok());
+
+    player::ExportOptions o;
+    o.project = src;
+    o.include_player = false;
+    o.target = "desktop";
+    o.output = tmp.path / "out";
+    auto r = player::export_game(o);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    CHECK(r->textures_compressed == 1);
+    auto pk = pack::Pack::open(r->pack);
+    REQUIRE(pk.ok());
+    const auto shipped = [&](const char* p) {
+        auto bytes = (*pk)->read(std::format(".victus/cache/{}.vcooked", uuid(p).to_string()));
+        REQUIRE(bytes.ok());
+        auto t = assets::deserialize_texture(*bytes);
+        REQUIRE(t.ok());
+        return std::move(*t);
+    };
+    const assets::CookedTexture w = shipped("textures/wall.png");
+    REQUIRE(w.compressed.size() == 1);
+    CHECK(w.compressed[0].codec == assets::TextureCodec::BC7);
+    CHECK(w.mips[0].pixels.empty()); // above 64 px the level ships BC7 only
+    auto level0 = assets::rgba8_level(w, 0); // still decodable for CPU users and GLES
+    REQUIRE(level0.ok());
+    CHECK(level0->width == 128);
+    CHECK(shipped("textures/pixel.png").compressed.empty());
+    CHECK(shipped("textures/sprite.png").compressed.empty());
+
+    // A second export reuses the encoded texture.
+    o.output = tmp.path / "out2";
+    auto again = player::export_game(o);
+    REQUIRE(again.ok());
+    CHECK(again->textures_compressed == 1);
+    CHECK(std::filesystem::exists(src / ".victus" / "export_cache"));
+    // Opting out ships the cooked cache's form.
+    o.output = tmp.path / "out3";
+    o.compress_textures = false;
+    auto plain = player::export_game(o);
+    REQUIRE(plain.ok());
+    CHECK(plain->textures_compressed == 0);
 }

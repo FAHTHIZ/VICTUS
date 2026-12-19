@@ -182,6 +182,10 @@ public:
     // Which compressed texture variants to decode for this device (assets::VariantFilter).
     [[nodiscard]] assets::VariantFilter variant_filter() const;
     [[nodiscard]] std::uint32_t compressed_texture_count() const noexcept { return compressed_uploads_; }
+    // Off = upload RGBA8 (decoding BC/ASTC-only levels on the CPU once at load). The player turns
+    // it off on software rasterisers (ADR-0435); applies to textures uploaded afterwards.
+    void set_allow_compressed(bool allow) noexcept { allow_compressed_ = allow; }
+    [[nodiscard]] bool allow_compressed() const noexcept { return allow_compressed_; }
 
     // Reflection probe captures (managed by extract_scene, keyed by entity).
     struct ProbeCapture {

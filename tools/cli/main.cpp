@@ -1474,6 +1474,7 @@ int cmd_export(const std::vector<std::string>& a) {
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("sign-key", "Ed25519 key file (`victus pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")
+        .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7 for desktop, ASTC for android; cached)")
         .option("compression-level", "zstd level 1..19 (decoding speed does not depend on it)", "12");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1486,6 +1487,7 @@ int cmd_export(const std::vector<std::string>& a) {
     o.include_player = !p.has("pack-only");
     o.target = p.get("target");
     o.compress = !p.has("no-compress");
+    o.compress_textures = !p.has("no-texture-compression");
     o.compression_level = static_cast<int>(p.get_number("compression-level", 12));
     if (o.compression_level < 1 || o.compression_level > 19) return error("--compression-level must be 1..19");
     o.signing_key = p.get("sign-key");
@@ -1497,6 +1499,7 @@ int cmd_export(const std::vector<std::string>& a) {
     if (r->target != "all")
         std::printf("target %s: cooked assets %llu -> %llu bytes\n", r->target.c_str(), static_cast<unsigned long long>(r->cooked_bytes_in),
                     static_cast<unsigned long long>(r->cooked_bytes_out));
+    if (r->textures_compressed) std::printf("%zu textures block-compressed for the GPU\n", r->textures_compressed);
     std::printf("pack payload %llu bytes, %zu entries zstd-compressed\n", static_cast<unsigned long long>(r->payload_bytes),
                 r->compressed_entries);
     if (!r->signer.empty()) std::printf("signed by %s\n", r->signer.c_str());
