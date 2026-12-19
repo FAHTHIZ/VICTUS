@@ -9,7 +9,8 @@ using namespace victus::render;
 
 namespace {
 using V3 = std::array<float, 3>;
-V3 apply(const WhiteBalanceMatrix& m, V3 c) {
+// Not named apply: std::array arguments make ADL find std::apply, which libc++ then picks.
+V3 mul(const WhiteBalanceMatrix& m, V3 c) {
     return {m[0] * c[0] + m[1] * c[1] + m[2] * c[2], m[3] * c[0] + m[4] * c[1] + m[5] * c[2],
             m[6] * c[0] + m[7] * c[1] + m[8] * c[2]};
 }
@@ -42,14 +43,14 @@ TEST_CASE("white balance: Planckian locus matches published chromaticities") {
 TEST_CASE("white balance: a light at the balance temperature renders neutral") {
     // Tungsten balances sit on the Planckian locus: a bulb at the balance is exactly neutral.
     for (float k : {1900.0f, 2700.0f, 3000.0f}) {
-        const V3 out = apply(white_balance_matrix(k, 0.0f), blackbody_rgb(k));
+        const V3 out = mul(white_balance_matrix(k, 0.0f), blackbody_rgb(k));
         CHECK(out[0] == doctest::Approx(1.0f).epsilon(0.002));
         CHECK(out[1] == doctest::Approx(1.0f).epsilon(0.002));
         CHECK(out[2] == doctest::Approx(1.0f).epsilon(0.002));
     }
     // Higher balances track daylight (slightly green of a blackbody): within a few percent.
     for (float k : {4000.0f, 9000.0f}) {
-        const V3 out = apply(white_balance_matrix(k, 0.0f), blackbody_rgb(k));
+        const V3 out = mul(white_balance_matrix(k, 0.0f), blackbody_rgb(k));
         CHECK(out[0] == doctest::Approx(out[1]).epsilon(0.06));
         CHECK(out[2] == doctest::Approx(out[1]).epsilon(0.06));
         CHECK(luma(out) == doctest::Approx(1.0f).epsilon(0.03));
@@ -61,19 +62,19 @@ TEST_CASE("white balance: a light at the balance temperature renders neutral") {
 
 TEST_CASE("white balance: warm balance cools the image and keeps white luminance") {
     const auto m = white_balance_matrix(3600.0f, 0.0f);
-    const V3 white = apply(m, {1.0f, 1.0f, 1.0f});
+    const V3 white = mul(m, {1.0f, 1.0f, 1.0f});
     CHECK(white[2] > white[0]); // D65 white goes blue under a tungsten balance
     CHECK(luma(white) == doctest::Approx(1.0f).epsilon(0.05));
     // A 2700 K bulb stays warmer than neutral under a 3600 K balance (partial adaptation).
-    const V3 bulb = apply(m, blackbody_rgb(2700.0f));
+    const V3 bulb = mul(m, blackbody_rgb(2700.0f));
     CHECK(bulb[0] > bulb[2]);
 }
 
 TEST_CASE("white balance: tint moves along green-magenta and inputs are sanitised") {
-    const V3 magenta = apply(white_balance_matrix(6500.0f, 1.0f), {1.0f, 1.0f, 1.0f});
+    const V3 magenta = mul(white_balance_matrix(6500.0f, 1.0f), {1.0f, 1.0f, 1.0f});
     CHECK(magenta[1] < magenta[0]);
     CHECK(magenta[1] < magenta[2]);
-    const V3 green = apply(white_balance_matrix(6500.0f, -1.0f), {1.0f, 1.0f, 1.0f});
+    const V3 green = mul(white_balance_matrix(6500.0f, -1.0f), {1.0f, 1.0f, 1.0f});
     CHECK(green[1] > green[0]);
     const auto nan = white_balance_matrix(NAN, NAN);
     for (float v : nan) CHECK(std::isfinite(v));
