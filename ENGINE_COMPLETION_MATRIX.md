@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | Physics budgets for destruction, cloth and vehicles (ADR-0476) | Release, 2-core sandbox: 10 walls x 32 pieces break in 15 ms, 2.1 ms per step after; 16 cloths (10,000 particles) 1.7 ms; 32 cars 0.35 ms per step; physics budget tests pass locally |
+| 2026-12-19 | (this commit) | Deterministic world streamer cell order (ADR-0477) | test reverses the cell list and checks 8 simultaneous unloads follow it; world tests 7,128 assertions pass locally |
+| 2026-12-19 | 3cf882af | Physics budgets for destruction, cloth and vehicles (ADR-0476) | Release, 2-core sandbox: 10 walls x 32 pieces break in 15 ms, 2.1 ms per step after; 16 cloths (10,000 particles) 1.7 ms; 32 cars 0.35 ms per step; physics budget tests pass locally |
 | 2026-12-19 | b312997d | Nearest-first motion matching search and crowd budget (ADR-0475) | search 110 to 20 us on 12,026 frames; animation tests 27,588 assertions pass locally |
 | 2026-12-19 | `d0c42ca0` | Large-graph budget and linear-time graph reach (ADR-0474) | 12,001-node validate 139 ms to 27 ms; script tests 180/180, graph tests pass locally |
 | 2026-12-19 | `44884028` | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |

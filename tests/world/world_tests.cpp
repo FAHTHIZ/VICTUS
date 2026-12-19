@@ -7,6 +7,7 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <limits>
@@ -555,4 +556,27 @@ TEST_CASE("gather_sources estimates source velocity between calls (ADR-0302)") {
     auto fb = gather_sources(s, &cam, 0.5f, &vel);
     REQUIRE(fb.size() == 1);
     CHECK(fb[0].velocity.x == doctest::Approx(3.0f));
+}
+
+TEST_CASE("streamer unloads cells that leave in the same update in the world's cell order") {
+    register_components();
+    LineWorld w("victus_world_unload_order", 8, 10.0f);
+    w.desc.load_radius = 200.0f;
+    w.desc.unload_margin = 0.0f;
+    std::reverse(w.desc.cells.begin(), w.desc.cells.end()); // world order differs from layout and ids
+    Scene s;
+    WorldStreamer st(w.desc, w.dir.path);
+    for (int i = 0; i < 10; ++i) st.update(s, at(40));
+    REQUIRE(st.stats().active == 8);
+    const std::size_t before = st.events().size();
+    st.update(s, {}); // all eight unload at once
+    std::vector<std::string> order;
+    for (std::size_t i = before; i < st.events().size(); ++i) {
+        const CellEvent& e = st.events()[i];
+        CHECK_FALSE(e.loaded);
+        for (const CellDesc& c : w.desc.cells)
+            if (c.id == e.cell) order.push_back(c.name);
+    }
+    REQUIRE(order.size() == 8);
+    for (std::size_t i = 0; i < order.size(); ++i) CHECK(order[i] == w.desc.cells[i].name);
 }

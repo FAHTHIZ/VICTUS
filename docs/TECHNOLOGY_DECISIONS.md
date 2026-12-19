@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0477: World streamer walks cells in the world's order
+
+Status: Accepted (2026-12-19)
+
+Context: `WorldStreamer::update` and `unload_all` iterated an `unordered_map` keyed by cell UUID. Cells that unloaded, were cancelled or became ready in the same update did so in hash order, so `on_cell_unloaded` events, entity destruction order and saved-state capture differed between runs and builds with the same world, which breaks replays and lockstep comparisons.
+
+Decision: the streamer keeps `order_`, pointers to its cells in the `.vworld` cell order (duplicates once), and every per-update walk uses it. Loads and activations keep their nearest-first sort with the name tie-break. The map stays for lookups by id.
+
+Consequences: unload events follow the world file's order and are the same on every platform; a test reverses the cell list and checks that eight simultaneous unloads follow it.
+
 ### ADR-0476: Performance budgets for destruction, cloth and vehicles
 
 Status: Accepted (2026-12-19)
