@@ -2274,8 +2274,11 @@ void Editor::draw_prefab_section(Entity e) {
         cache.time = now;
         cache.levels.clear();
         cache.error.clear();
+        cache.removed.clear();
         if (auto lv = prefab_levels(e)) cache.levels = std::move(*lv);
         else cache.error = lv.error().message;
+        if (root == e && !inst->removed.empty())
+            if (auto p = load_prefab(inst->prefab)) cache.removed = scene::removed_parts(s, root, *p);
     }
     const auto level_label = [&](const scene::PrefabLevel& l) {
         const assets::AssetRecord* lr = db_ ? db_->find(l.asset) : nullptr;
@@ -2310,11 +2313,29 @@ void Editor::draw_prefab_section(Entity e) {
             override_fields.push_back(o.field);
         }
     }
-    if (!scene_overrides.empty() || std::any_of(cache.levels.begin(), cache.levels.end(),
-                                                [](const scene::PrefabLevel& l) { return !l.overrides.empty(); })) {
+    if (!scene_overrides.empty() || !cache.removed.empty() ||
+        std::any_of(cache.levels.begin(), cache.levels.end(), [](const scene::PrefabLevel& l) { return !l.overrides.empty(); })) {
         if (ImGui::TreeNodeEx("##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen, "Overrides")) {
             std::string pending_revert, pending_revert_field, pending_apply, pending_apply_field;
             std::size_t pending_level = 0;
+            // Prefab entities deleted from this instance (ADR-0478); Apply on the instance deletes
+            // them from the prefab, Restore brings one back.
+            std::optional<Uuid> pending_restore;
+            for (std::size_t ri = 0; ri < cache.removed.size(); ++ri) {
+                ImGui::PushID(static_cast<int>(10000 + ri));
+                ImGui::TextColored(ui::tokens::kWarning, "Deleted");
+                ImGui::SameLine();
+                ImGui::TextUnformatted(cache.removed[ri].name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("(this scene)");
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!editing);
+                if (ImGui::SmallButton("Restore")) pending_restore = cache.removed[ri].part;
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Bring this prefab entity back into the instance");
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
             for (std::size_t oi = 0; oi < scene_overrides.size(); ++oi) {
                 const std::string& c = scene_overrides[oi];
                 ImGui::PushID(static_cast<int>(oi));
@@ -2358,6 +2379,10 @@ void Editor::draw_prefab_section(Entity e) {
                     ImGui::TextDisabled("(set by %s)", level_label(cache.levels[i]).c_str());
                 }
             ImGui::TreePop();
+            if (pending_restore) {
+                flush();
+                if (auto st = restore_prefab_part(root, *pending_restore); !st) notify("Restore failed: " + st.error().message, true);
+            }
             if (!pending_revert.empty()) {
                 flush();
                 if (auto st = revert_prefab_override(e, pending_revert, pending_revert_field); !st)

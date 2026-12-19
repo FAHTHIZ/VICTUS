@@ -592,12 +592,35 @@ void Editor::delete_selected() {
             if (v != u && s.is_descendant(e, s.find(v))) covered = true;
         if (!covered) roots.push_back(u);
     }
-    auto before = capture_subtrees(s, roots);
+    // Deleting a prefab part records it on its instance (ADR-0478) so updating the instance does
+    // not bring it back: the instance roots change too, so they are part of the undo step (first,
+    // so undo restores them before the deleted parts under them).
+    const bool editing = play_state_ == PlayState::Editing;
+    std::vector<Uuid> owners;
+    if (editing)
+        for (const Uuid& u : roots) {
+            const Entity e = s.find(u);
+            const Entity owner = scene::instance_root(s, e);
+            if (owner.is_null() || owner == e || !s.world().has<PrefabPart>(e)) continue;
+            bool deleted = false;
+            for (const Uuid& v : roots) deleted = deleted || s.is_descendant(owner, s.find(v)) || owner == s.find(v);
+            if (!deleted && std::find(owners.begin(), owners.end(), s.uuid(owner)) == owners.end()) owners.push_back(s.uuid(owner));
+        }
+    auto before = capture(s, owners);
+    auto deleted = capture_subtrees(s, roots);
+    before.insert(before.end(), deleted.begin(), deleted.end());
     for (const Uuid& u : roots)
-        if (const Entity e = s.find(u); !e.is_null()) s.destroy(e);
-    if (play_state_ == PlayState::Editing) {
-        undo_.push({roots.size() == 1 ? "Delete entity" : "Delete entities", before, absent(before)});
+        if (const Entity e = s.find(u); !e.is_null()) {
+            if (editing) (void)scene::mark_removed(s, e);
+            s.destroy(e);
+        }
+    if (editing) {
+        auto after = capture(s, owners);
+        auto gone = absent(deleted);
+        after.insert(after.end(), gone.begin(), gone.end());
+        undo_.push({roots.size() == 1 ? "Delete entity" : "Delete entities", std::move(before), std::move(after)});
         update_title();
+        if (!owners.empty()) prefab_levels_cache_.time = -1.0;
     }
     selection_.clear();
 }
@@ -920,6 +943,26 @@ Status Editor::revert_prefab_override(Entity e, std::string_view component, std:
         auto after = capture_subtrees(s, {s.uuid(root)});
         pair_states(before, after);
         undo_.push({field.empty() ? "Revert override" : "Revert field", std::move(before), std::move(after)});
+        update_title();
+    }
+    s.update_transforms();
+    prune_selection();
+    prefab_levels_cache_.time = -1.0;
+    return {};
+}
+
+Status Editor::restore_prefab_part(Entity root, const Uuid& part) {
+    Scene& s = active_scene();
+    if (root.is_null() || !s.world().has<PrefabInstance>(root)) return make_error(ErrorCode::InvalidArgument, "not a prefab instance");
+    auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab);
+    if (!prefab) return std::move(prefab).error();
+    auto before = capture_subtrees(s, {s.uuid(root)});
+    if (!restore_removed(s, root, part)) return {};
+    VICTUS_TRY_STATUS(update_instance(s, root, *prefab));
+    if (play_state_ == PlayState::Editing) {
+        auto after = capture_subtrees(s, {s.uuid(root)});
+        pair_states(before, after);
+        undo_.push({"Restore prefab entity", std::move(before), std::move(after)});
         update_title();
     }
     s.update_transforms();

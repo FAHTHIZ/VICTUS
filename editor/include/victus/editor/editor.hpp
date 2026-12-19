@@ -970,6 +970,8 @@ public:
     // With `field`, only that field's override is dropped (ADR-0297); the component's other
     // overridden fields keep their values.
     Status revert_prefab_override(scene::Entity e, std::string_view component, std::string_view field = {});
+    // Brings back a prefab part deleted from the instance rooted at `root` (ADR-0478), undoably.
+    Status restore_prefab_part(scene::Entity root, const Uuid& part);
     // Records an edit made directly to `entity` (before = snapshot captured earlier).
     void record_edit(std::string label, std::vector<EntityState> before);
     [[nodiscard]] UndoStack& undo_stack() noexcept { return undo_; }
@@ -2058,6 +2060,7 @@ private:
         double time{-1.0};
         std::vector<scene::PrefabLevel> levels;
         std::string error;
+        std::vector<scene::RemovedPart> removed; // deleted parts of the instance (ADR-0478)
     } prefab_levels_cache_;
     // Inspector: a field-level "Revert to prefab" chosen this frame, {component, field} (ADR-0297).
     std::optional<std::pair<std::string, std::string>> pending_field_revert_;
