@@ -678,6 +678,20 @@ public:
     // Applies `edit` to the open sequence as one undo step (keys are re-sorted, the duration grows
     // to the last key) and refreshes the preview. False without an open sequence.
     bool edit_sequence(const std::function<void(sequencer::Sequence&)>& edit);
+    // Multi-key selection (ADR-0464). The primary key (sequence_selected_key) is what the key
+    // inspector edits; the selection adds keys around it (Ctrl/Shift-click, box drag on empty lane
+    // space). Moves and deletes act on all of them as one undo step; a transform key stands for its
+    // position, rotation and scale keys at that time. Any other sequence edit clears the selection.
+    [[nodiscard]] SeqKey sequence_selected_key() const noexcept { return seq_selected_; }
+    [[nodiscard]] std::vector<SeqKey> sequence_selected_keys() const;
+    void sequence_select_key(SeqKey key, bool add = false); // add = toggle into the selection
+    // Selects every key with time in [t0, t1] on tracks track0..track1 (inclusive, any order).
+    int sequence_box_select(float t0, float t1, int track0, int track1, bool add = false);
+    void sequence_clear_selection();
+    // Shifts every selected key by `delta` seconds (clamped at 0); returns false without a selection.
+    bool sequence_move_selected(float delta);
+    // Deletes every selected key; returns how many keys were removed.
+    int sequence_delete_selected();
     // Appends a track; returns its index (-1 without an open sequence or at the track limit).
     int sequence_add_track(sequencer::TrackType type, std::string target = {}, std::string name = {});
     bool sequence_remove_track(int track);
@@ -2121,7 +2135,15 @@ private:
     float seq_zoom_{80.0f}; // pixels per second
     Uuid seq_player_;
     SeqKey seq_selected_;
+    std::vector<SeqKey> seq_multi_; // with seq_selected_; ignored when it does not contain it
     int seq_track_selected_{-1};
+    struct SeqBox {
+        float t0{0}, t1{0};
+        int track0{0}, track1{0};
+        bool add{false};
+    };
+    std::optional<SeqBox> seq_box_;
+    bool seq_click_collapse_{false}; // a click on a selected key: collapse to it unless it drags
     struct SeqDrag {
         SeqKey key;
         float time{0};

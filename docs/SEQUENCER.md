@@ -141,6 +141,8 @@ auto doc = sequence->to_json();               // deterministic; Sequence::parse 
 
 Window > Sequencer (or the command palette entry "Sequencer") opens the timeline panel.
 
+Selecting keys: click a key to select it, Ctrl- or Shift-click to add or remove keys, or drag on empty lane space to draw a box across tracks; Ctrl+A selects every key and Esc clears. Dragging any selected key moves the whole selection (spacing kept, the earliest key stops at 0 s), and Delete removes it; each is one undo step (ADR-0464).
+
 - New creates `sequences/Sequence.vseq`; Open or drop a `.vseq` from the asset browser onto the panel. Assign attaches the open sequence to the selected entity's `SequencePlayer` (undoable) and uses it as the preview player.
 - + Track adds transform, animation, audio, camera-cut or event tracks. The track context menu sets the target entity name, toggles relative (offset) transforms and removes the track.
 - Click or drag the ruler to scrub. Play previews in edit mode through `SequencerSystem::seek`; stopping or closing the preview restores the transforms, primary camera and animator state it touched. Saving the scene, switching scenes and entering play mode end the preview first, and autosave pauses during preview.

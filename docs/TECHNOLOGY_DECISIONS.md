@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0464: Sequencer multi-key selection
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The Sequencer timeline selected one key at a time (`seq_selected_`), so retiming a shot meant dragging every key separately, and the component matrix listed the missing multi-key/box select as a gap.
+
+**Decision.** The selection is the primary key, which the key inspector and curve editor edit, plus `seq_multi_`, a list of further keys that counts only while it contains the primary key. That keeps the many existing single-key paths correct without changes. `sequence_select_key(key, add)` toggles keys, `sequence_box_select(t0, t1, track0, track1, add)` selects by time and track range, and `sequence_move_selected(delta)` and `sequence_delete_selected()` apply one undo step. They work on per-track, per-channel sets of key times, so a transform key carries its position, rotation and scale keys at the same time, as single moves already did. Moves keep the group's spacing and clamp so the earliest key stops at 0. An unselected key where a moved key lands is replaced, as with a single move. After a move, keys are found again by time, because sorting changes their indices. Every other sequence edit, undo, redo, open and close clears the extra keys, since their indices may have shifted. In the timeline, Ctrl/Shift-click toggles, a drag from empty lane space draws the box, dragging a selected key moves the group (a click without a drag collapses to that key), Ctrl+A selects all, Esc clears, and Delete removes the selection.
+
+**Consequences.** Retiming several tracks is one drag, and the test covers box selection over two tracks, group moves with undo, toggling, clamping at 0, clearing on other edits and deletes. There is still no copy/paste, scaling or snapping of a selection. The curve editor still edits only the primary key, and the selection is lost on any other edit.
+
 ### ADR-0463: 1024 px texture cap on software rasterisers
 
 **Status:** Accepted (2026-12-19).
