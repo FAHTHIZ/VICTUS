@@ -15,6 +15,7 @@
 #include "victus/gameplay/capture.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/gameplay/gameplay.hpp"
+#include "victus/gameplay/dialogue.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/terrain/terrain.hpp"
@@ -107,6 +108,7 @@ constexpr const char* kUsage =
     "  migrate <project> [--write]                                upgrade files written by an older VICTUS (keeps originals)\n"
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
+    "  strings <project> [--write] [--no-speakers]                add dialogue #id keys to the default locale's table\n"
     "  plugins <project> [--load] [--new NAME]                    list, load or create native plugins\n"
     "  export <project> --out DIR [--name EXE] [--player PATH]    package a runnable game folder\n"
     "         [--sign-key FILE] [--no-compress] [--compression-level N]  ...sign / compress game.vpak\n"
@@ -1132,6 +1134,63 @@ int cmd_check(const std::vector<std::string>& a) {
     return report->ok() ? 0 : 1;
 }
 
+// ADR-0416: collect every dialogue `#id` into the default locale's string table for translators.
+int cmd_strings(const std::vector<std::string>& a) {
+    cli::Parser p("victus strings",
+                  "List the dialogue #id keys (and speaker.<Name> keys) missing from the default locale's string table "
+                  "and, with --write, add them with the screenplay text so translators have every line. Existing entries "
+                  "are never changed. Exit 3 when keys are missing (without --write), 1 on errors");
+    p.positional("project", "project folder", true)
+        .flag("write", "add the missing keys to assets/localization/<default_locale>.vstrings")
+        .flag("no-speakers", "do not add speaker.<Name> keys");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message);
+    auto proj = project::Project::open(p.get("project"));
+    if (!proj) return error(proj.error().message);
+    const fs::Path assets = proj->root() / "assets";
+    std::vector<fs::Path> files;
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(assets, ec); !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_regular_file(ec) && it->path().extension() == ".vdlg") files.push_back(it->path());
+    std::sort(files.begin(), files.end());
+    std::vector<gameplay::DialogueString> strings;
+    bool failed = false;
+    for (const fs::Path& f : files) {
+        const std::string rel = std::filesystem::relative(f, assets, ec).generic_string();
+        auto text = fs::read_text(f);
+        auto d = text ? gameplay::parse_dialogue(*text) : Result<gameplay::Dialogue>(std::move(text).error());
+        if (!d) {
+            std::fprintf(stderr, "victus: %s: %s\n", rel.c_str(), d.error().message.c_str());
+            failed = true;
+            continue;
+        }
+        for (gameplay::DialogueString& s : gameplay::dialogue_strings(*d)) strings.push_back(std::move(s));
+    }
+    if (failed) return 1;
+    const std::string locale = proj->settings().default_locale.empty() ? std::string("en") : proj->settings().default_locale;
+    const fs::Path table = assets / "localization" / (locale + ".vstrings");
+    std::string current;
+    if (std::filesystem::exists(table, ec)) {
+        auto text = fs::read_text(table);
+        if (!text) return error(text.error().message);
+        current = std::move(*text);
+    }
+    auto update = gameplay::add_dialogue_strings(current, strings, !p.has("no-speakers"));
+    if (!update) return error("localization/" + locale + ".vstrings: " + update.error().message);
+    for (const std::string& k : update->conflicts)
+        std::printf("conflict: %s (part of the key is already a string in localization/%s.vstrings)\n", k.c_str(), locale.c_str());
+    for (const std::string& k : update->added) std::printf("%s %s\n", p.has("write") ? "added:" : "missing:", k.c_str());
+    std::printf("%zu dialogue file(s), %zu id(s), %zu %s\n", files.size(), strings.size(), update->added.size(),
+                p.has("write") ? "added" : "missing");
+    if (!update->conflicts.empty()) return 1;
+    if (update->added.empty()) return 0;
+    if (!p.has("write")) return 3;
+    std::filesystem::create_directories(table.parent_path(), ec);
+    if (auto st = fs::write_text_atomic(table, update->text); !st) return error(st.error().message);
+    return 0;
+}
+
 int cmd_migrate(const std::vector<std::string>& a) {
     cli::Parser p("victus migrate",
                   "Report project files written by an older VICTUS (project, scenes, prefabs, worlds) and, with --write, "
@@ -2054,6 +2113,7 @@ int main(int argc, char** argv) {
     if (cmd == "serve") return cmd_serve(args);
     if (cmd == "debug-adapter") return cmd_debug_adapter(args);
     if (cmd == "check") return cmd_check(args);
+    if (cmd == "strings") return cmd_strings(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
     if (cmd == "photo") return cmd_photo(args);

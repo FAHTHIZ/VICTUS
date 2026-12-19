@@ -77,8 +77,9 @@ Guard: Welcome, {name}. #id=gate.welcome
 }}
 ```
 
-- The screenplay text is the source language and the fallback: a line whose key has no (or an
-  empty) translation in the current or default locale is shown as written.
+- The screenplay is the source language: in the default locale (`default_locale` in
+  `victus.project`) lines are always shown as written, so editing a line needs no table change. In
+  other locales a line whose key has no (or an empty) translation is shown as written too.
 - `{expr}` works inside translations, so word order can change per language.
 - A choice's `#id` may come before or after `-> target`. On choices only `#name` tags count, so a
   choice like `* Room #2` keeps its text.
@@ -87,6 +88,10 @@ Guard: Welcome, {name}. #id=gate.welcome
 - `victus check` warns about ids that are missing from the default locale's table, and the usual
   per-locale check lists keys a language has not translated yet. Using one id on two different texts
   is a compile warning; `#id=` without a key is an error.
+- `victus strings <project>` lists the ids (and `speaker.<Name>` keys) missing from the default
+  locale's table; `--write` adds them with the screenplay text, so `localization/en.vstrings` holds
+  every line for translators and each other locale's check lists what is left to translate. It
+  never changes an existing entry; `--no-speakers` skips speaker names.
 - From C++, `DialogueRunner::set_translator` supplies translations, `line().speaker_label` is the
   name to show, and `dialogue_strings(dialogue)` lists every id with its text, speaker and line
   (for exporting a script to translators).

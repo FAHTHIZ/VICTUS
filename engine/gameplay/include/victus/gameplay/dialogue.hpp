@@ -128,8 +128,20 @@ struct DialogueString {
 // Every `#id` of a dialogue in file order (lines, then each choice group's options where they
 // appear), one entry per id. Use it to write a default-locale table or to check one.
 [[nodiscard]] std::vector<DialogueString> dialogue_strings(const Dialogue& d);
-// The speaker names as localization keys (`speaker.<Name>`), in order of appearance.
+// A speaker's name as a localization key: `speaker.<Name>`.
 [[nodiscard]] std::string dialogue_speaker_key(std::string_view speaker);
+
+// Adding screenplay ids to a string table (`victus strings`, ADR-0416).
+struct DialogueTableUpdate {
+    std::string text;                   // the updated `.vstrings` JSON
+    std::vector<std::string> added;     // keys that were missing, in order
+    std::vector<std::string> conflicts; // keys that cannot be added: a prefix of them is already a string
+};
+// Adds every id in `strings` that `table_json` does not have yet, with the screenplay text as its
+// value, plus `speaker.<Name>` for each speaker of those lines when `speakers` is set. Existing
+// entries (nested or dotted) are never changed. An empty `table_json` starts a new table.
+[[nodiscard]] Result<DialogueTableUpdate> add_dialogue_strings(std::string_view table_json, const std::vector<DialogueString>& strings,
+                                                               bool speakers = true);
 [[nodiscard]] std::string dialogue_to_string(const DialogueValue& v);
 
 // What the runner is waiting on.

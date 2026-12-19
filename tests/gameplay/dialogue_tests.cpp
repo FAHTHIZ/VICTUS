@@ -330,3 +330,44 @@ TEST_CASE("dialogue: #id mistakes are reported (ADR-0415)") {
     CHECK(warnings[0].line == 2);
     CHECK(warnings[0].message.find("#id=same") != std::string::npos);
 }
+
+TEST_CASE("dialogue: add_dialogue_strings fills a default-locale table without touching it (ADR-0416)") {
+    auto d = compile(kLocalized);
+    const auto strings = dialogue_strings(*d);
+
+    auto fresh = add_dialogue_strings("", strings);
+    REQUIRE(fresh.ok());
+    CHECK(fresh->added == std::vector<std::string>{"gate.halt", "gate.business", "gate.traveller", "gate.pass", "gate.welcome",
+                                                   "speaker.Guard"});
+    auto parsed = json::parse(fresh->text);
+    REQUIRE(parsed.ok());
+    CHECK((*parsed)["strings"]["gate"]["halt"].as_string() == "Halt!");
+    CHECK((*parsed)["strings"]["gate"]["business"].as_string() == "State your business, {name}.");
+    CHECK((*parsed)["strings"]["speaker"]["Guard"].as_string() == "Guard");
+
+    // existing nested or dotted entries stay as they are; a string in the way is a conflict
+    auto merged = add_dialogue_strings(R"({"name": "English", "strings": {
+        "gate": {"halt": "Stop right there!"}, "gate.business": "Why are you here?", "speaker": "oops"}})",
+                                       strings);
+    REQUIRE(merged.ok());
+    CHECK(merged->added == std::vector<std::string>{"gate.traveller", "gate.pass", "gate.welcome"});
+    CHECK(merged->conflicts == std::vector<std::string>{"speaker.Guard"});
+    auto m = json::parse(merged->text);
+    REQUIRE(m.ok());
+    CHECK((*m)["name"].as_string() == "English");
+    CHECK((*m)["strings"]["gate"]["halt"].as_string() == "Stop right there!");
+    CHECK((*m)["strings"]["gate.business"].as_string() == "Why are you here?");
+    CHECK((*m)["strings"]["gate"]["pass"].as_string() == "Show the pass.");
+
+    auto again = add_dialogue_strings(fresh->text, strings);
+    REQUIRE(again.ok());
+    CHECK(again->added.empty());
+    CHECK(again->text == fresh->text);
+
+    auto no_speakers = add_dialogue_strings("", strings, false);
+    REQUIRE(no_speakers.ok());
+    CHECK(no_speakers->added.size() == 5);
+    CHECK_FALSE(add_dialogue_strings("[1, 2]", strings).ok());
+    CHECK_FALSE(add_dialogue_strings("{\"strings\": 3}", strings).ok());
+    CHECK_FALSE(add_dialogue_strings("{ not json", strings).ok());
+}
