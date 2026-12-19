@@ -43,8 +43,10 @@ void Editor::draw_audio_mixer() {
     const audio::AudioStats st = a->stats();
     const audio::AcousticState ac = a->acoustics();
     kit::status_dot(st.device ? "Output device open" : "No output device", st.device ? tk::kSuccess : tk::kWarning);
-    ImGui::SameLine();
-    ImGui::TextDisabled("  %u playing  |  %u mixed  |  %u waiting  |  %u one-shots", st.playing, st.real, st.virtual_voices, st.one_shots);
+    // Wrapped on its own line: next to the status dot it ran past a docked panel's edge.
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%u playing  |  %u mixed  |  %u waiting  |  %u one-shots", st.playing, st.real, st.virtual_voices, st.one_shots);
+    ImGui::PopStyleColor();
 
     // Channel strips.
     // As many strips per row as fit (at least 78 px each), widened to fill the row, so a narrow
@@ -60,7 +62,9 @@ void Editor::draw_audio_mixer() {
         if (bus == audio::Bus::Ui) name = "UI";
         if (i % static_cast<std::size_t>(per_row) != 0) ImGui::SameLine();
         ImGui::PushID(static_cast<int>(i));
-        ImGui::BeginChild("##strip", ImVec2(strip_w, 300), ImGuiChildFlags_Borders);
+        // Height follows the content: a fixed height scrolled, and the scrollbar ate the strip's width.
+        ImGui::BeginChild("##strip", ImVec2(strip_w, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+                          ImGuiWindowFlags_NoScrollbar);
         ImGui::TextUnformatted(name.c_str());
         float vol = a->bus_volume(bus);
         if (ImGui::VSliderFloat("##vol", ImVec2(28, 150), &vol, 0.0f, 2.0f, ""))
@@ -80,7 +84,13 @@ void Editor::draw_audio_mixer() {
         }
         ImGui::Text("%.1f dB", to_db(vol));
         bool muted = a->bus_muted(bus);
-        if (ImGui::Checkbox("Mute", &muted)) a->set_bus_muted(bus, muted);
+        // A full-width toggle: a checkbox plus "Mute" did not fit a 78 px strip.
+        if (muted) {
+            ImGui::PushStyleColor(ImGuiCol_Button, tk::kWarning);
+            ImGui::PushStyleColor(ImGuiCol_Text, tk::kSurfaceBase);
+        }
+        if (ImGui::Button(muted ? "Muted" : "Mute", ImVec2(-1, 0))) a->set_bus_muted(bus, !muted);
+        if (muted) ImGui::PopStyleColor(2);
         if (bus != audio::Bus::Master) {
             float send = a->bus_reverb_send(bus);
             ImGui::SetNextItemWidth(-1);
