@@ -131,8 +131,10 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
     std::error_code ec;
     for (auto it = std::filesystem::recursive_directory_iterator(assets, ec);
          !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-        if (!it->is_regular_file()) continue;
-        const std::string rel = std::filesystem::relative(it->path(), assets).generic_string();
+        // Non-throwing checks: atomic saves create and rename hidden `.x.tmp` files while we walk.
+        std::error_code fe;
+        if (!it->is_regular_file(fe) || fe) continue;
+        const std::string rel = it->path().lexically_relative(assets).generic_string();
         if (it->path().extension() == scene::kPrefabExtension) {
             prefab_files.push_back(rel);
             // The UUID only (resolving nested prefabs here would hide a file that has a cycle).

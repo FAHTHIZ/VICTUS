@@ -320,8 +320,9 @@ RefreshReport AssetDatabase::refresh() {
             if (it->is_directory()) it.disable_recursion_pending();
             continue;
         }
-        if (!it->is_regular_file()) continue;
-        const std::string rel = std::filesystem::relative(p, base).generic_string();
+        std::error_code fe; // non-throwing: files may vanish while we walk
+        if (!it->is_regular_file(fe) || fe) continue;
+        const std::string rel = p.lexically_relative(base).generic_string();
         if (p.extension() == ".meta") metas.insert(rel.substr(0, rel.size() - 5));
         else sources.push_back(rel);
     }
