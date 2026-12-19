@@ -51,6 +51,22 @@ struct FabrikResult {
 FabrikResult solve_fabrik(std::span<math::Vec3> points, math::Vec3 target, std::uint32_t max_iterations = 10,
                           float tolerance = 1e-3f, float max_bend = 3.14159265f) noexcept;
 
+// Options for the full FABRIK solve (ADR-0479).
+struct FabrikOptions {
+    std::uint32_t max_iterations{10};
+    float tolerance{1e-3f};
+    float max_bend{3.14159265f}; // radians; cone limit for every joint without its own entry
+    // Per-joint cone limits in radians, one per bone (index 0 = the bone leaving the root, limited
+    // against its input direction). Missing entries use `max_bend`; values >= pi are free.
+    std::span<const float> joint_max_bend{};
+    // Pole: before solving, the chain is turned about the root-to-target axis so that its bend
+    // faces `pole` (a straight chain gets a slight bend toward it first), so FABRIK settles on
+    // the pole's side. The solve itself keeps lengths and limits exactly as without a pole.
+    bool has_pole{false};
+    math::Vec3 pole{};
+};
+FabrikResult solve_fabrik(std::span<math::Vec3> points, math::Vec3 target, const FabrikOptions& options) noexcept;
+
 // World rotations that carry a chain from `before` to `after` joint positions (same count):
 // joint i turns by the shortest rotation taking its old bone direction (as already rotated by
 // its ancestors) onto the new one. `rotations` holds world rotations and is updated in place;
@@ -76,7 +92,7 @@ struct IkConstraintComponent {
     float weight{1.0f};            // 0 = animated pose, 1 = fully solved
     Uuid target;                   // entity to reach or look at; nil = target_position
     math::Vec3 target_position{};  // world-space target used when `target` is nil
-    Uuid pole;                     // TwoBone: entity the middle joint bends toward; nil = keep the animated bend
+    Uuid pole;                     // TwoBone/Chain: entity the knee/elbow (chain: the bend) points toward; nil = animated bend
     bool match_rotation{false};    // TwoBone/Chain: the end joint takes the target entity's world rotation
     std::uint32_t chain_length{2}; // joints above this one the solver may rotate (TwoBone always uses 2)
     std::uint32_t iterations{10};  // Chain: FABRIK iteration cap
@@ -85,6 +101,10 @@ struct IkConstraintComponent {
     math::Vec3 aim_axis{0, 0, 1};  // LookAt: local axis of this joint that should point at the target
     float max_angle{90.0f};        // LookAt: largest turn away from the animated direction, degrees
     float max_bend{180.0f};        // Chain: largest bend at each joint, degrees (cone limit; 180 = free)
+    // Chain: per-joint limits (ADR-0479) as (joint, degrees) keys, joint 0 = the top of the chain;
+    // joints between keys interpolate linearly, before the first and after the last key hold.
+    // Empty = `max_bend` everywhere. Example: {{0, 10}, {4, 60}} keeps a spine stiff at the base.
+    std::vector<math::Vec2> joint_limits;
 };
 
 struct IkStats {
