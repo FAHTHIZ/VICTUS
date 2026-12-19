@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0472: World streaming in the Luau API
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** World streaming (ADR-0090) had no scripting integration: gameplay could not tell whether a cell was present, so scripts that referenced streamed entities had to poll `scene.find` and guess why it failed.
+
+**Decision.**
+- `WorldStreamer` records a bounded log (1024 entries) of `CellEvent`s, each with a running id, when a cell becomes Active or stops being Active.
+- `world::bind`/`streamer_of` attach the running streamer to the scene as an ECS resource, following the pattern of `physics::bind`. The player binds the streamer it runs.
+- The script host gains a read-only `world` library (`available`, `name`, `cells`, `state`, `is_loaded`, `cell_at`, `cell_of`, `stats`). After each update it calls `on_cell_loaded(name, id)` / `on_cell_unloaded(name, id)` on every started script, delivering each event once (tracked by event id and streamer).
+- The names are added to the unreleased 1.2 API snapshot, which is allowed until the first release (docs/SCRIPT_API.md).
+
+Loading or pinning cells from scripts is left out on purpose. Streaming decisions stay with sources and memory pressure, as in Unreal's World Partition, where gameplay adds streaming sources rather than loading cells directly. A script that needs an area loaded moves or adds a Streaming Source.
+
+**Consequences.** Covered by the test "script: world.* reports streamed cells and on_cell_loaded/on_cell_unloaded fire". Events are broadcast to every started script, which costs O(scripts × events) per frame but only on frames where cells change. Unload order within one update is not specified. The bundled samples do not use the API yet.
+
 ### ADR-0471: Windows GPU tests on Mesa lavapipe in CI
 
 **Status:** Accepted (2026-12-19)

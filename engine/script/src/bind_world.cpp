@@ -650,4 +650,156 @@ int entity_nav_state(lua_State* L) {
     return 1;
 }
 
+// ---- world (world.*; read-only view of the bound world streamer, ADR-0472) ----
+namespace {
+world::WorldStreamer* streamer(lua_State* L) { return world::streamer_of(scene_of(L)); }
+
+// A cell argument: its name or uuid text. Errors on an unknown cell when a world is bound.
+const world::CellDesc* check_cell(lua_State* L, int idx, world::WorldStreamer& w) {
+    std::size_t n = 0;
+    const char* key = luaL_checklstring(L, idx, &n);
+    const world::CellDesc* d = w.find_cell(std::string_view(key, n));
+    if (!d) luaL_error(L, "world: no cell named '%s'", key);
+    return d;
+}
+
+void push_cell_name_id(lua_State* L, const world::CellDesc& d) {
+    lua_pushlstring(L, d.name.data(), d.name.size());
+    const std::string id = d.id.to_string();
+    lua_pushlstring(L, id.data(), id.size());
+}
+} // namespace
+
+// world.available() -> true when the running scene streams a world.
+int world_available(lua_State* L) {
+    lua_pushboolean(L, streamer(L) != nullptr);
+    return 1;
+}
+
+// world.name() -> the world's name, or nil.
+int world_name(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) lua_pushnil(L);
+    else lua_pushlstring(L, w->world().name.data(), w->world().name.size());
+    return 1;
+}
+
+// world.cells() -> {{name, id, state, entities, min, max}, ...} in world order ({} without a world).
+int world_cells(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) {
+        lua_createtable(L, 0, 0);
+        return 1;
+    }
+    const auto& cells = w->world().cells;
+    lua_createtable(L, static_cast<int>(cells.size()), 0);
+    int i = 0;
+    for (const world::CellDesc& d : cells) {
+        lua_createtable(L, 0, 6);
+        lua_pushlstring(L, d.name.data(), d.name.size());
+        lua_setfield(L, -2, "name");
+        const std::string id = d.id.to_string();
+        lua_pushlstring(L, id.data(), id.size());
+        lua_setfield(L, -2, "id");
+        const std::string_view st = world::cell_state_name(w->state(d.id));
+        lua_pushlstring(L, st.data(), st.size());
+        lua_setfield(L, -2, "state");
+        lua_pushinteger(L, static_cast<int>(w->cell_entities(d.id)));
+        lua_setfield(L, -2, "entities");
+        push_vec3(L, d.bounds.min);
+        lua_setfield(L, -2, "min");
+        push_vec3(L, d.bounds.max);
+        lua_setfield(L, -2, "max");
+        lua_rawseti(L, -2, ++i);
+    }
+    return 1;
+}
+
+// world.state(cell) -> "unloaded" | "loading" | "waiting" | "active" | "failed", and the error
+// message for a failed cell. nil without a world.
+int world_state(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) {
+        luaL_checkstring(L, 1);
+        lua_pushnil(L);
+        return 1;
+    }
+    const world::CellDesc* d = check_cell(L, 1, *w);
+    const std::string_view st = world::cell_state_name(w->state(d->id));
+    lua_pushlstring(L, st.data(), st.size());
+    if (const Error* e = w->error(d->id)) {
+        lua_pushlstring(L, e->message.data(), e->message.size());
+        return 2;
+    }
+    return 1;
+}
+
+// world.is_loaded(cell) -> true when the cell's entities are in the scene.
+int world_is_loaded(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) {
+        luaL_checkstring(L, 1);
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, w->state(check_cell(L, 1, *w)->id) == world::CellState::Active);
+    return 1;
+}
+
+// world.cell_at(position) -> name, id of the first cell whose bounds contain it in X and Z, or nil.
+int world_cell_at(lua_State* L) {
+    const math::Vec3 p = check_vec3(L, 1);
+    auto* w = streamer(L);
+    const world::CellDesc* d = w ? w->cell_at(p) : nullptr;
+    if (!d) {
+        lua_pushnil(L);
+        return 1;
+    }
+    push_cell_name_id(L, *d);
+    return 2;
+}
+
+// world.cell_of(entity) -> name, id of the cell that created the entity, or nil (persistent
+// entities and entities spawned by scripts belong to no cell).
+int world_cell_of(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    auto* w = streamer(L);
+    const auto* m = s.world().get<world::CellMember>(e);
+    const world::CellDesc* d = nullptr;
+    if (w && m)
+        for (const world::CellDesc& c : w->world().cells)
+            if (c.id == m->cell) d = &c;
+    if (!d) {
+        lua_pushnil(L);
+        return 1;
+    }
+    push_cell_name_id(L, *d);
+    return 2;
+}
+
+// world.stats() -> {active, loading, waiting, failed, entities, loads, unloads, pressure} or nil.
+int world_stats(lua_State* L) {
+    auto* w = streamer(L);
+    if (!w) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const world::StreamerStats st = w->stats();
+    lua_createtable(L, 0, 8);
+    auto num = [&](const char* k, double v) {
+        lua_pushnumber(L, v);
+        lua_setfield(L, -2, k);
+    };
+    num("active", st.active);
+    num("loading", st.loading);
+    num("waiting", st.waiting);
+    num("failed", st.failed);
+    num("entities", st.active_entities);
+    num("loads", static_cast<double>(st.loads));
+    num("unloads", static_cast<double>(st.unloads));
+    num("pressure", st.pressure);
+    return 1;
+}
+
 } // namespace victus::script::detail

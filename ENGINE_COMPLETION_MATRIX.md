@@ -17,7 +17,7 @@
 | Core: jobs, memory, JSON, fs, logging, profiler zones (`core`) | Usable | Y | Y | - | Y | P | Y | P | Y | Y | Y | P | Y | 83 tests; ASan/UBSan/TSan lanes; `benchmarks/` | Allocation call stacks; one profiler per process |
 | ECS (`ecs`) | Usable | Y | Y | P | Y | P | Y | P | P | Y | Y | P | Y | 11 tests; archetype benchmarks | No built-in system opts into parallel batches (ADR-0305); Luau/plugin systems cannot declare access |
 | Scene, prefabs, serialization (`scene`) | Usable | P | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 29 tests + editor tests | Per-array-element prefab overrides; nested-prefab entity deletion; world-cell editing in Studio |
-| World streaming (`world`) | Experimental | P | Y | P | Y | N | Y | P | P | P | P | N | P | 14 tests; CLI smoke partitions and exports a world | Data layers, cross-cell references, server-side cell ownership, cell editing in Studio |
+| World streaming (`world`) | Experimental | P | Y | P | Y | P | Y | P | P | P | P | N | P | 14 world tests; script test for `world.*` and cell callbacks (ADR-0472); CLI smoke partitions and exports a world | Data layers, cross-cell references, server-side cell ownership, cell editing in Studio, script-driven cell loading |
 | Platform layer: SDL3 window/input/lifecycle (`platform`) | Usable on desktop Linux | Y | Y | - | Y | Y | - | P | P | Y | - | P | Y | 4 tests; input injection in editor/player tests | Windows/macOS never used interactively; Android never run on a device |
 | RHI on SDL_GPU (`rhi`) | Usable on Vulkan (lavapipe), Metal (CI virtual GPU), GLES 3 (llvmpipe) | P | Y | - | Y | - | - | P | Y | Y | P | P | Y | Exercised by the 383 render GPU tests | D3D12 opt-in with built-in DXIL (ADR-0466), runtime surface shaders lack DXIL; no GPU timestamps; device loss inferred; no physical-GPU run |
 | Shader compiler (`shadercompiler`, `tools/shaders`) | Usable | P | Y | P | Y | - | Y | P | P | Y | N | P | Y | CI `shaders --check`; render tests | DXIL column for all 74 built-ins (ADR-0466); runtime surface shaders have no DXIL and compile on the render thread with no disk cache |
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | Windows GPU tests on lavapipe CI step (plan item 5, ADR-0471) | Step added; no Windows result yet (archive hashes checked locally, YAML parses) |
+| 2026-12-19 | (this commit) | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |
+| 2026-12-19 | `ee2d3156` | Windows GPU tests on lavapipe CI step (plan item 5, ADR-0471) | Step added; no Windows result yet (archive hashes checked locally, YAML parses) |
 | 2026-12-19 | `e3a59ac8` | Starter maps import as BC7 (plan item 7, ADR-0470) | `templates: starter material maps import as BC7` (PSNR colour 46.9 dB, normal 32.0 dB); cold `victus new` 43.5 s before and after; texture-compression asset and GPU tests pass |
 | 2026-12-19 | `e47ad63c` | Surface shaders compile on worker jobs under async loading (plan item 6, ADR-0469) | `gpu: surface shaders compile on worker jobs with asynchronous loading` plus the other surface-shader GPU tests, 8/8 cases on lavapipe (local) |
 | 2026-12-19 | `72786794` | Disk shader cache for runtime compiles (plan item 6, ADR-0468) | victus_render_tests 90/90 cases, 59,667 assertions (local Release); cache test checks hit/miss counts, key changes and damaged-entry recovery |

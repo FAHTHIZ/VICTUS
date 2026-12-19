@@ -25,6 +25,7 @@
 #include "victus/physics/physics.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
+#include "victus/world/world.hpp"
 
 #include <lua.h>
 #include <luacode.h>
@@ -167,6 +168,9 @@ struct ScriptHost::Impl {
     std::uint32_t interrupt_counter{0};
     std::unordered_map<std::string, Module> modules;
     std::unordered_map<std::uint64_t, Instance> instances;
+    // World cell events already handed to scripts (dispatch_world_events).
+    const void* world_events_streamer{nullptr};
+    std::uint64_t world_events_delivered{0};
     std::vector<std::string> recent_errors;
     std::unordered_map<std::string, PrefabSource> prefabs;
 
@@ -624,7 +628,7 @@ inline constexpr const char* kScriptCallbacks[] = {
     "on_collision_enter", "on_collision_exit", "on_trigger_enter", "on_trigger_exit",
     "on_click",       "on_event",        "on_sequence_event",  "on_net_message",
     "save_state",     "load_state",      "on_task_abort",      "on_value_changed",
-    "on_submit",
+    "on_submit",      "on_cell_loaded",  "on_cell_unloaded",
 };
 
 // Entity members that are not methods ("valid" first); writable ones accept assignment.
@@ -901,6 +905,14 @@ int entity_pause_sequence(lua_State* L);
 int entity_seek_sequence(lua_State* L);
 int entity_sequence_state(lua_State* L);
 int sequencer_available(lua_State* L);
+int world_available(lua_State* L);
+int world_name(lua_State* L);
+int world_cells(lua_State* L);
+int world_state(lua_State* L);
+int world_is_loaded(lua_State* L);
+int world_cell_at(lua_State* L);
+int world_cell_of(lua_State* L);
+int world_stats(lua_State* L);
 int entity_nav_state(lua_State* L);
 
 // bind_audio.cpp
