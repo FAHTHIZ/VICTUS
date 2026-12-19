@@ -11,6 +11,7 @@
 #include <filesystem>
 
 int main(int argc, char** argv) {
+    victus::platform::Platform::attach_parent_console(); // GUI subsystem on Windows (ADR-0433)
     victus::cli::Parser p("victus_player", "VICTUS game player");
     p.positional("project", "project folder (default: <executable dir>/game)")
         .option("frames", "exit after N frames", "0")
