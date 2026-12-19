@@ -561,6 +561,21 @@ void register_components() {
             .field(&PV::override_ao, "override_ao", {.label = "Override Ambient Occlusion"})
             .field(&PV::ao_intensity, "ao_intensity", {.min = 0, .max = 4, .speed = 0.01f})
             .commit();
+        using LR = LineRendererComponent;
+        scene::Schema<LR>("LineRenderer", "Rendering")
+            .field(&LR::enabled, "enabled")
+            .field(&LR::points, "points", {.speed = 0.05f, .tooltip = "Points the line passes through, in order (entity space unless World Space)"})
+            .field(&LR::world_space, "world_space", {.tooltip = "Points are world positions and ignore the entity's transform"})
+            .field(&LR::loop, "loop", {.tooltip = "Join the last point back to the first (three or more points)"})
+            .field(&LR::width_start, "width_start", {.min = 0, .max = 1000, .speed = 0.005f, .tooltip = "Width in metres at the first point"})
+            .field(&LR::width_end, "width_end", {.min = 0, .max = 1000, .speed = 0.005f, .tooltip = "Width in metres at the last point"})
+            .field(&LR::color_start, "color_start")
+            .field(&LR::color_end, "color_end")
+            .field(&LR::intensity, "intensity", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Brightness; above 1 glows with bloom"})
+            .field(&LR::texture, "texture", {.hint = "texture"})
+            .field(&LR::additive, "additive", {.tooltip = "Add light (lasers, beams) instead of blending over the scene"})
+            .field(&LR::softness, "softness", {.min = 0, .max = 10, .speed = 0.005f, .tooltip = "Metres over which it fades where it meets geometry"})
+            .commit();
         using MI = MirrorComponent;
         scene::Schema<MI>("Mirror", "Rendering")
             .field(&MI::size, "size", {.min = 0.01f, .max = 1000, .speed = 0.01f, .tooltip = "Width and height in metres (scaled by the entity); reflects towards local +Z"})

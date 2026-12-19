@@ -507,6 +507,42 @@ struct PostProcessVolumeComponent {
 // lowest priority first. Returns `base` unchanged when no volume applies.
 [[nodiscard]] EnvironmentComponent blend_post_volumes(scene::Scene& scene, const EnvironmentComponent& base, math::Vec3 eye);
 
+// Line renderer (ADR-0421), like Unity's LineRenderer: a camera-facing ribbon through `points`
+// (entity space, or world space when `world_space`), drawn in the particle pass with soft depth
+// fade. Width and colour run from start to end along the line's length; `loop` joins the last
+// point back to the first. `intensity` scales the colour (above 1 glows with bloom). A texture,
+// when set, runs across the ribbon (x) and once along the whole line (y).
+struct LineRendererComponent {
+    bool enabled{true};
+    std::vector<math::Vec3> points{{0, 0, 0}, {0, 0, 1}};
+    bool world_space{false};
+    bool loop{false};
+    float width_start{0.1f}; // metres
+    float width_end{0.1f};
+    math::Color color_start{1, 1, 1, 1};
+    math::Color color_end{1, 1, 1, 1};
+    float intensity{1.0f};
+    Uuid texture;
+    bool additive{false};
+    float softness{0.05f}; // metres over which it fades into geometry
+};
+// One ribbon point; layout matches render::RibbonPoint and particles::RibbonPoint.
+struct LinePoint {
+    math::Vec3 position; // world space
+    float width{0};
+    math::Color color;
+    float v{0};          // 0 at the first point, 1 at the last
+    float reserved[3]{};
+};
+static_assert(sizeof(LinePoint) == 48);
+// Appends the line's world-space ribbon points to `out` and grows `bounds` by them (widths
+// included); returns how many were appended (0 when disabled, with fewer than two points or no
+// visible width or alpha). Non-finite points are skipped.
+std::size_t line_points(const LineRendererComponent& line, const math::Mat4& world, std::vector<LinePoint>& out,
+                        math::Aabb& bounds);
+// Total length of the line in world space (loop included).
+[[nodiscard]] float line_length(const LineRendererComponent& line, const math::Mat4& world);
+
 // Mirror (ADR-0282): a flat rectangle in the entity's local XY plane, reflecting towards local +Z,
 // sized by `size` times the entity's scale. Place it a few millimetres in front of its backing.
 // The nearest mirror in view takes the frame's planar reflection; others show fallback_color.

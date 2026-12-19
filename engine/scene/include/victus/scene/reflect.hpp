@@ -26,8 +26,8 @@
 namespace victus::scene {
 
 // Vec2List: std::vector<math::Vec2> (outline points, curves), serialized as [[x, y], ...], at most
-// kMaxListLength entries. Gradient: std::vector<GradientKey>, serialized as [[time, r, g, b, a], ...].
-enum class FieldKind : std::uint8_t { Bool, Int, UInt, Float, Vec2, Vec3, Color, String, Enum, Uuid, Vec2List, Gradient };
+// kMaxListLength entries. Vec3List: std::vector<math::Vec3> (line points), [[x, y, z], ...], same limit. Gradient: std::vector<GradientKey>, serialized as [[time, r, g, b, a], ...].
+enum class FieldKind : std::uint8_t { Bool, Int, UInt, Float, Vec2, Vec3, Color, String, Enum, Uuid, Vec2List, Gradient, Vec3List };
 inline constexpr std::size_t kMaxListLength = 4096;
 
 // One colour key of a gradient; keys are kept in ascending time order (0..1 for lifetime gradients).
@@ -145,6 +145,7 @@ constexpr FieldKind kind_of() {
     else if constexpr (std::is_same_v<M, std::string>) return FieldKind::String;
     else if constexpr (std::is_same_v<M, Uuid>) return FieldKind::Uuid;
     else if constexpr (std::is_same_v<M, std::vector<math::Vec2>>) return FieldKind::Vec2List;
+    else if constexpr (std::is_same_v<M, std::vector<math::Vec3>>) return FieldKind::Vec3List;
     else if constexpr (std::is_same_v<M, std::vector<GradientKey>>) return FieldKind::Gradient;
     else if constexpr (std::is_integral_v<M> && std::is_signed_v<M>) return FieldKind::Int;
     else if constexpr (std::is_integral_v<M> && std::is_unsigned_v<M>) return FieldKind::UInt;
