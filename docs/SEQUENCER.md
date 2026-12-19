@@ -148,3 +148,11 @@ Window > Sequencer (or the command palette entry "Sequencer") opens the timeline
 - + Track > Property lists the animatable properties of the selection (or the player) grouped by component. Record Key and double-clicking a property lane key the target's current value; the key inspector edits the value (a colour picker for colours), interpolation and tangent mode with its slopes.
 - Curves (toolbar toggle) swaps the lanes for a curve editor of one transform (position and scale x/y/z) or property track, chosen from its track list. Drag keys to change time and value, drag the tangent handles of the selected key to set its slopes (an auto or flat key becomes user; hold Alt to break it), double-click a curve to insert a key that keeps its shape, right-click a key for interpolation, tangent mode and Delete. The mouse wheel zooms values (Shift: time), middle-drag pans, Frame or F fits the visible curves. Every drag is one undo step and the preview follows the edit. Rotation keys stay in the timeline (quaternions have no per-component curves).
 - Sequence edits have their own undo/redo stack; Save writes deterministic JSON via `Sequence::to_json`. Changes made outside the editor reload the open sequence unless it has unsaved edits.
+
+### Export Video
+
+The toolbar's Export Video... records the saved scene to `.mp4`, `.webm`, `.mov`, `.mkv` or `.gif` with sound (ADR-0462). It runs `victus run --video` (ADR-0436) in the background, which needs ffmpeg on `PATH` or in `VICTUS_FFMPEG`. Pick the file (project-relative paths land in the project), a frame rate that divides 60, the length (0 = the sequence's duration) and the size (0 = the project's window size). The recording starts at the scene's beginning, so the sequence only appears if an enabled SequencePlayer plays it on start; the dialog warns otherwise. Save the scene and the sequence first. The same recording from a terminal:
+
+```sh
+victus run MyGame --scene scenes/main.vscene --frames 300 --video build/videos/intro.mp4 --video-fps 30
+```

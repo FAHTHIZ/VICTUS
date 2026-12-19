@@ -872,6 +872,13 @@ void Editor::draw_sequencer() {
         return;
     }
     ImGui::SameLine();
+    ImGui::BeginDisabled(!editing);
+    if (ImGui::Button(video_exporting() ? "Exporting Video..." : "Export Video...")) show_video_export_ = true;
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Record the saved scene from its start to a video with sound (victus run --video, needs ffmpeg)");
+    draw_video_export_popup();
+    ImGui::SameLine();
     ImGui::TextDisabled("|");
     ImGui::SameLine();
     ImGui::BeginDisabled(!editing || player.is_null());
