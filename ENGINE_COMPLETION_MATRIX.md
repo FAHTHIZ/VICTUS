@@ -41,7 +41,7 @@
 | Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | N | Y | P | P | P | N | N | Y | traffic 17, procgen 10 | Road editor in Studio, crowds, HLOD/impostors |
 | Terrain, foliage, vegetation (`terrain`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | 14 tests | Species assets with LODs, wind, biome brushes (docs/VEGETATION_PRODUCTION_SPEC.md) |
 | Scripting: Luau (`script`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 176 tests; debugger adapter smoke | Sandboxed mod permissions |
-| Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | N | P | Y | Covered by script/editor tests only (0 under `tests/graph`) | Dedicated graph test suite; debugging/stepping parity with Luau |
+| Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | N | P | Y | `tests/graph` (6 cases, document model alone, headless), `tests/script/graph_tests.cpp` (16 cases, compile and run in the script host), 3 GPU-free material-graph cases in `tests/render/gpu_material_graph_tests.cpp` | Debugging/stepping parity with Luau; no performance budget for large graphs |
 | Behaviours, gameplay framework (`gameplay`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 34 tests | - |
 | In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
 | Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
@@ -79,7 +79,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 5 | Windows GPU tests through mesa-dist-win lavapipe (graphics item 2) | 1 | `victus_gpu_tests` runs on `windows-latest` | Open |
 | 6 | Disk shader cache and off-render-thread surface-shader compile (graphics item 7) | - | Second load of a project with surface shaders runs zero glslang compiles | Open |
 | 7 | Compressed textures by default for 3D material imports without slowing `victus new` (graphics item 3) | - | New 3D project imports BC7 material maps; `victus new` time within 10% of today | Open |
-| 8 | Dedicated visual-scripting test suite (`tests/graph`) | - | Graph compile/execute/serialize regression tests independent of the editor | Open |
+| 8 | Dedicated visual-scripting test suite (`tests/graph`) | - | Graph compile/execute/serialize regression tests independent of the editor | Done: `victus_graph_tests` (format versions, pin rules, connect, damaged files, material round trip; 6 cases, 270 assertions locally). The earlier "0 tests" note was wrong: 16 script-host graph cases and 3 material-graph cases already existed. The new probes of duplicate/missing links and bad ids found no bug |
 | 9 | Net secure handshake: spec-conformant Noise or vetted library, after specialist review | - | Interop test vectors from the Noise specification pass | Open (needs review; no homegrown crypto) |
 | 10 | Physical hardware runs (Windows GPU PC, Apple Silicon, Android phone) | 1, 4, 5 | `tools/hardware/run_validation.sh` results folder per device in `docs/HARDWARE_VALIDATION.md` | Blocked: needs maintainer hardware |
 
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | CI (macOS Release, run 50489239354): Studio re-export into a folder holding a previous `<Game>.app` was refused (the Studio checked only `export.json` at the top; it now shares `player::holds_previous_export` with the exporter); the Orion's Eyes blink test used a UUID-derived seed and missed the 8 s window in a few percent of runs (now seeded) | `skeleton lod: Orion's Eyes*` locally; macOS confirmation pending CI |
+| 2026-12-19 | (this commit) | `tests/graph` suite (plan item 8) | `victus_graph_tests` 6/6 cases, 270 assertions (local Release) |
+| 2026-12-19 | `dfa49a44` | CI (macOS Release, run 50489239354): Studio re-export into a folder holding a previous `<Game>.app` was refused (the Studio checked only `export.json` at the top; it now shares `player::holds_previous_export` with the exporter); the Orion's Eyes blink test used a UUID-derived seed and missed the 8 s window in a few percent of runs (now seeded) | `skeleton lod: Orion's Eyes*` locally; macOS confirmation pending CI |
 | 2026-12-19 | `38fb2c02` | CI: macOS export tests read the `.app` bundle; asset walks tolerate vanishing atomic-save temp files; clang-tidy use-after-move | CI run on `main` (see GitHub Actions for `38fb2c02`) |
 | 2026-12-19 | `7aa93ebe` | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |
 | 2026-12-19 | `2a62817c` | DXIL for all 74 built-in shader variants, opt-in Direct3D 12 device, Windows WARP CI step (ADR-0466) | `shader compiler: built-in shaders carry validated DXIL for their stage` (local: 4/4 shader-compiler cases, 2154 assertions); WARP lane result pending |

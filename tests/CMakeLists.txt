@@ -47,6 +47,13 @@ victus_add_test(victus_scene_tests
     DEPS VICTUS::Scene
     LABELS scene)
 
+# The node-graph document model alone: formats, pin rules, damaged files. No Luau, no GPU.
+victus_add_test(victus_graph_tests
+    SOURCES
+        graph/graph_format_tests.cpp
+    DEPS VICTUS::Graph
+    LABELS graph)
+
 victus_add_test(victus_script_tests
     SOURCES
         script/script_tests.cpp
