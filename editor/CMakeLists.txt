@@ -28,6 +28,7 @@ add_library(victus_editor_core STATIC
     src/script_debugger.cpp
     src/camera_bookmarks.cpp
     src/export_dialog.cpp
+    src/scene_versions.cpp
     src/lighting_bake.cpp
     src/diagnostics_dialog.cpp
     src/console.cpp

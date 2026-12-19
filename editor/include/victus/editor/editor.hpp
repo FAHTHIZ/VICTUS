@@ -124,6 +124,26 @@ struct HelpTopic {
 // Topics whose title, body or keywords contain every word of `query` (any case), title matches first.
 [[nodiscard]] std::vector<const HelpTopic*> find_help_topics(std::string_view query);
 
+// Where the launcher's Samples page looks when no folder is given: `env` (VICTUS_SAMPLES_DIR) when
+// set, else the release-archive layout beside the executable (`<exe_dir>/../samples`, then
+// `<exe_dir>/samples`), else `source_dir` (the source tree the build came from). Returns the first
+// candidate that is a directory, or an empty path.
+[[nodiscard]] fs::Path find_samples_dir(const fs::Path& exe_dir, std::string_view env, const fs::Path& source_dir);
+
+// The plain-language text of the dialog the Studio shows when it cannot start: what failed at
+// `stage` ("platform", "window", "gpu", "swapchain", "renderer", "ui", "editor", "open project",
+// "create project"), what the user can do about it, and the technical detail last.
+[[nodiscard]] std::string startup_error_text(std::string_view stage, const Error& error);
+
+// An earlier verified save of the open scene (File > Previous Versions, ADR-0430).
+struct SceneVersion {
+    std::uint32_t generation{0}; // 1 = the save before the current one
+    std::int64_t modified_unix{0};
+    std::uint64_t bytes{0};
+    std::size_t entities{0};     // entities in the saved document
+    bool valid{false};           // parses as JSON
+};
+
 // A sample project the launcher offers (a folder under EditorOptions::samples_dir).
 struct SampleInfo {
     fs::Path dir;
@@ -1344,6 +1364,13 @@ public:
     [[nodiscard]] Status restore_trashed(std::string_view id);
     [[nodiscard]] Status purge_trashed(std::string_view id = {}); // empty id: empty the trash
     void open_trash() noexcept { show_trash_ = true; }
+    // Earlier saves of the open scene, version 1 (the previous save) first, and restoring one
+    // (ADR-0430). Restore refuses while playing or with unsaved edits, checks that the version
+    // loads, makes it the current file (the replaced save becomes version 1) and reopens it.
+    [[nodiscard]] std::vector<SceneVersion> scene_versions() const;
+    [[nodiscard]] Status restore_scene_version(std::uint32_t generation);
+    void open_scene_versions() noexcept { show_scene_versions_ = true; }
+    [[nodiscard]] bool scene_versions_open() const noexcept { return show_scene_versions_; }
     [[nodiscard]] bool trash_open() const noexcept { return show_trash_; }
     // The asset last clicked in the Assets panel (F2 renames it, Delete trashes it).
     [[nodiscard]] const Uuid& focused_asset() const noexcept { return asset_focus_; }
@@ -1700,6 +1727,7 @@ private:
     void observe_guide(); // ticks Getting Started steps off from undo entries, play and export
     std::uint64_t guide_seen_revision_{0};
     float ui_scale_{1.0f}, applied_ui_scale_{0.0f};
+    float base_dpi_{0.0f}, applied_dpi_{0.0f}; // display scale base_style_ was made for, and the one applied
     ImGuiStyle base_style_{};
     std::uint32_t guide_done_{0};
     bool guide_dismissed_{false}, guide_auto_opened_{false};
@@ -1711,6 +1739,8 @@ private:
     void draw_asset_context_items(const assets::AssetRecord& r);
     bool show_asset_refs_{false};
     bool show_trash_{false};
+    bool show_scene_versions_{false};
+    void draw_scene_versions();
     bool confirm_empty_trash_{false};
     Uuid asset_focus_;
     void draw_trash();

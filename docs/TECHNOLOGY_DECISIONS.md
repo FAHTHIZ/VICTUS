@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0430: Studio restores earlier scene saves
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** Every scene save keeps two verified previous generations beside the file (`fs::write_safely`, ".<name>.vbak<g>"), and loading falls back to them when the current file is damaged. Nothing in Studio showed them, so a user who saved a bad change had no way back without knowing about hidden files. Comparable editors expose this (Unity and Godot rely on version control; GDevelop and Construct have local revision/backup restore in the UI). For people who do not use git, a visible restore is the safety net.
+
+**Decision:** File > Previous Versions opens a window listing the open scene's generations (age, object count, damaged marker) with Restore. `Editor::scene_versions` reads them; `Editor::restore_scene_version` refuses while playing or with unsaved edits, parses and loads the chosen version into a probe scene first, then calls `fs::restore_generation` with the scene validator and reopens the scene. Because restoring is itself a safe write, the replaced save becomes version 1 and the restore can be undone from the same window.
+
+**Consequences:** Scenes only; prefabs and `victus.project` keep their generations without UI. Only the default two generations exist, and a restore rotates them, so restoring version 2 drops the oldest copy (it becomes the current file). Covered by `editor_tests` ("File > Previous Versions").
+
 ### ADR-0429: Exports default to the texture profile of the player they ship
 
 **Status:** Accepted (2026-12-19).

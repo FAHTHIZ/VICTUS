@@ -631,6 +631,7 @@ void Editor::draw_workspace(float) {
     draw_behavior_tree_editor();
     draw_ui_editor();
     draw_trash();
+    draw_scene_versions();
     draw_asset_dialogs();
     ImGui::EndDisabled();
     draw_script_debugger();
@@ -670,6 +671,9 @@ void Editor::draw_menu_bar() {
         }
         kit::mark_anchor("toolbar.save");
         if (ImGui::MenuItem("Save Scene As...", nullptr, false, editing)) show_save_as_ = true;
+        if (ImGui::MenuItem("Previous Versions...", nullptr, show_scene_versions_, project_.has_value() && !scene_path_.empty()))
+            show_scene_versions_ = true;
+        kit::tooltip("Earlier saves of this scene, kept beside it; restore one if a change went wrong");
         if (ImGui::MenuItem("Set As Startup Scene", nullptr, false, editing && !scene_path_.empty())) {
             project_->settings().startup_scene = scene_path_;
             if (auto st = project_->save(); !st.ok()) notify(st.error().message, true);
