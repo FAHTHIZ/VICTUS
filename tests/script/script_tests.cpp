@@ -20,6 +20,7 @@
 #include "victus/sequencer/sequencer.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
+#include "victus/world/world.hpp"
 
 #include "doctest.h"
 
@@ -2787,6 +2788,7 @@ TEST_CASE("script: plugins.call crosses to native plugin functions as JSON") {
     auto bare = script::ScriptHost::create({});
     REQUIRE(bare);
     auto none = (*bare)->eval(R"(return plugins.has("demo.echo"))");
+    if (!none.ok()) MESSAGE(none.error().message);
     REQUIRE(none.ok());
     CHECK_FALSE(none->as_bool());
     auto fails = (*bare)->eval(R"(return plugins.call("demo.echo"))");
@@ -3052,4 +3054,100 @@ return { active = a ~= nil and a.name == "Guard", talking = scene.find("Guard"):
     if (!t.ok()) FAIL(t.error().message);
     CHECK(t.value()["active"].as_bool());
     CHECK(t.value()["met"].is_null()); // stopped before <<set met>>
+}
+
+TEST_CASE("script: world.* reports streamed cells and on_cell_loaded/on_cell_unloaded fire (ADR-0472)") {
+    TempDir d("victus_script_world");
+    world::register_components();
+    world::WorldDesc desc;
+    desc.name = "Line";
+    desc.load_radius = 60.0f;
+    desc.unload_margin = 20.0f;
+    std::vector<Uuid> props;
+    for (int i = 0; i < 2; ++i) {
+        Scene cs;
+        const Entity p = cs.create("prop_" + std::to_string(i));
+        cs.world().get<Transform>(p)->position = {100.0f * static_cast<float>(i) + 50.0f, 0, 0};
+        props.push_back(cs.uuid(p));
+        world::CellDesc c;
+        c.id = Uuid::generate();
+        c.name = "cell_" + std::to_string(i);
+        c.scene = "cells/" + c.name + ".vscene";
+        c.bounds.min = {100.0f * static_cast<float>(i), -10, -50};
+        c.bounds.max = {100.0f * static_cast<float>(i + 1), 10, 50};
+        std::filesystem::create_directories(d.path / "cells");
+        REQUIRE(cs.save_file(d.path / c.scene).ok());
+        desc.cells.push_back(std::move(c));
+    }
+    d.write("scripts/watch.luau", R"lua(
+local M = {}
+function M:start() self.log = {} end
+function M:on_cell_loaded(name, id)
+    assert(#id == 36 and world.is_loaded(name) and world.state(id) == "active")
+    table.insert(self.log, "+" .. name)
+end
+function M:on_cell_unloaded(name, id)
+    assert(not world.is_loaded(name))
+    table.insert(self.log, "-" .. name)
+end
+function M:update() self.entity.name = table.concat(self.log, ",") end
+return M
+)lua");
+    auto host = make_host(d);
+    gameplay::Simulation sim(1.0f / 50.0f);
+    script::add_script_systems(sim, *host);
+    Scene s;
+    const Entity watcher = scripted(s, "Watcher", "scripts/watch.luau");
+    s.create("Ground");
+
+    // No world bound: the API answers without errors.
+    auto none = host->eval(R"lua(
+return not world.available() and world.name() == nil and #world.cells() == 0 and world.stats() == nil
+   and world.state("cell_0") == nil and not world.is_loaded("cell_0") and world.cell_at(vector.create(1, 0, 1)) == nil
+)lua", &s);
+    REQUIRE(none.ok());
+    CHECK(none->as_bool());
+
+    world::WorldStreamer st(desc, d.path);
+    world::bind(s, &st);
+    const std::vector<world::StreamingSource> near0{world::StreamingSource{{50, 0, 0}, 1.0f}};
+    sim.tick(s, 0.02f); // scripts start before any cell event
+    st.update(s, near0); // cell_0 active, cell_1 (50 away) waiting
+    sim.tick(s, 0.02f);
+    st.update(s, near0); // cell_1 active
+    sim.tick(s, 0.02f);
+    sim.tick(s, 0.02f);
+    for (const auto& err : host->recent_errors()) MESSAGE(err);
+    CHECK(host->stats().errors == 0);
+    CHECK(s.world().get<scene::Name>(watcher)->value == "+cell_0,+cell_1");
+
+    auto q = host->eval(R"lua(
+local cells = world.cells()
+assert(#cells == 2 and cells[1].name == "cell_0" and cells[1].state == "active" and cells[1].entities == 1)
+assert(cells[2].min.x == 100 and cells[2].max.x == 200)
+local name, id = world.cell_at(vector.create(150, 0, 0))
+assert(name == "cell_1" and id == cells[2].id)
+assert(world.cell_at(vector.create(500, 0, 0)) == nil)
+local prop = scene.find("prop_1")
+assert(world.cell_of(prop) == "cell_1")
+assert(world.cell_of(scene.find("Ground")) == nil)
+local st = world.stats()
+assert(st.active == 2 and st.loads == 2 and st.entities == 2)
+assert(not pcall(world.state, "nope"))
+return world.available() and world.name() == "Line"
+)lua", &s);
+    if (!q.ok()) MESSAGE(q.error().message);
+    REQUIRE(q.ok());
+    CHECK(q->as_bool());
+
+    // Far away: both cells unload, and each event is delivered exactly once.
+    st.update(s, std::vector<world::StreamingSource>{world::StreamingSource{{5000, 0, 0}, 1.0f}});
+    sim.tick(s, 0.02f);
+    sim.tick(s, 0.02f);
+    const std::string log = s.world().get<scene::Name>(watcher)->value; // unload order is not specified
+    CHECK((log == "+cell_0,+cell_1,-cell_0,-cell_1" || log == "+cell_0,+cell_1,-cell_1,-cell_0"));
+    CHECK(st.events().size() == 4);
+    CHECK(st.events().back().id == 4);
+    world::bind(s, nullptr);
+    CHECK(world::streamer_of(s) == nullptr);
 }

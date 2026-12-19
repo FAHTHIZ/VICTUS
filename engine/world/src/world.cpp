@@ -313,6 +313,46 @@ void WorldStreamer::activate(scene::Scene& scene, Cell& cell) {
     cell.deps.clear();
     cell.state = CellState::Active;
     ++totals_.loads;
+    push_event(cell.desc->id, true);
+}
+
+void WorldStreamer::push_event(const Uuid& cell, bool loaded) {
+    if (events_.size() >= kMaxCellEvents) events_.erase(events_.begin(), events_.begin() + (events_.size() - kMaxCellEvents + 1));
+    events_.push_back(CellEvent{next_event_++, cell, loaded});
+}
+
+const CellDesc* WorldStreamer::find_cell(std::string_view key) const {
+    if (key.empty()) return nullptr;
+    for (const CellDesc& d : world_.cells)
+        if (d.name == key || d.id.to_string() == key) return &d;
+    return nullptr;
+}
+
+const CellDesc* WorldStreamer::cell_at(const math::Vec3& p) const {
+    for (const CellDesc& d : world_.cells)
+        if (p.x >= d.bounds.min.x && p.x <= d.bounds.max.x && p.z >= d.bounds.min.z && p.z <= d.bounds.max.z) return &d;
+    return nullptr;
+}
+
+std::uint32_t WorldStreamer::cell_entities(const Uuid& cell) const {
+    const auto it = cells_.find(cell);
+    return it != cells_.end() && it->second.state == CellState::Active ? it->second.entities : 0;
+}
+
+namespace {
+struct StreamerBinding {
+    WorldStreamer* streamer{nullptr};
+};
+} // namespace
+
+void bind(scene::Scene& scene, WorldStreamer* streamer) {
+    if (auto* b = scene.world().resource<StreamerBinding>()) b->streamer = streamer;
+    else if (streamer) scene.world().set_resource<StreamerBinding>().streamer = streamer;
+}
+
+WorldStreamer* streamer_of(scene::Scene& scene) {
+    const auto* b = scene.world().resource<StreamerBinding>();
+    return b ? b->streamer : nullptr;
 }
 
 Value WorldStreamer::snapshot(const scene::Scene& scene, const Cell& cell) const {
@@ -346,6 +386,7 @@ void WorldStreamer::deactivate(scene::Scene& scene, Cell& cell) {
     cell.entities = 0;
     cell.state = CellState::Unloaded;
     ++totals_.unloads;
+    push_event(cell.desc->id, false);
 }
 
 void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource> sources) {

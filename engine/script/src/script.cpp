@@ -328,6 +328,12 @@ void open_victus_libs(lua_State* L) {
     register_lib(L, "ai", ai_fns);
     const luaL_Reg sequencer_fns[] = {{"available", sequencer_available}, {nullptr, nullptr}};
     register_lib(L, "sequencer", sequencer_fns);
+    const luaL_Reg world_fns[] = {{"available", world_available}, {"name", world_name},
+                                  {"cells", world_cells},         {"state", world_state},
+                                  {"is_loaded", world_is_loaded}, {"cell_at", world_cell_at},
+                                  {"cell_of", world_cell_of},     {"stats", world_stats},
+                                  {nullptr, nullptr}};
+    register_lib(L, "world", world_fns);
     const luaL_Reg net_fns[] = {{"role", net_role},
                                 {"is_server", net_is_server},
                                 {"is_client", net_is_client},
@@ -654,6 +660,7 @@ void ScriptHost::update(scene::Scene& scene, const gameplay::FrameTime& time, co
     dispatch_sequence_events(scene);
     dispatch_gameplay_events(scene);
     dispatch_net_messages(scene);
+    dispatch_world_events(scene);
     h.pending_states.clear(); // states of entities that no longer have a script
     if (h.pending_restore) {
         const Value data = std::move(*h.pending_restore);
@@ -822,6 +829,53 @@ void ScriptHost::dispatch_sequence_events(scene::Scene& scene) {
                 lua_pushlstring(L, ev.payload.data(), ev.payload.size());
                 push_entity(L, scene.world().alive(ev.player) ? ev.player : Entity{});
                 return 3;
+            });
+        }
+    }
+}
+
+// on_cell_loaded(name, id) / on_cell_unloaded(name, id) on every started script, once per cell
+// event of the bound world streamer (ADR-0472). Events from before a script started are not
+// replayed to it; a different streamer starts from its own newest event.
+void ScriptHost::dispatch_world_events(scene::Scene& scene) {
+    Impl& h = *impl_;
+    world::WorldStreamer* w = world::streamer_of(scene);
+    if (!w) return;
+    const auto& events = w->events();
+    if (w != h.world_events_streamer) {
+        h.world_events_streamer = w;
+        h.world_events_delivered = 0; // a new streamer: everything it has done so far is news
+    }
+    if (events.empty() || events.back().id <= h.world_events_delivered) return;
+    std::vector<world::CellEvent> pending;
+    for (const auto& ev : events)
+        if (ev.id > h.world_events_delivered) pending.push_back(ev);
+    h.world_events_delivered = events.back().id;
+    // Receivers in a stable order (entity bits), collected once: handlers may destroy entities.
+    std::vector<std::uint64_t> receivers;
+    receivers.reserve(h.instances.size());
+    for (const auto& [bits, in] : h.instances)
+        if (in.started && !in.faulted) receivers.push_back(bits);
+    std::sort(receivers.begin(), receivers.end());
+    for (const auto& ev : pending) {
+        const world::CellDesc* d = nullptr;
+        for (const auto& c : w->world().cells)
+            if (c.id == ev.cell) d = &c;
+        if (!d) continue;
+        const std::string id = d->id.to_string();
+        for (const std::uint64_t bits : receivers) {
+            auto it = h.instances.find(bits);
+            if (it == h.instances.end() || it->second.faulted || !it->second.started) continue;
+            const Entity e{static_cast<std::uint32_t>(bits), static_cast<std::uint32_t>(bits >> 32)};
+            if (!scene.world().alive(e)) continue;
+            const auto* sc = scene.world().get<ScriptComponent>(e);
+            if (!sc || !sc->enabled) continue;
+            lua_State* L = h.L;
+            h.route(e);
+            (void)h.call_with(it->second, ev.loaded ? "on_cell_loaded" : "on_cell_unloaded", [&] {
+                lua_pushlstring(L, d->name.data(), d->name.size());
+                lua_pushlstring(L, id.data(), id.size());
+                return 2;
             });
         }
     }

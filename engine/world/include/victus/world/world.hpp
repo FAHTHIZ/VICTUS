@@ -133,6 +133,16 @@ struct StreamerStats {
     std::uint64_t updates{0};
 };
 
+// A cell became active (its entities are in the scene) or stopped being active (unloaded,
+// including by unload_all and memory pressure). `id` increases by one per event for the
+// lifetime of the streamer; scripts receive them as on_cell_loaded / on_cell_unloaded.
+struct CellEvent {
+    std::uint64_t id{0};
+    Uuid cell;
+    bool loaded{false};
+};
+inline constexpr std::size_t kMaxCellEvents = 1024; // older events are dropped
+
 class WorldStreamer {
 public:
     // `root` resolves cell paths. `jobs` null = cells load synchronously inside update().
@@ -158,6 +168,14 @@ public:
     [[nodiscard]] const Error* error(const Uuid& cell) const;
     [[nodiscard]] const WorldDesc& world() const noexcept { return world_; }
     [[nodiscard]] StreamerStats stats() const;
+    // The most recent cell events, oldest first (at most kMaxCellEvents).
+    [[nodiscard]] const std::vector<CellEvent>& events() const noexcept { return events_; }
+    // The cell whose uuid (canonical text) or name is `key`, or nullptr.
+    [[nodiscard]] const CellDesc* find_cell(std::string_view key) const;
+    // The first cell (world order) whose bounds contain `p` in X and Z, or nullptr.
+    [[nodiscard]] const CellDesc* cell_at(const math::Vec3& p) const;
+    // Entities the cell has in the scene right now (0 unless Active).
+    [[nodiscard]] std::uint32_t cell_entities(const Uuid& cell) const;
 
     // Saved state of cells that have been unloaded at least once, plus the current state of
     // active cells (snapshots of their entities). load_state() must run before cells activate.
@@ -165,6 +183,7 @@ public:
     [[nodiscard]] Status load_state(const json::Value& state);
 
 private:
+    void push_event(const Uuid& cell, bool loaded);
     struct Job;
     struct Cell {
         const CellDesc* desc{nullptr};
@@ -193,7 +212,14 @@ private:
     jobs::Counter counter_;
     StreamerStats totals_;
     float pressure_{0};
+    std::vector<CellEvent> events_;
+    std::uint64_t next_event_{1};
 };
+
+// Makes `streamer` the world scripts see in `scene` (world.* in Luau); nullptr unbinds. The
+// streamer must outlive the binding. Players bind the streamer they run.
+void bind(scene::Scene& scene, WorldStreamer* streamer);
+[[nodiscard]] WorldStreamer* streamer_of(scene::Scene& scene);
 
 // Streaming pressure for an asset budget (ADR-0302): 0 below 85 % of `budget_bytes`, rising to 1
 // at the budget, and 1 when the cache reports it could not get under it. No budget = 0.
