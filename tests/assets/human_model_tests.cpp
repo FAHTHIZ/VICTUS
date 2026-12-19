@@ -3,11 +3,14 @@
 #include "doctest.h"
 #include "victus/animation/animation.hpp"
 #include "victus/assets/human_model.hpp"
+#include "victus/assets/database.hpp"
 #include "victus/assets/importers.hpp"
 #include "victus/project/characters.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <string>
@@ -182,4 +185,39 @@ TEST_CASE("human model: glTF export round trip and bad proxies") {
 
     CHECK_FALSE(human::parse_mhclo("name x\nverts 0\n1 2\n").ok());
     CHECK_FALSE(assets::build_human_model(spec, kDir / "missing").ok());
+}
+
+TEST_CASE("human model: an .mhm file in a root cooks into a rigged model (ADR-0431)") {
+    const fs::Path root = std::filesystem::temp_directory_path() / "victus_mhm_project";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "assets" / "characters");
+    {
+        std::ofstream f(root / "assets" / "characters" / "hero.mhm");
+        f << "version v1.1.0\nname hero\nmodifier macrodetails/Gender 1.000000\n"
+             "modifier macrodetails-height/Height 0.700000\nskinMaterial skins/default.mhmat\n";
+    }
+    CHECK(assets::kind_for_extension(".mhm") == assets::AssetKind::Model);
+    // The data is found from VICTUS_MAKEHUMAN_DIR, else data/makehuman beside bin/, else the source tree.
+    CHECK(assets::find_makehuman_dir({}, kDir.string(), {}) == kDir);
+    CHECK(assets::find_makehuman_dir({}, (root / "nope").string(), kDir).empty());
+    CHECK(assets::find_makehuman_dir(root / "bin", "", kDir) == kDir);
+    CHECK(assets::find_makehuman_dir(root / "bin", "", root / "nope").empty());
+    CHECK_FALSE(assets::default_makehuman_dir().empty());
+    CHECK_FALSE(assets::import_mhm(root / "assets" / "characters" / "hero.mhm", {}).ok());
+
+    auto opened = assets::AssetDatabase::open(root);
+    REQUIRE(opened.ok());
+    auto& db = **opened;
+    const assets::AssetRecord* rec = db.find_path("characters/hero.mhm");
+    REQUIRE(rec);
+    CHECK(rec->kind == assets::AssetKind::Model);
+    const auto ir = db.import_all();
+    CHECK(ir.failed == 0);
+    auto model = db.load_model(rec->uuid);
+    REQUIRE_MESSAGE(model.ok(), model.error().message);
+    const auto r = project::validate_character(*model);
+    report(r);
+    CHECK(r.joints == project::kCharacterJointCount);
+    CHECK(r.height > 1.5f);
+    std::filesystem::remove_all(root);
 }

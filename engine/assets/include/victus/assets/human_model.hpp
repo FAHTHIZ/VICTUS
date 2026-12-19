@@ -9,6 +9,7 @@
 #include "victus/human/human.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace victus::assets {
 
@@ -29,6 +30,21 @@ struct HumanModelOptions {
 // default_weights.mhw, high-poly.obj, high-poly.mhclo and faceunits/; each may be gzip-compressed).
 [[nodiscard]] Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Path& makehuman_dir,
                                                     const HumanModelOptions& options = {});
+
+// Where the MakeHuman CC0 data lives (ADR-0431): `env` (VICTUS_MAKEHUMAN_DIR) when set, else the
+// release layout beside the executable (`<exe_dir>/../data/makehuman`), else `source_dir` (the
+// vendored third_party/makehuman of the source tree the build came from). The first candidate
+// holding base.obj(.gz) wins; empty when none does.
+[[nodiscard]] fs::Path find_makehuman_dir(const fs::Path& exe_dir, std::string_view env, const fs::Path& source_dir);
+// find_makehuman_dir for this process (environment, executable folder, build's source tree).
+[[nodiscard]] fs::Path default_makehuman_dir();
+
+// A MakeHuman / MPFB2 `.mhm` character file as a model asset (ADR-0431): the asset database cooks
+// `.mhm` files in a project through this, so a saved character becomes a rigged, skinned Humanoid
+// with eyes and ARKit face shapes that can be placed like any model. The model is named after the
+// file and keeps the size MakeHuman's sliders give. Clips are not shared at import: point an
+// Animator's clip source at a starter character to animate it.
+[[nodiscard]] Result<CookedModel> import_mhm(const fs::Path& mhm, const fs::Path& makehuman_dir);
 
 // Linear base colour of the skin for an ethnicity mix (MakeHuman's litsphere tones, averaged).
 [[nodiscard]] math::Color human_skin_color(const human::Phenotype& phenotype) noexcept;

@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0431: `.mhm` characters are model assets
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** The MIMIC generator (ADR-0423, ADR-0425) builds a full Humanoid character from a MakeHuman `.mhm` file, but only `victus human` on the command line could run it, and release archives did not ship the MakeHuman data it needs. A normal user who saved a character in MakeHuman or MPFB2 had no way to put it in a scene.
+
+**Decision:** The asset database treats `.mhm` as a model: it cooks through `assets::import_mhm`, which reads the file with `human::parse_mhm` and builds it with `build_human_model` (eyes, ARKit face shapes, sockets; no clips). The data folder comes from `assets::find_makehuman_dir`: `VICTUS_MAKEHUMAN_DIR`, then `data/makehuman` beside the executable's `bin/`, then the source tree the build came from. `tools/release/release.py` copies `third_party/makehuman` (CC0, 38 MB) into archives as `data/makehuman`.
+
+**Consequences:** Dropping an `.mhm` into a project's assets yields a rigged character that validates like a starter character; it animates with an Animator whose clip source is a starter character. Release archives grow by the data size. Editing the character still happens outside the Studio until a creator panel exists; the MakeHuman coupling noted in KNOWN_LIMITATIONS is unchanged.
+
 ### ADR-0430: Studio restores earlier scene saves
 
 **Status:** Accepted (2026-12-19).
