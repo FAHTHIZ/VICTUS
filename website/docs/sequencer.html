@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequencer · VICTUS documentation</title>
+<meta name="description" content="Cutscenes and keyed timelines">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Sequencer · VICTUS documentation">
+<meta property="og:description" content="Cutscenes and keyed timelines">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="sequencer">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Sequencer</h1>
+      <p>Cutscenes and keyed timelines.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/SEQUENCER.md">View the source on GitHub</a></div>
+    </header>
+    
+<p><code>engine/sequencer</code> (<code>VICTUS::Sequencer</code>, <code>victus/sequencer/sequencer.hpp</code>) plays timelines
+(<code>.vseq</code> sequences) for cutscenes, scripted doors and lifts, intros and camera moves. The player,
+the CLI <code>simulate</code>/<code>run</code> commands, editor play sessions and in-editor clients all run a
+<code>SequencerSystem</code> after scripts and AI.</p>
+<h2 id="component">Component</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Fields</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SequencePlayer</code> (category Cinematics)</td>
+<td><code>sequence</code> (asset path, e.g. <code>seq/intro.vseq</code>), <code>play_on_start</code>, <code>loop</code>, <code>speed</code> (negative plays backwards), <code>enabled</code></td>
+<td>Plays a sequence; track targets resolve below this entity</td>
+</tr>
+</tbody>
+</table></div>
+<p>An empty <code>sequence</code> is allowed: scripts assign one with <code>entity:play_sequence(path)</code>.</p>
+<h2 id="sequence-files-vseq">Sequence files (<code>.vseq</code>)</h2>
+<p>JSON with an optional <code>version</code> (1), an optional <code>duration</code> in seconds (defaults to the last key
+time) and a <code>tracks</code> array. Every track has a <code>type</code>, an optional <code>name</code>, <code>target</code> and <code>muted</code>.</p>
+<div class="code"><pre><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"duration"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"tracks"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"transform"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Door"</span><span class="p">,</span><span class="w"> </span><span class="nt">"space"</span><span class="p">:</span><span class="w"> </span><span class="s2">"relative"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"position"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"interp"</span><span class="p">:</span><span class="w"> </span><span class="s2">"smooth"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"rotation"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"animation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Robot"</span><span class="p">,</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="nt">"clip"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Wave"</span><span class="p">,</span><span class="w"> </span><span class="nt">"fade"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">,</span><span class="w"> </span><span class="nt">"loop"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"audio"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Door"</span><span class="p">,</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"clip"</span><span class="p">:</span><span class="w"> </span><span class="s2">"audio/door.wav"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bus"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Sfx"</span><span class="p">,</span><span class="w"> </span><span class="nt">"spatial"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"camera"</span><span class="p">,</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"camera"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cams/Wide"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mf">2.5</span><span class="p">,</span><span class="w"> </span><span class="nt">"camera"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cams/Close"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"event"</span><span class="p">,</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"door_open"</span><span class="p">,</span><span class="w"> </span><span class="nt">"payload"</span><span class="p">:</span><span class="w"> </span><span class="s2">"north"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Track</th>
+<th>Keys</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>transform</code></td>
+<td><code>position</code>, <code>rotation</code>, <code>scale</code> channels of <code>{t, v, interp}</code>; rotation <code>v</code> is Euler degrees <code>[pitch, yaw, roll]</code> or a quaternion <code>[x, y, z, w]</code></td>
+<td>Sampled every frame into the target's local Transform. <code>space: &quot;relative&quot;</code> adds position, multiplies rotation and scale onto the transform the target had when playback started</td>
+</tr>
+<tr>
+<td><code>animation</code></td>
+<td><code>clip</code>, <code>fade</code> (s, default: the Animator's crossfade), <code>speed</code>, <code>loop</code></td>
+<td>Plays the clip on the target's Animator when the playhead crosses the key</td>
+</tr>
+<tr>
+<td><code>audio</code></td>
+<td><code>clip</code>, <code>volume</code>, <code>pitch</code>, <code>bus</code> (Master/Music/Sfx/Ui/Voice/Ambient), <code>spatial</code></td>
+<td>Fires a one-shot (at the target's position when spatial)</td>
+</tr>
+<tr>
+<td><code>camera</code></td>
+<td><code>camera</code> (target path)</td>
+<td>Camera cuts: the latest cut at or before the playhead is the only primary camera; the original flags are restored when playback stops, finishes or the player is removed</td>
+</tr>
+<tr>
+<td><code>event</code></td>
+<td><code>name</code>, <code>payload</code></td>
+<td>Calls <code>on_sequence_event</code> in scripts and the C++ event handler</td>
+</tr>
+<tr>
+<td><code>property</code></td>
+<td><code>component</code>, <code>property</code> and <code>keys</code> of <code>{t, v, interp}</code> where <code>v</code> is a number or an array of 2-4 numbers (the same arity on every key)</td>
+<td>Sampled every frame into one field of the target's component (see Property tracks)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Interpolation (<code>interp</code>, from a key to the next): <code>step</code>, <code>linear</code> (default; quaternions slerp),
+<code>smooth</code> (ease in/out), <code>cubic</code> (Catmull-Rom through neighbouring keys) and <code>bezier</code> (cubic Hermite
+using the key's tangents; rotations treat <code>cubic</code> and <code>bezier</code> as <code>smooth</code>).</p>
+<h3 id="tangents-bezier-keys">Tangents (bezier keys)</h3>
+<p>A <code>bezier</code> segment leaves its key with the key's out slope and arrives at the next key with that
+key's in slope (value units per second, per component). <code>tangent</code> chooses the slopes:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th><code>tangent</code></th>
+<th>Slopes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto</code> (default, omitted when saving)</td>
+<td>From the neighbouring keys, smooth through the key (shared in/out slope), flat at peaks, plateaus and the first and last key, limited so the curve never overshoots between keys (monotone Fritsch-Carlson). Moves with the keys</td>
+</tr>
+<tr>
+<td><code>flat</code></td>
+<td>Zero on both sides</td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td><code>out</code> on both sides (handles kept in line). Needs <code>&quot;out&quot;: [x, y, z]</code> (a number for 1-channel property tracks)</td>
+</tr>
+<tr>
+<td><code>broken</code></td>
+<td><code>in</code> arriving and <code>out</code> leaving, independently. Needs <code>in</code> and <code>out</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="code"><pre><code><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"interp"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bezier"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tangent"</span><span class="p">:</span><span class="w"> </span><span class="s2">"broken"</span><span class="p">,</span><span class="w"> </span><span class="nt">"in"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"out"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Tangent fields are written only for <code>user</code>/<code>broken</code> keys, so older sequences round-trip unchanged.</p>
+<h3 id="property-tracks">Property tracks</h3>
+<div class="code"><pre><code><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"property"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Lamp"</span><span class="p">,</span><span class="w"> </span><span class="nt">"component"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Light"</span><span class="p">,</span><span class="w"> </span><span class="nt">"property"</span><span class="p">:</span><span class="w"> </span><span class="s2">"intensity"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"v"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="nt">"interp"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bezier"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Animatable properties (<code>sequencer::animatable_properties(scene, entity)</code> lists what an entity has):</p>
+<ul>
+<li>Built-in components: <code>Camera.fov_y</code>, <code>Camera.ortho_height</code>; <code>Light.color</code> (4), <code>intensity</code>,
+<code>range</code>, <code>inner_angle</code>, <code>outer_angle</code>; <code>MeshRenderer.base_color</code> (4), <code>metallic</code>, <code>roughness</code>;
+<code>Sprite.tint</code> (4), <code>size</code> (2).</li>
+<li>Every reflected component (<code>scene::Schema</code>, including gameplay, physics and script-registered
+ones): Float, Vec2, Vec3 and Color fields, plus Int/UInt (rounded) and Bool (on above 0.5)
+fields. Values clamp to the field's declared range.</li>
+</ul>
+<p>A track whose target lacks the component or field is warned once and skipped (counted in
+<code>stats().missing_targets</code>). Like transforms, property values keep their last sampled value when
+playback stops; the Studio preview restores the values it changed.</p>
+<p>Targets: <code>&quot;&quot;</code> or <code>.</code> is the player entity, <code>A/B</code> walks children by name (<code>..</code> goes up), otherwise
+the first descendant with that name, otherwise any entity in the scene with that name. Missing
+targets are warned once per player and track.</p>
+<p>Limits: 512 tracks, 65536 keys per channel. Parse errors name the track and key, e.g.
+<code>sequence: tracks[1].keys[0]: needs a &quot;clip&quot;</code>. <code>victus check</code> and export validate every <code>.vseq</code> and
+every <code>SequencePlayer</code> reference.</p>
+<h2 id="playback-semantics">Playback semantics</h2>
+<ul>
+<li>Discrete keys (animation, audio, events, camera cuts) fire once when the playhead crosses them;
+a key exactly at the start fires on the first update. Reverse playback fires them in reverse
+order. Looping fires the keys of each pass (at most 8 wraps per update).</li>
+<li><code>seek</code> moves the playhead and applies transforms, the camera cut and the active animation clip
+(at the matching clip time) without firing events or audio, so it can be used to preview or skip.</li>
+<li><code>stop</code> rewinds and undoes camera cuts; transforms keep their current values.</li>
+<li>A finished sequence holds its last frame. Hot reload (<code>.vseq</code> edits during play) keeps the
+playhead of every player using the changed file.</li>
+</ul>
+<h2 id="scripting">Scripting</h2>
+<div class="code"><pre><code><span class="kr">function</span><span class="w"> </span><span class="nc">Cutscene</span><span class="p">:</span><span class="nf">start</span><span class="p">()</span>
+<span class="w">    </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">play_sequence</span><span class="p">(</span><span class="s2">"seq/intro.vseq"</span><span class="p">)</span>
+<span class="kr">end</span>
+<span class="kr">function</span><span class="w"> </span><span class="nc">Cutscene</span><span class="p">:</span><span class="nf">on_sequence_event</span><span class="p">(</span><span class="nv">name</span><span class="p">,</span><span class="w"> </span><span class="nv">payload</span><span class="p">,</span><span class="w"> </span><span class="nv">player</span><span class="p">)</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"door_open"</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nb">print</span><span class="p">(</span><span class="s2">"open"</span><span class="p">,</span><span class="w"> </span><span class="nv">payload</span><span class="p">)</span><span class="w"> </span><span class="kr">end</span>
+<span class="kr">end</span>
+<span class="kr">function</span><span class="w"> </span><span class="nc">Cutscene</span><span class="p">:</span><span class="nf">update</span><span class="p">(</span><span class="nv">dt</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">local</span><span class="w"> </span><span class="nv">st</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">sequence_state</span><span class="p">()</span>
+<span class="w">    </span><span class="kr">if</span><span class="w"> </span><span class="nv">st</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="nv">st</span><span class="p">.</span><span class="py">finished</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="nv">self</span><span class="p">.</span><span class="py">entity</span><span class="p">:</span><span class="nf">stop_sequence</span><span class="p">()</span><span class="w"> </span><span class="kr">end</span>
+<span class="kr">end</span>
+</code></pre></div>
+<p><code>entity:play_sequence(path?) -&gt; bool</code>, <code>entity:stop_sequence()</code>, <code>entity:pause_sequence(paused?)</code>,
+<code>entity:seek_sequence(t) -&gt; bool</code>, <code>entity:sequence_state() -&gt; {valid, sequence, error, time, duration, playing, paused, finished, loops, camera}</code> (nil without a sequencer) and
+<code>sequencer.available()</code>. Event keys call <code>on_sequence_event(name, payload, player)</code> on the track
+target's script and then on the player's script.</p>
+<h2 id="c">C++</h2>
+<div class="code"><pre><code><span class="n">sequencer</span><span class="o">::</span><span class="n">SequencerSystem</span><span class="w"> </span><span class="nf">seq</span><span class="p">(</span><span class="n">sequencer</span><span class="o">::</span><span class="n">directory_loader</span><span class="p">(</span><span class="n">assets_dir</span><span class="p">));</span>
+<span class="n">sequencer</span><span class="o">::</span><span class="n">add_sequencer_systems</span><span class="p">(</span><span class="n">sim</span><span class="p">,</span><span class="w"> </span><span class="n">seq</span><span class="p">);</span><span class="w">   </span><span class="c1">// PreUpdate bind, Update playback</span>
+<span class="n">seq</span><span class="p">.</span><span class="n">set_event_handler</span><span class="p">([](</span><span class="n">scene</span><span class="o">::</span><span class="n">Scene</span><span class="o">&amp;</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">sequencer</span><span class="o">::</span><span class="n">SequenceEvent</span><span class="o">&amp;</span><span class="w"> </span><span class="n">ev</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">});</span>
+<span class="n">seq</span><span class="p">.</span><span class="n">play</span><span class="p">(</span><span class="n">scene</span><span class="p">,</span><span class="w"> </span><span class="n">entity</span><span class="p">,</span><span class="w"> </span><span class="s">"seq/intro.vseq"</span><span class="p">);</span>
+<span class="n">seq</span><span class="p">.</span><span class="n">seek</span><span class="p">(</span><span class="n">scene</span><span class="p">,</span><span class="w"> </span><span class="n">entity</span><span class="p">,</span><span class="w"> </span><span class="mf">1.5f</span><span class="p">);</span>
+<span class="k">auto</span><span class="w"> </span><span class="n">doc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sequence</span><span class="o">-&gt;</span><span class="n">to_json</span><span class="p">();</span><span class="w">               </span><span class="c1">// deterministic; Sequence::parse round-trips it</span>
+</code></pre></div>
+<p><code>set_sequence(scene, entity, sequence)</code> plays an in-memory sequence (editor previews, tests).</p>
+<h2 id="editor">Editor</h2>
+<p>Window &gt; Sequencer (or the command palette entry &quot;Sequencer&quot;) opens the timeline panel.</p>
+<p>Selecting keys: click a key to select it, Ctrl- or Shift-click to add or remove keys, or drag on empty lane space to draw a box across tracks; Ctrl+A selects every key and Esc clears. Dragging any selected key moves the whole selection (spacing kept, the earliest key stops at 0 s), and Delete removes it; each is one undo step (ADR-0464).</p>
+<ul>
+<li>New creates <code>sequences/Sequence.vseq</code>; Open or drop a <code>.vseq</code> from the asset browser onto the panel. Assign attaches the open sequence to the selected entity's <code>SequencePlayer</code> (undoable) and uses it as the preview player.</li>
+<li>
+<ul>
+<li>Track adds transform, animation, audio, camera-cut or event tracks. The track context menu sets the target entity name, toggles relative (offset) transforms and removes the track.</li>
+</ul>
+</li>
+<li>Click or drag the ruler to scrub. Play previews in edit mode through <code>SequencerSystem::seek</code>; stopping or closing the preview restores the transforms, primary camera and animator state it touched. Saving the scene, switching scenes and entering play mode end the preview first, and autosave pauses during preview.</li>
+<li>Double-click a lane to add a key, drag diamonds to retime them, Delete Key removes the selection. Record Key captures the target's current transform at the playhead (as an offset for relative tracks). The key inspector edits per-type values; audio clips can be dropped from the asset browser.</li>
+<li>
+<ul>
+<li>Track &gt; Property lists the animatable properties of the selection (or the player) grouped by component. Record Key and double-clicking a property lane key the target's current value; the key inspector edits the value (a colour picker for colours), interpolation and tangent mode with its slopes.</li>
+</ul>
+</li>
+<li>Curves (toolbar toggle) swaps the lanes for a curve editor of one transform (position and scale x/y/z) or property track, chosen from its track list. Drag keys to change time and value, drag the tangent handles of the selected key to set its slopes (an auto or flat key becomes user; hold Alt to break it), double-click a curve to insert a key that keeps its shape, right-click a key for interpolation, tangent mode and Delete. The mouse wheel zooms values (Shift: time), middle-drag pans, Frame or F fits the visible curves. Every drag is one undo step and the preview follows the edit. Rotation keys stay in the timeline (quaternions have no per-component curves).</li>
+<li>Sequence edits have their own undo/redo stack; Save writes deterministic JSON via <code>Sequence::to_json</code>. Changes made outside the editor reload the open sequence unless it has unsaved edits.</li>
+</ul>
+<h3 id="export-video">Export Video</h3>
+<p>The toolbar's Export Video... records the saved scene to <code>.mp4</code>, <code>.webm</code>, <code>.mov</code>, <code>.mkv</code> or <code>.gif</code> with sound (ADR-0462). It runs <code>victus run --video</code> (ADR-0436) in the background, which needs ffmpeg on <code>PATH</code> or in <code>VICTUS_FFMPEG</code>. Pick the file (project-relative paths land in the project), a frame rate that divides 60, the length (0 = the sequence's duration) and the size (0 = the project's window size). The recording starts at the scene's beginning, so the sequence only appears if an enabled SequencePlayer plays it on start; the dialog warns otherwise. Save the scene and the sequence first. The same recording from a terminal:</p>
+<div class="code"><pre><code>victus<span class="w"> </span>run<span class="w"> </span>MyGame<span class="w"> </span>--scene<span class="w"> </span>scenes/main.vscene<span class="w"> </span>--frames<span class="w"> </span><span class="m">300</span><span class="w"> </span>--video<span class="w"> </span>build/videos/intro.mp4<span class="w"> </span>--video-fps<span class="w"> </span><span class="m">30</span>
+</code></pre></div>
+
+    <nav class="pager" aria-label="Next and previous"><a href="animation.html"><span>Previous</span>Animation</a><a class="next" href="dialogue.html"><span>Next</span>Dialogue</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#component">Component</a></li><li class="h2"><a href="#sequence-files-vseq">Sequence files (.vseq)</a></li><li class="h3"><a href="#tangents-bezier-keys">Tangents (bezier keys)</a></li><li class="h3"><a href="#property-tracks">Property tracks</a></li><li class="h2"><a href="#playback-semantics">Playback semantics</a></li><li class="h2"><a href="#scripting">Scripting</a></li><li class="h2"><a href="#c">C++</a></li><li class="h2"><a href="#editor">Editor</a></li><li class="h3"><a href="#export-video">Export Video</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

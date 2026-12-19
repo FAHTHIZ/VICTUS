@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogue · VICTUS documentation</title>
+<meta name="description" content="The .vdlg screenplay format and Conversation">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Dialogue · VICTUS documentation">
+<meta property="og:description" content="The .vdlg screenplay format and Conversation">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="dialogue">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Dialogue</h1>
+      <p>The .vdlg screenplay format and Conversation.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/DIALOGUE.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>VICTUS conversations are written as screenplays in <code>.vdlg</code> text files (ADR-0350). The format is
+close to Yarn Spinner and Ink, so a writer can type a whole scene without a node editor.</p>
+<div class="code"><pre><code>// The gate at night
+# start
+Guard (angry): Halt! Who goes there?
+Guard: State your business, {player_name}.
+* I'm a traveller. -&gt; friendly
+* [if has_pass] Show the pass. -&gt; pass  &lt;&lt;set showed_pass = true&gt;&gt;
+* None of yours! -&gt; angry
+    &lt;&lt;set rudeness += 1&gt;&gt;
+    &lt;&lt;event guard_insulted&gt;&gt;
+
+# friendly
+Guard (smile): Welcome, then. #voice=vo/guard_welcome.ogg
+&lt;&lt;set met_guard = true&gt;&gt;
+&lt;&lt;event gate_open&gt;&gt;
+-&gt; END
+
+# pass
+Guard (surprise): The king's seal!
+-&gt; friendly
+
+# angry
+&lt;&lt;if rudeness &gt;= 2&gt;&gt;
+Guard (angry): That's it. Guards!
+&lt;&lt;event combat&gt;&gt;
+&lt;&lt;else&gt;&gt;
+Guard (frown): Watch your tongue.
+&lt;&lt;endif&gt;&gt;
+</code></pre></div>
+<h2 id="syntax">Syntax</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Write</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Speaker: text</code></td>
+<td>A spoken line. <code>Speaker (emotion): text</code> adds an emotion (for example <code>smile</code>, <code>frown</code>, <code>angry</code>, <code>surprise</code>).</td>
+</tr>
+<tr>
+<td>plain text, or <code>: text</code></td>
+<td>Narration (no speaker). Start with <code>:</code> when the text itself contains a colon.</td>
+</tr>
+<tr>
+<td><code>#key=value</code> at the end of a line</td>
+<td>Tags: voice clip, duration, camera, anything the game reads.</td>
+</tr>
+<tr>
+<td><code>{expr}</code></td>
+<td>Replaced by the value of an expression.</td>
+</tr>
+<tr>
+<td><code>#id=key</code> at the end of a line or choice</td>
+<td>The line's string id: with a translation for <code>key</code> in the active locale, that text is shown instead (see Localization).</td>
+</tr>
+<tr>
+<td><code># name</code></td>
+<td>Starts a section. Lines before the first section form <code>start</code>. A section ends the conversation unless it jumps.</td>
+</tr>
+<tr>
+<td><code>-&gt; name</code>, <code>-&gt; END</code></td>
+<td>Jump to a section, or end.</td>
+</tr>
+<tr>
+<td><code>* text -&gt; name</code></td>
+<td>A choice. Consecutive <code>*</code> lines form one choice group. Without <code>-&gt;</code> the conversation continues after the group.</td>
+</tr>
+<tr>
+<td><code>* [if cond] text</code></td>
+<td>A choice offered only when <code>cond</code> is true.</td>
+</tr>
+<tr>
+<td>lines indented under <code>* text</code></td>
+<td>The choice's content: lines, branches, jumps and further (more indented) choices that play when it is picked. Afterwards the conversation follows the choice's <code>-&gt; name</code>, or continues after the whole group.</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;set x = expr&gt;&gt;</code></td>
+<td>Set a variable; also <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>. After a choice (same line or indented below) it runs when that choice is picked.</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;event name&gt;&gt;</code></td>
+<td>Fire a game event.</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;if c&gt;&gt;</code>, <code>&lt;&lt;elseif c&gt;&gt;</code>, <code>&lt;&lt;else&gt;&gt;</code>, <code>&lt;&lt;endif&gt;&gt;</code></td>
+<td>Branches.</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;wait 1.5&gt;&gt;</code></td>
+<td>Pause.</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;stop&gt;&gt;</code></td>
+<td>End the conversation.</td>
+</tr>
+<tr>
+<td><code>// comment</code></td>
+<td>Ignored.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="nested-choices">Nested choices</h3>
+<p>Indent lines under a choice to make them its content (ADR-0481). Choices inside the content form
+a nested group; when it ends, the outer content carries on:</p>
+<div class="code"><pre><code>Guard: What do you want?
+* Ask about the town
+    Guard: It's quiet.
+    * Quiet?
+        Guard: Too quiet.
+    * Good.
+    Guard: Anything else?
+* Ask for a job -&gt; work
+    Guard: Let me think.
+* Leave
+Guard: Farewell.
+</code></pre></div>
+<ul>
+<li><code>&lt;&lt;set&gt;&gt;</code> and <code>&lt;&lt;event&gt;&gt;</code> lines directly under a choice still run the moment it is picked; the
+content starts at the first other line.</li>
+<li>A choice with content and <code>-&gt; name</code> plays the content, then jumps. Without <code>-&gt;</code> it continues
+after the group (here at &quot;Farewell.&quot;), skipping the other choices' content.</li>
+<li>An <code>&lt;&lt;if&gt;&gt;</code> opened inside content must end inside it. Tabs count as four spaces.</li>
+<li>Before ADR-0481 an indented line under a choice (other than <code>&lt;&lt;set&gt;&gt;</code>/<code>&lt;&lt;event&gt;&gt;</code>) was ordinary
+text after the group that every choice reached. It now belongs to the choice above it; unindent
+it to keep the old meaning.</li>
+</ul>
+<p>Expressions use numbers, <code>true</code>/<code>false</code>, <code>&quot;strings&quot;</code>, variables, <code>! &amp;&amp; || == != &lt; &lt;= &gt; &gt;= + - * / %</code>,
+parentheses and the functions <code>visited(&quot;section&quot;)</code>, <code>round</code>, <code>floor</code> and <code>abs</code>. A variable that was
+never set reads as <code>false</code>, <code>0</code> or <code>&quot;&quot;</code>. Games can supply outside values (inventory counts, quest
+state) through a resolver.</p>
+<h2 id="localization">Localization</h2>
+<p>Give a line or a choice a string id with <code>#id=key</code>, and add the key to the project's string tables
+(<code>assets/localization/&lt;locale&gt;.vstrings</code>, see Localization in <a href="user-guide.html">USER_GUIDE.md</a>):</p>
+<div class="code"><pre><code>Guard (angry): Halt! Who goes there? #id=gate.halt
+Guard: Welcome, {name}. #id=gate.welcome
+* I'm a traveller. #id=gate.traveller -&gt; friendly
+* [if item.pass &gt; 0] Show the pass. -&gt; pass #id=gate.pass
+</code></pre></div>
+<div class="code"><pre><code><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Français"</span><span class="p">,</span><span class="w"> </span><span class="nt">"strings"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"gate"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"halt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Halte ! Qui va là ?"</span><span class="p">,</span><span class="w"> </span><span class="nt">"welcome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Bienvenue, {name}."</span><span class="p">,</span><span class="w"> </span><span class="nt">"traveller"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Je suis voyageur."</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"speaker"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"Guard"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Garde"</span><span class="p">}</span>
+<span class="p">}}</span>
+</code></pre></div>
+<ul>
+<li>The screenplay is the source language: in the default locale (<code>default_locale</code> in
+<code>victus.project</code>) lines are always shown as written, so editing a line needs no table change. In
+other locales a line whose key has no (or an empty) translation is shown as written too.</li>
+<li><code>{expr}</code> works inside translations, so word order can change per language.</li>
+<li>A choice's <code>#id</code> may come before or after <code>-&gt; target</code>. On choices only <code>#name</code> tags count, so a
+choice like <code>* Room #2</code> keeps its text.</li>
+<li>Speaker names are translated through <code>speaker.&lt;Name&gt;</code> (for example <code>speaker.Guard</code>). The name in the
+screenplay still picks the speaking entity for lip sync and gaze.</li>
+<li><code>victus check</code> warns about ids that are missing from the default locale's table, and the usual
+per-locale check lists keys a language has not translated yet. Using one id on two different texts
+is a compile warning; <code>#id=</code> without a key is an error.</li>
+<li><code>victus strings &lt;project&gt;</code> lists the ids (and <code>speaker.&lt;Name&gt;</code> keys) missing from the default
+locale's table; <code>--write</code> adds them with the screenplay text, so <code>localization/en.vstrings</code> holds
+every line for translators and each other locale's check lists what is left to translate. It
+never changes an existing entry; <code>--no-speakers</code> skips speaker names.</li>
+<li>From C++, <code>DialogueRunner::set_translator</code> supplies translations, <code>line().speaker_label</code> is the
+name to show, and <code>dialogue_strings(dialogue)</code> lists every id with its text, speaker and line
+(for exporting a script to translators).</li>
+</ul>
+<h2 id="running-a-dialogue-from-c">Running a dialogue from C++</h2>
+<div class="code"><pre><code><span class="k">auto</span><span class="w"> </span><span class="n">d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">victus</span><span class="o">::</span><span class="n">gameplay</span><span class="o">::</span><span class="n">parse_dialogue</span><span class="p">(</span><span class="n">text</span><span class="p">);</span><span class="w">      </span><span class="c1">// Result&lt;Dialogue&gt;, errors name the line</span>
+<span class="n">victus</span><span class="o">::</span><span class="n">gameplay</span><span class="o">::</span><span class="n">DialogueRunner</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">make_shared</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">victus</span><span class="o">::</span><span class="n">gameplay</span><span class="o">::</span><span class="n">Dialogue</span><span class="o">&gt;</span><span class="p">(</span><span class="o">*</span><span class="n">d</span><span class="p">));</span>
+<span class="n">run</span><span class="p">.</span><span class="n">start</span><span class="p">();</span>
+<span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="n">active</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="n">state</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">DialogueState</span><span class="o">::</span><span class="n">Line</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="n">line</span><span class="p">());</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="n">advance</span><span class="p">();</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="n">state</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">DialogueState</span><span class="o">::</span><span class="n">Choice</span><span class="p">)</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="n">choose</span><span class="p">(</span><span class="n">pick</span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="n">choices</span><span class="p">()));</span>
+<span class="w">    </span><span class="k">else</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="n">update</span><span class="p">(</span><span class="n">dt</span><span class="p">);</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">e</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="n">take_events</span><span class="p">())</span><span class="w"> </span><span class="n">fire</span><span class="p">(</span><span class="n">e</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Variables persist across <code>start()</code> calls; save them with <code>variables()</code> and restore them with
+<code>set_variables()</code>.</p>
+<h2 id="conversations-without-code">Conversations without code</h2>
+<p>Add a <strong>Conversation</strong> behaviour to a character (ADR-0351) and set <strong>Dialogue</strong> to a <code>.vdlg</code> file
+(or type the screenplay into <strong>Script</strong>). When the player comes within <strong>Range</strong> and presses
+Interact (E), the conversation plays in a dialogue box at the bottom of the screen: the speaker's
+name, the line typed out at <strong>Text Speed</strong>, and the choices (W/S or the arrow keys pick, E selects;
+E during typing shows the whole line). While the box is open the player stands still: its
+movement, looking, jumping, shooting and its own scripts' input are held (untick <strong>Lock Player</strong> to
+let it walk during the conversation).</p>
+<ul>
+<li>Speakers are the objects with those names; use <strong>Speakers</strong> (<code>Guard=Gate Guard; You=Player</code>)
+when they differ. A speaker moves its mouth with the words (lip sync) and its Animator's
+<code>expression</code> parameter follows the emotion in parentheses: <code>smile</code>, <code>happy</code>, <code>laugh</code> (2),
+<code>frown</code>, <code>sad</code>, <code>angry</code> (3), <code>surprise</code>, <code>scared</code> (4), anything else neutral (0).</li>
+<li><code>#voice=vo/line.ogg</code> plays a recorded line at the speaker and lip-syncs to it: the clip (WAV,
+Ogg Vorbis, MP3 or FLAC) is decoded once, its loudness envelope aligns the typed words phrase
+by phrase and closes the mouth in the pauses. A clip that cannot be read is reported once and
+the line lip-syncs from its text. Without a voice, <code>#duration=2.5</code> fits the lip sync to that
+length.</li>
+<li><code>&lt;&lt;event open_gate&gt;&gt;</code> fires the gameplay event <code>open_gate</code> (listen for it in a script or a
+visual graph). Every conversation also fires <code>conversation_started</code>, <code>dialogue_line</code>,
+<code>dialogue_choice</code> and <code>conversation_ended</code>.</li>
+<li>Variables are shared by all conversations in the scene. Conditions can also read <code>score</code>,
+<code>health</code>, <code>item.Key</code> (how many Keys the player carries) and <code>talked.Guard</code> (how many
+conversations with the object named Guard have finished).</li>
+</ul>
+<p><code>victus check</code> and export compile every <code>.vdlg</code> file and point at the line of any mistake.</p>
+<h2 id="scripts-and-visual-graphs">Scripts and visual graphs</h2>
+<div class="code"><pre><code><span class="kd">local</span><span class="w"> </span><span class="nv">guard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">scene</span><span class="p">.</span><span class="nf">find</span><span class="p">(</span><span class="s2">"Guard"</span><span class="p">)</span>
+<span class="nv">dialogue</span><span class="p">.</span><span class="nf">set</span><span class="p">(</span><span class="s2">"player_name"</span><span class="p">,</span><span class="w"> </span><span class="s2">"Ada"</span><span class="p">)</span><span class="w">   </span><span class="c1">-- read in screenplays as {player_name} or in conditions</span>
+<span class="nv">guard</span><span class="p">:</span><span class="nf">talk</span><span class="p">(</span><span class="s2">"pass"</span><span class="p">)</span><span class="w">                   </span><span class="c1">-- start at # pass, wherever the player is</span>
+<span class="kr">if</span><span class="w"> </span><span class="nv">guard</span><span class="p">:</span><span class="nf">is_talking</span><span class="p">()</span><span class="w"> </span><span class="kr">then</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="kr">end</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">who</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">dialogue</span><span class="p">.</span><span class="nf">active</span><span class="p">()</span><span class="w">        </span><span class="c1">-- the entity whose conversation is on screen, or nil</span>
+<span class="nv">dialogue</span><span class="p">.</span><span class="nf">stop</span><span class="p">()</span>
+<span class="kd">local</span><span class="w"> </span><span class="nv">ok</span><span class="p">,</span><span class="w"> </span><span class="nv">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">dialogue</span><span class="p">.</span><span class="nf">check</span><span class="p">(</span><span class="nv">text</span><span class="p">)</span><span class="w"> </span><span class="c1">-- false, "line 3: ..." for a broken screenplay</span>
+</code></pre></div>
+<p>Visual graphs have Start Conversation, End Conversation and Set Dialogue Variable nodes, and the
+events On Conversation Started, On Conversation Ended, On Dialogue Line (speaker, text, emotion)
+and On Dialogue Choice (choice number).</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="sequencer.html"><span>Previous</span>Sequencer</a><a class="next" href="ai.html"><span>Next</span>Gameplay AI</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#syntax">Syntax</a></li><li class="h3"><a href="#nested-choices">Nested choices</a></li><li class="h2"><a href="#localization">Localization</a></li><li class="h2"><a href="#running-a-dialogue-from-c">Running a dialogue from C++</a></li><li class="h2"><a href="#conversations-without-code">Conversations without code</a></li><li class="h2"><a href="#scripts-and-visual-graphs">Scripts and visual graphs</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

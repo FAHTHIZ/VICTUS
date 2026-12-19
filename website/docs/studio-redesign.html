@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio design · VICTUS documentation</title>
+<meta name="description" content="How the Studio is laid out">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Studio design · VICTUS documentation">
+<meta property="og:description" content="How the Studio is laid out">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="studio-redesign">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Studio design</h1>
+      <p>How the Studio is laid out.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/STUDIO_REDESIGN.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>Status: in progress (started 2026-12-19). ADR-0450 to ADR-0459 are reserved for this work so it does not collide with ADR numbers used by parallel work on <code>main</code>.</p>
+<p>This document records the research behind the Studio redesign, the design it produced, and how each part maps onto engine systems. It is the reference for anyone changing the Studio shell, panels or widget kit.</p>
+<h2 id="1-why-a-redesign">1. Why a redesign</h2>
+<p>VICTUS has 34 engine modules. The Studio exposes many of them, but mostly through one generic path: the reflected Inspector (<code>scene::Schema</code> fields), the <code>Entity</code> menu and the <code>Window</code> menu. A user can only find a system if they already know which component or window to look for. Examples found while auditing <code>editor/src</code> against <code>engine/*</code> on 2026-12-19:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Engine system</th>
+<th>What the engine can do</th>
+<th>How the Studio exposed it before</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>engine/human</code> (MIMIC)</td>
+<td>Parametric humans with macros, ARKit face shapes and a fitted 60-joint rig</td>
+<td>No Studio file references it; only <code>victus human</code> on the command line</td>
+</tr>
+<tr>
+<td><code>engine/world</code></td>
+<td><code>.vworld</code> cell streaming, <code>partition_scene</code></td>
+<td>No Studio entry point</td>
+</tr>
+<tr>
+<td><code>engine/traffic</code></td>
+<td>Lane graphs, IDM/MOBIL cars, signals</td>
+<td>Only as raw components in Add Component</td>
+</tr>
+<tr>
+<td><code>engine/audio</code></td>
+<td>Buses, reverb zones, acoustic materials, voice budgets</td>
+<td>Inspector fields only, no mixer</td>
+</tr>
+<tr>
+<td><code>engine/render</code></td>
+<td>Environment, sky, fog, post process volumes, probes, quality tiers</td>
+<td>Inspector fields on whichever entity holds them; quality tier in a View submenu</td>
+</tr>
+<tr>
+<td><code>engine/particles</code></td>
+<td>20 layered presets, CPU and GPU emitters</td>
+<td>A nested menu inside <code>Entity</code></td>
+</tr>
+<tr>
+<td><code>engine/procgen</code></td>
+<td>Cities, trees</td>
+<td>Components only</td>
+</tr>
+<tr>
+<td><code>engine/net</code></td>
+<td>Listen servers, prediction, link emulation</td>
+<td>A Play submenu and a Network window</td>
+</tr>
+</tbody>
+</table></div>
+<p>The panels themselves are capable but the shell around them was a flat menu bar, a toolbar with four play buttons and five layout presets. Beginners met all 26 panels through the same <code>Window</code> menu that experts use.</p>
+<h2 id="2-what-other-editors-do-research-summary">2. What other editors do (research summary)</h2>
+<p>Sources were read on 2026-12-19. Only public documentation and observable behaviour were used; no code or assets from other engines.</p>
+<ul>
+<li><strong>Unreal Engine 5.</strong> Menu bar, main toolbar with Play and platform launch, the level viewport with its own toolbar for transform tools, snapping and view modes, Outliner, Details panel, and a Content Drawer that opens from the bottom bar or Ctrl+Space and closes when it loses focus (<a href="https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-interface?lang=en-US">Unreal Editor interface, UE 5.9</a>, <a href="https://dev.epicgames.com/documentation/unreal-engine/intro-to-ue?lang=en-US">Intro to UE</a>). Each asset type has its own editor (Blueprint, Material, Niagara, MetaSound, Sequencer).</li>
+<li><strong>Unity 6.</strong> The Scene view hosts overlays: toolbars and panels that dock to the edges of the view, show contextual tools for the selection, and can be saved as configurations (<a href="https://docs.unity3d.com/6000.6/Documentation/Manual/overlays.html">Unity Overlays</a>). Unity 6.4 adds collapsible dynamic overlay panels on either side of the Scene view (<a href="https://docs.unity3d.com/6000.4/Documentation/Manual/WhatsNewUnity64.html">New in Unity 6.4</a>). Shader Graph and VFX Graph give artists node-based authoring with live preview (<a href="https://unity.com/features/graphics">Unity graphics features</a>).</li>
+<li><strong>Godot 4.8.</strong> Main menu on the left, workspace switch buttons (2D, 3D, Script, Game, Asset Library) in the centre, playtest buttons on the right, docks on both sides and a bottom panel; a distraction-free toggle maximises the viewport (<a href="https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html">First look at Godot's interface</a>). In 4.8 the main screens became regular docks that can float or close (<a href="https://godotengine.org/releases/4.8/">Godot 4.8 release</a>).</li>
+<li><strong>CRYENGINE Sandbox.</strong> Flow Graph for level logic &quot;without requiring any knowledge of scripting or coding&quot;, and Schematyc for reusable entity logic with components, signals, state machines and timers (<a href="https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/29450509">Flow Graph</a>, <a href="https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/36868211">Schematyc</a>). Tools menu lists dedicated editors for environment, particles, terrain, vegetation, audio controls, dialogue and Track View (<a href="https://www.cryengine.com/docs/static/engines/cryengine-5/categories/23756816/pages/35848624">Sandbox menu bar</a>).</li>
+<li><strong>Blender.</strong> Workspaces are predefined layouts geared to one task (Layout, Modeling, Shading, Animation, Scripting) switched with tabs along the top (<a href="https://docs.blender.org/manual/en/latest/interface/window_system/workspaces.html">Blender workspaces</a>).</li>
+<li><strong>Roblox Studio.</strong> Explorer (data model tree), Properties grouped into sections, a Toolbox of insertable assets, and a Command Bar (<a href="https://create.roblox.com/docs/en-us/studio/overview">Roblox Studio interface</a>).</li>
+<li><strong>GDevelop.</strong> Event sheets of conditions on the left and actions on the right; when every condition is true the actions run (<a href="https://wiki.gdevelop.io/gdevelop5/events/standard/">GDevelop standard events</a>).</li>
+<li><strong>Unreal MetaSounds.</strong> Node graphs for procedural audio, previewed live in the editor (<a href="https://dev.epicgames.com/documentation/unreal-engine/metasounds-the-next-generation-sound-sources-in-unreal-engine?lang=en-US">MetaSounds</a>).</li>
+</ul>
+<p>Patterns that recur across all of them, and which VICTUS adopts:</p>
+<ol>
+<li><strong>Task workspaces</strong> (Blender, Godot) rather than one layout plus a long Window menu.</li>
+<li><strong>A placement palette</strong> (Unreal Place Actors, Roblox Toolbox) so creating things is visual and categorised.</li>
+<li><strong>Viewport overlays</strong> (Unity) for transform tools, view modes and contextual tools, instead of extra windows.</li>
+<li><strong>A content drawer</strong> (Unreal) so assets are one shortcut away without permanently costing screen space.</li>
+<li><strong>Dedicated tools per system</strong> (Unreal, CRYENGINE) with a single place that lists them all.</li>
+<li><strong>Logic without code</strong> at two levels: ready-made behaviours (Roblox, GDevelop) and node graphs (Blueprint, Flow Graph), with text scripting beside them.</li>
+</ol>
+<h2 id="3-design-principles">3. Design principles</h2>
+<ol>
+<li><strong>Every engine system is reachable in two clicks</strong> from the Systems hub, which lists each system, what it does, its maturity, how much of it the open scene uses, and actions to add it or open its tool.</li>
+<li><strong>One Studio, three densities.</strong> An Experience setting (Guided, Creator, Expert) changes what is shown, never what the project can do. Guided hides expert fields and keeps the guide visible; Expert shows every field, IDs, statistics and dense spacing. All three edit the same files.</li>
+<li><strong>Keep the operations, replace the presentation.</strong> <code>Editor</code> keeps its plain methods (tests and the CLI drive them). The shell, toolbars, inspector layout and panel chrome are rewritten on top of them. Window names stay the same so saved layouts and tests keep working.</li>
+<li><strong>Dear ImGui stays</strong> (ADR-0005, reconfirmed in <code>docs/ENGINE_COMPONENT_MATRIX.md</code> §2.13). The redesign is a design system and shell on top of it, not a toolkit swap.</li>
+<li><strong>Plain language first, exact numbers available.</strong> Labels say what a value does; tooltips give units and ranges.</li>
+<li><strong>No hidden state.</strong> Workspaces, experience level and panel visibility are saved in <code>studio_preferences.json</code> and <code>editor_layout.ini</code> beside the existing preferences.</li>
+</ol>
+<h2 id="4-the-new-shell">4. The new shell</h2>
+<div class="code"><pre><code>+----------------------------------------------------------------------------------+
+| File Edit Create Assets View Window Play Help                        (menu bar)  |
++----------------------------------------------------------------------------------+
+| [save undo redo] | Build  Logic  Art  Animate  World  Characters  Audio  UI      |
+|                  | Debug  Ship    (workspace tabs)     [&gt; || []  o]  Quality  Me |
++----------------------------------------------------------------------------------+
+|  Place  | Hierarchy |                VIEWPORT                     | Inspector    |
+|  (tool  |           |  [transform tools] [view modes] [snap]      |              |
+|  box)   |           |                                              |              |
+|         |           |                                              |              |
++----------------------------------------------------------------------------------+
+| Assets / Console / Problems (bottom dock)                                        |
++----------------------------------------------------------------------------------+
+| project · scene · saved | status message | problems · errors · warnings · fps    |
++----------------------------------------------------------------------------------+
+</code></pre></div>
+<h3 id="41-workspaces">4.1 Workspaces</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Workspace</th>
+<th>Purpose</th>
+<th>Panels</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Build</td>
+<td>Assemble a level</td>
+<td>Place, Hierarchy, Viewport, Inspector, Assets, Console</td>
+</tr>
+<tr>
+<td>Logic</td>
+<td>Visual scripts, behaviour trees, script debugging</td>
+<td>Graph Editor, Behaviour Tree, Hierarchy, Inspector, Script Debugger, Console</td>
+</tr>
+<tr>
+<td>Art</td>
+<td>Materials, shaders, imported assets, Asset Store</td>
+<td>Material Editor, Graph Editor, Assets, Asset Store, Inspector</td>
+</tr>
+<tr>
+<td>Animate</td>
+<td>Animation state machines and the Sequencer</td>
+<td>Animation, Sequencer, Hierarchy, Inspector</td>
+</tr>
+<tr>
+<td>World</td>
+<td>Terrain, tilemaps, environment and lighting, streaming, traffic</td>
+<td>Environment, Terrain Tools, Tile Palette, World, Hierarchy, Inspector</td>
+</tr>
+<tr>
+<td>Characters</td>
+<td>MIMIC humans, ragdolls, skeletons</td>
+<td>Character Creator, Hierarchy, Inspector</td>
+</tr>
+<tr>
+<td>Audio</td>
+<td>Mixer and sound placement</td>
+<td>Audio Mixer, Hierarchy, Inspector, Assets</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>HUDs and menus</td>
+<td>UI Editor, Hierarchy, Inspector</td>
+</tr>
+<tr>
+<td>Debug</td>
+<td>Profiling, networking, AI</td>
+<td>Profiler, Network, AI Debugger, Console, Problems</td>
+</tr>
+<tr>
+<td>Ship</td>
+<td>Validate and export</td>
+<td>Problems, Project Settings, Systems</td>
+</tr>
+</tbody>
+</table></div>
+<p>Workspaces are a superset of the earlier five layout presets (Default, Level Design, Animation, Scripting, Debugging), which remain available as custom layouts.</p>
+<h3 id="42-panels-added">4.2 Panels added</h3>
+<ul>
+<li><strong>Place</strong>: a categorised, searchable grid of everything that can be created: shapes, lights, cameras, 2D, characters, gameplay roles, environment, effects, audio, UI, physics, AI, cinematics.</li>
+<li><strong>Systems</strong>: the engine system catalogue described in §3.1.</li>
+<li><strong>Environment</strong>: the scene's sky, sun, fog, exposure and post process in one place, plus quality tier and lighting bake.</li>
+<li><strong>Character Creator</strong>: MIMIC humans from sliders and presets, written as <code>.mhm</code> files that import as rigged characters.</li>
+<li><strong>Audio Mixer</strong>: bus levels and the audio entities in the scene.</li>
+<li><strong>World</strong>: streaming partitions and large-world tools.</li>
+</ul>
+<h3 id="43-inspector">4.3 Inspector</h3>
+<p>The Inspector shows a header card (type icon, name, active toggle, prefab state), a property filter, and component cards. Each card has a coloured category stripe, its icon, a menu (reset, copy, paste, remove, help) and a two-column grid with labels on the left, as in Unity's Inspector, Godot's Inspector and Unreal's Details panel. In Guided mode cards start with the most common fields.</p>
+<h2 id="5-tutorials">5. Tutorials</h2>
+<p>The website gets long-form, multi-chapter tutorials that use the new Studio to build complete games: a 2D arcade shooter, a top-down adventure, a 2.5D hybrid platformer, a first-person game and a third-person game. Each chapter states which systems it uses so that, across all tutorials, every engine system is used at least once.</p>
+<h2 id="6-verification">6. Verification</h2>
+<ul>
+<li><code>victus_editor_tests</code> (doctest under Xvfb) must stay green; new panels get tests that drive them through <code>Editor</code> methods.</li>
+<li>Screenshots in <code>docs/images</code> and the website are captured from the real Studio under Xvfb with lavapipe.</li>
+<li>Nothing in this document claims hardware, Windows or macOS validation that has not been done.</li>
+</ul>
+
+    <nav class="pager" aria-label="Next and previous"><a href="engine-component-matrix.html"><span>Previous</span>Component matrix</a><a class="next" href="collaboration.html"><span>Next</span>Collaboration</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#1-why-a-redesign">1. Why a redesign</a></li><li class="h2"><a href="#2-what-other-editors-do-research-summary">2. What other editors do (research summary)</a></li><li class="h2"><a href="#3-design-principles">3. Design principles</a></li><li class="h2"><a href="#4-the-new-shell">4. The new shell</a></li><li class="h3"><a href="#41-workspaces">4.1 Workspaces</a></li><li class="h3"><a href="#42-panels-added">4.2 Panels added</a></li><li class="h3"><a href="#43-inspector">4.3 Inspector</a></li><li class="h2"><a href="#5-tutorials">5. Tutorials</a></li><li class="h2"><a href="#6-verification">6. Verification</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Known limitations · VICTUS documentation</title>
+<meta name="description" content="The maturity of every subsystem, honestly">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Known limitations · VICTUS documentation">
+<meta property="og:description" content="The maturity of every subsystem, honestly">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="known-limitations">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Known limitations</h1>
+      <p>The maturity of every subsystem, honestly.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/KNOWN_LIMITATIONS.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>Current baseline: 2026-11-22, code revision <code>203dbfd</code> (ADR-0203/0204). This page classifies subsystem maturity; it is not a claim that the engine is production-ready. Open work is in the <a href="roadmap.html">roadmap</a>, and actual platform execution is in <a href="platform-support.html">PLATFORM_SUPPORT.md</a>.</p>
+<ul>
+<li><strong>Production-ready</strong>: requires at least one externally released game on the stated target platforms, real-hardware validation for those targets, stable documented APIs, reliable packaging/recovery and repeatable production workflows. No subsystem is currently classified this way.</li>
+<li><strong>Usable</strong>: implemented end to end (runtime, serialization, editor UI where relevant, scripting access), covered by automated tests, and used by a template or sample game. Expect API changes.</li>
+<li><strong>Experimental</strong>: works and is tested, but has narrow coverage, unmeasured performance, or lacks the editor or workflow support needed for real projects.</li>
+<li><strong>Incomplete</strong>: part of the system exists; important parts that games need are missing.</li>
+<li><strong>Missing</strong>: not implemented.</li>
+</ul>
+<p>A maturity label is not a frame-rate or visual-quality guarantee. Each row names the tests that back it; see <a href="platform-support.html">PLATFORM_SUPPORT.md</a> for what actually ran.</p>
+<p>The subsystem table also records strategic dependencies, not just missing features. VICTUS should progressively own the systems that define its product while retaining proven external libraries where replacement would add risk without measurable benefit. The engine-wide research and decision process is documented in <a href="engine-ownership-and-research.html">Engine ownership and component research</a>.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Maturity</th>
+<th>What works</th>
+<th>Main limitations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Core (jobs, memory, JSON, logging, fs, profiler zones)</td>
+<td>Usable</td>
+<td>Tested under ASan/UBSan/TSan; benchmarks</td>
+<td>No allocation call stacks; one profiler per process</td>
+</tr>
+<tr>
+<td>Platform (SDL3 windows, input, lifecycle)</td>
+<td>Usable on desktop Linux</td>
+<td>Keyboard, mouse, gamepad, touch, clipboard, suspend/resume events</td>
+<td>Windows/macOS windows never used interactively; Android not run on a device</td>
+</tr>
+<tr>
+<td>RHI on SDL_GPU</td>
+<td>Usable on tested Vulkan path; other backend/platform maturity varies</td>
+<td>SDL_GPU resources, pipelines, render graph, compute/indirect draws and readback; Mesa GLES renderer path; Metal GPU tests on CI's virtualised Apple GPU</td>
+<td>No physical GPU validation; no GPU timestamps; Windows D3D12 (opt-in or used when Vulkan is missing, ADR-0466) runs only the precompiled built-in shaders: runtime-compiled surface shaders (custom shaders, material graphs, terrain and eye shading) have no DXIL and fail to create there, and D3D12 has not run on a physical Windows GPU; on Mesa lavapipe (software Vulkan) every descriptor set is a mapped page and SDL_GPU never trims its per-command-buffer descriptor pools; headless submits are bounded to three in flight (ADR-0249), but a long windowed session with very heavy frames can still approach Linux's default <code>vm.max_map_count</code> (65530) and crash in the driver (raise it with <code>sysctl vm.max_map_count=262144</code>); platform-specific execution status is in PLATFORM_SUPPORT.md</td>
+</tr>
+<tr>
+<td>3D rendering</td>
+<td>Usable for tested paths; physical-device readiness unproven</td>
+<td>Forward+ clustered PBR, cascaded and local shadows, SSAO, IBL, probes/irradiance volumes, sky, decals, fog/cloud/weather, bloom, TAA/TAAU, LODs, occlusion, water SSR and opaque glossy SSR; post-process volumes blend exposure, grading, bloom, lens, fog and AO by camera position (ADR-0418)</td>
+<td>Post-process volumes cannot change sky, shadows, volumetric fog or clouds, and are boxes only (no spheres or mesh shapes); No physical-GPU performance capture; opaque SSR is off on GLES, and without TAA (Medium) it reads a half-resolution history; area lights have no real-time shadows and use representative-point specular; dynamic GI is limited to probes/baked lighting; contact shadows are sun-only; fog/cloud/weather keep the approximations described in their ADRs (docs/TECHNOLOGY_DECISIONS.md)</td>
+</tr>
+<tr>
+<td>2D rendering</td>
+<td>Usable</td>
+<td>Sprite batching, sprite sheets, tilemaps with autotiling and camera culling (ADR-0256), pixel-art sampling, 2D lights with normal maps and shadow casters (ADR-0255), soft contact-hardening shadow edges from a light's <code>shadow_softness</code> (ADR-0422)</td>
+<td>Shadows with <code>shadow_softness</code> 0 have hard one-pixel edges; soft shadows cost about 40 mask fetches per pixel, stop widening at a 48-pixel penumbra and take the occluder distance of the last-drawn caster edge (not always the nearest); each shadowed light costs two extra passes; tiles larger than their cell can be culled early; grid sprite sheets only (no packed atlases)</td>
+</tr>
+<tr>
+<td>Materials and shaders</td>
+<td>Usable for tested paths</td>
+<td>PBR <code>.vmat</code> assets/instances, material graphs, surface/vertex shaders, custom textures and parameters, normal/emissive/ORM maps, world- and object-space triplanar, clear coat, sheen, anisotropic specular and subsurface scattering; glTF clear-coat, sheen, anisotropy and diffuse-transmission factor import</td>
+<td>Clear-coat, sheen, anisotropy and transmission textures are warned/ignored; subsurface thickness is per material and there is no screen-space diffusion pass; area and sphere lights shade anisotropic materials isotropically, area lights shade sheen from the light's centre and the coat with a representative point, and do not drive subsurface scattering; custom shader parameters/resources are constrained; vertex-function offsets grow culling bounds only by the material's declared <code>max_vertex_offset</code>, and surfaces that may <code>discard</code> keep vertex functions out of the depth prepass without MSAA; object-space triplanar is not image-tested on mirrored (negative-scale) or skinned meshes and follows the rest pose of skinned meshes; see the material ADRs in docs/TECHNOLOGY_DECISIONS.md for exact limits</td>
+</tr>
+<tr>
+<td>Scene and serialization</td>
+<td>Usable</td>
+<td>Versioned JSON, unknown components preserved, prefabs with overrides, nested prefabs and prefab variants (ADR-0270), scene transitions</td>
+<td>Prefab overrides are per top-level field (ADR-0292) or per element of a list of points, keys or objects (ADR-0482, matched by index, and Studio reverts and applies the whole list), not per nested object value; Revert and Apply work per field (ADR-0297, ADR-0299), and the inspector marks overridden fields only on reflected components (hand-written ones such as Light and Transform are listed in the Overrides section only); deleting a prefab entity is kept as a deletion override (ADR-0478), but the Overrides section lists only scene-level deletions (deletions made inside deeper prefab levels show only as the missing entity) and restoring brings back the prefab's version, not the deleted state; a nested instance's or variant's root Transform and name belong to the instance, so a base's root rotation and scale do not reach variants; scene files keep their saved instance content until updated in Studio; world streaming (<code>.vworld</code>, ADR-0090) has no cross-cell references beyond persistent parents, no data layers, no server-side cell ownership or interest management; scripts (<code>world.*</code>, ADR-0472) can read cell state and get <code>on_cell_loaded</code>/<code>on_cell_unloaded</code> but cannot load, pin or unload cells themselves, cells that unload in the same update are reported in the world's cell order (ADR-0477), and a script that starts after a cell loaded gets no event for it (it asks <code>world.is_loaded</code>); the Studio World panel (ADR-0455) shows a top-down map, the streamed world's cells and Create World, but cannot edit or load individual cells in the Studio; prefetch (ADR-0302) extrapolates a straight line over 2 s, and memory pressure is read from cache-owned textures and models only</td>
+</tr>
+<tr>
+<td>ECS</td>
+<td>Usable</td>
+<td>Archetype SoA, parallel queries, command buffers; ordered systems with intervals and simulation LOD tiers (ADR-0165)</td>
+<td>Systems in a phase run one after another unless they opt in to parallel batches by declaring their reads and writes (ADR-0305); declarations are trusted (an undeclared shared write is a race; structural changes in a batch are reported afterwards, not prevented), no built-in system opts in yet, and plugins and Luau systems cannot; simulation LOD covers AI trees, animators, Rotator and Oscillator only, far agents react up to one interval late and tiers use last frame's transforms</td>
+</tr>
+<tr>
+<td>Asset pipeline</td>
+<td>Usable</td>
+<td>Stable UUIDs, <code>.meta</code>, cooked cache, textures, glTF (hardened against cgltf advisories), FBX and OBJ through ufbx (ADR-0173), audio, meshoptimizer LODs, BC/ASTC texture compression, thumbnails</td>
+<td>Textures import uncompressed by default; exports block-compress model textures and textures of linear-filtered materials (ADR-0435), but the Studio and <code>victus run</code> still sample the uncompressed import, standalone textures used only from scripts or sprites ship uncompressed, and the first export of a large project spends seconds to minutes encoding (later exports reuse <code>.victus/export_cache</code>). Textures and models import on a background queue (ADR-0189), but an import already running cannot be interrupted and the viewport still cooks an asset it needs at once on the main thread; references (ADR-0175) are found by scanning text files for asset IDs and quoted asset paths, so a path built at run time in a script (<code>&quot;audio/&quot; .. name</code>) is not seen and is not updated by Rename or Move; Delete goes to a per-machine project Trash (ADR-0177, in <code>.victus/</code>, not shared through git; <code>.gltf</code>/<code>.obj</code> companions are not moved with it); folders can be created, renamed or moved (ADR-0178), but only empty folders can be deleted; model import settings (scale, lights, cameras, LODs) are edited in <code>.meta</code> only; imported model cameras are never primary and their aspect ratio is ignored; FBX/OBJ import does not pack separate roughness and metalness textures, convert bump maps to normal maps, import layered/procedural textures or animated light/camera/material properties, and uses only the first skin deformer per mesh; glTF meshopt compression and <code>KHR_texture_transform</code> import (ADR-0465), but a material whose textures use different transforms gets the base colour's for all of them, and Draco (<code>KHR_draco_mesh_compression</code>), KTX2/Basis and WebP textures are still skipped with a warning. Runtime loading (V.A.U.L.T. stage 1, ADR-0087): the player streams textures/models in the background in interactive runs, and with <code>rendering.asset_budget_mb</code> (auto on phones, ADR-0302: a RAM-based estimate not yet validated on devices) it evicts idle textures/models least-recently-used first (ADR-0088), but the budget covers only cache-owned textures/models (not render targets, environment maps or particles), texture mip streaming (<code>rendering.texture_streaming</code>, ADR-0089) covers material (<code>.vmat</code>), decal and glTF-embedded model textures (ADR-0092) but not sprites, terrain layers or particles, and re-reads the cooked texture (for model textures, the cooked model up to that texture) for every level change, the editor still loads synchronously, and environment maps bake synchronously</td>
+</tr>
+<tr>
+<td>Physics (Jolt 3D, Box2D 2D)</td>
+<td>Usable</td>
+<td>Bodies, triggers, queries, joints, character controllers, terrain heightfields (with holes, ADR-0411), convex-hull and triangle-mesh colliders, 2D polygon and chain colliders, articulated ragdolls (kinematic/powered/passive, ADR-0091), Voronoi destruction with support graphs (ADR-0093), cloth sheets on Jolt soft bodies with pins, wind and collisions (ADR-0205)</td>
+<td>Fixed-step interpolation (ADR-0432) shows poses up to one fixed step behind the simulation and is off in recordings, replays and network sessions (networked entities use the snapshot smoothing instead); Update systems read the shown pose. Checkpoints keep rigid-body and character controller velocities (ADR-0276) but not a character's <code>move_character</code> input, pending jump or drop-through; no convex decomposition (dynamic <code>mesh</code> colliders simulate the hull), mesh shapes above <code>async_mesh_triangles</code> build in the background (the body is missing until then; with no job system they still build synchronously), the editor navmesh preview skips mesh colliders outside Play; 2D polygons are limited to 256 points with no rounding, tilemap edge outlines do not push out bodies that start inside solid tiles (turn <code>edge_collision</code> off for filled boxes) and retrace the whole map on each edit; ragdolls do not move their root or capsule while simulating (get-up, ADR-0158, moves it once and ships no get-up clips), the Studio's Make Ragdoll recognises humanoid bone names only (other skeletons need RagdollBone components by hand), are not networked and have no 2D equivalent, and motor frequencies above ~6 Hz can chatter on long chains; destructibles fracture their convex hull (no concave or hierarchical fractures) and fragments drop the model's own textures; vehicles (ADR-0166) are wheeled only (no tracks or motorcycle lean), 3D only, not networked or LOD-scaled, wheels must be direct children turning about their local X axis, and two-wheel drive with the default 500 N*m engine spins its wheels, which keeps Jolt's gearbox from shifting up (raise grip, lower torque or drive all wheels); cloth (ADR-0205) is rectangular sheets only (no cloth from imported meshes, no skinned clothing on characters, no volumetric soft bodies), does not collide with itself, is not networked and is drawn from a mesh rebuilt each simulated step; performance (ADR-0476, Release, 2-core Linux sandbox): ten 32-piece walls shattering at once cost about 15 ms in the break frame and their 320 loose fragments about 2.1 ms per step (worst 4.9 ms), 16 cloths of 24 x 24 segments (10,000 particles) about 1.7 ms per step and 32 four-wheel cars about 0.35 ms per step; no budget yet on Windows, macOS or phones, for larger fracture counts or for cloth colliding with many bodies</td>
+</tr>
+<tr>
+<td>Animation</td>
+<td>Usable</td>
+<td>glTF clips, GPU skinning, cross-fades, sprite animation, <code>.vanim</code> state machines with 1D/2D blend spaces</td>
+<td>Layer masks are edited in Studio only as weights per listed node (no bone picker); sync is by normalized phase, not sync markers; clip markers (ADR-0321) come from controllers and C++ clips only: glTF and FBX imports and the cooked model format do not carry them, Studio has no marker editor, a blend space fires only its leading clip's markers and a marker name fires at most once per layer per update; the animation library's <code>build_library.py --check</code> compares bytes, so it reports every pack out of date with a different numpy or platform floating-point build (ADR-0320); IK (two-bone, FABRIK chain, look-at) limits are swing cones only (no twist limits; chains have per-joint cones and a pole since ADR-0479) and there is no editor gizmo (View &gt; IK and Foot Placement only draws it); foot placement (ADR-0163) measures ground along world up with one ray per foot (no heel/toe rays, so feet on step edges can overhang), needs a two-bone leg per foot, and decides locking from the animated foot speed (no sync markers); retargeting (<code>clip_source</code>, by bone name) has no humanoid pose correction, no contact IK, no translation below the root and no bone-map editor; morph targets are applied on the CPU per drawing entity (one vertex upload per mesh whose weights changed), carry position and normal deltas only (no tangent deltas, no per-vertex motion vectors for the deformation), and are skipped by retargeting; root motion is horizontal travel and yaw only and is not used by the templates; lip sync (ADR-0349) reads English only through letter-to-sound rules and a small dictionary, aligns to a recording by loudness per phrase rather than by recognising phonemes, has no Studio track editor, and <code>entity:speak</code> with a voice clip (ADR-0395) decodes and analyses the whole clip on the main thread the first time it is used (cached per path afterwards) and cannot follow a streamed or live source such as the microphone; crowd agents (ADR-0200) play one baked clip each with no cross-fades, blending, IK, root motion or morph targets, snap to 30 fps samples, hard-cut on clip changes and have no impostor LOD or automatic hand-off to Animators</td>
+</tr>
+<tr>
+<td>Navigation (Recast/Detour)</td>
+<td>Usable</td>
+<td>Auto navmesh from colliders and terrain, agents with avoidance, NavLink jumps, drops and ladders (ADR-0417), top-down 2D grid navigation from static 2D colliders and tilemaps (ADR-0440)</td>
+<td>2D navigation is a uniform grid (no navmesh, area costs or avoidance between agents), plans on the main thread, re-checks static 2D geometry every 0.25 s by walking every collider, ignores kinematic and dynamic 2D bodies and has no side-view platformer movement (jumps, gravity) or editor overlay; Large levels use a tiled navmesh (ADR-0168) that re-cooks only changed tiles, but the geometry gather and change check still walk every collider; tiles are not streamed with world cells; kinematic obstacles still trigger a tile re-cook rather than a cheap obstacle carve (no tile cache); NavLinks are crossed in a straight line at twice walking speed with no jump arc or animation hook, and have no area cost</td>
+</tr>
+<tr>
+<td>Traffic (lane graph, ADR-0167)</td>
+<td>Experimental</td>
+<td>Road networks (<code>.vroads</code> or grid, curved roads through shape points with bend speeds, ADR-0304), lane graph with junction connectors, split-phase signals, IDM car agents with merges, MOBIL overtaking lane changes (ADR-0289) and simulation LOD, <code>TrafficNetwork</code> component</td>
+<td>Lane changes are only for overtaking (every lane may turn every way, so there are no turn lanes to get into), only between straight lanes of the same road, and cars never change lanes inside junctions or in the last stretch before one; signals are split phase only (no protected turns or two-phase plans), crossing paths are not checked beyond merges, pedestrians are obstacles only while on a procedural city crossing (ADR-0293), routing (ADR-0291) picks the quickest way from speed limits, mean red waits and the cars on each lane now (ADR-0303), a heuristic with no reservations, so many cars may take the same detour at once, and a car stops in its lane at the destination rather than parking at the kerb, agents brake only for entities with a <code>TrafficObstacle</code> (ADR-0290), as if they were a car ahead in their lane: they do not swerve within a lane (on multi-lane roads they change lanes around it), other physics bodies are ignored, the graph is in the TrafficNetwork entity's local space, no Studio road editor or lane overlay; curved roads have no banking or terrain conformance, share one centre-line distance across lanes (outer lanes drive slightly faster than their speed on bends) and use one lateral acceleration (3 m/s²) for every car</td>
+</tr>
+<tr>
+<td>Procedural city (ADR-0202)</td>
+<td>Experimental</td>
+<td>Seeded road/block/lot generator, box-based buildings with window bands/setbacks, parks, streetlights, trees, per-cell meshes, optional colliders, traffic agents and sidewalk CrowdAgents</td>
+<td>Not a general PCG authoring graph; buildings lack authored architectural kits/facades/interiors; no curved-road/terrain/bridge integration, scripts can query roads and route cars (<code>traffic.*</code>, ADR-0473) but not change signal timing or spawn traffic, and lane indices change when a network is rebuilt, day/night emissive system or .vworld cell output; pedestrians cross only at the zebra crossings next to junctions (ADR-0293), judge gaps by distance and speed and, at signalled junctions, start only while the crossed approach is red with time to get across (ADR-0300; there is no dedicated all-walk phase, so a car turning in from another approach may still cross their path, braking as for any obstacle), and give up after 20 s without a gap (a full signal cycle at a light); generated city currently appears in Play rather than edit-mode preview</td>
+</tr>
+<tr>
+<td>Gameplay AI</td>
+<td>Usable</td>
+<td>Behaviour trees, blackboard, perception, Luau tasks, debugger, Studio Behaviour Tree Editor (ADR-0176) with drag-and-drop reparenting (ADR-0191)</td>
+<td>Tree editor: live statuses only for saved trees, no multi-node selection or multi-node drag, no auto-scroll while dragging at the canvas edge; environment queries (ADR-0460) run in one tick with no time slicing, offer only distance, line-of-sight and reachability tests, and the debugger draws only a tree's last query (not ones run from scripts)</td>
+</tr>
+<tr>
+<td>Eyes (ADR-0362)</td>
+<td>Usable</td>
+<td>Irregular blinks (partial, double, gaze-linked), saccades with micro-saccades and smooth pursuit, per-eye convergence, head follow, lids that follow vertical gaze, conversation gaze with social gaze aversion modulated by speech and emotion (ADR-0408); eye shading with cornea refraction, a recessed bowl-lit iris and a view-dependent limbal ring on any eyeball found from its eye joint (ADR-0412); fades out with skeleton LOD so distant characters cost nothing</td>
+<td>Lids are blend shapes, not a rig that wraps the eyeball; the eye shader (ADR-0412) has no tear line, cornea caustics or eye occlusion, and assumes a 30° iris facing the model's +Z</td>
+</tr>
+<tr>
+<td>Expression (ADR-0364)</td>
+<td>Usable</td>
+<td>17 FACS-based emotion profiles with mixes, asymmetry, head pose and gaze bias, idle breathing and micro expressions, reactions, emotion kept under speech, conversation-driven; shared face channels (ADR-0363)</td>
+<td>Procedural profiles, not captured performance; needs ARKit-named shapes; head pose needs Eyes; no Studio pose editor or authored expression tracks yet</td>
+</tr>
+<tr>
+<td>Human generator (ADR-0423, ADR-0425, ADR-0427, ADR-0428, ADR-0431)</td>
+<td>Experimental</td>
+<td><code>engine/human</code>: MakeHuman's full macro model (gender, age 1-90, muscle, weight, ethnicity, height, proportions, breast size and firmness, with its weighting and breakpoints) and detail modifiers for face, head, torso, hips, arms and legs on the hm08 base mesh; <code>.mhm</code> read and write; <code>.target</code>, <code>.mhskel</code>, <code>.mhw</code> and <code>.mhclo</code> files; rigged, skin-weighted output on the 60-joint Humanoid with eyes, sockets, the 52 ARKit face shapes and shared clips (<code>assets::build_human_model</code>, <code>victus human</code>; <code>.mhm</code> files in a project's assets cook into rigged models, with the CC0 data shipped as <code>data/makehuman</code> in release archives; <code>victus_human_tests</code>, <code>victus_asset_tests</code>)</td>
+<td>No scene component yet; the Studio Character Creator (ADR-0455) edits macros and detail modifiers and saves <code>.mhm</code>, but has no live 3D preview (the character appears after saving and importing) and no clothes, hair or skin editing; an imported <code>.mhm</code> has no clips of its own, so its Animator needs a starter character as clip source; untextured skin and eye materials and no LODs on generated humans; teeth and tongue are not rendered, so <code>tongueOut</code> and jaw shapes move only the skin; genital modifiers are ignored; clothes, hair and eyebrow proxies are not vendored or loaded from <code>.mhm</code>; the generation path is coupled to MakeHuman's hm08 topology, target library, modifier semantics and rig data. The recorded CC0 asset licence is usable and this is not an identified licence violation; the limitation is long-term product control and freedom to evolve topology, deformation and authoring independently. The strategic direction is a VICTUS-owned MIMIC base mesh, phenotype model, morph library, rig and Studio workflow, with MakeHuman retained as an optional compatibility/import path during migration (see <a href="engine-ownership-and-research.html">Engine ownership and component research</a>)</td>
+</tr>
+<tr>
+<td>Groom (ADR-0367)</td>
+<td>Experimental</td>
+<td>Strand groom data for every hair region: guide growth on a masked mesh, 3-guide interpolation with clump, curl and frizz, prefix LOD, deterministic cook, <code>.vgroom</code> format; guide simulation with gravity, wind, shape stiffness, sphere and capsule collisions (ADR-0368); strand rendering with a hair shading model, shadows and motion vectors (ADR-0369); <code>Groom</code> scene component with procedural head masks for every region, per-frame simulation and screen-size LOD (ADR-0370) (<code>victus_groom_tests</code>, <code>gpu strands</code> GPU tests)</td>
+<td>Strand coverage relies on TAA to converge (dither noise with TAA off); grooms grow on a procedural head, not the character mesh; strand points are built on the CPU each frame; no self-collision or Studio groom panel yet; shipped characters still render hair cards</td>
+</tr>
+<tr>
+<td>Motion matching (ADR-0366)</td>
+<td>Experimental</td>
+<td>Pose database from locomotion clips (feet, hips, 1 s trajectory), pruned search every 0.1 s, inertialized switches, speed warp, follows any mover or a scripted velocity</td>
+<td>Default database is locomotion only (no turns in place or actions); loop status inferred from clip names; no root motion from the database; no mirroring or tag-based subsets yet; performance (ADR-0475, Release, 2-core Linux sandbox, synthetic 3-joint rig): a 12,026-frame database (6.7 min at 30 Hz) builds in about 11 ms, a search takes about 20 us (brute force 155 us) and 64 characters searching every 0.1 s take about 0.17 ms per update; no budget yet for full-body skeletons with many joints, real capture data, phones, or databases over 131,072 frames (these fall back to the slower in-order scan)</td>
+</tr>
+<tr>
+<td>Body shape (ADR-0352)</td>
+<td>Usable</td>
+<td>Runtime character creator on any VICTUS-humanoid rig: height, head, neck, torso, shoulders, chest, waist, hips, arms, legs, hands, feet, muscle and weight with nine presets, plus face width, face length, jaw, chin and eye size (ADR-0410); feet stay grounded; skin-only girth keeps attachments their size</td>
+<td>Girth is a per-joint scale, not MakeHuman's sculpted targets (no muscle or belly shapes; face shaping is per joint, so no nose, cheekbone, brow or lip shapes); capsules, ragdolls and baked crowds ignore the shape</td>
+</tr>
+<tr>
+<td>Dialogue (ADR-0350)</td>
+<td>Usable</td>
+<td><code>.vdlg</code> screenplay format: speakers, emotions, tags, choices with conditions and commands, sections, <code>&lt;&lt;if&gt;&gt;</code> branches, variables, events, waits, interpolation; compile-time checks with line numbers; <code>#id=key</code> string ids translated from the project's string tables (ADR-0415), <code>victus strings</code> to fill the default table (ADR-0416)</td>
+<td>String ids are written by hand (no automatic id generation; <code>victus strings</code> fills the default table but there is no spreadsheet/PO export); no Studio graph view of a dialogue; nested choice content (ADR-0481) rejoins the flow only after its outermost group or by a jump (no Ink-style gather points); expressions are interpreted from text on each evaluation</td>
+</tr>
+<tr>
+<td>Audio (miniaudio)</td>
+<td>Usable</td>
+<td>Buses, 3D spatialization, streaming, per-bus low-pass and a shared stereo reverb send (early reflections, damped combs, all-pass diffusion, ADR-0273), voice budget with priorities and virtual voices, sidechain bus ducking (ADR-0281), per-source high-pass, low-pass and drive (ADR-0390), binaural voices through a spherical-head model (ADR-0391), opt-in microphone with voice activity detection (ADR-0393), script API</td>
+<td>One algorithmic reverb shared by every bus and zone (no convolution, no per-source rooms, two zones cannot ring at once); per-source effects are fixed filters (no EQ chains or user effects); binaural uses a spherical head, not measured HRTFs, so front and back are told apart by level and colour only, with no elevation cues; the microphone detects energy, not speech (a cough or a radio in the room counts), has no recognition, no echo cancellation (the game's own sound through speakers can trigger it), no device choice, and on Android the game must hold <code>RECORD_AUDIO</code>, which the player does not yet request; no audio profiling; ducking has no look-ahead; the Studio Audio Mixer saves one project-wide mix in <code>victus.project</code> (ADR-0458), with no snapshots or per-scene mixes (Copy as Luau gives script lines for those); voice ranking ignores clip loudness and effects; effects only checked by measuring mixed output, never listened to on Android</td>
+</tr>
+<tr>
+<td>In-game UI</td>
+<td>Usable</td>
+<td>Canvases, anchors, text and rich text, images, buttons, sliders, toggles, text fields, progress bars, layout, navigation, scroll views</td>
+<td>UI Editor (ADR-0193) has multi-select, group move, align, distribute and match size (ADR-0272), but resizes and re-anchors one element at a time; it has no style or theme editor and no localisation or focus-order preview, and has not been tried by a person in a moderated test; rich text has <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code>, <code>&lt;s&gt;</code> and <code>&lt;color&gt;</code> (ADR-0278: italic is synthesized, with no per-run size, font or link tags); text fields are single-line with keyboard and pointer selection, the clipboard and undo/redo (ADR-0274, ADR-0280, ADR-0287) but no touch selection handles or IME composition window, and the undo history is kept for the field being edited only</td>
+</tr>
+<tr>
+<td>Scripting (Luau)</td>
+<td>Usable</td>
+<td>Sandboxed VM, budgets, hot reload, broad engine API, source debugger over DAP (<code>victus debug-adapter</code>, ADR-0099)</td>
+<td>The API is versioned (docs/SCRIPT_API.md) but the frozen snapshot covers names only, not argument lists or returned table fields; there are no deprecation warnings yet. Editor autocomplete (<code>victus.d.luau</code> for luau-lsp, ADR-0434) knows names but not argument or return types, and is not refreshed by engine upgrades. Debugging works in Studio play (Script Debugger panel, ADR-0106) and in the headless game over DAP; there is no attach to a running player. A stop freezes the whole game, including physics and audio, and the rest of the Studio is read-only until you continue. The Studio source view is read-only, and a stop cannot advance the game one frame. Stepping out of a function lands on the caller's next line rather than the rest of the calling line. A loop written on one line gives one line event per call. <code>.vgraph</code> scripts are debugged as their generated Luau. Table values cannot be edited from the debugger, only locals and upvalues</td>
+</tr>
+<tr>
+<td>Behaviours (no-code gameplay, ADR-0120)</td>
+<td>Usable</td>
+<td>Twenty-two components for platformer, top-down and first-person movement, flashlights, flickering lights, health, hazards, pickups, enemies, shooting, spawning, checkpoints, goals, game rules with a HUD and branching conversations (ADR-0351); the No-Code Platformer template</td>
+<td>Touch is a bounds overlap, not the exact collider shape. Walls and ledges are found with the same bounds test, so a sloped or round wall is treated as its box. Score, lives and time carry through Goal and script scene loads when Carry Over is on (ADR-0277). The Trigger Animate action (ADR-0288) makes an opened door passable at once rather than following the swing, and its open state is not saved or replicated. First-person crouching lowers the eyes but not the capsule (ADR-0343). Trigger Show and Hide switch meshes, sprites, lights and 2D lights (ADR-0394), but not particle emitters. Conversation choices are picked with the movement keys, which also move the player (movement is not locked while talking), and the dialogue box layout is fixed</td>
+</tr>
+<tr>
+<td>Visual scripting</td>
+<td>Beta</td>
+<td>Graph model, compiler to Luau, editor, functions, custom events, Delay, comment frames, trace debugger, node breakpoints with pin values, function-local variables (ADR-0269)</td>
+<td>Inlined pure nodes show their value only on the pin that uses them; no graph diff/merge tool; performance (ADR-0474, Release build, 2-core Linux sandbox): a 3,001-node graph validates in about 6 ms, compiles in about 4 ms and saves and loads in about 10 ms, and 100 entities running 1,000 graph statements each take about 1 ms per update, but there is no budget yet for wide graphs with many events, for Studio editing (drawing and dragging) of large graphs, or on Windows, macOS and phones</td>
+</tr>
+<tr>
+<td>Particles / VFX</td>
+<td>Experimental</td>
+<td>Deterministic CPU emitters, soft HDR billboards, flipbooks, velocity-stretched streaks, ribbon trails, curl-noise turbulence, GPU-simulated emitters up to 2^20 particles with depth-buffer collision (ADR-0097), GPU depth sorting of alpha-blended emitters (ADR-0107), birth/death/collision sub-emitters (ADR-0108, ADR-0306), GPU-recorded trails on GPU emitters (ADR-0110), CPU collision with physics colliders (ADR-0306), mesh particles (ADR-0215), force fields, prewarm, emission over distance, inherited velocity and random tints (ADR-0346), particle lights (ADR-0347), 20 ready-made effects (ADR-0348)</td>
+<td>GPU emitters: 3D only, trails limited to 2^18 segments per emitter (fewer points per particle above that) and their vertex work scales with capacity rather than live particles, depth sorting only within one emitter (emitters are ordered by batch distance, by distance to the eye rather than view depth), screen-space collision only (off-screen/hidden particles pass through), each viewport simulates its own copy; CPU collision (ADR-0306) treats particles as points, reacts to one surface per step, costs one raycast per colliding particle per update (no 2D collision); no ribbon mode joining particles or flipbook frame blending; particle lights (ADR-0347) come from CPU emitters only, cast no shadows and at most the 64 nearest are drawn; ready-made effects (ADR-0348) use the built-in soft disc (no flipbook smoke or flame textures ship yet); force fields (ADR-0346) are spheres or infinite only (no box shapes or vector-field textures), at most 8 per scene in scene order, and do not move physics bodies; prewarm runs on the first update (up to 60 s of simulation); sub-emitters (ADR-0108) trigger on CPU sources only (GPU emitters cannot be sources) and spawn one update after the event; trails die with their particles</td>
+</tr>
+<tr>
+<td>Terrain and foliage</td>
+<td>Experimental</td>
+<td>Heightfield LOD chunks, sculpt/paint tools, collision, navmesh, deterministic splat-driven foliage scatter, retained GPU instance groups, cluster culling and LOD selection; starter CC0 OBJ meshes and SVG card sources are committed under <code>library/vegetation/</code></td>
+<td>Starter assets are blockouts/source cards, not production species or Studio Store-ready packages; runtime still uses one MeshRenderer per species entity and cluster-level draw/shadow distance (clusters of 32); clusters dissolve at their draw distance (ADR-0407) but per cluster, not per instance; wind is a vertex function on the starter leaf and bark materials (ADR-0243) only; no species representation tiers, runtime 2D cards/impostors, biome workflow, per-species foliage replace brush (Plant/Clear paint one density mask per terrain, ADR-0409), seasonal variants or terrain vegetation sample; terrain holes (ADR-0411) cut a single-layer surface (caves and tunnels need their own meshes below, and a chunk with a hole keeps full detail with no LOD); run-time script edits (<code>terrain.brush</code>, ADR-0406) are not saved, and each one re-cooks the navmesh tiles it touches</td>
+</tr>
+<tr>
+<td>Sequencer</td>
+<td>Experimental</td>
+<td><code>.vseq</code> tracks, events, property tracks, bezier tangents, editor timeline with record key and curve editor (ADR-0190)</td>
+<td>the key clipboard (ADR-0480) lives only in the running Studio (not the system clipboard) and pastes into other sequences by track index and type, rotation curves are timeline-only, Export Video (ADR-0436, ADR-0462, needs ffmpeg) always records from the scene's start and opens a separate recorder window</td>
+</tr>
+<tr>
+<td>Networking (ENet)</td>
+<td>Experimental</td>
+<td>Authoritative server, prediction, interpolation, delta snapshots, encryption, reconnect, listen server, lag-compensated hits (server rewind, max 250 ms; ADR-0271)</td>
+<td>Verified with simulated latency, jitter, loss, duplication and reordering in tests (50-200 ms RTT, 1-10 % loss); real sockets on loopback only, no run under OS-level impairment (netem unavailable); no NAT traversal or host migration; rewind covers transforms, not animation poses. Encryption is Noise NX through noise-c (ADR-0467): the separate unreliable-channel key carried inside the Noise channel is VICTUS's own composition and has not had a cryptographer's review; noise-c has had no upstream commits since 2023-12; version-1 (pre-Noise) clients cannot connect; the largest encrypted payload is 65,509 bytes</td>
+</tr>
+<tr>
+<td>Asset Store (<code>engine/library</code>, <code>victus library</code>)</td>
+<td>Usable online</td>
+<td>Eight providers (first-party VICTUS Library with 302 CC0 animations in five packs, ADR-0279, and 28 Blender-modelled animated props, ADR-0283; Poly Haven, ambientCG, Smithsonian 3D, Sketchfab, BigSoundBank, NPS sounds, Kenney browse + ZIP import), Studio window (search, previews, licence card, one-click add, place/apply, installed list), licence gate, staged installs, ORM packing, provenance, CREDITS.md in exports (ADR-0174)</td>
+<td>Sounds cannot be auditioned before installing (the audio engine plays project assets only); no offline starter pack; HTML-backed providers (BigSoundBank, NPS, Kenney listing) break if the sites change; height maps installed but unused by <code>.vmat</code>; ambientCG HDRIs (EXR only) and Draco-compressed Smithsonian models are not offered; Kenney needs a manual download; Sketchfab needs the user's token and lists only CC0/CC BY; VICTUS Library animations are scripted keyframes, not motion capture (posed fingers, no face morphs, in-place cycles with root-motion speed in metadata) and are fetched from GitHub's raw endpoint; VICTUS props embed no colliders and their glass is invisible until alpha blending is supported</td>
+</tr>
+<tr>
+<td>Save history</td>
+<td>Usable</td>
+<td>Durable verified writes; scenes, prefabs and <code>victus.project</code> keep 2 verified previous generations and load from them when damaged</td>
+<td>Studio's File &gt; Previous Versions (ADR-0430, ADR-0461) lists and restores the generations of scenes, prefabs and <code>victus.project</code>, but shows no preview or diff of a version; editor layout, materials, tile sets and cooked assets have no history. Editor safe mode (ADR-0101) counts only failures after a project starts opening (a crash on the start screen is not counted), treats a long hang that is waited out as a finished start after 120 frames, skips a fixed set of features (no per-item choice) and keeps the saved window layout. Migrations (ADR-0100) cover scenes, prefabs, <code>victus.project</code> and <code>.vworld</code>, but scenes, <code>victus.project</code> and <code>.vworld</code> are still at version 1 and prefab version 2 (ADR-0270) only adds fields (a no-op step), so no real document migration exists yet; prefab overrides are not migrated per field; tile sets, sprite sheets, controllers, sequences, graphs and save games keep their own version checks; the cooked cache is rebuilt rather than migrated</td>
+</tr>
+<tr>
+<td>Studio collaboration</td>
+<td>Missing</td>
+<td>No multi-user authoring system yet</td>
+<td>Real-time project sessions, presence, synchronized scene/document edits, conflict handling, permissions and reconnect/recovery are not implemented; see <a href="collaboration.html">COLLABORATION.md</a> for the design proposal</td>
+</tr>
+<tr>
+<td>Editor</td>
+<td>Usable on Linux</td>
+<td>Docked workspace, gizmos, undo/redo, multi-select, command palette, autosave/recovery, asset browser with thumbnails, material/graph/sequencer/terrain tools, profiler, AI and script debuggers, play-in-editor incl. multiplayer</td>
+<td>Never run on Windows/macOS by a person; viewport input tested through APIs rather than synthetic mouse events</td>
+</tr>
+<tr>
+<td>Packaging (<code>victus export</code>, <code>.vpak</code>)</td>
+<td>Usable on host platform</td>
+<td>Validated, reproducible packs with per-entry zstd, BLAKE2b-256 digests and optional Ed25519 signatures (ADR-0154), notices, manifest</td>
+<td>No cross-export, OS code signing, installers or patching; an exported Windows game's <code>.exe</code> gets the <code>window.icon</code> in Explorer (ADR-0438) but its version information still names VICTUS, macOS exports are unsigned <code>.app</code> bundles (ADR-0437: Gatekeeper asks users to right-click &gt; Open the first time, no notarization) Linux exports are plain folders unless <code>--bundle appimage</code> is given (ADR-0439, needs appimagetool; the AppImage is not signed and does not register itself in the desktop menu); the player's trusted pack key comes from <code>export.json</code> beside the pack, so signing detects a replaced pack but not a replaced <code>export.json</code> or executable</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>Incomplete</td>
+<td>APK builds in CI; touch API; lifecycle; OpenGL ES 3.0 fallback when Vulkan is missing (ADR-0144)</td>
+<td>Never installed on a device or emulator; the GLES path is verified only on Mesa; no profiling</td>
+</tr>
+<tr>
+<td>Debugging and profiling</td>
+<td>Usable for CPU</td>
+<td>Profiler window, Chrome trace export, capture/replay with divergence reports, frame-sequence capture and perceptual compare (<code>victus compare</code>: LDR-FLIP, SSIM, worst tile, temporal error; ADR-0102). Compare is LDR only (no HDR-FLIP), single-threaded CPU, has no validated tolerances per quality tier, and has only been run on lavapipe frames; the reference scenes (<code>samples/reference_scenes</code>, ADR-0104) have software-renderer goldens only (no high-end hardware reference yet) whose tight limits assume the same rasteriser, so another driver needs <code>VICTUS_UPDATE_GOLDENS=1</code>; rendering-path report (<code>victus run --render-report</code>, ADR-0103) gives reason codes per feature but no GPU cost per pass (SDL_GPU has no timestamp queries) and attributes decal, water and CPU particle cuts to the tier, a setting or the budget (ADR-0109), with distance as the only significance (whole far particle batches are dropped, no fade; culled emitters still simulate); No GPU timings; no memory history graph</td>
+<td></td>
+</tr>
+<tr>
+<td>Save games</td>
+<td>Usable</td>
+<td>Slots, checkpoints, script data, zstd compression of saves from 4 KB (ADR-0275)</td>
+<td>No cloud saves or editor browser; compressed saves cannot be read by engine builds older than ADR-0275</td>
+</tr>
+<tr>
+<td>Plugins / modding SDK</td>
+<td>Usable for trusted native code</td>
+<td>Versioned C ABI (<code>victus_plugin.h</code>, API 1.1) with JSON <code>.vplugin</code> manifests, dependency ordering, per-plugin failure isolation, systems, entity/transform access, JSON functions callable from Luau (<code>plugins.call</code>), <code>victus plugins</code> list/load/scaffold, <code>victus check</code> validation, export of host-platform libraries (ADR-0078, docs/PLUGINS.md); the Studio loads editor plugins with undoable commands and a Plugins panel, and Play loads player plugins fresh (ADR-0192); unknown components survive load/save</td>
+<td>No sandbox or capability permissions (not for untrusted mods), no automatic hot reload (manual Reload in the Studio), editor commands get no selection and cannot add panels or viewport drawing, no custom component/render/asset/physics interfaces, no signing, host-platform export only, Android packaging untested</td>
+</tr>
+<tr>
+<td>Localization</td>
+<td>Usable</td>
+<td>Per-locale <code>.vstrings</code> string tables, keyed <code>UiText</code> and <code>TextRender</code> (ADR-0426), <code>loc</code> script API with placeholders and fallback locale, CLDR plural rules for about 80 languages with <code>loc.plural</code> (ADR-0286), hot reload; in-game text is shaped (HarfBuzz) and laid out bidirectionally (SheenBidi), with built-in fonts for Latin, Cyrillic, Greek, Bengali and Arabic (ADR-0224)</td>
+<td>Plural rules cover cardinal numbers and, since ADR-0294, ordinals (&quot;1st&quot;/&quot;2nd&quot;) for about 40 languages (other languages always use <code>other</code> for ordinals); there are no plural ranges, compact exponents are not modelled, and keyed <code>UiText</code> picks a plural form only for its single <code>count</code> field (ADR-0296; other placeholders in a keyed text need a script calling <code>loc.text</code> or <code>loc.plural</code>); no gender selection; no translation editor; <code>victus check</code> finds literal keys missing from the default locale and untranslated keys per locale (ADR-0301), but not keys built at run time or unused keys; CJK and other scripts need a project font; line breaking is simplified (no UAX #14 dictionary breaking for Thai/Lao/Khmer); no kashida justification, vertical text or colour emoji; the Studio's own UI is not shaped</td>
+</tr>
+<tr>
+<td>iOS, Web, XR, consoles</td>
+<td>Missing</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cross-cutting-limitations">Cross-cutting limitations</h2>
+<ul>
+<li><strong>Off-thread surface shader compile (ADR-0469):</strong> only with asynchronous loading on. Until its compile finishes, a material draws with built-in PBR, which is a visible pop, and a vertex function's displacement is missing during those frames. Built-in terrain and eye shaders still compile synchronously on first use. Hot reload waits for compiles in flight on the render thread.</li>
+<li><strong>Shader disk cache (ADR-0468):</strong> every new engine build (each git revision) starts with a cold cache; tarball builds without git key on the version only. Android has no default folder until the app calls <code>set_cache_directory</code>. There is no DXIL cache, the size cap is applied only once per process, and concurrent processes may each compile and write the same entry (writes are atomic, so the last one wins).</li>
+<li><strong>FP16 shading (ADR-0137, ADR-0153):</strong> only the built-in PBR shader's specular BRDF terms (GGX, Smith, Schlick) have a half-precision variant (the Lambert product and the environment-BRDF fit stay FP32) (post passes and surface shaders stay FP32); it runs only on Vulkan devices with <code>shaderFloat16</code> (Metal stays FP32 until it is tested on Apple hardware); the variant clamps roughness to 0.089 instead of 0.045, so mirror highlights are broader; the speed-up has not been measured on a phone GPU.</li>
+<li><strong>Baked lighting (ADR-0122, ADR-0125):</strong> meshes marked Static Lighting bake from <code>victus bake-lighting</code> or Studio Assets &gt; Bake Lighting into a per-scene <code>.vlightmap</code>. The bake uses the analytic sky only (no HDRI), each material's constant base colour, multiplied for glTF model materials by the mean of the base colour texture (ADR-0145; <code>.vmat</code> textures are not sampled) and no diffuse for metals; skinned and morphing meshes are skipped, and moving a baked mesh drops it back to realtime lighting until the next bake. Bakes cover LOD0 of static meshes only, store irradiance plus one dominant direction (ADR-0130; no L1 SH) and a distance shadowmask for the sun (ADR-0131; the mask switches off when the sun moves), use RGBA16F (no RGBM/ASTC compression). Dynamic and non-lightmapped objects take their ambient from baked SH9 light probes (ADR-0133) on a regular grid of at most 32 x 16 x 32 probes; there is no adaptive density or virtual offset (probes inside geometry are dilated from their neighbours, which can leak light through walls thinner than the probe spacing), and the baked sun occlusion they give dynamic objects past the realtime shadow distance (ADR-0136) is as soft as the probe spacing; the Low tier samples them L1 only (ADR-0138) and does not draw or capture hand-placed irradiance volumes. The 3D templates bake on creation (ADR-0134), but nothing re-bakes automatically after an edit, and only congruent lightmapped copies (same mesh, same scale, any rotation) share an unwrap and instance together (ADR-0135); stretched copies keep their own. Baking is CPU-only and not yet measured on large scenes.</li>
+<li><strong>White balance (ADR-0403):</strong> one global balance per Environment (temperature and tint), applied before tonemapping; there is no automatic white balance, no per-area or per-light adaptation, and reflection-probe and lightmap bakes are not balanced (they store radiance).</li>
+<li><strong>Hardware:</strong> every rendering result was produced on Mesa lavapipe (software Vulkan) or CI's virtualised Apple GPU. Measured frame times are for that setup and do not predict real GPU performance.</li>
+<li><strong>Determinism:</strong> capture/replay is verified on one compiler and machine; cross-platform floating-point determinism is not.</li>
+<li><strong>Device loss:</strong> SDL_GPU 3.4 has no device-lost signal. VICTUS infers loss from repeated failed GPU operations. The player recreates the device and all GPU objects and keeps running (ADR-0157, up to <code>--device-recoveries</code>, default 3), then exits with code 3; the editor still autosaves and exits. Only injected failures have been tested, not a real driver reset or GPU removal. Models registered at runtime with <code>GpuAssetCache::add_model</code> are not restored, and a switch between GLES and Vulkan/Metal during recovery is refused.</li>
+<li><strong>Starter characters:</strong> Orion and Nova (docs/CHARACTERS.md, ADR-0198) are Frame mannequins with standard metal/rough PBR plus emissive surfaces. Their face is a display (glyphs on a visor), so there are no eyes, teeth or hair to shade; a realistic human would still need subsurface scattering, eye and strand-hair shading the renderer does not have. There is no separate equipment (the armour is part of the body mesh, hidden only per primitive), no attach API beyond the eight named socket nodes, no runtime corrective-shape drivers, no facial layer in the shipped controller (the five face clips play only through the Animator), no authored LODs (meshoptimizer simplifications) and no Studio character workbench. Plates are rigid shells sharing the body's weights, so at extreme poses (deep crouch, arms overhead) neighbouring plates can overlap slightly. Regenerating them needs Blender's <code>bpy</code> wheel (for the AO bake) and takes about six minutes per character on two cores.</li>
+<li><strong>3D template pack size:</strong> the Orion and Nova <code>.glb</code> files (about 11 MB each, ADR-0198) still cook to well over 100 MB each because the cooker keeps every texture variant (not re-measured since the mannequin rebuild). Exports with the player default to <code>--target desktop</code> (ADR-0429), about 43 MB for the 3D template; <code>--target all</code> (the default for <code>--pack-only</code>) gives 73 MB (356 MB before zstd) and <code>--target android</code> 23 MB (measured 2026-11-22, see PERFORMANCE_STRATEGY &quot;Iteration times&quot;). There is no per-project texture budget or warning yet.</li>
+<li><strong>Static analysis:</strong> clang-tidy runs on engine, editor, tools and apps sources (see CONTRIBUTING.md), and CI fails if any tracked source of those trees is not analysed; test sources are not linted, and the job is not yet a required status check (owner-only branch-protection setting).</li>
+<li><strong>Third-party advisories:</strong> cgltf 1.15 has four open advisories with no upstream fix. VICTUS validates accessors and unpacks sparse data itself before handing glTF data to cgltf (see THIRD_PARTY_AND_LICENSES.md); untrusted glTF files should still be treated with care.</li>
+<li><strong>Crash reports:</strong> the handler runs inside the crashing process (ADR-0072), so heap corruption or a destroyed stack can prevent a report; there are no minidumps, no crash upload or aggregation. Linux reports are verified end to end; Windows (unhandled-exception filter) and macOS handlers are compiled in CI but not run against a real crash, Windows frames have no build-id (symbolize them with the matching .pdb), and Android reports have no stack frames. The editor does not yet start a crash session or offer &quot;Create diagnostics bundle&quot; (library function ready: <code>player::create_diagnostics_bundle</code>).</li>
+<li><strong>Studio samples page:</strong> the editor finds sample projects in <code>VICTUS_SAMPLES_DIR</code>, beside its <code>bin</code> folder (the release-archive layout) or in the source tree it was built from; a Studio executable copied away from its archive shows an empty Samples page until that variable is set.</li>
+<li><strong>Studio guidance:</strong> Help topics and the Getting Started checklist are built into the editor in English only; checklist progress and the interface size are per user, not per project; the size presets are fixed steps (90 % to 175 %, or any value with <code>--ui-scale</code>) on top of the operating system's display scale, which the Studio follows when it changes or the window moves to another monitor (scales below 100 % are treated as 100 %; only Linux X11/Xvfb has run it, and no physical high-DPI or mixed-DPI monitor has been tested).</li>
+<li><strong>Studio panels:</strong> open panels, the layout preset and dock positions are remembered for the whole Studio, not per project (named layouts too).</li>
+<li>Acoustics (ADR-0096): occlusion models transmission through surfaces only: no diffraction around edges, no reflections, propagation or portals; each surface counts once regardless of thickness; the colour of an occluded voice is a single first-order low-pass (2.5 kHz/400 Hz tilt), so the 15 kHz band is not matched separately; reverb zones and the underwater filter act on whole buses (one listener, no per-source room); occlusion needs a bound PhysicsWorld (static/dynamic Jolt colliders), 2D physics does not occlude; no Studio preview of rays or zones yet; no HRTF.</li>
+<li>Low tier anti-aliasing (ADR-0188): the 0.65 render-scale threshold for switching from MSAA + FXAA to TAAU was measured on lavapipe only; no phone GPU measurements.</li>
+<li>Responsive blended meshes (ADR-0187): the reactive mask value is one number per material (surface shaders cannot vary it per pixel); materials with a custom vertex stage are skipped; there is no auto-generated mask, so blended meshes left at responsive 0 still smear when they move; verified on lavapipe only.</li>
+<li>Opaque screen-space reflections (ADR-0199) are off on OpenGL ES, in capture mode and in debug views. Without TAA (Medium, ADR-0250) they trace a half-resolution capture of last frame, so their edges are softer than on High. They read last frame's colour, so reflections lag one frame, show only what was on screen and are not blurred for rough surfaces (they fade out towards <code>ssr_max_roughness</code>).</li>
+<li>Triplanar materials (ADR-0197) project in world space only: textures slide across moving, animated or skinned meshes (use mesh UVs there); the shadow alpha-test and TAA reactive passes still read mesh UVs, so alpha-tested triplanar materials cut out by the mesh UV; surface shaders' <code>si.uv</code> is the mesh UV; each projected map costs three fetches. Starter materials are 1K JPEGs embedded in the engine (~6 MB). They import as BC7 only (ADR-0470); ASTC comes from an Android export, so the editor on an ASTC-only device decodes them to RGBA8. Projects created before ADR-0470 keep uncompressed starter maps until their metas are changed.</li>
+<li>Mirrors (ADR-0282): water and mirrors share one planar reflection per frame (the nearest candidate in view wins); every other mirror shows its flat <code>fallback_color</code>. The reflection culls against the whole mirrored frustum rather than the mirror's rectangle, renders opaque geometry and sky only (no particles, glass, decals, fog volumes or clouds, no screen-space occlusion), and mirrors write no TAA motion vectors or reactive mask. Mirrors are flat rectangles; curved or broken glass is not supported. Reflection-only meshes still cast shadows when <code>cast_shadows</code> is on.</li>
+<li>Peripheral visibility (ADR-0284): the angle is measured once per draw to its bounds centre, so a large mesh fades as a whole; the fade is a screen-door dither without TAA smoothing on Low/Medium; shadows ignore it (turn <code>cast_shadows</code> off to hide them too); reflections use the main camera's angle.</li>
+<li>Water (ADR-0095): volumes are axis-aligned boxes without a bottom (rotation is ignored); on High and Ultra the nearest surface the camera is above gets a planar reflection (ADR-0260) of the opaque scene and sky (lit by the local lights that reach the reflected side since ADR-0282), without particles, glass, decals, fog volumes or clouds, and not blurred for rough water; every other surface, and Low and Medium, use screen-space reflections (ADR-0196: off on Low; objects off screen or hidden behind others, particles and glass reflect the environment instead; no blur for rough water); water receives no shadows and writes no TAA motion vectors (it writes the TAA reactive mask instead, ADR-0143, which reduces but does not remove smearing on fast waves); transparent objects under the surface draw over it; buoyancy samples one wave plane per body at its centre and uses Jolt's bounding-box volume for capsules and cylinders; 2D bodies and ragdoll bones do not float; the editor preview animates with wall-clock time. Spectrum waves (ADR-0261) are one tile evaluated on the CPU every frame and fixed step (measured on the 2-vCPU Linux test VM with <code>-O2</code>: 0.35 ms per evaluation at the default 64 x 64, 7.8 ms at 256 x 256; a Debug build is about 15 times slower): there are no cascades, so the pattern repeats every <code>spectrum_tile</code> metres; waves shorter than two texels are filtered out; choppy crests can fold over (Jacobian below 0) without any special handling; foam is recomputed each frame from the Jacobian and does not linger; and the sea state comes from float maths, so different CPUs and maths libraries may differ slightly.</li>
+<li>Gameplay framework (ADR-0094): Studio shows running <code>Timers</code> and <code>Attributes</code> (values, base values and active effects) read-only and edits <code>Inventory</code> items, but cannot add timers or effects by hand; attributes, effects, inventories and tags are replicated by whole component (ADR-0258), not by field; interaction is the Behaviours Trigger with Press To Use (prompt, conversations, Animate doors, ADR-0288); there is no general interactable component for scripts yet.</li>
+</ul>
+
+    <nav class="pager" aria-label="Next and previous"><a href="user-guide.html"><span>Previous</span>User guide</a><a class="next" href="platform-support.html"><span>Next</span>Platform support</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#cross-cutting-limitations">Cross-cutting limitations</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

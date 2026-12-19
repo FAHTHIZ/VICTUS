@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributing · VICTUS documentation</title>
+<meta name="description" content="Build, test and commit conventions">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Contributing · VICTUS documentation">
+<meta property="og:description" content="Build, test and commit conventions">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="contributing">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Contributing</h1>
+      <p>Build, test and commit conventions.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/CONTRIBUTING.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>Read <a href="roadmap.html">ROADMAP.md</a>, <a href="architecture.html">ARCHITECTURE.md</a> and the relevant decision records in <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">TECHNOLOGY_DECISIONS.md</a> first. Inspect <code>main</code> and the existing code before changing anything; extend or replace what is there rather than adding a parallel implementation. Prefer focused vertical slices: runtime, serialization, editor, scripting access, tests and docs together.</p>
+<h2 id="setup">Setup</h2>
+<div class="code"><pre><code>tools/setup/install_deps.sh<span class="w">        </span><span class="c1"># Linux (apt/dnf) or macOS (brew); --dry-run prints the commands, --tidy adds clang-tidy</span>
+python3<span class="w"> </span>tools/setup/check_env.py<span class="w">   </span><span class="c1"># reports missing tools</span>
+</code></pre></div>
+<p>Windows: Visual Studio 2022 with the C++ workload, Python 3 and Git; see <a href="getting-started.html">Getting started</a>.</p>
+<h2 id="build-and-test">Build and test</h2>
+<div class="code"><pre><code>cmake<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>cmake<span class="w"> </span>--build<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w">      </span><span class="c1"># Debug, -Werror (MSVC: /W4 /WX)</span>
+ctest<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w"> </span>-j2<span class="w">                                 </span><span class="c1"># full suite</span>
+ctest<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w"> </span>-L<span class="w"> </span>editor<span class="w">                           </span><span class="c1"># one label</span>
+./build/dev/bin/victus_physics_tests<span class="w"> </span>-tc<span class="o">=</span><span class="s2">"*joint*"</span><span class="w">     </span><span class="c1"># one doctest case</span>
+</code></pre></div>
+<p>On a headless Linux machine use <code>SDL_VIDEO_DRIVER=offscreen</code> and install Mesa's Vulkan driver so GPU suites run; set <code>VICTUS_REQUIRE_GPU=1</code> to make a missing device a failure instead of a skip. Run the <code>asan</code> or <code>tsan</code> preset for memory or threading changes and the <code>release</code> preset before performance claims (record hardware, OS, driver and build as described in <a href="performance-strategy.html">PERFORMANCE_STRATEGY.md</a>).</p>
+<h2 id="checks-ci-runs-run-them-before-pushing">Checks CI runs (run them before pushing)</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shader library up to date</td>
+<td><code>python3 tools/shaders/compile_shaders.py --check</code></td>
+<td>After editing <code>engine/render/shaders/*</code>, regenerate with <code>python3 tools/shaders/compile_shaders.py</code> (needs glslang and SPIRV-Cross).</td>
+</tr>
+<tr>
+<td>Dependency manifest</td>
+<td><code>python3 tools/deps/victus_deps.py check</code></td>
+<td>Every <code>FetchContent</code> pin in <code>cmake/VictusDependencies.cmake</code> is pinned by URL + SHA-256 and listed with its exact version in the licence register; <code>sbom</code> writes a CycloneDX SBOM.</td>
+</tr>
+<tr>
+<td>Known vulnerabilities</td>
+<td><code>python3 tools/deps/victus_deps.py osv</code></td>
+<td>Queries <a href="https://osv.dev">OSV</a> for every pinned component; an ignored advisory needs a written mitigation in the manifest. CI also runs it weekly.</td>
+</tr>
+<tr>
+<td>Static analysis</td>
+<td><code>python3 tools/lint/run_clang_tidy.py -p build/dev -j2</code></td>
+<td>Uses <code>.clang-tidy</code> (bugprone, clang-analyzer, selected performance/misc checks; warnings are errors). Pass file filters to lint a subset, e.g. <code>... engine/physics</code>. <code>--require-complete</code> (used by CI) also fails if a tracked source is missing from the compile database.</td>
+</tr>
+<tr>
+<td>Parser robustness</td>
+<td><code>VICTUS_FUZZ_ITERATIONS=1000 ./build/dev/bin/victus_robustness_tests</code></td>
+<td>Deterministic mutation fuzzing of every untrusted-input loader (see below). CI's ASan+UBSan lane runs 1 000 mutations per target.</td>
+</tr>
+<tr>
+<td>Warnings</td>
+<td>build with <code>-Werror</code> / <code>/WX</code></td>
+<td>GCC <code>-Wshadow=local</code> and MSVC C4458 differ; shadowing a member breaks the Windows build.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="parser-fuzz-suite">Parser fuzz suite</h3>
+<p><code>tests/robustness/parser_fuzz_tests.cpp</code> starts from valid documents written by the engine (template scenes, sample prefabs/materials/tilesets, the sample glTF robot, cooked caches, packs, saves, captures, images, terrain, WAV clips and truncated copies of miniaudio's Ogg Vorbis and FLAC test files) and applies byte-level and JSON-structure mutations. Every input must either load or fail with a non-empty error; crashes and sanitizer reports fail the suite. <code>VICTUS_FUZZ_SEED</code> changes the mutation stream, and <code>VICTUS_FUZZ_TRACE=1</code> writes each input to <code>&lt;temp&gt;/victus_fuzz_failures/last-&lt;target&gt;.bin</code> before running it so a crashing input can be recovered. Corrupted network packets are covered by the <code>session fuzz:</code> cases in <code>victus_net_tests</code>. When you add a loader for untrusted data, add a target with a valid seed.</p>
+<h3 id="gpu-failure-injection">GPU failure injection</h3>
+<p><code>VICTUS_GPU_FAIL=&lt;commandbuffer|swapchain|submit&gt;[@frame]</code> makes every GPU operation of that kind fail from the given frame, as a driver error would; <code>rhi::Device::inject_failure</code> does the same in tests. After 30 consecutive failures the device reports lost (<code>Device::lost()</code>, <code>lost_reason()</code>), and the player and editor exit with code 3. <code>victus_device_loss</code> (tests/cli/device_loss.cmake) runs both apps with each kind; set <code>VICTUS_NO_DIALOGS=1</code> to suppress the error dialog when running by hand.</p>
+<p>Suppress a clang-tidy finding only with <code>// NOLINT(check-name): reason</code> on the line, and only when the code is correct; prefer fixing it. Disabling a check globally needs a comment in <code>.clang-tidy</code>.</p>
+<h2 id="updating-github-actions">Updating GitHub Actions</h2>
+<p>Changes land directly on <code>main</code>, so automated update pull requests (Dependabot) are not used. Review the action versions in <code>.github/workflows/</code> by hand when GitHub announces a runtime deprecation, and verify the bump in a CI run.</p>
+<h2 id="adding-a-dependency">Adding a dependency</h2>
+<p>Follow <a href="third-party-and-licenses.html">THIRD_PARTY_AND_LICENSES.md</a>: justify it against writing the code, check the licence, pin a release archive by SHA-256 in <code>cmake/</code>, record it in <code>tools/deps/dependencies.json</code> and the licence register, and run <code>victus_deps.py check</code>. Never copy proprietary engine code or assets.</p>
+<h2 id="code-expectations">Code expectations</h2>
+<p>C++20; RAII and explicit ownership; no hidden global mutable state; return <code>Result</code>/error values with context instead of crashing on bad input; validate everything read from disk or the network; keep module dependencies pointing downward (see ARCHITECTURE.md); add tests with every behaviour change; note platform fallbacks. Do not commit build output, credentials, private data or unlicensed assets.</p>
+<h2 id="commits">Commits</h2>
+<p>Use focused Conventional Commits, e.g. <code>feat(physics): add hinge motors</code>, <code>fix(assets): reject overflowing accessors</code>, <code>test(net): cover reconnect</code>, <code>docs: update platform matrix</code>. Each commit must build and pass the tests it touches. After a verified unit of work, add a CHANGELOG.md entry, update docs/KNOWN_LIMITATIONS.md if limits changed, and remove finished items from ROADMAP.md. Commits go directly to <code>main</code>.</p>
+<p>User-visible changes also add a line under <code>## [Unreleased]</code> in <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">CHANGELOG.md</a>. Cite the ADR in that line; CTest <code>victus_docs_lint</code> (<code>python3 tools/lint/check_docs.py</code>) fails when a new ADR is not cited in CHANGELOG.md or a new <code>engine/</code> module is missing from the ARCHITECTURE.md module map. Releases are cut by tagging <code>vX.Y.Z</code>; see <a href="release-process.html">docs/RELEASE_PROCESS.md</a>.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="roadmap.html"><span>Previous</span>Roadmap</a><a class="next" href="brand.html"><span>Next</span>Brand</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#setup">Setup</a></li><li class="h2"><a href="#build-and-test">Build and test</a></li><li class="h2"><a href="#checks-ci-runs-run-them-before-pushing">Checks CI runs (run them before pushing)</a></li><li class="h3"><a href="#parser-fuzz-suite">Parser fuzz suite</a></li><li class="h3"><a href="#gpu-failure-injection">GPU failure injection</a></li><li class="h2"><a href="#updating-github-actions">Updating GitHub Actions</a></li><li class="h2"><a href="#adding-a-dependency">Adding a dependency</a></li><li class="h2"><a href="#code-expectations">Code expectations</a></li><li class="h2"><a href="#commits">Commits</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

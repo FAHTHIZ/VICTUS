@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vegetation · VICTUS documentation</title>
+<meta name="description" content="Procedural trees and foliage">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Vegetation · VICTUS documentation">
+<meta property="og:description" content="Procedural trees and foliage">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="vegetation">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Vegetation</h1>
+      <p>Procedural trees and foliage.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/VEGETATION.md">View the source on GitHub</a></div>
+    </header>
+    
+<p><strong>Status: existing runtime scatter plus committed starter assets; the full species renderer and authoring workflow remain planned.</strong> See <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/VEGETATION_PRODUCTION_SPEC.md">the production specification</a> for the complete asset, authoring, rendering, biome, wind, quality and validation requirements.</p>
+<h2 id="current-implementation-boundary">Current implementation boundary</h2>
+<p>The engine already has terrain splat layers, deterministic terrain-aware foliage scatter, chunk-local retained instance groups, LOD selection and culling. The starter library now adds three original CC0 OBJ blockout meshes (grass, fern, sapling), three SVG 2D card sources and a separate machine-readable catalogue under <code>library/vegetation/</code>.</p>
+<p>The three OBJ starter models are now published in the first-party VICTUS Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models, and are not yet connected to species-based runtime rendering. The SVG cards remain source artwork pending raster/texture import support. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.</p>
+<h2 id="architecture-direction">Architecture direction</h2>
+<p>Keep terrain splat painting and existing deterministic scatter compatible. Introduce reusable species definitions with stable IDs and near/mid/far representations. Place instances in bounded terrain-chunk/species clusters, use projected-size LOD with hysteresis, per-instance fade, density and shadow budgets, alpha-clipped cards with coverage-preserving mipmaps, and GPU-side wind with conservative bounds.</p>
+<p>The authoring workflow should include species palette, paint/erase/replace/density/smooth tools, terrain and biome filters, blue-noise placement, manual protected instances, non-destructive regeneration and stroke undo/redo. Biomes should combine species, terrain layers, slope, altitude, moisture and seasonal variants. Include forest-floor assets, roots, vines, logs, rocks, reeds, litter and dead vegetation, not only green plants.</p>
+<h2 id="engine-comparison-takeaways">Engine comparison takeaways</h2>
+<ul>
+<li>Unreal-style reusable foliage types and per-species placement/scalability policies.</li>
+<li>Unity-style authored 3D-to-billboard transitions, with explicit billboard lighting and shadow limitations.</li>
+<li>Godot-style spatially partitioned instance batches with tight bounds, rather than one enormous forest batch.</li>
+</ul>
+<p>These are design references, not copied implementations. The production specification defines the acceptance gates and full coverage checklist.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="groom.html"><span>Previous</span>Groom</a><a class="next" href="photo-mesh.html"><span>Next</span>Photo to mesh</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#current-implementation-boundary">Current implementation boundary</a></li><li class="h2"><a href="#architecture-direction">Architecture direction</a></li><li class="h2"><a href="#engine-comparison-takeaways">Engine comparison takeaways</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
