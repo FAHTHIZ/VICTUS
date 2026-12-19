@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0460: Environment queries for behaviour trees
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Behaviour trees could only pick a random point near the entity (`random_point`). Cover, flanking, keeping distance and other "find a good spot" tasks had to be written as Luau actions with hand-rolled raycasts and path calls, so every game repeated the same code and none of it was visible in the tree editor.
+
+**Decision.**
+- A `query` leaf node holds an `EnvQuery` (`engine/ai/include/victus/ai/query.hpp`). It generates candidates around `self` or a blackboard key, either as rings (centre plus `rings` circles, alternate rings offset half a step) or as a grid (`spacing`, square shells outward, so the 1,024-candidate cap keeps the nearest points). Candidates are snapped to the navmesh when one is built (`project`), and points that snap together count once.
+- Tests are `distance` (straight line, `min`/`max`), `visible` (a physics ray between eye heights, `want` true or false; a filter only) and `reachable` (a complete navmesh path, `min`/`max` on its length; straight-line distance without a navmesh). Every test filters. A test with `prefer: near|far` also scores: its raw value is normalised to 0..1 over the survivors and multiplied by `weight`. Candidates are ranked by total score, and ties go to the earlier candidate, so results are deterministic.
+- The best point is written to `key` and its score to `<key>_score`. The node fails when a referenced key is unset or nothing survives. Queries run synchronously in one tick.
+- The pure part (`query_candidates`, `run_query` over a `QueryWorld` of callbacks) does not depend on scenes, physics or navigation, so it is tested with fake worlds. The AI system supplies raycasts and navmesh callbacks.
+- The Studio Behaviour Tree Editor has a "Find Best Point" task, with a cover search as its default, and edits the generator and the test list.
+
+**Consequences.** There is no time slicing or caching: a 1,024-point query with line-of-sight and reachable tests costs one ray and one path per candidate in a single tick. There are no dot-product, overlap or custom script tests, no in-viewport candidate drawing yet, and Luau scripts cannot run queries directly yet.
+
 ### ADR-0459: Hardware validation script and manual self-hosted workflow
 
 **Status:** Accepted (2026-12-19).
