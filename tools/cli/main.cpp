@@ -96,6 +96,7 @@ constexpr const char* kUsage =
     "  import <project>                                           import changed assets (exit 1 on failure)\n"
     "  run <project> [--scene S] [--frames N] [--screenshot PNG] [--quality TIER] [--profile F] [--trace F]  play a scene\n"
     "      [--capture-dir DIR] [--capture-every N] [--render-report F.json]  ...capture frames, report the rendering path\n"
+    "      [--video F.mp4] [--video-fps N]  ...record a video with audio (ffmpeg)\n"
     "      [--connect HOST[:PORT]] [--name NAME]                  ...as a client of a `victus serve` server\n"
     "      [--host] [--port P] [--max-clients N]                  ...host a session and play in it (listen server)\n"
     "      [--server-key HEX] [--password P] [--insecure]         ...pin the server key / join a protected server\n"
@@ -616,6 +617,8 @@ int cmd_run(const std::vector<std::string>& a) {
         .option("screenshot", "write the last frame to this PNG (with --frames)")
         .option("capture-dir", "write frames to DIR/frame_NNNNN.png for `victus compare` (with --frames)")
         .option("capture-every", "with --capture-dir: write every Nth frame", "1")
+        .option("video", "record the run to a video file (.mp4, .webm, .mov, .mkv, .gif) with ffmpeg, game audio included (with --frames)")
+        .option("video-fps", "with --video: frames per second, a divisor of 60", "60")
         .option("render-report", "write the rendering path of the last frame (features, reason codes) as JSON; prints it too")
         .option("width", "window width (default: project setting)", "0")
         .option("height", "window height (default: project setting)", "0")
@@ -673,6 +676,9 @@ int cmd_run(const std::vector<std::string>& a) {
     o.capture_dir = p.get("capture-dir");
     o.capture_every = static_cast<std::uint32_t>(std::max(1.0, p.get_number("capture-every", 1)));
     if (!o.capture_dir.empty() && !o.max_frames) return error("--capture-dir needs --frames");
+    o.video = p.get("video");
+    o.video_fps = static_cast<std::uint32_t>(std::max(0.0, p.get_number("video-fps", 60)));
+    if (!o.video.empty() && !o.max_frames) return error("--video needs --frames (seconds x 60)");
     o.width = static_cast<int>(p.get_number("width", 0));
     o.height = static_cast<int>(p.get_number("height", 0));
     o.fullscreen = p.has("fullscreen");
@@ -716,6 +722,9 @@ int cmd_run(const std::vector<std::string>& a) {
                 return error(st.error().message);
         }
     }
+    if (r->video_frames)
+        std::printf("recorded %llu video frames (%.2f s) to %s\n", static_cast<unsigned long long>(r->video_frames),
+                    static_cast<double>(r->frames) / 60.0, o.video.string().c_str());
     if (r->frames_captured)
         std::printf("captured %llu frames to %s\n", static_cast<unsigned long long>(r->frames_captured), o.capture_dir.string().c_str());
     if (r->assets_streamed) std::printf("assets: %llu streamed in the background\n", static_cast<unsigned long long>(r->assets_streamed));

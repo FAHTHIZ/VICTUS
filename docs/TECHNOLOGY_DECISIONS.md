@@ -3122,6 +3122,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0436: Video recording from `victus run`
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Cutscenes made with the Sequencer, trailers and bug reports all end in a video, but the engine could only write PNG frames (`--capture-dir`, ADR-0102) without sound, leaving users to assemble frames and re-record the audio by hand. The component matrix listed this as the Sequencer's main gap.
+
+**Decision.** `victus run <project> --frames N --video clip.mp4 [--video-fps 30]` records the fixed-step run (`player::PlayerOptions::video`, `video_fps`). Frames are read back and piped as raw RGBA to an ffmpeg child process (`player::VideoEncoder`, through `process::ChildProcess`), so no codec is linked into the engine or shipped with games; ffmpeg is found through `VICTUS_FFMPEG` or `PATH`, and a missing ffmpeg is a clear error that points to `--capture-dir`. The frame rate must divide 60: every `60/fps`-th 1/60 s step is encoded, so recordings stay as deterministic as captures. The audio engine runs without a device during a recording and its mix is pulled for every step (sample-exact over the run), written to a temporary WAV and muxed in at the end with the video stream copied. The extension picks the format: `.mp4`/`.mov`/`.mkv` use 4:2:0 at CRF 18 (with odd sizes padded by a pixel), `.webm` uses CRF 32, `.gif` uses a single generated palette and no audio.
+
+**Consequences.** The horror template's first 2 s record to an H.264/AAC MP4 with audible audio in about 19 s on lavapipe. Recording is a CLI feature: the Studio's Sequencer has no Export button yet, the clip always starts at the scene's beginning (sequences with `play_on_start` play as in the game), input cannot be scripted beyond what the scene does on its own, and resolution follows `--width`/`--height`. A frame-size change during a recording (a window resize) stops the run with an error.
+
 ### ADR-0435: Export-time texture compression
 
 **Status:** Accepted (2026-12-19).

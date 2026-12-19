@@ -410,7 +410,7 @@ Upstream status gathered with `gh api repos/<owner>/<repo>/releases|tags|compare
 #### 2.15 sequencer
 - `.vseq`, step/linear/smooth/cubic keys, events, camera cuts, anim/audio tracks; Studio panel 1732 LOC with record key and curve editor.
 - **Best-in-class:** Unity Timeline ([docs](https://docs.unity3d.com/Packages/com.unity.timeline@7.0/manual/index.html)); UE Sequencer + Movie Render Queue for offline renders ([MRQ](https://dev.epicgames.com/documentation/unreal-engine/render-cinematics-in-unreal-engine?application_version=5.4)).
-- **Gap:** no export of a cutscene to images/video, although the CLI already supports deterministic frame capture (`tools/cli/main.cpp:599-602`: `--frames`, `--capture-dir`, `--capture-every`). Export is mostly glue.
+- **Gap (closed by ADR-0436 for the CLI):** `victus run --frames N --video clip.mp4` records video with audio through ffmpeg; the Studio sequencer still has no Export button.
 - **Ownership:** Own. Video encoding should use an external encoder (ffmpeg CLI if present) rather than a new codec dependency — do not implement codecs.
 
 #### 2.16 net (ENet + Monocypher)
