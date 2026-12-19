@@ -3047,6 +3047,36 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0490: Demo timelines that build a scene from nothing
+Status: Accepted (2026-12-19)
+
+Context: the demo timeline (ADR-0396) could select, play, press keys and run lessons, so every
+video had to start from a template that already contained the game. Recording a course that
+starts from an empty project needs the timeline to do what a person does in the Studio: add
+objects, type values, add components, press Make it a..., import files and arrange the view, with
+the pointer moving to the real control each time so the viewer can follow.
+
+Decision: new timeline verbs, each performed through the same editor calls as the UI (so undo,
+dirty state and checks behave as for a person) and each aimed by the pointer at the control that
+does it: `create KIND NAME` (Hierarchy > Add: empty, cube, sphere, plane, cylinder, camera, sun,
+point, spot, sprite, light2d, fog), `rename`, `move`/`scale`/`rotate X Y Z`, `add COMPONENT`,
+`set COMPONENT {json}` (merged into the component's saved form; `"@folder/file"` strings become
+that asset's ID), `role LABEL` (Make it a...), `import FILE` (relative to `--demo-assets`, else the
+demo's folder), `spawn ASSET_PATH`, `delete`, `duplicate`, `parent NAME|none`, `camera X Y Z DIST
+[YAW PITCH]` (frames the viewport), `panel NAME`, `scene 2d|3d NAME`, and three overlays for
+narration: `chapter TITLE | SUBTITLE` (a title card), `caption TEXT` and `code PATH|off` (a
+read-only code card). Controls the pointer aims at register `kit::mark_anchor` names
+(`hierarchy.add`, `inspector.add_component`, `role.<label>`, `card.<component>`, `entity.<name>`).
+Two templates give the starting point: `empty` (a camera and a sun) and `empty2d` (an
+orthographic camera, 10 m high, and a sun). `record_demo.sh` passes `VICTUS_DEMO_ASSETS` through as
+`--demo-assets`, and `build_video.py` reads `assets`, `hold`, `width` and `height` from the spec.
+
+Consequences: any course can be written as a timeline and recorded again after a Studio change.
+Timelines are parsed before the first frame, so a misspelt verb, component or role fails at once
+with its line number. `set` writes the saved form, so it cannot reach fields a component does not
+serialise, and values are not animated as if typed. A verb that cannot find its target (no
+selection, unknown entity) shows a Studio notification and the timeline carries on.
+
 ### ADR-0489: Layer editing and a bone-mask picker in the controller editor
 Status: Accepted (2026-12-19)
 

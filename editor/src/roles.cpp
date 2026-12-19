@@ -481,6 +481,7 @@ void Editor::draw_roles(Entity) {
         x += (x > 0 ? st.ItemSpacing.x : 0) + bw;
         ImGui::PushID(r.label);
         if (ImGui::Button(r.label)) pending_role_ = r.role;
+        kit::mark_anchor((std::string("role.") + r.label).c_str()); // demo pointer target (ADR-0490)
         ImGui::PopID();
         kit::tooltip(r.tooltip);
     }

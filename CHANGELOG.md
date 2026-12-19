@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Demo timelines build scenes from nothing (ADR-0490): `create`, `rename`, `move`, `scale`, `rotate`, `add`, `set`, `role`, `import`, `spawn`, `delete`, `duplicate`, `parent`, `camera`, `panel`, `scene`, plus `chapter`, `caption` and `code` overlays, each aimed at the real control by the demo pointer. New `empty` and `empty2d` templates (`victus new MyGame --template empty2d`).
 - Studio controller editor layers: add, rename, reorder and remove layers, weight, weight parameter, blend, additive reference and sync, a bone-mask tree from the character's skeleton (Mask, Exclude or Weight per bone, unknown names flagged) and editing of each layer's states and transitions (ADR-0489).
 - Studio animation controller editor: an Edit tab in the Animation window for states, blend spaces, transitions, conditions and parameters, with undo, live validation, Save with hot reload and New Controller; `animation::controller_edit.hpp` keeps references consistent on rename and delete (ADR-0488).
 - Studio IK rig: one-step humanoid IK targets, poles and head look-at, live edit-mode posing by moving targets, Keep Pose (ADR-0487).
