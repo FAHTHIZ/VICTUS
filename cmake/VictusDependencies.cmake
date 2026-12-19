@@ -365,7 +365,7 @@ function(victus_fetch_libdeflate)
     target_include_directories(victus_libdeflate SYSTEM PUBLIC ${libdeflate_SOURCE_DIR})
     target_compile_definitions(victus_libdeflate PRIVATE LIBDEFLATE_STATIC)
     target_compile_definitions(victus_libdeflate INTERFACE LIBDEFLATE_STATIC)
-    set_target_properties(victus_libdeflate PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+    set_target_properties(victus_libdeflate PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 11) # as upstream: lib_common.h needs C11 atomics or __STDC_NO_ATOMICS__
     target_compile_options(victus_libdeflate PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
     victus_third_party_tsan(victus_libdeflate)
 endfunction()

@@ -297,7 +297,7 @@ struct ExpressionState {
     Uuid model;
     std::vector<ExprMesh> meshes;
     std::uint32_t rng{1};
-    float side{0};               // this face's asymmetry direction, -1..1
+    float side{0};               // this face's asymmetry direction, +-0.5..1
     // emotion
     std::string parsed_text;
     float parsed_intensity{-1};
@@ -528,7 +528,10 @@ ExpressionStats apply_expressions(Scene& scene, AnimationSystem& sys, float dt, 
         if (!st.seeded) {
             st.rng = c.seed ? c.seed : static_cast<std::uint32_t>(UuidHash{}(scene.uuid(e)) | 1u);
             st.rng = st.rng * 2246822519u + 3u;
-            st.side = uniform(st.rng) * 2.0f - 1.0f;
+            // Half to full strength towards a random side: a direction near zero would make the
+            // Asymmetry slider do nothing on that face.
+            const float u = uniform(st.rng) * 2.0f - 1.0f;
+            st.side = (u < 0.0f ? -1.0f : 1.0f) * (0.5f + 0.5f * std::abs(u));
             st.breath_period = 3.6f + uniform(st.rng) * 1.4f;
             st.seeded = true;
         }
