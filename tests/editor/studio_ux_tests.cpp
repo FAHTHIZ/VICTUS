@@ -3994,6 +3994,16 @@ TEST_CASE("studio controller graph: drag states, link them with the mouse, posit
     auto parsed = animation::Controller::parse(*text, path);
     REQUIRE(parsed);
     CHECK((*parsed)->states[0].graph == h.ed->edited_controller()->states[0].graph);
+    // The preview's state is shown as playing in the graph; none without a preview.
+    CHECK(h.ed->controller_graph_live_state().empty());
+    REQUIRE(h.ed->begin_animation_preview(robot));
+    h.frames(3);
+    const auto& saved = *h.ed->edited_controller();
+    // (Any State -> Wave tests the first trigger or bool, so the preview may already be in Wave.)
+    CHECK(saved.find_state(h.ed->controller_graph_live_state()) >= 0);
+    h.ed->end_animation_preview();
+    h.frames(1);
+    CHECK(h.ed->controller_graph_live_state().empty());
     io.AddMousePosEvent(-1000, -1000);
     h.frames(1);
 }
