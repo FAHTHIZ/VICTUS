@@ -525,9 +525,10 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     if (o.include_player) {
         const fs::Path src = o.player_executable.empty() ? default_player() : o.player_executable;
         if (!sfs::is_regular_file(src, ec)) return make_error(ErrorCode::NotFound, "player executable not found: " + src.string());
-        std::string name = exe_base;
 #if defined(_WIN32)
-        if (bundle_dir.empty()) name += ".exe";
+        const std::string name = bundle_dir.empty() ? exe_base + ".exe" : exe_base;
+#else
+        const std::string& name = exe_base;
 #endif
         sfs::create_directories(exe_dir, ec);
         report.executable = exe_dir / name;

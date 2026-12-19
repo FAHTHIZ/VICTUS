@@ -551,6 +551,13 @@ std::optional<std::uint32_t> GpuAssetCache::texture_level(const Uuid& uuid) cons
     return it == stream_.end() || it->second.levels == 0 ? 0u : it->second.level;
 }
 
+std::uint32_t GpuAssetCache::size_cap_level(std::uint32_t w, std::uint32_t h, std::size_t levels) const noexcept {
+    if (max_texture_size_ == 0 || levels <= 1) return 0;
+    std::uint32_t level = 0;
+    while (level + 1 < levels && (std::max(w, h) >> level) > max_texture_size_) ++level;
+    return level;
+}
+
 std::uint32_t GpuAssetCache::max_level(const Streamed& s) const noexcept {
     // The lowest detail allowed: the top level stays at least min_streamed_size on its longer edge.
     const std::uint32_t edge = std::max(s.width, s.height);
@@ -583,6 +590,8 @@ Result<rhi::TextureHandle> GpuAssetCache::upload_texture(const Uuid& uuid, const
         s->lower_since = 0;
         if (residency_stats_.frame - s->seen_frame <= 1) level = wanted_level(*s);
     }
+    if (!cooked.mips.empty())
+        level = std::max(level, size_cap_level(cooked.mips[0].width, cooked.mips[0].height, cooked.mips.size()));
     std::optional<assets::TextureCodec> codec;
     auto tex = upload_cooked_texture(*ctx_, cooked, allow_compressed_, &codec, level);
     if (!tex) {
@@ -595,6 +604,9 @@ Result<rhi::TextureHandle> GpuAssetCache::upload_texture(const Uuid& uuid, const
     if (s) {
         s->level = level;
         bytes += s->tail_bytes[level] - s->tail_bytes[0]; // the levels above `level` were not uploaded
+    } else if (level > 0) {
+        const auto tail = texture_tail_bytes(cooked);
+        bytes += tail[level] - tail[0];
     }
     make_resident(uuid, bytes);
     return tex;
@@ -607,7 +619,7 @@ void GpuAssetCache::replace_texture(const Uuid& uuid, const assets::CookedTextur
     if (!handle || st == stream_.end() || st->second.levels != cooked.mips.size()) return;
     Streamed& s = st->second;
     s.pending = -1;
-    level = std::min(level, max_level(s));
+    level = std::max(std::min(level, max_level(s)), size_cap_level(s.width, s.height, s.levels));
     if (level == s.level) return;
     std::optional<assets::TextureCodec> codec;
     auto tex = upload_cooked_texture(*ctx_, cooked, allow_compressed_, &codec, level);
@@ -1204,6 +1216,7 @@ Result<const GpuModel*> GpuAssetCache::add_model(const Uuid& uuid, assets::Cooke
             // Re-uploads after an eviction start at the level the last footprint needed.
             if (residency_stats_.frame - s->seen_frame <= 1) level = wanted_level(*s);
         }
+        if (!t.mips.empty()) level = std::max(level, size_cap_level(t.mips[0].width, t.mips[0].height, t.mips.size()));
         std::optional<assets::TextureCodec> codec;
         auto tex = upload_cooked_texture(*ctx_, t, allow_compressed_, &codec, level);
         if (!tex) {
@@ -1214,6 +1227,9 @@ Result<const GpuModel*> GpuAssetCache::add_model(const Uuid& uuid, assets::Cooke
         if (s) {
             s->level = level;
             skipped_bytes += s->tail_bytes[0] - s->tail_bytes[level];
+        } else if (level > 0) {
+            const auto tail = texture_tail_bytes(t);
+            skipped_bytes += tail[0] - tail[level];
         }
         gpu->textures.push_back(*tex);
     }

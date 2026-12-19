@@ -150,9 +150,14 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (render::classify_device(sw, render::QualityTier::High).family == render::GpuFamily::Software &&
             std::getenv("VICTUS_COMPRESSED_TEXTURES") == nullptr) {
             cache.set_allow_compressed(false);
-            VICTUS_LOG_INFO("player", "software GPU: compressed textures are decoded at load");
+            // Decoded RGBA8 is four times the memory of BC7: cap the top level at 1024 px, which
+            // software-rendered resolutions never need (ADR-0463). VICTUS_MAX_TEXTURE_SIZE overrides.
+            cache.set_max_texture_size(1024);
+            VICTUS_LOG_INFO("player", "software GPU: compressed textures are decoded at load, at most 1024 px");
         }
     }
+    if (const char* cap = std::getenv("VICTUS_MAX_TEXTURE_SIZE"); cap && *cap)
+        cache.set_max_texture_size(static_cast<std::uint32_t>(std::strtoul(cap, nullptr, 10)));
     const bool mobile = platform::Platform::is_mobile();
     const std::string quality_name = !o.quality.empty() ? o.quality
                                      : mobile           ? proj->settings().mobile_quality

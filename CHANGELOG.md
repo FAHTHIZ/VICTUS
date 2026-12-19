@@ -117,6 +117,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - `victus check` and the Problems panel report localization problems: string tables that do not parse, `UiText` and script keys (`loc.text`, `loc.plural`, `loc.ordinal`, `set_text_key` with literal keys) missing from the default locale, and how many keys each other locale has not translated (ADR-0301).
 - Original CC0 vegetation starter library: grass, fern and sapling OBJ blockout meshes, three 2D SVG card sources, and a machine-readable species catalogue. Added a production specification covering asset coverage, authoring tools, hybrid representations, wind, biomes, seasonal states, performance tiers and validation. These are starter source assets; Studio import and runtime integration remain open.
 
+### Fixed
+- Software rasterisers no longer hold four times the texture memory (ADR-0463): the player caps textures at 1024 px there (`GpuAssetCache::set_max_texture_size`, `VICTUS_MAX_TEXTURE_SIZE` on any device), so the 3D template on lavapipe holds 395 MB of textures instead of 865 MB and `victus_perf_budgets` passes again; the three texture budgets measured with BC7 uploads were raised to the new values plus 25%.
+- CI: the macOS builds compile again (an unused counter in the Environment panel), and two clang-tidy findings are fixed (a string_view passed as a pointer in tile captions, an unneeded copy in game export).
+
 ### Added
 - Vegetation architecture and engine-comparison brief; records the existing terrain foliage baseline and the staged path to species assets, hybrid 2D/3D representations, wind, biome authoring and a first-party vegetation library.
 
