@@ -15,6 +15,8 @@
 #include "victus/navigation/navigation.hpp"
 #include "victus/particles/particles.hpp"
 #include "victus/assets/database.hpp"
+#include "victus/assets/texture_compression.hpp"
+#include "victus/core/fs.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/script/behaviours.hpp"
 #include "victus/script/script.hpp"
@@ -544,6 +546,12 @@ TEST_CASE("templates: 3D templates ship the CC0 starter materials and HDR sky (A
                 REQUIRE(tex);
                 CHECK(tex->content.size() > 4000); // real 1K JPEGs, not placeholders (a flat metal ORM is ~6 KB)
                 CHECK(static_cast<unsigned char>(tex->content[0]) == 0xFF);
+                // ADR-0470: BC7 at import; ASTC is added by an Android export.
+                const auto* meta = find("assets/textures/starter/" + set + suffix + ".meta");
+                REQUIRE(meta);
+                auto m = json::parse(meta->content);
+                REQUIRE(m.ok());
+                CHECK((*m)["settings"]["compression"].as_string_or("") == "bc7");
             }
         }
         const auto* sky = find(project::kStarterSkyPath);
@@ -1668,4 +1676,40 @@ TEST_CASE("templates: Body Cam Night Shift wins after logging three pieces of ev
     CHECK(r->host->stats().errors == 0);
     std::error_code ec;
     sfs::remove_all(dir, ec);
+}
+
+// ADR-0470: a starter texture written by the 3D template imports with a BC7 variant covering every
+// mip level, and no ASTC (an Android export adds that).
+TEST_CASE("templates: starter material maps import as BC7") {
+    const auto files = project::template_files("3d");
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "victus_starter_bc7_test";
+    std::filesystem::remove_all(dir);
+    for (const auto& f : files) {
+        if (!f.path.starts_with("assets/textures/starter/rock_normal.jpg") && !f.path.starts_with("assets/textures/starter/rock_color.jpg")) continue;
+        const auto out = dir / f.path;
+        std::filesystem::create_directories(out.parent_path());
+        REQUIRE(fs::write_text_atomic(out, f.content).ok());
+    }
+    auto db = assets::AssetDatabase::open(dir);
+    REQUIRE(db.ok());
+    (void)(*db)->refresh();
+    for (const char* path : {"textures/starter/rock_color.jpg", "textures/starter/rock_normal.jpg"}) {
+        CAPTURE(path);
+        const auto* rec = (*db)->find_path(path);
+        REQUIRE(rec);
+        auto tex = (*db)->load_texture(rec->uuid);
+        REQUIRE_MESSAGE(tex.ok(), (tex.ok() ? "" : tex.error().message));
+        REQUIRE(tex->compressed.size() == 1);
+        CHECK(tex->compressed[0].codec == assets::TextureCodec::BC7);
+        CHECK(tex->compressed[0].levels.size() == tex->mips.size());
+        CHECK(tex->mips.front().width == 1024);
+        // Quality gate for the Fast BC7 search on real material maps.
+        auto decoded = assets::decode_texture(tex->compressed[0].levels.front(), 1024, 1024, assets::TextureCodec::BC7, tex->srgb);
+        REQUIRE(decoded.ok());
+        const double psnr = assets::image_psnr(tex->mips.front(), *decoded);
+        MESSAGE(path << " BC7 PSNR " << psnr << " dB");
+        CHECK(psnr >= (tex->srgb ? 42.0 : 30.0)); // local: colour 46.9 dB, normal 32.3 dB (partitions 16)
+    }
+    db->reset();
+    std::filesystem::remove_all(dir);
 }

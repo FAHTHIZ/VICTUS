@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0470: Starter material maps import as BC7; Fast BC7 searches 8 partitions
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** The 3D templates' 15 starter material maps (ADR-0197, 1K JPEGs) imported as RGBA8, about 5.6 MB of GPU memory per map with mips. Plan item 7 asks for compressed maps without making `victus new` more than 10% slower. Local Release measurements on the 2-core build machine, with the shared cooked cache and the shader cache off:
+- A cold `victus new` (3D, Orion) took 43.5 s.
+- Importing the 15 maps took 0.5 s uncompressed, 4.2 s as BC7, 10.1 s as ASTC 4x4 and 13.8 s as BC7 + ASTC 4x4 (`auto`).
+
+**Decision.**
+- Starter texture metas set `compression: "bc7"`. ASTC is not encoded at import: an Android export block-compresses textures that lack ASTC (ADR-0435).
+- The Fast BC7 effort searches 8 partitions instead of 16. On the starter rock maps this cost 0.02 dB on the colour map (46.85 dB) and 0.26 dB on the normal map (32.0 dB), and cut the 15-map import from 4.2 s to 3.4 s. Thorough is unchanged.
+
+**Consequences.**
+- Desktop GPUs sample a quarter of the memory per starter map.
+- A cold `victus new` measured 43.5 s again, because the character textures already compressed with Fast BC7 got faster too.
+- Existing projects keep their metas (no migration); set `compression` in a texture's import settings to opt in.
+- Other textures in 3D projects keep the `none` default, because 2D and pixel-art projects share the importer.
+- `templates: starter material maps import as BC7` gates the PSNR at 42 dB for colour and 30 dB for normal maps.
+
 ### ADR-0469: Surface shaders compile on worker jobs under asynchronous loading
 
 **Status:** Accepted (2026-12-19)
