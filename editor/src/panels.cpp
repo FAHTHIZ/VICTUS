@@ -554,6 +554,7 @@ void Editor::frame(float dt) {
         update_graph_debug(dt);
         update_sequence_preview(dt);
         update_animation_preview(dt);
+        update_effect_preview(dt);
     }
     // Inspector property discovery follows script edits made in an external editor.
     (void)poll_imports(); // background imports that finished: swap them in (ADR-0189)
@@ -806,6 +807,12 @@ void Editor::draw_menu_bar() {
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
         ImGui::MenuItem("IK and Foot Placement", nullptr, &show_ik_);
         ImGui::MenuItem("Bones", nullptr, &show_bones_);
+        if (ImGui::BeginMenu("Effect Preview")) { // ADR-0484: particles simulate while editing
+            if (ImGui::MenuItem("Selected Effect", nullptr, effect_preview_mode_ == EffectPreview::Selected)) set_effect_preview(EffectPreview::Selected);
+            if (ImGui::MenuItem("All Effects", nullptr, effect_preview_mode_ == EffectPreview::All)) set_effect_preview(EffectPreview::All);
+            if (ImGui::MenuItem("Off", nullptr, effect_preview_mode_ == EffectPreview::Off)) set_effect_preview(EffectPreview::Off);
+            ImGui::EndMenu();
+        }
         ImGui::MenuItem("Skin Weights", nullptr, &show_weights_);
         kit::tooltip("IK chains and targets; in play, foot probes, ground points and locked feet");
         ImGui::MenuItem("UI Demo Window", nullptr, &show_demo_);
@@ -1249,6 +1256,7 @@ void Editor::draw_viewport() {
             }
             dl->PopClipRect();
         }
+        draw_effect_preview_overlay({origin.x, origin.y}, {avail.x, avail.y});
         const bool two_d = runtime::scene_view_mode(active_scene()) == runtime::ViewMode::TwoD;
         // The tile tool owns plain left clicks while a tilemap is selected in a 2D scene.
         // The terrain tool does the same while a terrain is selected in a 3D scene.

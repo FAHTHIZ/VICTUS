@@ -8,6 +8,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Studio previews particle effects while editing (ADR-0484). Selecting any layer of an effect plays the whole effect in the viewport. A viewport panel offers pause, restart, stop, playback speed, a one-shot replay loop, Emit for gameplay-started emitters and an option to preview every effect. Nothing is saved. Engine: `ParticleSystem::set_filter`, `particles::clear_simulation`.
 - Graph compiler: straight-line exec chains compile with constant stack depth, fixing a stack overflow on 1000-statement graphs in MSVC Debug; the D3D12 no-Vulkan fallback is now opt-in with `VICTUS_GPU_D3D12_FALLBACK=1` (ADR-0483).
 - Prefab instances can override single list entries (ADR-0482): editing one point of a route or one gradient key records `field[index]` instead of the whole list, so prefab changes to the other entries still arrive. Apply writes just that entry; reverting the list reverts its entries.
 
