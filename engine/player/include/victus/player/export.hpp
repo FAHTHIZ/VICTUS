@@ -35,6 +35,10 @@ struct ExportOptions {
     // textures of linear-filtered materials get BC7 (desktop) or ASTC 4x4 (android), using about
     // a quarter of the GPU memory. Results are cached in .victus/export_cache.
     bool compress_textures{true};
+    // Packaging (ADR-0437): "app" wraps the export in a macOS application bundle
+    // (<output>/<Name>.app, see bundle.hpp), "none" keeps the plain folder. "auto" (default):
+    // "app" when a macOS host ships its player, else "none".
+    std::string bundle{"auto"};
     // Pack compression (ADR-0154): zstd per entry, entries that do not shrink by 3 % stay raw.
     bool compress{true};
     int compression_level{12};
@@ -50,6 +54,7 @@ struct ExportReport {
     std::uint64_t pack_bytes{0};      // size of game.vpak on disk
     fs::Path pack;
     fs::Path executable;              // empty when include_player is false
+    fs::Path bundle;                  // the .app folder of a macOS bundle export, else empty
     std::size_t plugins{0};           // native plugins copied to game/plugins (ADR-0078)
     std::string target{"all"};
     std::uint64_t cooked_bytes_in{0};  // cooked asset bytes before the target profile
@@ -63,6 +68,8 @@ struct ExportReport {
 // The texture profile an export uses: `target` itself, or for "auto"/empty "desktop" when the
 // desktop player is shipped (its GPUs sample BC, not ASTC) and "all" for a pack-only export.
 [[nodiscard]] std::string resolve_export_target(std::string_view target, bool include_player);
+// "app" or "none" for ExportOptions::bundle ("auto" resolves for the host); empty when invalid.
+[[nodiscard]] std::string resolve_export_bundle(std::string_view bundle, bool include_player);
 
 // Imports stale assets, validates every scene and script, then writes the export.
 [[nodiscard]] Result<ExportReport> export_game(const ExportOptions& options);

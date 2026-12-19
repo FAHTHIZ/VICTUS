@@ -9,6 +9,7 @@
 #include "victus/audio/audio.hpp"
 #include "victus/core/pack.hpp"
 #include "victus/gameplay/gameplay.hpp"
+#include "victus/player/bundle.hpp"
 #include "victus/player/export.hpp"
 #include "victus/player/player.hpp"
 #include "victus/player/video.hpp"
@@ -625,4 +626,70 @@ TEST_CASE("video: a recording needs a frame count and a frame rate dividing 60 (
     r = victus::player::run(o);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().message.find("divide 60") != std::string::npos);
+}
+
+TEST_CASE("export: --bundle app writes a macOS application bundle the player finds its game in (ADR-0437)") {
+    TempDir tmp("victus_export_app");
+    const fs::Path src = make_project(tmp.path);
+    REQUIRE(fs::write_text_atomic(src / "CREDITS.md", "# Asset credits\n").ok());
+    const fs::Path fake_player = tmp.path / "fake_player";
+    REQUIRE(fs::write_text_atomic(fake_player, "#!/bin/sh\n").ok());
+    player::ExportOptions o;
+    o.project = src;
+    o.output = tmp.path / "out";
+    o.player_executable = fake_player;
+    o.executable_name = "Space Game";
+    o.bundle = "app";
+    auto r = player::export_game(o);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    const fs::Path app = tmp.path / "out" / "Space_Game.app";
+    CHECK(r->bundle == app);
+    CHECK(r->executable == app / "Contents" / "MacOS" / "Space_Game");
+    CHECK(std::filesystem::is_regular_file(r->executable));
+    const fs::Path res = app / "Contents" / "Resources";
+    CHECK(std::filesystem::is_regular_file(res / "game" / "game.vpak"));
+    CHECK(std::filesystem::is_regular_file(res / "export.json"));
+    CHECK(std::filesystem::is_regular_file(res / "THIRD_PARTY_NOTICES.txt"));
+    CHECK(std::filesystem::is_regular_file(res / "CREDITS.md"));
+    CHECK_FALSE(std::filesystem::exists(tmp.path / "out" / "game"));
+    auto plist = fs::read_text(app / "Contents" / "Info.plist");
+    REQUIRE(plist.ok());
+    CHECK(plist->find("<key>CFBundleExecutable</key><string>Space_Game</string>") != std::string::npos);
+    CHECK(plist->find("<key>CFBundleIconFile</key><string>Space_Game.icns</string>") != std::string::npos);
+    auto icns = fs::read_binary(res / "Space_Game.icns");
+    REQUIRE(icns.ok());
+    REQUIRE(icns->size() > 8);
+    CHECK(std::string(icns->begin(), icns->begin() + 4) == "icns");
+    const std::uint32_t total = (std::uint32_t{(*icns)[4]} << 24) | (std::uint32_t{(*icns)[5]} << 16) | (std::uint32_t{(*icns)[6]} << 8) | (*icns)[7];
+    CHECK(total == icns->size());
+    // The player run from Contents/MacOS finds Contents/Resources/game; pack options read the
+    // manifest next to it (signing key).
+    CHECK(player::default_game_folder(app / "Contents" / "MacOS") == res / "game");
+    CHECK(player::pack_open_options(res / "game", "").ok());
+    // Re-exporting into the same folder is allowed (it holds a previous bundle export).
+    CHECK(player::export_game(o).ok());
+}
+
+TEST_CASE("export: bundle helpers (ADR-0437)") {
+    CHECK(player::bundle_identifier("My Game!") == "io.victus.game.my-game");
+    CHECK(player::bundle_identifier("***") == "io.victus.game.game");
+    const std::string plist = player::macos_info_plist("Tom & Jerry", "Tom_Jerry", "io.victus.game.tom-jerry", "Tom_Jerry.icns", "1.0");
+    CHECK(plist.find("Tom &amp; Jerry") != std::string::npos);
+    CHECK(plist.find("APPL") != std::string::npos);
+    CHECK(player::resolve_export_bundle("none", true) == "none");
+    CHECK(player::resolve_export_bundle("app", false) == "app");
+    CHECK(player::resolve_export_bundle("zip", true).empty());
+#if defined(__APPLE__)
+    CHECK(player::resolve_export_bundle("auto", true) == "app");
+#else
+    CHECK(player::resolve_export_bundle("auto", true) == "none");
+#endif
+    CHECK(player::resolve_export_bundle("auto", false) == "none");
+    // A non-square icon is centred on a transparent square.
+    render::Image wide{40, 10, std::vector<std::uint8_t>(40 * 10 * 4, 255)};
+    auto icns = player::make_icns(wide);
+    REQUIRE(icns.ok());
+    CHECK_FALSE(player::make_icns(render::Image{}).ok());
+    TempDir tmp("victus_bundle_folder");
+    CHECK(player::default_game_folder(tmp.path) == tmp.path / "game");
 }
