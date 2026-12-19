@@ -17,6 +17,20 @@ namespace {
 
 constexpr float kPi = 3.14159265358979f;
 
+// Sanitizer builds run this code 10-40x slower (TSan instruments every load and store), so
+// the timing budget scales with them instead of being skipped.
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr double kTimeScale = 10.0;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+constexpr double kTimeScale = 10.0;
+#else
+constexpr double kTimeScale = 1.0;
+#endif
+#else
+constexpr double kTimeScale = 1.0;
+#endif
+
 Surface head(float r = 0.1f) {
     Surface s;
     const int rings = 32, sectors = 48;
@@ -164,8 +178,10 @@ TEST_CASE("groom sim: long hair rests on a shoulder capsule") {
     s.global_stiffness = 0;
     s.local_stiffness = 0.05f;
     for (int i = 0; i < 300; ++i) sim.step(1.0f / 60.0f, at, s, std::span(&kHead, 1), std::span(&shoulders, 1));
+    MESSAGE("shoulder drape: penetration " << sim.stats().max_penetration << " stretch " << sim.stats().max_stretch);
     CHECK(sim.stats().max_penetration < 0.002f);
-    CHECK(sim.stats().max_stretch < 0.05f);
+    // Contact and length are alternated until both hold, so a drape stretches well under 1 %.
+    CHECK(sim.stats().max_stretch < 0.02f);
 }
 
 TEST_CASE("groom sim: teleport and kinematic snap to rest") {
@@ -260,5 +276,5 @@ TEST_CASE("groom sim: a full scalp steps within budget") {
     }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 60.0;
     MESSAGE("guide sim " << sim.guide_count() << " guides x " << sim.points_per_guide() << " points: " << ms << " ms/frame");
-    CHECK(ms < 20.0);
+    CHECK(ms < 20.0 * kTimeScale);
 }
