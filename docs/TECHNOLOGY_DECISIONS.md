@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0420: Viewport camera bookmarks are per scene and local to the project checkout
+**Status:** Accepted (2026-12-19).
+**Context:** Large scenes need quick jumps between views. Unreal stores viewport bookmarks with Ctrl+number and recalls them with the number; in VICTUS the bare number keys already pick terrain brush modes.
+**Decision:** Ctrl+Shift+1..9 stores the whole editor camera (3D orbit target, distance, yaw and pitch; 2D position, zoom, rotation and view height) and Ctrl+1..9 recalls it. Edit > Camera Bookmarks and the command palette expose the same slots. Bookmarks are keyed by scene path (unsaved scenes share one key) in `.victus/camera_bookmarks.json`, read on demand, so they survive restarts without touching scene files or version control.
+**Consequences:** Bookmarks are not shared with teammates and do not follow a scene that is renamed; a missing or unreadable file means no bookmarks.
+
+### ADR-0419: Drop to Floor settles the selection on bounds and terrain below it
+**Status:** Accepted (2026-12-19).
+**Context:** Placing props on floors, tables and terrain needed manual Y edits. Unreal's End key and Unity's surface snapping put objects on what is underneath.
+**Decision:** `Editor::drop_to_floor()` moves each selected root (a selected entity without a selected ancestor) by a world-space Y offset so that the bottom of its subtree's world bounds meets the highest surface below the bounds centre. Surfaces are the picking bounds of every other entity with a mesh, sprite or tilemap (oriented, via the same slab test as picking), skipping boxes the ray starts inside, plus `terrain::raycast`. The move keeps rotation and scale and is recorded as one undo step. It is bound to End, Edit > Drop to Floor and the command palette, and is unavailable in 2D scenes and Play mode.
+**Consequences:** Placement is against bounds, not triangles, so an object dropped onto an irregular mesh rests on its bounding box; physics colliders without a mesh are not surfaces. Objects with nothing below them stay where they are and the Studio says so.
+
 ### ADR-0418: Post-process volumes blend over the scene Environment
 
 **Status:** Accepted (2026-12-19).

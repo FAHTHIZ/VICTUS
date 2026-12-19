@@ -3424,3 +3424,95 @@ TEST_CASE("start screen: sample.json gives samples a beginner summary, tags and 
     std::error_code ec;
     sfs::remove_all(samples, ec);
 }
+
+TEST_CASE("studio: Drop to Floor rests the selection on the surface below, as one undo step") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Drop", "Drop", "3d").ok());
+    h.ed->new_scene();
+    h.frames(1);
+    scene::Scene& s = h.ed->edit_scene();
+    // A 10x1x10 slab whose top is at y = 0.5, a cube high above it and a second cube above that.
+    const scene::Entity floor = h.ed->create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(floor)->position = {0, 0, 0};
+    s.world().get<scene::Transform>(floor)->scale = {10, 1, 10};
+    const scene::Entity a = h.ed->create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(a)->position = {1, 6, 0};
+    const scene::Entity child = h.ed->create_entity(editor::Primitive::Sphere, a);
+    s.world().get<scene::Transform>(child)->position = {0, 2, 0};
+    const scene::Entity b = h.ed->create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Transform>(b)->position = {1, 20, 0};
+    s.update_transforms();
+
+    // Nothing selected: nothing happens.
+    h.ed->clear_selection();
+    CHECK(h.ed->drop_to_floor() == 0);
+
+    // The cube (and its child) settle onto the slab: the cube's bottom (y - 0.5) meets y = 0.5.
+    h.ed->select(a);
+    CHECK(h.ed->drop_to_floor() == 1);
+    CHECK(s.world().get<scene::Transform>(a)->position.y == doctest::Approx(1.0f).epsilon(1e-4));
+    CHECK(s.world().get<scene::Transform>(child)->position.y == doctest::Approx(2.0f)); // local, unchanged
+    CHECK(h.ed->drop_to_floor() == 0); // already resting
+
+    // The upper cube lands on the child sphere (world y = 3, top at 3.5), the highest surface below it.
+    h.ed->select(b);
+    CHECK(h.ed->drop_to_floor() == 1);
+    CHECK(s.world().get<scene::Transform>(b)->position.y == doctest::Approx(4.0f).epsilon(1e-4));
+
+    // One undo step each.
+    h.ed->undo();
+    CHECK(s.world().get<scene::Transform>(b)->position.y == doctest::Approx(20.0f));
+    h.ed->undo();
+    CHECK(s.world().get<scene::Transform>(a)->position.y == doctest::Approx(6.0f));
+    h.ed->redo();
+    CHECK(s.world().get<scene::Transform>(a)->position.y == doctest::Approx(1.0f).epsilon(1e-4));
+
+    // Nothing below (off the slab's edge, no terrain): stays put.
+    s.world().get<scene::Transform>(b)->position = {50, 20, 0};
+    s.update_transforms();
+    CHECK(h.ed->drop_to_floor() == 0);
+    CHECK(s.world().get<scene::Transform>(b)->position.y == doctest::Approx(20.0f));
+}
+
+TEST_CASE("studio: camera bookmarks store and recall the view per scene and persist") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    CHECK_FALSE(h.ed->store_camera_bookmark(1)); // no project
+    REQUIRE(h.ed->create_project(h.dir / "Marks", "Marks", "3d").ok());
+    h.frames(1);
+    editor::EditorCamera& cam = h.ed->camera();
+    CHECK(h.ed->camera_bookmark_slots().empty());
+    CHECK_FALSE(h.ed->recall_camera_bookmark(3));
+    CHECK_FALSE(h.ed->store_camera_bookmark(0));
+    CHECK_FALSE(h.ed->store_camera_bookmark(10));
+
+    cam.target = {4, 1, -2};
+    cam.distance = 7.5f;
+    cam.yaw = 1.25f;
+    cam.pitch = -0.3f;
+    REQUIRE(h.ed->store_camera_bookmark(3));
+    cam.target = {0, 0, 0};
+    cam.distance = 30.0f;
+    cam.yaw = 0.0f;
+    REQUIRE(h.ed->store_camera_bookmark(7));
+    CHECK(h.ed->camera_bookmark_slots() == std::vector<int>{3, 7});
+
+    REQUIRE(h.ed->recall_camera_bookmark(3));
+    CHECK(cam.target.x == doctest::Approx(4.0f));
+    CHECK(cam.target.z == doctest::Approx(-2.0f));
+    CHECK(cam.distance == doctest::Approx(7.5f));
+    CHECK(cam.yaw == doctest::Approx(1.25f));
+    CHECK(cam.pitch == doctest::Approx(-0.3f));
+    REQUIRE(h.ed->recall_camera_bookmark(7));
+    CHECK(cam.distance == doctest::Approx(30.0f));
+
+    // Kept on disk in the project's .victus folder.
+    CHECK(sfs::exists(h.dir / "Marks" / ".victus" / "camera_bookmarks.json"));
+    // Another scene has its own slots.
+    h.ed->new_scene();
+    CHECK(h.ed->camera_bookmark_slots().empty());
+    CHECK_FALSE(h.ed->recall_camera_bookmark(3));
+}

@@ -7,6 +7,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Viewport camera bookmarks in the Studio (like Unreal's): Ctrl+Shift+1 to 9 store the editor camera and Ctrl+1 to 9 return to it, per scene, from Edit > Camera Bookmarks or the command palette too; they are kept in `.victus/camera_bookmarks.json` (ADR-0420).
+- Drop to Floor in the Studio (like Unreal's End key): End, Edit > Drop to Floor or the command palette moves each selected object, with its children, straight down until its bounds rest on the mesh bounds or terrain below it, as one undo step; objects with nothing below stay put (ADR-0419).
 - Post-process volumes (like Unity's Volume and Unreal's PostProcessVolume): a `PostProcessVolume` box, or a global one, overrides exposure, colour grading, vignette, bloom, lens effects, distance fog and ambient occlusion while the camera is inside, fading in over `blend_distance`, with `weight` and `priority` for overlapping volumes (ADR-0418).
 - NavLink component (like Unity's NavMesh Link and Unreal's Nav Link Proxy): agents path across gaps, off ledges and up ladders between its start and end points, one-way or both ways, in single-tile and tiled navmeshes, including CharacterController agents; the navmesh view draws links and `entity:nav_state().on_link` reports a crossing (ADR-0417).
 - `victus strings <project> [--write]` adds every dialogue `#id` (and `speaker.<Name>`) missing from the default locale's string table, with the screenplay text, without changing existing entries; it exits 3 when keys are missing so CI can catch them (ADR-0416).
