@@ -370,19 +370,15 @@ function(victus_fetch_noise_c)
         ${d}/protocol/names.c ${d}/protocol/patterns.c ${d}/protocol/randstate.c
         ${d}/protocol/signstate.c ${d}/protocol/symmetricstate.c ${d}/protocol/util.c
         ${d}/backend/ref/cipher-aesgcm.c ${d}/backend/ref/cipher-chachapoly.c
-        ${d}/backend/ref/dh-curve25519.c ${d}/backend/ref/dh-curve448.c ${d}/backend/ref/dh-newhope.c
+        ${d}/backend/ref/dh-curve25519.c
         ${d}/backend/ref/hash-blake2b.c ${d}/backend/ref/hash-blake2s.c ${d}/backend/ref/hash-sha256.c
         ${d}/backend/ref/hash-sha512.c ${d}/backend/ref/sign-ed25519.c
         ${d}/crypto/aes/rijndael-alg-fst.c ${d}/crypto/blake2/blake2b.c ${d}/crypto/blake2/blake2s.c
         ${d}/crypto/chacha/chacha.c ${d}/crypto/donna/poly1305-donna.c ${d}/crypto/ghash/ghash.c
-        ${d}/crypto/curve448/curve448.c ${d}/crypto/goldilocks/src/p448/arch_32/p448.c
-        ${d}/crypto/newhope/batcher.c ${d}/crypto/newhope/error_correction.c ${d}/crypto/newhope/fips202.c
-        ${d}/crypto/newhope/newhope.c ${d}/crypto/newhope/ntt.c ${d}/crypto/newhope/poly.c
-        ${d}/crypto/newhope/precomp.c ${d}/crypto/newhope/reduce.c ${d}/crypto/newhope/crypto_stream_chacha20.c
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/noise_c/unused_dh.c # Curve448 and NewHope left out (MSVC)
         ${d}/crypto/sha2/sha256.c ${d}/crypto/sha2/sha512.c ${d}/crypto/ed25519/ed25519.c)
     target_include_directories(victus_noise_c SYSTEM PUBLIC ${noise_c_SOURCE_DIR}/include)
-    target_include_directories(victus_noise_c PRIVATE ${d} ${d}/protocol ${d}/crypto/goldilocks/src/include
-        ${d}/crypto/goldilocks/src/p448 ${d}/crypto/goldilocks/src/p448/arch_32)
+    target_include_directories(victus_noise_c PRIVATE ${d} ${d}/protocol)
     target_compile_definitions(victus_noise_c PRIVATE ED25519_CUSTOMHASH ED25519_CUSTOMRANDOM)
     set_target_properties(victus_noise_c PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
     target_compile_options(victus_noise_c PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
