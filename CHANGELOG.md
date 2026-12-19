@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- IK chains take a pole and per-joint limits (ADR-0479): `IkConstraint` with `Chain` now bends toward its `pole` entity, and `joint_limits` (joint index, degrees keys) set a cone per joint; `solve_fabrik` gains a `FabrikOptions` overload. Limited chains now apply limits on both FABRIK passes, so they reach targets they used to stall short of.
+
 - Deleting a prefab part now sticks (ADR-0478): the instance records the deletion (`PrefabInstance.removed`, saved only when not empty), so prefab updates, nested resolves and reloads no longer bring the entity back. Revert brings everything back; the instance root's Overrides section lists each deleted entity with Restore; Apply writes the deletion into the prefab; unpacking keeps deletions inside nested instances. Previously a deleted prefab entity silently came back on the next update.
 
 - Physics performance budget tests for destruction, cloth and vehicles (ADR-0476): 320 fragments break in about 15 ms, 10,000 cloth particles step in 1.7 ms, 32 cars in 0.35 ms (Release, 2-core Linux).

@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0479: FABRIK chains take a pole and per-joint limits
+
+Status: Accepted (2026-12-19)
+
+Context: `IkConstraintComponent` with `Chain` ignored `pole` and had one cone limit (`max_bend`) for every joint. A chain bent toward whatever side its animated pose or numerical noise happened to favour, so tails, tentacles and spines could flip between frames or bend sideways, and a stiff base with a loose tip was impossible. Unreal's FABRIK node and Unity's Animation Rigging chain constraint both let a chain be steered; Unreal does it with per-bone rotation limits and pole-style effector hints. Measuring the solver also showed that the existing cone limit was applied only in the forward pass: with a 40 degree limit, a 4-bone chain reaching a target 3 m away stalled 1.16 m short (a fixed point where the forward pass clamps the end away from the target).
+
+Decision:
+- `FabrikOptions` (`max_iterations`, `tolerance`, `max_bend`, `joint_max_bend`, `has_pole`, `pole`) and `solve_fabrik(points, target, options)`. The older positional overload delegates and gives identical results.
+- Pole: before solving, the chain is rotated about the root-to-target axis so its bend points toward the pole (off-axis component). A straight chain first gets a small arc (5 % of its length) toward the pole. Lengths and limits are untouched; FABRIK then converges on the pole's side.
+- Per-joint limits: `joint_max_bend[i]` overrides `max_bend` for the bend at joint i (joint 0 is measured against the first bone's starting direction). Components store them as `joint_limits`, (joint index, degrees) keys sampled like other curves, so a few keys describe a long chain; saved as `"joint_limits"` only when not empty.
+- Limits are applied in the backward pass as well (bend at joint i + 1, around the next bone), which removes the stall: the same 40 degree case now reaches within 3e-5 m in 8 iterations.
+- `ik_lines` draws a line from the chain's middle joint to the pole.
+
+Consequences: chains bend predictably toward an entity that can be animated or scripted. Chains without a pole or per-joint limits behave as before; limited chains now converge where they used to stall, so their poses can differ from earlier releases (closer to the target). Limits are still swing cones without twist, and there is still no viewport gizmo for editing poles or limits; the Inspector edits them as fields.
+
 ### ADR-0478: Deleted prefab parts are kept deleted
 
 Status: Accepted (2026-12-19)
