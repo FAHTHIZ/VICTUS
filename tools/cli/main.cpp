@@ -89,7 +89,7 @@ constexpr const char* kUsage =
     "usage: victus <command> [options]\n"
     "\n"
     "commands:\n"
-    "  new <folder> [--template 3d|2d|simulation|multiplayer] [--name NAME] [--character orion|nova|mannequin_m|mannequin_f|none]\n"
+    "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character orion|nova|mannequin_m|mannequin_f|none]\n"
     "      [--helmet auto|on|off]                                 ...the player's head: helmet or bare (ADR-0247)\n"
     "  templates                                                  list project templates\n"
     "  info <project>                                             show project settings, scenes, assets\n"
@@ -148,7 +148,7 @@ bool wants_help(const std::vector<std::string>& a) {
 int cmd_new(const std::vector<std::string>& a) {
     cli::Parser p("victus new", "Create a project from a template");
     p.positional("folder", "new project folder", true)
-        .option("template", "3d, 2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation or multiplayer", "3d")
+        .option("template", "3d, 2d, empty, empty2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
         .option("character", "starter character for 3d/multiplayer: orion, nova, mannequin_m, mannequin_f or none", "orion")
         .option("helmet", "player character's head: auto (Orion helmeted, Nova bare-headed), on or off", "auto")

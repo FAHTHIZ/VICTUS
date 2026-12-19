@@ -91,6 +91,14 @@ bool component_card(const char* label, Icon ic, ImVec4 accent, bool* keep, std::
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(3);
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    {
+        // Demo pointer target (ADR-0490): "card." + the component's id (after ###) or label.
+        const std::string_view full(label);
+        const auto hashes = full.find("###");
+        const std::string_view key = hashes == std::string_view::npos ? std::string_view(label, static_cast<std::size_t>(end - label))
+                                                                      : full.substr(hashes + 3);
+        mark_anchor(("card." + std::string(key)).c_str());
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(a, ImVec2(a.x + 3.0f, b.y), ImGui::GetColorU32(accent), tk::kRadiusSmall, ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft);
     const float x = a.x + st.FramePadding.x + ih + st.ItemInnerSpacing.x; // after the arrow

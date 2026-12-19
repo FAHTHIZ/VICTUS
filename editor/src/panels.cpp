@@ -1400,6 +1400,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
                                                            : ui::with_alpha(ui::tokens::kInfo, 0.78f));
     const bool open = ImGui::TreeNodeEx("##node", flags, "%*s%s", pad, "", n ? n->value.c_str() : "Entity");
     if (tinted) ImGui::PopStyleColor();
+    if (n) kit::mark_anchor(("entity." + n->value).c_str()); // demo pointer target (ADR-0490)
     if (hierarchy_scroll_ && !selection_.empty() && selection_.back() == id) {
         ImGui::SetScrollHereY(0.4f);
         hierarchy_scroll_ = false;
@@ -1578,7 +1579,10 @@ void Editor::draw_hierarchy() {
     namespace tk = ui::tokens;
     bool auto_open = false; // open_add_menu(): after the workspace settles
     if (hierarchy_open_add_ > 0) auto_open = --hierarchy_open_add_ == 0;
+    kit::mark_anchor("panel.hierarchy", ImGui::GetWindowPos(),
+                     ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
     if (kit::icon_text_button("Add", kit::Icon::Plus, true, true) || auto_open) ImGui::OpenPopup("##add");
+    kit::mark_anchor("hierarchy.add"); // demo pointer target (ADR-0490)
     kit::tooltip("Add something to the scene: a shape, light, camera, sprite or terrain");
     if (ImGui::BeginPopup("##add")) {
         draw_create_entity_items(kNullEntity);
@@ -2417,6 +2421,8 @@ void Editor::draw_inspector() {
         return;
     }
     prune_selection();
+    kit::mark_anchor("panel.inspector", ImGui::GetWindowPos(),
+                     ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
     const Entity e = selected();
     if (e.is_null()) {
         kit::empty_state(kit::Icon::Entity, "Nothing selected",
@@ -2555,6 +2561,8 @@ void Editor::draw_assets() {
         return;
     }
     assets_focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !asset_focus_.is_nil();
+    kit::mark_anchor("panel.assets", ImGui::GetWindowPos(),
+                     ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
     handle_asset_shortcuts();
     std::vector<assets::AssetRecord> all = db_ ? db_->records() : std::vector<assets::AssetRecord>{};
     std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.path < b.path; });

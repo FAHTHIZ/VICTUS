@@ -210,6 +210,7 @@ bool Editor::draw_add_component(Entity e) {
         add_component_filter_.clear();
         ImGui::OpenPopup("##addcomp");
     }
+    kit::mark_anchor("inspector.add_component"); // demo pointer target (ADR-0490)
     kit::tooltip("Give this entity more abilities: physics, sound, AI, effects, UI and more");
     ImGui::SetNextWindowSizeConstraints(ImVec2(340, 0), ImVec2(420, 480));
     if (!ImGui::BeginPopup("##addcomp")) return false;
