@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Soft 2D shadows: `Light2D` gains `shadow_softness`, the size of the light source in world units. Above 0, 2D shadow edges soften with a penumbra that is sharp where the shadow meets its caster and widens behind it, like a real lamp (contact hardening); 0 keeps the hard edges (ADR-0422).
 - LineRenderer component (like Unity's LineRenderer): a camera-facing ribbon through a list of points in entity or world space, with width and colour from start to end along its length, loop, glow intensity, additive blending, an optional texture and soft depth fade; drawn in the particle pass. Reflected components gain a `Vec3List` field kind for point lists, edited row by row in the Inspector (ADR-0421).
 - Viewport camera bookmarks in the Studio (like Unreal's): Ctrl+Shift+1 to 9 store the editor camera and Ctrl+1 to 9 return to it, per scene, from Edit > Camera Bookmarks or the command palette too; they are kept in `.victus/camera_bookmarks.json` (ADR-0420).
 - Drop to Floor in the Studio (like Unreal's End key): End, Edit > Drop to Floor or the command palette moves each selected object, with its children, straight down until its bounds rest on the mesh bounds or terrain below it, as one undo step; objects with nothing below stay put (ADR-0419).

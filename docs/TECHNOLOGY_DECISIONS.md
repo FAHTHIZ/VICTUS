@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0422: Soft 2D shadows with contact hardening
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** 2D shadows (ADR-0255) were a binary mask: every edge was one aliased pixel wide, whatever the size of the lamp or the distance from the caster. Lit 2D games (Godot's PCF filters, Unity URP's Light 2D shadow softness) soften these edges, and a real light source of any size gives a penumbra that is sharp where the shadow touches its caster and wider further away.
+
+**Decision:** `Light2D::shadow_softness` (and the `Light2D` component's `shadow_softness`) is the radius of the light's emitting disc in world units; 0 keeps the hard mask exactly as before. The shadow mask becomes RGBA8: red is still the mask and green the distance from the light to the caster edge each volume was extruded from, over the light's radius (each extruded vertex keeps its edge vertex's distance, so it is constant along every shadow ray). When softness is above 0, `light2d.frag` runs a PCSS-style filter: a 16-tap blocker search over a disc of three source radii finds the average occluder distance, the penumbra is source size x (receiver - occluder) / occluder by similar triangles, and a 24-tap golden-angle disc of that width over the bilinearly sampled mask gives the shadow amount. The filter radius is capped at 48 target pixels. Taps are fixed (no noise), so frames are deterministic without TAA.
+
+**Consequences:** Shadows get soft, distance-dependent edges in one parameter, with no extra pass. A soft shadowed light costs about 40 mask fetches per covered pixel instead of one. Overlapping volumes keep the last-drawn caster's distance, so the penumbra of a thick caster is measured from its front or back edge, not always the nearest. Lit caster interiors (non-self-shadowing casters) take part in the filter, so their rim darkens slightly where the penumbra crosses it. Very large sources hit the 48-pixel cap and stop widening. The mask is 8-bit, so occluder distance has 256 steps over the light's radius.
+
 ### ADR-0421: LineRenderer reuses the particle ribbon pass and adds a Vec3List field kind
 **Status:** Accepted (2026-12-19).
 **Context:** Unity's LineRenderer and Unreal's spline/beam meshes cover lasers, ropes, cables and aiming guides. VICTUS already draws camera-facing ribbons for particle trails (`SceneRenderer::submit_ribbons`, ADR-0110) but had no component for authored lines, and reflection had no list of 3D points.
