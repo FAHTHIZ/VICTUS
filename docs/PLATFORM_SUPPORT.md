@@ -9,7 +9,7 @@ What has actually been executed on each platform, as of 2026-11-22 (rows checked
 | Non-GPU test suites | CI + local, all pass | CI, all pass | CI, all pass | Not run (no emulator lane) | — |
 | GPU test suites (rendered output pixel-probed) | Vulkan via lavapipe, CI + local; the whole GPU suite also runs on the OpenGL ES 3.0 backend (Mesa llvmpipe through EGL, compute tests skipped) plus a GLES player smoke run | Skipped: no Vulkan device on CI runners | Metal on CI's Apple GPU (paravirtualised), pass | Not run | — |
 | Sanitizers | ASan + UBSan, TSan on non-GPU suites (CI, local) | — | — | — | — |
-| Graphics backend | Vulkan; OpenGL ES 3.0 fallback (ADR-0144) | Vulkan only (no DXIL is generated, so D3D12 cannot be used) | Metal | Vulkan, with an OpenGL ES 3.0 fallback when Vulkan is missing (ADR-0144); no compute on GLES | — |
+| Graphics backend | Vulkan; OpenGL ES 3.0 fallback (ADR-0144) | Vulkan by default; Direct3D 12 with `VICTUS_GPU_DRIVER=direct3d12` or when no Vulkan driver exists (ADR-0466; precompiled shaders only, so no terrain, eye or custom surface shading yet; CI runs it on WARP, informational) | Metal | Vulkan, with an OpenGL ES 3.0 fallback when Vulkan is missing (ADR-0144); no compute on GLES | — |
 | Editor | Used daily (local, Xvfb in tests) | Builds; never launched interactively | Builds; never launched interactively | Not a target | — |
 | `victus export` | Verified (smoke test runs the export) | Builds; export path exercised by tests | Builds; export path exercised by tests | APK via Gradle from an export, CI build only | — |
 | Audio output | miniaudio; tests mix with no device (`VICTUS_NO_AUDIO=1`) | Same | Same | AAudio/OpenSL via miniaudio, never heard on a device | — |

@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0466: DXIL for the built-in shaders and an opt-in Direct3D 12 device
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** SDL_GPU has a Direct3D 12 backend, but VICTUS embedded only SPIR-V, MSL and GLSL ES, so a Windows machine without a Vulkan driver (some Intel and Qualcomm laptops, Windows on Arm, VMs, Windows CI runners) had no GPU device at all, and the D3D12 path could never be tested. The completion matrix (plan item 4) listed this. Running the Vulkan SPIR-V through SPIRV-Cross's HLSL backend (shader model 6.0) and DXC compiled 63 of the 68 base shaders. The 5 failures were name collisions: HLSL turns uniform-block members into globals named `<instance>_<member>`, so `u.shadow` collides with `uniform sampler2D u_shadow`.
+
+**Decision.**
+- `tools/shaders/compile_shaders.py` adds a DXIL blob per shader (all 74 variants, including the fp16, reactive and strand variants): glslang SPIR-V, then `spirv-cross --hlsl --shader-model 60`, then `dxc -T vs_6_0|ps_6_0|cs_6_0 -E main -Qstrip_reflect`. If DXC rejects the HLSL, the shader is retried from SPIR-V with debug names stripped (`spirv-opt --strip-debug`), which removes the collisions without renaming anything in the GLSL. SPIRV-Cross maps descriptor set N and binding B to register B in space N, which is already SDL_GPU's D3D12 layout (vertex t/s space0 and b space1, fragment t/s space2 and b space3, compute read-only t space0, read-write u space1, uniforms b space2), so no remapping is needed. A `// dxil rev=N` marker regenerates only the DXIL of cached shaders, the same way as the GLSL ES output. Output is deterministic for one DXC build.
+- DXC is a build-time tool and never linked or shipped. `tools/shaders/fetch_dxc.py` downloads release v1.10.2611 (Linux and Windows x64 archives pinned by SHA-256) and the generator warns when another version is used. The Linux package contains the validator (`libdxil.so`), so every container is validated and signed, which D3D12 requires outside developer mode.
+- `BuiltinShader` gains a `dxil` span. `rhi::Device::create_shader` and `create_compute_pipeline` use DXIL with entry point `main` when the device accepts it.
+- SDL tries D3D12 before Vulkan, so offering DXIL unconditionally would silently move every Windows user off the validated Vulkan path. DXIL is offered only when D3D12 is asked for (`DeviceDesc::preferred_driver = "direct3d12"`, `VICTUS_GPU_DRIVER=direct3d12`, or SDL's `SDL_GPU_DRIVER` hint), or as a last resort when no Vulkan/Metal device can be created and no driver was named. `VICTUS_GPU_DRIVER` now selects any SDL_GPU driver by name (before, it selected only `gles`).
+
+**Consequences.** Windows can run on D3D12 for the built-in renderer. A regression test checks that every built-in shader embeds a signed DXBC container whose DXIL program header names the right stage and shader model 6.0. The Windows CI lanes run the GPU suite on D3D12 with the WARP software adapter, informational until green runs are recorded. Runtime-compiled surface shaders produce only SPIR-V/MSL/GLSL ES, so on D3D12 they fail with "has no bytecode for backend direct3d12" (logged). That covers custom surface shaders, material graphs and the built-in terrain and eye shading, which are surface shaders too, so D3D12 is not yet a complete backend for 3D worlds with terrain or characters. Bundling DXC (about 25 MB) for runtime compilation is future work. No physical Windows GPU has run the D3D12 path yet. The generated shader library grows from 7.1 MB to 10.3 MB of source.
+
 ### ADR-0465: glTF meshopt compression and KHR_texture_transform at import
 
 **Status:** Accepted (2026-12-19).

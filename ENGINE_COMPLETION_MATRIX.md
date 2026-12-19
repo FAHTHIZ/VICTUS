@@ -19,8 +19,8 @@
 | Scene, prefabs, serialization (`scene`) | Usable | P | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 29 tests + editor tests | Per-array-element prefab overrides; nested-prefab entity deletion; world-cell editing in Studio |
 | World streaming (`world`) | Experimental | P | Y | P | Y | N | Y | P | P | P | P | N | P | 14 tests; CLI smoke partitions and exports a world | Data layers, cross-cell references, server-side cell ownership, cell editing in Studio |
 | Platform layer: SDL3 window/input/lifecycle (`platform`) | Usable on desktop Linux | Y | Y | - | Y | Y | - | P | P | Y | - | P | Y | 4 tests; input injection in editor/player tests | Windows/macOS never used interactively; Android never run on a device |
-| RHI on SDL_GPU (`rhi`) | Usable on Vulkan (lavapipe), Metal (CI virtual GPU), GLES 3 (llvmpipe) | P | Y | - | Y | - | - | P | Y | Y | P | P | Y | Exercised by the 383 render GPU tests | No DXIL so no D3D12; no GPU timestamps; device loss inferred; no physical-GPU run |
-| Shader compiler (`shadercompiler`, `tools/shaders`) | Usable | P | Y | P | Y | - | Y | P | P | Y | N | P | Y | CI `shaders --check`; render tests | No DXIL column; runtime surface shaders compile on the render thread with no disk cache |
+| RHI on SDL_GPU (`rhi`) | Usable on Vulkan (lavapipe), Metal (CI virtual GPU), GLES 3 (llvmpipe) | P | Y | - | Y | - | - | P | Y | Y | P | P | Y | Exercised by the 383 render GPU tests | D3D12 opt-in with built-in DXIL (ADR-0466), runtime surface shaders lack DXIL; no GPU timestamps; device loss inferred; no physical-GPU run |
+| Shader compiler (`shadercompiler`, `tools/shaders`) | Usable | P | Y | P | Y | - | Y | P | P | Y | N | P | Y | CI `shaders --check`; render tests | DXIL column for all 74 built-ins (ADR-0466); runtime surface shaders have no DXIL and compile on the render thread with no disk cache |
 | 3D rendering (`render`) | Usable for tested paths | P | Y | Y | Y | P | Y | P | Y | Y | P | N | Y | 383 tests with FLIP goldens | Dynamic GI beyond probes/bakes; virtualised geometry; area-light shadows; physical-GPU captures |
 | 2D rendering (`render`, `tilemap`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | tilemap 9 + render 2D goldens; platformer sample | Packed sprite atlases |
 | Materials and shaders (`render`, `assets`) | Usable for tested paths | P | Y | Y | Y | P | Y | P | Y | Y | P | N | Y | Material graph and `.vmat` tests | Coat/sheen/anisotropy textures; screen-space subsurface |
@@ -63,7 +63,7 @@
 | CI on `main` | Linux/Windows Debug+Release, Android, sanitizers, headless pass. macOS Debug/Release and clang-tidy failed at `1bcaeb19` (macOS `.app` export layout in two tests, a file-walk race, one use-after-move warning); fixed at `38fb2c02`, see the session log |
 | Physical GPU (any vendor) | None. Every golden was produced on lavapipe/llvmpipe or CI's virtual Apple GPU |
 | Physical Android device | None. The APK is built only |
-| Windows rendering | Never executed (no Vulkan on CI runners, no DXIL for D3D12) |
+| Windows rendering | D3D12 on WARP wired into CI (informational, ADR-0466); no result recorded yet; no physical Windows GPU run |
 | Shipped external game | None |
 
 ## Dependency-aware execution plan
@@ -75,7 +75,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 1 | Green CI on `main` (macOS export tests, clang-tidy) | - | Every `VICTUS CI` job passes on a `main` push | Fix pushed at `38fb2c02`; waiting for CI |
 | 2 | glTF meshopt compression and `KHR_texture_transform` (graphics item 4) | - | Meshopt fixture decodes to the same vertices/triangles as the uncompressed file; spec examples of the transform pass; corrupt streams fail with a message | Done (ADR-0465): local Release run, victus_asset_tests 128/128 cases, victus_robustness_tests 16/16 |
 | 3 | stb security bump (BMP/GIF/empty-image fixes) | - | Pin updated, hash verified, parser fuzz cases still pass | Done: `21866938` (stb_image 2.34); `victus_deps.py check` clean; fuzz run pending local build |
-| 4 | DXIL for built-in shaders, D3D12 opt-in (graphics item 1) | 1 | `compile_shaders.py --check` green with a DXIL column; `SDL_GPU_DRIVER=direct3d12` passes GPU tests on WARP in CI | Open |
+| 4 | DXIL for built-in shaders, D3D12 opt-in (graphics item 1) | 1 | `compile_shaders.py --check` green with a DXIL column; `VICTUS_GPU_DRIVER=direct3d12` passes GPU tests on WARP in CI | Generator and RHI done, 74/74 shaders validated by dxc, DXBC header test added (ADR-0466); WARP CI result pending |
 | 5 | Windows GPU tests through mesa-dist-win lavapipe (graphics item 2) | 1 | `victus_gpu_tests` runs on `windows-latest` | Open |
 | 6 | Disk shader cache and off-render-thread surface-shader compile (graphics item 7) | - | Second load of a project with surface shaders runs zero glslang compiles | Open |
 | 7 | Compressed textures by default for 3D material imports without slowing `victus new` (graphics item 3) | - | New 3D project imports BC7 material maps; `victus new` time within 10% of today | Open |
@@ -88,4 +88,5 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
 | 2026-12-19 | `38fb2c02` | CI: macOS export tests read the `.app` bundle; asset walks tolerate vanishing atomic-save temp files; clang-tidy use-after-move | CI run on `main` (see GitHub Actions for `38fb2c02`) |
-| 2026-12-19 | (this commit) | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |
+| 2026-12-19 | `7aa93ebe` | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |
+| 2026-12-19 | (this commit) | DXIL for all 74 built-in shader variants, opt-in Direct3D 12 device, Windows WARP CI step (ADR-0466) | `shader compiler: built-in shaders carry validated DXIL for their stage` (local: 4/4 shader-compiler cases, 2154 assertions); WARP lane result pending |
