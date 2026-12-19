@@ -972,6 +972,14 @@ public:
     void stop();
     [[nodiscard]] PlayState play_state() const noexcept { return play_state_; }
 
+    // Fixed-step interpolation in play mode (ADR-0432): smooth physics motion on displays whose
+    // rate is not a multiple of the fixed rate. The Studio executable turns it on for interactive
+    // runs; tests and --frames runs keep exact simulated poses. Ignored while recording,
+    // replaying or hosting.
+    void set_play_interpolation(bool on) noexcept { play_interpolation_ = on; }
+    [[nodiscard]] bool play_interpolation() const noexcept { return play_interpolation_; }
+    [[nodiscard]] const gameplay::Simulation& play_simulation() const noexcept { return sim_; }
+
     // ---- network play (Play > Play as Host, Window > Network) ----
     // Validated (link conditions parse, a password needs encryption); applies to the next Play.
     [[nodiscard]] Status set_net_settings(NetPlaySettings settings);
@@ -1598,6 +1606,7 @@ private:
     void draw_network_section(scene::Entity e);
     NetPlaySettings net_settings_;
     std::unique_ptr<net::NetServer> play_server_; // listen server of a hosted play session
+    bool play_interpolation_{false};
     std::vector<std::unique_ptr<EditorClient>> play_clients_; // in-editor players (editor_clients.cpp)
     std::size_t view_peer_{0};
     gameplay::InputSource* game_input_override_{nullptr};

@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0432: Fixed-step physics interpolation
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Physics and every FixedUpdate system run at a fixed 60 Hz while frames arrive at the display rate. On a 144 Hz or 165 Hz monitor, a frame runs zero or one fixed steps, so bodies move in uneven jumps (stutter) even at high frame rates. Unity (Rigidbody interpolation), Godot 4 (physics interpolation) and Unreal (async physics smoothing) all show bodies between their last two simulated poses; Victus drew the raw simulated pose.
+
+**Decision.** `gameplay::Simulation::interpolate` (off by default). Before the last fixed step of a tick the simulation copies every Transform; after the steps, entities whose Transform that step changed are shown at `lerp`/`slerp(before, after, accumulator / fixed_dt)` before the Update phase runs, so follow cameras, rendering, audio and UI see the smooth pose. At the start of the next tick the simulated pose is put back, so FixedUpdate systems and physics never see the shown one. If something else changed the Transform in between (a script, the Inspector, a respawn) that change wins and the entity stops interpolating; a step longer than `interpolation_teleport_distance` (5 m) is not smoothed. The player turns it on for real-time windowed runs and keeps it off for `--frames`, `--record`, `--replay`, `--host` and `--connect`; the Studio turns it on for interactive Play (not while recording, replaying or hosting, and not in tests or `--frames` runs).
+
+**Consequences.** Smooth motion at any display rate, at the cost of showing poses up to one fixed step (16.7 ms) behind the simulation, the same trade-off as the other engines. Update systems that read a body's Transform get the shown pose; anything needing the exact one should run in FixedUpdate. Only the entity's own Transform is interpolated: a child of a moving parent follows through its parent, but an entity moved through world-space writes is smoothed in local space. Captures, replays and network sessions are unchanged and stay deterministic.
+
 ### ADR-0431: `.mhm` characters are model assets
 
 **Status:** Accepted (2026-12-19).

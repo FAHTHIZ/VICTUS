@@ -1447,6 +1447,9 @@ std::vector<std::filesystem::path> Editor::captures() const {
 }
 
 void Editor::tick_play(float dt) {
+    // Fixed-step interpolation (ADR-0432) only for live, offline play on a real-time clock:
+    // recordings, replays and network sessions compare or send exact simulated poses.
+    sim_.interpolate = play_interpolation_ && !replay_ && !recording_ && !play_server_ && play_clients_.empty();
     if (replay_) {
         if (replay_->done() || replay_->diverged()) return;
         dt = replay_->begin_tick();

@@ -301,7 +301,34 @@ public:
     // Optional input for systems/scripts; owned by the host (player, editor) and may be null.
     const InputSource* input{nullptr};
 
+    // Fixed-step interpolation (ADR-0432). When on, entities whose Transform changed during the
+    // last fixed step (physics bodies, characters, anything moved in FixedUpdate) are shown
+    // between their poses before and after that step, by how far the frame is into the next
+    // one, so motion is smooth when the display rate is not a multiple of the fixed rate (for
+    // example 144 Hz against 60 Hz physics). The shown pose lags the simulated one by under one
+    // fixed step. Fixed-update systems always see the simulated pose: it is put back before
+    // each tick, unless something else moved the entity meanwhile (a teleport wins). Update and
+    // PostUpdate systems, rendering and audio see the shown pose, as with Unity's Rigidbody
+    // interpolation. Off by default; the player and Studio turn it on for real-time play and keep
+    // it off for fixed-clock runs, recordings, replays and network sessions.
+    bool interpolate{false};
+    // A step that moves an entity further than this (metres) is a teleport and is not smoothed.
+    float interpolation_teleport_distance{5.0f};
+    // Entities shown at an interpolated pose after the last tick.
+    [[nodiscard]] std::size_t interpolated() const noexcept { return shown_.size(); }
+
 private:
+    struct InterpolatedPose {
+        scene::Entity entity;
+        scene::Transform before, after; // around the latest fixed step that moved it
+        scene::Transform shown;         // written to the Transform for this frame
+    };
+    void restore_interpolated(scene::Scene& scene);
+    void show_interpolated(scene::Scene& scene);
+    std::vector<std::pair<scene::Entity, scene::Transform>> before_step_;
+    std::vector<InterpolatedPose> moving_; // entities moved by the latest fixed step
+    std::vector<std::size_t> shown_;       // indices into moving_ written this tick
+
     void run_phase(scene::Scene& scene, Phase phase, const FrameTime& t);
     void build_order();
     std::vector<SystemInfo> systems_;
