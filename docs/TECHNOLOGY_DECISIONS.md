@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0427: ARKit face shapes from MakeHuman's CC0 Faceunits 01 pack
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** Expression (ADR-0364), Eyes and lip sync (ADR-0349) drive ARKit-named blend shapes, but the starter characters carry 26 shapes baked from MakeHuman's bone-based face pose units, and generated humans (ADR-0425) had none. Sculpting 52 shapes per body is not realistic; MakeHuman's community published all 52 ARKit shapes as hm08 targets ("Faceunits 01", CC0, also mirrored in NAVER Anny's data).
+
+**Decision:** `tools/characters/vendor_makehuman.py` fetches the pack's zip pinned by SHA-256, checks that every entry is CC0 and stores the 52 targets gzip-compressed with the pack metadata under `third_party/makehuman/faceunits`. `human::read_face_units` reads them in ARKit order and `assets::build_human_model` adds them to the body as sparse morph targets, positions scaled like the body and normal deltas from re-computed smooth normals. Face clips taken from a starter character have their weight channels mapped onto the 52 shapes by ARKit name, side aware (`eyeBlink_L` drives `eyeBlinkLeft`, `browInnerUp_L` drives `browInnerUp`, `mouthUpperUp` drives both `mouthUpperUp` sides).
+
+**Consequences:** Every generated human has the full ARKit set, so expressions, blinks, gaze lids and lip sync play without per-character work, and ARKit capture data (MediaPipe, Live Link Face) maps one to one. Deltas are applied to the shaped body without per-shape re-fitting, which is exact for the head because the rig's A-pose does not move it. The eyes and teeth helper geometry is not rendered, so `tongueOut` and the jaw shapes move only the skin. The starter characters keep their 26 baked shapes until they are rebuilt on the same data.
+
 ### ADR-0426: TextRender takes string-table keys and project fonts
 
 **Status:** Accepted (2026-12-19).

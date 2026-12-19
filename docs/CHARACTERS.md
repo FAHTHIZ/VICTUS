@@ -306,7 +306,9 @@ weights onto the 60-joint Humanoid, fits the eyes through their `.mhclo` proxy, 
 sockets as the starter pipeline does and copies Orion's clips (retargeted by joint name), so the
 result passes `victus character-check` and plays the shared controller. In C++ the same path is
 `assets::build_human_model(spec, makehuman_dir, options)`. Materials are plain colours (skin tone
-from the ethnicity mix) and there are no LODs or face morphs yet.
+from the ethnicity mix) and there are no LODs yet. The body carries all 52 ARKit face shapes from
+MakeHuman's CC0 "Faceunits 01" pack (`browDownLeft` ... `tongueOut`, ADR-0427), and the copied
+face clips are mapped onto them by name.
 
 ## Head variants
 

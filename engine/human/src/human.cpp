@@ -484,4 +484,31 @@ std::string write_obj(const BaseMesh& mesh, std::span<const Vec3> positions, std
     return out;
 }
 
+// ---- face units ---------------------------------------------------------------------------------
+
+std::span<const char* const> arkit_face_units() {
+    static constexpr const char* kNames[] = {
+        "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "cheekPuff",
+        "cheekSquintLeft", "cheekSquintRight", "eyeBlinkLeft", "eyeBlinkRight", "eyeLookDownLeft", "eyeLookDownRight",
+        "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookOutRight", "eyeLookUpLeft", "eyeLookUpRight",
+        "eyeSquintLeft", "eyeSquintRight", "eyeWideLeft", "eyeWideRight", "jawForward", "jawLeft", "jawOpen", "jawRight",
+        "mouthClose", "mouthDimpleLeft", "mouthDimpleRight", "mouthFrownLeft", "mouthFrownRight", "mouthFunnel",
+        "mouthLeft", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthPressLeft", "mouthPressRight", "mouthPucker",
+        "mouthRight", "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper", "mouthSmileLeft",
+        "mouthSmileRight", "mouthStretchLeft", "mouthStretchRight", "mouthUpperUpLeft", "mouthUpperUpRight",
+        "noseSneerLeft", "noseSneerRight", "tongueOut"};
+    return kNames;
+}
+
+Result<std::vector<FaceUnit>> read_face_units(const fs::Path& dir) {
+    std::vector<FaceUnit> out;
+    out.reserve(arkit_face_units().size());
+    for (const char* name : arkit_face_units()) {
+        auto t = read_target(dir / "faceunits" / (std::string(name) + ".target"));
+        if (!t) return std::move(t).error();
+        out.push_back({name, std::move(t).value()});
+    }
+    return out;
+}
+
 } // namespace victus::human
