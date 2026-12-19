@@ -6,6 +6,7 @@
 #include "victus/render/environment_map.hpp"
 
 #include "cgltf.h"
+#include "meshoptimizer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -299,7 +300,17 @@ Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSe
 
 // ---- glTF ----------------------------------------------------------------------------------------
 
+math::Vec2 gltf_texture_transform_uv(math::Vec2 uv, math::Vec2 offset, float rotation, math::Vec2 scale) {
+    const float x = uv.x * scale.x, y = uv.y * scale.y;
+    const float c = std::cos(rotation), s = std::sin(rotation);
+    return {offset.x + c * x + s * y, offset.y - s * x + c * y};
+}
+
 namespace {
+
+math::Vec2 apply_texture_transform(const cgltf_texture_transform& xf, math::Vec2 uv) {
+    return gltf_texture_transform_uv(uv, {xf.offset[0], xf.offset[1]}, xf.rotation, {xf.scale[0], xf.scale[1]});
+}
 
 // Builds a path from UTF-8 bytes without relying on the narrow (ANSI on Windows) code page.
 fs::Path utf8_path(std::string_view bytes) {
@@ -388,11 +399,78 @@ bool range_fits(std::uint64_t offset, std::uint64_t length, std::uint64_t size) 
     return add_ok(offset, length, end) && end <= size;
 }
 
+// Bytes of a buffer view: its decoded copy (EXT_meshopt_compression) or its range of the buffer.
+const std::uint8_t* view_bytes(const cgltf_buffer_view& v) {
+    if (v.data) return static_cast<const std::uint8_t*>(v.data);
+    if (!v.buffer || !v.buffer->data) return nullptr;
+    return static_cast<const std::uint8_t*>(v.buffer->data) + v.offset;
+}
+
+// EXT_meshopt_compression / KHR_meshopt_compression (gltfpack, Blender "meshopt" export):
+// decode every compressed buffer view into `view.data`, which cgltf reads before the buffer and
+// frees in cgltf_free. The decoders are meshoptimizer's (already a dependency); every size is
+// checked first because the file is untrusted. Fallback buffers stay unloaded (no uri).
+constexpr std::uint64_t kMaxDecodedViewBytes = 1ull << 30;
+
+Result<void> decode_meshopt(cgltf_data& data) {
+    for (cgltf_size i = 0; i < data.buffer_views_count; ++i) {
+        cgltf_buffer_view& v = data.buffer_views[i];
+        if (!v.has_meshopt_compression) continue;
+        const cgltf_meshopt_compression& mc = v.meshopt_compression;
+        const auto fail = [&](std::string_view why) {
+            return make_error(ErrorCode::ParseError, std::format("bufferView {}: meshopt {}", i, why));
+        };
+        if (!mc.buffer || !mc.buffer->data) return fail("source buffer is not loaded");
+        if (!range_fits(mc.offset, mc.size, mc.buffer->size)) return fail("source range exceeds its buffer");
+        std::uint64_t bytes = 0;
+        if (mc.count == 0 || mc.stride == 0 || !mul_ok(mc.count, mc.stride, bytes) || bytes > kMaxDecodedViewBytes)
+            return fail("count or stride is invalid");
+        if (bytes != v.size) return fail("decoded size does not match byteLength");
+        if (v.stride != 0 && v.stride != mc.stride) return fail("byteStride does not match");
+        const bool index_mode = mc.mode == cgltf_meshopt_compression_mode_triangles || mc.mode == cgltf_meshopt_compression_mode_indices;
+        if (mc.mode == cgltf_meshopt_compression_mode_attributes && (mc.stride % 4 != 0 || mc.stride > 256))
+            return fail("attribute stride must be a multiple of 4 up to 256");
+        if (index_mode && mc.stride != 2 && mc.stride != 4) return fail("index stride must be 2 or 4");
+        if (mc.mode == cgltf_meshopt_compression_mode_triangles && mc.count % 3 != 0) return fail("triangle count is not a multiple of 3");
+        if (index_mode && mc.filter != cgltf_meshopt_compression_filter_none) return fail("index data cannot be filtered");
+        if (mc.filter == cgltf_meshopt_compression_filter_octahedral && mc.stride != 4 && mc.stride != 8)
+            return fail("octahedral filter needs stride 4 or 8");
+        if (mc.filter == cgltf_meshopt_compression_filter_quaternion && mc.stride != 8) return fail("quaternion filter needs stride 8");
+        if (mc.filter == cgltf_meshopt_compression_filter_exponential && mc.stride % 4 != 0)
+            return fail("exponential filter needs a stride that is a multiple of 4");
+        void* dst = std::malloc(static_cast<std::size_t>(bytes)); // freed by cgltf_free (default allocator)
+        if (!dst) return make_error(ErrorCode::OutOfMemory, std::format("bufferView {}: out of memory", i));
+        v.data = dst;
+        const auto* src = static_cast<const unsigned char*>(mc.buffer->data) + mc.offset;
+        int rc = -1;
+        switch (mc.mode) {
+        case cgltf_meshopt_compression_mode_attributes:
+            rc = meshopt_decodeVertexBuffer(dst, mc.count, mc.stride, src, mc.size);
+            break;
+        case cgltf_meshopt_compression_mode_triangles:
+            rc = meshopt_decodeIndexBuffer(dst, mc.count, mc.stride, src, mc.size);
+            break;
+        case cgltf_meshopt_compression_mode_indices:
+            rc = meshopt_decodeIndexSequence(dst, mc.count, mc.stride, src, mc.size);
+            break;
+        default: return fail("mode is invalid");
+        }
+        if (rc != 0) return fail(std::format("data is corrupt (decoder error {})", rc));
+        switch (mc.filter) {
+        case cgltf_meshopt_compression_filter_octahedral: meshopt_decodeFilterOct(dst, mc.count, mc.stride); break;
+        case cgltf_meshopt_compression_filter_quaternion: meshopt_decodeFilterQuat(dst, mc.count, mc.stride); break;
+        case cgltf_meshopt_compression_filter_exponential: meshopt_decodeFilterExp(dst, mc.count, mc.stride); break;
+        default: break;
+        }
+    }
+    return {};
+}
+
 Result<void> validate_accessors(const cgltf_data& data) {
     for (cgltf_size i = 0; i < data.buffer_views_count; ++i) {
         const cgltf_buffer_view& v = data.buffer_views[i];
         if (!v.buffer) return make_error(ErrorCode::ParseError, std::format("bufferView {} has no buffer", i));
-        if (!range_fits(v.offset, v.size, v.buffer->size))
+        if (!v.data && !range_fits(v.offset, v.size, v.buffer->size))
             return make_error(ErrorCode::ParseError, std::format("bufferView {} exceeds its buffer", i));
         if (v.stride != 0 && (v.stride < 4 || v.stride > 252))
             return make_error(ErrorCode::ParseError, std::format("bufferView {} has invalid byteStride {}", i, v.stride));
@@ -417,16 +495,15 @@ Result<void> validate_accessors(const cgltf_data& data) {
         if (sp.indices_component_type != cgltf_component_type_r_8u && sp.indices_component_type != cgltf_component_type_r_16u &&
             sp.indices_component_type != cgltf_component_type_r_32u)
             return make_error(ErrorCode::ParseError, std::format("accessor {}: invalid sparse index type", i));
-        if (!sp.indices_buffer_view || !sp.values_buffer_view || !sp.indices_buffer_view->buffer->data ||
-            !sp.values_buffer_view->buffer->data)
+        if (!sp.indices_buffer_view || !sp.values_buffer_view || !view_bytes(*sp.indices_buffer_view) ||
+            !view_bytes(*sp.values_buffer_view))
             return make_error(ErrorCode::ParseError, std::format("accessor {}: sparse data is missing", i));
         const std::uint64_t index_size = cgltf_component_size(sp.indices_component_type);
         std::uint64_t indices_len = 0, values_len = 0;
         if (!mul_ok(index_size, sp.count, indices_len) || !range_fits(sp.indices_byte_offset, indices_len, sp.indices_buffer_view->size) ||
             !mul_ok(element, sp.count, values_len) || !range_fits(sp.values_byte_offset, values_len, sp.values_buffer_view->size))
             return make_error(ErrorCode::ParseError, std::format("accessor {}: sparse data exceeds its bufferView", i));
-        const std::uint8_t* idx = static_cast<const std::uint8_t*>(sp.indices_buffer_view->buffer->data) +
-                                  sp.indices_buffer_view->offset + sp.indices_byte_offset;
+        const std::uint8_t* idx = view_bytes(*sp.indices_buffer_view) + sp.indices_byte_offset;
         for (cgltf_size k = 0; k < sp.count; ++k) {
             std::uint64_t value = 0;
             const std::uint8_t* p = idx + k * index_size;
@@ -541,9 +618,10 @@ private:
         std::vector<std::uint8_t> bytes;
         if (image.buffer_view) {
             const cgltf_buffer_view& bv = *image.buffer_view;
-            if (!bv.buffer || !bv.buffer->data || bv.offset + bv.size > bv.buffer->size)
+            if (!bv.data && (!bv.buffer || !bv.buffer->data || !range_fits(bv.offset, bv.size, bv.buffer->size)))
                 return make_error(ErrorCode::ParseError, "image buffer view out of range");
-            const auto* p = static_cast<const std::uint8_t*>(bv.buffer->data) + bv.offset;
+            const auto* p = view_bytes(bv);
+            if (!p) return make_error(ErrorCode::ParseError, "image buffer view has no data");
             bytes.assign(p, p + bv.size);
         } else if (image.uri) {
             const std::string_view uri(image.uri);
@@ -800,6 +878,49 @@ private:
         return out;
     }
 
+    // KHR_texture_transform (ADR-0465): VICTUS model materials have one UV set and no per-texture
+    // transform, so the transform is baked into the primitive's TEXCOORD_0 at import. The base
+    // colour's transform wins; a different transform on another texture of the material is reported.
+    const cgltf_texture_transform* material_uv_transform(const cgltf_material* m, const std::string& mesh_name) {
+        if (!m) return nullptr;
+        const cgltf_texture_view* views[] = {&m->pbr_metallic_roughness.base_color_texture, &m->normal_texture,
+                                             &m->pbr_metallic_roughness.metallic_roughness_texture, &m->emissive_texture,
+                                             &m->occlusion_texture};
+        const cgltf_texture_transform* chosen = nullptr;
+        bool any_texture = false;
+        for (const cgltf_texture_view* view : views) {
+            if (!view->texture) continue;
+            static const cgltf_texture_transform identity{{0, 0}, 0, {1, 1}, false, 0};
+            const cgltf_texture_transform& xf = view->has_transform ? view->transform : identity;
+            if (!any_texture) {
+                any_texture = true;
+                chosen = &xf;
+                continue;
+            }
+            if (!same_transform(*chosen, xf) && warned_transform_.insert(m).second)
+                warn(std::format("{}: textures of material '{}' use different KHR_texture_transform values; the base "
+                                 "colour's is applied to all of them", mesh_name, m->name ? m->name : "?"));
+        }
+        if (!chosen) return nullptr;
+        if (chosen->has_texcoord && chosen->texcoord != 0)
+            warn(std::format("{}: KHR_texture_transform selects TEXCOORD_{}; only TEXCOORD_0 is supported", mesh_name,
+                             chosen->texcoord));
+        const bool identity = chosen->offset[0] == 0 && chosen->offset[1] == 0 && chosen->rotation == 0 &&
+                              chosen->scale[0] == 1 && chosen->scale[1] == 1;
+        if (identity) return nullptr;
+        if (!std::isfinite(chosen->offset[0]) || !std::isfinite(chosen->offset[1]) || !std::isfinite(chosen->rotation) ||
+            !std::isfinite(chosen->scale[0]) || !std::isfinite(chosen->scale[1])) {
+            warn(mesh_name + ": KHR_texture_transform has non-finite values; ignored");
+            return nullptr;
+        }
+        return chosen;
+    }
+
+    static bool same_transform(const cgltf_texture_transform& a, const cgltf_texture_transform& b) {
+        return a.offset[0] == b.offset[0] && a.offset[1] == b.offset[1] && a.rotation == b.rotation &&
+               a.scale[0] == b.scale[0] && a.scale[1] == b.scale[1];
+    }
+
     Result<ModelMesh> import_primitive(const cgltf_mesh& mesh, cgltf_size pi) {
         const cgltf_primitive& prim = mesh.primitives[pi];
         ModelMesh out;
@@ -852,9 +973,14 @@ private:
             const auto n = unpack(nrm);
             for (cgltf_size i = 0; i < count; ++i) verts[i].normal = {n[i * 3], n[i * 3 + 1], n[i * 3 + 2]};
         }
+        bool uv_reoriented = false; // a rotated or mirrored KHR_texture_transform invalidates file tangents
         if (uv && uv->type == cgltf_type_vec2 && uv->count == count) {
             const auto t = unpack(uv);
             for (cgltf_size i = 0; i < count; ++i) verts[i].uv = {t[i * 2], t[i * 2 + 1]};
+            if (const cgltf_texture_transform* xf = material_uv_transform(prim.material, out.name)) {
+                for (auto& v : verts) v.uv = apply_texture_transform(*xf, v.uv);
+                uv_reoriented = xf->rotation != 0.0f || xf->scale[0] * xf->scale[1] < 0.0f;
+            }
         }
         // COLOR_0 (linear in glTF; float or normalized ints, RGB or RGBA) -> sRGB-encoded RGBA8.
         if (col && (col->type == cgltf_type_vec3 || col->type == cgltf_type_vec4) && col->count == count) {
@@ -868,7 +994,7 @@ private:
         } else if (col) {
             warn(out.name + ": COLOR_0 must be vec3/vec4 with one entry per vertex; ignored");
         }
-        const bool has_tangents = tan && tan->type == cgltf_type_vec4 && tan->count == count;
+        const bool has_tangents = tan && tan->type == cgltf_type_vec4 && tan->count == count && !uv_reoriented;
         if (has_tangents) {
             const auto t = unpack(tan);
             for (cgltf_size i = 0; i < count; ++i) verts[i].tangent = {t[i * 4], t[i * 4 + 1], t[i * 4 + 2], t[i * 4 + 3]};
@@ -1179,6 +1305,7 @@ private:
     std::map<const cgltf_light*, std::int32_t> light_map_;
     std::map<const cgltf_camera*, std::int32_t> camera_map_;
     std::int32_t default_material_{-1};
+    std::set<const cgltf_material*> warned_transform_;
 };
 
 } // namespace
@@ -1200,6 +1327,8 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
     if (r != cgltf_result_success)
         return make_error(ErrorCode::ParseError, std::format("{}: loading buffers failed: {} {}", path.filename().string(),
                                                              result_name(r), ctx.error));
+    if (auto decoded = decode_meshopt(*guard.data); !decoded)
+        return make_error(ErrorCode::ParseError, std::format("{}: {}", path.filename().string(), decoded.error().message));
     if (auto checked = validate_accessors(*guard.data); !checked)
         return make_error(ErrorCode::ParseError, std::format("{}: validation failed: {}", path.filename().string(),
                                                              checked.error().message));
@@ -1210,7 +1339,10 @@ Result<CookedModel> import_gltf_bytes(std::span<const std::uint8_t> bytes, const
         const std::string_view ext = guard.data->extensions_required[i];
         // KHR_mesh_quantization: every attribute and sparse morph delta is decoded through
         // cgltf_accessor_read_float / unpack_floats, which dequantise normalised integers.
-        if (ext != "KHR_materials_emissive_strength" && ext != "KHR_materials_unlit" && ext != "KHR_mesh_quantization")
+        // EXT/KHR_meshopt_compression: decoded by decode_meshopt(). KHR_texture_transform: baked
+        // into TEXCOORD_0 per primitive by import_primitive().
+        if (ext != "KHR_materials_emissive_strength" && ext != "KHR_materials_unlit" && ext != "KHR_mesh_quantization" &&
+            ext != "EXT_meshopt_compression" && ext != "KHR_meshopt_compression" && ext != "KHR_texture_transform")
             res.warnings.push_back(std::format("required extension {} is not supported", ext));
     }
     GltfImporter importer(path, settings, options, ctx, res);
