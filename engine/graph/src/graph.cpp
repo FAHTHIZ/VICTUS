@@ -1591,8 +1591,11 @@ private:
     void collect_reach(std::uint32_t id, std::set<std::uint32_t>& out) {
         if (!out.insert(id).second) return;
         const bool delay = descs_.at(id)->kind == NodeKind::Delay;
-        for (const auto& [key, target] : exec_out_)
-            if (key.first == id && !(delay && key.second == "completed")) collect_reach(target.node, out);
+        // exec_out_ is ordered by (node, pin): this node's outputs are one contiguous range.
+        std::vector<std::uint32_t> next;
+        for (auto it = exec_out_.lower_bound({id, std::string()}); it != exec_out_.end() && it->first.first == id; ++it)
+            if (!(delay && it->first.second == "completed")) next.push_back(it->second.node);
+        for (const std::uint32_t n : next) collect_reach(n, out);
     }
 
     // Declares the locals of every statement output in the current function and emits the exec
