@@ -11,12 +11,14 @@
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/player/export.hpp"
 #include "victus/player/player.hpp"
+#include "victus/player/video.hpp"
 #include "victus/project/project.hpp"
 #include "victus/render/image.hpp"
 #include "victus/scene/scene.hpp"
 #include "victus/script/behaviours.hpp"
 #include "victus/script/script.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -590,4 +592,37 @@ TEST_CASE("export: textures of linear 3D materials are block-compressed at expor
     auto plain = player::export_game(o);
     REQUIRE(plain.ok());
     CHECK(plain->textures_compressed == 0);
+}
+
+TEST_CASE("video: ffmpeg arguments follow the container (ADR-0436)") {
+    using victus::player::video_encode_args;
+    const auto has = [](const std::vector<std::string>& a, std::string_view s) { return std::ranges::find(a, s) != a.end(); };
+    const auto mp4 = video_encode_args("ffmpeg", "out/clip.MP4", 641, 360, 30);
+    CHECK(mp4.front() == "ffmpeg");
+    CHECK(mp4.back() == "out/clip.MP4");
+    CHECK(has(mp4, "641x360"));
+    CHECK(has(mp4, "30"));
+    CHECK(has(mp4, "yuv420p"));
+    CHECK(has(mp4, "+faststart"));
+    CHECK(has(mp4, "pad=ceil(iw/2)*2:ceil(ih/2)*2")); // odd widths are padded, not rejected
+    const auto webm = video_encode_args("ffmpeg", "clip.webm", 64, 64, 60);
+    CHECK(has(webm, "32"));
+    CHECK_FALSE(has(webm, "+faststart"));
+    const auto gif = video_encode_args("ffmpeg", "clip.gif", 64, 64, 15);
+    CHECK_FALSE(has(gif, "yuv420p"));
+    CHECK(std::ranges::any_of(gif, [](const std::string& s) { return s.find("palettegen") != std::string::npos; }));
+}
+
+TEST_CASE("video: a recording needs a frame count and a frame rate dividing 60 (ADR-0436)") {
+    victus::player::PlayerOptions o;
+    o.project = "does-not-matter";
+    o.video = "clip.mp4";
+    auto r = victus::player::run(o);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().code == victus::ErrorCode::InvalidArgument);
+    o.max_frames = 10;
+    o.video_fps = 7;
+    r = victus::player::run(o);
+    REQUIRE_FALSE(r.ok());
+    CHECK(r.error().message.find("divide 60") != std::string::npos);
 }

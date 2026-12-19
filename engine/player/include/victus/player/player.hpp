@@ -36,6 +36,11 @@ struct PlayerOptions {
     // capture_dir/frame_NNNNN.png (frame number from 1) for `victus compare` (ADR-0102).
     fs::Path capture_dir;
     std::uint32_t capture_every{1};
+    // Video file (ADR-0436): with max_frames, frames are encoded at video_fps (a divisor of 60:
+    // every 60/video_fps-th fixed step) by ffmpeg, and the game audio is mixed offline and muxed
+    // in. The extension picks the format (.mp4, .webm, .mov, .mkv, .gif).
+    fs::Path video;
+    std::uint32_t video_fps{60};
     bool fullscreen{false};
     // Interactive runs load textures and models on background jobs and upload them under a
     // per-frame budget (V.A.U.L.T., ADR-0087); fixed-frame, recorded and replayed runs always
@@ -95,6 +100,7 @@ struct PlayerOptions {
 struct PlayerReport {
     std::uint64_t frames{0};
     std::uint64_t frames_captured{0}; // PNGs written to PlayerOptions::capture_dir
+    std::uint64_t video_frames{0};    // frames encoded into PlayerOptions::video
     // Rendering path of the last 3D frame (ADR-0103); no features when the last frame was 2D.
     render::RenderPathReport render_path;
     double seconds{0};
