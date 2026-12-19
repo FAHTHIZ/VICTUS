@@ -25,8 +25,9 @@ PAGES = [  # (path, nav label)
 
 def head(title, desc, base, current):
     nav = []
-    for path, label in [('learn/install.html', 'Install'), ('learn/first-2d-game.html', '2D'), ('learn/first-3d-game.html', '3D'),
-                        ('learn/hybrid-game.html', 'Hybrid'), ('learn/ship-your-game.html', 'Ship'), ('docs/index.html', 'Docs')]:
+    for path, label in [('learn/install.html', 'Install'), ('learn/videos.html', 'Videos'), ('learn/first-2d-game.html', '2D'),
+                        ('learn/first-3d-game.html', '3D'), ('learn/hybrid-game.html', 'Hybrid'), ('learn/ship-your-game.html', 'Ship'),
+                        ('docs/index.html', 'Docs')]:
         cur = ' aria-current="page"' if path == current else ''
         nav.append(f'<a href="{base}{path}"{cur}>{label}</a>')
     nav.append(f'<a class="gh" href="{REPO}">GitHub</a>')
@@ -368,6 +369,10 @@ courses.build(tutorial, code, note, shot, B, BLOB)
 # ---------------------------------------------------------------- documentation (ADR-0486)
 import build_docs  # noqa: E402
 build_docs.build(head, foot, ROOT, BLOB)
+
+# ---------------------------------------------------------------- video courses (ADR-0491)
+import video_courses  # noqa: E402
+video_courses.build(head, foot, ROOT, BLOB, REPO)
 print('ok')
 
 # ---------------------------------------------------------------- home

@@ -23,7 +23,7 @@
   <div class="wrap">
     <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
   </div>
 </header>
 <main id="main">
@@ -1034,6 +1034,7 @@ switches; <code>AnimationStats::motion_matching</code> counts characters, search
 Disabling the component hands the character back to its clip or controller.</p>
 <h2 id="editor">Editor</h2>
 <p>Window &gt; Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through <code>AnimationSystem::update_entity</code>; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged <code>[root motion]</code>, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. <code>victus_editor &lt;project&gt; --select &lt;entity&gt; --show animation-preview</code> opens it from the command line.</p>
+<p>The window's Edit tab (ADR-0488) edits the controller itself: states, blend spaces and their points, transitions with fade, exit time and conditions, and parameters. It uses the operations in <code>victus/animation/controller_edit.hpp</code>, which keep names and indices consistent on rename and delete and refuse edits that would make the controller invalid. Edits have their own undo history. Save refuses a controller that would not load, writes the file, and reloads it in the preview and the play session. <code>--show animation-edit</code> opens the tab.</p>
 
     <nav class="pager" aria-label="Next and previous"><a href="script-api.html"><span>Previous</span>Script API</a><a class="next" href="sequencer.html"><span>Next</span>Sequencer</a></nav>
   </article>

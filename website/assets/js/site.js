@@ -121,3 +121,33 @@
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); input.focus(); }
   });
 })();
+
+/* Video courses (ADR-0491): chapter buttons seek the video; the current chapter is highlighted;
+   #t=90 in the address starts there. */
+(function () {
+  var v = document.getElementById('course-video');
+  if (!v) return;
+  var btns = Array.prototype.slice.call(document.querySelectorAll('.seek'));
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      v.currentTime = parseFloat(b.dataset.t) + 0.05;
+      v.play();
+      history.replaceState(null, '', '#t=' + Math.floor(v.currentTime));
+    });
+  });
+  function mark() {
+    var cur = null;
+    btns.forEach(function (b) { if (parseFloat(b.dataset.t) <= v.currentTime + 0.1) cur = b; });
+    btns.forEach(function (b) { b.setAttribute('aria-current', b === cur ? 'true' : 'false'); });
+  }
+  v.addEventListener('timeupdate', mark);
+  var m = /t=(\d+)/.exec(location.hash);
+  if (m) v.addEventListener('loadedmetadata', function () { v.currentTime = parseInt(m[1], 10); mark(); }, { once: true });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if ((e.key === 'c' || e.key === 'C') && v.textTracks.length) {
+      var t = v.textTracks[0];
+      t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
+    }
+  });
+})();
