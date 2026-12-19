@@ -147,6 +147,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Multiplayer encryption now uses the standard Noise_NX_25519_ChaChaPoly_BLAKE2b handshake through noise-c, the Noise reference implementation, instead of a handshake designed in-house (ADR-0467). The secure session version moves to 2, so clients built before this change cannot join newer servers. Pinned server keys, passwords and both channels work as before; the largest encrypted packet is 65,509 bytes.
 
 ### Fixed
+- Studio's New Project page now lists the Empty 2D and Empty 3D templates (ADR-0490); they had no launcher card, so they were hidden even though the video courses start from them.
 - Linux (GCC) and Windows CI builds: a local variable in the sequencer's scale popup shadowed the playhead time (`-Wshadow=local`, MSVC C4456), and clang-tidy flagged a dead store in the visual-script code generator. `tools/lint/check_gcc_warnings.py` now runs GCC's warnings from a Clang compile database before pushing; all 266 .cpp files changed in the last five days pass it.
 - In-window tab bars (Animation window, script debugger) mark the selected tab with the accent overline; the unselected tab used to look like the active one (ADR-0489).
 - Studio: the Animate workspace and `--show animation` bring the Animation panel in front of the Assets tab it shares a dock with.
