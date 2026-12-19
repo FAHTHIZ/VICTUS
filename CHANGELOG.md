@@ -350,6 +350,7 @@ No VICTUS version has been released yet. The first tagged release will be 0.2.0 
 
 ### Security
 
+- Monocypher 4.0.2 → 4.0.3, which fixes a timing leak in Ed25519 signatures (used to sign `.vpak` packs).
 - Untrusted-input hardening for glTF, archives, project files and network packets is described in [SECURITY.md](SECURITY.md) and docs/THIRD_PARTY_AND_LICENSES.md (cgltf advisories are mitigated, not fixed upstream).
 
 [Unreleased]: https://github.com/FAHTHIZ/VICTUS/commits/main
