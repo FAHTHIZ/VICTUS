@@ -78,6 +78,13 @@ VICTUS ships no provider content. Studio's Asset Store and `victus library` down
 | BigSoundBank | Website search, direct Ogg files | CC0 1.0 / WTFPL (https://bigsoundbank.com/droit.html) | User-initiated downloads only, one file per click |
 | U.S. National Park Service Sound Gallery | Website pages (https://www.nps.gov/subjects/sound/gallery.htm) | U.S. federal government work, public domain in the U.S. (https://www.nps.gov/aboutus/disclaimer.htm) | Each page's "Credit / Author" is checked; recordings credited to anyone other than the NPS are refused |
 
+## CI-only tools (not built into or shipped with VICTUS)
+
+| Tool | Version and pin | License | Use |
+|---|---|---|---|
+| mesa-dist-win (Mesa lavapipe for Windows) | release 26.3.2, `mesa3d-26.3.2-release-msvc.7z`, SHA-256 `c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08` | MIT (Mesa; mesa-dist-win packaging MIT) | The Windows CI step "GPU tests on Vulkan (Mesa lavapipe for Windows)" uses `vulkan_lvp.dll` as the only Vulkan driver (ADR-0471) |
+| LunarG Vulkan Runtime components | 1.4.335.0, `VulkanRT-X64-1.4.335.0-Components.zip`, SHA-256 `4f856da356ffb1c16fbfc792cae70f6e6873680e6b62bc132b9d7131cbc97fe2` | Apache-2.0 (Vulkan-Loader; `VulkanRT-License.txt`) | `vulkan-1.dll` loader and `vulkaninfo.exe` for the same step |
+
 ## Candidate list (not adopted)
 Evaluated alternatives that are not dependencies today. Adopted components (Jolt, Box2D, meshoptimizer, cgltf for glTF, miniaudio and the rest) are listed only in the table above.
 
