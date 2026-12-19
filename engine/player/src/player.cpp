@@ -119,6 +119,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     wd.opengl = dev->capabilities().backend == rhi::Backend::GLES;
     auto window = (*plat)->create_window(wd);
     if (!window) return std::move(window).error();
+    apply_project_icon(**window, o.project, proj->settings().window_icon);
     VICTUS_TRY_STATUS(dev->attach_window(**window, proj->settings().vsync ? rhi::PresentMode::VSync : rhi::PresentMode::Immediate));
     auto created_gpu = render::GpuContext::create(*dev);
     if (!created_gpu) return std::move(created_gpu).error();

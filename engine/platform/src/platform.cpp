@@ -12,8 +12,19 @@
 #include <mutex>
 #include <string_view>
 
+#include <cstdio>
 #include <cstring>
 #include <format>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace victus::platform {
 
@@ -154,6 +165,15 @@ float Window::display_scale() const noexcept {
     return s > 0 ? s : 1.0f;
 }
 void Window::set_title(const std::string& title) { SDL_SetWindowTitle(static_cast<SDL_Window*>(handle_), title.c_str()); }
+bool Window::set_icon(std::span<const std::uint8_t> rgba, int width, int height) {
+    if (width <= 0 || height <= 0 || rgba.size() != static_cast<std::size_t>(width) * height * 4) return false;
+    SDL_Surface* surface =
+        SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, const_cast<std::uint8_t*>(rgba.data()), width * 4);
+    if (!surface) return false;
+    const bool ok = SDL_SetWindowIcon(static_cast<SDL_Window*>(handle_), surface);
+    SDL_DestroySurface(surface);
+    return ok;
+}
 void Window::set_relative_mouse(bool enabled) { SDL_SetWindowRelativeMouseMode(static_cast<SDL_Window*>(handle_), enabled); }
 void Window::set_text_input(bool enabled) {
     if (enabled) SDL_StartTextInput(static_cast<SDL_Window*>(handle_));
@@ -304,6 +324,18 @@ Result<std::vector<std::uint8_t>> Platform::read_bundled(const std::string& path
 std::uint32_t Platform::system_ram_mb() noexcept {
     const int mb = SDL_GetSystemRAM();
     return mb > 0 ? static_cast<std::uint32_t>(mb) : 0u;
+}
+
+void Platform::attach_parent_console() noexcept {
+#if defined(_WIN32)
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out != nullptr && out != INVALID_HANDLE_VALUE) return; // redirected (pipe/file) or a console app
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;           // double-clicked: stay silent
+    FILE* f = nullptr;
+    (void)freopen_s(&f, "CONOUT$", "w", stdout);
+    (void)freopen_s(&f, "CONOUT$", "w", stderr);
+    (void)freopen_s(&f, "CONIN$", "r", stdin);
+#endif
 }
 
 bool Platform::is_mobile() noexcept {

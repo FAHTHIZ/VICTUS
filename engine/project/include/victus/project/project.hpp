@@ -31,6 +31,10 @@ struct ProjectSettings {
     int window_width{1280};
     int window_height{720};
     bool vsync{true};
+    // Window and taskbar icon of the game ("window.icon", ADR-0433): a project-relative PNG,
+    // JPEG, TGA or BMP, ideally square (256x256 or smaller). Empty = the VICTUS icon. Exports
+    // also put it on the Windows executable when the export tools can (victus export).
+    std::string window_icon;
     // Rendering scalability: "low" | "medium" | "high" | "ultra" | "auto" (pick from the GPU and
     // RAM, ADR-0127; high when the GPU is unknown) and an optional resolution scale override
     // (0 = the tier's default).

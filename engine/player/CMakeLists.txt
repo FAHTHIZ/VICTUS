@@ -78,6 +78,7 @@ file(COPY_FILE ${_notices_cpp}.tmp ${_notices_cpp} ONLY_IF_DIFFERENT)
 victus_add_module(player
     SOURCES
         src/player.cpp
+        src/icon.cpp
         src/export.cpp
         src/validate.cpp
         src/migrate.cpp
