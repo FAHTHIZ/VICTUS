@@ -11,6 +11,7 @@
 #include <doctest.h>
 
 #include <cmath>
+#include <algorithm>
 #include <map>
 #include <numbers>
 
@@ -663,6 +664,14 @@ TEST_CASE("ai: the query node finds cover behind a physics wall") {
     const auto hit = (*world.value()).raycast(eye, math::normalize(to - eye), math::length(to - eye));
     CHECK(hit.has_value());
     CHECK(std::fabs(cover->x) <= 1.6f);
+    // The AI debugger draws the query: rejected candidates (grey) and a line to the best point.
+    std::vector<DebugLine> lines;
+    ai.debug_lines(s, lines);
+    const auto grey = std::count_if(lines.begin(), lines.end(), [](const DebugLine& l) { return l.color.r == 0.5f; });
+    CHECK(grey >= 2);
+    CHECK(std::any_of(lines.begin(), lines.end(), [&](const DebugLine& l) {
+        return math::length(l.a) < 1e-4f && math::length(l.b - *cover) < 1e-4f;
+    }));
 
     // With nowhere to hide (enemy beside the soldier, inside the ring) the node fails.
     s.world().get<Transform>(enemy)->position = {0, 0, -1};
@@ -671,4 +680,7 @@ TEST_CASE("ai: the query node finds cover behind a physics wall") {
         "tests": [{"test": "visible", "from": "enemy", "want": false}]}})"));
     sim.tick(s, 1.0f / 60.0f);
     CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Failure);
+    lines.clear();
+    ai.debug_lines(s, lines);
+    CHECK_FALSE(lines.empty()); // every candidate is drawn as rejected
 }

@@ -76,6 +76,7 @@ A `query` node (Studio: "Find Best Point", ADR-0460) looks for a good spot inste
 - Scoring: every test filters. A `distance` or `reachable` test with `"prefer": "near"` or `"far"` also adds `weight` (default 1) times its value scaled to 0..1 across the surviving points. The highest total wins, and ties go to the earlier candidate.
 - The node succeeds after writing `key` and `<key>_score`. It fails when a key it reads is unset or no point passes. Pair it with `move_to` on the same key.
 - Scripts run the same query with `ai.query(entity, spec)`, which returns the point and its score, or `nil` and a reason. `spec` takes the node's fields, and `around` and each test's `from` may also be a vector or an entity: `local p = ai.query(self.entity, {radius = 6, tests = {{test = "visible", from = player, want = false}}})`. C++ calls `AiSystem::query(scene, entity, query)`.
+- Debugging: with Window > AI Debugger open, the viewport shows each tree's last query: grey crosses for rejected candidates, green for the ones that passed, and a large green marker joined to the entity for the best point.
 
 ## Perception
 

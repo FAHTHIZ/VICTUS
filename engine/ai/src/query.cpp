@@ -229,6 +229,7 @@ QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
             const auto snapped = world.project(p);
             if (!snapped) {
                 ++res.filtered;
+                res.rejected.push_back(p);
                 continue;
             }
             p = *snapped;
@@ -271,6 +272,7 @@ QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
         }
         if (!ok) {
             ++res.filtered;
+            res.rejected.push_back(p);
             continue;
         }
         cands.push_back(std::move(c));
