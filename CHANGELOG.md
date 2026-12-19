@@ -138,6 +138,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Fixed
 
+- Motion matching searches visit the nearest blocks of the database first, so a 12,026-frame search takes about 20 us instead of 110 us and 64 characters update in 0.17 ms instead of 0.83 ms (ADR-0475). A new test sets the budget.
+
 - Visual script graphs validate and compile in close to linear time: finding the nodes an event reaches no longer scans every exec link per node, so a 12,001-node graph validates in 27 ms instead of 139 ms (ADR-0474). A new test sets a performance budget for large graphs.
 
 - Windows and macOS builds after the noise-c switch (ADR-0467). noise-c's Curve448 and NewHope backends are no longer compiled, because MSVC rejects their GCC extensions and VICTUS uses only Curve25519. This also removes two constants clang flagged as unused in `secure.cpp` and an `<ostream>` include MSVC needed in the graph tests.
