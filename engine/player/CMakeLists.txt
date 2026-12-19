@@ -32,7 +32,7 @@ victus_add_notice("Jolt Physics 5.7.0 (MIT)" "${joltphysics_SOURCE_DIR}/LICENSE"
 victus_add_notice("Box2D 3.2.0 (MIT)" "${box2d_SOURCE_DIR}/LICENSE")
 victus_add_notice("Recast & Detour 1.6.0 (zlib)" "${recastnavigation_SOURCE_DIR}/License.txt")
 victus_add_notice("ENet 1.3.18 (MIT)" "${enet_SOURCE_DIR}/LICENSE")
-victus_add_notice("Monocypher 4.0.2 (CC0-1.0, alternatively BSD-2-Clause)" "${monocypher_SOURCE_DIR}/LICENCE.md")
+victus_add_notice("Monocypher 4.0.3 (CC0-1.0, alternatively BSD-2-Clause)" "${monocypher_SOURCE_DIR}/LICENCE.md")
 victus_add_notice("Zstandard 1.5.7 (BSD-3-Clause)" "${zstd_SOURCE_DIR}/LICENSE")
 victus_add_notice("libdeflate 1.27 (MIT)" "${libdeflate_SOURCE_DIR}/COPYING")
 victus_add_notice("miniaudio 0.11.26 (public domain or MIT-0)" "${miniaudio_SOURCE_DIR}/LICENSE")
