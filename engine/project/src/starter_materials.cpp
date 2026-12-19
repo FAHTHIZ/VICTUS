@@ -116,6 +116,10 @@ std::string to_string(std::span<const std::uint8_t> bytes) {
 std::string texture_meta(std::string_view uuid, bool srgb) {
     assets::TextureImportSettings settings;
     settings.srgb = srgb;
+    // ADR-0470: BC7 at import (desktop GPUs sample a quarter of the RGBA8 memory). ASTC is
+    // left to export: an Android export block-compresses textures lacking it (ADR-0435), and
+    // encoding ASTC 4x4 here would add about 10 s to `victus new`.
+    settings.compression = "bc7";
     json::Value m = json::Value::object();
     m.set("victus_meta", 1);
     m.set("uuid", std::string(uuid));

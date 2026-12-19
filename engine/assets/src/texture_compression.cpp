@@ -157,7 +157,7 @@ Result<std::vector<std::uint8_t>> encode_texture(const render::Image& image, Tex
     bc7enc_compress_block_params_init(&params);
     if (!srgb) bc7enc_compress_block_params_init_linear_weights(&params);
     params.m_uber_level = effort == CompressionEffort::Thorough ? 2 : 0;
-    params.m_max_partitions = effort == CompressionEffort::Thorough ? 64 : 16;
+    params.m_max_partitions = effort == CompressionEffort::Thorough ? 64 : 8;
     const std::uint32_t bc_level = effort == CompressionEffort::Thorough ? 18 : 10;
     parallel_rows(bh, [&](std::uint32_t y0, std::uint32_t y1) {
         std::uint8_t px[64];

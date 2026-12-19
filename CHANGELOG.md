@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- New 3D projects import the 15 starter material maps as BC7, using about a quarter of the GPU memory (ADR-0470). The Fast BC7 encoder searches 8 partitions instead of 16, which kept a cold `victus new` at 43.5 s locally.
+
 - With asynchronous loading on, surface shaders and material graphs now compile on Background jobs (ADR-0469). Materials draw with built-in PBR until `pump()` installs the shader. `runtime::compile_surface_program` / `create_surface_program` split compiling from creating the shaders, and `AsyncLoadingStats` gains `shaders_compiling` and `shaders_compiled`.
 
 - Runtime shader compiles (surface shaders, material graphs, terrain and eye shading) are now cached on disk (ADR-0468). Entries are content-addressed and keyed on the engine build, stage, defines, output options and source; damaged entries are detected and recompiled; the per-user folder is capped at 64 MiB. `VICTUS_SHADER_CACHE` sets the folder or turns the cache off. `shadercompiler::set_cache_directory` and `cache_stats` are new APIs.
