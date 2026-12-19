@@ -2167,10 +2167,16 @@ void conversations(ScriptHost::Impl& h, Scene& s, TagCache& tags, float dt, bool
         const bool entered = !who.is_null() && !c->inside;
         c->inside = !who.is_null();
         const Entity player = c->talking ? t.player : who;
-        // `#id=key` lines, choices and `speaker.<Name>` read the active locale (ADR-0415)
+        // `#id=key` lines and choices read the active locale's own table (ADR-0415, ADR-0416): in the
+        // default locale the screenplay is the text, so an edited line never loses to the table's copy.
+        // Speaker names (`speaker.<Name>`) are not in the screenplay and use the default table too.
         t.runner->set_translator([&s](std::string_view id) -> std::optional<std::string> {
             const gameui::Localization* loc = gameui::localization_of(s);
-            const std::string* v = loc ? loc->find(id) : nullptr;
+            if (!loc) return std::nullopt;
+            const std::string* v = nullptr;
+            if (id.starts_with("speaker.")) v = loc->find(id);
+            else if (loc->locale() != loc->fallback_locale())
+                if (const gameui::StringTable* table = loc->table(loc->locale())) v = table->find(id);
             if (!v) return std::nullopt;
             return *v;
         });

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -737,6 +738,67 @@ std::string_view dialogue_tag(const std::vector<DialogueTag>& tags, std::string_
 std::string_view DialogueLine::tag(std::string_view key) const noexcept { return dialogue_tag(tags, key); }
 
 std::string dialogue_speaker_key(std::string_view speaker) { return "speaker." + std::string(speaker); }
+
+namespace {
+// True when `key` names an entry of `obj`, nested ("a": {"b": ...}), dotted ("a.b": ...) or mixed.
+bool table_has(const json::Value& obj, std::string_view key) {
+    if (!obj.is_object()) return false;
+    for (const auto& [name, value] : obj.as_object()) {
+        if (!key.starts_with(name)) continue;
+        if (key.size() == name.size()) return true;
+        if (key[name.size()] == '.' && table_has(value, key.substr(name.size() + 1))) return true;
+    }
+    return false;
+}
+
+// Inserts `key` = `text` as nested objects; false when a prefix of the key is already a string.
+bool table_insert(json::Value& obj, std::string_view key, const std::string& text) {
+    const std::size_t dot = key.find('.');
+    const std::string_view head = key.substr(0, dot);
+    json::Object& members = obj.as_object();
+    auto it = std::find_if(members.begin(), members.end(), [&](const auto& m) { return m.first == head; });
+    if (dot == std::string_view::npos) {
+        if (it != members.end()) return false;
+        members.emplace_back(std::string(head), json::Value(text));
+        return true;
+    }
+    if (it == members.end()) {
+        members.emplace_back(std::string(head), json::Value::object());
+        it = std::prev(members.end());
+    } else if (!it->second.is_object()) {
+        return false;
+    }
+    return table_insert(it->second, key.substr(dot + 1), text);
+}
+} // namespace
+
+Result<DialogueTableUpdate> add_dialogue_strings(std::string_view table_json, const std::vector<DialogueString>& strings, bool speakers) {
+    json::Value root = json::Value::object();
+    if (table_json.find_first_not_of(" \t\r\n") != std::string_view::npos) {
+        auto parsed = json::parse(table_json);
+        if (!parsed) return std::move(parsed).error();
+        if (!parsed->is_object()) return make_error(ErrorCode::ParseError, "a string table must be a JSON object");
+        root = std::move(*parsed);
+    }
+    const json::Value* existing = root.find("strings");
+    if (existing && !existing->is_object()) return make_error(ErrorCode::ParseError, "\"strings\" must be an object");
+    json::Value table = existing ? *existing : json::Value::object();
+
+    DialogueTableUpdate out;
+    std::set<std::string, std::less<>> done;
+    auto add = [&](const std::string& key, const std::string& text) {
+        if (!done.insert(key).second || table_has(table, key)) return;
+        if (table_insert(table, key, text)) out.added.push_back(key);
+        else out.conflicts.push_back(key);
+    };
+    for (const DialogueString& s : strings) add(s.id, s.text);
+    if (speakers)
+        for (const DialogueString& s : strings)
+            if (!s.speaker.empty()) add(dialogue_speaker_key(s.speaker), s.speaker);
+    root.set("strings", std::move(table));
+    out.text = json::stringify(root) + "\n";
+    return out;
+}
 
 std::vector<DialogueString> dialogue_strings(const Dialogue& d) {
     std::vector<DialogueString> out;

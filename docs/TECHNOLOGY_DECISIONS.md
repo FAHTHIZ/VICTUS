@@ -3047,13 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0416: `victus strings` fills the default string table from dialogue ids
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** With ADR-0415 a screenplay's lines are translated by `#id`, but the default locale's table must also list those ids: otherwise `victus check` warns about each one, and the per-locale check cannot tell translators which keys they still lack, because it compares against the default table. Copying every line into `en.vstrings` by hand is slow and drifts as the writer edits lines.
+
+**Decision:** `victus strings <project>` parses every `.vdlg` under `assets`, and reports the ids, plus `speaker.<Name>` for their speakers unless `--no-speakers`, that `localization/<default_locale>.vstrings` does not have. `--write` adds them as nested objects with the screenplay text as the value, creating the file when needed. Entries that exist, in nested or dotted form, are never changed, so edited source text stays the writer's choice; a key whose prefix is already a string is reported as a conflict (exit 1). Without `--write` it exits 3 when keys are missing, like `victus migrate`. The merge is `gameplay::add_dialogue_strings`, so the Studio can use it later.
+
+**Consequences:** One command turns a screenplay into a complete source table, and the existing locale check then lists what each language lacks. Because the default locale shows the screenplay itself (ADR-0415), an edited line is right in that language at once; its old default-table text only misleads translators until `victus strings` gains a way to refresh it. Detecting stale translations is left for later, as is a spreadsheet or PO export.
+
 ### ADR-0415: Dialogue lines are localized through `#id` string ids
 
 **Status:** Accepted (2026-12-19).
 
 **Context:** Scenes and scripts could be translated through string tables (ADR-0301), but dialogue screenplays (ADR-0350) could not: a game with conversations could only ship in one language. Translating whole `.vdlg` files per language would duplicate the branching logic, so every fix to a condition or jump would have to be repeated in each copy.
 
-**Decision:** A line or a choice opts in with an `#id=key` tag. The screenplay stays the single source of logic and of the source-language text; `DialogueRunner::set_translator` looks the id up, and a missing or empty translation falls back to the written text. Interpolation runs on the translated text, so placeholders can move. Choices accept trailing `#name` tags before or after `-> target`, and only those, so text such as `Room #2` is unchanged. Speaker names are looked up as `speaker.<Name>` and exposed as `DialogueLine::speaker_label`, while `speaker` stays the entity name used for lip sync and gaze. The Conversation behaviour wires the translator to the scene's active localization. `victus check` reports ids missing from the default locale through the existing key check; reusing an id for different text is a compile warning and an empty `#id=` is an error. `dialogue_strings()` lists all ids for tooling.
+**Decision:** A line or a choice opts in with an `#id=key` tag. The screenplay stays the single source of logic and of the source-language text; `DialogueRunner::set_translator` looks the id up, and a missing or empty translation falls back to the written text. Interpolation runs on the translated text, so placeholders can move. Choices accept trailing `#name` tags before or after `-> target`, and only those, so text such as `Room #2` is unchanged. Speaker names are looked up as `speaker.<Name>` and exposed as `DialogueLine::speaker_label`, while `speaker` stays the entity name used for lip sync and gaze. The Conversation behaviour wires the translator to the scene's active localization: line and choice ids are looked up only in the current locale's own table and not at all in the default locale, whose text is the screenplay itself; speaker keys use the normal lookup with the default-table fallback, since a display name is not in the screenplay. `victus check` reports ids missing from the default locale through the existing key check; reusing an id for different text is a compile warning and an empty `#id=` is an error. `dialogue_strings()` lists all ids for tooling.
 
 **Consequences:** Conversations follow `loc.set_locale` like the rest of the UI with no change to existing screenplays, which simply have no ids. Ids are written by hand; generating them and exporting a translator sheet are left for later.
 
