@@ -276,6 +276,7 @@ void Editor::close_project() {
     graph_live_ = false;
     end_animation_preview();
     end_ik_posing();
+    close_controller();
     edit_sprites_.reset();
     tilemaps_.reset();
     terrains_.reset();
