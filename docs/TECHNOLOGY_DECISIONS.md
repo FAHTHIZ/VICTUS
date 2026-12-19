@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0480: Sequencer key clipboard and selection scaling
+
+Status: Accepted (2026-12-19)
+
+Context: multi-key selection (ADR-0464) could move and delete keys but not copy, paste or retime them, so repeating a beat or slowing a section meant re-keying it. Unreal's Sequencer and Unity's Timeline/Animation window both offer copy/paste at the playhead and a scale (stretch) of the selected keys about a pivot.
+
+Decision:
+- `Editor::sequence_copy_selected` keeps the selected keys in a Studio-session clipboard, grouped by source track, with times relative to the earliest key. A transform key brings its position, rotation and scale keys at that time.
+- `sequence_paste(time)` puts the earliest key at `time`. With keys from one track it pastes onto the selected track if that has the same type (and channel count for property tracks); otherwise each group goes back to its source track index when that track still has the same type, and groups with no compatible track are skipped. Pasted keys replace keys at the same time, become the selection and are one undo step.
+- `sequence_scale_selected(factor, pivot)` maps each selected time to `pivot + (t - pivot) * factor` (factor 0.01-100), rounded to a millisecond and clamped at 0. Selected keys that land together keep the later one; unselected keys at a landing time are replaced, as with moves. Bezier in/out slopes of position, scale and property keys are divided by `factor` so curves keep their shape (rotation keys have no per-second slopes).
+- Studio: Copy, Scale... (factor, about the first key or the playhead) and Paste buttons on the Sequencer toolbar, Ctrl+C and Ctrl+V in the timeline.
+
+Consequences: sections can be duplicated and retimed without re-keying. The clipboard is not the system clipboard (no pasting between Studio instances) and is lost when Studio closes; pasting into a different sequence uses track indices and types, not track names or targets.
+
 ### ADR-0479: FABRIK chains take a pole and per-joint limits
 
 Status: Accepted (2026-12-19)

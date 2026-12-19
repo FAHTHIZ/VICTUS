@@ -692,6 +692,20 @@ public:
     bool sequence_move_selected(float delta);
     // Deletes every selected key; returns how many keys were removed.
     int sequence_delete_selected();
+    // Key clipboard (ADR-0480). Copy keeps the selected keys (a transform key with its position,
+    // rotation and scale keys) with times relative to the earliest one, for this Studio session.
+    // Paste puts the earliest copied key at `time`: onto the selected track when the keys came from
+    // one track and the selected track has the same type (and property channel count), otherwise
+    // onto the tracks they came from when those still have that type. Pasted keys replace keys at
+    // the same time, become the selection and are one undo step. Both return the number of keys.
+    int sequence_copy_selected();
+    [[nodiscard]] bool sequence_can_paste() const noexcept { return !seq_clipboard_.empty(); }
+    int sequence_paste(float time);
+    // Scales the selected keys' times about `pivot` by `factor` (0.01-100), clamped at 0, as one
+    // undo step. Bezier slopes of position, scale and property keys are divided by `factor` so the
+    // curve keeps its shape. Unselected keys where a scaled key lands are replaced; selected keys
+    // that land on the same millisecond keep the later one. False without a selection.
+    bool sequence_scale_selected(float factor, float pivot);
     // Appends a track; returns its index (-1 without an open sequence or at the track limit).
     int sequence_add_track(sequencer::TrackType type, std::string target = {}, std::string name = {});
     bool sequence_remove_track(int track);
@@ -2139,6 +2153,8 @@ private:
     Uuid seq_player_;
     SeqKey seq_selected_;
     std::vector<SeqKey> seq_multi_; // with seq_selected_; ignored when it does not contain it
+    std::vector<std::pair<int, sequencer::Track>> seq_clipboard_; // source track, copied keys (relative times)
+    float seq_scale_factor_{1.0f};
     int seq_track_selected_{-1};
     struct SeqBox {
         float t0{0}, t1{0};
