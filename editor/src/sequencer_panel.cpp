@@ -246,6 +246,7 @@ Status Editor::open_sequence(std::string_view path, Entity player) {
     seq_dirty_ = false;
     seq_time_ = 0;
     seq_selected_ = {};
+    seq_multi_.clear();
     seq_track_selected_ = -1;
     seq_drag_.reset();
     show_sequencer_ = true;
@@ -291,6 +292,7 @@ void Editor::close_sequence() {
     seq_dirty_ = false;
     seq_player_ = {};
     seq_selected_ = {};
+    seq_multi_.clear();
     seq_track_selected_ = -1;
     seq_drag_.reset();
 }
@@ -342,6 +344,7 @@ bool Editor::edit_sequence(const std::function<void(Sequence&)>& edit) {
     edit(*seq_doc_);
     normalize(*seq_doc_);
     seq_dirty_ = true;
+    seq_multi_.clear();
     if (seq_track_selected_ >= static_cast<int>(seq_doc_->tracks.size())) seq_track_selected_ = -1;
     if (seq_backup_) refresh_sequence_preview();
     return true;
@@ -354,6 +357,7 @@ bool Editor::sequence_undo() {
     seq_undo_.pop_back();
     seq_dirty_ = true;
     seq_selected_ = {};
+    seq_multi_.clear();
     if (seq_track_selected_ >= static_cast<int>(seq_doc_->tracks.size())) seq_track_selected_ = -1;
     if (seq_backup_) refresh_sequence_preview();
     return true;
@@ -366,6 +370,7 @@ bool Editor::sequence_redo() {
     seq_redo_.pop_back();
     seq_dirty_ = true;
     seq_selected_ = {};
+    seq_multi_.clear();
     if (seq_track_selected_ >= static_cast<int>(seq_doc_->tracks.size())) seq_track_selected_ = -1;
     if (seq_backup_) refresh_sequence_preview();
     return true;
@@ -417,6 +422,7 @@ bool Editor::sequence_remove_track(int track) {
     if (!seq_doc_ || track < 0 || track >= static_cast<int>(seq_doc_->tracks.size())) return false;
     edit_sequence([&](Sequence& s) { s.tracks.erase(s.tracks.begin() + track); });
     seq_selected_ = {};
+    seq_multi_.clear();
     seq_track_selected_ = -1;
     return true;
 }
@@ -583,6 +589,186 @@ bool Editor::sequence_delete_key(SeqKey key, bool all_channels) {
     });
     if (seq_selected_ == key) seq_selected_ = {};
     return true;
+}
+
+// ---- multi-key selection (ADR-0464) ---------------------------------------------------------
+
+namespace {
+std::vector<Editor::SeqChannel> track_channels(const Track& t) {
+    if (t.type == TrackType::Transform) return {Editor::SeqChannel::Position, Editor::SeqChannel::Rotation, Editor::SeqChannel::Scale};
+    return {Editor::SeqChannel::Keys};
+}
+} // namespace
+
+std::vector<Editor::SeqKey> Editor::sequence_selected_keys() const {
+    std::vector<SeqKey> out;
+    if (!sequence_key_time(seq_selected_)) return out;
+    if (std::find(seq_multi_.begin(), seq_multi_.end(), seq_selected_) == seq_multi_.end()) return {seq_selected_};
+    for (const SeqKey& k : seq_multi_)
+        if (sequence_key_time(k)) out.push_back(k);
+    return out;
+}
+
+void Editor::sequence_select_key(SeqKey key, bool add) {
+    if (!sequence_key_time(key)) {
+        if (!add) sequence_clear_selection();
+        return;
+    }
+    if (!add) {
+        seq_selected_ = key;
+        seq_multi_.clear();
+        return;
+    }
+    std::vector<SeqKey> cur = sequence_selected_keys();
+    if (const auto it = std::find(cur.begin(), cur.end(), key); it != cur.end()) {
+        cur.erase(it);
+        seq_multi_ = cur;
+        seq_selected_ = cur.empty() ? SeqKey{} : cur.back();
+        if (cur.size() <= 1) seq_multi_.clear();
+        return;
+    }
+    cur.push_back(key);
+    seq_multi_ = std::move(cur);
+    seq_selected_ = key;
+}
+
+int Editor::sequence_box_select(float t0, float t1, int track0, int track1, bool add) {
+    if (!seq_doc_) return 0;
+    if (t0 > t1) std::swap(t0, t1);
+    if (track0 > track1) std::swap(track0, track1);
+    std::vector<SeqKey> keys = add ? sequence_selected_keys() : std::vector<SeqKey>{};
+    const int n = static_cast<int>(seq_doc_->tracks.size());
+    for (int i = std::max(track0, 0); i <= std::min(track1, n - 1); ++i) {
+        Track& tr = seq_doc_->tracks[static_cast<std::size_t>(i)];
+        for (const SeqChannel c : track_channels(tr)) {
+            const std::vector<float> times = with_channel(tr, c, [](auto& ks) {
+                std::vector<float> out;
+                for (const auto& k : ks) out.push_back(k.time);
+                return out;
+            });
+            for (int k = 0; k < static_cast<int>(times.size()); ++k) {
+                const float kt = times[static_cast<std::size_t>(k)];
+                const SeqKey key{i, c, k};
+                if (kt >= t0 - kSameTime && kt <= t1 + kSameTime && std::find(keys.begin(), keys.end(), key) == keys.end())
+                    keys.push_back(key);
+            }
+        }
+    }
+    if (keys.empty()) {
+        if (!add) sequence_clear_selection();
+        return 0;
+    }
+    seq_selected_ = keys.front();
+    seq_multi_ = keys.size() > 1 ? keys : std::vector<SeqKey>{};
+    return static_cast<int>(keys.size());
+}
+
+void Editor::sequence_clear_selection() {
+    seq_selected_ = {};
+    seq_multi_.clear();
+}
+
+namespace {
+// Selected keys as (track, channel) -> times; transform keys expand to all three channels.
+std::map<std::pair<int, int>, std::vector<float>> selection_times(const Sequence& doc, const std::vector<Editor::SeqKey>& keys) {
+    std::map<std::pair<int, int>, std::vector<float>> out;
+    for (const Editor::SeqKey& k : keys) {
+        Track t = doc.tracks[static_cast<std::size_t>(k.track)];
+        const float time = with_channel(t, k.channel, [&](auto& ks) { return ks[static_cast<std::size_t>(k.index)].time; });
+        const std::vector<Editor::SeqChannel> chans =
+            k.channel == Editor::SeqChannel::Keys ? std::vector<Editor::SeqChannel>{k.channel} : track_channels(t);
+        for (const Editor::SeqChannel c : chans) {
+            auto& v = out[{k.track, static_cast<int>(c)}];
+            if (std::none_of(v.begin(), v.end(), [&](float x) { return std::abs(x - time) <= kSameTime; })) v.push_back(time);
+        }
+    }
+    return out;
+}
+} // namespace
+
+bool Editor::sequence_move_selected(float delta) {
+    const std::vector<SeqKey> keys = sequence_selected_keys();
+    if (keys.empty()) return false;
+    if (keys.size() == 1) return sequence_move_key(keys[0], std::max(*sequence_key_time(keys[0]) + delta, 0.0f)).valid();
+    const auto groups = selection_times(*seq_doc_, keys);
+    // Keep the whole group's spacing: the earliest key stops at 0.
+    float earliest = std::numeric_limits<float>::max();
+    for (const auto& [_, times] : groups)
+        for (float t : times) earliest = std::min(earliest, t);
+    delta = std::max(delta, -earliest);
+    if (std::abs(delta) <= kSameTime) return true;
+    const SeqKey primary = seq_selected_;
+    const float primary_time = *sequence_key_time(primary) + delta;
+    edit_sequence([&](Sequence& sq) {
+        for (const auto& [where, times] : groups) {
+            Track& w = sq.tracks[static_cast<std::size_t>(where.first)];
+            with_channel(w, static_cast<SeqChannel>(where.second), [&](auto& ks) {
+                std::vector<bool> moved(ks.size(), false);
+                for (std::size_t i = 0; i < ks.size(); ++i)
+                    if (std::any_of(times.begin(), times.end(), [&](float t) { return std::abs(ks[i].time - t) <= kSameTime; }))
+                        moved[i] = true;
+                // Unselected keys where a moved key lands are replaced, as a single move does.
+                std::vector<float> targets;
+                for (std::size_t i = 0; i < ks.size(); ++i)
+                    if (moved[i]) targets.push_back(ks[i].time + delta);
+                for (std::size_t i = ks.size(); i-- > 0;)
+                    if (!moved[i] && std::any_of(targets.begin(), targets.end(), [&](float t) { return std::abs(ks[i].time - t) <= kSameTime; })) {
+                        ks.erase(ks.begin() + static_cast<std::ptrdiff_t>(i));
+                        moved.erase(moved.begin() + static_cast<std::ptrdiff_t>(i));
+                    }
+                for (std::size_t i = 0; i < ks.size(); ++i)
+                    if (moved[i]) ks[i].time = std::round((ks[i].time + delta) * 1000.0f) / 1000.0f;
+                return 0;
+            });
+        }
+    });
+    // Re-find the moved keys (indices change when keys re-sort).
+    std::vector<SeqKey> now;
+    SeqKey new_primary;
+    for (const SeqKey& k : keys) {
+        (void)k;
+    }
+    for (const auto& [where, times] : groups) {
+        Track& w = seq_doc_->tracks[static_cast<std::size_t>(where.first)];
+        const auto c = static_cast<SeqChannel>(where.second);
+        const bool selected_channel = std::any_of(keys.begin(), keys.end(), [&](const SeqKey& k) { return k.track == where.first && k.channel == c; });
+        if (!selected_channel) continue;
+        with_channel(w, c, [&](auto& ks) {
+            for (int i = 0; i < static_cast<int>(ks.size()); ++i)
+                for (float t : times)
+                    if (std::abs(ks[static_cast<std::size_t>(i)].time - std::round((t + delta) * 1000.0f) / 1000.0f) <= 1e-3f) {
+                        now.push_back({where.first, c, i});
+                        if (where.first == primary.track && c == primary.channel &&
+                            std::abs(ks[static_cast<std::size_t>(i)].time - primary_time) <= 1e-3f)
+                            new_primary = now.back();
+                        break;
+                    }
+            return 0;
+        });
+    }
+    seq_selected_ = new_primary.valid() ? new_primary : (now.empty() ? SeqKey{} : now.front());
+    seq_multi_ = now.size() > 1 ? now : std::vector<SeqKey>{};
+    return true;
+}
+
+int Editor::sequence_delete_selected() {
+    const std::vector<SeqKey> keys = sequence_selected_keys();
+    if (keys.empty()) return 0;
+    const auto groups = selection_times(*seq_doc_, keys);
+    int removed = 0;
+    edit_sequence([&](Sequence& sq) {
+        for (const auto& [where, times] : groups) {
+            Track& w = sq.tracks[static_cast<std::size_t>(where.first)];
+            with_channel(w, static_cast<SeqChannel>(where.second), [&](auto& ks) {
+                removed += static_cast<int>(std::erase_if(ks, [&](const auto& k) {
+                    return std::any_of(times.begin(), times.end(), [&](float t) { return std::abs(k.time - t) <= kSameTime; });
+                }));
+                return 0;
+            });
+        }
+    });
+    sequence_clear_selection();
+    return removed;
 }
 
 // ---- curve editing ----------------------------------------------------------------------------
@@ -988,7 +1174,10 @@ void Editor::draw_sequencer() {
         ImGui::SetTooltip("Keys the selected transform or property track's target at the playhead from its current value");
     ImGui::SameLine();
     ImGui::BeginDisabled(!sequence_key_time(seq_selected_));
-    if (ImGui::Button("Delete Key")) sequence_delete_key(seq_selected_);
+    {
+        const std::size_t n = sequence_selected_keys().size();
+        if (ImGui::Button(n > 1 ? std::format("Delete {} Keys", n).c_str() : "Delete Key")) sequence_delete_selected();
+    }
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::TextDisabled("Double-click a lane to add a key, drag keys to move them, click the ruler to scrub.");
@@ -1028,6 +1217,10 @@ void Editor::draw_sequencer() {
         accept_drop();
 
         int remove_track = -1;
+        // Selected keys (multi-selection, ADR-0464) and the offset of a group drag in progress.
+        const std::vector<SeqKey> selected_keys = sequence_selected_keys();
+        const bool group_drag = seq_drag_ && seq_drag_->moved && selected_keys.size() > 1;
+        const float group_delta = group_drag && sequence_key_time(seq_drag_->key) ? seq_drag_->time - *sequence_key_time(seq_drag_->key) : 0.0f;
         for (int i = 0; i < static_cast<int>(doc.tracks.size()); ++i) {
             Track& tr = doc.tracks[static_cast<std::size_t>(i)];
             ImGui::PushID(i);
@@ -1097,7 +1290,10 @@ void Editor::draw_sequencer() {
                         kt = seq_drag_->time;
                     const ImVec2 p(time_x(kt), y + row_h * 0.5f + yoff);
                     const float r = c == SeqChannel::Keys ? 5.0f : 3.5f;
-                    const bool sel = seq_selected_ == key;
+                    if (group_drag && std::find(selected_keys.begin(), selected_keys.end(), key) != selected_keys.end())
+                        kt = std::max(times[static_cast<std::size_t>(k)] + group_delta, 0.0f);
+                    const bool sel = seq_selected_ == key ||
+                                     std::find(selected_keys.begin(), selected_keys.end(), key) != selected_keys.end();
                     dl->AddQuadFilled(ImVec2(p.x, p.y - r), ImVec2(p.x + r, p.y), ImVec2(p.x, p.y + r),
                                       ImVec2(p.x - r, p.y), sel ? IM_COL32(255, 230, 120, 255) : color);
                     if (lane_hovered) {
@@ -1132,11 +1328,24 @@ void Editor::draw_sequencer() {
             if (lane_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 if (seq_track_selected_ != i) seq_curve_frame_ = true;
                 seq_track_selected_ = i;
-                if (hit.key.valid()) {
-                    seq_selected_ = hit.key;
+                const bool modifier = ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift;
+                const bool in_selection =
+                    std::find(selected_keys.begin(), selected_keys.end(), hit.key) != selected_keys.end();
+                if (hit.key.valid() && modifier) {
+                    sequence_select_key(hit.key, true); // toggle, no drag
+                } else if (hit.key.valid()) {
+                    if (in_selection && selected_keys.size() > 1) {
+                        seq_selected_ = hit.key; // keep the group: dragging moves all of it
+                        seq_multi_ = selected_keys;
+                        seq_click_collapse_ = true;
+                    } else {
+                        sequence_select_key(hit.key);
+                    }
                     seq_drag_ = SeqDrag{hit.key, *sequence_key_time(hit.key), false};
                 } else {
-                    seq_selected_ = {};
+                    if (!modifier) sequence_clear_selection();
+                    const float at = x_time(mouse.x);
+                    seq_box_ = SeqBox{at, at, i, i, modifier};
                 }
             }
             if (lane_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !hit.key.valid()) {
@@ -1162,7 +1371,33 @@ void Editor::draw_sequencer() {
             } else {
                 const SeqDrag d = *seq_drag_;
                 seq_drag_.reset();
-                if (d.moved) sequence_move_key(d.key, std::round(d.time * 100.0f) / 100.0f);
+                if (d.moved && selected_keys.size() > 1) {
+                    if (const auto from = sequence_key_time(d.key)) sequence_move_selected(std::round(d.time * 100.0f) / 100.0f - *from);
+                } else if (d.moved) {
+                    sequence_move_key(d.key, std::round(d.time * 100.0f) / 100.0f);
+                } else if (seq_click_collapse_) {
+                    sequence_select_key(d.key); // a click without a drag selects just this key
+                }
+                seq_click_collapse_ = false;
+            }
+        }
+        // Box selection: drag on empty lane space.
+        if (seq_box_) {
+            const ImVec2 bm = ImGui::GetIO().MousePos;
+            const int rows = static_cast<int>(doc.tracks.size());
+            const int row = std::clamp(static_cast<int>(std::floor((bm.y - (origin.y + ruler_h)) / row_h)), 0, std::max(rows - 1, 0));
+            seq_box_->t1 = x_time(bm.x);
+            seq_box_->track1 = row;
+            const float bx0 = time_x(std::min(seq_box_->t0, seq_box_->t1)), bx1 = time_x(std::max(seq_box_->t0, seq_box_->t1));
+            const float by0 = origin.y + ruler_h + row_h * static_cast<float>(std::min(seq_box_->track0, seq_box_->track1));
+            const float by1 = origin.y + ruler_h + row_h * static_cast<float>(std::max(seq_box_->track0, seq_box_->track1) + 1);
+            dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), IM_COL32(255, 230, 120, 40));
+            dl->AddRect(ImVec2(bx0, by0), ImVec2(bx1, by1), IM_COL32(255, 230, 120, 180));
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                const SeqBox b = *seq_box_;
+                seq_box_.reset();
+                if (std::abs(time_x(b.t1) - time_x(b.t0)) >= 3.0f || b.track0 != b.track1)
+                    sequence_box_select(b.t0, b.t1, b.track0, b.track1, b.add);
             }
         }
         if (remove_track >= 0) sequence_remove_track(remove_track);
@@ -1174,8 +1409,10 @@ void Editor::draw_sequencer() {
         ImGui::SetCursorScreenPos(ImVec2(origin.x, bottom + 4));
         ImGui::Dummy(ImVec2(header_w + lane_w, 4));
         if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput) {
-            if (ImGui::IsKeyPressed(ImGuiKey_Delete) && sequence_key_time(seq_selected_))
-                sequence_delete_key(seq_selected_);
+            if (ImGui::IsKeyPressed(ImGuiKey_Delete) && sequence_key_time(seq_selected_)) sequence_delete_selected();
+            if (ImGui::IsKeyPressed(ImGuiKey_A) && ImGui::GetIO().KeyCtrl && !doc.tracks.empty())
+                sequence_box_select(0.0f, std::numeric_limits<float>::max(), 0, static_cast<int>(doc.tracks.size()) - 1);
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape)) sequence_clear_selection();
             if (ImGui::IsKeyPressed(ImGuiKey_Space)) sequence_preview_play(!seq_playing_);
         }
         ImGui::EndChild();
@@ -1411,6 +1648,7 @@ void Editor::draw_sequence_curves(float height) {
             if (is_curve_track(i)) {
                 seq_track_selected_ = i;
                 seq_selected_ = {};
+                seq_multi_.clear();
                 seq_curve_frame_ = true;
                 break;
             }
@@ -1462,6 +1700,7 @@ void Editor::draw_sequence_curves(float height) {
             if (ImGui::Selectable(label.c_str(), i == ti)) {
                 seq_track_selected_ = i;
                 seq_selected_ = {};
+                seq_multi_.clear();
                 seq_curve_frame_ = true;
             }
         }
@@ -1665,6 +1904,7 @@ void Editor::draw_sequence_curves(float height) {
             seq_curve_drag_ = SeqCurveDrag{hit.key, hit.component, hit.handle, t0, v0, 0.0f, false};
         } else {
             seq_selected_ = {};
+            seq_multi_.clear();
         }
     }
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !hit.key.valid() && nearest.dist < 1e8f) {
