@@ -3,12 +3,14 @@
 // compiled at load time and changes what reaches the screen, per-material parameters and time
 // reach the shader, broken shaders fall back to built-in PBR, and hot reload recompiles them.
 #include "gpu_fixture.hpp"
+#include "victus/core/jobs.hpp"
 #include "victus/render/image.hpp"
 #include "victus/runtime/hot_reload.hpp"
 #include "victus/runtime/scene_rendering.hpp"
 #include "victus/runtime/surface_shader.hpp"
 
 #include <chrono>
+#include <thread>
 #include <filesystem>
 
 using namespace victus;
@@ -173,6 +175,85 @@ TEST_CASE("gpu: surface shaders recolour meshes, read params and time, fall back
     s.write_shader("void surface(SurfaceInput i, inout Surface s) {\n    s.base_color = i.params[0].rgb;\n}\n");
     runtime::AssetHotReloader::apply(reloader.check(), &cache, nullptr);
     CHECK(is_blue(centre(s, cache)));
+    cache.clear();
+}
+
+// ADR-0469: with asynchronous loading on, the compile runs on a worker job. The first frames draw
+// built-in PBR, pump() creates the shaders when the job finishes and the material picks them up.
+TEST_CASE("gpu: surface shaders compile on worker jobs with asynchronous loading") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    ShaderScene s;
+    jobs::JobSystem jobs(2);
+    runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
+    cache.set_async_loading(&jobs);
+
+    auto first = cache.surface_shader(s.shader);
+    REQUIRE_FALSE(first.ok());
+    CHECK(first.error().code == ErrorCode::Pending);
+    CHECK(cache.async_stats().shaders_compiling == 1);
+    CHECK(cache.surface_shader(s.shader).error().code == ErrorCode::Pending); // no second job
+    auto mat = cache.material(s.material);
+    REQUIRE(mat.ok());
+    CHECK_FALSE(mat->surface_shader); // built-in PBR until the compile lands
+
+    cache.finish_loads();
+    CHECK(cache.async_stats().shaders_compiling == 0);
+    CHECK(cache.async_stats().shaders_compiled == 1);
+    REQUIRE(cache.surface_shader(s.shader).ok());
+    mat = cache.material(s.material);
+    REQUIRE(mat.ok());
+    CHECK(mat->surface_shader);
+    CHECK(is_blue(centre(s, cache)));
+    CHECK(g_surface_draws == 1);
+
+    // A frame-by-frame load (no finish_loads): extract_scene()'s pump installs it.
+    cache.evict_shaders();
+    CHECK(cache.surface_shader(s.shader).error().code == ErrorCode::Pending);
+    bool blue = false;
+    for (int frame = 0; frame < 200 && !blue; ++frame) {
+        blue = is_blue(centre(s, cache));
+        if (!blue) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(blue);
+
+    // Hot reload while a compile is in flight: the stale result is dropped, the new code wins.
+    runtime::AssetHotReloader reloader(*s.db);
+    cache.evict_shaders();
+    CHECK(cache.surface_shader(s.shader).error().code == ErrorCode::Pending);
+    s.write_shader("void surface(SurfaceInput i, inout Surface s) {\n    s.base_color = vec3(1.0, 0.0, 0.0);\n}\n");
+    runtime::AssetHotReloader::apply(reloader.check(), &cache, nullptr);
+    cache.finish_loads();
+    (void)cache.material(s.material);
+    cache.finish_loads();
+    const auto red = centre(s, cache);
+    CHECK(channel(red, 0) > 150);
+    CHECK(channel(red, 2) < 60);
+
+    // Errors and vertex functions take the same path.
+    s.write_shader("void surface(SurfaceInput i, inout Surface s) {\n    s.base_color = undefined_thing;\n}\n");
+    runtime::AssetHotReloader::apply(reloader.check(), &cache, nullptr);
+    CHECK(cache.surface_shader(s.shader).error().code == ErrorCode::Pending);
+    cache.finish_loads();
+    auto broken = cache.surface_shader(s.shader);
+    REQUIRE_FALSE(broken.ok());
+    CHECK(broken.error().message.find("undefined_thing") != std::string::npos);
+    CHECK(is_white(centre(s, cache)));
+
+    s.write_shader("void vertex(VertexInput i, inout Vertex v) { v.world_position.y += 0.0; }\n"
+                   "void surface(SurfaceInput i, inout Surface s) { s.base_color = i.params[0].rgb; }\n");
+    runtime::AssetHotReloader::apply(reloader.check(), &cache, nullptr);
+    (void)cache.surface_shader(s.shader);
+    cache.finish_loads();
+    REQUIRE(cache.surface_shader(s.shader).ok());
+    CHECK(cache.surface_vertex_stage(s.shader) != nullptr);
+    CHECK(is_blue(centre(s, cache)));
+
+    // Turning asynchronous loading off with a compile in flight installs it first.
+    cache.evict_shaders();
+    (void)cache.surface_shader(s.shader);
+    cache.set_async_loading(nullptr);
+    CHECK(cache.async_stats().shaders_compiling == 0);
+    CHECK(cache.surface_shader(s.shader).ok());
     cache.clear();
 }
 

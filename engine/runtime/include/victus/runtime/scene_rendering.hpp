@@ -18,6 +18,7 @@
 #include "victus/render/scene_renderer.hpp"
 #include "victus/render/sprite_batch.hpp"
 #include "victus/runtime/eye_shading.hpp"
+#include "victus/runtime/surface_shader.hpp"
 #include "victus/scene/scene.hpp"
 
 #include <memory>
@@ -42,6 +43,8 @@ struct AsyncLoadingStats {
     std::uint32_t uploaded_last_pump{0};
     std::size_t uploaded_bytes_last_pump{0};
     std::uint64_t uploaded{0}, failed{0}; // totals
+    std::uint32_t shaders_compiling{0};   // surface shaders on worker jobs (ADR-0469)
+    std::uint64_t shaders_compiled{0};    // surface shaders created from worker compiles
 };
 
 // V.A.U.L.T. residency (GpuAssetCache::set_residency, ADR-0088).
@@ -239,6 +242,9 @@ public:
     void evict_materials() noexcept { materials_.clear(); }
     // Surface shader asset (.vshader) compiled into a fragment shader. Failures are cached (and
     // logged once) like materials; materials using a broken shader fall back to built-in PBR.
+    // With asynchronous loading on (ADR-0469) the compile runs on a Background job and this
+    // returns ErrorCode::Pending until pump() creates the shaders; materials meanwhile draw with
+    // built-in PBR and are rebuilt when it arrives. finish_loads() waits for compiles too.
     [[nodiscard]] Result<rhi::ShaderHandle> surface_shader(const Uuid& uuid);
     // The vertex shaders of a surface shader asset with a vertex function (ADR-0170), compiled
     // with it by surface_shader(); nullptr when it has none or failed (the material then uses the
@@ -411,6 +417,12 @@ private:
     std::unordered_map<Uuid, Result<rhi::ShaderHandle>, UuidHash> shaders_;
     std::unordered_map<Uuid, std::unique_ptr<render::SurfaceVertexStage>, UuidHash> vertex_stages_;
     std::unordered_map<Uuid, render::SurfaceDeclarations, UuidHash> shader_declarations_;
+    struct PendingShader; // a surface-shader compile on a worker job
+    std::unordered_map<Uuid, std::shared_ptr<PendingShader>, UuidHash> pending_shaders_;
+    std::unique_ptr<jobs::Counter> shader_jobs_{std::make_unique<jobs::Counter>()};
+    void wait_shader_compiles();
+    bool install_compiled_shaders(); // pump(): true when a shader arrived
+    void install_shader(const Uuid& uuid, const std::string& path, const std::string& code, Result<SurfaceShaderProgram> program);
     std::optional<Result<rhi::ShaderHandle>> terrain_shader_;
     std::optional<Result<rhi::ShaderHandle>> eye_shader_;
     struct ProceduralEntry {

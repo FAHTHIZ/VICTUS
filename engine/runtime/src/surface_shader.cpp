@@ -103,6 +103,64 @@ Result<rhi::ShaderHandle> create_surface_shader(rhi::Device& device, std::string
     return device.create_shader(d);
 }
 
+namespace {
+rhi::ShaderDesc shader_desc(const shadercompiler::CompiledShader& c, std::string name, rhi::ShaderStage stage) {
+    rhi::ShaderDesc d;
+    d.name = std::move(name);
+    d.stage = stage;
+    d.spirv = c.spirv;
+    d.msl = c.msl;
+    d.glsl_es = c.glsl_es;
+    d.samplers = c.counts.samplers;
+    d.storage_textures = c.counts.storage_textures;
+    d.storage_buffers = c.counts.storage_buffers;
+    d.uniform_buffers = c.counts.uniform_buffers;
+    return d;
+}
+} // namespace
+
+Result<SurfaceShaderProgram> compile_surface_program(std::string_view code, std::string_view name, rhi::Backend backend) {
+    SurfaceShaderProgram p;
+    auto fragment = compile_surface_shader(code, name, backend);
+    if (!fragment) return std::move(fragment).error();
+    p.fragment = std::move(fragment).value();
+    if (surface_shader_has_vertex(code)) {
+        p.vertex.reserve(render::kSurfaceVertexVariants);
+        for (std::size_t i = 0; i < render::kSurfaceVertexVariants; ++i) {
+            auto v = compile_vertex(code, name, static_cast<render::SurfaceVertexVariant>(i), backend == rhi::Backend::Metal,
+                                    backend == rhi::Backend::GLES, nullptr);
+            if (!v) return std::move(v).error();
+            p.vertex.push_back(std::move(v).value());
+        }
+        p.fragment_may_discard = render::surface_code_may_discard(code);
+    }
+    return p;
+}
+
+Result<SurfaceShaderObjects> create_surface_program(rhi::Device& device, const SurfaceShaderProgram& program, std::string_view name) {
+    if (!program.vertex.empty() && program.vertex.size() != render::kSurfaceVertexVariants)
+        return make_error(ErrorCode::InvalidArgument, std::format("{}: expected {} vertex variants", name, render::kSurfaceVertexVariants));
+    SurfaceShaderObjects out;
+    auto fragment = device.create_shader(shader_desc(program.fragment, std::string(name), rhi::ShaderStage::Fragment));
+    if (!fragment) return std::move(fragment).error();
+    out.fragment = *fragment;
+    if (program.vertex.empty()) return out;
+    render::SurfaceVertexStage stage;
+    for (std::size_t i = 0; i < program.vertex.size(); ++i) {
+        auto sh = device.create_shader(shader_desc(program.vertex[i], std::format("{}#vertex{}", name, i), rhi::ShaderStage::Vertex));
+        if (!sh) {
+            for (auto h : stage.shaders)
+                if (h) device.destroy(h);
+            device.destroy(out.fragment);
+            return std::move(sh).error();
+        }
+        stage.shaders[i] = *sh;
+    }
+    stage.fragment_may_discard = program.fragment_may_discard;
+    out.vertex = stage;
+    return out;
+}
+
 bool surface_shader_has_vertex(std::string_view code) { return render::surface_code_has_function(code, "vertex"); }
 
 Result<render::SurfaceVertexStage> create_surface_vertex_stage(rhi::Device& device, std::string_view code, std::string_view name) {

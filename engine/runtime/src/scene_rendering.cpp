@@ -804,6 +804,9 @@ Result<rhi::TextureHandle> GpuAssetCache::texture(const Uuid& uuid) {
 }
 
 void GpuAssetCache::set_async_loading(jobs::JobSystem* jobs, const AsyncLoadingSettings& settings) {
+    // Shader compiles in flight belong to the old job system: finish and install them.
+    wait_shader_compiles();
+    if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (loader_) {
         loader_->wait_idle();
         loader_.reset();
@@ -848,6 +851,7 @@ std::uint32_t GpuAssetCache::pump() {
     // unused during the last min_idle_frames frames, and new uploads below are never candidates.
     enforce_residency();
     stream_mips();
+    if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (!loader_) return 0;
     async_stats_.uploaded_last_pump = 0;
     async_stats_.uploaded_bytes_last_pump = 0;
@@ -886,12 +890,15 @@ std::uint32_t GpuAssetCache::pump() {
         ++async_stats_.uploaded_last_pump;
         async_stats_.uploaded_bytes_last_pump += c.bytes;
     }
-    // Materials resolved while a texture was loading hold an empty slot: rebuild them.
+    // Materials resolved while a texture was loading hold an empty slot, and those resolved while
+    // their shader compiled use built-in PBR: rebuild them.
     if (any_texture) materials_.clear();
     return async_stats_.uploaded_last_pump;
 }
 
 void GpuAssetCache::finish_loads() {
+    wait_shader_compiles();
+    if (!pending_shaders_.empty() && install_compiled_shaders()) materials_.clear();
     if (!loader_) return;
     for (;;) {
         loader_->wait_idle();
@@ -902,6 +909,7 @@ void GpuAssetCache::finish_loads() {
 }
 
 void GpuAssetCache::wait_loads() {
+    wait_shader_compiles();
     if (loader_) loader_->wait_idle();
 }
 
@@ -912,6 +920,7 @@ AsyncLoadingStats GpuAssetCache::async_stats() const {
         s.pending = l.queued + l.loading + l.decoded;
         s.failed += l.failed;
     }
+    s.shaders_compiling = static_cast<std::uint32_t>(pending_shaders_.size());
     return s;
 }
 
@@ -1103,31 +1112,92 @@ Result<rhi::ShaderHandle> create_surface_fragment(rhi::Device& device, std::stri
 }
 } // namespace
 
-Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
-    if (const auto it = shaders_.find(uuid); it != shaders_.end()) return it->second;
+struct GpuAssetCache::PendingShader {
+    std::string path, code;
+    Result<SurfaceShaderProgram> program{make_error(ErrorCode::Pending, "compiling")};
+    std::atomic<bool> done{false};
+};
+
+void GpuAssetCache::install_shader(const Uuid& uuid, const std::string& path, const std::string& code, Result<SurfaceShaderProgram> program) {
     auto build = [&]() -> Result<rhi::ShaderHandle> {
-        if (!db_) return make_error(ErrorCode::NotFound, "no asset database");
-        const assets::AssetRecord* rec = db_->find(uuid);
-        if (!rec || rec->kind != assets::AssetKind::Shader)
-            return make_error(ErrorCode::NotFound, "surface shader " + uuid.to_string() + " is missing");
-        const std::string path = rec->path; // records may move on refresh
-        auto code = load_surface_shader_code(*db_, uuid);
-        if (!code) return std::move(code).error();
-        auto fragment = create_surface_fragment(ctx_->device(), *code, path);
-        if (fragment) shader_declarations_[uuid] = render::parse_surface_declarations(*code);
-        if (!fragment || !surface_shader_has_vertex(*code)) return fragment;
-        auto stage = create_surface_vertex_stage(ctx_->device(), *code, path);
-        if (!stage) {
-            shader_declarations_.erase(uuid);
-            ctx_->device().destroy(*fragment);
-            return std::move(stage).error();
-        }
-        vertex_stages_[uuid] = std::make_unique<render::SurfaceVertexStage>(*stage);
-        return fragment;
+        if (!program) return std::move(program).error();
+        auto objects = create_surface_program(ctx_->device(), *program, path);
+        if (!objects) return std::move(objects).error();
+        shader_declarations_[uuid] = render::parse_surface_declarations(code);
+        if (objects->vertex) vertex_stages_[uuid] = std::make_unique<render::SurfaceVertexStage>(*objects->vertex);
+        return objects->fragment;
     };
     auto result = build();
     if (!result) VICTUS_LOG_ERROR("assets", "{}", result.error().message);
-    return shaders_.emplace(uuid, std::move(result)).first->second;
+    shaders_.insert_or_assign(uuid, std::move(result));
+}
+
+bool GpuAssetCache::install_compiled_shaders() {
+    bool any = false;
+    for (auto it = pending_shaders_.begin(); it != pending_shaders_.end();) {
+        PendingShader& p = *it->second;
+        if (!p.done.load(std::memory_order_acquire)) {
+            ++it;
+            continue;
+        }
+        install_shader(it->first, p.path, p.code, std::move(p.program));
+        ++async_stats_.shaders_compiled;
+        any = true;
+        it = pending_shaders_.erase(it);
+    }
+    return any;
+}
+
+void GpuAssetCache::wait_shader_compiles() {
+    if (jobs_ && !shader_jobs_->done()) jobs_->wait(*shader_jobs_);
+}
+
+Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
+    if (const auto it = shaders_.find(uuid); it != shaders_.end()) return it->second;
+    if (pending_shaders_.contains(uuid)) return make_error(ErrorCode::Pending, "surface shader " + uuid.to_string() + " is compiling");
+    if (loader_ && jobs_ && db_) {
+        // ADR-0469: read the code here (the database is not thread-safe), compile on a worker.
+        const assets::AssetRecord* rec = db_->find(uuid);
+        if (!rec || rec->kind != assets::AssetKind::Shader) {
+            auto e = make_error(ErrorCode::NotFound, "surface shader " + uuid.to_string() + " is missing");
+            VICTUS_LOG_ERROR("assets", "{}", e.message);
+            return shaders_.emplace(uuid, std::move(e)).first->second;
+        }
+        auto code = load_surface_shader_code(*db_, uuid);
+        if (!code) {
+            VICTUS_LOG_ERROR("assets", "{}", code.error().message);
+            return shaders_.emplace(uuid, std::move(code).error()).first->second;
+        }
+        auto p = std::make_shared<PendingShader>();
+        p->path = rec->path;
+        p->code = std::move(code).value();
+        const rhi::Backend backend = ctx_->device().capabilities().backend;
+        pending_shaders_.emplace(uuid, p);
+        jobs_->submit(
+            [p, backend] {
+                VICTUS_PROFILE_SCOPE("compile surface shader");
+                p->program = compile_surface_program(p->code, p->path, backend);
+                p->done.store(true, std::memory_order_release);
+            },
+            shader_jobs_.get(), jobs::Priority::Background);
+        return make_error(ErrorCode::Pending, "surface shader " + uuid.to_string() + " is compiling");
+    }
+    // Synchronous: compile and create now.
+    if (!db_) return shaders_.emplace(uuid, make_error(ErrorCode::NotFound, "no asset database")).first->second;
+    const assets::AssetRecord* rec = db_->find(uuid);
+    if (!rec || rec->kind != assets::AssetKind::Shader) {
+        auto e = make_error(ErrorCode::NotFound, "surface shader " + uuid.to_string() + " is missing");
+        VICTUS_LOG_ERROR("assets", "{}", e.message);
+        return shaders_.emplace(uuid, std::move(e)).first->second;
+    }
+    const std::string path = rec->path; // records may move on refresh
+    auto code = load_surface_shader_code(*db_, uuid);
+    if (!code) {
+        VICTUS_LOG_ERROR("assets", "{}", code.error().message);
+        return shaders_.emplace(uuid, std::move(code).error()).first->second;
+    }
+    install_shader(uuid, path, *code, compile_surface_program(*code, path, ctx_->device().capabilities().backend));
+    return shaders_.at(uuid);
 }
 
 Result<rhi::ShaderHandle> GpuAssetCache::terrain_shader() {
@@ -1159,6 +1229,9 @@ const render::SurfaceDeclarations* GpuAssetCache::surface_declarations(const Uui
 }
 
 void GpuAssetCache::evict_shaders() {
+    // Compiles in flight may have read the old code: let them finish and drop their results.
+    wait_shader_compiles();
+    pending_shaders_.clear();
     materials_.clear(); // they hold the shader handles
     for (auto& [id, sh] : shaders_)
         if (sh) ctx_->device().destroy(*sh);

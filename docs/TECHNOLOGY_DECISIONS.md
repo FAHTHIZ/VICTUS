@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0469: Surface shaders compile on worker jobs under asynchronous loading
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** `GpuAssetCache::surface_shader` compiled a shader asset and its eight vertex variants on the render thread the first time a material used it. A cold load of a project with several surface shaders could stall the first frame for hundreds of milliseconds per shader. Textures and models already stream through V.A.U.L.T. (they return `Pending` and upload in `pump()`). Unity's async shader compilation and Unreal's shader-compile workers draw a placeholder shader until the real one is ready.
+
+**Decision.** Compiling is now separate from creating. `runtime::compile_surface_program` produces the fragment shader and the vertex variants without a device and is safe on any thread; `create_surface_program` creates the shaders on the render thread and cleans up on failure.
+- With asynchronous loading on, `surface_shader` reads the code on the calling thread (the asset database is not thread-safe), submits the compile as a Background job and returns `ErrorCode::Pending`. Materials resolved in the meantime use built-in PBR, which is the same fallback as a broken shader.
+- `pump()` installs finished programs and rebuilds the materials. `finish_loads()`, `wait_loads()`, `evict_shaders()` (hot reload), `set_async_loading()` and `clear()` wait for compiles in flight. Eviction drops any result compiled from stale code.
+- `AsyncLoadingStats` reports `shaders_compiling` and `shaders_compiled`.
+- Without asynchronous loading, the behaviour is unchanged: the shader compiles synchronously through the same two functions.
+
+**Consequences.** The render thread no longer runs glslang for project shaders when asynchronous loading is on. A material shows built-in PBR for the frames until its shader is ready, usually one frame when the disk cache (ADR-0468) hits. Captures and tests call `finish_loads()`. The built-in terrain and eye shaders still compile synchronously on first use, though they hit the disk cache after the first run.
+
 ### ADR-0468: Content-addressed disk cache for runtime shader compiles
 
 **Status:** Accepted (2026-12-19)
@@ -3060,7 +3074,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The folder is trimmed to 64 MiB, oldest first, the first time it is used in a process.
 - `cache_stats()` reports hits, glslang runs, writes and rejected entries.
 
-**Consequences.** A second load of the same shader runs no glslang work. Locally, the built-in shader compile test took 0.50 s with the cache off and 0.02 s with a warm cache. Writes that fail (read-only disk, full disk) only cost the cache. Because the key includes the git revision, every new engine build starts with a cold cache; a tarball build without git keys on the version only, so `kCacheFormat` must be bumped whenever the compiler output changes. Compiles still run on the calling thread (the off-render-thread compile is still open), and there is no cache for DXIL.
+**Consequences.** A second load of the same shader runs no glslang work. Locally, the built-in shader compile test took 0.50 s with the cache off and 0.02 s with a warm cache. Writes that fail (read-only disk, full disk) only cost the cache. Because the key includes the git revision, every new engine build starts with a cold cache; a tarball build without git keys on the version only, so `kCacheFormat` must be bumped whenever the compiler output changes. There is no cache for DXIL. ADR-0469 moves project surface-shader compiles off the render thread.
 
 ### ADR-0467: Noise NX through noise-c for encrypted multiplayer sessions
 
