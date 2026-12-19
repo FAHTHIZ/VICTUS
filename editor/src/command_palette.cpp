@@ -109,6 +109,13 @@ std::vector<EditorCommand> Editor::commands() {
     add("Edit: Duplicate Selected", "Ctrl+D", !selection_.empty(), [this] { duplicate_selected(); });
     add("Edit: Delete Selected", "Delete", !selection_.empty(), [this] { delete_selected(); });
     add("Edit: Frame Selected", "F", !selection_.empty(), [this] { frame_selected(); });
+    add("Edit: Drop to Floor", "End", !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
+    for (int i = 1; i <= 9; ++i) {
+        add("View: Go to Camera Bookmark " + std::to_string(i), "Ctrl+" + std::to_string(i), project_.has_value(),
+            [this, i] { (void)recall_camera_bookmark(i); });
+        add("View: Store Camera Bookmark " + std::to_string(i), "Ctrl+Shift+" + std::to_string(i), project_.has_value(),
+            [this, i] { (void)store_camera_bookmark(i); });
+    }
     add("Edit: Clear Selection", {}, !selection_.empty(), [this] { clear_selection(); });
     add("Edit: Input Actions...", {}, project_.has_value(), [this] { show_input_actions_ = true; });
 

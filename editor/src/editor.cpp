@@ -27,6 +27,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <cfloat>
+#include <optional>
+#include <unordered_set>
 
 namespace victus::editor {
 
@@ -1093,6 +1096,115 @@ void Editor::frame_selected() {
     camera_.target = c;
     camera_.distance = radius * 2.8f;
     camera_.cam2d.position = {c.x, c.y};
+}
+
+std::size_t Editor::drop_to_floor() {
+    prune_selection();
+    Scene& s = active_scene();
+    if (selection_.empty() || runtime::scene_view_mode(s) == runtime::ViewMode::TwoD) return 0;
+    s.update_transforms();
+    // The objects to move: selected entities without a selected ancestor, and everything under them.
+    std::vector<Entity> roots;
+    std::unordered_set<std::uint64_t> moving;
+    for (const Uuid& u : selection_) {
+        const Entity e = s.find(u);
+        if (e.is_null()) continue;
+        bool nested = false;
+        for (Entity p = s.parent(e); !p.is_null() && !nested; p = s.parent(p)) nested = is_selected(p);
+        if (!nested) roots.push_back(e);
+    }
+    std::vector<Entity> stack;
+    auto subtree = [&](Entity root, auto&& fn) {
+        stack.assign(1, root);
+        while (!stack.empty()) {
+            const Entity e = stack.back();
+            stack.pop_back();
+            fn(e);
+            for (const Entity c : s.children(e)) stack.push_back(c);
+        }
+    };
+    for (const Entity r : roots) subtree(r, [&](Entity e) { moving.insert(e.bits()); });
+
+    // World bounds of the visible parts (the origin for empties).
+    auto world_box = [&](Entity root) {
+        math::Aabb box{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+        bool any = false;
+        subtree(root, [&](Entity e) {
+            bool mesh = false;
+            const math::Aabb local = entity_bounds(e, &mesh);
+            if (!mesh) return;
+            any = true;
+            const math::Mat4 m = s.world_matrix(e);
+            for (int i = 0; i < 8; ++i) {
+                const math::Vec3 c = m.transform_point({i & 1 ? local.max.x : local.min.x, i & 2 ? local.max.y : local.min.y,
+                                                        i & 4 ? local.max.z : local.min.z});
+                box.min = math::min(box.min, c);
+                box.max = math::max(box.max, c);
+            }
+        });
+        if (!any) box.min = box.max = s.world_matrix(root).transform_point({});
+        return box;
+    };
+    // Highest surface below `from` (a downward segment of `length`): other meshes' bounds and terrain.
+    if (terrains_) terrains_->update(s);
+    auto floor_below = [&](math::Vec3 from, float length) -> std::optional<float> {
+        std::optional<float> best;
+        const math::Vec3 to = from - math::Vec3{0, length, 0};
+        s.world().each<WorldTransform>([&](Entity e, const WorldTransform& wt) {
+            if (moving.contains(e.bits())) return;
+            bool mesh = false;
+            const math::Aabb box = entity_bounds(e, &mesh);
+            if (!mesh) return;
+            const math::Mat4 inv = math::inverse(wt.matrix);
+            const math::Vec3 o = inv.transform_point(from), d = inv.transform_point(to) - o;
+            float t0 = 0.0f, t1 = 1.0f;
+            const float ov[3] = {o.x, o.y, o.z}, dv[3] = {d.x, d.y, d.z};
+            const float mn[3] = {box.min.x, box.min.y, box.min.z}, mx[3] = {box.max.x, box.max.y, box.max.z};
+            for (int a = 0; a < 3; ++a) {
+                if (std::abs(dv[a]) < 1e-9f) {
+                    if (ov[a] < mn[a] || ov[a] > mx[a]) return;
+                    continue;
+                }
+                float ta = (mn[a] - ov[a]) / dv[a], tb = (mx[a] - ov[a]) / dv[a];
+                if (ta > tb) std::swap(ta, tb);
+                t0 = std::max(t0, ta);
+                t1 = std::min(t1, tb);
+                if (t0 > t1) return;
+            }
+            if (t0 <= 0.0f) return; // starts inside it (a room around the object): look further down
+            const float y = from.y - t0 * length;
+            if (!best || y > *best) best = y;
+        });
+        if (const auto hit = terrain::raycast(s, from, {0, -1, 0}, length); hit && (!best || hit->point.y > *best)) best = hit->point.y;
+        return best;
+    };
+
+    std::vector<Uuid> ids;
+    for (const Entity r : roots) ids.push_back(s.uuid(r));
+    auto before = capture(s, ids);
+    std::size_t moved = 0;
+    for (const Entity r : roots) {
+        const math::Aabb box = world_box(r);
+        const math::Vec3 centre = (box.min + box.max) * 0.5f;
+        const auto floor = floor_below(centre, 100000.0f);
+        if (!floor) continue;
+        const float dy = *floor - box.min.y;
+        if (std::abs(dy) < 1e-5f) continue;
+        Transform* t = s.world().get<Transform>(r);
+        if (!t) continue;
+        const Entity p = s.parent(r);
+        const math::Mat4 world = math::Mat4::translation({0, dy, 0}) * s.world_matrix(r);
+        const math::Mat4 parent_world = p.is_null() ? math::Mat4{} : s.world_matrix(p);
+        math::decompose(math::inverse(parent_world) * world, t->position, t->rotation, t->scale);
+        s.update_transforms();
+        ++moved;
+    }
+    if (moved == 0) {
+        notify("Nothing below the selection to drop onto");
+        return 0;
+    }
+    record_edit(moved == 1 ? "Drop to floor" : "Drop to floor (" + std::to_string(moved) + ")", std::move(before));
+    return moved;
 }
 
 // Slab test of a ray against an entity's local bounds (ray transformed into local space).

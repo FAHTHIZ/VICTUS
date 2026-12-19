@@ -669,6 +669,21 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !selection_.empty())) duplicate_selected();
         if (ImGui::MenuItem("Delete", "Del", false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Frame Selected", "F", false, !selection_.empty())) frame_selected();
+        if (ImGui::MenuItem("Drop to Floor", "End", false, editing && !selection_.empty())) drop_to_floor();
+        if (ImGui::BeginMenu("Camera Bookmarks", project_.has_value())) {
+            const std::vector<int> used = camera_bookmark_slots();
+            for (int i = 1; i <= 9; ++i) {
+                const bool set = std::find(used.begin(), used.end(), i) != used.end();
+                const std::string go = "Go to " + std::to_string(i), keys = "Ctrl+" + std::to_string(i);
+                if (ImGui::MenuItem(go.c_str(), keys.c_str(), false, set)) (void)recall_camera_bookmark(i);
+            }
+            ImGui::Separator();
+            for (int i = 1; i <= 9; ++i) {
+                const std::string st = "Store " + std::to_string(i), keys = "Ctrl+Shift+" + std::to_string(i);
+                if (ImGui::MenuItem(st.c_str(), keys.c_str())) (void)store_camera_bookmark(i);
+            }
+            ImGui::EndMenu();
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("Undo History", nullptr, show_history_)) show_panel(Panel::History);
         ImGui::Separator();
@@ -2943,6 +2958,8 @@ void Editor::handle_shortcuts() {
     const bool mouse_nav = ImGui::IsMouseDown(ImGuiMouseButton_Right);
     if (!mouse_nav && !assets_focused_ && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) delete_selected();
     if (!mouse_nav && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) frame_selected();
+    if (!mouse_nav && editing && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_End, false)) drop_to_floor();
+    if (!mouse_nav) camera_bookmark_shortcuts();
     gizmo_shortcuts();
 }
 
