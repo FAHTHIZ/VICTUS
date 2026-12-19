@@ -3122,6 +3122,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0438: Game icon in exported Windows executables
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** ADR-0433 gave exported games their `window.icon` at run time, but the `.exe` itself kept the VICTUS icon embedded in `victus_player.exe`, so Explorer, desktop shortcuts, Start menu entries and pinned taskbar buttons all showed the engine's logo instead of the game's.
+
+**Decision.** `player::make_ico` turns any image into a Windows icon (16, 24, 32, 48 and 64 px as 32-bit DIBs with alpha, 256 px as PNG, non-square sources centred on transparency). On Windows, `export_game` writes it into the copied player with `set_windows_executable_icon`: it reads the executable's icon groups with `LoadLibraryEx` as a data file, deletes every group (in every language) and the icon images they use, and adds one language-neutral group under the first group's name, through `BeginUpdateResource`/`UpdateResource`/`EndUpdateResource`. It runs only when the project sets `window.icon`; a failure (an unreadable image, a player that is not a PE file) is a warning, not an export error.
+
+**Consequences.** A Windows export shows the game's icon everywhere Windows shows a program. Exporting for Windows still needs a Windows host (the API edits the file in place), and the version resource still says VICTUS (product name and description). The resource editing runs only on Windows and is covered by a Windows test that rewrites a copy of the test executable and reads the group back; on Linux the `.ico` encoder is tested.
+
 ### ADR-0437: macOS application bundles for exported games
 
 **Status:** Accepted (2026-12-19).

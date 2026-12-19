@@ -6,6 +6,17 @@
 #include <cctype>
 #include <filesystem>
 #include <format>
+#include <optional>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace victus::player {
 namespace {
@@ -75,7 +86,171 @@ std::string xml_escape(std::string_view s) {
     return out;
 }
 
+void put_le16(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    out.push_back(static_cast<std::uint8_t>(v));
+    out.push_back(static_cast<std::uint8_t>(v >> 8));
+}
+void put_le32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    put_le16(out, v & 0xffffu);
+    put_le16(out, v >> 16);
+}
+
+// 32-bit BGRA DIB for an icon entry: BITMAPINFOHEADER (double height), bottom-up rows, then an
+// all-zero AND mask (alpha decides transparency).
+std::vector<std::uint8_t> icon_dib(const render::Image& img) {
+    std::vector<std::uint8_t> d;
+    put_le32(d, 40);
+    put_le32(d, img.width);
+    put_le32(d, img.height * 2);
+    put_le16(d, 1);
+    put_le16(d, 32);
+    put_le32(d, 0);
+    const std::uint32_t mask_row = ((img.width + 31) / 32) * 4;
+    put_le32(d, img.width * img.height * 4 + mask_row * img.height);
+    for (int i = 0; i < 4; ++i) put_le32(d, 0);
+    for (std::uint32_t y = img.height; y-- > 0;)
+        for (std::uint32_t x = 0; x < img.width; ++x) {
+            const std::uint8_t* p = &img.pixels[(static_cast<std::size_t>(y) * img.width + x) * 4];
+            d.insert(d.end(), {p[2], p[1], p[0], p[3]});
+        }
+    d.resize(d.size() + static_cast<std::size_t>(mask_row) * img.height, 0);
+    return d;
+}
+
 } // namespace
+
+Result<std::vector<std::uint8_t>> make_ico(const render::Image& source) {
+    if (source.width == 0 || source.height == 0 || source.pixels.size() != static_cast<std::size_t>(source.width) * source.height * 4)
+        return make_error(ErrorCode::InvalidArgument, "ico: empty or malformed source image");
+    constexpr std::array<std::uint32_t, 6> kSizes{16, 24, 32, 48, 64, 256};
+    std::vector<std::vector<std::uint8_t>> images;
+    for (const std::uint32_t size : kSizes) {
+        const render::Image img = resize(source, size);
+        if (size == 256) {
+            auto png = render::encode_png(img);
+            if (!png) return std::move(png).error();
+            images.push_back(std::move(png).value());
+        } else {
+            images.push_back(icon_dib(img));
+        }
+    }
+    std::vector<std::uint8_t> out;
+    put_le16(out, 0);
+    put_le16(out, 1);
+    put_le16(out, static_cast<std::uint32_t>(images.size()));
+    std::uint32_t offset = 6 + 16 * static_cast<std::uint32_t>(images.size());
+    for (std::size_t i = 0; i < images.size(); ++i) {
+        out.push_back(static_cast<std::uint8_t>(kSizes[i] & 0xffu)); // 256 is stored as 0
+        out.push_back(static_cast<std::uint8_t>(kSizes[i] & 0xffu));
+        out.push_back(0);
+        out.push_back(0);
+        put_le16(out, 1);
+        put_le16(out, 32);
+        put_le32(out, static_cast<std::uint32_t>(images[i].size()));
+        put_le32(out, offset);
+        offset += static_cast<std::uint32_t>(images[i].size());
+    }
+    for (const auto& img : images) out.insert(out.end(), img.begin(), img.end());
+    return out;
+}
+
+#if defined(_WIN32)
+namespace {
+// RT_ICON / RT_GROUP_ICON as wide resource types (the SDK macros follow UNICODE, which is off).
+const LPCWSTR kRtIcon = MAKEINTRESOURCEW(3);
+const LPCWSTR kRtGroupIcon = MAKEINTRESOURCEW(14);
+struct OldGroup {
+    std::optional<WORD> id;   // integer resource name
+    std::wstring name;        // or string name
+    WORD lang{0};
+    std::vector<WORD> icons;  // RT_ICON ids it references
+    [[nodiscard]] LPCWSTR resource_name() const { return id ? MAKEINTRESOURCEW(*id) : name.c_str(); }
+};
+struct Scan {
+    HMODULE module{nullptr};
+    std::vector<OldGroup> groups;
+    LPCWSTR current{nullptr};
+};
+BOOL CALLBACK on_group_language(HMODULE m, LPCWSTR type, LPCWSTR name, WORD lang, LONG_PTR param) {
+    auto& scan = *reinterpret_cast<Scan*>(param);
+    OldGroup g;
+    if (IS_INTRESOURCE(name)) g.id = static_cast<WORD>(reinterpret_cast<ULONG_PTR>(name));
+    else g.name = name;
+    g.lang = lang;
+    if (HRSRC r = FindResourceExW(m, type, name, lang)) {
+        const DWORD size = SizeofResource(m, r);
+        HGLOBAL h = LoadResource(m, r);
+        const auto* bytes = h ? static_cast<const std::uint8_t*>(LockResource(h)) : nullptr;
+        if (bytes && size >= 6) {
+            const std::size_t count = bytes[4] | (bytes[5] << 8);
+            for (std::size_t i = 0; i < count && 6 + (i + 1) * 14 <= size; ++i) {
+                const std::uint8_t* e = bytes + 6 + i * 14;
+                g.icons.push_back(static_cast<WORD>(e[12] | (e[13] << 8)));
+            }
+        }
+    }
+    scan.groups.push_back(std::move(g));
+    return TRUE;
+}
+BOOL CALLBACK on_group_name(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR param) {
+    EnumResourceLanguagesW(m, type, name, on_group_language, param);
+    return TRUE;
+}
+std::string last_error_text(const char* what) { return std::format("{} failed (Windows error {})", what, GetLastError()); }
+} // namespace
+#endif
+
+Status set_windows_executable_icon(const fs::Path& exe, std::span<const std::uint8_t> ico) {
+    const auto rd16 = [&](std::size_t at) { return static_cast<std::uint32_t>(ico[at] | (ico[at + 1] << 8)); };
+    const auto rd32 = [&](std::size_t at) { return rd16(at) | (rd16(at + 2) << 16); };
+    if (ico.size() < 6 || rd16(0) != 0 || rd16(2) != 1 || rd16(4) == 0 || ico.size() < 6 + 16 * std::size_t{rd16(4)})
+        return make_error(ErrorCode::InvalidArgument, "not an .ico file");
+    const std::size_t count = rd16(4);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t e = 6 + i * 16;
+        if (std::uint64_t{rd32(e + 12)} + rd32(e + 8) > ico.size()) return make_error(ErrorCode::InvalidArgument, "truncated .ico file");
+    }
+#if !defined(_WIN32)
+    (void)exe;
+    return make_error(ErrorCode::Unsupported, "executable icons can only be changed on Windows");
+#else
+    Scan scan;
+    scan.module = LoadLibraryExW(exe.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!scan.module) return make_error(ErrorCode::IoError, last_error_text("LoadLibraryEx"));
+    EnumResourceNamesW(scan.module, kRtGroupIcon, on_group_name, reinterpret_cast<LONG_PTR>(&scan));
+    FreeLibrary(scan.module);
+    HANDLE u = BeginUpdateResourceW(exe.c_str(), FALSE);
+    if (!u) return make_error(ErrorCode::IoError, last_error_text("BeginUpdateResource"));
+    bool ok = true;
+    // Remove every existing icon group (all languages) and the images it uses, then add one
+    // language-neutral group with the new images, under the first group's name (the one
+    // Explorer shows).
+    for (const OldGroup& g : scan.groups) {
+        ok = ok && FALSE != UpdateResourceW(u, kRtGroupIcon, g.resource_name(), g.lang, nullptr, 0);
+        for (const WORD id : g.icons) ok = ok && FALSE != UpdateResourceW(u, kRtIcon, MAKEINTRESOURCEW(id), g.lang, nullptr, 0);
+    }
+    const WORD lang = MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL);
+    std::vector<std::uint8_t> group(ico.begin(), ico.begin() + 6);
+    for (std::size_t i = 0; i < count && ok; ++i) {
+        const std::size_t e = 6 + i * 16;
+        const auto id = static_cast<WORD>(i + 1);
+        ok = FALSE != UpdateResourceW(u, kRtIcon, MAKEINTRESOURCEW(id), lang, const_cast<std::uint8_t*>(ico.data() + rd32(e + 12)), rd32(e + 8));
+        group.insert(group.end(), ico.begin() + static_cast<std::ptrdiff_t>(e), ico.begin() + static_cast<std::ptrdiff_t>(e + 12));
+        group.push_back(static_cast<std::uint8_t>(id));
+        group.push_back(static_cast<std::uint8_t>(id >> 8));
+    }
+    const OldGroup* first = scan.groups.empty() ? nullptr : &scan.groups.front();
+    const LPCWSTR name = first ? first->resource_name() : MAKEINTRESOURCEW(1);
+    ok = ok && FALSE != UpdateResourceW(u, kRtGroupIcon, name, lang, group.data(), static_cast<DWORD>(group.size()));
+    if (!ok) {
+        const std::string err = last_error_text("UpdateResource");
+        EndUpdateResourceW(u, TRUE);
+        return make_error(ErrorCode::IoError, err);
+    }
+    if (!EndUpdateResourceW(u, FALSE)) return make_error(ErrorCode::IoError, last_error_text("EndUpdateResource"));
+    return {};
+#endif
+}
 
 Result<std::vector<std::uint8_t>> make_icns(const render::Image& source) {
     if (source.width == 0 || source.height == 0 || source.pixels.size() != static_cast<std::size_t>(source.width) * source.height * 4)
