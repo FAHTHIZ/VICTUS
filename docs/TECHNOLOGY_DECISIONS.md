@@ -3047,6 +3047,15 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0426: TextRender takes string-table keys and project fonts
+
+**Status:** Accepted (2026-12-19).
+
+**Context:** ADR-0424 left TextRender with built-in fonts only, no localisation and a hard 2048 px cut-off, so signs could not be translated, CJK text showed boxes and long lines lost their end.
+
+**Decision:** `TextRenderComponent` gains `key`, `plural`, `count` and `font`. The rule a keyed `UiText` uses moves into `gameui::shown_text(text, key, plural, count, loc)`, and extraction calls it with the scene's bound localization, so TextRender follows `loc.set_locale` and hot-reloaded tables like UI text. `GpuAssetCache::world_text` takes the font path: the file is read once under the database's assets folder and put in front of the built-in faces (missing or broken fonts warn once and use the built-in faces); the cache key includes the font. Before drawing, the text is laid out once; if it would be wider or taller than 4096 px it is drawn at proportionally fewer pixels per line (at least 4), and `WorldText::pixels_per_line` tells extraction the scale. The Luau text functions accept TextRender, and `victus check` adds TextRender keys to the localization-key check.
+
+**Consequences:** Translations and fonts are shared with game UI. Each translated string is its own cached texture, like any other distinct text. Very wide text gets blurrier rather than truncated. Placeholders other than `{count}` still need a script (`loc.text` and `set_text`).
 ### ADR-0425: Rigged MIMIC humans: MakeHuman's rig, weights and proxies, fitted in C++
 
 **Status:** Accepted (2026-12-19).
@@ -3065,7 +3074,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Decision:** `gameplay::TextRenderComponent` (text, size in metres per line, colour, align, pivot, max width, bold, billboard none/upright/full, unlit, intensity, cast shadows, visible) is drawn by scene extraction as the built-in plane primitive with alpha blending and both sides visible. `text::rasterize_text` lays the text out with the engine's shaper and copies glyph coverage into one bitmap; `GpuAssetCache::world_text` turns it into a white texture with the coverage as alpha (64 px per line, at most 2048 px wide), cached by text, weight, alignment and wrap, and freed after 120 frames unused. The material colour tints it, so recolouring is free. Text that has no ink (empty or only spaces) draws nothing. Studio estimates the text box from the longest line for picking and framing.
 
-**Consequences:** Only the built-in fonts are available (no custom font asset yet) and there is no `#key` string-table lookup for localisation. Each distinct text is its own texture, so fast-changing text (timers) makes a new texture per value, freed after 120 frames (two seconds at 60 fps) unused; a glyph-atlas mesh would be better for that. A line longer than 2048 px (roughly 55 characters at 64 px per line) is cut off; use `max_width` to wrap it. Seen from behind, `none` billboard text reads mirrored, like a window sign.
+**Consequences:** Only the built-in fonts are available and there is no string-table lookup (both added by ADR-0426). Each distinct text is its own texture, so fast-changing text (timers) makes a new texture per value, freed after 120 frames (two seconds at 60 fps) unused; a glyph-atlas mesh would be better for that. A line longer than 2048 px (roughly 55 characters at 64 px per line) is cut off (ADR-0426 scales it down instead). Seen from behind, `none` billboard text reads mirrored, like a window sign.
 ### ADR-0423: MakeHuman-compatible human generator on MakeHuman's own CC0 data
 
 **Status:** Accepted (2026-12-19).

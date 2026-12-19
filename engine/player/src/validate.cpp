@@ -9,6 +9,7 @@
 #include "victus/animation/sprite.hpp"
 #include "victus/assets/database.hpp"
 #include "victus/gameplay/dialogue.hpp"
+#include "victus/gameplay/gameplay.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/gameui/localization.hpp"
 #include "victus/platform/platform.hpp"
@@ -119,7 +120,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
     struct KeyUse {
         std::string path;
         std::string key;
-        std::string entity_name; // UiText only
+        std::string entity_name; // UiText and TextRender only
         Uuid entity_uuid;
         bool dialogue{false}; // a screenplay `#id=` (ADR-0415): the written line shows when missing
     };
@@ -405,6 +406,9 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
         scene.world().each<physics::JointComponent>(
             [&](scene::Entity e, physics::JointComponent& j) { joint_bodies(e, j.connected, false); });
         scene.world().each<gameui::UiTextComponent>([&](scene::Entity e, gameui::UiTextComponent& t) {
+            if (!t.key.empty()) key_uses.push_back({rel, t.key, entity_name(scene, e), scene.uuid(e)});
+        });
+        scene.world().each<gameplay::TextRenderComponent>([&](scene::Entity e, gameplay::TextRenderComponent& t) {
             if (!t.key.empty()) key_uses.push_back({rel, t.key, entity_name(scene, e), scene.uuid(e)});
         });
         scene.world().each<physics::Joint2DComponent>(

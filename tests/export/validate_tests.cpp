@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Project validation library (victus/player/validate.hpp), the code behind `victus check` and the
 // editor's Problems panel: structured diagnostics with severity, category, path, entity and fix.
+#include "victus/gameplay/gameplay.hpp"
 #include "doctest.h"
 #include "victus/core/json.hpp"
 #include "victus/gameui/gameui.hpp"
@@ -422,6 +423,7 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
         REQUIRE(s.load_file(*path).ok());
         s.world().add<gameui::UiTextComponent>(s.create("Title")).key = "menu.title";
         s.world().add<gameui::UiTextComponent>(s.create("Start Label")).key = "menu.start";
+        s.world().add<gameplay::TextRenderComponent>(s.create("Exit Sign")).key = "sign.exit"; // ADR-0426
         REQUIRE(s.save_file(*path).ok());
     }
     auto r = player::validate_project(*created);
@@ -433,6 +435,9 @@ TEST_CASE("validate: localization keys must be in the default locale, other loca
     CHECK(title->category == player::Category::Entity);
     CHECK(title->entity_name == "Title");
     CHECK_FALSE(title->entity_uuid.is_nil());
+    const auto* sign = find(*r, "entity 'Exit Sign' uses localization key 'sign.exit', which is not in localization/en.vstrings");
+    REQUIRE(sign);
+    CHECK(sign->entity_name == "Exit Sign");
     const auto* missing = find(*r, "scripts/menu.luau: localization key 'menu.missing' is not in localization/en.vstrings");
     REQUIRE(missing);
     CHECK(missing->category == player::Category::Localization);

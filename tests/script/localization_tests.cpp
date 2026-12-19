@@ -404,3 +404,38 @@ TEST_CASE("script: entity:set_text_count drives a keyed UiText's plural form (AD
     CHECK_FALSE(host->eval("scene.find('Coins'):set_text_count(1, 'dual')", &s).ok());
     CHECK_FALSE(host->eval("scene.find('Canvas'):set_text_count(1)", &s).ok());
 }
+
+TEST_CASE("script: TextRender follows its key, plural count and the text functions (ADR-0426)") {
+    LocDir d;
+    d.write("localization/en.vstrings", R"j({"strings":{"sign":{"exit":"Exit","coins":{"one":"{count} coin","other":"{count} coins"}}}})j");
+    d.write("localization/fr.vstrings", R"j({"strings":{"sign":{"exit":"Sortie"}}})j");
+    auto host = host_for(d);
+    gameplay::register_components();
+    script::register_components();
+    Scene s;
+    const Entity sign = s.create("Sign");
+    auto& tr = s.world().add<gameplay::TextRenderComponent>(sign);
+    tr.text = "EXIT";
+    tr.key = "sign.exit";
+    gameplay::FrameTime ft;
+    ft.dt = 1.0f / 60.0f;
+    host->update(s, ft, nullptr);
+    CHECK(eval_str(*host, "return scene.find('Sign'):shown_text()", &s) == "Exit");
+    CHECK(gameui::shown_text(tr.text, tr.key, gameui::TextCount::None, 0, gameui::localization_of(s)) == "Exit");
+    REQUIRE(host->eval("loc.set_locale('fr')", &s).ok());
+    CHECK(eval_str(*host, "return scene.find('Sign'):shown_text()", &s) == "Sortie");
+    // set_text shows literal text and drops the key; set_text_key brings it back.
+    REQUIRE(host->eval("scene.find('Sign'):set_text('Open')", &s).ok());
+    CHECK(s.world().get<gameplay::TextRenderComponent>(sign)->key.empty());
+    CHECK(eval_str(*host, "return scene.find('Sign'):text() .. '/' .. scene.find('Sign'):shown_text()", &s) == "Open/Open");
+    REQUIRE(host->eval("local e = scene.find('Sign') e:set_text_key('sign.coins') e:set_text_count(5)", &s).ok());
+    CHECK(eval_str(*host, "return scene.find('Sign'):shown_text()", &s) == "5 coins"); // fr falls back to en
+    CHECK(s.world().get<gameplay::TextRenderComponent>(sign)->plural == gameplay::TextRenderComponent::Count::Cardinal);
+    REQUIRE(host->eval("scene.find('Sign'):set_visible(false)", &s).ok());
+    CHECK_FALSE(s.world().get<gameplay::TextRenderComponent>(sign)->visible);
+    CHECK(eval_str(*host, "return tostring(scene.find('Sign'):visible())", &s) == "false");
+    // Unknown key: the text is the fallback.
+    REQUIRE(host->eval("scene.find('Sign'):set_text_key('sign.none')", &s).ok());
+    s.world().get<gameplay::TextRenderComponent>(sign)->plural = gameplay::TextRenderComponent::Count::None;
+    CHECK(eval_str(*host, "return scene.find('Sign'):shown_text()", &s) == "Open");
+}

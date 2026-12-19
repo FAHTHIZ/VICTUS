@@ -111,6 +111,9 @@ class Localization;
 // The string a UiText shows: its key's translation (choosing the plural form for `count` and
 // filling {count} when `plural` is set) or, without a key, a table or translation, its `text`.
 [[nodiscard]] std::string shown_text(const UiTextComponent& t, const Localization* loc);
+// The same rule for any keyed text (TextRender uses it too, ADR-0426).
+[[nodiscard]] std::string shown_text(std::string_view text, std::string_view key, TextCount plural, float count,
+                                     const Localization* loc);
 // `count` as shown in {count}: the shortest decimal that reads back as the same float ("3", "2.5").
 [[nodiscard]] std::string format_count(float count);
 

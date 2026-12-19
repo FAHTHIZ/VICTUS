@@ -551,7 +551,14 @@ std::size_t line_points(const LineRendererComponent& line, const math::Mat4& wor
 struct TextRenderComponent {
     enum class Align : std::uint8_t { Left, Center, Right };
     enum class Billboard : std::uint8_t { None, Upright, Full };
+    enum class Count : std::uint8_t { None, Cardinal, Ordinal };
     std::string text{"Text"};
+    // Localization key (ADR-0426): when set and the scene's string tables have it, its translation
+    // is shown instead of `text`; with plural != None the key's plural form is picked for `count`.
+    std::string key;
+    Count plural{Count::None};
+    float count{0};
+    std::string font; // .ttf/.otf asset path under assets/; empty = built-in (Inter + Noto)
     float size{0.5f}; // metres per line
     math::Color color{1, 1, 1, 1};
     Align align{Align::Center};

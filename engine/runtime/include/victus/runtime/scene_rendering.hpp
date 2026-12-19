@@ -322,20 +322,26 @@ public:
     [[nodiscard]] assets::AssetDatabase* database() noexcept { return db_; }
     // Per-entity groom state (simulation, strands, chunk meshes; ADR-0370), created on first use.
     [[nodiscard]] GroomCache& grooms();
-    // World-space text (ADR-0424): `text` rendered with the built-in fonts at kWorldTextLinePixels
-    // per line into a white texture whose alpha is the glyph coverage, cached by content. Wraps at
-    // `wrap_lines` line heights when > 0; align is 0 left, 1 centre, 2 right. Errors for text with
-    // nothing to draw. Entries unused for kWorldTextKeepFrames extract_scene calls are freed.
+    // World-space text (ADR-0424): `text` rendered at kWorldTextLinePixels per line into a white
+    // texture whose alpha is the glyph coverage, cached by content. Wraps at `wrap_lines` line
+    // heights when > 0; align is 0 left, 1 centre, 2 right. `font` is a .ttf/.otf path under the
+    // database's assets folder (ADR-0426; empty, missing or broken = the built-in fonts, which also
+    // back up glyphs the font lacks). Text wider than kWorldTextMaxPixels is drawn at fewer pixels
+    // per line instead of being cut off (see pixels_per_line). Errors for text with nothing to
+    // draw. Entries unused for kWorldTextKeepFrames extract_scene calls are freed.
     struct WorldText {
         rhi::TextureHandle texture;
         std::uint32_t width{0}, height{0}; // pixels, padding included
         std::uint32_t lines{0};
         std::uint32_t last_used{0};
+        float pixels_per_line{64.0f}; // kWorldTextLinePixels, or less for very wide text
     };
     static constexpr float kWorldTextLinePixels = 64.0f;
+    static constexpr std::uint32_t kWorldTextMaxPixels = 4096;
     static constexpr std::uint32_t kWorldTextPadding = 2;
     static constexpr std::uint32_t kWorldTextKeepFrames = 120;
-    [[nodiscard]] Result<const WorldText*> world_text(std::string_view text, bool bold, std::uint8_t align, float wrap_lines);
+    [[nodiscard]] Result<const WorldText*> world_text(std::string_view text, bool bold, std::uint8_t align, float wrap_lines,
+                                                       std::string_view font = {});
     void trim_world_text(); // advances the frame counter and frees stale entries (extract_scene calls it)
     [[nodiscard]] std::size_t world_text_count() const noexcept { return world_texts_.size(); }
     // The job system given to set_async_loading (also runs groom simulation); may be null.
@@ -345,6 +351,7 @@ private:
     std::shared_ptr<GroomCache> grooms_; // shared_ptr: GroomCache is private to the runtime
     std::unordered_map<std::string, WorldText> world_texts_;
     std::shared_ptr<text::FontStack> world_font_medium_, world_font_bold_; // built on first use
+    std::unordered_map<std::string, std::shared_ptr<text::FontStack>> world_font_custom_; // "<path>\0<b|m>"; empty stack = failed
     std::uint32_t world_text_frame_{0};
     jobs::JobSystem* jobs_{nullptr};
     render::GpuContext* ctx_;
