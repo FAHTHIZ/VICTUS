@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0458: Saved audio mix in victus.project
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The Studio Audio Mixer (ADR-0455) edited the live audio engine only. Its settings were lost when the Studio closed, and the low-pass, reverb sends and ducking were also lost on Play, because `AudioEngine::stop_all` clears bus effects. Games had to repeat the mix in Luau.
+
+**Decision.**
+- `victus/audio/mix.hpp`: `Mix` (per bus volume, mute, low-pass, reverb send and ducking, plus reverb decay and damping), `capture_mix`, `apply_mix`, and `mix_to_json` / `mix_from_json`, which write only values that differ from the defaults and reject unknown buses, out-of-range values and invalid ducking with a reason.
+- Projects keep the mix in the `"audio"` key of `victus.project`, read through `ProjectSettings::extra`, so `engine/project` does not depend on audio and older projects are unchanged.
+- The player applies the mix at start and after every scene change. Scene changes keep the player's current volumes and mutes, which are game settings, and restore the effects.
+- The Studio applies the mix when audio starts and keeps the mixer as it was across Play: captured on Play, restored after `stop_all`, and on Stop. The Audio Mixer has Save to Project, Revert and an unsaved-changes marker; saving is disabled during Play.
+
+**Consequences.** One mix per project: there are no snapshots or per-scene mixes yet. An invalid `"audio"` section stops the player with the parser's message, like other invalid project settings.
+
 ### ADR-0457: Studio 2 polish from screenshots, four graph nodes and course screenshots
 
 **Status:** Accepted (2026-12-19).

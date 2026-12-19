@@ -1562,7 +1562,16 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
         }
         so.on_scene_loaded = [this](scene::Scene& s, std::string_view path) {
             if (play_physics_) play_physics_->clear();
-            if (auto* a = audio()) a->stop_all();
+            if (auto* a = audio()) {
+                // As in the player: the new scene keeps volumes and mutes, and gets the mix's effects.
+                audio::Mix m = pre_play_mix_;
+                for (std::size_t i = 0; i < audio::kBusCount; ++i) {
+                    m.buses[i].volume = a->bus_volume(static_cast<audio::Bus>(i));
+                    m.buses[i].muted = a->bus_muted(static_cast<audio::Bus>(i));
+                }
+                a->stop_all();
+                audio::apply_mix(*a, m);
+            }
             notify("Play: scene changed to " + std::string(path));
             // The hosted session follows: in-editor and remote clients load it too (ADR-0259).
             if (play_server_ && play_scripts_)
@@ -1602,7 +1611,10 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     play_sequencer_ = std::make_unique<sequencer::SequencerSystem>(db_ ? sequencer::directory_loader(db_->assets_dir()) : sequencer::SequenceLoader{});
     sequencer::add_sequencer_systems(sim_, *play_sequencer_);
     if (auto* a = audio()) {
+        // The mixer's settings survive Play (stop_all clears bus effects) and come back on Stop.
+        pre_play_mix_ = audio::capture_mix(*a);
         a->stop_all();
+        audio::apply_mix(*a, pre_play_mix_);
         audio::add_audio_systems(sim_, *a);
     }
     if (play_plugins_) play_plugins_->attach(sim_); // after the engine's own systems, as in the player
@@ -1641,13 +1653,36 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
         notify("Playing - changes made now are discarded on Stop");
 }
 
+audio::Mix Editor::project_audio_mix() const {
+    if (!project_) return {};
+    const json::Value* v = project_->settings().extra.find("audio");
+    if (!v) return {};
+    auto m = audio::mix_from_json(*v);
+    return m ? *m : audio::Mix{};
+}
+
+Status Editor::save_audio_mix_to_project() {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    if (!audio_) return make_error(ErrorCode::InvalidArgument, "audio is not running");
+    const json::Value v = audio::mix_to_json(audio::capture_mix(*audio_));
+    auto& extra = project_->settings().extra;
+    if (v.as_object().empty()) {
+        if (extra.is_object()) std::erase_if(extra.as_object(), [](const auto& kv) { return kv.first == "audio"; });
+    } else {
+        extra.set("audio", v);
+    }
+    return project_->save();
+}
+
 audio::AudioEngine* Editor::audio() {
     if (!audio_ && !audio_failed_ && db_) {
         audio::EngineOptions o;
         o.assets_root = db_->assets_dir();
         o.null_device = audio::audio_disabled_by_env();
-        if (auto a = audio::AudioEngine::create(o)) audio_ = std::move(a).value();
-        else {
+        if (auto a = audio::AudioEngine::create(o)) {
+            audio_ = std::move(a).value();
+            audio::apply_mix(*audio_, project_audio_mix()); // victus.project "audio" (ADR-0458)
+        } else {
             audio_failed_ = true;
             notify("audio disabled: " + a.error().message, true);
         }
@@ -1725,7 +1760,10 @@ void Editor::stop() {
         play_plugin_statuses_ = play_plugins_->statuses();
         play_plugins_.reset();
     }
-    if (audio_) audio_->stop_all();
+    if (audio_) {
+        audio_->stop_all();
+        audio::apply_mix(*audio_, pre_play_mix_);
+    }
     if (input_) input_->set_enabled(false);
     play_state_ = PlayState::Editing;
     if (plugins_suspended_) {

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// Saved audio mixes (ADR-0458): JSON round trip, validation, and capture/apply on a real engine.
+#include "doctest.h"
+#include "victus/audio/mix.hpp"
+
+using namespace victus;
+
+TEST_CASE("audio mix: default mix writes an empty object and reads back") {
+    const audio::Mix def;
+    const json::Value v = audio::mix_to_json(def);
+    CHECK(v.is_object());
+    CHECK(v.as_object().empty());
+    auto back = audio::mix_from_json(v);
+    REQUIRE(back.ok());
+    CHECK(audio::mix_to_json(*back) == v);
+    CHECK(audio::mix_from_json(json::Value{}).ok()); // a project without "audio"
+}
+
+TEST_CASE("audio mix: JSON round trip keeps every bus setting") {
+    audio::Mix m;
+    auto& music = m.buses[static_cast<std::size_t>(audio::Bus::Music)];
+    music.volume = 0.5f;
+    music.reverb_send = 0.25f;
+    music.duck = {.enabled = true, .trigger = audio::Bus::Voice, .depth = 0.75f, .attack = 0.1f, .release = 1.0f};
+    m.buses[static_cast<std::size_t>(audio::Bus::Ui)].muted = true;
+    m.buses[static_cast<std::size_t>(audio::Bus::Ambient)].lowpass = 800.0f;
+    m.reverb_decay = 0.5f;
+    const json::Value v = audio::mix_to_json(m);
+    CHECK(v["buses"]["music"]["duck"]["trigger"].as_string_or("") == "voice");
+    auto back = audio::mix_from_json(v);
+    REQUIRE(back.ok());
+    const auto& bm = back->buses[static_cast<std::size_t>(audio::Bus::Music)];
+    CHECK(bm.volume == doctest::Approx(0.5f));
+    CHECK(bm.reverb_send == doctest::Approx(0.25f));
+    CHECK(bm.duck.enabled);
+    CHECK(bm.duck.trigger == audio::Bus::Voice);
+    CHECK(bm.duck.depth == doctest::Approx(0.75f));
+    CHECK(back->buses[static_cast<std::size_t>(audio::Bus::Ui)].muted);
+    CHECK(back->buses[static_cast<std::size_t>(audio::Bus::Ambient)].lowpass == doctest::Approx(800.0f));
+    CHECK(back->reverb_decay == doctest::Approx(0.5f));
+    CHECK(audio::mix_to_json(*back) == v);
+}
+
+TEST_CASE("audio mix: invalid mixes are rejected with a reason") {
+    auto parse = [](std::string_view text) {
+        auto v = json::parse(text);
+        REQUIRE(v.ok());
+        return audio::mix_from_json(*v);
+    };
+    CHECK_FALSE(parse(R"({"buses": {"drums": {}}})").ok());
+    CHECK_FALSE(parse(R"({"buses": {"music": {"volume": -1}}})").ok());
+    CHECK_FALSE(parse(R"({"buses": {"music": {"reverb_send": 2}}})").ok());
+    CHECK_FALSE(parse(R"({"buses": {"master": {"duck": {"trigger": "voice"}}}})").ok());
+    CHECK_FALSE(parse(R"({"buses": {"music": {"duck": {"trigger": "music"}}}})").ok());
+    CHECK_FALSE(parse(R"({"reverb": {"decay": 1.5}})").ok());
+    CHECK(parse(R"({"buses": {"SFX": {"volume": 0.8}}})").ok()); // bus names are case-insensitive
+}
+
+TEST_CASE("audio mix: capture and apply on an engine, and stop_all only clears effects") {
+    audio::EngineOptions o;
+    o.null_device = true;
+    auto a = audio::AudioEngine::create(o);
+    REQUIRE(a.ok());
+    audio::Mix m;
+    m.buses[static_cast<std::size_t>(audio::Bus::Music)].volume = 0.4f;
+    m.buses[static_cast<std::size_t>(audio::Bus::Sfx)].reverb_send = 0.3f;
+    m.buses[static_cast<std::size_t>(audio::Bus::Music)].duck = {.enabled = true, .trigger = audio::Bus::Voice};
+    audio::apply_mix(**a, m);
+    CHECK(audio::mix_to_json(audio::capture_mix(**a)) == audio::mix_to_json(m));
+
+    (*a)->stop_all(); // a scene change: effects go, volumes stay
+    const audio::Mix after = audio::capture_mix(**a);
+    CHECK(after.buses[static_cast<std::size_t>(audio::Bus::Music)].volume == doctest::Approx(0.4f));
+    CHECK(after.buses[static_cast<std::size_t>(audio::Bus::Sfx)].reverb_send == 0.0f);
+    CHECK_FALSE(after.buses[static_cast<std::size_t>(audio::Bus::Music)].duck.enabled);
+    audio::apply_mix(**a, m); // what the player does after stop_all
+    CHECK(audio::mix_to_json(audio::capture_mix(**a)) == audio::mix_to_json(m));
+}

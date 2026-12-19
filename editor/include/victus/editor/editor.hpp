@@ -33,6 +33,7 @@
 #include "victus/gameplay/capture.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/audio/audio.hpp"
+#include "victus/audio/mix.hpp"
 #include "victus/physics/physics.hpp"
 #include "victus/player/platform_input.hpp"
 #include "victus/project/project.hpp"
@@ -994,6 +995,11 @@ public:
     void pause();
     void stop();
     [[nodiscard]] PlayState play_state() const noexcept { return play_state_; }
+    // The project's saved mix (victus.project "audio", ADR-0458): applied when the Studio's audio
+    // starts, and the mixer survives Play.
+    [[nodiscard]] audio::Mix project_audio_mix() const;
+    // Writes the live mixer into victus.project and saves it.
+    [[nodiscard]] Status save_audio_mix_to_project();
 
     // Fixed-step interpolation in play mode (ADR-0432): smooth physics motion on displays whose
     // rate is not a multiple of the fixed rate. The Studio executable turns it on for interactive
@@ -1636,6 +1642,7 @@ private:
     std::vector<ai::DebugLine> ai_scratch_;
     std::unique_ptr<audio::AudioEngine> audio_;           // opened on first use, kept across sessions
     bool audio_failed_{false};
+    audio::Mix pre_play_mix_{}; // the mixer as it was when Play started (ADR-0458)
     std::unique_ptr<script::ScriptHost> edit_scripts_; // inspector property discovery
     std::unique_ptr<player::PlatformInput> input_;     // game input, enabled while the viewport has focus
     float script_poll_{0};

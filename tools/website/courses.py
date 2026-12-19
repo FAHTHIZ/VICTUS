@@ -105,6 +105,7 @@ def build(tutorial, code, note, shot, B, BLOB):
             'Open the <strong>Audio</strong> workspace. Each bus (Master, Music, SFX, Voice, Ambient, UI) is a strip with a volume fader, mute, low-pass and reverb send.',
             '<strong>Ducking</strong> lowers one bus while another plays: duck Music under Voice so dialogue is always heard.',
             'The sources list shows every Audio Source in the scene; click one to select it.',
+            '<strong>Save to Project</strong> keeps the mix in <code>victus.project</code>: the game starts with it and restores its effects after every scene change. Unsaved changes are marked, and <strong>Revert</strong> goes back to the saved mix.',
             '<strong>Copy as Luau</strong> copies the mixer settings as <code>audio.set_volume</code>, <code>audio.set_ducking</code> and <code>audio.set_reverb_send</code> lines, ready to paste into a script (a pause menu that lowers music, for example).',
         ) + shot(B, 's2_audio', 'VICTUS Studio 2 Audio Mixer with six bus strips', 'The Audio Mixer: one strip per bus, wrapping to fit the panel.')),
         ('world', 'World: big levels that stream', ul(
