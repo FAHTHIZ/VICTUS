@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Fixed-step physics interpolation (ADR-0432): `Simulation::interpolate` shows bodies and anything moved in FixedUpdate between their last two simulated poses, so motion is smooth on 120/144/165 Hz displays. On by default in real-time `victus run` and Studio Play; off for fixed-clock, recorded, replayed and networked runs.
 - Assets: MakeHuman/MPFB2 `.mhm` character files in a project's assets now import as rigged, skinned Humanoid models with eyes and ARKit face shapes, and release archives ship the CC0 MakeHuman data as `data/makehuman` (ADR-0431).
 - File > Previous Versions in the Studio: see the earlier saves of the open scene that VICTUS already keeps, and restore one if a change went wrong. The save it replaces becomes version 1, so a restore can itself be undone (ADR-0430).
 - MakeHuman's Height, BodyProportions, BreastSize and BreastFirmness sliders in the MIMIC human generator: `Phenotype` gains `height`, `proportions`, `breast_size` and `breast_firmness`, `.mhm` files carry them, and the matching CC0 targets are vendored, so MakeHuman and MPFB2 saves keep their height, proportions and bust (ADR-0428).

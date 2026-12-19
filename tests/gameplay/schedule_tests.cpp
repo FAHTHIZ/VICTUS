@@ -413,3 +413,66 @@ TEST_CASE("structural changes inside a parallel batch are reported") {
     CHECK(d.front().find("structural changes") != std::string::npos);
     CHECK(d.front().find("spawner") != std::string::npos);
 }
+
+// ---- fixed-step interpolation (ADR-0432) ----
+
+namespace {
+struct Mover {
+    Simulation sim;
+    Scene s;
+    scene::Entity e;
+    std::vector<float> fixed_seen; // x seen by FixedUpdate
+    explicit Mover(bool interpolate) {
+        sim.interpolate = interpolate;
+        e = s.create("Body");
+        sim.add_system("move", Phase::FixedUpdate, [this](Scene& sc, const FrameTime&) {
+            auto* t = sc.world().get<scene::Transform>(e);
+            fixed_seen.push_back(t->position.x);
+            t->position.x += 1.0f; // one metre per fixed step
+        });
+    }
+    float x() { return s.world().get<scene::Transform>(e)->position.x; }
+};
+} // namespace
+
+TEST_CASE("interpolation: off by default, Transform holds the simulated pose") {
+    Mover m(false);
+    for (int i = 0; i < 10; ++i) m.sim.tick(m.s, 1.0f / 144.0f);
+    CHECK(m.sim.interpolated() == 0);
+    CHECK(m.x() == doctest::Approx(static_cast<float>(m.fixed_seen.size())));
+}
+
+TEST_CASE("interpolation: 144 Hz frames show poses between the last two fixed steps") {
+    Mover m(true);
+    float last = -1.0f;
+    for (int i = 0; i < 144; ++i) {
+        m.sim.tick(m.s, 1.0f / 144.0f);
+        if (m.fixed_seen.empty()) continue;
+        const auto steps = static_cast<float>(m.fixed_seen.size());
+        const float shown = m.x();
+        CHECK(shown >= steps - 1.0f - 1e-4f); // between pose before and after the last step
+        CHECK(shown <= steps + 1e-4f);
+        CHECK(shown >= last - 1e-4f); // monotonic: no jitter backwards
+        last = shown;
+    }
+    CHECK(m.sim.interpolated() == 1);
+    // FixedUpdate always saw the simulated pose 0, 1, 2, ...
+    for (std::size_t i = 0; i < m.fixed_seen.size(); ++i) CHECK(m.fixed_seen[i] == doctest::Approx(static_cast<float>(i)));
+}
+
+TEST_CASE("interpolation: an outside move and a teleport are not smoothed") {
+    Mover m(true);
+    for (int i = 0; i < 20; ++i) m.sim.tick(m.s, 1.0f / 144.0f);
+    REQUIRE(m.sim.interpolated() == 1);
+    m.s.world().get<scene::Transform>(m.e)->position.x = 100.0f; // e.g. the Inspector
+    const std::size_t before = m.fixed_seen.size();
+    for (int i = 0; i < 3 && m.fixed_seen.size() == before; ++i) m.sim.tick(m.s, 1.0f / 144.0f);
+    REQUIRE(m.fixed_seen.size() > before);
+    CHECK(m.fixed_seen[before] == doctest::Approx(100.0f)); // the outside move won
+
+    Mover t(true);
+    t.sim.interpolation_teleport_distance = 0.5f; // each 1 m step counts as a teleport
+    for (int i = 0; i < 20; ++i) t.sim.tick(t.s, 1.0f / 144.0f);
+    CHECK(t.sim.interpolated() == 0);
+    CHECK(t.x() == doctest::Approx(static_cast<float>(t.fixed_seen.size())));
+}

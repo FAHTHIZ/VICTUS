@@ -41,6 +41,9 @@ SystemInfo* Simulation::find(std::string_view name) {
 }
 
 void Simulation::reset() noexcept {
+    before_step_.clear();
+    moving_.clear();
+    shown_.clear();
     accumulator_ = 0;
     time_ = {};
     fixed_steps_ = 0;
@@ -298,9 +301,56 @@ GraphicsSettings& graphics_settings(scene::Scene& scene) {
     return scene.world().set_resource<GraphicsSettings>();
 }
 
+namespace {
+bool same_pose(const scene::Transform& a, const scene::Transform& b) noexcept {
+    return a.position == b.position && a.rotation == b.rotation && a.scale == b.scale;
+}
+} // namespace
+
+// Puts the simulated pose back on every entity this tick's predecessor showed interpolated, so
+// systems see the simulation. An entity whose Transform no longer holds the shown pose was moved
+// by someone else (a script, the Inspector, a teleport); it keeps that pose and stops smoothing.
+void Simulation::restore_interpolated(scene::Scene& scene) {
+    auto& w = scene.world();
+    std::vector<bool> keep(moving_.size(), true);
+    for (const std::size_t i : shown_) {
+        InterpolatedPose& m = moving_[i];
+        auto* t = w.alive(m.entity) ? w.get<scene::Transform>(m.entity) : nullptr;
+        if (t && same_pose(*t, m.shown)) {
+            *t = m.after;
+        } else {
+            keep[i] = false;
+        }
+    }
+    shown_.clear();
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < moving_.size(); ++i)
+        if (keep[i]) moving_[n++] = moving_[i];
+    moving_.resize(n);
+}
+
+void Simulation::show_interpolated(scene::Scene& scene) {
+    const float alpha = fixed_dt_ > 0.0f ? std::clamp(static_cast<float>(accumulator_ / fixed_dt_), 0.0f, 1.0f) : 1.0f;
+    auto& w = scene.world();
+    for (std::size_t i = 0; i < moving_.size(); ++i) {
+        InterpolatedPose& m = moving_[i];
+        auto* t = w.alive(m.entity) ? w.get<scene::Transform>(m.entity) : nullptr;
+        if (!t || !same_pose(*t, m.after)) continue;
+        scene::Transform s;
+        s.position = math::lerp(m.before.position, m.after.position, alpha);
+        s.rotation = math::slerp(m.before.rotation, m.after.rotation, alpha);
+        s.scale = math::lerp(m.before.scale, m.after.scale, alpha);
+        m.shown = s;
+        *t = s;
+        shown_.push_back(i);
+    }
+}
+
 void Simulation::tick(scene::Scene& scene, float dt) {
     VICTUS_PROFILE_SCOPE("simulation.tick");
     dt = std::clamp(dt, 0.0f, max_frame_dt);
+    if (!shown_.empty()) restore_interpolated(scene);
+    if (!interpolate) moving_.clear();
     FrameTime t = time_;
     t.dt = dt;
     run_phase(scene, Phase::PreUpdate, t);
@@ -314,7 +364,16 @@ void Simulation::tick(scene::Scene& scene, float dt) {
     }
     accumulator_ += dt;
     std::uint32_t steps = 0;
+    // The pose of every entity before the last fixed step of this tick (only that step is
+    // interpolated; earlier ones are already behind the frame).
+    const auto planned = static_cast<std::uint32_t>(
+        std::min<double>(std::floor(accumulator_ / fixed_dt_), static_cast<double>(max_fixed_steps)));
     while (accumulator_ >= fixed_dt_ && steps < max_fixed_steps) {
+        if (interpolate && steps + 1 == planned) {
+            before_step_.clear();
+            scene.world().each<scene::Transform>(
+                [&](scene::Entity e, scene::Transform& tr) { before_step_.emplace_back(e, tr); });
+        }
         FrameTime ft = t;
         ft.dt = fixed_dt_;
         ft.time = static_cast<double>(fixed_steps_) * fixed_dt_;
@@ -324,6 +383,22 @@ void Simulation::tick(scene::Scene& scene, float dt) {
         ++steps;
     }
     if (steps == max_fixed_steps) accumulator_ = std::min(accumulator_, static_cast<double>(fixed_dt_));
+    if (interpolate) {
+        if (steps > 0 && !before_step_.empty()) {
+            moving_.clear();
+            const float teleport2 = interpolation_teleport_distance * interpolation_teleport_distance;
+            auto& w = scene.world();
+            for (const auto& [e, before] : before_step_) {
+                const auto* now = w.alive(e) ? w.get<scene::Transform>(e) : nullptr;
+                if (!now || same_pose(*now, before)) continue;
+                const math::Vec3 d = now->position - before.position;
+                if (math::dot(d, d) > teleport2) continue;
+                moving_.push_back({e, before, *now, *now});
+            }
+            before_step_.clear();
+        }
+        show_interpolated(scene); // before Update, so cameras following a body follow what is shown
+    }
     run_phase(scene, Phase::Update, t);
     run_phase(scene, Phase::PostUpdate, t);
     scene.update_transforms();
