@@ -894,6 +894,7 @@ int entity_blackboard(lua_State* L);
 int entity_perception(lua_State* L);
 int ai_available(lua_State* L);
 int ai_report_noise(lua_State* L);
+int ai_query(lua_State* L);
 int entity_play_sequence(lua_State* L);
 int entity_stop_sequence(lua_State* L);
 int entity_pause_sequence(lua_State* L);
