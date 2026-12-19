@@ -39,6 +39,21 @@ cannot run the project's scripts:
 
 `victus info <project>` and `victus version` print the versions.
 
+## Autocomplete in external editors
+
+New projects contain `victus.d.luau`, a Luau definition file declaring every global, library
+function and Entity/Bridge member of this API (ADR-0434), plus `.vscode/settings.json` that
+loads it into [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and
+`.vscode/extensions.json` recommending that extension. Open the project folder in VS Code,
+install luau-lsp when asked, and scripts get completion for `scene.`, `self.entity:` and the
+rest, with misspelt engine names underlined. Other editors with luau-lsp (Neovim, Zed, Helix)
+use the same file through `luau-lsp.types.definitionFiles`, and `luau-analyze
+--definitions=victus.d.luau script.luau` checks scripts from the command line.
+
+After upgrading the engine, refresh the file with `victus script-api --luau-defs <project>`
+(existing `.vscode` files are kept). The snapshot has no argument lists, so functions accept
+any arguments and return `any`: completion and unknown-name checks work, argument checks do not.
+
 ## Versions
 
 | Version | Added | Snapshot |

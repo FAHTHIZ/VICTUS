@@ -17,3 +17,7 @@ Supported: line, conditional and hit-count breakpoints, logpoints, stop on uncau
 step over/in/out, pause, call stack, locals/upvalues/table expansion, watch and hover evaluation,
 editing locals. Other editors with DAP support (Neovim nvim-dap, Zed, Helix) can run
 `victus debug-adapter` the same way.
+
+For completion and unknown-name checks, install the luau-lsp extension: VICTUS projects contain
+`victus.d.luau` and `.vscode/settings.json` that load the engine API into it (ADR-0434;
+`victus script-api --luau-defs <project>` refreshes the file after an engine upgrade).

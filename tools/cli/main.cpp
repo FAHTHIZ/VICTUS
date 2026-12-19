@@ -181,7 +181,8 @@ int cmd_script_api(const std::vector<std::string>& a) {
     cli::Parser p("victus script-api", "Print, freeze or check the versioned Luau scripting API");
     p.option("out", "write the API description (JSON) to FILE instead of stdout")
         .option("write", "write victus_script_api_<version>.json into DIR (freezes this version)")
-        .option("check", "verify DIR's snapshots: newest equals this build, each step follows the rules");
+        .option("check", "verify DIR's snapshots: newest equals this build, each step follows the rules")
+        .option("luau-defs", "write a Luau definition file for luau-lsp / luau-analyze to FILE; given a project folder, write its victus.d.luau and VS Code settings");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
     auto api = script::describe_api();
@@ -192,6 +193,18 @@ int cmd_script_api(const std::vector<std::string>& a) {
         if (auto st = fs::write_text_atomic(file, text); !st) return error(st.error().message);
         std::printf("wrote %s\n", file.string().c_str());
     }
+    if (const std::string defs = p.get("luau-defs"); !defs.empty()) {
+        std::error_code ec;
+        if (std::filesystem::is_directory(defs, ec)) { // a project: victus.d.luau plus VS Code settings
+            if (auto st = project::write_script_editor_support(defs); !st) return error(st.error().message);
+            std::printf("wrote %s\n", (fs::Path(defs) / std::string(project::kLuauDefinitionsFile)).string().c_str());
+        } else {
+            auto text_defs = script::luau_definitions(*api);
+            if (!text_defs) return error(text_defs.error().message);
+            if (auto st = fs::write_text_atomic(defs, *text_defs); !st) return error(st.error().message);
+            std::printf("wrote %s\n", defs.c_str());
+        }
+    }
     if (const std::string dir = p.get("check"); !dir.empty()) {
         auto st = script::check_snapshot_folder(dir, *api);
         if (!st) return error(st.error().message);
@@ -199,7 +212,7 @@ int cmd_script_api(const std::vector<std::string>& a) {
     }
     if (const std::string out = p.get("out"); !out.empty()) {
         if (auto st = fs::write_text_atomic(out, text); !st) return error(st.error().message);
-    } else if (p.get("write").empty() && p.get("check").empty()) {
+    } else if (p.get("write").empty() && p.get("check").empty() && p.get("luau-defs").empty()) {
         std::printf("%s", text.c_str());
     }
     return 0;
