@@ -221,6 +221,7 @@ TEST_CASE("eyes: lids blink and follow the gaze; disabling hands the face back")
     // Blink on request.
     r.eyes().blink = true;
     r.eyes().blink_rate = 0.5f;
+    r.eyes().partial_blinks = 0; // a partial blink closes the lids only 40-80%
     REQUIRE(blink_now(r.scene, r.character));
     r.system.update(r.scene, 1.0f / 60.0f);
     r.run(0.07f);
