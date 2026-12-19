@@ -64,3 +64,60 @@
     Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) obs.observe(el); });
   }
 })();
+
+// Documentation: mark the current page in the sidebar and search every document (ADR-0486).
+(function () {
+  var layout = document.querySelector('[data-current]');
+  if (layout) {
+    var cur = document.querySelector('.dgroup a[data-doc="' + layout.dataset.current + '"]');
+    if (cur) { cur.classList.add('on'); cur.setAttribute('aria-current', 'page'); cur.scrollIntoView({ block: 'center' }); }
+  }
+  document.querySelectorAll('.prose h2[id], .prose h3[id]').forEach(function (h) {
+    var a = document.createElement('a');
+    a.className = 'hl'; a.href = '#' + h.id; a.textContent = '#'; a.setAttribute('aria-label', 'Link to this section');
+    h.appendChild(a);
+  });
+  var input = document.querySelector('input[data-search]');
+  if (!input) return;
+  var box = input.closest('label').nextElementSibling, data = null;
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function load(cb) {
+    if (data) return cb();
+    fetch(input.dataset.search).then(function (r) { return r.json(); }).then(function (j) { data = j; cb(); }).catch(function () {});
+  }
+  function run() {
+    var q = input.value.trim().toLowerCase();
+    if (q.length < 2) { box.hidden = true; return; }
+    load(function () {
+      var words = q.split(/\s+/), hits = [];
+      data.forEach(function (d) {
+        var text = d.x.toLowerCase(), title = d.t.toLowerCase(), score = 0, ok = true;
+        words.forEach(function (w) {
+          var n = text.split(w).length - 1;
+          if (!n && title.indexOf(w) < 0) ok = false;
+          score += n + (title.indexOf(w) >= 0 ? 50 : 0);
+        });
+        if (!ok) return;
+        d.h.forEach(function (h) {
+          var ht = h[1].toLowerCase();
+          if (words.every(function (w) { return ht.indexOf(w) >= 0; })) hits.push({ u: d.u + '#' + h[0], t: h[1], s: d.t, score: score + 100 });
+        });
+        var at = text.indexOf(words[0]), snip = at >= 0 ? d.x.substr(Math.max(0, at - 50), 140) : d.d;
+        hits.push({ u: d.u, t: d.t, s: snip, score: score });
+      });
+      hits.sort(function (a, b) { return b.score - a.score; });
+      hits = hits.slice(0, 14);
+      var re = new RegExp('(' + words.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi');
+      box.innerHTML = hits.length ? hits.map(function (h) {
+        return '<a href="' + h.u + '">' + esc(h.t).replace(re, '<mark>$1</mark>') + '<small>' + esc(h.s).replace(re, '<mark>$1</mark>') + '</small></a>';
+      }).join('') : '<p>No matches. Try a component name, a menu item or a command.</p>';
+      box.hidden = false;
+    });
+  }
+  var timer;
+  input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 120); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Escape') { input.value = ''; box.hidden = true; } });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); input.focus(); }
+  });
+})();

@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VICTUS Library · VICTUS documentation</title>
+<meta name="description" content="First-party CC0 characters, props and animations">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="VICTUS Library · VICTUS documentation">
+<meta property="og:description" content="First-party CC0 characters, props and animations">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="library">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>VICTUS Library</h1>
+      <p>First-party CC0 characters, props and animations.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/README.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>First-party assets made for VICTUS and released under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>: use them in any game, sold or free, with no credit required (ADR-0279). They are listed first in the Studio Asset Store (Window &gt; Asset Store &gt; VICTUS Library), and installed like any other store asset. The vegetation starter pack now includes original CC0 OBJ meshes and SVG card sources; see <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/vegetation/README.md">vegetation/README.md</a> for contents and integration status. Vix, the mascot, ships as an animated 3D character (see <a href="#characters">Characters</a>).</p>
+<p>Everything here is generated by scripts in <a href="https://github.com/FAHTHIZ/VICTUS/tree/main/tools/library">tools/library</a> and can be rebuilt byte for byte:</p>
+<div class="code"><pre><code>python3<span class="w"> </span>tools/library/build_library.py<span class="w">           </span><span class="c1"># rebuild GLBs, previews (needs Blender) and catalogue.json</span>
+python3<span class="w"> </span>tools/library/build_library.py<span class="w"> </span>--check<span class="w">   </span><span class="c1"># CI: fail if a rebuild differs from the committed files</span>
+python3<span class="w"> </span>tools/library/build_library.py<span class="w"> </span>--sheets<span class="w"> </span>/tmp/sheets<span class="w">   </span><span class="c1"># stick-figure contact sheets for reviewing poses</span>
+</code></pre></div>
+<h2 id="animation-packs">Animation packs</h2>
+<p>Each pack is one GLB with the VICTUS humanoid skeleton (the 60-joint Orion/Nova rig with its 8 sockets), a lightweight skinned &quot;VICTUS Puppet&quot; so the file previews on its own, and every clip as a glTF animation. Install a pack and set an Animator's <code>clip_source</code> to it to play its clips on Orion, Nova or any humanoid whose bones match by name (<a href="animation.html#retargeting">docs/ANIMATION.md</a>).</p>
+<p>Clip metadata (length, loop, layer, tags, root motion speed, contact frames) is stored in the GLB under <code>extras.victus.clips</code> and in <code>catalogue.json</code>. Cycles (walks, runs, crawls, climbs) are authored in place; their forward speed is in <code>rootMotion</code> so a controller can drive the character.</p>
+<h3 id="victus-animations-combat">VICTUS Animations: Combat</h3>
+<p><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/animations/victus_anim_combat.png" alt="VICTUS Animations: Combat" loading="lazy" /></p>
+<p>Unarmed guard, punches, elbows, knees and kicks, blocks and parries, dodges and rolls in four directions, one-handed sword with a three-hit combo, sword and shield, bow, rifle and pistol actions, grenade throw, taunt and six deaths. Strikes list their contact frame.</p>
+<p>58 clips, 70 s, 1.9 MB. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/animations/victus_anim_combat.glb"><code>animations/victus_anim_combat.glb</code></a></p>
+<details><summary>Clips</summary>
+<p><code>Guard_Idle</code>, <code>Punch_Jab</code>, <code>Punch_Cross</code>, <code>Punch_Hook_L</code>, <code>Punch_Hook_R</code>, <code>Punch_Uppercut</code>, <code>Punch_Body_Hook</code>, <code>Elbow_Strike</code>, <code>Knee_Strike</code>, <code>Kick_Front</code>, <code>Kick_Side</code>, <code>Kick_Roundhouse</code>, <code>Kick_Low</code>, <code>Stomp</code>, <code>Block_High_Idle</code>, <code>Block_High_Hit</code>, <code>Block_Low_Hit</code>, <code>Parry_L</code>, <code>Dodge_Back</code>, <code>Dodge_Left</code>, <code>Dodge_Right</code>, <code>Dodge_Forward</code>, <code>Roll_Forward</code>, <code>Roll_Back</code>, <code>Roll_Left</code>, <code>Roll_Right</code>, <code>Sword_Idle</code>, <code>Sword_Slash_Horizontal_L</code>, <code>Sword_Slash_Horizontal_R</code>, <code>Sword_Slash_Diagonal</code>, <code>Sword_Overhead</code>, <code>Sword_Thrust</code>, <code>Sword_Combo_3</code>, <code>Shield_Block_Idle</code>, <code>Shield_Block_Hit</code>, <code>Shield_Bash</code>, <code>Sword_Sheathe</code>, <code>Sword_Draw</code>, <code>Bow_Draw</code>, <code>Bow_Aim_Loop</code>, <code>Bow_Release</code>, <code>Rifle_Aim_Idle</code>, <code>Rifle_Low_Ready</code>, <code>Rifle_Fire</code>, <code>Rifle_Reload</code>, <code>Rifle_Walk_Aim</code>, <code>Pistol_Aim_Idle</code>, <code>Pistol_Fire</code>, <code>Pistol_Reload</code>, <code>Grenade_Throw</code>, <code>Taunt_Come_On</code>, <code>Death_Front</code>, <code>Death_Back</code>, <code>Death_Left</code>, <code>Death_Right</code>, <code>Death_Crumple</code>, <code>Death_Headshot</code>, <code>Kick_Front_L</code></p>
+</details>
+<h3 id="victus-animations-emotes--social">VICTUS Animations: Emotes &amp; Social</h3>
+<p><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/animations/victus_anim_emotes.png" alt="VICTUS Animations: Emotes &amp; Social" loading="lazy" /></p>
+<p>Greetings, gestures and conversation, emotions with facial expressions (cheer, laugh, cry, anger, fear, surprise, thinking), nine looping dances at 120 BPM, fitness loops and everyday idles such as kneeling, sitting on the ground and arms crossed.</p>
+<p>47 clips, 113 s, 1.9 MB. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/animations/victus_anim_emotes.glb"><code>animations/victus_anim_emotes.glb</code></a></p>
+<details><summary>Clips</summary>
+<p><code>Wave</code>, <code>Wave_Both_Big</code>, <code>Bow</code>, <code>Salute</code>, <code>Thumbs_Up</code>, <code>Shrug</code>, <code>Facepalm</code>, <code>Point_Forward</code>, <code>Beckon</code>, <code>Nod_Yes</code>, <code>Shake_Head_No</code>, <code>Phone_Call</code>, <code>Check_Watch</code>, <code>Arms_Crossed</code>, <code>Hands_On_Hips</code>, <code>Talk_Explain</code>, <code>Wave_L</code>, <code>Cheer</code>, <code>Clap</code>, <code>Victory_Fist_Pump</code>, <code>Jump_Celebrate</code>, <code>Laugh</code>, <code>Cry</code>, <code>Defeat</code>, <code>Angry_Stomp</code>, <code>Scared_Cower</code>, <code>Surprised</code>, <code>Think</code>, <code>Yawn</code>, <code>Look_Around</code>, <code>Kneel_Pray</code>, <code>Sit_Ground_Idle</code>, <code>Dance_Groove</code>, <code>Dance_Disco_Point</code>, <code>Dance_Robot</code>, <code>Dance_Twist</code>, <code>Dance_Hip_Hop_Bounce</code>, <code>Dance_Chicken</code>, <code>Dance_Macarena</code>, <code>Dance_Floss</code>, <code>Dance_Salsa_Basic</code>, <code>Push_Ups</code>, <code>Jumping_Jacks</code>, <code>Squats</code>, <code>Side_Stretch</code>, <code>Jog_In_Place</code>, <code>Sit_Ups</code></p>
+</details>
+<h3 id="victus-animations-doors-and-interaction">VICTUS Animations: Doors and Interaction</h3>
+<p><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/animations/victus_anim_interaction.png" alt="VICTUS Animations: Doors and Interaction" loading="lazy" /></p>
+<p>Doors (push, pull, close, kick, bash, locked, knock, peek, sliding, double, key, keypad, card), levers, buttons at three heights, valves, cranks, chests, drawers, cabinets, pick up and put down at three heights, throws, carrying, pushing and pulling heavy objects, ladders, sitting, terminals, eating, drinking and more. Hands are IK-pinned to the props they touch.</p>
+<p>62 clips, 115 s, 2.5 MB. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/animations/victus_anim_interaction.glb"><code>animations/victus_anim_interaction.glb</code></a></p>
+<details><summary>Clips</summary>
+<p><code>Door_Push_Open_R</code>, <code>Door_Pull_Open_R</code>, <code>Door_Close_Push_R</code>, <code>Door_Close_Pull_R</code>, <code>Door_Peek_R</code>, <code>Door_Push_Open_L</code>, <code>Door_Pull_Open_L</code>, <code>Door_Close_Push_L</code>, <code>Door_Close_Pull_L</code>, <code>Door_Peek_L</code>, <code>Door_Kick_Open</code>, <code>Door_Shoulder_Bash</code>, <code>Door_Locked_Rattle</code>, <code>Door_Knock</code>, <code>Door_Bang_Fist</code>, <code>Door_Slide_Open</code>, <code>Door_Slide_Open_Left</code>, <code>Door_Double_Push</code>, <code>Door_Unlock_Key</code>, <code>Door_Keypad_Code</code>, <code>Door_Card_Swipe</code>, <code>Lever_Pull_Down</code>, <code>Lever_Push_Up</code>, <code>Lever_Pull_Heavy</code>, <code>Button_Press_Low</code>, <code>Button_Press_Mid</code>, <code>Button_Press_High</code>, <code>Valve_Turn_Loop</code>, <code>Crank_Turn_Loop</code>, <code>Chest_Open</code>, <code>Chest_Close</code>, <code>Drawer_Open</code>, <code>Drawer_Close</code>, <code>Cabinet_Open_High</code>, <code>Pickup_Floor</code>, <code>Pickup_Table</code>, <code>Pickup_Shelf</code>, <code>Put_Down_Floor</code>, <code>Put_Down_Table</code>, <code>Inspect_Item</code>, <code>Throw_Overarm</code>, <code>Throw_Underarm</code>, <code>Carry_Box_Pickup</code>, <code>Carry_Box_Idle</code>, <code>Carry_Box_Walk</code>, <code>Carry_Box_Drop</code>, <code>Push_Heavy_Loop</code>, <code>Pull_Heavy_Loop</code>, <code>Ladder_Climb_Up_Loop</code>, <code>Ladder_Climb_Down_Loop</code>, <code>Sit_Chair_Down</code>, <code>Sit_Chair_Idle</code>, <code>Sit_Chair_Stand</code>, <code>Sit_Ground_Down</code>, <code>Terminal_Type_Loop</code>, <code>Drink</code>, <code>Eat</code>, <code>Search_Low_Loop</code>, <code>Plant_Device</code>, <code>Flip_Switch</code>, <code>Read_Note_Loop</code>, <code>Phone_Call_Loop</code></p>
+</details>
+<h3 id="victus-animations-locomotion">VICTUS Animations: Locomotion</h3>
+<p><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/animations/victus_anim_locomotion.png" alt="VICTUS Animations: Locomotion" loading="lazy" /></p>
+<p>Styled walks (casual, brisk, tired, injured, sneak, swagger, old, zombie, drunk, happy, sad, carry, phone), eight-way walks, jogs, runs and sprint, stairs, turns, jumps and landings, crouch, prone crawl, swimming, ledge hang, shimmy and climb, vault and slide. Cycles are in place with root-motion metadata.</p>
+<p>57 clips, 72 s, 1.7 MB. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/animations/victus_anim_locomotion.glb"><code>animations/victus_anim_locomotion.glb</code></a></p>
+<details><summary>Clips</summary>
+<p><code>Walk_Casual</code>, <code>Walk_Brisk</code>, <code>Walk_Tired</code>, <code>Walk_Injured_L</code>, <code>Walk_Sneak</code>, <code>Walk_Swagger</code>, <code>Walk_Old</code>, <code>Walk_Zombie</code>, <code>Walk_Drunk</code>, <code>Walk_Happy</code>, <code>Walk_Sad</code>, <code>Walk_Backward</code>, <code>Walk_Strafe_L</code>, <code>Walk_Strafe_R</code>, <code>Walk_Forward_L45</code>, <code>Walk_Forward_R45</code>, <code>Walk_Backward_L45</code>, <code>Walk_Backward_R45</code>, <code>Walk_Carry_Heavy</code>, <code>Walk_Crouch</code>, <code>Walk_Phone</code>, <code>Walk_Injured_R</code>, <code>Jog_Forward</code>, <code>Jog_Backward</code>, <code>Jog_Strafe_L</code>, <code>Jog_Strafe_R</code>, <code>Run_Forward</code>, <code>Sprint</code>, <code>Run_Injured</code>, <code>Run_Scared</code>, <code>Run_Rifle</code>, <code>Stairs_Up</code>, <code>Stairs_Down</code>, <code>Turn_90_L</code>, <code>Turn_90_R</code>, <code>Turn_180_L</code>, <code>Turn_180_R</code>, <code>Jump_Start</code>, <code>Jump_Air_Loop</code>, <code>Fall_Loop</code>, <code>Jump_Land</code>, <code>Land_Hard</code>, <code>Jump_Running</code>, <code>Crouch_Idle</code>, <code>Prone_Idle</code>, <code>Prone_Crawl</code>, <code>Stand_To_Prone</code>, <code>Prone_To_Stand</code>, <code>Swim_Breaststroke</code>, <code>Swim_Tread</code>, <code>Hang_Idle</code>, <code>Hang_Shimmy_L</code>, <code>Hang_Shimmy_R</code>, <code>Ledge_Climb_Up</code>, <code>Climb_Up_Low</code>, <code>Vault_Low</code>, <code>Slide</code></p>
+</details>
+<h3 id="victus-animations-hit-reactions-and-collisions">VICTUS Animations: Hit Reactions and Collisions</h3>
+<p><img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/animations/victus_anim_reactions.png" alt="VICTUS Animations: Hit Reactions and Collisions" loading="lazy" /></p>
+<p>48 directional hit reactions (head, chest, gut and legs from four directions at three strengths, with recovery steps on heavy hits), knockbacks, staggers, knockdowns with get-ups, crowd shoulder bumps, wall impacts, trips, slips, explosions, vehicle hits, electrocution, stuns and fire panic.</p>
+<p>78 clips, 103 s, 3.2 MB. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/animations/victus_anim_reactions.glb"><code>animations/victus_anim_reactions.glb</code></a></p>
+<details><summary>Clips</summary>
+<p><code>Hit_Head_Front_Light</code>, <code>Hit_Head_Front_Medium</code>, <code>Hit_Head_Front_Heavy</code>, <code>Hit_Head_Back_Light</code>, <code>Hit_Head_Back_Medium</code>, <code>Hit_Head_Back_Heavy</code>, <code>Hit_Head_Left_Light</code>, <code>Hit_Head_Left_Medium</code>, <code>Hit_Head_Left_Heavy</code>, <code>Hit_Head_Right_Light</code>, <code>Hit_Head_Right_Medium</code>, <code>Hit_Head_Right_Heavy</code>, <code>Hit_Chest_Front_Light</code>, <code>Hit_Chest_Front_Medium</code>, <code>Hit_Chest_Front_Heavy</code>, <code>Hit_Chest_Back_Light</code>, <code>Hit_Chest_Back_Medium</code>, <code>Hit_Chest_Back_Heavy</code>, <code>Hit_Chest_Left_Light</code>, <code>Hit_Chest_Left_Medium</code>, <code>Hit_Chest_Left_Heavy</code>, <code>Hit_Chest_Right_Light</code>, <code>Hit_Chest_Right_Medium</code>, <code>Hit_Chest_Right_Heavy</code>, <code>Hit_Gut_Front_Light</code>, <code>Hit_Gut_Front_Medium</code>, <code>Hit_Gut_Front_Heavy</code>, <code>Hit_Gut_Back_Light</code>, <code>Hit_Gut_Back_Medium</code>, <code>Hit_Gut_Back_Heavy</code>, <code>Hit_Gut_Left_Light</code>, <code>Hit_Gut_Left_Medium</code>, <code>Hit_Gut_Left_Heavy</code>, <code>Hit_Gut_Right_Light</code>, <code>Hit_Gut_Right_Medium</code>, <code>Hit_Gut_Right_Heavy</code>, <code>Hit_Legs_Front_Light</code>, <code>Hit_Legs_Front_Medium</code>, <code>Hit_Legs_Front_Heavy</code>, <code>Hit_Legs_Back_Light</code>, <code>Hit_Legs_Back_Medium</code>, <code>Hit_Legs_Back_Heavy</code>, <code>Hit_Legs_Left_Light</code>, <code>Hit_Legs_Left_Medium</code>, <code>Hit_Legs_Left_Heavy</code>, <code>Hit_Legs_Right_Light</code>, <code>Hit_Legs_Right_Medium</code>, <code>Hit_Legs_Right_Heavy</code>, <code>Knockdown_Front</code>, <code>Knockdown_Back</code>, <code>Getup_Face_Up</code>, <code>Getup_Face_Down</code>, <code>Lying_Face_Up_Loop</code>, <code>Lying_Face_Down_Loop</code>, <code>Knockback_Front</code>, <code>Knockback_Back</code>, <code>Knockback_Left</code>, <code>Knockback_Right</code>, <code>Stagger_Front</code>, <code>Stagger_Back</code>, <code>Stagger_Left</code>, <code>Stagger_Right</code>, <code>Bump_Shoulder_L</code>, <code>Bump_Shoulder_R</code>, <code>Wall_Impact_Front</code>, <code>Wall_Slam_Back</code>, <code>Trip_Stumble</code>, <code>Slip_Fall_Back</code>, <code>Flinch_Duck</code>, <code>Explosion_Knockback_Front</code>, <code>Explosion_Knockback_Back</code>, <code>Explosion_Knockback_Left</code>, <code>Explosion_Knockback_Right</code>, <code>Electrocuted_Loop</code>, <code>Stunned_Dizzy_Loop</code>, <code>On_Fire_Panic_Loop</code>, <code>Vehicle_Hit_Side</code>, <code>Catch_Breath_Recover</code></p>
+</details>
+<p>Total: 302 clips in 5 packs.</p>
+<h2 id="characters">Characters</h2>
+<h3 id="vix-victus-mascot">Vix (VICTUS Mascot)</h3>
+<img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/characters/victus_vix.png" width="256" alt="Vix, the VICTUS mascot, rendered in 3D">
+<p>Vix, the VICTUS mascot (<a href="brand.html#3d-vix">docs/BRAND.md</a>), as an animated 3D character that matches the 2D character sheet: Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the VICTUS mark as fins, antenna, floating hands, four chest build lights and a thruster flame. Unlike the props it is not made in Blender: <code>tools/library/vix_model.py</code> builds the meshes with numpy from the same outline and mark polygons as <code>tools/brand/vix.py</code> and writes the GLB with the deterministic writer the animation packs use (<code>tools/characters/gltf.py</code>), so it needs only Python 3 and numpy. <code>tools/library/vix_preview.py</code> is a small numpy rasteriser (shadow map, GGX with clearcoat, bloom) that renders the previews.</p>
+<p>21,442 triangles, 9 PBR materials, 10 clips (18.2 s), 599 KB, 0.77 x 0.50 x 0.94 m, ground-contact pivot, facing +Z. File: <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/characters/victus_vix.glb"><code>characters/victus_vix.glb</code></a></p>
+<p>Vix has no skin: every moving part is its own node, and each clip animates translation, rotation and scale of <code>Body</code>, <code>Eye</code>, <code>Fin_Steps</code>, <code>Fin_Slab</code>, <code>Antenna</code>, <code>Antenna_Tip</code>, <code>Hand_R</code>, <code>Hand_L</code>, <code>Light_1</code> to <code>Light_4</code> and <code>Plume</code> (under the root <code>Vix</code>). Put the GLB in an Animator's <code>model</code> and play its clips directly or through a controller; <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/hello_vix/README.md">samples/hello_vix</a> does exactly that. Sockets: <code>Socket_Hand_R</code> (hold a tool) and <code>Socket_Head</code> (hats, name tags). Clip metadata is in <code>extras.victus</code> on the root node and in <code>catalogue.json</code>, as for the props.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Clip</th>
+<th>Seconds</th>
+<th>Loop</th>
+<th>Motion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Idle_Hover</code></td>
+<td>3.0</td>
+<td>yes</td>
+<td>Slow bob on the thruster; hands and antenna lag, the eye glances and blinks</td>
+</tr>
+<tr>
+<td><code>Happy_Bounce</code></td>
+<td>1.0</td>
+<td>yes</td>
+<td>Two hops with a squash on each landing, smiling squint, hands up</td>
+</tr>
+<tr>
+<td><code>Wave</code></td>
+<td>2.4</td>
+<td>no</td>
+<td>Raises the right hand, waves three times, lowers it</td>
+</tr>
+<tr>
+<td><code>Thinking</code></td>
+<td>3.0</td>
+<td>yes</td>
+<td>Hand under the visor, head tilted, eye glancing up</td>
+</tr>
+<tr>
+<td><code>Celebrate</code></td>
+<td>2.0</td>
+<td>no</td>
+<td>Crouch, jump and spin with both hands up, lights popping in turn</td>
+</tr>
+<tr>
+<td><code>Sad_Droop</code></td>
+<td>3.0</td>
+<td>yes</td>
+<td>Sinks and slumps, fins and antenna drooped, weak thruster, one light</td>
+</tr>
+<tr>
+<td><code>Error_Shake</code></td>
+<td>1.2</td>
+<td>no</td>
+<td>Shudders side to side, eye squeezed, thruster sputtering, lights blinking</td>
+</tr>
+<tr>
+<td><code>Fly_Forward</code></td>
+<td>1.0</td>
+<td>yes</td>
+<td>Pitched 22 degrees forward, fins swept back; in place, <code>rootMotion</code> 3 m/s along +Z</td>
+</tr>
+<tr>
+<td><code>Turn_Left</code></td>
+<td>0.8</td>
+<td>no</td>
+<td>Turns 90 degrees left with a bank (root yaw +90); rotate the entity when it ends</td>
+</tr>
+<tr>
+<td><code>Turn_Right</code></td>
+<td>0.8</td>
+<td>no</td>
+<td>Turns 90 degrees right with a bank (root yaw -90)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Looping clips end on exactly their first key. One-shots start and end at rest, except the turns, which end turned like the locomotion pack's <code>Turn_90_L/R</code>.</p>
+<img src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/characters/victus_vix_clips.png" width="800" alt="Vix clip contact sheet: one frame from each of the ten clips">
+<div class="code"><pre><code>pip<span class="w"> </span>install<span class="w"> </span>numpy<span class="w"> </span>pillow<span class="w"> </span>scipy<span class="w">                       </span><span class="c1"># scipy and pillow only for the previews</span>
+python3<span class="w"> </span>tools/library/vix_model.py<span class="w">                   </span><span class="c1"># rebuild the GLB, previews and catalogue entry</span>
+python3<span class="w"> </span>tools/library/vix_model.py<span class="w"> </span>--no-previews<span class="w">     </span><span class="c1"># GLB and catalogue only</span>
+python3<span class="w"> </span>tools/library/vix_model.py<span class="w"> </span>--check<span class="w">           </span><span class="c1"># fail if a rebuild differs from the committed GLB</span>
+python3<span class="w"> </span>tools/library/vix_model.py<span class="w"> </span>--validate<span class="w">        </span><span class="c1"># CI: structure, accessors, channels, loop seams (and the Khronos validator if installed)</span>
+</code></pre></div>
+<h2 id="props">Props</h2>
+<p>Hard-surface props modelled in Blender by <code>tools/library/blender_props.py</code>, with procedural PBR textures from <code>textures.py</code> (base colour, normal and ORM at 512 px, embedded in each GLB). Moving parts are separate nodes with their pivot at the hinge or axle, and each interaction is a glTF animation on those nodes. <code>Socket_*</code> empties mark the handle and the spot where the player stands, so the interaction clips above line up. Rebuild them with Blender on PATH:</p>
+<div class="code"><pre><code>python3<span class="w"> </span>tools/library/build_props.py<span class="w">                </span><span class="c1"># all props</span>
+python3<span class="w"> </span>tools/library/build_props.py<span class="w"> </span>door_vault<span class="w">     </span><span class="c1"># one prop</span>
+</code></pre></div>
+<h3 id="containers">Containers</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_barrel_explosive.png" width="160"></td>
+<td><strong>Explosive Barrel</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_barrel_explosive.glb"><code>props/victus_prop_barrel_explosive.glb</code></a>, 7,952 triangles, 374 KB). Red steel drum with hazard bands and a warning plate, the classic shoot-to-explode barrel. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_barrel_oil.png" width="160"></td>
+<td><strong>Steel Oil Drum</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_barrel_oil.glb"><code>props/victus_prop_barrel_oil.glb</code></a>, 7,024 triangles, 338 KB). 200-litre steel drum with rolling ribs, chime rings and two bungs, in worn blue paint. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_barrel_wood.png" width="160"></td>
+<td><strong>Oak Barrel</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_barrel_wood.glb"><code>props/victus_prop_barrel_wood.glb</code></a>, 6,548 triangles, 520 KB). Coopered oak barrel: twenty bulged staves, four iron hoops, inset heads and a bung. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_chest_treasure.png" width="160"></td>
+<td><strong>Treasure Chest</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_chest_treasure.glb"><code>props/victus_prop_chest_treasure.glb</code></a>, 12,376 triangles, 678 KB). Barrel-topped plank chest with iron bands, corner brackets, a brass lock plate, side handles and a gold-filled interior. Clips: <code>Close</code>, <code>Locked_Rattle</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_crate_military.png" width="160"></td>
+<td><strong>Military Supply Crate</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_crate_military.glb"><code>props/victus_prop_crate_military.glb</code></a>, 3,436 triangles, 535 KB). Olive steel supply crate with ribbed sides, toggle latches, rope handles, stencil plate and a hinged lid. Clips: <code>Close</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_crate_wood.png" width="160"></td>
+<td><strong>Wooden Crate</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_crate_wood.glb"><code>props/victus_prop_crate_wood.glb</code></a>, 7,252 triangles, 468 KB). Framed pine shipping crate with corner battens, diagonal braces and nail heads. Stackable 0.8 m cube. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_locker_bank.png" width="160"></td>
+<td><strong>Steel Locker Bank</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_locker_bank.glb"><code>props/victus_prop_locker_bank.glb</code></a>, 8,412 triangles, 456 KB). Three ventilated steel lockers with number plates, recessed handles and padlock hasps, each door animated. Clips: <code>Close_1</code>, <code>Close_2</code>, <code>Close_3</code>, <code>Open_1</code>, <code>Open_2</code>, <code>Open_3</code>, <code>Slam_1</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="doors">Doors</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_double_wood.png" width="160"></td>
+<td><strong>Double Wooden Doors</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_double_wood.glb"><code>props/victus_prop_door_double_wood.glb</code></a>, 14,596 triangles, 777 KB). Pair of glazed oak doors with brass levers in one frame. Clips: <code>Close</code>, <code>Close_Left</code>, <code>Close_Right</code>, <code>Open</code>, <code>Open_Left</code>, <code>Open_Right</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_elevator.png" width="160"></td>
+<td><strong>Elevator Doors</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_elevator.glb"><code>props/victus_prop_door_elevator.glb</code></a>, 4,616 triangles, 528 KB). Centre-opening brushed steel elevator doors in a stone surround with a call panel (lit up and down buttons) and a floor indicator. Clips: <code>Call</code>, <code>Close</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_garage_sectional.png" width="160"></td>
+<td><strong>Sectional Garage Door</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_garage_sectional.glb"><code>props/victus_prop_door_garage_sectional.glb</code></a>, 9,420 triangles, 845 KB). Four-section insulated garage door with embossed panels, side tracks curving under the ceiling, rollers and a lift handle. Clips: <code>Close</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_metal_security.png" width="160"></td>
+<td><strong>Steel Security Door</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_metal_security.glb"><code>props/victus_prop_door_metal_security.glb</code></a>, 6,664 triangles, 694 KB). Painted steel door with a wired-glass vision panel, push bar, kick plate, closer arm and pressed frame. Clips: <code>Close</code>, <code>Handle_Press</code>, <code>Locked_Rattle</code>, <code>Open</code>, <code>Slam</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_sliding_glass.png" width="160"></td>
+<td><strong>Sliding Glass Door</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_sliding_glass.glb"><code>props/victus_prop_door_sliding_glass.glb</code></a>, 2,788 triangles, 235 KB). Aluminium-framed sliding glass door with a fixed side light, top track, rollers and a bar handle. Clips: <code>Close</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_vault.png" width="160"></td>
+<td><strong>Bank Vault Door</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_vault.glb"><code>props/victus_prop_door_vault.glb</code></a>, 12,556 triangles, 767 KB). Round steel vault door with a spoked wheel, ten locking bolts, a massive hinge and a concrete surround. Clips: <code>Close</code>, <code>Open</code>, <code>Wheel_Lock</code>, <code>Wheel_Unlock</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_door_wood_panel.png" width="160"></td>
+<td><strong>Wooden Panel Door</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_door_wood_panel.glb"><code>props/victus_prop_door_wood_panel.glb</code></a>, 13,620 triangles, 795 KB). Six-panel oak door in a casing frame with a brass lever handle, escutcheons and three hinges. Clips: <code>Close</code>, <code>Handle_Press</code>, <code>Locked_Rattle</code>, <code>Open</code>, <code>Slam</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_gate_iron.png" width="160"></td>
+<td><strong>Wrought Iron Gate</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_gate_iron.glb"><code>props/victus_prop_gate_iron.glb</code></a>, 10,018 triangles, 656 KB). Wrought iron garden gate with spear finials, scroll collars and a latch between two capped stone pillars. Clips: <code>Close</code>, <code>Latch</code>, <code>Open</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_trapdoor_wood.png" width="160"></td>
+<td><strong>Wooden Trapdoor</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_trapdoor_wood.glb"><code>props/victus_prop_trapdoor_wood.glb</code></a>, 3,464 triangles, 736 KB). Plank floor hatch with iron straps, strap hinges, a drop ring pull and a stone-lined frame. Clips: <code>Close</code>, <code>Open</code>, <code>Ring_Lift</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="furniture">Furniture</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_bench_park.png" width="160"></td>
+<td><strong>Park Bench</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_bench_park.glb"><code>props/victus_prop_bench_park.glb</code></a>, 3,764 triangles, 408 KB). Cast iron park bench with scrolled end frames, armrests and seven slatted wooden boards. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_bookshelf.png" width="160"></td>
+<td><strong>Library Bookshelf</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_bookshelf.glb"><code>props/victus_prop_bookshelf.glb</code></a>, 13,388 triangles, 1034 KB). Tall oak bookcase with a cornice, five shelves and a hundred-odd books of varied height, thickness and colour, some leaning. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_chair_wood.png" width="160"></td>
+<td><strong>Spindle-Back Chair</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_chair_wood.glb"><code>props/victus_prop_chair_wood.glb</code></a>, 3,864 triangles, 202 KB). Windsor-style chair with a shaped seat, splayed legs, stretchers, five spindles and a curved crest rail. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_dresser_drawers.png" width="160"></td>
+<td><strong>Oak Chest of Drawers</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_dresser_drawers.glb"><code>props/victus_prop_dresser_drawers.glb</code></a>, 5,552 triangles, 377 KB). Three-drawer oak dresser with a moulded top, plinth, dovetailed drawer boxes and brass knobs. Clips: <code>Close_Drawer_1</code>, <code>Close_Drawer_2</code>, <code>Close_Drawer_3</code>, <code>Open_Drawer_1</code>, <code>Open_Drawer_2</code>, <code>Open_Drawer_3</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_table_wood.png" width="160"></td>
+<td><strong>Farmhouse Table</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_table_wood.glb"><code>props/victus_prop_table_wood.glb</code></a>, 4,932 triangles, 326 KB). Plank-top farmhouse table with breadboard ends, aprons and turned legs. Clips: static.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="interactive">Interactive</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_button_panel.png" width="160"></td>
+<td><strong>Emergency Button Panel</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_button_panel.glb"><code>props/victus_prop_button_panel.glb</code></a>, 3,764 triangles, 295 KB). Wall-mounted yellow control box with a red mushroom push button in a guard collar, lit status ring and warning labels. Clips: <code>Press</code>, <code>Press_Hold</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_lever_wall.png" width="160"></td>
+<td><strong>Wall Lever</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_lever_wall.glb"><code>props/victus_prop_lever_wall.glb</code></a>, 2,880 triangles, 376 KB). Heavy industrial wall lever with a bolted housing, slotted guide, rubber grip, red knob and status lamps. Clips: <code>Pull_Down</code>, <code>Push_Up</code>.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_valve_wheel.png" width="160"></td>
+<td><strong>Pipe Valve</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_valve_wheel.glb"><code>props/victus_prop_valve_wheel.glb</code></a>, 6,968 triangles, 542 KB). Flanged gate valve on a pipe run with bolted flanges, a yoke, a rising stem and a five-spoke hand wheel. Clips: <code>Turn_Close</code>, <code>Turn_Loop</code>, <code>Turn_Open</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="nature">Nature</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_rock_boulder.png" width="160"></td>
+<td><strong>Granite Boulder</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_rock_boulder.glb"><code>props/victus_prop_rock_boulder.glb</code></a>, 5,120 triangles, 318 KB). Weathered granite boulder about 2 m across with a flattened base, cracks and speckle. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_rock_mossy.png" width="160"></td>
+<td><strong>Mossy Rock</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_rock_mossy.glb"><code>props/victus_prop_rock_mossy.glb</code></a>, 5,120 triangles, 316 KB). Low, wide forest rock with moss on its upper faces. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_rock_sandstone.png" width="160"></td>
+<td><strong>Sandstone Outcrop</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_rock_sandstone.glb"><code>props/victus_prop_rock_sandstone.glb</code></a>, 5,120 triangles, 326 KB). Tall sandstone pillar rock for desert and canyon scenes. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_rock_small_set.png" width="160"></td>
+<td><strong>Small Rocks</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_rock_small_set.glb"><code>props/victus_prop_rock_small_set.glb</code></a>, 25,600 triangles, 1088 KB). Five small granite stones for scattering, each its own node. Clips: static.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="vehicles">Vehicles</h3>
+<p>Drivable cars: wheels are child nodes named <code>Wheel_FL</code>, <code>Wheel_FR</code>, <code>Wheel_RL</code>, <code>Wheel_RR</code> (front is +Z, +X is the car's left), so dropping one in a scene and choosing <strong>Make Vehicle</strong> (or calling <code>physics::make_vehicle</code>) gives a working car with steering front wheels. <code>Socket_Driver_Seat</code>, <code>Socket_Door_L</code> and <code>Socket_Exit_L</code> mark where a character sits, opens the door and stands after getting out.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Prop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_car_pickup.png" width="160"></td>
+<td><strong>Pickup Truck</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_car_pickup.glb"><code>props/victus_prop_car_pickup.glb</code></a>, 28,481 triangles, 1158 KB). Full-size crew-cab pickup in white with an open cargo bed, tall grille, chrome bumpers, side steps and chunky all-terrain tyres. Wheel names and sockets as the Sedan. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_car_police.png" width="160"></td>
+<td><strong>Police Cruiser</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_car_police.glb"><code>props/victus_prop_car_police.glb</code></a>, 26,974 triangles, 1094 KB). Black-and-white police sedan with a roof light bar (red and blue lamps), push bar and steel wheels. Same chassis, wheel names and sockets as the Sedan. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_car_sedan.png" width="160"></td>
+<td><strong>Sedan</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_car_sedan.glb"><code>props/victus_prop_car_sedan.glb</code></a>, 24,814 triangles, 1020 KB). Four-door mid-size sedan in metallic blue: sculpted body shell with tumblehome and cut wheel arches, tinted glass, LED head and tail lamps, chrome grille, mirrors, door seams and handles, five-spoke alloys with brake discs. Wheels are Wheel_FL/FR/RL/RR for the physics vehicle (Add &gt; Vehicle or physics::make_vehicle); driver seat and door sockets. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_car_sports.png" width="160"></td>
+<td><strong>Sports Coupe</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_car_sports.glb"><code>props/victus_prop_car_sports.glb</code></a>, 27,804 triangles, 1137 KB). Low two-door sports coupe in red: long hood, fastback roof, wide rear haunches, twin exhausts, rear wing, big multi-spoke alloys with red calipers. Wheel names and sockets as the Sedan. Clips: static.</td>
+</tr>
+<tr>
+<td><img alt="" src="https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/props/victus_prop_car_suv.png" width="160"></td>
+<td><strong>SUV</strong> (<a href="https://github.com/FAHTHIZ/VICTUS/blob/main/library/props/victus_prop_car_suv.glb"><code>props/victus_prop_car_suv.glb</code></a>, 24,764 triangles, 1029 KB). Five-door SUV in dark green: tall glasshouse, roof rails, black wheel-arch cladding, skid plates and six-spoke alloys. Wheel names and sockets as the Sedan. Clips: static.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total: 33 props, 58 clips.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="plugins.html"><span>Previous</span>Plugins</a><a class="next" href="android.html"><span>Next</span>Android</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#animation-packs">Animation packs</a></li><li class="h3"><a href="#victus-animations-combat">VICTUS Animations: Combat</a></li><li class="h3"><a href="#victus-animations-emotes--social">VICTUS Animations: Emotes &amp; Social</a></li><li class="h3"><a href="#victus-animations-doors-and-interaction">VICTUS Animations: Doors and Interaction</a></li><li class="h3"><a href="#victus-animations-locomotion">VICTUS Animations: Locomotion</a></li><li class="h3"><a href="#victus-animations-hit-reactions-and-collisions">VICTUS Animations: Hit Reactions and Collisions</a></li><li class="h2"><a href="#characters">Characters</a></li><li class="h3"><a href="#vix-victus-mascot">Vix (VICTUS Mascot)</a></li><li class="h2"><a href="#props">Props</a></li><li class="h3"><a href="#containers">Containers</a></li><li class="h3"><a href="#doors">Doors</a></li><li class="h3"><a href="#furniture">Furniture</a></li><li class="h3"><a href="#interactive">Interactive</a></li><li class="h3"><a href="#nature">Nature</a></li><li class="h3"><a href="#vehicles">Vehicles</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

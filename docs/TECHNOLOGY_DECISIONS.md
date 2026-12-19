@@ -3047,6 +3047,15 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0486: The documentation is rendered on the website
+
+Status: Accepted (2026-12-19)
+
+Context: the website's Documentation page was a list of links to Markdown files on GitHub. Readers left the site for every reference question, GitHub's renderer has no shared navigation between documents, and there was no way to search across them. Godot, Unity and Unreal all publish their manuals as searchable sites.
+
+Decision: `tools/website/build_docs.py` (called by `build_pages.py`) renders 34 documents (the README, every guide under `docs/` except the decision records and the changelog, the Library README, the roadmap and CONTRIBUTING) to `website/docs/<slug>.html` with markdown-it-py and Pygments. Each page has the site header, a sidebar of every document grouped by task, an on-this-page list of its headings and previous/next links. Headings get GitHub-style anchors, so `#section` links written for GitHub keep working. Links to rendered documents stay on the site; links to other repository files go to GitHub (tree or blob), and images load from raw.githubusercontent.com, so the site carries no copies. A `search.json` index (titles, headings, plain text, about 0.7 MB) is fetched only when someone types in the search box; results rank headings over body text and highlight the words. The pages are generated and committed like the rest of `website/`, so GitHub Pages needs no build step. The decision records (1 MB) and the changelog stay on GitHub.
+
+Consequences: the docs are browsable and searchable on the site and are refreshed whenever `build_pages.py` runs; a document edited without re-running it is stale on the site until the next run (the generator is quick, and `check_website.py` catches broken links). Search is a plain substring match, not stemmed or fuzzy. Building the pages needs `markdown-it-py` and `Pygments` (pip).
 ### ADR-0485: Effect preview scrubbing
 Status: Accepted (2026-12-19)
 

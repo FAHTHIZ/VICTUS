@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groom · VICTUS documentation</title>
+<meta name="description" content="Strand hair on characters">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Groom · VICTUS documentation">
+<meta property="og:description" content="Strand hair on characters">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="groom">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Groom</h1>
+      <p>Strand hair on characters.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/GROOM.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>Strand hair for every region from one system (ADR-0367). Part of <a href="digital-humans.html">VICTUS MIMIC</a>.</p>
+<h2 id="audit-2026-12-18">Audit (2026-12-18)</h2>
+<ul>
+<li>No strand, guide or groom code existed. Character hair is alpha-tested, double-sided hair cards with anisotropic shading (ADR-0232), baked into each character's <code>_Hair</code> mesh.</li>
+<li>Reusable pieces: camera-facing ribbon expansion in a vertex shader (<code>render/shaders/ribbon.vert</code>, <code>SceneRenderer::submit_ribbons</code>), the job system for parallel deform, skinned bone transforms for root attachment, and the TAA resolve for sub-pixel strands.</li>
+<li>Status: foundation only. Hair cards remain the shipped look until strands are rendered, simulated and validated together.</li>
+</ul>
+<h2 id="model">Model</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Region</td>
+<td>scalp, eyebrows, eyelashes, moustache, beard, sideburns, body (synonyms: hair, brows, lashes, mustache)</td>
+</tr>
+<tr>
+<td>Style</td>
+<td>density, guide spacing, length, segments, comb direction, lift, droop, width root/tip, clump strength and shape, curl radius and frequency, frizz, colour and variation. <code>region_style(r)</code> gives a preset</td>
+</tr>
+<tr>
+<td>Surface</td>
+<td>positions, normals, triangle indices, optional per-vertex mask (0..1) where hair grows</td>
+</tr>
+<tr>
+<td>Guide</td>
+<td>a polyline grown from a root on the surface; the simulated and authored curve</td>
+</tr>
+<tr>
+<td>Strand</td>
+<td>3 guide indices and weights, a clump guide, an offset in the guide frame, length, width, curl phase, seed, colour tint</td>
+</tr>
+<tr>
+<td>Layer</td>
+<td>one region: style, guides and the cooked strands</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>grow_layer(surface, style, seed)</code> places guides by area- and mask-weighted dart throwing, shapes them from comb, lift and droop and keeps them outside a least-squares head sphere. <code>build_strands</code> interpolates render strands. <code>deform_strands(layer, guides, lod, out)</code> rebuilds the strand points from any guide positions (rest, simulated or skinned) into a <code>StrandBuffer</code> (xyz + width per point, colour per strand).</p>
+<h2 id="lod">LOD</h2>
+<p>Strands are stored shuffled so any prefix is spread evenly over the surface. <code>Lod{strands, max_segments}</code> draws the first fraction and widens strands by 1/sqrt(fraction) so coverage holds. Segment count can drop per LOD.</p>
+<h2 id="simulation">Simulation</h2>
+<p><code>GuideSim</code> (ADR-0368) simulates guides only; render strands follow. Each step: <code>sim.step(dt, attachment, settings, spheres, capsules, jobs)</code>, then <code>deform_strands(layer, sim.positions(), lod, out)</code>.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gravity</code>, <code>wind</code>, <code>wind_turbulence</code>, <code>drag</code></td>
+<td>external forces; wind gusts per guide</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td>velocity loss per second</td>
+</tr>
+<tr>
+<td><code>global_stiffness</code>, <code>global_tip</code></td>
+<td>pull toward the styled pose, fading to the tip</td>
+</tr>
+<tr>
+<td><code>local_stiffness</code></td>
+<td>how strongly each segment keeps its styled bend</td>
+</tr>
+<tr>
+<td><code>length_damping</code></td>
+<td>DFTL correction that removes the follow-the-leader jitter</td>
+</tr>
+<tr>
+<td><code>collision_margin</code>, <code>friction</code></td>
+<td>contact with head spheres and body capsules</td>
+</tr>
+<tr>
+<td><code>substeps</code>, <code>iterations</code></td>
+<td>quality versus cost</td>
+</tr>
+<tr>
+<td><code>kinematic</code></td>
+<td>follow the styled pose exactly (lashes, brows, far LOD)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="rendering">Rendering</h2>
+<p>ADR-0369. Strands render through the existing skinned-instance path:</p>
+<ol>
+<li><code>make_strand_chunk_mesh(points)</code> once per point count: 64 strands of <code>points</code> points, two vertices per point.</li>
+<li>Each frame <code>pack_strand_chunks(buffer.points, buffer.colors, points, palette)</code> lays the <code>StrandBuffer</code> out as joint palettes, <code>strand_chunk_matrices(points)</code> matrices per chunk.</li>
+<li>Submit every chunk with <code>submit_skinned(chunk_mesh, material, model, palette_span, bounds, motion_id)</code>, one stable <code>motion_id</code> per chunk. The material sets <code>hair = true</code>, <code>vertex_stage = renderer.strand_vertex_stage()</code> and <code>shader_params[0] = {min_pixels, 2 tan(fov/2) / render_height, shadow_min_width, 0}</code>.</li>
+</ol>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Material field</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hair</code></td>
+<td>hair shading model instead of the surface BRDF</td>
+</tr>
+<tr>
+<td><code>hair_tilt</code></td>
+<td>cuticle tilt in radians: shifts the primary and secondary highlights apart</td>
+</tr>
+<tr>
+<td><code>hair_scatter</code></td>
+<td>multiple scattering: brightens and softens light hair</td>
+</tr>
+<tr>
+<td><code>hair_shadow_density</code></td>
+<td>how fast light dies inside the hair volume (1/m)</td>
+</tr>
+<tr>
+<td><code>roughness</code></td>
+<td>longitudinal width of the highlights</td>
+</tr>
+</tbody>
+</table></div>
+<p>Strands thinner than a pixel are drawn one pixel wide and keep their true share of it through a per-strand dither that TAA resolves. Without TAA (Low and Medium tiers) the runtime draws them solid instead, and <code>RenderSettings::hair_detail</code> lowers strand counts on those tiers (ADR-0371).</p>
+<h2 id="scene-component">Scene component</h2>
+<p>ADR-0370. Add <strong>Groom</strong> (category Character) to an entity; for a character, add it to the head joint entity so it follows the head.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>regions</code></td>
+<td>comma-separated: scalp, eyebrows, eyelashes, moustache, beard, sideburns, body</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>changes the random growth</td>
+</tr>
+<tr>
+<td><code>head_radius</code></td>
+<td>size of the procedural head the groom grows on (metres)</td>
+</tr>
+<tr>
+<td><code>length_scale</code>, <code>density_scale</code>, <code>width_scale</code></td>
+<td>scale every region's preset</td>
+</tr>
+<tr>
+<td><code>root_color</code>, <code>tip_color</code></td>
+<td>override the preset colours when alpha is above 0</td>
+</tr>
+<tr>
+<td><code>curl</code></td>
+<td>curl radius in millimetres (not applied to brows and lashes)</td>
+</tr>
+<tr>
+<td><code>simulate</code>, <code>stiffness</code>, <code>wind</code>, <code>gravity</code></td>
+<td>guide simulation; brows and lashes always follow the head</td>
+</tr>
+<tr>
+<td><code>quality</code></td>
+<td>LOD bias: 2 keeps full detail twice as far away</td>
+</tr>
+<tr>
+<td><code>roughness</code>, <code>shift</code>, <code>scatter</code></td>
+<td>hair shading</td>
+</tr>
+</tbody>
+</table></div>
+<p>Masks come from <code>region_mask(surface, region, head_sphere, forward)</code> until heads carry painted masks. The LOD keeps every strand while the head is 600 px or more tall and falls with the square of its size below that (<code>select_lod</code>).</p>
+<h2 id="implementation-plan">Implementation plan</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Foundation: regions, growth, interpolation, LOD, <code>.vgroom</code> (ADR-0367)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Guide simulation (ADR-0368)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Strand rendering and hair shading (ADR-0369)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Runtime: <code>Groom</code> scene component, head-joint attachment, per-frame sim, screen-size LOD, parallel deform, serialization (ADR-0370)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Quality-tier budgets and solid strands without TAA (ADR-0371)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Low tiers: guide-only and clump strands, card fallback</td>
+<td>next</td>
+</tr>
+<tr>
+<td>All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>Studio groom panel: preview, stats, LOD and sim controls, validation, profiling</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>GPU interpolation from guides, release benchmarks per tier</td>
+<td>planned</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="format">Format</h2>
+<p><code>.vgroom</code> is JSON: <code>{&quot;format&quot;: &quot;victus.groom&quot;, &quot;version&quot;: 1, &quot;layers&quot;: [{&quot;region&quot;, &quot;style&quot;, &quot;seed&quot;, &quot;guides&quot;}]}</code>. Render strands are not stored; they are cooked from the mesh and seed, deterministically.</p>
+<h2 id="performance">Performance</h2>
+<p>A full scalp (about 20 000 strands, 13 points each) deforms in about 21 ms single-threaded at -O2 on the CPU reference path. The runtime path will expand strands on the GPU from guides.</p>
+
+    <nav class="pager" aria-label="Next and previous"><a href="digital-humans.html"><span>Previous</span>Digital humans</a><a class="next" href="vegetation.html"><span>Next</span>Vegetation</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#audit-2026-12-18">Audit (2026-12-18)</a></li><li class="h2"><a href="#model">Model</a></li><li class="h2"><a href="#lod">LOD</a></li><li class="h2"><a href="#simulation">Simulation</a></li><li class="h2"><a href="#rendering">Rendering</a></li><li class="h2"><a href="#scene-component">Scene component</a></li><li class="h2"><a href="#implementation-plan">Implementation plan</a></li><li class="h2"><a href="#format">Format</a></li><li class="h2"><a href="#performance">Performance</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>

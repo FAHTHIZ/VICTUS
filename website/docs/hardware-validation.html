@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware validation · VICTUS documentation</title>
+<meta name="description" content="How results on real devices are recorded">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Hardware validation · VICTUS documentation">
+<meta property="og:description" content="How results on real devices are recorded">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap docs-layout" data-current="hardware-validation">
+  <aside class="docs-side" aria-label="Documentation">
+    <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
+    <div class="dresults" hidden></div>
+    <nav class="dnav"><div class="dgroup"><h4>Start here</h4><a href="overview.html" data-doc="overview">Overview</a><a href="getting-started.html" data-doc="getting-started">Getting started</a><a href="user-guide.html" data-doc="user-guide">User guide</a><a href="known-limitations.html" data-doc="known-limitations">Known limitations</a><a href="platform-support.html" data-doc="platform-support">Platform support</a><a href="first-hour-comparison.html" data-doc="first-hour-comparison">The first hour</a></div><div class="dgroup"><h4>Make games</h4><a href="script-api.html" data-doc="script-api">Script API</a><a href="animation.html" data-doc="animation">Animation</a><a href="sequencer.html" data-doc="sequencer">Sequencer</a><a href="dialogue.html" data-doc="dialogue">Dialogue</a><a href="ai.html" data-doc="ai">Gameplay AI</a><a href="characters.html" data-doc="characters">Characters</a><a href="digital-humans.html" data-doc="digital-humans">Digital humans</a><a href="groom.html" data-doc="groom">Groom</a><a href="vegetation.html" data-doc="vegetation">Vegetation</a><a href="photo-mesh.html" data-doc="photo-mesh">Photo to mesh</a><a href="plugins.html" data-doc="plugins">Plugins</a><a href="library.html" data-doc="library">VICTUS Library</a></div><div class="dgroup"><h4>Ship</h4><a href="android.html" data-doc="android">Android</a><a href="diagnostics.html" data-doc="diagnostics">Diagnostics</a><a href="hardware-validation.html" data-doc="hardware-validation">Hardware validation</a><a href="release-process.html" data-doc="release-process">Release process</a></div><div class="dgroup"><h4>How it works</h4><a href="architecture.html" data-doc="architecture">Architecture</a><a href="performance-strategy.html" data-doc="performance-strategy">Performance</a><a href="visibility-and-residency.html" data-doc="visibility-and-residency">Visibility and residency</a><a href="engine-ownership-and-research.html" data-doc="engine-ownership-and-research">Engine ownership</a><a href="engine-component-matrix.html" data-doc="engine-component-matrix">Component matrix</a><a href="studio-redesign.html" data-doc="studio-redesign">Studio design</a><a href="collaboration.html" data-doc="collaboration">Collaboration</a><a href="third-party-and-licenses.html" data-doc="third-party-and-licenses">Third-party licences</a></div><div class="dgroup"><h4>Project</h4><a href="roadmap.html" data-doc="roadmap">Roadmap</a><a href="contributing.html" data-doc="contributing">Contributing</a><a href="brand.html" data-doc="brand">Brand</a><a href="naming.html" data-doc="naming">Naming</a></div><div class="dgroup"><h4>On GitHub</h4><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/TECHNOLOGY_DECISIONS.md">Decision records <span aria-hidden="true">&#8599;</span></a><a href="https://github.com/FAHTHIZ/VICTUS/blob/main/CHANGELOG.md">Changelog <span aria-hidden="true">&#8599;</span></a></div></nav>
+  </aside>
+  <article class="article prose">
+    <header>
+      <div class="eyebrow">Documentation</div>
+      <h1>Hardware validation</h1>
+      <p>How results on real devices are recorded.</p>
+      <div class="meta"><a class="chip" href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/HARDWARE_VALIDATION.md">View the source on GitHub</a></div>
+    </header>
+    
+<p>Every VICTUS rendering result so far comes from Mesa's software renderers (lavapipe, llvmpipe) or the virtualised Apple GPU on CI (<a href="known-limitations.html">KNOWN_LIMITATIONS.md</a>, <a href="platform-support.html">PLATFORM_SUPPORT.md</a>). This page explains how to turn a machine with a real GPU into evidence, so that results are repeatable and nobody has to guess what was measured (ADR-0459).</p>
+<h2 id="one-command-on-a-linux-gpu-machine">One command on a Linux GPU machine</h2>
+<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/FAHTHIZ/VICTUS<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>VICTUS
+tools/hardware/run_validation.sh
+</code></pre></div>
+<p>The script installs the build packages (the same list CI uses, plus <code>vulkan-tools</code> and <code>mesa-utils</code>), builds Release with tests and benchmarks, and writes <code>build/hardware-results/&lt;UTC time&gt;-&lt;revision&gt;/</code> and a <code>.tar.gz</code> of it. Inside:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUMMARY.md</code></td>
+<td>Machine, each step with pass/fail, and whether a hardware Vulkan device was present</td>
+</tr>
+<tr>
+<td><code>machine.txt</code></td>
+<td>CPU, threads, memory, OS, kernel, NVIDIA driver (if any), PCI display devices, build time</td>
+</tr>
+<tr>
+<td><code>vulkaninfo.txt</code>, <code>glxinfo.txt</code></td>
+<td>Driver and device reports</td>
+</tr>
+<tr>
+<td><code>gpu-vulkan.log</code>, <code>gpu-gles.log</code>, <code>gpu-backend.txt</code></td>
+<td>The GPU suite on Vulkan and on the OpenGL ES backend, and the backend the engine picked</td>
+</tr>
+<tr>
+<td><code>ctest.log</code></td>
+<td>The whole test suite</td>
+</tr>
+<tr>
+<td><code>player.png</code>, <code>showcase.png</code>, <code>test_output/</code></td>
+<td>A 300-frame windowed player run, the render showcase at 1920x1080 and the pixel-checked test images</td>
+</tr>
+<tr>
+<td><code>bench/*.json</code></td>
+<td><code>victus.bench.v1</code> results from every benchmark executable</td>
+</tr>
+</tbody>
+</table></div>
+<p>Options: <code>--skip-deps</code>, <code>--skip-build</code> (reuse <code>--build-dir</code>), <code>--bench-reps N</code>, <code>--out DIR</code>.</p>
+<p>The script exits with code 3 if Vulkan only reports a CPU or software device, because such a run is not a hardware result. <code>--allow-software</code> runs it anyway and the summary says, in bold, that no hardware GPU was used. NVIDIA cloud images need the proprietary driver installed first (<code>nvidia-smi</code> must work); the script does not install GPU drivers.</p>
+<h2 id="from-github-actions">From GitHub Actions</h2>
+<p><code>.github/workflows/hardware.yml</code> runs the same script on a self-hosted runner, started by hand from the Actions tab (Hardware validation, Run workflow). Register the GPU machine as a runner with the labels <code>self-hosted</code>, <code>Linux</code> and a GPU label such as <code>gpu-nvidia</code>, and enter that label when starting the run. The results are uploaded as an artifact for 90 days and the summary is shown on the run page.</p>
+<p>The workflow never runs on pull requests. Self-hosted runners in a public repository must not run code from forks.</p>
+<h2 id="cost-on-a-rented-machine">Cost on a rented machine</h2>
+<p>The script runs a single Release build, the test suites and the benchmarks. Stop or destroy the instance when it finishes; nothing in the script keeps it running. Build time is recorded in <code>machine.txt</code>, so the next run can be sized from real numbers instead of estimates.</p>
+<h2 id="recording-results">Recording results</h2>
+<p>Do not edit the platform matrix from memory. Attach the <code>.tar.gz</code> (or link the Actions artifact) to the change that updates <a href="platform-support.html">PLATFORM_SUPPORT.md</a> or <a href="known-limitations.html">KNOWN_LIMITATIONS.md</a>, and compare benchmark runs only between captures from the same machine with <code>tools/perf/compare_bench.py</code>.</p>
+<h2 id="not-covered-yet">Not covered yet</h2>
+<ul>
+<li>Windows and macOS: the script is Linux only. On Windows, the CI steps in <code>.github/workflows/ci.yml</code> can be followed by hand.</li>
+<li>Android devices: use the APK from CI on a device lab (for example Samsung Remote Test Lab or Firebase Test Lab); there is no automated device run yet.</li>
+<li>Frame-time captures beyond the benchmark executables: GPU timestamps per render-graph pass are not exported to the results folder.</li>
+</ul>
+
+    <nav class="pager" aria-label="Next and previous"><a href="diagnostics.html"><span>Previous</span>Diagnostics</a><a class="next" href="release-process.html"><span>Next</span>Release process</a></nav>
+  </article>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#one-command-on-a-linux-gpu-machine">One command on a Linux GPU machine</a></li><li class="h2"><a href="#from-github-actions">From GitHub Actions</a></li><li class="h2"><a href="#cost-on-a-rented-machine">Cost on a rented machine</a></li><li class="h2"><a href="#recording-results">Recording results</a></li><li class="h2"><a href="#not-covered-yet">Not covered yet</a></li></ol></aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
