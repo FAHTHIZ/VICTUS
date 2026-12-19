@@ -284,7 +284,7 @@ int entity_stop(lua_State* L) {
     return 0;
 }
 
-// entity:nav_state() -> {active, has_destination, reached, partial, destination, velocity, remaining_distance}
+// entity:nav_state() -> {active, has_destination, reached, partial, destination, velocity, remaining_distance, on_link}
 // ---- AI: blackboards, perception, noises -----------------------------------------------------
 
 void push_ai_value(lua_State* L, const ai::Value& v) {
@@ -532,6 +532,8 @@ int entity_nav_state(lua_State* L) {
     lua_setfield(L, -2, "velocity");
     lua_pushnumber(L, st.remaining_distance);
     lua_setfield(L, -2, "remaining_distance");
+    lua_pushboolean(L, st.on_link);
+    lua_setfield(L, -2, "on_link");
     return 1;
 }
 
