@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0485: Effect preview scrubbing
+Status: Accepted (2026-12-19)
+
+Context: ADR-0484 lets Studio play particle effects in edit mode, but an artist tuning a 0.4 s
+impact or the tail of a smoke plume has to wait for the replay loop or the right moment. Unity's
+Particle Effect panel and Unreal's Niagara timeline both offer a scrub bar over the effect.
+
+Decision: `Editor::seek_effect_preview(seconds)` scrubs the preview. Seeking forward simulates on
+from the current frame in fixed 1/30 s steps; seeking back drops the simulation state
+(`particles::clear_simulation`) and replays from zero. A fresh `EmitterState` is seeded from the
+emitter seed or UUID, so the same time always shows the same particles (`particles::reset` keeps
+the advanced random stream, so it is not used for seeking). Seeking pauses the preview. The scrub
+range, `effect_preview_span()`, is the longest start delay + cycle + particle life of the
+previewed emitters (endless emitters count 2 s), clamped to 1..60 s. The overlay gains a
+full-width scrub slider. The particle count is read from live emitter state, so it is correct right
+after a seek.
+
+Consequences: scrubbing far ahead costs one simulation step per 1/30 s (a 60 s seek is 1800
+steps of the previewed emitters only). Emitters with Emitting off show nothing on the bar until
+Emit is pressed, as in the live preview. No keyframed timeline of emitter parameters yet.
+
 ### ADR-0484: Particle effect preview in Studio edit mode
 
 Status: Accepted (2026-12-19)

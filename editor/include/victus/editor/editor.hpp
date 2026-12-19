@@ -505,6 +505,13 @@ public:
     [[nodiscard]] float effect_preview_speed() const noexcept { return effect_preview_speed_; }
     // Kills the previewed particles and starts the effect over (one-shot effects replay).
     void restart_effect_preview();
+    // Scrub the preview to `seconds` after its start (ADR-0485). Seeking forward simulates on from
+    // the current frame; seeking back restarts from a fresh, deterministically seeded state, so the
+    // same time always shows the same particles. Seeking pauses the preview.
+    void seek_effect_preview(float seconds);
+    // Length of the scrub range: the longest start delay + cycle + particle life of the previewed
+    // emitters (endless emitters count 2 s of emission), clamped to [1, 60] seconds.
+    [[nodiscard]] float effect_preview_span();
     // Root entity of the effect being previewed (null when the selection holds no emitter).
     [[nodiscard]] scene::Entity effect_preview_root();
     // Fires one burst from every previewed emitter (emitters with Emitting off are started by
