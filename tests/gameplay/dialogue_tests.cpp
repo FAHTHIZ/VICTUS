@@ -5,6 +5,7 @@
 #include <doctest.h>
 
 #include <memory>
+#include <ostream> // doctest prints std::string_view through operator<< (MSVC needs the full stream)
 #include <string>
 
 using namespace victus;
