@@ -41,7 +41,7 @@
 | Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | traffic 17, procgen 10, script test for `traffic.*` and routed arrival (ADR-0473) | Road editor in Studio, crowds, HLOD/impostors |
 | Terrain, foliage, vegetation (`terrain`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | 14 tests | Species assets with LODs, wind, biome brushes (docs/VEGETATION_PRODUCTION_SPEC.md) |
 | Scripting: Luau (`script`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 176 tests; debugger adapter smoke | Sandboxed mod permissions |
-| Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | N | P | Y | `tests/graph` (6 cases, document model alone, headless), `tests/script/graph_tests.cpp` (16 cases, compile and run in the script host), 3 GPU-free material-graph cases in `tests/render/gpu_material_graph_tests.cpp` | Debugging/stepping parity with Luau; no performance budget for large graphs |
+| Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | P | P | Y | `tests/graph` (6 cases, document model alone, headless), `tests/script/graph_tests.cpp` (16 cases, compile and run in the script host), 3 GPU-free material-graph cases in `tests/render/gpu_material_graph_tests.cpp` | Debugging/stepping parity with Luau; no performance budget for wide graphs or Studio editing of large graphs (chain graphs are gated, ADR-0474) |
 | Behaviours, gameplay framework (`gameplay`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 34 tests | - |
 | In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
 | Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |
+| 2026-12-19 | (this commit) | Large-graph budget and linear-time graph reach (ADR-0474) | 12,001-node validate 139 ms to 27 ms; script tests 180/180, graph tests pass locally |
+| 2026-12-19 | `44884028` | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |
 | 2026-12-19 | `ba96f525` | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |
 | 2026-12-19 | `ee2d3156` | Windows GPU tests on lavapipe CI step (plan item 5, ADR-0471) | Step added; no Windows result yet (archive hashes checked locally, YAML parses) |
 | 2026-12-19 | `e3a59ac8` | Starter maps import as BC7 (plan item 7, ADR-0470) | `templates: starter material maps import as BC7` (PSNR colour 46.9 dB, normal 32.0 dB); cold `victus new` 43.5 s before and after; texture-compression asset and GPU tests pass |
