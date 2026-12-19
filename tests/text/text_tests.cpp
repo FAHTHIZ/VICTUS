@@ -369,3 +369,48 @@ TEST_CASE("text: deterministic fuzz of text, options and corrupted fonts") {
             for (const auto& g : line.glyphs) (void)atlas.glyph(**f, g.id, 20);
     }
 }
+
+TEST_CASE("text: rasterize_text draws aligned lines into a padded coverage bitmap") {
+    const TextBitmap one = rasterize_text(stack(), "Hello", {.size = 32}, TextAlign::Left, 2);
+    REQUIRE_FALSE(one.empty());
+    CHECK(one.lines == 1);
+    CHECK(one.missing == 0);
+    CHECK(one.height == doctest::Approx(36).epsilon(0.1));
+    CHECK(one.width > 40);
+    // Ink inside, nothing in the padding.
+    std::size_t ink = 0;
+    for (std::uint32_t y = 0; y < one.height; ++y)
+        for (std::uint32_t x = 0; x < one.width; ++x) {
+            const std::uint8_t c = one.coverage[y * one.width + x];
+            if (c > 128) ++ink;
+            if (x < 1 || y < 1 || x + 1 >= one.width || y + 1 >= one.height) CHECK(c == 0);
+        }
+    CHECK(ink > 100);
+
+    // Two lines; the short one moves right when centred and further when right-aligned.
+    auto first_ink_x = [](const TextBitmap& b, std::uint32_t y0, std::uint32_t y1) {
+        for (std::uint32_t x = 0; x < b.width; ++x)
+            for (std::uint32_t y = y0; y < y1; ++y)
+                if (b.coverage[y * b.width + x] > 64) return x;
+        return b.width;
+    };
+    const TextBitmap left = rasterize_text(stack(), "Wide first line\nab", {.size = 24}, TextAlign::Left);
+    const TextBitmap centre = rasterize_text(stack(), "Wide first line\nab", {.size = 24}, TextAlign::Center);
+    const TextBitmap right = rasterize_text(stack(), "Wide first line\nab", {.size = 24}, TextAlign::Right);
+    REQUIRE(left.lines == 2);
+    CHECK(left.width == centre.width);
+    CHECK(left.height == right.height);
+    const std::uint32_t mid = left.height / 2;
+    const std::uint32_t lx = first_ink_x(left, mid, left.height), cx = first_ink_x(centre, mid, centre.height),
+                        rx = first_ink_x(right, mid, right.height);
+    CHECK(lx < 8);
+    CHECK(cx > lx + 20);
+    CHECK(rx > cx + 20);
+
+    // Empty text draws nothing; the size cap clips.
+    CHECK(rasterize_text(stack(), "", {.size = 24}).empty());
+    CHECK(rasterize_text(stack(), "   ", {.size = 24}).empty()); // spaces have no ink
+    const TextBitmap capped = rasterize_text(stack(), "Wide first line", {.size = 200}, TextAlign::Left, 2, 64);
+    CHECK(capped.width == 64);
+    CHECK(capped.height == 64);
+}

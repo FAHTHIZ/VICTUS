@@ -104,6 +104,12 @@ struct GpuModel {
 
 class GroomCache;
 
+} // namespace victus::runtime
+namespace victus::text {
+class FontStack;
+}
+namespace victus::runtime {
+
 class GpuAssetCache {
 public:
     GpuAssetCache(render::GpuContext& ctx, assets::AssetDatabase* db) : ctx_(&ctx), db_(db) {}
@@ -316,11 +322,30 @@ public:
     [[nodiscard]] assets::AssetDatabase* database() noexcept { return db_; }
     // Per-entity groom state (simulation, strands, chunk meshes; ADR-0370), created on first use.
     [[nodiscard]] GroomCache& grooms();
+    // World-space text (ADR-0424): `text` rendered with the built-in fonts at kWorldTextLinePixels
+    // per line into a white texture whose alpha is the glyph coverage, cached by content. Wraps at
+    // `wrap_lines` line heights when > 0; align is 0 left, 1 centre, 2 right. Errors for text with
+    // nothing to draw. Entries unused for kWorldTextKeepFrames extract_scene calls are freed.
+    struct WorldText {
+        rhi::TextureHandle texture;
+        std::uint32_t width{0}, height{0}; // pixels, padding included
+        std::uint32_t lines{0};
+        std::uint32_t last_used{0};
+    };
+    static constexpr float kWorldTextLinePixels = 64.0f;
+    static constexpr std::uint32_t kWorldTextPadding = 2;
+    static constexpr std::uint32_t kWorldTextKeepFrames = 120;
+    [[nodiscard]] Result<const WorldText*> world_text(std::string_view text, bool bold, std::uint8_t align, float wrap_lines);
+    void trim_world_text(); // advances the frame counter and frees stale entries (extract_scene calls it)
+    [[nodiscard]] std::size_t world_text_count() const noexcept { return world_texts_.size(); }
     // The job system given to set_async_loading (also runs groom simulation); may be null.
     [[nodiscard]] jobs::JobSystem* job_system() const noexcept { return jobs_; }
 
 private:
     std::shared_ptr<GroomCache> grooms_; // shared_ptr: GroomCache is private to the runtime
+    std::unordered_map<std::string, WorldText> world_texts_;
+    std::shared_ptr<text::FontStack> world_font_medium_, world_font_bold_; // built on first use
+    std::uint32_t world_text_frame_{0};
     jobs::JobSystem* jobs_{nullptr};
     render::GpuContext* ctx_;
     assets::AssetDatabase* db_;
@@ -483,6 +508,7 @@ struct ExtractStats {
     std::uint32_t particle_lights{0};                 // point lights carried by particles (ADR-0347, at most kMaxParticleLights)
     std::uint32_t decals{0}; // visible decal components submitted (before camera culling)
     std::uint32_t water_surfaces{0}; // visible water volumes submitted (before camera culling)
+    std::uint32_t world_texts{0};    // TextRender cards submitted (ADR-0424)
     std::uint32_t line_renderers{0}; // LineRenderer ribbons submitted (ADR-0421)
     std::uint32_t fog_volumes{0};    // visible fog volumes submitted (ADR-0098; before camera culling)
     std::uint32_t mirrors{0};        // visible mirrors submitted (ADR-0282; before camera culling)

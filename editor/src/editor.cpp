@@ -1073,6 +1073,41 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
     } else if (const auto* dc = s.world().get<gameplay::DecalComponent>(e)) {
         // The projection box (outlined when selected); not pickable, it would cover the surfaces it decorates.
         local = {dc->size * -0.5f, dc->size * 0.5f};
+    } else if (const auto* tr = s.world().get<gameplay::TextRenderComponent>(e); tr && tr->visible && !tr->text.empty()) {
+        // Estimated from the longest line (about 0.55 em per character), for picking and framing.
+        std::size_t lines = 1, longest = 0, run = 0;
+        for (std::size_t i = 0; i < tr->text.size(); ++i) {
+            const bool brk = tr->text[i] == '\n' || (tr->text[i] == '\\' && i + 1 < tr->text.size() && tr->text[i + 1] == 'n');
+            if (brk) {
+                ++lines;
+                longest = std::max(longest, run);
+                run = 0;
+                if (tr->text[i] == '\\') ++i;
+            } else if ((static_cast<unsigned char>(tr->text[i]) & 0xC0) != 0x80) {
+                ++run; // count code points, not UTF-8 bytes
+            }
+        }
+        longest = std::max(longest, run);
+        const float size = std::isfinite(tr->size) ? std::max(tr->size, 0.001f) : 0.5f;
+        float width = static_cast<float>(longest) * 0.55f * size;
+        if (tr->max_width > 0 && width > tr->max_width) {
+            lines += static_cast<std::size_t>(width / tr->max_width);
+            width = tr->max_width;
+        }
+        const float height = static_cast<float>(lines) * size;
+        const float px = std::clamp(tr->pivot.x, 0.0f, 1.0f), py = std::clamp(tr->pivot.y, 0.0f, 1.0f);
+        local = {{-px * width, -py * height, -0.01f}, {(1 - px) * width, (1 - py) * height, 0.01f}};
+        mesh = true;
+    } else if (const auto* lr = s.world().get<gameplay::LineRendererComponent>(e); lr && lr->enabled && lr->points.size() >= 2 &&
+                                                                                    !lr->world_space) {
+        math::Aabb box{lr->points.front(), lr->points.front()};
+        for (const math::Vec3& p : lr->points) {
+            box.min = math::min(box.min, p);
+            box.max = math::max(box.max, p);
+        }
+        const float h = std::max({lr->width_start, lr->width_end, 0.01f}) * 0.5f;
+        local = {box.min - math::Vec3{h, h, h}, box.max + math::Vec3{h, h, h}};
+        mesh = true;
     } else if (const auto* fv = s.world().get<gameplay::FogVolumeComponent>(e)) {
         local = {fv->size * -0.5f, fv->size * 0.5f}; // the fog box (outlined when selected)
     } else if (const auto* pv = s.world().get<gameplay::PostProcessVolumeComponent>(e); pv && !pv->global) {
