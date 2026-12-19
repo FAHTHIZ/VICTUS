@@ -27,10 +27,10 @@ function(victus_fetch_sdl3)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
     set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
-    # SDL3 3.4.20 (zlib). https://github.com/libsdl-org/SDL/releases/tag/release-3.4.20
+    # SDL3 3.4.22 (zlib). https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22
     FetchContent_Declare(SDL3
-        URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz
-        URL_HASH SHA256=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+        URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+        URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         EXCLUDE_FROM_ALL SYSTEM)
     FetchContent_MakeAvailable(SDL3)
@@ -515,8 +515,8 @@ function(victus_fetch_xatlas)
     victus_third_party_tsan(victus_xatlas)
 endfunction()
 
-# Zstandard 1.5.7 (BSD-3-Clause; upstream is dual BSD-3-Clause / GPL-2.0-only, VICTUS uses it
-# under BSD-3-Clause). https://github.com/facebook/zstd/releases/tag/v1.5.7
+# Zstandard 1.6.0 (BSD-3-Clause; upstream is dual BSD-3-Clause / GPL-2.0-only, VICTUS uses it
+# under BSD-3-Clause). https://github.com/facebook/zstd/releases/tag/v1.6.0
 # Per-entry compression of `.vpak` archives (engine/core pack.cpp, ADR-0154). Only lib/common,
 # lib/compress and lib/decompress are built, single-threaded, without the x86-64 assembly
 # Huffman decoder (one portable build for every compiler; ZSTD_DISABLE_ASM).
@@ -525,8 +525,8 @@ function(victus_fetch_zstd)
         return()
     endif()
     FetchContent_Declare(zstd
-        URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
-        URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+        URL https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
+        URL_HASH SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         SOURCE_SUBDIR victus_no_cmake)
     FetchContent_MakeAvailable(zstd)
