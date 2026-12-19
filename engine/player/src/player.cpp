@@ -15,6 +15,7 @@
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/audio/audio.hpp"
+#include "victus/audio/mix.hpp"
 #include "victus/player/video.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/terrain/terrain.hpp"
@@ -82,6 +83,14 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     auto proj = project::Project::open(o.project);
     if (!proj) return std::move(proj).error();
     project::register_components();
+    // The project's saved mix (victus.project "audio", ADR-0458), applied at start and after every
+    // scene change: AudioEngine::stop_all clears the bus effects between scenes.
+    audio::Mix project_mix;
+    if (const json::Value* am = proj->settings().extra.find("audio")) {
+        auto parsed = audio::mix_from_json(*am);
+        if (!parsed) return std::move(parsed).error();
+        project_mix = *parsed;
+    }
     std::unique_ptr<assets::AssetDatabase> db_ptr;
     if (packaged) {
         auto opened = assets::AssetDatabase::open_packaged(proj->root());
@@ -261,10 +270,19 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     net::NetServer* server_for_scenes = nullptr;
     script::ScriptHost* scripts_for_scenes = nullptr;
     so.on_scene_loaded = [&physics_for_scenes, &audio_for_scenes, &world_changed, &server_for_scenes,
-                          &scripts_for_scenes](scene::Scene& s, std::string_view loaded) {
+                          &scripts_for_scenes, &project_mix](scene::Scene& s, std::string_view loaded) {
         world_changed = true;
         if (physics_for_scenes) physics_for_scenes->clear();
-        if (audio_for_scenes) audio_for_scenes->stop_all();
+        if (audio_for_scenes) {
+            // Keep the player's own volume and mute choices (game settings); restore the effects.
+            audio::Mix m = project_mix;
+            for (std::size_t i = 0; i < audio::kBusCount; ++i) {
+                m.buses[i].volume = audio_for_scenes->bus_volume(static_cast<audio::Bus>(i));
+                m.buses[i].muted = audio_for_scenes->bus_muted(static_cast<audio::Bus>(i));
+            }
+            audio_for_scenes->stop_all();
+            audio::apply_mix(*audio_for_scenes, m);
+        }
         if (server_for_scenes && scripts_for_scenes)
             if (auto st = server_for_scenes->travel(s, loaded, scripts_for_scenes->scene_params()); !st.ok())
                 VICTUS_LOG_ERROR("player", "level travel to {}: {}", loaded, st.error().message);
@@ -408,6 +426,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     if (audio_engine) {
         audio::add_audio_systems(sim, **audio_engine);
         audio_for_scenes = audio_engine->get();
+        audio::apply_mix(**audio_engine, project_mix);
     }
     else VICTUS_LOG_WARN("player", "audio disabled: {}", audio_engine.error().message);
     for (const auto& d : sim.schedule_diagnostics()) VICTUS_LOG_WARN("player", "schedule: {}", d);

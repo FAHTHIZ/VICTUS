@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Saved audio mix (ADR-0458): the Audio Mixer's Save to Project writes bus volumes, mutes, low-pass, reverb sends, ducking and reverb into `victus.project`; games start with it and restore its effects on every scene change, and the Studio keeps the mixer across Play.
 - Studio 2 polish (ADR-0457): weather icons for Environment looks, word-boundary caption cuts, wrapping Audio Mixer strips and Character Creator presets, workspaces that open on their main tool, graph nodes Play Sequence, Stop Sequence, Report Noise and Find Child, and Studio 2 screenshots in the courses.
 - 2D navigation (ADR-0440): `NavAgent2D` entities walk top-down paths around static 2D colliders and tilemap solids. A walkability grid (`NavGrid2D`: cell size, agent radius, diagonal moves, layers, bounds) is built automatically and rebuilt when walls or tiles change; A* with no corner cutting and line-of-sight smoothing; `entity:set_destination/stop/nav_state` drive 2D agents and `nav.find_path_2d(from, to)` returns paths to scripts.
 - Linux AppImage exports (ADR-0439): `victus export --bundle appimage` packs a game into one `<Game>.AppImage` with its name and icon, using appimagetool.
