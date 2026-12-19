@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <limits>
 
 namespace victus::editor {
 
@@ -96,6 +97,81 @@ const char* value_kind(const ai::Value& v) {
     if (std::holds_alternative<std::string>(v)) return "Text";
     if (std::holds_alternative<math::Vec3>(v)) return "Position";
     return "Nothing";
+}
+
+// Edits an environment query (generator, radius and the test list); returns true when changed.
+bool query_editor(ai::EnvQuery& q) {
+    bool changed = false;
+    const auto field = [](const char* label) {
+        ImGui::TextUnformatted(label);
+        ImGui::SetNextItemWidth(-1);
+    };
+    field("Search around (self or a key)");
+    changed |= ImGui::InputText("##qaround", &q.around);
+    field("Points");
+    int gen = q.generator == ai::QueryGenerator::Grid ? 1 : 0;
+    static constexpr const char* kGen[] = {"Rings", "Grid"};
+    if (ImGui::Combo("##qgen", &gen, kGen, 2)) q.generator = gen ? ai::QueryGenerator::Grid : ai::QueryGenerator::Ring, changed = true;
+    field("Radius");
+    changed |= ImGui::DragFloat("##qrad", &q.radius, 0.1f, 0.0f, 1000.0f, "%.1f m");
+    if (q.generator == ai::QueryGenerator::Ring) {
+        int rings = static_cast<int>(q.rings), per = static_cast<int>(q.per_ring);
+        field("Rings");
+        if (ImGui::SliderInt("##qrings", &rings, 1, 32)) q.rings = static_cast<std::uint32_t>(rings), changed = true;
+        field("Points on the outer ring");
+        if (ImGui::SliderInt("##qper", &per, 1, 256)) q.per_ring = static_cast<std::uint32_t>(per), changed = true;
+    } else {
+        field("Spacing");
+        changed |= ImGui::DragFloat("##qsp", &q.spacing, 0.05f, 0.1f, 1000.0f, "%.2f m");
+    }
+    field("Eye height (line of sight)");
+    changed |= ImGui::DragFloat("##qeye", &q.eye_height, 0.05f, 0.0f, 100.0f, "%.2f m");
+    changed |= ImGui::Checkbox("Snap points to the navmesh", &q.project);
+    ImGui::SeparatorText("Tests");
+    static constexpr const char* kKinds[] = {"Distance", "Line of sight", "Reachable"};
+    static constexpr const char* kPrefer[] = {"Filter only", "Prefer near", "Prefer far"};
+    int remove = -1;
+    for (std::size_t k = 0; k < q.tests.size(); ++k) {
+        ai::QueryTest& t = q.tests[k];
+        ImGui::PushID(static_cast<int>(k));
+        int kind = static_cast<int>(t.kind);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30);
+        if (ImGui::Combo("##kind", &kind, kKinds, 3)) {
+            t.kind = static_cast<ai::QueryTestKind>(kind);
+            if (t.kind == ai::QueryTestKind::Visible) t.prefer = ai::QueryPrefer::None;
+            changed = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x")) remove = static_cast<int>(k);
+        field(t.kind == ai::QueryTestKind::Reachable ? "Path from (self or a key)" : "Measured from (self or a key)");
+        changed |= ImGui::InputText("##from", &t.from);
+        if (t.kind == ai::QueryTestKind::Visible) {
+            int want = t.want ? 0 : 1;
+            static constexpr const char* kWant[] = {"Must be visible", "Must be hidden"};
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::Combo("##want", &want, kWant, 2)) t.want = want == 0, changed = true;
+        } else {
+            float mx = std::isfinite(t.max) ? t.max : 0.0f;
+            field("Min / max (0 max = no limit)");
+            changed |= ImGui::DragFloat("##min", &t.min, 0.1f, 0.0f, 1e6f, "%.1f m");
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::DragFloat("##max", &mx, 0.1f, 0.0f, 1e6f, "%.1f m"))
+                t.max = mx > 0.0f ? std::max(mx, t.min) : std::numeric_limits<float>::infinity(), changed = true;
+            int pref = static_cast<int>(t.prefer);
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::Combo("##pref", &pref, kPrefer, 3)) t.prefer = static_cast<ai::QueryPrefer>(pref), changed = true;
+            if (t.prefer != ai::QueryPrefer::None) {
+                field("Weight");
+                changed |= ImGui::DragFloat("##w", &t.weight, 0.05f, 0.0f, 1000.0f, "%.2f");
+            }
+        }
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (remove >= 0) q.tests.erase(q.tests.begin() + remove), changed = true;
+    if (q.tests.size() < 32 && ImGui::Button("Add test")) q.tests.push_back({}), changed = true;
+    ImGui::TextDisabled("Every test filters; tests with a preference also score. The best point is stored in the key, its score in <key>_score.");
+    return changed;
 }
 
 // Edits a blackboard value with a kind picker; returns true when changed.
@@ -534,9 +610,9 @@ void Editor::draw_bt_details(const std::optional<ai::TreeDebug>& live) {
             changed |= ImGui::DragFloat("##dev", &edit.deviation, 0.05f, 0.0f, 3600.0f, "%.2f s");
         }
         const bool keyed = t == NodeType::Check || t == NodeType::Guard || t == NodeType::Set || t == NodeType::Clear ||
-                           t == NodeType::MoveTo || t == NodeType::RandomPoint;
+                           t == NodeType::MoveTo || t == NodeType::RandomPoint || t == NodeType::Query;
         if (keyed) {
-            field(t == NodeType::RandomPoint ? "Store the point in" : "Blackboard key");
+            field(t == NodeType::RandomPoint || t == NodeType::Query ? "Store the point in" : "Blackboard key");
             changed |= ImGui::InputText("##key", &edit.key);
             // Offer keys the tree already uses or defines.
             if (ImGui::BeginPopupContextItem("##keys")) {
@@ -579,6 +655,7 @@ void Editor::draw_bt_details(const std::optional<ai::TreeDebug>& live) {
             field("Search radius");
             changed |= ImGui::DragFloat("##rad", &edit.radius, 0.1f, 0.0f, 1000.0f, "%.1f m");
         }
+        if (t == NodeType::Query) changed |= query_editor(edit.query);
         if (t == NodeType::Action) {
             field("Action name");
             changed |= ImGui::InputText("##act", &edit.action);

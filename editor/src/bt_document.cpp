@@ -19,7 +19,7 @@ namespace {
 
 bool needs_key(NodeType t) {
     return t == NodeType::Check || t == NodeType::Guard || t == NodeType::Set || t == NodeType::Clear ||
-           t == NodeType::MoveTo || t == NodeType::RandomPoint;
+           t == NodeType::MoveTo || t == NodeType::RandomPoint || t == NodeType::Query;
 }
 
 std::string value_words(const ai::Value& v) {
@@ -59,6 +59,8 @@ const std::vector<BtNodeInfo>& bt_node_catalog() {
         {NodeType::Clear, "Clear Value", "Task", "Removes a value from the blackboard."},
         {NodeType::MoveTo, "Move To", "Task", "Walks to a position or entity stored in the blackboard."},
         {NodeType::RandomPoint, "Random Point", "Task", "Picks a random reachable point nearby and stores it."},
+        {NodeType::Query, "Find Best Point", "Task",
+         "Scores points around a position (distance, line of sight, reachability) and stores the best one."},
         {NodeType::Action, "Action", "Task", "Runs a method of the entity's script (or a C++ action) by name."},
         {NodeType::Log, "Log", "Task", "Prints a message to the Console."},
         {NodeType::Succeed, "Succeed", "Task", "Succeeds immediately."},
@@ -86,6 +88,13 @@ Node bt_default_node(NodeType t) {
         n.value = true;
         break;
     case NodeType::RandomPoint: n.key = "destination"; break;
+    case NodeType::Query:
+        // A cover search: hidden from `target`, not too far from it, close to the entity.
+        n.key = "cover";
+        n.query.tests = {ai::QueryTest{.kind = ai::QueryTestKind::Visible, .from = "target", .want = false},
+                         ai::QueryTest{.kind = ai::QueryTestKind::Distance, .from = "target", .max = 20.0f},
+                         ai::QueryTest{.kind = ai::QueryTestKind::Distance, .prefer = ai::QueryPrefer::Near}};
+        break;
     case NodeType::Wait: n.seconds = 1.0f; break;
     case NodeType::Cooldown: n.seconds = 2.0f; break;
     case NodeType::Timeout: n.seconds = 5.0f; break;
@@ -113,6 +122,7 @@ std::string bt_node_summary(const Node& n) {
     case NodeType::Clear: return "clear " + n.key;
     case NodeType::MoveTo: return "to " + n.key;
     case NodeType::RandomPoint: return std::format("{} within {:g} m", n.key, n.radius);
+    case NodeType::Query: return n.key + " = " + ai::query_summary(n.query);
     case NodeType::Action: return n.action;
     case NodeType::Log: return "\"" + n.action + "\"";
     default: return {};

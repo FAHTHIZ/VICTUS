@@ -136,7 +136,7 @@ constexpr TypeName kTypes[] = {
     {NodeType::Guard, "guard"},         {NodeType::Wait, "wait"},             {NodeType::Check, "check"},
     {NodeType::Set, "set"},             {NodeType::Clear, "clear"},           {NodeType::MoveTo, "move_to"},
     {NodeType::RandomPoint, "random_point"}, {NodeType::Action, "action"},   {NodeType::Succeed, "succeed"},
-    {NodeType::Fail, "fail"},           {NodeType::Log, "log"},
+    {NodeType::Fail, "fail"},           {NodeType::Log, "log"},             {NodeType::Query, "query"},
 };
 
 struct OpName {
@@ -196,11 +196,16 @@ struct Parser {
                 // A value means equality, no value means "is set".
                 n.op = v.find("value") ? CompareOp::Equal : CompareOp::IsSet;
             }
+            if (n.type == NodeType::Query) {
+                auto q = query_from_json(v, path);
+                if (!q) return std::move(q).error();
+                n.query = std::move(*q);
+            }
             nodes.push_back(std::move(n));
         }
         const NodeType nt = t->type;
         const bool needs_key = nt == NodeType::Check || nt == NodeType::Guard || nt == NodeType::Set || nt == NodeType::Clear ||
-                               nt == NodeType::MoveTo || nt == NodeType::RandomPoint;
+                               nt == NodeType::MoveTo || nt == NodeType::RandomPoint || nt == NodeType::Query;
         if (needs_key && nodes[index].key.empty()) return make_error(ErrorCode::ParseError, path + ": \"" + std::string(t->name) + "\" needs a \"key\"");
         if (nt == NodeType::Action && nodes[index].action.empty())
             return make_error(ErrorCode::ParseError, path + ": \"action\" needs an \"action\" name");
@@ -300,6 +305,7 @@ Result<json::Value> node_to_json(const std::vector<Node>& nodes, std::uint32_t i
         if (n.speed != def.speed) o.set("speed", n.speed);
     }
     if (n.type == NodeType::RandomPoint && n.radius != def.radius) o.set("radius", n.radius);
+    if (n.type == NodeType::Query) query_to_json(n.query, o);
     if (!n.children.empty()) {
         json::Value kids = json::Value::array();
         for (const std::uint32_t c : n.children) {

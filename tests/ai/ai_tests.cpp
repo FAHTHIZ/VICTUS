@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <map>
+#include <numbers>
 
 using namespace victus;
 using namespace victus::ai;
@@ -512,4 +513,162 @@ TEST_CASE("ai: tree_to_json writes every node field and reads back to the same t
     dangling[0].children = {7};
     CHECK_FALSE(tree_to_json(dangling, {}).ok());
     CHECK_FALSE(tree_to_json({}, {}).ok());
+}
+
+TEST_CASE("ai: environment queries parse, round-trip and report errors") {
+    auto bad = [](std::string_view q) { return BehaviorTree::parse(std::string(R"({"root": {"type": "query", "key": "p")") + std::string(q) + "}}", "t").ok(); };
+    CHECK(bad(""));
+    CHECK_FALSE(BehaviorTree::parse(R"({"root": {"type": "query"}})", "t").ok()); // needs a key
+    CHECK_FALSE(bad(R"(, "generator": "sphere")"));
+    CHECK_FALSE(bad(R"(, "radius": -1)"));
+    CHECK_FALSE(bad(R"(, "rings": 0)"));
+    CHECK_FALSE(bad(R"(, "tests": {})"));
+    CHECK_FALSE(bad(R"(, "tests": [{"test": "smell"}])"));
+    CHECK_FALSE(bad(R"(, "tests": [{"test": "distance", "min": 5, "max": 2}])"));
+    CHECK_FALSE(bad(R"(, "tests": [{"test": "visible", "prefer": "far"}])"));
+    CHECK_FALSE(bad(R"(, "tests": [{"test": "distance", "prefer": "closest"}])"));
+    CHECK_FALSE(bad(R"(, "tests": [{"test": "distance", "from": ""}])"));
+
+    const auto t = tree(R"({"root": {"type": "query", "key": "cover", "generator": "grid", "radius": 6, "spacing": 1.5,
+        "around": "home", "project": false, "tests": [
+          {"test": "visible", "from": "enemy", "want": false},
+          {"test": "distance", "from": "enemy", "min": 3, "max": 20, "prefer": "far", "weight": 2},
+          {"test": "reachable", "prefer": "near"}]}})");
+    const EnvQuery& q = t->nodes()[0].query;
+    CHECK(q.generator == QueryGenerator::Grid);
+    CHECK(q.around == "home");
+    CHECK(q.spacing == doctest::Approx(1.5f));
+    CHECK_FALSE(q.project);
+    REQUIRE(q.tests.size() == 3);
+    CHECK_FALSE(q.tests[0].want);
+    CHECK(q.tests[1].prefer == QueryPrefer::Far);
+    CHECK(q.tests[1].weight == doctest::Approx(2));
+    CHECK(q.tests[2].from == "self");
+    CHECK(query_summary(q) == "grid 6 m around home, hidden from enemy, far from enemy, reachable");
+
+    auto j = tree_to_json(t->nodes(), t->defaults());
+    REQUIRE(j.ok());
+    const json::Value& root = (*j)["root"];
+    CHECK(root.find("rings") == nullptr); // defaults are left out
+    auto again = BehaviorTree::parse(json::stringify(*j), "again");
+    REQUIRE(again.ok());
+    const EnvQuery& q2 = (*again)->nodes()[0].query;
+    CHECK(q2.generator == q.generator);
+    CHECK(q2.radius == q.radius);
+    REQUIRE(q2.tests.size() == 3);
+    CHECK(q2.tests[1].max == doctest::Approx(20));
+    CHECK(std::isinf(q2.tests[2].max));
+    CHECK(query_summary(q2) == query_summary(q));
+}
+
+TEST_CASE("ai: environment query candidates, filters and scoring") {
+    EnvQuery ring;
+    ring.radius = 4;
+    ring.rings = 2;
+    ring.per_ring = 8;
+    const auto pts = query_candidates(ring, {1, 0, 1});
+    CHECK(pts.size() == 1 + 4 + 8); // centre, inner ring (half the points), outer ring
+    for (const auto& p : pts) CHECK(std::hypot(p.x - 1, p.z - 1) <= 4.001f);
+    EnvQuery grid;
+    grid.generator = QueryGenerator::Grid;
+    grid.radius = 2;
+    grid.spacing = 1;
+    CHECK(query_candidates(grid, {}).size() == 13); // the disc of radius 2 on a unit lattice
+    grid.radius = 1000;
+    grid.spacing = 0.1f;
+    CHECK(query_candidates(grid, {}).size() == EnvQuery::kMaxCandidates);
+
+    // Fake world: a wall along x = 2 hides everything beyond it from the enemy at x = 10.
+    QueryWorld w;
+    w.self = {0, 0, 0};
+    w.resolve = [](std::string_view k) -> std::optional<math::Vec3> {
+        if (k == "enemy") return math::Vec3{10, 0, 0};
+        return std::nullopt;
+    };
+    w.line_clear = [](math::Vec3 a, math::Vec3 b) { return (a.x - 2) * (b.x - 2) > 0; };
+    EnvQuery q = ring;
+    q.tests = {QueryTest{.kind = QueryTestKind::Visible, .from = "enemy", .want = false},
+               QueryTest{.kind = QueryTestKind::Distance, .from = "enemy", .prefer = QueryPrefer::Far}};
+    QueryResult r = run_query(q, w);
+    REQUIRE_FALSE(r.items.empty());
+    CHECK(r.error.empty());
+    CHECK(r.generated == 13);
+    CHECK(r.filtered + r.items.size() == 13);
+    for (const auto& it : r.items) CHECK(it.position.x <= 2.0001f);
+    CHECK(r.items.front().position.x == doctest::Approx(-4 * std::cos(std::numbers::pi_v<float> / 8))); // farthest hidden point (outer ring is offset half a step)
+    CHECK(r.items.front().score == doctest::Approx(1));
+    for (std::size_t i = 1; i < r.items.size(); ++i) CHECK(r.items[i - 1].score >= r.items[i].score);
+
+    // Distance bands filter, Near flips the ranking, and unreachable points drop out.
+    q.tests = {QueryTest{.kind = QueryTestKind::Distance, .from = "enemy", .min = 7, .max = 12, .prefer = QueryPrefer::Near}};
+    r = run_query(q, w);
+    REQUIRE_FALSE(r.items.empty());
+    for (const auto& it : r.items) CHECK(math::length(it.position - math::Vec3{10, 0, 0}) >= 7);
+    CHECK(math::length(r.items.front().position - math::Vec3{10, 0, 0}) == doctest::Approx(7).epsilon(0.2));
+    w.path_length = [](math::Vec3 a, math::Vec3 b) -> std::optional<float> {
+        if (b.z > 0.5f) return std::nullopt;
+        return math::length(b - a);
+    };
+    q.tests = {QueryTest{.kind = QueryTestKind::Reachable}};
+    r = run_query(q, w);
+    for (const auto& it : r.items) CHECK(it.position.z <= 0.5f);
+    CHECK(r.filtered > 0);
+    // Projection drops points off the mesh and merges ones that snap together.
+    w.project = [](math::Vec3 p) -> std::optional<math::Vec3> {
+        if (p.x > 3) return std::nullopt;
+        return math::Vec3{std::round(p.x / 4) * 4, 0, std::round(p.z / 4) * 4};
+    };
+    q.tests.clear();
+    r = run_query(q, w);
+    CHECK(r.items.size() < 13);
+    for (std::size_t i = 0; i < r.items.size(); ++i)
+        for (std::size_t k = i + 1; k < r.items.size(); ++k) CHECK(math::length(r.items[i].position - r.items[k].position) > 0.01f);
+
+    // An unset key is an error with no items.
+    q.tests = {QueryTest{.kind = QueryTestKind::Distance, .from = "ghost"}};
+    r = run_query(q, w);
+    CHECK(r.items.empty());
+    CHECK(r.error.find("ghost") != std::string::npos);
+}
+
+TEST_CASE("ai: the query node finds cover behind a physics wall") {
+    auto world = physics::PhysicsWorld::create({});
+    REQUIRE(world.ok());
+    Scene s;
+    AiSystem ai;
+    gameplay::Simulation sim;
+    physics::add_physics_systems(sim, *world.value());
+    add_ai_systems(sim, ai);
+    const Entity soldier = actor(s, {0, 0, 0}, "Soldier");
+    const Entity enemy = actor(s, {0, 0, 10}, "Enemy");
+    box(s, {0, 1.5f, 4}, {3, 3, 0.5f}); // wall between them
+    const auto t = tree(R"({"root": {"type": "sequence", "children": [
+        {"type": "query", "key": "cover", "radius": 6, "rings": 3, "per_ring": 12, "tests": [
+          {"test": "visible", "from": "enemy", "want": false},
+          {"test": "distance", "from": "enemy", "max": 12},
+          {"test": "distance", "prefer": "near"}]},
+        {"type": "set", "key": "found", "value": true}]}})");
+    sim.tick(s, 1.0f / 60.0f);
+    ai.set_tree(s, soldier, t);
+    ai.blackboard(s, soldier)->set("enemy", enemy);
+    sim.tick(s, 1.0f / 60.0f);
+    Blackboard& bb = *ai.blackboard(s, soldier);
+    REQUIRE(bb.boolean("found"));
+    const auto cover = bb.vec3("cover");
+    REQUIRE(cover);
+    CHECK(bb.has("cover_score"));
+    // The chosen point is hidden: the line from the enemy's eyes to it crosses the wall.
+    const math::Vec3 eye{0, 1.6f, 10};
+    const math::Vec3 to = *cover + math::Vec3{0, 1.6f, 0};
+    const auto hit = (*world.value()).raycast(eye, math::normalize(to - eye), math::length(to - eye));
+    CHECK(hit.has_value());
+    CHECK(std::fabs(cover->x) <= 1.6f);
+
+    // With nowhere to hide (enemy beside the soldier, inside the ring) the node fails.
+    s.world().get<Transform>(enemy)->position = {0, 0, -1};
+    bb.erase("found");
+    ai.set_tree(s, soldier, tree(R"({"root": {"type": "query", "key": "cover", "radius": 2,
+        "tests": [{"test": "visible", "from": "enemy", "want": false}]}})"));
+    sim.tick(s, 1.0f / 60.0f);
+    CHECK(ai.debug(s, soldier)->last_root == NodeStatus::Failure);
 }

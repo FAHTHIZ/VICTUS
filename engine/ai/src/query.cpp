@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+// Environment queries (ADR-0460). See query.hpp.
+#include "victus/ai/query.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <numbers>
+
+namespace victus::ai {
+
+namespace {
+
+Result<float> number_field(const json::Value& v, const char* key, float fallback, float lo, float hi, std::string_view path) {
+    const json::Value* f = v.find(key);
+    if (!f || f->is_null()) return fallback;
+    if (!f->is_number()) return make_error(ErrorCode::ParseError, std::format("{}: \"{}\" must be a number", path, key));
+    const float x = f->as_float();
+    if (!std::isfinite(x) || x < lo || x > hi)
+        return make_error(ErrorCode::ParseError, std::format("{}: \"{}\" must be between {:g} and {:g}", path, key, lo, hi));
+    return x;
+}
+
+Result<std::string> key_field(const json::Value& v, const char* key, std::string_view path) {
+    const json::Value* f = v.find(key);
+    if (!f) return std::string("self");
+    if (!f->is_string() || f->as_string().empty())
+        return make_error(ErrorCode::ParseError, std::format("{}: \"{}\" must be \"self\" or a blackboard key", path, key));
+    return f->as_string();
+}
+
+std::string_view kind_name(QueryTestKind k) {
+    switch (k) {
+    case QueryTestKind::Distance: return "distance";
+    case QueryTestKind::Visible: return "visible";
+    case QueryTestKind::Reachable: return "reachable";
+    }
+    return "?";
+}
+
+std::string_view prefer_name(QueryPrefer p) {
+    switch (p) {
+    case QueryPrefer::Near: return "near";
+    case QueryPrefer::Far: return "far";
+    default: return "none";
+    }
+}
+
+} // namespace
+
+Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path) {
+    if (!v.is_object()) return make_error(ErrorCode::ParseError, std::format("{}: a query must be an object", path));
+    EnvQuery q;
+    if (const json::Value* g = v.find("generator")) {
+        const std::string name = g->as_string_or("");
+        if (name == "ring") q.generator = QueryGenerator::Ring;
+        else if (name == "grid") q.generator = QueryGenerator::Grid;
+        else return make_error(ErrorCode::ParseError, std::format("{}: unknown generator \"{}\" (ring or grid)", path, name));
+    }
+    auto around = key_field(v, "around", path);
+    if (!around) return std::move(around).error();
+    q.around = std::move(*around);
+    auto radius = number_field(v, "radius", q.radius, 0.0f, 1000.0f, path);
+    if (!radius) return std::move(radius).error();
+    q.radius = *radius;
+    auto spacing = number_field(v, "spacing", q.spacing, 0.1f, 1000.0f, path);
+    if (!spacing) return std::move(spacing).error();
+    q.spacing = *spacing;
+    auto eye = number_field(v, "eye_height", q.eye_height, 0.0f, 100.0f, path);
+    if (!eye) return std::move(eye).error();
+    q.eye_height = *eye;
+    auto rings = number_field(v, "rings", static_cast<float>(q.rings), 1.0f, 32.0f, path);
+    if (!rings) return std::move(rings).error();
+    q.rings = static_cast<std::uint32_t>(*rings);
+    auto per_ring = number_field(v, "per_ring", static_cast<float>(q.per_ring), 1.0f, 256.0f, path);
+    if (!per_ring) return std::move(per_ring).error();
+    q.per_ring = static_cast<std::uint32_t>(*per_ring);
+    if (const json::Value* p = v.find("project")) q.project = p->as_bool(true);
+
+    if (const json::Value* tests = v.find("tests")) {
+        if (!tests->is_array()) return make_error(ErrorCode::ParseError, std::format("{}: \"tests\" must be an array", path));
+        if (tests->as_array().size() > 32) return make_error(ErrorCode::LimitExceeded, std::format("{}: more than 32 tests", path));
+        std::size_t i = 0;
+        for (const json::Value& t : tests->as_array()) {
+            const std::string tp = std::format("{}/tests/{}", path, i++);
+            if (!t.is_object()) return make_error(ErrorCode::ParseError, tp + ": a test must be an object");
+            QueryTest test;
+            const std::string kind = t["test"].as_string_or("");
+            if (kind == "distance") test.kind = QueryTestKind::Distance;
+            else if (kind == "visible") test.kind = QueryTestKind::Visible;
+            else if (kind == "reachable") test.kind = QueryTestKind::Reachable;
+            else return make_error(ErrorCode::ParseError, std::format("{}: unknown test \"{}\" (distance, visible or reachable)", tp, kind));
+            auto from = key_field(t, "from", tp);
+            if (!from) return std::move(from).error();
+            test.from = std::move(*from);
+            auto mn = number_field(t, "min", 0.0f, 0.0f, 1e6f, tp);
+            if (!mn) return std::move(mn).error();
+            test.min = *mn;
+            auto mx = number_field(t, "max", std::numeric_limits<float>::infinity(), 0.0f, 1e6f, tp);
+            if (!mx) return std::move(mx).error();
+            test.max = *mx;
+            if (test.max < test.min) return make_error(ErrorCode::ParseError, tp + ": \"max\" is less than \"min\"");
+            auto w = number_field(t, "weight", 1.0f, 0.0f, 1000.0f, tp);
+            if (!w) return std::move(w).error();
+            test.weight = *w;
+            test.want = t["want"].as_bool(true);
+            if (const json::Value* p = t.find("prefer")) {
+                const std::string pn = p->as_string_or("");
+                if (pn == "near") test.prefer = QueryPrefer::Near;
+                else if (pn == "far") test.prefer = QueryPrefer::Far;
+                else if (pn == "none") test.prefer = QueryPrefer::None;
+                else return make_error(ErrorCode::ParseError, std::format("{}: \"prefer\" must be near, far or none", tp));
+                if (test.kind == QueryTestKind::Visible && test.prefer != QueryPrefer::None)
+                    return make_error(ErrorCode::ParseError, tp + ": a visible test filters only (no \"prefer\")");
+            }
+            q.tests.push_back(std::move(test));
+        }
+    }
+    return q;
+}
+
+void query_to_json(const EnvQuery& q, json::Value& o) {
+    const EnvQuery def;
+    if (q.generator != def.generator) o.set("generator", std::string(q.generator == QueryGenerator::Grid ? "grid" : "ring"));
+    if (q.around != def.around) o.set("around", q.around);
+    if (q.radius != def.radius) o.set("radius", q.radius);
+    if (q.rings != def.rings) o.set("rings", q.rings);
+    if (q.per_ring != def.per_ring) o.set("per_ring", q.per_ring);
+    if (q.spacing != def.spacing) o.set("spacing", q.spacing);
+    if (q.eye_height != def.eye_height) o.set("eye_height", q.eye_height);
+    if (q.project != def.project) o.set("project", q.project);
+    json::Value tests = json::Value::array();
+    const QueryTest tdef;
+    for (const QueryTest& t : q.tests) {
+        json::Value j = json::Value::object();
+        j.set("test", std::string(kind_name(t.kind)));
+        if (t.from != tdef.from) j.set("from", t.from);
+        if (t.min != tdef.min) j.set("min", t.min);
+        if (std::isfinite(t.max)) j.set("max", t.max);
+        if (t.kind == QueryTestKind::Visible) j.set("want", t.want);
+        if (t.prefer != tdef.prefer) j.set("prefer", std::string(prefer_name(t.prefer)));
+        if (t.weight != tdef.weight) j.set("weight", t.weight);
+        tests.push(std::move(j));
+    }
+    o.set("tests", std::move(tests));
+}
+
+std::string query_summary(const EnvQuery& q) {
+    std::string s = std::format("{} {:g} m around {}", q.generator == QueryGenerator::Grid ? "grid" : "ring", q.radius, q.around);
+    for (const QueryTest& t : q.tests) {
+        switch (t.kind) {
+        case QueryTestKind::Visible: s += t.want ? std::format(", seen by {}", t.from) : std::format(", hidden from {}", t.from); break;
+        case QueryTestKind::Reachable: s += ", reachable"; break;
+        case QueryTestKind::Distance:
+            s += std::format(", {} {}", t.prefer == QueryPrefer::Far ? "far from" : t.prefer == QueryPrefer::Near ? "near" : "distance to", t.from);
+            break;
+        }
+    }
+    return s;
+}
+
+std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 c) {
+    std::vector<math::Vec3> out;
+    const float r = std::max(q.radius, 0.0f);
+    if (q.generator == QueryGenerator::Ring) {
+        out.push_back(c);
+        const std::uint32_t rings = std::max(q.rings, 1u);
+        for (std::uint32_t k = 1; k <= rings && out.size() < EnvQuery::kMaxCandidates; ++k) {
+            const float rr = r * static_cast<float>(k) / static_cast<float>(rings);
+            const auto n = std::max<std::uint32_t>(3u, (std::max(q.per_ring, 1u) * k + rings - 1) / rings);
+            // Offset alternate rings by half a step so points do not line up radially.
+            const float phase = (k % 2 == 0) ? std::numbers::pi_v<float> / static_cast<float>(n) : 0.0f;
+            for (std::uint32_t i = 0; i < n && out.size() < EnvQuery::kMaxCandidates; ++i) {
+                const float a = phase + 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(n);
+                out.push_back({c.x + std::sin(a) * rr, c.y, c.z + std::cos(a) * rr});
+            }
+        }
+    } else {
+        const float s = std::max(q.spacing, 0.1f);
+        const int steps = static_cast<int>(std::min(std::floor(r / s), 1.0e5f));
+        // Square shells outward from the centre, so hitting the cap keeps the nearest points.
+        auto add = [&](int x, int z) {
+            const float dx = static_cast<float>(x) * s, dz = static_cast<float>(z) * s;
+            if (dx * dx + dz * dz <= r * r + 1e-4f) out.push_back({c.x + dx, c.y, c.z + dz});
+            return out.size() < EnvQuery::kMaxCandidates;
+        };
+        if (!add(0, 0)) return out;
+        for (int d = 1; d <= steps; ++d) {
+            for (int x = -d; x <= d; ++x)
+                if (!add(x, -d) || !add(x, d)) return out;
+            for (int z = -d + 1; z <= d - 1; ++z)
+                if (!add(-d, z) || !add(d, z)) return out;
+        }
+    }
+    return out;
+}
+
+QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
+    QueryResult res;
+    auto resolve = [&](const std::string& key) -> std::optional<math::Vec3> {
+        if (key == "self") return world.self;
+        return world.resolve ? world.resolve(key) : std::nullopt;
+    };
+    const auto center = resolve(q.around);
+    if (!center) {
+        res.error = std::format("\"{}\" is not set", q.around);
+        return res;
+    }
+    std::vector<std::optional<math::Vec3>> from(q.tests.size());
+    for (std::size_t t = 0; t < q.tests.size(); ++t) {
+        from[t] = resolve(q.tests[t].from);
+        if (!from[t]) {
+            res.error = std::format("\"{}\" is not set", q.tests[t].from);
+            return res;
+        }
+    }
+    struct Cand {
+        math::Vec3 p;
+        std::vector<float> raw; // per test: distance or path length
+        float score{0};
+        std::uint32_t order{0};
+    };
+    std::vector<Cand> cands;
+    const auto points = query_candidates(q, *center);
+    res.generated = static_cast<std::uint32_t>(points.size());
+    for (std::uint32_t i = 0; i < points.size(); ++i) {
+        math::Vec3 p = points[i];
+        if (q.project && world.project) {
+            const auto snapped = world.project(p);
+            if (!snapped) {
+                ++res.filtered;
+                continue;
+            }
+            p = *snapped;
+            // Two candidates that snap to the same spot count once.
+            const bool dup = std::any_of(cands.begin(), cands.end(), [&](const Cand& c) { return math::length(c.p - p) < 0.05f; });
+            if (dup) {
+                ++res.filtered;
+                continue;
+            }
+        }
+        Cand c{p, std::vector<float>(q.tests.size(), 0.0f), 0.0f, i};
+        bool ok = true;
+        for (std::size_t t = 0; t < q.tests.size() && ok; ++t) {
+            const QueryTest& test = q.tests[t];
+            const math::Vec3 f = *from[t];
+            switch (test.kind) {
+            case QueryTestKind::Distance: {
+                const float d = math::length(p - f);
+                ok = d >= test.min && d <= test.max;
+                c.raw[t] = d;
+                break;
+            }
+            case QueryTestKind::Visible: {
+                const math::Vec3 up{0, q.eye_height, 0};
+                const bool clear = !world.line_clear || world.line_clear(f + up, p + up);
+                ok = clear == test.want;
+                break;
+            }
+            case QueryTestKind::Reachable: {
+                if (!world.path_length) {
+                    c.raw[t] = math::length(p - f);
+                    break;
+                }
+                const auto len = world.path_length(f, p);
+                ok = len.has_value() && *len >= test.min && *len <= test.max;
+                if (len) c.raw[t] = *len;
+                break;
+            }
+            }
+        }
+        if (!ok) {
+            ++res.filtered;
+            continue;
+        }
+        cands.push_back(std::move(c));
+    }
+    // Normalise each scoring test over the survivors so weights compare like with like.
+    for (std::size_t t = 0; t < q.tests.size(); ++t) {
+        const QueryTest& test = q.tests[t];
+        if (test.prefer == QueryPrefer::None || test.weight == 0.0f || cands.empty()) continue;
+        float lo = cands.front().raw[t], hi = lo;
+        for (const Cand& c : cands) lo = std::min(lo, c.raw[t]), hi = std::max(hi, c.raw[t]);
+        const float span = hi - lo;
+        for (Cand& c : cands) {
+            const float n = span > 1e-6f ? (c.raw[t] - lo) / span : 1.0f;
+            c.score += test.weight * (test.prefer == QueryPrefer::Far ? n : 1.0f - n);
+        }
+    }
+    std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
+    res.items.reserve(cands.size());
+    for (const Cand& c : cands) res.items.push_back({c.p, c.score});
+    return res;
+}
+
+} // namespace victus::ai

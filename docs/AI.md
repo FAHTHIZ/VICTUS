@@ -46,6 +46,7 @@ debugger. Children go in `children` (composites) or `child` (decorators).
 | `set` / `clear` | `key`, `value` | Writes / removes a blackboard key |
 | `move_to` | `key` (vector or entity), `acceptance`, `speed` | Paths with the NavAgent (re-paths when an entity target moves); entities without one move straight at `speed` |
 | `random_point` | `key`, `radius` | Writes a random navmesh point near the entity |
+| `query` | `key`, `generator`, `around`, `radius`, `rings`, `per_ring`, `spacing`, `eye_height`, `project`, `tests` | Environment query: writes the best-scoring point to `key` and its score to `<key>_score` (see below) |
 | `action` | `action` | Calls a C++ action registered with `AiSystem::register_action`, else the entity script's method of that name (see Scripting) |
 | `succeed`, `fail`, `log` | `message` (log) | |
 
@@ -58,6 +59,22 @@ and resume it; with `"reactive": true` earlier children are re-evaluated every t
 later ones. A running node that is not reached on a tick is aborted (`move_to` stops its agent if
 the destination is still the one it set; actions receive a final call with `aborted = true`). When
 the root finishes the tree starts again on the next tick.
+
+## Environment queries
+
+A `query` node (Studio: "Find Best Point", ADR-0460) looks for a good spot instead of a random one:
+
+```json
+{"type": "query", "key": "cover", "radius": 8, "tests": [
+  {"test": "visible", "from": "target", "want": false},
+  {"test": "distance", "from": "target", "max": 20},
+  {"test": "distance", "prefer": "near"}]}
+```
+
+- Candidates: `generator` is `ring` (the default: the centre plus `rings` circles out to `radius`, with `per_ring` points on the outer one) or `grid` (every `spacing` metres inside `radius`). `around` is `self` or a blackboard key holding a position or an entity. At most 1,024 candidates; with a navmesh, points are snapped to it (`"project": false` turns that off) and dropped when they are off the mesh.
+- Tests: `distance` (straight line from `from`, between `min` and `max`), `visible` (a physics ray between points `eye_height` above `from` and the candidate; `want: false` keeps hidden points) and `reachable` (a complete navmesh path from `from`, with its length between `min` and `max`). `from` defaults to `self`.
+- Scoring: every test filters. A `distance` or `reachable` test with `"prefer": "near"` or `"far"` also adds `weight` (default 1) times its value scaled to 0..1 across the surviving points. The highest total wins, and ties go to the earlier candidate.
+- The node succeeds after writing `key` and `<key>_score`. It fails when a key it reads is unset or no point passes. Pair it with `move_to` on the same key.
 
 ## Perception
 

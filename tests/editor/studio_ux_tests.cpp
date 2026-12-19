@@ -2409,6 +2409,10 @@ TEST_CASE("behaviour tree document: structural edits keep pre-order, undo restor
         if (ai::node_arity(info.type) != ai::NodeArity::Leaf) REQUIRE(d.add_child(*added, NodeType::Succeed).ok());
         CHECK(d.validate().empty());
     }
+    // The query node defaults to a cover search and summarises its tests.
+    const ai::Node q = editor::bt_default_node(NodeType::Query);
+    CHECK(q.key == "cover");
+    CHECK(editor::bt_node_summary(q) == "cover = ring 8 m around self, hidden from target, distance to target, near self");
 }
 
 TEST_CASE("studio behaviour tree editor: open from Assets, edit, save, and live statuses during Play") {
