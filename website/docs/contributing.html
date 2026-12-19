@@ -23,7 +23,7 @@
   <div class="wrap">
     <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html" aria-current="page">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
   </div>
 </header>
 <main id="main">
@@ -79,6 +79,11 @@ ctest<span class="w"> </span>--preset<span class="w"> </span>dev<span class="w">
 <td>Known vulnerabilities</td>
 <td><code>python3 tools/deps/victus_deps.py osv</code></td>
 <td>Queries <a href="https://osv.dev">OSV</a> for every pinned component; an ignored advisory needs a written mitigation in the manifest. CI also runs it weekly.</td>
+</tr>
+<tr>
+<td>GCC warnings</td>
+<td><code>python3 tools/lint/check_gcc_warnings.py -p build/dev --changed-since origin/main</code></td>
+<td>Re-runs each file's compile command with <code>g++ -fsyntax-only</code> and CI's GCC flags (<code>-Wshadow=local -Werror</code> and the rest), so a Clang-only build catches the warnings the Linux CI jobs fail on before pushing.</td>
 </tr>
 <tr>
 <td>Static analysis</td>

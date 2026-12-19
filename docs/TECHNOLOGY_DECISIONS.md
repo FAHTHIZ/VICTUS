@@ -3047,6 +3047,31 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0491: Narrated video courses built from empty projects
+Status: Accepted (2026-12-19)
+
+Context: the website's three lesson videos (ADR-0398) toured finished templates. A beginner saw a
+working level but never saw one being made, and the written lessons were the only place that
+showed building from nothing. Engine websites that teach well (Godot's "Your first 2D game",
+Unity Learn's pathways) walk through a whole game, chapter by chapter, from an empty project.
+
+Decision: three narrated courses, one each for 2D, hybrid 2.5D and 3D, are recorded in the real
+Studio from the Empty 2D and Empty 3D templates with the authoring verbs of ADR-0490. Each ends with
+a play-through that wins the level. The specs live in `tools/website/demos/course-*.json`, their
+recorded timelines (`.demo`) beside them, and the pictures, sounds and script they import in
+`tools/website/demos/assets/` (from the No-Code Platformer template, Apache-2.0), which is also
+published as `website/assets/downloads/victus-starter-pack.zip`. `tools/website/video_courses.py`
+writes `learn/videos.html` and one page per course: the video with captions, a chapter list read
+from the timeline's `chapter` lines whose buttons seek the video (and `#t=SECONDS` links), the full
+transcript from the spec, the starter pack and how to follow along. A course is listed only once
+its video is in `website/assets/video/`, so the site never links a missing recording. `build_video.py` now stretches a
+segment to cover its last action, so a long run of clicks is never cut short by short narration.
+
+Consequences: every video can be re-recorded with one command after the Studio changes, and the
+pages pick up new chapter times automatically. The courses are only as current as their last
+recording; a Studio change that moves a control shows up as a pointer aiming at the wrong place
+until the course is recorded again. Narration is synthetic speech.
+
 ### ADR-0490: Demo timelines that build a scene from nothing
 Status: Accepted (2026-12-19)
 
