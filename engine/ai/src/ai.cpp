@@ -291,6 +291,7 @@ struct AiSystem::Impl {
         case NodeType::Clear: bb->erase(n.key); return NodeStatus::Success;
         case NodeType::MoveTo: return move_to(n, st, first);
         case NodeType::RandomPoint: return random_point(n);
+        case NodeType::Query: return env_query(n);
         case NodeType::Action: {
             ActionContext ctx{*s, e, *bb, n, dt, first, false};
             const auto it = actions.find(n.action);
@@ -385,6 +386,52 @@ struct AiSystem::Impl {
             }
         }
         return NodeStatus::Failure;
+    }
+
+    // Environment query (ADR-0460): candidates around a point, filtered and scored by distance,
+    // line of sight (physics raycasts) and navmesh reachability. Best point -> `key`.
+    NodeStatus env_query(const Node& n) {
+        if (!s->world().alive(e)) return NodeStatus::Failure;
+        auto* nav = navigation::navigation_of(*s);
+        if (nav) (void)nav->ensure_built_async(*s);
+        const bool use_nav = nav && nav->valid();
+        const physics::PhysicsWorld* phys = physics::world_of(*s);
+        QueryWorld w;
+        w.self = world_position(*s, e);
+        w.resolve = [this](std::string_view key) -> std::optional<math::Vec3> {
+            const Value* v = bb->find(key);
+            if (!v) return std::nullopt;
+            if (const math::Vec3* p = std::get_if<math::Vec3>(v)) return *p;
+            if (const Entity* t = std::get_if<Entity>(v))
+                if (!t->is_null() && s->world().alive(*t)) return world_position(*s, *t);
+            return std::nullopt;
+        };
+        if (phys) {
+            w.line_clear = [this, phys](math::Vec3 a, math::Vec3 b) {
+                const math::Vec3 d = b - a;
+                const float dist = math::length(d);
+                if (dist < 1e-4f) return true;
+                const auto hit = phys->raycast(a, d / dist, dist, physics::kAllLayers, e);
+                return !hit || hit->distance >= dist - 0.05f;
+            };
+        }
+        if (use_nav) {
+            w.project = [nav](math::Vec3 p) { return nav->nearest(p, {1.0f, 4.0f, 1.0f}); };
+            w.path_length = [nav](math::Vec3 a, math::Vec3 b) -> std::optional<float> {
+                std::vector<math::Vec3> path;
+                bool partial = false;
+                if (!nav->find_path(a, b, path, &partial) || partial || path.empty()) return std::nullopt;
+                float len = 0;
+                math::Vec3 prev = a;
+                for (const math::Vec3& p : path) len += math::length(p - prev), prev = p;
+                return len;
+            };
+        }
+        const QueryResult r = run_query(n.query, w);
+        if (r.items.empty()) return NodeStatus::Failure;
+        bb->set(n.key, r.items.front().position);
+        bb->set(n.key + "_score", static_cast<double>(r.items.front().score));
+        return NodeStatus::Success;
     }
 
     void run(Instance& inst, float step) {

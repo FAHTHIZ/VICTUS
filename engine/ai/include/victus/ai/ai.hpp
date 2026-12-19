@@ -23,6 +23,7 @@
 // perceiver's blackboard (`<target_key>`, `<target_key>_position`, `<target_key>_visible`,
 // `noise_position`, `heard`) so trees react to them with plain checks.
 #pragma once
+#include "victus/ai/query.hpp"
 #include "victus/core/json.hpp"
 #include "victus/core/math.hpp"
 #include "victus/core/result.hpp"
@@ -88,6 +89,7 @@ enum class NodeType : std::uint8_t {
     Inverter, Succeeder, Failer, Repeat, Cooldown, Timeout, Guard,
     // leaves
     Wait, Check, Set, Clear, MoveTo, RandomPoint, Action, Succeed, Fail, Log,
+    Query, // environment query (ADR-0460): best point stored in `key`, its score in `<key>_score`
 };
 [[nodiscard]] std::string_view node_type_name(NodeType t) noexcept;
 
@@ -110,6 +112,7 @@ struct Node {
     float speed{3.5f};          // MoveTo speed for entities without a NavAgent (m/s)
     float radius{8.0f};         // RandomPoint search radius around the entity (m)
     std::string action;         // Action name / Log message
+    EnvQuery query;             // Query
 };
 
 // How many children a node type takes: composites any number (at least one), decorators exactly

@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: Apache-2.0
+// Environment queries (ADR-0460): pick the best nearby position for an AI by generating candidate
+// points and filtering and scoring them, like Unreal's EQS but as plain data.
+//
+//     { "type": "query", "key": "cover",
+//       "generator": "ring", "around": "self", "radius": 10, "rings": 3, "per_ring": 12,
+//       "tests": [
+//         { "test": "visible",   "from": "target", "want": false },          // hidden from the target
+//         { "test": "reachable" },                                            // on a navmesh path
+//         { "test": "distance",  "from": "target", "min": 4, "prefer": "near" },
+//         { "test": "distance",  "from": "self",   "prefer": "near", "weight": 0.5 } ] }
+//
+// Generators: "ring" (concentric rings around `around`, plus its centre) or "grid" (square grid
+// of `spacing` inside `radius`). `around` and every test's `from` are "self" or a blackboard key
+// holding a position or an entity. Filters drop a candidate; scoring tests add
+// weight * normalised score (0..1 over the surviving candidates), and the highest total wins, ties
+// going to the earlier candidate so results are deterministic.
+#pragma once
+#include "victus/core/json.hpp"
+#include "victus/core/math.hpp"
+#include "victus/core/result.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace victus::ai {
+
+enum class QueryGenerator : std::uint8_t { Ring, Grid };
+enum class QueryTestKind : std::uint8_t { Distance, Visible, Reachable };
+enum class QueryPrefer : std::uint8_t { None, Near, Far };
+
+struct QueryTest {
+    QueryTestKind kind{QueryTestKind::Distance};
+    std::string from{"self"}; // "self" or a blackboard key (position or entity)
+    float min{0.0f};          // Distance (and Reachable path length) filter, metres
+    float max{std::numeric_limits<float>::infinity()};
+    bool want{true};          // Visible: true keeps points `from` can see, false keeps hidden ones
+    QueryPrefer prefer{QueryPrefer::None}; // Distance, Reachable (path length): scoring
+    float weight{1.0f};
+    friend bool operator==(const QueryTest&, const QueryTest&) = default;
+};
+
+struct EnvQuery {
+    QueryGenerator generator{QueryGenerator::Ring};
+    std::string around{"self"};
+    float radius{8.0f};
+    std::uint32_t rings{2};     // Ring
+    std::uint32_t per_ring{8};  // Ring: points on the outer ring (inner rings get proportionally fewer)
+    float spacing{2.0f};        // Grid
+    float eye_height{1.6f};     // Visible: rays go from `from` + eye height to candidate + eye height
+    bool project{true};         // snap candidates to the navmesh (dropped when no navmesh point is near)
+    std::vector<QueryTest> tests;
+    friend bool operator==(const EnvQuery&, const EnvQuery&) = default;
+
+    static constexpr std::uint32_t kMaxCandidates = 1024;
+};
+
+// Parses the query fields of a `"type": "query"` node (or a script table converted to JSON).
+// `path` prefixes error messages.
+[[nodiscard]] Result<EnvQuery> query_from_json(const json::Value& v, std::string_view path = "query");
+// Writes the fields that differ from the defaults (tests always), so query_from_json reads it back.
+void query_to_json(const EnvQuery& q, json::Value& out);
+[[nodiscard]] std::string query_summary(const EnvQuery& q);
+
+// What the query can ask the world. Missing functions make their tests pass (no physics: nothing
+// blocks sight; no navmesh: everything is reachable and candidates are not projected).
+struct QueryWorld {
+    math::Vec3 self;
+    // Position of "self" or a blackboard key; nullopt when the key is not set.
+    std::function<std::optional<math::Vec3>(std::string_view)> resolve;
+    // True when nothing blocks the segment.
+    std::function<bool(math::Vec3 from, math::Vec3 to)> line_clear;
+    // Closest navmesh point, or nullopt.
+    std::function<std::optional<math::Vec3>(math::Vec3)> project;
+    // Walking distance along a complete path, or nullopt when there is none.
+    std::function<std::optional<float>(math::Vec3 from, math::Vec3 to)> path_length;
+};
+
+struct QueryItem {
+    math::Vec3 position;
+    float score{0};
+};
+
+struct QueryResult {
+    std::vector<QueryItem> items; // candidates that passed every filter, best first
+    std::uint32_t generated{0};
+    std::uint32_t filtered{0};
+    std::string error;            // a referenced key was not set, etc.
+    [[nodiscard]] std::optional<math::Vec3> best() const {
+        return items.empty() ? std::nullopt : std::optional<math::Vec3>(items.front().position);
+    }
+};
+
+// Candidate points before projection and tests (exposed for debug drawing and tests).
+[[nodiscard]] std::vector<math::Vec3> query_candidates(const EnvQuery& q, math::Vec3 center);
+[[nodiscard]] QueryResult run_query(const EnvQuery& q, const QueryWorld& world);
+
+} // namespace victus::ai

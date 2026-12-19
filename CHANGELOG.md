@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Environment queries for behaviour trees (ADR-0460): a `query` node (Studio: "Find Best Point") generates rings or a grid of points around the entity or a blackboard key, snaps them to the navmesh, filters them by distance, line of sight (physics rays) and navmesh reachability, scores them with weighted near/far preferences, and stores the best point in `key` and its score in `<key>_score`, for example to find cover from a target.
 - Hardware validation (ADR-0459): `tools/hardware/run_validation.sh` builds Release on a Linux GPU machine and records the machine, drivers, the GPU suite on Vulkan and OpenGL ES, the full test suite, player and showcase screenshots and every benchmark into one dated results folder; it refuses to call a software-Vulkan run a hardware result. The manual `Hardware validation` workflow runs it on a self-hosted GPU runner. See `docs/HARDWARE_VALIDATION.md`.
 - Saved audio mix (ADR-0458): the Audio Mixer's Save to Project writes bus volumes, mutes, low-pass, reverb sends, ducking and reverb into `victus.project`; games start with it and restore its effects on every scene change, and the Studio keeps the mixer across Play.
 - FBX and OBJ parser fuzz cases (binary FBX, ASCII FBX, OBJ) in the robustness suite.
