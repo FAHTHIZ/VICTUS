@@ -1481,6 +1481,7 @@ int cmd_export(const std::vector<std::string>& a) {
         .option("player", "player executable to ship (default: victus_player next to victus)", "")
         .option("target", "texture profile: auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
+        .option("bundle", "packaging: auto (a macOS .app on macOS, else a folder), app (macOS .app bundle) or none", "auto")
         .option("sign-key", "Ed25519 key file (`victus pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")
         .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7 for desktop, ASTC for android; cached)")
@@ -1495,6 +1496,7 @@ int cmd_export(const std::vector<std::string>& a) {
     o.player_executable = p.get("player");
     o.include_player = !p.has("pack-only");
     o.target = p.get("target");
+    o.bundle = p.get("bundle");
     o.compress = !p.has("no-compress");
     o.compress_textures = !p.has("no-texture-compression");
     o.compression_level = static_cast<int>(p.get_number("compression-level", 12));
@@ -1513,6 +1515,7 @@ int cmd_export(const std::vector<std::string>& a) {
                 r->compressed_entries);
     if (!r->signer.empty()) std::printf("signed by %s\n", r->signer.c_str());
     if (r->plugins) std::printf("exported %zu native plugin(s) to game/plugins\n", r->plugins);
+    if (!r->bundle.empty()) std::printf("app bundle: %s\n", r->bundle.string().c_str());
     if (!r->executable.empty()) std::printf("run: %s\n", r->executable.string().c_str());
     return 0;
 }

@@ -3122,6 +3122,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences.** Saved custom layouts from older Studio versions load as before (their masks fit in the low bits). New panels are in new files so parallel work on existing panels does not conflict.
 
+### ADR-0437: macOS application bundles for exported games
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** A macOS export was a folder holding a bare Unix executable and `game/`: double-clicking it opened Terminal, the Dock showed a generic icon and name, and the folder could not be dragged into Applications like other games. The player also found its game through `argv[0]`, which is wrong when it is started through a symlink or from `PATH`.
+
+**Decision.** `ExportOptions::bundle` (`victus export --bundle auto|app|none`) wraps the export in `<Name>.app`: the player goes to `Contents/MacOS/<Name>`, and the pack, `export.json`, notices and credits go to `Contents/Resources` (so `pack_open_options` still finds the manifest next to `game/`). `Contents/Info.plist` names the executable, a reverse-DNS identifier made from the game name (`io.victus.game.my-game`), the icon, the engine version, the games category, high-resolution support and the microphone usage text the opt-in microphone (ADR-0393) needs. The icon is an `.icns` written by the engine (PNG members at 16 to 512 px, resized from `window.icon` or the embedded VICTUS icon, non-square sources centred on transparency), so no Apple tools are needed. `auto` makes a bundle when a macOS host ships its player. The player resolves its default game folder from `fs::executable_dir()` through `player::default_game_folder`, which also tries `Contents/Resources/game` when it runs from `Contents/MacOS`. A previous bundle export counts as a previous export when re-exporting into the same folder.
+
+**Consequences.** Mac players get a normal, draggable app with the game's name and icon. The bundle is not code-signed or notarized (that needs the developer's Apple ID), so Gatekeeper asks for right-click > Open on first launch; plugins still go to `Resources/game/plugins` and are not signed either. The layout, Info.plist and icon were checked on Linux (`--bundle app` with the Linux player, which runs from `Contents/MacOS` and finds its game; Pillow reads all six icon sizes); a launch from Finder has not been tried on a Mac in this change.
+
 ### ADR-0436: Video recording from `victus run`
 
 **Status:** Accepted (2026-12-19).

@@ -80,6 +80,7 @@ victus_add_module(player
         src/player.cpp
         src/icon.cpp
         src/video.cpp
+        src/bundle.cpp
         src/export.cpp
         src/validate.cpp
         src/migrate.cpp

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/player/export.hpp"
+#include "victus/player/bundle.hpp"
+#include "victus/render/image.hpp"
 #include "victus/player/player.hpp"
 #include "victus/plugin/plugin.hpp"
 #include "victus/animation/sprite.hpp"
@@ -91,11 +93,30 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         return make_error(ErrorCode::InvalidArgument, "export folder must be outside the project folder");
     if (sfs::exists(out, ec)) {
         if (!sfs::is_directory(out, ec)) return make_error(ErrorCode::AlreadyExists, out.string() + " exists and is not a folder");
-        if (!sfs::is_empty(out, ec) && !sfs::is_regular_file(out / "export.json", ec))
+        const auto holds_export = [&] {
+            if (sfs::is_regular_file(out / "export.json", ec)) return true;
+            for (const auto& entry : sfs::directory_iterator(out, ec))
+                if (entry.path().extension() == ".app" && sfs::is_regular_file(entry.path() / "Contents" / "Resources" / "export.json", ec))
+                    return true;
+            return false;
+        };
+        if (!sfs::is_empty(out, ec) && !holds_export())
             return make_error(ErrorCode::AlreadyExists, "export folder is not empty and holds no previous export: " + out.string());
     }
 
+    const std::string bundle_mode = resolve_export_bundle(o.bundle, o.include_player);
+    if (bundle_mode.empty()) return make_error(ErrorCode::InvalidArgument, "bundle must be auto, app or none, not '" + o.bundle + "'");
+    if (bundle_mode == "app" && !o.include_player)
+        return make_error(ErrorCode::InvalidArgument, "a macOS app bundle needs the player (include_player)");
+    const std::string exe_base =
+        o.executable_name.empty() ? executable_base_name(proj->settings().name) : executable_base_name(o.executable_name);
+    // Where the pack, manifest and notices go (`res`) and where the player goes (`exe_dir`).
+    const fs::Path bundle_dir = bundle_mode == "app" ? out / (exe_base + ".app") : fs::Path{};
+    const fs::Path res = bundle_dir.empty() ? out : bundle_dir / "Contents" / "Resources";
+    const fs::Path exe_dir = bundle_dir.empty() ? out : bundle_dir / "Contents" / "MacOS";
+
     ExportReport report;
+    report.bundle = bundle_dir;
     auto db = assets::AssetDatabase::open(proj->root());
     if (!db) return std::move(db).error();
     const auto imported = (*db)->import_all();
@@ -458,7 +479,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         return make_error(ErrorCode::InvalidArgument, msg);
     }
 
-    const fs::Path game_dir = out / std::string(kGameFolder);
+    const fs::Path game_dir = res / std::string(kGameFolder);
     sfs::create_directories(game_dir, ec);
     if (ec) return make_error(ErrorCode::IoError, std::format("cannot create {}: {}", game_dir.string(), ec.message()));
     report.pack = game_dir / std::string(kPackFile);
@@ -492,11 +513,12 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     if (o.include_player) {
         const fs::Path src = o.player_executable.empty() ? default_player() : o.player_executable;
         if (!sfs::is_regular_file(src, ec)) return make_error(ErrorCode::NotFound, "player executable not found: " + src.string());
-        std::string name = o.executable_name.empty() ? executable_base_name(proj->settings().name) : executable_base_name(o.executable_name);
+        std::string name = exe_base;
 #if defined(_WIN32)
-        name += ".exe";
+        if (bundle_dir.empty()) name += ".exe";
 #endif
-        report.executable = out / name;
+        sfs::create_directories(exe_dir, ec);
+        report.executable = exe_dir / name;
         sfs::copy_file(src, report.executable, sfs::copy_options::overwrite_existing, ec);
         if (ec) return make_error(ErrorCode::IoError, std::format("cannot copy player to {}: {}", report.executable.string(), ec.message()));
         sfs::permissions(report.executable, sfs::perms::owner_exec | sfs::perms::group_exec | sfs::perms::others_exec,
@@ -529,12 +551,32 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             ++report.plugins;
         }
     }
-    VICTUS_TRY_STATUS(fs::write_text_atomic(out / "THIRD_PARTY_NOTICES.txt", third_party_notices()));
+    if (!bundle_dir.empty()) {
+        // Icon and Info.plist (ADR-0437): the project's window.icon, else the VICTUS icon.
+        std::optional<render::Image> icon;
+        if (const std::string& rel = proj->settings().window_icon; !rel.empty()) {
+            if (auto img = render::load_image(proj->root() / rel)) icon = std::move(img).value();
+            else report.warnings.push_back(std::format("window.icon {}: {}; the app uses the VICTUS icon", rel, img.error().message));
+        }
+        if (!icon) {
+            auto img = render::decode_image(default_icon_png());
+            if (!img) return std::move(img).error();
+            icon = std::move(img).value();
+        }
+        auto icns = make_icns(*icon);
+        if (!icns) return std::move(icns).error();
+        VICTUS_TRY_STATUS(fs::write_atomic(res / (exe_base + ".icns"), *icns));
+        VICTUS_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "Info.plist",
+                                                macos_info_plist(proj->settings().name, exe_base, bundle_identifier(proj->settings().name),
+                                                                 exe_base + ".icns", build::version())));
+        VICTUS_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "PkgInfo", "APPL????"));
+    }
+    VICTUS_TRY_STATUS(fs::write_text_atomic(res / "THIRD_PARTY_NOTICES.txt", third_party_notices()));
     // Asset Store installs keep their attributions in CREDITS.md (ADR-0174); CC BY content
     // must stay credited wherever the game ships, so the file travels with every export.
     if (const fs::Path credits = proj->root() / "CREDITS.md"; sfs::is_regular_file(credits)) {
         std::error_code copy_ec;
-        sfs::copy_file(credits, out / "CREDITS.md", sfs::copy_options::overwrite_existing, copy_ec);
+        sfs::copy_file(credits, res / "CREDITS.md", sfs::copy_options::overwrite_existing, copy_ec);
         if (copy_ec) return make_error(ErrorCode::IoError, std::format("cannot copy CREDITS.md: {}", copy_ec.message()));
     }
 
@@ -556,6 +598,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("engine_revision", build::git_revision());
     manifest.set("platform", std::format("{}-{}", build::platform(), build::architecture()));
     manifest.set("executable", report.executable.empty() ? std::string() : report.executable.filename().string());
+    manifest.set("bundle", bundle_dir.empty() ? std::string() : bundle_dir.filename().string());
     manifest.set("pack", std::format("{}/{}", kGameFolder, kPackFile));
     manifest.set("pack_bytes", static_cast<double>(report.pack_bytes));
     manifest.set("pack_version", static_cast<double>(pack::kPackVersion));
@@ -569,10 +612,21 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("textures_compressed", static_cast<double>(profile_stats.textures_compressed + profile_stats.textures_cached));
     manifest.set("files", std::move(files));
     manifest.set("plugins", std::move(plugin_names));
-    VICTUS_TRY_STATUS(fs::write_text_atomic(out / "export.json", json::stringify(manifest, true) + "\n"));
+    VICTUS_TRY_STATUS(fs::write_text_atomic(res / "export.json", json::stringify(manifest, true) + "\n"));
     VICTUS_LOG_INFO("export", "exported '{}' to {} ({} files, {} bytes)", proj->settings().name, out.string(), report.files,
                     report.pack_bytes);
     return report;
+}
+
+std::string resolve_export_bundle(std::string_view bundle, bool include_player) {
+    if (bundle == "app" || bundle == "none") return std::string(bundle);
+    if (!bundle.empty() && bundle != "auto") return {};
+#if defined(__APPLE__)
+    return include_player ? "app" : "none";
+#else
+    (void)include_player;
+    return "none";
+#endif
 }
 
 Result<pack::OpenOptions> pack_open_options(const fs::Path& game_dir, std::string_view explicit_key) {

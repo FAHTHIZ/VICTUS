@@ -5,6 +5,7 @@
 #include "victus/core/crash.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/platform/platform.hpp"
+#include "victus/player/bundle.hpp"
 #include "victus/player/player.hpp"
 
 #include <cstdio>
@@ -39,9 +40,15 @@ int main(int argc, char** argv) {
     victus::player::PlayerOptions o;
     o.project = p.get("project");
     if (o.project.empty()) {
-        std::error_code ec;
-        const auto exe = std::filesystem::canonical(argc > 0 ? argv[0] : ".", ec);
-        o.project = (ec ? std::filesystem::current_path() : exe.parent_path()) / "game";
+        // The executable's real location (argv[0] is unreliable when started from PATH or a
+        // symlink); inside a macOS bundle the game is in Contents/Resources (ADR-0437).
+        victus::fs::Path dir = victus::fs::executable_dir();
+        if (dir.empty()) {
+            std::error_code ec;
+            const auto exe = std::filesystem::canonical(argc > 0 ? argv[0] : ".", ec);
+            dir = ec ? std::filesystem::current_path() : exe.parent_path();
+        }
+        o.project = victus::player::default_game_folder(dir);
     }
     o.max_frames = static_cast<std::uint64_t>(p.get_number("frames", 0));
     o.screenshot = p.get("screenshot");
