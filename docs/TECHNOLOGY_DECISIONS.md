@@ -3066,7 +3066,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences:**
 - Layouts are saved with the controller and diff as two numbers per state.
-- There is no edge selection (transitions are edited from the source state's details), no box selection or multi-move, no grid snapping and no minimap. The graph does not highlight the state the preview is playing.
+- There is no edge selection (transitions are edited from the source state's details), no box selection or multi-move, no grid snapping and no minimap. The state the preview or the running game plays is outlined in green with a bar for its normalized time (the state it fades from gets a dim outline), for the base layer only: `ControllerStatus` does not report layer states.
 - At the 1280x720 test resolution the bottom-docked Animation panel leaves the graph about 70 px tall. Framing keeps every node visible, but the panel is meant to be enlarged or undocked for serious work.
 
 ### ADR-0491: Narrated video courses built from empty projects
