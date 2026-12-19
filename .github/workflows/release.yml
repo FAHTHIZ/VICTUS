@@ -78,12 +78,17 @@ jobs:
           cmake -S . -B build "${gen[@]}" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVICTUS_BUILD_TESTS=ON \
             -DVICTUS_WARNINGS_AS_ERRORS=ON -DVICTUS_BUILD_BENCHMARKS=OFF
       - name: Build
-        run: cmake --build build --config RelWithDebInfo --parallel
+        shell: bash
+        run: |
+          # Bounded: Makefile generators (macOS) treat a bare --parallel as an unlimited `make -j`,
+          # which swapped the macOS runner for over two hours (dry run 50450903614); CI does the same.
+          jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+          cmake --build build --config RelWithDebInfo --parallel "$jobs"
       - name: Test
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then export VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
-          ctest --test-dir build -C RelWithDebInfo --output-on-failure
+          ctest --test-dir build -C RelWithDebInfo --output-on-failure --parallel 2
       - name: Package with separate symbols
         shell: bash
         run: |
