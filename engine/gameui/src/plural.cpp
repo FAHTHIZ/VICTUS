@@ -403,7 +403,8 @@ PluralCategory ordinal_category(std::string_view locale, double n) noexcept {
     if (!std::isfinite(n)) return C::Other;
     const Operands o = operands(n);
     if (!o.integer()) return C::Other;
-    const std::string_view lang = language_of(locale).view();
+    const Language l = language_of(locale); // .view() points into l: keep it alive for the loop
+    const std::string_view lang = l.view();
     for (const LangOrdinal& r : kOrdinals)
         if (r.lang == lang) return apply_ordinal(r.rule, o.i);
     return C::Other;
