@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0475: Nearest-first motion matching search and a crowd budget
+
+**Status:** Accepted (2026-12-19)
+
+**Context.** Motion matching (ADR-0366) had no performance budget. A database of 49 synthetic gaits sampled at 30 Hz (12,026 frames, 6.7 minutes) showed that the bounding-box pruned search was only 1.4x faster than brute force (110 us against 157 us). The search visited blocks in storage order, so it usually found a good match late and pruned little.
+
+**Decision.**
+- `MotionDatabase::search` computes the box distance of every 64-frame block, sorts the blocks nearest first, scans them in that order, and stops at the first block whose box is no closer than the best frame found. This is the ordering suggested in Holden's 2020 talk on motion-matching optimisation.
+- The order lives in a fixed 2,048-entry stack array, so search stays allocation-free and `noexcept`. Databases with more than 131,072 frames keep the old in-order scan.
+- Results stay exact: the existing test still checks that the pruned search finds the brute-force best.
+- The new test "motion matching: large databases build, search and animate a crowd within budget" gates:
+  - build time, search time and a 64-character crowd update;
+  - pruned search at under half the brute-force time.
+
+**Consequences.** On a Release build in the 2-core Linux sandbox, a search takes 19.6 us (was 110 us) and the 64-character crowd takes 0.17 ms per update (was 0.83 ms). The rig has 3 joints and the data is synthetic. Full-body skeletons and real capture data change the feature distribution, so they still need their own measurements.
+
 ### ADR-0474: Performance budget for large visual script graphs
 
 **Status:** Accepted (2026-12-19)

@@ -328,9 +328,8 @@ MotionDatabase::Match MotionDatabase::search(std::span<const float> query, std::
                                              std::int32_t exclude_end) const noexcept {
     Match best{-1, std::numeric_limits<float>::max()};
     const std::size_t n = frames();
-    for (std::size_t lb = 0; lb * kLargeBlock < n; ++lb) {
-        if (box_distance(query, &large_min_[lb * kMotionFeatureCount], &large_max_[lb * kMotionFeatureCount]) >= best.cost)
-            continue;
+    const std::size_t large_blocks = (n + kLargeBlock - 1) / kLargeBlock;
+    auto scan_large = [&](std::size_t lb) {
         const std::size_t s_end = std::min((lb + 1) * kLargeBlock, n);
         for (std::size_t sb = lb * kLargeBlock; sb < s_end; sb += kSmallBlock) {
             const std::size_t b = sb / kSmallBlock;
@@ -352,6 +351,23 @@ MotionDatabase::Match MotionDatabase::search(std::span<const float> query, std::
                 if (i == kMotionFeatureCount && d < best.cost) best = {fi, d};
             }
         }
+    };
+    // Nearest large blocks first (ADR-0475): a good match found early prunes most of the rest,
+    // and the scan stops at the first block whose box is no closer than the best frame.
+    constexpr std::size_t kOrderedBlocks = 2048; // 131,072 frames; larger databases scan in order
+    if (large_blocks <= kOrderedBlocks) {
+        std::array<std::pair<float, std::uint32_t>, kOrderedBlocks> order;
+        for (std::size_t lb = 0; lb < large_blocks; ++lb)
+            order[lb] = {box_distance(query, &large_min_[lb * kMotionFeatureCount], &large_max_[lb * kMotionFeatureCount]),
+                         static_cast<std::uint32_t>(lb)};
+        std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(large_blocks));
+        for (std::size_t k = 0; k < large_blocks && order[k].first < best.cost; ++k) scan_large(order[k].second);
+        return best;
+    }
+    for (std::size_t lb = 0; lb < large_blocks; ++lb) {
+        if (box_distance(query, &large_min_[lb * kMotionFeatureCount], &large_max_[lb * kMotionFeatureCount]) >= best.cost)
+            continue;
+        scan_large(lb);
     }
     return best;
 }

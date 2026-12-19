@@ -31,7 +31,7 @@
 | Destruction, cloth, vehicles (`physics`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | Voronoi/cloth/vehicle tests | Hierarchical fracture; skinned cloth; tracks and motorcycles |
 | Animation: clips, state machines, blend spaces (`animation`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 129 tests | Sync markers from importers, bone-mask picker |
 | IK, foot placement, retargeting (`animation`) | Usable with gaps | P | Y | P | Y | P | Y | P | Y | P | N | P | Y | IK/foot tests | Full-body IK, per-joint limits, pole targets, humanoid retarget pose correction, bone-map editor |
-| Motion matching (`animation`, ADR-0366) | Experimental | P | Y | P | Y | P | Y | P | P | N | N | N | Y | Motion-matching tests | Database tooling in Studio, sample game, perf budget |
+| Motion matching (`animation`, ADR-0366) | Experimental | P | Y | P | Y | P | Y | P | P | N | P | N | Y | Motion-matching tests; crowd and search budget (ADR-0475) | Database tooling in Studio, sample game, budget on full-body rigs and phones |
 | Characters, MIMIC human, body shape, eyes, expression (`human`, `animation`) | Experimental to Usable | P | Y | P | Y | P | Y | P | P | P | N | N | Y | human 10 + asset tests | First-party base mesh/topology; skin/eye shading; facial rig depth (docs/DIGITAL_HUMANS.md) |
 | Hair and grooming (`groom`) | Experimental | P | P | N | Y | N | Y | P | Y | N | N | N | Y | 27 tests | Strand rendering and simulation in the renderer; Studio groom tool |
 | Particles and VFX (`particles`) | Experimental | P | Y | Y | Y | Y | Y | P | Y | Y | P | N | Y | 51 tests | GPU simulation tier, collision depth, authoring of complex graphs |
@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-19 | (this commit) | Large-graph budget and linear-time graph reach (ADR-0474) | 12,001-node validate 139 ms to 27 ms; script tests 180/180, graph tests pass locally |
+| 2026-12-19 | (this commit) | Nearest-first motion matching search and crowd budget (ADR-0475) | search 110 to 20 us on 12,026 frames; animation tests 27,588 assertions pass locally |
+| 2026-12-19 | `d0c42ca0` | Large-graph budget and linear-time graph reach (ADR-0474) | 12,001-node validate 139 ms to 27 ms; script tests 180/180, graph tests pass locally |
 | 2026-12-19 | `44884028` | Traffic queries in the Luau API (ADR-0473) | script tests 179/179 (4,919 assertions) locally |
 | 2026-12-19 | `ba96f525` | World streaming in the Luau API (ADR-0472) | script tests 177/177 (4,904 assertions), world tests pass locally |
 | 2026-12-19 | `ee2d3156` | Windows GPU tests on lavapipe CI step (plan item 5, ADR-0471) | Step added; no Windows result yet (archive hashes checked locally, YAML parses) |
