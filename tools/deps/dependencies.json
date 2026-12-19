@@ -54,8 +54,8 @@
     },
     {
       "name": "stb",
-      "version": "9600522de53973336fa033a289858a4354cbb04c",
-      "commit": "9600522de53973336fa033a289858a4354cbb04c",
+      "version": "21866938dc8288aec83f31bb02e655a0d3847cd7",
+      "commit": "21866938dc8288aec83f31bb02e655a0d3847cd7",
       "license": "MIT OR Unlicense",
       "repo": "https://github.com/nothings/stb",
       "path": "third_party/stb",

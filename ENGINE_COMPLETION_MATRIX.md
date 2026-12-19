@@ -1,0 +1,91 @@
+# VICTUS engine completion matrix
+
+**Purpose.** One table that says, for every subsystem, how far it is from the project's Definition of Done, what blocks it and what evidence exists. It complements, and does not replace, the per-subsystem limitations in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), the ownership research in [docs/ENGINE_COMPONENT_MATRIX.md](docs/ENGINE_COMPONENT_MATRIX.md), the decision records in [docs/TECHNOLOGY_DECISIONS.md](docs/TECHNOLOGY_DECISIONS.md) and the [roadmap](ROADMAP.md).
+
+**Baseline.** Created 2026-12-19 against `main` at `1bcaeb19` (ADR-0464), re-checked against the live tree rather than older status pages. Evidence columns count `TEST_CASE`s under `tests/<module>/` and source files under `engine/<module>/src/` (`rg -c TEST_CASE`, `wc -l`). A count is evidence that tests exist, not that they are sufficient.
+
+**Honesty rules.** "Y" means the item exists and is exercised by an automated test or a shipped sample on `main`; "P" means partial (exists with documented gaps); "N" means missing; "-" means not applicable. No subsystem is marked production-ready: that needs a shipped external game and physical-hardware validation on its target platforms, and neither exists yet (see [Validation status](#validation-status)).
+
+## Definition of Done (the 12 columns)
+
+1. Impl: complete underlying implementation. 2. Integ: integrated with ECS/scene/runtime. 3. Studio: authoring workflow in VICTUS Studio. 4. API: public, documented C++ API. 5. Script: Luau and/or visual-graph access. 6. Data: serialization, import/export, migrations. 7. Diag: error handling, debugging, profiling. 8. Tests: unit + integration + regression. 9. Sample: realistic end-to-end sample or template using it. 10. Perf: measured performance and memory budgets. 11. Platform: validated on target platforms, limits documented. 12. Docs: user-facing documentation.
+
+## Subsystem matrix
+
+| Subsystem (module) | Maturity | 1 Impl | 2 Integ | 3 Studio | 4 API | 5 Script | 6 Data | 7 Diag | 8 Tests | 9 Sample | 10 Perf | 11 Platform | 12 Docs | Evidence | Biggest remaining work |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Core: jobs, memory, JSON, fs, logging, profiler zones (`core`) | Usable | Y | Y | - | Y | P | Y | P | Y | Y | Y | P | Y | 83 tests; ASan/UBSan/TSan lanes; `benchmarks/` | Allocation call stacks; one profiler per process |
+| ECS (`ecs`) | Usable | Y | Y | P | Y | P | Y | P | P | Y | Y | P | Y | 11 tests; archetype benchmarks | No built-in system opts into parallel batches (ADR-0305); Luau/plugin systems cannot declare access |
+| Scene, prefabs, serialization (`scene`) | Usable | P | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 29 tests + editor tests | Per-array-element prefab overrides; nested-prefab entity deletion; world-cell editing in Studio |
+| World streaming (`world`) | Experimental | P | Y | P | Y | N | Y | P | P | P | P | N | P | 14 tests; CLI smoke partitions and exports a world | Data layers, cross-cell references, server-side cell ownership, cell editing in Studio |
+| Platform layer: SDL3 window/input/lifecycle (`platform`) | Usable on desktop Linux | Y | Y | - | Y | Y | - | P | P | Y | - | P | Y | 4 tests; input injection in editor/player tests | Windows/macOS never used interactively; Android never run on a device |
+| RHI on SDL_GPU (`rhi`) | Usable on Vulkan (lavapipe), Metal (CI virtual GPU), GLES 3 (llvmpipe) | P | Y | - | Y | - | - | P | Y | Y | P | P | Y | Exercised by the 383 render GPU tests | No DXIL so no D3D12; no GPU timestamps; device loss inferred; no physical-GPU run |
+| Shader compiler (`shadercompiler`, `tools/shaders`) | Usable | P | Y | P | Y | - | Y | P | P | Y | N | P | Y | CI `shaders --check`; render tests | No DXIL column; runtime surface shaders compile on the render thread with no disk cache |
+| 3D rendering (`render`) | Usable for tested paths | P | Y | Y | Y | P | Y | P | Y | Y | P | N | Y | 383 tests with FLIP goldens | Dynamic GI beyond probes/bakes; virtualised geometry; area-light shadows; physical-GPU captures |
+| 2D rendering (`render`, `tilemap`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | tilemap 9 + render 2D goldens; platformer sample | Packed sprite atlases |
+| Materials and shaders (`render`, `assets`) | Usable for tested paths | P | Y | Y | Y | P | Y | P | Y | Y | P | N | Y | Material graph and `.vmat` tests | Coat/sheen/anisotropy textures; screen-space subsurface |
+| Lighting, shadows, GI, reflections, post (`render`) | Usable for tested paths | P | Y | Y | Y | P | Y | P | Y | Y | P | N | Y | Goldens for CSM, SSAO, SSR, TAA, volumes | Real-time GI, area-light shadows, post volumes for sky/shadows |
+| Asset pipeline: import, cook, cache (`assets`) | Usable | P | Y | Y | Y | - | Y | Y | Y | Y | P | P | Y | 124 tests + parser fuzz (glTF, FBX, OBJ, images); meshopt/texture-transform tests (ADR-0465) | Draco, KTX2/Basis, WebP; compressed textures by default at import; interruptible imports |
+| Streaming and residency (`assets`, `runtime`) | Usable, basic | P | Y | P | Y | - | Y | P | P | P | P | N | Y | Residency tests | Virtual texturing; budget covers render targets/particles; device-validated mobile budget |
+| Physics: rigid bodies, joints, characters (`physics`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 106 tests | Convex decomposition; networked ragdolls/vehicles |
+| Destruction, cloth, vehicles (`physics`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | Voronoi/cloth/vehicle tests | Hierarchical fracture; skinned cloth; tracks and motorcycles |
+| Animation: clips, state machines, blend spaces (`animation`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 129 tests | Sync markers from importers, bone-mask picker |
+| IK, foot placement, retargeting (`animation`) | Usable with gaps | P | Y | P | Y | P | Y | P | Y | P | N | P | Y | IK/foot tests | Full-body IK, per-joint limits, pole targets, humanoid retarget pose correction, bone-map editor |
+| Motion matching (`animation`, ADR-0366) | Experimental | P | Y | P | Y | P | Y | P | P | N | N | N | Y | Motion-matching tests | Database tooling in Studio, sample game, perf budget |
+| Characters, MIMIC human, body shape, eyes, expression (`human`, `animation`) | Experimental to Usable | P | Y | P | Y | P | Y | P | P | P | N | N | Y | human 10 + asset tests | First-party base mesh/topology; skin/eye shading; facial rig depth (docs/DIGITAL_HUMANS.md) |
+| Hair and grooming (`groom`) | Experimental | P | P | N | Y | N | Y | P | Y | N | N | N | Y | 27 tests | Strand rendering and simulation in the renderer; Studio groom tool |
+| Particles and VFX (`particles`) | Experimental | P | Y | Y | Y | Y | Y | P | Y | Y | P | N | Y | 51 tests | GPU simulation tier, collision depth, authoring of complex graphs |
+| Audio (`audio`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 51 tests; saved mix (ADR-0458) | Never heard on a physical device; no streaming DSP graph editor |
+| AI: behaviour trees, perception, environment queries (`ai`) | Usable | P | Y | Y | Y | Y | Y | Y | P | Y | P | P | Y | 11 tests + script tests | Utility AI, more test depth for EQS |
+| Navigation 3D/2D (`navigation`) | Usable | P | Y | P | Y | Y | Y | P | Y | Y | P | P | Y | 24 tests | 2D navmesh and avoidance; off-main-thread 2D planning |
+| Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | N | Y | P | P | P | N | N | Y | traffic 17, procgen 10 | Road editor in Studio, crowds, HLOD/impostors |
+| Terrain, foliage, vegetation (`terrain`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | 14 tests | Species assets with LODs, wind, biome brushes (docs/VEGETATION_PRODUCTION_SPEC.md) |
+| Scripting: Luau (`script`) | Usable | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | 176 tests; debugger adapter smoke | Sandboxed mod permissions |
+| Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | N | P | Y | Covered by script/editor tests only (0 under `tests/graph`) | Dedicated graph test suite; debugging/stepping parity with Luau |
+| Behaviours, gameplay framework (`gameplay`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 34 tests | - |
+| In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
+| Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
+| Sequencer and cinematics (`sequencer`) | Experimental | P | Y | Y | Y | Y | Y | P | P | P | N | P | Y | 15 tests + editor tests | Copy/paste/scale of keys; curve editor multi-select; camera rails |
+| Networking and multiplayer (`net`) | Experimental | P | Y | P | Y | Y | Y | P | Y | P | P | N | Y | 38 tests | Homegrown secure handshake needs expert review or a vetted Noise implementation; interest management |
+| Studio editor (`editor`, `ui`) | Usable on Linux | P | Y | Y | P | - | Y | Y | Y | Y | P | P | Y | editor + studio_ux tests (GPU) | Real-time collaboration; undo for every panel; Windows/macOS interactive use |
+| Packaging and export (`player`, `victus export`) | Usable on host platform | P | Y | Y | Y | - | Y | Y | Y | Y | P | P | Y | export tests; CLI smoke exports every template | Cross-platform export from one machine; signed releases |
+| Plugins and modding (`plugin`) | Usable for trusted native code | P | Y | Y | Y | P | Y | P | P | P | - | P | Y | 8 tests + plugin smoke | Sandboxed, permissioned plugins; hot reload |
+| Debugging, profiling, diagnostics | Usable for CPU | P | Y | Y | Y | P | Y | Y | P | - | P | P | Y | Diagnostics CLI test | GPU timings (blocked by SDL_GPU) |
+| Asset Store (`library`) | Usable online | P | Y | Y | Y | - | Y | P | Y | - | - | P | Y | 23 tests | Offline starter pack; sound audition |
+| Android | Incomplete | P | Y | - | Y | Y | Y | P | P | P | N | N | Y | APK built in CI | Never run on a device or emulator |
+| iOS, Web, XR, consoles | Missing | N | N | N | N | N | N | N | N | N | N | N | P | - | Feasibility work first |
+| Studio collaboration | Missing | N | N | N | N | - | N | N | N | N | N | N | P | docs/COLLABORATION.md | Entire system |
+
+## Validation status
+
+| Kind of evidence | State on 2026-12-19 |
+|---|---|
+| CI on `main` | Linux/Windows Debug+Release, Android, sanitizers, headless pass. macOS Debug/Release and clang-tidy failed at `1bcaeb19` (macOS `.app` export layout in two tests, a file-walk race, one use-after-move warning); fixed at `38fb2c02`, see the session log |
+| Physical GPU (any vendor) | None. Every golden was produced on lavapipe/llvmpipe or CI's virtual Apple GPU |
+| Physical Android device | None. The APK is built only |
+| Windows rendering | Never executed (no Vulkan on CI runners, no DXIL for D3D12) |
+| Shipped external game | None |
+
+## Dependency-aware execution plan
+
+Ordered by the priorities of the completion mission: foundations and security first, then incomplete systems, then integration, then validation.
+
+| # | Task | Depends on | Acceptance criteria | State |
+|---|---|---|---|---|
+| 1 | Green CI on `main` (macOS export tests, clang-tidy) | - | Every `VICTUS CI` job passes on a `main` push | Fix pushed at `38fb2c02`; waiting for CI |
+| 2 | glTF meshopt compression and `KHR_texture_transform` (graphics item 4) | - | Meshopt fixture decodes to the same vertices/triangles as the uncompressed file; spec examples of the transform pass; corrupt streams fail with a message | Done (ADR-0465): local Release run, victus_asset_tests 128/128 cases, victus_robustness_tests 16/16 |
+| 3 | stb security bump (BMP/GIF/empty-image fixes) | - | Pin updated, hash verified, parser fuzz cases still pass | Done: `21866938` (stb_image 2.34); `victus_deps.py check` clean; fuzz run pending local build |
+| 4 | DXIL for built-in shaders, D3D12 opt-in (graphics item 1) | 1 | `compile_shaders.py --check` green with a DXIL column; `SDL_GPU_DRIVER=direct3d12` passes GPU tests on WARP in CI | Open |
+| 5 | Windows GPU tests through mesa-dist-win lavapipe (graphics item 2) | 1 | `victus_gpu_tests` runs on `windows-latest` | Open |
+| 6 | Disk shader cache and off-render-thread surface-shader compile (graphics item 7) | - | Second load of a project with surface shaders runs zero glslang compiles | Open |
+| 7 | Compressed textures by default for 3D material imports without slowing `victus new` (graphics item 3) | - | New 3D project imports BC7 material maps; `victus new` time within 10% of today | Open |
+| 8 | Dedicated visual-scripting test suite (`tests/graph`) | - | Graph compile/execute/serialize regression tests independent of the editor | Open |
+| 9 | Net secure handshake: spec-conformant Noise or vetted library, after specialist review | - | Interop test vectors from the Noise specification pass | Open (needs review; no homegrown crypto) |
+| 10 | Physical hardware runs (Windows GPU PC, Apple Silicon, Android phone) | 1, 4, 5 | `tools/hardware/run_validation.sh` results folder per device in `docs/HARDWARE_VALIDATION.md` | Blocked: needs maintainer hardware |
+
+## Session log (evidence for each completed item)
+
+| Date | Commit | Item | Evidence |
+|---|---|---|---|
+| 2026-12-19 | `38fb2c02` | CI: macOS export tests read the `.app` bundle; asset walks tolerate vanishing atomic-save temp files; clang-tidy use-after-move | CI run on `main` (see GitHub Actions for `38fb2c02`) |
+| 2026-12-19 | (this commit) | glTF meshopt compression and `KHR_texture_transform` import (ADR-0465) | `tests/assets/gltf_extension_tests.cpp` |

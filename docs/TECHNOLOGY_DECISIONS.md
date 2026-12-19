@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0465: glTF meshopt compression and KHR_texture_transform at import
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** The component matrix (graphics workstream, item 4) found that glTF files written by gltfpack or by Blender's exporter with "meshopt" compression lost their meshes in VICTUS: the compressed buffer views were read as raw bytes from a fallback buffer that has no data, and `EXT_meshopt_compression` in `extensionsRequired` produced a "not supported" warning. Texture atlases exported with `KHR_texture_transform` (Blender's UV Mapping node, many asset stores) imported with untransformed UVs, so every surface showed the whole atlas. cgltf 1.15 already parses both extensions; meshoptimizer 1.3 (already pinned for LODs) contains the reference decoders.
+
+**Decision.**
+- `decode_meshopt` runs after `cgltf_load_buffers` and before accessor validation. For every buffer view with `EXT_meshopt_compression` (cgltf also maps `KHR_meshopt_compression` onto the same field) it checks the source range, `count * byteStride == byteLength` (at most 1 GiB), the stride rules of each mode and filter, then decodes with `meshopt_decodeVertexBuffer`, `meshopt_decodeIndexBuffer` or `meshopt_decodeIndexSequence` and applies the octahedral, quaternion or exponential filter. The result goes into `cgltf_buffer_view::data`, which cgltf reads before the buffer and frees in `cgltf_free`. A decoder error fails the import with "bufferView N: meshopt data is corrupt"; nothing is read from the fallback buffer.
+- Accessor, sparse and image reads go through `view_bytes()`, which prefers the decoded copy.
+- VICTUS model materials have one UV set and no per-texture transform, so `KHR_texture_transform` is baked into each primitive's `TEXCOORD_0` at import with `gltf_texture_transform_uv` (public, tested against both examples in the extension's README: uv' = offset + R(rotation) * (scale * uv), counter-clockwise in UV space). The base colour's transform wins; a different transform on the normal, metal-roughness, emissive or occlusion texture of the same material is reported once per material. A rotated or mirrored transform drops tangents from the file so they are regenerated for the new UVs. A `texCoord` override other than 0 is reported, as other TEXCOORD_n sets are.
+- Both extensions are accepted in `extensionsRequired`. The model importer version becomes 12 so cached models re-import.
+
+**Consequences.** gltfpack/Blender meshopt files import with the same vertices and triangles as the uncompressed file, and atlas-mapped models show the right region. Per-texture transforms that differ inside one material cannot be represented and use the base colour's; `KHR_draco_mesh_compression`, `KHR_texture_basisu` and `EXT_texture_webp` are still not supported. The tests build their meshopt fixtures with meshoptimizer's encoder (`tests/assets/gltf_extension_tests.cpp`), including garbage, truncated and size-mismatched streams; no external gltfpack-produced file is in the test data yet.
+
 ### ADR-0464: Sequencer multi-key selection
 
 **Status:** Accepted (2026-12-19).

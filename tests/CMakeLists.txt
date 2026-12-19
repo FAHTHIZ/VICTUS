@@ -98,7 +98,8 @@ victus_add_test(victus_asset_tests
         assets/library_animation_tests.cpp
         assets/library_prop_tests.cpp
         assets/human_model_tests.cpp
-    DEPS VICTUS::Assets VICTUS::Project
+        assets/gltf_extension_tests.cpp
+    DEPS VICTUS::Assets VICTUS::Project victus_meshoptimizer
     LABELS assets)
 target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
     VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
