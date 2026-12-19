@@ -2,6 +2,7 @@
 #include "victus/project/project.hpp"
 
 #include "victus/core/build_info.hpp"
+#include "victus/script/api.hpp"
 #include "victus/gameplay/gameplay.hpp"
 
 #include <algorithm>
@@ -150,6 +151,21 @@ std::string path_to_utf8(const fs::Path& p) {
 constexpr std::string_view kGitIgnore =
     "# VICTUS: derived data, safe to delete\n/.victus/\n/build/\n# previous save generations and damaged copies\n.*.vbak*\n.*.damaged\n.*.tmp*\n";
 
+// VS Code with luau-lsp (ADR-0434): the engine API as a definition file, the settings that load it
+// and the extension recommendation. Existing settings files are left alone.
+constexpr std::string_view kVsCodeSettings = R"({
+    "luau-lsp.types.definitionFiles": ["victus.d.luau"],
+    "luau-lsp.types.roblox": false,
+    "luau-lsp.platform.type": "standard",
+    "luau-lsp.sourcemap.enabled": false,
+    "files.associations": { "*.luau": "luau" }
+}
+)";
+constexpr std::string_view kVsCodeExtensions = R"({
+    "recommendations": ["JohnnyMorganz.luau-lsp"]
+}
+)";
+
 std::string readme(std::string_view name, std::string_view template_name) {
     return std::string("# ") + std::string(name) +
            "\n\nCreated with VICTUS from the " + std::string(template_name) +
@@ -203,8 +219,25 @@ Result<Project> Project::create(const fs::Path& directory, std::string_view name
     VICTUS_TRY_STATUS(starter.save_file(*scene_path));
     VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / ".gitignore", kGitIgnore));
     VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / "README.md", readme(name, it->display_name)));
+    VICTUS_TRY_STATUS(write_script_editor_support(p.root_));
     VICTUS_TRY_STATUS(p.save());
     return p;
+}
+
+Status write_script_editor_support(const fs::Path& root) {
+    auto api = script::describe_api();
+    if (!api) return std::move(api).error();
+    auto defs = script::luau_definitions(*api);
+    if (!defs) return std::move(defs).error();
+    VICTUS_TRY_STATUS(fs::write_text_atomic(root / std::string(kLuauDefinitionsFile), *defs));
+    std::error_code ec;
+    sfs::create_directories(root / ".vscode", ec);
+    if (ec) return make_error(ErrorCode::IoError, "cannot create .vscode: " + ec.message());
+    if (!sfs::exists(root / ".vscode" / "settings.json", ec))
+        VICTUS_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "settings.json", kVsCodeSettings));
+    if (!sfs::exists(root / ".vscode" / "extensions.json", ec))
+        VICTUS_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "extensions.json", kVsCodeExtensions));
+    return {};
 }
 
 Result<Project> Project::open(const fs::Path& path) {

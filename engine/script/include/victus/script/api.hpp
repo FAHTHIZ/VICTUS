@@ -75,6 +75,13 @@ struct ApiDiff {
 // major, additions a higher minor (or major), and versions never go down.
 [[nodiscard]] Status check_compatibility(const json::Value& older, const json::Value& newer);
 
+// A Luau definition file (`victus.d.luau`, ADR-0434) declaring every global, library function,
+// Entity/Bridge member of `snapshot` for luau-lsp (`luau-lsp.types.definitionFiles`) and
+// `luau-analyze --definitions`, so editors autocomplete the engine API and flag misspelt names.
+// The snapshot has no argument lists, so functions take `...any` and return `any`; a few Entity
+// properties with an obvious type (valid, name, id, grounded, parent) are typed.
+[[nodiscard]] Result<std::string> luau_definitions(const json::Value& snapshot);
+
 // File name of the snapshot for `v` ("victus_script_api_1.0.json").
 [[nodiscard]] std::string snapshot_file_name(ApiVersion v);
 

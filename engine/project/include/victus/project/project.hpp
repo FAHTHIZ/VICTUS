@@ -23,6 +23,13 @@ inline constexpr int kProjectFormatVersion = 1;
 [[nodiscard]] const migration::Format& project_format();
 inline constexpr std::string_view kSceneExtension = ".vscene";
 
+// Script editing outside the Studio (ADR-0434): writes `victus.d.luau` (the engine's Luau API for
+// luau-lsp and luau-analyze) into the project root, plus `.vscode/settings.json` loading it and
+// `.vscode/extensions.json` recommending luau-lsp when those files do not exist yet. New projects
+// get them; `victus script-api --luau-defs <project>` refreshes an existing one.
+inline constexpr std::string_view kLuauDefinitionsFile = "victus.d.luau";
+[[nodiscard]] Status write_script_editor_support(const fs::Path& project_root);
+
 struct ProjectSettings {
     std::string name{"Untitled"};
     std::string startup_scene{"scenes/main.vscene"}; // project-relative
