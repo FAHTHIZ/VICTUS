@@ -83,6 +83,7 @@ constexpr Blurb kBlurbs[] = {
     {"NavLink", "Lets agents jump a gap, drop off a ledge or climb a ladder"},
     {"NavMeshSurface", "Marks the ground AI can walk on"},
     {"NetworkIdentity", "Shares this entity with the other players online"},
+    {"LineRenderer", "Draws a line or beam through a list of points, with width and colour along it"},
     {"PostProcessVolume", "Changes exposure, colour, bloom or fog while the camera is inside a box"},
     {"ParticleEmitter", "Sparks, smoke, fire, dust and other effects"},
     {"ParticleForceField", "Pulls, swirls or blows nearby particles (vacuums, portals, gusts)"},

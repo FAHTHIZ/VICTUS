@@ -366,6 +366,34 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
             std::stable_sort(list.begin(), list.end(), [](const math::Vec2& a, const math::Vec2& b) { return a.x < b.x; });
         break;
     }
+    case scene::FieldKind::Vec3List: {
+        // Line points: one row per point, "+ point" appends one a metre past the last, "x" removes.
+        auto& list = f.ref<std::vector<math::Vec3>>(comp);
+        const std::string head = shown_label.substr(0, shown_label.find("##")) + " (" + std::to_string(list.size()) + ")##" + f.name;
+        const bool open = ImGui::TreeNode(head.c_str());
+        if (!f.tooltip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", f.tooltip.c_str());
+        if (open) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::SmallButton("x")) {
+                    list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                    changed = true;
+                    ImGui::PopID();
+                    break;
+                }
+                ImGui::SameLine();
+                changed |= vec3_edit(std::to_string(i).c_str(), list[i], speed);
+                ImGui::PopID();
+            }
+            if (list.size() < scene::kMaxListLength && ImGui::SmallButton("+ point")) {
+                const math::Vec3 step = list.size() >= 2 ? list.back() - list[list.size() - 2] : math::Vec3{0, 0, 1};
+                list.push_back(list.empty() ? math::Vec3{} : list.back() + step);
+                changed = true;
+            }
+            ImGui::TreePop();
+        }
+        break;
+    }
     case scene::FieldKind::Color: changed = color_edit(label, f.ref<math::Color>(comp)); break;
     case scene::FieldKind::String: {
         auto& str = f.ref<std::string>(comp);

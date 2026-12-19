@@ -23,6 +23,7 @@
 #include <cmath>
 #include <span>
 #include <format>
+#include <cfloat>
 #include <limits>
 
 namespace victus::runtime {
@@ -2719,6 +2720,30 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         }
         ++stats.particle_emitters;
         stats.particles += static_cast<std::uint32_t>(v.billboards.size());
+    }
+    // Line renderers (ADR-0421): camera-facing ribbons through each line's points.
+    {
+        static_assert(sizeof(gameplay::LinePoint) == sizeof(render::RibbonPoint));
+        std::vector<gameplay::LinePoint> line_pts;
+        w.each<gameplay::LineRendererComponent, WorldTransform>([&](const gameplay::LineRendererComponent& line,
+                                                                   const WorldTransform& wt) {
+            line_pts.clear();
+            math::Aabb box{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+            const std::size_t n = gameplay::line_points(line, wt.matrix, line_pts, box);
+            if (n < 2) return;
+            render::ParticleMaterial lm;
+            lm.blend = line.additive ? render::ParticleBlend::Additive : render::ParticleBlend::Alpha;
+            lm.softness = std::max(0.0f, std::isfinite(line.softness) ? line.softness : 0.0f);
+            if (!line.texture.is_nil()) {
+                auto tex = assets.texture(line.texture);
+                if (tex) lm.texture = *tex;
+                else if (tex.error().code == ErrorCode::Pending) ++stats.loading_assets;
+                else ++stats.missing_assets;
+            }
+            const std::uint32_t strip = static_cast<std::uint32_t>(n);
+            renderer.submit_ribbons({reinterpret_cast<const render::RibbonPoint*>(line_pts.data()), n}, {&strip, 1}, lm, box);
+            ++stats.line_renderers;
+        });
     }
     // Strand grooms (ADR-0370); left out of reflection probe captures.
     if (!assets.capturing_probes())

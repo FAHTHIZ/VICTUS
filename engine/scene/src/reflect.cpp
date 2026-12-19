@@ -99,6 +99,12 @@ Value ComponentSchema::save(const void* c) const {
             v.set(f.name, std::move(list));
             break;
         }
+        case FieldKind::Vec3List: {
+            Value list = Value::array();
+            for (const math::Vec3& p : f.ref<std::vector<math::Vec3>>(c)) list.push(to_json(p));
+            v.set(f.name, std::move(list));
+            break;
+        }
         case FieldKind::Gradient: {
             Value list = Value::array();
             for (const GradientKey& k : f.ref<std::vector<GradientKey>>(c)) {
@@ -179,6 +185,16 @@ Status ComponentSchema::load(void* c, const Value& v) const {
             for (std::size_t i = 0; i < list.size(); ++i)
                 if (!from_json((*x)[i], list[i])) return field_error(*this, f, "expected [[x, y], ...]");
             f.ref<std::vector<math::Vec2>>(c) = std::move(list);
+            break;
+        }
+        case FieldKind::Vec3List: {
+            if (!x->is_array()) return field_error(*this, f, "expected [[x, y, z], ...]");
+            if (x->size() > kMaxListLength)
+                return field_error(*this, f, "more than " + std::to_string(kMaxListLength) + " entries");
+            std::vector<math::Vec3> list(x->size());
+            for (std::size_t i = 0; i < list.size(); ++i)
+                if (!from_json((*x)[i], list[i])) return field_error(*this, f, "expected [[x, y, z], ...]");
+            f.ref<std::vector<math::Vec3>>(c) = std::move(list);
             break;
         }
         case FieldKind::Gradient: {

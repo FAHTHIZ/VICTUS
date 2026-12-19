@@ -3,6 +3,7 @@
 // geometry, back-to-front sorting, frustum culling, the 2D sprite path and the full
 // emitter -> runtime extraction -> renderer pipeline.
 #include "gpu_fixture.hpp"
+#include "victus/gameplay/gameplay.hpp"
 #include "victus/particles/particles.hpp"
 #include "victus/render/scene_renderer.hpp"
 #include "victus/render/sprite_batch.hpp"
@@ -1371,4 +1372,67 @@ TEST_CASE("gpu particles: the overdraw view counts GPU and CPU emitters through 
     CHECK(cpu.particle_pixels > 100);
     CHECK(cpu.particle_max_layers > 3);
     dev.destroy(target);
+}
+
+TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (ADR-0421)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    gameplay::register_components();
+    scene::Scene s;
+    const scene::Entity cam = s.create("Camera");
+    s.world().add<scene::CameraComponent>(cam);
+    s.world().get<scene::Transform>(cam)->position = {0, 0, 5};
+    const scene::Entity beam = s.create("Beam");
+    s.world().get<scene::Transform>(beam)->position = {0, 0.5f, 0}; // entity space: the beam sits above the centre
+    auto& l = s.world().add<gameplay::LineRendererComponent>(beam);
+    l.points = {{-3, 0, 0}, {3, 0, 0}};
+    l.width_start = l.width_end = 0.4f;
+    l.color_start = l.color_end = {0.1f, 1.0f, 0.2f, 1};
+    l.additive = true;
+    s.update_transforms();
+
+    runtime::GpuAssetCache assets(ctx, nullptr);
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    RenderSettings rs = RenderSettings::preset(QualityTier::High);
+    rs.bloom = false;
+    r.set_settings(rs);
+    auto shot = [&]() {
+        const runtime::ExtractStats es = runtime::extract_scene(s, assets, r, {}, nullptr);
+        auto target = test::make_target(W, H);
+        auto cmd = dev.begin_commands();
+        REQUIRE(r.render(cmd, target, W, H, rhi::Format::RGBA8_UNORM).ok());
+        cmd.submit_and_wait();
+        auto px = dev.read_texture(target).value();
+        dev.destroy(target);
+        return std::pair{es, px};
+    };
+    const auto [es, px] = shot();
+    test::save_output("line_renderer", W, H, px);
+    CHECK(es.line_renderers == 1);
+    // Disabled: nothing is submitted; the difference between the two frames is the beam.
+    s.world().get<gameplay::LineRendererComponent>(beam)->enabled = false;
+    const auto [es2, bg] = shot();
+    CHECK(es2.line_renderers == 0);
+    const auto greener = [&](std::uint32_t x, std::uint32_t y) {
+        const auto a = test::pixel(px, W, x, y), b = test::pixel(bg, W, x, y);
+        return (channel(a, 1) - channel(b, 1)) - (channel(a, 0) - channel(b, 0));
+    };
+    // Above the centre, a thin horizontal band across the middle half of the frame.
+    int lit = 0;
+    std::uint32_t beam_row = 0;
+    for (std::uint32_t y = 0; y < H; ++y)
+        if (greener(W / 2, y) > 15) {
+            ++lit;
+            beam_row = y;
+        }
+    CHECK(lit > 0);
+    CHECK(lit < static_cast<int>(H / 4));
+    CHECK(beam_row < H / 2);
+    CHECK(greener(W / 4, beam_row) > 15);
+    CHECK(greener(3 * W / 4, beam_row) > 15);
+    CHECK(greener(2, beam_row) <= 2); // ends at x = +-3 m, short of the frame's edges
+    CHECK(greener(W / 2, H - 4) <= 2);
 }
