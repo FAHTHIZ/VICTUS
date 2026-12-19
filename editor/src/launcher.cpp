@@ -109,6 +109,12 @@ TemplateLook template_look(std::string_view id) {
         return {kit::Icon::Network,
                 "Collect coins in an arena you can host and join over the network, or play offline.",
                 "3D  -  Online  -  Character", k3D};
+    if (id == "empty2d") // ADR-0490: the start of the website's 2D video course
+        return {kit::Icon::Sprite, "An orthographic camera and nothing else: build a 2D game yourself, from zero.",
+                "2D  -  Empty  -  From scratch", k2D};
+    if (id == "empty")
+        return {kit::Icon::Cube, "A camera and a sun: build a 3D or 2.5D game yourself, from zero.",
+                "3D  -  Empty  -  From scratch", k3D | kHybrid};
     return {kit::Icon::File, nullptr, "", 0};
 }
 
