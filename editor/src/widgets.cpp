@@ -393,6 +393,38 @@ void draw_icon(ImDrawList* dl, Icon icon, ImVec2 min, float size, ImU32 col) {
         pen.line(0.5f, 0.76f, 0.5f, 0.92f, 0.1f);
         break;
     }
+    case Icon::Moon:
+        // A crescent: the outer arc and an inner arc that meet at the horns.
+        pen.arc(0.5f, 0.5f, 0.34f, kPi * 0.3f, kPi * 1.7f);
+        pen.arc(0.78f, 0.5f, 0.286f, kPi * 0.59f, kPi * 1.41f);
+        break;
+    case Icon::Cloud:
+    case Icon::Rain: {
+        const float dy = icon == Icon::Rain ? -0.12f : 0.0f;
+        pen.arc(0.34f, 0.58f + dy, 0.14f, kPi * 0.5f, kPi * 1.5f);
+        pen.arc(0.53f, 0.48f + dy, 0.19f, kPi * 1.1f, kPi * 1.9f);
+        pen.arc(0.7f, 0.59f + dy, 0.13f, kPi * 1.5f, kPi * 2.5f);
+        pen.line(0.34f, 0.72f + dy, 0.7f, 0.72f + dy);
+        if (icon == Icon::Rain)
+            for (int i = 0; i < 3; ++i) {
+                const float x = 0.36f + static_cast<float>(i) * 0.15f;
+                pen.line(x, 0.7f, x - 0.06f, 0.88f);
+            }
+        break;
+    }
+    case Icon::Fog:
+        pen.line(0.16f, 0.32f, 0.72f, 0.32f);
+        pen.line(0.28f, 0.5f, 0.84f, 0.5f);
+        pen.line(0.16f, 0.68f, 0.72f, 0.68f);
+        break;
+    case Icon::Snow:
+        for (int i = 0; i < 3; ++i) {
+            const float a = static_cast<float>(i) * kPi / 3.0f + kPi / 2.0f;
+            const float dx = std::cos(a) * 0.36f, dy = std::sin(a) * 0.36f;
+            pen.line(0.5f - dx, 0.5f - dy, 0.5f + dx, 0.5f + dy);
+        }
+        pen.disc(0.5f, 0.5f, 0.06f);
+        break;
     }
 }
 

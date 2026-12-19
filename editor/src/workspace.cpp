@@ -415,6 +415,8 @@ void Editor::apply_layout(Layout l) noexcept {
         set_panel_open(Panel::Environment, true);
         set_panel_open(Panel::MaterialEditor, true);
         set_panel_open(Panel::Place, true);
+        // The workspace's main tool shares the right dock with the Inspector: show it first.
+        focus_panel_ = static_cast<int>(Panel::Environment);
         break;
     case Layout::Characters:
         set_panel_open(Panel::CharacterCreator, true);
@@ -423,6 +425,7 @@ void Editor::apply_layout(Layout l) noexcept {
         break;
     case Layout::Audio:
         set_panel_open(Panel::AudioMixer, true);
+        focus_panel_ = static_cast<int>(Panel::AudioMixer);
         break;
     case Layout::Interface:
         set_panel_open(Panel::UiEditor, true);

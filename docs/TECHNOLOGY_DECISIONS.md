@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0457: Studio 2 polish from screenshots, four graph nodes and course screenshots
+
+**Status:** Accepted (2026-12-19).
+
+**Context.** Screenshots of each Studio 2 workspace taken with `victus_editor --screenshot` showed defects you cannot see in tests: Place tile captions clipped mid-letter, the Art and Audio workspaces opening with their main tool hidden behind another tab, Audio Mixer strips running past the panel edge, Character Creator preset buttons clipped, and four Environment looks sharing one icon. The courses (ADR-0456) also needed visual-script nodes for cutscenes and AI hearing that did not exist, and had no screenshots.
+
+**Decision.**
+- Tile captions are cut at a word boundary with "..." (UTF-8 safe). Workspace layouts can name a panel to focus: Art focuses Environment, Audio focuses Audio Mixer.
+- Mixer strips size from the panel width (78 to 132 px) and wrap to new rows; bus names read "SFX" and "UI". Preset buttons in the Character Creator wrap at the panel edge.
+- New icons Moon, Cloud, Fog, Rain and Snow, so each Environment look has its own icon.
+- New graph nodes: Play Sequence and Stop Sequence (`sequence.play`, `sequence.stop`), Report Noise (`ai.report_noise`, Navigation, emits `ai.report_noise(position, loudness, self.entity)`) and the pure Find Child (`entity.find_child`). The existing test that every library node compiles to valid Luau covers them.
+- Six screenshots (`s2_build`, `s2_world`, `s2_art`, `s2_audio`, `s2_characters`, `s2_debug`) are added to `tools/website/screenshots.py` and placed in the Studio 2 course. The FPS and hybrid courses use the new nodes.
+
+**Consequences.** The screenshots need retaking when the panels change; `screenshots.py` can regenerate them. Mixer settings are still session-only, not saved to an asset.
+
 ### ADR-0456: Long game courses on the website
 
 **Status:** Accepted (2026-12-19).

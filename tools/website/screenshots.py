@@ -26,6 +26,12 @@ SHOTS = {
     'lesson3d_5': ('l3d', '3d', ['--lesson', '3d', '--lesson-steps', '5']),
     'studio_3d': ('g3d', 'nocode3d', []),
     'studio_hybrid': ('ghy', 'hybrid', ['--select', 'Player']),
+    's2_build': ('s2b', 'nocode', ['--select', 'Player']),
+    's2_world': ('s2w', 'nocode3d', ['--layout', 'level-design']),
+    's2_art': ('s2a', 'nocode3d', ['--layout', 'art']),
+    's2_characters': ('s2c', 'nocode3d', ['--layout', 'characters']),
+    's2_audio': ('s2u', 'nocode3d', ['--layout', 'audio']),
+    's2_debug': ('s2d', 'nocode3d', ['--layout', 'debugging']),
 }
 
 

@@ -44,7 +44,7 @@ void base(Env& e) {
 }
 
 constexpr Look kLooks[] = {
-    {"Clear Day", "Blue sky, crisp light", kit::Icon::Globe,
+    {"Clear Day", "Blue sky, crisp light", kit::Icon::Light,
      [](Env& e) {
          base(e);
          e.physical_sky = true;
@@ -67,7 +67,7 @@ constexpr Look kLooks[] = {
          e.fog_color = {0.95f, 0.70f, 0.50f, 1};
          e.fog_density = 0.002f;
      }},
-    {"Overcast", "Soft grey light", kit::Icon::Globe,
+    {"Overcast", "Soft grey light", kit::Icon::Cloud,
      [](Env& e) {
          base(e);
          e.sky_zenith = {0.55f, 0.58f, 0.62f, 1};
@@ -77,7 +77,7 @@ constexpr Look kLooks[] = {
          e.cloud_coverage = 0.9f;
          e.saturation = 0.9f;
      }},
-    {"Night", "Moonlit, dark blue", kit::Icon::Camera,
+    {"Night", "Moonlit, dark blue", kit::Icon::Moon,
      [](Env& e) {
          base(e);
          e.physical_sky = false;
@@ -88,7 +88,7 @@ constexpr Look kLooks[] = {
          e.white_balance = 7800;
          e.exposure_compensation = 0.5f;
      }},
-    {"Foggy", "Thick volumetric fog", kit::Icon::Globe,
+    {"Foggy", "Thick volumetric fog", kit::Icon::Fog,
      [](Env& e) {
          base(e);
          e.ambient_intensity = 0.7f;
@@ -98,7 +98,7 @@ constexpr Look kLooks[] = {
          e.volumetric_fog = true;
          e.volumetric_density = 0.04f;
      }},
-    {"Rain", "Wet streets and puddles", kit::Icon::Globe,
+    {"Rain", "Wet streets and puddles", kit::Icon::Rain,
      [](Env& e) {
          base(e);
          e.sky_zenith = {0.32f, 0.35f, 0.40f, 1};
@@ -111,7 +111,7 @@ constexpr Look kLooks[] = {
          e.fog = Env::Fog::Exponential;
          e.fog_density = 0.006f;
      }},
-    {"Snow", "Falling snow, white ground", kit::Icon::Globe,
+    {"Snow", "Falling snow, white ground", kit::Icon::Snow,
      [](Env& e) {
          base(e);
          e.sky_zenith = {0.60f, 0.66f, 0.74f, 1};

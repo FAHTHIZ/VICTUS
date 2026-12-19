@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio 2 polish (ADR-0457): weather icons for Environment looks, word-boundary caption cuts, wrapping Audio Mixer strips and Character Creator presets, workspaces that open on their main tool, graph nodes Play Sequence, Stop Sequence, Report Noise and Find Child, and Studio 2 screenshots in the courses.
 - Linux AppImage exports (ADR-0439): `victus export --bundle appimage` packs a game into one `<Game>.AppImage` with its name and icon, using appimagetool.
 - Game icons on Windows executables (ADR-0438): `victus export` on Windows writes the project's `window.icon` into the game's `.exe`, so Explorer, shortcuts and the taskbar show it instead of the VICTUS icon.
 - macOS application bundles (ADR-0437): on macOS `victus export` writes `<Game>.app` with an Info.plist and an `.icns` icon made from `window.icon`; `--bundle app|none` overrides it. The player finds its game from its real executable path instead of `argv[0]`.
