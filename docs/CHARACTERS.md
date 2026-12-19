@@ -297,6 +297,17 @@ It prints a summary line, one line per issue and `OK` or `FAILED` (exit code 1 o
 any issue with `--strict`); `--json` prints the same report as JSON for CI. The checks are
 `project::validate_character` in `engine/project/src/character_validate.cpp`.
 
+### Generated humans
+
+The same rig can be built in the engine for any body made with MakeHuman's sliders (ADR-0423,
+ADR-0425). `victus human [file.mhm] --out body.gltf [--height 1.75] [--gender 0..1]` reads a
+MakeHuman or MPFB2 save (or uses the average human), fits MakeHuman's CC0 skeleton and skin
+weights onto the 60-joint Humanoid, fits the eyes through their `.mhclo` proxy, places the eight
+sockets as the starter pipeline does and copies Orion's clips (retargeted by joint name), so the
+result passes `victus character-check` and plays the shared controller. In C++ the same path is
+`assets::build_human_model(spec, makehuman_dir, options)`. Materials are plain colours (skin tone
+from the ethnicity mix) and there are no LODs or face morphs yet.
+
 ## Head variants
 
 Both characters ship both heads in one GLB; switching is per instance and costs nothing at load.

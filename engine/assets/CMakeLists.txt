@@ -29,5 +29,6 @@ victus_add_module(assets
         src/import_queue.cpp
         src/photo_mesh.cpp
         src/photo_segment.cpp
-    DEPS VICTUS::Render VICTUS::Animation VICTUS::Physics VICTUS::Tilemap VICTUS::Terrain
+        src/human_model.cpp
+    DEPS VICTUS::Render VICTUS::Animation VICTUS::Physics VICTUS::Tilemap VICTUS::Terrain VICTUS::Human
     PRIVATE_DEPS victus_cgltf victus_ufbx victus_bc7enc victus_astcenc)

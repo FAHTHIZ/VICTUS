@@ -37,6 +37,7 @@
 #include "victus/project/characters.hpp"
 #include "victus/assets/correctives.hpp"
 #include "victus/assets/importers.hpp"
+#include "victus/assets/human_model.hpp"
 #include "victus/assets/photo_mesh.hpp"
 #include "victus/assets/reference_rigs.hpp"
 #include "victus/assets/skeleton.hpp"
@@ -118,6 +119,7 @@ constexpr const char* kUsage =
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
     "  character-check <model|orion|nova|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
+    "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
     "  skeleton <model|orion|nova|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
@@ -407,6 +409,57 @@ int cmd_skeleton(const std::vector<std::string>& a) {
     if (p.has("json")) std::printf("%s\n", json::stringify(doc, true).c_str());
     else std::printf("%s", text.c_str());
     return failed ? 1 : 0;
+}
+
+// MIMIC humans (ADR-0425): a MakeHuman / MPFB2 .mhm save (or the default human) becomes a skinned
+// VICTUS Humanoid with eyes, sockets and, by default, Orion's clip library, written as glTF.
+int cmd_human(const std::vector<std::string>& a) {
+    cli::Parser p("victus human", "Generate a rigged human character from MakeHuman sliders");
+    p.positional("mhm", "a MakeHuman / MPFB2 .mhm save (default: the average human)", false)
+        .option("out", "output .gltf file")
+        .option("name", "character name", "Human")
+        .option("height", "metres from soles to the top of the head (0 = the sliders' size)", "0")
+        .option("gender", "0 female .. 1 male, overrides the .mhm value")
+        .option("data", "MakeHuman asset folder (base.obj, targets/, default.mhskel ...)", VICTUS_MAKEHUMAN_DIR)
+        .flag("no-eyes", "skip the eye proxy")
+        .flag("no-clips", "do not copy the starter characters' clip library");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    if (!p.has("out")) return error("--out is required\n" + p.help());
+    human::HumanSpec spec;
+    if (p.has("mhm")) {
+        auto text = fs::read_text(fs::Path(p.get("mhm")));
+        if (!text) return error(text.error().message);
+        auto parsed = human::parse_mhm(text.value());
+        if (!parsed) return error(parsed.error().message);
+        spec = std::move(parsed).value();
+    }
+    if (p.has("gender")) spec.phenotype.gender = std::clamp(std::stof(p.get("gender")), 0.0f, 1.0f);
+    assets::HumanModelOptions o;
+    o.name = p.get("name");
+    o.height = std::stof(p.get("height"));
+    o.eyes = !p.has("no-eyes");
+    std::optional<assets::CookedModel> clips;
+    if (!p.has("no-clips")) {
+        const auto* orion = project::find_starter_character("orion");
+        assets::ModelImportSettings settings;
+        settings.max_texture_size = 4;
+        auto m = assets::import_gltf_memory(project::starter_character_glb(*orion), orion->model_path, settings);
+        if (!m) return error(m.error().message);
+        clips = std::move(m).value();
+        o.clips_from = &*clips;
+    }
+    auto model = assets::build_human_model(spec, fs::Path(p.get("data")), o);
+    if (!model) return error(model.error().message);
+    project::CharacterValidationOptions vo;
+    vo.require_controller_clips = clips.has_value();
+    const auto r = project::validate_character(*model, vo);
+    if (!r.ok())
+        for (const auto& i : r.issues) std::fprintf(stderr, "[%s] %s\n", i.code.c_str(), i.message.c_str());
+    if (auto st = assets::export_gltf(*model, fs::Path(p.get("out"))); !st) return error(st.error().message);
+    std::printf("%s: %u joints, %zu sockets, %zu triangles, %zu clips, %.3f m tall\n", p.get("out").c_str(), r.joints,
+                r.sockets, r.triangles, r.clips, static_cast<double>(r.height));
+    return r.ok() ? 0 : 1;
 }
 
 // Character validation (docs/CHARACTERS.md#validating-a-character): imports a .glb/.gltf/.fbx (or
@@ -2127,6 +2180,7 @@ int main(int argc, char** argv) {
     if (cmd == "crash-test") return cmd_crash_test(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
+    if (cmd == "human") return cmd_human(args);
     if (cmd == "skeleton") return cmd_skeleton(args);
     if (cmd == "version" || cmd == "--version")
         return std::printf("VICTUS %s (script API %s)\n", build::version(), script::to_string(script::kScriptApiVersion).c_str()), 0;

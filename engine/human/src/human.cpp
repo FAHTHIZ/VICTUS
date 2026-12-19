@@ -83,7 +83,11 @@ std::array<float, 4> age_weights(float a) {
     return {0, 0, 1.0f - old, old};
 }
 
-Result<std::string> read_maybe_gz(const fs::Path& path) {
+} // namespace
+
+// ---- files ----
+
+Result<std::string> read_text_maybe_gz(const fs::Path& path) {
     std::error_code ec;
     if (std::filesystem::exists(path, ec)) {
         if (path.extension() != ".gz") return fs::read_text(path);
@@ -96,10 +100,9 @@ Result<std::string> read_maybe_gz(const fs::Path& path) {
     fs::Path gz = path;
     gz += ".gz";
     if (!std::filesystem::exists(gz, ec)) return make_error(ErrorCode::NotFound, "not found: " + path.string());
-    return read_maybe_gz(gz);
+    return read_text_maybe_gz(gz);
 }
 
-} // namespace
 
 // ---- targets -----------------------------------------------------------------------------------
 
@@ -133,7 +136,7 @@ Result<Target> parse_target(std::string_view text) {
 }
 
 Result<Target> read_target(const fs::Path& path) {
-    auto text = read_maybe_gz(path);
+    auto text = read_text_maybe_gz(path);
     if (!text) return std::move(text).error();
     auto t = parse_target(text.value());
     if (!t) return make_error(t.error().code, path.filename().string() + ": " + t.error().message);
@@ -411,7 +414,7 @@ Result<BaseMesh> parse_obj(std::string_view text) {
 }
 
 Result<BaseMesh> read_obj(const fs::Path& path) {
-    auto text = read_maybe_gz(path);
+    auto text = read_text_maybe_gz(path);
     if (!text) return std::move(text).error();
     return parse_obj(text.value());
 }
