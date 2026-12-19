@@ -24,6 +24,7 @@
 #include "victus/tilemap/tilemap.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <fstream>
 #include <thread>
 
 #include <algorithm>
@@ -2944,6 +2945,90 @@ TEST_CASE("editor: the sequencer panel edits, previews, records and saves sequen
     ed.close_sequence();
     CHECK(ed.editing_sequence() == nullptr);
     CHECK(door_pos() == math::Vec3{1, 0, 0});
+}
+
+TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Clip", "Clip", "3d").ok());
+    h.frames(1);
+    auto& ed = *h.ed;
+    using Opts = editor::Editor::VideoExportOptions;
+    REQUIRE(ed.save_scene().ok());
+    auto path = ed.create_sequence("sequences/intro.vseq", 2.0f);
+    REQUIRE(path.ok());
+    REQUIRE(ed.open_sequence(*path).ok());
+
+    auto cmd = ed.video_export_command(Opts{.output = "build/videos/intro.mp4", .fps = 30, .cli = "victus-cli"});
+    REQUIRE(cmd.ok());
+    const std::vector<std::string>& a = *cmd;
+    REQUIRE(a.size() >= 11);
+    CHECK(a[0] == "victus-cli");
+    CHECK(a[1] == "run");
+    CHECK(a[3] == "--scene");
+    CHECK(a[4] == ed.scene_path());
+    CHECK(a[5] == "--frames");
+    CHECK(a[6] == "120"); // the sequence's 2 s at 60 steps per second
+    CHECK(a[7] == "--video");
+    CHECK(fs::Path(a[8]).filename() == "intro.mp4");
+    CHECK(fs::Path(a[8]).is_absolute());
+    CHECK(a[10] == "30");
+    auto sized = ed.video_export_command(Opts{.output = "x.webm", .seconds = 0.5f, .width = 640, .height = 360});
+    REQUIRE(sized.ok());
+    CHECK((*sized)[6] == "30");
+    CHECK(std::find(sized->begin(), sized->end(), "640") != sized->end());
+    CHECK_FALSE(ed.video_export_command(Opts{.output = "x.avi"}).ok());
+    CHECK_FALSE(ed.video_export_command(Opts{.output = "x.mp4", .fps = 25}).ok());
+    CHECK_FALSE(ed.video_export_command(Opts{.output = ""}).ok());
+    CHECK_FALSE(ed.video_export_command(Opts{.output = "x.mp4", .seconds = 601}).ok());
+    // Unsaved scene edits are refused: the recording plays the saved file.
+    (void)ed.create_entity(editor::Primitive::Cube);
+    CHECK_FALSE(ed.video_export_command(Opts{.output = "x.mp4"}).ok());
+    ed.undo();
+    REQUIRE_FALSE(ed.dirty());
+    h.frames(2); // the Sequencer toolbar with its Export Video button
+
+#if !defined(_WIN32)
+    const auto wait = [&] {
+        for (int i = 0; i < 500 && ed.video_exporting(); ++i) {
+            ed.poll_video_export();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ed.poll_video_export();
+    };
+    // A stand-in for the victus CLI that writes the file it is given, as a recording would.
+    const fs::Path fake = h.dir / "fake_victus.sh";
+    {
+        std::ofstream f(fake);
+        f << "#!/bin/sh\necho \"recording $6 frames\"\nprintf 'video' > \"$8\"\necho done\n";
+    }
+    std::filesystem::permissions(fake, std::filesystem::perms::owner_all);
+    REQUIRE(ed.start_video_export(Opts{.output = "build/videos/intro.mp4", .cli = fake.string()}).ok());
+    CHECK(ed.video_exporting());
+    CHECK_FALSE(ed.start_video_export(Opts{.output = "build/videos/again.mp4", .cli = fake.string()}).ok());
+    wait();
+    CHECK_FALSE(ed.video_exporting());
+    CHECK_FALSE(ed.video_export_failed());
+    CHECK(ed.video_export_status().starts_with("Exported "));
+    CHECK(std::filesystem::exists(ed.project()->root() / "build" / "videos" / "intro.mp4"));
+    // A recorder that fails (e.g. no ffmpeg) is reported with its last line.
+    const fs::Path bad = h.dir / "bad_victus.sh";
+    {
+        std::ofstream f(bad);
+        f << "#!/bin/sh\necho 'error: ffmpeg was not found'\nexit 1\n";
+    }
+    std::filesystem::permissions(bad, std::filesystem::perms::owner_all);
+    REQUIRE(ed.start_video_export(Opts{.output = "build/videos/bad.mp4", .cli = bad.string()}).ok());
+    wait();
+    CHECK(ed.video_export_failed());
+    CHECK(ed.video_export_status().find("ffmpeg was not found") != std::string::npos);
+    // A missing recorder fails at once or when it exits.
+    if (ed.start_video_export(Opts{.output = "build/videos/none.mp4", .cli = (h.dir / "missing").string()}).ok()) {
+        wait();
+        CHECK(ed.video_export_failed());
+    }
+#endif
 }
 
 TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks") {

@@ -8,6 +8,7 @@
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
 #include "victus/ai/ai.hpp"
+#include "victus/core/process.hpp"
 #include "victus/sequencer/sequencer.hpp"
 #include "victus/navigation/navigation.hpp"
 #include "victus/net/net.hpp"
@@ -647,6 +648,28 @@ public:
     bool assign_sequence(scene::Entity e);
     void close_sequence();
     Status save_sequence();
+    // Sequencer > Export Video (ADR-0462): runs `victus run <project> --scene <scene> --frames N
+    // --video <output>` (ADR-0436) as a child process next to the Studio, so the recording has
+    // its own window and GPU device and the Studio stays responsive. The open scene must be saved;
+    // the clip starts at the scene's beginning, so the sequence plays only through a
+    // SequencePlayer with play_on_start. `cli` overrides the victus executable (default: next to
+    // the Studio, or VICTUS_CLI).
+    struct VideoExportOptions {
+        std::string output;     // project-relative or absolute; .mp4, .webm, .mov, .mkv or .gif
+        std::uint32_t fps{30};  // a divisor of 60
+        float seconds{0};       // 0 = the open sequence's duration
+        int width{0}, height{0}; // 0 = project settings
+        std::string cli;
+    };
+    [[nodiscard]] Result<std::vector<std::string>> video_export_command(const VideoExportOptions& o) const;
+    Status start_video_export(const VideoExportOptions& o);
+    // Drains the recorder's output and reports its exit (called every frame by the panel).
+    void poll_video_export();
+    void cancel_video_export();
+    [[nodiscard]] bool video_exporting() const noexcept { return video_process_ != nullptr; }
+    // The last line the recorder printed, or the result once it has finished.
+    [[nodiscard]] const std::string& video_export_status() const noexcept { return video_status_; }
+    [[nodiscard]] bool video_export_failed() const noexcept { return video_failed_; }
     [[nodiscard]] const sequencer::Sequence* editing_sequence() const noexcept { return seq_doc_ ? &*seq_doc_ : nullptr; }
     [[nodiscard]] const std::string& editing_sequence_path() const noexcept { return seq_path_; }
     [[nodiscard]] bool sequence_dirty() const noexcept { return seq_dirty_; }
@@ -2084,6 +2107,12 @@ private:
     void sequence_changed_on_disk(const std::string& path);
     bool show_sequencer_{false};
     std::string seq_path_;
+    std::unique_ptr<process::ChildProcess> video_process_;
+    std::string video_status_, video_output_;
+    std::vector<std::string> video_log_;
+    bool video_failed_{false}, show_video_export_{false};
+    VideoExportOptions video_options_;
+    void draw_video_export_popup();
     std::optional<sequencer::Sequence> seq_doc_;
     std::vector<sequencer::Sequence> seq_undo_, seq_redo_;
     bool seq_dirty_{false};

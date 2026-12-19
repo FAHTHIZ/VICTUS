@@ -17,6 +17,7 @@ add_library(victus_editor_core STATIC
     src/ai_debugger.cpp
     src/animation_panel.cpp
     src/sequencer_panel.cpp
+    src/video_export.cpp
     src/editor_clients.cpp
     src/gizmo.cpp
     src/gizmo_tool.cpp
