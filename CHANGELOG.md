@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Deleting a prefab part now sticks (ADR-0478): the instance records the deletion (`PrefabInstance.removed`, saved only when not empty), so prefab updates, nested resolves and reloads no longer bring the entity back. Revert brings everything back; the instance root's Overrides section lists each deleted entity with Restore; Apply writes the deletion into the prefab; unpacking keeps deletions inside nested instances. Previously a deleted prefab entity silently came back on the next update.
+
 - Physics performance budget tests for destruction, cloth and vehicles (ADR-0476): 320 fragments break in about 15 ms, 10,000 cloth particles step in 1.7 ms, 32 cars in 0.35 ms (Release, 2-core Linux).
 
 - Scripts can query traffic (ADR-0473): `traffic.nearest_road(position)` (lane, point, direction, speed limit, light, travel time), `traffic.route_time(from, to)`, `traffic.stats()` and `traffic.available()`, added to the unreleased script API 1.2; a script test now drives a routed car to `traffic_arrived`.

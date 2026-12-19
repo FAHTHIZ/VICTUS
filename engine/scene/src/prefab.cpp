@@ -53,6 +53,11 @@ Value instance_json(const PrefabInstance& p) {
         ov.push(std::move(e));
     }
     v.set("overrides", std::move(ov));
+    if (!p.removed.empty()) {
+        Value rm = Value::array();
+        for (const Uuid& u : p.removed) rm.push(Value(u.to_string()));
+        v.set("removed", std::move(rm));
+    }
     return v;
 }
 
@@ -83,6 +88,15 @@ Status read_instance(const Value& v, PrefabInstance& p) {
             o.component = current_component_name((*ov)[i]["component"].as_string());
             if (const Value* f = (*ov)[i].find("field"); f && f->is_string()) o.field = f->as_string();
             p.overrides.push_back(std::move(o));
+        }
+    }
+    p.removed.clear();
+    if (const Value* rm = v.find("removed"); rm && !rm->is_null()) {
+        if (!rm->is_array()) return bad("PrefabInstance.removed must be an array");
+        for (std::size_t i = 0; i < rm->size(); ++i) {
+            Uuid u;
+            if (!read_uuid((*rm)[i], u)) return bad("PrefabInstance.removed entries must be uuids");
+            if (std::find(p.removed.begin(), p.removed.end(), u) == p.removed.end()) p.removed.push_back(u);
         }
     }
     return {};
@@ -409,7 +423,7 @@ void link_as_instance(Scene& scene, Entity root, const Uuid& prefab_asset) {
         w.add<PrefabPart>(order[i], *mark[i]);
     }
     w.remove<PrefabPart>(root);
-    w.add<PrefabInstance>(root, PrefabInstance{prefab_asset, {}});
+    w.add<PrefabInstance>(root, PrefabInstance{prefab_asset, {}, {}});
 }
 
 Result<Entity> instantiate(Scene& scene, const Prefab& prefab, const Uuid& prefab_asset, const InstantiateOptions& options) {
@@ -449,7 +463,7 @@ Result<Entity> instantiate(Scene& scene, const Prefab& prefab, const Uuid& prefa
                 t.set("position", to_json(*options.position));
                 comps.set("Transform", std::move(t));
             }
-            comps.set(kInstanceKey, instance_json(PrefabInstance{prefab_asset, {}}));
+            comps.set(kInstanceKey, instance_json(PrefabInstance{prefab_asset, {}, {}}));
         } else {
             Uuid src;
             (void)Uuid::parse(local, src);
@@ -565,9 +579,32 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
     const PrefabInstance* current = w.get<PrefabInstance>(root);
     if (!current) return make_error(ErrorCode::InvalidArgument, "update_instance: entity is not a prefab instance root");
     PrefabInstance inst = *current;
-    if (!keep_overrides) inst.overrides.clear();
+    if (!keep_overrides) {
+        inst.overrides.clear();
+        inst.removed.clear(); // revert brings deleted parts back
+    }
     const Uuid local_root = prefab.root();
     if (local_root.is_nil()) return bad("prefab has no root");
+
+    // Deleted parts (ADR-0478) and their prefab descendants are not created again. Content is
+    // parents first, so one pass finds every descendant.
+    std::unordered_set<Uuid, UuidHash> skipped;
+    {
+        std::unordered_set<Uuid, UuidHash> removed(inst.removed.begin(), inst.removed.end());
+        removed.erase(local_root); // the root cannot be deleted from its own instance
+        for (std::size_t i = 1; i < prefab.entities.size(); ++i) {
+            Uuid local, parent;
+            if (!read_uuid(prefab.entities[i]["uuid"], local)) continue;
+            if (removed.contains(local) || (read_uuid(prefab.entities[i]["parent"], parent) && skipped.contains(parent)))
+                skipped.insert(local);
+        }
+    }
+    // Sibling links that point at a skipped entity skip to the next kept one.
+    std::unordered_map<Uuid, Uuid, UuidHash> next_of;
+    for (std::size_t i = 0; i < prefab.entities.size(); ++i) {
+        Uuid local, next;
+        if (read_uuid(prefab.entities[i]["uuid"], local) && read_uuid(prefab.entities[i]["next"], next)) next_of.emplace(local, next);
+    }
 
     std::unordered_map<Uuid, Entity, UuidHash> parts;
     std::vector<Entity> all_parts;
@@ -590,8 +627,10 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         }
         map.emplace(local.to_string(), id.to_string());
     }
-    // Overrides of parts the prefab no longer has are dropped (a deleted inner entity).
+    // Overrides of parts the prefab no longer has are dropped (a deleted inner entity), and so are
+    // deletions of parts it no longer has.
     std::erase_if(inst.overrides, [&](const PrefabOverride& o) { return !locals.contains(o.part); });
+    std::erase_if(inst.removed, [&](const Uuid& u) { return !locals.contains(u) || u == local_root; });
 
     // Values the instance keeps.
     struct Kept {
@@ -628,6 +667,15 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         Value s = prefab.entities[i];
         Uuid local;
         (void)read_uuid(s["uuid"], local);
+        if (skipped.contains(local)) continue;
+        if (Uuid next; read_uuid(s["next"], next) && skipped.contains(next)) {
+            for (int guard = 0; skipped.contains(next) && guard < 1 << 20; ++guard) {
+                const auto it = next_of.find(next);
+                next = it == next_of.end() ? Uuid{} : it->second;
+            }
+            if (next.is_nil()) erase_key(s, "next");
+            else s.set("next", next.to_string());
+        }
         Value comps = s["components"].is_object() ? s["components"] : Value::object();
         const Uuid nested = linked_asset(comps);
         erase_key(comps, kInstanceKey);
@@ -669,12 +717,49 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         auto r = scene.restore_entity(s);
         if (!r) return std::move(r).error();
     }
-    // Parts the prefab no longer has.
+    // Parts the prefab no longer has, and parts deleted from this instance.
     for (const Entity e : all_parts) {
         if (!w.alive(e)) continue;
-        if (const PrefabPart* p = w.get<PrefabPart>(e); p && !locals.contains(p->source)) scene.destroy(e);
+        if (const PrefabPart* p = w.get<PrefabPart>(e); p && (!locals.contains(p->source) || skipped.contains(p->source)))
+            scene.destroy(e);
     }
     return {};
+}
+
+bool mark_removed(Scene& scene, Entity e) {
+    auto& w = scene.world();
+    const Entity root = instance_root(scene, e);
+    if (root.is_null() || root == e) return false;
+    const PrefabPart* part = w.get<PrefabPart>(e);
+    if (!part) return false;
+    auto& list = w.get<PrefabInstance>(root)->removed;
+    if (std::find(list.begin(), list.end(), part->source) != list.end()) return false;
+    list.push_back(part->source);
+    return true;
+}
+
+bool restore_removed(Scene& scene, Entity root, const Uuid& part) {
+    PrefabInstance* inst = scene.world().alive(root) ? scene.world().get<PrefabInstance>(root) : nullptr;
+    return inst && std::erase(inst->removed, part) > 0;
+}
+
+std::vector<RemovedPart> removed_parts(const Scene& scene, Entity root, const Prefab& prefab) {
+    std::vector<RemovedPart> out;
+    const PrefabInstance* inst = scene.world().alive(root) ? scene.world().get<PrefabInstance>(root) : nullptr;
+    if (!inst || inst->removed.empty()) return out;
+    const std::unordered_set<Uuid, UuidHash> removed(inst->removed.begin(), inst->removed.end());
+    std::unordered_set<Uuid, UuidHash> covered; // deleted parts and their descendants
+    for (std::size_t i = 1; i < prefab.entities.size(); ++i) {
+        Uuid local, parent;
+        if (!read_uuid(prefab.entities[i]["uuid"], local)) continue;
+        const bool under = read_uuid(prefab.entities[i]["parent"], parent) && covered.contains(parent);
+        if (under) covered.insert(local);
+        else if (removed.contains(local)) {
+            covered.insert(local);
+            out.push_back({local, prefab.entities[i]["name"].as_string_or("Entity")});
+        }
+    }
+    return out;
 }
 
 std::vector<Entity> find_instances(const Scene& scene, const Uuid& prefab_asset) {
@@ -930,6 +1015,21 @@ Status detect_nested_overrides(Prefab& prefab, const PrefabLoader& load, const U
             }
         }
         inst->overrides = std::move(overrides);
+        // Parts resolving would create that the content no longer has were deleted on purpose
+        // (ADR-0478): record the topmost ones so the next resolve keeps them deleted.
+        if (const Entity b = expected.find(u); !b.is_null()) {
+            std::unordered_map<Uuid, Entity, UuidHash> want;
+            std::vector<Entity> want_all;
+            collect_parts(expected, b, want, want_all);
+            for (const Entity y : want_all) {
+                if (!actual.find(expected.uuid(y)).is_null()) continue;
+                const Entity py = expected.parent(y);
+                if (py != b && !py.is_null() && expected.world().has<PrefabPart>(py) && actual.find(expected.uuid(py)).is_null())
+                    continue; // deleted with its parent
+                const Uuid src = expected.world().get<PrefabPart>(y)->source;
+                if (std::find(inst->removed.begin(), inst->removed.end(), src) == inst->removed.end()) inst->removed.push_back(src);
+            }
+        }
     }
     const Entity root = actual.find(prefab.root());
     if (root.is_null()) return bad("prefab has no root");
@@ -1015,6 +1115,21 @@ void unpack_instance(Scene& scene, Entity root, const Prefab& prefab, const Pref
                 if (m.e == it->second && m.part) key = m.part->source;
         if (!key.is_nil()) moved.emplace_back(owner, PrefabOverride{key, o.component, o.field});
     }
+    // Deleted parts of nested instances become deletions of those instances (their own keys);
+    // deletions at the unpacked level are now simply absent entities.
+    std::vector<std::pair<Entity, Uuid>> moved_removed;
+    for (const Uuid& r : old.removed) {
+        const std::size_t at = c.find(r);
+        if (at == Content::npos) continue;
+        const std::size_t n = c.nested_root(at);
+        if (n == Content::npos || n == at) continue;
+        Uuid nested_local;
+        if (!read_uuid(c.entities[n]["uuid"], nested_local)) continue;
+        const auto it = parts.find(nested_local);
+        if (it == parts.end() || !new_roots.contains(it->second)) continue;
+        PrefabPart pp;
+        if (const Value* pv = c.comps(at).find(kPartKey); pv && read_part(*pv, pp)) moved_removed.emplace_back(it->second, pp.source);
+    }
     for (Mark& m : marks) {
         w.remove<PrefabInstance>(m.e);
         w.remove<PrefabPart>(m.e);
@@ -1025,6 +1140,10 @@ void unpack_instance(Scene& scene, Entity root, const Prefab& prefab, const Pref
         auto* inst = w.get<PrefabInstance>(owner);
         if (inst && std::find(inst->overrides.begin(), inst->overrides.end(), o) == inst->overrides.end())
             inst->overrides.push_back(std::move(o));
+    }
+    for (const auto& [owner, part] : moved_removed) {
+        auto* inst = w.get<PrefabInstance>(owner);
+        if (inst && std::find(inst->removed.begin(), inst->removed.end(), part) == inst->removed.end()) inst->removed.push_back(part);
     }
 }
 

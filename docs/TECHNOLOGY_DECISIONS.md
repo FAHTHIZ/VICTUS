@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0478: Deleted prefab parts are kept deleted
+
+Status: Accepted (2026-12-19)
+
+Context: deleting an entity that came from a prefab (a part of an instance) only destroyed it in the scene. The instance kept no record of the deletion, so the next `update_instance` (a prefab change, Apply elsewhere, Revert of one field, nested-prefab resolution) recreated it with its derived uuid. Users lost the edit without warning. Unity records such deletions as "removed GameObject" overrides on the prefab instance and Unreal keeps component removals as instance deltas; Godot forbids deleting inherited nodes. VICTUS already models instance edits as overrides, so a deletion is one more kind of override.
+
+Decision:
+- `PrefabInstance::removed` lists the local uuids (keys in the instance's own prefab) of deleted parts, saved as `"removed"` only when not empty, so files without deletions are unchanged and older files load as before. Malformed lists are a load error.
+- `update_instance` skips removed parts and their prefab descendants, destroys them if present, re-links sibling order past them and drops removed keys the prefab no longer has. Revert (`keep_overrides = false`) clears the list.
+- `mark_removed(scene, e)` records a deletion (prefab parts only; never the instance root or user-added entities); `restore_removed` drops one; `removed_parts` lists the topmost deletions with names for the UI.
+- Nested prefabs and variants: `detect_nested_overrides` (Apply) records parts that resolving would create but the applied content lacks as deletions of that nested instance, so they survive later resolves. `unpack_instance` moves scene deletions inside nested parts onto the nested instances with their inner keys.
+- Studio: Delete on a prefab part records the deletion on its instance in the same undo step. The instance root's Overrides section lists "Deleted <name>" rows with Restore (undoable). Apply on the instance already writes the deletion into the prefab.
+
+Consequences: deleting a prefab part is now an override like any other and survives updates, saves and reloads. User-added children of a deleted part are deleted with it (as in the Studio before). Restoring a part restores the prefab's version of it, not the deleted state (undo restores that). Per-entity deletions at deeper prefab levels are only shown as the absence of the entity; the Overrides section lists scene-level deletions only.
+
 ### ADR-0477: World streamer walks cells in the world's order
 
 Status: Accepted (2026-12-19)

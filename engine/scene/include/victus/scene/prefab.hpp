@@ -56,6 +56,10 @@ struct PrefabOverride {
 struct PrefabInstance {
     Uuid prefab; // asset UUID of the .vprefab
     std::vector<PrefabOverride> overrides;
+    // Local uuids of prefab entities deleted from this instance (ADR-0478). Updating the instance
+    // does not bring them (or their prefab children) back; revert does. Saved as "removed", only
+    // when not empty, so instances without deletions keep their previous JSON.
+    std::vector<Uuid> removed;
 };
 
 struct PrefabPart {
@@ -216,6 +220,21 @@ struct PrefabEdit {
 [[nodiscard]] Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component,
                                                              std::size_t level, const PrefabLoader& load,
                                                              std::string_view field = {});
+// Records that the prefab part `e` was deleted from its instance on purpose (ADR-0478), so updates
+// keep it deleted. Call before destroying `e`. Returns false when `e` is not a part (an instance
+// root, an entity added under an instance, or not in an instance) or is already recorded.
+bool mark_removed(Scene& scene, Entity e);
+// Brings a deleted part back: drops `part` (a local uuid of the instance's prefab) from the
+// removed list of the instance rooted at `root`; the caller updates the instance afterwards.
+bool restore_removed(Scene& scene, Entity root, const Uuid& part);
+// The deleted parts of the instance rooted at `root` with their names in `prefab` (resolved),
+// topmost deletions only, in prefab order. Parts the prefab no longer has are skipped.
+struct RemovedPart {
+    Uuid part;
+    std::string name;
+};
+[[nodiscard]] std::vector<RemovedPart> removed_parts(const Scene& scene, Entity root, const Prefab& prefab);
+
 // Drops the scene override of `component` on `e`, whole and per field, or with `field` only that
 // field's override (the caller updates the instance afterwards).
 bool remove_override(Scene& scene, Entity e, std::string_view component, const Prefab& prefab, std::string_view field = {});

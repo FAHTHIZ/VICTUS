@@ -671,6 +671,62 @@ TEST_CASE("editor: prefabs are created, instantiated, overridden, applied, rever
     h.frames(1);
 }
 
+TEST_CASE("editor: deleting a prefab part keeps it deleted through updates, undo and Restore (ADR-0478)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Del", "Del", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const Entity lamp = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(lamp, "Lamp");
+    ed.rename(ed.create_entity(editor::Primitive::PointLight, lamp), "Bulb");
+    ed.rename(ed.create_entity(editor::Primitive::Cube, lamp), "Shade");
+    auto asset = ed.create_prefab(lamp);
+    REQUIRE(asset);
+    const Entity lamp2 = ed.instantiate_prefab(*asset);
+    REQUIRE_FALSE(lamp2.is_null());
+    const Uuid lamp2_id = s.uuid(lamp2);
+    const auto names = [&](Entity e) {
+        std::vector<std::string> out;
+        for (const Entity c : s.children(e)) out.push_back(s.world().get<Name>(c)->value);
+        return out;
+    };
+    REQUIRE(names(lamp2) == std::vector<std::string>{"Bulb", "Shade"});
+
+    // Delete the Shade of the second lamp: recorded on its instance, undo/redo round-trip.
+    ed.select(s.children(lamp2)[1]);
+    ed.delete_selected();
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb"});
+    CHECK(s.world().get<PrefabInstance>(s.find(lamp2_id))->removed.size() == 1);
+    ed.undo();
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb", "Shade"});
+    CHECK(s.world().get<PrefabInstance>(s.find(lamp2_id))->removed.empty());
+    ed.redo();
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb"});
+
+    // Applying a change from the first lamp updates the second, which keeps its Shade deleted.
+    const Entity lamp1 = s.find_by_name("Lamp");
+    s.world().get<LightComponent>(s.children(lamp1)[0])->intensity = 9.0f;
+    REQUIRE(ed.apply_prefab(lamp1).ok());
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb"});
+    CHECK(s.world().get<LightComponent>(s.children(s.find(lamp2_id))[0])->intensity == doctest::Approx(9.0f));
+    CHECK(names(lamp1) == std::vector<std::string>{"Bulb", "Shade"}); // the prefab still has it
+
+    // The inspector lists the deletion; Restore brings it back and can be undone.
+    ed.select(s.find(lamp2_id));
+    h.frames(2);
+    REQUIRE(ed.restore_prefab_part(s.find(lamp2_id), s.world().get<PrefabInstance>(s.find(lamp2_id))->removed[0]).ok());
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb", "Shade"});
+    ed.undo();
+    CHECK(names(s.find(lamp2_id)) == std::vector<std::string>{"Bulb"});
+
+    // Saved and reopened, the deletion is still there.
+    REQUIRE(ed.save_scene().ok());
+    h.frames(1);
+}
+
 TEST_CASE("editor: nested prefabs and variants stay linked, apply/revert at each level, cycles are refused") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;
