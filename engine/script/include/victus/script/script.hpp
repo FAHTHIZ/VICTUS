@@ -73,7 +73,9 @@
 // AI API (docs/AI.md; needs an ai::AiSystem bound to the scene): `entity:bb_get(key)`,
 // `entity:bb_set(key, value|nil)`, `entity:blackboard() -> {key = value}`,
 // `entity:perception() -> {target, visible, last_position, seen, heard, noise_position, ...}`,
-// `ai.available()`, `ai.report_noise(position, loudness?, source?)`. Behaviour tree `action`
+// `ai.available()`, `ai.report_noise(position, loudness?, source?)`, `ai.query(entity, spec)` ->
+// point, score or nil, reason (an environment query, ADR-0460: `spec` holds the `query` node's
+// fields; `around` and tests' `from` may also be vectors or entities). Behaviour tree `action`
 // leaves without a C++ action call `self:<action>(dt, first)` -> "running"|"success"|"failure"
 // and `self:on_task_abort(action)` when interrupted.
 //

@@ -264,6 +264,10 @@ public:
     // A sound at `position` heard by perceivers within their hearing range of it (plus `loudness`
     // metres). `source` is ignored by its own perception.
     void report_noise(math::Vec3 position, float loudness = 0.0f, Entity source = {});
+    // Runs an environment query for `e` now (ADR-0460), as the `query` node does. Keys are looked
+    // up in `extra` first, then in the entity's blackboard.
+    QueryResult query(scene::Scene& scene, Entity e, const EnvQuery& q,
+                      std::function<std::optional<math::Vec3>(std::string_view)> extra = {});
 
     // Perception, then behaviour trees.
     void update(scene::Scene& scene, float dt);

@@ -75,6 +75,7 @@ A `query` node (Studio: "Find Best Point", ADR-0460) looks for a good spot inste
 - Tests: `distance` (straight line from `from`, between `min` and `max`), `visible` (a physics ray between points `eye_height` above `from` and the candidate; `want: false` keeps hidden points) and `reachable` (a complete navmesh path from `from`, with its length between `min` and `max`). `from` defaults to `self`.
 - Scoring: every test filters. A `distance` or `reachable` test with `"prefer": "near"` or `"far"` also adds `weight` (default 1) times its value scaled to 0..1 across the surviving points. The highest total wins, and ties go to the earlier candidate.
 - The node succeeds after writing `key` and `<key>_score`. It fails when a key it reads is unset or no point passes. Pair it with `move_to` on the same key.
+- Scripts run the same query with `ai.query(entity, spec)`, which returns the point and its score, or `nil` and a reason. `spec` takes the node's fields, and `around` and each test's `from` may also be a vector or an entity: `local p = ai.query(self.entity, {radius = 6, tests = {{test = "visible", from = player, want = false}}})`. C++ calls `AiSystem::query(scene, entity, query)`.
 
 ## Perception
 

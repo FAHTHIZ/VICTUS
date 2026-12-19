@@ -2382,6 +2382,30 @@ return M
     CHECK(ps->heard);
     CHECK(ps->noise_position.z == doctest::Approx(-2.0f));
 
+    // ai.query: a literal vector, an entity and a blackboard key as references.
+    auto found = host->eval(R"lua(
+local g = scene.find("Bogus")
+g:bb_set("home", vector.create(1, 2, 3))
+local p, score = ai.query(g, {radius = 4, rings = 1, tests = {
+    {test = "distance", from = vector.create(10, 0, 0), prefer = "near"},
+    {test = "distance", from = scene.find("Player"), min = 3}}})
+assert(p and score, "a point")
+local q = ai.query(g, {around = "home", radius = 0, tests = {}})
+local none, why = ai.query(g, {tests = {{test = "distance", from = "ghost"}}})
+assert(none == nil and string.find(why, "ghost"), why)
+local empty, reason = ai.query(g, {radius = 1, tests = {{test = "distance", min = 50}}})
+assert(empty == nil and reason == "no point passed the tests", reason)
+assert(not pcall(ai.query, g, {generator = "sphere"}), "bad specs raise")
+return {p.x, p.z, q.x, q.y, q.z}
+)lua", &s);
+    if (!found.ok()) FAIL_CHECK(found.error().message);
+    REQUIRE(found.ok());
+    CHECK((*found)[0].as_float() == doctest::Approx(4.0f)); // nearest to (10, 0, 0) on the 4 m ring
+    CHECK((*found)[1].as_float() == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK((*found)[2].as_float() == doctest::Approx(1.0f));
+    CHECK((*found)[3].as_float() == doctest::Approx(2.0f));
+    CHECK((*found)[4].as_float() == doctest::Approx(3.0f));
+
     // Without an AI system the queries are harmless and writes report an error.
     Scene bare;
     const Entity lone = bare.create("Lone");
@@ -2390,6 +2414,7 @@ local e = scene.find("Lone")
 assert(not ai.available())
 assert(e:bb_get("x") == nil and e:perception() == nil and next(e:blackboard()) == nil)
 ai.report_noise(vector.create(0, 0, 0))
+assert(ai.query(e, {}) == nil)
 return pcall(function() e:bb_set("x", 1) end)
 )lua", &bare);
     REQUIRE(q.ok());

@@ -459,6 +459,73 @@ int ai_report_noise(lua_State* L) {
 }
 
 
+// ai.query(entity, spec) -> point, score | nil, reason. Runs an environment query (ADR-0460) for
+// the entity now. `spec` is the `query` node's fields as a table; `around` and each test's `from`
+// may be "self", a blackboard key, a vector or an entity.
+int ai_query(lua_State* L) {
+    auto& s = scene_of(L);
+    const Entity e = check_live(L, 1, s);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    auto* a = ai::ai_of(s);
+    if (!a) {
+        lua_pushnil(L);
+        lua_pushstring(L, "AI is not running in this scene");
+        return 2;
+    }
+    json::Value spec = to_json(L, 2);
+    if (!spec.is_object()) luaL_error(L, "ai.query: the query must be a table of fields");
+    // Literal positions and entities become private keys the query resolves first.
+    std::vector<math::Vec3> literals;
+    const auto literal = [&](int table, const char* field, json::Value& target) {
+        lua_getfield(L, table, field);
+        std::optional<math::Vec3> p;
+        if (lua_isvector(L, -1)) p = check_vec3(L, -1);
+        else if (const Entity t = opt_entity(L, -1); !t.is_null()) {
+            if (!s.world().alive(t)) luaL_error(L, "ai.query: \"%s\" entity was destroyed", field);
+            p = s.world_matrix(t).transform_point({});
+        }
+        lua_pop(L, 1);
+        if (!p) return;
+        target.set(field, std::format("$literal{}", literals.size()));
+        literals.push_back(*p);
+    };
+    literal(2, "around", spec);
+    lua_getfield(L, 2, "tests");
+    json::Array* tests_ptr = nullptr;
+    for (auto& [k, v] : spec.as_object())
+        if (k == "tests") {
+            if (v.is_object() && v.as_object().empty()) v = json::Value::array(); // {} is an empty list
+            if (v.is_array()) tests_ptr = &v.as_array();
+        }
+    if (lua_istable(L, -1) && tests_ptr) {
+        json::Array& tests = *tests_ptr;
+        for (int i = 0; i < static_cast<int>(tests.size()); ++i) {
+            lua_rawgeti(L, -1, i + 1);
+            if (lua_istable(L, -1) && tests[static_cast<std::size_t>(i)].is_object())
+                literal(lua_gettop(L), "from", tests[static_cast<std::size_t>(i)]);
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    auto q = ai::query_from_json(spec, "ai.query");
+    if (!q) luaL_error(L, "%s", q.error().message.c_str());
+    const ai::QueryResult r = a->query(s, e, *q, [&literals](std::string_view key) -> std::optional<math::Vec3> {
+        if (!key.starts_with("$literal")) return std::nullopt;
+        std::size_t i = 0;
+        for (char c : key.substr(8)) i = i * 10 + static_cast<std::size_t>(c - '0');
+        return i < literals.size() ? std::optional<math::Vec3>(literals[i]) : std::nullopt;
+    });
+    if (r.items.empty()) {
+        lua_pushnil(L);
+        lua_pushstring(L, r.error.empty() ? "no point passed the tests" : r.error.c_str());
+        return 2;
+    }
+    push_vec3(L, r.items.front().position);
+    lua_pushnumber(L, r.items.front().score);
+    return 2;
+}
+
+
 // ---- sequencer ----------------------------------------------------------------------------------
 
 // entity:play_sequence(path = nil) -> bool: (re)starts the entity's SequencePlayer (adding one
