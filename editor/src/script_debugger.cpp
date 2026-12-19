@@ -339,7 +339,7 @@ void Editor::draw_script_debugger() {
 
     // Call stack, variables, watches and breakpoints.
     ImGui::BeginChild("##dbg_side", ImVec2(0, 0));
-    if (ImGui::BeginTabBar("##dbg_tabs")) {
+    if (ImGui::BeginTabBar("##dbg_tabs", ImGuiTabBarFlags_DrawSelectedOverline)) {
         if (ImGui::BeginTabItem("Variables")) {
             if (!stop) {
                 ImGui::TextColored(tk::kTextMuted, "Variables show while the game is stopped.");

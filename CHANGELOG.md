@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Studio controller editor layers: add, rename, reorder and remove layers, weight, weight parameter, blend, additive reference and sync, a bone-mask tree from the character's skeleton (Mask, Exclude or Weight per bone, unknown names flagged) and editing of each layer's states and transitions (ADR-0489).
 - Studio animation controller editor: an Edit tab in the Animation window for states, blend spaces, transitions, conditions and parameters, with undo, live validation, Save with hot reload and New Controller; `animation::controller_edit.hpp` keeps references consistent on rename and delete (ADR-0488).
 - Studio IK rig: one-step humanoid IK targets, poles and head look-at, live edit-mode posing by moving targets, Keep Pose (ADR-0487).
 - Studio effect preview scrub bar: drag to any moment of a particle effect, deterministic replay of the same moment (ADR-0485).
@@ -143,6 +144,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Multiplayer encryption now uses the standard Noise_NX_25519_ChaChaPoly_BLAKE2b handshake through noise-c, the Noise reference implementation, instead of a handshake designed in-house (ADR-0467). The secure session version moves to 2, so clients built before this change cannot join newer servers. Pinned server keys, passwords and both channels work as before; the largest encrypted packet is 65,509 bytes.
 
 ### Fixed
+- In-window tab bars (Animation window, script debugger) mark the selected tab with the accent overline; the unselected tab used to look like the active one (ADR-0489).
 - Studio: the Animate workspace and `--show animation` bring the Animation panel in front of the Assets tab it shares a dock with.
 
 - World streaming: cells that unload in the same update now do so, and report `on_cell_unloaded`, in the world's cell order instead of hash order (ADR-0477).

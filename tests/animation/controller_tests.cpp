@@ -792,3 +792,59 @@ TEST_CASE("controller edit: parameters rename everywhere and refuse removal whil
     const Condition& g = c.transitions[2].conditions[0];
     CHECK(c.parameters[static_cast<std::size_t>(g.index)].name == "grounded");
 }
+
+TEST_CASE("controller edit: layers, bone masks and layer machines (ADR-0489)") {
+    auto parsed = Controller::parse(kEditable, "edit.vanim");
+    REQUIRE(parsed);
+    Controller c = **parsed;
+    const std::size_t layers = c.layers.size();
+    auto added = add_layer(c, unique_layer_name(c, "UpperBody"));
+    REQUIRE(added);
+    CHECK(c.layers[static_cast<std::size_t>(*added)].name == "UpperBody 2");
+    CHECK(c.layers.size() == layers + 1);
+    round_trips(c);
+    CHECK_FALSE(rename_layer(c, *added, "UpperBody").ok()); // taken
+    REQUIRE(rename_layer(c, *added, "Wave").ok());
+    CHECK_FALSE(add_layer(c, "Wave").ok());
+
+    // Mask: a node is in at most one list.
+    REQUIRE(set_layer_mask(c, *added, "Spine", MaskMode::Include).ok());
+    CHECK(layer_mask_mode(c.layers[static_cast<std::size_t>(*added)], "Spine") == MaskMode::Include);
+    REQUIRE(set_layer_mask(c, *added, "Spine", MaskMode::Weight, 0.3f).ok());
+    float w = 0;
+    CHECK(layer_mask_mode(c.layers[static_cast<std::size_t>(*added)], "Spine", &w) == MaskMode::Weight);
+    CHECK(w == doctest::Approx(0.3f));
+    CHECK(c.layers[static_cast<std::size_t>(*added)].mask.empty());
+    REQUIRE(set_layer_mask(c, *added, "Hand.L", MaskMode::Exclude).ok());
+    REQUIRE(set_layer_mask(c, *added, "Hand.L", MaskMode::None).ok());
+    CHECK(c.layers[static_cast<std::size_t>(*added)].exclude.empty());
+    round_trips(c);
+
+    // The layer machine takes the state and transition edits; parameters stay shared.
+    REQUIRE(edit_machine(c, *added, [](Controller& m) -> Status {
+        auto s = add_state(m, "Wave", "Idle");
+        if (!s) return s.error();
+        auto t = add_transition(m, 0, *s);
+        if (!t) return t.error();
+        return add_condition(m, *t, m.find_parameter("jump"));
+    }).ok());
+    const auto& machine = *c.layers[static_cast<std::size_t>(*added)].machine;
+    CHECK(machine.find_state("Wave") == 1);
+    CHECK(machine.transitions.size() == 1);
+    round_trips(c);
+    // A failed machine edit keeps the old machine.
+    const auto before = c.layers[static_cast<std::size_t>(*added)].machine;
+    CHECK_FALSE(edit_machine(c, *added, [](Controller& m) { return rename_state(m, 0, "Wave"); }).ok());
+    CHECK(c.layers[static_cast<std::size_t>(*added)].machine == before);
+    // A parameter added later reaches the new layer too.
+    REQUIRE(add_parameter(c, "wave", ParamType::Trigger));
+    CHECK(c.layers[static_cast<std::size_t>(*added)].machine->find_parameter("wave") >= 0);
+    round_trips(c);
+
+    REQUIRE(move_layer(c, *added, 0).ok());
+    CHECK(c.layers[0].name == "Wave");
+    round_trips(c);
+    REQUIRE(remove_layer(c, 0).ok());
+    CHECK(c.find_layer("Wave") < 0);
+    round_trips(c);
+}
