@@ -321,7 +321,7 @@ function(victus_fetch_enet)
     victus_third_party_tsan(victus_enet)
 endfunction()
 
-# Monocypher 4.0.2 (CC0-1.0 or BSD-2-Clause). https://monocypher.org/
+# Monocypher 4.0.3 (CC0-1.0 or BSD-2-Clause). https://monocypher.org/
 # X25519, BLAKE2b and XChaCha20-Poly1305 for encrypted, authenticated multiplayer sessions
 # (engine/net/src/secure.cpp, ADR-0028); BLAKE2b and Ed25519 for `.vpak` integrity and
 # signatures (ADR-0154). Compiled into a static library.
@@ -330,8 +330,8 @@ function(victus_fetch_monocypher)
         return()
     endif()
     FetchContent_Declare(monocypher
-        URL https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.2.tar.gz
-        URL_HASH SHA256=bc1ca30b1b2654e4e7daf2492c0d204200e55137f23fda6b7142fd7d523bd6b4
+        URL https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz
+        URL_HASH SHA256=a7cbae546fbdc489bca632c3747e1ceb8ca3d4bd39e2706a0916f28ccd280e50
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         SOURCE_SUBDIR victus_no_cmake)
     FetchContent_MakeAvailable(monocypher)

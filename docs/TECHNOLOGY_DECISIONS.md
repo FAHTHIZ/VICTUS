@@ -18,7 +18,7 @@ A candidate is not adopted until exact version, license, platform matrix and mai
 | Asset interchange | glTF 2.0 (cgltf 1.15); FBX and OBJ through ufbx 0.23.1. OpenUSD not evaluated | Accepted (ADR-0008, ADR-0173); USD open |
 | Audio | miniaudio 0.11.26 behind `victus::audio` | Accepted (ADR-0010) |
 | Scripting | Luau 0.747 (sandboxed VM, gradual types) behind `victus::script`; visual graphs compile to Luau | Accepted (ADR-0008, ADR-0058, ADR-0155) |
-| Networking | ENet 1.3.18 behind `net::Transport`; Monocypher 4.0.2 for encrypted sessions | Accepted (ADR-0020, ADR-0028) |
+| Networking | ENet 1.3.18 behind `net::Transport`; Monocypher 4.0.3 for encrypted sessions | Accepted (ADR-0020, ADR-0028) |
 
 The full list of pinned dependencies is printed by `python3 tools/deps/victus_deps.py list`.
 
