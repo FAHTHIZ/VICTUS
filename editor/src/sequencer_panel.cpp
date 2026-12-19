@@ -1379,7 +1379,7 @@ void Editor::draw_sequencer() {
         ImGui::DragFloat("Factor", &seq_scale_factor_, 0.01f, 0.01f, 100.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
         float first = std::numeric_limits<float>::max();
         for (const SeqKey& k : sequence_selected_keys())
-            if (const auto t = sequence_key_time(k)) first = std::min(first, *t);
+            if (const auto kt = sequence_key_time(k)) first = std::min(first, *kt);
         if (ImGui::Button("About First Key") && first < std::numeric_limits<float>::max()) {
             sequence_scale_selected(seq_scale_factor_, first);
             ImGui::CloseCurrentPopup();
