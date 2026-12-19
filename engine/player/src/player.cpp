@@ -38,6 +38,7 @@
 #include "victus/script/script.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -125,6 +126,18 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     if (!created_gpu) return std::move(created_gpu).error();
     std::unique_ptr<render::GpuContext> gpu = std::move(created_gpu).value();
     runtime::GpuAssetCache cache(*gpu, db->get());
+    // Software rasterisers (llvmpipe, SwiftShader, WARP) decode BC/ASTC on every sample, about 15x
+    // slower than RGBA8 (ADR-0435): decode once at load instead. VICTUS_COMPRESSED_TEXTURES=1
+    // keeps the compressed upload (tests of the compressed path).
+    {
+        render::DeviceProfile sw;
+        sw.gpu = dev->capabilities().driver_name;
+        if (render::classify_device(sw, render::QualityTier::High).family == render::GpuFamily::Software &&
+            std::getenv("VICTUS_COMPRESSED_TEXTURES") == nullptr) {
+            cache.set_allow_compressed(false);
+            VICTUS_LOG_INFO("player", "software GPU: compressed textures are decoded at load");
+        }
+    }
     const bool mobile = platform::Platform::is_mobile();
     const std::string quality_name = !o.quality.empty() ? o.quality
                                      : mobile           ? proj->settings().mobile_quality

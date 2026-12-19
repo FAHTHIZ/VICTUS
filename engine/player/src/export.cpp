@@ -6,6 +6,7 @@
 
 #include "victus/assets/database.hpp"
 #include "victus/assets/export_profile.hpp"
+#include "victus/assets/material.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/core/build_info.hpp"
 #include "victus/core/hash.hpp"
@@ -107,6 +108,27 @@ Result<ExportReport> export_game(const ExportOptions& o) {
 
     auto profile = assets::texture_export_profile(resolve_export_target(o.target, o.include_player));
     if (!profile) return std::move(profile).error();
+    if (!o.compress_textures) profile->compress_codecs.clear();
+    // Textures of linear-filtered materials are 3D surfaces: they may be block-compressed at
+    // export (ADR-0435). Sprites, UI and pixel-art (nearest-filtered) textures stay exact.
+    std::set<std::string> material_textures, exact_textures;
+    if (!profile->compress_codecs.empty()) {
+        for (const assets::AssetRecord& r : (*db)->records()) {
+            if (r.kind != assets::AssetKind::Material) continue;
+            auto m = assets::load_material_file((*db)->source_path(r));
+            if (!m) continue; // reported by validation below
+            auto& into = m->filter == assets::TextureFilter::Nearest ? exact_textures : material_textures;
+            for (const Uuid& t : {m->base_color_texture, m->metallic_roughness_texture, m->normal_texture, m->emissive_texture})
+                if (!t.is_nil()) into.insert(t.to_string());
+        }
+    }
+    // Encoded results are kept per cooked input, so re-exports do not encode again.
+    const fs::Path export_cache = proj->root() / ".victus" / "export_cache";
+    std::string profile_desc = std::format("v1|{}|{}|{}|{}|{}|{}|{}", profile->target, profile->max_size, profile->drop_desktop_codecs,
+                                           profile->drop_mobile_codecs, profile->rgba8_max_size, profile->compress_min_size,
+                                           build::version());
+    for (const assets::TextureCodec c : profile->compress_codecs) profile_desc += std::string("|") + assets::to_string(c);
+    const std::uint64_t profile_key = fnv1a64(profile_desc);
     report.target = profile->target;
     assets::TextureProfileStats profile_stats;
     pack::PackWriter pw;
@@ -131,7 +153,23 @@ Result<ExportReport> export_game(const ExportOptions& o) {
                 continue;
             }
             report.cooked_bytes_in += bytes->size();
-            auto shipped = assets::apply_texture_profile(*bytes, *profile, &profile_stats);
+            const std::string id = r.uuid.to_string();
+            const bool compressible = !profile->compress_codecs.empty() &&
+                                      (r.importer == "gltf" || (material_textures.contains(id) && !exact_textures.contains(id)));
+            const fs::Path cached = export_cache / std::format("{:016x}-{:016x}-{}.vcooked", fnv1a64(*bytes), profile_key,
+                                                               compressible ? "c" : "u");
+            Result<std::vector<std::uint8_t>> shipped = fs::read_binary(cached);
+            if (!shipped) {
+                const std::size_t before = profile_stats.textures_compressed;
+                shipped = assets::apply_texture_profile(*bytes, *profile, &profile_stats, compressible);
+                if (shipped && profile_stats.textures_compressed > before) {
+                    std::error_code cache_ec;
+                    std::filesystem::create_directories(export_cache, cache_ec);
+                    (void)fs::write_atomic(cached, *shipped); // a cache: failures only cost time
+                }
+            } else if (compressible) {
+                ++profile_stats.textures_cached;
+            }
             if (!shipped) {
                 errors.push_back(std::format("{}: export profile '{}': {}", r.path, profile->target, shipped.error().message));
                 continue;
@@ -442,6 +480,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     report.files = pw.size();
     report.payload_bytes = pw.payload_bytes();
     report.compressed_entries = ws.compressed_entries;
+    report.textures_compressed = profile_stats.textures_compressed + profile_stats.textures_cached;
     report.pack_bytes = sfs::file_size(report.pack, ec);
 
     // Validate the archive we just wrote (and its signature) before declaring success.
@@ -527,6 +566,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("cooked_bytes_shipped", static_cast<double>(report.cooked_bytes_out));
     manifest.set("textures_mips_dropped", static_cast<double>(profile_stats.levels_dropped));
     manifest.set("textures_rgba8_stripped", static_cast<double>(profile_stats.rgba8_stripped));
+    manifest.set("textures_compressed", static_cast<double>(profile_stats.textures_compressed + profile_stats.textures_cached));
     manifest.set("files", std::move(files));
     manifest.set("plugins", std::move(plugin_names));
     VICTUS_TRY_STATUS(fs::write_text_atomic(out / "export.json", json::stringify(manifest, true) + "\n"));

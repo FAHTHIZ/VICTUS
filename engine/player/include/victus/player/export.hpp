@@ -31,6 +31,10 @@ struct ExportOptions {
     // cooked cache as is, "desktop" drops ASTC, "android" ships ASTC at up to 1024 px (ADR-0149).
     // "auto" (default): "desktop" when the host's desktop player is shipped, else "all".
     std::string target{"auto"};
+    // Block-compress textures the target cannot sample compressed (ADR-0435): model textures and
+    // textures of linear-filtered materials get BC7 (desktop) or ASTC 4x4 (android), using about
+    // a quarter of the GPU memory. Results are cached in .victus/export_cache.
+    bool compress_textures{true};
     // Pack compression (ADR-0154): zstd per entry, entries that do not shrink by 3 % stay raw.
     bool compress{true};
     int compression_level{12};
@@ -50,6 +54,7 @@ struct ExportReport {
     std::string target{"all"};
     std::uint64_t cooked_bytes_in{0};  // cooked asset bytes before the target profile
     std::uint64_t cooked_bytes_out{0}; // ... and as packed
+    std::size_t textures_compressed{0}; // block-compressed by this export or its cache (ADR-0435)
     std::size_t compressed_entries{0};  // entries stored as zstd frames
     std::string signer;                // hex Ed25519 public key, empty when unsigned
     std::vector<std::string> warnings;
