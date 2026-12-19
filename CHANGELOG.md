@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Hardware validation (ADR-0459): `tools/hardware/run_validation.sh` builds Release on a Linux GPU machine and records the machine, drivers, the GPU suite on Vulkan and OpenGL ES, the full test suite, player and showcase screenshots and every benchmark into one dated results folder; it refuses to call a software-Vulkan run a hardware result. The manual `Hardware validation` workflow runs it on a self-hosted GPU runner. See `docs/HARDWARE_VALIDATION.md`.
 - Saved audio mix (ADR-0458): the Audio Mixer's Save to Project writes bus volumes, mutes, low-pass, reverb sends, ducking and reverb into `victus.project`; games start with it and restore its effects on every scene change, and the Studio keeps the mixer across Play.
 - FBX and OBJ parser fuzz cases (binary FBX, ASCII FBX, OBJ) in the robustness suite.
 - Studio 2 polish (ADR-0457): weather icons for Environment looks, word-boundary caption cuts, wrapping Audio Mixer strips and Character Creator presets, workspaces that open on their main tool, graph nodes Play Sequence, Stop Sequence, Report Noise and Find Child, and Studio 2 screenshots in the courses.

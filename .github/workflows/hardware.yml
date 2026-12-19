@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Physical-hardware validation (ADR-0459). Runs only when started by hand, on a self-hosted
+# runner registered on a GPU machine (cloud credits, a donated box or a lab VM). It never runs
+# on pull requests from forks: self-hosted runners must not execute untrusted code.
+name: Hardware validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "Self-hosted runner label of the GPU machine (e.g. gpu-nvidia, gpu-amd)"
+        required: true
+        default: gpu
+      bench_reps:
+        description: "Measured repetitions per benchmark case"
+        required: true
+        default: "15"
+      allow_software:
+        description: "Allow a run without a hardware Vulkan device (labelled as software in the summary)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-${{ inputs.runner_label }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: [self-hosted, Linux, "${{ inputs.runner_label }}"]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Run hardware validation
+        shell: bash
+        run: |
+          args=(--bench-reps "${{ inputs.bench_reps }}" --out "$RUNNER_TEMP/hardware-results")
+          if [ "${{ inputs.allow_software }}" = "true" ]; then args+=(--allow-software); fi
+          tools/hardware/run_validation.sh "${args[@]}"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/hardware-results/SUMMARY.md" ]; then
+            cat "$RUNNER_TEMP/hardware-results/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardware-${{ inputs.runner_label }}-${{ github.sha }}
+          path: ${{ runner.temp }}/hardware-results
+          retention-days: 90
