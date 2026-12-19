@@ -11,6 +11,7 @@
 // gravity, steps and collisions); other agents are placed on the navmesh surface directly.
 #pragma once
 #include "victus/core/result.hpp"
+#include "victus/navigation/grid2d.hpp"
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/scene/scene.hpp"
 
@@ -153,7 +154,12 @@ public:
     void debug_lines(std::vector<DebugLine>& out, bool include_paths = true) const;
     [[nodiscard]] const NavStats& stats() const noexcept { return stats_; }
 
+    // 2D (top-down) grid navigation for NavAgent2D entities, updated by update() (ADR-0440).
+    [[nodiscard]] Navigator2D& nav2d() noexcept { return nav2d_; }
+    [[nodiscard]] const Navigator2D& nav2d() const noexcept { return nav2d_; }
+
 private:
+    Navigator2D nav2d_;
     struct Impl;
     struct BuildJob;
     struct Cooked;

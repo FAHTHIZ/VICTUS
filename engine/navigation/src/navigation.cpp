@@ -1323,6 +1323,7 @@ AgentState NavigationSystem::agent_state(Entity agent) const {
 
 void NavigationSystem::update(Scene& scene, float dt) {
     VICTUS_PROFILE_SCOPE("navigation.update");
+    nav2d_.update(scene, dt);
     Impl& im = *impl_;
     ecs::World& w = scene.world();
     stats_.agents = stats_.moving = 0;
@@ -1535,6 +1536,22 @@ void register_components() {
             .field(&NavLinkComponent::radius, "radius", {.min = 0.05f, .max = 10, .speed = 0.01f, .tooltip = "How far from each end the navmesh may be (m)"})
             .field(&NavLinkComponent::bidirectional, "bidirectional", {.tooltip = "Off: agents only go from start to end, as for a drop"})
             .field(&NavLinkComponent::enabled, "enabled", {.tooltip = "Off: agents path as if the link were not there"})
+            .commit();
+        scene::Schema<NavGrid2DComponent>("NavGrid2D", "Navigation")
+            .field(&NavGrid2DComponent::cell_size, "cell_size", {.min = 0.01f, .max = 10, .speed = 0.005f, .tooltip = "World units per grid cell (keep at or below agent_radius)"})
+            .field(&NavGrid2DComponent::agent_radius, "agent_radius", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Clearance kept from obstacles"})
+            .field(&NavGrid2DComponent::diagonal, "diagonal", {.tooltip = "Allow diagonal moves (never through a blocked corner)"})
+            .field(&NavGrid2DComponent::layer_mask, "layer_mask", {.tooltip = "Collider layers that block", .hint = "bitmask16"})
+            .field(&NavGrid2DComponent::bounds_min, "bounds_min", {.speed = 0.1f, .tooltip = "Area covered; leave min = max for the obstacles' bounds plus the margin"})
+            .field(&NavGrid2DComponent::bounds_max, "bounds_max", {.speed = 0.1f})
+            .field(&NavGrid2DComponent::margin, "margin", {.min = 0, .max = 1000, .speed = 0.1f, .tooltip = "Free space added around the obstacles (automatic bounds)"})
+            .field(&NavGrid2DComponent::auto_rebuild, "auto_rebuild", {.tooltip = "Rebuild when static 2D colliders or tilemaps change"})
+            .commit();
+        scene::Schema<NavAgent2DComponent>("NavAgent2D", "Navigation")
+            .field(&NavAgent2DComponent::speed, "speed", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Units per second"})
+            .field(&NavAgent2DComponent::stopping_distance, "stopping_distance", {.min = 0, .max = 100, .speed = 0.01f})
+            .field(&NavAgent2DComponent::rotate, "rotate", {.tooltip = "Turn (about Z) to face the movement direction"})
+            .field(&NavAgent2DComponent::repath_interval, "repath_interval", {.min = 0, .max = 60, .speed = 0.01f, .tooltip = "Seconds between re-plans while walking (0 = only when the grid changes)"})
             .commit();
     });
 }

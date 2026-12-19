@@ -881,6 +881,7 @@ int terrain_brush(lua_State* L);
 int terrain_reset(lua_State* L);
 int nav_available(lua_State* L);
 int nav_find_path(lua_State* L);
+int nav_find_path_2d(lua_State* L);
 int nav_nearest(lua_State* L);
 int nav_raycast(lua_State* L);
 int nav_random_point(lua_State* L);
