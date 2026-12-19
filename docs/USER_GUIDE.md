@@ -356,6 +356,10 @@ Ready-made effects: in the Hierarchy's Add menu choose World and Effects > Parti
 
 Distance fog (`fog_mode` on the Environment) also covers particles, trails, rain and snow: alpha particles fade to the fog colour and additive ones (fire, sparks) fade out.
 
+### Post-process volumes
+
+To change the look in one part of a level (a dark cave, a smoky bar, a cold exterior), add a `PostProcessVolume` (Add Component > Rendering) to an entity and size its box with `size` and the entity's scale; the box is outlined when selected. While the camera is inside, every group the volume overrides replaces the scene `Environment`'s values: exposure, colour grading (saturation, contrast, white balance), vignette, bloom, lens effects (distortion, chromatic aberration, film grain), distance fog (colour, start/end, density; the fog mode stays the Environment's) and ambient occlusion. Groups that are not ticked keep the Environment's values. Within `blend_distance` metres outside the box it fades in, so walking into the cave darkens and desaturates gradually; `weight` sets how strongly it applies. Tick `global` for a volume that applies everywhere (for a mood change you turn on from a script), and use `priority` when volumes overlap: higher ones apply on top. Volumes need the scene to have an `Environment`.
+
 ### Volumetric fog
 
 Contact shadows: on the scene's `Environment`, set `contact_shadow_length` (metres, 0 = off; the 3D templates use 0.3) to add short, sharp sun shadows where the shadow map is too coarse: under feet, between stacked crates, in cracks and around small props. They are traced through the depth buffer on screen, so they only come from objects you can see; raise `contact_shadow_thickness` if thin objects leak light, lower it if shadows appear behind objects. They run on the High and Ultra tiers (12 and 16 steps) and show as `contact_shadows` in `--render-report`.

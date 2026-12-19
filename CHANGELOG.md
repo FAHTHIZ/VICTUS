@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Post-process volumes (like Unity's Volume and Unreal's PostProcessVolume): a `PostProcessVolume` box, or a global one, overrides exposure, colour grading, vignette, bloom, lens effects, distance fog and ambient occlusion while the camera is inside, fading in over `blend_distance`, with `weight` and `priority` for overlapping volumes (ADR-0418).
 - NavLink component (like Unity's NavMesh Link and Unreal's Nav Link Proxy): agents path across gaps, off ledges and up ladders between its start and end points, one-way or both ways, in single-tile and tiled navmeshes, including CharacterController agents; the navmesh view draws links and `entity:nav_state().on_link` reports a crossing (ADR-0417).
 - `victus strings <project> [--write]` adds every dialogue `#id` (and `speaker.<Name>`) missing from the default locale's string table, with the screenplay text, without changing existing entries; it exits 3 when keys are missing so CI can catch them (ADR-0416).
 - Dialogue localization: `.vdlg` lines and choices take `#id=key` string ids that the Conversation behaviour translates from the project's string tables (falling back to the screenplay text), speaker names translate through `speaker.<Name>`, `{expr}` works inside translations, `victus check` warns about ids missing from the default locale, and `DialogueRunner::set_translator` / `dialogue_strings()` expose this to C++ (ADR-0415).
