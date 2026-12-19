@@ -209,6 +209,7 @@ private:
     Dependencies deps_;
     StreamerSettings settings_;
     std::unordered_map<Uuid, Cell, UuidHash> cells_;
+    std::vector<Cell*> order_; // cells_ in the world's cell order; updates walk this
     jobs::Counter counter_;
     StreamerStats totals_;
     float pressure_{0};

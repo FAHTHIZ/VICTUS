@@ -226,7 +226,11 @@ struct WorldStreamer::Job {
 
 WorldStreamer::WorldStreamer(WorldDesc world, fs::Path root, jobs::JobSystem* jobs, Dependencies deps, StreamerSettings settings)
     : world_(std::move(world)), root_(std::move(root)), jobs_(jobs), deps_(std::move(deps)), settings_(settings) {
-    for (const CellDesc& d : world_.cells) cells_[d.id].desc = &d;
+    for (const CellDesc& d : world_.cells) {
+        Cell& c = cells_[d.id];
+        if (!c.desc) order_.push_back(&c); // the world's cell order (ADR-0477)
+        c.desc = &d;
+    }
 }
 
 WorldStreamer::~WorldStreamer() { wait_idle(); }
@@ -401,7 +405,8 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
     const float squeeze = 1.0f - pressure_ * (1.0f - std::clamp(settings_.pressure_min_scale, 0.0f, 1.0f));
     const float ahead = pressure_ > 0.0f || !std::isfinite(settings_.prefetch_seconds) ? 0.0f : std::max(settings_.prefetch_seconds, 0.0f);
     std::uint32_t prefetching = 0;
-    for (auto& [id, cell] : cells_) {
+    for (Cell* each : order_) { // world order: unloads and their events are deterministic
+        Cell& cell = *each;
         collect(cell);
         const float radius = cell.desc->load_radius > 0.0f ? cell.desc->load_radius : world_.load_radius;
         float nearest = std::numeric_limits<float>::infinity(); // in units of each source's radius
@@ -478,7 +483,8 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
     // Activate cells whose dependencies are resident, nearest first (the to_load order is stale
     // for cells that waited, so sort the waiting ones by distance again).
     std::vector<Want> ready;
-    for (auto& [id, cell] : cells_) {
+    for (Cell* each : order_) {
+        Cell& cell = *each;
         if (cell.state != CellState::Waiting) continue;
         bool all = true;
         if (deps_.ready)
@@ -510,7 +516,8 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
 }
 
 void WorldStreamer::unload_all(scene::Scene& scene) {
-    for (auto& [id, cell] : cells_) {
+    for (Cell* each : order_) {
+        Cell& cell = *each;
         switch (cell.state) {
         case CellState::Active: deactivate(scene, cell); break;
         case CellState::Loading:
