@@ -350,6 +350,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     input.set_clipboard_platform((*plat).get());
     bool text_input_on = false;
     gameplay::Simulation sim;
+    // Smooth fixed-step motion on real-time displays (ADR-0432); captures and network sessions
+    // keep the exact simulated poses.
+    sim.interpolate = o.max_frames == 0 && o.replay.empty() && o.record.empty() && !o.host && o.connect.empty();
     sim.jobs = &workers; // parallel systems (ADR-0305); `workers` outlives `sim`
     gameplay::add_builtin_systems(sim);
     gameui::add_ui_systems(sim);

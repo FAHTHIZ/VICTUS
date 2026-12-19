@@ -331,6 +331,7 @@ int main(int argc, char** argv) {
     }
     const auto record_every = static_cast<std::uint64_t>(std::max(1.0, args.get_number("record-every", 1)));
     const bool fixed_clock = demo || record;
+    ed.set_play_interpolation(max_frames == 0 && !fixed_clock); // ADR-0432: real-time play only
     std::uint64_t demo_frames = 0, clock_frames = 0;
     std::vector<std::uint8_t> record_pixels;
 
