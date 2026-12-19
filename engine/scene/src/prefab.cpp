@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstring>
 #include <format>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -252,6 +254,80 @@ void collect_parts(const Scene& scene, Entity e, std::unordered_map<Uuid, Entity
     }
 }
 
+
+// ---- field paths (ADR-0482): "field" or "field[index]" ------------------------------------------
+
+struct FieldPath {
+    std::string_view name;
+    std::optional<std::size_t> index;
+};
+FieldPath parse_field(std::string_view f) {
+    if (f.size() < 4 || f.back() != ']') return {f, std::nullopt};
+    const std::size_t open = f.rfind('[');
+    if (open == std::string_view::npos || open == 0) return {f, std::nullopt};
+    std::size_t i = 0;
+    const std::string_view digits = f.substr(open + 1, f.size() - open - 2);
+    const auto r = std::from_chars(digits.data(), digits.data() + digits.size(), i);
+    if (r.ec != std::errc{} || r.ptr != digits.data() + digits.size()) return {f, std::nullopt};
+    return {f.substr(0, open), i};
+}
+// True when an override of `outer` decides `inner` too: the whole component, the same field, or
+// the whole array an element belongs to.
+bool covers(std::string_view outer, std::string_view inner) {
+    if (outer.empty() || outer == inner) return true;
+    const FieldPath o = parse_field(outer), i = parse_field(inner);
+    return !o.index && i.index && o.name == i.name;
+}
+// Arrays whose elements are lists or objects (points, keys, slots) are overridden element by
+// element; arrays of numbers (vectors, colours) are one value.
+bool element_wise(const Value& a) {
+    if (!a.is_array() || a.size() == 0) return false;
+    for (const Value& x : a.as_array())
+        if (x.is_number() || x.is_bool() || x.is_null()) return false;
+    return true;
+}
+const Value* field_at(const Value& comp, std::string_view f) {
+    if (!comp.is_object()) return nullptr;
+    const FieldPath p = parse_field(f);
+    const Value* v = comp.find(p.name);
+    if (!v || !p.index) return v;
+    if (!v->is_array() || *p.index >= v->size()) return nullptr;
+    return &v->as_array()[*p.index];
+}
+// Writes `value` at `f`; false when an element's array is missing or too short.
+bool set_field_at(Value& comp, std::string_view f, Value value) {
+    if (!comp.is_object()) return false;
+    const FieldPath p = parse_field(f);
+    if (!p.index) {
+        comp.set(std::string(p.name), std::move(value));
+        return true;
+    }
+    const Value* have = comp.find(p.name);
+    if (!have || !have->is_array() || *p.index >= have->size()) return false;
+    Value arr = *have;
+    arr.as_array()[*p.index] = std::move(value);
+    comp.set(std::string(p.name), std::move(arr));
+    return true;
+}
+// The fields of one component that differ between two snapshots; nullopt when the component's
+// shape changed (fields added or removed), which only a whole-component override can keep.
+std::optional<std::vector<std::string>> changed_fields(const Value& was, const Value& is) {
+    if (!was.is_object() || !is.is_object() || was.size() != is.size()) return std::nullopt;
+    for (const auto& kv : is.as_object())
+        if (!was.find(kv.first)) return std::nullopt;
+    std::vector<std::string> out;
+    for (const auto& [f, v] : is.as_object()) {
+        const Value& w = *was.find(f);
+        if (w == v) continue;
+        if (element_wise(v) && w.is_array() && w.size() == v.size()) {
+            for (std::size_t i = 0; i < v.size(); ++i)
+                if (!(w.as_array()[i] == v.as_array()[i])) out.push_back(std::format("{}[{}]", f, i));
+        } else {
+            out.push_back(f);
+        }
+    }
+    return out;
+}
 } // namespace
 
 // ---- serialization -----------------------------------------------------------------------------
@@ -508,8 +584,9 @@ bool mark_override(Scene& scene, Entity e, std::string_view component, const Pre
     auto& list = scene.world().get<PrefabInstance>(root)->overrides;
     const auto same = [&](const PrefabOverride& x) { return x.part == src && x.component == component; };
     for (const auto& x : list)
-        if (same(x) && (x.field.empty() || x.field == field)) return false; // already covered
-    if (field.empty()) std::erase_if(list, same); // the whole component now decides
+        if (same(x) && covers(x.field, field)) return false; // already covered
+    // The whole component, or a whole array, now decides its fields or elements.
+    std::erase_if(list, [&](const PrefabOverride& x) { return same(x) && covers(field, x.field); });
     list.push_back({src, std::string(component), std::string(field)});
     return true;
 }
@@ -520,16 +597,12 @@ std::vector<std::pair<std::string, std::string>> override_changes(const Value& b
     const Value& oc = before["components"];
     const Value& nc = after["components"];
     const auto fields_changed = [&](const std::string& k, const Value& was, const Value& is) {
-        bool same_shape = was.is_object() && is.is_object() && was.size() == is.size();
-        if (same_shape)
-            for (const auto& kv : is.as_object())
-                if (!was.find(kv.first)) same_shape = false;
-        if (!same_shape) {
+        const auto fields = changed_fields(was, is);
+        if (!fields) {
             changed.emplace_back(k, std::string{});
             return;
         }
-        for (const auto& [f, v] : is.as_object())
-            if (!(*was.find(f) == v)) changed.emplace_back(k, f);
+        for (const std::string& f : *fields) changed.emplace_back(k, f);
     };
     if (nc.is_object())
         for (const auto& [k, v] : nc.as_object()) {
@@ -548,7 +621,8 @@ bool is_field_overridden(const Scene& scene, Entity e, std::string_view componen
     if (root.is_null()) return false;
     const Uuid src = part_source(scene, e, prefab);
     for (const auto& x : scene.world().get<PrefabInstance>(root)->overrides)
-        if (x.part == src && x.component == component && (x.field.empty() || x.field == field)) return true;
+        if (x.part == src && x.component == component && (covers(x.field, field) || (!field.empty() && covers(field, x.field))))
+            return true; // the field itself, the whole component, or (for an array) one of its elements
     return false;
 }
 
@@ -651,7 +725,7 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
             if (o.field.empty()) {
                 k.present = true;
                 k.value = *c;
-            } else if (const Value* f = c->is_object() ? c->find(o.field) : nullptr) {
+            } else if (const Value* f = field_at(*c, o.field)) {
                 k.present = true;
                 k.value = *f;
             }
@@ -707,10 +781,10 @@ Status update_instance(Scene& scene, Entity root, const Prefab& prefab, bool kee
         // has stays removed; a field the instance no longer has takes the prefab's value).
         for (const Kept& k : kept) {
             if (k.key.part != local || k.key.field.empty() || !k.present) continue;
+            // An element (ADR-0482) the prefab's array no longer has is dropped with it.
             if (const Value* comp = comps.find(k.key.component); comp && comp->is_object()) {
                 Value merged = *comp;
-                merged.set(k.key.field, k.value);
-                comps.set(k.key.component, std::move(merged));
+                if (set_field_at(merged, k.key.field, k.value)) comps.set(k.key.component, std::move(merged));
             }
         }
         s.set("components", std::move(comps));
@@ -983,15 +1057,15 @@ Status detect_nested_overrides(Prefab& prefab, const PrefabLoader& load, const U
         };
         // Both sides have the component: only the fields that differ are overridden (ADR-0292).
         const auto add_fields = [&](const Uuid& part, std::string_view comp, const Value& va, const Value& vb) {
-            if (!va.is_object() || !vb.is_object()) return add(part, comp);
-            for (const auto& kv : vb.as_object())
-                if (!va.find(kv.first)) return add(part, comp); // a field went away: not a field-level edit
-            for (const auto& [f, v] : va.as_object()) {
-                if (const Value* b = vb.find(f); b && *b == v) continue;
-                PrefabOverride o{part, std::string(comp), f};
-                if (find_override(overrides, part, comp) == overrides.end() &&
-                    std::find(overrides.begin(), overrides.end(), o) == overrides.end())
-                    overrides.push_back(std::move(o));
+            const auto fields = changed_fields(vb, va); // from what resolving gives to the content
+            if (!fields) return add(part, comp); // a field came or went: not a field-level edit
+            for (const std::string& f : *fields) {
+                if (std::any_of(overrides.begin(), overrides.end(), [&](const PrefabOverride& o) {
+                        return o.part == part && o.component == comp && covers(o.field, f);
+                    }))
+                    continue;
+                std::erase_if(overrides, [&](const PrefabOverride& o) { return o.part == part && o.component == comp && covers(f, o.field); });
+                overrides.push_back({part, std::string(comp), f});
             }
         };
         for (const Entity x : members) {
@@ -1208,7 +1282,8 @@ bool remove_override(Scene& scene, Entity e, std::string_view component, const P
     const Uuid src = part_source(scene, e, prefab);
     auto& list = scene.world().get<PrefabInstance>(root)->overrides;
     if (field.empty()) return erase_overrides(list, src, component);
-    return std::erase_if(list, [&](const PrefabOverride& o) { return o.part == src && o.component == component && o.field == field; }) > 0;
+    // A whole array's revert takes its element overrides with it (ADR-0482).
+    return std::erase_if(list, [&](const PrefabOverride& o) { return o.part == src && o.component == component && covers(field, o.field); }) > 0;
 }
 
 Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::string_view component, std::size_t level,
@@ -1229,10 +1304,11 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
     // A field apply (ADR-0299) writes one top-level field of the component and leaves the others
     // (and their overrides) as they are.
     const bool one_field = !field.empty() && !is_name;
-    if (one_field && !(found && found->is_object() && found->find(field)))
+    if (one_field && !(found && field_at(*found, field)))
         return make_error(ErrorCode::InvalidArgument, std::format("apply_override: {} has no field '{}'", component, field));
     const Value whole = found ? *found : Value();
-    Value value = one_field ? *found->find(field) : whole;
+    Value value = one_field ? *field_at(*found, field) : whole;
+    const std::string field_name(parse_field(field).name);
     std::unordered_map<std::string, std::string> map;
     std::unordered_set<std::string> instance_ids;
     {
@@ -1274,7 +1350,12 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
                 const Value* have = s["components"].find(component);
                 Value comp = have && have->is_object() ? *have : whole; // a level without it gets all of it
                 if (!(have && have->is_object())) remap_strings(comp, map);
-                comp.set(field, value);
+                if (!set_field_at(comp, field, value)) {
+                    // This level's array lacks the element: it takes the instance's whole array.
+                    Value arr = *found->find(field_name);
+                    remap_strings(arr, map);
+                    comp.set(field_name, std::move(arr));
+                }
                 set_component(s, component, std::move(comp));
             } else if (found) set_component(s, component, value);
             else erase_component(s, component);
@@ -1289,9 +1370,11 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
                         const auto same = [&](const PrefabOverride& o) {
                             return o.part == next && o.component == component && o.field == field;
                         };
+                        const auto covered = [&](const PrefabOverride& o) {
+                            return o.part == next && o.component == component && covers(o.field, field);
+                        };
                         if (j < level) std::erase_if(inst.overrides, same);
-                        else if (find_override(inst.overrides, next, component) == inst.overrides.end() &&
-                                 std::find_if(inst.overrides.begin(), inst.overrides.end(), same) == inst.overrides.end())
+                        else if (std::none_of(inst.overrides.begin(), inst.overrides.end(), covered))
                             inst.overrides.push_back({next, std::string(component), std::string(field)});
                         return;
                     }
@@ -1309,7 +1392,7 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
     auto& list = scene.world().get<PrefabInstance>(root)->overrides;
     if (one_field)
         std::erase_if(list, [&](const PrefabOverride& o) {
-            return o.part == (*levels)[0].local && o.component == component && o.field == field;
+            return o.part == (*levels)[0].local && o.component == component && covers(field, o.field);
         });
     else erase_overrides(list, (*levels)[0].local, component);
     return edits;

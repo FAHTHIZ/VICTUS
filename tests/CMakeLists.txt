@@ -42,7 +42,7 @@ victus_add_test(victus_scene_tests
     SOURCES
         scene/migration_tests.cpp
         scene/prefab_nested_tests.cpp
-        scene/prefab_removed_tests.cpp
+        scene/prefab_removed_tests.cpp scene/prefab_element_tests.cpp
         scene/prefab_tests.cpp
         scene/scene_tests.cpp
     DEPS VICTUS::Scene
