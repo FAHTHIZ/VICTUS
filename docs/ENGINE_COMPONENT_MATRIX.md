@@ -11,7 +11,7 @@ This is the first deliverable of the ownership programme. Update it as evidence 
 | 1 | `main` CI has not been green since 2026-11-30, and no release has been tagged, so there are no downloadable binaries | M | CI fixed: run 50453127103 (`9c53d6ee`) passed every job on Linux, Windows and macOS (macOS Debug still running at the time of writing); main runs are no longer cancelled by later pushes. Release dry run 50450903614 built Linux and Windows; no release is tagged yet |
 | 2 | The packaged Studio's Samples page was empty | S | Fixed (samples are found beside `bin/`) |
 | 3 | Studio fails silently when it cannot start (for example, without Vulkan) | S | Fixed: startup failures show a dialog with the reason and what to try (`fail_startup`, `editor::startup_error_text`), and the Studio is a GUI executable on Windows (ADR-0433) |
-| 4 | Security pin bumps: Monocypher 4.0.3 (Ed25519 timing leak), zstd 1.6.0, ufbx 0.25.0, SDL 3.4.22, stb | S each | Monocypher, zstd, SDL and ufbx done (ufbx with FBX/OBJ fuzz cases); stb open |
+| 4 | Security pin bumps: Monocypher 4.0.3 (Ed25519 timing leak), zstd 1.6.0, ufbx 0.25.0, SDL 3.4.22, stb | S each | Monocypher, zstd, SDL, ufbx (with FBX/OBJ fuzz cases) and stb (`21866938`, stb_image 2.34) done |
 | 5 | D3D12 is unusable because no DXIL is generated, so Windows runs on Vulkan only, and docs claim D3D12 | L | Open |
 | 6 | No GPU tests on Windows CI (mesa-dist-win lavapipe is the candidate) | S/M | Open |
 | 7 | Fixed-step physics has no render interpolation, so motion judders on screens that are not 60 Hz | M | Fixed (ADR-0432) |
@@ -257,7 +257,7 @@ Every item is verifiable on Linux with no physical GPU (lavapipe), except where 
 | SDL_shadercross (candidate) | none | commit `45ffcfb83004` (2026-12-18), no tags | No release yet |
 | cgltf | v1.15 | [v1.15](https://github.com/jkuhlmann/cgltf/releases) (2025-02-09) | Current tag; 4 CVEs mitigated locally; "1.16 fix" claim UNVERIFIED |
 | ufbx | v0.25.0 | [v0.25.0](https://github.com/ufbx/ufbx) (2026-12-13) | Current (bumped 2026-12-19) |
-| stb | `9600522d` (2026-11-12) | master (2026-12-11), +22 commits | Behind (image decoder fixes) |
+| stb | `21866938` (2026-12-11) | master (2026-12-11) | Current (bumped 2026-12-19) |
 | meshoptimizer | v1.3 | v1.3 (2026-09-25) | Current |
 | astcenc | 5.7.1 | 5.7.1 | Current |
 | bc7enc_rdo | `b9438627` | same (2026-07-31) | Current (no releases) |

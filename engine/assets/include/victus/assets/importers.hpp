@@ -98,7 +98,7 @@ struct ImportResult {
 };
 
 inline constexpr std::uint32_t kTextureImporterVersion = 5; // v5: IES profiles; v2: HDR (.hdr) sources keep linear float data; v3: BC/ASTC variants; v4: alpha_coverage_cutoff
-inline constexpr std::uint32_t kModelImporterVersion = 11; // v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
+inline constexpr std::uint32_t kModelImporterVersion = 12; // v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
 
 [[nodiscard]] Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSettings& settings);
 // HDR (.hdr) sources: half-float pixels (limited to max_size x max_size/2), SH9 irradiance and a
@@ -113,6 +113,11 @@ inline constexpr std::uint32_t kModelImporterVersion = 11; // v11: corrective sh
 // Clears the RGBA8 pixels of levels larger than `max_size` when a compressed variant holds them
 // (0, HDR textures and textures without a full variant are left alone).
 void strip_rgba8_levels(CookedTexture& texture, std::uint32_t max_size);
+
+// KHR_texture_transform applied to one glTF texture coordinate (top-left origin):
+// uv' = offset + R(rotation) * (scale * uv), with the rotation counter-clockwise in UV space as in
+// the extension's worked example. The importer bakes this into TEXCOORD_0 (ADR-0465).
+[[nodiscard]] math::Vec2 gltf_texture_transform_uv(math::Vec2 uv, math::Vec2 offset, float rotation, math::Vec2 scale);
 
 // Imports .gltf (with external or data-URI buffers/images) and .glb. External files must
 // resolve inside `sandbox_root`; remote URIs and absolute paths are rejected.
