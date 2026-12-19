@@ -307,6 +307,19 @@ std::vector<NodeDesc> build_library() {
     stmt("ai.report_noise", "Navigation", "Report Noise",
          {make_pin("position", T::Vector, vec(0, 0, 0)), make_pin("loudness", T::Number, 1)}, {},
          "ai.report_noise({position}, {loudness}, self.entity)", "Makes a noise that AI with hearing Perception can hear and investigate");
+    // Environment queries (ADR-0460): `from` takes a position or an entity.
+    stmt("ai.find_cover", "Navigation", "Find Cover",
+         {self_entity, make_pin("from", T::Any, vec(0, 0, 10)), make_pin("radius", T::Number, 8)},
+         {make_pin("found", T::Bool), make_pin("point", T::Vector)},
+         "do local p = ai.available() and ai.query({entity}, {radius = {radius}, tests = {{test = \"visible\", from = {from}, "
+         "want = false}, {test = \"distance\", prefer = \"near\"}}}) or nil; {=found} = p ~= nil; {=point} = p or vector.zero end",
+         "Finds the nearest point within radius that cannot be seen from a position or entity (physics walls block sight)");
+    stmt("ai.find_point_away", "Navigation", "Find Point Away",
+         {self_entity, make_pin("from", T::Any, vec(0, 0, 0)), make_pin("radius", T::Number, 8)},
+         {make_pin("found", T::Bool), make_pin("point", T::Vector)},
+         "do local p = ai.available() and ai.query({entity}, {radius = {radius}, tests = {{test = \"distance\", from = {from}, "
+         "prefer = \"far\"}, {test = \"reachable\"}}}) or nil; {=found} = p ~= nil; {=point} = p or vector.zero end",
+         "Finds the reachable point within radius farthest from a position or entity, for fleeing");
 
     auto pure = [&](std::string type, std::string category, std::string title, std::vector<PinDesc> ins, std::vector<PinDesc> outs,
                     std::vector<std::string> code, std::string tip = {}) {
