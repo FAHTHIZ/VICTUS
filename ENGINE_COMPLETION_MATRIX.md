@@ -44,7 +44,7 @@
 | Visual scripting (`graph`) | Beta | P | Y | Y | Y | Y | Y | P | P | Y | P | P | Y | `tests/graph` (6 cases, document model alone, headless), `tests/script/graph_tests.cpp` (16 cases, compile and run in the script host), 3 GPU-free material-graph cases in `tests/render/gpu_material_graph_tests.cpp` | Debugging/stepping parity with Luau; no performance budget for wide graphs or Studio editing of large graphs (chain graphs are gated, ADR-0474) |
 | Behaviours, gameplay framework (`gameplay`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 34 tests | - |
 | In-game UI (`gameui`, `text`) | Usable | P | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | gameui 20, text 14 | SDF text, CJK/system font fallback, R8 atlas |
-| Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests | Lip sync beyond English |
+| Dialogue and localization | Usable | Y | Y | Y | Y | Y | Y | P | P | Y | - | P | Y | Script tests; nested-choice tests (ADR-0481) | Lip sync beyond English |
 | Sequencer and cinematics (`sequencer`) | Experimental | P | Y | Y | Y | Y | Y | P | P | P | N | P | Y | 15 tests + editor tests (key clipboard and scaling, ADR-0480) | Curve editor multi-select; camera rails |
 | Networking and multiplayer (`net`) | Experimental | P | Y | P | Y | Y | Y | P | Y | P | P | N | Y | 39 net cases plus the Noise vector test | Cryptographer review of the unreliable-key step on top of Noise NX (ADR-0467); interest management |
 | Studio editor (`editor`, `ui`) | Usable on Linux | P | Y | Y | P | - | Y | Y | Y | Y | P | P | Y | editor + studio_ux tests (GPU) | Real-time collaboration; undo for every panel; Windows/macOS interactive use |
@@ -107,3 +107,4 @@ Ordered by the priorities of the completion mission: foundations and security fi
 | 2026-12-19 | ADR-0479 commit | FABRIK chain pole and per-joint limits; limits on both passes fix a stall (1.16 m short before, 3e-5 m after, 40 degree 4-bone case) | `victus_animation_tests` 128/128 cases, 27,542 assertions (local headless Release) |
 | 2026-12-19 | ADR-0478 follow-up | Studio test for deleted prefab parts run locally | `victus_editor_tests` sequencer and prefab cases 10/10, 670 assertions (Vulkan on llvmpipe, Release), including the ADR-0478 case |
 | 2026-12-19 | ADR-0480 commit | Sequencer key clipboard (copy, paste at playhead) and selection scaling with slope adjustment | `editor: sequencer copy, paste and scale of a key selection (ADR-0480)` 54/54 assertions (Vulkan on llvmpipe, Release) |
+| 2026-12-19 | ADR-0481 commit | Dialogue choices with nested content (lines, branches, nested choices) | `victus_gameplay_tests` 37/37 cases, 1181 assertions; script conversation/dialogue cases 113/113 assertions (local headless Release) |
