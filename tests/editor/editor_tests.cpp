@@ -3031,6 +3031,81 @@ TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
 #endif
 }
 
+TEST_CASE("editor: sequencer multi-key and box selection (ADR-0464)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MultiKey", "MultiKey", "3d").ok());
+    h.frames(1);
+    auto& ed = *h.ed;
+    using sequencer::TrackType;
+    using SeqKey = editor::Editor::SeqKey;
+    using SeqChannel = editor::Editor::SeqChannel;
+    auto path = ed.create_sequence("sequences/multi.vseq", 4.0f);
+    REQUIRE(path.ok());
+    REQUIRE(ed.open_sequence(*path).ok());
+    const int a = ed.sequence_add_track(TrackType::Event);
+    const int b = ed.sequence_add_track(TrackType::Event);
+    for (float t : {0.5f, 1.0f, 1.5f}) REQUIRE(ed.sequence_add_key(a, t, "a").valid());
+    for (float t : {1.0f, 2.0f}) REQUIRE(ed.sequence_add_key(b, t, "b").valid());
+    const auto times = [&](int track) {
+        std::vector<float> out;
+        for (const auto& k : ed.editing_sequence()->tracks[static_cast<std::size_t>(track)].events) out.push_back(k.time);
+        return out;
+    };
+
+    // A box over 0.9..1.6 s on both tracks picks three keys.
+    CHECK(ed.sequence_box_select(1.6f, 0.9f, b, a) == 3);
+    CHECK(ed.sequence_selected_keys().size() == 3);
+    h.frames(2); // the timeline draws the selection
+    // Moving the selection keeps the spacing, as one undo step.
+    REQUIRE(ed.sequence_move_selected(0.5f));
+    CHECK(times(a) == std::vector<float>{0.5f, 1.5f, 2.0f});
+    CHECK(times(b) == std::vector<float>{1.5f, 2.0f});
+    CHECK(ed.sequence_selected_keys().size() == 3);
+    // b's old 2.0 s key was not selected and the moved 1.5 s key did not land on it: both stay.
+    ed.sequence_undo();
+    CHECK(times(a) == std::vector<float>{0.5f, 1.0f, 1.5f});
+    CHECK(times(b) == std::vector<float>{1.0f, 2.0f});
+    CHECK(ed.sequence_selected_keys().empty()); // undo clears the selection
+
+    // Ctrl-click toggles keys in and out.
+    ed.sequence_select_key(SeqKey{a, SeqChannel::Keys, 0});
+    ed.sequence_select_key(SeqKey{b, SeqChannel::Keys, 1}, true);
+    CHECK(ed.sequence_selected_keys().size() == 2);
+    CHECK(ed.sequence_selected_key() == SeqKey{b, SeqChannel::Keys, 1});
+    ed.sequence_select_key(SeqKey{b, SeqChannel::Keys, 1}, true);
+    CHECK(ed.sequence_selected_keys().size() == 1);
+    CHECK(ed.sequence_selected_key() == SeqKey{a, SeqChannel::Keys, 0});
+    // A plain click replaces the selection.
+    ed.sequence_select_key(SeqKey{a, SeqChannel::Keys, 2}, true);
+    ed.sequence_select_key(SeqKey{b, SeqChannel::Keys, 0});
+    CHECK(ed.sequence_selected_keys().size() == 1);
+
+    // Moving left stops the earliest key at 0 and keeps the others' spacing.
+    CHECK(ed.sequence_box_select(0.0f, 1.0f, a, a) == 2);
+    REQUIRE(ed.sequence_move_selected(-5.0f));
+    CHECK(times(a) == std::vector<float>{0.0f, 0.5f, 1.5f});
+    // Another edit (adding a key) clears the selection, whose indices it may have shifted.
+    REQUIRE(ed.sequence_add_key(b, 3.0f, "b").valid());
+    CHECK(ed.sequence_selected_keys().size() <= 1);
+
+    // Delete removes every selected key in one undo step.
+    CHECK(ed.sequence_box_select(0.0f, 10.0f, a, b) == 6);
+    CHECK(ed.sequence_delete_selected() == 6);
+    CHECK(times(a).empty());
+    CHECK(times(b).empty());
+    CHECK(ed.sequence_selected_keys().empty());
+    ed.sequence_undo();
+    CHECK(times(a).size() == 3);
+    CHECK(times(b).size() == 3);
+    // An empty box clears the selection.
+    ed.sequence_select_key(SeqKey{a, SeqChannel::Keys, 0});
+    CHECK(ed.sequence_box_select(3.5f, 3.9f, a, a) == 0);
+    CHECK(ed.sequence_selected_keys().empty());
+    h.frames(2);
+}
+
 TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;
