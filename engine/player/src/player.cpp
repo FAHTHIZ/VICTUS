@@ -15,6 +15,7 @@
 #include "victus/gameplay/gameplay.hpp"
 #include "victus/gameplay/sim_lod.hpp"
 #include "victus/audio/audio.hpp"
+#include "victus/player/video.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
@@ -59,6 +60,11 @@ struct MountGuard {
 } // namespace
 
 Result<PlayerReport> run(const PlayerOptions& o) {
+    if (!o.video.empty()) {
+        if (!o.max_frames) return make_error(ErrorCode::InvalidArgument, "a video recording needs a frame count (--frames)");
+        if (o.video_fps == 0 || o.video_fps > 60 || 60 % o.video_fps != 0)
+            return make_error(ErrorCode::InvalidArgument, "video frame rate must divide 60 (60, 30, 20, 15, 12, 10, ...)");
+    }
     // Exported games ship game.vpak instead of loose files: mount it over the game folder so the
     // project, scenes, scripts, audio and cooked assets are read from the pack.
     MountGuard mount;
@@ -396,7 +402,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     // Audio is optional: without a device (or with VICTUS_NO_AUDIO=1) the game runs silently.
     audio::EngineOptions ao;
     ao.assets_root = (*db)->assets_dir();
-    ao.null_device = audio::audio_disabled_by_env();
+    // A video recording mixes offline: no device, the mix is pulled once per fixed step.
+    ao.null_device = audio::audio_disabled_by_env() || !o.video.empty();
     auto audio_engine = audio::AudioEngine::create(ao);
     if (audio_engine) {
         audio::add_audio_systems(sim, **audio_engine);
@@ -529,6 +536,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     double frame_begin = start;
     float busy_ms = 0.0f;
     Status result;
+    // Video recording (ADR-0436); the encoder opens at the first recorded frame (its size).
+    const bool recording_video = !o.video.empty() && o.max_frames;
+    const std::uint64_t video_every = 60u / std::clamp<std::uint32_t>(o.video_fps, 1u, 60u);
+    std::unique_ptr<VideoEncoder> video_out;
+    std::vector<float> video_audio;
+    std::vector<float> audio_block;
+    std::uint64_t audio_samples_due = 0;
     LifecycleGate lifecycle;
     std::optional<profiler::FrameProfiler> frame_profiler;
     // Last rendered frame, for the deterministic counters in the --profile report.
@@ -820,7 +834,19 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         // Frame sequence for perceptual comparison (ADR-0102): every capture_every-th frame of a
         // fixed-step run, so two runs of the same project write comparable sequences.
         const bool capture = !o.capture_dir.empty() && o.max_frames && report.frames % std::max<std::uint32_t>(o.capture_every, 1) == 0;
-        if (!last_frame && !capture) {
+        // Video (ADR-0436): 1/60 s of mixed audio every step, a frame every 60/fps steps.
+        if (recording_video && audio_engine) {
+            const std::uint32_t ch = (*audio_engine)->channels();
+            audio_samples_due += (*audio_engine)->sample_rate();
+            const std::size_t n = static_cast<std::size_t>(audio_samples_due / 60);
+            audio_samples_due %= 60;
+            audio_block.assign(n * ch, 0.0f);
+            const std::size_t got = (*audio_engine)->render(audio_block.data(), n);
+            std::fill(audio_block.begin() + static_cast<std::ptrdiff_t>(got * ch), audio_block.end(), 0.0f);
+            video_audio.insert(video_audio.end(), audio_block.begin(), audio_block.end());
+        }
+        const bool video_frame = recording_video && report.frames % video_every == 0;
+        if (!last_frame && !capture && !video_frame) {
             cmd.submit();
             continue;
         }
@@ -832,6 +858,25 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             for (std::size_t i = 3; i < img.pixels.size(); i += 4) img.pixels[i] = 255;
             return render::save_png(png, img);
         };
+        if (video_frame) {
+            if (!video_out) {
+                auto enc = VideoEncoder::open(o.video, static_cast<int>(fw), static_cast<int>(fh), static_cast<int>(o.video_fps));
+                if (!enc) {
+                    result = std::move(enc).error();
+                    break;
+                }
+                video_out = std::move(enc).value();
+            }
+            auto px = dev->read_texture(frame);
+            if (!px) {
+                result = std::move(px).error();
+                break;
+            }
+            if (auto st = video_out->write_frame(*px); !st) {
+                result = std::move(st);
+                break;
+            }
+        }
         if (capture) {
             std::error_code dir_ec;
             std::filesystem::create_directories(o.capture_dir, dir_ec);
@@ -846,6 +891,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (!last_frame) continue;
         if (!o.screenshot.empty()) result = save_frame(o.screenshot);
         break;
+    }
+    if (video_out) {
+        report.video_frames = video_out->frames();
+        const std::uint32_t ch = audio_engine ? (*audio_engine)->channels() : 0u;
+        const std::uint32_t rate = audio_engine ? (*audio_engine)->sample_rate() : 0u;
+        video_out->append_audio(video_audio);
+        if (auto st = video_out->finish(ch, rate); !st && result.ok()) result = std::move(st).error();
     }
     report.assets_streamed = cache.async_stats().uploaded;
     // view and dev are null when a device-loss recovery failed part way (ADR-0157).

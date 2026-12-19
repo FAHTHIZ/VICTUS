@@ -79,6 +79,7 @@ victus_add_module(player
     SOURCES
         src/player.cpp
         src/icon.cpp
+        src/video.cpp
         src/export.cpp
         src/validate.cpp
         src/migrate.cpp
