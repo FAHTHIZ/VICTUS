@@ -17,6 +17,7 @@
 #include "victus/rhi/rhi.hpp"
 #include "victus/shadercompiler/shader_compiler.hpp"
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -49,6 +50,24 @@ namespace victus::runtime {
 // materials using the shader. The caller owns them.
 [[nodiscard]] Result<render::SurfaceVertexStage> create_surface_vertex_stage(rhi::Device& device, std::string_view code,
                                                                              std::string_view name);
+
+// ADR-0469: compiling and creating are split so the compile can run on a worker thread. A
+// program is everything the device needs for one shader asset: the fragment shader and, when the
+// code has a vertex function, its kSurfaceVertexVariants vertex shaders. compile_surface_program
+// touches no device and is safe to call from any thread.
+struct SurfaceShaderProgram {
+    shadercompiler::CompiledShader fragment;
+    std::vector<shadercompiler::CompiledShader> vertex; // empty, or one per SurfaceVertexVariant
+    bool fragment_may_discard{true}; // as SurfaceVertexStage
+};
+[[nodiscard]] Result<SurfaceShaderProgram> compile_surface_program(std::string_view code, std::string_view name, rhi::Backend backend);
+struct SurfaceShaderObjects {
+    rhi::ShaderHandle fragment;
+    std::optional<render::SurfaceVertexStage> vertex; // the caller owns every handle
+};
+// Creates the device shaders of a compiled program (render thread). Nothing is left behind on failure.
+[[nodiscard]] Result<SurfaceShaderObjects> create_surface_program(rhi::Device& device, const SurfaceShaderProgram& program,
+                                                                  std::string_view name);
 
 // Template written by the editor's "New Surface Shader" action.
 [[nodiscard]] std::string_view surface_shader_template() noexcept;
