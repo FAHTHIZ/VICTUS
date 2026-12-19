@@ -1,0 +1,67 @@
+name: Studio screenshots
+# On demand only (Actions tab or `gh workflow run studio.yml`): builds the Studio in Release,
+# runs the Studio 2 tests and captures every workspace layout with `victus_editor --screenshot`.
+# The PNGs are uploaded as an artifact, for reviewing UI changes and refreshing the website
+# images (tools/website/screenshots.py). It does not replace VICTUS CI.
+on:
+  workflow_dispatch:
+    inputs:
+      layouts:
+        description: 'Space-separated shots, name:template:extra-args (commas for spaces); empty = all'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: studio-shots-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 500M
+  CCACHE_COMPRESS: 'true'
+  LINUX_DEPS: >-
+    ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
+    libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev
+    libdecor-0-dev libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
+    mesa-vulkan-drivers libvulkan1 libgles2 xvfb ccache
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DEPS
+      - name: Compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-studio-shots-${{ github.sha }}
+          restore-keys: |
+            ccache-studio-shots-
+            ccache-ubuntu-latest-Release-
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_BUILD_TESTS=ON \
+            -DVICTUS_BUILD_BENCHMARKS=OFF -DVICTUS_BUILD_SAMPLES=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build Studio
+        run: |
+          ccache -z
+          cmake --build build --parallel "$(nproc)" --target victus_editor victus_editor_tests
+          ccache -s
+      - name: Studio 2 tests
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          xvfb-run -a ./build/bin/victus_editor_tests "-sf=*studio2_tests.cpp"
+      - name: Screenshots
+        env:
+          LAYOUTS: ${{ inputs.layouts }}
+        run: python3 tools/website/ci_shots.py --editor build/bin/victus_editor --out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-screenshots
+          path: shots/
+          if-no-files-found: warn
