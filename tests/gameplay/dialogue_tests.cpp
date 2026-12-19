@@ -371,3 +371,133 @@ TEST_CASE("dialogue: add_dialogue_strings fills a default-locale table without t
     CHECK_FALSE(add_dialogue_strings("{\"strings\": 3}", strings).ok());
     CHECK_FALSE(add_dialogue_strings("{ not json", strings).ok());
 }
+
+// ---- ADR-0481: content nested under choices ----------------------------------------------------
+
+namespace {
+constexpr std::string_view kNested = R"(Guard: What do you want?
+* Ask about the town
+    Guard: It's quiet.
+    * Quiet?
+        Guard: Too quiet.
+        <<set worried = true>>
+    * Good.
+        <<event relieved>>
+    Guard: Anything else?
+* Ask for a job -> work
+    <<set asked = true>>
+    Guard: Let me think.
+* Leave
+Guard: Farewell.
+-> END
+
+# work
+Guard: Mind the gate.
+)";
+
+// Plays `d` choosing `picks` in order; returns the spoken texts.
+std::vector<std::string> play(const std::shared_ptr<const Dialogue>& d, std::vector<std::size_t> picks, DialogueRunner* out = nullptr) {
+    DialogueRunner local(d);
+    DialogueRunner& run = out ? *out : local;
+    if (out) run.set_dialogue(d);
+    run.start();
+    std::vector<std::string> said;
+    std::size_t next = 0;
+    for (int guard = 0; guard < 100 && run.active(); ++guard) {
+        if (run.state() == DialogueState::Line) {
+            said.push_back(run.line().text);
+            run.advance();
+        } else if (run.state() == DialogueState::Choice) {
+            REQUIRE(next < picks.size());
+            REQUIRE(run.choose(picks[next++]));
+        } else {
+            run.update(1.0f);
+        }
+    }
+    CHECK(next == picks.size());
+    return said;
+}
+} // namespace
+
+TEST_CASE("dialogue: lines indented under a choice play when it is picked (ADR-0481)") {
+    const auto d = compile(kNested);
+    using V = std::vector<std::string>;
+    DialogueRunner run;
+    CHECK(play(d, {0, 0}, &run) == V{"What do you want?", "It's quiet.", "Too quiet.", "Anything else?", "Farewell."});
+    CHECK(dialogue_truthy(run.variable("worried")));
+    DialogueRunner second;
+    CHECK(play(d, {0, 1}, &second) == V{"What do you want?", "It's quiet.", "Anything else?", "Farewell."});
+    CHECK(second.take_events() == std::vector<std::string>{"relieved"});
+    CHECK_FALSE(dialogue_truthy(second.variable("worried")));
+    // Leading commands still run on the pick; the content plays, then the choice's target.
+    DialogueRunner third;
+    CHECK(play(d, {1}, &third) == V{"What do you want?", "Let me think.", "Mind the gate."});
+    CHECK(dialogue_truthy(third.variable("asked")));
+    CHECK(third.visited("work"));
+    // A choice without content skips every other choice's content.
+    CHECK(play(d, {2}) == V{"What do you want?", "Farewell."});
+}
+
+TEST_CASE("dialogue: nested choices honour conditions, branches and jumps (ADR-0481)") {
+    const auto d = compile(R"(* Knock
+    <<if key>>
+        : The door opens.
+        -> inside
+    <<endif>>
+    * [if strong] Break it
+        : Crash.
+        -> inside
+    * [if never] Hidden
+* Walk away
+: The end.
+-> END
+# inside
+: Inside.
+)");
+    using V = std::vector<std::string>;
+    // No key, not strong: the nested group offers only... nothing visible: it is passed over.
+    CHECK(play(d, {0}) == V{"The end."});
+    DialogueRunner strong;
+    strong.set_variable("strong", true);
+    strong.set_dialogue(d);
+    strong.start();
+    REQUIRE(strong.choose(0));
+    REQUIRE(strong.state() == DialogueState::Choice);
+    REQUIRE(strong.choices().size() == 1);
+    CHECK(strong.choices()[0].text == "Break it");
+    REQUIRE(strong.choose(0));
+    CHECK(strong.line().text == "Crash.");
+    strong.advance();
+    CHECK(strong.line().text == "Inside.");
+    DialogueRunner keyed;
+    keyed.set_variable("key", true);
+    CHECK(play(d, {0}, &keyed) == V{"The door opens.", "Inside."});
+}
+
+TEST_CASE("dialogue: old screenplays keep their meaning and bad nesting is an error (ADR-0481)") {
+    // The gate scene (commands indented under a choice) still parses and runs as before.
+    const auto gate = compile(kGate);
+    DialogueRunner run(gate);
+    run.set_variable("player_name", std::string("Ada"));
+    run.start();
+    run.advance();
+    run.advance();
+    REQUIRE(run.state() == DialogueState::Choice);
+    REQUIRE(run.choose(1)); // "None of yours!" (the pass is hidden)
+    CHECK(run.take_events() == std::vector<std::string>{"guard_insulted"});
+    CHECK(run.line().text == "Watch your tongue.");
+    // An <<if>> opened in a choice's content must close there.
+    const auto bad = parse_dialogue("* A\n    <<if x>>\n    : x\n* B\n<<endif>>\n");
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().message.find("line 2") != std::string::npos);
+    // Tabs count as four columns: a tab-indented line is content.
+    const auto tabs = compile("* A\n\t: tabbed\n* B\n: after\n");
+    CHECK(play(tabs, {0}) == std::vector<std::string>{"tabbed", "after"});
+    CHECK(play(tabs, {1}) == std::vector<std::string>{"after"});
+    // Ids inside nested content are listed in file order.
+    const auto ids = compile("* A #id=a\n    : nested #id=n\n");
+    const auto strings = dialogue_strings(*ids);
+    REQUIRE(strings.size() == 2);
+    CHECK(strings[0].id == "a");
+    CHECK(strings[1].id == "n");
+}

@@ -22,7 +22,9 @@
 // line's string in the project's localization tables (ADR-0415); choices take tags too
 // (`* Show the pass. #id=gate.pass -> pass`). `{expr}` in text is
 // replaced by its value. Choices: consecutive `* text -> section` lines, optionally guarded by
-// `[if cond]` and followed by `<<set ...>>`/`<<event ...>>` commands that run when picked.
+// `[if cond]` and followed by `<<set ...>>`/`<<event ...>>` commands that run when picked. Lines
+// indented deeper than a `*` are its content (ADR-0481): lines, branches and further choices that
+// play when it is picked, before its `-> section` (or the line after the group) takes over.
 // Flow: `# section`, `-> section`, `-> END`, `<<if cond>>`/`<<elseif cond>>`/`<<else>>`/`<<endif>>`,
 // `<<set x = expr>>` (also `+=` `-=` `*=` `/=`), `<<event name>>`, `<<wait seconds>>`. `//` starts
 // a comment. Conditions are expressions over variables (numbers, booleans, strings): `! && ||
@@ -63,6 +65,11 @@ struct DialogueOption {
     std::uint32_t commands_begin{0}, commands_end{0}; // range in Dialogue::option_commands, run when picked
     std::uint32_t target_pc{0}; // resolved target instruction (kDialogueEnd = end)
     std::uint32_t line{0};
+    // Nested content (ADR-0481): lines indented under the choice run when it is picked, then the
+    // conversation goes to `target`, or past the whole choice group when there is none.
+    bool has_body{false};
+    std::uint32_t body_pc{0};  // first instruction of the content
+    std::uint32_t after_pc{0}; // first instruction after the choice group (and all its contents)
 };
 
 inline constexpr std::uint32_t kDialogueEnd = 0xFFFFFFFFu;

@@ -3047,6 +3047,19 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0481: Dialogue choices carry nested content
+
+Status: Accepted (2026-12-19)
+
+Context: a `.vdlg` choice could only jump to a section or fall through after its group, plus run `<<set>>`/`<<event>>` commands. Every short reaction needed its own named section and a jump back, which buried simple branching conversations in plumbing. Ink (indented/nested `*` weaves) and Yarn Spinner (`->` options with indented bodies) both put a choice's reaction under the choice itself.
+
+Decision:
+- Indentation decides: lines indented deeper than a `*` are its content. The compiler keeps a stack of open choice groups; a line at or above a group's indent closes the open content and, unless it is another `*` at the group's indent, the group.
+- The program stays flat. Content is compiled right after the `Choice` instruction and ends with a jump to the option's `-> target`, or to the first instruction after the group (patched when the group closes). `DialogueOption` gains `has_body`, `body_pc` and `after_pc`; options without content and target continue at `after_pc`, as does a group with no visible choice.
+- `<<set>>`/`<<event>>` lines directly under a choice remain option commands (run on the pick), so existing screenplays with indented commands are unchanged. An `<<if>>` that starts in content must end in it (compile error otherwise). Tabs count as four columns.
+
+Consequences: reactions, follow-up questions and nested choices can be written in place. Existing screenplays keep their meaning except one case: an indented line under a choice that is not a `<<set>>`/`<<event>>` used to be ordinary content after the group and now belongs to that choice (documented in docs/DIALOGUE.md). There is no `gather` keyword: content rejoins the flow after the group, or jumps.
+
 ### ADR-0480: Sequencer key clipboard and selection scaling
 
 Status: Accepted (2026-12-19)

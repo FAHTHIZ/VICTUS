@@ -46,12 +46,41 @@ Guard (frown): Watch your tongue.
 | `-> name`, `-> END` | Jump to a section, or end. |
 | `* text -> name` | A choice. Consecutive `*` lines form one choice group. Without `->` the conversation continues after the group. |
 | `* [if cond] text` | A choice offered only when `cond` is true. |
+| lines indented under `* text` | The choice's content: lines, branches, jumps and further (more indented) choices that play when it is picked. Afterwards the conversation follows the choice's `-> name`, or continues after the whole group. |
 | `<<set x = expr>>` | Set a variable; also `+=`, `-=`, `*=`, `/=`. After a choice (same line or indented below) it runs when that choice is picked. |
 | `<<event name>>` | Fire a game event. |
 | `<<if c>>`, `<<elseif c>>`, `<<else>>`, `<<endif>>` | Branches. |
 | `<<wait 1.5>>` | Pause. |
 | `<<stop>>` | End the conversation. |
 | `// comment` | Ignored. |
+
+### Nested choices
+
+Indent lines under a choice to make them its content (ADR-0481). Choices inside the content form
+a nested group; when it ends, the outer content carries on:
+
+```text
+Guard: What do you want?
+* Ask about the town
+    Guard: It's quiet.
+    * Quiet?
+        Guard: Too quiet.
+    * Good.
+    Guard: Anything else?
+* Ask for a job -> work
+    Guard: Let me think.
+* Leave
+Guard: Farewell.
+```
+
+- `<<set>>` and `<<event>>` lines directly under a choice still run the moment it is picked; the
+  content starts at the first other line.
+- A choice with content and `-> name` plays the content, then jumps. Without `->` it continues
+  after the group (here at "Farewell."), skipping the other choices' content.
+- An `<<if>>` opened inside content must end inside it. Tabs count as four spaces.
+- Before ADR-0481 an indented line under a choice (other than `<<set>>`/`<<event>>`) was ordinary
+  text after the group that every choice reached. It now belongs to the choice above it; unindent
+  it to keep the old meaning.
 
 Expressions use numbers, `true`/`false`, `"strings"`, variables, `! && || == != < <= > >= + - * / %`,
 parentheses and the functions `visited("section")`, `round`, `floor` and `abs`. A variable that was
