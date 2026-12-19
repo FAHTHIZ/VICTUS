@@ -396,6 +396,8 @@ void Editor::apply_layout(Layout l) noexcept {
     case Layout::Animation:
         set_panel_open(Panel::Animation, true);
         set_panel_open(Panel::Sequencer, true);
+        // The Animation panel shares the bottom dock with Assets: show the workspace's tool first.
+        focus_panel_ = static_cast<int>(Panel::Animation);
         break;
     case Layout::Scripting:
         set_panel_open(Panel::GraphEditor, true);
