@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course: Neon District, a third-person city · VICTUS</title>
+<meta name="description" content="A long VICTUS course: a third-person game with your own human from the Character Creator, an animation state machine, IK, a drivable car, city traffic, ragdolls, a streamed city, multiplayer and save games.">
+<meta name="theme-color" content="#05070d">
+<meta property="og:title" content="Course: Neon District, a third-person city · VICTUS">
+<meta property="og:description" content="A long VICTUS course: a third-person game with your own human from the Character Creator, an animation state machine, IK, a drivable car, city traffic, ragdolls, a streamed city, multiplayer and save games.">
+<meta property="og:image" content="../assets/img/og.jpg">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="wrap doc">
+  <aside class="toc" aria-label="On this page">
+    <h4>On this page</h4>
+    <ol><li><a href="#plan">What you will build</a></li><li><a href="#project">Start the project</a></li><li><a href="#human">Create your human</a></li><li><a href="#move">Make Kai playable</a></li><li><a href="#anim">Animation state machine</a></li><li><a href="#city">Build the city</a></li><li><a href="#car">A car you can drive</a></li><li><a href="#enter">Get in and out (Luau)</a></li><li><a href="#traffic">Traffic</a></li><li><a href="#ragdoll">Ragdolls</a></li><li><a href="#people">Pedestrians and a mission</a></li><li><a href="#stream">Stream the city</a></li><li><a href="#save">Save the game</a></li><li><a href="#multi">A second player</a></li><li><a href="#ship">Ship the district</a></li></ol>
+    <div class="others"><h4>All lessons</h4><a href="../learn/install.html">Install</a><a href="../learn/studio-tour.html">Studio tour</a><a href="../learn/first-2d-game.html">2D game</a><a href="../learn/first-3d-game.html">3D game</a><a href="../learn/hybrid-game.html">Hybrid game</a><a href="../learn/ship-your-game.html">Ship it</a><a href="../learn/course-studio-2.html">Course: Studio 2</a><a href="../learn/course-arcade-2d.html">Course: 2D arcade</a><a href="../learn/course-topdown-2d.html">Course: top-down 2D</a><a href="../learn/course-hybrid.html">Course: hybrid 2.5D</a><a href="../learn/course-fps.html">Course: first person</a><a href="../learn/course-third-person.html" aria-current="page">Course: third person</a></div>
+  </aside>
+  <article class="article">
+    <header>
+      <div class="eyebrow">Learn VICTUS</div>
+      <h1>Course: Neon District, a third-person city</h1>
+      <p>The biggest course: create a human with sliders, animate them through a city at night, steal a car, weave through traffic and get knocked into a ragdoll. Then stream the city and add a second player.</p>
+      <div class="meta"><span class="chip">About 5 hours</span><span class="chip">3D third person</span><span class="chip">Every way of working</span><span class="chip">15 chapters</span></div>
+    </header>
+    <section class="step" id="plan"><h2><span class="n">01</span>What you will build</h2><div class="table-scroll"><table><tr><th>Part of the game</th><th>Engine feature</th></tr><tr><td>Your own character</td><td>Character Creator (.mhm), MIMIC rig</td></tr><tr><td>Walk, run, jump, interact</td><td>Animation controller (state machine, blend space), Camera Follow</td></tr><tr><td>Feet on stairs, looking at things</td><td>IK and Foot Placement, gaze</td></tr><tr><td>A city</td><td>Place › World › City, materials, decals</td></tr><tr><td>Cars and traffic lights</td><td>Make Vehicle, Traffic Network, Traffic Obstacle</td></tr><tr><td>Getting hit</td><td>Ragdoll, get up</td></tr><tr><td>Missions</td><td>Triggers, dialogue, events, Luau</td></tr><tr><td>Huge map</td><td>World: Create World, Streaming Source</td></tr><tr><td>A friend</td><td>Multiplayer template ideas, <code>net.*</code></td></tr></table></div></section><section class="step" id="project"><h2><span class="n">02</span>Start the project</h2><ol class="do"><li>New Project › <strong>3D</strong> › <strong>3D Platformer</strong> (Luau) named <code>NeonDistrict</code>. It already has a scripted third-person character with an animation controller.</li><li><strong>File › New Scene</strong>, <code>scenes/district.vscene</code>. Pick <strong>Creator</strong> or <strong>Expert</strong>.</li></ol></section><section class="step" id="human"><h2><span class="n">03</span>Create your human</h2><ol class="do"><li><strong>Characters</strong> workspace. In the Character Creator, start from <strong>Hero</strong>, then set Age, Muscle, Weight, Height and Ancestry.</li><li>Use the detail sliders for face and body. <strong>Randomize</strong> for extras later.</li><li>Name it <code>Kai</code> and press <strong>Save &amp; Place</strong>. You get <code>assets/characters/kai.mhm</code>, imported as a rigged character, in the scene.</li><li>Make three random pedestrians the same way.</li></ol></section><section class="step" id="move"><h2><span class="n">04</span>Make Kai playable</h2><ol class="do"><li>Select Kai › <strong>Make it a... › Player</strong>: Platformer Movement, Camera Follow and a Character Controller.</li><li>Swap to <strong>Top-Down Movement</strong> with Camera Relative and Face Movement on: free third-person walking.</li><li>Camera Follow: Offset <code>0, 2.2, 5</code>, Smoothing a little higher.</li><li>Play. Kai slides without animating; the next chapter fixes that.</li></ol></section><section class="step" id="anim"><h2><span class="n">05</span>Animation state machine</h2><ol class="do"><li><strong>Animate</strong> workspace. Give Kai an Animator with <code>assets/anim/characters/victus_locomotion.vanim</code> (the starter controller): Idle/Walk/Run blend from <code>speed</code>, Jump, Fall, Land and Interact.</li><li>Movement behaviours set <code>speed</code> and <code>grounded</code> for you. In the Animation panel, watch the state change live while playing.</li><li>Retarget: the starter clips play on any humanoid rig, including Creator characters.</li><li><strong>IK and Foot Placement</strong> (Animation panel menu): feet land on stairs and slopes.</li></ol></section><section class="step" id="city"><h2><span class="n">06</span>Build the city</h2><ol class="do"><li><strong>World</strong> workspace › <strong>Place › World › City</strong>: blocks of buildings and streets.</li><li><strong>Art</strong> workspace › Environment › <strong>Rain</strong> then <strong>Night</strong>: wet streets reflect the lights.</li><li>Neon: emissive materials on signs (<strong>Assets › New Material</strong>, emission colour), and <strong>Place › Effects › Decal</strong> for graffiti and puddles.</li><li>A <strong>Reflection Probe</strong> per street; Bake Lighting for the static buildings.</li></ol></section><section class="step" id="car"><h2><span class="n">07</span>A car you can drive</h2><ol class="do"><li>Import a car model whose wheels are named <code>Wheel FL</code>, <code>Wheel FR</code>, <code>Wheel RL</code>, <code>Wheel RR</code>, or use a box with a dynamic Rigid Body.</li><li>In the Inspector's <strong>Drivable vehicle</strong> card press <strong>Make Vehicle</strong>.</li><li>Tick <strong>Drive with keyboard and gamepad</strong> to test: <kbd>W</kbd>/<kbd>S</kbd>, <kbd>A</kbd>/<kbd>D</kbd>, <kbd>Space</kbd> handbrake.</li></ol></section><section class="step" id="enter"><h2><span class="n">08</span>Get in and out (Luau)</h2><p>Untick the keyboard option again: a script decides who drives. On Kai:</p><div class="code"><pre><code>-- scripts/kai.luau: press E near a car to drive it, E again to get out.
+local Kai = {}
+
+function Kai:start()
+    self.car = scene.find(&quot;Car&quot;)
+    self.cam = scene.find(&quot;Main Camera&quot;)
+end
+
+function Kai:update(dt)
+    if not input.action_pressed(&quot;interact&quot;) then
+        if self.driving then
+            local move = input.vector(&quot;move_x&quot;, &quot;move_y&quot;)
+            self.car:set_vehicle_input(move.y, -move.x, 0, input.action(&quot;jump&quot;) and 1 or 0)
+        end
+        return
+    end
+    if self.driving then
+        self.driving = false
+        self.entity.position = self.car.position + self.car.world_right * 2
+        self.entity:set_visible(true)
+        self:follow(self.entity)
+    elseif vector.magnitude(self.car.position - self.entity.position) &lt; 3 then
+        self.driving = true
+        self.entity:set_visible(false)
+        self:follow(self.car)
+    end
+end
+
+function Kai:follow(target)
+    local follow = self.cam:get(&quot;CameraFollow&quot;)
+    follow.target = target.name
+    self.cam:set(&quot;CameraFollow&quot;, follow)
+end
+
+return Kai</code></pre></div><div class="note "><strong>Where Camera Follow lives</strong><p>Make it a... › Player puts Camera Follow on the camera. If yours is on another object, change <code>scene.find("Main Camera")</code>.</p></div></section><section class="step" id="traffic"><h2><span class="n">09</span>Traffic</h2><ol class="do"><li><strong>Place › World › Traffic Network</strong>. Its first child is the car template: drag a car model under it.</li><li>Columns, Rows and Block to match the City, Vehicles <code>30</code>. In Play, cars follow lanes, stop at red lights and overtake.</li><li>Add <strong>Traffic Obstacle</strong> to the player's car and to Kai: traffic brakes for them.</li><li>A taxi: tick Drive To Destination on one car's TrafficAgent, or <code>car:set("TrafficAgent", {route = true, destination = {150, 0, 140}})</code>; it sends <code>traffic_arrived</code>.</li></ol></section><section class="step" id="ragdoll"><h2><span class="n">10</span>Ragdolls</h2><ol class="do"><li><strong>Place › Characters › Ragdoll Lab</strong> shows a ready ragdoll to play with. For Kai, press <strong>Make Ragdoll</strong> in the Inspector's Ragdoll card: it sets up the humanoid bones with limits.</li><li>Hit by a car: in Luau, <code>on_collision_enter(other, info)</code> with a fast <code>info.speed</code> → <code>self.entity:set_ragdoll("passive")</code>.</li><li>Two seconds later: <code>local g = self.entity:ragdoll_get_up(0.4)</code>, then play the get-up clip for <code>g.face_up</code>.</li></ol></section><section class="step" id="people"><h2><span class="n">11</span>Pedestrians and a mission</h2><ol class="do"><li>Pedestrians: the random humans with <strong>NavAgent</strong> and a simple behaviour tree that wanders between random nav points (<code>nav.random_point</code>).</li><li>A mission giver: <strong>Make it a... › Talker</strong> with a dialogue. Its choice sets a destination marker (<strong>Place › Effects › Portal</strong>) and starts a timer.</li><li>At the marker, a <strong>Trigger</strong> action <em>Win</em>, or use Game Rules Time Limit for a race against the clock.</li><li>Expressions: <code>entity:set_emotion</code>, <code>entity:set_gaze</code> and <code>entity:speak</code> (lip sync) bring the talker to life.</li></ol></section><section class="step" id="stream"><h2><span class="n">12</span>Stream the city</h2><ol class="do"><li>Save, stop Play, <strong>World</strong> workspace › World panel › <strong>Create World</strong>. Confirm: the city is split into cells.</li><li>Add a <strong>Streaming Source</strong> to Kai (and the car). In Play only nearby cells load.</li><li><strong>Preview</strong> in the World panel shows which cells would load from the camera.</li></ol></section><section class="step" id="save"><h2><span class="n">13</span>Save the game</h2><div class="code"><pre><code>-- Save where Kai is and the mission state; F5/F9 quick save works too.
+function Kai:save_state()
+    return { driving = self.driving, mission = self.mission }
+end
+
+function Kai:load_state(state)
+    self.driving = state.driving
+    self.mission = state.mission
+end</code></pre></div><p>Quick save (<kbd>F5</kbd>) stores every object and calls <code>save_state</code>; <code>save.write</code>/<code>save.read</code> make named slots for a menu.</p></section><section class="step" id="multi"><h2><span class="n">14</span>A second player</h2><ul class="do"><li>Open the <strong>Multiplayer</strong> template once to see a networked arena: <strong>Play as Host</strong> in the toolbar runs a listen server.</li><li>Mark Kai and the car for replication (Expert level shows the Network component's fields); <code>entity:has_authority()</code> and <code>entity:is_local()</code> decide who reads input.</li><li>The <strong>Network</strong> panel in the Debug workspace shows bandwidth and latency.</li></ul></section><section class="step" id="ship"><h2><span class="n">15</span>Ship the district</h2><ul class="do"><li>Profile at night in the rain with 30 cars: the Profiler and Systems panels show physics, traffic and render costs.</li><li><code>victus check NeonDistrict</code> and <strong>File › Export Game...</strong>. Streamed cells are packed with the game.</li><li>Read <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/CHARACTERS.md">Characters</a>, <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/ANIMATION.md">Animation</a> and <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/AI.md">AI</a> for every field used here.</li></ul></section>
+    <nav class="pager" aria-label="Next and previous"><a href="../learn/course-fps.html"><span>Previous</span>Blackout: a first-person game</a></nav>
+  </article>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <nav aria-label="Footer">
+      <a href="../learn/install.html">Install</a>
+      <a href="../docs/index.html">Documentation</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
+      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
