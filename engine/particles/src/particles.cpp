@@ -263,6 +263,35 @@ std::uint32_t flipbook_frame(const ParticleEmitterComponent& e, float age, float
     return static_cast<std::uint32_t>((f + start) % n);
 }
 
+float flipbook_frame_blended(const ParticleEmitterComponent& e, float age, float life, std::uint32_t start) {
+    const std::uint32_t n = flipbook_frame_count(e);
+    if (n <= 1) return 0.0f;
+    double pos = 0.0;
+    bool wraps = true;
+    if (e.flipbook_fps > 0 && std::isfinite(e.flipbook_fps)) {
+        pos = static_cast<double>(std::max(0.0f, age)) * static_cast<double>(e.flipbook_fps);
+    } else {
+        const float t = life > 0 ? std::clamp(age / life, 0.0f, 1.0f) : 0.0f;
+        // Frame centres sit at (i + 0.5) / n of the life, so frame 0 shows alone at birth and
+        // the last frame alone at death.
+        pos = std::clamp(static_cast<double>(t) * n - 0.5, 0.0, static_cast<double>(n - 1));
+        wraps = false;
+    }
+    const double whole = std::floor(pos);
+    float frac = static_cast<float>(pos - whole);
+    const auto f = static_cast<std::uint64_t>(whole);
+    if (!wraps && f >= n - 1) frac = 0.0f;
+    const auto frame = static_cast<std::uint32_t>((f + start) % n);
+    return static_cast<float>(frame) + std::min(frac, 0.999f);
+}
+
+float flipbook_grid(const ParticleEmitterComponent& e) {
+    const std::uint32_t cols = grid_axis(e.flipbook_columns), rows = grid_axis(e.flipbook_rows);
+    if (cols * rows <= 1) return 0.0f;
+    const float g = static_cast<float>(cols * 16 + rows);
+    return e.flipbook_blend ? -(static_cast<float>(flipbook_frame_count(e) * 256) + g) : g;
+}
+
 void aim_stretched(Billboard& b, const Vec3& velocity, const Mat4& view) {
     if (b.aspect <= 1.0f) return;
     // Screen-space direction of motion: the derivative of the perspective projection of the
@@ -286,10 +315,15 @@ void aim_stretched(Billboard& b, const Vec3& velocity, const Mat4& view) {
 }
 
 math::Vec4 flipbook_uv(const Billboard& b) {
-    if (b.grid < 17.0f) return {0, 0, 1, 1};
-    const auto g = static_cast<std::uint32_t>(b.grid);
+    // Blended grids (negative, ADR-0493) carry the frame count above the grid; sprites (2D) show
+    // the current frame without the cross-fade.
+    const bool blended = b.grid < 0.0f;
+    const float ag = std::abs(b.grid);
+    if (!(ag >= 17.0f)) return {0, 0, 1, 1};
+    const auto g = static_cast<std::uint32_t>(ag) % 256;
     const std::uint32_t cols = std::max<std::uint32_t>(1, g / 16), rows = std::max<std::uint32_t>(1, g % 16);
-    const auto f = static_cast<std::uint32_t>(std::max(0.0f, b.frame) + 0.5f) % (cols * rows);
+    const float frame = std::max(0.0f, b.frame);
+    const auto f = static_cast<std::uint32_t>(blended ? std::floor(frame) : frame + 0.5f) % (cols * rows);
     const float c = static_cast<float>(f % cols), r = static_cast<float>(f / cols);
     const float fc = static_cast<float>(cols), fr = static_cast<float>(rows);
     return {c / fc, r / fr, (c + 1.0f) / fc, (r + 1.0f) / fr};
@@ -462,8 +496,9 @@ Billboard gpu_billboard(const ParticleEmitterComponent& e, const GpuParticle& p,
     b.rotation = p.rotation;
     const std::uint32_t cols = std::clamp<std::uint32_t>(e.flipbook_columns, 1, 15), rows = std::clamp<std::uint32_t>(e.flipbook_rows, 1, 15);
     if (cols * rows > 1) {
-        b.grid = static_cast<float>(cols * 16 + rows);
-        b.frame = static_cast<float>(flipbook_frame(e, p.age, p.life, static_cast<std::uint32_t>(p.start_frame)));
+        b.grid = flipbook_grid(e);
+        b.frame = e.flipbook_blend ? flipbook_frame_blended(e, p.age, p.life, static_cast<std::uint32_t>(p.start_frame))
+                                   : static_cast<float>(flipbook_frame(e, p.age, p.life, static_cast<std::uint32_t>(p.start_frame)));
     }
     if (e.velocity_stretch > 0 && std::isfinite(e.velocity_stretch)) {
         const Vec3 v = (e.world_space ? p.velocity : world.transform_vector(p.velocity)) * speed_at(e, t);
@@ -763,7 +798,7 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
     const float intensity = std::max(0.0f, e.intensity);
     const std::uint32_t cols = grid_axis(e.flipbook_columns), rows = grid_axis(e.flipbook_rows);
     const bool flipbook = cols * rows > 1;
-    const float grid = flipbook ? static_cast<float>(cols * 16 + rows) : 0.0f;
+    const float grid = flipbook_grid(e);
     s.lights.clear();
     const float light_ratio = std::isfinite(e.lights) ? clamp01(e.lights) : 0.0f;
     const std::uint32_t light_max = light_ratio > 0 ? std::min(e.light_max, kMaxEmitterLights) : 0u;
@@ -787,7 +822,9 @@ Counts simulate(const ParticleEmitterComponent& e, EmitterState& s, const Mat4& 
         const Color c = color_at(e, t);
         b.color = Color(c.r * p.tint.r * intensity, c.g * p.tint.g * intensity, c.b * p.tint.b * intensity, clamp01(c.a * p.tint.a));
         b.rotation = p.rotation;
-        b.frame = flipbook ? static_cast<float>(flipbook_frame(e, p.age, p.life, p.start_frame)) : 0.0f;
+        b.frame = !flipbook            ? 0.0f
+                  : e.flipbook_blend ? flipbook_frame_blended(e, p.age, p.life, p.start_frame)
+                                     : static_cast<float>(flipbook_frame(e, p.age, p.life, p.start_frame));
         b.grid = grid;
         b.aspect = 0;
         float extent = b.size;
@@ -1175,6 +1212,7 @@ void register_components() {
             .field(&ParticleEmitterComponent::flipbook_frames, "flipbook_frames", {.min = 0, .max = 225, .tooltip = "Frames used; 0 = columns x rows"})
             .field(&ParticleEmitterComponent::flipbook_fps, "flipbook_fps", {.min = 0, .max = 240, .speed = 0.5f, .tooltip = "0 = frames span each particle's life"})
             .field(&ParticleEmitterComponent::flipbook_random_start, "flipbook_random_start")
+            .field(&ParticleEmitterComponent::flipbook_blend, "flipbook_blend", {.tooltip = "Cross-fade between frames (smooth slow smoke and fire)"})
             .field(&ParticleEmitterComponent::velocity_stretch, "velocity_stretch", {.min = 0, .max = 10, .speed = 0.005f, .tooltip = "Seconds of motion added to the length; 0 = off"})
             .field(&ParticleEmitterComponent::trail_lifetime, "trail_lifetime", {.min = 0, .max = 60, .speed = 0.01f, .tooltip = "Seconds a trail point lives; 0 = no trails"})
             .field(&ParticleEmitterComponent::trail_min_distance, "trail_min_distance", {.min = 0, .max = 100, .speed = 0.005f, .tooltip = "Metres moved before a new trail point"})

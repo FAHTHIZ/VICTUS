@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Flipbook frame blending for particles (ADR-0493): tick `flipbook_blend` on a `ParticleEmitter` to cross-fade each flipbook frame into the next, on CPU and GPU emitters. Once-over-life flipbooks hold the last frame, looping ones fade it back into the first.
 - Controller graph in the Animation window's Edit tab (ADR-0492): states as boxes and transitions as arrows. Drag to arrange (saved in the `.vanim` as `"graph": [x, y]`), right-click to link states or add one at a point, wheel to zoom, F to frame all. While a preview or the game runs, the playing state is outlined in green with its progress. Wide panels show the graph beside the details.
 - Demo timelines build scenes from nothing (ADR-0490): `create`, `rename`, `move`, `scale`, `rotate`, `add`, `set`, `role`, `import`, `spawn`, `delete`, `duplicate`, `parent`, `camera`, `panel`, `scene`, plus `chapter`, `caption` and `code` overlays, each aimed at the real control by the demo pointer. New `empty` and `empty2d` templates (`victus new MyGame --template empty2d`).
 - Narrated video courses on the website (ADR-0491), each built in the real Studio from an empty project, with chapter lists that seek the video, full transcripts and a downloadable starter pack (`website/assets/downloads/victus-starter-pack.zip`). First course: a 9-minute 2D platformer, from importing art to a winning play-through. A course page is published once its video is recorded.

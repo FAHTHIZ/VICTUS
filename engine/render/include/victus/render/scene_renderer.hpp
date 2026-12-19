@@ -302,7 +302,7 @@ struct ParticleInstance {
     math::Vec4 color;         // linear RGBA, rgb may exceed 1 for glowing particles
     math::Vec4 params;        // x rotation (radians); y flipbook frame (left to right, top to bottom);
                               // z flipbook grid = columns * 16 + rows (0: whole texture; 1..15 columns and
-                              // rows); w height / width (0 or 1: square; > 1 stretches along the rotated up axis,
+                              // rows; negative -(frames * 256 + grid) cross-fades frame y into the next, ADR-0493); w height / width (0 or 1: square; > 1 stretches along the rotated up axis,
                               // e.g. sparks and rain along their screen velocity)
 };
 // One point of a camera-facing ribbon (a particle trail), in strip order. The strip is expanded
@@ -350,6 +350,7 @@ struct GpuParticleParams {
     math::Vec4 collision;                     // x bounce, y friction, z thickness (m)
     bool world_space{true};
     bool collide{false};                      // bounce off the scene depth (world-space emitters only)
+    bool flipbook_blend{false};               // cross-fade frames (ADR-0493)
     // Trails (ADR-0110): each slot keeps a ring of `trail_points` positions recorded on the GPU and
     // is drawn as a camera-facing ribbon (ribbon.vert) behind its particle. 0 = no trails.
     std::uint32_t trail_points{0};            // 2..64 requested; reduced to fit kMaxGpuTrailSegments

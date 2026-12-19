@@ -4215,6 +4215,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 std::uint32_t flags = g.world_space ? 1u : 0u;
                 if (g.collide && g.world_space) flags |= 2u;
                 if (g.flipbook.x * g.flipbook.y > 1.0f) flags |= 4u;
+                if (g.flipbook.x * g.flipbook.y > 1.0f && g.flipbook_blend) flags |= 64u;
                 if (g.size.w > 0.0f) flags |= 8u;
                 if (e.material.texture) flags |= 16u;
                 u.tint_min = g.tint_min;

@@ -1565,3 +1565,63 @@ TEST_CASE("gpu particles: TextRender shows translations and scales down very wid
     CHECK(assets.world_text_count() == 5);
     CHECK((*translated)->width > (*literal)->width * 3);
 }
+
+TEST_CASE("gpu particles: blended flipbooks cross-fade into the next frame (ADR-0493)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    auto& ctx = *gpu().ctx;
+    auto& dev = ctx.device();
+    auto sr = SceneRenderer::create(ctx);
+    REQUIRE(sr.ok());
+    SceneRenderer& r = *sr.value();
+    // A 2 x 1 flipbook: frame 0 red, frame 1 green (16 x 16 texels each, so filtering stays inside).
+    rhi::TextureDesc td;
+    td.name = "flipbook_blend_test";
+    td.width = 32;
+    td.height = 16;
+    auto tex = dev.create_texture(td);
+    REQUIRE(tex.ok());
+    std::vector<std::uint8_t> texels(32u * 16u * 4u);
+    for (std::uint32_t y = 0; y < 16; ++y)
+        for (std::uint32_t x = 0; x < 32; ++x) {
+            std::uint8_t* t = &texels[(y * 32u + x) * 4u];
+            t[0] = x < 16 ? 255 : 0;
+            t[1] = x < 16 ? 0 : 255;
+            t[2] = 0;
+            t[3] = 255;
+        }
+    auto up = dev.begin_commands();
+    up.upload_texture(tex.value(), texels);
+    up.submit_and_wait();
+    const auto draw = [&](float frame, float grid, const char* name) {
+        const ParticleInstance p[] = {{{0, 0, 0, 2.0f}, {1, 1, 1, 1}, {0, frame, grid, 0}}};
+        ParticleMaterial m;
+        m.texture = tex.value();
+        return shoot(r, [&](SceneRenderer& rr) { rr.submit_particles(p, m, bounds_of(p)); }, name).center();
+    };
+    const float plain = 2 * 16 + 1, blended = -(2 * 256 + 2 * 16 + 1);
+    const auto f0 = draw(0.0f, plain, "particles_flipbook_frame0");
+    const auto f1 = draw(1.0f, plain, "particles_flipbook_frame1");
+    const auto half = draw(0.5f, blended, "particles_flipbook_blend_half");
+    const auto quarter = draw(0.25f, blended, "particles_flipbook_blend_quarter");
+    const auto start = draw(0.0f, blended, "particles_flipbook_blend_start");
+    const auto wrap = draw(1.5f, blended, "particles_flipbook_blend_wrap"); // frame 1 -> frame 0
+    MESSAGE("frame0 ", channel(f0, 0), "/", channel(f0, 1), " half ", channel(half, 0), "/", channel(half, 1), " quarter ",
+            channel(quarter, 0), "/", channel(quarter, 1));
+    CHECK(channel(f0, 0) > 150);
+    CHECK(channel(f0, 1) < 40);
+    CHECK(channel(f1, 1) > 150);
+    CHECK(channel(f1, 0) < 40);
+    // Halfway: both frames show; a quarter of the way: mostly the first.
+    CHECK(channel(half, 0) > 60);
+    CHECK(channel(half, 1) > 60);
+    CHECK(channel(quarter, 0) > channel(quarter, 1));
+    CHECK(channel(quarter, 1) > 30);
+    CHECK(channel(start, 0) == channel(f0, 0)); // fraction 0 = the frame alone
+    CHECK(channel(start, 1) == channel(f0, 1));
+    CHECK(channel(wrap, 0) > 60); // the last frame blends into the first when looping
+    CHECK(channel(wrap, 1) > 60);
+    // Unblended fractional frames still snap to the nearest frame.
+    const auto snap = draw(0.6f, plain, "particles_flipbook_snap");
+    CHECK(channel(snap, 1) > 150);
+    dev.destroy(tex.value());
+}
