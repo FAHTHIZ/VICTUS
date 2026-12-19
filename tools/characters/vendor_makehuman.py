@@ -7,21 +7,27 @@ Downloads, from the pinned upstream commit in third_party/makehuman/README.md:
   * the face, head and body detail targets of modeling_modifiers.json (every group except the
     macro-dependent BreastSize/Height/BodyProportions modifiers and genitals), plus the modifier list,
 and writes them gzip -9n compressed (byte-reproducible) under third_party/makehuman/targets.
+Also vendors the CC0 "Faceunits 01" asset pack (Mika Suominen; the 52 ARKit face shapes as hm08
+targets, ADR-0427) from its pinned zip into third_party/makehuman/faceunits.
 Only assets are fetched; no MakeHuman program code is used.
 
     python3 tools/characters/vendor_makehuman.py [--check]
 """
 import argparse
 import gzip
+import hashlib
 import io
 import json
 import pathlib
 import sys
 import urllib.request
+import zipfile
 
 COMMIT = "a8bc2d54ff0ac92e78ff71431b1023eda42bf482"
 RAW = f"https://raw.githubusercontent.com/makehumancommunity/makehuman/{COMMIT}/makehuman/data"
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "third_party" / "makehuman"
+FACEUNITS_URL = "https://files.makehumancommunity.org/functional/faceunits01.zip"
+FACEUNITS_SHA256 = "d113107bd7eb59f3af4df6fc0ec29bfcc593f496d0b336aec14f086a80ce7146"
 DETAIL_GROUPS = ("head", "forehead", "eyebrows", "neck", "eyes", "nose", "mouth", "ears", "chin", "cheek",
                  "torso", "hip", "stomach", "buttocks", "pelvis", "armslegs", "breast")
 GENDERS = ("female", "male")
@@ -65,6 +71,30 @@ def wanted(mods):
     return files
 
 
+def vendor_faceunits(check):
+    out = ROOT / "faceunits"
+    if (out / "faceunits01.json").exists() and len(list(out.glob("*.target.gz"))) == 52:
+        return 0
+    if check:
+        print("missing faceunits")
+        return 1
+    with urllib.request.urlopen(FACEUNITS_URL) as r:
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != FACEUNITS_SHA256:
+        sys.exit("faceunits01.zip: SHA-256 mismatch")
+    out.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        meta = json.loads(z.read("packs/faceunits01.json"))
+        if any(v.get("license") != "CC0" for v in meta.values()):
+            sys.exit("faceunits01: an entry is not CC0")
+        (out / "faceunits01.json").write_bytes(z.read("packs/faceunits01.json"))
+        for n in z.namelist():
+            if n.startswith("targets/faceunits/") and n.endswith(".target"):
+                (out / (pathlib.PurePosixPath(n).name + ".gz")).write_bytes(gz(z.read(n)))
+    print("wrote faceunits")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="only report missing files")
@@ -86,6 +116,7 @@ def main():
         print("wrote", p.name)
     if not args.check:
         (ROOT / "modeling_modifiers.json").write_bytes(mods_raw)
+    missing += vendor_faceunits(args.check)
     return 1 if args.check and missing else 0
 
 

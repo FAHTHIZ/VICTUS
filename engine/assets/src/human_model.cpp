@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// MIMIC generated humans as cooked models (ADR-0425). Node layout, joint frames and sockets follow
+// MIMIC generated humans as cooked models (ADR-0425; face units ADR-0427). Node layout, joint frames and sockets follow
 // the starter characters (tools/characters/build_characters.py): a "Rig" root holding the body
 // mesh node, Socket.Root and the 60-joint Humanoid skeleton, so validate_character, the shared
 // controller and the clip library treat a generated human like Orion or Nova.
@@ -19,17 +19,14 @@ using math::Vec3;
 
 namespace {
 
-// One render mesh from polygon faces of `mesh` (fan-triangulated), with positions `pos` (one per
-// base position) and per-position skin. Corners are split by UV; normals are smooth per base
-// position (area weighted) so UV seams do not show.
-render::MeshData polygon_mesh(const human::BaseMesh& mesh, std::span<const std::uint32_t> faces, std::span<const Vec3> pos,
-                              std::span<const std::array<std::uint16_t, 4>> joints,
-                              std::span<const std::array<float, 4>> weights) {
+// Smooth normals per base position (area weighted, Newell's method), unnormalised.
+std::vector<Vec3> position_normals(const human::BaseMesh& mesh, std::span<const std::uint32_t> faces,
+                                   std::span<const Vec3> pos) {
     std::vector<Vec3> nrm(pos.size(), Vec3{});
     for (auto f : faces) {
         const auto& face = mesh.faces[f];
         Vec3 n{};
-        for (std::uint32_t k = 0; k < face.count; ++k) { // Newell's method
+        for (std::uint32_t k = 0; k < face.count; ++k) {
             const Vec3 a = pos[mesh.corners[face.first + k].position];
             const Vec3 b = pos[mesh.corners[face.first + (k + 1) % face.count].position];
             n = n + Vec3{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
@@ -39,6 +36,21 @@ render::MeshData polygon_mesh(const human::BaseMesh& mesh, std::span<const std::
             acc = acc + n;
         }
     }
+    return nrm;
+}
+
+Vec3 unit_or_up(Vec3 n) {
+    const float l = math::length(n);
+    return l > 0 ? n / l : Vec3{0, 1, 0};
+}
+
+// One render mesh from polygon faces of `mesh` (fan-triangulated), with positions `pos` (one per
+// base position) and per-position skin. Corners are split by UV; normals are smooth per base
+// position so UV seams do not show. `source` receives the base position of each vertex.
+render::MeshData polygon_mesh(const human::BaseMesh& mesh, std::span<const std::uint32_t> faces, std::span<const Vec3> pos,
+                              std::span<const std::array<std::uint16_t, 4>> joints,
+                              std::span<const std::array<float, 4>> weights, std::vector<std::uint32_t>* source = nullptr) {
+    const std::vector<Vec3> nrm = position_normals(mesh, faces, pos);
     render::MeshData out;
     std::map<std::pair<std::uint32_t, std::int32_t>, std::uint32_t> index;
     const auto vertex = [&](const human::BaseMesh::Corner& c) {
@@ -46,14 +58,14 @@ render::MeshData polygon_mesh(const human::BaseMesh& mesh, std::span<const std::
         if (const auto it = index.find(key); it != index.end()) return it->second;
         render::Vertex3D v;
         v.position = pos[c.position];
-        const float l = math::length(nrm[c.position]);
-        v.normal = l > 0 ? nrm[c.position] / l : Vec3{0, 1, 0};
+        v.normal = unit_or_up(nrm[c.position]);
         if (c.uv >= 0 && static_cast<std::size_t>(c.uv) < mesh.uvs.size()) {
             const math::Vec2 uv = mesh.uvs[static_cast<std::size_t>(c.uv)];
             v.uv = {uv.x, 1.0f - uv.y}; // OBJ V up -> glTF V down
         }
         const auto id = static_cast<std::uint32_t>(out.vertices.size());
         out.vertices.push_back(v);
+        if (source) source->push_back(c.position);
         if (!joints.empty()) {
             render::SkinVertex s;
             for (int q = 0; q < 4; ++q) {
@@ -93,6 +105,35 @@ Quat quat_from_basis(Vec3 x, Vec3 y, Vec3 z) {
     Quat q;
     math::decompose(m, t, q, s);
     return math::normalize(q);
+}
+
+// ARKit-style names come as "mouthSmileLeft" or "mouthSmile_L"; split into base and side.
+std::pair<std::string, char> shape_key(std::string_view n) {
+    const auto ends = [&](std::string_view s) { return n.size() > s.size() && n.substr(n.size() - s.size()) == s; };
+    if (ends("Left")) return {std::string(n.substr(0, n.size() - 4)), 'L'};
+    if (ends("Right")) return {std::string(n.substr(0, n.size() - 5)), 'R'};
+    if (ends("_L")) return {std::string(n.substr(0, n.size() - 2)), 'L'};
+    if (ends("_R")) return {std::string(n.substr(0, n.size() - 2)), 'R'};
+    return {std::string(n), 0};
+}
+
+// For each name in `ours`, the index in `theirs` that drives it: same base and side, else the
+// unsided shape for a sided one ("mouthUpperUp" -> "mouthUpperUpLeft"), else the left shape for an
+// unsided one ("browInnerUp_L" -> "browInnerUp"); -1 when none.
+std::vector<std::int32_t> match_shapes(std::span<const std::string> ours, std::span<const std::string> theirs) {
+    std::vector<std::int32_t> out;
+    for (const auto& o : ours) {
+        const auto [base, side] = shape_key(o);
+        std::int32_t exact = -1, fallback = -1;
+        for (std::size_t i = 0; i < theirs.size(); ++i) {
+            const auto [b, s] = shape_key(theirs[i]);
+            if (b != base) continue;
+            if (s == side) exact = static_cast<std::int32_t>(i);
+            else if ((side != 0 && s == 0) || (side == 0 && s == 'L')) fallback = static_cast<std::int32_t>(i);
+        }
+        out.push_back(exact >= 0 ? exact : fallback);
+    }
+    return out;
 }
 
 } // namespace
@@ -139,8 +180,43 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
 
     ModelMesh body;
     body.name = options.name + "_Body";
-    body.data = polygon_mesh(base.value(), base->faces_in("body"), h.positions, h.skin_joints, h.skin_weights);
+    const std::vector<std::uint32_t> body_faces = base->faces_in("body");
+    std::vector<std::uint32_t> source;
+    body.data = polygon_mesh(base.value(), body_faces, h.positions, h.skin_joints, h.skin_weights, &source);
     body.material = 0;
+    if (options.face_units) {
+        // Faceunits 01 deltas act on the head, which the A-pose leaves in place, so they carry over
+        // scaled like the body (rig_human's conversion is a uniform scale plus a ground offset).
+        auto units = human::read_face_units(dir);
+        if (!units) return std::move(units).error();
+        const std::vector<Vec3> n0 = position_normals(base.value(), body_faces, h.positions);
+        std::vector<Vec3> moved = h.positions;
+        std::vector<std::int32_t> slot(h.positions.size(), -1);
+        for (const auto& unit : units.value()) {
+            const auto& t = unit.target;
+            for (std::size_t k = 0; k < t.index.size(); ++k)
+                if (t.index[k] < moved.size()) {
+                    moved[t.index[k]] = h.positions[t.index[k]] + t.delta[k] * h.scale;
+                    slot[t.index[k]] = static_cast<std::int32_t>(k);
+                }
+            const std::vector<Vec3> n1 = position_normals(base.value(), body_faces, moved);
+            render::MorphTarget m;
+            m.name = unit.name;
+            for (std::uint32_t v = 0; v < source.size(); ++v) {
+                const std::uint32_t p = source[v];
+                const Vec3 dp = slot[p] >= 0 ? t.delta[static_cast<std::size_t>(slot[p])] * h.scale : Vec3{};
+                const Vec3 dn = unit_or_up(n1[p]) - unit_or_up(n0[p]);
+                if (slot[p] < 0 && math::length(dn) < 1e-4f) continue;
+                m.vertices.push_back(v);
+                m.positions.push_back(dp);
+                m.normals.push_back(dn);
+            }
+            for (auto i : t.index)
+                if (i < moved.size()) moved[i] = h.positions[i], slot[i] = -1;
+            body.data.morphs.push_back(std::move(m));
+        }
+        body.data.morph_weights.assign(body.data.morphs.size(), 0.0f);
+    }
     model.meshes.push_back(std::move(body));
 
     if (options.eyes) {
@@ -275,7 +351,27 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
             c.duration = clip.duration;
             c.markers = clip.markers;
             for (const animation::Channel& ch : clip.channels) {
-                if (ch.node >= src.nodes.size() || ch.path == animation::Path::Weights) continue;
+                if (ch.node >= src.nodes.size()) continue;
+                if (ch.path == animation::Path::Weights) {
+                    // Face clips drive the source's blend shapes; map them onto the face units.
+                    const auto& sn = src.nodes[ch.node];
+                    if (sn.meshes.empty() || sn.skin < 0 || model.meshes[0].data.morphs.empty()) continue;
+                    std::vector<std::string> theirs, ours;
+                    for (const auto& mt : src.meshes[sn.meshes[0]].data.morphs) theirs.push_back(mt.name);
+                    for (const auto& mt : model.meshes[0].data.morphs) ours.push_back(mt.name);
+                    if (theirs.size() != ch.width || ch.width == 0) continue;
+                    const auto map = match_shapes(ours, theirs);
+                    animation::Channel out = ch;
+                    out.node = 1; // the body node
+                    out.width = static_cast<std::uint32_t>(ours.size());
+                    const std::size_t keys = ch.values.size() / ch.width; // cubic splines carry tangents too
+                    out.values.assign(keys * ours.size(), 0.0f);
+                    for (std::size_t k = 0; k < keys; ++k)
+                        for (std::size_t o = 0; o < ours.size(); ++o)
+                            if (map[o] >= 0) out.values[k * ours.size() + o] = ch.values[k * ch.width + static_cast<std::size_t>(map[o])];
+                    c.channels.push_back(std::move(out));
+                    continue;
+                }
                 const auto it = mine.find(src.nodes[ch.node].name);
                 if (it == mine.end()) continue;
                 animation::Channel out = ch;
