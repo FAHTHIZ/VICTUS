@@ -132,7 +132,7 @@ VICTUS builds on Linux, Windows and macOS, and the Android player is packaged in
 
 - Learning: the [step-by-step lessons](https://fahthiz.github.io/VICTUS/) (source in [`website/`](website/)), [Getting started](docs/GETTING_STARTED.md) and the [User guide](docs/USER_GUIDE.md).
 - Using VICTUS: [Script API](docs/SCRIPT_API.md), [Plugins](docs/PLUGINS.md), [Gameplay AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Sequencer](docs/SEQUENCER.md), [Characters](docs/CHARACTERS.md), [Photo to mesh](docs/PHOTO_MESH.md), [Android](docs/ANDROID.md) and [Diagnostics](docs/DIAGNOSTICS.md).
-- Engine internals: [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md), [Engine ownership and component research](docs/ENGINE_OWNERSHIP_AND_RESEARCH.md) and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
+- Engine internals: [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md), [Engine ownership and component research](docs/ENGINE_OWNERSHIP_AND_RESEARCH.md) with its [component matrix](docs/ENGINE_COMPONENT_MATRIX.md) and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
 
 ## Community and contributing
 
