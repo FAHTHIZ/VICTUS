@@ -3461,6 +3461,82 @@ TEST_CASE("demo pointer aims at the control each action presses (ADR-0400)") {
     CHECK_FALSE(victus::editor::parse_demo_script("1 pointer maybe\n").ok());
 }
 
+TEST_CASE("demo authoring verbs parse, aim at real controls and reject mistakes (ADR-0490)") {
+    using victus::editor::DemoAction;
+    using K = DemoAction::Kind;
+    auto ok = victus::editor::parse_demo_script(
+        "0 scene 2d My Level\n1 create sprite Ground\n2 move 0 -3.5 0\n3 scale 2 1 1\n4 rotate 0 0 15\n"
+        "5 add Collider2D\n6 set Sprite {\"size\": [18, 1]}\n7 role Player\n8 import art/player.png\n"
+        "9 camera 0 0 0 12\n10 camera 0 1 0 14 35 -25\n11 panel assets\n12 chapter Part 1 | The ground\n"
+        "13 caption Hold D to run\n14 code scripts/coin.luau\n15 spawn models/crate.glb\n16 delete\n17 rename Floor\n"
+        "18 select Ground\n");
+    REQUIRE(ok.ok());
+    const auto& a = ok.value();
+    REQUIRE(a.size() == 19);
+    CHECK(a[0].kind == K::Scene);
+    CHECK(a[0].arg == "2d");
+    CHECK(a[0].arg2 == "My Level");
+    CHECK(a[1].kind == K::Create);
+    CHECK(a[1].arg == "sprite");
+    CHECK(a[1].arg2 == "Ground");
+    CHECK(a[2].nums == std::vector<float>{0, -3.5f, 0});
+    CHECK(a[6].arg == "Sprite");
+    CHECK(a[6].arg2 == "{\"size\": [18, 1]}");
+    CHECK(a[10].nums.size() == 6);
+    CHECK(a[12].arg == "Part 1 | The ground");
+    const victus::editor::DemoDirector d(a);
+    CHECK(d.target(1) == "hierarchy.add");
+    CHECK(d.label(1) == "Add > Sprite");
+    CHECK(d.target(2) == "card.Transform");
+    CHECK(d.target(5) == "inspector.add_component");
+    CHECK(d.label(5) == "Add Component > Collider 2D");
+    CHECK(d.target(6) == "card.Sprite");
+    CHECK(d.target(7) == "role.Player");
+    CHECK(d.label(7) == "Make it a... > Player");
+    CHECK(d.target(8) == "panel.assets");
+    CHECK(d.target(9).empty());
+    CHECK(d.target(17) == "inspector.name");
+    CHECK(d.target(18) == "entity.Ground");
+    for (const char* bad : {"1 create dragon\n", "1 move 1 2\n", "1 scale a b c\n", "1 set Sprite [1]\n", "1 set Sprite\n",
+                            "1 role Wizard\n", "1 camera 1 2\n", "1 panel nowhere\n", "1 scene 4d X\n", "1 import\n"}) {
+        auto r = victus::editor::parse_demo_script(bad);
+        CHECK_FALSE(r.ok());
+        if (!r.ok()) CHECK(r.error().message.starts_with("demo line"));
+    }
+}
+
+TEST_CASE("demo authoring verbs build a playable level from an empty project (ADR-0490)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Empty", "Empty", "empty2d").ok());
+    h.frames(2);
+    auto ok = victus::editor::parse_demo_script(
+        "0 scene 2d Level One\n0.1 create sprite Ground\n0.2 move 0 -3.5 0\n0.3 set Sprite {\"size\": [18, 1], \"tint\": [0.3, 0.6, 0.3, 1]}\n"
+        "0.4 add RigidBody2D\n0.5 set RigidBody2D {\"type\": \"static\"}\n0.6 set Collider2D {\"size\": [18, 1]}\n"
+        "0.7 create sprite\n0.8 move -6 -2 0\n0.9 role Player\n1.0 create sprite\n1.1 move 6 -2.2 0\n1.2 role Goal\n"
+        "1.3 chapter Done | it works\n1.4 caption Hello\n1.5 camera 0 -1 0 12\n");
+    REQUIRE(ok.ok());
+    victus::editor::DemoDirector d(std::move(ok).value());
+    for (int f = 0; f <= 240; ++f) { // 4 s: the camera glide that starts at 1.5 s has settled
+        d.update(*h.ed, static_cast<float>(f) / 60.0f);
+        h.frames(1);
+        d.end_frame();
+    }
+    auto& s = h.ed->edit_scene();
+    CHECK(s.name == "Level One");
+    const auto ground = s.find_by_name("Ground");
+    REQUIRE_FALSE(ground.is_null());
+    CHECK(s.world().get<victus::scene::Transform>(ground)->position.y == doctest::Approx(-3.5f));
+    CHECK(s.world().get<victus::scene::SpriteComponent>(ground)->size.x == doctest::Approx(18.0f));
+    CHECK(s.world().has<victus::physics::Collider2DComponent>(ground));
+    CHECK(s.world().count<victus::script::PlatformerMovementComponent>() == 1);
+    CHECK(s.world().count<victus::script::GoalComponent>() == 1);
+    CHECK(h.ed->camera().view_height == doctest::Approx(12.0f));
+    CHECK(std::filesystem::exists(h.dir / "Empty" / "scenes" / "level_one.vscene"));
+}
+
 TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR-0401)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

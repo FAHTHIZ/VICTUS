@@ -1224,6 +1224,20 @@ void build_nocode(Scene& s) {
     ui_text(s, help, "A / D run     Space jump, again in the air to double jump     Click shoot     land on slimes to stomp them", 22, false);
 }
 
+// Empty projects (ADR-0490): the least a scene can show, for starting from nothing.
+void build_empty(Scene& s) {
+    (void)camera_3d(s, {0, 4, 9}, {0, 0.5f, 0});
+    sun(s);
+}
+
+void build_empty2d(Scene& s) {
+    const Entity cam = add(s, "Main Camera", {0, 0, 10});
+    auto& c = s.world().add<CameraComponent>(cam);
+    c.projection = CameraComponent::Projection::Orthographic;
+    c.ortho_height = 10.0f;
+    sun(s); // lights sprites that are not unlit, and casts their shadows in 2.5D
+}
+
 void build_simulation(Scene& s) {
     attach(s, camera_3d(s, {0, 14, 18}, {0, 0, 0}), "scripts/orbit_camera.luau");
     sun(s);
@@ -2872,6 +2886,12 @@ const std::vector<TemplateInfo>& templates() {
          "A sunny first-person course made without code: walk with WASD, look with the mouse, climb stone steps and ledges, collect coins and reach the gold sign on the tower. The simplest start for any first-person game.", false},
         {"bodycam", "Body Cam Night Shift",
          "A realistic body-camera scene made without code: a rainy night at a warehouse yard through a wide, distorted, grainy chest camera with a REC overlay, sodium lamps, a strobing patrol car and an always-on camera light. Find three pieces of evidence. Every piece is a Behaviour you can change in the Inspector.", false},
+        {"empty", "Empty 3D",
+         "Nothing but a camera and a sun. Start from zero: add shapes, models, Behaviours and scripts yourself, as the "
+         "website's 3D tutorial does.", false},
+        {"empty2d", "Empty 2D",
+         "An orthographic camera and nothing else. Start from zero: import your own art, add sprites, colliders, "
+         "Behaviours and scripts yourself, as the website's 2D tutorial does.", false},
         {"simulation", "Simulation",
          "576 entities animated by native systems, with a scripted orbiting camera: a starting point for simulation work."},
         {"multiplayer", "Multiplayer Arena",
@@ -2973,6 +2993,7 @@ std::vector<TemplateFile> template_files(std::string_view id, const TemplateOpti
         return files;
     }
     if (id == "simulation") return {{"assets/scripts/orbit_camera.luau", kOrbitCamera}};
+    if (id == "empty" || id == "empty2d") return {};
     if (id == "multiplayer") {
         std::vector<TemplateFile> files = {{"assets/scripts/net_player.luau", kNetPlayer},
                                            {"assets/scripts/net_coin.luau", kNetCoin},
@@ -3018,6 +3039,8 @@ Status build_template_scene(std::string_view id, Scene& s, const TemplateOptions
     else if (id == "firstperson") build_firstperson(s);
     else if (id == "bodycam") build_bodycam(s);
     else if (id == "simulation") build_simulation(s);
+    else if (id == "empty") build_empty(s);
+    else if (id == "empty2d") build_empty2d(s);
     else if (id == "multiplayer") build_multiplayer(s, options);
     else return make_error(ErrorCode::InvalidArgument, "unknown template '" + std::string(id) + "'");
     s.update_transforms();

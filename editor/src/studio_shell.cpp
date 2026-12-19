@@ -158,6 +158,7 @@ bool Editor::draw_inspector_header(Entity e) {
         ImGui::SetNextItemWidth(std::max(60.0f, avail - big - tk::kSpace3));
         ImGui::PushFont(kit::bold_font(), 0.0f);
         changed |= ImGui::InputText("##entity_name", &n->value);
+        kit::mark_anchor("inspector.name"); // demo pointer target (ADR-0490)
         ImGui::PopFont();
         kit::tooltip("Name of this object (scripts can find it by name)");
     }

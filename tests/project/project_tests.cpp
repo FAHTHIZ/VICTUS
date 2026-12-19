@@ -94,7 +94,7 @@ TEST_CASE("project: create from every template, reopen, sandboxing") {
         REQUIRE(scene_path.ok());
         scene::Scene s;
         REQUIRE(s.load_file(*scene_path).ok());
-        CHECK(s.size() > 4);
+        CHECK(s.size() > (tpl.id.starts_with("empty") ? 1u : 4u)); // the empty templates: camera + sun
         bool camera = false;
         s.world().each<scene::CameraComponent>([&](const scene::CameraComponent&) { camera = true; });
         CHECK(camera);
