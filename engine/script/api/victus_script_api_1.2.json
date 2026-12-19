@@ -198,6 +198,16 @@
     "water": {
       "height": "function",
       "query": "function"
+    },
+    "world": {
+      "available": "function",
+      "cell_at": "function",
+      "cell_of": "function",
+      "cells": "function",
+      "is_loaded": "function",
+      "name": "function",
+      "state": "function",
+      "stats": "function"
     }
   },
   "types": {
@@ -400,6 +410,8 @@
   "callbacks": [
     "fixed_update",
     "load_state",
+    "on_cell_loaded",
+    "on_cell_unloaded",
     "on_click",
     "on_collision_enter",
     "on_collision_exit",

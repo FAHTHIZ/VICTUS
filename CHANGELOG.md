@@ -8,6 +8,8 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ### Added
 
+- Scripts can follow world streaming (ADR-0472): a read-only `world` library (`world.is_loaded`, `world.state`, `world.cells`, `world.cell_at`, `world.cell_of`, `world.stats`, ...) and the `on_cell_loaded(name, id)` / `on_cell_unloaded(name, id)` callbacks, added to the unreleased script API 1.2.
+
 - Windows CI runs the whole GPU suite on Vulkan through Mesa lavapipe (pinned mesa-dist-win 26.3.2 and the LunarG Vulkan runtime loader, both SHA-256 checked), as an informational step for now (ADR-0471).
 
 - New 3D projects import the 15 starter material maps as BC7, using about a quarter of the GPU memory (ADR-0470). The Fast BC7 encoder searches 8 partitions instead of 16, which kept a cold `victus new` at 43.5 s locally.

@@ -341,6 +341,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     std::unique_ptr<world::WorldStreamer> streamer;
     std::uint32_t peak_cells = 0;
     auto start_world = [&]() -> Status {
+        world::bind(scene, nullptr);
         streamer.reset();
         std::string world_path;
         scene.world().each<world::WorldStreamingComponent>([&](const world::WorldStreamingComponent& w) {
@@ -367,6 +368,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         if (!streamer) return;
         VICTUS_PROFILE_SCOPE("world.stream");
+        world::bind(scene, streamer.get()); // scripts see it (world.*); re-bound after transitions
         scene.update_transforms();
         std::optional<math::Vec3> camera;
         scene.world().each<scene::CameraComponent, scene::WorldTransform>(
