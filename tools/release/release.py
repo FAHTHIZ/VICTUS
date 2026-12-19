@@ -214,7 +214,7 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
     except ReleaseError:
         notes = "(no CHANGELOG section for this version)"
     (stage / "RELEASE_NOTES.md").write_text(f"# VICTUS {version} ({platform})\n\n{notes}\n\n"
-                                            "Samples: point the editor at them with VICTUS_SAMPLES_DIR=<this folder>/samples.\n"
+                                            "Samples: the editor lists the samples folder on its Samples page (opening one makes a copy).\n"
                                             f"Debug symbols for crash reports: {name}-symbols archive "
                                             "(see docs/DIAGNOSTICS.md).\n", encoding="utf-8")
     (syms / "README.txt").write_text(

@@ -8,6 +8,7 @@
 
 #include "victus/core/fs.hpp"
 #include "victus/core/json.hpp"
+#include "victus/platform/platform.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -395,17 +396,22 @@ void Editor::step_ui_scale(int direction) {
     }
 }
 
-// Rebuilds the style from the theme captured at start-up (already DPI scaled) so repeated size
-// changes never compound rounding. Runs at the end of a frame; the next frame uses it.
+// Rebuilds the style from the theme captured at start-up (already scaled for the display the
+// window opened on) so repeated size changes never compound rounding. Also follows the operating
+// system's display scale: moving the window to a monitor with another scale, or changing the
+// system's scaling setting, rescales the Studio (sizes and fonts) on the next frame. Runs at the
+// end of a frame; the next frame uses it.
 void Editor::apply_ui_scale() {
-    if (std::abs(applied_ui_scale_ - ui_scale_) < 1e-4f) return;
     ImGuiStyle& style = ImGui::GetStyle();
-    const float dpi = style.FontScaleDpi;
+    if (base_dpi_ <= 0.0f) base_dpi_ = base_style_.FontScaleDpi > 0.0f ? base_style_.FontScaleDpi : 1.0f;
+    const float dpi = window_ ? std::max(window_->display_scale(), 1.0f) : style.FontScaleDpi;
+    if (std::abs(applied_ui_scale_ - ui_scale_) < 1e-4f && std::abs(applied_dpi_ - dpi) < 1e-4f) return;
     style = base_style_;
-    style.ScaleAllSizes(ui_scale_);
+    style.ScaleAllSizes(ui_scale_ * dpi / base_dpi_);
     style.FontScaleMain = ui_scale_;
     style.FontScaleDpi = dpi;
     applied_ui_scale_ = ui_scale_;
+    applied_dpi_ = dpi;
 }
 
 // ---- Getting Started -----------------------------------------------------------------------------
