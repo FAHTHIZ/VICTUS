@@ -1363,6 +1363,38 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
             h.frames(2);
             s.destroy(walker);
 
+            // Re-pack on change: every frame records its source; growing walk_2.png on disk
+            // re-packs the atlas with the stored settings and keeps the clips.
+            CHECK(sheet->repackable());
+            CHECK(sheet->pack.fps == doctest::Approx(6.0f));
+            const Uuid walk2 = ed.assets()->find_path("sprites/walk_2.png")->uuid;
+            CHECK(ed.atlases_using(walk2) == std::vector<Uuid>{*packed});
+            CHECK(ed.atlases_using(sheet->texture).empty());
+            (void)ed.check_asset_changes();
+            REQUIRE(render::save_png(assets_dir / "sprites" / "walk_2.png", img(40, 30, 90)).ok());
+            sfs::last_write_time(assets_dir / "sprites" / "walk_2.png", sfs::file_time_type::clock::now() + std::chrono::seconds(3));
+            (void)ed.check_asset_changes();
+            auto repacked = ed.assets()->load_sprite_sheet(*packed);
+            REQUIRE(repacked.ok());
+            const auto w2 = repacked->find_frame("walk_2");
+            REQUIRE(w2);
+            CHECK(repacked->frames[*w2].w == 40);
+            CHECK(repacked->frames[*w2].h == 30);
+            REQUIRE(repacked->clips.size() == sheet->clips.size());
+            for (std::size_t c = 0; c < sheet->clips.size(); ++c) {
+                CHECK(repacked->clips[c].name == sheet->clips[c].name);
+                CHECK(repacked->clips[c].frames == sheet->clips[c].frames);
+            }
+            CHECK(repacked->texture == sheet->texture);
+            CHECK(std::any_of(ed.messages().begin(), ed.messages().end(),
+                              [](const std::string& m) { return m.starts_with("Re-packed sprites/characters.vsheet"); }));
+            auto atlas_img = render::load_image(assets_dir / "sprites" / "characters.png");
+            REQUIRE(atlas_img.ok());
+            CHECK(atlas_img->width == repacked->width);
+            CHECK(atlas_img->height == repacked->height);
+            // Sheets not written by the packer are refused.
+            CHECK_FALSE(ed.repack_sprite_atlas(tex).ok());
+
             // Aseprite export next to its image: "Create Sprite Sheet from hero.json".
             REQUIRE(render::save_png(assets_dir / "sprites" / "hero.png", img(32, 16, 120)).ok());
             REQUIRE(fs::write_text_atomic(assets_dir / "sprites" / "hero.json",

@@ -286,3 +286,36 @@ TEST_CASE("sprite atlas: the animator applies packed frame sizes and pivots") {
     CHECK(sp->size.x == doctest::Approx(1.0f));
     CHECK(sp->pivot.y == doctest::Approx(0.0f));
 }
+
+TEST_CASE("sprite atlas: frame sources and pack settings round-trip for re-packing") {
+    SpriteSheet s;
+    s.width = 32;
+    s.height = 16;
+    s.frames = {SpriteFrame{.name = "a", .x = 0, .y = 0, .w = 8, .h = 8}, SpriteFrame{.name = "b", .x = 8, .y = 0, .w = 8, .h = 8}};
+    CHECK_FALSE(s.repackable());
+    s.pack = {.present = true, .padding = 3, .max_size = 512, .extrude = false, .fps = 12.0f};
+    CHECK_FALSE(s.repackable()); // frames lack sources
+    s.frames[0].source = Uuid::generate();
+    s.frames[1].source = Uuid::generate();
+    CHECK(s.repackable());
+    auto back = parse_sprite_sheet(to_json(s));
+    REQUIRE(back.ok());
+    CHECK(back->pack == s.pack);
+    CHECK(back->frames == s.frames);
+    CHECK(back->repackable());
+    // Malformed settings are rejected with the field named.
+    auto doc = to_json(s);
+    json::Value pk = json::Value::object();
+    pk.set("max_size", 0);
+    doc.set("pack", std::move(pk));
+    auto bad = parse_sprite_sheet(doc);
+    REQUIRE_FALSE(bad.ok());
+    CHECK(bad.error().message.find("pack.max_size") != std::string::npos);
+    auto doc2 = to_json(s);
+    json::Value frames = doc2["frames"];
+    frames.as_array()[0].set("source", 5);
+    doc2.set("frames", std::move(frames));
+    auto bad2 = parse_sprite_sheet(doc2);
+    REQUIRE_FALSE(bad2.ok());
+    CHECK(bad2.error().message.find("'source'") != std::string::npos);
+}

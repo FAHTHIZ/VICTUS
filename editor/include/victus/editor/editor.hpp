@@ -642,6 +642,12 @@ public:
     // whose frames are named after the texture file stems. Returns the sheet's UUID.
     Result<Uuid> pack_sprite_atlas(std::span<const Uuid> textures, std::string_view relative_png,
                                    const assets::AtlasPackOptions& options = {});
+    // Re-packs a sheet written by pack_sprite_atlas from its frames' source textures with the
+    // settings it was packed with, overwriting its atlas PNG; frame order, names, pivots and clips
+    // are kept. Runs automatically when a source texture changes on disk (check_asset_changes).
+    Status repack_sprite_atlas(const Uuid& sheet);
+    // Studio-packed sheets with a frame copied from `texture`.
+    [[nodiscard]] std::vector<Uuid> atlases_using(const Uuid& texture) const;
     // Every texture in `folder` (not sub-folders), by path, except atlases this packer wrote.
     [[nodiscard]] std::vector<Uuid> atlas_candidates(std::string_view folder) const;
     // Turns the Aseprite/TexturePacker JSON next to `texture` (same stem, or `json_relative`) into

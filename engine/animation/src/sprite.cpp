@@ -80,6 +80,10 @@ std::optional<math::Vec2> SpriteSheet::frame_pivot(std::uint32_t frame) const no
     return f.pivot;
 }
 
+bool SpriteSheet::repackable() const noexcept {
+    return packed() && pack.present && std::all_of(frames.begin(), frames.end(), [](const SpriteFrame& f) { return !f.source.is_nil(); });
+}
+
 std::optional<std::uint32_t> SpriteSheet::find_frame(std::string_view name) const noexcept {
     if (name.empty()) return std::nullopt;
     for (std::size_t i = 0; i < frames.size(); ++i)
@@ -119,6 +123,19 @@ Result<SpriteSheet> parse_sprite_sheet(const Value& doc) {
             if (!ppu->is_number() || ppu->as_number() < 0 || ppu->as_number() > 100000) return bad("'pixels_per_unit' must be in [0, 100000]");
             s.pixels_per_unit = ppu->as_float();
         }
+        if (const Value* pk = doc.find("pack"); pk && !pk->is_null()) {
+            if (!pk->is_object()) return bad("'pack' must be an object");
+            SpritePackSettings& ps = s.pack;
+            ps.present = true;
+            const double pad = (*pk)["padding"].as_number(2), size = (*pk)["max_size"].as_number(4096), fps = (*pk)["fps"].as_number(10);
+            if (!(pad >= 0 && pad <= 64)) return bad("'pack.padding' must be in [0, 64]");
+            if (!(size >= 1 && size <= kMaxAtlasSize)) return bad(std::format("'pack.max_size' must be in [1, {}]", kMaxAtlasSize));
+            if (!(fps > 0 && fps <= 1000)) return bad("'pack.fps' must be in (0, 1000]");
+            ps.padding = static_cast<std::uint32_t>(pad);
+            ps.max_size = static_cast<std::uint32_t>(size);
+            ps.fps = static_cast<float>(fps);
+            ps.extrude = (*pk)["extrude"].as_bool(true);
+        }
         for (std::size_t i = 0; i < rects->size(); ++i) {
             const Value& f = (*rects)[i];
             if (!f.is_object()) return bad(std::format("frame {} must be an object", i));
@@ -141,6 +158,9 @@ Result<SpriteSheet> parse_sprite_sheet(const Value& doc) {
                     return bad(std::format("frame {}: 'pivot' must be [x, y]", i));
                 fr.has_pivot = true;
                 fr.pivot = {(*pv)[0].as_float(), (*pv)[1].as_float()};
+            }
+            if (const Value* src = f.find("source"); src && !src->is_null()) {
+                if (!src->is_string() || !Uuid::parse(src->as_string(), fr.source)) return bad(std::format("frame {}: 'source' must be a UUID string", i));
             }
             s.frames.push_back(std::move(fr));
         }
@@ -225,9 +245,18 @@ Value to_json(const SpriteSheet& s) {
                 pv.push(f.pivot.y);
                 fv.set("pivot", std::move(pv));
             }
+            if (!f.source.is_nil()) fv.set("source", f.source.to_string());
             list.push(std::move(fv));
         }
         v.set("frames", std::move(list));
+        if (s.pack.present) {
+            Value pk = Value::object();
+            pk.set("padding", s.pack.padding);
+            pk.set("max_size", s.pack.max_size);
+            pk.set("extrude", s.pack.extrude);
+            pk.set("fps", s.pack.fps);
+            v.set("pack", std::move(pk));
+        }
     } else {
         v.set("columns", s.columns);
         v.set("rows", s.rows);
