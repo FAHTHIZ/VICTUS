@@ -39,8 +39,10 @@
 #include "victus/runtime/scene_view.hpp"
 #include "victus/runtime/world_streaming.hpp"
 #include "victus/script/script.hpp"
+#include "victus/core/cvar.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <chrono>
 #include <cstdio>
@@ -658,6 +660,43 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         g.quality = std::string(render::quality_tier_name(*tier));
         g.render_scale = quality.render_scale;
     }
+    // Console variables (ADR-0513): `+set r.quality low` on the command line, cvar.* from
+    // scripts. Changes go through the game's graphics requests, so they apply between frames
+    // exactly like graphics.set_quality; the vars follow what is in effect.
+    auto& cvars = cvar::global();
+    struct CvarScope {
+        cvar::Registry& r;
+        ~CvarScope() {
+            for (const auto& n : r.pending()) VICTUS_LOG_WARN("player", "+set {}: nothing declared this console variable", n);
+            for (const char* n : {"r.quality", "r.render_scale", "game.time_scale", "quit"}) r.remove(n);
+        }
+    } cvar_scope{cvars};
+    bool cvar_quit = false;
+    if (auto v = cvars.add_string("r.quality", std::string(render::quality_tier_name(*tier)),
+                                  "rendering quality tier", {"low", "medium", "high", "ultra", "auto"});
+        v) {
+        (void)cvars.set("r.quality", render::quality_tier_name(*tier), true);
+        cvars.on_change("r.quality", [&scene](const cvar::Var& var) {
+            auto& g = gameplay::graphics_settings(scene);
+            if (var.get_string() != g.quality) g.requested_quality = var.get_string();
+        });
+    }
+    if (cvars.add_float("r.render_scale", quality.render_scale, "3D resolution scale", 0.25, 2.0)) {
+        (void)cvars.set("r.render_scale", std::format("{}", quality.render_scale), true);
+        cvars.on_change("r.render_scale", [&scene](const cvar::Var& var) {
+            auto& g = gameplay::graphics_settings(scene);
+            if (std::abs(var.get_float() - g.render_scale) > 1e-4f) g.requested_render_scale = var.get_float();
+        });
+    }
+    const cvar::Var* time_scale = cvars.add_float("game.time_scale", 1.0, "game speed (1 = normal, 0 = frozen)", 0.0, 10.0)
+                                      .value_or(nullptr);
+    (void)cvars.add_command("quit", "end the game", [&cvar_quit](std::span<const std::string>) -> Result<std::string> {
+        cvar_quit = true;
+        return std::string("quitting");
+    });
+    for (const auto& w : cvars.apply_args(o.cvar_args)) VICTUS_LOG_WARN("player", "{}", w);
+    for (const auto& n : cvars.pending())
+        VICTUS_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
     // A game that binds Escape to an action (a pause or back input) handles it and offers its own
     // Quit (game.quit, ADR-0404); Escape then never closes the window. It still frees the cursor.
     bool escape_bound = false;
@@ -750,6 +789,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             recording.add_frame(state, dt);
             captured_input.set(state);
         }
+        // game.time_scale scales game time after recording (a capture stores real frame times).
+        if (time_scale && !replay) dt *= time_scale->get_float();
+        if (cvar_quit) break;
         gameplay::set_mouse_look_suspended(scene, gameplay::mouse_capture_wanted(scene) && !mouse_captured);
         sim.tick(scene, dt);
         if (window) {
@@ -793,6 +835,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                 g.render_scale = quality.render_scale;
                 g.requested_quality.clear();
                 g.requested_render_scale = 0.0f;
+                (void)cvars.set("r.quality", g.quality, true);
+                (void)cvars.set("r.render_scale", std::format("{}", g.render_scale), true);
             }
             ++fps_window_frames;
             const double t = platform::Platform::seconds();

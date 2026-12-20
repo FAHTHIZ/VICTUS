@@ -9,6 +9,7 @@ victus_add_module(script
         src/bind_scene.cpp
         src/bind_physics.cpp
         src/bind_render.cpp
+        src/bind_cvar.cpp
         src/bind_mesh.cpp
         src/bind_net.cpp
         src/bind_world.cpp

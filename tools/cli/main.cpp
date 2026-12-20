@@ -722,7 +722,17 @@ int cmd_import(const std::vector<std::string>& a) {
     return r.failed || !refresh.errors.empty() ? 1 : 0;
 }
 
-int cmd_run(const std::vector<std::string>& a) {
+int cmd_run(const std::vector<std::string>& all) {
+    // "+set name value" console variable overrides (ADR-0513) go to the player, not the parser.
+    std::vector<std::string> a, cvar_args;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i] == "+set" && i + 2 < all.size()) {
+            cvar_args.insert(cvar_args.end(), {all[i], all[i + 1], all[i + 2]});
+            i += 2;
+        } else {
+            a.push_back(all[i]);
+        }
+    }
     cli::Parser p("victus run", "Play a project");
     p.positional("project", "project folder", true)
         .option("scene", "project-relative scene (default: startup scene)")
@@ -767,6 +777,7 @@ int cmd_run(const std::vector<std::string>& a) {
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
     player::PlayerOptions o;
+    o.cvar_args = cvar_args;
     o.random_seed = static_cast<std::uint64_t>(p.get_number("seed", 0));
     o.profile = p.get("profile");
     o.trace = p.get("trace");

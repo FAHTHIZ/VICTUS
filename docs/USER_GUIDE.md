@@ -181,6 +181,16 @@ Procedural meshes and helper processes: `entity:set_mesh_data{positions=, indice
 
 Native plugins add C/C++ (or any C-ABI language) systems and functions without rebuilding the engine: `victus plugins MyGame --new hello` creates `plugins/hello/` with a manifest, a C template, a CMake file and the SDK header; build it with CMake, then `victus plugins MyGame --load` shows what it registers. Scripts call plugin functions with `plugins.call("hello.greet", { who = "world" })` (JSON-compatible arguments and results) and check for them with `plugins.has(name)`. The player, `simulate` and `serve` load plugins at startup, `victus check` reports manifest and dependency problems, and `victus export` ships the libraries next to the pack. In the Studio, the Plugins panel (Window > Tools > Plugins) shows the state of every plugin, enables or disables it, reloads rebuilt libraries and creates new ones; plugins that target the editor can add commands to the Plugins menu and the command palette, and each run is one undo step. Play loads the player plugins fresh and Stop puts the editor ones back. Plugins are trusted native code; see docs/PLUGINS.md.
 
+### Console variables
+
+Settings a console line can change are console variables. Launch a game with `+set name value` to override them, for example `victus run mygame +set r.quality low +set game.time_scale 0.5` or `victus_player +set r.render_scale 0.75`. The player knows `r.quality` (low, medium, high, ultra, auto), `r.render_scale` (0.25 to 2), `game.time_scale` (0 to 10, 0 freezes the game) and the `quit` command; unknown names are logged as warnings.
+
+Scripts use `cvar.get(name)` (a boolean, number or string; nil if unknown), `cvar.set(name, value)` (true, or nil and a message), `cvar.exec(line)` to run a console line, and `cvar.list(prefix?)` for `{name, help, value}` entries. `cvar.add(name, default, help?, {min=, max=, choices={...}, saved=true})` declares your own tunable, typed by its default, and returns its current value, so a `+set g.enemy_speed 6` given at launch beats the script's default:
+
+```lua
+local speed = cvar.add("g.enemy_speed", 3, "enemy run speed", {min = 0, max = 10})
+```
+
 ## Regression captures
 
 ~~~bash

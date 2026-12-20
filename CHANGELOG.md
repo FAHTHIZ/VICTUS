@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Console variables in games (ADR-0513): `victus_player` and `victus run` accept `+set name value` (`r.quality`, `r.render_scale`, `game.time_scale`, `quit`), and scripts get `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec` and `cvar.list` to read engine settings and declare their own tunables (a `+set` for a name a script declares later still applies).
 - Console variables and commands (ADR-0512, audit C6): `cvar::Registry` in core (typed bool/int/float/string variables with ranges, choices, read-only and saved flags, change callbacks, commands, `;` chaining, quoting, completion, JSON save/load and `+set name value` arguments) and a Console command line in the Studio with history and Tab completion, bound to quality, interface size, autosave, redraw, experience, time scale and game view size, plus `play`, `pause`, `stop`, `save`, `stats`, `select` and `clear`.
 - Game view sizes in Play (ADR-0511, audit E8): aspect-ratio letterboxing and fixed resolutions (HD to 4K, Steam Deck, phone, tablet) from a picker in the viewport bar; the game reads the mouse in its own pixels (`PlatformInput::set_mouse_scale`).
 - Hierarchy search by component type (audit E6): `t:Light`, `type:script` and name words combine (`t:light desk`); matches keep their parents visible as before.

@@ -10,6 +10,9 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
 
 int main(int argc, char** argv) {
     victus::platform::Platform::attach_parent_console(); // GUI subsystem on Windows (ADR-0433)
@@ -30,8 +33,25 @@ int main(int argc, char** argv) {
         .flag("insecure", "no encryption: join a server started with --insecure, or host one")
         .option("device-recoveries", "GPU device losses to recover from before giving up", "3")
         .option("saves", "save games folder (default: the per-user VICTUS saves folder)");
+    // "+set name value" console variable overrides (ADR-0513) are taken out before parsing.
+    std::vector<std::string> cvar_args;
+    std::vector<char*> args;
+    for (int i = 0; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "+set" && i + 2 < argc) {
+            cvar_args.insert(cvar_args.end(), {argv[i], argv[i + 1], argv[i + 2]});
+            i += 2;
+            continue;
+        }
+        args.push_back(argv[i]);
+    }
+    argc = static_cast<int>(args.size());
+    argv = args.data();
     if (auto st = p.parse(argc, argv); !st) return std::fprintf(stderr, "%s\n%s", st.error().message.c_str(), p.help().c_str()), 2;
-    if (p.help_requested()) return std::fputs(p.help().c_str(), stdout), 0;
+    if (p.help_requested()) {
+        std::fputs(p.help().c_str(), stdout);
+        std::fputs("\nConsole variables:\n  +set <name> <value>  e.g. +set r.quality low, +set r.render_scale 0.75, +set game.time_scale 0.5\n", stdout);
+        return 0;
+    }
     // Crash reports and a session log in the per-user diagnostics folder (ADR-0072).
     victus::crash::Options crash_options;
     crash_options.app = "victus_player";
@@ -64,6 +84,7 @@ int main(int argc, char** argv) {
     o.max_clients = static_cast<std::uint16_t>(p.get_number("max-clients", 8));
     o.host_key = p.get("key");
     o.saves = p.get("saves");
+    o.cvar_args = std::move(cvar_args);
     o.device_recoveries = static_cast<std::uint32_t>(p.get_number("device-recoveries", 3));
     auto r = victus::player::run(o);
     if (!r) {

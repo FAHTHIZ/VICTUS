@@ -32,6 +32,13 @@
     "bridge": {
       "open": "function"
     },
+    "cvar": {
+      "add": "function",
+      "exec": "function",
+      "get": "function",
+      "list": "function",
+      "set": "function"
+    },
     "dialogue": {
       "active": "function",
       "check": "function",
@@ -438,4 +445,3 @@
     "update"
   ]
 }
-
