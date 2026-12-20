@@ -211,7 +211,7 @@ Result<std::vector<DemoAction>> parse_demo_script(std::string_view text) {
             a.kind = K::Panel;
             a.arg = std::string(next_word(line));
             bool known = false;
-            for (const auto& p : kPanels) known = known || p.word == a.arg;
+            for (const auto& panel : kPanels) known = known || panel.word == a.arg;
             if (!known) return bad(std::format("panel: unknown panel '{}'", a.arg));
         } else if (verb == "scene") {
             a.kind = K::Scene;

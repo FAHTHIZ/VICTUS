@@ -120,7 +120,6 @@ private:
     bool cam_glide_{false};
     float cam_start_{0};
     float cam_from_[6]{}, cam_to_[6]{};
-    Editor* editor_{nullptr};
     void apply(Editor& ed, const DemoAction& a, float seconds);
     void draw_overlays(float seconds);
     float pos_[2]{-1, -1}, from_[2]{0, 0};
