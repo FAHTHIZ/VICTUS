@@ -35,6 +35,7 @@ struct NodeState {
     double cooldown_until{-1e300}; // survives activations
     math::Vec3 dest;
     bool dest_set{false};
+    float score{-1.0f}; // utility score as a child of a utility composite (ADR-0494)
 };
 
 struct Instance {
@@ -298,6 +299,7 @@ struct AiSystem::Impl {
                 for (std::uint32_t c : n.children) abort_subtree(c);
             return out;
         }
+        case NodeType::Utility: return utility(n, st, first);
         case NodeType::Inverter: {
             const NodeStatus r = tick(n.children[0]);
             return r == NodeStatus::Success ? NodeStatus::Failure : r == NodeStatus::Failure ? NodeStatus::Success : r;
@@ -352,6 +354,76 @@ struct AiSystem::Impl {
         case NodeType::Fail: return NodeStatus::Failure;
         case NodeType::Log: VICTUS_LOG_INFO("ai", "{}", n.action); return NodeStatus::Success;
         }
+        return NodeStatus::Failure;
+    }
+
+    // ---- utility (ADR-0494) ----
+
+    float score_child(const Node& c) const {
+        constexpr std::size_t kMax = 32;
+        float responses[kMax];
+        std::size_t count = 0;
+        for (const Consideration& k : c.considerations) {
+            if (count == kMax) break;
+            double input = 0;
+            if (k.input == ConsiderationInput::Distance) {
+                const Value* v = bb->find(k.key);
+                std::optional<math::Vec3> p;
+                if (const math::Vec3* q = v ? std::get_if<math::Vec3>(v) : nullptr) p = *q;
+                else if (const Entity* t = v ? std::get_if<Entity>(v) : nullptr) {
+                    if (!t->is_null() && s->world().alive(*t)) p = world_position(*s, *t);
+                }
+                if (!p) return 0.0f; // nothing to measure to: the option is not available
+                input = math::length(*p - world_position(*s, e));
+            } else {
+                const Value* v = bb->find(k.key);
+                const double* d = v ? std::get_if<double>(v) : nullptr;
+                const bool* b = v ? std::get_if<bool>(v) : nullptr;
+                if (!d && !b) return 0.0f;
+                input = d ? *d : (*b ? 1.0 : 0.0);
+            }
+            responses[count++] = consideration_response(k, input);
+        }
+        return combine_considerations(responses, count, c.utility_weight);
+    }
+
+    NodeStatus utility(const Node& n, NodeState& st, bool first) {
+        constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+        const auto total = static_cast<std::uint32_t>(n.children.size());
+        std::uint32_t current = !first && st.child < total && in->st[n.children[st.child]].running ? st.child : kNone;
+        std::uint32_t failed = kNone; // tried and failed this tick
+        const bool rescore = current == kNone || n.seconds <= 0.0f || in->time + 1e-6 >= st.until;
+        if (!rescore) {
+            const NodeStatus r = tick(n.children[current]);
+            if (r != NodeStatus::Failure) return r;
+            failed = current;
+            current = kNone;
+        }
+        // Score every child, give the running one its momentum, rank best first (ties keep order).
+        std::vector<std::pair<float, std::uint32_t>> ranked;
+        ranked.reserve(total);
+        for (std::uint32_t c = 0; c < total; ++c) {
+            const float score = score_child(nodes()[n.children[c]]);
+            in->st[n.children[c]].score = score;
+            const float rank = c == current ? score * (1.0f + std::max(0.0f, n.momentum)) : score;
+            if (score > 0.0f && c != failed) ranked.emplace_back(rank, c);
+        }
+        std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [rank, c] : ranked) {
+            if (current != kNone && c != current) {
+                abort_subtree(n.children[current]); // switch: stop the old option before starting the new one
+                current = kNone;
+            }
+            const NodeStatus r = tick(n.children[c]);
+            if (r == NodeStatus::Running) {
+                st.child = c; // node states are not resized during a tick, so `st` is still valid
+                st.until = in->time + n.seconds;
+                return NodeStatus::Running;
+            }
+            if (r == NodeStatus::Success) return NodeStatus::Success;
+            current = kNone; // it failed and is no longer running
+        }
+        if (current != kNone) abort_subtree(n.children[current]);
         return NodeStatus::Failure;
     }
 
@@ -742,7 +814,7 @@ std::optional<TreeDebug> AiSystem::debug(Scene& scene, Entity e) const {
         for (std::size_t i = 0; i < nodes.size(); ++i) {
             const NodeState& st = inst.st[i];
             const bool active = st.visit == inst.tick_id && inst.tick_id != 0;
-            d.nodes.push_back({nodes[i].type, label(nodes[i]), nodes[i].depth, active ? st.last : NodeStatus::Idle, active});
+            d.nodes.push_back({nodes[i].type, label(nodes[i]), nodes[i].depth, active ? st.last : NodeStatus::Idle, active, st.score});
         }
     }
     return d;

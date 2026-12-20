@@ -90,8 +90,51 @@ enum class NodeType : std::uint8_t {
     // leaves
     Wait, Check, Set, Clear, MoveTo, RandomPoint, Action, Succeed, Fail, Log,
     Query, // environment query (ADR-0460): best point stored in `key`, its score in `<key>_score`
+    Utility, // composite (ADR-0494): scores children by their considerations, runs the best first
 };
 [[nodiscard]] std::string_view node_type_name(NodeType t) noexcept;
+
+// ---- utility scoring (ADR-0494) ---------------------------------------------------------------
+//
+// A `utility` composite scores each child from its considerations and runs the highest-scoring
+// child first, falling through to the next best when one fails (a selector ordered by score).
+// Each consideration reads one input, normalises it to 0..1 between `min` and `max`, and maps it
+// through a response curve. A child's score is `weight` times the product of its considerations,
+// with the compensation factor of Dave Mark's Infinite Axis Utility System so children with many
+// considerations are not penalised for the count alone. A missing input scores 0 (the child is
+// not chosen). Children without considerations score their `weight`.
+
+enum class ConsiderationInput : std::uint8_t {
+    Value,    // number or bool on the blackboard (`key`)
+    Distance, // metres from the entity to the position or entity stored in `key`
+};
+enum class ResponseCurve : std::uint8_t {
+    Linear,   // y = x
+    Power,    // y = x^exponent
+    Logistic, // y = 1 / (1 + e^(-steepness * (x - midpoint)))
+    Step,     // y = 1 when x >= midpoint, else 0
+};
+[[nodiscard]] std::string_view response_curve_name(ResponseCurve c) noexcept;
+[[nodiscard]] std::optional<ResponseCurve> response_curve_from_name(std::string_view name) noexcept;
+[[nodiscard]] std::string_view consideration_input_name(ConsiderationInput i) noexcept;
+
+struct Consideration {
+    std::string key;
+    ConsiderationInput input{ConsiderationInput::Value};
+    ResponseCurve curve{ResponseCurve::Linear};
+    float min{0.0f};
+    float max{1.0f};
+    float exponent{2.0f};  // Power
+    float steepness{10.0f}; // Logistic
+    float midpoint{0.5f};  // Logistic and Step, in normalised 0..1 units
+    bool invert{false};    // y = 1 - y
+    friend bool operator==(const Consideration&, const Consideration&) = default;
+};
+
+// Response of one consideration to a raw input (before normalisation), in 0..1.
+[[nodiscard]] float consideration_response(const Consideration& c, double input) noexcept;
+// weight * product of the responses, each compensated for the number of considerations.
+[[nodiscard]] float combine_considerations(const float* responses, std::size_t count, float weight) noexcept;
 
 enum class CompareOp : std::uint8_t { IsSet, NotSet, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual, True, False };
 
@@ -113,6 +156,13 @@ struct Node {
     float radius{8.0f};         // RandomPoint search radius around the entity (m)
     std::string action;         // Action name / Log message
     EnvQuery query;             // Query
+    // Utility (ADR-0494). On a utility composite: `momentum` is the bonus (0.1 = +10%) the running
+    // child gets when children are re-scored, so near-equal options do not flip every tick, and
+    // `seconds` is the time between re-scorings while a child runs (0 = every tick). On any child
+    // of a utility composite: `utility_weight` and `considerations` give its score.
+    float momentum{0.1f};
+    float utility_weight{1.0f};
+    std::vector<Consideration> considerations;
 };
 
 // How many children a node type takes: composites any number (at least one), decorators exactly
@@ -206,6 +256,7 @@ struct NodeDebug {
     std::uint32_t depth{0};
     NodeStatus status{NodeStatus::Idle}; // last result (Running for the active path)
     bool active{false};          // reached on the last tick
+    float score{-1.0f};          // last utility score when the node is a utility child, else -1
 };
 
 struct TreeDebug {

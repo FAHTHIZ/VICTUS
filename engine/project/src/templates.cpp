@@ -1393,12 +1393,14 @@ end
 return Buddy
 )lua";
 
+// A utility selector (ADR-0494): "track" scores higher the closer the seen target is (0 when
+// nothing is seen), "scan" is a constant low-priority fallback. Open it in the Behaviour Tree
+// Editor to see the live scores while playing.
 constexpr const char* kSentryTree = R"({
-  "root": {"type": "selector", "reactive": true, "children": [
-    {"type": "sequence", "name": "Engage", "children": [
-      {"type": "check", "key": "target", "op": "set"},
-      {"type": "action", "action": "track"}]},
-    {"type": "action", "name": "Patrol", "action": "scan"}]}
+  "root": {"type": "utility", "name": "Decide", "children": [
+    {"type": "action", "name": "Engage", "action": "track", "utility": {"considerations": [
+      {"key": "target", "input": "distance", "curve": "linear", "min": 0, "max": 12, "invert": true}]}},
+    {"type": "action", "name": "Patrol", "action": "scan", "utility": {"weight": 0.2}}]}
 }
 )";
 

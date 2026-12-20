@@ -174,6 +174,72 @@ bool query_editor(ai::EnvQuery& q) {
     return changed;
 }
 
+// Edits the score of a utility child (ADR-0494): weight and considerations, each with a live
+// plot of its response curve. Returns true when changed.
+bool utility_editor(ai::Node& n) {
+    bool changed = false;
+    const auto field = [](const char* label) {
+        ImGui::TextUnformatted(label);
+        ImGui::SetNextItemWidth(-1);
+    };
+    ImGui::SeparatorText("Utility score");
+    field("Weight");
+    changed |= ImGui::DragFloat("##uw", &n.utility_weight, 0.01f, 0.0f, 100.0f, "%.2f");
+    static constexpr const char* kInputs[] = {"Blackboard number", "Distance to a key"};
+    static constexpr const char* kCurves[] = {"Linear", "Power", "Logistic (S-curve)", "Step"};
+    int remove = -1;
+    for (std::size_t k = 0; k < n.considerations.size(); ++k) {
+        ai::Consideration& c = n.considerations[k];
+        ImGui::PushID(static_cast<int>(k));
+        int input = static_cast<int>(c.input);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30);
+        if (ImGui::Combo("##in", &input, kInputs, 2)) c.input = static_cast<ai::ConsiderationInput>(input), changed = true;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x")) remove = static_cast<int>(k);
+        field(c.input == ai::ConsiderationInput::Distance ? "Position or entity key" : "Blackboard key");
+        changed |= ImGui::InputText("##key", &c.key);
+        field("Range (input at 0 and at 1)");
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f - 4);
+        changed |= ImGui::DragFloat("##min", &c.min, 0.1f);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        changed |= ImGui::DragFloat("##max", &c.max, 0.1f);
+        int curve = static_cast<int>(c.curve);
+        field("Curve");
+        if (ImGui::Combo("##curve", &curve, kCurves, 4)) c.curve = static_cast<ai::ResponseCurve>(curve), changed = true;
+        if (c.curve == ai::ResponseCurve::Power) {
+            field("Exponent");
+            changed |= ImGui::DragFloat("##exp", &c.exponent, 0.05f, 0.0f, 16.0f, "%.2f");
+        }
+        if (c.curve == ai::ResponseCurve::Logistic) {
+            field("Steepness");
+            changed |= ImGui::DragFloat("##st", &c.steepness, 0.1f, -100.0f, 100.0f, "%.1f");
+        }
+        if (c.curve == ai::ResponseCurve::Logistic || c.curve == ai::ResponseCurve::Step) {
+            field("Midpoint (0..1)");
+            changed |= ImGui::SliderFloat("##mid", &c.midpoint, 0.0f, 1.0f, "%.2f");
+        }
+        changed |= ImGui::Checkbox("Invert (high input = low score)", &c.invert);
+        float plot[48];
+        for (int x = 0; x < 48; ++x)
+            plot[x] = ai::consideration_response(c, c.min + (c.max - c.min) * (static_cast<double>(x) / 47.0));
+        ImGui::PlotLines("##plot", plot, 48, 0, nullptr, 0.0f, 1.0f, ImVec2(-1, 48));
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (remove >= 0) n.considerations.erase(n.considerations.begin() + remove), changed = true;
+    if (n.considerations.size() < 32 && ImGui::Button("Add consideration")) {
+        ai::Consideration c;
+        c.key = "health";
+        c.max = 100.0f;
+        n.considerations.push_back(std::move(c));
+        changed = true;
+    }
+    ImGui::TextDisabled("Score = weight x every consideration (each 0..1). A missing key scores 0, so this option "
+                        "is skipped.");
+    return changed;
+}
+
 // Edits a blackboard value with a kind picker; returns true when changed.
 bool value_editor(const char* id, ai::Value& v, bool allow_nothing) {
     bool changed = false;
@@ -459,6 +525,9 @@ void Editor::draw_bt_canvas(const std::optional<ai::TreeDebug>& live) {
             dl->AddText(ImGui::GetFont(), fs, ImVec2(a.x + pad, a.y + 7.0f * bt_zoom_), u32(tk::kText), title.c_str());
             std::string sub = problem.empty() ? bt_node_summary(n) : problem;
             if (sub.empty() || (!n.name.empty() && problem.empty() && sub.empty())) sub = n.name.empty() ? info.category : info.label;
+            // Utility children show their live score while the game runs (ADR-0494).
+            if (problem.empty() && live_ok && live->nodes[i].score >= 0.0f)
+                sub = std::format("score {:.2f}  ·  {}", live->nodes[i].score, sub);
             dl->AddText(ImGui::GetFont(), fs * 0.9f, ImVec2(a.x + pad, a.y + h * 0.55f),
                         u32(problem.empty() ? tk::kTextMuted : tk::kDanger), sub.c_str());
             dl->PopClipRect();
@@ -591,6 +660,17 @@ void Editor::draw_bt_details(const std::optional<ai::TreeDebug>& live) {
             kit::tooltip("Reactive: a running child is interrupted as soon as an earlier child's result changes "
                          "(use it to react to a target appearing).");
         }
+        if (t == NodeType::Utility) {
+            field("Momentum (bonus for the running child)");
+            float pct = edit.momentum * 100.0f;
+            if (ImGui::DragFloat("##mom", &pct, 0.5f, 0.0f, 500.0f, "%.0f%%")) edit.momentum = pct / 100.0f, changed = true;
+            field("Re-score every (0 = every tick)");
+            changed |= ImGui::DragFloat("##rescore", &edit.seconds, 0.05f, 0.0f, 3600.0f, "%.2f s");
+            ImGui::TextDisabled("Runs the child with the highest score; if it fails, the next best runs.");
+        }
+        if (const int parent = doc.parent_of(i);
+            parent >= 0 && doc.nodes()[static_cast<std::size_t>(parent)].type == NodeType::Utility)
+            changed |= utility_editor(edit);
         if (t == NodeType::Parallel) {
             field("Successes needed (0 = all)");
             int th = static_cast<int>(edit.threshold);
@@ -687,6 +767,7 @@ void Editor::draw_bt_details(const std::optional<ai::TreeDebug>& live) {
             ImGui::Spacing();
             ImGui::TextColored(status_tint(d.status), "Live: %s%s", std::string(ai::status_name(d.status)).c_str(),
                                d.active ? " (on the active path)" : "");
+            if (d.score >= 0.0f) ImGui::TextDisabled("Live utility score: %.3f", static_cast<double>(d.score));
         }
     }
 

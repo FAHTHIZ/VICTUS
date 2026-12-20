@@ -137,7 +137,62 @@ constexpr TypeName kTypes[] = {
     {NodeType::Set, "set"},             {NodeType::Clear, "clear"},           {NodeType::MoveTo, "move_to"},
     {NodeType::RandomPoint, "random_point"}, {NodeType::Action, "action"},   {NodeType::Succeed, "succeed"},
     {NodeType::Fail, "fail"},           {NodeType::Log, "log"},             {NodeType::Query, "query"},
+    {NodeType::Utility, "utility"},
 };
+
+struct CurveName {
+    ResponseCurve curve;
+    std::string_view name;
+};
+constexpr CurveName kCurves[] = {
+    {ResponseCurve::Linear, "linear"}, {ResponseCurve::Power, "power"},
+    {ResponseCurve::Logistic, "logistic"}, {ResponseCurve::Step, "step"},
+};
+
+float finite_nonneg(const json::Value* v, float fallback);
+
+float finite_or(const json::Value* v, float fallback) {
+    if (!v || !v->is_number()) return fallback;
+    const float f = v->as_float();
+    return std::isfinite(f) ? f : fallback;
+}
+
+// The optional "utility" object on a child of a utility composite.
+Status parse_utility(const json::Value& v, Node& n, const std::string& path) {
+    const json::Value* u = v.find("utility");
+    if (!u) return {};
+    if (!u->is_object()) return make_error(ErrorCode::ParseError, path + ": \"utility\" must be an object");
+    n.utility_weight = finite_nonneg(u->find("weight"), 1.0f);
+    const json::Value* list = u->find("considerations");
+    if (!list) return {};
+    if (!list->is_array()) return make_error(ErrorCode::ParseError, path + ": \"considerations\" must be an array");
+    if (list->size() > 32) return make_error(ErrorCode::LimitExceeded, path + ": more than 32 considerations");
+    for (std::size_t i = 0; i < list->size(); ++i) {
+        const json::Value& c = (*list)[i];
+        const std::string at = std::format("{}/considerations/{}", path, i);
+        if (!c.is_object()) return make_error(ErrorCode::ParseError, at + ": a consideration must be an object");
+        Consideration k;
+        k.key = c["key"].as_string_or("");
+        if (k.key.empty()) return make_error(ErrorCode::ParseError, at + ": needs a \"key\"");
+        const std::string input = c["input"].as_string_or("value");
+        if (input == "value") k.input = ConsiderationInput::Value;
+        else if (input == "distance") k.input = ConsiderationInput::Distance;
+        else return make_error(ErrorCode::ParseError, at + ": unknown input \"" + input + "\" (value or distance)");
+        const std::string curve = c["curve"].as_string_or("linear");
+        const auto rc = response_curve_from_name(curve);
+        if (!rc) return make_error(ErrorCode::ParseError, at + ": unknown curve \"" + curve + "\" (linear, power, logistic or step)");
+        k.curve = *rc;
+        k.min = finite_or(c.find("min"), 0.0f);
+        k.max = finite_or(c.find("max"), 1.0f);
+        if (k.max == k.min) return make_error(ErrorCode::ParseError, at + ": \"min\" and \"max\" must differ");
+        k.exponent = finite_nonneg(c.find("exponent"), 2.0f);
+        k.steepness = finite_or(c.find("steepness"), 10.0f);
+        k.midpoint = finite_or(c.find("midpoint"), 0.5f);
+        k.invert = c["invert"].as_bool(false);
+        n.considerations.push_back(std::move(k));
+    }
+    return {};
+}
 
 struct OpName {
     CompareOp op;
@@ -196,6 +251,8 @@ struct Parser {
                 // A value means equality, no value means "is set".
                 n.op = v.find("value") ? CompareOp::Equal : CompareOp::IsSet;
             }
+            if (n.type == NodeType::Utility) n.momentum = finite_nonneg(v.find("momentum"), 0.1f);
+            if (auto u = parse_utility(v, n, path); !u) return std::move(u).error();
             if (n.type == NodeType::Query) {
                 auto q = query_from_json(v, path);
                 if (!q) return std::move(q).error();
@@ -240,7 +297,8 @@ NodeArity node_arity(NodeType t) noexcept {
     switch (t) {
     case NodeType::Sequence:
     case NodeType::Selector:
-    case NodeType::Parallel: return NodeArity::Many;
+    case NodeType::Parallel:
+    case NodeType::Utility: return NodeArity::Many;
     case NodeType::Inverter:
     case NodeType::Succeeder:
     case NodeType::Failer:
@@ -256,6 +314,50 @@ std::optional<NodeType> node_type_from_name(std::string_view name) noexcept {
     for (const auto& n : kTypes)
         if (n.name == name) return n.type;
     return std::nullopt;
+}
+
+std::string_view response_curve_name(ResponseCurve c) noexcept {
+    for (const auto& n : kCurves)
+        if (n.curve == c) return n.name;
+    return "?";
+}
+
+std::optional<ResponseCurve> response_curve_from_name(std::string_view name) noexcept {
+    for (const auto& n : kCurves)
+        if (n.name == name) return n.curve;
+    return std::nullopt;
+}
+
+std::string_view consideration_input_name(ConsiderationInput i) noexcept {
+    return i == ConsiderationInput::Distance ? "distance" : "value";
+}
+
+float consideration_response(const Consideration& c, double input) noexcept {
+    const double span = static_cast<double>(c.max) - static_cast<double>(c.min);
+    double x = span != 0.0 ? (input - c.min) / span : 0.0;
+    x = std::isfinite(x) ? std::clamp(x, 0.0, 1.0) : 0.0;
+    double y = x;
+    switch (c.curve) {
+    case ResponseCurve::Linear: break;
+    case ResponseCurve::Power: y = std::pow(x, static_cast<double>(std::max(c.exponent, 0.0f))); break;
+    case ResponseCurve::Logistic: y = 1.0 / (1.0 + std::exp(-static_cast<double>(c.steepness) * (x - c.midpoint))); break;
+    case ResponseCurve::Step: y = x + 1e-6 >= c.midpoint ? 1.0 : 0.0; break;
+    }
+    if (c.invert) y = 1.0 - y;
+    return static_cast<float>(std::isfinite(y) ? std::clamp(y, 0.0, 1.0) : 0.0);
+}
+
+float combine_considerations(const float* responses, std::size_t count, float weight) noexcept {
+    double score = std::isfinite(weight) ? std::max(weight, 0.0f) : 0.0;
+    if (count == 0 || score == 0.0) return static_cast<float>(score);
+    // Compensation (Dave Mark, "Building a Better Centaur", GDC 2015): lifts each factor towards 1
+    // by (1 - 1/n) of its shortfall so a product of n factors is not dragged down by n alone.
+    const double mod = 1.0 - 1.0 / static_cast<double>(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double r = std::clamp(static_cast<double>(responses[i]), 0.0, 1.0);
+        score *= r + (1.0 - r) * mod * r;
+    }
+    return static_cast<float>(score);
 }
 
 std::string_view compare_op_name(CompareOp op) noexcept {
@@ -306,6 +408,31 @@ Result<json::Value> node_to_json(const std::vector<Node>& nodes, std::uint32_t i
     }
     if (n.type == NodeType::RandomPoint && n.radius != def.radius) o.set("radius", n.radius);
     if (n.type == NodeType::Query) query_to_json(n.query, o);
+    if (n.type == NodeType::Utility && n.momentum != def.momentum) o.set("momentum", n.momentum);
+    if (n.utility_weight != def.utility_weight || !n.considerations.empty()) {
+        const Consideration dk;
+        json::Value u = json::Value::object();
+        if (n.utility_weight != def.utility_weight) u.set("weight", n.utility_weight);
+        if (!n.considerations.empty()) {
+            json::Value list = json::Value::array();
+            for (const Consideration& k : n.considerations) {
+                json::Value c = json::Value::object();
+                c.set("key", k.key);
+                if (k.input != dk.input) c.set("input", std::string(consideration_input_name(k.input)));
+                c.set("curve", std::string(response_curve_name(k.curve)));
+                c.set("min", k.min);
+                c.set("max", k.max);
+                if (k.curve == ResponseCurve::Power) c.set("exponent", k.exponent);
+                if (k.curve == ResponseCurve::Logistic) c.set("steepness", k.steepness);
+                if ((k.curve == ResponseCurve::Logistic || k.curve == ResponseCurve::Step) && k.midpoint != dk.midpoint)
+                    c.set("midpoint", k.midpoint);
+                if (k.invert) c.set("invert", true);
+                list.push(std::move(c));
+            }
+            u.set("considerations", std::move(list));
+        }
+        o.set("utility", std::move(u));
+    }
     if (!n.children.empty()) {
         json::Value kids = json::Value::array();
         for (const std::uint32_t c : n.children) {

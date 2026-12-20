@@ -7,6 +7,12 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Utility selectors in behaviour trees (ADR-0494): a `utility` composite scores each child from response-curve considerations over blackboard numbers or distances, runs the best one, keeps the running one with momentum and falls through to the next best on failure. The Behaviour Tree Editor has a Utility Selector node, a consideration editor with curve plots and live scores on the canvas. The 3D template's sentry now uses one.
+
+### Fixed
+- CI builds on GCC, Clang and MSVC: a shadowed loop variable and an unused field in the demo timeline player broke every build-and-test job.
+
+### Added
 - Flipbook frame blending for particles (ADR-0493): tick `flipbook_blend` on a `ParticleEmitter` to cross-fade each flipbook frame into the next, on CPU and GPU emitters. Once-over-life flipbooks hold the last frame, looping ones fade it back into the first.
 - Controller graph in the Animation window's Edit tab (ADR-0492): states as boxes and transitions as arrows. Drag to arrange (saved in the `.vanim` as `"graph": [x, y]`), right-click to link states or add one at a point, wheel to zoom, F to frame all. While a preview or the game runs, the playing state is outlined in green with its progress. Wide panels show the graph beside the details.
 - Demo timelines build scenes from nothing (ADR-0490): `create`, `rename`, `move`, `scale`, `rotate`, `add`, `set`, `role`, `import`, `spawn`, `delete`, `duplicate`, `parent`, `camera`, `panel`, `scene`, plus `chapter`, `caption` and `code` overlays, each aimed at the real control by the demo pointer. New `empty` and `empty2d` templates (`victus new MyGame --template empty2d`).

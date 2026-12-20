@@ -684,3 +684,179 @@ TEST_CASE("ai: the query node finds cover behind a physics wall") {
     ai.debug_lines(s, lines);
     CHECK_FALSE(lines.empty()); // every candidate is drawn as rejected
 }
+
+// ---- utility AI (ADR-0494) ----------------------------------------------------------------------
+
+TEST_CASE("ai: utility response curves and the compensated product") {
+    Consideration c;
+    c.min = 0;
+    c.max = 100;
+    CHECK(consideration_response(c, 50) == doctest::Approx(0.5f));
+    CHECK(consideration_response(c, -20) == doctest::Approx(0.0f)); // clamped
+    CHECK(consideration_response(c, 250) == doctest::Approx(1.0f));
+    CHECK(consideration_response(c, std::nan("")) == doctest::Approx(0.0f));
+    c.invert = true;
+    CHECK(consideration_response(c, 25) == doctest::Approx(0.75f));
+    c.invert = false;
+    c.curve = ResponseCurve::Power;
+    c.exponent = 2;
+    CHECK(consideration_response(c, 50) == doctest::Approx(0.25f));
+    c.curve = ResponseCurve::Logistic;
+    c.steepness = 10;
+    c.midpoint = 0.5f;
+    CHECK(consideration_response(c, 50) == doctest::Approx(0.5f));
+    CHECK(consideration_response(c, 100) > 0.99f);
+    CHECK(consideration_response(c, 0) < 0.01f);
+    c.curve = ResponseCurve::Step;
+    c.midpoint = 0.3f;
+    CHECK(consideration_response(c, 29) == 0.0f);
+    CHECK(consideration_response(c, 30) == 1.0f);
+    // A reversed range (max < min) counts down.
+    Consideration r;
+    r.min = 10;
+    r.max = 0;
+    CHECK(consideration_response(r, 2.5) == doctest::Approx(0.75f));
+
+    // No considerations: the weight. One: the plain product. More: compensated upwards.
+    CHECK(combine_considerations(nullptr, 0, 0.7f) == doctest::Approx(0.7f));
+    const float one[] = {0.5f};
+    CHECK(combine_considerations(one, 1, 1.0f) == doctest::Approx(0.5f));
+    const float two[] = {0.5f, 0.5f};
+    // mod = 0.5: each 0.5 -> 0.5 + 0.5*0.5*0.5 = 0.625; 0.625^2 = 0.390625 (plain product 0.25).
+    CHECK(combine_considerations(two, 2, 1.0f) == doctest::Approx(0.390625f));
+    const float zero[] = {1.0f, 0.0f, 1.0f};
+    CHECK(combine_considerations(zero, 3, 2.0f) == 0.0f); // a zero vetoes
+    const float ones[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    CHECK(combine_considerations(ones, 4, 2.0f) == doctest::Approx(2.0f));
+    CHECK(combine_considerations(ones, 4, -1.0f) == 0.0f);
+}
+
+TEST_CASE("ai: utility composites pick the best child, keep it with momentum and fall through") {
+    Scene s;
+    AiSystem ai;
+    Recorder rec;
+    for (const char* n : {"heal", "fight", "idle"}) rec.install(ai, n);
+    const Entity e = actor(s);
+    ai.set_tree(s, e, tree(R"({"root": {"type": "utility", "momentum": 0.25, "children": [
+        {"type": "action", "action": "heal", "utility": {"considerations": [
+            {"key": "health", "min": 0, "max": 100, "invert": true}]}},
+        {"type": "action", "action": "fight", "utility": {"considerations": [
+            {"key": "threat", "min": 0, "max": 1}]}},
+        {"type": "action", "action": "idle", "utility": {"weight": 0.05}}]}})"));
+    for (const char* n : {"heal", "fight", "idle"}) rec.result[n] = NodeStatus::Running;
+    Blackboard* bb = ai.blackboard(s, e);
+    REQUIRE(bb);
+    bb->set("health", 90.0); // heal 0.1
+    bb->set("threat", 0.6);  // fight 0.6
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["fight"] == 1);
+    CHECK(rec.calls["heal"] == 0);
+    auto d = ai.debug(s, e);
+    REQUIRE(d);
+    CHECK(d->nodes[0].score == -1.0f);
+    CHECK(d->nodes[1].score == doctest::Approx(0.1f));
+    CHECK(d->nodes[2].score == doctest::Approx(0.6f));
+    CHECK(d->nodes[3].score == doctest::Approx(0.05f));
+
+    // Heal now scores 0.65 against fight's 0.6: momentum (0.6 * 1.25 = 0.75) keeps fighting.
+    bb->set("health", 35.0);
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["fight"] == 2);
+    CHECK(rec.aborts["fight"] == 0);
+    // Heal pulls clearly ahead (0.9): fight is aborted before heal starts.
+    bb->set("health", 10.0);
+    ai.update(s, 0.1f);
+    CHECK(rec.aborts["fight"] == 1);
+    CHECK(rec.firsts["heal"] == 1);
+
+    // The chosen child fails: the next best runs in the same tick.
+    rec.result["heal"] = NodeStatus::Failure;
+    ai.update(s, 0.1f);
+    CHECK(rec.firsts["fight"] == 2);
+    CHECK(ai.debug(s, e)->last_root == NodeStatus::Running);
+
+    // A missing input scores 0 and is never chosen; when everything else fails the idle option runs.
+    bb->erase("threat");
+    rec.result["fight"] = NodeStatus::Failure;
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["idle"] == 1);
+    CHECK(ai.debug(s, e)->nodes[2].score == 0.0f);
+
+    // Nothing scores above zero: the composite fails.
+    ai.set_tree(s, e, tree(R"({"root": {"type": "utility", "children": [
+        {"type": "action", "action": "fight", "utility": {"considerations": [{"key": "threat"}]}}]}})"));
+    ai.update(s, 0.1f);
+    CHECK(ai.debug(s, e)->last_root == NodeStatus::Failure);
+}
+
+TEST_CASE("ai: utility re-scoring interval and distance considerations") {
+    Scene s;
+    AiSystem ai;
+    Recorder rec;
+    for (const char* n : {"near", "far"}) rec.install(ai, n);
+    const Entity e = actor(s);
+    const Entity enemy = actor(s, {3, 0, 4}, "Enemy"); // 5 m away
+    ai.set_tree(s, e, tree(R"({"root": {"type": "utility", "seconds": 0.5, "momentum": 0, "children": [
+        {"type": "action", "action": "near", "utility": {"considerations": [
+            {"key": "enemy", "input": "distance", "min": 0, "max": 10, "invert": true}]}},
+        {"type": "action", "action": "far", "utility": {"considerations": [
+            {"key": "enemy", "input": "distance", "curve": "step", "min": 0, "max": 10, "midpoint": 0.6}]}}]}})"));
+    rec.result["near"] = rec.result["far"] = NodeStatus::Running;
+    ai.blackboard(s, e)->set("enemy", enemy);
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["near"] == 1);
+    CHECK(ai.debug(s, e)->nodes[1].score == doctest::Approx(0.5f));
+    // The enemy moves away (8 m): "far" wins, but only once the 0.5 s interval has passed.
+    s.world().get<Transform>(enemy)->position = {0, 0, 8};
+    ai.update(s, 0.1f);
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["far"] == 0);
+    CHECK(rec.calls["near"] == 3);
+    ai.update(s, 0.2f);
+    ai.update(s, 0.1f);
+    CHECK(rec.calls["far"] >= 1);
+    CHECK(rec.aborts["near"] == 1);
+    // A destroyed entity cannot be measured to: both options score 0 and the tree fails.
+    s.destroy(enemy);
+    ai.update(s, 0.6f);
+    CHECK(ai.debug(s, e)->last_root == NodeStatus::Failure);
+    CHECK(rec.aborts["far"] == 1);
+}
+
+TEST_CASE("ai: utility trees round-trip through tree_to_json and reject bad considerations") {
+    const auto t = tree(R"({"root": {"type": "utility", "momentum": 0.3, "seconds": 0.25, "children": [
+        {"type": "wait", "seconds": 1, "utility": {"weight": 0.5, "considerations": [
+            {"key": "hunger", "curve": "power", "exponent": 3, "min": 0, "max": 10},
+            {"key": "enemy", "input": "distance", "curve": "logistic", "steepness": 8, "midpoint": 0.4,
+             "min": 2, "max": 20, "invert": true}]}},
+        {"type": "succeed"}]}})");
+    REQUIRE(t->nodes().size() == 3);
+    CHECK(t->nodes()[0].type == NodeType::Utility);
+    CHECK(t->nodes()[0].momentum == doctest::Approx(0.3f));
+    const Node& w = t->nodes()[1];
+    CHECK(w.utility_weight == doctest::Approx(0.5f));
+    REQUIRE(w.considerations.size() == 2);
+    CHECK(w.considerations[0].curve == ResponseCurve::Power);
+    CHECK(w.considerations[1].input == ConsiderationInput::Distance);
+    CHECK(w.considerations[1].invert);
+    auto j = tree_to_json(t->nodes(), t->defaults());
+    REQUIRE(j);
+    auto back = BehaviorTree::from_json(*j, "back");
+    REQUIRE(back);
+    REQUIRE((*back)->nodes().size() == 3);
+    CHECK((*back)->nodes()[0].momentum == doctest::Approx(0.3f));
+    CHECK((*back)->nodes()[0].seconds == doctest::Approx(0.25f));
+    CHECK((*back)->nodes()[1].considerations == w.considerations);
+    CHECK((*back)->nodes()[1].utility_weight == doctest::Approx(0.5f));
+    CHECK((*back)->nodes()[2].considerations.empty());
+
+    const char* bad[] = {
+        R"({"root": {"type": "utility"}})",
+        R"({"root": {"type": "succeed", "utility": 3}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"min": 0}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "curve": "cubic"}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "input": "angle"}]}}})",
+        R"({"root": {"type": "succeed", "utility": {"considerations": [{"key": "a", "min": 4, "max": 4}]}}})",
+    };
+    for (const char* b : bad) CHECK_FALSE(BehaviorTree::parse(b).ok());
+}

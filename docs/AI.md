@@ -35,6 +35,7 @@ debugger. Children go in `children` (composites) or `child` (decorators).
 |---|---|---|
 | `sequence` | `reactive` | Runs children in order; fails on the first failure |
 | `selector` | `reactive` | Runs children in order; succeeds on the first success |
+| `utility` | `momentum` (default 0.1), `seconds` (re-score interval, 0 = every tick) | Scores every child from its `utility` block and runs the best first; if it fails the next best runs (see Utility selectors) |
 | `parallel` | `threshold` (successes needed, 0 = all) | Ticks all children every tick; remaining children are aborted when it finishes |
 | `inverter`, `succeeder`, `failer` | | Flip / force the child's result |
 | `repeat` | `count` (0 = forever) | Re-runs a succeeding child, one run per tick; fails when it fails |
@@ -143,7 +144,50 @@ return Guard
 ```
 
 The 3D template's `Sentry` (`assets/ai/sentry.vbt` + `scripts/sentry.luau`) sweeps while nothing
-is in sight and tracks the player once its `Perception` sees it, using two script tasks.
+is in sight and tracks the player once its `Perception` sees it, using two script tasks under a
+utility selector: tracking scores higher the closer the target is, sweeping is a 0.2 fallback.
+
+## Utility selectors (ADR-0494)
+
+A `utility` composite chooses between options by score instead of by order, in the style of
+the Infinite Axis Utility System (Dave Mark, GDC 2013 and 2015) and the utility selectors in
+Unreal's StateTree. Each child may carry a `utility` block:
+
+```json
+{"type": "utility", "momentum": 0.15, "seconds": 0.25, "children": [
+  {"type": "action", "action": "heal", "utility": {"considerations": [
+    {"key": "health", "min": 0, "max": 100, "curve": "power", "exponent": 2, "invert": true}]}},
+  {"type": "action", "action": "attack", "utility": {"considerations": [
+    {"key": "target", "input": "distance", "min": 2, "max": 15, "curve": "logistic",
+     "steepness": 10, "midpoint": 0.5, "invert": true},
+    {"key": "ammo", "min": 0, "max": 30}]}},
+  {"type": "action", "action": "wander", "utility": {"weight": 0.1}}]}
+```
+
+| Consideration field | Meaning |
+|---|---|
+| `key` | Blackboard key the input comes from |
+| `input` | `value` (a number or bool; default) or `distance` (metres from the entity to the position or entity in `key`) |
+| `min`, `max` | Input mapped to 0 and 1 (clamped); `max < min` counts down |
+| `curve` | `linear`, `power` (`exponent`), `logistic` (`steepness`, `midpoint`) or `step` (`midpoint`) |
+| `invert` | Use 1 - y, so high inputs give low scores |
+
+A child's score is `weight` (default 1) times the product of its considerations. Each factor is
+compensated by (1 - 1/n) of its shortfall, so options with more considerations are not punished
+for the count alone. A missing input (no key, a destroyed entity) makes the score 0, and children
+that score 0 are never run; children without considerations score their weight, which makes a
+cheap always-available fallback.
+
+Each tick (or every `seconds` while a child runs) the children are re-scored. The running child's
+score is multiplied by `1 + momentum` when ranking, so near-equal options do not flip every tick.
+When a different child wins, the old one is aborted before the new one starts. If the chosen
+child fails the next best runs in the same tick; the composite fails when every child with a
+positive score has failed. The AI debugger and the Behaviour Tree Editor show each child's live
+score (`NodeDebug::score`).
+
+In Studio, add a **Utility Selector** from the Composite group. Selecting one of its children
+shows a Utility score section: weight, considerations with input, key, range, curve and a plot of
+the response curve. The 3D template's sentry uses one.
 
 ## Hot reload
 
@@ -153,4 +197,6 @@ drops the cached tree and restarts every entity using it (blackboards are kept).
 
 ## Limits
 
-No visual tree editor yet, no EQS-style queries, no team/faction relationships beyond bit masks.
+No team/faction relationships beyond bit masks. Utility considerations read blackboard numbers and
+distances only (no direct reads of components, angles or time-since inputs; scripts write such
+values to the blackboard), and curves are the four built-in shapes (no custom curve points).

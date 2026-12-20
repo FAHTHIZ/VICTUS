@@ -36,7 +36,7 @@
 | Hair and grooming (`groom`) | Experimental | P | P | N | Y | N | Y | P | Y | N | N | N | Y | 27 tests | Strand rendering and simulation in the renderer; Studio groom tool |
 | Particles and VFX (`particles`) | Experimental | P | Y | Y | Y | Y | Y | P | Y | Y | P | N | Y | 51 tests + edit-mode preview and scrub editor tests (ADR-0484, ADR-0485) | GPU simulation tier, collision depth, authoring of complex graphs |
 | Audio (`audio`) | Usable | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | 51 tests; saved mix (ADR-0458) | Never heard on a physical device; no streaming DSP graph editor |
-| AI: behaviour trees, perception, environment queries (`ai`) | Usable | P | Y | Y | Y | Y | Y | Y | P | Y | P | P | Y | 11 tests + script tests | Utility AI, more test depth for EQS |
+| AI: behaviour trees, perception, environment queries (`ai`) | Usable | P | Y | Y | Y | Y | Y | Y | P | Y | P | P | Y | 15 tests + script tests; utility selector tests (ADR-0494) | More test depth for EQS; utility inputs beyond blackboard values and distances; budget for thousands of utility agents |
 | Navigation 3D/2D (`navigation`) | Usable | P | Y | P | Y | Y | Y | P | Y | Y | P | P | Y | 24 tests | 2D navmesh and avoidance; off-main-thread 2D planning |
 | Traffic and procedural city (`traffic`, `procgen`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | traffic 17, procgen 10, script test for `traffic.*` and routed arrival (ADR-0473) | Road editor in Studio, crowds, HLOD/impostors |
 | Terrain, foliage, vegetation (`terrain`) | Experimental | P | Y | P | Y | P | Y | P | P | P | N | N | Y | 14 tests | Species assets with LODs, wind, biome brushes (docs/VEGETATION_PRODUCTION_SPEC.md) |
@@ -87,6 +87,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this commit) | Utility selectors in behaviour trees (ADR-0494); CI compile fix in `demo_script` | Local Release (GCC 15, -Werror): victus_ai_tests 15/15 cases, 672 assertions; `templates: 3D sentry scans, then tracks the player` 24/24 assertions; victus_editor_core builds |
 | 2026-12-19 | (this commit) | Deterministic world streamer cell order (ADR-0477) | test reverses the cell list and checks 8 simultaneous unloads follow it; world tests 7,128 assertions pass locally |
 | 2026-12-19 | 3cf882af | Physics budgets for destruction, cloth and vehicles (ADR-0476) | Release, 2-core sandbox: 10 walls x 32 pieces break in 15 ms, 2.1 ms per step after; 16 cloths (10,000 particles) 1.7 ms; 32 cars 0.35 ms per step; physics budget tests pass locally |
 | 2026-12-19 | b312997d | Nearest-first motion matching search and crowd budget (ADR-0475) | search 110 to 20 us on 12,026 frames; animation tests 27,588 assertions pass locally |
