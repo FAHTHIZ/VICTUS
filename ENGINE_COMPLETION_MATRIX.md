@@ -88,6 +88,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this push) | Hierarchy search by component type, `t:Light` (audit E6) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Hierarchy search finds objects by component type` plus the name-search tree and hide/lock cases: 3/3 cases, 119 assertions |
 | 2026-12-20 | (this push) | Edit > Preferences window; autosave interval remembered (ADR-0510, audit S2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Preferences window ...` case plus preferences, interface-size and code-editor regressions: 8/8 cases, 233 assertions |
 | 2026-12-20 | (this push) | Editor-only hide and lock in the Hierarchy (ADR-0509, audit E2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: editor-only hide and lock ...` 41/41 assertions; pick, box-select, bookmark, hierarchy, sculpt and icon regressions 7/7 cases, 432 assertions |
 | 2026-12-20 | (this push) | Re-verified MIMIC human maker (`engine/human`, `victus human`) on current `main` | `victus_human_tests` 10/10 cases, 2,087 assertions; `victus human --gender 0/1 --height 1.75` each wrote a 60-joint, 8-socket, 28,796-triangle glTF with 41 clips in about 3.2 s; an independent numpy rasterisation of both meshes (docs/images/mimic_verification_2026-12-20.png) shows a correct female and male A-pose body, bounds 1.750 m. Not a renderer test: skin/eye shading and physical-GPU rendering remain open |

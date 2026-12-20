@@ -1484,8 +1484,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
     if (depth == 0) flags |= ImGuiTreeNodeFlags_DefaultOpen;
     if (kids.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
     else if (filtering || hierarchy_reveal_.contains(id)) ImGui::SetNextItemOpen(true);
-    const bool dim = filtering && !kit::contains_icase(n ? std::string_view(n->value) : std::string_view("Entity"),
-                                                       hierarchy_filter_);
+    const bool dim = filtering && !hierarchy_entity_matches(e);
     if (is_selected(e)) flags |= ImGuiTreeNodeFlags_Selected;
     ImGui::PushID(static_cast<int>(e.index));
     const bool prefab_root = s.world().has<scene::PrefabInstance>(e);
@@ -1620,8 +1619,7 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
 
 void Editor::collect_hierarchy_matches(Entity e, std::unordered_set<Uuid, UuidHash>& keep, bool& any) {
     Scene& s = active_scene();
-    const Name* n = s.world().get<Name>(e);
-    const bool self = kit::contains_icase(n ? std::string_view(n->value) : std::string_view("Entity"), hierarchy_filter_);
+    const bool self = hierarchy_entity_matches(e);
     bool below = false;
     for (const Entity c : s.children(e)) collect_hierarchy_matches(c, keep, below);
     if (self) ++hierarchy_matches_;
@@ -1733,7 +1731,8 @@ void Editor::draw_hierarchy() {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    kit::search_input("hierarchy_search", "Search", hierarchy_filter_);
+    kit::search_input("hierarchy_search", "Search (t:Light for a type)", hierarchy_filter_);
+    kit::tooltip("Search by name; t:Light, t:Script or t:RigidBody finds objects with that component. Combine terms: t:light lamp");
 
     // Reveal the selection: when it changes (e.g. a click in the viewport), open every parent
     // and scroll it into view.
@@ -1765,7 +1764,7 @@ void Editor::draw_hierarchy() {
     } else if (!hierarchy_filter_.empty() && hierarchy_matches_ == 0) {
         ImGui::Dummy(ImVec2(0, tk::kSpace3));
         ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(tk::kTextMuted, "Nothing named \"%s\" in this scene.", hierarchy_filter_.c_str());
+        ImGui::TextColored(tk::kTextMuted, "Nothing in this scene matches \"%s\".", hierarchy_filter_.c_str());
         ImGui::PopTextWrapPos();
         if (ImGui::SmallButton("Clear search")) hierarchy_filter_.clear();
     }
