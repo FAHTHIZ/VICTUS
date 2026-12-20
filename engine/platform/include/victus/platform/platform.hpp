@@ -190,6 +190,14 @@ public:
     [[nodiscard]] Result<std::unique_ptr<Window>> create_window(const WindowDesc& desc);
     // Pumps OS events, updates input state, returns lifecycle events. Call once per frame.
     std::vector<Event> poll_events();
+    // OS events (input, window, lifecycle) the last poll_events() handled, including the ones
+    // it does not return (mouse motion, keys). Zero means nothing happened since the poll
+    // before it, so an editor can skip redrawing (ADR-0503).
+    [[nodiscard]] std::uint32_t last_poll_event_count() const noexcept { return last_poll_events_; }
+    // Sleeps until an OS event is queued or `seconds` pass, without removing the event (the
+    // next poll_events() handles it). True when an event is waiting. A native dialog that
+    // finishes wakes it too. Non-positive or non-finite timeouts return at once.
+    bool wait_for_event(double seconds);
     [[nodiscard]] InputState& input() noexcept { return input_; }
     [[nodiscard]] bool headless() const noexcept { return !desc_.video; }
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
@@ -248,6 +256,7 @@ private:
     void handle_gamepad_added(std::uint32_t id);
     PlatformDesc desc_;
     InputState input_;
+    std::uint32_t last_poll_events_{0};
     bool quit_{false};
     std::vector<void*> gamepads_;
     NativeEventHook native_hook_;

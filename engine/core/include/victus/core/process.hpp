@@ -71,6 +71,12 @@ private:
 #endif
 };
 
+// Starts a program that outlives the caller (a code editor, a file manager): no pipes, standard
+// streams to the null device, not killed or waited for. `args` and `working_directory` as in
+// LaunchOptions (the other fields are ignored). Fails when the program cannot be found or started;
+// its exit code is never observed.
+[[nodiscard]] Status launch_detached(const LaunchOptions& options);
+
 // Full path of an executable found on PATH (with PATHEXT on Windows), or NotFound.
 [[nodiscard]] Result<std::string> find_executable(std::string_view name);
 

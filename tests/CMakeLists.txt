@@ -236,6 +236,7 @@ victus_add_test(victus_editor_tests
         editor/studio_ux_tests.cpp
         editor/studio2_tests.cpp
         editor/asset_store_tests.cpp
+        editor/code_editor_tests.cpp
     DEPS VICTUS::EditorCore VICTUS::Platform victus_stb
     NO_TEST)
 target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
@@ -246,7 +247,7 @@ target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="$
 # crashed inside the driver; the split also keeps a margin below that limit.
 add_test(NAME victus_editor_tests COMMAND victus_editor_tests "-sf=*editor_tests.cpp")
 add_test(NAME victus_studio_tests COMMAND victus_editor_tests "-sf=*studio_ux_tests.cpp,*studio2_tests.cpp")
-add_test(NAME victus_editor_tools_tests COMMAND victus_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp")
+add_test(NAME victus_editor_tools_tests COMMAND victus_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp")
 set_tests_properties(victus_editor_tests victus_studio_tests victus_editor_tools_tests PROPERTIES LABELS "editor;gpu")
 endif()
 endif()

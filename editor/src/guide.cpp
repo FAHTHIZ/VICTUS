@@ -313,6 +313,8 @@ void Editor::load_preferences() {
     const std::string exp = (*doc)["experience"].as_string_or("");
     for (int i = 0; i < static_cast<int>(Experience::Count); ++i)
         if (exp == experience_name(static_cast<Experience>(i))) experience_ = static_cast<Experience>(i);
+    if (const std::string r = (*doc)["redraw"].as_string_or(""); !r.empty()) (void)parse_redraw_mode(r.c_str(), redraw_mode_);
+    code_editor_command_ = (*doc)["code_editor"].as_string_or("");
     const json::Value& ws = (*doc)["workspace"];
     if (ws.is_object()) {
         const std::string layout = ws["layout"].as_string_or("");
@@ -352,6 +354,8 @@ void Editor::save_preferences() const {
     guide.set("dismissed", guide_dismissed_);
     doc.set("getting_started", std::move(guide));
     doc.set("experience", experience_name(experience_));
+    doc.set("redraw", redraw_mode_name(redraw_mode_));
+    if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
     json::Value ws = json::Value::object();
     ws.set("layout", layout_name(layout_));
     json::Value open = json::Value::array();
@@ -867,5 +871,37 @@ void Editor::draw_project_settings() {
     }
     ImGui::End();
 }
+
+
+void Editor::set_redraw_mode(RedrawMode mode) {
+    if (mode == RedrawMode::Count || mode == redraw_mode_) return;
+    redraw_mode_ = mode;
+    save_preferences();
+}
+
+const char* Editor::continuous_frame_reason() const {
+    if (play_state_ == PlayState::Playing || !play_clients_.empty()) return "playing";
+    if (effect_preview_system_ && !effect_preview_emitters_.empty() && !effect_preview_paused_) return "effect preview";
+    if (anim_backup_.has_value() && !anim_preview_paused_) return "animation preview";
+    if (seq_playing_) return "sequencer";
+    if (imports_ && imports_->progress().busy()) return "importing";
+    if (checking_project() || baking_lighting() || exporting() || creating_bundle() || video_exporting()) return "background task";
+    if (asset_store_ && asset_store_->installing()) return "asset store install";
+    if (recording() || replaying()) return "input recording";
+    if (show_profiler_ && !profiler_paused()) return "profiler";
+    if (startup_frames_left_ > 0) return "startup";
+    if (gizmo_active_.has_value() || tile_stroke_.active || terrain_stroke_.active) return "gizmo or brush";
+    if (ImGui::GetCurrentContext()) {
+        const ImGuiIO& io = ImGui::GetIO();
+        for (const bool down : io.MouseDown)
+            if (down) return "mouse button held";
+        // A held key (flying the camera with WASD) sends no events between OS key repeats.
+        for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k)
+            if (ImGui::IsKeyDown(static_cast<ImGuiKey>(k))) return ImGui::GetKeyName(static_cast<ImGuiKey>(k));
+    }
+    return nullptr;
+}
+
+bool Editor::wants_continuous_frames() const { return continuous_frame_reason() != nullptr; }
 
 } // namespace victus::editor

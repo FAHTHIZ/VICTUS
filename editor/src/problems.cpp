@@ -75,6 +75,7 @@ std::string go_to_label(const Diagnostic& d) {
     if (d.path.ends_with(".vgraph") || d.path.ends_with(".vmatgraph")) return "Open graph";
     if (d.category == Category::Sequence && !d.path.empty()) return "Open sequence";
     if (d.category == Category::Scene && d.path.ends_with(project::kSceneExtension)) return "Open scene";
+    if (d.path.ends_with(".luau") || d.path.ends_with(".lua")) return "Open script";
     return {};
 }
 
@@ -165,6 +166,13 @@ bool Editor::go_to_problem(const Diagnostic& d) {
     if (d.category == Category::Scene && d.path.ends_with(project::kSceneExtension) &&
         play_state_ == PlayState::Editing && !dirty()) {
         if (auto st = open_scene(d.path); st.ok()) return true;
+    }
+    if (d.path.ends_with(".luau") || d.path.ends_with(".lua")) {
+        // The line comes from the compiler message ("scripts/player.luau:12: ...").
+        SourceLocation loc;
+        const bool at = parse_source_location(d.message, loc) && fs::Path(loc.file).filename() == fs::Path(d.path).filename();
+        if (auto st = open_in_code_editor(d.path, at ? loc.line : 0, at ? loc.column : 0); st.ok()) return true;
+        else notify("Open in Code Editor: " + st.error().message, true);
     }
     if (!d.path.empty() && platform_) {
         platform_->set_clipboard(d.path);

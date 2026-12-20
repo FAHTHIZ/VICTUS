@@ -2,6 +2,9 @@
 # Editor core is a library so tests and tools can drive it without a window.
 add_library(victus_editor_core STATIC
     src/undo.cpp
+    src/redraw.cpp
+    src/code_editor.cpp
+    src/code_editor_actions.cpp
     src/editor.cpp
     src/panels.cpp
     src/network_panel.cpp

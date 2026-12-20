@@ -27,8 +27,10 @@
 #include "victus/core/log.hpp"
 #include "victus/editor/asset_store.hpp"
 #include "victus/editor/bt_document.hpp"
+#include "victus/editor/code_editor.hpp"
 #include "victus/assets/references.hpp"
 #include "victus/editor/gizmo.hpp"
+#include "victus/editor/redraw.hpp"
 #include "victus/editor/thumbnails.hpp"
 #include "victus/editor/undo.hpp"
 #include "victus/player/export.hpp"
@@ -1340,6 +1342,17 @@ public:
     scene::Entity add_ragdoll_lab();
 
     [[nodiscard]] float ui_scale() const noexcept { return ui_scale_; }
+    // Redraw policy (ADR-0503), View > Redraw; saved with the preferences. WhenNeeded lets the
+    // main loop sleep while nothing changes (remote desktop, laptops on battery).
+    [[nodiscard]] RedrawMode redraw_mode() const noexcept { return redraw_mode_; }
+    void set_redraw_mode(RedrawMode mode);
+    // True while the picture changes without input, so the main loop must keep drawing: Play,
+    // in-editor players, effect/animation/sequence previews, imports, bakes, exports, store
+    // installs, video export, recording or replay, a live profiler, startup frames, gizmo
+    // drags, brush strokes and held mouse buttons or keys.
+    [[nodiscard]] // Why the loop cannot sleep right now (nullptr when it can); shown in the profiler.
+    [[nodiscard]] const char* continuous_frame_reason() const;
+    bool wants_continuous_frames() const;
     void step_ui_scale(int direction); // +1 larger, -1 smaller, 0 back to the default size
     [[nodiscard]] fs::Path preferences_file() const;
     // Getting Started: which steps are done (kept across sessions and projects).
@@ -1601,6 +1614,30 @@ public:
     // Removes a folder that holds no files (only empty sub-folders); refuses otherwise.
     [[nodiscard]] Status delete_asset_folder(std::string_view relative);
     void begin_new_folder(std::string parent); // the New Folder dialog (inside `parent`)
+
+    // ---- scripts and the code editor (ADR-0504) ----
+    // Writes a Luau behaviour from script_template() to assets/<relative> (".luau" added;
+    // empty or ending in '/': NewBehaviour.luau in that folder, else the current folder or
+    // scripts/, numbered when taken), registers it
+    // and selects it. With `attach_to` set, also attaches it there (one undo step).
+    Result<Uuid> create_script(std::string_view relative_path = {}, scene::Entity attach_to = scene::kNullEntity);
+    // Opens a project file (assets-relative, project-relative or absolute) in the user's code
+    // editor at `line`/`column`: the "code_editor" preference, else VS Code, VSCodium, Zed or
+    // Sublime Text when found on PATH, else the system handler for the file type.
+    Status open_in_code_editor(std::string_view file, int line = 0, int column = 0);
+    // Opens a "file.luau:12" location found in a Console or Problems message.
+    bool open_source_location(std::string_view message);
+    // Opens the folder holding `file` (or the folder itself) in the system file manager.
+    Status show_in_file_manager(std::string_view file);
+    // Absolute path of a project file given relative to the project, to assets/ or absolute;
+    // empty when no such file exists.
+    [[nodiscard]] fs::Path resolve_project_file(std::string_view file) const;
+    [[nodiscard]] const std::string& code_editor_command() const noexcept { return code_editor_command_; }
+    void set_code_editor_command(std::string command); // saved with the preferences
+    // Tests: receives each command instead of starting a program (argv; empty argv = the
+    // system handler with the file in `path`).
+    using CodeEditorLauncher = std::function<Status(const std::vector<std::string>& argv, const fs::Path& path)>;
+    void set_code_editor_launcher(CodeEditorLauncher launcher) { code_editor_launcher_ = std::move(launcher); }
     // Moves the asset to the project trash (ADR-0177); restore_trashed brings it back with the
     // same ID. Trash entries are newest first.
     [[nodiscard]] Status delete_asset(const Uuid& asset);
@@ -2046,6 +2083,10 @@ private:
     void observe_guide(); // ticks Getting Started steps off from undo entries, play and export
     std::uint64_t guide_seen_revision_{0};
     float ui_scale_{1.0f}, applied_ui_scale_{0.0f};
+    RedrawMode redraw_mode_{RedrawMode::WhenNeeded};
+    std::string code_editor_command_, code_editor_edit_;
+    bool show_code_editor_pref_{false};
+    CodeEditorLauncher code_editor_launcher_;
     float base_dpi_{0.0f}, applied_dpi_{0.0f}; // display scale base_style_ was made for, and the one applied
     ImGuiStyle base_style_{};
     std::uint32_t guide_done_{0};
