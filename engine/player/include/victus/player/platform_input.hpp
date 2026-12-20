@@ -18,6 +18,9 @@ public:
     void set_enabled(bool enabled) noexcept { enabled_ = enabled; }
     // Mouse coordinates are reported relative to this origin (e.g. the viewport's top-left).
     void set_mouse_origin(math::Vec2 origin) noexcept { origin_ = origin; }
+    // Multiplies positions and deltas after the origin is removed: the editor's game view shows a
+    // fixed-resolution image scaled to fit, so the game still sees its own pixel coordinates.
+    void set_mouse_scale(math::Vec2 scale) noexcept { scale_ = scale; }
     // The platform whose system clipboard text fields copy to and paste from (none: no clipboard).
     void set_clipboard_platform(platform::Platform* platform) noexcept { platform_ = platform; }
 
@@ -28,8 +31,15 @@ public:
     bool mouse_pressed(int button) const override {
         return enabled_ && valid(button) && state_->mouse_pressed(button_of(button));
     }
-    math::Vec2 mouse_position() const override { return state_->mouse_position() - origin_; }
-    math::Vec2 mouse_delta() const override { return enabled_ ? state_->mouse_delta() : math::Vec2{}; }
+    math::Vec2 mouse_position() const override {
+        const math::Vec2 p = state_->mouse_position() - origin_;
+        return {p.x * scale_.x, p.y * scale_.y};
+    }
+    math::Vec2 mouse_delta() const override {
+        if (!enabled_) return {};
+        const math::Vec2 d = state_->mouse_delta();
+        return {d.x * scale_.x, d.y * scale_.y};
+    }
     float mouse_wheel() const override { return enabled_ ? state_->wheel() : 0.0f; }
     bool mouse_released(int button) const override {
         return enabled_ && valid(button) && state_->mouse_released(button_of(button));
@@ -72,6 +82,7 @@ private:
     const platform::InputState* state_;
     platform::Platform* platform_{nullptr};
     math::Vec2 origin_{};
+    math::Vec2 scale_{1.0f, 1.0f};
     bool enabled_{true};
 };
 

@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Game view sizes in Play (ADR-0511, audit E8): aspect-ratio letterboxing and fixed resolutions (HD to 4K, Steam Deck, phone, tablet) from a picker in the viewport bar; the game reads the mouse in its own pixels (`PlatformInput::set_mouse_scale`).
 - Hierarchy search by component type (audit E6): `t:Light`, `type:script` and name words combine (`t:light desk`); matches keep their parents visible as before.
 - Edit > Preferences window (ADR-0510, audit S2): interface size, experience level, redraw mode, autosave interval and code-editor command in one place, saved to `studio_preferences.json` right away, with Reset to defaults. The autosave interval is now remembered between sessions.
 - Editor-only hide and lock (ADR-0509, audit E2): eye and lock toggles on Hierarchy rows, H / Alt+H, Edit > Show All Hidden and Unlock All. Hidden entities (and their children) are not drawn in the edit-mode viewport and cannot be picked; locked ones cannot be picked or box-selected there. Per scene in `.victus/scene_visibility.json`; scenes, Play and exports are unchanged.

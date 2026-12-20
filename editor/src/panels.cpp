@@ -1261,16 +1261,34 @@ void Editor::draw_viewport() {
     const auto w = static_cast<std::uint32_t>(std::max(1.0f, avail.x * scale));
     const auto h = static_cast<std::uint32_t>(std::max(1.0f, avail.y * scale));
     // The texture is sized here (before ImGui::Image references it) and drawn in render().
-    if (auto st = forced_w_ ? ensure_viewport(forced_w_, forced_h_) : ensure_viewport(w, h); !st.ok())
-        notify("viewport: " + st.error().message, true);
+    // While playing, a game view size (audit E8) letterboxes the panel or renders a fixed resolution.
+    const bool sized = game_view_sized();
+    const float panel_w = forced_w_ ? static_cast<float>(forced_w_) : static_cast<float>(w);
+    const float panel_h = forced_h_ ? static_cast<float>(forced_h_) : static_cast<float>(h);
+    const GameViewFit fit = sized ? fit_game_view(kGameViewSizes[game_view_size_], panel_w, panel_h) : GameViewFit{};
+    Status vst = sized ? ensure_viewport(fit.render_w, fit.render_h)
+                       : (forced_w_ ? ensure_viewport(forced_w_, forced_h_) : ensure_viewport(w, h));
+    if (!vst.ok()) notify("viewport: " + vst.error().message, true);
     if (viewport_tex_) {
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        ImGui::Image(ImTextureRef(ui::UiContext::texture_id(viewport_tex_)), avail);
+        ImVec2 img_origin = origin, img_size = avail;
+        if (sized) {
+            const float kx = avail.x / std::max(panel_w, 1.0f), ky = avail.y / std::max(panel_h, 1.0f);
+            img_origin = ImVec2(std::floor(origin.x + fit.x * kx), std::floor(origin.y + fit.y * ky));
+            img_size = ImVec2(std::max(1.0f, fit.w * kx), std::max(1.0f, fit.h * ky));
+            ImGui::GetWindowDrawList()->AddRectFilled(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), IM_COL32(0, 0, 0, 255));
+            ImGui::SetCursorScreenPos(img_origin);
+        }
+        ImGui::Image(ImTextureRef(ui::UiContext::texture_id(viewport_tex_)), img_size);
         const bool hovered = ImGui::IsItemHovered();
         viewport_focused_ = ImGui::IsWindowFocused();
         if (input_) {
             const float fb = ImGui::GetIO().DisplayFramebufferScale.x;
-            input_->set_mouse_origin({origin.x * fb, origin.y * fb});
+            input_->set_mouse_origin({img_origin.x * fb, img_origin.y * fb});
+            // The game reads mouse positions in its own pixels, also when the image is scaled to fit.
+            const float sx = static_cast<float>(viewport_w_) / std::max(img_size.x * fb, 1.0f);
+            const float sy = static_cast<float>(viewport_h_) / std::max(img_size.y * fb, 1.0f);
+            input_->set_mouse_scale(sized ? math::Vec2{sx, sy} : math::Vec2{1.0f, 1.0f});
         }
         // Accept model drops.
         if (ImGui::BeginDragDropTarget()) {
@@ -1335,7 +1353,8 @@ void Editor::draw_viewport() {
             const float pill_h = lh + tk::kSpace2 * 2.0f;
             const float pill_y = bar_origin.y + (band - pill_h) * 0.5f;
             const ImVec2 s1(origin.x + avail.x - pad, pill_y + pill_h);
-            const ImVec2 s0(std::max(origin.x + pad + gizmo_strip_width(), s1.x - s_size.x - pad * 2.0f), pill_y);
+            const float left_tools = (play_state_ == PlayState::Editing ? gizmo_strip_width() : 0.0f) + game_view_picker_width();
+            const ImVec2 s0(std::max(origin.x + pad + left_tools, s1.x - s_size.x - pad * 2.0f), pill_y);
             const bool corner_hovered = ImGui::IsMouseHoveringRect(s0, s1);
             const bool show_all = debug_view_ == render::DebugView::Overdraw || corner_hovered;
             // While playing, the game's own HUD owns the corners (score, lives, health bars): the
@@ -1408,6 +1427,8 @@ void Editor::draw_viewport() {
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) gizmo_consumed_click_ = false;
         draw_gizmo_toolbar({bar_origin.x, bar_origin.y}, {avail.x, band});
+        draw_game_view_size_picker(bar_origin.x + ui::tokens::kSpace3 + (play_state_ == PlayState::Editing ? gizmo_strip_width() : 0.0f),
+                                   bar_origin.y + (band - ImGui::GetFrameHeight()) * 0.5f);
         kit::mark_anchor("viewport", origin, ImVec2(origin.x + avail.x, origin.y + avail.y));
     }
     ImGui::End();
