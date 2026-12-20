@@ -316,6 +316,15 @@ std::size_t Editor::check_asset_changes() {
     if (!hot_reload_) return 0;
     const auto changes = hot_reload_->check();
     if (changes.empty()) return 0;
+    // Atlases packed from a changed image are re-packed; their new PNG reloads on the next check.
+    {
+        std::vector<Uuid> repack;
+        for (const Uuid& t : changes.reimported)
+            for (const Uuid& s : atlases_using(t))
+                if (std::find(repack.begin(), repack.end(), s) == repack.end()) repack.push_back(s);
+        for (const Uuid& s : repack)
+            if (auto st = repack_sprite_atlas(s); !st) notify("Atlas re-pack failed: " + st.error().message, true);
+    }
     if (thumbnails_) {
         // Previews depend on textures, models, materials and shaders; re-render them all when any
         // of those changed (spread over frames), otherwise only the changed prefabs.

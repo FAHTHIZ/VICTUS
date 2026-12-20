@@ -60,7 +60,17 @@ struct SpriteFrame {
     std::uint32_t x{0}, y{0}, w{1}, h{1};
     bool has_pivot{false};
     math::Vec2 pivot{0.5f, 0.5f};    // 0..1, y up (Sprite.pivot); applied when has_pivot
+    Uuid source;                     // packed by Studio: the texture this frame was copied from
     friend bool operator==(const SpriteFrame&, const SpriteFrame&) = default;
+};
+
+// How a Studio-packed atlas was packed, so it can be re-packed when a source image changes.
+struct SpritePackSettings {
+    bool present{false};
+    std::uint32_t padding{2}, max_size{4096};
+    bool extrude{true};
+    float fps{10.0f};
+    friend bool operator==(const SpritePackSettings&, const SpritePackSettings&) = default;
 };
 
 struct SpriteSheet {
@@ -70,8 +80,11 @@ struct SpriteSheet {
     std::vector<SpriteFrame> frames;         // packed sheets: explicit rectangles
     float pixels_per_unit{0};                // > 0: the animator sizes the Sprite to each frame
     std::vector<SpriteClip> clips;
+    SpritePackSettings pack;                 // packed sheets written by the packer
 
     [[nodiscard]] bool packed() const noexcept { return !frames.empty(); }
+    // Every frame records the texture it came from (the sheet can be re-packed).
+    [[nodiscard]] bool repackable() const noexcept;
     [[nodiscard]] std::uint32_t frame_count() const noexcept {
         return packed() ? static_cast<std::uint32_t>(frames.size()) : columns * rows;
     }

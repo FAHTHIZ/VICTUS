@@ -125,6 +125,7 @@ Result<Uuid> Editor::pack_sprite_atlas(std::span<const Uuid> textures, std::stri
     const assets::AssetRecord* tex = db_->find_path(*clean);
     if (!tex) return make_error(ErrorCode::IoError, "atlas image was written but not registered: " + *clean);
     packed->sheet.texture = tex->uuid;
+    for (std::size_t i = 0; i < packed->sheet.frames.size() && i < textures.size(); ++i) packed->sheet.frames[i].source = textures[i];
     VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, packed->sheet));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(sheet_rel);
@@ -132,6 +133,66 @@ Result<Uuid> Editor::pack_sprite_atlas(std::span<const Uuid> textures, std::stri
     const Uuid id = rec->uuid;
     notify(std::format("Packed {} images into {} ({}x{}) and {}", inputs.size(), *clean, packed->image.width, packed->image.height, sheet_rel));
     return id;
+}
+
+Status Editor::repack_sprite_atlas(const Uuid& sheet_id) {
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    const assets::AssetRecord* rec = db_->find(sheet_id);
+    if (!rec || rec->kind != assets::AssetKind::SpriteSheet) return make_error(ErrorCode::NotFound, "sprite sheet " + sheet_id.to_string() + " not found");
+    const std::string sheet_rel = rec->path;
+    auto sheet = db_->load_sprite_sheet(sheet_id);
+    if (!sheet) return std::move(sheet).error();
+    if (!sheet->repackable()) return make_error(ErrorCode::InvalidArgument, sheet_rel + " was not packed by Studio (its frames have no source textures)");
+    const assets::AssetRecord* atlas = db_->find(sheet->texture);
+    if (!atlas || atlas->kind != assets::AssetKind::Texture) return make_error(ErrorCode::NotFound, sheet_rel + ": its atlas texture is missing");
+    const fs::Path atlas_path = db_->source_path(*atlas);
+    std::vector<assets::AtlasInput> inputs;
+    for (const animation::SpriteFrame& f : sheet->frames) {
+        const assets::AssetRecord* t = db_->find(f.source);
+        if (!t || t->kind != assets::AssetKind::Texture)
+            return make_error(ErrorCode::NotFound, std::format("{}: the source of frame '{}' was deleted", sheet_rel, f.name));
+        if (t->uuid == sheet->texture) return make_error(ErrorCode::InvalidArgument, sheet_rel + ": a frame's source is the atlas itself");
+        auto img = render::load_image(db_->source_path(*t));
+        if (!img) return make_error(img.error().code, t->path + ": " + img.error().message);
+        inputs.push_back({f.name, std::move(*img)});
+    }
+    assets::AtlasPackOptions o;
+    o.padding = sheet->pack.padding;
+    o.max_size = sheet->pack.max_size;
+    o.extrude = sheet->pack.extrude;
+    o.fps = sheet->pack.fps;
+    o.pixels_per_unit = sheet->pixels_per_unit;
+    auto packed = assets::pack_sprite_atlas(inputs, o);
+    if (!packed) return make_error(packed.error().code, sheet_rel + ": " + packed.error().message);
+    // Frames keep their order, names, sources and pivots, and the clips (which may have been
+    // edited) stay as they are; only the rectangles and the atlas size change.
+    for (std::size_t i = 0; i < sheet->frames.size(); ++i) {
+        const animation::SpriteFrame& nf = packed->sheet.frames[i];
+        animation::SpriteFrame& f = sheet->frames[i];
+        f.x = nf.x;
+        f.y = nf.y;
+        f.w = nf.w;
+        f.h = nf.h;
+    }
+    sheet->width = packed->sheet.width;
+    sheet->height = packed->sheet.height;
+    VICTUS_TRY_STATUS(render::save_png(atlas_path, packed->image));
+    VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, *sheet));
+    (void)db_->refresh();
+    notify(std::format("Re-packed {} ({} frames, {}x{})", sheet_rel, sheet->frames.size(), sheet->width, sheet->height));
+    return {};
+}
+
+std::vector<Uuid> Editor::atlases_using(const Uuid& texture) const {
+    std::vector<Uuid> out;
+    if (!db_ || texture.is_nil()) return out;
+    for (const auto& r : db_->records()) {
+        if (r.kind != assets::AssetKind::SpriteSheet) continue;
+        auto sheet = db_->load_sprite_sheet(r.uuid);
+        if (!sheet || !sheet->repackable() || sheet->texture == texture) continue;
+        if (std::any_of(sheet->frames.begin(), sheet->frames.end(), [&](const auto& f) { return f.source == texture; })) out.push_back(r.uuid);
+    }
+    return out;
 }
 
 std::string Editor::atlas_json_for(const Uuid& texture) const {

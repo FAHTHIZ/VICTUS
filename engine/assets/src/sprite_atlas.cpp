@@ -83,6 +83,7 @@ Result<PackedAtlas> pack_sprite_atlas(std::span<const AtlasInput> inputs, const 
     auto sheet = animation::import_atlas_json(doc, Uuid{}, io);
     if (!sheet) return std::move(sheet).error();
     out.sheet = std::move(*sheet);
+    out.sheet.pack = {.present = true, .padding = options.padding, .max_size = options.max_size, .extrude = options.extrude, .fps = options.fps};
     return out;
 }
 
