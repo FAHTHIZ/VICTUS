@@ -88,6 +88,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this push) | Edit > Preferences window; autosave interval remembered (ADR-0510, audit S2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Preferences window ...` case plus preferences, interface-size and code-editor regressions: 8/8 cases, 233 assertions |
 | 2026-12-20 | (this push) | Editor-only hide and lock in the Hierarchy (ADR-0509, audit E2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: editor-only hide and lock ...` 41/41 assertions; pick, box-select, bookmark, hierarchy, sculpt and icon regressions 7/7 cases, 432 assertions |
 | 2026-12-20 | (this push) | Re-verified MIMIC human maker (`engine/human`, `victus human`) on current `main` | `victus_human_tests` 10/10 cases, 2,087 assertions; `victus human --gender 0/1 --height 1.75` each wrote a 60-joint, 8-socket, 28,796-triangle glTF with 41 clips in about 3.2 s; an independent numpy rasterisation of both meshes (docs/images/mimic_verification_2026-12-20.png) shows a correct female and male A-pose body, bounds 1.750 m. Not a renderer test: skin/eye shading and physical-GPU rendering remain open |
 | 2026-12-20 | (this push) | `victus compute` subcommand in the main CLI (shared `compute::run_cli`) | New CLI test case (local job end to end, usage errors, `--local-only` never lists Kaggle): `victus_compute_tests` 9/9, 302 assertions; `build-gfx/bin/victus compute providers` and `submit probe --wait` run on this machine |

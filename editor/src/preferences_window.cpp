@@ -1,0 +1,102 @@
+// Edit > Preferences (audit S2, ADR-0510): every per-user Studio setting in one window. Each change
+// is saved to studio_preferences.json right away through the same setters the menus use.
+#include "victus/editor/editor.hpp"
+#include "widgets.hpp"
+#include <imgui.h>
+#include <imgui_stdlib.h>
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <string>
+
+namespace victus::editor {
+namespace tk = ui::tokens;
+
+void Editor::open_preferences() {
+    show_preferences_ = true;
+    ImGui::SetWindowFocus("Preferences");
+}
+
+void Editor::set_autosave_preference(float seconds) {
+    const float s = std::clamp(seconds, 0.0f, 3600.0f);
+    if (autosave_preference_set_ && std::abs(s - autosave_seconds_) < 1e-3f) return;
+    autosave_seconds_ = s;
+    autosave_preference_set_ = true;
+    save_preferences();
+}
+
+void Editor::reset_preferences() {
+    set_ui_scale(options_.default_ui_scale);
+    set_experience(Experience::Creator);
+    set_redraw_mode(RedrawMode::WhenNeeded);
+    set_code_editor_command({});
+    autosave_seconds_ = std::max(options_.autosave_seconds, 0.0f);
+    autosave_preference_set_ = false;
+    save_preferences();
+    notify("Preferences reset to the defaults");
+}
+
+void Editor::draw_preferences() {
+    if (!show_preferences_) return;
+    ImGui::SetNextWindowSize(ImVec2(460, 400), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Preferences", &show_preferences_)) {
+        ImGui::End();
+        return;
+    }
+    const float label_w = ImGui::GetFontSize() * 9.0f;
+    const auto row = [&](const char* label, const char* hint) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        if (hint) kit::tooltip(hint);
+        ImGui::SameLine(label_w);
+        ImGui::SetNextItemWidth(-1);
+    };
+
+    kit::heading("Interface");
+    row("Interface size", "Ctrl+= and Ctrl+- also change it");
+    std::string current = std::format("{:.0f} %", static_cast<double>(ui_scale_) * 100.0);
+    for (const UiScaleChoice& c : kUiScales)
+        if (std::abs(c.scale - ui_scale_) < 1e-3f) current = std::format("{} ({:.0f} %)", c.name, static_cast<double>(c.scale) * 100.0);
+    if (ImGui::BeginCombo("##uiscale", current.c_str())) {
+        for (const UiScaleChoice& c : kUiScales) {
+            const std::string label = std::format("{} ({:.0f} %)", c.name, static_cast<double>(c.scale) * 100.0);
+            if (ImGui::Selectable(label.c_str(), std::abs(c.scale - ui_scale_) < 1e-3f)) set_ui_scale(c.scale);
+        }
+        ImGui::EndCombo();
+    }
+    row("Experience", "Guided shows fewer settings with tips; Expert shows every engine setting and statistic");
+    if (ImGui::BeginCombo("##experience", experience_name(experience_))) {
+        for (int i = 0; i < static_cast<int>(Experience::Count); ++i) {
+            const auto e = static_cast<Experience>(i);
+            if (ImGui::Selectable(experience_name(e), e == experience_)) set_experience(e);
+        }
+        ImGui::EndCombo();
+    }
+    row("Redraw", "When needed saves power and fans: the Studio redraws on input, animation and Play only");
+    static constexpr const char* kRedraw[] = {"When needed", "Always"};
+    if (ImGui::BeginCombo("##redraw", kRedraw[static_cast<int>(redraw_mode_) % 2])) {
+        for (int i = 0; i < static_cast<int>(RedrawMode::Count); ++i)
+            if (ImGui::Selectable(kRedraw[i], i == static_cast<int>(redraw_mode_))) set_redraw_mode(static_cast<RedrawMode>(i));
+        ImGui::EndCombo();
+    }
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("Saving");
+    row("Autosave every", "Unsaved scene edits are copied to .victus/autosave this often; 0 turns it off");
+    int seconds = static_cast<int>(std::lround(autosave_seconds_));
+    if (ImGui::SliderInt("##autosave", &seconds, 0, 600, seconds == 0 ? "off" : "%d s")) set_autosave_preference(static_cast<float>(seconds));
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("Scripts");
+    row("Code editor", "Command that opens a file, e.g. kate {file} or code -g {file}:{line}:{column}. Empty: VS Code, VSCodium, Zed or the system default");
+    std::string cmd = code_editor_command_;
+    ImGui::InputTextWithHint("##codeeditor", "automatic", &cmd);
+    if (ImGui::IsItemDeactivatedAfterEdit()) set_code_editor_command(cmd);
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    if (kit::icon_text_button("Reset to defaults", kit::Icon::Undo)) reset_preferences();
+    ImGui::TextColored(tk::kTextMuted, "Saved for this computer in %s", preferences_file().filename().string().c_str());
+    ImGui::End();
+}
+
+} // namespace victus::editor

@@ -4367,3 +4367,60 @@ TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene 
     ed.show_all_editor_hidden();
     CHECK_FALSE(ed.is_editor_hidden(cube));
 }
+
+TEST_CASE("studio: Preferences window changes and remembers every Studio setting (audit S2)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Prefs", "Prefs", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    CHECK_FALSE(ed.preferences_open());
+    ed.open_preferences();
+    h.frames(2); // the window draws with every row
+    CHECK(ed.preferences_open());
+
+    ed.set_ui_scale(1.3f);
+    ed.set_experience(editor::Experience::Expert);
+    ed.set_redraw_mode(editor::RedrawMode::Always);
+    ed.set_code_editor_command("kate {file}");
+    ed.set_autosave_preference(120.0f);
+    CHECK(ed.autosave_interval() == doctest::Approx(120.0f));
+    h.frames(1);
+    {
+        auto text = fs::read_text(ed.preferences_file());
+        REQUIRE(text);
+        auto doc = json::parse(text.value());
+        REQUIRE(doc);
+        CHECK(doc.value()["autosave_seconds"].as_float(0) == doctest::Approx(120.0f));
+        CHECK(doc.value()["code_editor"].as_string_or("") == "kate {file}");
+    }
+
+    // A later session starts with them, even though its options ask for another interval.
+    editor::EditorOptions o;
+    o.recent_file = h.dir / "recent.json";
+    o.default_project_dir = h.dir;
+    o.diagnostics_dir = h.dir / "diagnostics";
+    o.autosave_seconds = 30.0f;
+    h.ed.reset();
+    auto e = editor::Editor::create(*gpu().ctx, *h.ui, nullptr, nullptr, o);
+    REQUIRE(e);
+    h.ed = std::move(e).value();
+    h.ed->set_viewport_size_override(320, 180);
+    CHECK(h.ed->ui_scale() == doctest::Approx(1.3f));
+    CHECK(h.ed->experience() == editor::Experience::Expert);
+    CHECK(h.ed->redraw_mode() == editor::RedrawMode::Always);
+    CHECK(h.ed->code_editor_command() == "kate {file}");
+    CHECK(h.ed->autosave_interval() == doctest::Approx(120.0f));
+
+    // Reset puts every one back and drops the saved interval.
+    h.ed->reset_preferences();
+    CHECK(h.ed->ui_scale() == doctest::Approx(1.0f));
+    CHECK(h.ed->experience() == editor::Experience::Creator);
+    CHECK(h.ed->redraw_mode() == editor::RedrawMode::WhenNeeded);
+    CHECK(h.ed->code_editor_command().empty());
+    CHECK(h.ed->autosave_interval() == doctest::Approx(30.0f));
+    auto text = fs::read_text(h.ed->preferences_file());
+    REQUIRE(text);
+    CHECK(text.value().find("autosave_seconds") == std::string::npos);
+}

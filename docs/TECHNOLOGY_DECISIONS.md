@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0510: One Preferences window over the existing per-user settings
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Studio settings that belong to the user, not the project (interface size, experience level, redraw mode, code editor), were spread over View menu items and a hand-edited `studio_preferences.json`, and the autosave interval could only be set from the command line (audit S2). Unity and Unreal both have one Preferences window.
+
+**Decision.** Edit > Preferences draws one window whose rows call the same setters the menus use, so each change applies and is saved at once and there is no second copy of the state. The autosave interval joins the saved preferences as `autosave_seconds`, written only after the user picks one, so `EditorOptions::autosave_seconds` stays the default until then. Reset to defaults restores every row and removes the saved interval.
+
+**Evidence.** `studio: Preferences window changes and remembers every Studio setting (audit S2)` in `victus_editor_tests` on lavapipe: the window draws, all five settings are written, a new session reads them back over a different option, and Reset restores the defaults.
+
+**Consequences.** Keyboard shortcuts are not editable there yet (audit E3), and preferences are per computer, not synced.
+
 ### ADR-0509: Editor-only hide and lock live outside the scene
 
 **Status:** Accepted (2026-12-20).
