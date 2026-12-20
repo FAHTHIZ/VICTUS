@@ -3,6 +3,7 @@
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "victus/gameui/gameui.hpp"
 #include "victus/assets/database.hpp"
+#include "victus/compute/compute.hpp"
 #include "victus/core/build_info.hpp"
 #include "victus/core/cli.hpp"
 #include "victus/core/crash.hpp"
@@ -59,6 +60,7 @@
 #include <cctype>
 #include <condition_variable>
 #include <deque>
+#include <iostream>
 #include <mutex>
 #include <chrono>
 #include <cmath>
@@ -109,6 +111,7 @@ constexpr const char* kUsage =
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
     "  debug-adapter                                              Debug Adapter Protocol server on stdio (script debugging)\n"
     "  migrate <project> [--write]                                upgrade files written by an older VICTUS (keeps originals)\n"
+    "  compute <command> ...                                      remote/local GPU jobs: providers, submit, status, wait (docs/REMOTE_COMPUTE.md)\n"
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
     "  strings <project> [--write] [--no-speakers]                add dialogue #id keys to the default locale's table\n"
@@ -2315,6 +2318,7 @@ int main(int argc, char** argv) {
     if (cmd == "strings") return cmd_strings(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
+    if (cmd == "compute") return victus::compute::run_cli(args, std::cout, std::cerr);
     if (cmd == "photo") return cmd_photo(args);
     if (cmd == "plugins") return cmd_plugins(args);
     if (cmd == "export") return cmd_export(args);

@@ -27,6 +27,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <memory>
 #include <optional>
@@ -322,5 +323,9 @@ private:
 
 // Recoverable: the same request may succeed later (network, provider busy, lost session).
 [[nodiscard]] bool is_recoverable(ErrorCode code) noexcept;
+
+// The `victus-compute` / `victus compute` command line (arguments without the program name).
+// Returns the process exit code: 0 success, 1 failure, 2 usage, 3 still running after `wait`.
+[[nodiscard]] int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);
 
 } // namespace victus::compute

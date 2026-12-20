@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <sstream>
 #include <filesystem>
 #include <map>
 #include <thread>
@@ -742,4 +743,31 @@ TEST_CASE("compute: the Python worker runs the probe workload locally" * doctest
     REQUIRE(done.outputs.size() == 1);
     CHECK(done.outputs[0].name == "probe.json");
     CHECK(done.metrics.is_object());
+}
+
+TEST_CASE("compute: the command line runs a local job end to end") {
+    TempDir t;
+    const std::string store = (t.path / "store").string();
+    std::ostringstream out, err;
+    CHECK(run_cli({}, out, err) == 2);
+    CHECK(err.str().find("usage: victus-compute") != std::string::npos);
+    out.str(""), err.str("");
+    CHECK(run_cli({"--store", store, "--local-only", "providers"}, out, err) == 0);
+    CHECK(out.str().find("local    available") != std::string::npos);
+    CHECK(out.str().find("kaggle") == std::string::npos); // --local-only never contacts a remote
+    const std::string img = (t.path / "a.png").string();
+    REQUIRE(fs::write_atomic(img, encode_png(gradient(16, 16))));
+    out.str("");
+    CHECK(run_cli({"--store", store, "--local-only", "submit", "texture.upscale", "--input", img, "--param", "scale=2", "--wait", "60"}, out, err) == 0);
+    CHECK(out.str().find("succeeded texture.upscale") != std::string::npos);
+    CHECK(out.str().find("outputs") != std::string::npos);
+    const std::string id = out.str().substr(0, out.str().find('\n'));
+    out.str("");
+    CHECK(run_cli({"--store", store, "--local-only", "list"}, out, err) == 0);
+    CHECK(out.str().find(id) != std::string::npos);
+    out.str("");
+    CHECK(run_cli({"--store", store, "--local-only", "log", id}, out, err) == 0);
+    CHECK(out.str().find("succeeded on local") != std::string::npos);
+    CHECK(run_cli({"--store", store, "--local-only", "submit", "texture.upscale", "--param", "noequals"}, out, err) == 2);
+    CHECK(run_cli({"--store", store, "--local-only", "status", "nope"}, out, err) == 1);
 }
