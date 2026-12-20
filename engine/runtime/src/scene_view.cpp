@@ -85,6 +85,7 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         color.load = rhi::LoadOp::Clear;
         color.clear = options.clear_2d;
         rp.colors.push_back(color);
+        cmd.set_timing_label("sprites2d");
         auto pass = cmd.begin_render_pass(rp);
         sprites_->render(pass, cmd);
         pass.end();
@@ -99,6 +100,7 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         color.load = rhi::LoadOp::Clear;
         color.clear = math::Color{0, 0, 0, 1};
         rp.colors.push_back(color);
+        cmd.set_timing_label("clear");
         auto pass = cmd.begin_render_pass(rp);
         pass.end();
         renderer_->reset_history();    // the first frame back has no valid temporal history

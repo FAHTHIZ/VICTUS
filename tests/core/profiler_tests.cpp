@@ -171,3 +171,52 @@ TEST_CASE("profiler: scopes first seen late are averaged over the whole window")
     REQUIRE(r.scopes.size() == 1);
     CHECK(r.scopes[0].calls_per_frame == doctest::Approx(0.25));
 }
+
+TEST_CASE("profiler: GPU pass times form per-frame GPU samples and appear in the JSON report (ADR-0500)") {
+    profiler::FrameProfiler fp(10);
+    fp.gpu_pass("dropped", 5.0); // before the first frame boundary: no frame to attribute it to
+    fp.frame();
+    CHECK(fp.report().gpu_frames == 0);
+    CHECK(profiler::report_json(fp.report()).find("\"gpu\"") == std::string::npos);
+
+    fp.gpu_pass("shadow", 1.0);
+    fp.gpu_pass("lighting", 2.0);
+    fp.gpu_pass("lighting", 0.5); // two passes with one name are summed
+    fp.frame();
+    fp.frame(); // no arrivals: no GPU sample
+    fp.gpu_pass("lighting", 3.0);
+    fp.gpu_pass("ui", 0.25); // first seen later: zero-filled for the earlier GPU sample
+    fp.frame();
+
+    const auto r = fp.report();
+    CHECK(r.frames == 3);
+    CHECK(r.gpu_frames == 2);
+    CHECK(r.gpu_mean_ms == doctest::Approx((3.5 + 3.25) / 2));
+    CHECK(r.gpu_last_ms == doctest::Approx(3.25));
+    CHECK(r.gpu_max_ms == doctest::Approx(3.5));
+    REQUIRE(r.gpu_passes.size() == 3);
+    CHECK(r.gpu_passes[0].name == "lighting");
+    CHECK(r.gpu_passes[0].mean_ms == doctest::Approx(2.75));
+    CHECK(r.gpu_passes[0].calls_per_frame == doctest::Approx(1.5));
+    CHECK(r.gpu_passes[1].name == "shadow");
+    CHECK(r.gpu_passes[1].mean_ms == doctest::Approx(0.5));
+    CHECK(r.gpu_passes[2].name == "ui");
+    CHECK(r.gpu_passes[2].mean_ms == doctest::Approx(0.125));
+
+    auto j = json::parse(profiler::report_json(r));
+    REQUIRE(j.ok());
+    const auto* gpu = j.value().find("gpu");
+    REQUIRE(gpu);
+    CHECK(gpu->find("frames")->as_number() == 2);
+    REQUIRE(gpu->find("passes")->size() == 3);
+
+    fp.set_paused(true);
+    fp.gpu_pass("lighting", 9.0);
+    fp.frame(); // paused: discarded
+    fp.set_paused(false);
+    fp.frame();
+    CHECK(fp.report().gpu_frames == 2);
+    fp.reset();
+    CHECK(fp.report().gpu_frames == 0);
+    CHECK(fp.report().gpu_passes.empty());
+}

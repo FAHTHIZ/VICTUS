@@ -224,6 +224,7 @@ Result<std::unique_ptr<EnvironmentMap>> EnvironmentMap::create(GpuContext& ctx, 
         for (std::uint32_t face = 0; face < 6; ++face) {
             rhi::RenderPassDesc rp;
             rp.colors.push_back({*source, 0, face, rhi::LoadOp::DontCare, rhi::StoreOp::Store});
+            cmd.set_timing_label("environment_bake");
             auto pass = cmd.begin_render_pass(rp);
             pass.bind_pipeline(eq_pl);
             pass.set_viewport({0, 0, static_cast<float>(size), static_cast<float>(size), 0, 1});
@@ -241,6 +242,7 @@ Result<std::unique_ptr<EnvironmentMap>> EnvironmentMap::create(GpuContext& ctx, 
             for (std::uint32_t face = 0; face < 6; ++face) {
                 rhi::RenderPassDesc rp;
                 rp.colors.push_back({*cube, m, face, rhi::LoadOp::DontCare, rhi::StoreOp::Store});
+                cmd.set_timing_label("environment_bake");
                 auto pass = cmd.begin_render_pass(rp);
                 pass.bind_pipeline(pf_pl);
                 pass.set_viewport({0, 0, static_cast<float>(ms), static_cast<float>(ms), 0, 1});

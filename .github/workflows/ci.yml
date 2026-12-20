@@ -244,6 +244,57 @@ jobs:
           name: android-3d-template-debug-apk
           path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
 
+  sdl-preview:
+    # GPU pass timings (ADR-0500) need SDL 3.6 timestamp queries; release builds stay on the
+    # stable pin. This lane builds the GPU suite against the pinned 3.6 preview so API breaks
+    # surface before 3.6.0, and requires real per-pass timings on lavapipe. On the virtual Apple
+    # GPU timing is reported, not required (no Metal timestamp run has been verified yet).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DEPS
+      - name: Install Ninja and ccache
+        if: runner.os == 'macOS'
+        run: brew install ninja ccache
+      - name: Compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-sdl-preview-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: ccache-sdl-preview-${{ matrix.os }}-
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_SDL_PREVIEW=ON -DVICTUS_BUILD_TESTS=ON \
+            -DVICTUS_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          ccache -z
+          cmake --build build --parallel --target victus_gpu_tests victus
+          ccache -s
+      - name: GPU tests (SDL 3.6 preview)
+        run: |
+          export VICTUS_SYSTEM_FONTS=0
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            export VICTUS_REQUIRE_GPU=1 VICTUS_REQUIRE_GPU_TIMING=1 SDL_VIDEO_DRIVER=offscreen
+            ./build/bin/victus_gpu_tests
+          else
+            ./build/bin/victus_gpu_tests -tc="rhi gpu timing*" -s | grep -E "MESSAGE|test cases|Status" || true
+            ./build/bin/victus_gpu_tests -tc="rhi gpu timing*"
+          fi
+      - name: Per-pass GPU times in victus run --profile
+        if: runner.os == 'Linux'
+        run: |
+          SDL_VIDEO_DRIVER=offscreen VICTUS_SYSTEM_FONTS=0 ./build/bin/victus run samples/arena --frames 60 --width 640 \
+            --height 360 --quality medium --no-hot-reload --profile profile.json
+          python3 -c "import json; g = json.load(open('profile.json'))['gpu']; assert g['frames'] > 0 and g['passes'], g; print({p['name']: round(p['mean_ms'], 3) for p in g['passes']})"
+
   headless:
     # VICTUS_WITH_GRAPHICS=OFF must build the headless core (TECHNOLOGY_DECISIONS) on a machine
     # with no X11, Wayland or audio headers: only a compiler and Ninja are installed here.

@@ -150,6 +150,7 @@ victus_add_test(victus_gpu_tests
         render/gpu_render_tests.cpp
         render/gpu_gles_tests.cpp
         render/gpu_device_loss_tests.cpp
+        render/gpu_timing_tests.cpp
         render/gpu_quality_tests.cpp
         render/gpu_instancing_tests.cpp
         render/gpu_instance_group_tests.cpp

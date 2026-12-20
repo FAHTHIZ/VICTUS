@@ -11,6 +11,13 @@
 
 #include <SDL3/SDL.h>
 
+// GPU pass timestamps arrived with SDL 3.6 (preview 3.5.2, ADR-0500).
+#if SDL_VERSION_ATLEAST(3, 5, 2)
+#define VICTUS_SDL_GPU_TIMESTAMPS 1
+#else
+#define VICTUS_SDL_GPU_TIMESTAMPS 0
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -279,10 +286,103 @@ struct Device::Impl {
     // swapchain to pace it, so without a bound the CPU can queue any number of command buffers,
     // and SDL_GPU gives each live command buffer its own descriptor-set cache that grows to the
     // heaviest frame it records and is never trimmed.
-    std::deque<SDL_GPUFence*> in_flight;
+    // GPU pass timing (ADR-0500): each timed command buffer owns a block with a query buffer
+    // (begin/end timestamp per pass) and a download buffer; the block rides with its submit's
+    // fence and is read back once the fence signals, then returns to the pool.
+    struct TimingBlock {
+        SDL_GPUBuffer* query{nullptr};
+        SDL_GPUTransferBuffer* download{nullptr};
+        std::vector<std::string> labels;
+        std::uint64_t frame{0};
+    };
+    struct Submitted {
+        SDL_GPUFence* fence{nullptr};
+        TimingBlock* timing{nullptr};
+    };
+    std::deque<Submitted> in_flight;
+    std::vector<std::unique_ptr<TimingBlock>> timing_blocks; // every block (ownership)
+    std::vector<TimingBlock*> timing_free;
+    std::vector<GpuPassTiming> timing_results;
+    bool timing{false};
+    float ns_per_tick{0}; // SDL_GetGPUTimestampFrequency: 0 when timestamps are unsupported
+    std::uint64_t* timed_passes{nullptr};
+
+    static constexpr std::size_t kMaxTimingResults = 4096;
+    // Reads a finished block's timestamps into timing_results and returns it to the pool.
+    void resolve_timing(SDL_GPUDevice* dev, TimingBlock* b) {
+        if (!b) return;
+        if (!b->labels.empty()) {
+            if (auto* ts = static_cast<const std::uint64_t*>(SDL_MapGPUTransferBuffer(dev, b->download, false))) {
+                for (std::size_t i = 0; i < b->labels.size(); ++i) {
+                    const std::uint64_t begin = ts[i * 2], end = ts[i * 2 + 1];
+                    // Drivers may write 0 (SDL documents this); such passes are dropped.
+                    if (begin == 0 || end < begin) continue;
+                    const double ms = static_cast<double>(end - begin) * static_cast<double>(ns_per_tick) / 1.0e6;
+                    timing_results.push_back({std::move(b->labels[i]), ms, b->frame});
+                    if (timed_passes) ++*timed_passes;
+                }
+                SDL_UnmapGPUTransferBuffer(dev, b->download);
+            }
+            if (timing_results.size() > kMaxTimingResults)
+                timing_results.erase(timing_results.begin(),
+                                     timing_results.begin() + static_cast<std::ptrdiff_t>(timing_results.size() - kMaxTimingResults));
+        }
+        b->labels.clear();
+        timing_free.push_back(b);
+    }
+    // Resolves submits whose fences have signalled, oldest first, without waiting.
+    void poll_in_flight(SDL_GPUDevice* dev) {
+        while (!in_flight.empty() && SDL_QueryGPUFence(dev, in_flight.front().fence)) {
+            resolve_timing(dev, in_flight.front().timing);
+            SDL_ReleaseGPUFence(dev, in_flight.front().fence);
+            in_flight.pop_front();
+        }
+    }
+    // Callers have waited for the GPU to go idle, so every fence has signalled.
     void release_in_flight(SDL_GPUDevice* dev) {
-        for (SDL_GPUFence* f : in_flight) SDL_ReleaseGPUFence(dev, f);
+        for (const Submitted& s : in_flight) {
+            resolve_timing(dev, s.timing);
+            SDL_ReleaseGPUFence(dev, s.fence);
+        }
         in_flight.clear();
+    }
+    void release_timing_blocks(SDL_GPUDevice* dev) {
+        for (auto& b : timing_blocks) {
+            if (b->query) SDL_ReleaseGPUBuffer(dev, b->query);
+            if (b->download) SDL_ReleaseGPUTransferBuffer(dev, b->download);
+        }
+        timing_blocks.clear();
+        timing_free.clear();
+    }
+    TimingBlock* acquire_timing_block(SDL_GPUDevice* dev) {
+        if (!timing_free.empty()) {
+            TimingBlock* b = timing_free.back();
+            timing_free.pop_back();
+            return b;
+        }
+        constexpr Uint32 size = kMaxTimedPassesPerCommandBuffer * 16;
+#if VICTUS_SDL_GPU_TIMESTAMPS
+        SDL_GPUBufferCreateInfo bi{};
+        bi.usage = SDL_GPU_BUFFERUSAGE_QUERY;
+        bi.size = size;
+        SDL_GPUBuffer* q = SDL_CreateGPUBuffer(dev, &bi);
+#else
+        SDL_GPUBuffer* q = nullptr;
+#endif
+        SDL_GPUTransferBufferCreateInfo ti{SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, size, 0};
+        SDL_GPUTransferBuffer* t = q ? SDL_CreateGPUTransferBuffer(dev, &ti) : nullptr;
+        if (!q || !t) {
+            VICTUS_LOG_WARN("rhi", "GPU timing disabled: query buffer creation failed ({})", SDL_GetError());
+            if (q) SDL_ReleaseGPUBuffer(dev, q);
+            timing = false;
+            return nullptr;
+        }
+        auto b = std::make_unique<TimingBlock>();
+        b->query = q;
+        b->download = t;
+        b->labels.reserve(16);
+        timing_blocks.push_back(std::move(b));
+        return timing_blocks.back().get();
     }
 };
 
@@ -358,6 +458,11 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, anisotropy);
+#ifdef SDL_PROP_GPU_DEVICE_CREATE_FEATURE_VERTEX_STAGE_STORAGE_WRITE_BOOLEAN
+        // SDL 3.6 requests vertexPipelineStoresAndAtomics by default; the RHI never binds
+        // read-write storage in vertex shaders, and older Android GPUs lack it.
+        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_VERTEX_STAGE_STORAGE_WRITE_BOOLEAN, false);
+#endif
         if (!driver_name.empty()) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, driver_name.c_str());
 #ifdef SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER
         Vulkan12Features vk12;
@@ -441,6 +546,13 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
     if (name) caps.driver_name = std::format("{} ({}{}{})", driver, name, drv ? ", " : "", drv ? drv : "");
     VICTUS_LOG_INFO("rhi", "GPU device: {} msaa<={} bc={} astc={} fp16={}", caps.driver_name, caps.max_msaa, caps.bc_compression,
                     caps.astc_compression, caps.shader_float16);
+    device->impl_->timed_passes = &device->stats_.gpu_timed_passes;
+#if VICTUS_SDL_GPU_TIMESTAMPS
+    device->impl_->ns_per_tick = SDL_GetGPUTimestampFrequency(dev);
+#endif
+    if (const char* t = SDL_getenv("VICTUS_GPU_TIMING"); t && *t && std::string_view(t) != "0") {
+        if (!device->set_gpu_timing(true)) VICTUS_LOG_WARN("rhi", "VICTUS_GPU_TIMING ignored: this build or device has no GPU timestamps");
+    }
     if (const char* fail = desc.env_fault_injection ? SDL_getenv("VICTUS_GPU_FAIL") : nullptr; fail && *fail) {
         // Fault injection for device-loss tests: <commandbuffer|swapchain|submit>[@frames].
         const std::string_view spec(fail);
@@ -468,6 +580,7 @@ Device::~Device() {
     auto* dev = static_cast<SDL_GPUDevice*>(device_);
     SDL_WaitForGPUIdle(dev);
     impl_->release_in_flight(dev);
+    impl_->release_timing_blocks(dev);
     for (auto& e : impl_->pipelines.entries)
         if (e.alive) SDL_ReleaseGPUGraphicsPipeline(dev, e.value.pipe);
     for (auto& e : impl_->compute_pipelines.entries)
@@ -866,7 +979,80 @@ CommandBuffer Device::begin_commands() {
                                    : SDL_AcquireGPUCommandBuffer(static_cast<SDL_GPUDevice*>(device_));
     if (!cb) record_failure(GpuFailure::CommandBuffer, injected(GpuFailure::CommandBuffer) ? "injected failure" : SDL_GetError());
     else record_success(GpuFailure::CommandBuffer);
-    return CommandBuffer(this, cb);
+    CommandBuffer out(this, cb);
+    if (cb && impl_->timing) {
+        auto* dev = static_cast<SDL_GPUDevice*>(device_);
+        impl_->poll_in_flight(dev);
+        stats_.submits_in_flight = static_cast<std::uint32_t>(impl_->in_flight.size());
+        out.timing_ = impl_->acquire_timing_block(dev);
+    }
+    return out;
+}
+
+bool Device::gpu_timing_supported() const noexcept { return !impl_->gl && impl_->ns_per_tick > 0.0f; }
+
+bool Device::set_gpu_timing(bool enabled) {
+    impl_->timing = enabled && gpu_timing_supported();
+    return impl_->timing;
+}
+
+bool Device::gpu_timing() const noexcept { return impl_->timing; }
+
+std::vector<GpuPassTiming> Device::take_gpu_timings() {
+    if (!impl_->gl && device_) {
+        impl_->poll_in_flight(static_cast<SDL_GPUDevice*>(device_));
+        stats_.submits_in_flight = static_cast<std::uint32_t>(impl_->in_flight.size());
+    }
+    std::vector<GpuPassTiming> out;
+    out.swap(impl_->timing_results);
+    return out;
+}
+
+void CommandBuffer::set_timing_label(std::string_view label) {
+    if (timing_) label_.assign(label);
+}
+
+bool CommandBuffer::next_timestamp(void* info) {
+    auto* b = static_cast<Device::Impl::TimingBlock*>(timing_);
+    if (!b) return false;
+    if (b->labels.size() >= kMaxTimedPassesPerCommandBuffer) {
+        device_->stats_.gpu_untimed_passes++;
+        return false;
+    }
+#if VICTUS_SDL_GPU_TIMESTAMPS
+    const auto at = static_cast<Uint32>(b->labels.size() * 16);
+    *static_cast<SDL_GPUTimestampInfo*>(info) = {b->query, at, at + 8};
+    b->labels.push_back(label_.empty() ? std::string("pass") : label_);
+    return true;
+#else
+    (void)info;
+    return false;
+#endif
+}
+
+void* CommandBuffer::end_timing() {
+    auto* timing = static_cast<Device::Impl::TimingBlock*>(timing_);
+    timing_ = nullptr;
+    label_.clear();
+    if (!timing) return nullptr;
+    auto& impl = *device_->impl_;
+    if (!timing->labels.empty()) {
+        // Copy the pass timestamps out after the passes; read back once the fence signals.
+        if (SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(static_cast<SDL_GPUCommandBuffer*>(cmd_))) {
+            SDL_GPUBufferRegion src{timing->query, 0, static_cast<Uint32>(timing->labels.size() * 16)};
+            SDL_GPUTransferBufferLocation dst{timing->download, 0};
+            SDL_DownloadFromGPUBuffer(copy, &src, &dst);
+            SDL_EndGPUCopyPass(copy);
+            timing->frame = device_->stats_.frames_submitted;
+        } else {
+            timing->labels.clear();
+        }
+    }
+    if (timing->labels.empty()) {
+        impl.timing_free.push_back(timing); // nothing timed: no readback needed
+        return nullptr;
+    }
+    return timing;
 }
 
 void Device::wait_idle() {
@@ -1102,8 +1288,13 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
             colors[i].store_op = c.store == StoreOp::Store ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_RESOLVE;
         }
     }
+#if VICTUS_SDL_GPU_TIMESTAMPS
+    SDL_GPUDepthStencilTargetInfo2 depth{};
+    SDL_GPUDepthStencilTargetInfo2* depth_ptr = nullptr;
+#else
     SDL_GPUDepthStencilTargetInfo depth{};
     SDL_GPUDepthStencilTargetInfo* depth_ptr = nullptr;
+#endif
     if (auto* d = impl.textures.get(desc.depth.texture)) {
         depth.texture = d->tex;
         depth.clear_depth = desc.depth.clear_depth;
@@ -1113,7 +1304,17 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         depth_ptr = &depth;
     }
+#if VICTUS_SDL_GPU_TIMESTAMPS
+    SDL_GPUTimestampInfo ts{};
+    SDL_GPURenderPassInfo info{};
+    info.color_target_infos = colors;
+    info.num_color_targets = count;
+    info.depth_stencil_target_info = depth_ptr;
+    info.timestamp_info = next_timestamp(&ts) ? &ts : nullptr;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass2(static_cast<SDL_GPUCommandBuffer*>(cmd_), &info);
+#else
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(static_cast<SDL_GPUCommandBuffer*>(cmd_), colors, count, depth_ptr);
+#endif
     if (!pass) VICTUS_LOG_ERROR("rhi", "begin render pass failed: {}", SDL_GetError());
     return RenderPass(device_, pass);
 }
@@ -1135,8 +1336,17 @@ ComputePass CommandBuffer::begin_compute_pass(std::span<const BufferHandle> read
         bindings[i].buffer = e->buf;
         bindings[i].cycle = false;
     }
+#if VICTUS_SDL_GPU_TIMESTAMPS
+    SDL_GPUTimestampInfo ts{};
+    SDL_GPUComputePassInfo info{};
+    info.readwrite_storage_buffer_bindings = count ? bindings.data() : nullptr;
+    info.num_readwrite_storage_buffer_bindings = count;
+    info.timestamp_info = next_timestamp(&ts) ? &ts : nullptr;
+    SDL_GPUComputePass* pass = SDL_BeginGPUComputePass2(static_cast<SDL_GPUCommandBuffer*>(cmd_), &info);
+#else
     SDL_GPUComputePass* pass =
         SDL_BeginGPUComputePass(static_cast<SDL_GPUCommandBuffer*>(cmd_), nullptr, 0, count ? bindings.data() : nullptr, count);
+#endif
     if (!pass) VICTUS_LOG_ERROR("rhi", "begin compute pass failed: {}", SDL_GetError());
     return ComputePass(device_, pass);
 }
@@ -1175,7 +1385,9 @@ void CommandBuffer::submit() {
     auto* dev = static_cast<SDL_GPUDevice*>(device_->device_);
     auto& impl = *device_->impl_;
     auto* cb = static_cast<SDL_GPUCommandBuffer*>(cmd_);
-    const bool paced = impl.windows.empty();
+    auto* timing = static_cast<Device::Impl::TimingBlock*>(end_timing());
+    // A timed submit needs a fence for its readback, windowed or not.
+    const bool paced = impl.windows.empty() || timing;
     SDL_GPUFence* fence = paced ? SDL_SubmitGPUCommandBufferAndAcquireFence(cb) : nullptr;
     const bool submitted = paced ? fence != nullptr : SDL_SubmitGPUCommandBuffer(cb);
     if (device_->injected(GpuFailure::Submit)) device_->record_failure(GpuFailure::Submit, "injected failure");
@@ -1183,14 +1395,20 @@ void CommandBuffer::submit() {
     else device_->record_success(GpuFailure::Submit);
     cmd_ = nullptr;
     device_->stats_.frames_submitted++;
-    if (fence) impl.in_flight.push_back(fence);
+    if (fence) impl.in_flight.push_back({fence, timing});
+    else if (timing) {
+        timing->labels.clear(); // the submit failed: no results
+        impl.timing_free.push_back(timing);
+    }
     // Bound the queue (ADR-0249): wait for the oldest submit once more than kMaxSubmitsInFlight
     // are outstanding. Waiting lets SDL_GPU recycle that command buffer and its descriptor cache.
     while (impl.in_flight.size() > std::size_t{kMaxSubmitsInFlight}) {
-        SDL_GPUFence* oldest = impl.in_flight.front();
+        const auto oldest = impl.in_flight.front();
         impl.in_flight.pop_front();
-        if (!SDL_WaitForGPUFences(dev, true, &oldest, 1)) device_->record_failure(GpuFailure::Submit, SDL_GetError());
-        SDL_ReleaseGPUFence(dev, oldest);
+        SDL_GPUFence* f = oldest.fence;
+        if (!SDL_WaitForGPUFences(dev, true, &f, 1)) device_->record_failure(GpuFailure::Submit, SDL_GetError());
+        impl.resolve_timing(dev, oldest.timing);
+        SDL_ReleaseGPUFence(dev, f);
         device_->stats_.submit_throttle_waits++;
     }
     device_->stats_.submits_in_flight = static_cast<std::uint32_t>(impl.in_flight.size());
@@ -1213,15 +1431,21 @@ void CommandBuffer::submit_and_wait() {
         return;
     }
     auto* dev = static_cast<SDL_GPUDevice*>(device_->device_);
+    auto* timing = static_cast<Device::Impl::TimingBlock*>(end_timing());
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(static_cast<SDL_GPUCommandBuffer*>(cmd_));
     cmd_ = nullptr;
     if (fence) {
         if (!SDL_WaitForGPUFences(dev, true, &fence, 1)) device_->record_failure(GpuFailure::Submit, SDL_GetError());
+        device_->impl_->resolve_timing(dev, timing);
         SDL_ReleaseGPUFence(dev, fence);
         if (device_->injected(GpuFailure::Submit)) device_->record_failure(GpuFailure::Submit, "injected failure");
         else device_->record_success(GpuFailure::Submit);
     } else {
         device_->record_failure(GpuFailure::Submit, SDL_GetError());
+        if (timing) {
+            timing->labels.clear();
+            device_->impl_->timing_free.push_back(timing);
+        }
     }
     device_->stats_.frames_submitted++;
     auto& impl = *device_->impl_;

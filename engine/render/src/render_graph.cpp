@@ -213,6 +213,7 @@ Status RenderGraph::execute(rhi::Device& device, rhi::CommandBuffer& cmd, Transi
     for (Pass& p : passes_) {
         if (!p.alive) continue;
         profiler::ScopedZone pass_zone(profiler::capturing() ? profiler::intern("pass." + p.name) : "RenderGraph::pass");
+        cmd.set_timing_label(p.name); // GPU pass timings (ADR-0500), raster and compute alike
         std::uint32_t w = 0, h = 0;
         if (p.raster) {
             rhi::RenderPassDesc rp;

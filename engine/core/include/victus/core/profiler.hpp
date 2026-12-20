@@ -90,6 +90,11 @@ struct FrameReport {
     std::size_t frames{0}; // frames in the window
     double mean_ms{0}, p50_ms{0}, p95_ms{0}, p99_ms{0}, max_ms{0}, last_ms{0};
     std::vector<ScopeStats> scopes; // sorted by mean time, largest first
+    // GPU pass times (ADR-0500), over the frames that received GPU timings; empty when the
+    // device has no timestamps or timing is off. Sorted like `scopes`.
+    std::size_t gpu_frames{0};
+    double gpu_mean_ms{0}, gpu_p95_ms{0}, gpu_max_ms{0}, gpu_last_ms{0}; // sum of all passes per frame
+    std::vector<ScopeStats> gpu_passes;
     // Extra counters the host attaches (memory, GPU resources, draw calls), written as-is.
     std::vector<std::pair<std::string, double>> counters;
 };
@@ -107,6 +112,10 @@ public:
     // Marks a frame boundary: frame time is measured between consecutive calls, and the zones
     // finished since the previous call are attributed to the frame that just ended.
     void frame();
+    // A GPU pass time (ADR-0500). Timings arrive 1-3 frames after their work was submitted; all
+    // that arrived since the previous frame() form one GPU sample (passes of one name summed).
+    // Frames without any arrivals add no GPU sample, so the GPU window can lag the CPU window.
+    void gpu_pass(std::string_view name, double ms);
     void set_paused(bool paused) noexcept { paused_ = paused; }
     [[nodiscard]] bool paused() const noexcept { return paused_; }
     void reset();
@@ -136,6 +145,9 @@ private:
     std::size_t window_;
     SampleWindow frame_ms_;
     std::map<std::string, Scope, std::less<>> scopes_;
+    std::map<std::string, Scope, std::less<>> gpu_scopes_;
+    std::map<std::string, std::pair<double, double>, std::less<>> gpu_pending_; // name -> ms, calls
+    SampleWindow gpu_total_;
     std::uint64_t last_ns_{0};
     std::size_t frames_{0};
     bool paused_{false};

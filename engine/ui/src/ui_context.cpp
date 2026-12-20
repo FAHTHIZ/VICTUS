@@ -326,6 +326,7 @@ Status UiContext::render_to(rhi::CommandBuffer& cmd, rhi::TextureHandle target, 
     color.load = clear ? rhi::LoadOp::Clear : rhi::LoadOp::Load;
     color.clear = clear_color;
     rp.colors.push_back(color);
+    cmd.set_timing_label("ui");
     auto pass = cmd.begin_render_pass(rp);
     render(pass, cmd);
     pass.end();
