@@ -20,10 +20,10 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 
 | # | Gap | Evidence in code | Priority | Done when |
 |---|-----|------------------|----------|-----------|
-| C1 | No New Script from a template | No "New Script" item in `editor/src/panels.cpp` Assets menu or asset context menu | P0 | Assets > New Script and the folder context menu create a `.luau` file from a behaviour template, select it, and attach it when an entity is selected; tested |
-| C2 | No Open in code editor | Double-clicking a `.luau` attaches it to the selection; no external-editor launch anywhere in `editor/src` | P0 | Context menu "Open in Code Editor"; a preference for the editor command (VS Code `code -g {file}:{line}` by default, `$VISUAL`/`$EDITOR` fallback, system opener last); tested with a fake editor command |
-| C3 | Errors cannot be opened at their line | Console and Problems show messages but no file:line jump to an editor | P0 | Script errors with `file:line` in the Console and Problems open the code editor at that line |
-| C4 | No Show in file manager | No reveal action | P1 | Context menu "Show in Folder" on assets and folders |
+| C1 | Done (ADR-0504). No New Script from a template | No "New Script" item in `editor/src/panels.cpp` Assets menu or asset context menu | P0 | Assets > New Script and the folder context menu create a `.luau` file from a behaviour template, select it, and attach it when an entity is selected; tested |
+| C2 | Done (ADR-0504). No Open in code editor | Double-clicking a `.luau` attaches it to the selection; no external-editor launch anywhere in `editor/src` | P0 | Context menu "Open in Code Editor"; a preference for the editor command (VS Code `code -g {file}:{line}` by default, `$VISUAL`/`$EDITOR` fallback, system opener last); tested with a fake editor command |
+| C3 | Done (ADR-0504). Errors cannot be opened at their line | Console and Problems show messages but no file:line jump to an editor | P0 | Script errors with `file:line` in the Console and Problems open the code editor at that line |
+| C4 | Done (ADR-0504). No Show in file manager | No reveal action | P1 | Context menu "Show in Folder" on assets and folders |
 | C5 | No integrated code editor | By design today; external editor is the intended path | P2 | Decide in an ADR (external-first like Unity, or built-in like Godot) |
 
 ### Physics and project settings
@@ -31,22 +31,22 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
 | S1 | Done (ADR-0505). No named collision layers; the collision matrix is unreachable | `physics.hpp` colliders: `layer` 0..15, `mask` bits; `PhysicsSettings::layer_matrix` exists (Jolt and Box2D apply it) but no project setting fills it and layers have no names | P0 | Project Settings > Physics names 16 layers and edits a symmetric matrix; colliders pick a layer by name; matrix applies to 3D and 2D bodies; serialised in `project.json`; tested |
-| S2 | No single Preferences window | Preferences live in View menu items and `studio_preferences.json` | P1 | Edit > Preferences lists interface size, redraw, code editor, autosave interval, experience level |
+| S2 | In progress (prefs agent). No single Preferences window | Preferences live in View menu items and `studio_preferences.json` | P1 | Edit > Preferences lists interface size, redraw, code editor, autosave interval, experience level |
 
 ### Scene editing
 
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
-| E1 | No prefab isolation edit mode | Prefabs are edited as instances in the scene; no separate prefab stage | P1 | Open a prefab on its own (like Unity's Prefab Mode), save back, return |
-| E2 | Editor-only hide and lock per entity | No hide/lock toggles in the Hierarchy | P1 | Eye and lock toggles that affect only Studio (not the game), saved per user |
-| E3 | Keyboard shortcuts cannot be changed | Shortcuts are hard-coded | P2 | Shortcut editor with conflicts shown, saved in preferences |
+| E1 | In progress (scene agent). No prefab isolation edit mode | Prefabs are edited as instances in the scene; no separate prefab stage | P1 | Open a prefab on its own (like Unity's Prefab Mode), save back, return |
+| E2 | In progress (scene agent). Editor-only hide and lock per entity | No hide/lock toggles in the Hierarchy | P1 | Eye and lock toggles that affect only Studio (not the game), saved per user |
+| E3 | In progress (prefs agent). Keyboard shortcuts cannot be changed | Shortcuts are hard-coded | P2 | Shortcut editor with conflicts shown, saved in preferences |
 
 ### Debugging and profiling
 
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
-| D1 | No memory profiler | Profiler shows CPU (and GPU passes on SDL 3.6 builds); no per-subsystem memory view | P1 | Profiler Memory tab: textures, meshes, audio, scripts, ECS chunks, with a capture diff |
-| D2 | No frame debugger | No render-pass list with intermediate textures | P1 | Pause and step render-graph passes, view each target |
+| D1 | In progress (memprof agent). No memory profiler | Profiler shows CPU (and GPU passes on SDL 3.6 builds); no per-subsystem memory view | P1 | Profiler Memory tab: textures, meshes, audio, scripts, ECS chunks, with a capture diff |
+| D2 | In progress (memprof agent). No frame debugger | No render-pass list with intermediate textures | P1 | Pause and step render-graph passes, view each target |
 | D3 | No device console | Android runs cannot stream logs into Studio | P2 | Console source selector for a connected device (adb logcat filter) |
 | D4 | No test runner in Studio | Project tests run only from the command line | P2 | Run project tests from Studio with results in Problems |
 
@@ -70,10 +70,157 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 ## Order of work
 
 1. U1 redraw when needed (ADR-0503).
-2. C1-C4 code loop: New Script, Open in Code Editor with line jumps, Show in Folder.
-3. S1 named collision layers and matrix.
+2. C1-C4 code loop: New Script, Open in Code Editor with line jumps, Show in Folder (done, ADR-0504).
+3. S1 named collision layers and matrix (done, ADR-0505).
 4. S2 Preferences window.
 5. U2 fresh screenshot, U3 menu audit.
 6. E2 hide/lock, E1 prefab mode, D1 memory profiler, V1 version control.
 
 Each piece lands with tests, docs (ADR, CHANGELOG, KNOWN_LIMITATIONS) and a push to `main`.
+
+## Comparison with Unity, Unreal and Godot
+
+Second pass (2026-12-20, branch `agent/research`): what VICTUS Studio lacks compared with Unity 6, Unreal Engine 5 and Godot 4, for beginners (everyday essentials) and for teams (profiling, debugging, animation, rendering, terrain, pipeline, platform, version control, localization, accessibility). Every VICTUS cell was checked with `rg` against the code in this branch (based on `main` at `5817821c`); status docs were used only as pointers. Nothing was built or run.
+
+How to read the tables:
+
+- **VICTUS status**: Has / Partial / Missing, with the file that shows it. "Missing" means a search of `editor/`, `engine/` and `tools/` found no implementation; the search terms are given where useful.
+- **Competitor cells**: a linked cell was checked against that page of the official documentation on 2026-12-20. A plain "Yes" is from general knowledge and was **not verified** in this pass. "Add-on" means an official package or common plugin, not the core editor.
+- **Priority** uses the legend at the top. **Effort**: S = days, M = 1-3 weeks, L = more than a month (one developer, with tests and docs).
+- Items already being worked on are marked **(in progress)**. C1-C4 are done (ADR-0504).
+
+### Everyday editing (beginner essentials)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| E4 | Copy, paste and reset component values | Yes ([Use components](https://docs.unity3d.com/Manual/UsingComponents.html)) | Yes | Yes | **Missing.** Inspector cards are hand-written per component with a remove button only (`editor/src/panels.cpp` `removable(...)` around line 1802); no copy/paste/reset found (`rg -i "copy component\|paste component\|reset component"`) | P1 | S |
+| E5 | Grid and snap settings, vertex and surface snapping | Yes ([Grid snapping](https://docs.unity3d.com/Manual/GridSnapping.html)) | Yes | Yes | **Partial.** Gizmo snap toggle with steps (`editor/include/victus/editor/editor.hpp` ~1577, `editor/include/victus/editor/gizmo.hpp` `snap_value`), Drop to Floor; the ground grid is fixed at 20 m / 1 m (`editor/src/editor.cpp:1881`); no vertex snap (`rg -i "vertex snap"` empty) | P1 | M |
+| E6 | Search the scene by component or type | Yes ([Unity Search](https://docs.unity3d.com/Manual/search-overview.html)) | Yes | Yes | **Partial.** Hierarchy filter matches names only (`editor/src/panels.cpp` `hierarchy_filter_`, lines ~1449-1462, 1671) | P2 | S |
+| E7 | Several viewports (split / quad view) | Yes (several Scene views) | Yes | Yes | **Missing.** One `Viewport` window (`editor/src/panels.cpp:37`); camera bookmarks exist (`editor/src/camera_bookmarks.cpp`) | P2 | M |
+| E8 | Game view resolution and aspect presets, device simulator | Yes ([Device Simulator](https://docs.unity3d.com/Manual/device-simulator.html)) | Yes | Yes | **Missing.** The game draws at the dock size (`editor/src/panels.cpp` ~1220); no resolution/aspect presets found | P1 | M |
+| E9 | Play controls: step one frame, time scale, play from here | Yes | Yes | Yes | **Partial.** Play / Pause / Stop (`editor/src/panels.cpp:920`, ~1029); no frame step or time scale (`rg -i "step_frame\|frame_step\|time_scale"` in `editor/` empty) | P1 | S |
+| E10 | Edit several scenes at once (additive scenes / sublevels) | Yes | Yes (sublevels, level instances) | Partial (scene instancing) | **Partial.** One open scene; large worlds go through streamed cells in the World panel (`editor/src/studio_world.cpp`, `engine/world/include/victus/world/world.hpp`) | P2 | L |
+| E11 | Reusable import presets / per-folder defaults | Yes ([Presets](https://docs.unity3d.com/Manual/Presets.html)) | Yes | Yes (import defaults) | **Partial.** Per-asset import settings for textures and models (`editor/src/panels.cpp` ~2551, `editor/src/model_import.cpp`); no saved presets | P2 | S |
+| E12 | Asset labels / tags and saved searches | Yes | Yes (collections) | Partial (favorites) | **Missing.** `engine/assets/include/victus/assets/database.hpp` has no tag or label field; Assets panel filters by type and name (`editor/src/panels.cpp` ~2693) | P2 | S |
+| E13 | Undo in every asset editor (Material Editor first) | Yes | Yes | Yes | **Partial.** Scene, graph, controller, behaviour-tree, UI and sequencer edits have undo; Material Editor field edits are written to disk with no undo, only Assign/Clear material is undoable (`editor/src/material_panel.cpp` header lines 2-5, `record_edit` only at lines 151 and 573) | P1 | M |
+| E14 | Editor extension: custom panels, inspectors and gizmos | Yes ([custom Editors](https://docs.unity3d.com/Manual/editor-CustomEditors.html)) | Yes ([Editor Utility Widgets](https://dev.epicgames.com/documentation/en-us/unreal-engine/editor-utility-widgets-in-unreal-engine)) | Yes ([EditorPlugin](https://docs.godotengine.org/en/stable/tutorials/plugins/editor/making_plugins.html)) | **Partial.** Plugins can add menu commands and notifications only (`engine/plugin/include/victus/plugin/victus_plugin.h:151-166`, `victus.editor.1`); plugin components show under "Unknown Components" (`editor/src/panels.cpp` ~2210) | P1 | L |
+| E1-E3 | Prefab mode, hide/lock, shortcut editor | Yes ([Prefab Mode](https://docs.unity3d.com/Manual/EditingInPrefabMode.html), [Scene visibility](https://docs.unity3d.com/Manual/SceneVisibility.html), [Shortcuts](https://docs.unity3d.com/Manual/ShortcutsManager.html)) | Yes | Yes ([editor customisation](https://docs.godotengine.org/en/stable/tutorials/editor/customizing_editor.html)) | **(in progress)** see E1-E3 above | P1 | M |
+| — | Already in VICTUS (for balance) | | | | Undo History, command palette, multi-select editing (`editor/src/selection.cpp`), Find References and reference-safe rename (`editor/src/asset_refs.cpp`), hot reload of changed assets (`editor.hpp` ~442), autosave/recovery and Safe Mode (`editor/src/autosave.cpp`, `editor/src/safe_mode.cpp`), New Script / Open in Code Editor (ADR-0504) | | |
+
+### Code and scripting
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| C6 | Runtime console commands and console variables | Partial | Yes ([console variables](https://dev.epicgames.com/documentation/en-us/unreal-engine/console-variables-cplusplus-in-unreal-engine)) | Partial | **Missing.** No cvar or console-command system (`rg -i "cvar\|console command"` empty); Console panel is a log viewer with filters and file:line jumps (`editor/src/console.cpp:2`, :212) | P2 | M |
+| C7 | Run project tests from Studio | Yes ([Test Framework](https://docs.unity3d.com/Packages/com.unity.test-framework@1.4/manual/index.html)) | Yes ([Automation Test Framework](https://dev.epicgames.com/documentation/unreal-engine/automation-test-framework-in-unreal-engine?lang=en-US)) | Add-on | **Missing**, same as D4 (kept as D4) | P2 | M |
+| — | Already in VICTUS | | | | Luau debugger with Variables, Watch and Breakpoints tabs (`editor/src/script_debugger.cpp:343-422`), DAP adapter, visual-script breakpoints (`editor/src/graph_panel.cpp`), exposed script fields in the Inspector (`editor/src/panels.cpp` ~2269) | | |
+
+### Debugging and profiling
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| D1 | Memory profiler with snapshots and diff | Yes ([Memory Profiler](https://docs.unity3d.com/Packages/com.unity.memoryprofiler@1.1/manual/index.html)) | Yes ([Memory Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/memory-insights-in-unreal-engine)) | Partial (monitors) | **(in progress)** Only global totals behind `victus_alloc_tracking` (`engine/core/include/victus/core/memory.hpp:14-28`) | P1 | M |
+| D2 | Frame debugger (pass list, targets) | Yes ([Frame Debugger](https://docs.unity3d.com/Manual/FrameDebugger.html)) | Yes ([RenderDoc plugin](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-renderdoc-with-unreal-engine)) | Partial | **(in progress)** Render graph exists (`engine/render/include/victus/render/render_graph.hpp`), no viewer | P1 | M |
+| D5 | Profile a standalone player or device from Studio | Yes ([Profiler](https://docs.unity3d.com/Manual/Profiler.html)) | Yes ([Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine)) | Yes ([remote profiler](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/the_profiler.html)) | **Missing.** The Profiler reads the Studio process only (`editor/src/profiler_panel.cpp:1-3`; KNOWN_LIMITATIONS Core row "one profiler per process"); no remote connection found (`rg -i "remote profil"` empty) | P1 | M |
+| D6 | Live scene tree of a running game (remote inspector) | Partial | Yes | Yes ([Remote scene tree](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/overview_of_debugging_tools.html)) | **Partial.** Play-in-editor runs in-process, so Hierarchy and Inspector show the live scene; no inspector for an exported or device build | P2 | M |
+| D7 | Custom counters / performance monitors from scripts | Yes | Yes ([stat commands](https://dev.epicgames.com/documentation/en-us/unreal-engine/stat-commands-in-unreal-engine)) | Yes ([custom monitors](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/custom_performance_monitors.html)) | **Partial.** Profiler zones and Chrome trace export (`engine/core/include/victus/core/profiler.hpp`); script-defined counters not verified | P2 | S |
+| D8 | One-click GPU capture (RenderDoc / PIX) | Yes | Yes ([RenderDoc plugin](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-renderdoc-with-unreal-engine)) | Partial | **Missing.** Only a mention in `engine/platform/src/platform.cpp`; no capture trigger in Studio | P2 | S |
+| D3 | Device log console (adb logcat) | Yes ([Android Logcat](https://docs.unity3d.com/Packages/com.unity.mobile.android-logcat@1.4/manual/index.html)) | Yes | Yes (remote debug output) | **Missing**, see D3 above; `engine/core/src/log.cpp` writes to logcat on Android, Studio cannot read it | P2 | S |
+| — | Already in VICTUS | | | | Frame-time graph and percentiles, per-scope CPU timings, GPU pass timings on SDL 3.6 builds (`editor/src/profiler_panel.cpp:50`, :154), render summary with draws/tris/LOD counts (`editor/src/panels.cpp` ~1267), capture/replay, AI and network debuggers, Problems panel running `victus check` (`editor/src/problems.cpp:2`), crash reports and diagnostics bundle (`engine/core/include/victus/core/crash.hpp`) | | |
+
+### Rendering tools (R)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| R1 | Viewport view modes: unlit, wireframe, lighting only, normals, LOD and texel colouring | Yes ([view modes](https://docs.unity3d.com/Manual/ViewModes.html), [Rendering Debugger](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.0/manual/features/rendering-debugger.html)) | Yes ([viewport modes](https://dev.epicgames.com/documentation/en-us/unreal-engine/viewport-modes-in-unreal-engine)) | Yes ([debug draw](https://docs.godotengine.org/en/stable/tutorials/rendering/viewports.html)) | **Partial.** `enum class DebugView { None, Overdraw }` (`engine/render/include/victus/render/scene_renderer.hpp:691`), View > Overdraw (`editor/include/victus/editor/editor.hpp:461`); physics collider and navmesh overlays exist (`editor/src/panels.cpp`) | P1 | M |
+| R2 | Lighting bake UI with progress, per-object settings, HDRI sky | Yes | Yes | Yes | **Partial.** Assets > Bake Lighting (`editor/src/lighting_bake.cpp`), xatlas unwrap (`engine/runtime/src/scene_lightmap.cpp`); analytic sky only and constant material colour (KNOWN_LIMITATIONS "Baked lighting") | P2 | M |
+| R3 | Real-time global illumination | Partial (APV) | Yes ([Lumen](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine)) | Yes (SDFGI, VoxelGI) | **Partial.** Irradiance volumes and probes (`engine/render/include/victus/render/irradiance_volume.hpp`, `reflection_capture.hpp`); no dynamic GI (`rg "DDGI\|SDFGI\|Lumen"` only in an IES comment) | P2 | L |
+| R4 | Virtualized geometry and virtual shadow maps | No | Yes ([Nanite](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine), [VSM](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine)) | No | **Missing** (`rg -i "meshlet\|virtual shadow"` empty). Not recommended now: needs physical-GPU validation first | P2 | L |
+| R5 | Material preview (sphere/cube, lighting presets) | Yes | Yes | Yes | **Partial.** Material Editor edits with "live viewport feedback" (`editor/src/material_panel.cpp:3`) and asset thumbnails (`editor/include/victus/editor/thumbnails.hpp`); a dedicated preview viewport was not found (not verified in depth) | P2 | S |
+
+### Animation (A)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| A1 | Keyframe clip editor (dopesheet and curves for character and property clips) | Yes ([Animation window](https://docs.unity3d.com/Manual/AnimationEditorGuide.html)) | Yes ([Animation Sequence Editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-sequence-editor-in-unreal-engine)) | Yes ([animation editor](https://docs.godotengine.org/en/stable/tutorials/animation/introduction.html)) | **Partial.** The Sequencer has record-key and a curve editor for `.vseq` property tracks (`editor/src/sequencer_panel.cpp`, ADR-0190); the Animation window drives controllers only (`editor/src/animation_panel.cpp:2-5`); no editor for skeletal clips | P1 | L |
+| A2 | Animation events / notifies authored on clips | Yes ([Animation Events](https://docs.unity3d.com/Manual/script-AnimationWindowEvent.html)) | Yes ([Notifies](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine)) | Yes (method tracks) | **Partial.** The runtime fires `AnimationEvent` at clip markers (`engine/animation/include/victus/animation/animation.hpp:61`, :189); Studio cannot add or move markers (`rg -i marker editor/src` finds only safe mode) | P1 | M |
+| A3 | Retargeting UI (source/target rig, pose fix-up, batch) | Yes (Humanoid avatar) | Yes ([IK Retargeter](https://dev.epicgames.com/documentation/en-us/unreal-engine/ik-rig-animation-retargeting-in-unreal-engine)) | Yes ([retargeting](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/retargeting_3d_skeletons.html)) | **Partial.** Engine API `engine/animation/include/victus/animation/retarget.hpp`; no Studio UI (`rg -i retarget editor/src` finds only a description string in `studio_systems.cpp:53`); bones matched by name, no bone-map editor (KNOWN_LIMITATIONS IK row) | P2 | M |
+| A4 | Scrub a single clip on the selected character | Yes | Yes | Yes | **Partial.** Animation window Preview runs the whole controller in place (`editor/src/animation_panel.cpp:3-5`) | P2 | S |
+| A5 | Controller graph edge/box selection and snapping | Yes | Yes | Yes | **Partial.** Node graph without edge/box selection or snapping (KNOWN_LIMITATIONS Animation row; `editor/src/controller_editor.cpp`) | P2 | S |
+| — | Already in VICTUS | | | | State machines with layers, bone masks and blend spaces (`editor/src/controller_editor.cpp`), IK rig posing, foot placement, ragdoll and skeleton tools (`editor/src/ik_tools.cpp`, `foot_tools.cpp`, `ragdoll_tools.cpp`, `skeleton_tools.cpp`), motion matching (engine) | | |
+
+### Terrain and vegetation (T)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| T1 | Heightmap import/export (16-bit PNG / RAW) | Yes ([Terrain](https://docs.unity3d.com/Manual/script-Terrain.html)) | Yes ([Landscape](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-outdoor-terrain-in-unreal-engine)) | Add-on | **Missing.** `engine/terrain/include/victus/terrain/terrain.hpp` offers only `generate()` (fBm, line ~116-126); no import in `editor/src/terrain_tools.cpp` | P1 | S |
+| T2 | Erosion, stamp and noise brushes | Add-on ([Terrain Tools](https://docs.unity3d.com/Packages/com.unity.terrain-tools@5.1/manual/index.html)) | Yes | Add-on | **Partial.** `BrushMode { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill }` (`terrain.hpp:319`) | P2 | M |
+| T3 | Foliage species palette (paint, erase, density per species) | Yes | Yes ([Foliage mode](https://dev.epicgames.com/documentation/en-us/unreal-engine/foliage-mode-in-unreal-engine)) | Add-on | **Partial.** Plant/Clear brush modes and splat-driven scatter (`engine/terrain/src/foliage.cpp`, `brush.cpp`); species palette is planned only (`docs/VEGETATION.md`) | P1 | M |
+| T4 | Vegetation wind | Yes | Yes | Partial (shader) | **Partial.** Surface vertex functions can offset vertices (`engine/render/shaders/templates/surface_vertex.glsl:8`); no shared wind system for foliage | P2 | M |
+| T5 | Splines (roads, rivers, fences) | Yes ([Splines](https://docs.unity3d.com/Packages/com.unity.splines@2.6/manual/index.html)) | Yes | Yes (Path3D) | **Missing** as a general component; roads come from `.vroads` files (KNOWN_LIMITATIONS Traffic row), no road editor (ENGINE_COMPLETION_MATRIX Traffic row) | P2 | M |
+| T6 | HLOD / impostors for distant content | Partial | Yes ([World Partition HLOD](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition---hierarchical-level-of-detail-in-unreal-engine)) | Partial (visibility ranges) | **Missing** (`rg -i "hlod\|impostor"` empty) | P2 | L |
+| T7 | Procedural content graph | Add-on | Yes ([PCG](https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-content-generation-overview)) | No | **Partial.** Fixed procedural city and tree generators (`engine/procgen/`), not an authoring graph (KNOWN_LIMITATIONS Procedural city row) | P2 | L |
+| — | Already in VICTUS | | Yes ([World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine)) | | World streaming with a Studio World panel and partitioning (`engine/world/include/victus/world/world.hpp`, `editor/src/studio_world.cpp`); terrain holes, collision, navmesh | | |
+
+### Pipeline, build and platform (P)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| P1 | Build profiles / export presets per target in Studio | Yes ([Build profiles](https://docs.unity3d.com/Manual/build-profiles.html)) | Yes ([Project Launcher](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-project-launcher-in-unreal-engine)) | Yes ([export presets](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html)) | **Partial.** Studio exports for the host OS only (`editor/src/export_dialog.cpp:120-131`); Android packs only from the CLI (`--target android`, `docs/ANDROID.md`); no saved profiles | P1 | M |
+| P2 | One-click run on an Android device (export, APK, install, logs) | Yes (Build and Run) | Yes | Yes ([one-click deploy](https://docs.godotengine.org/en/stable/tutorials/export/one-click_deploy.html)) | **Missing.** Three manual steps: `victus export`, `gradle`, `adb install` (`docs/ANDROID.md`); APK never run on a device (KNOWN_LIMITATIONS Android row) | P1 | M |
+| P3 | Export for other OSes from one machine | Yes (with modules) | Partial | Yes | **Missing** (KNOWN_LIMITATIONS Packaging row; `export_dialog.cpp` "For other systems, export on that system") | P2 | L |
+| P4 | Content bundles, DLC and patches | Yes ([Addressables](https://docs.unity3d.com/Packages/com.unity.addressables@2.3/manual/index.html)) | Yes | Yes (PCK patches) | **Missing.** One signed `.vpak` per export; "no patching" (KNOWN_LIMITATIONS Packaging row) | P2 | L |
+| P5 | OS code signing and installers | Partial | Yes | Partial | **Missing** (KNOWN_LIMITATIONS Packaging row) | P2 | M |
+| P6 | CI recipe for game projects (check, test, export headless) | Yes | Yes | Yes | **Partial.** Headless `victus check` and `victus export` exist; a ready-made workflow for user projects was not found (not verified in templates) | P2 | S |
+| — | Already in VICTUS | | Yes ([Data Validation](https://dev.epicgames.com/documentation/en-us/unreal-engine/data-validation-in-unreal-engine)) | | Validated, reproducible, optionally signed packs; per-target texture profiles (`engine/assets/include/victus/assets/export_profile.hpp`); Problems panel (`editor/src/problems.cpp`); texture preview "as shipped" (`editor/src/panels.cpp:902`) | | |
+
+### Version control and collaboration
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| V1 | Version-control view (status, diff, commit) | Yes ([VCS integrations](https://docs.unity3d.com/Manual/Versioncontrolintegration.html)) | Yes ([Source Control](https://dev.epicgames.com/documentation/en-us/unreal-engine/source-control-in-unreal-engine)) | Add-on ([VCS](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html)) | **Missing**, see V1 above (`rg -i "git status\|libgit2\|perforce"` in `editor/` empty) | P1 | M |
+| V3 | Scene and prefab merge tool (semantic JSON merge) | Yes (Smart Merge) | Partial (diff) | No | **Missing** (`rg -i merge` finds only website text); scenes are text JSON, so this is very feasible | P1 | M |
+| V4 | File locking for binary assets (Git LFS locks) | Yes (Plastic/Perforce) | Yes | No | **Missing** | P2 | M |
+| V2 | Real-time multi-user editing | Partial | Yes ([Multi-User Editing](https://dev.epicgames.com/documentation/en-us/unreal-engine/multi-user-editing-in-unreal-engine)) | No | **Missing**, see V2 above | P2 | L |
+
+### Localization (project settings, S)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| S3 | String table editor in Studio | Yes ([Localization](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/index.html)) | Yes ([Localization Dashboard](https://dev.epicgames.com/documentation/unreal-engine/localization-tools-in-unreal-engine)) | Partial ([CSV/PO import](https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html)) | **Missing.** Runtime has `.vstrings`, `loc`, plurals and `victus strings` (KNOWN_LIMITATIONS Localization and Dialogue rows); Studio only passes `default_locale` to Play (`editor/src/editor.cpp:1621`) | P1 | M |
+| S4 | Play in another locale, pseudo-localization | Yes | Yes | Yes ([pseudolocalization](https://docs.godotengine.org/en/stable/tutorials/i18n/pseudolocalization.html)) | **Missing** (`rg -i pseudo` empty; no locale picker in `editor/src`) | P1 | S |
+
+### Accessibility (UI, U)
+
+| # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
+|---|---|---|---|---|---|---|---|
+| U6 | Game accessibility kit: screen-reader names, subtitles, colour-vision filters, text scale | Yes (screen reader APIs; page not fetched) | Yes | Yes ([Godot 4.5 screen reader](https://godotengine.org/releases/4.5/)) | **Missing.** No accessibility, subtitle or colour-blind code in `engine/gameui`, `engine/ui` (`rg -i "accessib\|subtitle\|colou?r ?blind"` only hits Studio help text); input actions are rebindable (`engine/gameplay/include/victus/gameplay/input_map.hpp:2-5`) | P2 | M |
+| U7 | Editor accessibility: screen reader, high-contrast theme | No | Partial | Partial (4.5: Project Manager, inspector, standard controls) | **Partial.** Interface Size scaling (`editor.hpp`, `editor/src/guide.cpp:56`); one dark theme (`engine/ui/include/victus/ui/ui.hpp:97`) | P2 | M |
+
+### Notable others
+
+- **Defold**: live [hot reload](https://defold.com/manuals/hot-reload/) of resources onto a running device and a web-based [profiler](https://defold.com/manuals/profiling/) for device builds. VICTUS has hot reload inside Studio only; device profiling is D5/P2.
+- **O3DE**: [profiling tools](https://www.docs.o3de.org/docs/user-guide/profiling/) include a capture-and-load workflow. VICTUS writes Chrome traces but cannot load them back into Studio (D7/D5).
+- **Bevy**: no official editor yet; the work lives in [bevy_editor_prototypes](https://github.com/bevyengine/bevy_editor_prototypes). VICTUS Studio is far ahead here; Bevy is not a reference for editor features.
+
+### Next 15 highest-value items
+
+Ranked by daily usability and reliability for teams (lost work, wrong results, slow loops), then by how many users notice the gap, then by effort. Feature count was not the goal. Items in progress elsewhere (S2, E3, E1, E2, D1, D2) are left out of the ranking; they would rank in the top 10.
+
+1. **E13** Undo in the Material Editor and every asset editor (reliability; edits are written straight to disk today), `editor/src/material_panel.cpp`. M.
+2. **R1** Viewport view modes (unlit, wireframe, lighting only, normals, LOD colouring), `engine/render/include/victus/render/scene_renderer.hpp:691`. M.
+3. **E9** Frame step and time scale in Play, `editor/src/panels.cpp:920`. S.
+4. **E4** Copy, paste and reset component values, `editor/src/panels.cpp` ~1802. S.
+5. **P1 + P2** Build profiles with an Android target and one-click run on a device (with D3 logcat), `editor/src/export_dialog.cpp:120-131`, `docs/ANDROID.md`. M.
+6. **V1 + V3** Version-control view and a scene/prefab JSON merge tool, no VCS code in `editor/`. M.
+7. **D5** Attach the Profiler to an exported player or device, `editor/src/profiler_panel.cpp`. M.
+8. **S3 + S4** String table editor and Play in another locale with pseudo-localization, `editor/src/editor.cpp:1621`. M.
+9. **A2** Animation event markers in Studio, `engine/animation/include/victus/animation/animation.hpp:61`. M.
+10. **T1** Heightmap import/export, `engine/terrain/include/victus/terrain/terrain.hpp`. S.
+11. **E8** Game view resolution and aspect presets, `editor/src/panels.cpp` ~1220. M.
+12. **E5** Grid size and snap settings, vertex snap, `editor/src/editor.cpp:1881`. M.
+13. **T3** Foliage species palette, `engine/terrain/src/foliage.cpp`, `docs/VEGETATION.md`. M.
+14. **E14** Editor extension API for panels and inspectors, `engine/plugin/include/victus/plugin/victus_plugin.h:151`. L.
+15. **A1** Keyframe clip editor for character animation, `editor/src/animation_panel.cpp`. L.
+
+Not verified in this pass: competitor cells without a link; Unity's accessibility page (fetch failed); whether templates ship a CI workflow (P6); typed script-field attributes; script-defined profiler counters (D7); a dedicated material preview (R5).
