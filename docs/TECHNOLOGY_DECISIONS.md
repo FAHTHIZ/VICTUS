@@ -3047,6 +3047,28 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0507: No language rewrite: C++20 engine, Luau gameplay scripting
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** The owner asked whether VICTUS should move from C++ to Rust, C# or another language, and gave full authority to decide. On `main` today the engine, Studio and tools are about 283,000 lines of C++ (`engine/`, `editor/`, `tools/`), with about 89,000 lines of tests. Every major dependency is C or C++: SDL3, Jolt, Box2D, Luau, Recast, glslang, SPIRV-Cross, ENet, noise-c, meshoptimizer, ufbx, zstd and miniaudio. ADR-0001 chose C++20, and the scripting decision (Luau over Lua 5.4, LuaJIT, C#/.NET and WebAssembly) is recorded in the scripting ADR above.
+
+**Options.**
+- **Rewrite in Rust.** This would bring memory safety by construction. But rewriting 283k lines plus their tests is a multi-year effort that stops feature work, and it re-opens every verified behaviour. Each C/C++ dependency would need bindings, so the unsafe boundary would cover most of the engine anyway. Editor UI and SDL_GPU interop would lose their current direct APIs.
+- **C# for gameplay (as Unity does).** C# would add a large runtime and a garbage collector with frame-time pauses. It also brings ahead-of-time compilation constraints on iOS and consoles, and a second debugger and hot-reload path next to Luau. Luau already gives sandboxing, heap and call budgets, gradual types and a debugger, which C# would have to re-implement for untrusted mods.
+- **Stay on C++20 and keep making it safer.** CI already builds with `-Werror` and `-Wshadow=local`, and runs AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer lanes, clang-tidy, and a mutation suite over the file parsers (`victus_robustness_tests`, 1,000 mutations per target; coverage-guided fuzzing is still open on the roadmap).
+
+**Decision.** Stay on C++20 for the engine and Studio, and Luau (plus visual graphs compiled to Luau) for gameplay. Do not start a rewrite. Memory safety comes from the CI lanes above, from bounds-checked parsers for untrusted data, and from keeping untrusted content (mods, downloaded assets) inside the Luau sandbox or behind validated formats.
+
+**Revisit when** any of these holds:
+- (a) a new, self-contained component that parses hostile input (for example a network-facing service or an archive format) could be written in Rust behind a C ABI without touching existing code;
+- (b) sanitizer or fuzzing lanes keep finding memory-safety bugs in one module that hardening does not fix;
+- (c) users ask for statically typed, compiled gameplay code that Luau cannot serve. The first answer there is the existing C++ plugin ABI, not a second scripting runtime.
+
+**Evidence.** Line counts from `git ls-files` on `main` at 6653e087. Dependency list from `cmake/VictusDependencies.cmake`. Sanitizer and clang-tidy lanes in the CI workflow (`sanitizers (address,undefined)`, `sanitizers (thread)`, `clang-tidy` jobs of run 50626591975).
+
+**Consequences.** All effort goes into finishing and validating features rather than re-implementing them. The C++ attack surface remains, and must keep being covered by sanitizers, fuzzing and the hardening rules in AGENTS.md.
+
 ### ADR-0506: Interest management, per-client bandwidth caps and distance priority
 
 **Status:** Accepted (2026-12-20).
