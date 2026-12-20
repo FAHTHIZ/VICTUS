@@ -3047,6 +3047,16 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0497: ENet peer timeouts survive long frames
+
+**Status.** Accepted (2026-12-20).
+
+**Context.** Since at least 2026-12-19 the Ubuntu Debug and Release CI jobs failed `editor: play as host, a player joins over UDP ...` and `editor: in-editor clients join the hosted session ...` (`REQUIRE(client->connected())`), while macOS passed. Those jobs render Studio on lavapipe with other GPU tests running in parallel, so single frames can take seconds. `UdpTransport::connect` called `enet_peer_timeout(peer, 0, connect_timeout, connect_timeout)`, making ENet's minimum and maximum timeouts both 5 s. `enet_host_service` (ENet 1.3, `protocol.c`) runs `enet_protocol_send_outgoing_commands`, which checks timeouts, before `enet_protocol_receive_incoming_commands`, so a gap of `timeoutMaximum` between two polls drops the peer even when the acknowledgement is already in the socket buffer. ENet's own default maximum is 30 s (`ENET_PEER_TIMEOUT_MAXIMUM`), which Godot's ENet wrapper also keeps; Unreal's net driver similarly uses tens of seconds for its connection timeouts and keeps liveness on its own heartbeat. The same bug would drop a shipped game's client during any 5 s hitch (a level load, a debugger pause, a GC spike on a phone).
+
+**Decision.** `UdpOptions` gains `peer_timeout` (default 30 s, ENet `timeoutMaximum`); `connect_timeout` (default 5 s) is now only ENet's `timeoutMinimum`, so a peer is dropped after its retransmit limit but never sooner than `connect_timeout`, and always after `peer_timeout`. Both are applied to outgoing connects and, newly, to incoming peers on the server. Session-level liveness is unchanged: `ClientOptions::timeout` and the handshake timeout run on simulation time, which does not advance during a hitch. No wire or file format changes.
+
+**Consequences.** New test `udp transport: a frame longer than connect_timeout does not drop the peer (ADR-0497)` stalls both loopback endpoints for 0.9 s with a reliable packet outstanding: the link survives with `connect_timeout` 0.2 s and `peer_timeout` 10 s (it fails against the previous transport code, checked locally) and is dropped with `peer_timeout` 0.4 s. A server that really vanished is now noticed by ENet after up to 30 s instead of 5 s; clients still give up after `ClientOptions::timeout` of simulation time without traffic. Hitches longer than `peer_timeout` still drop peers; raise it for workloads that block longer.
+
 ### ADR-0496: Packed sprite atlases and Aseprite/TexturePacker import
 
 **Status.** Accepted (2026-12-20).

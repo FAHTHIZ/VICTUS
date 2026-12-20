@@ -568,6 +568,63 @@ TEST_CASE("udp transport: ENet loopback with reliable and unreliable channels") 
     CHECK(addr->second == kDefaultPort);
 }
 
+namespace {
+// Connects a UDP client to a fresh loopback server, stalls the whole "process" (neither side polls)
+// for `stall` with a reliable packet outstanding, then reports whether the link survived.
+bool udp_survives_stall(UdpOptions client_options, std::chrono::milliseconds stall, std::uint64_t salt) {
+    const auto port = static_cast<std::uint16_t>(
+        43000 + ((std::chrono::steady_clock::now().time_since_epoch().count() ^ static_cast<std::int64_t>(salt * 7919)) % 2000));
+    UdpOptions so;
+    so.port = port;
+    so.bind_address = "127.0.0.1";
+    auto server = create_udp_transport(so);
+    REQUIRE(server.ok());
+    auto client = create_udp_transport(client_options);
+    REQUIRE(client.ok());
+    const PeerId sp = (*client)->connect("127.0.0.1", port).value();
+    std::vector<TransportEvent> se, ce;
+    bool up = false;
+    for (int i = 0; i < 500 && !up; ++i) {
+        (*client)->poll(0, ce);
+        (*server)->poll(0, se);
+        for (const auto& e : ce) up = up || e.type == TransportEvent::Type::Connected;
+        ce.clear(), se.clear();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    REQUIRE(up);
+    const std::uint8_t byte = 1;
+    (*client)->send(sp, Channel::Reliable, std::span(&byte, 1));
+    (*client)->poll(0, ce); // flushes: the packet is now unacknowledged on the wire
+    std::this_thread::sleep_for(stall);
+    bool dropped = false;
+    int received_after = 0;
+    for (int i = 0; i < 200; ++i) {
+        (*client)->poll(0, ce);
+        (*server)->poll(0, se);
+        for (const auto& e : ce) dropped = dropped || e.type == TransportEvent::Type::Disconnected;
+        for (const auto& e : se) received_after += e.type == TransportEvent::Type::Received ? 1 : 0;
+        ce.clear(), se.clear();
+        if (dropped || received_after > 0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return !dropped && received_after > 0;
+}
+} // namespace
+
+TEST_CASE("udp transport: a frame longer than connect_timeout does not drop the peer (ADR-0497)") {
+    // Before ADR-0497 ENet's minimum and maximum timeouts were both connect_timeout, and ENet checks
+    // them before it reads waiting acknowledgements: one 5 s frame on a slow machine killed every
+    // in-editor client. Now only a stall beyond peer_timeout drops the peer.
+    UdpOptions tolerant;
+    tolerant.connect_timeout = 0.2;
+    tolerant.peer_timeout = 10.0;
+    CHECK(udp_survives_stall(tolerant, std::chrono::milliseconds(900), 1));
+    UdpOptions strict;
+    strict.connect_timeout = 0.2;
+    strict.peer_timeout = 0.4; // shorter than the stall: dropped, as documented
+    CHECK_FALSE(udp_survives_stall(strict, std::chrono::milliseconds(900), 2));
+}
+
 // ---- sessions ---------------------------------------------------------------------------------
 
 TEST_CASE("session: offline scripts see an authoritative local world") {

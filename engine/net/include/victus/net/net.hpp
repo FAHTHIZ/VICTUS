@@ -120,7 +120,14 @@ struct UdpOptions {
     std::uint16_t port{0};          // listen port (server); 0 = client (ephemeral port)
     std::string bind_address;       // empty = any
     std::uint32_t max_peers{32};
-    double connect_timeout{5.0};    // seconds
+    // ENet drops a peer whose reliable packets stay unacknowledged after its retransmit limit,
+    // but never sooner than `connect_timeout`, and always after `peer_timeout`. Both are wall-clock
+    // seconds measured between poll() calls, and ENet checks them before it reads waiting
+    // acknowledgements, so a single frame longer than `peer_timeout` (a level load, a debugger
+    // pause, a slow software GPU) drops every peer. Keep `peer_timeout` above the longest expected
+    // hitch; session-level liveness is ClientOptions::timeout / ServerOptions on simulation time.
+    double connect_timeout{5.0};    // seconds (ENet timeoutMinimum)
+    double peer_timeout{30.0};      // seconds (ENet timeoutMaximum; ENet's own default)
 };
 // UDP transport over ENet 1.3 (reliable/unreliable channels, fragmentation, RTT, timeouts).
 [[nodiscard]] Result<std::unique_ptr<Transport>> create_udp_transport(const UdpOptions& options);
