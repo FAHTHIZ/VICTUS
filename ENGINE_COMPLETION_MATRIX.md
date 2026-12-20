@@ -88,6 +88,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this push) | Console variables and commands (ADR-0512, audit C6) | Local Release (GCC 15, -Werror): `victus_core_tests` `cvar:*` 3/3 cases, 76 assertions; lavapipe `studio: Console command line ...` plus console regressions 3/3 cases, 109 assertions |
+| 2026-12-20 | (this push) | Live Kaggle GPU jobs completed (ADR-0508 follow-up) | `probe` job succeeded: 2× T4, CUDA 13.0, torch 2.11, no NVIDIA Vulkan ICD; `texture.upscale` job succeeded: Real-ESRGAN x4plus 320×180→1280×720 on cuda:0 in 4.46 s, 516 MB VRAM, SSIM 0.994, pinned model hash and output hash verified; about 27 min end to end (queue and start-up) |
 | 2026-12-20 | (this push) | Game view sizes in Play: aspect letterboxing and fixed resolutions (ADR-0511, audit E8) | Local Release (GCC 15, -Werror), lavapipe: new `studio: game view sizes ...` plus Preferences and Play regressions: 4/4 cases, 454 assertions; headless build rebuilt for the `PlatformInput` change |
 | 2026-12-20 | (this push) | Hierarchy search by component type, `t:Light` (audit E6) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Hierarchy search finds objects by component type` plus the name-search tree and hide/lock cases: 3/3 cases, 119 assertions |
 | 2026-12-20 | (this push) | Edit > Preferences window; autosave interval remembered (ADR-0510, audit S2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Preferences window ...` case plus preferences, interface-size and code-editor regressions: 8/8 cases, 233 assertions |

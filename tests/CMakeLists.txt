@@ -6,6 +6,7 @@ target_compile_features(victus_doctest_main PUBLIC cxx_std_20)
 victus_add_test(victus_core_tests
     SOURCES
         core/cli_tests.cpp
+        core/cvar_tests.cpp
         core/crash_tests.cpp
         core/engine_clock_tests.cpp
         core/fs_tests.cpp

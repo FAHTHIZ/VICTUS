@@ -113,7 +113,7 @@ How to read the tables:
 
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
-| C6 | Runtime console commands and console variables | Partial | Yes ([console variables](https://dev.epicgames.com/documentation/en-us/unreal-engine/console-variables-cplusplus-in-unreal-engine)) | Partial | **Missing.** No cvar or console-command system (`rg -i "cvar\|console command"` empty); Console panel is a log viewer with filters and file:line jumps (`editor/src/console.cpp:2`, :212) | P2 | M |
+| C6 | Runtime console commands and console variables | Partial | Yes ([console variables](https://dev.epicgames.com/documentation/en-us/unreal-engine/console-variables-cplusplus-in-unreal-engine)) | Partial | **Done in the Studio (ADR-0512, 2026-12-20).** `cvar::Registry` in core (`engine/core/src/cvar.cpp`); the Console has a command line with history and Tab completion; 8 Studio variables and 7 commands. Not yet in the exported player or scripts | P2 | M |
 | C7 | Run project tests from Studio | Yes ([Test Framework](https://docs.unity3d.com/Packages/com.unity.test-framework@1.4/manual/index.html)) | Yes ([Automation Test Framework](https://dev.epicgames.com/documentation/unreal-engine/automation-test-framework-in-unreal-engine?lang=en-US)) | Add-on | **Missing**, same as D4 (kept as D4) | P2 | M |
 | — | Already in VICTUS | | | | Luau debugger with Variables, Watch and Breakpoints tabs (`editor/src/script_debugger.cpp:343-422`), DAP adapter, visual-script breakpoints (`editor/src/graph_panel.cpp`), exposed script fields in the Inspector (`editor/src/panels.cpp` ~2269) | | |
 

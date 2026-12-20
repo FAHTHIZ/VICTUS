@@ -167,6 +167,7 @@ void Editor::draw_console() {
         (void)kit::empty_state(kit::Icon::Info, "No messages yet",
                                "print() output from your scripts, warnings and errors show up here while you work "
                                "and play.");
+        draw_console_command_line();
         ImGui::End();
         return;
     }
@@ -178,12 +179,14 @@ void Editor::draw_console() {
             console_search_.clear();
             console_show_[0] = console_show_[1] = console_show_[2] = true;
         }
+        draw_console_command_line();
         ImGui::End();
         return;
     }
 
     // ---- rows ----
-    const float jump_h = console_follow_ ? 0.0f : ImGui::GetFrameHeightWithSpacing();
+    const float line_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y; // the command line
+    const float jump_h = (console_follow_ ? 0.0f : ImGui::GetFrameHeightWithSpacing()) + line_h;
     ImGui::BeginChild("##log", ImVec2(0, -jump_h), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     ImGuiListClipper clip;
     clip.Begin(static_cast<int>(rows.size()));
@@ -250,6 +253,7 @@ void Editor::draw_console() {
     if (!console_follow_) {
         if (kit::icon_text_button("Jump to latest", kit::Icon::Step)) console_follow_ = true;
     }
+    draw_console_command_line();
     ImGui::End();
 }
 

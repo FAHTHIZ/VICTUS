@@ -46,6 +46,7 @@ add_library(victus_editor_core STATIC
     src/preferences_window.cpp
     src/hierarchy_search.cpp
     src/game_view.cpp
+    src/console_commands.cpp
     src/export_dialog.cpp
     src/scene_versions.cpp
     src/lighting_bake.cpp
