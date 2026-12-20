@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <filesystem>
 #include <memory>
@@ -29,6 +30,13 @@
 namespace victus::platform {
 
 namespace {
+// Wakes a thread blocked in Platform::wait_for_event (a dialog finished on another thread).
+void wake_event_loop() noexcept {
+    SDL_Event e{};
+    e.type = SDL_EVENT_USER;
+    (void)SDL_PushEvent(&e);
+}
+
 constexpr const char* kKeyNames[] = {
     "Unknown", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T",
     "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Escape", "Enter", "Tab",
@@ -415,6 +423,7 @@ void Platform::show_folder_dialog(Window* parent, const std::string& default_loc
             auto* holder = static_cast<std::shared_ptr<DialogState::Request>*>(userdata);
             (*holder)->result = (files && files[0]) ? files[0] : "";
             (*holder)->finished.store(true, std::memory_order_release);
+            wake_event_loop();
             delete holder;
         },
         raw, parent ? static_cast<SDL_Window*>(parent->native()) : nullptr,
@@ -442,10 +451,17 @@ void Platform::show_open_files_dialog(Window* parent, const std::string& default
             if (files)
                 for (const char* const* f = files; *f; ++f) (*holder)->results.emplace_back(*f);
             (*holder)->finished.store(true, std::memory_order_release);
+            wake_event_loop();
             delete holder;
         },
         raw, parent ? static_cast<SDL_Window*>(parent->native()) : nullptr, nullptr, 0,
         default_location.empty() ? nullptr : default_location.c_str(), true);
+}
+
+bool Platform::wait_for_event(double seconds) {
+    if (!std::isfinite(seconds) || seconds <= 0) return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    const auto ms = static_cast<Sint32>(std::min(seconds * 1000.0, 60000.0));
+    return SDL_WaitEventTimeout(nullptr, std::max<Sint32>(1, ms));
 }
 
 std::vector<Event> Platform::poll_events() {
@@ -470,8 +486,10 @@ std::vector<Event> Platform::poll_events() {
         }
     }
     input_.begin_frame();
+    last_poll_events_ = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        ++last_poll_events_;
         if (native_hook_) native_hook_(&e);
         switch (e.type) {
         case SDL_EVENT_QUIT:

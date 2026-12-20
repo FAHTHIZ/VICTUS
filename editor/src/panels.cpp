@@ -742,6 +742,8 @@ void Editor::draw_menu_bar() {
         ImGui::Separator();
         if (ImGui::MenuItem("Project Settings...", nullptr, show_project_settings_)) show_panel(Panel::ProjectSettings);
         ImGui::MenuItem("Input Actions...", nullptr, &show_input_actions_);
+        if (ImGui::MenuItem("Code Editor...")) show_code_editor_pref_ = true;
+        kit::tooltip("Which program opens scripts (Open in Code Editor, errors in the Console and Problems)");
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Entity")) {
@@ -763,6 +765,11 @@ void Editor::draw_menu_bar() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Bakes soft light and bounces into the meshes marked Static Lighting.\n"
                               "Cheap at runtime on every device; re-bake after moving them.");
+        if (ImGui::MenuItem("New Script", nullptr, false, db_ != nullptr)) {
+            if (auto id = create_script(); !id) notify("cannot create script: " + id.error().message, true);
+            else if (const auto* rec = db_->find(*id)) (void)open_in_code_editor(rec->path);
+        }
+        kit::tooltip("A Luau behaviour with start and update, in the current folder, opened in your code editor");
         if (ImGui::MenuItem("New Material", nullptr, false, db_ != nullptr)) new_material_for_selection();
         if (ImGui::MenuItem("New Surface Shader", nullptr, false, db_ != nullptr)) {
             if (auto id = create_surface_shader(); !id) notify("cannot create shader: " + id.error().message, true);
@@ -803,6 +810,16 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         kit::tooltip("Make all text and buttons bigger or smaller");
+        if (ImGui::BeginMenu("Redraw")) { // ADR-0503
+            if (ImGui::MenuItem("Only When Needed", nullptr, redraw_mode_ == RedrawMode::WhenNeeded)) set_redraw_mode(RedrawMode::WhenNeeded);
+            kit::tooltip("Draw while something moves or you are working; otherwise wait for input. Uses far less CPU, GPU and remote-desktop bandwidth. In the background the Studio runs at 10 fps");
+            if (ImGui::MenuItem("Always", nullptr, redraw_mode_ == RedrawMode::Always)) set_redraw_mode(RedrawMode::Always);
+            kit::tooltip("Draw every frame at the display rate, even when nothing changes");
+            ImGui::Separator();
+            if (const char* why = continuous_frame_reason()) ImGui::TextDisabled("Drawing continuously: %s", why);
+            else ImGui::TextDisabled("Idle: waiting for input");
+            ImGui::EndMenu();
+        }
         ImGui::Separator();
         ImGui::MenuItem("Physics Colliders", nullptr, &show_colliders_);
         ImGui::MenuItem("Navigation Mesh", nullptr, &show_navmesh_);
@@ -2533,7 +2550,9 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
             if (auto st = open_behavior_tree(r.uuid); !st.ok()) notify(st.error().message, true);
         } else if (r.kind == assets::AssetKind::Script) {
             const Entity e = selected();
-            if (!e.is_null()) {
+            if (e.is_null()) {
+                if (auto st = open_in_code_editor(r.path); !st.ok()) notify(st.error().message, true);
+            } else {
                 auto before = capture(active_scene(), {active_scene().uuid(e)});
                 auto& w = active_scene().world();
                 if (!w.has<script::ScriptComponent>(e)) w.add<script::ScriptComponent>(e);
@@ -2570,7 +2589,8 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
                                                   r.kind == assets::AssetKind::Model || r.kind == assets::AssetKind::Prefab
                                                       ? "add to scene"
                                                   : r.kind == assets::AssetKind::Texture ? "assign to selected sprite"
-                                                  : r.kind == assets::AssetKind::Script ? "attach to selected entity"
+                                                  : r.kind == assets::AssetKind::Script
+                                                      ? (selected().is_null() ? "open in your code editor" : "attach to selected entity")
                                                   : r.kind == assets::AssetKind::Audio  ? "preview"
                                                   : r.kind == assets::AssetKind::Material ? "edit"
                                                   : r.kind == assets::AssetKind::Shader ? "use in the open material"
@@ -3094,6 +3114,30 @@ void Editor::draw_modals() {
         if (ImGui::Button("Save", ImVec2(110, 0)) || enter) {
             if (auto st = save_scene_as(save_as_path_); !st.ok()) notify(st.error().message, true);
             else ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(110, 0))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (show_code_editor_pref_) { // ADR-0504
+        ImGui::OpenPopup("Code Editor");
+        show_code_editor_pref_ = false;
+        code_editor_edit_ = code_editor_command_;
+    }
+    if (ImGui::BeginPopupModal("Code Editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("Command that opens a script (leave empty to find one for you):");
+        ImGui::SetNextItemWidth(460);
+        const bool enter = ImGui::InputTextWithHint("##cmd", "code -g {file}:{line}:{column}", &code_editor_edit_,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::TextColored(ui::tokens::kTextMuted, "{file}, {line}, {column} and {project} are replaced. Empty: VS Code, VSCodium,\n"
+                                           "Zed or Sublime Text when installed, else the program your system opens .luau with.");
+        if (ImGui::Button("Save", ImVec2(110, 0)) || enter) {
+            if (auto words = split_command_line(code_editor_edit_); !words) {
+                notify(words.error().message, true);
+            } else {
+                set_code_editor_command(code_editor_edit_);
+                ImGui::CloseCurrentPopup();
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(110, 0))) ImGui::CloseCurrentPopup();

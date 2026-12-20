@@ -237,6 +237,32 @@ Result<std::unique_ptr<ChildProcess>> ChildProcess::spawn(const LaunchOptions& o
     return c;
 }
 
+Status launch_detached(const LaunchOptions& o) {
+    if (o.args.empty()) return make_error(ErrorCode::InvalidArgument, "no program given");
+    auto program = find_executable(o.args[0]);
+    if (!program) return std::move(program).error();
+    std::wstring cmd;
+    for (std::size_t i = 0; i < o.args.size(); ++i) {
+        if (i) cmd += L' ';
+        append_quoted(cmd, widen(i == 0 ? *program : o.args[i]));
+    }
+    const std::wstring app = widen(*program), cwd = widen(o.working_directory);
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    // .cmd/.bat launchers (VS Code's `code.cmd`) need cmd.exe; CreateProcessW runs them when the
+    // application name is left out and the command line names the script.
+    const bool script = app.size() > 4 && (_wcsicmp(app.c_str() + app.size() - 4, L".cmd") == 0 ||
+                                           _wcsicmp(app.c_str() + app.size() - 4, L".bat") == 0);
+    const BOOL ok = CreateProcessW(script ? nullptr : app.c_str(), cmd.data(), nullptr, nullptr, FALSE,
+                                   DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | (script ? CREATE_NO_WINDOW : 0), nullptr,
+                                   cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
+    if (!ok) return make_error(ErrorCode::IoError, std::format("could not start '{}': {}", *program, last_error_text()));
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return {};
+}
+
 ChildProcess::~ChildProcess() {
     close_stdin();
     if (!wait(1000)) kill();
@@ -366,6 +392,47 @@ Result<std::unique_ptr<ChildProcess>> ChildProcess::spawn(const LaunchOptions& o
     c->stdout_fd_ = out_pipe[0];
     c->max_line_ = o.max_line_bytes;
     return c;
+}
+
+Status launch_detached(const LaunchOptions& o) {
+    if (o.args.empty()) return make_error(ErrorCode::InvalidArgument, "no program given");
+    auto program = find_executable(o.args[0]);
+    if (!program) return std::move(program).error();
+    // A short-lived shell starts the program in the background and exits, so the program is
+    // re-parented to init and never becomes a zombie of the caller. Arguments travel as "$@",
+    // never through shell parsing.
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+#if (defined(__GLIBC__) && ((__GLIBC__ > 2) || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))) || defined(__APPLE__)
+#if defined(__APPLE__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    if (!o.working_directory.empty()) posix_spawn_file_actions_addchdir_np(&fa, o.working_directory.c_str());
+#if defined(__APPLE__)
+#pragma clang diagnostic pop
+#endif
+#else
+    if (!o.working_directory.empty()) {
+        posix_spawn_file_actions_destroy(&fa);
+        return make_error(ErrorCode::Unsupported, "working_directory needs posix_spawn_file_actions_addchdir_np");
+    }
+#endif
+    std::vector<std::string> words{"sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh", *program};
+    for (std::size_t i = 1; i < o.args.size(); ++i) words.push_back(o.args[i]);
+    std::vector<char*> argv;
+    for (auto& w : words) argv.push_back(w.data());
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    const int rc = ::posix_spawn(&pid, "/bin/sh", &fa, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    if (rc != 0) return make_error(ErrorCode::IoError, std::format("could not start '{}': {}", *program, std::strerror(rc)));
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return make_error(ErrorCode::IoError, std::format("could not start '{}'", *program));
+    return {};
 }
 
 ChildProcess::~ChildProcess() {

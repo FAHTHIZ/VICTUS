@@ -266,6 +266,12 @@ void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
         if (ImGui::MenuItem("Previous Versions...", nullptr, false, has)) open_file_versions(r.path);
     }
     ImGui::Separator();
+    const bool text_file = (r.kind == assets::AssetKind::Script && !r.path.ends_with(".vgraph")) ||
+                           (r.kind == assets::AssetKind::Shader && !r.path.ends_with(".vmatgraph"));
+    if (text_file && ImGui::MenuItem("Open in Code Editor"))
+        if (auto st = open_in_code_editor(r.path); !st) notify(st.error().message, true);
+    if (ImGui::MenuItem("Show in Folder"))
+        if (auto st = show_in_file_manager(r.path); !st) notify(st.error().message, true);
     if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(r.path.c_str());
     if (ImGui::MenuItem("Copy ID")) ImGui::SetClipboardText(r.uuid.to_string().c_str());
 }

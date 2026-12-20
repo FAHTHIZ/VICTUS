@@ -200,11 +200,17 @@ void Editor::draw_console() {
             if (ImGui::Selectable("##row", console_selected_ == global,
                                   ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
                 console_selected_ = global;
+            SourceLocation loc;
+            const bool has_loc = parse_source_location(r.message, loc);
+            if (has_loc && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                (void)open_source_location(r.message);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s  %s  (%s)", clock_time(r.time).c_str(), log::to_string(r.level),
-                                  r.category.c_str());
+                ImGui::SetTooltip("%s  %s  (%s)%s", clock_time(r.time).c_str(), log::to_string(r.level),
+                                  r.category.c_str(), has_loc ? "\nDouble-click: open in your code editor" : "");
             if (ImGui::BeginPopupContextItem("##row_menu")) {
                 console_selected_ = global;
+                if (has_loc && ImGui::MenuItem(std::format("Open {}:{}", loc.file, loc.line).c_str()))
+                    (void)open_source_location(r.message);
                 if (ImGui::MenuItem("Copy Line")) copy_line = line_text(r, row.repeats);
                 if (ImGui::MenuItem("Copy Message")) copy_line = r.message;
                 if (ImGui::MenuItem(std::format("Show Only \"{}\"", r.category).c_str())) console_search_ = r.category;

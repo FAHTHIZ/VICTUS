@@ -3047,6 +3047,39 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0504: Studio's code loop: New Script, Open in Code Editor, error jumps
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Studio gap audit item C1-C4 ([STUDIO_GAP_AUDIT.md](STUDIO_GAP_AUDIT.md)): Studio could not create a script, open one in a code editor, open an error at its line or show a file in the file manager. New projects already ship `victus.d.luau` and VS Code settings for luau-lsp (ADR-0434), so the missing piece was getting from Studio to the editor. Unity and Godot (with an external editor configured) open scripts at the error line from their consoles; both let the user set the command.
+
+**Decision.**
+- External editor first; no built-in code editor (re-evaluate later). `editor/code_editor.hpp` builds the command without starting anything: the `"code_editor"` Studio preference is a command line with `{file}`, `{line}`, `{column}` and `{project}` (`{file}` appended when missing); empty picks the first of `code`, `codium`, `zed`, `subl` on PATH and opens the project folder plus the file at the line; with none found the system handler for the file opens it (`SDL_OpenURL` on a `file://` URL). Edit > Code Editor... sets it.
+- `process::launch_detached` starts the program with no pipes and never waits for or kills it (POSIX: a short `sh -c '"$@" &'` that exits at once, arguments passed as `"$@"`, never shell-parsed; Windows: `CreateProcessW` with `DETACHED_PROCESS`, `.cmd`/`.bat` launchers such as VS Code's `code.cmd` run through the command interpreter).
+- `parse_source_location` finds `file.luau:12` or `file.luau:12:5` in a message, for known source extensions only, so times like `12:30` are not taken for locations. The Console opens such lines on double-click or from the row menu; Problems shows "Open script" for script diagnostics and opens the compiler's line.
+- Assets > New Script and the folder menu's New Script Here write a Luau behaviour (`start`, `update`, optional callbacks commented) named after the file (`NewBehaviour`, `NewBehaviour2`...), never overwriting, and open it. `Editor::create_script(path, entity)` also attaches it in one undo step. Script and shader assets get Open in Code Editor; every asset and folder gets Show in Folder. Double-clicking a script still attaches it to the selected entity; with nothing selected it opens the script.
+- `Editor::resolve_project_file` accepts project-relative, assets-relative or absolute paths and refuses paths that leave the project.
+
+**Evidence.** `victus_editor_tools_tests` (`code_editor_tests.cpp`, GPU-free): location parsing, command splitting and templates, editor discovery order, and `launch_detached` returning before a background program finishes. `victus_studio_tests` "studio scripts": New Script naming and refusal to overwrite or escape, attach and undo, Open in Code Editor arguments, Console and Problems jumps to the line, Show in Folder and the saved preference, through an injected launcher.
+
+**Consequences.** No program was actually opened on Windows or macOS (the Windows launch path is compiled in CI only). The system-handler fallback opens whatever the desktop associates with `.luau`, which may be nothing. Errors without a `file:line` in their text (some runtime errors) open the file at the top.
+
+### ADR-0503: Studio redraws only when needed
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Studio drew every frame at the display rate even when nothing changed: an idle window kept a CPU core and the GPU busy, drained laptop batteries and, over remote-desktop tools such as TeamViewer, made the remote side stream a constantly re-encoded picture. Godot ships a "low processor usage" editor mode and Unity an Editor "Interaction Mode" preference for the same reason.
+
+**Decision.**
+- `editor/redraw.hpp`: `RedrawMode { WhenNeeded (default), Always }` and the pure, unit-tested `redraw_wait_seconds(RedrawInput)`. While the user interacts (and for one second afterwards so tooltips and menus settle) or while continuous work runs, frames are drawn back to back; otherwise the loop waits for input, waking twice a second so the clock, autosave and file watching keep running. An unfocused window doing continuous work is capped at 10 fps; a minimised one wakes twice a second. Play mode (`realtime`) never waits, so a networked host or in-editor players keep their frame rate even in the background.
+- `Editor::wants_continuous_frames()` names the continuous work: Play and in-editor players, effect, animation and sequence previews, background imports, project checks, lighting bakes, exports, bundles, video export, Asset Store installs, input recording and replay, an unpaused Profiler, startup frames, gizmo drags, tile and terrain strokes, and held mouse buttons or keys. A stopped debugger also counts.
+- `Platform::wait_for_event(seconds)` waits with `SDL_WaitEventTimeout` without consuming the event; native file dialogs wake the loop with an `SDL_EVENT_USER` when they finish. `Platform::last_poll_event_count()` tells the loop whether input arrived.
+- View > Redraw picks the mode; it is saved as `"redraw"` in the Studio preferences. Runs with `--frames`, `--demo` or `--record` always draw every frame so tests, screenshots and videos are unchanged. Studio logs the number of idle waits at exit.
+
+**Evidence.** `studio redraw` cases in `victus_studio_tests`: the wait policy (interaction, idle, background, minimised, Play, Always, invalid timings) and, on the GPU, an idle project reporting no continuous work, Play reporting it and the preference being saved.
+
+**Consequences.** Work that changes the picture without input and is not in the list above (a future panel animating on its own) updates at 2 Hz until it is added to `wants_continuous_frames`; Always is the escape hatch. CPU and GPU savings were not measured on physical hardware or over a real TeamViewer session.
+
 ### ADR-0502: Built-in systems opt in to parallel batches
 
 **Status:** Accepted (2026-12-20).

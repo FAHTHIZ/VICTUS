@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <optional>
 #include <fstream>
@@ -175,6 +176,154 @@ TEST_CASE("studio texture preview: View > Texture Preview samples the shipped te
     REQUIRE(h.ed->shipped_textures() != nullptr);
     REQUIRE(h.ed->set_texture_preview("off").ok());
     CHECK(h.ed->shipped_textures() == nullptr);
+}
+
+TEST_CASE("studio redraw: the main loop sleeps when nothing changes (ADR-0503)") {
+    using editor::RedrawInput;
+    using editor::RedrawMode;
+    editor::RedrawMode m{};
+    CHECK(editor::parse_redraw_mode("always", m));
+    CHECK(m == RedrawMode::Always);
+    CHECK(editor::parse_redraw_mode("when_needed", m));
+    CHECK(m == RedrawMode::WhenNeeded);
+    CHECK_FALSE(editor::parse_redraw_mode("sometimes", m));
+    CHECK_FALSE(editor::parse_redraw_mode(nullptr, m));
+    CHECK(std::strcmp(editor::redraw_mode_name(RedrawMode::Always), "always") == 0);
+
+    RedrawInput in;
+    in.since_input = 0.2; // just typed: keep drawing so tooltips and menus settle
+    CHECK(editor::redraw_wait_seconds(in) == 0.0);
+    in.since_input = 5.0; // idle: wake twice a second, minus the time already spent
+    in.since_frame = 0.1;
+    CHECK(editor::redraw_wait_seconds(in) == doctest::Approx(0.4));
+    in.since_frame = 2.0;
+    CHECK(editor::redraw_wait_seconds(in) == 0.0);
+    in.since_frame = 0.0;
+    in.continuous = true; // a preview or an import runs: full rate when focused
+    CHECK(editor::redraw_wait_seconds(in) == 0.0);
+    in.focused = false; // in the background: 10 fps
+    CHECK(editor::redraw_wait_seconds(in) == doctest::Approx(0.1));
+    in.continuous = false;
+    CHECK(editor::redraw_wait_seconds(in) == doctest::Approx(0.5));
+    in.minimized = true;
+    CHECK(editor::redraw_wait_seconds(in) == doctest::Approx(0.5));
+    in.realtime = true; // Play keeps its frame rate for connected players, even minimised
+    CHECK(editor::redraw_wait_seconds(in) == 0.0);
+    in = {};
+    in.mode = RedrawMode::Always;
+    in.focused = false;
+    in.since_input = 100;
+    CHECK(editor::redraw_wait_seconds(in) == 0.0);
+    in = {}; // garbage timings never produce a negative or endless wait
+    in.since_input = std::nan("");
+    in.since_frame = -3;
+    in.idle_wake_hz = 0;
+    in.background_fps = -1;
+    CHECK(editor::redraw_wait_seconds(in) == doctest::Approx(0.5));
+}
+
+TEST_CASE("studio redraw: continuous work is detected and the mode is saved (ADR-0503)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    CHECK(h.ed->redraw_mode() == editor::RedrawMode::WhenNeeded);
+    REQUIRE(h.ed->create_project(h.dir / "Redraw", "Redraw", "3d").ok());
+    for (int i = 0; i < 200 && h.ed->wants_continuous_frames(); ++i) h.frames(1);
+    CAPTURE(std::string(h.ed->continuous_frame_reason() ? h.ed->continuous_frame_reason() : "-"));
+    CHECK_FALSE(h.ed->wants_continuous_frames()); // an idle scene lets the loop sleep
+    h.ed->play();
+    CHECK(h.ed->play_state() != editor::PlayState::Editing);
+    CHECK(h.ed->wants_continuous_frames());
+    h.ed->stop();
+    h.frames(2);
+    CHECK_FALSE(h.ed->wants_continuous_frames());
+    h.ed->set_redraw_mode(editor::RedrawMode::Always);
+    {
+        auto text = fs::read_text(h.ed->preferences_file());
+        REQUIRE(text);
+        auto doc = json::parse(text.value());
+        REQUIRE(doc);
+        CHECK(doc.value()["redraw"].as_string_or("") == "always");
+    }
+    h.ed->set_redraw_mode(editor::RedrawMode::WhenNeeded);
+}
+
+TEST_CASE("studio scripts: New Script, Open in Code Editor and error jumps (ADR-0504)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Code";
+    REQUIRE(h.ed->create_project(proj, "Code", "3d").ok());
+    h.frames(2);
+    std::vector<std::vector<std::string>> launched;
+    std::vector<sfs::path> paths;
+    h.ed->set_code_editor_launcher([&](const std::vector<std::string>& argv, const fs::Path& p) {
+        launched.push_back(argv);
+        paths.push_back(p);
+        return Status{};
+    });
+
+    // New Script writes a behaviour named after the file, numbered when the name is taken.
+    auto a = h.ed->create_script();
+    REQUIRE(a);
+    auto b = h.ed->create_script("scripts/");
+    REQUIRE(b);
+    REQUIRE(h.ed->assets()->find(*a) != nullptr);
+    CHECK(h.ed->assets()->find(*a)->path == "scripts/NewBehaviour.luau");
+    CHECK(h.ed->assets()->find(*b)->path == "scripts/NewBehaviour2.luau");
+    auto text = fs::read_text(proj / "assets/scripts/NewBehaviour2.luau");
+    REQUIRE(text);
+    CHECK(text->find("local NewBehaviour2 = {}") != std::string::npos);
+    CHECK_FALSE(h.ed->create_script("scripts/NewBehaviour.luau").ok()); // never overwrites
+    CHECK_FALSE(h.ed->create_script("../outside.luau").ok());
+
+    // Attaching in the same step, undoable.
+    const scene::Entity e = h.ed->create_entity(editor::Primitive::Cube);
+    auto door = h.ed->create_script("gameplay/door", e);
+    REQUIRE(door);
+    const auto* sc = h.ed->active_scene().world().get<script::ScriptComponent>(e);
+    REQUIRE(sc);
+    CHECK(sc->script == "gameplay/door.luau");
+    CHECK(fs::read_text(proj / "assets/gameplay/door.luau")->find("local Door = {}") != std::string::npos);
+    h.ed->undo();
+    CHECK_FALSE(h.ed->active_scene().world().has<script::ScriptComponent>(e));
+
+    // Open in Code Editor resolves assets/ and project paths and fills in the line.
+    h.ed->set_code_editor_command("myeditor --line {line} {file}");
+    REQUIRE(h.ed->open_in_code_editor("gameplay/door.luau", 7).ok());
+    REQUIRE(launched.size() == 1);
+    CHECK(launched[0].size() == 4);
+    CHECK(launched[0][0] == "myeditor");
+    CHECK(launched[0][2] == "7");
+    CHECK(sfs::equivalent(launched[0][3], proj / "assets/gameplay/door.luau"));
+    CHECK_FALSE(h.ed->open_in_code_editor("nope.luau").ok());
+    CHECK_FALSE(h.ed->open_in_code_editor("../../etc/passwd").ok());
+    CHECK(h.ed->resolve_project_file("victus.project") == (proj / "victus.project").lexically_normal());
+
+    // A Console line or a compile error opens at its line.
+    CHECK(h.ed->open_source_location("[script] gameplay/door.luau:12: attempt to call a nil value"));
+    REQUIRE(launched.size() == 2);
+    CHECK(launched[1][2] == "12");
+    CHECK_FALSE(h.ed->open_source_location("nothing to open here"));
+    player::Diagnostic d;
+    d.category = player::Category::Script;
+    d.path = "gameplay/door.luau";
+    d.message = "gameplay/door.luau:3: Expected identifier";
+    CHECK(h.ed->go_to_problem(d));
+    REQUIRE(launched.size() == 3);
+    CHECK(launched[2][2] == "3");
+
+    // Show in Folder opens the containing folder; the command is saved with the preferences.
+    REQUIRE(h.ed->show_in_file_manager("gameplay/door.luau").ok());
+    REQUIRE(paths.size() == 4);
+    CHECK(launched[3].empty());
+    CHECK(sfs::equivalent(paths[3], proj / "assets/gameplay"));
+    auto prefs = fs::read_text(h.ed->preferences_file());
+    REQUIRE(prefs);
+    auto doc = json::parse(prefs.value());
+    REQUIRE(doc);
+    CHECK(doc.value()["code_editor"].as_string_or("") == "myeditor --line {line} {file}");
+    h.ed->set_code_editor_command("");
 }
 
 TEST_CASE("studio launcher: an unpacked release finds its samples beside bin/") {

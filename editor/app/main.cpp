@@ -353,6 +353,12 @@ int main(int argc, char** argv) {
     rhi::TextureHandle frame;
     std::uint32_t fw = 0, fh = 0;
     double last = platform::Platform::seconds();
+    // Redraw policy (ADR-0503). Runs with a frame count, a demo or a recording draw every frame
+    // so tests, videos and screenshots are unchanged.
+    const bool throttle_allowed = max_frames == 0 && !fixed_clock;
+    bool window_focused = true, window_minimized = false;
+    std::uint64_t idle_waits = 0;
+    double last_input = last;
     int exit_code = 0;
     enum class Step { Drawn, Skipped, Quit, Abort };
     // One complete Studio frame. It also runs nested inside a script call stopped at a
@@ -361,8 +367,14 @@ int main(int argc, char** argv) {
         {
             // Files dropped on the window in one gesture arrive together; import them as a batch.
             std::vector<std::filesystem::path> dropped;
-            for (const auto& ev : plat.value()->poll_events())
+            for (const auto& ev : plat.value()->poll_events()) {
                 if (ev.type == platform::EventType::FileDropped && !ev.path.empty()) dropped.emplace_back(ev.path);
+                if (ev.type == platform::EventType::WindowFocusGained) window_focused = true;
+                if (ev.type == platform::EventType::WindowFocusLost) window_focused = false;
+                if (ev.type == platform::EventType::WindowMinimized) window_minimized = true;
+                if (ev.type == platform::EventType::WindowRestored) window_minimized = false;
+            }
+            if (plat.value()->last_poll_event_count() > 0) last_input = platform::Platform::seconds();
             if (!dropped.empty() && !ed.debug_stopped()) (void)ed.import_files(dropped);
         }
         if (plat.value()->quit_requested() && !ed.quit_confirmed()) {
@@ -439,6 +451,21 @@ int main(int argc, char** argv) {
                        .resume = [&] { ui.value()->new_frame(0); }});
     for (std::uint64_t n = 0;; ++n) {
         const bool last_frame = max_frames && n + 1 >= max_frames;
+        if (throttle_allowed && n > 0) {
+            const double now = platform::Platform::seconds();
+            editor::RedrawInput ri;
+            ri.mode = ed.redraw_mode();
+            ri.focused = window_focused;
+            ri.minimized = window_minimized;
+            ri.continuous = ed.wants_continuous_frames() || ed.debug_stopped();
+            ri.realtime = ed.play_state() != editor::PlayState::Editing;
+            ri.since_input = now - last_input;
+            ri.since_frame = now - last;
+            if (const double wait = editor::redraw_wait_seconds(ri); wait > 0) {
+                (void)plat.value()->wait_for_event(wait);
+                ++idle_waits;
+            }
+        }
         const Step s = run_frame(last_frame);
         if (s == Step::Quit || s == Step::Abort || aborted) break;
         // Recording follows the fixed clock, not the drawn frames: a frame the Studio could not
@@ -476,6 +503,7 @@ int main(int argc, char** argv) {
         }
     }
     ed.set_frame_pump({});
+    VICTUS_LOG_INFO("editor", "redraw: {} idle waits ({})", idle_waits, editor::redraw_mode_name(ed.redraw_mode()));
     if (record) std::fclose(record);
     if (demo) ed.set_game_input_override(nullptr);
     dev.wait_idle();

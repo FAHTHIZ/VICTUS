@@ -193,6 +193,12 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
             ImGui::Separator();
             if (ImGui::MenuItem("Rename or Move Folder...")) begin_rename_folder(folder);
             if (ImGui::MenuItem("New Folder Inside...")) begin_new_folder(folder);
+            if (ImGui::MenuItem("New Script Here")) {
+                if (auto id = create_script(folder + "/"); !id) notify("cannot create script: " + id.error().message, true);
+                else if (const auto* rec = db_ ? db_->find(*id) : nullptr) (void)open_in_code_editor(rec->path);
+            }
+            if (ImGui::MenuItem("Show in Folder"))
+                if (auto st = show_in_file_manager("assets/" + folder); !st) notify(st.error().message, true);
             const bool empty = count(folder) == 0;
             if (ImGui::MenuItem("Delete Folder", nullptr, false, empty))
                 if (auto st = delete_asset_folder(folder); !st.ok()) notify(st.error().message, true);
