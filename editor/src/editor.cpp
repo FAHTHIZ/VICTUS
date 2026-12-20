@@ -76,6 +76,7 @@ Result<std::unique_ptr<Editor>> Editor::create(render::GpuContext& gpu, ui::UiCo
     ed->reset_simulation();
     ed->recent_ = std::make_unique<project::RecentProjects>(options.recent_file);
     ed->load_preferences();
+    ed->register_console_vars();
     ed->log_sink_ = std::make_shared<log::RingSink>(4096);
     log::logger().add_sink(ed->log_sink_);
     {

@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0512: Console variables are a small core registry; the Studio owns its own instance
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Unreal (console variables), Source and Godot (`--` arguments, remote console) let developers inspect and change settings and run commands from a console line; VICTUS's Console was a log viewer only (audit C6).
+
+**Decision.** `victus::cvar::Registry` in `VICTUS::Core`: typed variables (bool, int, float, string) with defaults, ranges, allowed words and `ReadOnly` / `Saved` flags; change callbacks; commands taking split arguments; a line parser with quotes and `;`; built-ins `help`, `find`, `reset`, `toggle`; prefix completion; JSON save/load of saved variables; and `+set name value` command-line arguments. It is single-threaded by contract (main thread). Each Studio owns one registry (not the process-wide `cvar::global()`), so callbacks bound to an editor never outlive it and tests with several Studios do not share state. Studio variables mirror existing settings: before each line their values are refreshed from the Studio, and a change calls the same setter the menus use, so there is one source of truth.
+
+**Evidence.** `victus_core_tests` `cvar:*` (3 cases, 76 assertions: parsing, clamping, choices, read-only, commands, quoting, chaining, suggestions, completion, save/load, `+set`); `studio: Console command line runs commands and changes console variables (audit C6)` on lavapipe.
+
+**Consequences.** The exported player does not register variables or read `+set` yet, and scripts cannot call the console; both are follow-ups. There is no access control beyond `ReadOnly`, which is acceptable because the console is a development tool.
+
 ### ADR-0511: Game view sizes are a Play-time viewport fit, not a second window
 
 **Status:** Accepted (2026-12-20).

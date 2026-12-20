@@ -3,6 +3,7 @@
 // assets, console), undo/redo and isolated play mode. The class is UI-toolkit driven but every
 // operation is also a plain method so tests and tools can drive the editor without input.
 #pragma once
+#include "victus/core/cvar.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
@@ -1328,6 +1329,10 @@ public:
     // overrides EditorOptions::autosave_seconds on later starts); reset_preferences() restores
     // every one of them to the defaults.
     void open_preferences();
+    // Console variables and commands (audit C6, ADR-0512). The Console's input line runs
+    // run_console_line(): "help", "stats", "r.quality high", "play"... Output goes to the Console.
+    [[nodiscard]] cvar::Registry& console_vars() noexcept { return cvars_; }
+    Result<std::string> run_console_line(std::string_view line);
     // Game view size used while playing (index into kGameViewSizes; saved with the preferences).
     void set_game_view_size(std::size_t index);
     [[nodiscard]] std::size_t game_view_size() const noexcept { return game_view_size_; }
@@ -2199,6 +2204,13 @@ private:
     void draw_project_settings();
     void draw_preferences();
     bool show_preferences_{false};
+    cvar::Registry cvars_;
+    std::string console_line_;
+    std::vector<std::string> console_history_;
+    int console_history_pos_{-1};
+    void register_console_vars();
+    void sync_console_vars();
+    void draw_console_command_line();
     std::size_t game_view_size_{0};
     void draw_game_view_size_picker(float x, float y);
     [[nodiscard]] float game_view_picker_width() const;

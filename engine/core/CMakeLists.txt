@@ -20,6 +20,7 @@ find_package(Threads REQUIRED)
 victus_add_module(core
     SOURCES
         src/cli.cpp
+        src/cvar.cpp
         src/crash.cpp
         src/diagnostics.cpp
         src/engine_clock.cpp

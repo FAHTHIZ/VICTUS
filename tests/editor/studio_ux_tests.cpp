@@ -4532,3 +4532,57 @@ TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit
     REQUIRE(text);
     CHECK(text.value().find("1280 x 720") != std::string::npos);
 }
+
+TEST_CASE("studio: Console command line runs commands and changes console variables (audit C6)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Cvars", "Cvars", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    ed.set_panel_open(editor::Panel::Console, true);
+    h.frames(1); // the Console draws with its command line
+
+    auto r = ed.run_console_line("r.quality low");
+    REQUIRE(r.ok());
+    CHECK(r.value() == "r.quality = low");
+    CHECK(ed.quality() == render::QualityTier::Low);
+    CHECK(ed.run_console_line("game.time_scale 0.5").ok());
+    CHECK(ed.play_time_scale() == doctest::Approx(0.5f));
+    CHECK(ed.run_console_line("editor.ui_scale 1.15").ok());
+    CHECK(ed.ui_scale() == doctest::Approx(1.15f));
+    CHECK(ed.run_console_line("editor.redraw always; editor.experience expert").ok());
+    CHECK(ed.redraw_mode() == editor::RedrawMode::Always);
+    CHECK(ed.experience() == editor::Experience::Expert);
+
+    // A menu change shows up in the variable (mirrors are refreshed before each line).
+    ed.set_play_time_scale(2.0f);
+    CHECK(ed.run_console_line("game.time_scale").value().starts_with("game.time_scale = 2"));
+    CHECK_FALSE(ed.run_console_line("game.playing true").ok()); // read-only
+    CHECK_FALSE(ed.run_console_line("r.quality insane").ok());
+    CHECK(ed.quality() == render::QualityTier::Low);
+
+    CHECK(ed.run_console_line("play").ok());
+    h.frames(2);
+    CHECK(ed.run_console_line("game.playing").value().starts_with("game.playing = true"));
+    CHECK(ed.run_console_line("stats").value().find("draws") != std::string::npos);
+    CHECK(ed.run_console_line("stop").ok());
+    h.frames(1);
+    CHECK(ed.run_console_line("game.playing").value().starts_with("game.playing = false"));
+
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity lamp = s.create("Console Lamp");
+    CHECK(ed.run_console_line("select console lamp").ok());
+    CHECK(ed.selected() == lamp);
+    const auto unknown = ed.run_console_line("r.qualty low");
+    REQUIRE_FALSE(unknown.ok());
+    CHECK(unknown.error().message.find("did you mean") != std::string::npos);
+    CHECK(ed.run_console_line("help game.").value().find("game.time_scale") != std::string::npos);
+    CHECK(ed.console_vars().complete("r.q").front() == "r.quality");
+
+    h.frames(1);
+    const std::string text = ed.console_text();
+    CHECK(text.find("> r.quality low") != std::string::npos);
+    CHECK(text.find("r.quality = low") != std::string::npos);
+    CHECK(ed.run_console_line("clear").ok());
+}
