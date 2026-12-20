@@ -7,9 +7,11 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Avoidance between 2D navigation agents (ADR-0495): NavAgent2D entities steer around each other with reciprocal velocity avoidance instead of overlapping, pass head-on agents on the right, walk around agents without a destination, and arrived agents step aside for walkers (`yield_when_arrived`). New `avoidance` and `radius` agent fields and `avoidance_horizon`/`avoidance_neighbor_distance` grid fields; 400 crossing agents take about 0.5 ms per update.
 - Utility selectors in behaviour trees (ADR-0494): a `utility` composite scores each child from response-curve considerations over blackboard numbers or distances, runs the best one, keeps the running one with momentum and falls through to the next best on failure. The Behaviour Tree Editor has a Utility Selector node, a consideration editor with curve plots and live scores on the canvas. The 3D template's sentry now uses one.
 
 ### Fixed
+- clang-tidy dead store in the utility selector (`engine/ai/src/ai.cpp`) that failed the CI clang-tidy job.
 - CI builds on GCC, Clang and MSVC: a shadowed loop variable and an unused field in the demo timeline player broke every build-and-test job.
 
 ### Added

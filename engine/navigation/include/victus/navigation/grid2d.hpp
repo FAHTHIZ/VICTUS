@@ -11,6 +11,7 @@
 #pragma once
 #include "victus/core/math.hpp"
 #include "victus/core/result.hpp"
+#include "victus/navigation/avoidance2d.hpp"
 #include "victus/scene/scene.hpp"
 
 #include <cstdint>
@@ -32,6 +33,10 @@ struct NavGrid2DComponent {
     math::Vec2 bounds_max{0, 0};
     float margin{4.0f};
     bool auto_rebuild{true};      // rebuild when static 2D colliders change
+    // Agent avoidance (ADR-0495): seconds ahead other agents are avoided, and how far away they
+    // are considered (centre to centre).
+    float avoidance_horizon{1.0f};
+    float avoidance_neighbor_distance{3.0f};
     friend bool operator==(const NavGrid2DComponent&, const NavGrid2DComponent&) = default;
 };
 
@@ -41,6 +46,13 @@ struct NavAgent2DComponent {
     float stopping_distance{0.05f};
     bool rotate{false};            // turn the entity's Z rotation toward the movement direction
     float repath_interval{0.5f};   // seconds between re-plans while moving (0 = only on changes)
+    // Steer around other NavAgent2D entities (ADR-0495). Walking agents share the effort; agents
+    // that never got a destination and agents with avoidance off are walked around.
+    bool avoidance{true};
+    float radius{0.3f};            // body radius for agent avoidance (units)
+    // After arriving, step aside for walking agents instead of standing as a fixed obstacle (the
+    // agent keeps `reached` and does not walk back). Off = arrived agents stay put.
+    bool yield_when_arrived{true};
     friend bool operator==(const NavAgent2DComponent&, const NavAgent2DComponent&) = default;
 };
 
@@ -101,6 +113,8 @@ struct Nav2DStats {
     std::uint32_t builds{0};
     double build_ms{0};
     std::uint32_t agents{0}, moving{0};
+    std::uint32_t avoidance_pairs{0};      // neighbour half-planes built last update (ADR-0495)
+    std::uint32_t avoidance_infeasible{0}; // agents too crowded to satisfy every neighbour
 };
 
 struct Agent2DState {
@@ -111,6 +125,7 @@ struct Agent2DState {
     math::Vec2 destination;
     math::Vec2 velocity;
     float remaining_distance{0}; // along the current path
+    math::Vec2 preferred_velocity; // along the path, before agent avoidance
 };
 
 // The scene's 2D navigation; owned by NavigationSystem (NavigationSystem::nav2d()).
@@ -148,6 +163,7 @@ private:
         std::size_t next{1};
         float since_plan{0};
         std::uint32_t planned_build{0};
+        bool yielding{false}; // an arrived agent stepped aside last update
     };
     [[nodiscard]] std::uint64_t signature(scene::Scene& scene, const NavGrid2DComponent& settings) const;
     bool plan(scene::Scene& scene, scene::Entity e, Agent& a);
@@ -156,6 +172,11 @@ private:
     float check_timer_{0};
     std::unordered_map<scene::Entity, Agent, ecs::EntityHash> agents_;
     Nav2DStats stats_;
+    // Per-update scratch for agent avoidance.
+    std::vector<scene::Entity> order_;
+    std::vector<Avoidance2DAgent> crowd_;
+    std::vector<math::Vec2> avoided_;
+    std::vector<std::uint8_t> drive_;
 };
 
 } // namespace victus::navigation

@@ -411,10 +411,9 @@ struct AiSystem::Impl {
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         for (const auto& entry : ranked) {
             const std::uint32_t c = entry.second;
-            if (current != kNone && c != current) {
-                abort_subtree(n.children[current]); // switch: stop the old option before starting the new one
-                current = kNone;
-            }
+            // Switch: stop the old option before starting the new one (`current` is cleared below
+            // once this child does not keep running).
+            if (current != kNone && c != current) abort_subtree(n.children[current]);
             const NodeStatus r = tick(n.children[c]);
             if (r == NodeStatus::Running) {
                 st.child = c; // node states are not resized during a tick, so `st` is still valid

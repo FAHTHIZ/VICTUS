@@ -1546,12 +1546,17 @@ void register_components() {
             .field(&NavGrid2DComponent::bounds_max, "bounds_max", {.speed = 0.1f})
             .field(&NavGrid2DComponent::margin, "margin", {.min = 0, .max = 1000, .speed = 0.1f, .tooltip = "Free space added around the obstacles (automatic bounds)"})
             .field(&NavGrid2DComponent::auto_rebuild, "auto_rebuild", {.tooltip = "Rebuild when static 2D colliders or tilemaps change"})
+            .field(&NavGrid2DComponent::avoidance_horizon, "avoidance_horizon", {.min = 0.05f, .max = 30, .speed = 0.01f, .tooltip = "Seconds ahead that 2D agents avoid each other (ADR-0495)"})
+            .field(&NavGrid2DComponent::avoidance_neighbor_distance, "avoidance_neighbor_distance", {.min = 0, .max = 100, .speed = 0.05f, .tooltip = "Agents farther apart than this (centre to centre) ignore each other; 0 turns avoidance off"})
             .commit();
         scene::Schema<NavAgent2DComponent>("NavAgent2D", "Navigation")
             .field(&NavAgent2DComponent::speed, "speed", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Units per second"})
             .field(&NavAgent2DComponent::stopping_distance, "stopping_distance", {.min = 0, .max = 100, .speed = 0.01f})
             .field(&NavAgent2DComponent::rotate, "rotate", {.tooltip = "Turn (about Z) to face the movement direction"})
             .field(&NavAgent2DComponent::repath_interval, "repath_interval", {.min = 0, .max = 60, .speed = 0.01f, .tooltip = "Seconds between re-plans while walking (0 = only when the grid changes)"})
+            .field(&NavAgent2DComponent::avoidance, "avoidance", {.tooltip = "Steer around other 2D agents (ADR-0495)"})
+            .field(&NavAgent2DComponent::radius, "radius", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "Body radius used to keep apart from other agents"})
+            .field(&NavAgent2DComponent::yield_when_arrived, "yield_when_arrived", {.tooltip = "After arriving, step aside for walking agents instead of blocking them"})
             .commit();
     });
 }

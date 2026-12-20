@@ -540,6 +540,7 @@ Agent2DState Navigator2D::agent_state(Entity agent) const {
 void Navigator2D::update(Scene& scene, float dt) {
     ecs::World& w = scene.world();
     stats_.agents = stats_.moving = 0;
+    stats_.avoidance_pairs = stats_.avoidance_infeasible = 0;
     std::erase_if(agents_, [&](const auto& kv) { return !w.alive(kv.first) || !w.has<NavAgent2DComponent>(kv.first); });
     bool any = false;
     w.each<NavAgent2DComponent>([&](Entity, NavAgent2DComponent&) { any = true; });
@@ -550,7 +551,15 @@ void Navigator2D::update(Scene& scene, float dt) {
         check_timer_ = 0.25f;
         (void)ensure_built(scene);
     }
+    NavGrid2DComponent settings;
+    w.each<NavGrid2DComponent>([&](Entity, NavGrid2DComponent& g) { settings = g; });
     physics::PhysicsWorld* pw = physics::world_of(scene);
+
+    // 1. Preferred velocities along each agent's path.
+    order_.clear();
+    crowd_.clear();
+    drive_.clear();
+    bool any_walks = false;
     w.each<NavAgent2DComponent>([&](Entity e, NavAgent2DComponent& c) {
         Agent& a = agents_[e];
         a.state.active = true;
@@ -580,10 +589,65 @@ void Navigator2D::update(Scene& scene, float dt) {
                 a.state.remaining_distance = remaining;
             }
         }
+        a.state.preferred_velocity = vel;
+        const bool walking = was_moving && !a.state.reached;
+        // Arrived agents may step aside for walkers (yield_when_arrived); they never walk back.
+        const bool yields = !walking && a.state.has_destination && a.state.reached && c.yield_when_arrived;
+        Avoidance2DAgent agent;
+        agent.position = pos;
+        agent.velocity = walking || (yields && a.yielding) ? a.state.velocity : Vec2{0, 0};
+        agent.preferred = vel;
+        agent.radius = std::max(c.radius, 0.0f);
+        agent.max_speed = std::max(c.speed, 0.0f);
+        agent.avoids = (walking || yields) && c.avoidance && c.radius > 0.0f;
+        agent.yields = yields;
+        any_walks |= walking && agent.avoids;
+        order_.push_back(e);
+        crowd_.push_back(agent);
         a.state.velocity = vel;
+        // Moved only while walking (and once on arrival, to stop): idle agents stay under game
+        // control. Yielding agents are driven only while (or right after) they step aside.
+        drive_.push_back(was_moving || a.yielding ? 1 : 0);
+        a.yielding = false;
+    });
+
+    // 2. Agent avoidance (ADR-0495).
+    if (any_walks && crowd_.size() > 1) {
+        Avoidance2DSettings as;
+        as.horizon = std::max(settings.avoidance_horizon, 0.05f);
+        as.neighbor_distance = std::max(settings.avoidance_neighbor_distance, 0.0f);
+        Avoidance2DStats st;
+        solve_avoidance_2d(crowd_, as, dt, avoided_, &st);
+        stats_.avoidance_pairs = st.pairs;
+        stats_.avoidance_infeasible = st.infeasible;
+        for (std::size_t i = 0; i < crowd_.size(); ++i) {
+            if (!crowd_[i].avoids) continue;
+            Vec2 v = avoided_[i];
+            // Never steer into static geometry: the grid is already grown by the agent radius.
+            if (grid_ && dt > 0) {
+                const Vec2 p = crowd_[i].position;
+                const Vec2 next{p.x + v.x * dt, p.y + v.y * dt};
+                if (grid_->blocked_at(next) && !grid_->blocked_at(p)) v = crowd_[i].preferred;
+            }
+            if (!std::isfinite(v.x) || !std::isfinite(v.y)) continue;
+            Agent& a = agents_[order_[i]];
+            a.state.velocity = v;
+            if (a.state.reached && len2(v) > 0.05f) { // an arrived agent stepping aside
+                a.yielding = true;
+                drive_[i] = 1;
+            } else if (a.state.reached) {
+                a.state.velocity = {0, 0};
+            }
+        }
+    }
+
+    // 3. Move.
+    for (std::size_t i = 0; i < order_.size(); ++i) {
+        if (!drive_[i]) continue;
+        const Entity e = order_[i];
+        const NavAgent2DComponent* c = w.get<NavAgent2DComponent>(e);
+        const Vec2 vel = agents_[e].state.velocity;
         if (len2(vel) > 0.01f) ++stats_.moving;
-        // Only while walking (and once on arrival to stop): idle agents stay under game control.
-        if (!was_moving) return;
         if (w.has<physics::CharacterController2DComponent>(e)) {
             if (pw) pw->move_character(e, {vel.x, vel.y, 0});
         } else if (const auto* rb = w.get<physics::RigidBody2DComponent>(e); rb && rb->type != physics::BodyType::Static && pw && pw->has_body(e)) {
@@ -592,10 +656,10 @@ void Navigator2D::update(Scene& scene, float dt) {
             t->position.x += vel.x * dt;
             t->position.y += vel.y * dt;
         }
-        if (c.rotate && len2(vel) > 0.01f) {
+        if (c && c->rotate && len2(vel) > 0.01f) {
             if (auto* t = w.get<scene::Transform>(e)) t->rotation = math::Quat::axis_angle({0, 0, 1}, std::atan2(vel.y, vel.x));
         }
-    });
+    }
 }
 
 } // namespace victus::navigation
