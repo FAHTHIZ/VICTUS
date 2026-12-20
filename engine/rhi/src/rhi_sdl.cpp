@@ -281,6 +281,16 @@ struct Device::Impl {
     std::uint32_t upload_size{0};
     SDL_GPUShaderFormat formats{0};
     std::vector<SDL_Window*> windows;
+    // Headless swapchain (VICTUS_HEADLESS_GPU=1): GPU hosts whose driver cannot present to a
+    // window surface (cloud T4s without nvidia-modeset) render into an internal colour target
+    // per window instead; presentation is a no-op and captures read the player frame as usual.
+    struct HeadlessTarget {
+        SDL_Window* window{nullptr};
+        SDL_GPUTexture* tex{nullptr};
+        std::uint32_t w{0}, h{0};
+    };
+    bool headless{false};
+    std::vector<HeadlessTarget> headless_targets;
     std::unique_ptr<GlesBackend> gl; // set when the device runs on OpenGL ES (ADR-0144)
     // Fences of recent asynchronous submits, oldest first (ADR-0249). Headless rendering has no
     // swapchain to pace it, so without a bound the CPU can queue any number of command buffers,
@@ -595,6 +605,8 @@ Device::~Device() {
         if (e.alive && !e.value.external) SDL_ReleaseGPUTexture(dev, e.value.tex);
     if (impl_->upload) SDL_ReleaseGPUTransferBuffer(dev, impl_->upload);
     for (SDL_Window* w : impl_->windows) SDL_ReleaseWindowFromGPUDevice(dev, w);
+    for (auto& t : impl_->headless_targets)
+        if (t.tex) SDL_ReleaseGPUTexture(dev, t.tex);
     SDL_DestroyGPUDevice(dev);
 }
 
@@ -602,6 +614,14 @@ Status Device::attach_window(platform::Window& window, PresentMode mode) {
     if (auto* gl = impl_->gl.get()) return gl->attach_window(window, mode);
     auto* dev = static_cast<SDL_GPUDevice*>(device_);
     auto* w = static_cast<SDL_Window*>(window.native());
+    if (const char* hv = SDL_getenv("VICTUS_HEADLESS_GPU"); hv && *hv && *hv != '0') {
+        if (!impl_->headless) VICTUS_LOG_INFO("rhi", "headless swapchain: rendering without presenting (VICTUS_HEADLESS_GPU)");
+        impl_->headless = true;
+        for (auto& t : impl_->headless_targets)
+            if (t.window == w) return {};
+        impl_->headless_targets.push_back({w, nullptr, 0, 0});
+        return {};
+    }
     if (!SDL_ClaimWindowForGPUDevice(dev, w)) return make_error(ErrorCode::DeviceError, std::format("claim window failed: {}", SDL_GetError()));
     impl_->windows.push_back(w);
     SDL_GPUPresentMode pm = SDL_GPU_PRESENTMODE_VSYNC;
@@ -614,6 +634,13 @@ Status Device::attach_window(platform::Window& window, PresentMode mode) {
 void Device::detach_window(platform::Window& window) {
     if (auto* gl = impl_->gl.get()) return gl->detach_window(window);
     auto* w = static_cast<SDL_Window*>(window.native());
+    for (auto ht = impl_->headless_targets.begin(); ht != impl_->headless_targets.end(); ++ht) {
+        if (ht->window != w) continue;
+        SDL_WaitForGPUIdle(static_cast<SDL_GPUDevice*>(device_));
+        if (ht->tex) SDL_ReleaseGPUTexture(static_cast<SDL_GPUDevice*>(device_), ht->tex);
+        impl_->headless_targets.erase(ht);
+        return;
+    }
     auto it = std::find(impl_->windows.begin(), impl_->windows.end(), w);
     if (it == impl_->windows.end()) return;
     SDL_WaitForGPUIdle(static_cast<SDL_GPUDevice*>(device_));
@@ -623,6 +650,8 @@ void Device::detach_window(platform::Window& window) {
 
 Format Device::swapchain_format(platform::Window& window) const {
     if (impl_->gl) return Format::RGBA8_UNORM;
+    for (auto& t : impl_->headless_targets)
+        if (t.window == window.native()) return Format::RGBA8_UNORM;
     return from_sdl(SDL_GetGPUSwapchainTextureFormat(static_cast<SDL_GPUDevice*>(device_), static_cast<SDL_Window*>(window.native())));
 }
 
@@ -1255,6 +1284,38 @@ TextureHandle CommandBuffer::acquire_swapchain(platform::Window& window, std::ui
     if (auto* gl = device_->impl_->gl.get()) {
         device_->record_success(GpuFailure::Swapchain);
         return gl->acquire_swapchain(window, width, height);
+    }
+    for (auto& t : device_->impl_->headless_targets) {
+        if (t.window != window.native()) continue;
+        int pw = 0, ph = 0;
+        SDL_GetWindowSizeInPixels(t.window, &pw, &ph);
+        if (pw <= 0 || ph <= 0) return {};
+        auto* dev = static_cast<SDL_GPUDevice*>(device_->device_);
+        if (!t.tex || t.w != static_cast<std::uint32_t>(pw) || t.h != static_cast<std::uint32_t>(ph)) {
+            if (t.tex) {
+                SDL_WaitForGPUIdle(dev);
+                SDL_ReleaseGPUTexture(dev, t.tex);
+            }
+            SDL_GPUTextureCreateInfo ci{};
+            ci.type = SDL_GPU_TEXTURETYPE_2D;
+            ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+            ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            ci.width = static_cast<Uint32>(pw);
+            ci.height = static_cast<Uint32>(ph);
+            ci.layer_count_or_depth = 1;
+            ci.num_levels = 1;
+            t.tex = SDL_CreateGPUTexture(dev, &ci);
+            t.w = static_cast<std::uint32_t>(pw);
+            t.h = static_cast<std::uint32_t>(ph);
+            if (!t.tex) {
+                device_->record_failure(GpuFailure::Swapchain, SDL_GetError());
+                return {};
+            }
+        }
+        width = t.w;
+        height = t.h;
+        device_->record_success(GpuFailure::Swapchain);
+        return device_->wrap_transient_texture(t.tex, width, height, Format::RGBA8_UNORM);
     }
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(static_cast<SDL_GPUCommandBuffer*>(cmd_), static_cast<SDL_Window*>(window.native()), &tex, &width, &height)) {
         device_->record_failure(GpuFailure::Swapchain, SDL_GetError());
