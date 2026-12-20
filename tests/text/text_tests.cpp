@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -413,4 +415,131 @@ TEST_CASE("text: rasterize_text draws aligned lines into a padded coverage bitma
     const TextBitmap capped = rasterize_text(stack(), "Wide first line", {.size = 200}, TextAlign::Left, 2, 64);
     CHECK(capped.width == 64);
     CHECK(capped.height == 64);
+}
+
+// ---- system font fallback (ADR-0498) -------------------------------------------------------------
+
+namespace {
+
+namespace stdfs = std::filesystem;
+
+// A fresh folder of fonts: name -> repository font file copied under that name.
+stdfs::path font_dir(const char* tag, std::initializer_list<std::pair<const char*, const char*>> files) {
+    const stdfs::path dir = stdfs::temp_directory_path() / (std::string("victus_sysfonts_") + tag);
+    std::error_code ec;
+    stdfs::remove_all(dir, ec);
+    stdfs::create_directories(dir / "nested", ec);
+    for (const auto& [name, src] : files) {
+        if (!src) {
+            std::ofstream(dir / name, std::ios::binary) << std::string(256, '\xAB'); // not a font
+            continue;
+        }
+        stdfs::copy_file(stdfs::path(VICTUS_SOURCE_DIR) / src, dir / name, ec);
+        REQUIRE_FALSE(ec);
+    }
+    return dir;
+}
+
+SystemFontOptions in(const stdfs::path& dir) {
+    SystemFontOptions o;
+    o.directories = {dir.string()};
+    return o;
+}
+
+constexpr char32_t kBengaliKa = 0x0995; // ক
+constexpr char32_t kHan = 0x4E2D;       // 中
+
+} // namespace
+
+TEST_CASE("system fonts: a missing script is found in an installed font, misses are cached (ADR-0498)") {
+    const auto dir = font_dir("basic", {{"Inter-Bold.ttf", "third_party/fonts/inter/Inter-Bold.ttf"},
+                                        {"nested/NotoSansBengali-Medium.ttf", "third_party/fonts/noto/NotoSansBengali-Medium.ttf"},
+                                        {"broken.ttf", nullptr},
+                                        {"readme.txt", nullptr}});
+    SystemFonts sys(in(dir));
+    const auto face = sys.face_for(kBengaliKa);
+    REQUIRE(face);
+    CHECK(face->has_glyph(kBengaliKa));
+    CHECK(face->name().find("NotoSansBengali") != std::string::npos);
+    CHECK(sys.face_for(kBengaliKa) == face); // loaded faces are reused
+    CHECK(sys.face_for(kHan) == nullptr);    // nothing installed covers it
+    const auto probed = sys.stats().probed;
+    CHECK(sys.face_for(kHan) == nullptr);
+    const SystemFontStats st = sys.stats();
+    CHECK(st.files == 3);                    // .txt ignored; the broken .ttf is indexed but unusable
+    CHECK(st.probed == probed);              // a cached miss opens no file
+    CHECK(st.misses == 1);
+    CHECK(st.loaded == 1);
+}
+
+TEST_CASE("system fonts: script-named files are tried before others (ADR-0498)") {
+    // Both files cover Bengali; the one whose name says so wins although it sorts last.
+    const auto dir = font_dir("rank", {{"AAA-Generic.ttf", "third_party/fonts/noto/NotoSansBengali-Bold.ttf"},
+                                       {"ZZZ-Bengali-Regular.ttf", "third_party/fonts/noto/NotoSansBengali-Medium.ttf"}});
+    SystemFonts sys(in(dir));
+    const auto face = sys.face_for(kBengaliKa);
+    REQUIRE(face);
+    CHECK(face->name().find("ZZZ-Bengali") != std::string::npos);
+    CHECK(sys.stats().probed == 1); // the hinted file covered it: the other was never opened
+}
+
+TEST_CASE("system fonts: font stacks extend with installed faces and keep their indices (ADR-0498)") {
+    const auto dir = font_dir("stack", {{"NotoSansBengali-Medium.ttf", "third_party/fonts/noto/NotoSansBengali-Medium.ttf"}});
+    SystemFonts sys(in(dir));
+    FontStack s;
+    s.add(load("third_party/fonts/inter/Inter-Medium.ttf"));
+    const char* bangla = "Hi \xE0\xA6\x95\xE0\xA6\xBE \xE4\xB8\xAD"; // "Hi কা 中"
+    CHECK(layout_text(s, bangla, {.size = 20}).missing == 2); // কা is one cluster, 中 another
+    const auto rev = s.revision();
+    CHECK(s.extend_from_system(bangla, sys) == 1);
+    CHECK(s.revision() != rev);
+    REQUIRE(s.faces().size() == 2);
+    CHECK(s.faces()[0]->name().find("Inter") != std::string::npos); // primary face unchanged
+    const Layout l = layout_text(s, bangla, {.size = 20});
+    CHECK(l.missing == 1); // the Han character: nothing installed covers it
+    CHECK(s.extend_from_system(bangla, sys) == 0); // nothing new to add
+    FontStack empty;
+    CHECK(empty.extend_from_system(bangla, sys) == 0); // no primary face: nothing to fall back from
+}
+
+TEST_CASE("system fonts: the loaded-face budget is respected (ADR-0498)") {
+    const auto dir = font_dir("budget", {{"NotoSansBengali-Medium.ttf", "third_party/fonts/noto/NotoSansBengali-Medium.ttf"},
+                                         {"NotoSansArabic-Medium.ttf", "third_party/fonts/noto/NotoSansArabic-Medium.ttf"}});
+    SystemFontOptions o = in(dir);
+    o.max_loaded_faces = 1;
+    SystemFonts sys(o);
+    CHECK(sys.face_for(kBengaliKa));
+    CHECK(sys.face_for(0x0645) == nullptr); // Arabic meem: covered, but the budget is spent
+    CHECK(sys.stats().loaded == 1);
+}
+
+TEST_CASE("system fonts: Font::create_from_file rejects what it cannot use") {
+    CHECK_FALSE(Font::create_from_file("/nonexistent/victus.ttf").ok());
+    const auto dir = font_dir("files", {{"bad.ttf", nullptr}, {"Inter.ttf", "third_party/fonts/inter/Inter-Medium.ttf"}});
+    CHECK_FALSE(Font::create_from_file((dir / "bad.ttf").string()).ok());
+    CHECK(Font::create_from_file((dir / "Inter.ttf").string()).ok());
+    CHECK_FALSE(Font::create_from_file((dir / "Inter.ttf").string(), 3).ok()); // no such face
+    CHECK(Font::face_count((dir / "Inter.ttf").string()) == 1);
+    CHECK(Font::face_count("/nonexistent/victus.ttf") == 0);
+}
+
+TEST_CASE("system fonts: installed fonts on this machine (informational)") {
+    // Not an assertion about the machine: reports what the default folders give, and checks
+    // that a collection face (.ttc) loads when one covers Han characters.
+    SystemFonts sys;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto han = sys.face_for(kHan);
+    const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    const SystemFontStats st = sys.stats();
+    MESSAGE("system fonts: " << st.files << " files, " << st.probed << " faces probed, first Han lookup " << ms << " ms -> "
+                             << (han ? han->name() : std::string("none")));
+    if (han) {
+        CHECK(han->has_glyph(kHan));
+        const Layout l = layout_text(FontStack({han}), "\xE4\xB8\xAD\xE6\x96\x87", {.size = 20});
+        CHECK(l.missing == 0);
+        const auto t1 = std::chrono::steady_clock::now();
+        CHECK(sys.face_for(0x6587) == han); // same face, no new probing
+        const auto again = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+        MESSAGE("second Han lookup " << again << " ms");
+    }
 }

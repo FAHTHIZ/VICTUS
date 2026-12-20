@@ -607,6 +607,11 @@ function(victus_fetch_harfbuzz)
     # are not used: shaping runs on job threads with immutable font objects.
     set_target_properties(victus_harfbuzz PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 17)
     target_compile_options(victus_harfbuzz PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w /bigobj,-w>)
+    # hb_blob_create_from_file maps system fonts instead of reading them whole (ADR-0498);
+    # Windows uses its file-mapping path without these.
+    if(NOT WIN32)
+        target_compile_definitions(victus_harfbuzz PRIVATE HAVE_MMAP=1 HAVE_SYS_MMAN_H=1 HAVE_UNISTD_H=1)
+    endif()
     victus_third_party_tsan(victus_harfbuzz)
 endfunction()
 

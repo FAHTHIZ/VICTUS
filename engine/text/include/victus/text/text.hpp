@@ -13,12 +13,16 @@
 //   positions in pixels, ready to draw.
 // - `GlyphAtlas` rasterises glyphs by id (not by code point, which shaped text needs) into one
 //   8-bit coverage texture.
+// - `SystemFonts` finds installed operating-system fonts for characters no bundled face covers
+//   (CJK, Thai, Devanagari, ...): FontStack::extend_from_system appends them (ADR-0498).
 #pragma once
 
 #include "victus/core/result.hpp"
 
 #include <cstdint>
+#include <cstddef>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -39,6 +43,11 @@ public:
     // outlive the font (embedded fonts). Fails on data that is not a usable font.
     [[nodiscard]] static Result<std::shared_ptr<Font>> create(std::span<const std::uint8_t> data, std::string name,
                                                               bool copy = true);
+    // Face `face_index` of a .ttf/.otf file or .ttc/.otc collection on disk. The file is
+    // memory-mapped where the platform allows (it must not be truncated while the font lives).
+    [[nodiscard]] static Result<std::shared_ptr<Font>> create_from_file(const std::string& path, unsigned face_index = 0);
+    // Number of faces in a font file (1 for .ttf/.otf, n for collections); 0 when unreadable.
+    [[nodiscard]] static unsigned face_count(const std::string& path);
     ~Font();
     Font(const Font&) = delete;
     Font& operator=(const Font&) = delete;
@@ -74,9 +83,64 @@ public:
     [[nodiscard]] bool empty() const noexcept { return faces_.empty(); }
     // Index of the first face with a glyph for `cp`, or 0 (the primary face draws .notdef).
     [[nodiscard]] std::uint16_t face_for(char32_t cp) const noexcept;
+    // True when some face has a glyph for `cp`.
+    [[nodiscard]] bool covers(char32_t cp) const noexcept;
+    // Appends system faces (see SystemFonts) for characters of UTF-8 `text` that no face in the
+    // stack covers. Existing face indices do not change. Returns the number of faces added.
+    std::size_t extend_from_system(std::string_view text, class SystemFonts& system);
+    // Increments whenever faces are added (layout caches key on it).
+    [[nodiscard]] std::uint32_t revision() const noexcept { return revision_; }
 
 private:
     std::vector<std::shared_ptr<Font>> faces_;
+    std::uint32_t revision_{0};
+};
+
+// Fallback to fonts installed on the device (ADR-0498). Directories are scanned once, on the
+// first lookup; each font file is then opened at most once to read its character coverage, in an
+// order that tries files whose names match the character's script first ("CJK", "Thai", ...),
+// then common families (Noto, Droid, Arial, Segoe, ...), then everything else. Faces that cover a
+// looked-up character stay loaded; coverage of the others is kept as a compact set. Thread-safe.
+struct SystemFontOptions {
+    // Empty = the platform's font folders (default_directories()).
+    std::vector<std::string> directories;
+    std::size_t max_files{4096};         // font files indexed at most
+    std::size_t max_loaded_faces{16};    // faces kept loaded for drawing
+    bool skip_color_bitmap_fonts{true};  // CBDT/sbix-only faces (colour emoji) have no outlines to rasterise
+};
+
+struct SystemFontStats {
+    std::size_t files{0};   // font files found
+    std::size_t probed{0};  // faces whose coverage was read
+    std::size_t loaded{0};  // faces kept loaded
+    std::size_t lookups{0};
+    std::size_t misses{0};  // lookups no installed font could satisfy
+};
+
+class SystemFonts {
+public:
+    explicit SystemFonts(SystemFontOptions options = {});
+    ~SystemFonts();
+    SystemFonts(const SystemFonts&) = delete;
+    SystemFonts& operator=(const SystemFonts&) = delete;
+
+    // The process-wide instance on the platform's folders, or nullptr when disabled with
+    // VICTUS_SYSTEM_FONTS=0. VICTUS_SYSTEM_FONT_DIRS (':'-separated, ';' on Windows) replaces
+    // the default folders.
+    [[nodiscard]] static std::shared_ptr<SystemFonts> shared();
+    // Linux: /usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, ~/.fonts;
+    // Android: /system/fonts, /product/fonts; Windows: %WINDIR%\Fonts and the per-user font
+    // folder; macOS: /System/Library/Fonts (+ Supplemental), /Library/Fonts, ~/Library/Fonts.
+    [[nodiscard]] static std::vector<std::string> default_directories();
+
+    // A face with a glyph for `cp`, loading it on first use; nullptr when none (cached).
+    [[nodiscard]] std::shared_ptr<Font> face_for(char32_t cp);
+    [[nodiscard]] SystemFontStats stats() const;
+
+    struct Impl;
+
+private:
+    std::unique_ptr<Impl> impl_;
 };
 
 struct LayoutOptions {

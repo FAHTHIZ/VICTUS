@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- System font fallback (ADR-0498): in-game UI, rich text and world `TextRender` draw characters the bundled and project fonts lack (Chinese, Japanese, Korean, Thai, Hebrew, Devanagari and more) with fonts installed on the device, found lazily in the platform font folders; `VICTUS_SYSTEM_FONTS=0` turns it off and `VICTUS_SYSTEM_FONT_DIRS` picks the folders.
 - Packed sprite atlases (ADR-0496): `.vsheet` version 2 holds pixel rectangles with names, pivots and pixels-per-unit sizing; Studio packs a folder of images into one atlas ("Pack Folder into Atlas...") and turns Aseprite or TexturePacker JSON exports into sheets with their tags, directions and frame durations.
 - Atlases packed in Studio re-pack themselves when one of their source images changes on disk (`.vsheet` frames record a `source` texture and the sheet its `pack` settings); `Editor::repack_sprite_atlas` does it on demand.
 - `victus sprites pack <folder> --out ATLAS.png` and `victus sprites import <export.json> --out SHEET.vsheet` pack atlases and import Aseprite/TexturePacker exports without Studio; `--project` makes the sheet reference the image as a project texture.

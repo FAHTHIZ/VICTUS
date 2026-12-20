@@ -86,7 +86,7 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
         }
     }
     if (stack->empty()) return make_error(ErrorCode::DeviceError, "built-in fonts failed to load");
-    const text::FontStack* use = stack.get();
+    text::FontStack* use = stack.get();
     if (!font.empty()) {
         // A project font first, with the built-in faces behind it for glyphs it lacks (ADR-0426).
         std::string fkey(font);
@@ -125,6 +125,8 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
             shaped.push_back(str[i]);
         }
     }
+    // Characters no bundled or project face covers come from installed fonts (ADR-0498).
+    if (auto system = text::SystemFonts::shared()) use->extend_from_system(shaped, *system);
     text::LayoutOptions lo;
     lo.size = kWorldTextLinePixels;
     lo.wrap_width = static_cast<float>(wrap_px);

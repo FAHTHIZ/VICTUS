@@ -3,6 +3,7 @@
 #include "gpu_fixture.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/runtime/scene_view.hpp"
+#include "victus/text/text.hpp"
 
 #include <algorithm>
 #include <imgui.h>
@@ -242,7 +243,10 @@ TEST_CASE("gpu ui: Bengali and Arabic text are shaped and drawn") {
     CHECK(bright_pixels(right.px, 0, 0, W / 2, H) == 0);
     // A script no built-in font covers is reported, not silently drawn as boxes.
     const Frame cjk = render_text("\xE4\xB8\xAD\xE6\x96\x87", gameui::TextAlign::Center); // 中文
-    CHECK(cjk.ui.missing_glyphs == 2);
+    // ctest runs this with VICTUS_SYSTEM_FONTS=0; run directly, installed CJK fonts may draw them.
+    std::uint32_t installed = 0;
+    if (const auto sys = text::SystemFonts::shared()) installed = (sys->face_for(0x4E2D) ? 1u : 0u) + (sys->face_for(0x6587) ? 1u : 0u);
+    CHECK(cjk.ui.missing_glyphs == 2 - installed);
     // The atlas starts at 256x256 and these strings fit without growing it.
     CHECK(again.ui.atlas_width == 256);
     CHECK(again.ui.atlas_height == 256);

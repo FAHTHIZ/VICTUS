@@ -145,7 +145,7 @@ A keyed `UiText` can choose the form itself: set its `plural` field to `cardinal
 
 Checking translations: `victus check` and the Problems panel load the string tables and warn about keys that a `UiText` or a script uses (as a literal in `loc.text`, `loc.plural`, `loc.ordinal` or `set_text_key`) but the default locale's table lacks, and, for every other locale, how many of the default table's keys it has not translated, naming the first few. A table that does not parse is an error. Keys built at run time, such as `loc.text("item." .. id)`, are not checked.
 
-The built-in fonts cover Latin (including Latin Extended-A/B), Cyrillic, Greek, Bengali and Arabic, and in-game text is shaped and laid out right to left where needed (ADR-0224). CJK and other scripts need a project font in `UiText.font`. There is no gender selection beyond what a script does with its own keys.
+The built-in fonts cover Latin (including Latin Extended-A/B), Cyrillic, Greek, Bengali and Arabic, and in-game text is shaped and laid out right to left where needed (ADR-0224). Characters they lack (Chinese, Japanese, Korean, Thai, Hebrew and others) are drawn with fonts installed on the player's device when one covers them (ADR-0498); ship a project font in `UiText.font` for a consistent look or when the device may have none. `VICTUS_SYSTEM_FONTS=0` turns the device fallback off and `VICTUS_SYSTEM_FONT_DIRS` lists folders to use instead. There is no gender selection beyond what a script does with its own keys.
 
 ### Rendering from scripts
 
