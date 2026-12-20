@@ -1848,3 +1848,56 @@ TEST_CASE("templates: built-in systems run in parallel batches with the same res
         sfs::remove_all(dir, ec);
     }
 }
+
+TEST_CASE("project: multiplayer settings round-trip, validate and reach ServerOptions (ADR-0506)") {
+    const auto dir = temp_dir("netsettings");
+    auto p = project::Project::create(dir, "Net", "3d");
+    REQUIRE(p.ok());
+    {
+        auto text = fs::read_text(dir / "victus.project");
+        REQUIRE(text.ok());
+        CHECK(text->find("\"network\"") == std::string::npos); // defaults are not written
+    }
+    auto& s = p->settings();
+    s.network.snapshot_rate = 20.0f;
+    s.network.snapshot_budget = 900;
+    s.network.client_bandwidth_kbps = 96.0f;
+    s.network.priority_distance = 25.0f;
+    REQUIRE(p->save().ok());
+    auto q = project::Project::open(dir);
+    REQUIRE(q.ok());
+    CHECK(q->settings().network == s.network);
+    CHECK_FALSE(q->settings().extra.find("network"));
+
+    struct FakeOptions {
+        float snapshot_rate{0};
+        std::uint32_t snapshot_budget{0};
+        float client_bandwidth_kbps{0};
+        float priority_distance{0};
+    } o;
+    project::apply_network_settings(q->settings(), o);
+    CHECK(o.snapshot_rate == doctest::Approx(20.0f));
+    CHECK(o.snapshot_budget == 900u);
+    CHECK(o.client_bandwidth_kbps == doctest::Approx(96.0f));
+    CHECK(o.priority_distance == doctest::Approx(25.0f));
+
+    // Hand-edited out-of-range values are refused rather than silently clamped.
+    auto text = fs::read_text(dir / "victus.project");
+    REQUIRE(text.ok());
+    auto doc = json::parse(*text);
+    REQUIRE(doc.ok());
+    const auto refuse = [&](const char* key, double value) {
+        auto d = *doc;
+        json::Value net = json::Value::object();
+        net.set(key, json::Value(value));
+        d.set("network", net);
+        REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(d)).ok());
+        CHECK_FALSE(project::Project::open(dir).ok());
+    };
+    refuse("snapshot_rate", 0.0);
+    refuse("snapshot_rate", 500.0);
+    refuse("snapshot_budget", 50.0);
+    refuse("client_bandwidth_kbps", 4.0);
+    refuse("client_bandwidth_kbps", -1.0);
+    refuse("priority_distance", -3.0);
+}

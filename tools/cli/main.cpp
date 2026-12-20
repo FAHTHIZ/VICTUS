@@ -1280,6 +1280,7 @@ int cmd_serve(const std::vector<std::string>& a) {
     net::ServerOptions so;
     so.game_id = hs->game_id();
     so.max_clients = max_clients;
+    project::apply_network_settings(hs->proj->settings(), so);
     net::NetServer server(std::move(transport), so);
     server.install(hs->sim);
     std::signal(SIGINT, on_signal);

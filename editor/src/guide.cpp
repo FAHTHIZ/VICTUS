@@ -862,6 +862,9 @@ void Editor::draw_project_settings() {
     kit::heading("Physics");
     changed |= draw_physics_layer_settings(s);
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("Multiplayer");
+    changed |= draw_network_settings(s);
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
     kit::heading("Controls");
     if (kit::icon_text_button("Edit keys and buttons...", kit::Icon::Gear)) show_panel(Panel::InputActions);
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
@@ -906,6 +909,38 @@ const char* Editor::continuous_frame_reason() const {
 }
 
 bool Editor::wants_continuous_frames() const { return continuous_frame_reason() != nullptr; }
+
+bool Editor::draw_network_settings(project::ProjectSettings& s) {
+    // Replication settings (ADR-0506), used by Play as host, `victus serve` and exported hosts.
+    bool changed = false;
+    auto& n = s.network;
+    const float label_w = ImGui::GetFontSize() * 9.0f;
+    const auto row = [&](const char* label, const char* hint) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        kit::tooltip(hint);
+        ImGui::SameLine(label_w);
+        ImGui::SetNextItemWidth(-1);
+    };
+    row("Snapshot rate", "Position updates per second sent to each player (1-120). Higher is smoother and costs more bandwidth");
+    ImGui::DragFloat("##snaprate", &n.snapshot_rate, 0.5f, 1.0f, 120.0f, "%.0f per second", ImGuiSliderFlags_AlwaysClamp);
+    changed |= ImGui::IsItemDeactivatedAfterEdit();
+    row("Snapshot size", "Largest position update packet in bytes (200-60000). Entities that do not fit wait for the next one, most important first");
+    ImGui::DragInt("##snapbudget", &n.snapshot_budget, 10.0f, 200, 60000, "%d bytes", ImGuiSliderFlags_AlwaysClamp);
+    changed |= ImGui::IsItemDeactivatedAfterEdit();
+    row("Bandwidth per player", "Most the server sends each player, in kilobits per second. 0 = no cap. 64-256 suits phones and slow links");
+    ImGui::DragFloat("##kbps", &n.client_bandwidth_kbps, 1.0f, 0.0f, 100000.0f, n.client_bandwidth_kbps > 0 ? "%.0f kbit/s" : "unlimited",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        if (n.client_bandwidth_kbps > 0 && n.client_bandwidth_kbps < 8) n.client_bandwidth_kbps = 8;
+        changed = true;
+    }
+    row("Priority distance", "0 = off. Otherwise objects this many metres from a player get half the updates of objects next to it");
+    ImGui::DragFloat("##prio", &n.priority_distance, 0.5f, 0.0f, 100000.0f, n.priority_distance > 0 ? "%.1f m" : "off", ImGuiSliderFlags_AlwaysClamp);
+    changed |= ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::TextColored(tk::kTextMuted, "Relevancy radius and priority per object are on each Network Identity.");
+    return changed;
+}
 
 bool Editor::draw_physics_layer_settings(project::ProjectSettings& s) {
     bool changed = false;

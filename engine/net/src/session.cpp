@@ -562,6 +562,16 @@ struct NetServer::Impl {
         // Delta snapshots: what each recent snapshot told the client, and the newest it confirmed.
         std::uint32_t snapshot_seq{0}, snapshot_ack{0};
         std::deque<std::pair<std::uint32_t, View>> views;
+        // Interest management and bandwidth (ADR-0506). Sending is accounted through a const
+        // reference (broadcasts), so the meters are mutable.
+        mutable Meter meter;
+        mutable double bandwidth_tokens{0}; // bytes it may still be sent; negative = overdrawn
+        std::uint64_t throttled{0}, catchups{0};
+        std::uint32_t relevant_count{0}, deferred_count{0};
+        // State that changed while an entity was not relevant to this client, sent on re-entry:
+        // variable keys per net id, and net ids whose components changed.
+        std::unordered_map<std::uint32_t, std::set<std::string, std::less<>>> stale_vars;
+        std::set<std::uint32_t> stale_components;
     };
     std::map<PeerId, Client> clients;
     std::vector<NetMessage> inbox;
@@ -575,6 +585,54 @@ struct NetServer::Impl {
     void send(const Client& c, Channel ch, const ByteWriter& w) {
         transport->send(c.peer, ch, w.data());
         out_meter.add(w.size());
+        c.meter.add(w.size());
+        c.bandwidth_tokens -= static_cast<double>(w.size());
+    }
+    // Bytes per second a client may be sent (0 = unlimited) and the burst it may bank.
+    [[nodiscard]] double bandwidth_rate() const { return std::max(0.0f, options.client_bandwidth_kbps) * 1000.0 / 8.0; }
+    [[nodiscard]] double bandwidth_burst() const {
+        return std::max(bandwidth_rate() * 0.25, 2.0 * static_cast<double>(options.snapshot_budget));
+    }
+    // Whether `t` is of interest to `c` (ADR-0506): always for its owner and for entities without
+    // a relevancy radius; otherwise while the client's player is within the radius. Transforms,
+    // variables and components all follow this, so a far entity costs a client nothing but its
+    // spawn message.
+    [[nodiscard]] bool relevant(const Client& c, const Tracked& t) const {
+        if (t.owner == c.id) return true;
+        auto& w = scene->world();
+        const auto* ni = w.get<NetworkIdentityComponent>(t.e);
+        if (!ni || ni->relevancy_radius <= 0) return true;
+        const Transform* viewer = w.alive(c.player) ? w.get<Transform>(c.player) : nullptr;
+        const Transform* xf = w.get<Transform>(t.e);
+        if (!viewer || !xf) return true;
+        return math::length(xf->position - viewer->position) <= ni->relevancy_radius;
+    }
+    // Sends `c` the state of `id` that changed while it was out of relevancy.
+    void catch_up(Client& c, std::uint32_t id, Tracked& t) {
+        const auto* st = scene->world().get<NetState>(t.e);
+        if (auto it = c.stale_vars.find(id); it != c.stale_vars.end()) {
+            json::Value diff = json::Value::object();
+            for (const std::string& k : it->second) {
+                const json::Value* v = st ? st->vars.find(k) : nullptr;
+                diff.set(k, v ? *v : json::Value{});
+            }
+            c.stale_vars.erase(it);
+            ByteWriter vw;
+            write_vars(vw, id, diff);
+            send(c, Channel::Reliable, vw);
+            ++t.var_updates;
+            t.var_bytes += vw.size();
+            ++c.catchups;
+        }
+        if (c.stale_components.erase(id)) {
+            ByteWriter cw;
+            if (const std::size_t n = write_components(cw, id, t, true, true)) {
+                send(c, Channel::Reliable, cw);
+                t.component_updates += n;
+                t.component_bytes += cw.size();
+                ++c.catchups;
+            }
+        }
     }
     void broadcast(Channel ch, const ByteWriter& w) {
         for (const auto& [peer, c] : clients)
@@ -673,7 +731,9 @@ struct NetServer::Impl {
     // those whose replication key changed since the last broadcast (updating the keys). Returns
     // the number written; nothing is written when it is 0.
     float component_accum{0};
-    std::size_t write_components(ByteWriter& w, std::uint32_t id, Tracked& t, bool full) {
+    // full: every present component (join, catch-up). removals: with full, also null for the
+    // allowed components the entity lacks, so a client that missed a removal drops its copy.
+    std::size_t write_components(ByteWriter& w, std::uint32_t id, Tracked& t, bool full, bool removals = false) {
         const auto& reg = scene::SerializerRegistry::instance();
         std::vector<std::pair<const std::string*, json::Value>> out;
         for (const std::string& name : options.replicated_components) {
@@ -682,6 +742,10 @@ struct NetServer::Impl {
             const void* raw = scene->world().get_raw(t.e, ser->id);
             const auto sent = t.sent_components.find(name);
             if (!raw) {
+                if (full && removals) {
+                    out.emplace_back(&name, json::Value{});
+                    continue;
+                }
                 if (full || sent == t.sent_components.end()) continue;
                 t.sent_components.erase(sent);
                 out.emplace_back(&name, json::Value{});
@@ -894,6 +958,7 @@ struct NetServer::Impl {
             c.name = clean_player_name(name);
         }
         c.welcomed = true;
+        c.bandwidth_tokens = bandwidth_rate() > 0 ? bandwidth_burst() : 0.0;
         c.tokens = options.message_rate;
         c.token = options.reconnect_grace > 0 ? new_token() : 0;
         ByteWriter w;
@@ -1215,7 +1280,11 @@ struct NetServer::Impl {
             dw.u8(kDespawn);
             dw.varuint(it->first);
             broadcast(Channel::Reliable, dw);
-            for (auto& [peer, c] : clients) c.sent.erase(it->first);
+            for (auto& [peer, c] : clients) {
+                c.sent.erase(it->first);
+                c.stale_vars.erase(it->first);
+                c.stale_components.erase(it->first);
+            }
             it = tracked.erase(it);
         }
         scan_new();
@@ -1233,9 +1302,17 @@ struct NetServer::Impl {
             tr.sent_vars = st->vars;
             ByteWriter vw;
             write_vars(vw, id, diff);
-            broadcast(Channel::Reliable, vw);
             std::uint64_t receivers = 0;
-            for (const auto& [peer, c] : clients) receivers += c.welcomed;
+            for (auto& [peer, c] : clients) {
+                if (!c.welcomed) continue;
+                if (!relevant(c, tr)) { // remembered and sent when it becomes relevant (ADR-0506)
+                    auto& keys = c.stale_vars[id];
+                    for (const auto& [k, v] : diff.as_object()) keys.insert(k);
+                    continue;
+                }
+                send(c, Channel::Reliable, vw);
+                ++receivers;
+            }
             tr.var_updates += receivers;
             tr.var_bytes += receivers * vw.size();
         }
@@ -1244,25 +1321,65 @@ struct NetServer::Impl {
         const float component_interval = 1.0f / std::max(0.1f, options.component_rate);
         if (!options.replicated_components.empty() && component_accum + 1e-5f >= component_interval) {
             component_accum = std::fmod(component_accum, component_interval);
-            std::uint64_t receivers = 0;
-            for (const auto& [peer, c] : clients) receivers += c.welcomed;
             for (auto& [id, tr] : tracked) {
                 if (!w.alive(tr.e)) continue;
                 ByteWriter cw;
                 const std::size_t n = write_components(cw, id, tr, false);
                 if (!n) continue;
-                broadcast(Channel::Reliable, cw);
+                std::uint64_t receivers = 0;
+                for (auto& [peer, c] : clients) {
+                    if (!c.welcomed) continue;
+                    if (!relevant(c, tr)) {
+                        c.stale_components.insert(id);
+                        continue;
+                    }
+                    send(c, Channel::Reliable, cw);
+                    ++receivers;
+                }
                 tr.component_updates += receivers * n;
                 tr.component_bytes += receivers * cw.size();
             }
         }
+        // State that changed while out of relevancy, for entities that are relevant again.
+        for (auto& [peer, c] : clients) {
+            if (!c.welcomed || (c.stale_vars.empty() && c.stale_components.empty())) continue;
+            std::vector<std::uint32_t> ids;
+            for (const auto& [id, keys] : c.stale_vars) ids.push_back(id);
+            ids.insert(ids.end(), c.stale_components.begin(), c.stale_components.end());
+            std::sort(ids.begin(), ids.end());
+            ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            for (const std::uint32_t id : ids) {
+                auto it = tracked.find(id);
+                if (it == tracked.end()) {
+                    c.stale_vars.erase(id);
+                    c.stale_components.erase(id);
+                } else if (w.alive(it->second.e) && relevant(c, it->second)) {
+                    catch_up(c, id, it->second);
+                }
+            }
+        }
         // Snapshots per client within the byte budget, highest accumulated priority first.
         const float interval = 1.0f / std::max(1.0f, options.snapshot_rate);
+        const double rate = bandwidth_rate();
+        constexpr std::size_t kSnapshotHeader = 1 + 4 + 4 + 8 + 8 + 4 + 4 + 2;
+        constexpr std::size_t kEntryMax = 6 + 3 * 10 + 4 * 3;
         for (auto& [peer, c] : clients) {
             if (!c.welcomed) continue;
+            if (rate > 0) c.bandwidth_tokens = std::min(bandwidth_burst(), c.bandwidth_tokens + rate * static_cast<double>(dt));
             c.snapshot_accum += dt;
             if (c.snapshot_accum + 1e-5f < interval) continue;
             c.snapshot_accum = std::fmod(c.snapshot_accum, interval);
+            // Bytes this snapshot may use: the packet budget, and with a bandwidth cap what the
+            // client's allowance has left after reliable traffic (ADR-0506).
+            std::size_t budget = options.snapshot_budget;
+            if (rate > 0) {
+                const double left = c.bandwidth_tokens;
+                if (left < static_cast<double>(kSnapshotHeader + kEntryMax)) {
+                    ++c.throttled;
+                    continue;
+                }
+                budget = std::min(budget, static_cast<std::size_t>(left));
+            }
             const Transform* viewer = w.alive(c.player) ? w.get<Transform>(c.player) : nullptr;
             // Baseline: the newest snapshot the client acknowledged that we still remember.
             const View* baseline = nullptr;
@@ -1278,6 +1395,7 @@ struct NetServer::Impl {
                 float priority;
             };
             std::vector<Candidate> cands;
+            std::uint32_t relevant_count = 0;
             for (auto& [id, tr] : tracked) {
                 const auto* ni = w.get<NetworkIdentityComponent>(tr.e);
                 const auto* xf = w.get<Transform>(tr.e);
@@ -1285,11 +1403,12 @@ struct NetServer::Impl {
                     tr.relevant_to.erase(c.id);
                     continue;
                 }
-                if (ni && ni->relevancy_radius > 0 && viewer && math::length(xf->position - viewer->position) > ni->relevancy_radius) {
+                if (!relevant(c, tr)) {
                     tr.relevant_to.erase(c.id);
                     continue;
                 }
                 tr.relevant_to.insert(c.id);
+                ++relevant_count;
                 auto& sent = c.sent[id];
                 const QState q = quantize(xf->position, xf->rotation);
                 if (options.delta_snapshots) {
@@ -1299,7 +1418,10 @@ struct NetServer::Impl {
                 } else {
                     if (sent.q == q && now - sent.at < kResendInterval) continue; // unchanged, resent each second
                 }
-                sent.priority += (ni ? ni->priority : 1.0f) * (tr.owner == c.id ? 4.0f : 1.0f);
+                float share = (ni ? ni->priority : 1.0f) * (tr.owner == c.id ? 4.0f : 1.0f);
+                if (options.priority_distance > 0 && viewer && tr.owner != c.id)
+                    share *= options.priority_distance / (options.priority_distance + math::length(xf->position - viewer->position));
+                sent.priority += share;
                 cands.push_back({id, q, sent.priority});
             }
             std::sort(cands.begin(), cands.end(), [](const Candidate& a, const Candidate& b) {
@@ -1325,9 +1447,8 @@ struct NetServer::Impl {
             std::uint16_t n = 0;
             std::uint32_t deferred = 0;
             for (const auto& cd : cands) {
-                constexpr std::size_t kEntryMax = 6 + 3 * 10 + 4 * 3;
                 auto& tr = tracked[cd.id];
-                if (sw.size() + kEntryMax > options.snapshot_budget || n == 0xFFFF) {
+                if (sw.size() + kEntryMax > budget || n == 0xFFFF) {
                     ++deferred;
                     ++tr.deferred;
                     continue;
@@ -1356,7 +1477,10 @@ struct NetServer::Impl {
             delta_snapshots += baseline_seq != 0;
             last_snapshot_bytes = static_cast<std::uint32_t>(sw.size());
             last_deferred = deferred;
+            c.relevant_count = relevant_count;
+            c.deferred_count = deferred;
         }
+        for (auto& [peer, c] : clients) c.meter.tick(now);
         record_poses(s);
         out_meter.tick(now);
         // Flush what this tick produced now; anything that arrives meanwhile is handled next tick.
@@ -1540,6 +1664,11 @@ std::vector<ClientDiagnostics> NetServer::client_diagnostics() const {
         d.rewinds_clamped = c.rewinds_clamped;
         d.violations = c.violations;
         d.encrypted = ps.encrypted;
+        d.send_kbps = c.meter.kbps;
+        d.relevant_entities = c.relevant_count;
+        d.entities_deferred = c.deferred_count;
+        d.snapshots_throttled = c.throttled;
+        d.state_catchups = c.catchups;
         out.push_back(std::move(d));
     }
     for (const auto& h : m.held) {

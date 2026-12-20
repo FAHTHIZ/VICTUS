@@ -111,8 +111,27 @@ struct ProjectSettings {
         kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers,
         kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers,
         kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers};
+    // Multiplayer replication (\"network\" section, ADR-0506): applied by Studio's Play as host,
+    // `victus serve` and the player's --host. Defaults match net::ServerOptions.
+    struct Network {
+        float snapshot_rate{30.0f};          // transform snapshots per second per client (1-120)
+        int snapshot_budget{1200};           // bytes per snapshot packet (200-60000)
+        float client_bandwidth_kbps{0.0f};   // outgoing cap per client; 0 = unlimited
+        float priority_distance{0.0f};       // metres at which snapshot priority halves; 0 = off
+        friend bool operator==(const Network&, const Network&) = default;
+    } network;
     json::Value extra = json::Value::object(); // unknown keys preserved verbatim
 };
+
+// Copies the project's replication settings onto a net::ServerOptions (a template so the
+// project module does not depend on networking).
+template <typename ServerOptions>
+void apply_network_settings(const ProjectSettings& s, ServerOptions& o) {
+    o.snapshot_rate = s.network.snapshot_rate;
+    o.snapshot_budget = static_cast<std::uint32_t>(s.network.snapshot_budget);
+    o.client_bandwidth_kbps = s.network.client_bandwidth_kbps;
+    o.priority_distance = s.network.priority_distance;
+}
 
 struct TemplateInfo {
     std::string id;           // "3d", "2d", "simulation"

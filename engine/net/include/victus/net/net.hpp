@@ -55,8 +55,10 @@ inline constexpr std::uint16_t kAllClients = 0xFFFF;
 struct NetworkIdentityComponent {
     bool player_template{false};
     bool replicate_transform{true};
-    float relevancy_radius{0.0f}; // transforms are sent to clients whose player is within this
-                                  // distance; 0 = always relevant
+    float relevancy_radius{0.0f}; // transforms, network variables and replicated components are
+                                  // sent to clients whose player is within this distance (the
+                                  // owner always; state catches up on re-entry, ADR-0506);
+                                  // 0 = always relevant
     float priority{1.0f};         // relative share of the snapshot budget
     friend bool operator==(const NetworkIdentityComponent&, const NetworkIdentityComponent&) = default;
 };
@@ -264,6 +266,12 @@ struct ClientDiagnostics {
     std::uint64_t rewinds_clamped{0}; // of those, view times outside [now - max_rewind, now]
     std::uint32_t violations{0};    // malformed or over-limit payloads so far
     bool encrypted{false};
+    // Interest management and bandwidth (ADR-0506).
+    float send_kbps{0};              // rolling one-second average of what the server sent it
+    std::uint32_t relevant_entities{0}; // networked entities relevant to it in the last snapshot
+    std::uint32_t entities_deferred{0}; // of those, left out of the last snapshot by the budget
+    std::uint64_t snapshots_throttled{0}; // snapshots skipped because its bandwidth was used up
+    std::uint64_t state_catchups{0};  // variable/component states sent when an entity became relevant
 };
 
 // Lag compensation (ADR-0271): which past moment a shot is tested against.
@@ -367,6 +375,16 @@ struct ServerOptions {
     std::uint16_t max_clients{8};
     float snapshot_rate{30.0f};       // snapshots per second per client
     std::uint32_t snapshot_budget{1200}; // bytes per snapshot packet (excess entities deferred)
+    // Interest management and bandwidth (ADR-0506).
+    // Outgoing cap per client in kilobits per second, counting everything sent to it (snapshots,
+    // reliable variables, components, messages). Reliable traffic is never dropped; it uses up
+    // the allowance first and snapshots shrink (or skip a beat) to fit what is left. Bursts of up
+    // to a quarter second are allowed. 0 = unlimited (only snapshot_budget applies).
+    float client_bandwidth_kbps{0.0f};
+    // Distance (m) at which an entity's snapshot priority halves: the share it gets is scaled by
+    // priority_distance / (priority_distance + distance to the client's player), so nearby
+    // entities update more often when the budget is tight. 0 = distance does not matter.
+    float priority_distance{0.0f};
     std::uint32_t input_buffer{4};    // max queued input frames per client before catch-up
     float message_rate{60.0f};        // reliable client messages per second allowed (burst = rate)
     std::uint32_t max_violations{20}; // malformed payloads before a client is kicked
