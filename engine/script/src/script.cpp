@@ -280,6 +280,9 @@ void open_victus_libs(lua_State* L) {
     register_lib(L, "log", log_fns);
     const luaL_Reg physics_fns[] = {{"available", physics_available},
                                     {"raycast", physics_raycast},
+                                    {"layer", physics_layer},
+                                    {"mask", physics_mask},
+                                    {"layer_name", physics_layer_name},
                                     {"raycast2d", physics_raycast2d},
                                     {"overlap_sphere", physics_overlap_sphere},
                                     {"overlap_box", physics_overlap_box},

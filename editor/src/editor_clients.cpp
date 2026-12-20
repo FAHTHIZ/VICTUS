@@ -79,6 +79,7 @@ void Editor::start_editor_clients() {
             so.input_map = project_->settings().input;
             so.save_version = project_->settings().save_version;
             so.default_locale = project_->settings().default_locale;
+            so.physics_layer_names = project_->settings().physics_layer_names;
             so.script_api = project_->settings().script_api;
             so.save_directory = project_->dev_save_directory();
             so.project_root = project_->root(); // level travel loads project scenes (ADR-0259)
