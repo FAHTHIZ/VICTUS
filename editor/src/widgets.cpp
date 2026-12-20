@@ -425,6 +425,11 @@ void draw_icon(ImDrawList* dl, Icon icon, ImVec2 min, float size, ImU32 col) {
         }
         pen.disc(0.5f, 0.5f, 0.06f);
         break;
+    case Icon::Unlock: // Lock with the shackle raised and open on the right
+        pen.fill(0.2f, 0.46f, 0.8f, 0.88f, 0.06f);
+        pen.arc(0.5f, 0.3f, 0.2f, kPi, 1.75f * kPi, 0.1f);
+        pen.line(0.3f, 0.3f, 0.3f, 0.46f, 0.1f);
+        break;
     }
 }
 

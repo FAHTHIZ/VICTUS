@@ -777,6 +777,9 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Delete", "Del", false, !selection_.empty())) delete_selected();
         if (ImGui::MenuItem("Frame Selected", "F", false, !selection_.empty())) frame_selected();
         if (ImGui::MenuItem("Drop to Floor", "End", false, editing && !selection_.empty())) drop_to_floor();
+        if (ImGui::MenuItem("Hide Selected in Studio", "H", false, editing && !selection_.empty())) toggle_hide_selected();
+        if (ImGui::MenuItem("Show All Hidden", "Alt+H", false, editing)) show_all_editor_hidden();
+        if (ImGui::MenuItem("Unlock All", nullptr, false, editing)) unlock_all_editor_locked();
         if (ImGui::BeginMenu("Camera Bookmarks", project_.has_value())) {
             const std::vector<int> used = camera_bookmark_slots();
             for (int i = 1; i <= 9; ++i) {
@@ -1474,7 +1477,8 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
     // Only top-level entities start expanded, so deep trees (a character's bones) stay tidy;
     // a search, or selecting something inside a collapsed branch, opens the way to it.
     ImGuiTreeNodeFlags flags =
-        ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth;
+        ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth |
+        ImGuiTreeNodeFlags_AllowOverlap; // the eye and lock toggles sit on the row
     if (depth == 0) flags |= ImGuiTreeNodeFlags_DefaultOpen;
     if (kids.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
     else if (filtering || hierarchy_reveal_.contains(id)) ImGui::SetNextItemOpen(true);
@@ -1563,7 +1567,46 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
             if (auto st = revert_prefab(inst_root); !st) notify("Revert failed: " + st.error().message, true);
         }
         if (ImGui::MenuItem("Unpack Prefab", nullptr, false, !inst_root.is_null())) unpack_prefab(inst_root);
+        ImGui::Separator();
+        // Editor-only (audit E2): never changes the scene or the game.
+        if (ImGui::MenuItem("Hide in Studio", nullptr, editor_hidden_self(e))) set_editor_hidden(e, !editor_hidden_self(e));
+        if (ImGui::MenuItem("Lock in Studio", nullptr, editor_locked_self(e))) set_editor_locked(e, !editor_locked_self(e));
         ImGui::EndPopup();
+    }
+    {
+        // Eye and lock toggles at the right edge of the row. Inherited state (from a hidden or
+        // locked parent) shows dimmed; the toggle always edits this entity's own state.
+        const bool hid_self = editor_hidden_self(e), lock_self = editor_locked_self(e);
+        const bool hid = hid_self || is_editor_hidden(e), lock = lock_self || is_editor_locked(e);
+        const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
+        const float sz = icon_size;
+        const float right = rmax.x; // the row spans the available width
+        const float y = rmin.y + (rmax.y - rmin.y - sz) * 0.5f;
+        const ImVec2 saved = ImGui::GetCursorScreenPos();
+        const auto toggle = [&](const char* button_id, float x, kit::Icon on, kit::Icon off, bool state, bool self,
+                                const char* tip) {
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            const bool clicked = ImGui::InvisibleButton(button_id, ImVec2(sz, sz));
+            const bool hov = ImGui::IsItemHovered();
+            // Off state is quiet until hovered so the tree stays readable.
+            if (state || hov) {
+                const ImVec4 c = !state ? ui::tokens::kTextMuted : self ? ui::tokens::kText : ui::tokens::kTextMuted;
+                kit::draw_icon(ImGui::GetWindowDrawList(), state ? on : off, ImVec2(x, y), sz, ImGui::GetColorU32(c));
+            }
+            if (hov) ImGui::SetTooltip("%s", tip);
+            return clicked;
+        };
+        if (toggle("##hide", right - 2 * sz - ui::tokens::kSpace1, kit::Icon::EyeOff, kit::Icon::Eye, hid, hid_self,
+                   hid_self ? "Hidden in Studio (the game still shows it). Click to show"
+                   : hid    ? "Hidden because a parent is hidden"
+                            : "Hide in Studio only"))
+            set_editor_hidden(e, !hid_self);
+        if (toggle("##lock", right - sz, kit::Icon::Lock, kit::Icon::Unlock, lock, lock_self,
+                   lock_self ? "Locked: cannot be picked in the viewport. Click to unlock"
+                   : lock    ? "Locked because a parent is locked"
+                             : "Lock: stop picking it in the viewport"))
+            set_editor_locked(e, !lock_self);
+        ImGui::SetCursorScreenPos(saved);
     }
     if (open) {
         for (const Entity c : kids)
@@ -3272,6 +3315,10 @@ void Editor::handle_shortcuts() {
     if (!mouse_nav && !assets_focused_ && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) delete_selected();
     if (!mouse_nav && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) frame_selected();
     if (!mouse_nav && editing && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_End, false)) drop_to_floor();
+    if (!mouse_nav && editing && !io.WantTextInput && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        if (io.KeyAlt) show_all_editor_hidden();
+        else toggle_hide_selected();
+    }
     if (!mouse_nav) camera_bookmark_shortcuts();
     gizmo_shortcuts();
 }

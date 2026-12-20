@@ -104,6 +104,7 @@ std::size_t Editor::box_select(math::Vec2 a, math::Vec2 b, math::Vec2 size, bool
         const render::Camera2D cam = camera_.camera2d(size.y);
         s.world().each<WorldTransform>([&](Entity e, const WorldTransform& wt) {
             if (!s.world().has<SpriteComponent>(e) && !s.world().has<tilemap::TilemapComponent>(e)) return;
+            if (is_editor_unpickable(e)) return;
             const math::Vec3 p = wt.matrix.transform_point({0, 0, 0});
             if (inside(cam.world_to_screen({p.x, p.y}, size.x, size.y))) hits.push_back(e);
         });
@@ -111,6 +112,7 @@ std::size_t Editor::box_select(math::Vec2 a, math::Vec2 b, math::Vec2 size, bool
         const render::Camera3D cam = camera_.camera3d();
         const math::Mat4 vp = cam.projection(size.x / size.y) * cam.view;
         s.world().each<WorldTransform>([&](Entity e, const WorldTransform& wt) {
+            if (is_editor_unpickable(e)) return;
             bool has_mesh = false;
             const math::Aabb box = entity_bounds(e, &has_mesh);
             if (!has_mesh && !s.world().has<CameraComponent>(e) && !s.world().has<LightComponent>(e)) return;

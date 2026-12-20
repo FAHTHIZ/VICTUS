@@ -1173,6 +1173,19 @@ public:
     // Ctrl+Shift+N stores, Ctrl+N recalls. Return false without a project, for a bad slot or an empty one.
     bool store_camera_bookmark(int slot);
     bool recall_camera_bookmark(int slot);
+    // Editor-only hide and lock (audit E2): Studio-only, per scene, in .victus/scene_visibility.json.
+    // Hidden entities and their children are not drawn in the edit-mode viewport and cannot be picked;
+    // locked ones cannot be picked or box-selected in the viewport. Neither changes the scene or the game.
+    void set_editor_hidden(scene::Entity e, bool hidden);
+    void set_editor_locked(scene::Entity e, bool locked);
+    [[nodiscard]] bool editor_hidden_self(scene::Entity e);
+    [[nodiscard]] bool editor_locked_self(scene::Entity e);
+    [[nodiscard]] bool is_editor_hidden(scene::Entity e); // self or an ancestor
+    [[nodiscard]] bool is_editor_locked(scene::Entity e); // self or an ancestor
+    void show_all_editor_hidden();
+    // H in Studio: hides the selection, or shows it again when all of it is hidden already.
+    void toggle_hide_selected();
+    void unlock_all_editor_locked();
     [[nodiscard]] std::vector<int> camera_bookmark_slots() const;
     // Selects from the primary selection to `to` in hierarchy order (Shift+click); `to` becomes primary.
     void select_range(scene::Entity to);
@@ -2038,6 +2051,20 @@ private:
     EditorCamera camera_;
     [[nodiscard]] std::string camera_bookmark_scene_key() const;
     void camera_bookmark_shortcuts();
+    void sync_scene_visibility();
+    void save_scene_visibility();
+    [[nodiscard]] bool is_editor_unpickable(scene::Entity e);
+    struct HiddenDrawables {
+        std::vector<bool*> flags;
+        HiddenDrawables() = default;
+        HiddenDrawables(const HiddenDrawables&) = delete;
+        HiddenDrawables& operator=(const HiddenDrawables&) = delete;
+        ~HiddenDrawables();
+    };
+    void hide_editor_hidden(HiddenDrawables& out);
+    std::unordered_set<Uuid, UuidHash> editor_hidden_, editor_locked_;
+    std::string visibility_project_; // root folder of the project the sets belong to
+    std::string visibility_key_;
     render::Camera2D last_cam2d_;
     std::unique_ptr<project::RecentProjects> recent_;
     std::shared_ptr<log::RingSink> log_sink_;
