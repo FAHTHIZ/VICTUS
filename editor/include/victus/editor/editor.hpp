@@ -742,6 +742,13 @@ public:
     // Whole-terrain operations (undoable): regenerate the heights, repaint the splat map.
     Status generate_terrain(scene::Entity terrain, const terrain::GenerateSettings& settings);
     Status auto_paint_terrain(scene::Entity terrain, const terrain::AutoPaintSettings& settings = {});
+    // Heightmap interchange (audit T1): import resamples a .png/.r16/.raw over the terrain's
+    // heights (paint, foliage and holes kept; one undo step); export writes the current heights
+    // as 16-bit greyscale PNG or raw. An empty export path writes
+    // <project>/exports/heightmaps/<terrain entity name>.png and returns the path used.
+    Status import_terrain_heightmap(scene::Entity terrain, const std::filesystem::path& file,
+                                    const terrain::HeightmapImport& settings = {});
+    Result<std::filesystem::path> export_terrain_heightmap(scene::Entity terrain, std::filesystem::path file = {});
     // Heightfields edited since the last save.
     [[nodiscard]] std::size_t unsaved_terrains() const noexcept { return dirty_terrains_.size(); }
     // Writes a new surface shader from the template (default "shaders/Surface.vshader", made
@@ -1178,11 +1185,32 @@ public:
     // Every entity in hierarchy (depth-first) order.
     [[nodiscard]] std::vector<scene::Entity> hierarchy_order();
 
+    // ---- component clipboard (Inspector right-click on a component header; audit E4) ----
+    // `type` is the component's serialized name (e.g. "Light", "RigidBody"). Copy keeps the
+    // values in Studio (and as JSON text on the system clipboard); Paste Values overwrites the
+    // same component on `e`, or adds it when missing; Reset restores a freshly added
+    // component's values. Paste and Reset are one undo step each and mark prefab overrides.
+    bool copy_component(scene::Entity e, std::string_view type);
+    [[nodiscard]] bool can_paste_component(scene::Entity e, std::string_view type = {});
+    [[nodiscard]] Status paste_component(scene::Entity e);
+    [[nodiscard]] Status reset_component(scene::Entity e, std::string_view type);
+    [[nodiscard]] const std::string& component_clipboard_type() const noexcept { return component_clipboard_type_; }
+
     // ---- play mode ----
     void play();
     void pause();
     void stop();
     [[nodiscard]] PlayState play_state() const noexcept { return play_state_; }
+    // Advances a paused game by one fixed step (1/60 s by default) and stays paused (Play > Step
+    // Frame, F6). Not available while hosting a network session or stopped in the debugger.
+    // Returns false when nothing was stepped.
+    bool step_frame();
+    [[nodiscard]] bool can_step_frame() const noexcept;
+    // Game time multiplier for offline Play (0.05-4; Play > Time Scale). Recordings store the
+    // scaled time, so replays match. Network play always runs at 1x (clients would fall out of sync).
+    void set_play_time_scale(float scale) noexcept;
+    [[nodiscard]] float play_time_scale() const noexcept { return play_time_scale_; }
+    [[nodiscard]] float effective_play_time_scale() const noexcept;
     // The project's saved mix (victus.project "audio", ADR-0458): applied when the Studio's audio
     // starts, and the mixer survives Play.
     [[nodiscard]] audio::Mix project_audio_mix() const;
@@ -1944,6 +1972,12 @@ private:
     [[nodiscard]] physics::CollisionMeshCache* collider_meshes();
     bool focus_viewport_{false};
     PlayState play_state_{PlayState::Editing};
+    std::string component_clipboard_type_;
+    json::Value component_clipboard_;
+    std::vector<std::function<void()>> pending_component_ops_;
+    void component_card_menu(scene::Entity e, std::string_view type);
+    void run_pending_component_ops();
+    float play_time_scale_{1.0f};
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();
@@ -2334,6 +2368,7 @@ private:
     bool show_terrain_tools_{true};
     std::optional<terrain::TerrainHit> terrain_hover_;
     terrain::GenerateSettings terrain_generate_;
+    terrain::HeightmapImport terrain_heightmap_import_;
     std::unordered_set<Uuid, UuidHash> dirty_terrains_;
     TileBrush tile_brush_;
     TileStroke tile_stroke_;

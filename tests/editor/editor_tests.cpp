@@ -24,6 +24,7 @@
 #include "victus/tilemap/tilemap.hpp"
 #include "victus/particles/effects.hpp"
 #include "victus/particles/particles.hpp"
+#include <limits>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <fstream>
@@ -3763,4 +3764,195 @@ TEST_CASE("editor: effect preview scrubs deterministically to any time (ADR-0485
     CHECK(ed.effect_preview_time() == doctest::Approx(0.6f).epsilon(0.001));
     h.frames(2); // the overlay with its scrub bar draws
     CHECK(json::stringify(s.save(), false) == saved_before);
+}
+
+TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Step", "Step", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    CHECK_FALSE(ed.can_step_frame()); // editing
+    CHECK_FALSE(ed.step_frame());
+    ed.play();
+    h.frames(3);
+    CHECK_FALSE(ed.can_step_frame()); // playing
+    ed.pause();
+    const auto steps0 = ed.play_simulation().fixed_steps();
+    h.frames(10); // paused: the game does not advance
+    CHECK(ed.play_simulation().fixed_steps() == steps0);
+    REQUIRE(ed.can_step_frame());
+    CHECK(ed.step_frame());
+    CHECK(ed.play_simulation().fixed_steps() == steps0 + 1);
+    CHECK(ed.play_state() == editor::PlayState::Paused);
+    CHECK(ed.step_frame());
+    CHECK(ed.play_simulation().fixed_steps() == steps0 + 2);
+
+    // Time scale: 60 frames of 1/60 s at 0.5x advance about 30 fixed steps, at 2x about 120.
+    ed.set_play_time_scale(0.5f);
+    CHECK(ed.effective_play_time_scale() == doctest::Approx(0.5f));
+    CHECK(ed.step_frame()); // a single step ignores the scale
+    CHECK(ed.play_simulation().fixed_steps() == steps0 + 3);
+    ed.play();
+    auto before = ed.play_simulation().fixed_steps();
+    h.frames(60);
+    const auto half = ed.play_simulation().fixed_steps() - before;
+    MESSAGE("0.5x: " << half << " fixed steps in 60 frames");
+    CHECK(half >= 29);
+    CHECK(half <= 31);
+    ed.set_play_time_scale(2.0f);
+    before = ed.play_simulation().fixed_steps();
+    h.frames(60);
+    const auto twice = ed.play_simulation().fixed_steps() - before;
+    MESSAGE("2x: " << twice << " fixed steps in 60 frames");
+    CHECK(twice >= 119);
+    CHECK(twice <= 121);
+    ed.set_play_time_scale(100.0f);
+    CHECK(ed.play_time_scale() == doctest::Approx(4.0f));
+    ed.set_play_time_scale(0.0f);
+    CHECK(ed.play_time_scale() == doctest::Approx(0.05f));
+    ed.set_play_time_scale(std::numeric_limits<float>::quiet_NaN());
+    CHECK(ed.play_time_scale() == doctest::Approx(1.0f));
+    ed.stop();
+    CHECK_FALSE(ed.step_frame());
+    h.frames(1);
+}
+
+TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Clip", "Clip", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const Entity a = ed.create_entity(editor::Primitive::PointLight);
+    const Entity b = ed.create_entity(editor::Primitive::PointLight);
+    const Entity cube = ed.create_entity(editor::Primitive::Cube);
+    const float default_intensity = s.world().get<LightComponent>(b)->intensity;
+    s.world().get<LightComponent>(a)->intensity = 7.5f;
+    s.world().get<LightComponent>(a)->range = 3.25f;
+    s.world().get<LightComponent>(a)->color = {1.0f, 0.2f, 0.1f, 1.0f};
+
+    CHECK_FALSE(ed.can_paste_component(b));
+    CHECK_FALSE(ed.paste_component(b).ok()); // nothing copied
+    CHECK_FALSE(ed.copy_component(cube, "Light")); // cube has no light
+    CHECK_FALSE(ed.copy_component(a, "NoSuchComponent"));
+    REQUIRE(ed.copy_component(a, "Light"));
+    CHECK(ed.component_clipboard_type() == "Light");
+    CHECK(ed.can_paste_component(b, "Light"));
+    CHECK_FALSE(ed.can_paste_component(b, "Transform"));
+    CHECK(std::string(ImGui::GetClipboardText()).find("\"victus_component\":\"Light\"") != std::string::npos);
+
+    const auto undo_before = ed.undo_stack().size();
+    REQUIRE(ed.paste_component(b).ok());
+    CHECK(s.world().get<LightComponent>(b)->intensity == doctest::Approx(7.5f));
+    CHECK(s.world().get<LightComponent>(b)->range == doctest::Approx(3.25f));
+    CHECK(s.world().get<LightComponent>(b)->color.g == doctest::Approx(0.2f));
+    CHECK(ed.undo_stack().size() == undo_before + 1);
+    CHECK(ed.undo_stack().next_undo()->label == "Paste Light Values");
+    ed.undo();
+    {
+        const Entity b2 = s.find(s.uuid(b));
+        REQUIRE_FALSE(b2.is_null());
+        CHECK(s.world().get<LightComponent>(b2)->intensity == doctest::Approx(default_intensity));
+    }
+
+    // Pasting onto an entity without the component adds it, as one undo step.
+    REQUIRE(ed.paste_component(cube).ok());
+    REQUIRE(s.world().has<LightComponent>(cube));
+    CHECK(s.world().get<LightComponent>(cube)->intensity == doctest::Approx(7.5f));
+    CHECK(ed.undo_stack().next_undo()->label == "Paste Light");
+    ed.undo();
+    CHECK_FALSE(s.world().has<LightComponent>(s.find(s.uuid(cube))));
+
+    // Reset restores a freshly added component's values.
+    REQUIRE(ed.reset_component(a, "Light").ok());
+    CHECK(s.world().get<LightComponent>(a)->intensity == doctest::Approx(default_intensity));
+    CHECK(ed.undo_stack().next_undo()->label == "Reset Light");
+    CHECK_FALSE(ed.reset_component(a, "NoSuchComponent").ok());
+    CHECK_FALSE(ed.reset_component(cube, "Light").ok());
+
+    // Values the serializer omits at their default are still copied (no stale values).
+    s.world().get<LightComponent>(a)->baked = true;
+    REQUIRE(ed.copy_component(b, "Light"));
+    REQUIRE(ed.paste_component(a).ok());
+    CHECK_FALSE(s.world().get<LightComponent>(a)->baked);
+
+    // Transform too: reset returns to the origin with no rotation and unit scale.
+    s.world().get<Transform>(a)->position = {4, 5, 6};
+    s.world().get<Transform>(a)->scale = {2, 2, 2};
+    REQUIRE(ed.reset_component(a, "Transform").ok());
+    CHECK(s.world().get<Transform>(a)->position.x == doctest::Approx(0.0f));
+    CHECK(s.world().get<Transform>(a)->scale.y == doctest::Approx(1.0f));
+    h.frames(2);
+}
+
+TEST_CASE("editor: terrain heightmap import and export round trip with undo (audit T1)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Heights", "Heights", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    auto made = ed.create_terrain();
+    REQUIRE(made.ok());
+    const Entity t = *made;
+    h.frames(2);
+    Scene& s = ed.edit_scene();
+    auto data = s.world().get<terrain::TerrainRuntime>(t)->data;
+    REQUIRE(data);
+    const auto original = data->heights;
+    const auto splat = data->splat;
+
+    // A 65 x 65 raw ramp from an external tool, resampled onto the 129 x 129 terrain.
+    std::vector<std::uint8_t> raw(65 * 65 * 2);
+    for (std::uint32_t z = 0; z < 65; ++z)
+        for (std::uint32_t x = 0; x < 65; ++x) {
+            const auto v = static_cast<std::uint16_t>(x * 65535 / 64);
+            raw[2 * (z * 65 + x)] = static_cast<std::uint8_t>(v & 0xff);
+            raw[2 * (z * 65 + x) + 1] = static_cast<std::uint8_t>(v >> 8);
+        }
+    const auto rawfile = h.dir / "ramp.r16";
+    REQUIRE(fs::write_atomic(rawfile, raw).ok());
+    const std::size_t undo_before = ed.undo_stack().size();
+    REQUIRE(ed.import_terrain_heightmap(t, rawfile).ok());
+    CHECK(ed.undo_stack().size() == undo_before + 1);
+    CHECK(data->heights[data->index(0, 10)] == doctest::Approx(0.0f));
+    CHECK(data->heights[data->index(128, 10)] == doctest::Approx(1.0f));
+    CHECK(data->heights[data->index(64, 10)] == doctest::Approx(0.5f).epsilon(0.001));
+    CHECK(data->splat == splat);
+    CHECK(ed.unsaved_terrains() == 1);
+    h.frames(2); // chunks rebuild from the new heights
+
+    // Export to the default location and read it back losslessly.
+    auto out = ed.export_terrain_heightmap(t);
+    REQUIRE(out.ok());
+    CHECK(out->filename() == "Terrain.png");
+    CHECK(out->parent_path().filename() == "heightmaps");
+    auto back = terrain::import_heightmap_file(*out);
+    REQUIRE(back.ok());
+    CHECK(back->resolution == 129);
+    float diff = 0;
+    for (std::size_t i = 0; i < back->heights.size(); ++i) diff = std::max(diff, std::abs(back->heights[i] - data->heights[i]));
+    CHECK(diff <= 1.0f / 65535.0f);
+
+    ed.undo();
+    CHECK(data->heights == original);
+    ed.redo();
+    CHECK(data->heights[data->index(128, 10)] == doctest::Approx(1.0f));
+
+    // Bad files leave the terrain and the undo stack alone.
+    const auto junk = h.dir / "junk.png";
+    REQUIRE(fs::write_atomic(junk, std::vector<std::uint8_t>{1, 2, 3}).ok());
+    const std::size_t undo_now = ed.undo_stack().size();
+    CHECK_FALSE(ed.import_terrain_heightmap(t, junk).ok());
+    CHECK_FALSE(ed.import_terrain_heightmap(t, h.dir / "missing.r16").ok());
+    CHECK(ed.undo_stack().size() == undo_now);
+    CHECK_FALSE(ed.export_terrain_heightmap(t, h.dir / "x.bmp").ok());
+    ed.play();
+    h.frames(1);
+    CHECK_FALSE(ed.import_terrain_heightmap(t, rawfile).ok());
+    ed.stop();
 }

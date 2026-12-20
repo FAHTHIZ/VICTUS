@@ -263,6 +263,9 @@ std::vector<EditorCommand> Editor::commands() {
     add("Play: Play", "Ctrl+P", project_.has_value() && play_state_ != PlayState::Playing, [this] { play(); });
     add("Play: Pause", {}, play_state_ == PlayState::Playing, [this] { pause(); });
     add("Play: Stop", "Ctrl+P", !editing, [this] { stop(); });
+    add("Play: Step Frame", "F6", can_step_frame(), [this] { (void)step_frame(); });
+    for (const float k : {0.25f, 0.5f, 1.0f, 2.0f})
+        add(std::format("Play: Time Scale {}x", k), {}, true, [this, k] { set_play_time_scale(k); });
     add("Play: Play as Host", {}, editing && project_.has_value(), [this] { play_host(); });
 
     // Entities of the scene shown in the panels: select and frame.

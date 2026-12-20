@@ -12,6 +12,7 @@ add_library(victus_editor_core STATIC
     src/command_palette.cpp
     src/autosave.cpp
     src/selection.cpp
+    src/component_clipboard.cpp
     src/material_panel.cpp
     src/graph_panel.cpp
     src/sprite_sheets.cpp

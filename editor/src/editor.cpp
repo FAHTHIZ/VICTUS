@@ -1517,6 +1517,7 @@ std::vector<std::filesystem::path> Editor::captures() const {
 }
 
 void Editor::tick_play(float dt) {
+    if (!replay_) dt *= effective_play_time_scale(); // replays use the recorded (already scaled) time
     // Fixed-step interpolation (ADR-0432) only for live, offline play on a real-time clock:
     // recordings, replays and network sessions compare or send exact simulated poses.
     sim_.interpolate = play_interpolation_ && !replay_ && !recording_ && !play_server_ && play_clients_.empty();
@@ -1785,6 +1786,31 @@ void Editor::set_game_input_override(gameplay::InputSource* input) {
 
 void Editor::pause() {
     if (play_state_ == PlayState::Playing) play_state_ = PlayState::Paused;
+}
+
+bool Editor::can_step_frame() const noexcept {
+    return play_state_ == PlayState::Paused && play_scene_ && !play_server_ && play_clients_.empty() && !debug_stopped() &&
+           !(replay_ && (replay_->done() || replay_->diverged()));
+}
+
+bool Editor::step_frame() {
+    if (!can_step_frame()) return false;
+    // One fixed step of game time; the time scale does not apply to a single step.
+    const float saved = play_time_scale_;
+    play_time_scale_ = 1.0f;
+    tick_play(sim_.fixed_dt());
+    play_time_scale_ = saved;
+    if (play_state_ == PlayState::Playing) play_state_ = PlayState::Paused;
+    return true;
+}
+
+void Editor::set_play_time_scale(float scale) noexcept {
+    if (!(scale == scale)) scale = 1.0f; // NaN
+    play_time_scale_ = std::clamp(scale, 0.05f, 4.0f);
+}
+
+float Editor::effective_play_time_scale() const noexcept {
+    return (play_server_ || !play_clients_.empty()) ? 1.0f : play_time_scale_;
 }
 
 void Editor::stop() {
