@@ -563,3 +563,10 @@ victus_add_test(victus_procgen_tests
     SOURCES procgen/city_tests.cpp procgen/tree_tests.cpp
     DEPS VICTUS::Procgen VICTUS::Traffic VICTUS::Animation VICTUS::Physics VICTUS::Scene VICTUS::Core
     LABELS procgen)
+
+# Golden images must not depend on the fonts installed on the test machine (ADR-0498).
+foreach(_victus_fixed_fonts victus_gpu_tests victus_editor_tests victus_studio_tests victus_editor_tools_tests)
+    if(TEST ${_victus_fixed_fonts})
+        set_property(TEST ${_victus_fixed_fonts} APPEND PROPERTY ENVIRONMENT VICTUS_SYSTEM_FONTS=0)
+    endif()
+endforeach()

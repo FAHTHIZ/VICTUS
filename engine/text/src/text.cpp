@@ -168,6 +168,42 @@ struct Shaper {
 
 // --- Font ----------------------------------------------------------------------------------------
 
+namespace {
+// Reads metrics from the face in `im.blob` (already set); shared by create and create_from_file.
+Result<void> init_face(Font& f, Font::Impl& im, unsigned index, const std::string& name, int& upem, int& ascent, int& descent,
+                       std::uint32_t& glyphs) {
+    if (hb_face_count(im.blob) == 0) return make_error(ErrorCode::ParseError, "'" + name + "' is not a TrueType/OpenType font");
+    if (index >= hb_face_count(im.blob))
+        return make_error(ErrorCode::InvalidArgument, "'" + name + "' has no face " + std::to_string(index));
+    (void)f;
+    im.face = hb_face_create(im.blob, index);
+    glyphs = hb_face_get_glyph_count(im.face);
+    upem = static_cast<int>(hb_face_get_upem(im.face));
+    if (glyphs == 0 || upem < 16 || upem > 16384)
+        return make_error(ErrorCode::ParseError, "font '" + name + "' has no glyphs or an invalid units-per-em");
+    // hhea ascent/descent: the metric stb_truetype (and so Dear ImGui) uses for "pixel height".
+    hb_blob_t* hhea = hb_face_reference_table(im.face, HB_TAG('h', 'h', 'e', 'a'));
+    unsigned len = 0;
+    const char* h = hb_blob_get_data(hhea, &len);
+    if (h && len >= 36) {
+        ascent = read_i16(h + 4);
+        descent = read_i16(h + 6);
+    } else {
+        ascent = upem * 4 / 5;
+        descent = -upem / 5;
+    }
+    hb_blob_destroy(hhea);
+    if (ascent - descent <= 0) {
+        ascent = upem * 4 / 5;
+        descent = -upem / 5;
+    }
+    im.font = hb_font_create(im.face);
+    hb_font_set_scale(im.font, upem, upem); // positions in font units
+    hb_font_make_immutable(im.font);
+    return {};
+}
+} // namespace
+
 Result<std::shared_ptr<Font>> Font::create(std::span<const std::uint8_t> data, std::string name, bool copy) {
     if (data.size() < 12) return make_error(ErrorCode::ParseError, "font '" + name + "' is too small to be a font");
     if (data.size() > kMaxFontBytes) return make_error(ErrorCode::LimitExceeded, "font '" + name + "' is larger than 64 MiB");
@@ -182,32 +218,32 @@ Result<std::shared_ptr<Font>> Font::create(std::span<const std::uint8_t> data, s
     Impl& im = *f->impl_;
     im.blob = hb_blob_create(reinterpret_cast<const char*>(bytes.data()), static_cast<unsigned>(bytes.size()),
                              HB_MEMORY_MODE_READONLY, nullptr, nullptr);
-    if (hb_face_count(im.blob) == 0) return make_error(ErrorCode::ParseError, "'" + f->name_ + "' is not a TrueType/OpenType font");
-    im.face = hb_face_create(im.blob, 0);
-    f->glyphs_ = hb_face_get_glyph_count(im.face);
-    f->upem_ = static_cast<int>(hb_face_get_upem(im.face));
-    if (f->glyphs_ == 0 || f->upem_ < 16 || f->upem_ > 16384)
-        return make_error(ErrorCode::ParseError, "font '" + f->name_ + "' has no glyphs or an invalid units-per-em");
-    // hhea ascent/descent: the metric stb_truetype (and so Dear ImGui) uses for "pixel height".
-    hb_blob_t* hhea = hb_face_reference_table(im.face, HB_TAG('h', 'h', 'e', 'a'));
-    unsigned len = 0;
-    const char* h = hb_blob_get_data(hhea, &len);
-    if (h && len >= 36) {
-        f->ascent_ = read_i16(h + 4);
-        f->descent_ = read_i16(h + 6);
-    } else {
-        f->ascent_ = f->upem_ * 4 / 5;
-        f->descent_ = -f->upem_ / 5;
-    }
-    hb_blob_destroy(hhea);
-    if (f->ascent_ - f->descent_ <= 0) {
-        f->ascent_ = f->upem_ * 4 / 5;
-        f->descent_ = -f->upem_ / 5;
-    }
-    im.font = hb_font_create(im.face);
-    hb_font_set_scale(im.font, f->upem_, f->upem_); // positions in font units
-    hb_font_make_immutable(im.font);
+    if (auto r = init_face(*f, im, 0, f->name_, f->upem_, f->ascent_, f->descent_, f->glyphs_); !r) return std::move(r).error();
     return f;
+}
+
+Result<std::shared_ptr<Font>> Font::create_from_file(const std::string& path, unsigned face_index) {
+    std::shared_ptr<Font> f(new Font());
+    f->name_ = face_index ? path + "#" + std::to_string(face_index) : path;
+    f->impl_ = std::make_unique<Impl>();
+    Impl& im = *f->impl_;
+    im.blob = hb_blob_create_from_file_or_fail(path.c_str());
+    if (!im.blob) return make_error(ErrorCode::IoError, "cannot read font file '" + path + "'");
+    const unsigned size = hb_blob_get_length(im.blob);
+    if (size < 12) return make_error(ErrorCode::ParseError, "font '" + path + "' is too small to be a font");
+    // Collections hold several faces; their size limit is per file, mapped rather than copied.
+    if (size > 4 * kMaxFontBytes) return make_error(ErrorCode::LimitExceeded, "font file '" + path + "' is larger than 256 MiB");
+    if (auto r = init_face(*f, im, face_index, f->name_, f->upem_, f->ascent_, f->descent_, f->glyphs_); !r)
+        return std::move(r).error();
+    return f;
+}
+
+unsigned Font::face_count(const std::string& path) {
+    hb_blob_t* blob = hb_blob_create_from_file_or_fail(path.c_str());
+    if (!blob) return 0;
+    const unsigned n = hb_face_count(blob);
+    hb_blob_destroy(blob);
+    return n;
 }
 
 Font::~Font() = default;
@@ -221,6 +257,33 @@ std::uint16_t FontStack::face_for(char32_t cp) const noexcept {
     for (std::size_t i = 0; i < faces_.size(); ++i)
         if (faces_[i]->has_glyph(cp)) return static_cast<std::uint16_t>(i);
     return 0;
+}
+
+bool FontStack::covers(char32_t cp) const noexcept {
+    for (const auto& f : faces_)
+        if (f->has_glyph(cp)) return true;
+    return false;
+}
+
+std::size_t FontStack::extend_from_system(std::string_view text, SystemFonts& system) {
+    if (faces_.empty()) return 0; // the primary face sizes the text; nothing to fall back from
+    std::vector<Cp> cps;
+    decode(text.substr(0, std::min(text.size(), kMaxTextBytes)), cps);
+    std::size_t added = 0;
+    for (const Cp& c : cps) {
+        const char32_t cp = c.cp;
+        if (cp < 0x20 || cp == 0x7F || cp == 0xFFFD || is_space(cp) || is_mark(cp)) continue; // controls, joiners, marks ride along
+        if (covers(cp)) continue;
+        if (faces_.size() >= 0xFFFE) break;
+        auto face = system.face_for(cp);
+        if (!face) continue;
+        if (std::find(faces_.begin(), faces_.end(), face) == faces_.end()) {
+            faces_.push_back(std::move(face));
+            ++revision_;
+            ++added;
+        }
+    }
+    return added;
 }
 
 // --- Layout --------------------------------------------------------------------------------------

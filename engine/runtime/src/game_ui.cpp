@@ -169,8 +169,8 @@ constexpr float kItalicSlant = 0.2f; // horizontal shift per pixel above the bas
 
 } // namespace
 
-const text::FontStack& GameUiRenderer::stack_for(const gameui::DrawItem& item, bool bold, GameUiStats& stats) {
-    const text::FontStack& fallback = bold ? bold_ : medium_;
+text::FontStack& GameUiRenderer::stack_for(const gameui::DrawItem& item, bool bold, GameUiStats& stats) {
+    text::FontStack& fallback = bold ? bold_ : medium_;
     if (item.font.empty()) return fallback;
     auto it = fonts_.find(item.font);
     if (it == fonts_.end()) {
@@ -205,15 +205,37 @@ const text::Layout& GameUiRenderer::layout_for(const gameui::DrawItem& d, GameUi
     opt.direction = to_text(d.direction);
     std::string key;
     key.reserve(d.text.size() + 32);
-    const text::FontStack& regular = stack_for(d, d.bold, stats);
-    append_bytes(key, reinterpret_cast<std::uintptr_t>(&regular)); // font stack identity
-    append_bytes(key, opt.size);
-    append_bytes(key, opt.wrap_width);
-    append_bytes(key, opt.direction);
-    key.push_back(d.rich ? 'r' : 'p');
-    key.push_back(d.bold ? 'b' : 'n');
-    key += d.text;
+    text::FontStack& regular = stack_for(d, d.bold, stats);
+    const auto make_key = [&] {
+        key.clear();
+        append_bytes(key, reinterpret_cast<std::uintptr_t>(&regular)); // font stack identity
+        // Faces appended for system fallback change the layout (ADR-0498).
+        append_bytes(key, regular.revision() + medium_.revision() + bold_.revision());
+        append_bytes(key, opt.size);
+        append_bytes(key, opt.wrap_width);
+        append_bytes(key, opt.direction);
+        key.push_back(d.rich ? 'r' : 'p');
+        key.push_back(d.bold ? 'b' : 'n');
+        key += d.text;
+    };
+    make_key();
     auto it = layouts_.find(key);
+    if (it == layouts_.end() && system_fonts_) {
+        // New text only: characters no face covers are looked up among installed fonts once.
+        std::size_t added = 0;
+        if (d.rich && d.font.empty()) {
+            for (const gameui::TextRun& r : runs_) added += (r.bold ? bold_ : medium_).extend_from_system(r.text, *system_fonts_);
+        } else if (d.rich) {
+            for (const gameui::TextRun& r : runs_) added += regular.extend_from_system(r.text, *system_fonts_);
+        } else {
+            added = regular.extend_from_system(d.text, *system_fonts_);
+        }
+        if (added) {
+            system_faces_ += static_cast<std::uint32_t>(added);
+            make_key();
+            it = layouts_.find(key);
+        }
+    }
     if (it == layouts_.end()) {
         text::Layout layout;
         if (d.rich) {
@@ -238,6 +260,7 @@ const text::Layout& GameUiRenderer::layout_for(const gameui::DrawItem& d, GameUi
     }
     it->second.frame = frame_;
     stats.missing_glyphs += it->second.layout.missing;
+    stats.system_faces = system_faces_;
     return it->second.layout;
 }
 

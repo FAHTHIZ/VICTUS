@@ -40,6 +40,7 @@ struct GameUiStats {
     std::uint32_t atlas_width{0};    // glyph atlas texture size this frame
     std::uint32_t atlas_height{0};
     std::uint32_t layouts{0};        // shaped layouts in the cache
+    std::uint32_t system_faces{0};   // installed OS fonts added to the stacks so far (ADR-0498)
 };
 
 class GameUiRenderer {
@@ -54,9 +55,13 @@ public:
     [[nodiscard]] Result<GameUiStats> render(rhi::CommandBuffer& cmd, scene::Scene& scene, GpuAssetCache& assets,
                                              rhi::TextureHandle target, std::uint32_t width, std::uint32_t height);
 
+    // Installed fonts used for characters the built-in and project fonts lack (ADR-0498).
+    // Defaults to text::SystemFonts::shared(); nullptr turns the fallback off.
+    void set_system_fonts(std::shared_ptr<text::SystemFonts> fonts) noexcept { system_fonts_ = std::move(fonts); }
+
 private:
     GameUiRenderer() = default;
-    const text::FontStack& stack_for(const gameui::DrawItem& item, bool bold, GameUiStats& stats);
+    text::FontStack& stack_for(const gameui::DrawItem& item, bool bold, GameUiStats& stats);
     void upload_atlas(rhi::CommandBuffer& cmd, GameUiStats& stats);
     const text::Layout& layout_for(const gameui::DrawItem& item, GameUiStats& stats);
     // Draws `layout` in item.rect (alignment, vertical alignment, caret scrolling); `colors` maps
@@ -73,6 +78,8 @@ private:
         text::FontStack stack; // project face, then the built-in Medium stack; empty = failed
     };
     std::unordered_map<std::string, ProjectFont> fonts_; // by asset path
+    std::shared_ptr<text::SystemFonts> system_fonts_{text::SystemFonts::shared()};
+    std::uint32_t system_faces_{0};
     // Starts at 256x256 (256 KiB as RGBA8) and doubles up to 2048x2048 as scripts need glyphs.
     text::GlyphAtlas atlas_{256, 256, 2048, 2048};
     rhi::TextureHandle atlas_texture_;
