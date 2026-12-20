@@ -52,7 +52,7 @@ Ranked by how many developer workflows a gap blocks and how much it erodes trust
 - [ ] **Real-time Studio collaboration:** shared sessions, presence, live scene and document editing, conflict-safe operations, permissions, asset transfer and reconnect/recovery. See [docs/COLLABORATION.md](docs/COLLABORATION.md).
 - [ ] **Modding:** sandboxed, permissioned plugins, signed mod packages, plugin hot reload.
 
-- [~] **Remote compute (ADR-0508):** Kaggle provider and `victus-compute` CLI done; next a Studio Window > Compute panel, `victus compute` in the main CLI, asset-pipeline import of upscaled textures, remote visual-regression and benchmark runs, and a Colab provider once the owner has signed in. See [docs/REMOTE_COMPUTE.md](docs/REMOTE_COMPUTE.md).
+- [~] **Remote compute (ADR-0508):** Kaggle provider, `victus-compute` and `victus compute` done; next a Studio Window > Compute panel, asset-pipeline import of upscaled textures, remote visual-regression and benchmark runs, and a Colab provider once the owner has signed in. See [docs/REMOTE_COMPUTE.md](docs/REMOTE_COMPUTE.md).
 
 ## Reliability and release
 

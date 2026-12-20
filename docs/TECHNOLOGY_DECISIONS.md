@@ -3063,7 +3063,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Evidence.** `victus_compute_tests` (8 cases, 287 assertions; fake transports, plus the Python worker probe run locally). Live 2026-12-20: Kaggle authenticated through `victus-compute providers --refresh` (2× T4 15,360 MB, 2 sessions, 29.4 GPU h left); a GPU probe was correctly held queued while both account GPU slots were in use by the owner's notebooks. Worker Real-ESRGAN x4plus on this 2-core CPU: 320×180 → 1280×720 in 13.3 s, consistency SSIM 0.958; a synthetic stripe pattern was rejected (SSIM 0.792).
 
-**Consequences.** Remote work is optional and auditable: every job leaves its inputs, log, outputs and hashes on disk. Kaggle running sessions cannot be cancelled through its API (timeout only). Studio integration, the main `victus` CLI subcommands and Colab are follow-ups.
+**Consequences.** Remote work is optional and auditable: every job leaves its inputs, log, outputs and hashes on disk. Kaggle running sessions cannot be cancelled through its API (timeout only). `victus compute` in the main CLI shares the same implementation (`compute::run_cli`). Studio integration and Colab are follow-ups.
 
 ### ADR-0507: No language rewrite: C++20 engine, Luau gameplay scripting
 

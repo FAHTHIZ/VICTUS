@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Remote and local compute jobs (ADR-0508). Headless: no graphics dependency.
 victus_add_module(compute
-    SOURCES src/job.cpp src/store.cpp src/scheduler.cpp src/local.cpp src/kaggle.cpp src/image_qa.cpp src/curl.cpp
+    SOURCES src/job.cpp src/store.cpp src/scheduler.cpp src/local.cpp src/kaggle.cpp src/image_qa.cpp src/curl.cpp src/cli.cpp
     DEPS VICTUS::Core
     PRIVATE_DEPS victus_monocypher)
 

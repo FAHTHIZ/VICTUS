@@ -39,7 +39,8 @@ fails the job. Real-ESRGAN code and weights are BSD-3-Clause (Xintao Wang et al.
 
 ## Command line
 
-`victus-compute` is built with the headless tools (no graphics needed):
+`victus-compute` is built with the headless tools (no graphics needed); the main CLI runs the same commands as
+`victus compute ...` (one shared implementation, `compute::run_cli`):
 
 ```
 victus-compute providers --refresh                 # GPUs, concurrency, quota
@@ -124,4 +125,4 @@ same `victus_worker.py` through `execute_code`, download outputs, then `delete_r
 - T4 timings are desktop datacenter numbers and are not a substitute for mobile-device profiling.
 - Inline inputs are limited to 24 MB per job (Kaggle datasets for larger inputs are not implemented).
 - No cancel for running Kaggle sessions (API limitation); bounded by the session timeout.
-- The Studio Compute panel and `victus compute` subcommands of the main CLI are not done yet.
+- The Studio Compute panel is not done yet (command line only).
