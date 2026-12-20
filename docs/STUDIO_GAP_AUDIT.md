@@ -4,6 +4,8 @@ A critical, top-to-bottom pass over VICTUS Studio from the point of view of a te
 
 Legend: **P0** blocks or badly slows daily work; **P1** expected by anyone coming from Unity, Godot or Unreal; **P2** polish.
 
+For the overall verdict against Unreal Engine (is VICTUS better, and why not yet) and the language decision, see [ENGINE_COMPARISON.md](ENGINE_COMPARISON.md).
+
 ## Why Studio is not "finished"
 
 Studio has a large amount of tooling (32 panels: material and graph editors, sequencer, terrain, tiles, behaviour trees, animation controllers, profiler, script and AI debuggers, play-in-editor with multiplayer, asset store, launcher, autosave and recovery). What is missing is mostly the connective tissue a programmer uses hundreds of times a day, and evidence outside one Linux VM:
