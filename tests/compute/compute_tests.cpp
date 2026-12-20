@@ -14,6 +14,7 @@
 #include <sstream>
 #include <filesystem>
 #include <map>
+#include <random>
 #include <thread>
 
 using namespace victus;
@@ -25,7 +26,7 @@ struct TempDir {
     TempDir() {
         static int n = 0;
         path = std::filesystem::temp_directory_path() /
-               ("victus_compute_" + std::to_string(::getpid()) + "_" + std::to_string(++n));
+               ("victus_compute_" + std::to_string(std::random_device{}()) + "_" + std::to_string(++n));
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
