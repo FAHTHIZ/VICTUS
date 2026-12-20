@@ -44,7 +44,7 @@ TEST_CASE("render path: ultra with everything requested is at the reference") {
     CHECK(get(r, "volumetric_fog").reason == PathReason::Scene);
     CHECK(get(r, "irradiance_volume").reason == PathReason::Scene);
     CHECK(r.reduced_summary().empty());
-    CHECK(r.gpu_timing.starts_with("unavailable"));
+    CHECK(r.gpu_timing.starts_with("measured by the profiler"));
 }
 
 TEST_CASE("render path: low tier reductions are attributed to the tier, overrides to settings") {
@@ -128,7 +128,7 @@ TEST_CASE("render path report serialises every feature") {
     CHECK(j.find("tier")->as_string_or("") == "medium");
     const std::string text = r.to_text();
     CHECK(text.find("sun_shadows") != std::string::npos);
-    CHECK(text.find("gpu timing: unavailable") != std::string::npos);
+    CHECK(text.find("gpu timing: measured by the profiler") != std::string::npos);
     CHECK(path_reason_name(PathReason::Budget) == "budget");
     CHECK(path_state_name(PathState::Reduced) == "reduced");
 }

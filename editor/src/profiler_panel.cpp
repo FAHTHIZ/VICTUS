@@ -47,6 +47,8 @@ void Editor::update_profiler() {
     // The profiler runs continuously so the graph has history the moment the window opens; zones
     // are cheap (a timestamp pair) and drained every frame.
     if (!frame_profiler_) frame_profiler_ = std::make_unique<profiler::FrameProfiler>(300);
+    if (rhi::Device& dev = gpu_.device(); dev.gpu_timing())
+        for (const rhi::GpuPassTiming& t : dev.take_gpu_timings()) frame_profiler_->gpu_pass(t.label, t.ms);
     frame_profiler_->frame();
     auto zones = frame_profiler_->take_recording();
     if (zones.empty()) return;
@@ -134,6 +136,51 @@ void Editor::draw_profiler() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("gpu.* scopes are CPU time spent waiting on the GPU (swapchain, readbacks); pass.* scopes are CPU encode time per render pass.");
         ImGui::PopStyleColor();
+    }
+
+    if (ImGui::CollapsingHeader("GPU Passes", ImGuiTreeNodeFlags_DefaultOpen)) {
+        rhi::Device& dev = gpu_.device();
+        bool timing = dev.gpu_timing();
+        ImGui::BeginDisabled(!dev.gpu_timing_supported());
+        if (ImGui::Checkbox("Measure GPU pass times", &timing)) {
+            dev.set_gpu_timing(timing);
+            if (!timing) (void)dev.take_gpu_timings();
+        }
+        ImGui::EndDisabled();
+        if (!dev.gpu_timing_supported()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(unavailable)");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("GPU timestamps need SDL 3.6 (build with VICTUS_SDL_PREVIEW=ON) and a Vulkan, Metal or D3D12 device.");
+        } else if (r.gpu_frames > 0) {
+            ImGui::Text("GPU %.2f ms mean, %.2f p95, %.2f max over %zu frames", r.gpu_mean_ms, r.gpu_p95_ms, r.gpu_max_ms, r.gpu_frames);
+            if (ImGui::BeginTable("##gpupasses", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
+                                  ImVec2(0, 180))) {
+                ImGui::TableSetupScrollFreeze(0, 1);
+                ImGui::TableSetupColumn("Pass", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Mean ms", ImGuiTableColumnFlags_WidthFixed, 64);
+                ImGui::TableSetupColumn("p95 ms", ImGuiTableColumnFlags_WidthFixed, 64);
+                ImGui::TableSetupColumn("Max ms", ImGuiTableColumnFlags_WidthFixed, 64);
+                ImGui::TableHeadersRow();
+                for (const auto& s : r.gpu_passes) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(s.name.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.3f", s.mean_ms);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.3f", s.p95_ms);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.3f", s.max_ms);
+                }
+                ImGui::EndTable();
+            }
+            if (dev.stats().gpu_untimed_passes > 0)
+                ImGui::TextDisabled("%llu passes past the per-command-buffer limit were not timed",
+                                    static_cast<unsigned long long>(dev.stats().gpu_untimed_passes));
+        } else if (timing) {
+            ImGui::TextDisabled("Waiting for GPU results...");
+        }
     }
 
     if (ImGui::CollapsingHeader("Memory & GPU", ImGuiTreeNodeFlags_DefaultOpen)) {

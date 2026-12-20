@@ -9,6 +9,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace victus::platform {
@@ -260,11 +261,25 @@ struct DeviceStats {
     std::uint64_t dispatches{0}, indirect_draws{0};
     std::uint32_t live_compute_pipelines{0};
     // Headless submits not yet known to be complete, and how often submit() waited because more
-    // than kMaxSubmitsInFlight were queued (ADR-0249). Always 0 with a window or on OpenGL ES.
+    // than kMaxSubmitsInFlight were queued (ADR-0249). 0 on OpenGL ES, and with a window unless
+    // GPU timing is on (timed submits take a fence for their readback, ADR-0500).
     std::uint32_t submits_in_flight{0};
     std::uint64_t submit_throttle_waits{0};
+    // GPU pass timing (ADR-0500): passes that got timestamps, and passes recorded while timing
+    // was on that did not (more than kMaxTimedPassesPerCommandBuffer in one command buffer).
+    std::uint64_t gpu_timed_passes{0}, gpu_untimed_passes{0};
 };
 inline constexpr std::uint32_t kMaxSubmitsInFlight = 3;
+inline constexpr std::uint32_t kMaxTimedPassesPerCommandBuffer = 128;
+
+// GPU time of one render or compute pass, from begin/end timestamp queries (ADR-0500). `label` is
+// the command buffer's timing label when the pass began ("pass" when none was set); `frame` is
+// DeviceStats::frames_submitted when its command buffer was submitted.
+struct GpuPassTiming {
+    std::string label;
+    double ms{0};
+    std::uint64_t frame{0};
+};
 
 // GPU failure tracking. SDL_GPU 3.4 has no device-lost notification, so the device counts
 // failed command-buffer acquisitions, swapchain acquisitions and submissions. A run of
@@ -332,7 +347,11 @@ private:
 
 class CommandBuffer {
 public:
-    CommandBuffer(CommandBuffer&& o) noexcept : device_(o.device_), cmd_(o.cmd_) { o.cmd_ = nullptr; }
+    CommandBuffer(CommandBuffer&& o) noexcept
+        : device_(o.device_), cmd_(o.cmd_), timing_(o.timing_), label_(std::move(o.label_)) {
+        o.cmd_ = nullptr;
+        o.timing_ = nullptr;
+    }
     CommandBuffer& operator=(CommandBuffer&&) = delete;
     CommandBuffer(const CommandBuffer&) = delete;
     ~CommandBuffer();
@@ -358,6 +377,9 @@ public:
     // kept (no cycling), so data uploaded earlier in this command buffer is visible.
     [[nodiscard]] ComputePass begin_compute_pass(std::span<const BufferHandle> readwrite_buffers);
     void blit(TextureHandle src, TextureHandle dst, Filter filter = Filter::Linear);
+    // Name for the GPU timings of the passes begun after this call (ADR-0500). Free when GPU
+    // timing is off; the render graph sets it to each pass name.
+    void set_timing_label(std::string_view label);
     void submit();
     void submit_and_wait();
     [[nodiscard]] void* native() const noexcept { return cmd_; }
@@ -369,6 +391,12 @@ private:
     CommandBuffer(Device* d, void* cmd) : device_(d), cmd_(cmd) {}
     Device* device_;
     void* cmd_;
+    // Fills the SDL_GPUTimestampInfo at `info` for the next pass; false when it is not timed.
+    bool next_timestamp(void* info);
+    // Records the timestamp readback and detaches the timing block (null when nothing was timed).
+    void* end_timing();
+    void* timing_{nullptr}; // timestamp query block while GPU timing is on (rhi_sdl.cpp)
+    std::string label_;
 };
 
 struct DeviceDesc {
@@ -431,6 +459,15 @@ public:
 
     [[nodiscard]] CommandBuffer begin_commands();
     void wait_idle();
+    // GPU pass timings (ADR-0500). Needs SDL 3.6 timestamp queries (built with
+    // VICTUS_SDL_PREVIEW=ON) and a device that reports a timestamp period; never on OpenGL ES.
+    // Off by default (VICTUS_GPU_TIMING=1 turns it on at creation). Results arrive once the GPU
+    // has finished the command buffer, usually 1-3 frames later; take_gpu_timings() returns and
+    // clears them (at most 4096 are kept). set_gpu_timing returns whether timing is now on.
+    [[nodiscard]] bool gpu_timing_supported() const noexcept;
+    bool set_gpu_timing(bool enabled);
+    [[nodiscard]] bool gpu_timing() const noexcept;
+    [[nodiscard]] std::vector<GpuPassTiming> take_gpu_timings();
     // Synchronous readback of mip 0 / layer 0 (tests, screenshots, thumbnails).
     [[nodiscard]] Result<std::vector<std::uint8_t>> read_texture(TextureHandle texture);
     // Synchronous readback of `size` bytes at `offset` (0 = to the end) of a buffer (tests, debug stats).

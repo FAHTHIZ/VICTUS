@@ -43,4 +43,4 @@ Do not edit the platform matrix from memory. Attach the `.tar.gz` (or link the A
 
 - Windows and macOS: the script is Linux only. On Windows, the CI steps in `.github/workflows/ci.yml` can be followed by hand.
 - Android devices: use the APK from CI on a device lab (for example Samsung Remote Test Lab or Firebase Test Lab); there is no automated device run yet.
-- Frame-time captures beyond the benchmark executables: GPU timestamps per render-graph pass are not exported to the results folder.
+- Frame-time captures beyond the benchmark executables: per-pass GPU timings exist in SDL 3.6 preview builds (`victus run --profile`, ADR-0500) but the validation script does not build with `VICTUS_SDL_PREVIEW=ON` or export them to the results folder yet.

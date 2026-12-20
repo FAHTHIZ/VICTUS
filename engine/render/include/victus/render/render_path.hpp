@@ -104,9 +104,12 @@ struct RenderPathReport {
     float render_scale{1.0f};
     std::uint32_t render_width{0}, render_height{0}, output_width{0}, output_height{0};
     std::vector<PathFeature> features;
-    // Costs: CPU time per pass comes from the profiler (`victus run --profile`); GPU execution
-    // time needs timestamp queries, which SDL_GPU does not expose, so it is reported unavailable.
-    std::string gpu_timing{"unavailable: the SDL_GPU backend exposes no GPU timestamp queries"};
+    // Costs: CPU and GPU time per pass come from the profiler (`victus run --profile`, Studio's
+    // Profiler window); GPU time needs SDL 3.6 timestamp queries (ADR-0500), so this static
+    // report only says where to find it.
+    std::string gpu_timing{"measured by the profiler: per-pass GPU times in `victus run --profile` (\"gpu\") and the Studio "
+                           "Profiler on builds with SDL 3.6 timestamps (VICTUS_SDL_PREVIEW=ON); unavailable with SDL 3.4 "
+                           "and on OpenGL ES"};
 
     [[nodiscard]] const PathFeature* find(std::string_view name) const noexcept;
     [[nodiscard]] json::Value to_json() const;

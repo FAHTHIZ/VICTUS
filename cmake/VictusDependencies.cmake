@@ -4,6 +4,9 @@ include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 
 option(VICTUS_USE_SYSTEM_SDL "Use an installed SDL3 instead of the pinned source release" OFF)
+# ADR-0500: SDL 3.6's GPU timestamp queries, before 3.6.0 is released. Opt-in, for profiling
+# builds and the CI timing lane only; release builds stay on the pinned stable SDL.
+option(VICTUS_SDL_PREVIEW "Build against the pinned SDL 3.6 preview (GPU pass timings)" OFF)
 
 function(victus_fetch_sdl3)
     if(TARGET SDL3::SDL3)
@@ -27,12 +30,21 @@ function(victus_fetch_sdl3)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
     set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+    if(VICTUS_SDL_PREVIEW)
+        # SDL3 3.5.2, the 3.6 beta preview (zlib). https://github.com/libsdl-org/SDL/releases/tag/preview-3.5.2
+        FetchContent_Declare(SDL3
+            URL https://github.com/libsdl-org/SDL/releases/download/preview-3.5.2/SDL3-3.5.2.tar.gz
+            URL_HASH SHA256=344e93814dc2cb5b64af5f7e5c239e6e20330c088f921a1813bb863ac4c43350
+            DOWNLOAD_EXTRACT_TIMESTAMP ON
+            EXCLUDE_FROM_ALL SYSTEM)
+    else()
     # SDL3 3.4.22 (zlib). https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22
     FetchContent_Declare(SDL3
         URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
         URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
         DOWNLOAD_EXTRACT_TIMESTAMP ON
         EXCLUDE_FROM_ALL SYSTEM)
+    endif()
     FetchContent_MakeAvailable(SDL3)
     if(NOT TARGET SDL3::SDL3 AND TARGET SDL3-static)
         add_library(SDL3::SDL3 ALIAS SDL3-static)

@@ -2,7 +2,7 @@
 
 ## Immediate adoption-focused mission
 
-**Before doing any other work, read [AGENT_MISSION.md](AGENT_MISSION.md) in full.** It is a one-time instruction for the current agent session. After reading and understanding it, delete `AGENT_MISSION.md` in your first implementation commit, then continue the mission. Do not stop after deleting the note.
+**If `AGENT_MISSION.md` exists, read it in full before doing any other work.** It is a one-time instruction for the current agent session. After reading and understanding it, delete `AGENT_MISSION.md` in your first implementation commit, then continue the mission. Do not stop after deleting the note.
 
 The durable priority is adoption, not feature count: continuously identify and close the highest-impact gaps that prevent serious developers from building complete, complex and visually demanding games with VICTUS. Inspect the actual engine and workflows, implement integrated vertical slices, validate them with meaningful tests and real hardware where required, update limitations honestly, and commit/push focused work to `main`. Reassess and repeat; do not wait for another user prompt after finishing one task. Never overstate maturity or claim production readiness without evidence.
 

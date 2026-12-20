@@ -202,7 +202,8 @@ std::vector<double> SampleWindow::ordered() const {
 
 // ---- FrameProfiler --------------------------------------------------------------------------------
 
-FrameProfiler::FrameProfiler(std::size_t window_frames) : window_(std::max<std::size_t>(window_frames, 1)), frame_ms_(window_) {
+FrameProfiler::FrameProfiler(std::size_t window_frames)
+    : window_(std::max<std::size_t>(window_frames, 1)), frame_ms_(window_), gpu_total_(window_) {
     if (!capturing()) begin_capture();
 }
 
@@ -213,6 +214,9 @@ FrameProfiler::~FrameProfiler() {
 void FrameProfiler::reset() {
     frame_ms_.clear();
     scopes_.clear();
+    gpu_scopes_.clear();
+    gpu_pending_.clear();
+    gpu_total_.clear();
     frames_ = 0;
     last_ns_ = 0;
 }
@@ -228,7 +232,30 @@ void FrameProfiler::frame() {
         recorded_.insert(recorded_.end(), zones.begin(), zones.end());
         if (--record_left_ == 0) record_done_ = true;
     }
-    if (paused_ || !have_frame) return;
+    if (paused_ || !have_frame) {
+        gpu_pending_.clear();
+        return;
+    }
+    if (!gpu_pending_.empty()) {
+        double total = 0;
+        for (const auto& [name, v] : gpu_pending_) {
+            total += v.first;
+            if (gpu_scopes_.find(name) != gpu_scopes_.end()) continue;
+            Scope sc{SampleWindow(window_), SampleWindow(window_)};
+            for (std::size_t i = 0; i < gpu_total_.count(); ++i) {
+                sc.ms.add(0.0);
+                sc.calls.add(0.0);
+            }
+            gpu_scopes_.emplace(name, std::move(sc));
+        }
+        for (auto& [name, sc] : gpu_scopes_) {
+            const auto it = gpu_pending_.find(name);
+            sc.ms.add(it == gpu_pending_.end() ? 0.0 : it->second.first);
+            sc.calls.add(it == gpu_pending_.end() ? 0.0 : it->second.second);
+        }
+        gpu_total_.add(total);
+        gpu_pending_.clear();
+    }
     frame_ms_.add(frame_ms);
     ++frames_;
     // Per name: total time with nested same-name zones counted once (per thread, outermost).
@@ -269,6 +296,13 @@ void FrameProfiler::frame() {
     }
 }
 
+void FrameProfiler::gpu_pass(std::string_view name, double ms) {
+    auto it = gpu_pending_.find(name);
+    if (it == gpu_pending_.end()) it = gpu_pending_.emplace(std::string(name), std::pair<double, double>{0.0, 0.0}).first;
+    it->second.first += ms;
+    it->second.second += 1;
+}
+
 FrameReport FrameProfiler::report() const {
     FrameReport r;
     r.frames = frame_ms_.count();
@@ -283,6 +317,17 @@ FrameReport FrameProfiler::report() const {
     for (const auto& [name, sc] : scopes_)
         r.scopes.push_back({name, sc.ms.mean(), sc.ms.percentile(95), sc.ms.max(), sc.ms.last(), sc.calls.mean()});
     std::stable_sort(r.scopes.begin(), r.scopes.end(), [](const ScopeStats& a, const ScopeStats& b) { return a.mean_ms > b.mean_ms; });
+    r.gpu_frames = gpu_total_.count();
+    if (r.gpu_frames > 0) {
+        r.gpu_mean_ms = gpu_total_.mean();
+        r.gpu_p95_ms = gpu_total_.percentile(95);
+        r.gpu_max_ms = gpu_total_.max();
+        r.gpu_last_ms = gpu_total_.last();
+        for (const auto& [name, sc] : gpu_scopes_)
+            r.gpu_passes.push_back({name, sc.ms.mean(), sc.ms.percentile(95), sc.ms.max(), sc.ms.last(), sc.calls.mean()});
+        std::stable_sort(r.gpu_passes.begin(), r.gpu_passes.end(),
+                         [](const ScopeStats& a, const ScopeStats& b) { return a.mean_ms > b.mean_ms; });
+    }
     return r;
 }
 
@@ -319,6 +364,25 @@ std::string report_json(const FrameReport& report) {
         scopes.push(std::move(v));
     }
     root.set("scopes", std::move(scopes));
+    if (report.gpu_frames > 0) {
+        json::Value gpu = json::Value::object();
+        gpu.set("frames", static_cast<double>(report.gpu_frames));
+        gpu.set("mean_ms", report.gpu_mean_ms);
+        gpu.set("p95_ms", report.gpu_p95_ms);
+        gpu.set("max_ms", report.gpu_max_ms);
+        json::Value passes = json::Value::array();
+        for (const auto& s : report.gpu_passes) {
+            json::Value v = json::Value::object();
+            v.set("name", s.name);
+            v.set("mean_ms", s.mean_ms);
+            v.set("p95_ms", s.p95_ms);
+            v.set("max_ms", s.max_ms);
+            v.set("calls_per_frame", s.calls_per_frame);
+            passes.push(std::move(v));
+        }
+        gpu.set("passes", std::move(passes));
+        root.set("gpu", std::move(gpu));
+    }
     if (!report.counters.empty()) {
         json::Value counters = json::Value::object();
         for (const auto& [name, value] : report.counters) counters.set(name, value);

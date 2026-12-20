@@ -425,6 +425,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
         nc.load = rhi::LoadOp::Clear;
         nc.clear = {0.5f, 0.5f, 1.0f, 0.0f};
         np.colors.push_back(nc);
+        cmd.set_timing_label("light2d");
         auto pass = cmd.begin_render_pass(np);
         pass.bind_pipeline(normal_pipeline_);
         cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, view_proj_);
@@ -506,6 +507,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
         color.load = rhi::LoadOp::Clear;
         color.clear = ambient_;
         rp.colors.push_back(color);
+        cmd.set_timing_label("light2d");
         auto pass = cmd.begin_render_pass(rp);
         std::size_t next_shadowed = 0;
         for (std::uint32_t li = 0; li < lights_.size(); ++li) {
@@ -530,6 +532,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
             mc.load = rhi::LoadOp::Clear;
             mc.clear = {0, 0, 0, 0};
             mp.colors.push_back(mc);
+            cmd.set_timing_label("light2d");
             auto pass = cmd.begin_render_pass(mp);
             pass.bind_pipeline(shadow_pipeline_);
             cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, view_proj_);
@@ -547,6 +550,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
         color.texture = light_target_;
         color.load = rhi::LoadOp::Load;
         rp.colors.push_back(color);
+        cmd.set_timing_label("light2d");
         auto pass = cmd.begin_render_pass(rp);
         pass.bind_pipeline(light_pipeline_);
         draw_light(pass, lights_[r.light], true);

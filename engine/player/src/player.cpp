@@ -578,7 +578,15 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     if (!o.profile.empty() || !o.trace.empty()) {
         frame_profiler.emplace(600);
         if (!o.trace.empty()) frame_profiler->record(600);
+        // GPU pass times in the --profile report where the build and device have timestamps (ADR-0500).
+        dev->set_gpu_timing(true);
     }
+    const auto profile_frame = [&] {
+        if (!frame_profiler) return;
+        if (dev && dev->gpu_timing())
+            for (const rhi::GpuPassTiming& t : dev->take_gpu_timings()) frame_profiler->gpu_pass(t.label, t.ms);
+        frame_profiler->frame();
+    };
     // GPU device loss (ADR-0157): the scene, scripts, physics, audio and network session live on
     // the CPU and survive; only GPU objects are rebuilt. Recovery runs at the top of a frame, when
     // no command buffer of the lost device exists any more.
@@ -614,6 +622,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         if (!device) return make_error(ErrorCode::DeviceError, reason + "; recreating the device failed: " + create_error);
         dev = device.get();
+        if (frame_profiler) dev->set_gpu_timing(true);
         // GLES needs an OpenGL window; switching between GLES and Vulkan/Metal would need a new window.
         if ((dev->capabilities().backend == rhi::Backend::GLES) != wd.opengl)
             return make_error(ErrorCode::DeviceError, reason + "; the new device uses a different graphics API");
@@ -667,7 +676,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             VICTUS_LOG_INFO("player", "{}", lifecycle.suspended() ? "suspended: app in the background" : "resumed");
             if (!lifecycle.suspended()) last = platform::Platform::seconds(); // no time jump on resume
         }
-        if (frame_profiler) frame_profiler->frame();
+        profile_frame();
         if ((*plat)->quit_requested()) break;
         if (lifecycle.suspended()) {
             // The surface may be gone: render nothing. Networked sessions keep simulating so the
@@ -946,7 +955,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (auto st = recording.save(o.record); !st && result.ok()) result = std::move(st).error();
     }
     if (frame_profiler) {
-        frame_profiler->frame();
+        if (dev && dev->gpu_timing()) dev->wait_idle(); // the last frames' GPU timings
+        profile_frame();
         report.profile = frame_profiler->report();
         const rhi::DeviceStats ds = dev ? dev->stats() : rhi::DeviceStats{};
         auto& c = report.profile.counters;
@@ -954,6 +964,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         c.emplace_back("gpu.buffer_bytes", static_cast<double>(ds.buffer_bytes));
         c.emplace_back("gpu.live_textures", static_cast<double>(ds.live_textures));
         c.emplace_back("gpu.live_buffers", static_cast<double>(ds.live_buffers));
+        c.emplace_back("gpu.pass_timing", dev && dev->gpu_timing() ? 1.0 : 0.0);
         if (ds.frames_submitted > 0)
             c.emplace_back("gpu.draw_calls_per_frame", static_cast<double>(ds.draw_calls) / static_cast<double>(ds.frames_submitted));
         // Deterministic counters of the last frame (same scene, frame count and size give the
