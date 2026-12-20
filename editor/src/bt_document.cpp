@@ -46,6 +46,8 @@ const std::vector<BtNodeInfo>& bt_node_catalog() {
         {NodeType::Sequence, "Sequence", "Composite", "Runs children left to right; stops at the first one that fails."},
         {NodeType::Selector, "Selector", "Composite", "Tries children left to right; stops at the first one that succeeds."},
         {NodeType::Parallel, "Parallel", "Composite", "Runs all children at once; succeeds when enough of them succeed."},
+        {NodeType::Utility, "Utility Selector", "Composite",
+         "Scores each child from its considerations and runs the best one; re-scores as things change."},
         {NodeType::Inverter, "Inverter", "Decorator", "Turns success into failure and failure into success."},
         {NodeType::Succeeder, "Always Succeed", "Decorator", "Runs the child and reports success whatever happens."},
         {NodeType::Failer, "Always Fail", "Decorator", "Runs the child and reports failure whatever happens."},
@@ -109,6 +111,9 @@ std::string bt_node_summary(const Node& n) {
     switch (n.type) {
     case NodeType::Sequence:
     case NodeType::Selector: return n.reactive ? "re-checks earlier children" : std::string();
+    case NodeType::Utility:
+        return n.seconds > 0 ? std::format("best score, momentum {:g}%, re-score every {:g} s", n.momentum * 100.0f, n.seconds)
+                             : std::format("best score, momentum {:g}%", n.momentum * 100.0f);
     case NodeType::Parallel:
         return n.threshold == 0 ? "needs all to succeed" : std::format("needs {} to succeed", n.threshold);
     case NodeType::Repeat: return n.count == 0 ? "forever" : std::format("{} times", n.count);
@@ -413,6 +418,11 @@ std::string BehaviorTreeDocument::node_problem(int node) const {
     if (n.type == NodeType::Set && std::holds_alternative<std::monostate>(n.value)) return "needs a value to write";
     if (n.type == NodeType::Parallel && n.threshold > n.children.size())
         return std::format("needs {} successes but has only {} children", n.threshold, n.children.size());
+    for (std::size_t i = 0; i < n.considerations.size(); ++i) {
+        const ai::Consideration& c = n.considerations[i];
+        if (c.key.empty()) return std::format("consideration {} needs a blackboard key", i + 1);
+        if (c.min == c.max) return std::format("consideration {} needs different min and max values", i + 1);
+    }
     return {};
 }
 

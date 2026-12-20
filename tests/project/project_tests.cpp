@@ -1194,8 +1194,13 @@ TEST_CASE("templates: 3D sentry scans, then tracks the player with its behaviour
     d = r->ai->debug(r->scene, sentry);
     REQUIRE(d.has_value());
     bool tracking = false;
-    for (const auto& n : d->nodes) tracking |= n.active && n.label.find("track") != std::string::npos;
+    // The template's tree is a utility selector (ADR-0494): Engage outscores the 0.2 Patrol.
+    for (const auto& n : d->nodes) tracking |= n.active && n.label == "Engage";
     CHECK(tracking);
+    REQUIRE(d->nodes.size() == 3);
+    CHECK(d->nodes[0].type == ai::NodeType::Utility);
+    CHECK(d->nodes[1].score > 0.2f);
+    CHECK(d->nodes[2].score == doctest::Approx(0.2f));
     CHECK(r->host->stats().errors == 0);
     for (const auto& e : r->host->recent_errors()) MESSAGE(e);
     std::error_code ec;
