@@ -115,13 +115,25 @@ same `victus_worker.py` through `execute_code`, download outputs, then `delete_r
   guard, as intended. Model files matched the pinned hashes and upstream SHA-256.
 - Live, 2026-12-20: `victus-compute providers --refresh` authenticated against Kaggle and reported 2× Tesla T4
   (15,360 MB each), two concurrent sessions and 29.4 GPU hours left this week. A GPU `probe` submission was
-  correctly held in the queue while both GPU slots were in use by the account's own notebooks. Live GPU results are
-  recorded in ENGINE_COMPLETION_MATRIX.md once a slot is free.
+  correctly held in the queue while both GPU slots were in use by the account's own notebooks.
+- Live GPU `probe`, 2026-12-20 (job `f0837910…`): succeeded on Kaggle. 2× Tesla T4 (driver 580.178, compute 7.5,
+  14,911 MB usable each), CUDA 13.0, PyTorch 2.11.0+cu130, Python 3.13, 4 CPUs, 32 GB RAM, 20 GB disk. FP16 matmul
+  measured 9.2 and 21.5 TFLOPS on the two GPUs (the first number includes warm-up). **No NVIDIA Vulkan ICD**
+  (`/etc/vulkan/icd.d` empty, no `vulkaninfo`), so Kaggle cannot run or test the Vulkan renderer.
+- Live GPU `texture.upscale`, 2026-12-20 (job `bfb799a4…`): Real-ESRGAN x4plus on `cuda:0` upscaled the same
+  320×180 golden frame to 1280×720 in 4.46 s (5.9 s wall in the worker, 516 MB peak VRAM), consistency SSIM 0.994 /
+  PSNR 37.6 dB (accepted), model BLAKE2b matched the pinned hash, and the output's hash was verified on download.
+  The whole job took about 27 minutes from submit to download: Kaggle's queue, container start and package setup
+  dominate, so remote GPU only pays off for batches, not single textures.
+- Long waits: a `pplx credentials run` session used for `wait` can expire after a few minutes, after which polls
+  fail with `CONNECT tunnel failed, response 407`. The job is unaffected; run `wait`/`tick` again in a fresh session
+  (polling in short sessions is what was used here).
 
 ## Limitations
 
-- A CUDA-capable T4 does not show that VICTUS's Vulkan renderer works there; the probe reports Vulkan separately,
-  and Kaggle containers usually have no Vulkan ICD.
+- A CUDA-capable T4 does not show that VICTUS's Vulkan renderer works there; the live probe found no Vulkan ICD in
+  Kaggle's container, so GPU rendering tests cannot run there.
+- Each Kaggle job carries roughly 20-30 minutes of queue and start-up overhead.
 - T4 timings are desktop datacenter numbers and are not a substitute for mobile-device profiling.
 - Inline inputs are limited to 24 MB per job (Kaggle datasets for larger inputs are not implemented).
 - No cancel for running Kaggle sessions (API limitation); bounded by the session timeout.
