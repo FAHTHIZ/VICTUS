@@ -477,6 +477,17 @@ To try other resolutions without editing the project, `victus run` takes `--rend
 
 To see why two renders differ, add `--render-report path.json` to `victus run`: it prints every rendering feature (shadows, SSAO, bloom, TAA, upscaling, fog, LODs, occlusion culling and more) as active, reduced or off, with the reason (`quality_tier`, `setting` when you changed it from the tier preset, `scene` when the scene does not ask for it, `budget` when a per-frame limit such as `max_point_lights` dropped something, `requires`, `unsupported`, ...) and its quality (cascades, samples, resolution). The editor viewport shows a one-line summary in its top-right corner, clear of the gizmo strip and the game's own HUD; hover it for the full statistics, including the same list as a "below ultra" line. Decals, water surfaces and CPU particles also have per-tier limits per frame (Low 128 decals, 4 water surfaces, 16384 particles; Medium 256, 8, 65536; High 512, 16, 262144; Ultra 1024, 16, about a million); the nearest are kept, far particle emitters are skipped whole, and the report says which tier or setting cut them. GPU time per pass is reported as unavailable because the graphics layer does not expose GPU timers yet.
 
+## Remote GPU jobs
+
+Expensive jobs such as AI texture upscaling can run on free Kaggle GPUs instead of your computer. Put a Kaggle API token in `~/.kaggle/access_token` (or `KAGGLE_API_TOKEN`), then:
+
+```
+victus-compute providers --refresh
+victus-compute submit texture.upscale --gpu --internet --input textures/brick_albedo.png --wait 3600
+```
+
+The result appears under `~/.victus/compute/<job>/outputs/`; your original texture is never changed. If no GPU slot is free the job waits; with `--no-fallback` it never runs on your CPU instead. Setup, limits and the Colab status are in [REMOTE_COMPUTE.md](REMOTE_COMPUTE.md).
+
 ## Shipping
 
 Safe mode: if VICTUS Studio crashes, hangs or is killed while opening a project twice in a row, the next opening uses safe mode. The project opens with an empty scene and without running anything from it: no editor scripts, asset re-import, thumbnails, automatic project check, autosave restore or play mode. A card explains what was skipped; open the scene that causes trouble from the Assets panel, fix it, then press Restart Normally. You can also choose safe mode yourself: right-click a recent project > Open in Safe Mode, Help > Reopen in Safe Mode, or start `victus_editor --safe-mode`.
