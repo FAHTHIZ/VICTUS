@@ -496,17 +496,17 @@ TEST_CASE("built-in systems: rotator and uv_scroll share a batch, oscillator run
             auto& o = s.world().add<MaterialOverridesComponent>(e);
             o.uv_scroll = {0.1f * static_cast<float>(i % 5), 0.25f};
         }
-        Simulation sim;
-        sim.jobs = js;
-        add_builtin_systems(sim);
-        for (int f = 0; f < 45; ++f) sim.tick(s, 1.0f / 60.0f);
+        Simulation run_sim;
+        run_sim.jobs = js;
+        add_builtin_systems(run_sim);
+        for (int f = 0; f < 45; ++f) run_sim.tick(s, 1.0f / 60.0f);
         std::vector<float> out;
         s.world().each<scene::Transform>([&](scene::Transform& t) {
             out.insert(out.end(), {t.position.y, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
         });
         s.world().each<MaterialOverridesComponent>([&](MaterialOverridesComponent& o) { out.insert(out.end(), {o.scrolled.x, o.scrolled.y}); });
-        for (const auto& d : sim.schedule_diagnostics()) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
-        return std::pair{out, sim.parallel_batches()};
+        for (const auto& d : run_sim.schedule_diagnostics()) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
+        return std::pair{out, run_sim.parallel_batches()};
     };
     jobs::JobSystem js(2);
     const auto [serial, serial_batches] = run(nullptr);
