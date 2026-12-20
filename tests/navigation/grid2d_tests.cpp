@@ -6,7 +6,9 @@
 
 #include <doctest.h>
 
+#include <chrono>
 #include <cmath>
+#include <vector>
 
 using namespace victus;
 using namespace victus::navigation;
@@ -199,4 +201,212 @@ TEST_CASE("nav2d: top-down CharacterController2D agents walk through the charact
     CHECK(nav.nav2d().agent_state(npc).reached);
     const math::Vec3 p = s.world().get<Transform>(npc)->position;
     CHECK(std::hypot(p.x - 3, p.y) < 0.2f);
+}
+
+// ---- agent avoidance (ADR-0495) -----------------------------------------------------------------
+
+TEST_CASE("nav2d avoidance: ORCA lines and the velocity solver") {
+    // Head-on, 4 units apart, closing at 2 m/s each: both must give up some of their velocity.
+    Avoidance2DAgent a{.position = {0, 0}, .velocity = {2, 0}, .preferred = {2, 0}, .radius = 0.5f, .max_speed = 2};
+    Avoidance2DAgent b{.position = {4, 0}, .velocity = {-2, 0}, .preferred = {-2, 0}, .radius = 0.5f, .max_speed = 2};
+    const VelocityLine la = orca_line(a, b, 2.0f, 0.1f, 0.5f);
+    CHECK(std::fabs(std::hypot(la.direction.x, la.direction.y) - 1.0f) < 1e-4f);
+    // The current velocity collides within the horizon, so it is outside the allowed half-plane.
+    const auto allowed = [](const VelocityLine& l, math::Vec2 v) {
+        return l.direction.x * (l.point.y - v.y) - l.direction.y * (l.point.x - v.x) <= 1e-4f;
+    };
+    CHECK_FALSE(allowed(la, a.velocity));
+    const VelocityLine lines[] = {la};
+    bool infeasible = true;
+    const math::Vec2 v = solve_velocity(lines, 2.0f, a.preferred, &infeasible);
+    CHECK_FALSE(infeasible);
+    CHECK(allowed(la, v));
+    CHECK(std::hypot(v.x, v.y) <= 2.0f + 1e-4f);
+    // Far apart (beyond the horizon): the preferred velocity is already allowed.
+    b.position = {40, 0};
+    const VelocityLine far[] = {orca_line(a, b, 2.0f, 0.1f, 0.5f)};
+    const math::Vec2 vf = solve_velocity(far, 2.0f, a.preferred);
+    CHECK(std::fabs(vf.x - 2.0f) < 1e-4f);
+    CHECK(std::fabs(vf.y) < 1e-4f);
+    // No lines: the preferred velocity clamped to the speed limit.
+    const math::Vec2 vc = solve_velocity({}, 1.0f, {3, 4});
+    CHECK(std::fabs(std::hypot(vc.x, vc.y) - 1.0f) < 1e-4f);
+    // Overlapping agents are pushed apart within the step.
+    b.position = {0.5f, 0};
+    b.velocity = {};
+    a.velocity = {};
+    const VelocityLine push[] = {orca_line(a, b, 2.0f, 0.1f, 1.0f)};
+    const math::Vec2 vp = solve_velocity(push, 20.0f, {0, 0});
+    CHECK(vp.x < -1.0f); // away from b, to cover the 0.5 overlap in 0.1 s
+    // Boxed in from every side: the least-violation fallback still returns a finite velocity.
+    std::vector<VelocityLine> boxed;
+    for (int k = 0; k < 6; ++k) {
+        const float ang = static_cast<float>(k) * 1.0471976f;
+        boxed.push_back({{std::cos(ang) * 1.0f, std::sin(ang) * 1.0f}, {-std::sin(ang), std::cos(ang)}});
+    }
+    for (auto& l : boxed) l.direction = {-l.direction.x, -l.direction.y}; // allowed side: outside each line -> none
+    const math::Vec2 vb = solve_velocity(boxed, 1.0f, {0, 0}, &infeasible);
+    CHECK(std::isfinite(vb.x));
+    CHECK(std::isfinite(vb.y));
+}
+
+namespace {
+struct Crowd {
+    Scene s;
+    NavigationSystem nav;
+    gameplay::Simulation sim;
+    Crowd() { add_navigation_systems(sim, nav); }
+    Entity agent(math::Vec2 p, float speed = 2.0f, bool avoid = true) {
+        const Entity e = s.create("Agent");
+        s.world().get<Transform>(e)->position = {p.x, p.y, 0};
+        NavAgent2DComponent a;
+        a.speed = speed;
+        a.avoidance = avoid;
+        a.radius = 0.4f;
+        a.repath_interval = 0.25f;
+        s.world().add<NavAgent2DComponent>(e, a);
+        return e;
+    }
+    math::Vec2 pos(Entity e) {
+        const math::Vec3 p = s.world().get<Transform>(e)->position;
+        return {p.x, p.y};
+    }
+};
+float gap(math::Vec2 a, math::Vec2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
+} // namespace
+
+TEST_CASE("nav2d avoidance: two agents swap places head-on without passing through each other") {
+    Crowd c;
+    wall(c.s, {0, 30}, {1, 1}); // far away: only gives the grid an area
+    const Entity a = c.agent({-4, 0});
+    const Entity b = c.agent({4, 0});
+    c.sim.tick(c.s, 1.0f / 60.0f);
+    REQUIRE(c.nav.nav2d().set_destination(c.s, a, {4, 0}));
+    REQUIRE(c.nav.nav2d().set_destination(c.s, b, {-4, 0}));
+    float closest = 1e9f, sideways = 0;
+    int f = 0;
+    for (; f < 60 * 12 && !(c.nav.nav2d().agent_state(a).reached && c.nav.nav2d().agent_state(b).reached); ++f) {
+        c.sim.tick(c.s, 1.0f / 60.0f);
+        closest = std::min(closest, gap(c.pos(a), c.pos(b)));
+        sideways = std::max(sideways, std::fabs(c.pos(a).y));
+    }
+    CAPTURE(f);
+    CHECK(c.nav.nav2d().agent_state(a).reached);
+    CHECK(c.nav.nav2d().agent_state(b).reached);
+    CHECK(closest > 0.8f * 0.9f); // radii 0.4 + 0.4, with a little step slack
+    CHECK(sideways > 0.2f);       // they stepped aside rather than through
+    CHECK(gap(c.pos(a), {4, 0}) < 0.2f);
+    CHECK(gap(c.pos(b), {-4, 0}) < 0.2f);
+    CHECK(c.nav.nav2d().stats().avoidance_pairs == 0); // both arrived: nobody avoids any more
+
+    // With avoidance off the same walk goes straight through.
+    Crowd d;
+    wall(d.s, {0, 30}, {1, 1});
+    const Entity x = d.agent({-4, 0}, 2.0f, false);
+    const Entity y = d.agent({4, 0}, 2.0f, false);
+    d.sim.tick(d.s, 1.0f / 60.0f);
+    REQUIRE(d.nav.nav2d().set_destination(d.s, x, {4, 0}));
+    REQUIRE(d.nav.nav2d().set_destination(d.s, y, {-4, 0}));
+    float closest_off = 1e9f;
+    for (int i = 0; i < 60 * 6; ++i) {
+        d.sim.tick(d.s, 1.0f / 60.0f);
+        closest_off = std::min(closest_off, gap(d.pos(x), d.pos(y)));
+    }
+    CHECK(closest_off < 0.2f);
+}
+
+TEST_CASE("nav2d avoidance: walkers go around an idle agent, which is not pushed") {
+    Crowd c;
+    wall(c.s, {0, 30}, {1, 1});
+    const Entity idle = c.agent({0, 0});
+    const Entity walker = c.agent({-4, 0.05f});
+    c.sim.tick(c.s, 1.0f / 60.0f);
+    REQUIRE(c.nav.nav2d().set_destination(c.s, walker, {4, 0}));
+    float closest = 1e9f;
+    for (int f = 0; f < 60 * 10 && !c.nav.nav2d().agent_state(walker).reached; ++f) {
+        c.sim.tick(c.s, 1.0f / 60.0f);
+        closest = std::min(closest, gap(c.pos(idle), c.pos(walker)));
+    }
+    CHECK(c.nav.nav2d().agent_state(walker).reached);
+    CHECK(closest > 0.8f * 0.9f);
+    CHECK(gap(c.pos(idle), {0, 0}) < 1e-5f); // idle agents stay where the game put them
+}
+
+TEST_CASE("nav2d avoidance: 400 agents crossing stay apart within a frame budget") {
+    Crowd c;
+    wall(c.s, {0, 60}, {1, 1});
+    std::vector<Entity> left, right;
+    for (int row = 0; row < 20; ++row)
+        for (int col = 0; col < 10; ++col) {
+            left.push_back(c.agent({-20.0f - col * 1.2f, -12.0f + row * 1.2f}, 2.5f));
+            right.push_back(c.agent({20.0f + col * 1.2f, -12.0f + row * 1.2f + 0.6f}, 2.5f));
+        }
+    c.sim.tick(c.s, 1.0f / 30.0f);
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        REQUIRE(c.nav.nav2d().set_destination(c.s, left[i], c.pos(right[i])));
+        REQUIRE(c.nav.nav2d().set_destination(c.s, right[i], c.pos(left[i])));
+    }
+    double worst_ms = 0, total_ms = 0;
+    int overlaps = 0;
+    const int frames = 30 * 90;
+    for (int f = 0; f < frames; ++f) {
+        const auto t0 = std::chrono::steady_clock::now();
+        c.sim.tick(c.s, 1.0f / 30.0f);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        worst_ms = std::max(worst_ms, ms);
+        total_ms += ms;
+        if (f % 15 == 0) {
+            std::vector<math::Vec2> p;
+            for (Entity e : left) p.push_back(c.pos(e));
+            for (Entity e : right) p.push_back(c.pos(e));
+            for (std::size_t i = 0; i < p.size(); ++i)
+                for (std::size_t j = i + 1; j < p.size(); ++j)
+                    if (gap(p[i], p[j]) < 0.8f * 0.5f) ++overlaps; // deeper than half the radii
+        }
+    }
+    const auto& st = c.nav.nav2d().stats();
+    MESSAGE("400 agents: mean " << total_ms / frames << " ms, worst " << worst_ms << " ms per update; overlaps " << overlaps);
+    CHECK(overlaps == 0);
+    int arrived = 0;
+    for (Entity e : left) arrived += c.nav.nav2d().agent_state(e).reached ? 1 : 0;
+    for (Entity e : right) arrived += c.nav.nav2d().agent_state(e).reached ? 1 : 0;
+    MESSAGE("arrived " << arrived << " of 400; infeasible last frame " << st.avoidance_infeasible);
+    CHECK(arrived >= 390); // measured: 400 of 400 (dense formations swapping through each other)
+    CHECK(total_ms / frames < 25.0); // generous for Debug and sanitizer CI runners
+}
+
+TEST_CASE("nav2d avoidance: arrived agents step aside unless yield_when_arrived is off") {
+    for (const bool yield : {true, false}) {
+        Crowd c;
+        wall(c.s, {0, 30}, {1, 1});
+        const Entity parked = c.agent({0, 0});
+        c.s.world().get<NavAgent2DComponent>(parked)->yield_when_arrived = yield;
+        const Entity walker = c.agent({-4, 0.1f});
+        c.sim.tick(c.s, 1.0f / 60.0f);
+        REQUIRE(c.nav.nav2d().set_destination(c.s, parked, {0, 0})); // arrives at once
+        c.sim.tick(c.s, 1.0f / 60.0f);
+        REQUIRE(c.nav.nav2d().agent_state(parked).reached);
+        // The walker wants the spot the parked agent stands on.
+        REQUIRE(c.nav.nav2d().set_destination(c.s, walker, {0.2f, 0}));
+        float closest = 1e9f;
+        for (int f = 0; f < 60 * 8 && !c.nav.nav2d().agent_state(walker).reached; ++f) {
+            c.sim.tick(c.s, 1.0f / 60.0f);
+            closest = std::min(closest, gap(c.pos(parked), c.pos(walker)));
+        }
+        CAPTURE(yield);
+        CHECK(c.nav.nav2d().agent_state(parked).reached); // still counts as arrived
+        CHECK(closest > 0.8f * 0.85f);
+        if (yield) {
+            CHECK(c.nav.nav2d().agent_state(walker).reached); // the parked agent made room
+            CHECK(gap(c.pos(parked), {0, 0}) > 0.3f);
+        } else {
+            CHECK_FALSE(c.nav.nav2d().agent_state(walker).reached); // blocked by a fixed obstacle
+            CHECK(gap(c.pos(parked), {0, 0}) < 1e-5f);
+        }
+        // Once things settle the parked agent stops (no drift).
+        for (int i = 0; i < 120; ++i) c.sim.tick(c.s, 1.0f / 60.0f);
+        const math::Vec2 rest = c.pos(parked);
+        for (int i = 0; i < 30; ++i) c.sim.tick(c.s, 1.0f / 60.0f);
+        CHECK(gap(c.pos(parked), rest) < 1e-3f);
+    }
 }
