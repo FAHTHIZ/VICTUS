@@ -27,6 +27,7 @@ Every engine module is a static library `victus_<name>` (alias `VICTUS::<Name>`)
 | 1 | `shadercompiler` | GLSL to SPIR-V/MSL at run time (glslang, SPIRV-Cross) |
 | 1 | `text` | Text shaping (HarfBuzz), bidirectional and script runs (SheenBidi), line layout, carets and a glyph atlas for UI text (ADR-0224) |
 | 1 | `graph` | Typed node-graph documents, validation, serialization, compilers to Luau source and GLSL surface functions (no Luau or GPU dependency) |
+| 1 | `compute` | Remote and local compute jobs: job store, scheduler, local and Kaggle providers, image QA (ADR-0508, docs/REMOTE_COMPUTE.md) |
 | 2 | `rhi` | Device, resources, pipelines, swapchain on SDL_GPU |
 | 2 | `human` | VICTUS MIMIC human generator: MakeHuman-compatible macro and detail targets on the hm08 base mesh, `.mhm` and `.target` files (ADR-0423) |
 | 2 | `scene` | Entities with UUIDs, hierarchy, transforms, reflection and serialization |

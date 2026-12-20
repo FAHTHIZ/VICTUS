@@ -55,6 +55,7 @@
 | Android | Incomplete | P | Y | - | Y | Y | Y | P | P | P | N | N | Y | APK built in CI | Never run on a device or emulator |
 | iOS, Web, XR, consoles | Missing | N | N | N | N | N | N | N | N | N | N | N | P | - | Feasibility work first |
 | Studio collaboration | Missing | N | N | N | N | - | N | N | N | N | N | N | P | docs/COLLABORATION.md | Entire system |
+| Remote compute: jobs, scheduler, Kaggle provider (`compute`, `tools/compute`) | Experimental | P | P | N | Y | N | Y | Y | Y | P | P | P | Y | 8 tests / 287 assertions (fake transports + local worker); live Kaggle auth and capability query; worker Real-ESRGAN CPU run (ADR-0508) | Live Kaggle GPU job result; Studio Compute panel; `victus compute` in main CLI; Colab (needs owner sign-in) |
 
 ## Validation status
 
@@ -87,6 +88,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this push) | Remote compute module + `victus-compute` CLI, Kaggle provider (ADR-0508) | `victus_compute_tests` 8/8 cases, 287 assertions; live `providers --refresh` against Kaggle: 2× Tesla T4 15,360 MB, 2 sessions, 29.4 GPU h left; GPU probe correctly queued (`Pending`) while both account GPU slots were held by the owner's notebooks; worker Real-ESRGAN x4plus on 2-core CPU: 320×180→1280×720 in 13.3 s, SSIM 0.958; pinned model BLAKE2b matched upstream SHA-256. Not yet: a completed live GPU job, Colab (blocked on owner Google sign-in) |
 | 2026-12-20 | (this push) | T1 terrain heightmap import/export (PNG 8/16-bit, raw 16-bit) in engine and Studio Terrain Tools | `victus_terrain_tests` 20/20 cases, 27,441 assertions (6 new heightmap cases: lossless round trips, resampling, flips, ranges, truncated/corrupt/oversized input); Studio round-trip test with undo passed on lavapipe |
 | 2026-12-20 | (this push) | E9 Step Frame + Time Scale; E4 Inspector component copy/paste/reset | Editor tests on lavapipe: Step Frame/Time Scale 295 assertions (0.5x = 30 steps, 2x = 120 steps in 60 frames); copy/paste/reset passed; 3D project end-to-end regression 545 assertions passed |
 | 2026-12-20 | f54c6f34 | CI `-Werror` fix: signed char compare in code_editor.cpp, shadowed `sim` in schedule_tests.cpp (failed run 50610483671) | victus_gameplay_tests pass locally; code_editor.cpp compiles in the graphics build |

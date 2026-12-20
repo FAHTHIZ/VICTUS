@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0508: Provider-independent remote compute (`victus::compute`), Kaggle first
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** The owner wants VICTUS to use free remote GPUs (Kaggle's 2× Tesla T4 first, Google Colab next) for expensive, self-contained work: AI texture upscaling, GPU probes, batch renders and benchmarks. The engine must keep working without any remote service, credentials must never reach files or logs, no paid service may be enabled, original assets must not be altered, and results produced on a fallback must not be passed off as GPU results.
+
+**Decision.**
+- New headless layer-1 module `engine/compute` (depends on Core only, plus vendored Monocypher for BLAKE2b and stb for images). It defines `JobSpec`/`Job`, a persistent `JobStore` (one directory per job, atomic `job.json`), a `Provider` interface with honest `Capabilities` (unknown stays unknown, e.g. Vulkan until probed), and a `Scheduler` with priorities, per-provider concurrency limits, recoverable/non-recoverable errors, exponential backoff, runtime limits, restart resume, output hash verification and optional local fallback recorded in `metrics.fallback`.
+- Job IDs are BLAKE2b content hashes of the spec and input bytes, so identical requests reuse their results.
+- `LocalProvider` runs built-in C++ workloads (`probe`, bicubic `texture.upscale`, `image.compare` SSIM/PSNR). `KaggleProvider` turns a job into a private script kernel (worker + manifest + inputs embedded, 24 MB cap) through the `www.kaggle.com/api/v1` Kernels RPC API, with a session timeout that bounds GPU cost. Busy/quota replies map to `Pending` (requeue, no attempt spent).
+- One Python worker (`tools/compute/worker/victus_worker.py`, protocol 1) is shared by every remote provider; model weights are pinned by URL and BLAKE2b. AI upscaling runs only on colour textures and is rejected below a consistency SSIM.
+- HTTPS goes through the system `curl` with headers in a private temporary config file, never argv. A `victus-compute` CLI ships with the headless tools.
+- Colab: no provider until the owner completes a one-time Google consent; the design and the official MCP surface are recorded in docs/REMOTE_COMPUTE.md.
+
+**Evidence.** `victus_compute_tests` (8 cases, 287 assertions; fake transports, plus the Python worker probe run locally). Live 2026-12-20: Kaggle authenticated through `victus-compute providers --refresh` (2× T4 15,360 MB, 2 sessions, 29.4 GPU h left); a GPU probe was correctly held queued while both account GPU slots were in use by the owner's notebooks. Worker Real-ESRGAN x4plus on this 2-core CPU: 320×180 → 1280×720 in 13.3 s, consistency SSIM 0.958; a synthetic stripe pattern was rejected (SSIM 0.792).
+
+**Consequences.** Remote work is optional and auditable: every job leaves its inputs, log, outputs and hashes on disk. Kaggle running sessions cannot be cancelled through its API (timeout only). Studio integration, the main `victus` CLI subcommands and Colab are follow-ups.
+
 ### ADR-0507: No language rewrite: C++20 engine, Luau gameplay scripting
 
 **Status:** Accepted (2026-12-20).

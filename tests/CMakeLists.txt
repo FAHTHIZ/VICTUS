@@ -429,6 +429,13 @@ victus_add_test(victus_world_tests
     DEPS VICTUS::World VICTUS::Core
     LABELS world)
 
+victus_add_test(victus_compute_tests
+    SOURCES
+        compute/compute_tests.cpp
+    DEPS VICTUS::Compute VICTUS::Core
+    LABELS compute)
+target_compile_definitions(victus_compute_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
 victus_add_test(victus_terrain_tests
     SOURCES
         terrain/terrain_tests.cpp
