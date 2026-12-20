@@ -83,6 +83,15 @@ Value settings_to_json(const ProjectSettings& s) {
         }
         v.set("physics", std::move(physics));
     }
+    // "network" only when something differs from the defaults (ADR-0506).
+    if (s.network != ProjectSettings::Network{}) {
+        Value net = Value::object();
+        net.set("snapshot_rate", s.network.snapshot_rate);
+        net.set("snapshot_budget", s.network.snapshot_budget);
+        net.set("client_bandwidth_kbps", s.network.client_bandwidth_kbps);
+        net.set("priority_distance", s.network.priority_distance);
+        v.set("network", std::move(net));
+    }
     return v;
 }
 
@@ -248,11 +257,29 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
                     if (!physics_layers_collide(s, i, j) || !physics_layers_collide(s, j, i)) set_physics_layers_collide(s, i, j, false);
         }
     }
+    s.network = {};
+    if (const Value* nw = v.find("network")) {
+        if (!nw->is_object()) return bad("network must be an object");
+        const ProjectSettings::Network d;
+        s.network.snapshot_rate = (*nw)["snapshot_rate"].as_float(d.snapshot_rate);
+        if (!(s.network.snapshot_rate >= 1.0f && s.network.snapshot_rate <= 120.0f))
+            return bad("network.snapshot_rate must be between 1 and 120 snapshots per second");
+        const auto snap_budget = (*nw)["snapshot_budget"].as_int(d.snapshot_budget);
+        if (snap_budget < 200 || snap_budget > 60000) return bad("network.snapshot_budget must be between 200 and 60000 bytes");
+        s.network.snapshot_budget = static_cast<int>(snap_budget);
+        s.network.client_bandwidth_kbps = (*nw)["client_bandwidth_kbps"].as_float(d.client_bandwidth_kbps);
+        if (!(s.network.client_bandwidth_kbps == 0.0f || (s.network.client_bandwidth_kbps >= 8.0f && s.network.client_bandwidth_kbps <= 100000.0f)))
+            return bad("network.client_bandwidth_kbps must be 0 (unlimited) or between 8 and 100000");
+        s.network.priority_distance = (*nw)["priority_distance"].as_float(d.priority_distance);
+        if (!(s.network.priority_distance >= 0.0f && s.network.priority_distance <= 100000.0f))
+            return bad("network.priority_distance must be between 0 (off) and 100000 metres");
+    }
     s.extra = Value::object();
     for (const auto& [key, value] : v.as_object()) {
         if (key == "format" || key == "version" || key == "name" || key == "startup_scene" || key == "template" ||
             key == "engine_version" || key == "window" || key == "rendering" || key == "input" ||
-            key == "save_version" || key == "default_locale" || key == "script_api" || key == "physics")
+            key == "save_version" || key == "default_locale" || key == "script_api" || key == "physics" ||
+            key == "network")
             continue;
         s.extra.set(key, value);
     }

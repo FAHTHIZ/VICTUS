@@ -1349,6 +1349,7 @@ public:
     // Project Settings > Physics (ADR-0505): layer names and the collision matrix. True when
     // `settings` changed (the caller saves the project).
     bool draw_physics_layer_settings(project::ProjectSettings& settings);
+    bool draw_network_settings(project::ProjectSettings& settings); // "Multiplayer" (ADR-0506)
     // True while the picture changes without input, so the main loop must keep drawing: Play,
     // in-editor players, effect/animation/sequence previews, imports, bakes, exports, store
     // installs, video export, recording or replay, a live profiler, startup frames, gizmo

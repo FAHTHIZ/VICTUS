@@ -1457,6 +1457,7 @@ Status Editor::start_hosting() {
     so.max_clients = net_settings_.max_clients;
     so.host_player = true;
     so.host_name = net_settings_.player_name;
+    project::apply_network_settings(project_->settings(), so);
     play_server_ = std::make_unique<net::NetServer>(std::move(t), so);
     play_server_->install(sim_);
     net_send_history_.clear();

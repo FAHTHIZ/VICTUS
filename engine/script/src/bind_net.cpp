@@ -77,11 +77,14 @@ int net_send(lua_State* L) {
     return 2;
 }
 
-// net.clients() -> {{id, name, player, rtt_ms}...}
+// net.clients() -> {{id, name, player, rtt_ms[, send_kbps, relevant, deferred]}...}
+// On a server each remote client also reports its interest-management numbers (ADR-0506).
 int net_clients(lua_State* L) {
     auto& s = scene_of(L);
-    const auto* c = net::context_of(s);
+    auto* c = net::context_of(s);
     const std::vector<net::ClientInfo> list = c ? c->clients() : std::vector<net::ClientInfo>{};
+    std::vector<net::ClientDiagnostics> diag;
+    if (auto* server = dynamic_cast<net::NetServer*>(c)) diag = server->client_diagnostics();
     lua_createtable(L, static_cast<int>(list.size()), 0);
     for (std::size_t i = 0; i < list.size(); ++i) {
         const auto& ci = list[i];
@@ -96,6 +99,15 @@ int net_clients(lua_State* L) {
         }
         lua_pushnumber(L, ci.rtt_ms);
         lua_setfield(L, -2, "rtt_ms");
+        for (const auto& d : diag) {
+            if (d.id != ci.id || d.held) continue;
+            lua_pushnumber(L, d.send_kbps);
+            lua_setfield(L, -2, "send_kbps");
+            lua_pushinteger(L, static_cast<int>(d.relevant_entities));
+            lua_setfield(L, -2, "relevant");
+            lua_pushinteger(L, static_cast<int>(d.entities_deferred));
+            lua_setfield(L, -2, "deferred");
+        }
         lua_rawseti(L, -2, static_cast<int>(i + 1));
     }
     return 1;
@@ -121,6 +133,7 @@ int net_stats(lua_State* L) {
     num("send_kbps", d.send_kbps);
     num("receive_kbps", d.receive_kbps);
     num("snapshot_bytes", d.snapshot_bytes);
+    num("entities_deferred", d.entities_deferred);
     num("delta_snapshots", static_cast<double>(d.delta_snapshots));
     num("prediction_error", d.prediction_error);
     num("corrections", static_cast<double>(d.corrections));

@@ -183,8 +183,9 @@ void Editor::draw_network() {
     if (ImGui::CollapsingHeader(std::format("Clients ({})###clients", clients.size()).c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
         if (clients.empty()) {
             ImGui::TextDisabled("No one has joined yet. Copy the join command and run it in a terminal or on another machine.");
-        } else if (ImGui::BeginTable("##clients", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp)) {
-            for (const char* h : {"ID", "Name", "State", "RTT", "Sent", "Received", "Snapshot ack", "Input queue"}) ImGui::TableSetupColumn(h);
+        } else if (ImGui::BeginTable("##clients", 10, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp)) {
+            for (const char* h : {"ID", "Name", "State", "RTT", "Sent", "Received", "Rate", "Relevant", "Snapshot ack", "Input queue"})
+                ImGui::TableSetupColumn(h);
             ImGui::TableHeadersRow();
             for (const auto& c : clients) {
                 ImGui::TableNextRow();
@@ -207,6 +208,22 @@ void Editor::draw_network() {
                 ImGui::TextUnformatted(format_bytes(c.bytes_sent).c_str());
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(format_bytes(c.bytes_received).c_str());
+                // Interest management and bandwidth (ADR-0506).
+                ImGui::TableNextColumn();
+                if (!c.held) {
+                    ImGui::Text("%.1f kbit/s", static_cast<double>(c.send_kbps));
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("What the server sends this client, averaged over a second.\n%llu snapshots skipped by the bandwidth cap",
+                                          static_cast<unsigned long long>(c.snapshots_throttled));
+                }
+                ImGui::TableNextColumn();
+                if (!c.held) {
+                    ImGui::Text("%u (%u deferred)", c.relevant_entities, c.entities_deferred);
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Entities in this client's relevancy range in the last snapshot, and how many the budget left out.\n"
+                                          "%llu variable/component catch-ups on re-entering range",
+                                          static_cast<unsigned long long>(c.state_catchups));
+                }
                 ImGui::TableNextColumn();
                 if (!c.held) ImGui::Text("%u / %u", c.snapshot_ack, c.snapshot_seq);
                 ImGui::TableNextColumn();

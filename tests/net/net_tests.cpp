@@ -81,6 +81,21 @@ end
 return S
 )lua";
 
+// Server-side net.clients() entries and net.stats() carry the ADR-0506 interest fields.
+constexpr const char* kFieldsScript = R"lua(
+local F = {}
+function F:update(dt)
+    if not net.is_server() then return end
+    local ok = type(net.stats().entities_deferred) == "number"
+    for _, c in ipairs(net.clients()) do
+        ok = ok and type(c.send_kbps) == "number" and c.send_kbps >= 0
+            and type(c.relevant) == "number" and type(c.deferred) == "number"
+    end
+    self.entity.name = "fields:" .. tostring(ok) .. ":" .. tostring(#net.clients())
+end
+return F
+)lua";
+
 fs::Path script_dir() {
     static const fs::Path dir = [] {
         const fs::Path d = std::filesystem::temp_directory_path() / "victus_net_tests";
@@ -91,6 +106,7 @@ fs::Path script_dir() {
         put("player.luau", kPlayerScript);
         put("relay.luau", kRelayScript);
         put("status.luau", kStatusScript);
+        put("fields.luau", kFieldsScript);
         return d;
     }();
     return dir;
@@ -132,6 +148,7 @@ void build_arena(Scene& s, int extra_networked = 0) {
     }
     attach(s, s.create("Relay"), "scripts/relay.luau");
     attach(s, s.create("Status"), "scripts/status.luau");
+    attach(s, s.create("Fields"), "scripts/fields.luau");
     s.update_transforms();
 }
 
@@ -661,6 +678,7 @@ TEST_CASE("session: two clients over a lossy, delayed link play together") {
     REQUIRE(s.server->clients().size() == 2);
     CHECK(s.server_peer.find("Player") == scene::kNullEntity); // the template is parked
     CHECK(s.server_peer.find("server:true:2") != scene::kNullEntity);
+    CHECK(s.server_peer.find("fields:true:2") != scene::kNullEntity);
 
     Peer& pa = *s.peers[0];
     Peer& pb = *s.peers[1];
@@ -2473,4 +2491,265 @@ TEST_CASE("lag compensation: Shooter bullets fired by a client hit what it saw (
     CHECK(with.bullet_hits == with.shots);
     CHECK(without.shots == 4);
     CHECK(without.bullet_hits == 0);
+}
+
+// ---- interest management and bandwidth (ADR-0506) ------------------------------------------------
+
+namespace {
+
+// A player template without a controller (the test places players), and markers with a relevancy
+// radius: `grid` x `grid` of them `spacing` metres apart, centred on the origin, spinning at 90 deg/s.
+fs::Path interest_file(const std::string& tag, int grid, float spacing, float radius) {
+    register_all();
+    const fs::Path f = script_dir() / ("interest_" + tag + ".vscene");
+    Scene s;
+    const Entity player = s.create("Player");
+    s.world().add<NetworkIdentityComponent>(player).player_template = true;
+    const float half = spacing * static_cast<float>(grid - 1) * 0.5f;
+    for (int i = 0; i < grid * grid; ++i) {
+        const Entity e = s.create("Marker " + std::to_string(i));
+        s.world().get<Transform>(e)->position = {spacing * static_cast<float>(i % grid) - half, 1.0f, spacing * static_cast<float>(i / grid) - half};
+        auto& ni = s.world().add<NetworkIdentityComponent>(e);
+        ni.relevancy_radius = radius;
+        s.world().add<gameplay::RotatorComponent>(e) = {{0, 1, 0}, 90.0f};
+    }
+    s.update_transforms();
+    REQUIRE(s.save_file(f).ok());
+    return f;
+}
+
+float rotation_dot(const math::Quat& a, const math::Quat& b) { return std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w); }
+
+} // namespace
+
+TEST_CASE("interest: far entities' variables and components wait for relevancy, then catch up (ADR-0506)") {
+    // Two markers 200 m apart, each relevant within 20 m; the client's player stands at the first.
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    Session s(interest_file("catchup", 2, 200.0f, 20.0f), so);
+    NetClient& c = s.add_client("viewer");
+    s.step(30);
+    REQUIRE(c.connected());
+    Scene& srv = s.server_peer.scene;
+    Peer& p = *s.peers[0];
+    const Entity player = s.server_player(1);
+    REQUIRE(player != scene::kNullEntity);
+    const Entity near_s = s.server_peer.find("Marker 0"), far_s = s.server_peer.find("Marker 1");
+    const Entity near_c = p.find("Marker 0"), far_c = p.find("Marker 1");
+    REQUIRE(far_c != scene::kNullEntity);
+    srv.world().get<Transform>(player)->position = srv.world().get<Transform>(near_s)->position;
+    s.step(10);
+
+    REQUIRE(set_var(srv, near_s, "hp", json::Value(10.0)).ok());
+    REQUIRE(set_var(srv, far_s, "hp", json::Value(20.0)).ok());
+    REQUIRE(set_var(srv, far_s, "gone", json::Value(true)).ok());
+    gameplay::add_tag(srv, near_s, "Seen");
+    gameplay::add_tag(srv, far_s, "Hidden");
+    s.step(10);
+    CHECK(get_var(p.scene, near_c, "hp").as_number() == doctest::Approx(10.0));
+    CHECK(gameplay::has_tag(p.scene, near_c, "Seen"));
+    // The far marker's state is held back...
+    CHECK(get_var(p.scene, far_c, "hp").is_null());
+    CHECK_FALSE(gameplay::has_tag(p.scene, far_c, "Hidden"));
+    auto info = s.server->replication();
+    const auto far_info = std::find_if(info.begin(), info.end(), [&](const ReplicationInfo& r) { return r.entity == far_s; });
+    REQUIRE(far_info != info.end());
+    CHECK(far_info->var_updates == 0);
+    CHECK(far_info->component_updates == 0);
+    CHECK(far_info->relevant_clients == 0);
+
+    // ...including a key removed and a component taken away while out of range.
+    REQUIRE(set_var(srv, far_s, "hp", json::Value(25.0)).ok());
+    REQUIRE(set_var(srv, far_s, "gone", json::Value{}).ok());
+    s.step(5);
+    auto cd = s.server->client_diagnostics();
+    REQUIRE(cd.size() == 1);
+    CHECK(cd[0].state_catchups == 0);
+
+    // Walking up to the far marker brings its latest state across once.
+    srv.world().get<Transform>(player)->position = srv.world().get<Transform>(far_s)->position;
+    s.step(15);
+    CHECK(get_var(p.scene, far_c, "hp").as_number() == doctest::Approx(25.0));
+    CHECK(get_var(p.scene, far_c, "gone").is_null());
+    CHECK(gameplay::has_tag(p.scene, far_c, "Hidden"));
+    cd = s.server->client_diagnostics();
+    CHECK(cd[0].state_catchups == 2); // variables + components
+    // Rotation of the far marker is fresh now; the near one is held at its last state.
+    CHECK(rotation_dot(srv.world().get<Transform>(far_s)->rotation, p.scene.world().get<Transform>(far_c)->rotation) >
+          std::cos(math::radians(30.0f) * 0.5f));
+
+    // A component removed while away is removed on the client when it comes back.
+    gameplay::add_tag(srv, near_s, "Later");
+    srv.world().remove<gameplay::TagsComponent>(near_s);
+    s.step(5);
+    CHECK(gameplay::has_tag(p.scene, near_c, "Seen")); // still the old copy: not relevant
+    srv.world().get<Transform>(player)->position = srv.world().get<Transform>(near_s)->position;
+    s.step(15);
+    CHECK_FALSE(gameplay::has_tag(p.scene, near_c, "Seen"));
+    CHECK(s.server->client_diagnostics()[0].state_catchups == 3);
+}
+
+TEST_CASE("interest: a per-client bandwidth cap holds, and nearby entities update more often (ADR-0506)") {
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    so.snapshot_budget = 1200;
+    so.client_bandwidth_kbps = 48; // 6000 bytes/s: about 200 bytes per snapshot at 30 Hz
+    so.priority_distance = 4;
+    // 15 x 15 markers 2 m apart, always relevant (radius large), all spinning.
+    Session s(interest_file("bandwidth", 15, 2.0f, 1000.0f), so);
+    NetClient& c = s.add_client("viewer");
+    s.step(60);
+    REQUIRE(c.connected());
+    Scene& srv = s.server_peer.scene;
+    const Entity player = s.server_player(1);
+    REQUIRE(player != scene::kNullEntity);
+    srv.world().get<Transform>(player)->position = {-14, 1, -14}; // at the corner marker
+    const auto before = s.server->replication();
+    std::uint64_t sent_before = s.server->client_diagnostics()[0].bytes_sent;
+    s.step(300); // 5 s
+    const auto cd = s.server->client_diagnostics();
+    REQUIRE(cd.size() == 1);
+    const double kbps = static_cast<double>(cd[0].bytes_sent - sent_before) * 8.0 / 1000.0 / 5.0;
+    MESSAGE("capped client: ", kbps, " kbit/s over 5 s, rolling ", cd[0].send_kbps, ", deferred ", cd[0].entities_deferred,
+            " of ", cd[0].relevant_entities, ", throttled ", cd[0].snapshots_throttled);
+    CHECK(kbps <= 48.0 * 1.05);
+    CHECK(kbps >= 48.0 * 0.6); // the allowance is used, not wasted
+    CHECK(cd[0].send_kbps <= 48.0f * 1.15f);
+    CHECK(cd[0].entities_deferred > 0);
+    CHECK(cd[0].relevant_entities >= 225);
+
+    // Updates per marker over the window: the 9 nearest got clearly more than the 9 farthest.
+    const auto after = s.server->replication();
+    auto updates_of = [&](const std::string& name) {
+        const Entity e = s.server_peer.find(name);
+        std::uint64_t a = 0, b = 0;
+        for (const auto& r : before)
+            if (r.entity == e) a = r.updates;
+        for (const auto& r : after)
+            if (r.entity == e) b = r.updates;
+        return b - a;
+    };
+    std::uint64_t near_updates = 0, far_updates = 0;
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) {
+            near_updates += updates_of("Marker " + std::to_string(y * 15 + x));
+            far_updates += updates_of("Marker " + std::to_string((14 - y) * 15 + (14 - x)));
+        }
+    MESSAGE("updates: 9 nearest ", near_updates, ", 9 farthest ", far_updates);
+    CHECK(far_updates > 0);                // nothing starves
+    CHECK(near_updates > far_updates * 3); // but distance decides the share
+}
+
+TEST_CASE("interest soak: 100 clients over a 200 m world stay within budget and converge (ADR-0506)") {
+    const char* env = std::getenv("VICTUS_NET_SOAK_SECONDS"); // NOLINT(concurrency-mt-unsafe)
+    const int seconds = env != nullptr && *env != '\0' ? std::max(3, std::atoi(env)) : 6;
+    constexpr int kClients = 100;
+    constexpr float kRadius = 30.0f;
+    ServerOptions so;
+    so.max_clients = kClients;
+    so.spawn_spacing = 0;
+    so.client_bandwidth_kbps = 96;
+    so.priority_distance = 10;
+    so.replicated_components = {"Tags"};
+    // 400 markers 10 m apart over 190 m x 190 m, each relevant within 30 m.
+    Session s(interest_file("soak", 20, 10.0f, kRadius), so);
+    for (int i = 0; i < kClients; ++i) s.add_client(("p" + std::to_string(i)).c_str());
+    s.step(60);
+    for (const auto& c : s.clients) REQUIRE(c->connected());
+    Scene& srv = s.server_peer.scene;
+    // Spread the players over the world (deterministically) and keep them walking slowly.
+    std::vector<Entity> players;
+    std::vector<math::Vec3> heading;
+    for (std::uint16_t id = 1; id <= kClients; ++id) {
+        const Entity e = s.server_player(id);
+        REQUIRE(e != scene::kNullEntity);
+        players.push_back(e);
+        const float a = static_cast<float>(id) * 2.39996f;
+        const float r = 90.0f * std::sqrt(static_cast<float>(id) / kClients);
+        srv.world().get<Transform>(e)->position = {r * std::sin(a), 1, r * std::cos(a)};
+        heading.push_back(math::Vec3{std::cos(a), 0, -std::sin(a)} * 1.5f);
+    }
+    std::vector<Entity> markers;
+    for (int i = 0; i < 400; ++i) markers.push_back(s.server_peer.find("Marker " + std::to_string(i)));
+
+    using clock = std::chrono::steady_clock;
+    double server_ms = 0, worst_ms = 0;
+    std::vector<std::uint64_t> sent_at(kClients, 0);
+    const int frames = seconds * 60;
+    const int warmup = 60;
+    for (int f = 0; f < frames; ++f) {
+        for (std::size_t i = 0; i < players.size(); ++i) srv.world().get<Transform>(players[i])->position += heading[i] * kDt;
+        // Gameplay state: 20 markers change a variable every tick, a tag every second; nothing
+        // changes in the last second so every client can settle.
+        if (f < frames - 60) {
+            for (int k = 0; k < 20; ++k) {
+                const std::size_t m = static_cast<std::size_t>((f * 20 + k) * 7919) % markers.size();
+                REQUIRE(set_var(srv, markers[m], "hp", json::Value(static_cast<double>(f))).ok());
+            }
+            if (f % 60 == 0) {
+                const std::size_t m = static_cast<std::size_t>(f / 60) * 37 % markers.size();
+                gameplay::add_tag(srv, markers[m], "Wave" + std::to_string(f / 60));
+            }
+        }
+        if (f == warmup)
+            for (const auto& cd : s.server->client_diagnostics()) sent_at[cd.id - 1] = cd.bytes_sent;
+        const auto t0 = clock::now();
+        s.server_peer.tick();
+        const double ms = std::chrono::duration<double, std::milli>(clock::now() - t0).count();
+        if (f >= warmup) {
+            server_ms += ms;
+            worst_ms = std::max(worst_ms, ms);
+        }
+        for (auto& p : s.peers) p->tick();
+    }
+    for (const auto& c : s.clients) CHECK(c->connected());
+
+    // Bandwidth: every client within its cap over the measured window.
+    const double window = static_cast<double>(frames - warmup) / 60.0;
+    double most_kbps = 0, total_kbps = 0;
+    std::uint64_t catchups = 0;
+    const auto cds = s.server->client_diagnostics();
+    REQUIRE(cds.size() == kClients);
+    for (const auto& cd : cds) {
+        const double kbps = static_cast<double>(cd.bytes_sent - sent_at[cd.id - 1]) * 8.0 / 1000.0 / window;
+        most_kbps = std::max(most_kbps, kbps);
+        total_kbps += kbps;
+        catchups += cd.state_catchups;
+    }
+    CHECK(most_kbps <= 96.0 * 1.05);
+
+    // Convergence: every marker relevant to a client shows the server's variable and tags, and a
+    // rotation from the last second; markers out of range received no variable traffic since
+    // they left (spot-checked through the replication counters below).
+    std::size_t relevant_pairs = 0, var_ok = 0, tag_ok = 0, fresh = 0;
+    for (int ci = 0; ci < kClients; ++ci) {
+        Peer& p = *s.peers[static_cast<std::size_t>(ci)];
+        const math::Vec3 at = srv.world().get<Transform>(players[static_cast<std::size_t>(ci)])->position;
+        for (std::size_t m = 0; m < markers.size(); ++m) {
+            const auto* xf = srv.world().get<Transform>(markers[m]);
+            if (math::length(xf->position - at) > kRadius - 3.0f) continue; // well inside the radius
+            ++relevant_pairs;
+            const Entity mc = p.find("Marker " + std::to_string(m));
+            REQUIRE(mc != scene::kNullEntity);
+            const json::Value want = get_var(srv, markers[m], "hp");
+            const json::Value got = get_var(p.scene, mc, "hp");
+            var_ok += want.is_null() ? got.is_null() : (got.is_number() && got.as_number() == want.as_number());
+            tag_ok += gameplay::tags_of(srv, markers[m]) == gameplay::tags_of(p.scene, mc);
+            fresh += rotation_dot(xf->rotation, p.scene.world().get<Transform>(mc)->rotation) > std::cos(math::radians(90.0f) * 0.5f);
+        }
+    }
+    // What broadcasting every variable change to every client would have cost.
+    std::uint64_t var_updates = 0;
+    for (const auto& r : s.server->replication()) var_updates += r.var_updates;
+    const std::uint64_t broadcast_updates = static_cast<std::uint64_t>(frames - 60) * 20 * kClients;
+    MESSAGE("soak ", seconds, " s, ", kClients, " clients, 400 markers: server tick mean ", server_ms / (frames - warmup),
+            " ms, worst ", worst_ms, " ms; client kbit/s max ", most_kbps, ", mean ", total_kbps / kClients, "; ",
+            relevant_pairs, " relevant pairs, var ok ", var_ok, ", tags ok ", tag_ok, ", fresh ", fresh, "; variable updates sent ",
+            var_updates, " vs ", broadcast_updates, " broadcast; catch-ups ", catchups);
+    REQUIRE(relevant_pairs > 0);
+    CHECK(var_ok == relevant_pairs);
+    CHECK(tag_ok == relevant_pairs);
+    CHECK(fresh == relevant_pairs);
+    CHECK(var_updates * 4 < broadcast_updates); // interest management cut variable traffic by > 4x
+    CHECK(catchups > 0);
 }

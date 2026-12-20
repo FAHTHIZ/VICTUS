@@ -544,6 +544,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         so2.max_clients = o.max_clients;
         so2.host_player = true;
         so2.host_name = o.player_name;
+        project::apply_network_settings(proj->settings(), so2);
         server = std::make_unique<net::NetServer>(std::move(t), so2);
         server->install(sim);
         server_for_scenes = server.get();
