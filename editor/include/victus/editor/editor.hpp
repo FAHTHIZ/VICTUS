@@ -1155,8 +1155,11 @@ public:
     void run_lesson_step(); // the current step's "do it for me"
     void update_lesson();   // every frame: advance past steps that are satisfied
     void open_add_component() noexcept { add_component_open_ = 4; } // after the workspace settles
-    // Hierarchy search (case-insensitive, by name): matches stay visible with their parents.
+    // Hierarchy search (case-insensitive): matches stay visible with their parents. Words match
+    // the name; "t:Light" / "type:light" terms match a component name (audit E6). All must match.
     void set_hierarchy_filter(std::string text) { hierarchy_filter_ = std::move(text); }
+    [[nodiscard]] bool hierarchy_entity_matches(scene::Entity e) const;
+    [[nodiscard]] bool entity_has_component_like(scene::Entity e, std::string_view term) const;
     // Opens the Hierarchy's "Add" menu once the workspace has settled (a few frames).
     void open_add_menu() noexcept { hierarchy_open_add_ = 4; }
     [[nodiscard]] const std::string& hierarchy_filter() const noexcept { return hierarchy_filter_; }

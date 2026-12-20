@@ -4424,3 +4424,47 @@ TEST_CASE("studio: Preferences window changes and remembers every Studio setting
     REQUIRE(text);
     CHECK(text.value().find("autosave_seconds") == std::string::npos);
 }
+
+TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "TypeSearch", "TypeSearch", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+    const scene::Entity lamp = s.create("Desk Lamp");
+    s.world().add<scene::LightComponent>(lamp, scene::LightComponent{});
+    const scene::Entity box = ed.create_entity(editor::Primitive::Cube);
+    s.world().get<scene::Name>(box)->value = "Desk";
+    h.frames(1);
+
+    CHECK(ed.entity_has_component_like(lamp, "light"));
+    CHECK_FALSE(ed.entity_has_component_like(box, "light"));
+    CHECK(ed.entity_has_component_like(box, "mesh renderer")); // spaced, like the Inspector shows it
+    CHECK(ed.entity_has_component_like(box, "MeshRend"));
+
+    ed.set_hierarchy_filter("t:light");
+    CHECK(ed.hierarchy_entity_matches(lamp));
+    CHECK_FALSE(ed.hierarchy_entity_matches(box));
+    h.frames(2);
+    const std::size_t lights = ed.hierarchy_matches();
+    CHECK(lights >= 1);
+    std::size_t expected = 0;
+    s.world().each<scene::LightComponent>([&](scene::Entity, const scene::LightComponent&) { ++expected; });
+    CHECK(lights == expected); // every light in the scene, nothing else
+
+    ed.set_hierarchy_filter("desk t:light"); // name and type together
+    h.frames(2);
+    CHECK(ed.hierarchy_matches() == 1);
+    ed.set_hierarchy_filter("TYPE:MeshRenderer desk");
+    CHECK(ed.hierarchy_entity_matches(box));
+    CHECK_FALSE(ed.hierarchy_entity_matches(lamp));
+    ed.set_hierarchy_filter("Desk Lamp"); // without a type term the phrase is matched whole
+    CHECK(ed.hierarchy_entity_matches(lamp));
+    CHECK_FALSE(ed.hierarchy_entity_matches(box));
+    ed.set_hierarchy_filter("t:nosuchcomponent");
+    h.frames(2);
+    CHECK(ed.hierarchy_matches() == 0);
+    ed.set_hierarchy_filter("");
+}
