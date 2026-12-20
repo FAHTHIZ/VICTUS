@@ -406,6 +406,8 @@ Tilemaps: a `.vtileset` tile set slices a texture into a grid, marks tiles as `s
 
 ### Pixel art
 
+Model import settings: right-click a model in Assets and choose "Import Settings..." to change its scale (the cm->m button multiplies by 0.01 for files that come in 100 times too large), LOD levels and error, generated tangents, whether textures, lights and cameras are imported, the GPU compression of its textures, and keyframe reduction. The top of the dialog shows what the current import produced (meshes, triangles, LODs, textures, clips, size in metres and cooked size) and warns when the model looks far too large or small. Apply writes the `.meta`, reimports, and updates every placed copy; if the import fails the previous settings are kept.
+
 Pixel art: right-click a texture and choose "Import Settings..." → Filter "nearest" to keep it crisp (sprites, 2D particles and materials using it sample point-filtered), and tick "Pixel Snap" on the 2D camera so the view moves in whole screen pixels.
 
 Cutout foliage and fences: for a texture used by an alpha-tested material (`alpha_cutoff` > 0), tick "Preserve alpha coverage" in its Import Settings and set the same cutoff (`.meta` `"alpha_coverage_cutoff": 0.5`). The importer rescales the alpha of each mip so the same share of texels passes the alpha test as in the full-size image, and leaves and railings no longer fade away as the camera moves back or zooms out. glTF models do this automatically for the base colour texture of `MASK` materials. Very thin (one-texel) features can still erode at a distance; that is a limit of alpha testing itself.

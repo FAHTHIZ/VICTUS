@@ -440,6 +440,9 @@ public:
     // a running play session, reloads changed audio clips, and notifies about files that need a
     // restart. Polled about once a second from frame(); returns the number of assets reloaded.
     std::size_t check_asset_changes();
+    // Swaps re-imported assets into the viewport, previews and a running play session exactly as
+    // a change on disk would (check_asset_changes calls it); returns the number of assets reloaded.
+    std::size_t apply_asset_changes(const runtime::HotReloadReport& changes);
     // Viewport/play rendering quality. Changing it updates the project's `rendering.quality` and
     // saves the project file, so `victus run` and exported games use the same tier.
     [[nodiscard]] render::QualityTier quality() const noexcept { return quality_; }
@@ -658,6 +661,21 @@ public:
     [[nodiscard]] std::string atlas_json_for(const Uuid& texture) const;
     // Writes a texture's import settings (.meta), re-imports it and refreshes the GPU cache.
     Status set_texture_import_settings(const Uuid& texture, const assets::TextureImportSettings& settings);
+    // Model import settings (ADR-0499): writes the model's .meta, re-imports it and swaps the
+    // result into every scene instance, preview and play session (apply_asset_changes). On a
+    // failed import the .meta keeps the previous settings and the previous cooked model stays.
+    Status set_model_import_settings(const Uuid& model, const assets::ModelImportSettings& settings);
+    // What the current import of a model produced, for the import dialog and tests.
+    struct ModelImportSummary {
+        std::size_t meshes{0}, triangles{0}, lod_levels{0}, nodes{0}, skins{0}, animations{0};
+        std::size_t textures{0}, lights{0}, cameras{0};
+        math::Vec3 size{};             // rest-pose bounding box of every mesh, in metres
+        std::uintmax_t cooked_bytes{0}; // the cooked file in the project cache
+    };
+    [[nodiscard]] Result<ModelImportSummary> model_import_summary(const Uuid& model);
+    // Opens the Model Import Settings dialog (Assets context menu > Import Settings...).
+    bool open_model_import_settings(const Uuid& model);
+    [[nodiscard]] bool model_import_settings_open() const noexcept { return !import_model_.is_nil(); }
     // Gives `e` a SpriteAnimator playing `sheet`'s first clip (adding a Sprite when missing). Undoable.
     bool assign_sprite_sheet(scene::Entity e, const Uuid& sheet);
     // ---- tilemaps (.vtileset; painting is undoable, one entry per stroke) ----
@@ -1815,6 +1833,10 @@ private:
     Uuid sheet_texture_;
     Uuid import_texture_; // "Texture Import Settings" popup target
     assets::TextureImportSettings import_edit_;
+    void draw_model_import_settings();
+    Uuid import_model_; // "Model Import Settings" popup target
+    assets::ModelImportSettings import_model_edit_;
+    std::optional<ModelImportSummary> import_model_summary_;
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
     // "Pack Folder into Atlas" popup: the folder and the packer settings.

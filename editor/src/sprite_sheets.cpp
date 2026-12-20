@@ -253,8 +253,12 @@ Status Editor::set_texture_import_settings(const Uuid& texture, const assets::Te
     auto imported = db_->import(texture, &messages);
     for (const auto& m : messages) notify(m, !imported);
     if (!imported) return std::move(imported).error();
-    if (cache_) cache_->evict(texture);
-    if (thumbnails_) thumbnails_->clear(); // materials, models and prefabs may sample it
+    // The same refresh as a change on disk: GPU cache, previews and atlases packed from it.
+    runtime::HotReloadReport changes;
+    changes.changed.push_back(path + ".meta");
+    changes.reimported.push_back(texture);
+    changes.reimported_paths.push_back(path);
+    (void)apply_asset_changes(changes);
     notify("Updated import settings of " + path);
     return {};
 }

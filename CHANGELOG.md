@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Model import settings in Studio (ADR-0499): right-click a model > Import Settings... to change scale, LODs, texture compression, lights, cameras and keyframe reduction with a summary of the import (triangles, LODs, size in metres, cooked size); Apply reimports and updates the model everywhere it is used. Texture import settings now refresh models and atlases that use the texture too.
 - System font fallback (ADR-0498): in-game UI, rich text and world `TextRender` draw characters the bundled and project fonts lack (Chinese, Japanese, Korean, Thai, Hebrew, Devanagari and more) with fonts installed on the device, found lazily in the platform font folders; `VICTUS_SYSTEM_FONTS=0` turns it off and `VICTUS_SYSTEM_FONT_DIRS` picks the folders.
 - Packed sprite atlases (ADR-0496): `.vsheet` version 2 holds pixel rectangles with names, pivots and pixels-per-unit sizing; Studio packs a folder of images into one atlas ("Pack Folder into Atlas...") and turns Aseprite or TexturePacker JSON exports into sheets with their tags, directions and frame durations.
 - Atlases packed in Studio re-pack themselves when one of their source images changes on disk (`.vsheet` frames record a `source` texture and the sheet its `pack` settings); `Editor::repack_sprite_atlas` does it on demand.

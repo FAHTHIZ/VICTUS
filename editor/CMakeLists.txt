@@ -12,6 +12,7 @@ add_library(victus_editor_core STATIC
     src/material_panel.cpp
     src/graph_panel.cpp
     src/sprite_sheets.cpp
+    src/model_import.cpp
     src/tilemaps.cpp
     src/terrain_tools.cpp
     src/ai_debugger.cpp
