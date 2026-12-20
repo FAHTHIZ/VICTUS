@@ -236,7 +236,8 @@ victus_add_test(victus_editor_tests
         editor/asset_store_tests.cpp
     DEPS VICTUS::EditorCore VICTUS::Platform victus_stb
     NO_TEST)
-target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output")
+target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
+    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # One process per source-file group, so the two long groups run in parallel under ctest -j2 and each
 # starts from a fresh device. Before the RHI bounded headless submits in flight (ADR-0249), one
 # process running every editor case reached Linux's default vm.max_map_count on lavapipe and

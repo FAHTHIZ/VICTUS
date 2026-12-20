@@ -2469,6 +2469,10 @@ void Editor::draw_inspector() {
 void Editor::draw_asset_item(const assets::AssetRecord& r) {
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) asset_focus_ = r.uuid;
     if (ImGui::BeginPopupContextItem("##assetctx")) {
+        if (r.kind == assets::AssetKind::Model && db_ && !db_->packaged()) {
+            if (ImGui::MenuItem("Import Settings...")) (void)open_model_import_settings(r.uuid);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scale, LODs, texture compression, lights and cameras of this model");
+        }
         if (r.kind == assets::AssetKind::Texture) {
             if (ImGui::MenuItem("Import Settings...")) {
                 import_texture_ = r.uuid;
@@ -2820,6 +2824,7 @@ void Editor::draw_assets() {
         }
         ImGui::EndPopup();
     }
+    draw_model_import_settings();
     if (!sheet_texture_.is_nil()) ImGui::OpenPopup("Create Sprite Sheet");
     if (ImGui::BeginPopupModal("Create Sprite Sheet", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         const auto* tex = db_ ? db_->find(sheet_texture_) : nullptr;

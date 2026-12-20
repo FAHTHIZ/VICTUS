@@ -316,6 +316,10 @@ std::size_t Editor::check_asset_changes() {
     if (!hot_reload_) return 0;
     const auto changes = hot_reload_->check();
     if (changes.empty()) return 0;
+    return apply_asset_changes(changes);
+}
+
+std::size_t Editor::apply_asset_changes(const runtime::HotReloadReport& changes) {
     // Atlases packed from a changed image are re-packed; their new PNG reloads on the next check.
     {
         std::vector<Uuid> repack;

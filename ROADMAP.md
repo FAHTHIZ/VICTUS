@@ -9,6 +9,17 @@ Legend: **[~]** in progress · **[ ]** not started · **[!]** needs hardware or 
 1. **Anyone can make a game.** Someone who has never made a game creates a project, adds a player, enemies, pickups, a goal and a HUD, plays it and exports it without writing code. Luau, visual graphs and C++ plugins are the way to go further, never the entry fee.
 2. **One engine from 2D to photoreal.** A pixel-art platformer, a 2.5D game and a photoreal body-cam shooter all use the same runtime, editor and project format. Lower-end devices may use cheaper algorithms, but keep the same visual intent.
 
+## Adoption gap map (reviewed 2026-12-20)
+
+Ranked by how many developer workflows a gap blocks and how much it erodes trust, from the code on `main` rather than older status pages. Each item lists what "done" means.
+
+1. [!] **Physical-hardware evidence.** Nothing has run on a physical Android phone, Windows GPU PC or Apple Silicon Mac, so every platform claim is unproven. Done: `tools/hardware/run_validation.sh` results for each device in [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md), with frame-time captures. Outranks everything else because it decides whether the engine is usable on its targets at all; it needs devices this environment does not have.
+2. [ ] **GPU cost visibility.** The profiler shows CPU time only; SDL_GPU exposes no timestamp queries, so a developer cannot see which pass costs GPU time. Done: per-pass GPU milliseconds on Vulkan in the profiler panel and `victus run --profile`, or a documented backend extension with tests on lavapipe.
+3. [~] **Asset import workflow in Studio.** Model import settings got a dialog (ADR-0499). Done also needs: reimport on the background queue, a per-clip list (rename, split, loop) and multi-model editing.
+4. [ ] **Same memory in Studio as in the shipped game.** Studio and `victus run` sample uncompressed textures while exports compress them (ADR-0435), so memory and look differ between editing and shipping. Done: a project setting that previews export compression in Studio, with a memory comparison test.
+5. [ ] **CPU scaling.** No built-in ECS system runs in parallel batches (ADR-0305); particles add components during update. Done: structural changes moved out of update, two or more built-in systems opted in, a TSan lane run and a benchmark showing the gain.
+6. [ ] **Multiplayer at scale.** Replication has no interest management beyond a relevancy radius. Done: per-connection relevancy sets with priorities, a bandwidth budget and a 100-client soak test.
+
 ## Rendering
 
 - [~] **OpenGL ES 3 fallback** for Android devices without Vulkan.

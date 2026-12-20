@@ -4007,3 +4007,81 @@ TEST_CASE("studio controller graph: drag states, link them with the mouse, posit
     io.AddMousePosEvent(-1000, -1000);
     h.frames(1);
 }
+
+TEST_CASE("studio model import settings: scale, LODs and compression re-import the model in place (ADR-0499)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Models", "Models", "3d").ok());
+    h.frames(2);
+    const sfs::path fbx = sfs::path(VICTUS_SOURCE_DIR) / "tests" / "data" / "fbx" / "maya_cube_7500_ascii.fbx";
+    const auto r = h.ed->import_files({fbx});
+    REQUIRE(r.added.size() == 1);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const assets::AssetRecord* rec = h.ed->assets()->find_path(r.added[0]);
+    REQUIRE(rec);
+    const Uuid model = rec->uuid;
+    const auto before = h.ed->model_import_summary(model);
+    REQUIRE(before.ok());
+    CHECK(before->meshes >= 1);
+    CHECK(before->triangles >= 12);
+    CHECK(before->cooked_bytes > 0);
+    const float edge = std::max({before->size.x, before->size.y, before->size.z});
+    REQUIRE(edge > 0.0f);
+    MESSAGE("maya cube: " << before->size.x << " x " << before->size.y << " x " << before->size.z << " m, "
+                          << before->triangles << " triangles, " << before->lod_levels << " LODs");
+
+    // An instance in the scene keeps drawing across the re-import.
+    const auto e = h.ed->instantiate_asset(model);
+    CHECK_FALSE(e.is_null());
+    h.frames(2);
+
+    // The dialog opens on models only and draws its summary.
+    CHECK_FALSE(h.ed->open_model_import_settings(Uuid::generate()));
+    REQUIRE(h.ed->open_model_import_settings(model));
+    CHECK(h.ed->model_import_settings_open());
+    h.frames(2);
+
+    auto s = assets::ModelImportSettings::from_json(rec->settings);
+    s.scale *= 0.5f;
+    s.lods = 0;
+    s.import_lights = false;
+    REQUIRE(h.ed->set_model_import_settings(model, s).ok());
+    const auto after = h.ed->model_import_summary(model);
+    REQUIRE(after.ok());
+    CHECK(std::max({after->size.x, after->size.y, after->size.z}) == doctest::Approx(edge * 0.5f).epsilon(0.01));
+    CHECK(after->lod_levels == 0);
+    CHECK(after->lights == 0);
+    {
+        const auto meta = fs::read_text(h.ed->project()->assets_dir() / (r.added[0] + ".meta"));
+        REQUIRE(meta.ok());
+        CHECK(meta->find("\"import_lights\"") != std::string::npos);
+        CHECK(meta->find("\"lods\"") != std::string::npos);
+    }
+    h.frames(2);
+    (void)e;
+
+    // Values the importer would clamp are stored clamped; the same settings again change nothing.
+    s.max_texture_size = 1u << 30;
+    REQUIRE(h.ed->set_model_import_settings(model, s).ok());
+    CHECK(h.ed->assets()->find(model)->settings["max_texture_size"].as_int() == 16384);
+    REQUIRE(h.ed->set_model_import_settings(model, s).ok());
+
+    // A failing import leaves the .meta at the settings the cooked model was built with.
+    const json::Value good = h.ed->assets()->find(model)->settings;
+    auto broken = s;
+    broken.skeleton_migrations = {"missing.rig2.vrig"};
+    CHECK_FALSE(h.ed->set_model_import_settings(model, broken).ok());
+    CHECK(h.ed->assets()->find(model)->settings == good);
+    const auto kept = h.ed->model_import_summary(model);
+    REQUIRE(kept.ok());
+    CHECK(kept->size.x == doctest::Approx(after->size.x));
+
+    // Not a model: refused.
+    const assets::AssetRecord* other = nullptr;
+    for (const auto& a : h.ed->assets()->records())
+        if (a.kind != assets::AssetKind::Model) other = &a;
+    if (other) CHECK_FALSE(h.ed->set_model_import_settings(other->uuid, s).ok());
+    h.frames(2);
+}
