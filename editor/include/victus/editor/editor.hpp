@@ -1287,6 +1287,14 @@ public:
     // Interface size as a multiple of 100 % (on top of the display scale). Applied from the next
     // frame and saved to the preferences file. Ctrl+= / Ctrl+- / Ctrl+0 step through kUiScales.
     void set_ui_scale(float scale);
+    // Edit > Preferences (audit S2, ADR-0510): interface size, experience, redraw, autosave and
+    // code editor in one window. set_autosave_preference() is the saved autosave interval (it
+    // overrides EditorOptions::autosave_seconds on later starts); reset_preferences() restores
+    // every one of them to the defaults.
+    void open_preferences();
+    [[nodiscard]] bool preferences_open() const noexcept { return show_preferences_; }
+    void set_autosave_preference(float seconds);
+    void reset_preferences();
     // Ragdolls (Inspector card): one undoable step each. make_ragdoll returns the body parts
     // configured (0 when no humanoid skeleton is found under `root`).
     [[nodiscard]] bool can_make_ragdoll(scene::Entity root) const;
@@ -2144,6 +2152,9 @@ private:
     void draw_help();
     void draw_history();
     void draw_project_settings();
+    void draw_preferences();
+    bool show_preferences_{false};
+    bool autosave_preference_set_{false}; // the user picked an interval in Preferences
     void draw_help_menu_items();
     void observe_guide(); // ticks Getting Started steps off from undo entries, play and export
     std::uint64_t guide_seen_revision_{0};

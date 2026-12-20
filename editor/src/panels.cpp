@@ -694,6 +694,7 @@ void Editor::draw_workspace(float) {
     draw_help();
     draw_history();
     draw_project_settings();
+    draw_preferences();
     draw_asset_store();
     draw_import_queue();
     draw_plugins_panel();
@@ -798,6 +799,7 @@ void Editor::draw_menu_bar() {
         if (ImGui::MenuItem("Undo History", nullptr, show_history_)) show_panel(Panel::History);
         ImGui::Separator();
         if (ImGui::MenuItem("Project Settings...", nullptr, show_project_settings_)) show_panel(Panel::ProjectSettings);
+        if (ImGui::MenuItem("Preferences...", nullptr, show_preferences_)) open_preferences();
         ImGui::MenuItem("Input Actions...", nullptr, &show_input_actions_);
         if (ImGui::MenuItem("Code Editor...")) show_code_editor_pref_ = true;
         kit::tooltip("Which program opens scripts (Open in Code Editor, errors in the Console and Problems)");

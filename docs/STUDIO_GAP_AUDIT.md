@@ -33,7 +33,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
 | S1 | Done (ADR-0505). No named collision layers; the collision matrix is unreachable | `physics.hpp` colliders: `layer` 0..15, `mask` bits; `PhysicsSettings::layer_matrix` exists (Jolt and Box2D apply it) but no project setting fills it and layers have no names | P0 | Project Settings > Physics names 16 layers and edits a symmetric matrix; colliders pick a layer by name; matrix applies to 3D and 2D bodies; serialised in `project.json`; tested |
-| S2 | Open (an earlier "in progress" label had no code behind it, re-checked 2026-12-20). No single Preferences window | Preferences live in View menu items and `studio_preferences.json` | P1 | Edit > Preferences lists interface size, redraw, code editor, autosave interval, experience level |
+| S2 | Done (ADR-0510, 2026-12-20). No single Preferences window | Preferences live in View menu items and `studio_preferences.json` | P1 | Edit > Preferences lists interface size, redraw, code editor, autosave interval, experience level |
 
 ### Scene editing
 

@@ -316,6 +316,10 @@ void Editor::load_preferences() {
         if (exp == experience_name(static_cast<Experience>(i))) experience_ = static_cast<Experience>(i);
     if (const std::string r = (*doc)["redraw"].as_string_or(""); !r.empty()) (void)parse_redraw_mode(r.c_str(), redraw_mode_);
     code_editor_command_ = (*doc)["code_editor"].as_string_or("");
+    if (const json::Value& a = (*doc)["autosave_seconds"]; a.is_number()) {
+        autosave_seconds_ = std::clamp(a.as_float(autosave_seconds_), 0.0f, 3600.0f);
+        autosave_preference_set_ = true;
+    }
     const json::Value& ws = (*doc)["workspace"];
     if (ws.is_object()) {
         const std::string layout = ws["layout"].as_string_or("");
@@ -357,6 +361,7 @@ void Editor::save_preferences() const {
     doc.set("experience", experience_name(experience_));
     doc.set("redraw", redraw_mode_name(redraw_mode_));
     if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
+    if (autosave_preference_set_) doc.set("autosave_seconds", static_cast<double>(autosave_seconds_));
     json::Value ws = json::Value::object();
     ws.set("layout", layout_name(layout_));
     json::Value open = json::Value::array();

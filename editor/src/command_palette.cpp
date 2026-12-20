@@ -175,6 +175,7 @@ std::vector<EditorCommand> Editor::commands() {
     add("View: Normal Interface Size", "Ctrl+0", true, [this] { step_ui_scale(0); });
     add("Edit: Undo History", {}, project_.has_value(), [this] { show_panel(Panel::History); });
     add("Edit: Project Settings", {}, project_.has_value(), [this] { show_panel(Panel::ProjectSettings); });
+    add("Edit: Preferences", {}, true, [this] { open_preferences(); });
 
     // Assets
     add("Assets: Reimport All", {}, has_db, [this] { (void)reimport_assets(); });
