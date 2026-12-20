@@ -740,6 +740,7 @@ int cmd_run(const std::vector<std::string>& a) {
         .option("reactive", "TAA reactive mask for particles, water and rain: on or off (ADR-0143)", "on")
         .option("msaa", "MSAA of the opaque pass without TAA: off, 2, 4, 8 or auto (the tier's choice; ADR-0152)", "auto")
         .flag("fullscreen", "run fullscreen")
+        .option("preview-textures", "load textures as an export ships them: off, desktop or android (default: project rendering.preview_textures)")
         .flag("sync-assets", "load textures and models on first use instead of in the background")
         .flag("no-hot-reload", "do not reload scripts, textures, models and audio when their files change")
         .flag("strict", "exit with code 3 if any script raised an error")
@@ -795,6 +796,9 @@ int cmd_run(const std::vector<std::string>& a) {
     o.hot_reload = !p.has("no-hot-reload");
     o.async_assets = !p.has("sync-assets");
     o.quality = p.get("quality");
+    o.preview_textures = p.get("preview-textures");
+    if (!o.preview_textures.empty() && o.preview_textures != "off" && o.preview_textures != "desktop" && o.preview_textures != "android")
+        return error("--preview-textures must be off, desktop or android");
     if (const std::string hdr = p.get("hdr"); hdr == "compact") o.compact_hdr = true;
     else if (hdr == "full") o.compact_hdr = false;
     else if (hdr != "auto") return error("--hdr must be compact, full or auto");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/assets/database.hpp"
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/assets/human_model.hpp"
 
 #include "victus/core/log.hpp"
@@ -542,6 +543,22 @@ ImportReport AssetDatabase::import_all(jobs::JobSystem* jobs) {
     return report;
 }
 
+void AssetDatabase::set_shipped_preview(std::shared_ptr<const ShippedTextures> shipped) {
+    std::lock_guard lock(mutex_);
+    shipped_ = packaged_ ? nullptr : std::move(shipped);
+}
+
+std::shared_ptr<const ShippedTextures> AssetDatabase::shipped_preview() const {
+    std::lock_guard lock(mutex_);
+    return shipped_;
+}
+
+Result<fs::Path> AssetDatabase::load_path(const AssetRecord& r) const {
+    const auto shipped = shipped_preview();
+    if (!shipped) return cooked_path(r.uuid);
+    return shipped->shipped_path(r, cooked_path(r.uuid));
+}
+
 Result<CookedTexture> AssetDatabase::load_texture(const Uuid& uuid) {
     const AssetRecord* rec = find(uuid);
     if (!rec || rec->importer != "texture") return make_error(ErrorCode::NotFound, "no texture asset " + uuid.to_string());
@@ -552,7 +569,9 @@ Result<CookedTexture> AssetDatabase::load_texture(const Uuid& uuid) {
         if (packaged_ || !std::filesystem::is_regular_file(cooked_path(uuid), ec)) return std::move(imported).error();
         VICTUS_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
     }
-    auto bytes = fs::read_binary(cooked_path(uuid));
+    auto path = load_path(*rec);
+    if (!path) return std::move(path).error();
+    auto bytes = fs::read_binary(*path);
     if (!bytes) return std::move(bytes).error();
     return deserialize_texture(*bytes);
 }
@@ -568,7 +587,9 @@ Result<CookedModel> AssetDatabase::load_model(const Uuid& uuid, const VariantFil
         if (packaged_ || !std::filesystem::is_regular_file(cooked_path(uuid), ec)) return std::move(imported).error();
         VICTUS_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
     }
-    auto bytes = fs::map_file(cooked_path(uuid)); // no file-sized copy next to the decoded model
+    auto path = load_path(*rec);
+    if (!path) return std::move(path).error();
+    auto bytes = fs::map_file(*path); // no file-sized copy next to the decoded model
     if (!bytes) return std::move(bytes).error();
     return keep ? deserialize_model(bytes->bytes(), keep) : deserialize_model(bytes->bytes());
 }
@@ -617,7 +638,9 @@ Result<CookedTexture> AssetDatabase::load_model_texture(const Uuid& uuid, std::u
         std::error_code ec;
         if (packaged_ || !std::filesystem::is_regular_file(cooked_path(uuid), ec)) return std::move(imported).error();
     }
-    auto bytes = fs::map_file(cooked_path(uuid)); // only the pages up to this texture are read
+    auto path = load_path(*rec);
+    if (!path) return std::move(path).error();
+    auto bytes = fs::map_file(*path); // only the pages up to this texture are read
     if (!bytes) return std::move(bytes).error();
     return deserialize_model_texture(bytes->bytes(), index, keep);
 }

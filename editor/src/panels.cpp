@@ -827,6 +827,15 @@ void Editor::draw_menu_bar() {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Texture Preview", project_.has_value())) { // ADR-0501
+            static constexpr std::pair<const char*, const char*> kModes[] = {
+                {"Cooked (Editor)", "off"}, {"As Shipped: Desktop", "desktop"}, {"As Shipped: Android", "android"}};
+            for (const auto& [label, mode] : kModes)
+                if (ImGui::MenuItem(label, nullptr, texture_preview_ == mode) && texture_preview_ != mode)
+                    if (auto st = set_texture_preview(mode); !st.ok()) notify("texture preview: " + st.error().message, true);
+            ImGui::EndMenu();
+        }
+        kit::tooltip("Sample the textures an export for that platform ships (block-compressed, same GPU memory); saved in the project");
         if (ImGui::MenuItem("Overdraw View", nullptr, debug_view_ == render::DebugView::Overdraw))
             set_debug_view(debug_view_ == render::DebugView::Overdraw ? render::DebugView::None : render::DebugView::Overdraw);
         ImGui::EndMenu();

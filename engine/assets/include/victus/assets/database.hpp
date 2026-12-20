@@ -66,6 +66,8 @@ struct ImportReport {
 // least recently used entries go first). Returns an empty path when disabled.
 [[nodiscard]] fs::Path shared_cooked_cache_dir();
 
+class ShippedTextures;
+
 class AssetDatabase {
 public:
     // Opens (and creates assets/ and .victus/cache/ if missing) and runs refresh().
@@ -131,16 +133,27 @@ public:
     // Imports satisfied from the shared cooked-data cache (see shared_cooked_cache_dir) since open.
     [[nodiscard]] std::uint32_t shared_cache_hits() const noexcept { return shared_hits_.load(); }
 
+    // Shipped-texture preview (ADR-0501): load_texture, load_model and load_model_texture return
+    // textures in the form `shipped`'s export target ships (variants dropped, 3D-surface textures
+    // block-compressed, from the shared export cache), so the editor samples and budgets what the
+    // exported game will. Null (the default) loads the cooked data. Ignored by packaged databases
+    // (their data is already shipped). Not to be changed while loads are in flight.
+    void set_shipped_preview(std::shared_ptr<const ShippedTextures> shipped);
+    [[nodiscard]] std::shared_ptr<const ShippedTextures> shipped_preview() const;
+
 private:
     explicit AssetDatabase(fs::Path root) : root_(std::move(root)) {}
     [[nodiscard]] Result<std::uint64_t> source_key(const AssetRecord& r) const;
     [[nodiscard]] Status write_meta(const AssetRecord& r) const;
     // Writes a new sidecar only if none exists; false when another writer created it first.
     [[nodiscard]] Result<bool> create_meta(const AssetRecord& r) const;
+    // The file a texture/model load reads: the cooked file, or its shipped form under preview.
+    [[nodiscard]] Result<fs::Path> load_path(const AssetRecord& r) const;
 
     fs::Path root_;
     bool packaged_{false};
     std::atomic<std::uint32_t> shared_hits_{0};
+    std::shared_ptr<const ShippedTextures> shipped_;
     mutable std::mutex mutex_;
     std::vector<AssetRecord> records_;
     std::unordered_map<Uuid, std::size_t, UuidHash> by_uuid_;

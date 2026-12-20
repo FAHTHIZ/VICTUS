@@ -18,6 +18,7 @@
 #include "victus/assets/correctives.hpp"
 #include "victus/assets/database.hpp"
 #include "victus/assets/import_queue.hpp"
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/assets/skeleton.hpp"
 #include "victus/assets/sprite_atlas.hpp"
 #include "victus/plugin/plugin.hpp"
@@ -447,6 +448,14 @@ public:
     // saves the project file, so `victus run` and exported games use the same tier.
     [[nodiscard]] render::QualityTier quality() const noexcept { return quality_; }
     [[nodiscard]] Status set_quality(render::QualityTier tier);
+    // Shipped-texture preview (rendering.preview_textures, ADR-0501): "off", "desktop" or
+    // "android". Anything else than off makes the viewport, thumbnails and play mode sample the
+    // textures an export for that target ships (assets::ShippedTextures), so visuals and GPU
+    // texture memory match the exported game. Saved in the project; textures reload.
+    [[nodiscard]] const std::string& texture_preview() const noexcept { return texture_preview_; }
+    [[nodiscard]] Status set_texture_preview(std::string_view target);
+    // The active preview (null when off): its stats count the textures re-encoded or reused.
+    [[nodiscard]] const assets::ShippedTextures* shipped_textures() const noexcept { return shipped_.get(); }
     // Viewport debug view (View > Overdraw): editor-only, never saved to the project.
     [[nodiscard]] render::DebugView debug_view() const noexcept { return debug_view_; }
     void set_debug_view(render::DebugView view);
@@ -1882,6 +1891,10 @@ private:
     std::unique_ptr<navigation::NavigationSystem> edit_navigation_; // navmesh preview while editing
     std::vector<navigation::DebugLine> nav_scratch_;
     render::QualityTier quality_{render::QualityTier::High};
+    std::string texture_preview_{"off"};
+    std::shared_ptr<assets::ShippedTextures> shipped_;
+    // Points the database at the preview of texture_preview_ (or the cooked data).
+    [[nodiscard]] Status apply_texture_preview();
     render::DebugView debug_view_{render::DebugView::None};
     void apply_quality();
     std::vector<physics::DebugLine> collider_scratch_;

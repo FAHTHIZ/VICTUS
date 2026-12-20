@@ -25,6 +25,7 @@ victus_add_module(assets
         src/texture_compression.cpp
         src/ies.cpp
         src/export_profile.cpp
+        src/shipped_textures.cpp
         src/references.cpp
         src/import_queue.cpp
         src/photo_mesh.cpp
