@@ -5,6 +5,7 @@
 #include "../assets/gltf_writer.hpp"
 #include "doctest.h"
 #include "victus/assets/database.hpp"
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/assets/material.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/core/pack.hpp"
@@ -602,6 +603,86 @@ TEST_CASE("export: textures of linear 3D materials are block-compressed at expor
     auto plain = player::export_game(o);
     REQUIRE(plain.ok());
     CHECK(plain->textures_compressed == 0);
+}
+
+TEST_CASE("export: the Studio texture preview and the export ship the same bytes from one cache (ADR-0501)") {
+    TempDir tmp("victus_export_preview");
+    const fs::Path src = make_project(tmp.path);
+    auto big = render::encode_png(render::make_checker(128, 8, 0xff2040c0u, 0xffc0a020u));
+    REQUIRE(big.ok());
+    write_bytes(src / "assets" / "textures" / "wall.png", *big);
+    write_bytes(src / "assets" / "textures" / "sprite.png", *big);
+    auto db = assets::AssetDatabase::open(src);
+    REQUIRE(db.ok());
+    REQUIRE((*db)->import_all().failed == 0);
+    const Uuid wall_id = (*db)->find_path("textures/wall.png")->uuid;
+    const Uuid sprite_id = (*db)->find_path("textures/sprite.png")->uuid;
+    assets::MaterialAsset wall;
+    wall.base_color_texture = wall_id;
+    REQUIRE(assets::save_material_file(src / "assets" / "materials" / "wall.vmat", wall).ok());
+    (void)(*db)->refresh();
+
+    // Preview first, as Studio does with rendering.preview_textures = "desktop".
+    auto shipped = assets::ShippedTextures::create(**db, "desktop");
+    REQUIRE(shipped.ok());
+    (*db)->set_shipped_preview(*shipped);
+    auto previewed = (*db)->load_texture(wall_id);
+    REQUIRE(previewed.ok());
+    REQUIRE(previewed->compressed.size() == 1);
+    CHECK(previewed->compressed[0].codec == assets::TextureCodec::BC7);
+    CHECK(previewed->mips[0].pixels.empty()); // exactly the shipped layout
+    auto sprite = (*db)->load_texture(sprite_id);
+    REQUIRE(sprite.ok());
+    CHECK(sprite->compressed.empty());
+    CHECK((*shipped)->stats().encoded == 1);
+    const auto preview_file = (*shipped)->shipped_path(*(*db)->find(wall_id), (*db)->cooked_path(wall_id));
+    REQUIRE(preview_file.ok());
+    CHECK(preview_file->parent_path().filename() == "export_cache");
+    auto preview_bytes = fs::read_binary(*preview_file);
+    REQUIRE(preview_bytes.ok());
+    // A cooked file that the profile leaves alone is read in place.
+    const auto sprite_file = (*shipped)->shipped_path(*(*db)->find(sprite_id), (*db)->cooked_path(sprite_id));
+    REQUIRE(sprite_file.ok());
+    CHECK(*sprite_file == (*db)->cooked_path(sprite_id));
+    db->reset();
+
+    // The export reuses the preview's encode and ships the same bytes.
+    player::ExportOptions o;
+    o.project = src;
+    o.include_player = false;
+    o.target = "desktop";
+    o.output = tmp.path / "out";
+    auto r = player::export_game(o);
+    REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+    CHECK(r->textures_compressed == 1);
+    auto pk = pack::Pack::open(r->pack);
+    REQUIRE(pk.ok());
+    auto in_pack = (*pk)->read(std::format(".victus/cache/{}.vcooked", wall_id.to_string()));
+    REQUIRE(in_pack.ok());
+    CHECK(*in_pack == *preview_bytes);
+}
+
+TEST_CASE("project: rendering.preview_textures round-trips and rejects unknown targets (ADR-0501)") {
+    TempDir tmp("victus_preview_setting");
+    const fs::Path src = make_project(tmp.path);
+    auto p = project::Project::open(src);
+    REQUIRE(p.ok());
+    CHECK(p->settings().preview_textures == "off");
+    p->settings().preview_textures = "android";
+    REQUIRE(p->save().ok());
+    auto again = project::Project::open(src);
+    REQUIRE(again.ok());
+    CHECK(again->settings().preview_textures == "android");
+    auto text = fs::read_text(src / "victus.project");
+    REQUIRE(text.ok());
+    const auto at = text->find("\"android\"");
+    REQUIRE(at != std::string::npos);
+    std::string bad = *text;
+    bad.replace(at, 9, "\"phone\"");
+    write_bytes(src / "victus.project", std::vector<std::uint8_t>(bad.begin(), bad.end()));
+    auto rejected = project::Project::open(src);
+    REQUIRE_FALSE(rejected.ok());
+    CHECK(rejected.error().message.find("preview_textures") != std::string::npos);
 }
 
 TEST_CASE("video: ffmpeg arguments follow the container (ADR-0436)") {

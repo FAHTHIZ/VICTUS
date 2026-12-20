@@ -248,6 +248,12 @@ std::vector<EditorCommand> Editor::commands() {
                     notify("could not save quality: " + st.error().message, true);
             });
 
+    for (const char* mode : {"off", "desktop", "android"})
+        add(std::string("View: Texture Preview ") + (std::string_view(mode) == "off" ? "Cooked" : std::string("As Shipped (") + mode + ")"), {},
+            project_.has_value() && texture_preview_ != mode, [this, mode] {
+                if (auto st = set_texture_preview(mode); !st.ok()) notify("texture preview: " + st.error().message, true);
+            });
+
     add("View: Toggle Overdraw View", {}, true, [this] {
         set_debug_view(debug_view_ == render::DebugView::Overdraw ? render::DebugView::None
                                                                   : render::DebugView::Overdraw);

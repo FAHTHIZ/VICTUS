@@ -42,6 +42,10 @@ struct PlayerOptions {
     fs::Path video;
     std::uint32_t video_fps{60};
     bool fullscreen{false};
+    // Shipped-texture preview (ADR-0501): "off", "desktop" or "android" loads textures as an
+    // export for that target ships them; empty = the project's rendering.preview_textures.
+    // Ignored by exported games (their textures are already shipped).
+    std::string preview_textures;
     // Interactive runs load textures and models on background jobs and upload them under a
     // per-frame budget (V.A.U.L.T., ADR-0087); fixed-frame, recorded and replayed runs always
     // load synchronously so captures and screenshots stay deterministic.

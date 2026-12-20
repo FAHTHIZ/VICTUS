@@ -7,6 +7,7 @@
 #include "victus/core/log.hpp"
 #include "victus/editor/demo_script.hpp"
 #include "victus/editor/editor.hpp"
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/gameplay/framework.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/zip.hpp"
@@ -152,6 +153,28 @@ TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     REQUIRE(g.NavWindow != nullptr);
     CHECK(std::strcmp(g.NavWindow->Name, "Console") == 0);
+}
+
+TEST_CASE("studio texture preview: View > Texture Preview samples the shipped textures and is saved (ADR-0501)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    const sfs::path proj = h.dir / "Preview";
+    REQUIRE(h.ed->create_project(proj, "Preview", "3d").ok());
+    h.frames(3);
+    CHECK(h.ed->texture_preview() == "off");
+    CHECK(h.ed->shipped_textures() == nullptr);
+    CHECK_FALSE(h.ed->set_texture_preview("phone").ok());
+    REQUIRE(h.ed->set_texture_preview("desktop").ok());
+    REQUIRE(h.ed->shipped_textures() != nullptr);
+    CHECK(h.ed->shipped_textures()->target() == "desktop");
+    h.frames(3); // the viewport reloads its textures through the preview
+    CHECK(h.ed->shipped_textures()->stats().assets > 0);
+    REQUIRE(h.ed->open_project(proj).ok()); // saved in the project
+    CHECK(h.ed->texture_preview() == "desktop");
+    REQUIRE(h.ed->shipped_textures() != nullptr);
+    REQUIRE(h.ed->set_texture_preview("off").ok());
+    CHECK(h.ed->shipped_textures() == nullptr);
 }
 
 TEST_CASE("studio launcher: an unpacked release finds its samples beside bin/") {

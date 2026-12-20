@@ -67,6 +67,11 @@ struct ProjectSettings {
     // rendering.texture_streaming (ADR-0089): textures keep only the mip levels their on-screen
     // size needs, and the budget drops top levels of in-use textures before going over.
     bool texture_streaming{false};
+    // rendering.preview_textures (ADR-0501): "off" (the default) samples the cooked textures in
+    // Studio and `victus run`; "desktop" or "android" samples what an export for that target
+    // ships (assets::ShippedTextures: block-compressed 3D-surface textures, dropped variants),
+    // so editor visuals and GPU memory match the exported game. Exported games ignore it.
+    std::string preview_textures{"off"};
     int mobile_target_fps{30};
     // Input actions ("input" section); projects without one use the engine defaults.
     gameplay::InputMap input = gameplay::default_input_map();

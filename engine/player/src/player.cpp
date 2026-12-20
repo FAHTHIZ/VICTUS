@@ -6,6 +6,7 @@
 #include "victus/runtime/physics_ground_probe.hpp"
 
 #include "victus/assets/database.hpp"
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/core/jobs.hpp"
 #include "victus/core/pack.hpp"
@@ -102,6 +103,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         db_ptr = std::move(opened).value();
         const auto imported = db_ptr->import_all();
         for (const auto& m : imported.messages) VICTUS_LOG_WARN("player", "{}", m);
+        const std::string preview = o.preview_textures.empty() ? proj->settings().preview_textures : o.preview_textures;
+        if (preview != "off") {
+            auto shipped = assets::ShippedTextures::create(*db_ptr, preview);
+            if (!shipped) return std::move(shipped).error();
+            db_ptr->set_shipped_preview(std::move(shipped).value());
+            VICTUS_LOG_INFO("player", "textures as shipped for {} (rendering.preview_textures)", preview);
+        }
     }
     auto* db = &db_ptr;
 

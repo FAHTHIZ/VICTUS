@@ -51,6 +51,7 @@ Value settings_to_json(const ProjectSettings& s) {
     if (s.mobile_target_fps != 30) rendering.set("mobile_target_fps", s.mobile_target_fps);
     if (s.asset_budget_mb >= 0) rendering.set("asset_budget_mb", s.asset_budget_mb);
     if (s.texture_streaming) rendering.set("texture_streaming", true);
+    if (s.preview_textures != "off") rendering.set("preview_textures", s.preview_textures);
     v.set("rendering", std::move(rendering));
     v.set("input", s.input.to_json());
     if (s.save_version != 1) v.set("save_version", s.save_version);
@@ -89,6 +90,9 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
         return bad("rendering.asset_budget_mb must be -1 (auto), 0 (unlimited) or between 1 and 1048576");
     s.asset_budget_mb = static_cast<int>(budget);
     s.texture_streaming = r["texture_streaming"].as_bool(false);
+    s.preview_textures = r["preview_textures"].as_string_or("off");
+    if (s.preview_textures != "off" && s.preview_textures != "desktop" && s.preview_textures != "android")
+        return bad("rendering.preview_textures must be \"off\", \"desktop\" or \"android\"");
     s.render_scale = r["render_scale"].as_float(0.0f);
     if (!(s.render_scale == 0.0f || (s.render_scale >= 0.25f && s.render_scale <= 2.0f)))
         return bad("rendering.render_scale must be 0 (tier default) or between 0.25 and 2");

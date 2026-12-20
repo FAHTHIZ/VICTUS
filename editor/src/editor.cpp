@@ -7,6 +7,7 @@
 #include "editor_client.hpp"
 #include "widgets.hpp"
 
+#include "victus/assets/shipped_textures.hpp"
 #include "victus/core/fs.hpp"
 #include "victus/core/hash.hpp"
 #include "victus/core/profiler.hpp"
@@ -195,6 +196,8 @@ Status Editor::open_project(const fs::Path& path) {
         new_scene();
     }
     camera_ = EditorCamera{};
+    texture_preview_ = project_->settings().preview_textures;
+    if (auto st = apply_texture_preview(); !st) notify("texture preview unavailable: " + st.error().message, true);
     quality_ = render::parse_quality_tier(project_->settings().render_quality).value_or(render::QualityTier::High);
     apply_quality();
     notify("Opened project " + project_->settings().name);
@@ -337,6 +340,11 @@ std::size_t Editor::apply_asset_changes(const runtime::HotReloadReport& changes)
             thumbnails_->clear();
         for (const auto& p : changes.prefabs)
             if (const auto* rec = db_ ? db_->find_path(p) : nullptr) thumbnails_->invalidate(rec->uuid);
+    }
+    if (shipped_ && (!changes.materials.empty() || !changes.reimported.empty())) {
+        // A material's filter decides whether its textures ship compressed; reload them all.
+        shipped_->rescan(*db_);
+        if (cache_) cache_->clear();
     }
     runtime::AssetHotReloader::apply(changes, cache_.get(), play_animation_.get(), tilemaps_.get(), terrains_.get(),
                                      play_physics_.get());
@@ -2023,6 +2031,44 @@ Status Editor::set_quality(render::QualityTier tier) {
     project_->settings().render_quality = std::string(render::quality_tier_name(tier));
     VICTUS_TRY_STATUS(project_->save());
     notify(std::string("Rendering quality: ") + std::string(render::quality_tier_name(tier)));
+    return {};
+}
+
+Status Editor::apply_texture_preview() {
+    if (!db_) return {};
+    std::shared_ptr<assets::ShippedTextures> next;
+    if (texture_preview_ != "off") {
+        auto created = assets::ShippedTextures::create(*db_, texture_preview_);
+        if (!created) {
+            texture_preview_ = "off";
+            return std::move(created).error();
+        }
+        next = std::move(created).value();
+    }
+    shipped_ = next;
+    db_->set_shipped_preview(next);
+    if (cache_) cache_->clear();
+    if (thumbnails_) thumbnails_->clear();
+    return {};
+}
+
+Status Editor::set_texture_preview(std::string_view target) {
+    if (target != "off" && target != "desktop" && target != "android")
+        return make_error(ErrorCode::InvalidArgument, "texture preview must be off, desktop or android");
+    if (target == texture_preview_) return {};
+    const std::string previous = texture_preview_;
+    texture_preview_ = std::string(target);
+    if (auto st = apply_texture_preview(); !st) {
+        texture_preview_ = previous;
+        (void)apply_texture_preview();
+        return st;
+    }
+    if (!project_) return {};
+    project_->settings().preview_textures = texture_preview_;
+    VICTUS_TRY_STATUS(project_->save());
+    notify(texture_preview_ == "off" ? std::string("Texture preview: cooked textures")
+                                     : "Texture preview: as shipped for " + texture_preview_ +
+                                           " (first use encodes; later exports reuse the cache)");
     return {};
 }
 
