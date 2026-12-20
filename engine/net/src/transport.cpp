@@ -58,8 +58,7 @@ public:
         address.port = port;
         ENetPeer* peer = enet_host_connect(host_, &address, kChannels, 0);
         if (!peer) return make_error(ErrorCode::NetworkError, "no free connection slot");
-        const auto timeout = static_cast<enet_uint32>(options_.connect_timeout * 1000.0);
-        enet_peer_timeout(peer, 0, timeout, timeout);
+        apply_timeouts(peer);
         return track(peer);
     }
 
@@ -79,6 +78,14 @@ public:
         ++s.packets_sent;
     }
 
+    // Minimum and maximum are kept apart (ADR-0497): with both at connect_timeout, any frame
+    // longer than it dropped the connection, even with the acknowledgement already waiting.
+    void apply_timeouts(ENetPeer* peer) const {
+        const double min_s = std::max(0.001, options_.connect_timeout);
+        const double max_s = std::max(min_s, options_.peer_timeout);
+        enet_peer_timeout(peer, 0, static_cast<enet_uint32>(min_s * 1000.0), static_cast<enet_uint32>(max_s * 1000.0));
+    }
+
     void disconnect(PeerId id) override {
         const auto it = peers_.find(id);
         if (it == peers_.end()) return;
@@ -94,7 +101,10 @@ public:
             switch (ev.type) {
             case ENET_EVENT_TYPE_CONNECT: {
                 PeerId id = id_of(ev.peer);
-                if (!id) id = track(ev.peer); // incoming connection (server)
+                if (!id) { // incoming connection (server)
+                    apply_timeouts(ev.peer);
+                    id = track(ev.peer);
+                }
                 out.push_back({TransportEvent::Type::Connected, id, Channel::Reliable, {}});
                 break;
             }

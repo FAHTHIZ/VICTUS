@@ -14,6 +14,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Utility selectors in behaviour trees (ADR-0494): a `utility` composite scores each child from response-curve considerations over blackboard numbers or distances, runs the best one, keeps the running one with momentum and falls through to the next best on failure. The Behaviour Tree Editor has a Utility Selector node, a consideration editor with curve plots and live scores on the canvas. The 3D template's sentry now uses one.
 
 ### Fixed
+- UDP connections no longer drop after one frame longer than 5 s (ADR-0497): ENet's maximum peer timeout is now `UdpOptions::peer_timeout` (30 s) instead of `connect_timeout`, on clients and on the server's incoming peers. This also fixes the Studio multiplayer tests that failed on slow Linux CI runners.
 - clang-tidy dead store in the utility selector (`engine/ai/src/ai.cpp`) that failed the CI clang-tidy job.
 - CI builds on GCC, Clang and MSVC: a shadowed loop variable and an unused field in the demo timeline player broke every build-and-test job.
 
