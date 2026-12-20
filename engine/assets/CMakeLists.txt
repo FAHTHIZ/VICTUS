@@ -28,6 +28,7 @@ victus_add_module(assets
         src/references.cpp
         src/import_queue.cpp
         src/photo_mesh.cpp
+        src/sprite_atlas.cpp
         src/photo_segment.cpp
         src/human_model.cpp
     DEPS VICTUS::Render VICTUS::Animation VICTUS::Physics VICTUS::Tilemap VICTUS::Terrain VICTUS::Human

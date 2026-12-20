@@ -107,6 +107,7 @@ victus_add_test(victus_asset_tests
         assets/library_prop_tests.cpp
         assets/human_model_tests.cpp
         assets/gltf_extension_tests.cpp
+        assets/sprite_atlas_tests.cpp
     DEPS VICTUS::Assets VICTUS::Project victus_meshoptimizer
     LABELS assets)
 target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
@@ -442,7 +443,7 @@ if(VICTUS_WITH_GRAPHICS)
     set(_victus_anim_extra_deps VICTUS::Runtime VICTUS::Physics)
 endif()
 victus_add_test(victus_animation_tests
-    SOURCES animation/animation_tests.cpp animation/sprite_animation_tests.cpp animation/controller_tests.cpp animation/ik_tests.cpp animation/layer_tests.cpp animation/retarget_tests.cpp animation/morph_tests.cpp animation/crowd_tests.cpp
+    SOURCES animation/animation_tests.cpp animation/sprite_animation_tests.cpp animation/sprite_atlas_tests.cpp animation/controller_tests.cpp animation/ik_tests.cpp animation/layer_tests.cpp animation/retarget_tests.cpp animation/morph_tests.cpp animation/crowd_tests.cpp
         animation/spring_tests.cpp animation/clip_pipeline_tests.cpp animation/event_tests.cpp animation/lipsync_tests.cpp animation/eyes_tests.cpp animation/expression_tests.cpp animation/motion_matching_tests.cpp ${_victus_anim_extra_sources}
     DEPS VICTUS::Animation VICTUS::Core victus_cgltf ${_victus_anim_extra_deps}
     LABELS animation)

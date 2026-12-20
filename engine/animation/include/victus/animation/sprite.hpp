@@ -12,6 +12,16 @@
 //       "run":  { "from": 4, "to": 7, "fps": 12, "loop": true } // inclusive range (to < from plays back)
 //     }
 //   }
+//
+// Version 2 adds packed atlases (ADR-0496): instead of a grid, "frames" lists pixel rectangles in
+// a texture of "width" x "height" pixels (top-left origin). Clip "frames" may then name frames
+// as well as index them. An optional per-frame "pivot" (0..1, y up, as Sprite.pivot) and a
+// sheet-level "pixels_per_unit" let frames of different sizes (trimmed sprites) line up:
+//   { "format": "victus.spritesheet", "version": 2, "texture": "...",
+//     "width": 256, "height": 128, "pixels_per_unit": 32,
+//     "frames": [ { "name": "run_0", "x": 0, "y": 0, "w": 30, "h": 41, "pivot": [0.5, 0.1] }, ... ],
+//     "clips": { "run": { "frames": ["run_0", "run_1"], "fps": 12 } } }
+// Files without "frames" are still written as version 1.
 #pragma once
 
 #include "victus/core/json.hpp"
@@ -23,6 +33,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,7 +42,8 @@
 namespace victus::animation {
 
 inline constexpr std::string_view kSpriteSheetExtension = ".vsheet";
-inline constexpr std::int64_t kSpriteSheetVersion = 1;
+inline constexpr std::int64_t kSpriteSheetVersion = 2;
+inline constexpr std::uint32_t kMaxAtlasSize = 16384; // pixels per side
 inline constexpr std::uint32_t kMaxSpriteSheetFrames = 65536;
 
 struct SpriteClip {
@@ -41,16 +54,78 @@ struct SpriteClip {
     [[nodiscard]] float duration() const noexcept { return fps > 0 ? static_cast<float>(frames.size()) / fps : 0.0f; }
 };
 
+// One rectangle of a packed atlas, in pixels from the texture's top-left corner.
+struct SpriteFrame {
+    std::string name;                // optional; unique when set
+    std::uint32_t x{0}, y{0}, w{1}, h{1};
+    bool has_pivot{false};
+    math::Vec2 pivot{0.5f, 0.5f};    // 0..1, y up (Sprite.pivot); applied when has_pivot
+    friend bool operator==(const SpriteFrame&, const SpriteFrame&) = default;
+};
+
 struct SpriteSheet {
     Uuid texture;
-    std::uint32_t columns{1}, rows{1};
+    std::uint32_t columns{1}, rows{1};       // grid sheets (used when `frames` is empty)
+    std::uint32_t width{0}, height{0};       // atlas texture size in pixels (packed sheets)
+    std::vector<SpriteFrame> frames;         // packed sheets: explicit rectangles
+    float pixels_per_unit{0};                // > 0: the animator sizes the Sprite to each frame
     std::vector<SpriteClip> clips;
 
-    [[nodiscard]] std::uint32_t frame_count() const noexcept { return columns * rows; }
-    // u0, v0 (top), u1, v1 (bottom) of a frame (clamped to the grid), as render::Sprite::uv.
+    [[nodiscard]] bool packed() const noexcept { return !frames.empty(); }
+    [[nodiscard]] std::uint32_t frame_count() const noexcept {
+        return packed() ? static_cast<std::uint32_t>(frames.size()) : columns * rows;
+    }
+    // u0, v0 (top), u1, v1 (bottom) of a frame (clamped to the last frame), as render::Sprite::uv.
     [[nodiscard]] math::Vec4 frame_uv(std::uint32_t frame) const noexcept;
+    // World size of a frame when pixels_per_unit > 0 (packed sheets), else nullopt.
+    [[nodiscard]] std::optional<math::Vec2> frame_size(std::uint32_t frame) const noexcept;
+    // Frame pivot when the frame has one (packed sheets), else nullopt.
+    [[nodiscard]] std::optional<math::Vec2> frame_pivot(std::uint32_t frame) const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> find_frame(std::string_view name) const noexcept;
     [[nodiscard]] const SpriteClip* find(std::string_view clip) const noexcept;
 };
+
+// ---- atlas import and packing (ADR-0496) ----------------------------------------------------
+
+struct AtlasImportOptions {
+    float pixels_per_unit{0}; // 0 = keep the Sprite's size; trimmed frames then pick the tallest source height
+    float default_fps{10.0f}; // when the file has no frame durations
+};
+
+struct AtlasImportReport {
+    std::string source;                 // "aseprite" or "texturepacker"
+    std::string image;                  // meta.image (the texture file the JSON describes)
+    std::uint32_t trimmed{0};           // frames that were trimmed (given a pivot)
+    std::vector<std::string> warnings;  // e.g. tags with no frames, mixed durations
+};
+
+// Reads the JSON that Aseprite ("Export Sprite Sheet", array or hash) and TexturePacker (JSON
+// array/hash) write: frame rectangles, meta.size, Aseprite frameTags (forward, reverse, pingpong)
+// and per-frame durations (clip fps = 1000 / mean duration). Without tags there is one "default"
+// clip over every frame. Rotated frames, frames outside meta.size and unknown documents are errors.
+// `texture` is stored as the sheet texture (nil = assign later).
+[[nodiscard]] Result<SpriteSheet> import_atlas_json(const json::Value& doc, const Uuid& texture,
+                                                    const AtlasImportOptions& options = {},
+                                                    AtlasImportReport* report = nullptr);
+
+struct PackedRect {
+    std::uint32_t x{0}, y{0};
+};
+
+// Skyline bottom-left packing of `sizes` (w, h in pixels) with `padding` pixels between rects and
+// around the border. Tries power-of-two sizes from the smallest that could fit up to `max_size`
+// and returns the first that holds everything (width, height and one position per input).
+// Fails (LimitExceeded) when even max_size x max_size is too small.
+struct PackResult {
+    std::uint32_t width{0}, height{0};
+    std::vector<PackedRect> positions;
+};
+[[nodiscard]] Result<PackResult> pack_rectangles(std::span<const std::pair<std::uint32_t, std::uint32_t>> sizes,
+                                                 std::uint32_t padding = 2, std::uint32_t max_size = 4096);
+
+// Shows `frame` on a Sprite: its uv, and for packed sheets its size (pixels_per_unit > 0) and
+// pivot (frames that carry one).
+void apply_sprite_frame(const SpriteSheet& sheet, std::uint32_t frame, scene::SpriteComponent& sprite) noexcept;
 
 // Strict parse: unknown format/version, bad types, empty or out-of-range frames, fps <= 0 and
 // grids over kMaxSpriteSheetFrames are errors naming the field.
