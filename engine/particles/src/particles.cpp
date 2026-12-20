@@ -1261,7 +1261,7 @@ void register_components() {
 ParticleSystem::ParticleSystem(ParticleSettings settings) : settings_(settings) { register_components(); }
 ParticleSystem::~ParticleSystem() = default;
 
-void ParticleSystem::update(Scene& scene, float dt) {
+std::size_t ParticleSystem::sync(Scene& scene) {
     ecs::World& world = scene.world();
     std::vector<Entity> missing, orphans;
     world.each<ParticleEmitterComponent>([&](Entity e, ParticleEmitterComponent&) {
@@ -1273,6 +1273,12 @@ void ParticleSystem::update(Scene& scene, float dt) {
     world.each_excluding<EmitterState>(ecs::World::Exclude<ParticleEmitterComponent>{}, [&](Entity e, EmitterState&) { orphans.push_back(e); });
     for (const Entity e : missing) world.add<EmitterState>(e);
     for (const Entity e : orphans) world.remove<EmitterState>(e);
+    return missing.size() + orphans.size();
+}
+
+void ParticleSystem::update(Scene& scene, float dt) {
+    ecs::World& world = scene.world();
+    (void)sync(scene);
 
     work_.clear();
     world.each<ParticleEmitterComponent, EmitterState>([&](Entity e, ParticleEmitterComponent& c, EmitterState& s) {
@@ -1478,8 +1484,20 @@ std::vector<ParticleViewer> camera_viewers(Scene& scene, float aspect) {
 
 void add_particle_systems(gameplay::Simulation& sim, ParticleSystem& system) {
     ParticleSystem* sys = &system;
-    sim.add_system("particles.update", gameplay::Phase::PostUpdate,
-                   [sys](Scene& scene, const gameplay::FrameTime& t) { sys->update(scene, static_cast<float>(t.dt)); });
+    sim.add_system("particles.sync", gameplay::Phase::PostUpdate, [sys](Scene& scene, const gameplay::FrameTime&) { (void)sys->sync(scene); });
+    sim.add_system(
+        "particles.update", gameplay::Phase::PostUpdate,
+        [sys](Scene& scene, const gameplay::FrameTime& t) { sys->update(scene, static_cast<float>(t.dt)); },
+        particle_update_options());
+}
+
+gameplay::SystemOptions particle_update_options() {
+    gameplay::SystemOptions o;
+    o.parallel = true;
+    o.after = {"particles.sync"};
+    o.reads = {"Transform", "Hierarchy", "ParticleEmitterComponent", "ParticleForceFieldComponent", "CameraComponent", "physics"};
+    o.writes = {"EmitterState", "particles"};
+    return o;
 }
 
 bool emit(Scene& scene, Entity e, std::uint32_t count) {

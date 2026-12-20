@@ -3,6 +3,7 @@
 #include "doctest.h"
 #include "victus/audio/audio.hpp"
 #include "victus/core/fs.hpp"
+#include "victus/core/jobs.hpp"
 #include "victus/scene/reflect.hpp"
 
 #include <cmath>
@@ -680,6 +681,50 @@ TEST_CASE("audio: ducking turns a bus down while its trigger bus plays") {
     a->stop_all();
     CHECK(a->acoustics().duck[static_cast<std::size_t>(audio::Bus::Music)] == 1.0f);
     CHECK_FALSE(a->bus_ducking(audio::Bus::Music).enabled);
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+}
+
+namespace {
+struct AudioParSink {
+    float v{0};
+};
+} // namespace
+
+TEST_CASE("audio: audio.update runs in a parallel PostUpdate batch without structural changes (ADR-0502)") {
+    const auto dir = temp_dir("parallel");
+    write_tone(dir / "tone.wav", 1.0f);
+    auto a = make_engine(dir);
+    scene::Scene s;
+    s.world().add<audio::AudioListenerComponent>(s.create("Listener"));
+    std::vector<scene::Entity> sources;
+    for (int i = 0; i < 48; ++i) {
+        const auto e = add_source(s, "tone.wav", false);
+        s.world().get<scene::Transform>(e)->position = {static_cast<float>(i), 0, 2};
+        s.world().get<audio::AudioSourceComponent>(e)->loop = true;
+        sources.push_back(e);
+    }
+    s.world().add<AudioParSink>(s.create("Sink"));
+    jobs::JobSystem js(2);
+    gameplay::Simulation sim;
+    sim.jobs = &js;
+    audio::add_audio_systems(sim, *a);
+    gameplay::SystemOptions other;
+    other.parallel = true;
+    other.reads = {"Transform"};
+    other.writes = {"AudioParSink"};
+    sim.add_system("other", gameplay::Phase::PostUpdate, [](scene::Scene& sc, const gameplay::FrameTime& t) {
+        sc.world().each<AudioParSink>([&](AudioParSink& k) { k.v += static_cast<float>(t.dt); });
+    }, other);
+    CHECK(sim.schedule_batches(gameplay::Phase::PostUpdate) == std::vector<std::vector<std::string>>{{"audio.update", "other"}});
+    for (int f = 0; f < 30; ++f) {
+        for (std::size_t i = 0; i < sources.size(); ++i) s.world().get<scene::Transform>(sources[i])->position.z = 2.0f + 0.1f * static_cast<float>(f);
+        sim.tick(s, 1.0f / 60.0f);
+    }
+    CHECK(sim.parallel_batches() == 30);
+    CHECK(a->stats().voices > 0);
+    for (const scene::Entity e : sources) CHECK(a->is_playing(e));
+    for (const auto& d : sim.schedule_diagnostics()) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
     std::error_code ec;
     sfs::remove_all(dir, ec);
 }

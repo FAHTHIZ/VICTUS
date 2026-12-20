@@ -685,6 +685,16 @@ void register_components() {
     });
 }
 
+namespace {
+SystemOptions parallel_access(std::vector<std::string> reads, std::vector<std::string> writes) {
+    SystemOptions o;
+    o.parallel = true;
+    o.reads = std::move(reads);
+    o.writes = std::move(writes);
+    return o;
+}
+} // namespace
+
 void add_builtin_systems(Simulation& sim) {
     sim.add_system("gameplay.events", Phase::PreUpdate, [](scene::Scene& s, const FrameTime&) { begin_event_tick(s); });
     sim.add_system("simlod.assign", Phase::PreUpdate, [](scene::Scene& s, const FrameTime& t) { update_simulation_lod(s, t); });
@@ -702,7 +712,7 @@ void add_builtin_systems(Simulation& sim) {
             const math::Quat dq = math::Quat::axis_angle(r.axis, math::radians(r.degrees_per_second) * lt.dt);
             tr.rotation = math::normalize(tr.rotation * dq);
         });
-    });
+    }, parallel_access({"RotatorComponent", "SimulationLodComponent"}, {"Transform"}));
     sim.add_system("builtin.uv_scroll", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
         s.world().each<MaterialOverridesComponent>([&](MaterialOverridesComponent& o) {
             if (o.uv_scroll.x == 0 && o.uv_scroll.y == 0) return;
@@ -711,7 +721,7 @@ void add_builtin_systems(Simulation& sim) {
             o.scrolled.x -= std::floor(o.scrolled.x); // stay in [0, 1) so precision never degrades
             o.scrolled.y -= std::floor(o.scrolled.y);
         });
-    });
+    }, parallel_access({}, {"MaterialOverridesComponent"}));
     sim.add_system("builtin.oscillator", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
         VICTUS_PROFILE_SCOPE("gameplay.oscillator");
         const double now = t.time + t.dt;
@@ -725,7 +735,7 @@ void add_builtin_systems(Simulation& sim) {
             const float k = static_cast<float>(std::sin(2.0 * 3.14159265358979 * o.frequency * now + o.phase));
             tr.position = o.origin + o.amplitude * k;
         });
-    });
+    }, parallel_access({"SimulationLodComponent"}, {"OscillatorComponent", "Transform"}));
 }
 
 } // namespace victus::gameplay
