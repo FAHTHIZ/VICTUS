@@ -88,6 +88,7 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
+| 2026-12-20 | (this push) | Game view sizes in Play: aspect letterboxing and fixed resolutions (ADR-0511, audit E8) | Local Release (GCC 15, -Werror), lavapipe: new `studio: game view sizes ...` plus Preferences and Play regressions: 4/4 cases, 454 assertions; headless build rebuilt for the `PlatformInput` change |
 | 2026-12-20 | (this push) | Hierarchy search by component type, `t:Light` (audit E6) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Hierarchy search finds objects by component type` plus the name-search tree and hide/lock cases: 3/3 cases, 119 assertions |
 | 2026-12-20 | (this push) | Edit > Preferences window; autosave interval remembered (ADR-0510, audit S2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: Preferences window ...` case plus preferences, interface-size and code-editor regressions: 8/8 cases, 233 assertions |
 | 2026-12-20 | (this push) | Editor-only hide and lock in the Hierarchy (ADR-0509, audit E2) | Local Release (GCC 15, -Werror), lavapipe: new `studio: editor-only hide and lock ...` 41/41 assertions; pick, box-select, bookmark, hierarchy, sculpt and icon regressions 7/7 cases, 432 assertions |

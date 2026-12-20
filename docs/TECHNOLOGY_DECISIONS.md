@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0511: Game view sizes are a Play-time viewport fit, not a second window
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** The game drew at whatever size the dock had, so a phone-portrait or 4K layout could only be checked by exporting (audit E8). Unity's Game view and Unreal's PIE window both offer aspect and resolution presets.
+
+**Decision.** A fixed table `kGameViewSizes` (Free, seven aspect ratios, eight resolutions) and a pure `fit_game_view(size, panel_w, panel_h)` that returns the texture size and the centred display rectangle. While playing with a size other than Free, the viewport renders into a texture of that size (the fitted rectangle for ratios, the exact pixels for resolutions), draws black bars around it and scales the image to fit. `PlatformInput::set_mouse_scale` maps the pointer into the game's own pixels. Edit mode always fills the panel, so picking and gizmos are unchanged. The choice is saved with the Studio preferences.
+
+**Evidence.** `studio: game view sizes letterbox or render a fixed resolution (audit E8)` in `victus_editor_tests`: fitting maths for free, 16:9, 9:16 and 1280×720; on lavapipe a 320×180 test viewport becomes 240×180 at 4:3 in Play, 1280×720 at HD with draws submitted, and back to 320×180 after Stop; the choice is written to the preferences.
+
+**Consequences.** Large fixed resolutions cost what they cost (4K on a software rasteriser is slow). There is no device simulator (safe areas, notches, DPI, touch emulation); that remains open under E8.
+
 ### ADR-0510: One Preferences window over the existing per-user settings
 
 **Status:** Accepted (2026-12-20).

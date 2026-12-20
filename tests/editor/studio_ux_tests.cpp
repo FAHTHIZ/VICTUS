@@ -4468,3 +4468,67 @@ TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)")
     CHECK(ed.hierarchy_matches() == 0);
     ed.set_hierarchy_filter("");
 }
+
+TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit E8)") {
+    using editor::fit_game_view, editor::kGameViewSizes;
+    // Pure fitting: no GPU needed.
+    const auto free = fit_game_view(kGameViewSizes[0], 800, 600);
+    CHECK(free.render_w == 800);
+    CHECK(free.render_h == 600);
+    CHECK(free.x == 0);
+    const editor::GameViewSize wide{"16:9", 16, 9, true}, portrait{"9:16", 9, 16, true}, hd{"HD", 1280, 720, false};
+    const auto a = fit_game_view(wide, 800, 600); // bars above and below
+    CHECK(a.render_w == 800);
+    CHECK(a.render_h == 450);
+    CHECK(a.y == doctest::Approx(75.0f));
+    const auto p = fit_game_view(portrait, 800, 600); // bars left and right
+    CHECK(p.render_h == 600);
+    CHECK(p.render_w == 337);
+    CHECK(p.x == doctest::Approx(231.0f));
+    const auto f = fit_game_view(hd, 640, 480); // fixed pixels, shown smaller
+    CHECK(f.render_w == 1280);
+    CHECK(f.render_h == 720);
+    CHECK(f.w == doctest::Approx(640.0f));
+    CHECK(f.h == doctest::Approx(360.0f));
+    CHECK(f.y == doctest::Approx(60.0f));
+
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Sizes", "Sizes", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    std::size_t four_three = 0, hd_index = 0;
+    for (std::size_t i = 0; i < std::size(kGameViewSizes); ++i) {
+        if (std::string_view(kGameViewSizes[i].name).starts_with("4:3")) four_three = i;
+        if (kGameViewSizes[i].width == 1280 && kGameViewSizes[i].height == 720) hd_index = i;
+    }
+    REQUIRE(four_three > 0);
+    REQUIRE(hd_index > 0);
+
+    // Edit mode ignores the choice; Play letterboxes the 320 x 180 test viewport to 4:3.
+    ed.set_game_view_size(four_three);
+    h.frames(2);
+    CHECK_FALSE(ed.game_view_sized());
+    CHECK(ed.viewport_texture_width() == 320);
+    ed.play();
+    h.frames(3);
+    CHECK(ed.game_view_sized());
+    CHECK(ed.viewport_texture_width() == 240);
+    CHECK(ed.viewport_texture_height() == 180);
+    // A fixed resolution renders exactly that many pixels.
+    ed.set_game_view_size(hd_index);
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 1280);
+    CHECK(ed.viewport_texture_height() == 720);
+    CHECK(ed.render_stats().submitted > 0);
+    ed.stop();
+    h.frames(3);
+    CHECK(ed.viewport_texture_width() == 320);
+    CHECK(ed.viewport_texture_height() == 180);
+
+    // Remembered with the preferences.
+    auto text = fs::read_text(ed.preferences_file());
+    REQUIRE(text);
+    CHECK(text.value().find("1280 x 720") != std::string::npos);
+}

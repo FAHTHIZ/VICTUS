@@ -2167,8 +2167,9 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     if (!project_ || !cache_) return {};
     // Before the viewport, whose layout of the scene's UI for its own size must come last.
     VICTUS_TRY_STATUS(render_ui_editor(cmd));
-    const std::uint32_t w = forced_w_ ? forced_w_ : viewport_w_;
-    const std::uint32_t h = forced_h_ ? forced_h_ : viewport_h_;
+    const bool sized = game_view_sized() && viewport_w_ > 0; // the viewport panel picked the size
+    const std::uint32_t w = forced_w_ && !sized ? forced_w_ : viewport_w_;
+    const std::uint32_t h = forced_h_ && !sized ? forced_h_ : viewport_h_;
     if (w == 0 || h == 0) return {};
     VICTUS_TRY_STATUS(ensure_viewport(w, h));
     Scene& s = active_scene();

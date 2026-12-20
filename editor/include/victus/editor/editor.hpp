@@ -107,6 +107,39 @@ struct EditorOptions {
 // Interface sizes offered in View > Interface Size (the scale is clamped to this range).
 inline constexpr float kMinUiScale = 0.8f;
 inline constexpr float kMaxUiScale = 2.0f;
+// Game view sizes for Play (audit E8, ADR-0511). Aspect presets letterbox the panel to that
+// shape; fixed resolutions render exactly that many pixels and scale the image to fit.
+struct GameViewSize {
+    const char* name;
+    std::uint32_t width, height; // 0, 0: fill the panel
+    bool aspect_only;            // width:height is a ratio, not pixels
+};
+inline constexpr GameViewSize kGameViewSizes[] = {
+    {"Free (fill the panel)", 0, 0, false},
+    {"16:9 landscape", 16, 9, true},
+    {"16:10 landscape", 16, 10, true},
+    {"4:3 landscape", 4, 3, true},
+    {"21:9 ultrawide", 21, 9, true},
+    {"9:16 phone portrait", 9, 16, true},
+    {"9:19.5 tall phone portrait", 18, 39, true},
+    {"3:4 tablet portrait", 3, 4, true},
+    {"1280 x 720 (HD)", 1280, 720, false},
+    {"1920 x 1080 (Full HD)", 1920, 1080, false},
+    {"2560 x 1440 (QHD)", 2560, 1440, false},
+    {"3840 x 2160 (4K)", 3840, 2160, false},
+    {"1280 x 800 (Steam Deck)", 1280, 800, false},
+    {"1080 x 2400 (phone portrait)", 1080, 2400, false},
+    {"2400 x 1080 (phone landscape)", 2400, 1080, false},
+    {"2048 x 1536 (tablet)", 2048, 1536, false},
+};
+// Where the game image goes inside a panel of avail_w x avail_h pixels: the texture size and
+// the centred display rectangle (pixels, relative to the panel's top-left corner).
+struct GameViewFit {
+    std::uint32_t render_w{1}, render_h{1};
+    float x{0}, y{0}, w{1}, h{1};
+};
+[[nodiscard]] GameViewFit fit_game_view(const GameViewSize& size, float avail_w, float avail_h) noexcept;
+
 struct UiScaleChoice {
     const char* name;
     float scale;
@@ -1295,6 +1328,15 @@ public:
     // overrides EditorOptions::autosave_seconds on later starts); reset_preferences() restores
     // every one of them to the defaults.
     void open_preferences();
+    // Game view size used while playing (index into kGameViewSizes; saved with the preferences).
+    void set_game_view_size(std::size_t index);
+    [[nodiscard]] std::size_t game_view_size() const noexcept { return game_view_size_; }
+    // True while playing with a size other than Free: the viewport texture follows that size.
+    [[nodiscard]] bool game_view_sized() const noexcept {
+        return play_state_ != PlayState::Editing && game_view_size_ != 0 && game_view_size_ < std::size(kGameViewSizes);
+    }
+    [[nodiscard]] std::uint32_t viewport_texture_width() const noexcept { return viewport_w_; }
+    [[nodiscard]] std::uint32_t viewport_texture_height() const noexcept { return viewport_h_; }
     [[nodiscard]] bool preferences_open() const noexcept { return show_preferences_; }
     void set_autosave_preference(float seconds);
     void reset_preferences();
@@ -2157,6 +2199,9 @@ private:
     void draw_project_settings();
     void draw_preferences();
     bool show_preferences_{false};
+    std::size_t game_view_size_{0};
+    void draw_game_view_size_picker(float x, float y);
+    [[nodiscard]] float game_view_picker_width() const;
     bool autosave_preference_set_{false}; // the user picked an interval in Preferences
     void draw_help_menu_items();
     void observe_guide(); // ticks Getting Started steps off from undo entries, play and export
