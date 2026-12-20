@@ -409,7 +409,8 @@ struct AiSystem::Impl {
             if (score > 0.0f && c != failed) ranked.emplace_back(rank, c);
         }
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& [rank, c] : ranked) {
+        for (const auto& entry : ranked) {
+            const std::uint32_t c = entry.second;
             if (current != kNone && c != current) {
                 abort_subtree(n.children[current]); // switch: stop the old option before starting the new one
                 current = kNone;
