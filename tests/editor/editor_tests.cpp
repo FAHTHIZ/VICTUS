@@ -1321,6 +1321,81 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
         ed.undo();
         CHECK_FALSE(s.world().has<animation::SpriteAnimatorComponent>(s.find_by_name("Coin")));
         s.destroy(s.find_by_name("Coin"));
+
+        // Packed atlases (ADR-0496): pack a folder of images, then import an Aseprite JSON.
+        {
+            const auto img = [](std::uint32_t w, std::uint32_t height, std::uint8_t v) {
+                render::Image im;
+                im.width = w;
+                im.height = height;
+                im.pixels.assign(static_cast<std::size_t>(w) * height * 4, v);
+                return im;
+            };
+            std::filesystem::create_directories(assets_dir / "sprites");
+            REQUIRE(render::save_png(assets_dir / "sprites" / "walk_1.png", img(10, 14, 200)).ok());
+            REQUIRE(render::save_png(assets_dir / "sprites" / "walk_2.png", img(12, 14, 100)).ok());
+            REQUIRE(render::save_png(assets_dir / "sprites" / "crate.png", img(8, 8, 50)).ok());
+            (void)ed.assets()->refresh();
+            const auto frames = ed.atlas_candidates("sprites");
+            REQUIRE(frames.size() == 3);
+            assets::AtlasPackOptions po;
+            po.fps = 6;
+            auto packed = ed.pack_sprite_atlas(frames, "sprites/characters", po);
+            REQUIRE(packed.ok());
+            CHECK(ed.assets()->find(*packed)->path == "sprites/characters.vsheet");
+            auto sheet = ed.assets()->load_sprite_sheet(*packed);
+            REQUIRE(sheet.ok());
+            CHECK(sheet->packed());
+            CHECK(sheet->frames.size() == 3);
+            REQUIRE(sheet->find("walk"));
+            CHECK(sheet->find("walk")->fps == doctest::Approx(6.0f));
+            const assets::AssetRecord* atlas_tex = ed.assets()->find(sheet->texture);
+            REQUIRE(atlas_tex);
+            CHECK(atlas_tex->path == "sprites/characters.png");
+            // The atlas itself is not offered as a frame the next time, and names do not clash.
+            CHECK(ed.atlas_candidates("sprites").size() == 3);
+            CHECK_FALSE(ed.pack_sprite_atlas(frames, "sprites/characters").ok());
+            // Assigning shows a packed frame.
+            const Entity walker = s.create("Walker");
+            REQUIRE(ed.assign_sprite_sheet(walker, *packed));
+            CHECK(s.world().get<SpriteComponent>(walker)->texture_asset == sheet->texture);
+            CHECK(s.world().get<SpriteComponent>(walker)->uv == sheet->frame_uv(sheet->find("walk")->frames.front()));
+            h.frames(2);
+            s.destroy(walker);
+
+            // Aseprite export next to its image: "Create Sprite Sheet from hero.json".
+            REQUIRE(render::save_png(assets_dir / "sprites" / "hero.png", img(32, 16, 120)).ok());
+            REQUIRE(fs::write_text_atomic(assets_dir / "sprites" / "hero.json",
+                                          R"({"frames":[{"filename":"hero 0.aseprite","frame":{"x":0,"y":0,"w":16,"h":16},"duration":125},
+                                                        {"filename":"hero 1.aseprite","frame":{"x":16,"y":0,"w":16,"h":16},"duration":125}],
+                                              "meta":{"app":"https://www.aseprite.org/","image":"hero.png","size":{"w":32,"h":16},
+                                                      "frameTags":[{"name":"blink","from":0,"to":1,"direction":"forward"}]}})")
+                        .ok());
+            (void)ed.assets()->refresh();
+            const assets::AssetRecord* hero = ed.assets()->find_path("sprites/hero.png");
+            REQUIRE(hero);
+            const Uuid hero_id = hero->uuid;
+            CHECK(ed.atlas_json_for(hero_id) == "sprites/hero.json");
+            CHECK(ed.atlas_json_for(tex).empty());
+            auto imported = ed.import_sprite_atlas(hero_id);
+            REQUIRE(imported.ok());
+            CHECK(ed.assets()->find(*imported)->path == "sprites/hero.vsheet");
+            auto hs = ed.assets()->load_sprite_sheet(*imported);
+            REQUIRE(hs.ok());
+            CHECK(hs->texture == hero_id);
+            REQUIRE(hs->find("blink"));
+            CHECK(hs->find("blink")->fps == doctest::Approx(8.0f));
+            CHECK_FALSE(ed.import_sprite_atlas(tex).ok()); // no JSON next to it
+            // A JSON describing a different image size is refused.
+            REQUIRE(fs::write_text_atomic(assets_dir / "sprites" / "crate.json",
+                                          R"({"frames":[{"filename":"a","frame":{"x":0,"y":0,"w":4,"h":4}}],"meta":{"size":{"w":64,"h":64}}})")
+                        .ok());
+            const assets::AssetRecord* crate = ed.assets()->find_path("sprites/crate.png");
+            REQUIRE(crate);
+            const auto bad = ed.import_sprite_atlas(crate->uuid);
+            REQUIRE_FALSE(bad.ok());
+            CHECK(bad.error().message.find("64x64") != std::string::npos);
+        }
         // Pixel-art import settings: written to the .meta and re-imported.
         auto ts = assets::TextureImportSettings::from_json(ed.assets()->find(tex)->settings);
         ts.nearest = true;

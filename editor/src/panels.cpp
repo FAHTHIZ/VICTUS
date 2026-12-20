@@ -2475,6 +2475,19 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
                 import_edit_ = assets::TextureImportSettings::from_json(r.settings);
             }
             if (ImGui::MenuItem("Create Sprite Sheet...")) sheet_texture_ = r.uuid;
+            if (const std::string json_rel = atlas_json_for(r.uuid); !json_rel.empty()) {
+                const std::string label = "Create Sprite Sheet from " + fs::Path(json_rel).filename().string();
+                if (ImGui::MenuItem(label.c_str())) {
+                    if (auto made = import_sprite_atlas(r.uuid); !made) notify(made.error().message, true);
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Frames and tags from the Aseprite or TexturePacker JSON next to this image");
+            }
+            if (ImGui::MenuItem("Pack Folder into Atlas...")) {
+                const auto slash = r.path.find_last_of('/');
+                atlas_folder_ = slash == std::string::npos ? std::string() : r.path.substr(0, slash);
+                atlas_popup_ = true;
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pack every image in this folder into one atlas texture and a sprite sheet");
             if (ImGui::MenuItem("Create Tile Set...")) tileset_texture_ = r.uuid;
             ImGui::Separator();
         }
@@ -2828,6 +2841,40 @@ void Editor::draw_assets() {
             sheet_texture_ = {};
             ImGui::CloseCurrentPopup();
         }
+        ImGui::EndPopup();
+    }
+    if (atlas_popup_) {
+        ImGui::OpenPopup("Pack Sprite Atlas");
+        atlas_popup_ = false;
+    }
+    if (ImGui::BeginPopupModal("Pack Sprite Atlas", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const std::vector<Uuid> images = atlas_candidates(atlas_folder_);
+        ImGui::Text("Pack %zu images from %s/", images.size(), atlas_folder_.empty() ? "assets" : atlas_folder_.c_str());
+        ImGui::InputText("Atlas name", atlas_name_, sizeof(atlas_name_));
+        ImGui::InputInt("Padding", &atlas_padding_);
+        atlas_padding_ = std::clamp(atlas_padding_, 0, 64);
+        const char* sizes[] = {"512", "1024", "2048", "4096", "8192"};
+        int size_index = 0;
+        while (size_index < 4 && (512 << size_index) < atlas_max_size_) ++size_index;
+        if (ImGui::Combo("Max size", &size_index, sizes, 5)) atlas_max_size_ = 512 << size_index;
+        ImGui::DragFloat("Pixels per unit", &atlas_ppu_, 1.0f, 0.0f, 4096.0f);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("0 keeps the Sprite's size; otherwise each frame is drawn at its pixel size / this");
+        ImGui::DragFloat("FPS", &atlas_fps_, 0.5f, 0.5f, 120.0f);
+        ImGui::TextDisabled("Numbered names (run_01, run_02) become clips");
+        ImGui::BeginDisabled(images.empty() || atlas_name_[0] == 0);
+        if (ImGui::Button("Pack")) {
+            assets::AtlasPackOptions o;
+            o.padding = static_cast<std::uint32_t>(atlas_padding_);
+            o.max_size = static_cast<std::uint32_t>(atlas_max_size_);
+            o.pixels_per_unit = atlas_ppu_;
+            o.fps = atlas_fps_;
+            const std::string rel = (atlas_folder_.empty() ? std::string() : atlas_folder_ + "/") + atlas_name_;
+            if (auto made = pack_sprite_atlas(images, rel, o); !made) notify(made.error().message, true);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     if (!tileset_texture_.is_nil()) ImGui::OpenPopup("Create Tile Set");

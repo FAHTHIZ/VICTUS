@@ -2056,7 +2056,7 @@ void AnimationSystem::update_sprites(Scene& scene, float dt) {
         if (!sheet->texture.is_nil()) sp->texture_asset = sheet->texture;
         const SpriteClip* clip = a.clip.empty() ? nullptr : sheet->find(a.clip);
         if (!clip) {
-            sp->uv = sheet->frame_uv(a.frame);
+            apply_sprite_frame(*sheet, a.frame, *sp);
             return;
         }
         if (a.playing && dt != 0) {
@@ -2066,7 +2066,7 @@ void AnimationSystem::update_sprites(Scene& scene, float dt) {
             if (clip->loop && dur > 0 && std::fabs(a.time) > dur * 1024) a.time = std::fmod(a.time, dur);
             if (!clip->loop && dur > 0) a.time = std::clamp(a.time, 0.0f, dur);
         }
-        sp->uv = sheet->frame_uv(clip->frames[clip_frame_at(*clip, a.time)]);
+        apply_sprite_frame(*sheet, clip->frames[clip_frame_at(*clip, a.time)], *sp);
     });
     for (const Entity e : fresh) {
         auto& st = w.add<SpriteAnimatorState>(e);

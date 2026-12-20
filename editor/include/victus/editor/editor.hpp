@@ -19,6 +19,7 @@
 #include "victus/assets/database.hpp"
 #include "victus/assets/import_queue.hpp"
 #include "victus/assets/skeleton.hpp"
+#include "victus/assets/sprite_atlas.hpp"
 #include "victus/plugin/plugin.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/runtime/game_ui.hpp"
@@ -636,6 +637,19 @@ public:
     // every frame at `fps` (default "<texture>.vsheet" next to it, made unique). Returns its UUID.
     Result<Uuid> create_sprite_sheet(const Uuid& texture, std::uint32_t columns, std::uint32_t rows, float fps = 10.0f,
                                      std::string_view relative_path = {});
+    // Packed atlases (ADR-0496). Packs `textures` (their source images) into one PNG at
+    // `relative_png` (".png" added when missing; must not exist) plus a packed .vsheet beside it
+    // whose frames are named after the texture file stems. Returns the sheet's UUID.
+    Result<Uuid> pack_sprite_atlas(std::span<const Uuid> textures, std::string_view relative_png,
+                                   const assets::AtlasPackOptions& options = {});
+    // Every texture in `folder` (not sub-folders), by path, except atlases this packer wrote.
+    [[nodiscard]] std::vector<Uuid> atlas_candidates(std::string_view folder) const;
+    // Turns the Aseprite/TexturePacker JSON next to `texture` (same stem, or `json_relative`) into
+    // a packed .vsheet for that texture (default "<texture>.vsheet", made unique). Returns its UUID.
+    Result<Uuid> import_sprite_atlas(const Uuid& texture, std::string_view json_relative = {},
+                                     const animation::AtlasImportOptions& options = {});
+    // The JSON file import_sprite_atlas would read for `texture`, or empty when there is none.
+    [[nodiscard]] std::string atlas_json_for(const Uuid& texture) const;
     // Writes a texture's import settings (.meta), re-imports it and refreshes the GPU cache.
     Status set_texture_import_settings(const Uuid& texture, const assets::TextureImportSettings& settings);
     // Gives `e` a SpriteAnimator playing `sheet`'s first clip (adding a Sprite when missing). Undoable.
@@ -1797,6 +1811,12 @@ private:
     assets::TextureImportSettings import_edit_;
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
+    // "Pack Folder into Atlas" popup: the folder and the packer settings.
+    std::string atlas_folder_;
+    bool atlas_popup_{false};
+    char atlas_name_[128]{"atlas"};
+    int atlas_padding_{2}, atlas_max_size_{4096};
+    float atlas_ppu_{0}, atlas_fps_{10.0f};
     std::unique_ptr<particles::ParticleSystem> play_particles_;  // fresh per play session
     // IK posing (ik_tools.cpp, ADR-0487)
     bool ik_posing_enabled_{true};
