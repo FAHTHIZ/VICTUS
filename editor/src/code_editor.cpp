@@ -14,7 +14,7 @@ constexpr std::array<std::string_view, 12> kSourceExtensions{
 
 bool is_path_char(char c) {
     const auto u = static_cast<unsigned char>(c);
-    return std::isalnum(u) || c == '/' || c == '\\' || c == '.' || c == '_' || c == '-' || c >= 0x80 ||
+    return std::isalnum(u) || c == '/' || c == '\\' || c == '.' || c == '_' || c == '-' || u >= 0x80 ||
            c == ':'; // drive letters; the line separator is checked separately
 }
 
