@@ -123,7 +123,20 @@ TEST_CASE("cvar: saved variables round-trip; +set applies command-line values") 
     const std::vector<std::string> args = {"--project", "x", "+set", "audio.volume", "0.25", "+set", "nope", "1", "+set", "hud.fps"};
     const auto p = fresh.apply_args(args);
     CHECK(fresh.find("audio.volume")->get_float() == doctest::Approx(0.25f));
-    CHECK(p.size() == 2); // the unknown name and the incomplete +set
+    CHECK(p.size() == 1); // the incomplete +set; the unknown name waits to be registered
+    CHECK(fresh.pending() == std::vector<std::string>{"nope"});
+    // Registering it later picks the launch value up (a game declares its tunables after launch).
+    REQUIRE(fresh.add_int("nope", 0, "", 0, 10).ok());
+    CHECK(fresh.find("nope")->get_int() == 1);
+    CHECK_FALSE(fresh.find("nope")->is_default());
+    CHECK(fresh.pending().empty());
+    // An invalid pending value leaves the default.
+    (void)fresh.apply_args(std::vector<std::string>{"+set", "later.mode", "potato"});
+    REQUIRE(fresh.add_string("later.mode", "easy", "", {"easy", "hard"}).ok());
+    CHECK(fresh.find("later.mode")->get_string() == "easy");
+    // A bad name is reported, not kept.
+    CHECK(fresh.apply_args(std::vector<std::string>{"+set", "bad;name", "1"}).size() == 1);
+    CHECK(fresh.pending().empty());
     CHECK(cvar::split_words(R"(a "b \"c\"" d)") == std::vector<std::string>{"a", "b \"c\"", "d"});
     CHECK(&cvar::global() == &cvar::global());
 }

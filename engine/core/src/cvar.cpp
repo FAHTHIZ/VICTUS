@@ -154,7 +154,10 @@ Result<Var*> Registry::add_bool(std::string name, bool value, std::string help, 
     auto added = add(std::move(name), Type::Bool, std::move(help), flags);
     if (!added) return std::move(added).error();
     Var* v = added.value();
-    if (fresh) v->number_ = v->default_number_ = value ? 1.0 : 0.0;
+    if (fresh) {
+        v->number_ = v->default_number_ = value ? 1.0 : 0.0;
+        apply_pending(*v);
+    }
     return v;
 }
 
@@ -168,6 +171,7 @@ Result<Var*> Registry::add_int(std::string name, std::int64_t value, std::string
         v->min_ = static_cast<double>(min);
         v->max_ = static_cast<double>(std::max(min, max));
         v->number_ = v->default_number_ = std::clamp(static_cast<double>(value), v->min_, v->max_);
+        apply_pending(*v);
     }
     return v;
 }
@@ -182,6 +186,7 @@ Result<Var*> Registry::add_float(std::string name, double value, std::string hel
         v->min_ = min;
         v->max_ = std::max(min, max);
         v->number_ = v->default_number_ = std::clamp(value, v->min_, v->max_);
+        apply_pending(*v);
     }
     return v;
 }
@@ -195,6 +200,7 @@ Result<Var*> Registry::add_string(std::string name, std::string value, std::stri
     if (fresh) {
         v->choices_ = std::move(choices);
         v->text_ = v->default_text_ = std::move(value);
+        apply_pending(*v);
     }
     return v;
 }
@@ -206,6 +212,20 @@ Status Registry::add_command(std::string name, std::string help, Command fn) {
         return make_error(ErrorCode::AlreadyExists, std::format("'{}' is already taken", name));
     commands_[std::move(name)] = Cmd{std::move(help), std::move(fn)};
     return {};
+}
+
+void Registry::apply_pending(Var& v) {
+    const auto it = pending_.find(v.name());
+    if (it == pending_.end()) return;
+    const std::string value = std::move(it->second);
+    pending_.erase(it);
+    (void)set(v.name(), value); // an invalid value leaves the default, as a bad console line would
+}
+
+std::vector<std::string> Registry::pending() const {
+    std::vector<std::string> names;
+    for (const auto& [name, value] : pending_) names.push_back(name);
+    return names;
 }
 
 void Registry::remove(std::string_view name) {
@@ -404,6 +424,11 @@ std::vector<std::string> Registry::apply_args(std::span<const std::string> args)
         const std::string& name = args[i + 1];
         const std::string& value = args[i + 2];
         i += 2;
+        if (!find(name) && !has_command(name) && !name.empty() && name.find_first_of(" \t\";") == std::string::npos) {
+            // Kept until something registers the name (game scripts declare theirs after launch).
+            pending_[name] = value;
+            continue;
+        }
         if (auto st = set(name, value); !st.ok()) problems.push_back(st.error().message);
     }
     return problems;

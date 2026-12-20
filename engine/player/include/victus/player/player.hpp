@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 #include <string_view>
 
 namespace victus::platform {
@@ -98,6 +99,9 @@ struct PlayerOptions {
     // trace of the session (the first 600 frames) when it ends.
     fs::Path profile;
     fs::Path trace;
+    // Console variable overrides (ADR-0513): "+set", name, value triples applied after the
+    // player registers r.quality, r.render_scale and game.time_scale (cvar::Registry::apply_args).
+    std::vector<std::string> cvar_args;
     fs::Path replay;
 };
 

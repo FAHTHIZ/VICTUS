@@ -143,6 +143,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace victus::cvar {
+class Registry;
+}
+
 namespace victus::script {
 
 struct ScriptComponent {
@@ -221,6 +225,9 @@ struct HostOptions {
     // Script API the game's scripts were written for (victus.project "script_api", ADR-0155).
     // create() fails when this build cannot run them (different major, or a newer minor).
     ApiVersion script_api{kScriptApiVersion};
+    // Console variables scripts read and change with `cvar.*` (ADR-0513). Null: cvar::global(),
+    // where the player registers r.quality, r.render_scale and game.time_scale.
+    cvar::Registry* cvars{nullptr};
 };
 
 // The most recent runtime error of a visual script graph.

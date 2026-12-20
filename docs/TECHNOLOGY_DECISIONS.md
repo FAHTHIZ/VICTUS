@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0513: Players and scripts reach console variables through the process-wide registry
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** ADR-0512 gave the Studio a console, but the exported player ignored `+set` and scripts could not read or declare tunables. In Source and Unreal, launch arguments and game code read the same variables a console changes.
+
+**Decision.** `victus::player::run` registers `r.quality` (low, medium, high, ultra or auto), `r.render_scale` (0.25 to 2), `game.time_scale` (0 to 10) and a `quit` command in `cvar::global()`, then applies `PlayerOptions::cvar_args`. Both `victus_player` and `victus run` take `+set name value` triples out of their arguments before the normal option parser sees them. Graphics changes do not bypass the game: they become the same between-frame requests `graphics.set_quality` and `graphics.set_render_scale` make (ADR-0404), and the variables are updated to what is in effect afterwards. `game.time_scale` multiplies frame time after input recording, so captures keep real frame times; replays ignore it. The registrations are removed when `run` returns, so no callback outlives the scene. Scripts get `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec` and `cvar.list` on `HostOptions::cvars`, or `cvar::global()` when that is null. `cvar.add` declares a game variable typed by its default; declaring an existing name returns its current value. `Registry::apply_args` keeps `+set` values for names nobody has registered yet and applies them when an `add_*` registers that name, so a launch override wins over a script's default even though scripts declare their tunables after launch; the player logs those names at start and warns at exit about any that nothing declared. Failures return `nil, message` instead of raising. This is an addition to script API 1.2, recorded in the 1.2 snapshot.
+
+**Evidence.** `victus_core_tests` `cvar:*` (3 cases, 85 assertions, now including pending overrides); `victus_script_tests` `script: cvar*` (4 cases: typed get and set, clamping, choices, read-only refusal, declared game variables with options, launch overrides winning, `exec` and `list`, the global fallback) and the API snapshot check; a lavapipe `victus run` of the 3D template with `+set r.quality low +set game.time_scale 0.5 +set g.enemy_speed 6 +set bogus 1`: the run reports low quality (high without it), a script summing `dt` over 10 fixed frames gets 0.0833 s (0.1667 at normal speed), `cvar.add('g.enemy_speed', 3)` returns 6, and `bogus` is warned about at exit.
+
+**Consequences.** Studio play mode still uses the Studio's own registry for its console (ADR-0512); scripts in play mode see the process-wide registry, which the Studio does not fill. There is no in-game console overlay yet: players change variables from the command line or from game scripts.
+
 ### ADR-0512: Console variables are a small core registry; the Studio owns its own instance
 
 **Status:** Accepted (2026-12-20).

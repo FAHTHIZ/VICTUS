@@ -104,11 +104,16 @@ public:
     std::vector<std::string> load(const json::Value& values);
 
     // "+set name value" triples from a command line, applied in order; other arguments are skipped.
+    // Names nobody has registered yet are kept and applied when an add_* registers them (a game
+    // script declaring its tunable after launch); pending() lists those still waiting.
     std::vector<std::string> apply_args(std::span<const std::string> args);
+    [[nodiscard]] std::vector<std::string> pending() const;
 
 private:
     Result<Var*> add(std::string name, Type type, std::string help, std::uint32_t flags);
     Result<std::string> run_one(std::span<const std::string> words);
+    void apply_pending(Var& v);
+    std::map<std::string, std::string, std::less<>> pending_;
     std::map<std::string, std::unique_ptr<Var>, std::less<>> vars_;
     struct Cmd {
         std::string help;
