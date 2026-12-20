@@ -41,6 +41,7 @@
 #include "victus/assets/photo_mesh.hpp"
 #include "victus/assets/reference_rigs.hpp"
 #include "victus/assets/skeleton.hpp"
+#include "victus/assets/sprite_atlas.hpp"
 #include "victus/render/skinning.hpp"
 #include "victus/library/install.hpp"
 #include "victus/library/library.hpp"
@@ -123,6 +124,7 @@ constexpr const char* kUsage =
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
     "  skeleton <model|orion|nova|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
+    "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
     "\n"
@@ -587,6 +589,114 @@ int cmd_info(const std::vector<std::string>& a) {
         std::printf("  %-8s %-40s %s\n", assets::to_string(r.kind), r.path.c_str(),
                     r.importer.empty() ? "" : (up && *up) ? "imported" : "needs import");
     }
+    return 0;
+}
+
+// Texture UUID of `file` when it lies inside `project`'s assets folder (registering it), else nil.
+Uuid project_texture(const std::string& project_dir, const fs::Path& file, std::string& note) {
+    if (project_dir.empty()) {
+        note = "no --project: the sheet's texture is unset; assign it in Studio or pass --project";
+        return {};
+    }
+    auto proj = project::Project::open(project_dir);
+    if (!proj) {
+        note = proj.error().message;
+        return {};
+    }
+    auto db = assets::AssetDatabase::open(proj->root());
+    if (!db) {
+        note = db.error().message;
+        return {};
+    }
+    std::error_code ec;
+    const fs::Path rel = std::filesystem::relative(std::filesystem::absolute(file), std::filesystem::absolute((*db)->assets_dir()), ec);
+    if (ec || rel.empty() || rel.generic_string().starts_with("..")) {
+        note = file.string() + " is not inside the project's assets folder; the sheet's texture is unset";
+        return {};
+    }
+    const assets::AssetRecord* rec = (*db)->find_path(rel.generic_string());
+    if (!rec || rec->kind != assets::AssetKind::Texture) {
+        note = rel.generic_string() + " is not a texture asset of the project";
+        return {};
+    }
+    return rec->uuid;
+}
+
+int cmd_sprites(const std::vector<std::string>& a) {
+    cli::Parser p("victus sprites", "Pack images into a sprite atlas, or turn an Aseprite/TexturePacker JSON export into a .vsheet");
+    p.positional("action", "pack | import", true)
+        .positional("input", "pack: a folder of images; import: the exported .json", true)
+        .option("out", "pack: the atlas .png (a .vsheet is written next to it); import: the .vsheet to write")
+        .option("project", "project folder: the sheet references the atlas/image as a project texture")
+        .option("padding", "pack: pixels between frames", "2")
+        .option("max-size", "pack: largest atlas side in pixels", "4096")
+        .option("ppu", "pixels per unit: > 0 sizes each Sprite frame from its pixels", "0")
+        .option("fps", "pack: rate of the generated clips", "10")
+        .flag("no-extrude", "pack: leave the padding transparent instead of repeating edge pixels");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    const std::string action = p.get("action");
+    const fs::Path input(p.get("input"));
+    if (!p.has("out") || p.get("out").empty()) return error("--out is required");
+    const fs::Path out(p.get("out"));
+    const auto ppu = static_cast<float>(p.get_number("ppu", 0));
+    std::string note;
+    if (action == "pack") {
+        if (!std::filesystem::is_directory(input)) return error(input.string() + " is not a folder");
+        if (out.extension() != ".png") return error("--out must be a .png");
+        std::vector<fs::Path> files;
+        for (const auto& entry : std::filesystem::directory_iterator(input)) {
+            if (!entry.is_regular_file()) continue;
+            std::string ext = entry.path().extension().string();
+            std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga" && ext != ".bmp") continue;
+            std::error_code ec;
+            if (std::filesystem::exists(out) && std::filesystem::equivalent(entry.path(), out, ec)) continue;
+            files.push_back(entry.path());
+        }
+        std::ranges::sort(files);
+        if (files.empty()) return error("no images in " + input.string());
+        std::vector<assets::AtlasInput> inputs;
+        for (const auto& f : files) {
+            auto img = render::load_image(f);
+            if (!img) return error(f.string() + ": " + img.error().message);
+            inputs.push_back({f.stem().string(), std::move(*img)});
+        }
+        assets::AtlasPackOptions o;
+        o.padding = static_cast<std::uint32_t>(std::clamp(p.get_number("padding", 2), 0.0, 64.0));
+        o.max_size = static_cast<std::uint32_t>(std::clamp(p.get_number("max-size", 4096), 1.0, 16384.0));
+        o.pixels_per_unit = ppu;
+        o.fps = static_cast<float>(p.get_number("fps", 10));
+        o.extrude = !p.has("no-extrude");
+        auto atlas = assets::pack_sprite_atlas(inputs, o);
+        if (!atlas) return error(atlas.error().message);
+        if (auto st = render::save_png(out, atlas->image); !st) return error(st.error().message);
+        atlas->sheet.texture = project_texture(p.get("project"), out, note);
+        fs::Path sheet_path = out;
+        sheet_path.replace_extension(animation::kSpriteSheetExtension);
+        if (auto st = animation::save_sprite_sheet_file(sheet_path, atlas->sheet); !st) return error(st.error().message);
+        std::printf("packed %zu images into %s (%ux%u) and %s: %zu clips\n", inputs.size(), out.string().c_str(), atlas->image.width,
+                    atlas->image.height, sheet_path.string().c_str(), atlas->sheet.clips.size());
+    } else if (action == "import") {
+        if (out.extension() != animation::kSpriteSheetExtension) return error("--out must be a .vsheet");
+        auto text = fs::read_text(input, 64ull << 20);
+        if (!text) return error(text.error().message);
+        auto doc = json::parse(*text);
+        if (!doc) return error(input.string() + ": " + doc.error().message);
+        animation::AtlasImportOptions io;
+        io.pixels_per_unit = ppu;
+        animation::AtlasImportReport report;
+        auto sheet = animation::import_atlas_json(*doc, Uuid{}, io, &report);
+        if (!sheet) return error(input.string() + ": " + sheet.error().message);
+        if (!report.image.empty()) sheet->texture = project_texture(p.get("project"), input.parent_path() / report.image, note);
+        for (const auto& w : report.warnings) std::printf("warning: %s\n", w.c_str());
+        if (auto st = animation::save_sprite_sheet_file(out, *sheet); !st) return error(st.error().message);
+        std::printf("imported %zu frames and %zu clips (%s) into %s\n", sheet->frames.size(), sheet->clips.size(), report.source.c_str(),
+                    out.string().c_str());
+    } else {
+        return error("unknown action '" + action + "' (pack or import)\n" + p.help());
+    }
+    if (!note.empty()) std::printf("note: %s\n", note.c_str());
     return 0;
 }
 
@@ -2213,6 +2323,7 @@ int main(int argc, char** argv) {
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "human") return cmd_human(args);
     if (cmd == "skeleton") return cmd_skeleton(args);
+    if (cmd == "sprites") return cmd_sprites(args);
     if (cmd == "version" || cmd == "--version")
         return std::printf("VICTUS %s (script API %s)\n", build::version(), script::to_string(script::kScriptApiVersion).c_str()), 0;
     if (cmd == "help" || cmd == "--help" || cmd == "-h") return std::printf("%s", kUsage), 0;

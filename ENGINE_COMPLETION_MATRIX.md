@@ -87,7 +87,8 @@ Ordered by the priorities of the completion mission: foundations and security fi
 
 | Date | Commit | Item | Evidence |
 |---|---|---|---|
-| 2026-12-20 | (this commit) | Packed sprite atlases, Aseprite/TexturePacker import (ADR-0496) | Local Release (GCC 15, -Werror): victus_animation_tests 148/148 cases; victus_asset_tests `sprite atlas` 42/42 assertions; `editor: materials are created...` (includes the pack-folder and Aseprite-import workflow) 152/152 assertions; clang-tidy clean on the new files |
+| 2026-12-20 | (this commit) | `victus sprites pack\|import` CLI (ADR-0496 follow-up) | Local Release: ctest `victus_cli_sprites` passed (pack 3 fixture PNGs into 32x32 atlas + .vsheet, TexturePacker import, error exits); manual `--project` run set the sheet texture UUID |
+| 2026-12-20 | b052e67a | Packed sprite atlases, Aseprite/TexturePacker import (ADR-0496) | Local Release (GCC 15, -Werror): victus_animation_tests 148/148 cases; victus_asset_tests `sprite atlas` 42/42 assertions; `editor: materials are created...` (includes the pack-folder and Aseprite-import workflow) 152/152 assertions; clang-tidy clean on the new files |
 | 2026-12-20 | 94471a44 | Reciprocal avoidance between 2D navigation agents (ADR-0495) | Local Release (GCC 15, -Werror): victus_navigation_tests 29/29 cases; 400-agent crossing: 0 overlaps, 400/400 arrived, ~0.35-0.57 ms mean, ~2.5 ms worst per update (2 cores) |
 | 2026-12-20 | 2321ca80 | Utility selectors in behaviour trees (ADR-0494); CI compile fix in `demo_script` | Local Release (GCC 15, -Werror): victus_ai_tests 15/15 cases, 672 assertions; `templates: 3D sentry scans, then tracks the player` 24/24 assertions; victus_editor_core builds |
 | 2026-12-19 | (this commit) | Deterministic world streamer cell order (ADR-0477) | test reverses the cell list and checks 8 simultaneous unloads follow it; world tests 7,128 assertions pass locally |

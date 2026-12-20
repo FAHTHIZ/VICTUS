@@ -297,6 +297,15 @@ add_test(NAME victus_cli_diagnostics
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/diagnostics_smoke.cmake)
 set_tests_properties(victus_cli_diagnostics PROPERTIES LABELS "cli")
 
+# `victus sprites pack|import` (ADR-0496) on checked-in fixtures. No GPU needed.
+add_test(NAME victus_cli_sprites
+    COMMAND ${CMAKE_COMMAND}
+        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DDATA=${CMAKE_CURRENT_SOURCE_DIR}/data/sprites
+        -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_sprites
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/sprites_smoke.cmake)
+set_tests_properties(victus_cli_sprites PROPERTIES LABELS "cli")
+
 # `victus skeleton` on the embedded Orion (ADR-0206): bone list, layout hash and the LBS/DQS
 # deformation check. No GPU needed.
 add_test(NAME victus_cli_skeleton COMMAND victus_cli skeleton orion --deformation)
