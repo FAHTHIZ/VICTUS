@@ -67,7 +67,7 @@ void register_components() {
             .field(&TerrainComponent::collision, "collision", {.tooltip = "Static height-field collider (3D physics)"})
             .field(&TerrainComponent::friction, "friction", {.min = 0, .max = 10, .speed = 0.01f})
             .field(&TerrainComponent::collision_layer, "collision_layer", {.min = 0, .max = 15})
-            .field(&TerrainComponent::collision_mask, "collision_mask", {.hint = "bitmask16"});
+            .field(&TerrainComponent::collision_mask, "collision_mask", {.hint = "physics_layers"});
         const scene::ComponentSchema* fields = &b.commit();
         scene::SerializerRegistry::instance().add<TerrainComponent>(
             "Terrain", [fields](const TerrainComponent& c) { return fields->save(&c); },

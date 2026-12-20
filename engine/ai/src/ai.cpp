@@ -894,7 +894,7 @@ void register_components() {
             .field(&PerceptionComponent::hearing_range, "hearing_range", {.min = 0, .max = 1000, .speed = 0.1f, .tooltip = "m (0 = deaf)"})
             .field(&PerceptionComponent::memory, "memory", {.min = 0, .max = 600, .speed = 0.05f, .tooltip = "Seconds a lost target or a noise is remembered"})
             .field(&PerceptionComponent::target_mask, "target_mask", {.tooltip = "Perceptible teams that are noticed", .hint = "bitmask16"})
-            .field(&PerceptionComponent::occlusion_mask, "occlusion_mask", {.tooltip = "Collider layers that block sight", .hint = "bitmask16"})
+            .field(&PerceptionComponent::occlusion_mask, "occlusion_mask", {.tooltip = "Collider layers that block sight", .hint = "physics_layers"})
             .field(&PerceptionComponent::line_of_sight, "line_of_sight", {.tooltip = "Physics ray must reach the target"})
             .field(&PerceptionComponent::target_key, "target_key", {.tooltip = "Blackboard key for the current target"})
             .commit();

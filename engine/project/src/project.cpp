@@ -57,8 +57,94 @@ Value settings_to_json(const ProjectSettings& s) {
     if (s.save_version != 1) v.set("save_version", s.save_version);
     if (s.default_locale != "en") v.set("default_locale", s.default_locale);
     v.set("script_api", script::to_string(s.script_api));
+    // "physics" only when something differs from the defaults, so old projects stay unchanged.
+    bool named = false, matrix = false;
+    for (int i = 0; i < kPhysicsLayers; ++i) {
+        named = named || s.physics_layer_names[i] != (i == 0 ? "Default" : "");
+        matrix = matrix || (s.physics_layer_matrix[i] & kAllPhysicsLayers) != kAllPhysicsLayers;
+    }
+    if (named || matrix) {
+        Value physics = Value::object();
+        if (named) {
+            Value names = Value::array();
+            for (const auto& n : s.physics_layer_names) names.push(Value(n));
+            physics.set("layers", std::move(names));
+        }
+        if (matrix) {
+            // One string per layer, bit j as character j ('1' collides): readable in reviews.
+            Value rows = Value::array();
+            for (int i = 0; i < kPhysicsLayers; ++i) {
+                std::string row(kPhysicsLayers, '0');
+                for (int j = 0; j < kPhysicsLayers; ++j)
+                    if ((s.physics_layer_matrix[i] >> j) & 1u) row[j] = '1';
+                rows.push(Value(row));
+            }
+            physics.set("collision_matrix", std::move(rows));
+        }
+        v.set("physics", std::move(physics));
+    }
     return v;
 }
+
+} // namespace
+
+int physics_layer_index(const ProjectSettings& s, std::string_view name) noexcept {
+    if (name.empty()) return -1;
+    for (int i = 0; i < kPhysicsLayers; ++i)
+        if (s.physics_layer_names[static_cast<std::size_t>(i)] == name) return i;
+    int n = 0;
+    for (char c : name) {
+        if (c < '0' || c > '9' || n > kPhysicsLayers) return -1;
+        n = n * 10 + (c - '0');
+    }
+    return n < kPhysicsLayers ? n : -1;
+}
+
+std::string physics_layer_label(const ProjectSettings& s, int layer) {
+    if (layer < 0 || layer >= kPhysicsLayers) return std::to_string(layer);
+    const std::string& n = s.physics_layer_names[static_cast<std::size_t>(layer)];
+    return n.empty() ? std::to_string(layer) : std::format("{} {}", layer, n);
+}
+
+bool physics_layers_collide(const ProjectSettings& s, int a, int b) noexcept {
+    if (a < 0 || b < 0 || a >= kPhysicsLayers || b >= kPhysicsLayers) return false;
+    return (s.physics_layer_matrix[static_cast<std::size_t>(a)] >> b) & 1u;
+}
+
+void set_physics_layers_collide(ProjectSettings& s, int a, int b, bool collide) noexcept {
+    if (a < 0 || b < 0 || a >= kPhysicsLayers || b >= kPhysicsLayers) return;
+    auto& ra = s.physics_layer_matrix[static_cast<std::size_t>(a)];
+    auto& rb = s.physics_layer_matrix[static_cast<std::size_t>(b)];
+    if (collide) {
+        ra |= 1u << b;
+        rb |= 1u << a;
+    } else {
+        ra &= ~(1u << b);
+        rb &= ~(1u << a);
+    }
+}
+
+Status validate_physics_layer_name(const ProjectSettings& s, int layer, std::string_view name) {
+    if (layer < 0 || layer >= kPhysicsLayers) return make_error(ErrorCode::InvalidArgument, "layer must be 0 to 15");
+    if (name.empty()) return {};
+    if (name.size() > 32) return make_error(ErrorCode::InvalidArgument, "layer names are at most 32 characters");
+    bool digits_only = true;
+    for (char c : name) {
+        const auto u = static_cast<unsigned char>(c);
+        if (!(std::isalnum(u) || c == ' ' || c == '_' || c == '-'))
+            return make_error(ErrorCode::InvalidArgument, "layer names use letters, digits, spaces, '_' and '-'");
+        digits_only = digits_only && std::isdigit(u);
+    }
+    if (digits_only) return make_error(ErrorCode::InvalidArgument, "a layer name cannot be only a number");
+    if (name.front() == ' ' || name.back() == ' ')
+        return make_error(ErrorCode::InvalidArgument, "layer names cannot start or end with a space");
+    for (int i = 0; i < kPhysicsLayers; ++i)
+        if (i != layer && s.physics_layer_names[static_cast<std::size_t>(i)] == name)
+            return make_error(ErrorCode::AlreadyExists, std::format("layer {} is already called {}", i, name));
+    return {};
+}
+
+namespace {
 
 Status settings_from_json(const Value& source, ProjectSettings& s) {
     if (source["format"].as_string_or("") != "victus.project") return bad("not a victus.project file");
@@ -125,11 +211,48 @@ Status settings_from_json(const Value& source, ProjectSettings& s) {
     } else {
         s.script_api = {1, 0}; // written before the script API was versioned
     }
+    s.physics_layer_names = {};
+    s.physics_layer_names[0] = "Default";
+    s.physics_layer_matrix.fill(kAllPhysicsLayers);
+    if (const Value* ph = v.find("physics")) {
+        if (!ph->is_object()) return bad("physics must be an object");
+        if (const Value* names = ph->find("layers")) {
+            if (!names->is_array() || names->size() > static_cast<std::size_t>(kPhysicsLayers))
+                return bad("physics.layers must be a list of at most 16 layer names");
+            s.physics_layer_names = {};
+            for (std::size_t i = 0; i < names->size(); ++i) {
+                const Value& n = (*names)[i];
+                if (!n.is_string()) return bad("physics.layers entries must be strings");
+                if (auto st = validate_physics_layer_name(s, static_cast<int>(i), n.as_string()); !st)
+                    return bad(std::format("physics.layers[{}]: {}", i, st.error().message));
+                s.physics_layer_names[i] = n.as_string();
+            }
+        }
+        if (const Value* rows = ph->find("collision_matrix")) {
+            if (!rows->is_array() || rows->size() != static_cast<std::size_t>(kPhysicsLayers))
+                return bad("physics.collision_matrix must list 16 rows");
+            for (int i = 0; i < kPhysicsLayers; ++i) {
+                const Value& row = (*rows)[static_cast<std::size_t>(i)];
+                const std::string bits = row.as_string_or("");
+                if (!row.is_string() || bits.size() != static_cast<std::size_t>(kPhysicsLayers) ||
+                    bits.find_first_not_of("01") != std::string::npos)
+                    return bad(std::format("physics.collision_matrix[{}] must be 16 characters of 0 and 1", i));
+                std::uint32_t m = 0;
+                for (int j = 0; j < kPhysicsLayers; ++j)
+                    if (bits[static_cast<std::size_t>(j)] == '1') m |= 1u << j;
+                s.physics_layer_matrix[static_cast<std::size_t>(i)] = m;
+            }
+            // Hand edits that disagree between [i][j] and [j][i] mean "do not collide".
+            for (int i = 0; i < kPhysicsLayers; ++i)
+                for (int j = 0; j < kPhysicsLayers; ++j)
+                    if (!physics_layers_collide(s, i, j) || !physics_layers_collide(s, j, i)) set_physics_layers_collide(s, i, j, false);
+        }
+    }
     s.extra = Value::object();
     for (const auto& [key, value] : v.as_object()) {
         if (key == "format" || key == "version" || key == "name" || key == "startup_scene" || key == "template" ||
             key == "engine_version" || key == "window" || key == "rendering" || key == "input" ||
-            key == "save_version" || key == "default_locale" || key == "script_api")
+            key == "save_version" || key == "default_locale" || key == "script_api" || key == "physics")
             continue;
         s.extra.set(key, value);
     }

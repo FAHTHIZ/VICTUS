@@ -267,7 +267,7 @@ void register_components() {
                                    "off = filled boxes"})
                 .field(&TilemapComponent::friction, "friction", {.min = 0, .max = 10, .speed = 0.01f})
                 .field(&TilemapComponent::collision_layer, "collision_layer", {.min = 0, .max = 15})
-                .field(&TilemapComponent::collision_mask, "collision_mask", {.hint = "bitmask16"});
+                .field(&TilemapComponent::collision_mask, "collision_mask", {.hint = "physics_layers"});
         const scene::ComponentSchema* fields = &builder.commit();
         scene::SerializerRegistry::instance().add<TilemapComponent>(
             "Tilemap",
