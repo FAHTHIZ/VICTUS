@@ -168,6 +168,7 @@ constexpr const char* kShortcuts[][2] = {
     {"Ctrl+S", "Save the scene"},
     {"Ctrl+Z / Ctrl+Y", "Undo / redo"},
     {"Ctrl+P", "Play or stop"},
+    {"F6", "Step one frame while paused"},
     {"Ctrl+D", "Duplicate the selection"},
     {"Delete", "Delete the selection"},
     {"F", "Frame the selection in the viewport"},

@@ -113,6 +113,38 @@ struct Heightfield {
 [[nodiscard]] Result<Heightfield> load_file(const std::filesystem::path& path);
 [[nodiscard]] Status save_file(const std::filesystem::path& path, const Heightfield& hf); // atomic
 
+// Heightmap interchange with World Machine, Gaea, Houdini, Unity and Unreal: 8- or 16-bit
+// greyscale PNG (colour PNGs use luminance) and raw little-endian 16-bit (.r16/.raw, N x N).
+// Image row 0 is heightfield row 0 (z = 0, the -z edge); `flip_rows` reverses that for tools
+// that store the +z edge first. 0 maps to height 0 and 65535 to height 1.
+enum class HeightmapFormat : std::uint8_t { Auto, Png, Raw16 };
+inline constexpr std::uint32_t kMaxHeightmapSize = 8192; // per side, before resampling
+struct HeightImage {
+    std::uint32_t width{0}, height{0};
+    std::vector<std::uint16_t> samples; // row major, width * height
+};
+struct HeightmapImport {
+    std::uint32_t resolution{0}; // 0 = the image size when valid, else the nearest valid one
+    bool flip_rows{false};
+    float min_height{0.0f}, max_height{1.0f}; // normalized range the 0..65535 samples map onto
+};
+// Format from the extension: .png -> Png, .r16/.raw -> Raw16, anything else -> Auto.
+[[nodiscard]] HeightmapFormat heightmap_format_for(const std::filesystem::path& path) noexcept;
+// The valid resolution (2^n + 1, 33..4097) closest to `size`; ties pick the larger.
+[[nodiscard]] std::uint32_t nearest_resolution(std::uint32_t size) noexcept;
+// Auto sniffs the PNG signature. Untrusted input is safe: sizes are checked before decoding.
+[[nodiscard]] Result<HeightImage> decode_heightmap(std::span<const std::uint8_t> bytes,
+                                                   HeightmapFormat format = HeightmapFormat::Auto);
+// Bilinearly resamples `img` over all of `hf`'s heights (splat, foliage and holes are kept).
+void apply_heightmap(Heightfield& hf, const HeightImage& img, const HeightmapImport& settings = {});
+[[nodiscard]] Result<Heightfield> heightfield_from_heightmap(const HeightImage& img, const HeightmapImport& settings = {});
+[[nodiscard]] Result<Heightfield> import_heightmap_file(const std::filesystem::path& path,
+                                                        const HeightmapImport& settings = {});
+// Png = 16-bit greyscale, Raw16 = little-endian samples; Auto is treated as Png. Empty on failure.
+[[nodiscard]] std::vector<std::uint8_t> encode_heightmap(const Heightfield& hf, HeightmapFormat format);
+// Format from the extension (.png, .r16, .raw); atomic write.
+[[nodiscard]] Status export_heightmap_file(const std::filesystem::path& path, const Heightfield& hf);
+
 // Deterministic fractal (fBm value noise) hills, written over the whole field.
 struct GenerateSettings {
     std::uint64_t seed{1};

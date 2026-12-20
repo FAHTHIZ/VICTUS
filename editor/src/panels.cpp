@@ -551,6 +551,7 @@ void Editor::frame(float dt) {
     // While a script is stopped in the debugger this runs as a nested frame inside that script
     // call (ADR-0106): draw the Studio, but advance nothing that the stopped game uses.
     const bool stopped = debug_stopped();
+    run_pending_component_ops();
     update_startup();
     update_profiler();
     if (play_state_ == PlayState::Editing && !stopped) update_autosave(dt);
@@ -918,6 +919,15 @@ void Editor::draw_menu_bar() {
     if (ImGui::BeginMenu("Play")) {
         if (ImGui::MenuItem(editing ? "Play" : "Resume", editing ? "Ctrl+P" : nullptr, false, play_state_ != PlayState::Playing)) play();
         if (ImGui::MenuItem("Pause", nullptr, false, play_state_ == PlayState::Playing)) pause();
+        if (ImGui::MenuItem("Step Frame", "F6", false, can_step_frame())) (void)step_frame();
+        if (ImGui::BeginMenu("Time Scale")) {
+            constexpr float kScales[] = {0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
+            for (const float k : kScales)
+                if (ImGui::MenuItem(std::format("{}x", k).c_str(), nullptr, play_time_scale_ == k)) set_play_time_scale(k);
+            ImGui::Separator();
+            ImGui::TextDisabled("Offline play only; hosting runs at 1x");
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Stop", "Ctrl+P", false, !editing)) stop();
         ImGui::Separator();
         if (ImGui::MenuItem("Play as Host", nullptr, false, editing && project_.has_value())) play_host();
@@ -1012,7 +1022,7 @@ void Editor::draw_toolbar() {
         kit::mark_anchor("toolbar.export");
 
         // Centre: play, pause, stop, record.
-        const float group_w = side * 4.0f + gap * 3.0f;
+        const float group_w = side * 5.0f + gap * 4.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX() + tk::kSpace6, (ImGui::GetWindowWidth() - group_w) * 0.5f));
         const bool host = net_settings_.mode == NetPlaySettings::Mode::Host;
         if (editing) {
@@ -1028,6 +1038,10 @@ void Editor::draw_toolbar() {
         ImGui::SameLine();
         if (kit::icon_button("pause", kit::Icon::Pause, "Pause", play_state_ == PlayState::Paused, play_state_ == PlayState::Playing))
             pause();
+        ImGui::SameLine();
+        if (kit::icon_button("step", kit::Icon::Step, "Step one frame while paused (F6)", false, can_step_frame()))
+            (void)step_frame();
+        kit::mark_anchor("toolbar.step");
         ImGui::SameLine();
         if (kit::icon_button("stop", kit::Icon::Stop, "Stop and restore the edited scene (Ctrl+P)", false, !editing,
                              tk::kDanger))
@@ -1069,6 +1083,12 @@ void Editor::draw_toolbar() {
             kit::pill("Playing", ui::Tone::Success);
         } else if (play_state_ == PlayState::Paused) {
             kit::pill("Paused", ui::Tone::Warning);
+        }
+        if (effective_play_time_scale() != 1.0f && !editing) {
+            ImGui::SameLine();
+            kit::pill(std::format("{}x time", effective_play_time_scale()), ui::Tone::Info);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Game time runs at %.2fx - Play > Time Scale", static_cast<double>(effective_play_time_scale()));
+            if (ImGui::IsItemClicked()) set_play_time_scale(1.0f);
         }
 
         // Far right: the command search, so every action is one search away.
@@ -1780,8 +1800,15 @@ bool Editor::inspect_components(Entity e) {
     // reflected components, the fields that do not match.
     const auto shown = [this](std::string_view name) { return inspector_filter_.empty() || kit::contains_icase(name, inspector_filter_); };
 
-    if (Transform* t = w.get<Transform>(e); t && shown("Transform Position Rotation Scale") &&
-                                             kit::component_card("Transform", kit::Icon::Move, ui::tokens::kAccent, nullptr)) {
+    // Right-click on a component header: Copy Component, Paste Component Values, Reset (audit E4).
+    const auto card_menu = [&](ecs::ComponentId id) {
+        if (const auto* ser = scene::SerializerRegistry::instance().by_id(id)) component_card_menu(e, ser->name);
+    };
+    if (Transform* t = w.get<Transform>(e); t && shown("Transform Position Rotation Scale") && [&] {
+            const bool open = kit::component_card("Transform", kit::Icon::Move, ui::tokens::kAccent, nullptr);
+            card_menu(ecs::component_id<Transform>());
+            return open;
+        }()) {
         changed |= vec3_edit("Position", t->position);
         // Euler editing with a cache so values do not jump while dragging.
         if (euler_cache_.entity != s.uuid(e) || !(euler_cache_.rotation == t->rotation)) {
@@ -1799,16 +1826,17 @@ bool Editor::inspect_components(Entity e) {
     bool remove_camera = false, remove_light = false, remove_mesh = false, remove_sprite = false, remove_rot = false,
          remove_osc = false, remove_script = false;
     // A component card with a remove button; the icon and stripe come from the category.
-    const auto removable = [&shown](const char* label, bool& remove, std::string_view category = "Gameplay") {
+    const auto removable = [&shown, &card_menu](ecs::ComponentId id, const char* label, bool& remove, std::string_view category = "Gameplay") {
         const char* end = ImGui::FindRenderedTextEnd(label);
         if (!shown(std::string_view(label, static_cast<std::size_t>(end - label)))) return false;
         bool keep = true;
         const kit::CategoryStyle cs = kit::category_style(category);
         const bool open = kit::component_card(label, cs.icon, cs.color, &keep);
+        card_menu(id);
         if (!keep) remove = true;
         return open;
     };
-    if (auto* c = w.get<CameraComponent>(e); c && removable("Camera", remove_camera, "Rendering")) {
+    if (auto* c = w.get<CameraComponent>(e); c && removable(ecs::component_id<CameraComponent>(), "Camera", remove_camera, "Rendering")) {
         int proj = static_cast<int>(c->projection);
         if (ImGui::Combo(kit::prop("Projection"), &proj, "Perspective\0Orthographic\0")) {
             c->projection = static_cast<CameraComponent::Projection>(proj);
@@ -1825,7 +1853,7 @@ bool Editor::inspect_components(Entity e) {
         changed |= ImGui::DragFloat(kit::prop("Far"), &c->z_far, 1.0f, c->z_near, 100000.0f);
         changed |= ImGui::Checkbox(kit::prop("Primary"), &c->primary);
     }
-    if (auto* l = w.get<LightComponent>(e); l && removable("Light", remove_light, "Rendering")) {
+    if (auto* l = w.get<LightComponent>(e); l && removable(ecs::component_id<LightComponent>(), "Light", remove_light, "Rendering")) {
         int type = static_cast<int>(l->type);
         if (ImGui::Combo(kit::prop("Type"), &type, "Directional\0Point\0Spot\0Area\0")) {
             l->type = static_cast<LightComponent::Type>(type);
@@ -1874,7 +1902,7 @@ bool Editor::inspect_components(Entity e) {
                                   "it is then not lit in real time while that lightmap is loaded");
         }
     }
-    if (auto* m = w.get<MeshRendererComponent>(e); m && removable("Mesh Renderer", remove_mesh, "Rendering")) {
+    if (auto* m = w.get<MeshRendererComponent>(e); m && removable(ecs::component_id<MeshRendererComponent>(), "Mesh Renderer", remove_mesh, "Rendering")) {
         if (m->mesh_asset.is_nil()) {
             static constexpr const char* kPrims[] = {"cube", "sphere", "plane", "cylinder"};
             int cur = 0;
@@ -1955,7 +1983,7 @@ bool Editor::inspect_components(Entity e) {
             }
         }
     }
-    if (auto* sp = w.get<SpriteComponent>(e); sp && removable("Sprite", remove_sprite, "Rendering")) {
+    if (auto* sp = w.get<SpriteComponent>(e); sp && removable(ecs::component_id<SpriteComponent>(), "Sprite", remove_sprite, "Rendering")) {
         ImGui::Text("Texture: %s", asset_label(db_.get(), sp->texture_asset).c_str());
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
@@ -2032,20 +2060,20 @@ bool Editor::inspect_components(Entity e) {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Part of the texture drawn: u0, v0 (top), u1, v1 (bottom)");
         }
     }
-    if (auto* r = w.get<gameplay::RotatorComponent>(e); r && removable("Rotator", remove_rot)) {
+    if (auto* r = w.get<gameplay::RotatorComponent>(e); r && removable(ecs::component_id<gameplay::RotatorComponent>(), "Rotator", remove_rot)) {
         changed |= vec3_edit("Axis", r->axis, 0.01f);
         changed |= ImGui::DragFloat(kit::prop("Degrees / s"), &r->degrees_per_second, 0.5f);
     }
-    if (auto* o = w.get<gameplay::OscillatorComponent>(e); o && removable("Oscillator", remove_osc)) {
+    if (auto* o = w.get<gameplay::OscillatorComponent>(e); o && removable(ecs::component_id<gameplay::OscillatorComponent>(), "Oscillator", remove_osc)) {
         changed |= vec3_edit("Amplitude", o->amplitude, 0.01f);
         changed |= ImGui::DragFloat(kit::prop("Frequency (Hz)"), &o->frequency, 0.01f, 0.0f, 100.0f);
         changed |= ImGui::DragFloat(kit::prop("Phase (rad)"), &o->phase, 0.01f);
     }
-    if (auto* sc = w.get<script::ScriptComponent>(e); sc && removable("Script", remove_script, "Script")) changed |= inspect_script(*sc);
+    if (auto* sc = w.get<script::ScriptComponent>(e); sc && removable(ecs::component_id<script::ScriptComponent>(), "Script", remove_script, "Script")) changed |= inspect_script(*sc);
     // Gameplay framework state: items can be edited (a starting Key), timers and attributes are
     // shown as they run so play mode shows what the game is doing.
     bool remove_inv = false, remove_timers = false, remove_attrs = false;
-    if (auto* inv = w.get<gameplay::InventoryComponent>(e); inv && removable("Inventory", remove_inv)) {
+    if (auto* inv = w.get<gameplay::InventoryComponent>(e); inv && removable(ecs::component_id<gameplay::InventoryComponent>(), "Inventory", remove_inv)) {
         int cap = static_cast<int>(inv->capacity);
         if (ImGui::DragInt(kit::prop("Slots"), &cap, 0.2f, 0, 1 << 16)) {
             inv->capacity = static_cast<std::uint32_t>(std::max(cap, 0));
@@ -2084,13 +2112,13 @@ bool Editor::inspect_components(Entity e) {
             changed = true;
         }
     }
-    if (auto* tm = w.get<gameplay::TimersComponent>(e); tm && removable("Timers", remove_timers)) {
+    if (auto* tm = w.get<gameplay::TimersComponent>(e); tm && removable(ecs::component_id<gameplay::TimersComponent>(), "Timers", remove_timers)) {
         if (tm->timers.empty()) ImGui::TextDisabled("No timers running. Scripts start them with timer.start.");
         for (const auto& t : tm->timers)
             ImGui::BulletText("%s  %.2f s%s%s", t.name.c_str(), static_cast<double>(t.remaining),
                               t.repeat ? std::format("  every {:.2f} s", t.interval).c_str() : "", t.paused ? "  (paused)" : "");
     }
-    if (auto* at = w.get<gameplay::AttributesComponent>(e); at && removable("Attributes", remove_attrs)) {
+    if (auto* at = w.get<gameplay::AttributesComponent>(e); at && removable(ecs::component_id<gameplay::AttributesComponent>(), "Attributes", remove_attrs)) {
         if (at->attributes.empty()) ImGui::TextDisabled("Filled in from the Attribute Set when the game runs.");
         for (const auto& a : at->attributes) {
             if (a.value != a.base)
@@ -2148,7 +2176,9 @@ bool Editor::inspect_components(Entity e) {
         const kit::CategoryStyle cs = kit::category_style(schema->category);
         bool keep_comp = true;
         const std::string_view badge = experience_ == Experience::Expert ? std::string_view(schema->category) : std::string_view{};
-        if (kit::component_card(comp_header.c_str(), cs.icon, cs.color, &keep_comp, badge)) {
+        const bool comp_open = kit::component_card(comp_header.c_str(), cs.icon, cs.color, &keep_comp, badge);
+        component_card_menu(e, schema->name);
+        if (comp_open) {
             const std::vector<std::string> overridden = prefab_overridden_fields(s, e, schema->name);
             for (const auto& f : schema->fields) {
                 if (!name_match && !shown(kit::humanize(f.label.empty() ? f.name : f.label))) continue;
@@ -3219,6 +3249,7 @@ void Editor::handle_shortcuts() {
         if (editing) play();
         else stop();
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_F6, false) && play_state_ == PlayState::Paused) (void)step_frame();
     // Ctrl+1..4 switch the viewed player of a hosted session with in-editor clients (also while
     // the game has the keyboard, so testing several players needs no mouse).
     if (!editing && !play_clients_.empty()) {

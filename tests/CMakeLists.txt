@@ -432,6 +432,7 @@ victus_add_test(victus_world_tests
 victus_add_test(victus_terrain_tests
     SOURCES
         terrain/terrain_tests.cpp
+        terrain/heightmap_io_tests.cpp
     DEPS VICTUS::Terrain VICTUS::Physics VICTUS::Core
     LABELS terrain)
 
