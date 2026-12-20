@@ -133,6 +133,7 @@
 #include "victus/scene/prefab.hpp"
 #include "victus/scene/scene.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -188,6 +189,10 @@ struct HostOptions {
     // Fallback locale of the `loc` API and keyed UiText (the project's "default_locale"); string
     // tables are read from <assets_root>/localization/*.vstrings.
     std::string default_locale{"en"};
+    // Names of the 16 physics layers (the project's "physics.layers", ADR-0505) behind
+    // `physics.layer(name)`, `physics.mask(...)` and `physics.layer_name(i)`. An empty slot 0
+    // is "Default".
+    std::array<std::string, 16> physics_layer_names{};
     // Nonzero: math.random starts from this seed, so runs with the same input repeat exactly
     // (regression captures). Zero: Luau's default per-VM seed.
     std::uint64_t random_seed{0};

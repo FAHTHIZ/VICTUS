@@ -53,6 +53,64 @@ void push_entities(lua_State* L, const std::vector<Entity>& list) {
 }
 
 
+// ---- named layers (ADR-0505) ----
+
+namespace {
+
+std::string_view layer_name_at(lua_State* L, int i) {
+    const std::string& n = host_of(L).options.physics_layer_names[static_cast<std::size_t>(i)];
+    return n.empty() && i == 0 ? std::string_view("Default") : std::string_view(n);
+}
+
+// A layer given by name or by number; raises a script error naming the known layers otherwise.
+int check_layer(lua_State* L, int idx) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        const double v = lua_tonumber(L, idx);
+        if (v >= 0 && v < static_cast<double>(physics::kMaxLayers) && v == std::floor(v)) return static_cast<int>(v);
+        luaL_error(L, "physics layer %g is out of range (0-15)", v);
+    }
+    const std::string_view name = luaL_checkstring(L, idx);
+    for (int i = 0; i < static_cast<int>(physics::kMaxLayers); ++i)
+        if (!name.empty() && layer_name_at(L, i) == name) return i;
+    std::string known;
+    for (int i = 0; i < static_cast<int>(physics::kMaxLayers); ++i)
+        if (!layer_name_at(L, i).empty()) known += (known.empty() ? "" : ", ") + std::string(layer_name_at(L, i));
+    luaL_error(L, "unknown physics layer '%s' (named layers: %s; see Project Settings > Physics)", std::string(name).c_str(),
+               known.c_str());
+    return 0;
+}
+
+} // namespace
+
+// physics.layer(name) -> number: the layer called `name` in Project Settings > Physics.
+int physics_layer(lua_State* L) {
+    lua_pushinteger(L, check_layer(L, 1));
+    return 1;
+}
+
+// physics.mask(name_or_number, ...) -> bitmask for raycast/overlap `mask` arguments.
+// No arguments: every layer.
+int physics_mask(lua_State* L) {
+    const int n = lua_gettop(L);
+    if (n == 0) {
+        lua_pushinteger(L, static_cast<int>(physics::kAllLayers));
+        return 1;
+    }
+    std::uint32_t m = 0;
+    for (int i = 1; i <= n; ++i) m |= 1u << check_layer(L, i);
+    lua_pushinteger(L, static_cast<int>(m));
+    return 1;
+}
+
+// physics.layer_name(i) -> string or nil for an unnamed layer.
+int physics_layer_name(lua_State* L) {
+    const int i = check_layer(L, 1);
+    const std::string_view n = layer_name_at(L, i);
+    if (n.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, n.data(), n.size());
+    return 1;
+}
+
 // physics.raycast(origin, direction, max_distance = 1000, mask = all, ignore = nil)
 int physics_raycast(lua_State* L) {
     auto& w = check_physics(L);

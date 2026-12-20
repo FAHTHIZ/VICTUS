@@ -622,6 +622,34 @@ return { hit = hit.entity.name, n = #zone, available = physics.available(), g = 
     CHECK(std::abs(q.value()["vy"].as_number()) < 0.1);
 }
 
+TEST_CASE("script: physics.layer, physics.mask and physics.layer_name use the project's layer names (ADR-0505)") {
+    TempDir d("victus_script_layers");
+    script::HostOptions o;
+    o.assets_root = d.path;
+    o.physics_layer_names[3] = "Enemies";
+    o.physics_layer_names[5] = "Player Bullets";
+    auto host = ScriptHost::create(o);
+    REQUIRE(host.ok());
+    auto q = host.value()->eval(R"lua(
+return { e = physics.layer("Enemies"), d = physics.layer("Default"), n = physics.layer(7),
+         m = physics.mask("Enemies", "Player Bullets", 0), all = physics.mask(),
+         name = physics.layer_name(5), none = physics.layer_name(9) == nil, def = physics.layer_name(0) }
+)lua");
+    REQUIRE(q.ok());
+    CHECK(q.value()["e"].as_number() == 3);
+    CHECK(q.value()["d"].as_number() == 0);
+    CHECK(q.value()["n"].as_number() == 7);
+    CHECK(q.value()["m"].as_number() == ((1 << 3) | (1 << 5) | 1));
+    CHECK(q.value()["all"].as_number() == 0xFFFF);
+    CHECK(q.value()["name"].as_string() == "Player Bullets");
+    CHECK(q.value()["none"].as_bool());
+    CHECK(q.value()["def"].as_string() == "Default");
+    auto bad = host.value()->eval("return physics.layer('Nope')");
+    REQUIRE_FALSE(bad.ok());
+    CHECK(bad.error().message.find("Enemies") != std::string::npos); // the error lists the named layers
+    CHECK_FALSE(host.value()->eval("return physics.layer(16)").ok());
+}
+
 TEST_CASE("script: character controller and joint motor") {
     TempDir d("victus_script_character");
     d.write("scripts/walker.luau", R"lua(
