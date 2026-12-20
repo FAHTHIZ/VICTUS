@@ -1505,10 +1505,24 @@ void add_audio_systems(gameplay::Simulation& sim, AudioEngine& engine) {
     sim.add_system("audio.bind", gameplay::Phase::PreUpdate, [a](scene::Scene& scene, const gameplay::FrameTime&) {
         if (engine_of(scene) != a) bind(scene, a);
     });
-    sim.add_system("audio.update", gameplay::Phase::PostUpdate, [a](scene::Scene& scene, const gameplay::FrameTime& t) {
-        if (engine_of(scene) != a) bind(scene, a);
-        a->update(scene, t.dt);
-    });
+    // Parallel (ADR-0502): reads the scene and physics queries, writes only the audio engine.
+    // audio.bind has set the binding resource in PreUpdate, so the check below does not make a
+    // structural change in a normal frame; if it ever does, the scheduler reports it.
+    sim.add_system(
+        "audio.update", gameplay::Phase::PostUpdate,
+        [a](scene::Scene& scene, const gameplay::FrameTime& t) {
+            if (engine_of(scene) != a) bind(scene, a);
+            a->update(scene, t.dt);
+        },
+        audio_update_options());
+}
+
+gameplay::SystemOptions audio_update_options() {
+    gameplay::SystemOptions o;
+    o.parallel = true;
+    o.reads = {"Transform", "Hierarchy", "AudioSourceComponent", "AudioListenerComponent", "ReverbZoneComponent", "AcousticMaterialComponent", "CameraComponent", "physics"};
+    o.writes = {"audio"};
+    return o;
 }
 
 bool audio_disabled_by_env() noexcept {

@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0502: Built-in systems opt in to parallel batches
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Adoption gap #5 (ROADMAP gap map, 2026-12-20): ADR-0305 let systems of one phase run at the same time when they declare disjoint access, but no built-in system opted in, and the particle update added and removed `EmitterState` components while it ran, so it could not join a batch. Unity's job-based systems and Unreal's task graph both get cross-system overlap only from systems whose data access is declared and audited; VICTUS needed at least two audited built-ins before the feature mattered.
+
+**Decision.**
+- `ParticleSystem::sync(scene)` makes the only structural changes of the particle simulation (state for new emitters, dropping orphaned or filtered-out state) and returns how many it made. `update()` still calls it first, so direct callers (Studio's effect preview, tests) behave as before. `add_particle_systems` installs `particles.sync` (serial) and `particles.update` (parallel, `after` the sync; reads `Transform`, `Hierarchy`, `ParticleEmitterComponent`, `ParticleForceFieldComponent`, `CameraComponent`, `physics`; writes `EmitterState`, `particles`). `particle_update_options()` exposes the declaration.
+- `audio.update` is parallel (reads `Transform`, `Hierarchy`, `AudioSourceComponent`, `AudioListenerComponent`, `ReverbZoneComponent`, `AcousticMaterialComponent`, `CameraComponent`, `physics`; writes `audio`), exposed as `audio_update_options()`. Its occlusion rays and the particle collider only query the physics world in PostUpdate, after the fixed step, so the two read it at the same time but never while it steps. Nothing else touches the `AudioEngine` in PostUpdate.
+- `builtin.rotator` (writes `Transform`), `builtin.uv_scroll` (writes `MaterialOverridesComponent`) and `builtin.oscillator` (writes `Transform`, `OscillatorComponent`) are parallel. Rotator and UV scroll share a batch; Oscillator conflicts with Rotator on `Transform` and runs in the next batch, so its order relative to Rotator is unchanged.
+- The player and Studio already set `Simulation::jobs`, so they get the batches with no further change. In the player's registration order PostUpdate runs `particles.sync`, then `particles.update` and `audio.update` together.
+
+**Evidence.** `victus_bench_schedule` (one PostUpdate pass with 24 emitters at their 256-particle cap and 256 looping spatial audio sources on a null device, particles serial inside) on the 2-core Linux build VM, Release, three runs of 60 repetitions: 0.196/0.195/0.196 ms p50 in order against 0.144/0.144/0.145 ms p50 with the batch on the worker pool (26% less). Tests: the built-in batches and a 3,000-entity bit-identical serial/parallel comparison (`victus_gameplay_tests`); particle sync counts, no structural change after sync, and a 64-emitter serial/parallel comparison with an emitter added mid-run (`victus_particles_tests`); the 2D and 3D templates run 90 frames in order and on two workers with bit-identical transforms and particle counts and no structural-change diagnostics (`victus_project_tests`). A local ThreadSanitizer Debug build (`-DVICTUS_SANITIZE=thread`, headless) ran the parallel cases of `victus_gameplay_tests` (5/5), `victus_particles_tests` (2/2) and `victus_audio_tests` (2/2) with no ThreadSanitizer reports; there is no TSan CI lane yet.
+
+**Consequences.**
+- Particles and audio overlap on any host with a worker; small scenes pay one job submission per batch.
+- Correctness still rests on the declarations. A future change that makes `audio.update` or `particles.update` touch new data must update `audio_update_options()`/`particle_update_options()`; the structural-change check catches only structural misuse.
+- Animation, AI, navigation, physics, scripts, terrain, tilemap and networking systems stay serial until each is audited. Plugins and Luau systems still cannot opt in.
+
 ### ADR-0501: Studio previews the textures an export ships
 
 **Context.** Adoption gap #4 (ROADMAP gap map, 2026-12-20): exports block-compress 3D-surface textures (ADR-0435: BC7 on desktop, ASTC 4x4 on Android) and drop variants the target cannot sample, but Studio and `victus run` sampled the RGBA8 import. A developer tuning materials or a memory budget in the editor saw neither the compression artefacts nor the memory the shipped game uses. Unity's Editor works on the build target's import (switching platform re-imports with its compression); Unreal's editor uses the cooked platform formats of the running RHI. Both make the editor show the target's form.

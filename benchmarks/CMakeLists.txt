@@ -40,3 +40,7 @@ victus_configure_target(victus_bench_gameui)
 add_executable(victus_bench_navigation navigation_bench.cpp bench_harness.cpp)
 target_link_libraries(victus_bench_navigation PRIVATE VICTUS::Navigation)
 victus_configure_target(victus_bench_navigation)
+
+add_executable(victus_bench_schedule schedule_bench.cpp bench_harness.cpp)
+target_link_libraries(victus_bench_schedule PRIVATE VICTUS::Particles VICTUS::Audio VICTUS::Gameplay)
+victus_configure_target(victus_bench_schedule)

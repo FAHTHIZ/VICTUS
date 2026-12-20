@@ -409,7 +409,14 @@ public:
     ~ParticleSystem();
     ParticleSystem(const ParticleSystem&) = delete;
     ParticleSystem& operator=(const ParticleSystem&) = delete;
+    // Simulates every emitter by `dt`. Calls sync() first, so it may add or remove runtime
+    // state; after sync() in the same frame it makes no structural change to the world.
     void update(scene::Scene& scene, float dt);
+    // Adds runtime state to new emitters and drops it from removed or filtered-out ones: the
+    // only structural changes the particle simulation makes. Run on its own before a parallel
+    // update (ADR-0502) so the update itself can share a batch with other systems. Returns
+    // the number of emitters whose state was added or removed.
+    std::size_t sync(scene::Scene& scene);
     [[nodiscard]] const ParticleStats& stats() const noexcept { return stats_; }
     // Replaces ParticleSettings::collider (e.g. once the physics world exists).
     void set_collider(ParticleCollider collider) { settings_.collider = std::move(collider); }
@@ -439,7 +446,12 @@ private:
 void register_components();
 // Primary cameras of `scene` as viewers (perspective or orthographic frustum at `aspect`).
 [[nodiscard]] std::vector<ParticleViewer> camera_viewers(scene::Scene& scene, float aspect);
-// Installs "particles.update" (Phase::PostUpdate, after scripts and physics moved the emitters).
+// Installs "particles.sync" and "particles.update" (Phase::PostUpdate, after scripts and physics
+// moved the emitters). The sync system makes the structural changes and runs alone; the update
+// is parallel (ADR-0502): it reads Transform, emitter, force-field, camera components and physics
+// queries, writes only particle state ("EmitterState", "particles"), and may run on a worker at
+// the same time as other parallel PostUpdate systems such as "audio.update".
+[[nodiscard]] gameplay::SystemOptions particle_update_options();
 void add_particle_systems(gameplay::Simulation& sim, ParticleSystem& system);
 
 // Removes the runtime state (live particles, cycle time) of every emitter in `scene`.

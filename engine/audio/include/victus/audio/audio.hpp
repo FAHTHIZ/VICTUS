@@ -278,7 +278,11 @@ private:
 
 // Installs "audio.update" in Phase::PostUpdate (after scripts moved things) and binds the engine
 // to the scene so scripts can reach it. The engine must outlive the simulation's use of it.
+// "audio.update" is a parallel system (ADR-0502): it may run on a worker at the same time as
+// other parallel PostUpdate systems (particles.update) whose access does not conflict.
 void add_audio_systems(gameplay::Simulation& sim, AudioEngine& engine);
+// The access audio.update declares to the scheduler.
+[[nodiscard]] gameplay::SystemOptions audio_update_options();
 [[nodiscard]] AudioEngine* engine_of(scene::Scene& scene);
 void bind(scene::Scene& scene, AudioEngine* engine);
 

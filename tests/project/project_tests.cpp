@@ -8,6 +8,7 @@
 #include "victus/procgen/tree.hpp"
 #include "victus/assets/material.hpp"
 #include "victus/core/json.hpp"
+#include "victus/core/jobs.hpp"
 #include "victus/audio/audio.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/ai/ai.hpp"
@@ -23,6 +24,7 @@
 #include "victus/net/net.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -1717,4 +1719,63 @@ TEST_CASE("templates: starter material maps import as BC7") {
     }
     db->reset();
     std::filesystem::remove_all(dir);
+}
+
+// ---- built-in parallel systems (ADR-0502) ----
+
+namespace {
+struct ParallelRunResult {
+    std::vector<float> transforms; // every entity's position and rotation, in entity order
+    std::uint32_t particles_alive{0};
+    std::uint64_t parallel_batches{0};
+    std::vector<std::string> diagnostics;
+};
+
+ParallelRunResult run_template_frames(const char* id, const sfs::path& dir, bool create, jobs::JobSystem* js, int frames) {
+    auto r = start_template(id, dir, create, 7); // fixed script seed: runs are comparable
+    r->sim.jobs = js;
+    r->frames(frames);
+    ParallelRunResult out;
+    r->scene.world().each<scene::Transform>([&](scene::Entity, scene::Transform& t) {
+        out.transforms.insert(out.transforms.end(), {t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
+    });
+    out.particles_alive = r->particles->stats().alive;
+    out.parallel_batches = r->sim.parallel_batches();
+    out.diagnostics = r->sim.schedule_diagnostics();
+    return out;
+}
+} // namespace
+
+TEST_CASE("templates: built-in systems run in parallel batches with the same results as in order (ADR-0502)") {
+    for (const char* id : {"2d", "3d"}) {
+        CAPTURE(id);
+        const auto dir = temp_dir((std::string("parallel_") + id).c_str());
+        // The batches the player gets with every module registered.
+        {
+            auto r = start_template(id, dir);
+            const auto post = r->sim.schedule_batches(gameplay::Phase::PostUpdate);
+            const auto together = [](const std::vector<std::vector<std::string>>& batches, std::string_view a, std::string_view b) {
+                return std::any_of(batches.begin(), batches.end(), [&](const auto& batch) {
+                    return std::find(batch.begin(), batch.end(), a) != batch.end() && std::find(batch.begin(), batch.end(), b) != batch.end();
+                });
+            };
+            CHECK(together(post, "particles.update", "audio.update"));
+            const auto update = r->sim.schedule_batches(gameplay::Phase::Update);
+            CHECK(together(update, "builtin.rotator", "builtin.uv_scroll"));
+            CHECK_FALSE(together(update, "builtin.rotator", "builtin.oscillator")); // both write Transform
+        }
+        // Same frames, once in order and once on two workers: bit-identical.
+        const auto serial = run_template_frames(id, dir, false, nullptr, 90);
+        jobs::JobSystem js(2);
+        const auto parallel = run_template_frames(id, dir, false, &js, 90);
+        CHECK(serial.parallel_batches == 0);
+        CHECK(parallel.parallel_batches >= 90); // at least one batch per frame
+        CHECK(serial.particles_alive > 0);
+        CHECK(parallel.particles_alive == serial.particles_alive);
+        REQUIRE(parallel.transforms.size() == serial.transforms.size());
+        CHECK(std::memcmp(parallel.transforms.data(), serial.transforms.data(), serial.transforms.size() * sizeof(float)) == 0);
+        for (const auto& d : parallel.diagnostics) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
+        std::error_code ec;
+        sfs::remove_all(dir, ec);
+    }
 }

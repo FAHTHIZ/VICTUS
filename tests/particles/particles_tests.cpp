@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstring>
 #include <set>
+#include <string>
+#include <tuple>
 
 using namespace victus;
 using namespace victus::particles;
@@ -2199,4 +2201,89 @@ TEST_CASE("blended flipbooks carry the fraction toward the next frame (ADR-0493)
         CHECK(x.grid == -(16 * 256 + 4 * 16 + 4));
         CHECK(near(x.frame, 0.3f * 16 - 0.5f, 1e-3f));
     }
+}
+
+// ---- parallel scheduling (ADR-0502) ----
+
+namespace {
+struct Sink {
+    float v{0};
+};
+} // namespace
+
+TEST_CASE("particles: sync makes the structural changes, so update shares a parallel batch") {
+    const auto build = [](Scene& s) {
+        for (int i = 0; i < 64; ++i) {
+            const Entity e = s.create("Fx" + std::to_string(i));
+            s.world().get<scene::Transform>(e)->position = {static_cast<float>(i), 0, 0};
+            auto& c = s.world().add<ParticleEmitterComponent>(e);
+            c.seed = static_cast<std::uint32_t>(i + 1); // fixed: the two runs have different UUIDs
+            c.rate = 200;
+            c.lifetime_min = c.lifetime_max = 2;
+        }
+    };
+    const auto run = [&](jobs::JobSystem* js) {
+        Scene s;
+        build(s);
+        const Entity marker = s.create("Marker");
+        s.world().add<Sink>(marker);
+        ParticleSystem sys;
+        gameplay::Simulation sim;
+        sim.jobs = js;
+        add_particle_systems(sim, sys);
+        // A stand-in for audio.update: reads Transform, writes something of its own.
+        gameplay::SystemOptions other;
+        other.parallel = true;
+        other.reads = {"Transform"};
+        other.writes = {"Sink"};
+        sim.add_system("other", gameplay::Phase::PostUpdate, [](Scene& sc, const gameplay::FrameTime& t) {
+            sc.world().each<Sink>([&](Sink& k) { k.v += static_cast<float>(t.dt); });
+        }, other);
+        for (int f = 0; f < 60; ++f) {
+            if (f == 30) { // a new emitter mid-run: sync adds its state outside the parallel batch
+                const Entity late = s.create("Late");
+                auto& lc = s.world().add<ParticleEmitterComponent>(late);
+                lc.rate = 100;
+                lc.seed = 999;
+            }
+            sim.tick(s, 1.0f / 60.0f);
+        }
+        const auto batches = sim.schedule_batches(gameplay::Phase::PostUpdate);
+        CHECK(batches == std::vector<std::vector<std::string>>{{"particles.sync"}, {"particles.update", "other"}});
+        for (const auto& d : sim.schedule_diagnostics()) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
+        std::vector<float> xs;
+        std::vector<EmitterView> views;
+        gather(s, views);
+        for (const EmitterView& v : views)
+            for (const Billboard& b : v.billboards) xs.insert(xs.end(), {b.position.x, b.position.y, b.position.z});
+        return std::tuple{sys.stats().alive, xs, sim.parallel_batches()};
+    };
+    jobs::JobSystem js(2);
+    const auto [serial_alive, serial_xs, serial_batches] = run(nullptr);
+    const auto [par_alive, par_xs, par_batches] = run(&js);
+    CHECK(serial_batches == 0);
+    CHECK(par_batches == 60);
+    CHECK(serial_alive > 0);
+    CHECK(par_alive == serial_alive);
+    REQUIRE(par_xs.size() == serial_xs.size());
+    CHECK(std::memcmp(par_xs.data(), serial_xs.data(), serial_xs.size() * sizeof(float)) == 0);
+}
+
+TEST_CASE("particles: sync reports added and removed emitter state, then nothing") {
+    Scene s;
+    const Entity a = s.create("A");
+    s.world().add<ParticleEmitterComponent>(a);
+    const Entity b = s.create("B");
+    s.world().add<ParticleEmitterComponent>(b);
+    ParticleSystem sys;
+    CHECK(sys.sync(s) == 2);
+    CHECK(sys.sync(s) == 0);
+    const std::uint64_t version = s.world().structural_version();
+    sys.update(s, 1.0f / 60.0f); // already synced: no structural change
+    CHECK(s.world().structural_version() == version);
+    s.world().remove<ParticleEmitterComponent>(b);
+    CHECK(sys.sync(s) == 1); // b's orphaned state
+    sys.set_filter([&](Entity e) { return e != a; });
+    CHECK(sys.sync(s) == 1); // a filtered out
+    CHECK(sys.sync(s) == 0);
 }

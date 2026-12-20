@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -475,4 +476,43 @@ TEST_CASE("interpolation: an outside move and a teleport are not smoothed") {
     for (int i = 0; i < 20; ++i) t.sim.tick(t.s, 1.0f / 144.0f);
     CHECK(t.sim.interpolated() == 0);
     CHECK(t.x() == doctest::Approx(static_cast<float>(t.fixed_seen.size())));
+}
+
+TEST_CASE("built-in systems: rotator and uv_scroll share a batch, oscillator runs after them (ADR-0502)") {
+    Simulation sim;
+    add_builtin_systems(sim);
+    const auto update = sim.schedule_batches(Phase::Update);
+    REQUIRE(update.size() >= 2);
+    CHECK(update[0] == std::vector<std::string>{"builtin.rotator", "builtin.uv_scroll"});
+    CHECK(update[1] == std::vector<std::string>{"builtin.oscillator"});
+    CHECK(sim.schedule(Phase::Update) == std::vector<std::string>{"builtin.rotator", "builtin.uv_scroll", "builtin.oscillator"});
+
+    const auto run = [](jobs::JobSystem* js) {
+        Scene s;
+        for (int i = 0; i < 3000; ++i) {
+            const auto e = s.create("e" + std::to_string(i));
+            s.world().add<RotatorComponent>(e) = {{0, 1, 0}, 10.0f + static_cast<float>(i % 7)};
+            if (i % 2 == 0) s.world().add<OscillatorComponent>(e) = {{0, 0.5f, 0}, 0.5f, static_cast<float>(i) * 0.01f, {}, false};
+            auto& o = s.world().add<MaterialOverridesComponent>(e);
+            o.uv_scroll = {0.1f * static_cast<float>(i % 5), 0.25f};
+        }
+        Simulation sim;
+        sim.jobs = js;
+        add_builtin_systems(sim);
+        for (int f = 0; f < 45; ++f) sim.tick(s, 1.0f / 60.0f);
+        std::vector<float> out;
+        s.world().each<scene::Transform>([&](scene::Transform& t) {
+            out.insert(out.end(), {t.position.y, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
+        });
+        s.world().each<MaterialOverridesComponent>([&](MaterialOverridesComponent& o) { out.insert(out.end(), {o.scrolled.x, o.scrolled.y}); });
+        for (const auto& d : sim.schedule_diagnostics()) CHECK_MESSAGE(d.find("structural changes") == std::string::npos, d);
+        return std::pair{out, sim.parallel_batches()};
+    };
+    jobs::JobSystem js(2);
+    const auto [serial, serial_batches] = run(nullptr);
+    const auto [parallel, par_batches] = run(&js);
+    CHECK(serial_batches == 0);
+    CHECK(par_batches == 45);
+    REQUIRE(parallel.size() == serial.size());
+    CHECK(std::memcmp(parallel.data(), serial.data(), serial.size() * sizeof(float)) == 0);
 }
