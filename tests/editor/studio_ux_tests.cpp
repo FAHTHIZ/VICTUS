@@ -4300,3 +4300,70 @@ TEST_CASE("studio model import settings: scale, LODs and compression re-import t
     if (other) CHECK_FALSE(h.ed->set_model_import_settings(other->uuid, s).ok());
     h.frames(2);
 }
+
+TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "HideLock", "HideLock", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene& s = ed.edit_scene();
+
+    // A cube in front of the camera: picked at the viewport centre.
+    const scene::Entity cube = ed.create_entity(editor::Primitive::Cube);
+    REQUIRE_FALSE(cube.is_null());
+    // Well away from the template's own objects, so nothing else is under the ray.
+    s.world().get<scene::Transform>(cube)->position = {0, 60, 0};
+    s.update_transforms();
+    ed.select(cube, false);
+    ed.frame_selected();
+    h.frames(2);
+    const math::Vec2 size{800, 600}, centre{400, 300};
+    REQUIRE(ed.pick(centre, size) == cube);
+    const std::uint32_t drawn = ed.render_stats().submitted;
+
+    // Hide: not drawn, not picked; the component itself is untouched afterwards.
+    ed.set_editor_hidden(cube, true);
+    CHECK(ed.is_editor_hidden(cube));
+    CHECK(ed.editor_hidden_self(cube));
+    h.frames(2);
+    CHECK(ed.render_stats().submitted < drawn);
+    CHECK(s.world().get<scene::MeshRendererComponent>(cube)->visible);
+    CHECK(ed.pick(centre, size) != cube);
+
+    // Children inherit the parent's state.
+    const scene::Entity child = s.create("Child", cube);
+    CHECK(ed.is_editor_hidden(child));
+    CHECK_FALSE(ed.editor_hidden_self(child));
+
+    // Show again, then lock: drawn but not pickable or box-selectable.
+    ed.select(cube, false);
+    ed.toggle_hide_selected(); // all selected are hidden: shows them
+    CHECK_FALSE(ed.is_editor_hidden(cube));
+    h.frames(2);
+    CHECK(ed.render_stats().submitted == drawn);
+    CHECK(ed.pick(centre, size) == cube);
+    ed.set_editor_locked(cube, true);
+    CHECK(ed.pick(centre, size) != cube);
+    (void)ed.box_select({0, 0}, size, size);
+    for (const Uuid& id : ed.selection()) CHECK(id != s.uuid(cube));
+
+    // Stored per user in .victus, never in the scene; the scene is no dirtier than the edit made it.
+    const auto file = h.dir / "HideLock" / ".victus" / "scene_visibility.json";
+    REQUIRE(sfs::exists(file));
+    CHECK(fs::read_text(file).value_or("").find(s.uuid(cube).to_string()) != std::string::npos);
+    ed.unlock_all_editor_locked();
+    CHECK(ed.pick(centre, size) == cube);
+    CHECK(fs::read_text(file).value_or("").find(s.uuid(cube).to_string()) == std::string::npos);
+
+    // Play shows and picks everything as the game does.
+    ed.set_editor_hidden(cube, true);
+    ed.play();
+    h.frames(1);
+    CHECK_FALSE(s.world().get<scene::MeshRendererComponent>(cube) == nullptr);
+    ed.stop();
+    h.frames(1);
+    ed.show_all_editor_hidden();
+    CHECK_FALSE(ed.is_editor_hidden(cube));
+}

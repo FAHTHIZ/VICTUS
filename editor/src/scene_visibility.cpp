@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+// Editor-only hide and lock (audit E2): eye and lock toggles in the Hierarchy that affect only
+// Studio, never the game. Hidden entities (and their children) are not drawn in the edit-mode
+// viewport and cannot be picked; locked ones cannot be picked or box-selected in the viewport
+// but stay selectable in the Hierarchy. Kept per scene in the project's .victus folder (local to
+// this computer, like camera bookmarks), so they never reach scenes, exports or version control.
+#include "victus/editor/editor.hpp"
+#include "victus/core/fs.hpp"
+#include "victus/core/json.hpp"
+#include "victus/gameplay/gameplay.hpp"
+#include "victus/gameplay/water.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace victus::editor {
+using namespace scene;
+namespace {
+
+fs::Path visibility_file(const project::Project& p) { return p.root() / ".victus" / "scene_visibility.json"; }
+
+json::Value read_root(const project::Project& p) {
+    if (auto text = fs::read_text(visibility_file(p)))
+        if (auto doc = json::parse(*text); doc && doc->is_object()) return std::move(doc).value();
+    json::Value root = json::Value::object();
+    root.set("format", "victus.scene_visibility");
+    root.set("version", 1);
+    return root;
+}
+
+void read_set(const json::Value& v, std::unordered_set<Uuid, UuidHash>& out) {
+    out.clear();
+    if (!v.is_array()) return;
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        Uuid u;
+        if (Uuid::parse(v[i].as_string_or(""), u) && !u.is_nil()) out.insert(u);
+    }
+}
+
+json::Value write_set(const std::unordered_set<Uuid, UuidHash>& set) {
+    std::vector<std::string> ids;
+    for (const Uuid& u : set) ids.push_back(u.to_string());
+    std::sort(ids.begin(), ids.end()); // stable file contents
+    json::Value a = json::Value::array();
+    for (auto& s : ids) a.push(std::move(s));
+    return a;
+}
+
+} // namespace
+
+void Editor::sync_scene_visibility() {
+    const std::string key = camera_bookmark_scene_key();
+    const std::string where = project_ ? project_->root().string() : std::string{};
+    if (where == visibility_project_ && key == visibility_key_) return;
+    visibility_project_ = where;
+    visibility_key_ = key;
+    editor_hidden_.clear();
+    editor_locked_.clear();
+    if (!project_) return;
+    const json::Value root = read_root(*project_);
+    const json::Value& scene = root["scenes"][key];
+    read_set(scene["hidden"], editor_hidden_);
+    read_set(scene["locked"], editor_locked_);
+}
+
+void Editor::save_scene_visibility() {
+    if (!project_) return;
+    json::Value root = read_root(*project_);
+    json::Value scenes = root["scenes"].is_object() ? root["scenes"] : json::Value::object();
+    if (editor_hidden_.empty() && editor_locked_.empty()) {
+        auto& o = scenes.as_object();
+        std::erase_if(o, [&](const auto& kv) { return kv.first == visibility_key_; });
+    } else {
+        json::Value v = json::Value::object();
+        v.set("hidden", write_set(editor_hidden_));
+        v.set("locked", write_set(editor_locked_));
+        scenes.set(visibility_key_, std::move(v));
+    }
+    root.set("scenes", std::move(scenes));
+    std::error_code ec;
+    std::filesystem::create_directories(visibility_file(*project_).parent_path(), ec);
+    if (auto st = fs::write_text_atomic(visibility_file(*project_), json::stringify(root, true)); !st)
+        notify("Could not save hidden/locked state: " + st.error().message, true);
+}
+
+void Editor::set_editor_hidden(scene::Entity e, bool hidden) {
+    sync_scene_visibility();
+    const Uuid id = active_scene().uuid(e);
+    if (id.is_nil()) return;
+    if (hidden ? editor_hidden_.insert(id).second : editor_hidden_.erase(id) > 0) save_scene_visibility();
+}
+
+void Editor::set_editor_locked(scene::Entity e, bool locked) {
+    sync_scene_visibility();
+    const Uuid id = active_scene().uuid(e);
+    if (id.is_nil()) return;
+    if (locked ? editor_locked_.insert(id).second : editor_locked_.erase(id) > 0) save_scene_visibility();
+}
+
+bool Editor::editor_hidden_self(scene::Entity e) {
+    sync_scene_visibility();
+    return editor_hidden_.contains(active_scene().uuid(e));
+}
+bool Editor::editor_locked_self(scene::Entity e) {
+    sync_scene_visibility();
+    return editor_locked_.contains(active_scene().uuid(e));
+}
+
+bool Editor::is_editor_hidden(scene::Entity e) {
+    sync_scene_visibility();
+    if (editor_hidden_.empty()) return false;
+    Scene& s = active_scene();
+    for (Entity p = e; !p.is_null(); p = s.parent(p))
+        if (editor_hidden_.contains(s.uuid(p))) return true;
+    return false;
+}
+
+bool Editor::is_editor_locked(scene::Entity e) {
+    sync_scene_visibility();
+    if (editor_locked_.empty()) return false;
+    Scene& s = active_scene();
+    for (Entity p = e; !p.is_null(); p = s.parent(p))
+        if (editor_locked_.contains(s.uuid(p))) return true;
+    return false;
+}
+
+bool Editor::is_editor_unpickable(scene::Entity e) {
+    // Only while editing: Play shows and picks the game as it is.
+    return play_state_ == PlayState::Editing && (is_editor_hidden(e) || is_editor_locked(e));
+}
+
+void Editor::show_all_editor_hidden() {
+    sync_scene_visibility();
+    if (editor_hidden_.empty()) return;
+    editor_hidden_.clear();
+    save_scene_visibility();
+}
+
+void Editor::toggle_hide_selected() {
+    sync_scene_visibility();
+    Scene& s = active_scene();
+    bool all_hidden = true;
+    for (const Uuid& id : selection_) all_hidden = all_hidden && editor_hidden_.contains(id);
+    bool changed = false;
+    for (const Uuid& id : selection_) {
+        if (s.find(id).is_null()) continue;
+        changed |= all_hidden ? editor_hidden_.erase(id) > 0 : editor_hidden_.insert(id).second;
+    }
+    if (changed) {
+        save_scene_visibility();
+        notify(all_hidden ? "Shown in Studio" : "Hidden in Studio only (Alt+H shows all)");
+    }
+}
+
+void Editor::unlock_all_editor_locked() {
+    sync_scene_visibility();
+    if (editor_locked_.empty()) return;
+    editor_locked_.clear();
+    save_scene_visibility();
+}
+
+// Hides the drawables of hidden entities for one edit-mode frame and restores them afterwards, so
+// the scene (and its undo history and dirty flag) never sees the change.
+Editor::HiddenDrawables::~HiddenDrawables() {
+    for (bool* flag : flags) *flag = true;
+}
+
+void Editor::hide_editor_hidden(HiddenDrawables& out) {
+    if (play_state_ != PlayState::Editing) return;
+    sync_scene_visibility();
+    if (editor_hidden_.empty()) return;
+    Scene& s = active_scene();
+    auto& w = s.world();
+    const auto hide = [&](bool& visible) {
+        if (!visible) return;
+        visible = false;
+        out.flags.push_back(&visible);
+    };
+    const auto visit = [&](auto& self, Entity e) -> void {
+        if (auto* c = w.get<MeshRendererComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<SpriteComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<gameplay::TextRenderComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<gameplay::DecalComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<gameplay::FogVolumeComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<gameplay::MirrorComponent>(e)) hide(c->visible);
+        if (auto* c = w.get<gameplay::WaterComponent>(e)) hide(c->visible);
+        for (const Entity c : s.children(e)) self(self, c);
+    };
+    for (const Uuid& id : editor_hidden_)
+        if (const Entity e = s.find(id); !e.is_null()) visit(visit, e);
+}
+
+} // namespace victus::editor

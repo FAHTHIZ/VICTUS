@@ -1321,6 +1321,7 @@ Entity Editor::pick(math::Vec2 pixel, math::Vec2 size) {
         const math::Vec2 world = camera_.camera2d(size.y).screen_to_world(pixel, size.x, size.y);
         std::int32_t best_layer = std::numeric_limits<std::int32_t>::min();
         s.world().each<SpriteComponent, WorldTransform>([&](Entity e, const SpriteComponent& sp, const WorldTransform& wt) {
+            if (is_editor_unpickable(e)) return;
             const math::Vec3 local = math::inverse(wt.matrix).transform_point({world.x, world.y, 0});
             const float x0 = -sp.pivot.x * sp.size.x, y0 = -sp.pivot.y * sp.size.y;
             if (local.x >= x0 && local.x <= x0 + sp.size.x && local.y >= y0 && local.y <= y0 + sp.size.y &&
@@ -1332,7 +1333,7 @@ Entity Editor::pick(math::Vec2 pixel, math::Vec2 size) {
         // Tilemaps are hit on painted cells.
         s.world().each<tilemap::TilemapComponent, WorldTransform>([&](Entity e, const tilemap::TilemapComponent& tm,
                                                                       const WorldTransform& wt) {
-            if (tm.layer < best_layer) return;
+            if (tm.layer < best_layer || is_editor_unpickable(e)) return;
             const math::Vec3 local = math::inverse(wt.matrix).transform_point({world.x, world.y, 0});
             const auto cx = static_cast<std::int32_t>(std::floor(local.x / std::max(tm.cell_size.x, 1e-6f)));
             const auto cy = static_cast<std::int32_t>(std::floor(local.y / std::max(tm.cell_size.y, 1e-6f)));
@@ -1352,6 +1353,7 @@ Entity Editor::pick(math::Vec2 pixel, math::Vec2 size) {
     const math::Vec3 far_point{f4.x / f4.w, f4.y / f4.w, f4.z / f4.w};
     float best_t = std::numeric_limits<float>::max();
     s.world().each<WorldTransform>([&](Entity e, const WorldTransform& wt) {
+        if (is_editor_unpickable(e)) return;
         bool has_mesh = false;
         const math::Aabb box = entity_bounds(e, &has_mesh);
         if (!has_mesh && !s.world().has<CameraComponent>(e) && !s.world().has<LightComponent>(e)) return;
@@ -1382,7 +1384,7 @@ Entity Editor::pick(math::Vec2 pixel, math::Vec2 size) {
     if (segment > 0.0f) {
         if (terrains_) terrains_->update(s);
         if (const auto hit = terrain::raycast(s, origin, (far_point - origin) * (1.0f / segment), segment);
-            hit && hit->distance / segment < best_t)
+            hit && hit->distance / segment < best_t && !is_editor_unpickable(hit->entity))
             best = hit->entity;
     }
     return best;
@@ -2181,6 +2183,8 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
         opt.overlay_3d = [this](render::SceneRenderer& r) { draw_overlays_3d(r); };
         opt.overlay_2d = [this](render::SpriteBatch& b) { draw_overlays_2d(b); };
     }
+    HiddenDrawables hidden; // editor-only hide (audit E2), restored when this frame is recorded
+    hide_editor_hidden(hidden);
     auto stats = view_->render(cmd, s, *cache_, viewport_tex_, w, h, opt);
     if (!stats) return std::move(stats).error();
     last_view_stats_ = *stats;

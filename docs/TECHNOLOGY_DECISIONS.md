@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0509: Editor-only hide and lock live outside the scene
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Level designers need to hide a ceiling to work inside a room and lock floors and walls so clicks don't grab them (Unity's scene visibility and pickability, Unreal's per-actor hide/lock). VICTUS had neither (audit E2). Toggling the components' own `visible` flags would change the game, enter the undo history and show up in version control.
+
+**Decision.** Hidden and locked are sets of entity UUIDs kept per scene in the project's `.victus/scene_visibility.json`, like camera bookmarks (ADR-0420): local to this computer, never in the scene file. State inherits down the hierarchy. In edit mode only, the viewport render clears the `visible` flags of hidden entities' drawables (mesh, sprite, text, decal, fog volume, mirror, water) for that one frame and restores them through an RAII guard, so the scene, its dirty flag and its undo history never see the change. Picking and box select skip hidden and locked entities. Play mode ignores both.
+
+**Evidence.** `studio: editor-only hide and lock change the viewport, not the scene (audit E2)` in `victus_editor_tests` on lavapipe: a hidden cube lowers the submitted draw count and is not picked, its `MeshRendererComponent::visible` is still true afterwards, a child inherits the hidden state, a locked cube is drawn but neither picked nor box-selected, and the state file gains and loses the UUID.
+
+**Consequences.** Lights, particles and terrain are not hidden (they have no per-entity visible flag yet), and the hidden state is per computer, not shared with a team.
+
 ### ADR-0508: Provider-independent remote compute (`victus::compute`), Kaggle first
 
 **Status:** Accepted (2026-12-20).
