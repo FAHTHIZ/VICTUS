@@ -1514,7 +1514,7 @@ void register_components() {
             .field(&NavMeshSurfaceComponent::max_slope, "max_slope", {.min = 0, .max = 89, .speed = 0.5f, .hint = "degrees"})
             .field(&NavMeshSurfaceComponent::cell_size, "cell_size", {.min = 0.02f, .max = 2, .speed = 0.005f, .tooltip = "Voxel size: smaller is more accurate and slower to build"})
             .field(&NavMeshSurfaceComponent::cell_height, "cell_height", {.min = 0.02f, .max = 2, .speed = 0.005f})
-            .field(&NavMeshSurfaceComponent::layer_mask, "layer_mask", {.tooltip = "Collider layers that contribute walkable geometry", .hint = "bitmask16"})
+            .field(&NavMeshSurfaceComponent::layer_mask, "layer_mask", {.tooltip = "Collider layers that contribute walkable geometry", .hint = "physics_layers"})
             .field(&NavMeshSurfaceComponent::auto_rebuild, "auto_rebuild", {.tooltip = "Rebuild when static colliders move or change"})
             .field(&NavMeshSurfaceComponent::tile_size, "tile_size", {.min = 0, .max = 1000, .speed = 0.5f, .label = "Tile Size",
                    .tooltip = "Metres per navmesh tile; 0 = automatic (one tile for small levels, tiles of 256 voxels above a million voxel columns). Tiled meshes rebuild only the tiles a change touches"})
@@ -1541,7 +1541,7 @@ void register_components() {
             .field(&NavGrid2DComponent::cell_size, "cell_size", {.min = 0.01f, .max = 10, .speed = 0.005f, .tooltip = "World units per grid cell (keep at or below agent_radius)"})
             .field(&NavGrid2DComponent::agent_radius, "agent_radius", {.min = 0, .max = 10, .speed = 0.01f, .tooltip = "Clearance kept from obstacles"})
             .field(&NavGrid2DComponent::diagonal, "diagonal", {.tooltip = "Allow diagonal moves (never through a blocked corner)"})
-            .field(&NavGrid2DComponent::layer_mask, "layer_mask", {.tooltip = "Collider layers that block", .hint = "bitmask16"})
+            .field(&NavGrid2DComponent::layer_mask, "layer_mask", {.tooltip = "Collider layers that block", .hint = "physics_layers"})
             .field(&NavGrid2DComponent::bounds_min, "bounds_min", {.speed = 0.1f, .tooltip = "Area covered; leave min = max for the obstacles' bounds plus the margin"})
             .field(&NavGrid2DComponent::bounds_max, "bounds_max", {.speed = 0.1f})
             .field(&NavGrid2DComponent::margin, "margin", {.min = 0, .max = 1000, .speed = 0.1f, .tooltip = "Free space added around the obstacles (automatic bounds)"})

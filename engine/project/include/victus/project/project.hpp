@@ -11,6 +11,8 @@
 #include "victus/scene/scene.hpp"
 #include "victus/script/api.hpp"
 
+#include <array>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +31,22 @@ inline constexpr std::string_view kSceneExtension = ".vscene";
 // get them; `victus script-api --luau-defs <project>` refreshes an existing one.
 inline constexpr std::string_view kLuauDefinitionsFile = "victus.d.luau";
 [[nodiscard]] Status write_script_editor_support(const fs::Path& project_root);
+
+// Collision layers (ADR-0505); the same numbers as physics::kMaxLayers / kAllLayers.
+inline constexpr int kPhysicsLayers = 16;
+inline constexpr std::uint32_t kAllPhysicsLayers = 0xFFFFu;
+
+struct ProjectSettings;
+// Index of the layer named `name` (case-sensitive), or of a number "0".."15"; -1 when none.
+[[nodiscard]] int physics_layer_index(const ProjectSettings& s, std::string_view name) noexcept;
+// "3 Enemies", or "3" when the layer has no name.
+[[nodiscard]] std::string physics_layer_label(const ProjectSettings& s, int layer);
+[[nodiscard]] bool physics_layers_collide(const ProjectSettings& s, int a, int b) noexcept;
+// Sets both directions (the matrix stays symmetric). Out-of-range layers are ignored.
+void set_physics_layers_collide(ProjectSettings& s, int a, int b, bool collide) noexcept;
+// Checks a layer name: up to 32 characters, letters, digits, spaces, '_' or '-', not only a
+// number, not already used by another layer. Empty clears the name. Returns the reason.
+[[nodiscard]] Status validate_physics_layer_name(const ProjectSettings& s, int layer, std::string_view name);
 
 struct ProjectSettings {
     std::string name{"Untitled"};
@@ -84,6 +102,15 @@ struct ProjectSettings {
     // Script API the project's scripts are written for ("script_api", ADR-0155). New projects
     // get the engine's current version; projects saved before the key existed read as 1.0.
     script::ApiVersion script_api{script::kScriptApiVersion};
+    // Collision layers ("physics" section, ADR-0505). Names are shown wherever a collider picks
+    // a layer or a mask; unnamed layers show their number. Bit j of physics_layer_matrix[i]
+    // lets layer i collide with layer j; the matrix is kept symmetric and applies on top of
+    // each collider's own mask, in 3D and 2D, in Studio's Play and in the game.
+    std::array<std::string, kPhysicsLayers> physics_layer_names{"Default"};
+    std::array<std::uint32_t, kPhysicsLayers> physics_layer_matrix{
+        kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers,
+        kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers,
+        kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers, kAllPhysicsLayers};
     json::Value extra = json::Value::object(); // unknown keys preserved verbatim
 };
 

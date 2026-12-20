@@ -31,8 +31,8 @@ void register_components() {
             .field(&ColliderComponent::friction, "friction", {.min = 0, .max = 10, .speed = 0.01f})
             .field(&ColliderComponent::restitution, "restitution", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&ColliderComponent::is_trigger, "is_trigger")
-            .field(&ColliderComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&ColliderComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&ColliderComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&ColliderComponent::mask, "mask", {.hint = "physics_layers"})
             .field(&ColliderComponent::mesh_asset, "mesh_asset",
                    {.tooltip = "convex/mesh: model to collide with; empty = this entity's own mesh", .hint = "model"})
             .field(&ColliderComponent::mesh_index, "mesh_index", {.min = 0, .max = 4096, .tooltip = "convex/mesh: mesh within the model"})
@@ -47,8 +47,8 @@ void register_components() {
             .field(&CharacterControllerComponent::mass, "mass", {.min = 0.1f, .max = 1e5f, .speed = 0.5f, .tooltip = "kg"})
             .field(&CharacterControllerComponent::push_force, "push_force", {.min = 0, .max = 1e6f, .speed = 1, .tooltip = "N"})
             .field(&CharacterControllerComponent::air_control, "air_control", {.min = 0, .max = 1, .speed = 0.01f})
-            .field(&CharacterControllerComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&CharacterControllerComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&CharacterControllerComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&CharacterControllerComponent::mask, "mask", {.hint = "physics_layers"})
             .field(&CharacterControllerComponent::velocity, "velocity",
                    {.speed = 0.05f, .tooltip = "m/s the character starts with (checkpoints store the live velocity)"})
             .commit();
@@ -109,8 +109,8 @@ void register_components() {
             .field(&RagdollComponent::friction, "friction", {.min = 0, .max = 10, .speed = 0.01f})
             .field(&RagdollComponent::linear_damping, "linear_damping", {.min = 0, .max = 100, .speed = 0.01f})
             .field(&RagdollComponent::angular_damping, "angular_damping", {.min = 0, .max = 100, .speed = 0.01f})
-            .field(&RagdollComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&RagdollComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&RagdollComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&RagdollComponent::mask, "mask", {.hint = "physics_layers"})
             .field(&RagdollComponent::front, "front", {.tooltip = "local axis the character faces (get-up heading)"})
             .commit();
         scene::Schema<RagdollBoneComponent>("RagdollBone", "Physics 3D")
@@ -164,8 +164,8 @@ void register_components() {
             .field(&ClothComponent::wind_drag, "wind_drag", {.min = 0, .max = 10, .speed = 0.01f})
             .field(&ClothComponent::turbulence, "turbulence", {.min = 0, .max = 1, .speed = 0.01f, .tooltip = "Gusts and flutter"})
             .field(&ClothComponent::double_sided, "double_sided", {.tooltip = "Draw the back face too"})
-            .field(&ClothComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&ClothComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&ClothComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&ClothComponent::mask, "mask", {.hint = "physics_layers"})
             .commit();
         scene::Schema<RigidBody2DComponent>("RigidBody2D", "Physics 2D")
             .enumeration(&RigidBody2DComponent::type, "type", {"static", "kinematic", "dynamic"})
@@ -194,8 +194,8 @@ void register_components() {
             .field(&Collider2DComponent::restitution, "restitution", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&Collider2DComponent::is_trigger, "is_trigger")
             .field(&Collider2DComponent::one_way, "one_way", {.tooltip = "Pass through from below, land on top (local +Y)"})
-            .field(&Collider2DComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&Collider2DComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&Collider2DComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&Collider2DComponent::mask, "mask", {.hint = "physics_layers"})
             .commit();
         scene::Schema<CharacterController2DComponent>("CharacterController2D", "Physics 2D")
             .field(&CharacterController2DComponent::size, "size",
@@ -207,8 +207,8 @@ void register_components() {
             .field(&CharacterController2DComponent::air_control, "air_control", {.min = 0, .max = 1, .speed = 0.01f})
             .field(&CharacterController2DComponent::top_down, "top_down",
                    {.tooltip = "walk in the X/Y plane with move_character(x, y): no gravity, ground or jumps"})
-            .field(&CharacterController2DComponent::layer, "layer", {.min = 0, .max = 15})
-            .field(&CharacterController2DComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&CharacterController2DComponent::layer, "layer", {.min = 0, .max = 15, .hint = "physics_layer"})
+            .field(&CharacterController2DComponent::mask, "mask", {.hint = "physics_layers"})
             .field(&CharacterController2DComponent::velocity, "velocity",
                    {.speed = 0.05f, .tooltip = "m/s the character starts with (checkpoints store the live velocity)"})
             .commit();

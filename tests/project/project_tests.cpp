@@ -137,6 +137,75 @@ TEST_CASE("project: unknown settings keys survive a save") {
     sfs::remove_all(dir);
 }
 
+TEST_CASE("project: collision layer names and matrix round-trip and validate (ADR-0505)") {
+    const auto dir = temp_dir("layers");
+    auto p = project::Project::create(dir, "Layers", "3d");
+    REQUIRE(p.ok());
+    auto& s = p->settings();
+    CHECK(s.physics_layer_names[0] == "Default");
+    CHECK(project::physics_layers_collide(s, 3, 7));
+    {
+        auto text = fs::read_text(dir / "victus.project");
+        REQUIRE(text.ok());
+        CHECK(text->find("\"physics\"") == std::string::npos); // defaults are not written
+    }
+    CHECK(project::validate_physics_layer_name(s, 3, "Enemies").ok());
+    CHECK_FALSE(project::validate_physics_layer_name(s, 3, "Default").ok()); // taken by layer 0
+    CHECK_FALSE(project::validate_physics_layer_name(s, 3, "42").ok());
+    CHECK_FALSE(project::validate_physics_layer_name(s, 3, "a/b").ok());
+    CHECK_FALSE(project::validate_physics_layer_name(s, 3, " pad").ok());
+    CHECK_FALSE(project::validate_physics_layer_name(s, 16, "x").ok());
+    s.physics_layer_names[3] = "Enemies";
+    s.physics_layer_names[5] = "Player Bullets";
+    project::set_physics_layers_collide(s, 3, 5, false);
+    CHECK_FALSE(project::physics_layers_collide(s, 5, 3)); // symmetric
+    CHECK(project::physics_layer_index(s, "Player Bullets") == 5);
+    CHECK(project::physics_layer_index(s, "9") == 9);
+    CHECK(project::physics_layer_index(s, "16") == -1);
+    CHECK(project::physics_layer_index(s, "Nope") == -1);
+    CHECK(project::physics_layer_label(s, 3) == "3 Enemies");
+    CHECK(project::physics_layer_label(s, 4) == "4");
+    REQUIRE(p->save().ok());
+    auto q = project::Project::open(dir);
+    REQUIRE(q.ok());
+    CHECK(q->settings().physics_layer_names[5] == "Player Bullets");
+    CHECK_FALSE(project::physics_layers_collide(q->settings(), 3, 5));
+    CHECK(project::physics_layers_collide(q->settings(), 3, 4));
+    CHECK_FALSE(q->settings().extra.find("physics"));
+
+    // Hand-edited files: a one-sided matrix entry means "do not collide"; bad values are refused.
+    auto text = fs::read_text(dir / "victus.project");
+    REQUIRE(text.ok());
+    auto doc = json::parse(*text);
+    REQUIRE(doc.ok());
+    json::Value physics = json::Value::object();
+    json::Value rows = json::Value::array();
+    for (int i = 0; i < 16; ++i) rows.push(json::Value(std::string(i == 1 ? "1101111111111111" : "1111111111111111")));
+    physics.set("collision_matrix", std::move(rows));
+    doc->set("physics", physics);
+    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    auto r = project::Project::open(dir);
+    REQUIRE(r.ok());
+    CHECK_FALSE(project::physics_layers_collide(r->settings(), 1, 2));
+    CHECK_FALSE(project::physics_layers_collide(r->settings(), 2, 1));
+    CHECK(project::physics_layers_collide(r->settings(), 1, 3));
+    json::Value bad_rows = json::Value::array();
+    bad_rows.push(json::Value("11"));
+    physics.set("collision_matrix", std::move(bad_rows));
+    doc->set("physics", physics);
+    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    CHECK_FALSE(project::Project::open(dir).ok());
+    json::Value dup = json::Value::array();
+    dup.push(json::Value("Default"));
+    dup.push(json::Value("Default"));
+    json::Value ph2 = json::Value::object();
+    ph2.set("layers", std::move(dup));
+    doc->set("physics", std::move(ph2));
+    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    CHECK_FALSE(project::Project::open(dir).ok());
+    sfs::remove_all(dir);
+}
+
 TEST_CASE("project: rendering quality settings round-trip and validate") {
     const auto dir = temp_dir("quality");
     auto p = project::Project::create(dir, "Quality", "3d");

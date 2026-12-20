@@ -169,6 +169,28 @@ TEST_CASE("3D layer masks filter collisions and queries") {
     CHECK(w->raycast({0, 10, 0}, {0, -1, 0}, 100, 1u << 1, ghost));
 }
 
+TEST_CASE("layer collision matrix: layers it separates pass through each other in 3D and 2D (ADR-0505)") {
+    PhysicsSettings s;
+    s.layer_matrix[1] &= ~(1u << 2); // layers 1 and 2 never touch (both directions)
+    s.layer_matrix[2] &= ~(1u << 1);
+    for (const bool separated : {true, false}) {
+        CAPTURE(separated);
+        Scene scene;
+        auto w = make_world(separated ? s : PhysicsSettings{});
+        const Entity ground = ground_3d(scene);
+        scene.world().get<ColliderComponent>(ground)->layer = 1;
+        const Entity box = box_3d(scene, {0, 2, 0});
+        scene.world().get<ColliderComponent>(box)->layer = 2;
+        const Entity g2 = ground_2d(scene);
+        scene.world().get<Collider2DComponent>(g2)->layer = 1;
+        const Entity b2 = box_2d(scene, {0, 2, 0});
+        scene.world().get<Collider2DComponent>(b2)->layer = 2;
+        run(*w, scene, 120);
+        CHECK((scene.world().get<Transform>(box)->position.y < -2.0f) == separated);
+        CHECK((scene.world().get<Transform>(b2)->position.y < -2.0f) == separated);
+    }
+}
+
 TEST_CASE("3D triggers report enter and exit") {
     Scene scene;
     auto w = make_world();

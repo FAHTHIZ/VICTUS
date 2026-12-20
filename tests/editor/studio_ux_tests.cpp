@@ -1851,6 +1851,49 @@ TEST_CASE("studio IK rig: Add IK Rig on Orion, undo, live posing by moving a tar
     CHECK(h.ed->has_ik_rig(robot));
 }
 
+TEST_CASE("studio physics layers: the project collision matrix applies in Play (ADR-0505)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Layers", "Layers", "3d").ok());
+    h.frames(2);
+    auto& ps = h.ed->project()->settings();
+    ps.physics_layer_names[1] = "Floor";
+    ps.physics_layer_names[2] = "Ghosts";
+    project::set_physics_layers_collide(ps, 1, 2, false);
+    REQUIRE(h.ed->project()->save().ok());
+    h.ed->show_panel(editor::Panel::ProjectSettings);
+    h.frames(2); // the Physics section draws the names and the matrix
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity floor = s.create("Floor");
+    s.world().get<scene::Transform>(floor)->position = {200, -0.5f, 0}; // away from the template's own ground
+    physics::ColliderComponent fc;
+    fc.size = {20, 1, 20};
+    fc.layer = 1;
+    s.world().add<physics::ColliderComponent>(floor, fc);
+    const scene::Entity ghost = s.create("Ghost");
+    s.world().get<scene::Transform>(ghost)->position = {200, 2, 0};
+    physics::ColliderComponent gc;
+    gc.layer = 2;
+    s.world().add<physics::ColliderComponent>(ghost, gc);
+    s.world().add<physics::RigidBodyComponent>(ghost, physics::RigidBodyComponent{});
+    const scene::Entity crate = s.create("Crate");
+    s.world().get<scene::Transform>(crate)->position = {203, 2, 0};
+    s.world().add<physics::ColliderComponent>(crate, physics::ColliderComponent{}); // Default layer
+    s.world().add<physics::RigidBodyComponent>(crate, physics::RigidBodyComponent{});
+    h.ed->select(ghost);
+    h.frames(2); // the Inspector shows the layer by name
+    h.ed->play();
+    h.frames(150);
+    scene::Scene& play = h.ed->active_scene();
+    const scene::Entity pg = play.find_by_name("Ghost"), pc = play.find_by_name("Crate");
+    REQUIRE_FALSE(pg.is_null());
+    REQUIRE_FALSE(pc.is_null());
+    CHECK(play.world().get<scene::Transform>(pg)->position.y < -1.0f); // passes through the floor
+    CHECK(play.world().get<scene::Transform>(pc)->position.y > -0.2f); // lands on it
+    h.ed->stop();
+}
+
 TEST_CASE("studio vehicle: Make Vehicle on a cube, undo removes the wheels, and the car simulates in play") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

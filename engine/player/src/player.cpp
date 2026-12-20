@@ -395,6 +395,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     };
     physics::PhysicsSettings ps;
     ps.jobs = &workers;
+    std::copy(proj->settings().physics_layer_matrix.begin(), proj->settings().physics_layer_matrix.end(), ps.layer_matrix);
     auto physics_world = physics::PhysicsWorld::create(ps);
     if (!physics_world) return std::move(physics_world).error();
     physics_for_scenes = physics_world->get();

@@ -1346,6 +1346,9 @@ public:
     // main loop sleep while nothing changes (remote desktop, laptops on battery).
     [[nodiscard]] RedrawMode redraw_mode() const noexcept { return redraw_mode_; }
     void set_redraw_mode(RedrawMode mode);
+    // Project Settings > Physics (ADR-0505): layer names and the collision matrix. True when
+    // `settings` changed (the caller saves the project).
+    bool draw_physics_layer_settings(project::ProjectSettings& settings);
     // True while the picture changes without input, so the main loop must keep drawing: Play,
     // in-editor players, effect/animation/sequence previews, imports, bakes, exports, store
     // installs, video export, recording or replay, a live profiler, startup frames, gizmo
@@ -2086,6 +2089,8 @@ private:
     RedrawMode redraw_mode_{RedrawMode::WhenNeeded};
     std::string code_editor_command_, code_editor_edit_;
     bool show_code_editor_pref_{false};
+    std::vector<std::string> layer_name_edit_; // Project Settings > Physics text fields
+    bool layer_matrix_all_{false};
     CodeEditorLauncher code_editor_launcher_;
     float base_dpi_{0.0f}, applied_dpi_{0.0f}; // display scale base_style_ was made for, and the one applied
     ImGuiStyle base_style_{};

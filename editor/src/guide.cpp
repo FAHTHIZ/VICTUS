@@ -859,6 +859,9 @@ void Editor::draw_project_settings() {
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
     s.mobile_target_fps = std::clamp(s.mobile_target_fps, 15, 240);
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    kit::heading("Physics");
+    changed |= draw_physics_layer_settings(s);
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
     kit::heading("Controls");
     if (kit::icon_text_button("Edit keys and buttons...", kit::Icon::Gear)) show_panel(Panel::InputActions);
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
@@ -903,5 +906,82 @@ const char* Editor::continuous_frame_reason() const {
 }
 
 bool Editor::wants_continuous_frames() const { return continuous_frame_reason() != nullptr; }
+
+bool Editor::draw_physics_layer_settings(project::ProjectSettings& s) {
+    bool changed = false;
+    if (ImGui::TreeNode("Collision layers")) {
+        kit::tooltip("Give layers names so colliders pick \"Enemies\" instead of a number");
+        if (layer_name_edit_.size() != project::kPhysicsLayers)
+            layer_name_edit_.assign(s.physics_layer_names.begin(), s.physics_layer_names.end());
+        for (int i = 0; i < project::kPhysicsLayers; ++i) {
+            ImGui::PushID(i);
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%2d", i);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            auto& buf = layer_name_edit_[static_cast<std::size_t>(i)];
+            ImGui::InputTextWithHint("##name", "(unnamed)", &buf);
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                if (auto st = project::validate_physics_layer_name(s, i, buf); !st) {
+                    notify("Layer " + std::to_string(i) + ": " + st.error().message, true);
+                    buf = s.physics_layer_names[static_cast<std::size_t>(i)];
+                } else if (buf != s.physics_layer_names[static_cast<std::size_t>(i)]) {
+                    s.physics_layer_names[static_cast<std::size_t>(i)] = buf;
+                    changed = true;
+                }
+            }
+            ImGui::PopID();
+        }
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNode("Collision matrix")) {
+        kit::tooltip("Which layers touch each other. Applies on top of each collider's own mask, in 3D and 2D");
+        // Only named layers (and layer 0) are listed, like Unity's matrix; "Show all" lists 16.
+        ImGui::Checkbox("Show unnamed layers", &layer_matrix_all_);
+        std::vector<int> rows;
+        for (int i = 0; i < project::kPhysicsLayers; ++i)
+            if (layer_matrix_all_ || i == 0 || !s.physics_layer_names[static_cast<std::size_t>(i)].empty()) rows.push_back(i);
+        const int n = static_cast<int>(rows.size());
+        if (ImGui::BeginTable("##matrix", n + 1, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX)) {
+            ImGui::TableSetupColumn("##rows");
+            for (int c = 0; c < n; ++c) ImGui::TableSetupColumn(std::to_string(rows[static_cast<std::size_t>(c)]).c_str());
+            ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+            ImGui::TableNextColumn();
+            for (int c = 0; c < n; ++c) {
+                ImGui::TableNextColumn();
+                const int layer = rows[static_cast<std::size_t>(c)];
+                ImGui::TextUnformatted(std::to_string(layer).c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", project::physics_layer_label(s, layer).c_str());
+            }
+            // Upper triangle only: the matrix is symmetric.
+            for (int r = 0; r < n; ++r) {
+                const int a = rows[static_cast<std::size_t>(r)];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(project::physics_layer_label(s, a).c_str());
+                for (int c = 0; c < n; ++c) {
+                    ImGui::TableNextColumn();
+                    const int b = rows[static_cast<std::size_t>(c)];
+                    if (c < r) continue;
+                    bool on = project::physics_layers_collide(s, a, b);
+                    ImGui::PushID(a * project::kPhysicsLayers + b);
+                    if (ImGui::Checkbox("##c", &on)) {
+                        project::set_physics_layers_collide(s, a, b, on);
+                        changed = true;
+                    }
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s and %s %s", project::physics_layer_label(s, a).c_str(),
+                                          project::physics_layer_label(s, b).c_str(), on ? "collide" : "pass through each other");
+                    ImGui::PopID();
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::TextColored(tk::kTextMuted, "Takes effect the next time you press Play.");
+        ImGui::TreePop();
+    }
+    if (changed) layer_name_edit_.clear();
+    return changed;
+}
 
 } // namespace victus::editor

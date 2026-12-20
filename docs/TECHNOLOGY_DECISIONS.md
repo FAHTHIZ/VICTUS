@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0505: Named collision layers and the project collision matrix
+
+**Status:** Accepted (2026-12-20).
+
+**Context.** Studio gap audit item S1 ([STUDIO_GAP_AUDIT.md](STUDIO_GAP_AUDIT.md)). Colliders had a `layer` number (0-15) and a `mask` bitfield, and `PhysicsSettings::layer_matrix` was already honoured by the Jolt and Box2D back ends, but nothing filled the matrix and layers had no names, so developers set raw numbers and bitmasks. Unity (Tags and Layers, Layer Collision Matrix) and Godot (named layer slots in Project Settings) both name layers and edit the pairs in one place.
+
+**Decision.**
+- `project.hpp`: `ProjectSettings::physics_layer_names` (16 slots, slot 0 "Default") and `physics_layer_matrix` (16 bitmasks). Helpers: `physics_layers_collide`, `set_physics_layers_collide` (always symmetric), `physics_layer_index` (name or number), `physics_layer_label`, `validate_physics_layer_name` (unique, not a number, no `/`, no leading or trailing spaces).
+- `victus.project` stores `"physics": {"layers": [...], "collision_matrix": ["1111...", ...]}` only when it differs from the defaults. On load the matrix is made symmetric by AND: a pair switched off in either direction does not collide. Wrong row counts, bad characters and duplicate names refuse to open the project with a message.
+- Project Settings > Physics lists the named layers (with "Show unnamed layers" for the rest) and an upper-triangle checkbox matrix. Inspector fields hinted `physics_layer` (collider layers) become a layer combo; masks hinted `physics_layers` (collider masks, tilemap and terrain collision masks, foot placement, perception occlusion, navmesh and nav-grid layer masks) become a named multi-select. Team bits stay plain bitmasks.
+- The matrix reaches `PhysicsSettings::layer_matrix` in Studio Play, in in-editor players and in the exported player. Per-collider masks still apply on top: two colliders touch only when the matrix and both masks allow it.
+
+**Evidence.** `victus_physics_tests` "layer collision matrix": a box on layer 2 falls through a floor on layer 1 when the matrix separates them and lands on it otherwise, in both 3D and 2D. `victus_project_tests` "collision layer names and matrix": defaults are not written, names validate, the matrix round-trips symmetric, hand-edited one-sided entries and bad files are handled. `victus_studio_tests` "studio physics layers": with the matrix separating Floor and Ghosts, a Ghost body falls through the floor in Play while a Default-layer crate lands on it; the Project Settings Physics section and the named Inspector field draw.
+
+**Consequences.** Luau scripts still pass layer numbers; there is no `physics.layer("Enemies")` lookup yet. Changing the matrix during Play applies on the next Play. Raycast and overlap queries filter by their mask argument, not by the matrix.
+
 ### ADR-0504: Studio's code loop: New Script, Open in Code Editor, error jumps
 
 **Status:** Accepted (2026-12-20).

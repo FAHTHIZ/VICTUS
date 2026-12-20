@@ -244,6 +244,14 @@ bool asset_reference_field(const char* id_label, const std::string& display, ass
                                        extra_help, extra_help.empty() ? "" : "\n\n", Editor::asset_kind_label(kind)));
 }
 
+// Collision layer names of the open project for "physics_layer(s)" fields (ADR-0505); set by
+// Editor::draw_inspector and the other panels that edit reflected fields.
+const project::ProjectSettings* g_layer_settings = nullptr;
+
+std::string layer_label(int i) {
+    return g_layer_settings ? project::physics_layer_label(*g_layer_settings, i) : std::to_string(i);
+}
+
 // Editor widgets for one reflected field. Returns true when the value changed.
 bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db, const scene::Scene* scene) {
     // Readable label, stable ID: "linear_damping" shows as "Linear Damping".
@@ -257,6 +265,50 @@ bool field_edit(const scene::FieldInfo& f, void* comp, assets::AssetDatabase* db
     case scene::FieldKind::Float: changed = ImGui::DragFloat(kit::prop(label), &f.ref<float>(comp), speed, lo, hi, "%.3f"); break;
     case scene::FieldKind::Int:
     case scene::FieldKind::UInt: {
+        if (f.hint == "physics_layer") {
+            const int cur = static_cast<int>(f.get_int(comp));
+            if (ImGui::BeginCombo(kit::prop(label), layer_label(cur).c_str())) {
+                for (int i = 0; i < project::kPhysicsLayers; ++i)
+                    if (ImGui::Selectable(layer_label(i).c_str(), i == cur)) {
+                        f.set_int(comp, i);
+                        changed = true;
+                    }
+                ImGui::EndCombo();
+            }
+            kit::tooltip("Name layers in Project Settings > Physics; the collision matrix there decides which layers touch");
+            break;
+        }
+        if (f.hint == "physics_layers") {
+            auto bits = static_cast<std::uint32_t>(f.get_int(comp));
+            int on_count = 0;
+            for (int i = 0; i < project::kPhysicsLayers; ++i) on_count += (bits >> i) & 1u;
+            const std::string preview = on_count == project::kPhysicsLayers ? std::string("Everything")
+                                        : on_count == 0                      ? std::string("Nothing")
+                                                                             : std::format("{} layers", on_count);
+            if (ImGui::BeginCombo(kit::prop(label), preview.c_str())) {
+                if (ImGui::Selectable("Everything", false, ImGuiSelectableFlags_NoAutoClosePopups)) {
+                    bits = project::kAllPhysicsLayers;
+                    changed = true;
+                }
+                if (ImGui::Selectable("Nothing", false, ImGuiSelectableFlags_NoAutoClosePopups)) {
+                    bits = 0;
+                    changed = true;
+                }
+                ImGui::Separator();
+                for (int i = 0; i < project::kPhysicsLayers; ++i) {
+                    bool on = (bits >> i) & 1u;
+                    ImGui::PushID(i);
+                    if (ImGui::Checkbox(layer_label(i).c_str(), &on)) {
+                        bits = on ? (bits | (1u << i)) : (bits & ~(1u << i));
+                        changed = true;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            if (changed) f.set_int(comp, bits);
+            break;
+        }
         if (f.hint == "bitmask16") {
             auto bits = static_cast<std::uint32_t>(f.get_int(comp));
             if (ImGui::TreeNode(label)) {
@@ -495,6 +547,7 @@ bool edit_reflected_field(const scene::FieldInfo& field, void* component, assets
 // ---- frame --------------------------------------------------------------------------------------
 
 void Editor::frame(float dt) {
+    g_layer_settings = project_ ? &project_->settings() : nullptr; // ADR-0505 layer names
     // While a script is stopped in the debugger this runs as a nested frame inside that script
     // call (ADR-0106): draw the Studio, but advance nothing that the stopped game uses.
     const bool stopped = debug_stopped();
@@ -2441,6 +2494,7 @@ void Editor::draw_prefab_section(Entity e) {
 }
 
 void Editor::draw_inspector() {
+    g_layer_settings = project_ ? &project_->settings() : nullptr;
     if (!core_open_[2]) return;
     if (!ImGui::Begin(kInspectorWindow, &core_open_[2])) {
         ImGui::End();

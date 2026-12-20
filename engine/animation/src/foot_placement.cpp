@@ -106,7 +106,7 @@ void register_foot_placement_components() {
                    {.min = 0, .max = 1, .speed = 0.005f, .tooltip = "A foot this close above its rest height counts as on the ground"})
             .field(&FootPlacementComponent::release_distance, "release_distance",
                    {.min = 0, .max = 2, .speed = 0.01f, .tooltip = "A locked foot this far from the animated one lets go, metres"})
-            .field(&FootPlacementComponent::mask, "mask", {.hint = "bitmask16"})
+            .field(&FootPlacementComponent::mask, "mask", {.hint = "physics_layers"})
             .commit();
         scene::Schema<FootContactComponent>("FootContact", "Animation")
             .field(&FootContactComponent::enabled, "enabled")
