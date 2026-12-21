@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0573: Gameplay panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** The gameplay framework (tags, attributes and effects, inventory, ADR-0258; Game Rules) was authored through free-text Inspector fields. Attributes were a definition string such as `health = 100 [0..max_health]; max_health = 100`, and tags were a space-separated string. Effects, live attribute values and inventories were visible only to scripts during Play. The Systems catalogue listed Gameplay Framework with no tool.
+
+**Decision.**
+- A new Gameplay panel (Window > Tools, Default and Level Design workspaces, Systems > Gameplay Framework) has three sections.
+- Game rules: "Add Game Rules" adds the scene's rules object as one undo step (`ensure_game_rules`). Score to win, lives, time limit, title screen, win and lose messages, HUD, restart, best score and pause are edited with one undo step per change. During Play it shows the live state, score, lives and time.
+- Selected object, tags: shown as removable chips with an add field. `set_tags` drops invalid and duplicate names, and the panel says why a name was refused.
+- Selected object, attributes: shown as a table of name, start, min and max (bounds may name another attribute), with right-click Remove. Ready-made sets (Health, Health and armour, RPG stats, Score and coins) merge into what is there. `set_attributes` refuses definitions that `gameplay::parse_attributes` rejects. `format_attributes` writes rows back to a definition that parses to the same attributes.
+- Selected object, during Play: live values, active effects with stacks and time left, buttons for -10, +10 and a 5-second poison effect on the first attribute, and the inventory.
+- Tags in this scene: every tag with a count. Clicking one selects every object with that tag (`scene_tags`, `gameplay::find_tagged`).
+
+**Evidence.** `editor: Gameplay panel edits game rules, tags and attributes in undo steps and round-trips definitions (ADR-0573)` in `victus_editor_tests`.
+
+**Consequences.**
+- Rewriting the definition from the table normalises its formatting: entries are joined with "; ", and comments or line breaks in a hand-written definition are not kept.
+- Abilities, timers and inventory authoring (starting items) still go through scripts and the Inspector; SimulationLod has no panel section.
+
 ### ADR-0572: Surface shaders without discard in the depth pre-pass; output dither
 
 **Status:** Accepted (2026-12-21). Recorded as ADR-0564 in commits 64af6d37 and 547f6646, which collided with the screen-space GI record; renumbered.

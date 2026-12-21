@@ -67,7 +67,7 @@ constexpr SystemInfo kSystems[] = {
     {"Gameplay & Logic", "Luau Scripting", "script", "Typed Lua scripting with hot reload, public fields in the Inspector and a debugger", Maturity::Usable,
      {nullptr}, Panel::ScriptDebugger, "Script Debugger"},
     {"Gameplay & Logic", "Gameplay Framework", "gameplay", "Attributes and effects, inventory, timers, tags, simulation LOD and game rules", Maturity::Usable,
-     {"AttributeSet", "Tags", "SimulationLod", "GameRules", nullptr}, kNone, nullptr},
+     {"AttributeSet", "Tags", "SimulationLod", "GameRules", nullptr}, Panel::Gameplay, "Gameplay"},
     {"Gameplay & Logic", "Input Actions", "platform", "Named actions bound to keys, mouse and gamepads, remappable by players", Maturity::Usable,
      {nullptr}, Panel::InputActions, "Input Actions"},
     {"Gameplay & Logic", "Cinematics", "sequencer", "Timelines with camera cuts, animation, audio, events and property tracks", Maturity::Experimental,
