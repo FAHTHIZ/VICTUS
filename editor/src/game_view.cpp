@@ -56,7 +56,9 @@ void Editor::set_game_view_size(std::size_t index) {
 float Editor::game_view_picker_width() const { return ImGui::GetFontSize() * 9.0f + ui::tokens::kSpace3; }
 
 void Editor::draw_game_view_size_picker(float x, float y) {
-    const ImVec2 keep = ImGui::GetCursorScreenPos();
+    // Drawn last in the Viewport window, over the toolbar band. The cursor is not moved back
+    // afterwards: putting it below the viewport image with no item after it trips ImGui's
+    // "SetCursorPos() to extend boundaries" check when the window ends (debug builds abort).
     ImGui::SetCursorScreenPos(ImVec2(x, y));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     const GameViewSize& cur = kGameViewSizes[std::min(game_view_size_, std::size(kGameViewSizes) - 1)];
@@ -75,7 +77,6 @@ void Editor::draw_game_view_size_picker(float x, float y) {
             tip += std::format("\nNow {} x {} pixels.", viewport_w_, viewport_h_);
         kit::tooltip(tip.c_str());
     }
-    ImGui::SetCursorScreenPos(keep);
 }
 
 } // namespace victus::editor
