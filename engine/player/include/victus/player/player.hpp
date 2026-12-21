@@ -56,6 +56,7 @@ struct PlayerOptions {
     std::uint32_t device_recoveries{3};
     bool hot_reload{false};      // reload changed scripts, textures, models and audio while running (development)
     std::string quality;         // low|medium|high|ultra|auto; empty = project rendering.quality
+    std::string locale;          // starting locale (ADR-0561); "qps-ploc" = pseudo-localization; empty = project default
     // Packed R11G11B10F HDR scene colour; unset = compact_hdr_by_default(tier, mobile).
     std::optional<bool> compact_hdr;
     // Explicit FP16 BRDF maths where supported; unset = half_precision_by_default(tier, mobile).

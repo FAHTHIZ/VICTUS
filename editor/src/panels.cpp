@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editor UI: launcher, dockspace workspace and panels (Dear ImGui).
+#include "victus/gameui/localization.hpp"
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
 #include "studio_internal.hpp"
@@ -697,6 +698,7 @@ void Editor::draw_workspace(float) {
     draw_preferences();
     draw_asset_store();
     draw_import_queue();
+    draw_string_tables();
     draw_plugins_panel();
     draw_behavior_tree_editor();
     draw_ui_editor();
@@ -933,6 +935,22 @@ void Editor::draw_menu_bar() {
             ImGui::TextDisabled("Offline play only; hosting runs at 1x");
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Language", project_.has_value())) { // ADR-0561
+            const std::string& def = project_->settings().default_locale;
+            const auto pick = [this](std::string code) {
+                if (!set_play_locale(code)) notify("the running game has no string table for '" + code + "'", true);
+            };
+            if (ImGui::MenuItem(std::format("Project Default ({})", def).c_str(), nullptr, play_locale_.empty())) pick({});
+            const auto locales = project_locales();
+            for (const auto& code : locales)
+                if (code != def && ImGui::MenuItem(code.c_str(), nullptr, play_locale_ == code)) pick(code);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Pseudo-Localization", nullptr, play_locale_ == gameui::kPseudoLocale, !locales.empty()))
+                pick(std::string(gameui::kPseudoLocale));
+            kit::tooltip("Accented text, about 30% longer and in [brackets]: plain text is hard-coded, cut-off brackets are clipped");
+            if (locales.empty()) ImGui::TextDisabled("No string tables in assets/localization yet");
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Stop", "Ctrl+P", false, !editing)) stop();
         ImGui::Separator();
         if (ImGui::MenuItem("Play as Host", nullptr, false, editing && project_.has_value())) play_host();
@@ -1094,6 +1112,13 @@ void Editor::draw_toolbar() {
             kit::pill(std::format("{}x time", effective_play_time_scale()), ui::Tone::Info);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Game time runs at %.2fx - Play > Time Scale", static_cast<double>(effective_play_time_scale()));
             if (ImGui::IsItemClicked()) set_play_time_scale(1.0f);
+        }
+        if (!play_locale_.empty()) { // ADR-0561
+            ImGui::SameLine();
+            const bool pseudo = play_locale_ == gameui::kPseudoLocale;
+            kit::pill(pseudo ? std::string("Pseudo text") : "Language: " + play_locale_, ui::Tone::Info);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Play runs in this language - Play > Language. Click for the project default");
+            if (ImGui::IsItemClicked()) (void)set_play_locale({});
         }
 
         // Far right: the command search, so every action is one search away.
@@ -3325,7 +3350,8 @@ void Editor::handle_shortcuts() {
     // While the game has the keyboard, editor shortcuts other than Play/Stop stay out of its way.
     if (!editing && viewport_focused_) return;
     if (graph_focused_ || bt_focused_) return; // these editors handle their own save, undo and delete
-    const bool material_keys = material_focused_; // the Material Editor has its own undo (ADR-0514)
+    // The Material Editor and String Tables have their own undo (ADR-0514, ADR-0562).
+    const bool material_keys = material_focused_ || string_tables_focused_;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S) && editing) {
         if (scene_path_.empty()) show_save_as_ = true;
         else if (auto st = save_scene(); !st.ok()) notify(st.error().message, true);

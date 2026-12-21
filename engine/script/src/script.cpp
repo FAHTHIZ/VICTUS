@@ -896,10 +896,20 @@ std::size_t ScriptHost::reload_localization() {
     const std::string keep = h.localization ? h.localization->locale() : std::string();
     h.localization.reset();
     gameui::Localization& l = h.loc();
+    if (keep == gameui::kPseudoLocale && !l.table(keep)) (void)l.add_pseudo_locale();
     if (!keep.empty()) (void)l.set_locale(keep);
     if (h.scene) gameui::bind_localization(*h.scene, h.localization);
     return l.locales().size();
 }
+
+bool ScriptHost::set_locale(std::string_view code) {
+    gameui::Localization& l = impl_->loc();
+    const std::string target = code.empty() ? l.fallback_locale() : std::string(code);
+    if (target == gameui::kPseudoLocale && !l.add_pseudo_locale()) return false;
+    return l.set_locale(target);
+}
+
+std::string ScriptHost::locale() const { return impl_->loc().locale(); }
 
 void ScriptHost::fixed_update(scene::Scene& scene, const gameplay::FrameTime& time,
                               const gameplay::InputSource* input) {

@@ -3047,6 +3047,38 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0562: String Tables window edits .vstrings files in place
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Translations were plain JSON files edited by hand; nothing in Studio showed which keys a language lacks, and adding a language meant creating a file with the right shape (audit S3). Unity has a string-table editor, Unreal a Localization Dashboard.
+
+**Decision.**
+- `gameui::set_table_string` edits a `.vstrings` document instead of regenerating it: an existing key is updated where it lives (nested or dotted), a new key goes into the deepest existing object on its path, removing a key also removes objects it leaves empty, and member order and `name` are kept, so a change is a small diff in version control. `gameui::new_table_document` makes a new table.
+- Window > String Tables shows keys as rows and languages as columns (default locale first), marks missing translations, filters by key or text, and has Missing only, Add Key, Add Language, Clear Translation and Delete Key (from every language). A click on a cell edits it; Enter or leaving the field writes the file at once with `fs::write_text_atomic`, so hot reload shows the change in a running Play session.
+- Each edit is a step of the window's own undo history (Ctrl+Z / Ctrl+Y while it is focused, like the Material Editor, ADR-0514). A step stores each file's text before and after; undo refuses and clears the history when a file no longer holds the "after" text, so a pull or an outside edit is never overwritten. Undoing Add Language deletes the file.
+- A table that does not parse is shown read-only with its error.
+
+**Evidence.** `localization: set_table_string edits .vstrings documents and keeps their layout (ADR-0562)` in `victus_script_tests`; `editor: String Tables window edits translations with undo (ADR-0562, audit S3)` in `victus_editor_tests`.
+
+**Consequences.** Plural forms appear as separate rows (`coins.one`, `coins.other`); there is no plural-aware row yet, no key rename, no CSV/XLIFF import or export, and no machine translation. Comments are not possible in JSON tables, so translator notes need a separate file.
+
+### ADR-0561: Play in another language and pseudo-localization
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Translations could only be tried by changing `default_locale` in `victus.project` (which changes the fallback for everyone) or by adding a `loc.set_locale` call to a script. There was no way to see whether a UI survives longer translations, or which texts are hard-coded instead of keyed, before paying a translator (audit S4). Unity, Unreal and Godot all offer a play-in-locale setting, and Godot and Windows offer pseudo-localization.
+
+**Decision.**
+- `gameui::pseudo_localize` turns a message into accented look-alikes (`Start` -> `[Šţåŕţ~~]`): ASCII letters map to Latin-1 / Latin Extended-A letters (covered by the built-in Inter fonts), the text grows by about 30% with `~`, and it is wrapped in brackets so clipped or concatenated strings are obvious. `{placeholders}` and `{{`/`}}` escapes are kept verbatim so `format_text` still works; other bytes, including non-Latin UTF-8, are copied.
+- The pseudo locale has the code `qps-ploc` (Windows' pseudo-locale code) and is generated in memory from the fallback table by `Localization::add_pseudo_locale`, never read from disk. Plural lookups in it use the fallback's CLDR rule, so `coins.one` still shows for 1.
+- `script::HostOptions::start_locale` picks the session's first locale; `ScriptHost::set_locale` switches a running session (keyed `UiText`/`TextRender` and later `loc.text` follow, as with `loc.set_locale`). Hot reload keeps the pseudo locale.
+- Studio: Play > Language lists Project Default, each `assets/localization/*.vstrings` and Pseudo-Localization, with a toolbar badge while not on the default; changing it during Play applies at once. The choice lasts for the Studio session only, like Time Scale, and never touches the project or exports. `victus run --locale <code>` / `--pseudo-locale` and the exported player's `--locale` do the same outside Studio.
+
+**Evidence.** `localization: pseudo_localize ...`, `localization: the pseudo locale mirrors the fallback table ...` and `script: HostOptions::start_locale and ScriptHost::set_locale ...` in `victus_script_tests`; `editor: Play > Language and pseudo-localization (ADR-0561, audit S4)` in `victus_editor_tests` (start in French, switch to pseudo during Play, unknown code refused, project file unchanged).
+
+**Consequences.** Texts that are not keyed stay plain English in pseudo mode, which is the point. The pseudo text only reveals width problems for Latin-like expansion; it does not test right-to-left layout or CJK glyph coverage. The Studio's own UI is not localized.
+
 ### ADR-0514: The Material Editor keeps its own undo history of saved states
 
 **Status:** Accepted (2026-12-21).

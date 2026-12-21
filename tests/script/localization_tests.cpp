@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <string>
 
 using namespace victus;
@@ -438,4 +439,165 @@ TEST_CASE("script: TextRender follows its key, plural count and the text functio
     REQUIRE(host->eval("scene.find('Sign'):set_text_key('sign.none')", &s).ok());
     s.world().get<gameplay::TextRenderComponent>(sign)->plural = gameplay::TextRenderComponent::Count::None;
     CHECK(eval_str(*host, "return scene.find('Sign'):shown_text()", &s) == "Open");
+}
+
+TEST_CASE("localization: pseudo_localize accents letters, keeps placeholders and pads by about 30% (ADR-0561)") {
+    using gameui::pseudo_localize;
+    CHECK(pseudo_localize("").empty());
+    // "Start": S t a r t -> accented, 5 visible -> 2 pad characters.
+    CHECK(pseudo_localize("Start") == "[\xc5\xa0\xc5\xa3\xc3\xa5\xc5\x95\xc5\xa3~~]");
+    // Placeholders and brace escapes are copied verbatim; digits and punctuation too.
+    const std::string score = pseudo_localize("Score: {score} {{x}}");
+    CHECK(score.find("{score}") != std::string::npos);
+    CHECK(score.find("{{x}}") != std::string::npos);
+    CHECK(score.find("Score") == std::string::npos);
+    CHECK(score.front() == '[');
+    CHECK(score.back() == ']');
+    // format_text still fills the placeholder afterwards, and the escapes still unescape.
+    const std::string filled = gameui::format_text(score, [](std::string_view n) -> std::optional<std::string> {
+        return n == "score" ? std::optional<std::string>("12") : std::nullopt;
+    });
+    CHECK(filled.find("12") != std::string::npos);
+    CHECK(filled.find("{x}") != std::string::npos);
+    // Non-ASCII text (Bengali) is copied byte for byte and counted per code point.
+    const std::string bn = "\xe0\xa6\x96\xe0\xa7\x87\xe0\xa6\xb2\xe0\xa6\xbe"; // 4 code points
+    CHECK(pseudo_localize(bn) == "[" + bn + "~~]");
+    // An unclosed brace is ordinary text.
+    CHECK(pseudo_localize("a{b").find("{") != std::string::npos);
+    // Every output byte sequence is valid UTF-8 for all ASCII input.
+    std::string ascii;
+    for (int c = 32; c < 127; ++c) ascii.push_back(static_cast<char>(c));
+    const std::string all = pseudo_localize(ascii);
+    for (std::size_t i = 0; i < all.size();) {
+        const auto b = static_cast<unsigned char>(all[i]);
+        const std::size_t len = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : 0;
+        REQUIRE(len != 0); // only 1- and 2-byte sequences (Latin-1 / Latin Extended-A)
+        if (len == 2) CHECK((static_cast<unsigned char>(all[i + 1]) & 0xC0) == 0x80);
+        i += len;
+    }
+}
+
+TEST_CASE("localization: the pseudo locale mirrors the fallback table, with its plural rules (ADR-0561)") {
+    LocDir d;
+    d.write("localization/en.vstrings",
+            R"({"name":"English","strings":{"menu":{"start":"Start"},"coins":{"one":"{count} coin","other":"{count} coins"}}})");
+    d.write("localization/fr.vstrings", R"({"strings":{"menu":{"start":"Commencer"}}})");
+    auto loc = gameui::Localization::load(d.path, "en");
+    REQUIRE(loc->add_pseudo_locale());
+    REQUIRE(loc->table(gameui::kPseudoLocale) != nullptr);
+    CHECK(loc->table(gameui::kPseudoLocale)->display_name() == "Pseudo (English)");
+    REQUIRE(loc->set_locale(gameui::kPseudoLocale));
+    REQUIRE(loc->find("menu.start") != nullptr);
+    CHECK(*loc->find("menu.start") == gameui::pseudo_localize("Start"));
+    // qps-ploc has no CLDR rule of its own; it counts like English, so 1 picks "one".
+    REQUIRE(loc->find_plural("coins", 1) != nullptr);
+    CHECK(*loc->find_plural("coins", 1) == gameui::pseudo_localize("{count} coin"));
+    CHECK(*loc->find_plural("coins", 3) == gameui::pseudo_localize("{count} coins"));
+    gameui::Localization empty("en");
+    CHECK_FALSE(empty.add_pseudo_locale());
+}
+
+TEST_CASE("script: HostOptions::start_locale and ScriptHost::set_locale choose the session language (ADR-0561)") {
+    LocDir d;
+    d.write("localization/en.vstrings", R"({"strings":{"menu":{"start":"Start"}}})");
+    d.write("localization/fr.vstrings", R"({"strings":{"menu":{"start":"Commencer"}}})");
+    {
+        script::HostOptions o;
+        o.assets_root = d.path;
+        o.start_locale = "fr";
+        auto h = script::ScriptHost::create(o);
+        REQUIRE(h.ok());
+        CHECK(eval_str(**h, "return loc.text('menu.start')") == "Commencer");
+        CHECK((*h)->locale() == "fr");
+        CHECK((*h)->set_locale(""));
+        CHECK(eval_str(**h, "return loc.text('menu.start')") == "Start");
+        CHECK_FALSE((*h)->set_locale("de"));
+        CHECK((*h)->locale() == "en");
+        // Switching to the pseudo locale mid-session builds it; hot reload keeps it.
+        REQUIRE((*h)->set_locale(gameui::kPseudoLocale));
+        CHECK(eval_str(**h, "return loc.text('menu.start')") == gameui::pseudo_localize("Start"));
+        CHECK((*h)->reload_localization() == 3);
+        CHECK((*h)->locale() == gameui::kPseudoLocale);
+        CHECK(eval_str(**h, "return loc.text('menu.start')") == gameui::pseudo_localize("Start"));
+    }
+    {
+        script::HostOptions o;
+        o.assets_root = d.path;
+        o.start_locale = std::string(gameui::kPseudoLocale);
+        auto h = script::ScriptHost::create(o);
+        REQUIRE(h.ok());
+        CHECK(eval_str(**h, "return loc.locale()") == "qps-ploc");
+        CHECK(eval_str(**h, "return loc.text('menu.start')") == gameui::pseudo_localize("Start"));
+        // Scripts can still leave it.
+        CHECK(eval_str(**h, "return tostring(loc.set_locale('fr'))") == "true");
+    }
+    {
+        script::HostOptions o;
+        o.assets_root = d.path;
+        o.start_locale = "de"; // no table: logged, the fallback is used
+        auto h = script::ScriptHost::create(o);
+        REQUIRE(h.ok());
+        CHECK(eval_str(**h, "return loc.locale()") == "en");
+    }
+}
+
+TEST_CASE("localization: set_table_string edits .vstrings documents and keeps their layout (ADR-0562)") {
+    const std::string doc = R"({"name":"English","strings":{"menu":{"start":"Start","quit":"Quit"},"hud.score":"Score: {score}","title":"Game"}})";
+    const auto parse = [](const std::string& text) {
+        auto t = gameui::StringTable::parse(text);
+        REQUIRE_MESSAGE(t.ok(), (t.ok() ? "" : t.error().message));
+        return std::move(*t);
+    };
+    // Replace a nested key and a dotted key in place; order and name stay.
+    auto a = gameui::set_table_string(doc, "menu.start", std::string("Play"));
+    REQUIRE(a.ok());
+    CHECK(*parse(*a).find("menu.start") == "Play");
+    CHECK(parse(*a).display_name() == "English");
+    CHECK(a->find("\"start\"") < a->find("\"quit\""));
+    CHECK(a->find("\"menu.start\"") == std::string::npos); // still nested
+    auto b = gameui::set_table_string(*a, "hud.score", std::string("Points: {score}"));
+    REQUIRE(b.ok());
+    CHECK(*parse(*b).find("hud.score") == "Points: {score}");
+    CHECK(b->find("\"hud.score\"") != std::string::npos); // still dotted
+    // New keys join the existing object on their path or nest.
+    auto c = gameui::set_table_string(*b, "menu.options", std::string("Options"));
+    REQUIRE(c.ok());
+    CHECK(c->find("\"menu.options\"") == std::string::npos);
+    CHECK(*parse(*c).find("menu.options") == "Options");
+    auto d = gameui::set_table_string(*c, "dialog.intro.line1", std::string("Hello"));
+    REQUIRE(d.ok());
+    CHECK(*parse(*d).find("dialog.intro.line1") == "Hello");
+    // Part of the path is already a string: the rest stays dotted at that level.
+    auto e = gameui::set_table_string(*d, "title.sub", std::string("Subtitle"));
+    REQUIRE(e.ok());
+    CHECK(*parse(*e).find("title") == "Game");
+    CHECK(*parse(*e).find("title.sub") == "Subtitle");
+    // Removing the last member of an object removes the empty object too.
+    auto f = gameui::set_table_string(*e, "dialog.intro.line1", std::nullopt);
+    REQUIRE(f.ok());
+    CHECK(f->find("dialog") == std::string::npos);
+    CHECK(parse(*f).find("dialog.intro.line1") == nullptr);
+    auto g = gameui::set_table_string(*f, "menu.quit", std::nullopt);
+    REQUIRE(g.ok());
+    CHECK(parse(*g).find("menu.quit") == nullptr);
+    CHECK(*parse(*g).find("menu.start") == "Play");
+    // Removing a missing key changes nothing.
+    auto h = gameui::set_table_string(*g, "nope", std::nullopt);
+    REQUIRE(h.ok());
+    CHECK(parse(*h).size() == parse(*g).size());
+    // An empty document becomes a table; bad keys and bad documents are refused.
+    auto n = gameui::set_table_string("", "a.b", std::string("c"));
+    REQUIRE(n.ok());
+    CHECK(*parse(*n).find("a.b") == "c");
+    CHECK_FALSE(gameui::set_table_string(doc, "", std::string("x")).ok());
+    CHECK_FALSE(gameui::set_table_string(doc, "menu.", std::string("x")).ok());
+    CHECK_FALSE(gameui::set_table_string("[1]", "a", std::string("x")).ok());
+    CHECK_FALSE(gameui::set_table_string(R"({"strings":3})", "a", std::string("x")).ok());
+    CHECK_FALSE(gameui::set_table_string("{oops", "a", std::string("x")).ok());
+    // A new table document parses and has its name.
+    CHECK(parse(gameui::new_table_document("Français")).display_name() == "Français");
+    CHECK(parse(gameui::new_table_document("")).size() == 0);
+    // keys() lists plural forms individually.
+    auto p = parse(R"({"strings":{"coins":{"one":"{count} coin","other":"{count} coins"},"a":"b"}})");
+    CHECK(p.keys() == std::vector<std::string>{"a", "coins.one", "coins.other"});
 }

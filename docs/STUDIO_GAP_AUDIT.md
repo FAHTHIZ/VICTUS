@@ -189,8 +189,8 @@ How to read the tables:
 
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
-| S3 | String table editor in Studio | Yes ([Localization](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/index.html)) | Yes ([Localization Dashboard](https://dev.epicgames.com/documentation/unreal-engine/localization-tools-in-unreal-engine)) | Partial ([CSV/PO import](https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html)) | **Missing.** Runtime has `.vstrings`, `loc`, plurals and `victus strings` (KNOWN_LIMITATIONS Localization and Dialogue rows); Studio only passes `default_locale` to Play (`editor/src/editor.cpp:1621`) | P1 | M |
-| S4 | Play in another locale, pseudo-localization | Yes | Yes | Yes ([pseudolocalization](https://docs.godotengine.org/en/stable/tutorials/i18n/pseudolocalization.html)) | **Missing** (`rg -i pseudo` empty; no locale picker in `editor/src`) | P1 | S |
+| S3 | String table editor in Studio | Yes ([Localization](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/index.html)) | Yes ([Localization Dashboard](https://dev.epicgames.com/documentation/unreal-engine/localization-tools-in-unreal-engine)) | Partial ([CSV/PO import](https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html)) | **Done (ADR-0562, 2026-12-21).** Window > String Tables: keys x languages grid with missing marks, filter, add key/language, edit, clear, delete, own undo (`editor/src/string_tables_panel.cpp`); test `editor: String Tables window edits translations with undo (ADR-0562, audit S3)`. No CSV/XLIFF exchange yet | P1 | M |
+| S4 | Play in another locale, pseudo-localization | Yes | Yes | Yes ([pseudolocalization](https://docs.godotengine.org/en/stable/tutorials/i18n/pseudolocalization.html)) | **Done (ADR-0561, 2026-12-21).** Play > Language (project default, each `.vstrings` table, Pseudo-Localization) with live switching in Play; `victus run --locale` / `--pseudo-locale`; test `editor: Play > Language and pseudo-localization (ADR-0561, audit S4)` | P1 | S |
 
 ### Accessibility (UI, U)
 
@@ -216,7 +216,7 @@ Ranked by daily usability and reliability for teams (lost work, wrong results, s
 5. **P1 + P2** Build profiles with an Android target and one-click run on a device (with D3 logcat), `editor/src/export_dialog.cpp:120-131`, `docs/ANDROID.md`. M.
 6. **V1 + V3** Version-control view and a scene/prefab JSON merge tool, no VCS code in `editor/`. M.
 7. **D5** Attach the Profiler to an exported player or device, `editor/src/profiler_panel.cpp`. M.
-8. **S3 + S4** String table editor and Play in another locale with pseudo-localization, `editor/src/editor.cpp:1621`. M.
+8. **S3 + S4** String table editor and Play in another locale with pseudo-localization (both done: S3 ADR-0562, S4 ADR-0561), `editor/src/editor.cpp:1621`. M.
 9. **A2** Animation event markers in Studio, `engine/animation/include/victus/animation/animation.hpp:61`. M.
 10. **T1** Heightmap import/export, `engine/terrain/include/victus/terrain/terrain.hpp`. S.
 11. **E8** Game view resolution and aspect presets, `editor/src/panels.cpp` ~1220. M.

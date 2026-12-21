@@ -2,6 +2,7 @@
 // `victus` command-line tool: project creation, asset import, running games and inspection
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "victus/gameui/gameui.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/assets/database.hpp"
 #include "victus/compute/compute.hpp"
 #include "victus/core/build_info.hpp"
@@ -746,6 +747,8 @@ int cmd_run(const std::vector<std::string>& all) {
         .option("width", "window width (default: project setting)", "0")
         .option("height", "window height (default: project setting)", "0")
         .option("quality", "rendering quality: low, medium, high, ultra or auto (from the GPU and RAM; default: project setting)")
+        .option("locale", "start in this locale, e.g. fr or pt-BR (a table in assets/localization; default: project default_locale)")
+        .flag("pseudo-locale", "play with pseudo-localized text (accented, ~30% longer, in [brackets]) to find untranslated and clipped text")
         .option("hdr", "HDR scene colour: compact (R11G11B10F), full (RGBA16F) or auto (compact on phones and Low/Medium)", "auto")
         .option("fp16", "half-precision shading: on, off or auto (on for phones and Low/Medium where the GPU supports it)", "auto")
         .option("render-scale", "3D resolution scale 0.25..2, overriding the tier and project (e.g. 0.5 to test upscaling)")
@@ -810,6 +813,11 @@ int cmd_run(const std::vector<std::string>& all) {
     o.hot_reload = !p.has("no-hot-reload");
     o.async_assets = !p.has("sync-assets");
     o.quality = p.get("quality");
+    o.locale = p.get("locale");
+    if (p.has("pseudo-locale")) {
+        if (!o.locale.empty()) return error("choose either --locale or --pseudo-locale");
+        o.locale = std::string(gameui::kPseudoLocale);
+    }
     o.preview_textures = p.get("preview-textures");
     if (!o.preview_textures.empty() && o.preview_textures != "off" && o.preview_textures != "desktop" && o.preview_textures != "android")
         return error("--preview-textures must be off, desktop or android");

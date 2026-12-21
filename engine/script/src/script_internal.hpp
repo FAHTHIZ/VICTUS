@@ -299,6 +299,12 @@ struct ScriptHost::Impl {
                                ? std::make_shared<gameui::Localization>(options.default_locale)
                                : gameui::Localization::load(options.assets_root, options.default_locale);
             for (const auto& e : localization->errors()) VICTUS_LOG_WARN("script", "{}", e);
+            if (options.start_locale == gameui::kPseudoLocale && !localization->add_pseudo_locale())
+                VICTUS_LOG_WARN("script", "pseudo-localization: the project has no string tables to translate");
+            if (!options.start_locale.empty() && localization->locale() != options.start_locale &&
+                !localization->set_locale(options.start_locale))
+                VICTUS_LOG_WARN("script", "locale '{}' has no string table (assets/localization/{}.vstrings); using '{}'",
+                                options.start_locale, options.start_locale, localization->locale());
         }
         return *localization;
     }

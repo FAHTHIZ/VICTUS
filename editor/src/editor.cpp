@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editor core: projects, scenes, editing operations, undo, selection, play mode, rendering.
+#include "victus/gameui/localization.hpp"
 #include "victus/player/bake_lighting.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/editor/editor.hpp"
@@ -247,6 +248,12 @@ void Editor::close_project() {
     problems_.reset();
     problems_error_.clear();
     stop();
+    string_columns_.clear(); // String Tables (ADR-0562): history belongs to this project's files
+    string_keys_.clear();
+    string_undo_.clear();
+    string_redo_.clear();
+    string_tables_loaded_ = false;
+    string_edit_key_.clear();
     unload_plugins();
     plugin_manifests_.clear();
     plugin_issues_.clear();
@@ -367,6 +374,7 @@ std::size_t Editor::apply_asset_changes(const runtime::HotReloadReport& changes)
     }
     if (!changes.string_tables.empty()) {
         if (play_scripts_) (void)play_scripts_->reload_localization();
+        if (show_string_tables_) reload_string_tables(); // edited outside the window (ADR-0562)
         for (const auto& t : changes.string_tables) notify("Reloaded string table " + t);
     }
     for (const auto& q : changes.sequences) {
@@ -1635,6 +1643,7 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
             so.input_map = project_->settings().input;
             so.save_version = project_->settings().save_version;
             so.default_locale = project_->settings().default_locale;
+            so.start_locale = play_locale_;
             so.physics_layer_names = project_->settings().physics_layer_names;
             so.script_api = project_->settings().script_api;
             so.save_directory = project_->dev_save_directory();
@@ -1821,6 +1830,26 @@ bool Editor::step_frame() {
 void Editor::set_play_time_scale(float scale) noexcept {
     if (!(scale == scale)) scale = 1.0f; // NaN
     play_time_scale_ = std::clamp(scale, 0.05f, 4.0f);
+}
+
+bool Editor::set_play_locale(std::string code) {
+    if (code == play_locale_) return true;
+    if (play_scripts_ && play_state_ != PlayState::Editing && !play_scripts_->set_locale(code)) return false;
+    play_locale_ = std::move(code);
+    return true;
+}
+
+std::vector<std::string> Editor::project_locales() const {
+    std::vector<std::string> out;
+    if (!db_) return out;
+    const fs::Path dir = db_->assets_dir() / std::string(gameui::kLocalizationFolder);
+    for (const std::string& rel : fs::list_files(dir)) {
+        const fs::Path p(rel);
+        if (rel.find('/') == std::string::npos && p.extension().string() == gameui::kStringTableExtension)
+            out.push_back(p.stem().string());
+    }
+    std::ranges::sort(out);
+    return out;
 }
 
 float Editor::effective_play_time_scale() const noexcept {

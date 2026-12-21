@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Command palette (Ctrl+Shift+P or F1): fuzzy search over menu actions, window toggles, scenes,
 // assets and entities of the edited scene.
+#include "victus/gameui/localization.hpp"
 #include "victus/editor/editor.hpp"
 
 #include "victus/assets/database.hpp"
@@ -268,6 +269,16 @@ std::vector<EditorCommand> Editor::commands() {
     for (const float k : {0.25f, 0.5f, 1.0f, 2.0f})
         add(std::format("Play: Time Scale {}x", k), {}, true, [this, k] { set_play_time_scale(k); });
     add("Play: Play as Host", {}, editing && project_.has_value(), [this] { play_host(); });
+    if (project_) { // ADR-0561
+        add("Play: Language Project Default", {}, true, [this] { (void)set_play_locale({}); });
+        for (const auto& code : project_locales())
+            add("Play: Language " + code, {}, true, [this, code] {
+                if (!set_play_locale(code)) notify("the running game has no string table for '" + code + "'", true);
+            });
+        add("Play: Pseudo-Localization", {}, true, [this] {
+            if (!set_play_locale(std::string(gameui::kPseudoLocale))) notify("pseudo-localization: no string tables to translate", true);
+        });
+    }
 
     // Entities of the scene shown in the panels: select and frame.
     if (project_) {

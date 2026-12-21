@@ -34,6 +34,9 @@ namespace victus::gameui {
 
 inline constexpr std::string_view kStringTableExtension = ".vstrings";
 inline constexpr std::string_view kLocalizationFolder = "localization"; // under assets/
+// Pseudo-localization (ADR-0561): the locale code of the generated test locale (the code Windows
+// uses for its pseudo-locale). Its table is built from the fallback table, never read from disk.
+inline constexpr std::string_view kPseudoLocale = "qps-ploc";
 
 class StringTable {
 public:
@@ -45,10 +48,15 @@ public:
     // The messages this table defines, sorted: plain keys as they are, and each plural key once
     // without its form suffix ("coins.one" + "coins.other" -> "coins"; ADR-0301).
     [[nodiscard]] std::vector<std::string> message_keys() const;
+    // Every flattened key, plural forms included ("coins.one"), sorted.
+    [[nodiscard]] std::vector<std::string> keys() const;
     // True when find(key) or a plural form of `key` ("key.other") exists in this table.
     [[nodiscard]] bool has_message(std::string_view key) const;
     [[nodiscard]] const std::string& display_name() const noexcept { return name_; }
     void set(std::string key, std::string value) { strings_[std::move(key)] = std::move(value); }
+    // Every message pseudo-translated with pseudo_localize (plural forms included), named
+    // "Pseudo (<display name>)". Used for kPseudoLocale.
+    [[nodiscard]] StringTable pseudo_localized() const;
 
 private:
     std::string name_;
@@ -60,6 +68,28 @@ private:
 [[nodiscard]] std::string format_text(std::string_view pattern,
                                       const std::function<std::optional<std::string>(std::string_view)>& param);
 
+// Pseudo-translation of one message (ADR-0561), for finding layout and localization bugs without
+// a translator: ASCII letters become accented look-alikes ("Start" -> "Šţåŕţ"), the text grows
+// by about 30% with '~' padding, and the result is wrapped in "[" "]" so clipping and
+// concatenated strings show. `{placeholders}` and `{{`/`}}` escapes are kept verbatim, other
+// characters (including non-ASCII UTF-8) are copied. The accented letters are all in Latin-1 or
+// Latin Extended-A, which the built-in fonts cover. An empty text stays empty.
+[[nodiscard]] std::string pseudo_localize(std::string_view text);
+
+// Editing .vstrings documents without losing their layout (ADR-0562, the Studio's String Tables
+// window). Member order, nesting and "name" are kept, so a one-word change is a one-line diff.
+// - set_table_string: sets `key` to `text`, or removes it when `text` is nullopt (empty parent
+//   objects are removed too). An existing key is found whether it is nested ("menu": {"start"})
+//   or dotted ("menu.start"); a new key goes into the deepest existing object on its path and
+//   nests the rest, or stays dotted where part of the path is already a string.
+// - An empty or whitespace-only document is treated as {"strings": {}}.
+// Returns the new document text (pretty-printed, newline-terminated); errors for documents that
+// StringTable::parse would reject at the top level, an empty key, or a key ending in '.'.
+[[nodiscard]] Result<std::string> set_table_string(std::string_view table_json, std::string_view key,
+                                                   const std::optional<std::string>& text);
+// A new, empty table document with display `name` (may be empty).
+[[nodiscard]] std::string new_table_document(std::string_view name);
+
 class Localization {
 public:
     explicit Localization(std::string fallback_locale = "en");
@@ -70,6 +100,10 @@ public:
     [[nodiscard]] static std::shared_ptr<Localization> load(const fs::Path& assets_dir, std::string fallback_locale);
 
     void add(std::string locale, StringTable table);
+    // Adds (or rebuilds) the kPseudoLocale table from the fallback locale's table, or the first
+    // table when the fallback has none. False when there is no table to translate. Plural lookups
+    // in the pseudo locale use the fallback locale's plural rules.
+    bool add_pseudo_locale();
     // False (and no change) when there is no table for `locale`.
     bool set_locale(std::string_view locale);
     [[nodiscard]] const std::string& locale() const noexcept { return current_; }
