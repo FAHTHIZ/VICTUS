@@ -10,6 +10,9 @@
 #include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/animation/controller.hpp"
+#include "victus/animation/expression.hpp"
+#include "victus/animation/eyes.hpp"
+#include "victus/animation/lipsync.hpp"
 #include "victus/terrain/terrain.hpp"
 #include "victus/tilemap/tilemap.hpp"
 #include "victus/ai/ai.hpp"
@@ -258,6 +261,7 @@ enum class Panel : std::uint8_t {
     World,
     StringTables, // ADR-0562
     Hair,         // ADR-0568
+    Face,         // ADR-0569
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -283,6 +287,8 @@ struct HairColor {
     math::Color root, tip;
 };
 [[nodiscard]] std::span<const HairColor> hair_colors() noexcept;
+// "a" alone when `mix` is 0 or `b` is empty, else "a <1-mix>, b <mix>" (Face panel, ADR-0569).
+[[nodiscard]] std::string face_emotion_mix(std::string_view a, std::string_view b, float mix);
 
 // The workspace tabs under the toolbar (ADR-0450): each opens a layout preset.
 struct WorkspaceTab {
@@ -1539,6 +1545,24 @@ public:
         std::vector<std::string> warnings;
     };
     [[nodiscard]] const HairReport& hair_report(scene::Entity e);
+    // Face panel (ADR-0569): emotions, reactions, eyes and lip sync of a character's face
+    // (animation::ExpressionComponent, EyesComponent, LipSyncComponent). face_root is the
+    // character the selection belongs to: the nearest of `e` and its ancestors with one of those
+    // components or an Animator. add_face adds the missing three there as one undo step and
+    // returns it. set_face_emotion edits Expression.emotion (a name or a mix such as
+    // "happy 0.6, surprised 0.3") and, when >= 0, its intensity, as one undo step; during Play it
+    // changes the running face instead. Previewing runs the face live while editing (through the
+    // Animation preview, so the character needs an Animator); face_react and face_say act on the
+    // previewed or playing face and return false otherwise. Ending the preview puts the LipSync
+    // component back as it was, so nothing a preview does is saved.
+    [[nodiscard]] scene::Entity face_root(scene::Entity e);
+    scene::Entity add_face(scene::Entity e);
+    bool set_face_emotion(scene::Entity root, std::string emotion, float intensity = -1.0f);
+    bool begin_face_preview(scene::Entity root);
+    void end_face_preview();
+    [[nodiscard]] bool face_previewing() noexcept;
+    bool face_react(scene::Entity root, std::string_view reaction);
+    bool face_say(scene::Entity root, std::string_view line);
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2216,6 +2240,18 @@ private:
     };
     HairCache hair_cache_;
     std::vector<EntityState> hair_drag_before_; // slider drag in progress: state before it
+    bool show_face_{false};
+    void draw_face_panel();
+    struct FacePreview {
+        Uuid root;
+        std::optional<animation::LipSyncComponent> lipsync; // as before the preview
+        bool had_lipsync{false};
+    };
+    std::optional<FacePreview> face_preview_;
+    std::vector<EntityState> face_drag_before_;
+    std::string face_line_{"Hello there. Is anyone home?"};
+    std::string face_mix_with_;
+    float face_mix_{0.0f};
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();

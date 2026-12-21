@@ -88,6 +88,8 @@ const char* window_id(Panel p) noexcept {
         return "String Tables";
     case Panel::Hair:
         return "Hair";
+    case Panel::Face:
+        return "Face";
     case Panel::Count:
         break;
     }
@@ -160,6 +162,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Buses, volumes, mute and solo, and every sound source in the scene";
     case Panel::World:
         return "Large worlds: streaming sources, partition cells, cities and traffic";
+    case Panel::Face:
+        return "Emotions, reactions, eyes and lip sync of the selected character, previewed live";
     case Panel::Hair:
         return "Strand hair, brows, lashes, beards and fur on the selected character: looks, colours, motion and cost";
     case Panel::StringTables:
@@ -299,6 +303,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_string_tables_;
     case Panel::Hair:
         return &show_hair_;
+    case Panel::Face:
+        return &show_face_;
     default:
         return nullptr;
     }
@@ -435,6 +441,7 @@ void Editor::apply_layout(Layout l) noexcept {
     case Layout::Characters:
         set_panel_open(Panel::CharacterCreator, true);
         set_panel_open(Panel::Hair, true);
+        set_panel_open(Panel::Face, true);
         set_panel_open(Panel::Animation, true);
         focus_panel_ = static_cast<int>(Panel::CharacterCreator);
         break;
@@ -477,7 +484,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
-        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator, Panel::Hair}, right);
+        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -568,7 +575,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                                 : l == Layout::Audio      ? Panel::AudioMixer
                                                           : Panel::Inspector;
         dock(main_tool, right);
-        dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::AudioMixer,
+        dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
                   Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger},
                  right);
         dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler,
@@ -602,7 +609,7 @@ void Editor::draw_window_menu() {
     item(Panel::ImportQueue);
     ImGui::Separator();
     ImGui::TextDisabled("Tools");
-    for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
+    for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
                     Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
                     Panel::TerrainTools, Panel::InputActions, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History})
         item(p);
