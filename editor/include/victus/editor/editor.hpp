@@ -6,6 +6,7 @@
 #include "victus/core/cvar.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/render/render_graph.hpp"
+#include "victus/editor/shortcuts.hpp"
 #include "victus/core/memory_snapshot.hpp"
 #include "victus/groom/component.hpp"
 #include "victus/animation/ik.hpp"
@@ -1521,6 +1522,19 @@ public:
     [[nodiscard]] bool preferences_open() const noexcept { return show_preferences_; }
     void set_autosave_preference(float seconds);
     void reset_preferences();
+    // Keyboard shortcuts (ADR-0582, audit E3): Edit > Preferences > Keyboard Shortcuts rebinds
+    // them; changes are saved to the preferences file at once. Menus and the command search show
+    // the current chord. shortcut_pressed() is true on the frame the chord goes down.
+    [[nodiscard]] const ShortcutMap& shortcuts() const noexcept { return shortcuts_; }
+    void set_shortcut(ShortcutAction action, std::size_t slot, KeyChord chord);
+    void reset_shortcut(ShortcutAction action);
+    void reset_shortcuts();
+    [[nodiscard]] bool shortcut_pressed(ShortcutAction action) const;
+    // Recording a new chord for (action, slot) from the next key press; Escape cancels and
+    // Backspace clears. Studio shortcuts are off while recording.
+    void begin_shortcut_capture(ShortcutAction action, std::size_t slot);
+    void cancel_shortcut_capture() noexcept { shortcut_capture_.reset(); }
+    [[nodiscard]] bool shortcut_capturing() const noexcept { return shortcut_capture_.has_value(); }
     // Ragdolls (Inspector card): one undoable step each. make_ragdoll returns the body parts
     // configured (0 when no humanoid skeleton is found under `root`).
     [[nodiscard]] bool can_make_ragdoll(scene::Entity root) const;
@@ -2636,6 +2650,13 @@ private:
     void draw_project_settings();
     void draw_preferences();
     bool show_preferences_{false};
+    ShortcutMap shortcuts_;
+    std::optional<std::pair<ShortcutAction, std::size_t>> shortcut_capture_;
+    int shortcut_recorded_frame_{-1}; // the key that was just recorded does not also run its command
+    [[nodiscard]] bool shortcuts_blocked() const;
+    std::string shortcut_filter_;
+    void draw_shortcut_preferences();
+    void poll_shortcut_capture();
     cvar::Registry cvars_;
     std::string console_line_;
     std::vector<std::string> console_history_;

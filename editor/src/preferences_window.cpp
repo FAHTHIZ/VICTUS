@@ -35,12 +35,18 @@ void Editor::reset_preferences() {
     grid_ = GridSettings{};
     gizmo_.snap = false;
     gizmo_.steps = gizmo::Snap{};
+    shortcuts_.reset_all();
+    shortcut_capture_.reset();
     save_preferences();
     notify("Preferences reset to the defaults");
 }
 
 void Editor::draw_preferences() {
-    if (!show_preferences_) return;
+    if (!show_preferences_) {
+        shortcut_capture_.reset();
+        return;
+    }
+    poll_shortcut_capture();
     ImGui::SetNextWindowSize(ImVec2(460, 400), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Preferences", &show_preferences_)) {
         ImGui::End();
@@ -95,6 +101,9 @@ void Editor::draw_preferences() {
     std::string cmd = code_editor_command_;
     ImGui::InputTextWithHint("##codeeditor", "automatic", &cmd);
     if (ImGui::IsItemDeactivatedAfterEdit()) set_code_editor_command(cmd);
+
+    ImGui::Dummy(ImVec2(0, tk::kSpace3));
+    draw_shortcut_preferences();
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     if (kit::icon_text_button("Reset to defaults", kit::Icon::Undo)) reset_preferences();

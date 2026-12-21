@@ -84,7 +84,7 @@ std::vector<EditorCommand> Editor::commands() {
 
     // File
     add("File: New Scene", {}, editing && project_.has_value(), [this] { new_scene(); });
-    add("File: Save Scene", "Ctrl+S", editing && project_.has_value(), [this] {
+    add("File: Save Scene", shortcuts_.label(ShortcutAction::Save), editing && project_.has_value(), [this] {
         if (scene_path_.empty())
             show_save_as_ = true;
         else if (auto st = save_scene(); !st.ok())
@@ -105,12 +105,12 @@ std::vector<EditorCommand> Editor::commands() {
             });
 
     // Edit
-    add("Edit: Undo", "Ctrl+Z", undo_.can_undo(), [this] { undo(); });
-    add("Edit: Redo", "Ctrl+Y", undo_.can_redo(), [this] { redo(); });
-    add("Edit: Duplicate Selected", "Ctrl+D", !selection_.empty(), [this] { duplicate_selected(); });
-    add("Edit: Delete Selected", "Delete", !selection_.empty(), [this] { delete_selected(); });
-    add("Edit: Frame Selected", "F", !selection_.empty(), [this] { frame_selected(); });
-    add("Edit: Drop to Floor", "End", !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
+    add("Edit: Undo", shortcuts_.label(ShortcutAction::Undo), undo_.can_undo(), [this] { undo(); });
+    add("Edit: Redo", shortcuts_.label(ShortcutAction::Redo), undo_.can_redo(), [this] { redo(); });
+    add("Edit: Duplicate Selected", shortcuts_.label(ShortcutAction::Duplicate), !selection_.empty(), [this] { duplicate_selected(); });
+    add("Edit: Delete Selected", shortcuts_.label(ShortcutAction::Delete), !selection_.empty(), [this] { delete_selected(); });
+    add("Edit: Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected), !selection_.empty(), [this] { frame_selected(); });
+    add("Edit: Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor), !selection_.empty() && play_state_ == PlayState::Editing, [this] { drop_to_floor(); });
     for (int i = 1; i <= 9; ++i) {
         add("View: Go to Camera Bookmark " + std::to_string(i), "Ctrl+" + std::to_string(i), project_.has_value(),
             [this, i] { (void)recall_camera_bookmark(i); });
@@ -169,11 +169,11 @@ std::vector<EditorCommand> Editor::commands() {
 
     // Help
     add("Help: Getting Started", {}, project_.has_value(), [this] { show_panel(Panel::GettingStarted); });
-    add("Help: Search Help", "F2", true, [this] { open_help(); });
+    add("Help: Search Help", shortcuts_.label(ShortcutAction::Help), true, [this] { open_help(); });
     add("Help: Keyboard Shortcuts", {}, true, [this] { open_help("Keyboard shortcuts"); });
-    add("View: Bigger Interface", "Ctrl+=", true, [this] { step_ui_scale(1); });
-    add("View: Smaller Interface", "Ctrl+-", true, [this] { step_ui_scale(-1); });
-    add("View: Normal Interface Size", "Ctrl+0", true, [this] { step_ui_scale(0); });
+    add("View: Bigger Interface", shortcuts_.label(ShortcutAction::ZoomIn), true, [this] { step_ui_scale(1); });
+    add("View: Smaller Interface", shortcuts_.label(ShortcutAction::ZoomOut), true, [this] { step_ui_scale(-1); });
+    add("View: Normal Interface Size", shortcuts_.label(ShortcutAction::ZoomReset), true, [this] { step_ui_scale(0); });
     add("Edit: Undo History", {}, project_.has_value(), [this] { show_panel(Panel::History); });
     add("Edit: Project Settings", {}, project_.has_value(), [this] { show_panel(Panel::ProjectSettings); });
     add("Edit: Preferences", {}, true, [this] { open_preferences(); });
@@ -274,10 +274,10 @@ std::vector<EditorCommand> Editor::commands() {
     });
 
     // Play
-    add("Play: Play", "Ctrl+P", project_.has_value() && play_state_ != PlayState::Playing, [this] { play(); });
+    add("Play: Play", shortcuts_.label(ShortcutAction::PlayStop), project_.has_value() && play_state_ != PlayState::Playing, [this] { play(); });
     add("Play: Pause", {}, play_state_ == PlayState::Playing, [this] { pause(); });
-    add("Play: Stop", "Ctrl+P", !editing, [this] { stop(); });
-    add("Play: Step Frame", "F6", can_step_frame(), [this] { (void)step_frame(); });
+    add("Play: Stop", shortcuts_.label(ShortcutAction::PlayStop), !editing, [this] { stop(); });
+    add("Play: Step Frame", shortcuts_.label(ShortcutAction::StepFrame), can_step_frame(), [this] { (void)step_frame(); });
     for (const float k : {0.25f, 0.5f, 1.0f, 2.0f})
         add(std::format("Play: Time Scale {}x", k), {}, true, [this, k] { set_play_time_scale(k); });
     add("Play: Play as Host", {}, editing && project_.has_value(), [this] { play_host(); });

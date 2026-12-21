@@ -45,6 +45,8 @@ add_library(victus_editor_core STATIC
     src/gameplay_panel.cpp
     src/vcs_panel.cpp
     src/frame_debugger.cpp
+    src/shortcuts.cpp
+    src/shortcut_editor.cpp
     src/launcher.cpp
     src/workspace.cpp
     src/problems.cpp
