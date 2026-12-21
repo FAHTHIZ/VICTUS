@@ -3047,6 +3047,37 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0586: Play From Here
+
+**Status:** Accepted (2026-12-21). Completes audit E9 together with Step Frame and Time Scale (2026-12-20).
+
+**Context.** Testing one part of a level meant walking the player there from its start point on every Play. VICTUS has no single "player start" type: games put a `CharacterControllerComponent` (3D) or `CharacterController2DComponent` (2D) on the player.
+
+**Decision.**
+- Play > Play From Here (`Editor::play_from_here`) starts Play and moves the player in the play copy to the viewport camera's orbit target, dropped onto terrain within 50 m above or below it. In 2D it uses the view centre at z = 0. Rotation is kept. The position is converted to the parent's local space.
+- The player is the controller entity whose name contains "player" (any case), else the first controller entity, else an entity named exactly "Player" (`Editor::find_play_spawn_player`).
+- Only the play copy changes, so Stop restores the authored position as before. Without a player it shows a notification and does not start Play.
+- Network host mode is respected: Play From Here starts a host session when the Play settings say so. Only the host world's player moves.
+
+**Consequences.** The spawn point is the orbit target, not a mouse-picked point; frame or focus an object first to aim. Mesh colliders other than terrain are not used for the drop. Scripts that set the player position in `on_start` still override it.
+
+### ADR-0585: Exact black and full white are not dithered
+
+**Status:** Accepted (2026-12-21). Amends ADR-0572 and ADR-0583.
+
+**Context.** After ADR-0583, six `victus_gpu_tests` cases still failed on lavapipe. The ADR-0572 output dither added up to one 8-bit step to pure black, so black frames (a black clear colour, below-horizon rays with no cloud, rain gated off) were no longer 0. Under TAA, two renderers with different frame counts dithered differently. Flat shades spread over three neighbouring levels, which broke the TAA test's count of binary coverage levels. The shader toolchain (glslang 16.2, SPIRV-Cross, the pinned DXC 1.10.2611 through `tools/shaders/fetch_dxc.py`) is now installed in the sandbox, so `tonemap.frag` can change.
+
+**Decision.**
+- `tonemap.frag`: when the tonemapped colour is exactly 0 in every channel, or at least 1.0 in sRGB in every channel, the dither noise is 0. Exact black and full white have no gradient to band. Any value above 0 still dithers, so ADR-0572's night-scene result (dark values not rounded to black) is kept.
+- `gpu occlusion culling`: the TAA comparison uses two fresh renderers, so their TAA history and dither seed match. Before, one renderer had already drawn other frames.
+- `gpu: taa converges`: the aliased image counts groups of adjacent red levels, since one dithered flat shade covers up to three neighbouring levels. The TAA image still counts distinct levels.
+
+**Evidence.** On lavapipe: the 39 cases for clouds, weather, TAA, occlusion, lightmap, GLES, tonemap, anisotropy and decals pass 39/39. `compile_shaders.py --check` passes for 74 shaders. Full suite: see the ENGINE_COMPLETION_MATRIX row.
+
+**Consequences.**
+- A black or white background is exact again in screenshots and comparisons.
+- Only `tonemap.frag` was regenerated. Its SPIR-V, MSL, GLSL ES and DXIL now come from the Debian glslang 16.2 and SPIRV-Cross packages, not the toolchain CI uses. `--check` compares source hashes only.
+
 ### ADR-0584: Spectral skin complexion for MIMIC humans, adapted from Humanoit
 
 **Status:** Accepted (2026-12-21).

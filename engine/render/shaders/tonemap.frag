@@ -138,7 +138,11 @@ void main() {
     // sRGB and decoded again when the target encodes sRGB itself.
     uvec3 dq = uvec3(uvec2(gl_FragCoord.xy), uint(post.params4.w) + 104729u);
     float dn = (hash13(dq) + hash13(dq + uvec3(0u, 0u, 15485863u)) - 1.0) / 255.0;
-    vec3 ds = clamp(to_srgb(c) + vec3(dn), 0.0, 1.0);
+    vec3 s0 = to_srgb(c);
+    // ADR-0585: exact black and full white have no gradient to band, so they stay exact (a black
+    // clear colour or letterbox is 0, not one-step noise). Near-black values still dither.
+    if (all(lessThanEqual(c, vec3(0.0))) || all(greaterThanEqual(s0, vec3(1.0)))) dn = 0.0;
+    vec3 ds = clamp(s0 + vec3(dn), 0.0, 1.0);
     if (post.params3.y > 0.5) {
         vec3 s = ds;
         out_color = vec4(s, dot(s, vec3(0.299, 0.587, 0.114)));

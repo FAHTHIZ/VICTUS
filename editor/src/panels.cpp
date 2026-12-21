@@ -943,6 +943,8 @@ void Editor::draw_menu_bar() {
     }
     if (ImGui::BeginMenu("Play")) {
         if (ImGui::MenuItem(editing ? "Play" : "Resume", editing ? shortcuts_.label(ShortcutAction::PlayStop).c_str() : nullptr, false, play_state_ != PlayState::Playing)) play();
+        if (ImGui::MenuItem("Play From Here", nullptr, false, editing)) (void)play_from_here();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Start with the player where the viewport camera is looking");
         if (ImGui::MenuItem("Pause", nullptr, false, play_state_ == PlayState::Playing)) pause();
         if (ImGui::MenuItem("Step Frame", shortcuts_.label(ShortcutAction::StepFrame).c_str(), false, can_step_frame())) (void)step_frame();
         if (ImGui::BeginMenu("Time Scale")) {

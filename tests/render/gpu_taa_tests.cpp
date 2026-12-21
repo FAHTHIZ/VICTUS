@@ -86,6 +86,17 @@ std::size_t distinct_levels(const std::vector<std::uint8_t>& img) {
     return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
 }
 
+// Groups of adjacent red levels: the output dither (ADR-0572) spreads one flat shade over up to
+// three neighbouring 8-bit levels, which is still one shade.
+std::size_t level_groups(const std::vector<std::uint8_t>& img) {
+    std::array<bool, 256> seen{};
+    for (std::uint32_t y = 0; y < H; ++y)
+        for (std::uint32_t x = 0; x < W; ++x) seen[static_cast<std::size_t>(red(img, x, y))] = true;
+    std::size_t groups = 0;
+    for (std::size_t i = 0; i < seen.size(); ++i) groups += seen[i] && (i == 0 || !seen[i - 1]);
+    return groups;
+}
+
 double mean_abs_diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
     double sum = 0;
     for (std::uint32_t y = 0; y < H; ++y)
@@ -166,10 +177,10 @@ TEST_CASE("gpu: taa converges to anti-aliased edges without shifting a static im
     test::save_output("taa_aliased", W, H, aliased);
     test::save_output("taa_resolved", W, H, resolved);
     const int hard = intermediate_pixels(aliased), soft = intermediate_pixels(resolved);
-    const std::size_t levels_hard = distinct_levels(aliased), levels_soft = distinct_levels(resolved);
+    const std::size_t levels_hard = level_groups(aliased), levels_soft = distinct_levels(resolved);
     MESSAGE("partial-coverage pixels: aliased " << hard << " taa " << soft << "; grey levels " << levels_hard << " vs "
                                                 << levels_soft);
-    CHECK(levels_hard <= 4);  // binary coverage (plus a fixed seam shade)
+    CHECK(levels_hard <= 4);  // binary coverage (plus a fixed seam shade), each shade dithered over adjacent levels
     CHECK(levels_soft > 24);  // gradients along the edges (lavapipe ~90, Apple Metal 37)
     CHECK(soft > 2 * hard);
     CHECK(red(resolved, W / 2, H / 2) > 240); // interior stays solid

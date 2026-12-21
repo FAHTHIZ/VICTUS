@@ -1439,6 +1439,52 @@ void Editor::play() {
     start_play(0, net_settings_.mode == NetPlaySettings::Mode::Host);
 }
 
+Entity Editor::find_play_spawn_player(Scene& s) const {
+    const bool two_d = runtime::scene_view_mode(s) == runtime::ViewMode::TwoD;
+    const auto is_player_name = [&](Entity e) {
+        const auto* n = s.world().get<scene::Name>(e);
+        if (!n) return false;
+        std::string lower = n->value;
+        for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return lower.find("player") != std::string::npos;
+    };
+    Entity first = kNullEntity, named = kNullEntity;
+    const auto consider = [&](Entity e) {
+        if (first.is_null()) first = e;
+        if (named.is_null() && is_player_name(e)) named = e;
+    };
+    if (two_d) s.world().each<physics::CharacterController2DComponent>([&](Entity e, const auto&) { consider(e); });
+    else s.world().each<physics::CharacterControllerComponent>([&](Entity e, const auto&) { consider(e); });
+    if (!named.is_null()) return named;
+    if (!first.is_null()) return first;
+    Entity by_name = kNullEntity;
+    s.world().each<scene::Name>([&](Entity e, const scene::Name& n) {
+        if (by_name.is_null() && n.value == "Player") by_name = e;
+    });
+    return by_name;
+}
+
+bool Editor::play_from_here() {
+    if (play_state_ != PlayState::Editing || !scene_) return false;
+    if (find_play_spawn_player(*scene_).is_null()) {
+        notify("Play From Here needs a player: an object with a Character Controller (or one named Player).", true);
+        return false;
+    }
+    math::Vec3 point = camera_.target;
+    if (runtime::scene_view_mode(*scene_) == runtime::ViewMode::TwoD) {
+        point = {camera_.cam2d.position.x, camera_.cam2d.position.y, 0.0f};
+    } else {
+        if (terrains_) terrains_->update(*scene_);
+        // Stand on terrain under the target when there is some within 50 m above or below.
+        if (const auto hit = terrain::raycast(*scene_, point + math::Vec3{0, 50.0f, 0}, {0, -1, 0}, 100.0f)) point = hit->point;
+    }
+    play_spawn_ = point;
+    play_spawn_applied_ = false;
+    start_play(0, net_settings_.mode == NetPlaySettings::Mode::Host);
+    play_spawn_.reset();
+    return play_state_ != PlayState::Editing && play_spawn_applied_;
+}
+
 void Editor::play_host() {
     if (play_state_ != PlayState::Editing) return;
     net_settings_.mode = NetPlaySettings::Mode::Host;
@@ -1627,6 +1673,19 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
         return;
     }
     play_scene_ = std::move(copy);
+    if (play_spawn_) { // Play From Here (audit E9): move the play copy's player, never the authored scene
+        play_spawn_applied_ = false;
+        if (const Entity player = find_play_spawn_player(*play_scene_); !player.is_null()) {
+            if (Transform* t = play_scene_->world().get<Transform>(player)) {
+                play_scene_->update_transforms();
+                const Entity parent = play_scene_->parent(player);
+                const math::Mat4 parent_world = parent.is_null() ? math::Mat4{} : play_scene_->world_matrix(parent);
+                t->position = math::inverse(parent_world).transform_point(*play_spawn_);
+                play_scene_->update_transforms();
+                play_spawn_applied_ = true;
+            }
+        }
+    }
     reset_simulation();
     play_physics_.reset();
     // Native plugins (ADR-0192): Play runs the "player" plugins like `victus run`, loaded fresh so

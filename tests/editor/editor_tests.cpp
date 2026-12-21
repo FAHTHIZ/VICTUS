@@ -4890,3 +4890,51 @@ TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked
     CHECK(ed.shortcuts().conflicts().empty());
     CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoScale) == "R");
 }
+
+TEST_CASE("editor: Play > Play From Here starts with the player at the camera target (audit E9)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "FromHere", "FromHere", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    // Without a player nothing starts.
+    Scene& s = ed.edit_scene();
+    std::vector<Entity> existing;
+    s.world().each<physics::CharacterControllerComponent>([&](Entity e, const auto&) { existing.push_back(e); });
+    for (const Entity e : existing) s.world().remove<physics::CharacterControllerComponent>(e);
+    s.world().each<scene::Name>([&](Entity, scene::Name& n) {
+        if (n.value == "Player") n.value = "Former player";
+    });
+    CHECK_FALSE(ed.play_from_here());
+    CHECK(ed.play_state() == editor::PlayState::Editing);
+    // A decoy controller and the player (picked by name).
+    const Entity decoy = ed.create_entity(editor::Primitive::Empty);
+    s.world().get<scene::Name>(decoy)->value = "Guard";
+    s.world().add<physics::CharacterControllerComponent>(decoy);
+    const Entity hero = ed.create_entity(editor::Primitive::Empty);
+    s.world().get<scene::Name>(hero)->value = "PlayerCharacter";
+    s.world().add<physics::CharacterControllerComponent>(hero);
+    s.world().get<Transform>(hero)->position = {0, 1, 0};
+    s.update_transforms();
+    CHECK(ed.find_play_spawn_player(s) == hero);
+
+    ed.camera().target = {6.0f, 2.0f, -4.0f};
+    REQUIRE(ed.play_from_here());
+    CHECK(ed.play_state() == editor::PlayState::Playing);
+    REQUIRE(ed.play_scene());
+    Scene& ps = *ed.play_scene();
+    const Entity played = ed.find_play_spawn_player(ps);
+    REQUIRE_FALSE(played.is_null());
+    const math::Vec3 start = ps.world_matrix(played).transform_point({});
+    CHECK(start.x == doctest::Approx(6.0f));
+    CHECK(start.z == doctest::Approx(-4.0f));
+    // The authored scene keeps its position.
+    CHECK(s.world().get<Transform>(hero)->position.x == doctest::Approx(0.0f));
+    CHECK_FALSE(ed.play_from_here()); // already playing
+    h.frames(3);
+    ed.stop();
+    h.frames(1);
+    CHECK(ed.play_state() == editor::PlayState::Editing);
+    CHECK(ed.edit_scene().world().get<Transform>(hero)->position.x == doctest::Approx(0.0f));
+}
