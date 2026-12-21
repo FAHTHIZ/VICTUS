@@ -412,6 +412,15 @@ void Editor::draw_material_editor() {
             mark(ImGui::SliderFloat("Thickness", &m.subsurface_thickness, 0.0f, 1.0f), F::SubsurfaceThickness);
             ImGui::SetItemTooltip("1: a solid body (softer shadow edge only). 0: thin, light shines through (ears, leaves)");
             inherit_button(F::SubsurfaceThickness);
+            mark(ImGui::Checkbox("Skin Profile", &m.subsurface_skin), F::SubsurfaceSkin);
+            ImGui::SetItemTooltip("Human skin: the shadow edge softens with the surface's curvature and turns red (d'Eon's skin "
+                                  "profile). Off: one even grey softening for wax, marble and leaves");
+            inherit_button(F::SubsurfaceSkin);
+            if (m.subsurface_skin) {
+                mark(ImGui::SliderFloat("Scatter Radius", &m.subsurface_radius, 0.25f, 4.0f, "%.2fx"), F::SubsurfaceRadius);
+                ImGui::SetItemTooltip("Scales the skin scattering distance; 1 = human skin at real size");
+                inherit_button(F::SubsurfaceRadius);
+            }
         }
     }
     if (ImGui::CollapsingHeader("Emission")) {

@@ -1159,3 +1159,41 @@ TEST_CASE("assets: databases refreshing the same project at once agree on new id
         }
     }
 }
+
+TEST_CASE("material skin subsurface profile round trips, clamps, inherits and cooks (ADR-0587)") {
+    auto m = MaterialAsset::from_json(*json::parse(
+        R"({"victus_material": 1, "subsurface_color": [1, 0.3, 0.2], "subsurface_skin": true, "subsurface_radius": 2.5})"));
+    REQUIRE(m.ok());
+    CHECK(m->subsurface_skin);
+    CHECK(m->subsurface_radius == doctest::Approx(2.5f));
+    auto back = MaterialAsset::from_json(m->to_json());
+    REQUIRE(back.ok());
+    CHECK(back->subsurface_skin);
+    CHECK(back->subsurface_radius == doctest::Approx(2.5f));
+    CHECK(MaterialAsset{}.to_json().find("subsurface_skin") == nullptr);
+    CHECK(MaterialAsset{}.to_json().find("subsurface_radius") == nullptr);
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "subsurface_radius": 100})"));
+    REQUIRE(wild.ok());
+    CHECK(wild->subsurface_radius == doctest::Approx(4.0f));
+    MaterialAsset parent;
+    parent.subsurface_skin = true;
+    MaterialAsset child;
+    child.parent = Uuid::generate();
+    child.overrides = 0;
+    CHECK(apply_instance(parent, child).subsurface_skin); // inherited
+    child.overrides = field_bit(MaterialField::SubsurfaceSkin);
+    CHECK_FALSE(apply_instance(parent, child).subsurface_skin);
+
+    CookedModel model;
+    ModelMaterial skin;
+    skin.subsurface_skin = true;
+    skin.subsurface_radius = 1.5f;
+    model.materials.push_back(skin);
+    CookedHeader h;
+    h.kind = AssetKind::Model;
+    auto cooked = deserialize_model(serialize(h, model));
+    REQUIRE(cooked.ok());
+    REQUIRE(cooked->materials.size() == 1);
+    CHECK(cooked->materials[0].subsurface_skin);
+    CHECK(cooked->materials[0].subsurface_radius == doctest::Approx(1.5f));
+}

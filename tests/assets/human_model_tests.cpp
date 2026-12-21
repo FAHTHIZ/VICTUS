@@ -132,6 +132,7 @@ TEST_CASE("human model: a generated human validates as a character and shares th
     dark.asian = dark.caucasian = 0;
     CHECK(assets::human_skin_color(dark).r < model->materials[0].base_color.r);
     CHECK(model->materials[0].metallic == 0.0f);
+    CHECK(model->materials[0].subsurface_skin); // ADR-0587 skin profile
     // The material uses the spec's complexion (ADR-0584); defaults leave the ancestry tone.
     const math::Color tone = assets::human_skin_color(spec.phenotype);
     CHECK(model->materials[0].base_color.r == doctest::Approx(tone.r));

@@ -106,6 +106,8 @@ const char* field_key(MaterialField f) noexcept {
     case MaterialField::AntiTiling: return "anti_tiling";
     case MaterialField::MaxVertexOffset: return "max_vertex_offset";
     case MaterialField::TriplanarObject: return "triplanar_object";
+    case MaterialField::SubsurfaceSkin: return "subsurface_skin";
+    case MaterialField::SubsurfaceRadius: return "subsurface_radius";
     default: return "";
     }
 }
@@ -152,6 +154,8 @@ void MaterialAsset::copy_field(const MaterialAsset& src, MaterialField f) {
     case MaterialField::AntiTiling: anti_tiling = src.anti_tiling; break;
     case MaterialField::MaxVertexOffset: max_vertex_offset = src.max_vertex_offset; break;
     case MaterialField::TriplanarObject: triplanar_object = src.triplanar_object; break;
+    case MaterialField::SubsurfaceSkin: subsurface_skin = src.subsurface_skin; break;
+    case MaterialField::SubsurfaceRadius: subsurface_radius = src.subsurface_radius; break;
     default: break;
     }
 }
@@ -233,6 +237,10 @@ json::Value MaterialAsset::to_json() const {
         v.set("subsurface_color", floats({subsurface_color.x, subsurface_color.y, subsurface_color.z})); // omitted when off
     if (subsurface_thickness != 0.5f || (is_instance() && overrides_field(MaterialField::SubsurfaceThickness)))
         v.set("subsurface_thickness", num(subsurface_thickness));
+    if (subsurface_skin || (is_instance() && overrides_field(MaterialField::SubsurfaceSkin)))
+        v.set("subsurface_skin", subsurface_skin); // omitted when off
+    if (subsurface_radius != 1.0f || (is_instance() && overrides_field(MaterialField::SubsurfaceRadius)))
+        v.set("subsurface_radius", num(subsurface_radius));
     if (anti_tiling != 0.0f || (is_instance() && overrides_field(MaterialField::AntiTiling)))
         v.set("anti_tiling", num(anti_tiling)); // omitted when off
     if (max_vertex_offset != 0.0f || (is_instance() && overrides_field(MaterialField::MaxVertexOffset)))
@@ -274,6 +282,7 @@ Result<MaterialAsset> MaterialAsset::from_json(const json::Value& v) {
                     r.vec("sheen_color", &m.sheen_color.x, 3, 3) && r.number("sheen_roughness", m.sheen_roughness) &&
                     r.number("anisotropy", m.anisotropy) && r.number("anisotropy_rotation", m.anisotropy_rotation) &&
                     r.vec("subsurface_color", &m.subsurface_color.x, 3, 3) && r.number("subsurface_thickness", m.subsurface_thickness) &&
+                    r.boolean("subsurface_skin", m.subsurface_skin) && r.number("subsurface_radius", m.subsurface_radius) &&
                     r.number("anti_tiling", m.anti_tiling) && r.number("max_vertex_offset", m.max_vertex_offset);
     if (!ok) return make_error(ErrorCode::ParseError, r.error);
     m.emissive = {emissive[0], emissive[1], emissive[2], 1.0f};
@@ -341,6 +350,7 @@ Result<MaterialAsset> MaterialAsset::from_json(const json::Value& v) {
     for (float* ch : {&m.subsurface_color.x, &m.subsurface_color.y, &m.subsurface_color.z})
         *ch = std::isfinite(*ch) ? std::clamp(*ch, 0.0f, 1.0f) : 0.0f;
     m.subsurface_thickness = std::isfinite(m.subsurface_thickness) ? std::clamp(m.subsurface_thickness, 0.0f, 1.0f) : 0.5f;
+    m.subsurface_radius = std::isfinite(m.subsurface_radius) ? std::clamp(m.subsurface_radius, 0.25f, 4.0f) : 1.0f;
     m.anti_tiling = std::isfinite(m.anti_tiling) ? std::clamp(m.anti_tiling, 0.0f, 1.0f) : 0.0f;
     m.max_vertex_offset = std::isfinite(m.max_vertex_offset) ? std::clamp(m.max_vertex_offset, 0.0f, 100.0f) : 0.0f;
     m.anisotropy_rotation = std::isfinite(m.anisotropy_rotation) ? std::remainder(m.anisotropy_rotation, 6.2831853f) : 0.0f;

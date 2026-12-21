@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0587: Skin subsurface profile
+
+**Status:** Accepted (2026-12-22). Extends ADR-0233. Adapted from Humanoit (MIT, `src/skin/diffusion.js`).
+
+**Context.** ADR-0233's subsurface model wraps the diffuse term past the terminator by a fixed 0.5 in every colour channel. On skin this looks grey and has the same width on a fingertip as on a back. In skin, red light travels millimetres under the surface and blue barely does, so the soft red edge depends on how curved the surface is. Humanoit pre-integrates d'Eon and Luebke's six-Gaussian skin profile (GPU Gems 3, ch. 14) around circles of curvature k into a 129x65 table indexed by N.L and k.
+
+**Decision.**
+- New material option `subsurface_skin` with `subsurface_radius` (0.25..4, default 1) in material JSON, instance overrides, cooked models (format 16; older caches are recooked through the versioned cache path) and the Studio material panel (Skin Profile, Scatter Radius). MIMIC skin uses it.
+- The table is not shipped. It was regenerated offline with the same profile and fitted with a per-channel wrapped Lambert. Widths: red 0.52k, green 0.05k + 0.029k^2, blue 0.028k + 0.014k^2, with k in 1/mm (times the radius scale, capped at 1.5). For k <= 0.4 (faces, fingers) the fit is within 0.08 of the table, in units of the Lambert term; the fixed 0.5 wrap is off by 0.33 there. At k = 1.5 the worst red error is 0.13.
+- `pbr.frag` estimates k per pixel from screen-space derivatives of the interpolated normal over those of the position (as Humanoit does). This happens once per pixel outside the light loop. It needs no texture unit, which matters for the OpenGL ES path. The values go in the unused `layers.zw` of the material block, so the uniform layout is unchanged.
+- Transmission (thin parts) is unchanged and still uses `subsurface_thickness`.
+
+**Consequences.**
+- At metre scale skin has a nearly hard terminator, as real skin does; the softness appears on noses, ears, lips and fingers.
+- The curvature comes from mesh normals, so it is faceted on low-poly meshes and ignores normal-map detail.
+- Humanoit's oil film, lip coating, baked thickness and shadow-edge diffusion are not ported.
+
 ### ADR-0586: Play From Here
 
 **Status:** Accepted (2026-12-21). Completes audit E9 together with Step Frame and Time Scale (2026-12-20).

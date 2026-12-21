@@ -29,6 +29,8 @@
 //     "anisotropy_rotation": 0.0   // radians from the mesh tangent
 //     "subsurface_color": [r, g, b] // skin / wax / leaf scattering colour, linear (ADR-0233); black = none
 //     "subsurface_thickness": 0.5  // 1 = opaque body, 0 = thin (light passes through)
+//     "subsurface_skin": false     // skin profile: curvature- and colour-dependent wrap (ADR-0587)
+//     "subsurface_radius": 1.0     // skin profile curvature scale 0.25..4 (larger scatters further)
 //     "anti_tiling": 0             // 0..1 macro variation; > 0.5 adds a distant large-scale blend (ADR-0240)
 //     "max_vertex_offset": 0       // metres a shader vertex() may move vertices; grows culling bounds (ADR-0245)
 //   }
@@ -63,7 +65,7 @@ enum class MaterialField : std::uint8_t {
     EmissiveStrength, EmissiveTexture, AlphaCutoff, UvScale, UvOffset, Filter, Unlit, DoubleSided, Shader, ShaderParams,
     VertexAlpha, CoverageResponse, Blend, OcclusionStrength, ShaderTextures, Responsive, Triplanar, TriplanarSharpness,
     Clearcoat, ClearcoatRoughness, SheenColor, SheenRoughness, Anisotropy, AnisotropyRotation, SubsurfaceColor,
-    SubsurfaceThickness, AntiTiling, MaxVertexOffset, TriplanarObject, Count
+    SubsurfaceThickness, AntiTiling, MaxVertexOffset, TriplanarObject, SubsurfaceSkin, SubsurfaceRadius, Count
 };
 inline constexpr std::size_t kMaterialFieldCount = static_cast<std::size_t>(MaterialField::Count);
 [[nodiscard]] constexpr std::uint64_t field_bit(MaterialField f) noexcept { return std::uint64_t{1} << static_cast<unsigned>(f); }
@@ -104,6 +106,10 @@ struct MaterialAsset {
     // Subsurface scattering (ADR-0233): skin, wax, marble, leaves. Black = none.
     math::Vec3 subsurface_color{0, 0, 0};
     float subsurface_thickness{0.5f};
+    // Skin subsurface profile (ADR-0587): the soft terminator follows the surface's curvature and
+    // spreads red light furthest, after d'Eon's skin profile. subsurface_radius scales it.
+    bool subsurface_skin{false};
+    float subsurface_radius{1.0f};
     // Anti-tiling (ADR-0240), 0..1: world-space macro variation of the albedo that breaks visible
     // repeats; above 0.5 distant pixels also blend in a 4x larger sample of the textures. 0 = off.
     float anti_tiling{0.0f};

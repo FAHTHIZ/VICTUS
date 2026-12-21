@@ -26,7 +26,7 @@ namespace victus::assets {
 // v5: block-compressed texture variants (BC/ASTC, ADR-0047); v6: mesh LODs (ADR-0049).
 // v9: RGBA8 mip levels may be stored without pixels when a compressed variant covers them
 // (mobile export profile, ADR-0149).
-inline constexpr std::uint32_t kCookedFormatVersion = 15; // 7: morph targets, weight channels; 8: material occlusion; 10: node lights and cameras; 11: clear coat; 12: corrective shapes; 13: sheen; 14: anisotropy; 15: subsurface
+inline constexpr std::uint32_t kCookedFormatVersion = 16; // 7: morph targets, weight channels; 8: material occlusion; 10: node lights and cameras; 11: clear coat; 12: corrective shapes; 13: sheen; 14: anisotropy; 15: subsurface; 16: skin subsurface profile
 
 enum class AssetKind : std::uint8_t { Unknown = 0, Texture = 1, Model = 2, Scene = 3, Script = 4, Audio = 5, Prefab = 6, Material = 7, Shader = 8, SpriteSheet = 9, Tileset = 10, Terrain = 11, BehaviorTree = 12, Sequence = 13, StringTable = 14, AnimController = 15, Dialogue = 16 };
 [[nodiscard]] const char* to_string(AssetKind kind) noexcept;
@@ -82,6 +82,8 @@ struct ModelMaterial {
     // Subsurface (ADR-0233) from KHR_materials_diffuse_transmission (factor x colour); black = none.
     float subsurface_color[3]{0.0f, 0.0f, 0.0f};
     float subsurface_thickness{0.5f};
+    bool subsurface_skin{false};   // skin profile (ADR-0587); set by MIMIC humans, not imported
+    float subsurface_radius{1.0f};
     bool double_sided{false};
     bool unlit{false};
     // Indices into CookedModel::textures, -1 when absent.

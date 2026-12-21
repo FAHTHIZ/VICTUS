@@ -187,7 +187,7 @@ layout(set = 3, binding = 1) uniform Material {
     vec4 blend;          // x: 0 opaque, 1 alpha blended, 2 additive (volumetric fog, ADR-0119); y: ORM occlusion strength (ADR-0139),
                          // z: alpha to coverage, w: LOD cross-fade (ADR-0184; > 0 keeps dither < w, < 0 keeps dither >= -w)
     vec4 mapping;        // x: 1 = world-space triplanar mapping (ADR-0197), 2 = object space (ADR-0246); y: blend sharpness
-    vec4 layers;         // x: clear coat strength (ADR-0203), y: clear coat roughness
+    vec4 layers;         // x: clear coat strength (ADR-0203), y: clear coat roughness, z: subsurface profile (1 skin, ADR-0587), w: skin radius scale
     vec4 sheen;          // rgb: sheen colour, linear (ADR-0231, KHR_materials_sheen; 0 = none), a: sheen roughness
     vec4 anisotropy;     // x: anisotropy strength 0..1 (ADR-0232, KHR_materials_anisotropy; 0 = none), y: rotation (radians, from the tangent)
     vec4 subsurface;     // rgb: subsurface scattering colour, linear (ADR-0233; 0 = none), a: thickness 0..1
@@ -620,11 +620,25 @@ vec3 brdf_any(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic
 // and weaker as back scattering; both fade with thickness (1 = opaque, 0 = paper thin).
 const float kSubsurfaceWrap = 0.5;
 const float kSubsurfacePower = 12.234;
-// Change to the base's Lambert term (times N.L) from wrapping it; negative on the lit side.
-vec3 subsurface_wrap(vec3 N, vec3 L, vec3 radiance, vec3 albedo, float metallic) {
+// Change to the base's Lambert term (times N.L) from wrapping it; negative on the lit side. One
+// wrap width per channel: kSubsurfaceWrap for the default profile, or the skin profile's
+// curvature-dependent widths (skin_wrap_widths).
+vec3 subsurface_wrap(vec3 N, vec3 L, vec3 radiance, vec3 albedo, float metallic, vec3 w) {
     float nl = dot(N, L);
-    float wrapped = clamp((nl + kSubsurfaceWrap) / ((1.0 + kSubsurfaceWrap) * (1.0 + kSubsurfaceWrap)), 0.0, 1.0);
-    return albedo * (1.0 - metallic) * ((wrapped - max(nl, 0.0)) / PI) * radiance;
+    vec3 wrapped = clamp((vec3(nl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
+    return albedo * (1.0 - metallic) * ((wrapped - vec3(max(nl, 0.0))) / PI) * radiance;
+}
+// Skin profile (ADR-0587, adapted from Humanoit's pre-integrated d'Eon diffusion, MIT): the
+// six-Gaussian skin profile of d'Eon and Luebke (GPU Gems 3, ch. 14) integrated around a circle of
+// curvature k (1/mm) gives a per-channel diffuse falloff; red light travels millimetres, blue
+// barely. A wrapped Lambert per channel with these widths matches that table within 0.08 of
+// Lambert for k <= 0.4 (faces, fingers; the fixed 0.5 wrap is off by 0.33 there). `radius_scale`
+// multiplies the curvature (a larger value scatters further).
+vec3 skin_wrap_widths(vec3 n_geometric, vec3 p, float radius_scale) {
+    float kx = length(dFdx(n_geometric)) / max(1000.0 * length(dFdx(p)), 1e-5);
+    float ky = length(dFdy(n_geometric)) / max(1000.0 * length(dFdy(p)), 1e-5);
+    float k = min(max(kx, ky) * radius_scale, 1.5);
+    return vec3(0.52 * k, (0.05 + 0.029 * k) * k, (0.028 + 0.014 * k) * k);
 }
 // Light transmitted through the surface from L, tinted by the subsurface colour.
 vec3 subsurface_transmission(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 sss_color, float thickness) {
@@ -1447,6 +1461,10 @@ void main() {
     vec3 sss_color = max(material.subsurface.rgb, vec3(0.0));
     float sss_thickness = clamp(material.subsurface.a, 0.0, 1.0);
     bool sss = max3(sss_color) > 0.0;
+    // layers.z: subsurface profile (0 default wrap, 1 skin, ADR-0587), layers.w: skin radius scale.
+    // Derivatives are taken here, outside the per-light branches; the material is uniform per draw.
+    vec3 sss_wrap = material.layers.z > 0.5 ? skin_wrap_widths(normalize(v_normal), v_world_pos, material.layers.w)
+                                            : vec3(kSubsurfaceWrap);
     float aniso = clamp(material.anisotropy.x, 0.0, 1.0);
     vec3 Ta = vec3(1.0, 0.0, 0.0), Ba = vec3(0.0, 0.0, 1.0);
     if (aniso > 0.0) {
@@ -1479,7 +1497,7 @@ void main() {
         // The wrapped diffuse shares the surface's shadow; the transmitted light is shadowed
         // as seen from the far side (normal offset along -N), so thin leaves and ears pass
         // sunlight while a thick body still blocks it.
-        color += subsurface_wrap(N, L, sun_radiance, albedo, metallic) * sun_visibility;
+        color += subsurface_wrap(N, L, sun_radiance, albedo, metallic, sss_wrap) * sun_visibility;
         float through = shadow_factor(-N, L, baked_sun) * cloud_shadow(L);
         color += subsurface_transmission(N, V, L, sun_radiance, sss_color, sss_thickness) * through;
     }
@@ -1519,7 +1537,7 @@ void main() {
                                                           : brdf_any(N, V, Ld, radiance, albedo, metallic, roughness, Ta, Ba, aniso);
             lit = with_sheen(lit, N, V, Ld, radiance, sheen_color, sheen_roughness, sheen_scale);
             if (sss)
-                lit += subsurface_wrap(N, Ld, radiance, albedo, metallic) +
+                lit += subsurface_wrap(N, Ld, radiance, albedo, metallic, sss_wrap) +
                        subsurface_transmission(N, V, Ld, radiance, sss_color, sss_thickness);
             color += with_coat(lit, Nc, V, Ld, radiance, coat, coat_roughness);
         }

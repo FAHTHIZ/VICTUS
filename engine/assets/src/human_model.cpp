@@ -220,6 +220,7 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
     skin.subsurface_color[0] = 0.32f; // the starter characters' diffuse transmission
     skin.subsurface_color[1] = 0.32f * 0.36f;
     skin.subsurface_color[2] = 0.32f * 0.24f;
+    skin.subsurface_skin = true; // curvature- and colour-dependent terminator (ADR-0587)
     model.materials.push_back(skin);
 
     ModelMesh body;
