@@ -3047,6 +3047,30 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0571: Physics panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Physics 3D and 2D (Jolt and the 2D solver) had no tool in Studio beyond View > Colliders and Project Settings > Physics layers. Making an object fall meant adding a Collider and a Rigidbody by hand and picking a shape that matched the mesh. Common mistakes failed silently: a Rigidbody without a Collider on the same object is ignored, a stretched sphere stays round, a dynamic mesh collider becomes a convex hull, and a Joint can point at a deleted object. The Systems catalogue listed both physics systems with no tool.
+
+**Decision.**
+- A new Physics panel (Window > Debug, Default and Level Design workspaces, Systems > Physics 3D / Physics 2D) has four parts.
+- Selected object: states what the selection is now (not physical, solid, falling prop, trigger zone or moving platform). Four presets (`Editor::make_physical`, `PhysicsPreset`) apply as one undo step:
+  - Solid: a static collider.
+  - Falling prop: a dynamic body.
+  - Trigger zone: an overlap-only collider, no body.
+  - Moving platform: a kinematic body.
+- Presets fit the collider to the object's mesh. Sphere and cylinder primitives get the matching shape and planes a thin box. Models get the exact mesh when static and a convex hull when moving or a trigger. A collider the user already shaped is kept, and only what the preset needs changes.
+- In this scene: counts of falling and scripted bodies, solid colliders, triggers, joints, characters, vehicles, cloth and 2D bodies, colliders and characters. It has a "Show colliders" switch and a shortcut to the collision layers in Project Settings. During Play it adds awake bodies, contacts, step time, pending shape builds and cloth particles from `PhysicsWorld::stats()`.
+- Moving bodies: a clipped, selectable table of every dynamic and kinematic body (3D and 2D) with its mass.
+- Problems (`physics_report().problems`): plain sentences, each with Select. They cover bodies without colliders (3D and 2D), mesh or convex colliders with no mesh, dynamic mesh colliders, round colliders on non-uniformly scaled objects, dynamic bodies without positive mass, objects with both 3D and 2D bodies, joints without a body or with a missing or bodiless target, and vehicles without a dynamic chassis.
+
+**Evidence.** `editor: Physics panel makes objects physical in one undo step and explains what will not behave (ADR-0571)` in `victus_editor_tests`.
+
+**Consequences.**
+- Presets fit unit primitives and whole meshes. Collider size and offset for imported models come from the mesh, so a model whose pivot is far from its geometry still needs Inspector tweaks.
+- There is no in-panel simulate-while-editing ("drop test"), mass and centre-of-mass visualisation, or joint gizmo yet.
+
 ### ADR-0570: Navigation panel in Studio
 
 **Status:** Accepted (2026-12-21).

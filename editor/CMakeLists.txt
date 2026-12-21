@@ -40,6 +40,7 @@ add_library(victus_editor_core STATIC
     src/hair_panel.cpp
     src/face_panel.cpp
     src/navigation_panel.cpp
+    src/physics_panel.cpp
     src/launcher.cpp
     src/workspace.cpp
     src/problems.cpp
