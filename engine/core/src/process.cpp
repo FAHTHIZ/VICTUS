@@ -149,6 +149,25 @@ Result<std::optional<std::string>> ChildProcess::read_bytes(std::size_t count, i
     }
 }
 
+Result<std::optional<std::string>> ChildProcess::read_to_end(int timeout_ms) {
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_ms < 0 ? 0 : timeout_ms);
+    for (;;) {
+        if (buffer_.size() > max_line_)
+            return make_error(ErrorCode::LimitExceeded, std::format("child output exceeds {} bytes", max_line_));
+        if (eof_) {
+            std::string out = std::move(buffer_);
+            buffer_.clear();
+            return std::optional<std::string>(std::move(out));
+        }
+        const int wait = timeout_ms < 0 ? -1 : remaining_ms(deadline);
+        Status err;
+        if (!fill(wait, err)) {
+            if (!err) return std::move(err).error();
+            if (timeout_ms >= 0 && Clock::now() >= deadline) return std::optional<std::string>{};
+        }
+    }
+}
+
 Result<std::optional<std::string>> ChildProcess::read_line(int timeout_ms) {
     const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_ms < 0 ? 0 : timeout_ms);
     std::size_t scanned = 0;
@@ -202,7 +221,8 @@ Result<std::unique_ptr<ChildProcess>> ChildProcess::spawn(const LaunchOptions& o
         return make_error(ErrorCode::IoError, "CreatePipe failed: " + last_error_text());
     SetHandleInformation(in_w, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
-    HANDLE err = o.discard_stderr ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr)
+    HANDLE err = o.stderr_to_stdout ? out_w
+                 : o.discard_stderr ? CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr)
                                   : GetStdHandle(STD_ERROR_HANDLE);
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -221,7 +241,7 @@ Result<std::unique_ptr<ChildProcess>> ChildProcess::spawn(const LaunchOptions& o
                                    cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
     CloseHandle(in_r);
     CloseHandle(out_w);
-    if (o.discard_stderr && err != INVALID_HANDLE_VALUE) CloseHandle(err);
+    if (!o.stderr_to_stdout && o.discard_stderr && err != INVALID_HANDLE_VALUE) CloseHandle(err);
     if (!ok) {
         CloseHandle(in_w);
         CloseHandle(out_r);
@@ -353,7 +373,8 @@ Result<std::unique_ptr<ChildProcess>> ChildProcess::spawn(const LaunchOptions& o
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, in_pipe[0], 0);
     posix_spawn_file_actions_adddup2(&fa, out_pipe[1], 1);
-    if (o.discard_stderr) posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    if (o.stderr_to_stdout) posix_spawn_file_actions_adddup2(&fa, out_pipe[1], 2);
+    else if (o.discard_stderr) posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addclose(&fa, in_pipe[0]);
     posix_spawn_file_actions_addclose(&fa, out_pipe[1]);
 #if defined(__GLIBC__) && ((__GLIBC__ > 2) || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))

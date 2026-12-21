@@ -3047,6 +3047,68 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0580: Version Control panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item V1 (P1). Studio had no view of git: people committed from a terminal, could not see which scenes they had changed or what changed inside them, and a pull under an open scene left Studio showing stale data that a later save would overwrite. Unity and Unreal ship source-control panels; ADR-0578 made scene merges structural, so a panel is the natural next step.
+
+**Decision.**
+- `project/vcs.hpp` drives the `git` program through `core/process` (no shell, no libgit2): `run_git` (stdout and stderr together, timeout), `parse_git_status` for `git status --porcelain=v1 -b` (branch, upstream, ahead/behind, renames, C-quoted paths, conflicts), `vcs_status`, `vcs_head_text` (`git cat-file blob HEAD:path`), `vcs_init` (init + merge driver), `vcs_commit` (stage the given paths or everything, refuse empty messages and `..`/option-like paths), `vcs_pull` (`--ff-only`, `credential.interactive=never`; diverged branches are reported, not merged), `vcs_discard` (`git restore` for tracked files, delete for new ones).
+- `process::ChildProcess::read_to_end` and `LaunchOptions::stderr_to_stdout` were added so git's messages (for example a missing user.name) reach the user and output without a final newline is not lost.
+- `scene::diff_documents` reuses the merge's identity rules for a two-way summary: added, removed and changed elements by label, with the changed fields of each element; reorders are not changes.
+- Window > Version Control shows the branch and sync state, the changed files with checkboxes, the selected file's structural change list, a commit box, Pull (background thread, refused while the scene is unsaved or playing; reopens the scene when its file changed), Discard with a confirmation popup, and buttons to start git and register the merge driver. Status refreshes when the panel opens, after each action and every 5 s while it is shown.
+
+**Alternatives.** libgit2 would add a large dependency, its own credential handling and a second implementation of git's behaviour; the git program is what users and CI already have. A line diff view was left out: scene JSON line diffs are what this panel exists to replace.
+
+**Evidence.** `victus_project_tests` `vcs:` cases (attributes block, porcelain parsing, and a real git run: init, status outside and inside a repository, commit of all and of chosen files, HEAD text, discard, push to a bare remote, pull up to date, fast-forward pull, refused diverged pull). `victus_scene_tests` `merge: two-way diff ...`. `victus_core_tests` `process: read_to_end ...`. `victus_editor_tests` `editor: Version Control panel ...` on llvmpipe Vulkan starts git in a new project, commits, checks the scene diff names the new cube, discards and reopens, refuses a pull with unsaved edits and pulls a teammate's entity into the open scene.
+
+**Consequences.**
+- Status and commit block the UI thread for as long as git takes; fine for typical projects, noticeable on very large repositories (KNOWN_LIMITATIONS).
+- Push, branches, history and conflict resolution remain git-tool work.
+
+### ADR-0579: Clip event markers in the Studio controller editor
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item A2 (P1). The runtime fires `AnimationEvent`s at clip markers that a `.vanim` controller declares (ADR-0321), and scripts react to them (footsteps, hit frames, sounds), but Studio could not add or move a marker: authors had to edit the JSON by hand and guess normalized positions. Unity and Unreal place events on a clip timeline.
+
+**Decision.**
+- `animation/controller_edit.hpp` gains `clip_markers` (indices of a clip's markers by position), `unique_marker_name` (per clip), `add_marker` (normalized position, clamped to 0..1), `set_marker` and `remove_marker`, with the same rules the loader applies: non-empty clip and name, names up to 256 bytes, exactly one of `at` or `time`, at most `Controller::kMaxMarkers`. `marker_position` maps either form to 0..1 for a clip length.
+- The controller editor's state details get an "Events" section for the clips the selected state plays (its clip, or each blend point's clip). A strip shows a draggable tick per normalized marker and the preview's playhead when that state is playing; the list edits name, position (slider for `at`, seconds for `time`) and deletes. "Add Event at Playhead" places a marker where the preview is, otherwise at the middle.
+- Markers belong to the whole controller (every layer sees them), so they are base edits whichever layer is shown. A drag is one undo step through the editor's existing controller undo history.
+
+**Alternatives.** A per-clip timeline window would need clip lengths and frame snapping the editor does not have yet; the controller document is where markers live today, and imported clips do not carry markers (KNOWN_LIMITATIONS), so editing them in the controller covers every source.
+
+**Evidence.** `victus_animation_tests` `controller edit: clip markers ...` covers add, clamp, per-clip unique names, ordering, both position forms, refused edits and round trips. `victus_editor_tests` `studio controller editor: the Events section ...` on llvmpipe Vulkan adds two events, draws the section (listed count checked), renames and moves one with undo and redo, refuses a bad index, saves and reads the markers back from the file.
+
+**Consequences.**
+- Time markers are not drawn on the strip, since the editor does not know the clip length; they are edited in seconds in the list.
+- No snapping to frames, no event payloads beyond the name, and no scrubbing from the strip; the preview's own controls drive the playhead.
+
+### ADR-0578: Structural three-way merge for scenes and JSON assets
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item V3 (P1). Scenes, prefabs and most assets are pretty-printed JSON, so git merges them line by line. Two people who touch neighbouring lines of one scene (one renames the Player, the other adds a component to it) get a text conflict with markers inside JSON, which beginners cannot resolve and which breaks the file. Unity ships UnityYAMLMerge (Smart Merge) for the same reason. Entities already carry stable uuids, so a structural merge is reliable.
+
+**Decision.**
+- `scene::merge_documents(base, ours, theirs)` merges the JSON tree. Objects merge per key. Arrays of objects merge by identity: `uuid`, else `id`, `name`, `key`, else a prefab override's `component` + `field`, when every element has a unique one. Arrays of unique strings merge as sets. Everything else, including numeric vectors such as `position`, is atomic.
+- One-sided reorders are kept; elements only one side added go after their neighbour from that side. Both sides reordering differently is a conflict.
+- In uuid-keyed arrays with `parent` links, the merge keeps parents before children, re-attaches an element whose parent was deleted to the nearest surviving ancestor (reported as `parent deleted`), and breaks parent cycles created by two re-parents (reported). The scene loader rejects missing parents, so an unrepaired merge would not open.
+- Conflicts never stop the merge. Each records its kind (both changed, both added, changed and deleted, parent deleted), a readable path and the three values. The merged document keeps ours (or theirs with `MergePrefer::Theirs`). Documents with different `format` are refused.
+- `victus merge <base> <ours> <theirs> [--output] [--prefer] [--report] [--name] [--dry-run]` exits 0 clean, 1 with conflicts (git then leaves the file unmerged for review) and 2 when the inputs cannot be merged structurally. Non-JSON input falls back to `git merge-file` with markers.
+- `project::install_merge_driver` (CLI `victus merge install`) adds a marked block to `.gitattributes` and sets `merge.victus.name/driver` in the clone's local git config. Git does not let a repository configure a driver itself, so every clone runs it once. `Project::create` writes the `.gitattributes` block, which is harmless until the driver is configured.
+
+**Alternatives.** A line merge with JSON-aware conflict markers still produces invalid JSON. Merging in Studio alone would not help command-line and CI users. libgit2 would add a dependency for something git already does through `.gitattributes`.
+
+**Evidence.** `victus_scene_tests` `merge:` cases cover field and entity merges, conflicts and paths, delete versus edit, orphan re-parenting, parent order, reorders, overrides, no base, bad input, cycles, and a round trip through the Scene API that loads the merged scene. The `victus_cli_merge` ctest runs the CLI, the text fallback, `merge install`, and a real `git merge` of two branches whose edits sit on neighbouring lines. That merge resolves only through the driver.
+
+**Consequences.**
+- Merged files are re-written by the engine's JSON writer. Hand-formatted files get engine formatting after a merge.
+- Vectors are merged whole: if one person changes x and the other z of the same position, that is a conflict.
+- Conflicts are reviewed from the terminal output or the `--report` JSON. A Studio view for conflicts and a version-control panel (audit V1) are follow-ups.
+
 ### ADR-0577: Prefab mode in Studio
 
 **Status:** Accepted (2026-12-21).

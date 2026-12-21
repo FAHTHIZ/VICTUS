@@ -43,6 +43,7 @@ add_library(victus_editor_core STATIC
     src/prefab_stage.cpp
     src/physics_panel.cpp
     src/gameplay_panel.cpp
+    src/vcs_panel.cpp
     src/launcher.cpp
     src/workspace.cpp
     src/problems.cpp

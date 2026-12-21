@@ -4,7 +4,9 @@
 // transitions and their conditions, parameters), keeps its own undo history of controller
 // snapshots, shows why the controller would not load, and on Save writes the file and reloads it
 // in the edit preview and the play session. Layers and bone masks are edited too (ADR-0489), and
-// a node graph shows and arranges the states (ADR-0492); twists and markers stay file edits.
+// a node graph shows and arranges the states (ADR-0492), and the selected state's clips get an
+// Events section that adds, moves, renames and deletes clip markers (ADR-0579); twists stay file
+// edits.
 #include "victus/editor/editor.hpp"
 
 #include "victus/animation/controller_edit.hpp"
@@ -505,6 +507,7 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
             });
         ImGui::PopID();
     }
+    draw_controller_events(whole, st);
 
     // transitions out of the selected state, then the any-state transitions into it
     if (ImGui::CollapsingHeader("Transitions##edit", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -964,6 +967,96 @@ void Editor::draw_controller_graph(const Controller& c, std::int32_t layer, bool
         }
         ImGui::EndPopup();
     }
+}
+
+// Clip markers of the clips the selected state plays (ADR-0579). Markers belong to the whole
+// controller (every layer sees them), so these are base edits whichever machine is shown.
+void Editor::draw_controller_events(const Controller& whole, const animation::ControllerState& st) {
+    ctrl_events_drawn_ = 0;
+    std::vector<std::string> clips;
+    if (st.motion == MotionType::Clip) {
+        if (!st.clip.empty()) clips.push_back(st.clip);
+    } else {
+        for (const auto& p : st.points)
+            if (!p.clip.empty() && std::find(clips.begin(), clips.end(), p.clip) == clips.end()) clips.push_back(p.clip);
+    }
+    if (clips.empty()) return;
+    if (!ImGui::CollapsingHeader("Events###clipevents", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    auto apply_base = [&](auto&& fn) { (void)edit_controller(std::forward<decltype(fn)>(fn)); };
+    ImGui::PushID("events");
+    ImGui::TextDisabled("Fired as playback passes the point (scripts: entity:anim_events()).");
+    for (const std::string& clip : clips) {
+        ImGui::PushID(clip.c_str());
+        const std::vector<std::size_t> idx = animation::clip_markers(whole, clip);
+        if (clips.size() > 1) ImGui::SeparatorText(clip.c_str());
+        // Timeline strip: one tick per normalized marker; drag a tick to move it, the live
+        // playhead shows where the preview is.
+        const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
+        const float h = 22.0f;
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(o, {o.x + w, o.y + h}, IM_COL32(40, 42, 48, 255), 3.0f);
+        dl->AddRect(o, {o.x + w, o.y + h}, IM_COL32(80, 84, 96, 255), 3.0f);
+        if (!ctrl_live_state_.empty() && ctrl_live_state_ == st.name) {
+            const float t = ctrl_live_time_ - std::floor(ctrl_live_time_);
+            dl->AddLine({o.x + t * w, o.y}, {o.x + t * w, o.y + h}, IM_COL32(120, 200, 255, 255), 1.5f);
+        }
+        for (const std::size_t mi : idx) {
+            const animation::ControllerMarker& m = whole.markers[mi];
+            if (m.at < 0) continue; // time markers need the clip length; edited in the list
+            ImGui::PushID(static_cast<int>(mi));
+            const float x = o.x + m.at * w;
+            ImGui::SetCursorScreenPos({x - 4.0f, o.y});
+            ImGui::InvisibleButton("##tick", {8.0f, h});
+            const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            float at = m.at;
+            if (ImGui::IsItemActive()) at = std::clamp((ImGui::GetIO().MousePos.x - o.x) / w, 0.0f, 1.0f);
+            controller_live_edit([&](Controller& x2) { x2.markers[mi].at = at; });
+            dl->AddTriangleFilled({x - 5.0f, o.y + 2.0f}, {x + 5.0f, o.y + 2.0f}, {x, o.y + 9.0f},
+                                  hot ? IM_COL32(255, 220, 120, 255) : IM_COL32(240, 170, 60, 255));
+            dl->AddLine({x, o.y + 2.0f}, {x, o.y + h - 2.0f}, hot ? IM_COL32(255, 220, 120, 255) : IM_COL32(240, 170, 60, 200), 1.5f);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s at %.3f", m.name.c_str(), static_cast<double>(m.at));
+            ImGui::PopID();
+        }
+        ImGui::SetCursorScreenPos({o.x, o.y + h + ImGui::GetStyle().ItemSpacing.y});
+        ImGui::Dummy({0, 0});
+        for (const std::size_t mi : idx) {
+            const animation::ControllerMarker& m = whole.markers[mi];
+            ++ctrl_events_drawn_;
+            ImGui::PushID(static_cast<int>(mi) + 100000);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+            std::string name = m.name;
+            if (ImGui::InputText("##name", &name, ImGuiInputTextFlags_EnterReturnsTrue) || (ImGui::IsItemDeactivatedAfterEdit() && name != m.name))
+                apply_base([&](Controller& x2) {
+                    animation::ControllerMarker v = x2.markers[mi];
+                    v.name = name;
+                    return animation::set_marker(x2, mi, v);
+                });
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 30.0f));
+            if (m.at >= 0) {
+                float at = m.at;
+                ImGui::SliderFloat("##at", &at, 0.0f, 1.0f, "%.3f");
+                controller_live_edit([&](Controller& x2) { x2.markers[mi].at = std::clamp(at, 0.0f, 1.0f); });
+            } else {
+                float time = m.time;
+                ImGui::DragFloat("##time", &time, 0.005f, 0.0f, FLT_MAX, "%.3f s");
+                controller_live_edit([&](Controller& x2) { x2.markers[mi].time = std::max(0.0f, time); });
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) apply_base([&](Controller& x2) { return animation::remove_marker(x2, mi); });
+            ImGui::PopID();
+        }
+        const bool here = !ctrl_live_state_.empty() && ctrl_live_state_ == st.name;
+        if (ImGui::Button(here ? "Add Event at Playhead" : "Add Event")) {
+            const float at = here ? ctrl_live_time_ - std::floor(ctrl_live_time_) : 0.5f;
+            apply_base([&](Controller& x2) {
+                return as_status(animation::add_marker(x2, clip, animation::unique_marker_name(x2, clip, "Event"), at));
+            });
+        }
+        ImGui::PopID();
+    }
+    ImGui::PopID();
 }
 
 void Editor::controller_live_edit(const std::function<void(Controller&)>& fn) {

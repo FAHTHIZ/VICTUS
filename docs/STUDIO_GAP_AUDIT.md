@@ -56,7 +56,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
-| V1 | No version-control view | No git integration in `editor/src` | P1 | Changed files with status, scene-aware diff summary, commit and pull from Studio |
+| V1 | Done (ADR-0580, 2026-12-21). No version-control view | Window > Version Control: status, scene-aware change summary, commit, pull, discard (`editor/src/vcs_panel.cpp`) | P1 | Changed files with status, scene-aware diff summary, commit and pull from Studio |
 | V2 | No real-time collaboration | KNOWN_LIMITATIONS "Studio collaboration: Missing" | P2 | See docs/COLLABORATION.md |
 
 ### UI critique
@@ -145,7 +145,7 @@ How to read the tables:
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
 | A1 | Keyframe clip editor (dopesheet and curves for character and property clips) | Yes ([Animation window](https://docs.unity3d.com/Manual/AnimationEditorGuide.html)) | Yes ([Animation Sequence Editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-sequence-editor-in-unreal-engine)) | Yes ([animation editor](https://docs.godotengine.org/en/stable/tutorials/animation/introduction.html)) | **Partial.** The Sequencer has record-key and a curve editor for `.vseq` property tracks (`editor/src/sequencer_panel.cpp`, ADR-0190); the Animation window drives controllers only (`editor/src/animation_panel.cpp:2-5`); no editor for skeletal clips | P1 | L |
-| A2 | Animation events / notifies authored on clips | Yes ([Animation Events](https://docs.unity3d.com/Manual/script-AnimationWindowEvent.html)) | Yes ([Notifies](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine)) | Yes (method tracks) | **Partial.** The runtime fires `AnimationEvent` at clip markers (`engine/animation/include/victus/animation/animation.hpp:61`, :189); Studio cannot add or move markers (`rg -i marker editor/src` finds only safe mode) | P1 | M |
+| A2 | Animation events / notifies authored on clips | Yes ([Animation Events](https://docs.unity3d.com/Manual/script-AnimationWindowEvent.html)) | Yes ([Notifies](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine)) | Yes (method tracks) | **Done (ADR-0579).** The controller editor's Events section adds, drags, renames and deletes clip markers (`editor/src/controller_editor.cpp` `draw_controller_events`; `engine/animation/include/victus/animation/controller_edit.hpp`); time-based markers are not drawn on the strip | P1 | M |
 | A3 | Retargeting UI (source/target rig, pose fix-up, batch) | Yes (Humanoid avatar) | Yes ([IK Retargeter](https://dev.epicgames.com/documentation/en-us/unreal-engine/ik-rig-animation-retargeting-in-unreal-engine)) | Yes ([retargeting](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/retargeting_3d_skeletons.html)) | **Partial.** Engine API `engine/animation/include/victus/animation/retarget.hpp`; no Studio UI (`rg -i retarget editor/src` finds only a description string in `studio_systems.cpp:53`); bones matched by name, no bone-map editor (KNOWN_LIMITATIONS IK row) | P2 | M |
 | A4 | Scrub a single clip on the selected character | Yes | Yes | Yes | **Partial.** Animation window Preview runs the whole controller in place (`editor/src/animation_panel.cpp:3-5`) | P2 | S |
 | A5 | Controller graph edge/box selection and snapping | Yes | Yes | Yes | **Partial.** Node graph without edge/box selection or snapping (KNOWN_LIMITATIONS Animation row; `editor/src/controller_editor.cpp`) | P2 | S |
@@ -180,8 +180,8 @@ How to read the tables:
 
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
-| V1 | Version-control view (status, diff, commit) | Yes ([VCS integrations](https://docs.unity3d.com/Manual/Versioncontrolintegration.html)) | Yes ([Source Control](https://dev.epicgames.com/documentation/en-us/unreal-engine/source-control-in-unreal-engine)) | Add-on ([VCS](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html)) | **Missing**, see V1 above (`rg -i "git status\|libgit2\|perforce"` in `editor/` empty) | P1 | M |
-| V3 | Scene and prefab merge tool (semantic JSON merge) | Yes (Smart Merge) | Partial (diff) | No | **Missing** (`rg -i merge` finds only website text); scenes are text JSON, so this is very feasible | P1 | M |
+| V1 | Version-control view (status, diff, commit) | Yes ([VCS integrations](https://docs.unity3d.com/Manual/Versioncontrolintegration.html)) | Yes ([Source Control](https://dev.epicgames.com/documentation/en-us/unreal-engine/source-control-in-unreal-engine)) | Add-on ([VCS](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html)) | **Done (ADR-0580).** `editor/src/vcs_panel.cpp`, `project/vcs.hpp`; no push, branches or history yet; was missing, see V1 above (`rg -i "git status\|libgit2\|perforce"` in `editor/` empty) | P1 | M |
+| V3 | Scene and prefab merge tool (semantic JSON merge) | Yes (Smart Merge) | Partial (diff) | No | **Done (ADR-0578, 2026-12-21).** `victus merge` structural three-way merge as a git merge driver (`engine/scene/src/merge.cpp`, `victus merge install`, `.gitattributes` in new projects); no Studio conflict view yet | P1 | M |
 | V4 | File locking for binary assets (Git LFS locks) | Yes (Plastic/Perforce) | Yes | No | **Missing** | P2 | M |
 | V2 | Real-time multi-user editing | Partial | Yes ([Multi-User Editing](https://dev.epicgames.com/documentation/en-us/unreal-engine/multi-user-editing-in-unreal-engine)) | No | **Missing**, see V2 above | P2 | L |
 
@@ -217,7 +217,7 @@ Ranked by daily usability and reliability for teams (lost work, wrong results, s
 6. **V1 + V3** Version-control view and a scene/prefab JSON merge tool, no VCS code in `editor/`. M.
 7. **D5** Attach the Profiler to an exported player or device, `editor/src/profiler_panel.cpp`. M.
 8. **S3 + S4** String table editor and Play in another locale with pseudo-localization (both done: S3 ADR-0562, S4 ADR-0561), `editor/src/editor.cpp:1621`. M.
-9. **A2** Animation event markers in Studio, `engine/animation/include/victus/animation/animation.hpp:61`. M.
+9. ~~**A2** Animation event markers in Studio~~ Done (ADR-0579).
 10. **T1** Heightmap import/export, `engine/terrain/include/victus/terrain/terrain.hpp`. S.
 11. **E8** Game view resolution and aspect presets, `editor/src/panels.cpp` ~1220. M.
 12. **E5** Grid size and snap settings done (ADR-0563); vertex snap remains. M.

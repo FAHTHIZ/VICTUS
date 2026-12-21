@@ -42,6 +42,7 @@ victus_add_test(victus_ecs_tests
 
 victus_add_test(victus_scene_tests
     SOURCES
+        scene/merge_tests.cpp
         scene/migration_tests.cpp
         scene/prefab_nested_tests.cpp
         scene/prefab_removed_tests.cpp scene/prefab_element_tests.cpp
@@ -81,6 +82,7 @@ if(VICTUS_WITH_GRAPHICS)
 victus_add_test(victus_project_tests
     SOURCES
         project/project_tests.cpp
+        project/vcs_tests.cpp
     DEPS VICTUS::Project VICTUS::Assets
     LABELS project)
 
@@ -314,6 +316,15 @@ add_test(NAME victus_cli_sprites
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_sprites
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/sprites_smoke.cmake)
 set_tests_properties(victus_cli_sprites PROPERTIES LABELS "cli")
+
+# `victus merge` and `victus merge install` (ADR-0578), including a real `git merge` through the
+# driver when git is installed. No GPU needed.
+add_test(NAME victus_cli_merge
+    COMMAND ${CMAKE_COMMAND}
+        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_merge
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/merge_smoke.cmake)
+set_tests_properties(victus_cli_merge PROPERTIES LABELS "cli")
 
 # `victus skeleton` on the embedded Orion (ADR-0206): bone list, layout hash and the LBS/DQS
 # deformation check. No GPU needed.

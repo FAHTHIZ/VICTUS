@@ -38,6 +38,9 @@
 #include "victus/plugin/plugin.hpp"
 #include "victus/project/project.hpp"
 #include "victus/project/characters.hpp"
+#include "victus/project/vcs.hpp"
+#include "victus/scene/merge.hpp"
+#include "victus/core/process.hpp"
 #include "victus/assets/correctives.hpp"
 #include "victus/assets/importers.hpp"
 #include "victus/assets/human_model.hpp"
@@ -131,6 +134,8 @@ constexpr const char* kUsage =
     "  skeleton <model|orion|nova|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
+    "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
+    "  merge install [project]                                    use `victus merge` as git's merge driver for VICTUS files (ADR-0578)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
     "\n"
@@ -2386,6 +2391,109 @@ int cmd_debug_adapter(const std::vector<std::string>& a) {
     std::_Exit(0);
 }
 
+
+// `victus merge` (ADR-0578): three-way merge of VICTUS JSON documents, usable as a git merge
+// driver. Exit 0 when clean, 1 with conflicts (merged file written, ours kept at each conflict
+// unless --prefer theirs), 2 when the inputs cannot be merged structurally.
+int cmd_merge_install(const std::vector<std::string>& a) {
+    cli::Parser p("victus merge install", "Route VICTUS files to `victus merge` in this project's git repository");
+    p.positional("project", "project folder (default: current folder)");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    std::error_code ec;
+    const fs::Path root = std::filesystem::absolute(p.has("project") ? fs::Path(p.get("project")) : fs::Path("."), ec);
+    if (ec || !std::filesystem::is_directory(root, ec)) return error("not a folder: " + root.string());
+    auto r = project::install_merge_driver(root, fs::executable_path());
+    if (!r) return error(r.error().message);
+    std::printf("%s .gitattributes\n%s\n", r->attributes_changed ? "updated" : "kept", r->message.c_str());
+    return r->git_configured ? 0 : 1;
+}
+
+// Line-based fallback when a side is not a JSON document: git's own merge with conflict markers.
+int merge_text_fallback(const std::string& base, const std::string& ours, const std::string& theirs, const std::string& output) {
+    auto git = process::find_executable("git");
+    if (!git) return 2;
+    process::LaunchOptions o;
+    o.args = {*git, "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "theirs", ours, base, theirs};
+    o.discard_stderr = true;
+    auto child = process::ChildProcess::spawn(o);
+    if (!child) return 2;
+    std::string text;
+    for (;;) {
+        auto line = (*child)->read_line(30000);
+        if (!line || !*line) break;
+        text += **line;
+        text += '\n';
+    }
+    const auto code = (*child)->wait(30000);
+    if (!code || *code < 0 || *code > 127) return 2;
+    if (!fs::write_text_atomic(output, text)) return 2;
+    return *code == 0 ? 0 : 1;
+}
+
+int cmd_merge(const std::vector<std::string>& a) {
+    if (!a.empty() && a[0] == "install") return cmd_merge_install(std::vector<std::string>(a.begin() + 1, a.end()));
+    cli::Parser p("victus merge",
+                  "Three-way merge of scenes, prefabs and other VICTUS JSON files by object and field (git merge driver)");
+    p.positional("base", "common ancestor (may be empty or missing when both sides added the file)", true)
+        .positional("ours", "our version (git's %A)", true)
+        .positional("theirs", "their version (git's %B)", true)
+        .option("output", "write the merged document here (default: overwrite <ours>)")
+        .option("prefer", "value kept at a conflict: ours or theirs", "ours")
+        .option("report", "write the conflicts as JSON to this file")
+        .option("name", "file name to show in messages (git's %P)")
+        .flag("dry-run", "report conflicts without writing anything");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help()), 2;
+    const std::string prefer = p.get("prefer");
+    if (prefer != "ours" && prefer != "theirs") return error("--prefer must be ours or theirs"), 2;
+    const std::string output = p.has("output") ? p.get("output") : p.get("ours");
+    const std::string label = p.has("name") ? p.get("name") : p.get("ours");
+
+    auto read_doc = [](const std::string& path, bool optional, json::Value& out, std::string& why) {
+        std::error_code ec;
+        if (optional && !std::filesystem::exists(path, ec)) return true;
+        auto text = fs::read_text(path);
+        if (!text) return why = text.error().message, false;
+        if (optional && text->find_first_not_of(" \t\r\n") == std::string::npos) return true;
+        auto doc = json::parse(*text);
+        if (!doc) return why = path + ": " + doc.error().message, false;
+        out = std::move(*doc);
+        return true;
+    };
+    json::Value base, ours, theirs;
+    std::string why;
+    if (!read_doc(p.get("base"), true, base, why) || !read_doc(p.get("ours"), false, ours, why) ||
+        !read_doc(p.get("theirs"), false, theirs, why)) {
+        std::fprintf(stderr, "victus merge: %s is not a JSON document (%s); falling back to a line merge\n", label.c_str(), why.c_str());
+        if (p.has("dry-run")) return 2;
+        return merge_text_fallback(p.get("base"), p.get("ours"), p.get("theirs"), output);
+    }
+    scene::MergeOptions options;
+    options.prefer = prefer == "theirs" ? scene::MergePrefer::Theirs : scene::MergePrefer::Ours;
+    auto r = scene::merge_documents(base, ours, theirs, options);
+    if (!r) return error(label + ": " + r.error().message), 2;
+    const auto& st = r->stats;
+    if (!p.has("dry-run")) {
+        if (auto w = fs::write_text_atomic(output, json::stringify(r->merged, true) + "\n"); !w)
+            return error("cannot write " + output + ": " + w.error().message), 2;
+    }
+    if (p.has("report")) {
+        if (auto w = fs::write_text_atomic(p.get("report"), json::stringify(scene::merge_report(*r), true) + "\n"); !w)
+            return error("cannot write " + p.get("report") + ": " + w.error().message), 2;
+    }
+    if (r->clean()) {
+        std::printf("victus merge: %s merged cleanly (%zu changes from ours, %zu from theirs, %zu objects added, %zu removed)\n",
+                    label.c_str(), st.changes_from_ours, st.changes_from_theirs, st.elements_added, st.elements_removed);
+        return 0;
+    }
+    std::fprintf(stderr, "victus merge: %s has %zu conflict(s); kept %s at each:\n%s", label.c_str(), r->conflicts.size(),
+                 prefer.c_str(), scene::describe_conflicts(r->conflicts).c_str());
+    std::fprintf(stderr, "Review them, then `git add` the file. To take the other side everywhere, run\n"
+                         "  victus merge <base> <ours> <theirs> --prefer %s\n",
+                 prefer == "ours" ? "theirs" : "ours");
+    return 1;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2429,6 +2537,7 @@ int main(int argc, char** argv) {
     if (cmd == "bake-lighting") return cmd_bake_lighting(args);
     if (cmd == "library") return cmd_library(args);
     if (cmd == "crash-test") return cmd_crash_test(args);
+    if (cmd == "merge") return cmd_merge(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "human") return cmd_human(args);

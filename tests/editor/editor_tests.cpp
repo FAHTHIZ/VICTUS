@@ -5,6 +5,7 @@
 #include "../render/gpu_fixture.hpp"
 #include "victus/gameui/localization.hpp"
 #include "victus/editor/editor.hpp"
+#include "victus/core/process.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/gameplay/capture.hpp"
 #include "victus/editor/undo.hpp"
@@ -4647,4 +4648,112 @@ TEST_CASE("editor: Gameplay panel edits game rules, tags and attributes in undo 
     ed.clear_selection();
     h.frames(1);
     CHECK(std::string_view(editor::panel_title(editor::Panel::Gameplay)) == "Gameplay");
+}
+
+TEST_CASE("editor: Version Control panel starts git, summarises scene changes, commits, pulls and discards (ADR-0580, audit V1)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    if (!process::find_executable("git")) {
+        MESSAGE("git not on PATH; skipped");
+        return;
+    }
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "Vcs", "Vcs", "3d").ok());
+    const sfs::path root = h.dir / "Vcs";
+    CHECK(sfs::exists(root / ".gitattributes")); // new projects route scenes to the merge driver
+    ed.show_panel(editor::Panel::VersionControl);
+    h.frames(2);
+    REQUIRE(ed.vcs());
+    CHECK(ed.vcs()->git_found);
+    CHECK_FALSE(ed.vcs()->repository);
+
+    REQUIRE(ed.vcs_start().ok());
+    REQUIRE(ed.vcs()->repository);
+    const auto git = [&](const sfs::path& dir, std::vector<std::string> args) {
+        auto r = project::run_git(dir, args);
+        REQUIRE(r);
+        INFO(r->output);
+        REQUIRE(r->ok());
+        return r->output;
+    };
+    git(root, {"config", "user.name", "Studio Test"});
+    git(root, {"config", "user.email", "studio@example.invalid"});
+    git(root, {"config", "commit.gpgsign", "false"});
+    CHECK(git(root, {"config", "merge.victus.driver"}).find("merge %O %A %B") != std::string::npos);
+    REQUIRE(ed.vcs_refresh().ok());
+    CHECK_FALSE(ed.vcs()->files.empty());
+    h.frames(2); // draws the file list
+    CHECK_FALSE(ed.vcs_commit("  ").ok());
+    REQUIRE(ed.vcs_commit("New project").ok());
+    CHECK(ed.vcs()->files.empty());
+
+    // An unsaved edit: commit saves first; the diff names the new entity.
+    const std::string scene_file = ed.vcs_scene_path();
+    REQUIRE_FALSE(scene_file.empty());
+    const scene::Entity cube = ed.create_entity(editor::Primitive::Cube);
+    REQUIRE_FALSE(cube.is_null());
+    REQUIRE(ed.save_scene().ok());
+    REQUIRE(ed.vcs_refresh().ok());
+    const auto changed = std::ranges::find(ed.vcs()->files, scene_file, &project::VcsFile::path);
+    REQUIRE(changed != ed.vcs()->files.end());
+    CHECK(changed->change == project::VcsChange::Modified);
+    auto diff = ed.vcs_file_diff(scene_file);
+    REQUIRE(diff);
+    CHECK(diff->added >= 1);
+    const auto* cube_label = ed.edit_scene().world().get<scene::Name>(cube);
+    const std::string cube_name = cube_label ? cube_label->value : std::string();
+    INFO(cube_name);
+    CHECK(std::ranges::any_of(diff->changes, [&](const scene::DocumentChange& c) {
+        return c.kind == scene::DocumentChangeKind::Added && c.path.find(cube_name) != std::string::npos;
+    }));
+    h.frames(2);
+    REQUIRE(ed.vcs_commit("Add a cube", {scene_file}).ok());
+
+    // Discard puts the scene file back and reopens it.
+    const scene::Entity doomed = ed.create_entity(editor::Primitive::Sphere);
+    ed.rename(doomed, "DiscardMe");
+    REQUIRE(ed.save_scene().ok());
+    REQUIRE(ed.vcs_refresh().ok());
+    REQUIRE(ed.vcs_discard({scene_file}).ok());
+    CHECK(ed.edit_scene().find_by_name("DiscardMe").is_null());
+    CHECK_FALSE(ed.edit_scene().find_by_name(cube_name).is_null());
+    CHECK_FALSE(ed.dirty());
+
+    // Pull from a remote another clone pushed to: the open scene reloads with their entity.
+    const sfs::path remote = h.dir / "remote.git";
+    sfs::create_directories(remote);
+    git(remote, {"init", "--bare", "-q"});
+    git(root, {"remote", "add", "origin", remote.string()});
+    std::string branch = git(root, {"rev-parse", "--abbrev-ref", "HEAD"});
+    while (!branch.empty() && (branch.back() == '\n' || branch.back() == '\r')) branch.pop_back();
+    git(root, {"push", "-q", "-u", "origin", branch});
+    git(h.dir, {"clone", "-q", remote.string(), "other"});
+    const sfs::path other = h.dir / "other";
+    git(other, {"config", "user.name", "Other"});
+    git(other, {"config", "user.email", "other@example.invalid"});
+    git(other, {"config", "commit.gpgsign", "false"});
+    {
+        scene::Scene s;
+        const sfs::path file = other / sfs::path(scene_file);
+        REQUIRE(s.load_file(file).ok());
+        const scene::Entity e = s.create("FromTeammate");
+        (void)e;
+        REQUIRE(s.save_file(file).ok());
+    }
+    git(other, {"commit", "-q", "-am", "Teammate"});
+    git(other, {"push", "-q"});
+    (void)ed.create_entity(editor::Primitive::Cube); // unsaved: pull is refused
+    CHECK_FALSE(ed.begin_vcs_pull().ok());
+    ed.undo();
+    REQUIRE_FALSE(ed.dirty());
+    REQUIRE(ed.begin_vcs_pull().ok());
+    CHECK(ed.vcs_pulling());
+    REQUIRE(ed.vcs_pull_finished(60000));
+    INFO(ed.vcs_message());
+    CHECK_FALSE(ed.vcs_error());
+    CHECK_FALSE(ed.edit_scene().find_by_name("FromTeammate").is_null());
+    h.frames(2);
+    ed.set_panel_open(editor::Panel::VersionControl, false);
+    h.frames(1);
 }

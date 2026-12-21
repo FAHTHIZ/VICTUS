@@ -53,6 +53,8 @@
 #include "victus/physics/physics.hpp"
 #include "victus/player/platform_input.hpp"
 #include "victus/project/project.hpp"
+#include "victus/project/vcs.hpp"
+#include "victus/scene/merge.hpp"
 #include "victus/runtime/hot_reload.hpp"
 #include "victus/runtime/scene_lightmap.hpp"
 #include "victus/runtime/scene_view.hpp"
@@ -266,6 +268,7 @@ enum class Panel : std::uint8_t {
     Navigation,   // ADR-0570
     Physics,      // ADR-0571
     Gameplay,     // ADR-0573
+    VersionControl, // ADR-0580
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -643,6 +646,8 @@ public:
         anim_tab_request_ = edit ? 2 : 1;
     }
     [[nodiscard]] bool animation_edit_tab_drawn() const noexcept { return anim_edit_tab_drawn_; }
+    // Clip markers the controller editor's Events section listed last frame (ADR-0579).
+    [[nodiscard]] std::size_t controller_events_drawn() const noexcept { return ctrl_events_drawn_; }
     // Writes a new controller (one empty "Idle" state), points the Animator on `e` at it (an
     // undoable edit) and opens it. `relative_path` defaults to anim/<entity name>.vanim.
     Result<std::string> create_controller(scene::Entity e, std::string_view relative_path = {});
@@ -1695,6 +1700,29 @@ public:
     bool set_tags(scene::Entity e, const std::vector<std::string>& tags);
     Status set_attributes(scene::Entity e, std::string definition);
     [[nodiscard]] std::vector<std::pair<std::string, std::uint32_t>> scene_tags();
+    // Version Control panel (ADR-0580): git status of the project, a structural change summary of
+    // scenes and assets against the last commit, commit, fast-forward pull and discard. Runs the
+    // `git` program; nothing here handles credentials. vcs_refresh re-reads the status (also done
+    // when the panel opens and every few seconds while it is shown). Paths are repository-relative
+    // as git reports them. vcs_commit saves an unsaved scene first; begin_vcs_pull refuses while
+    // the scene has unsaved changes and runs in the background (poll with vcs_pull_finished),
+    // reopening the scene when the pull changed its file; vcs_discard reopens it too.
+    Status vcs_refresh();
+    [[nodiscard]] const std::optional<project::VcsStatus>& vcs() const noexcept { return vcs_; }
+    [[nodiscard]] Result<scene::DocumentDiff> vcs_file_diff(std::string_view repo_path);
+    Result<std::string> vcs_commit(std::string_view message, const std::vector<std::string>& repo_paths = {});
+    Status begin_vcs_pull();
+    // True once the pull started by begin_vcs_pull has finished (waits up to `wait_ms`); its
+    // result is in vcs_message() / vcs_error().
+    bool vcs_pull_finished(int wait_ms = 0);
+    [[nodiscard]] bool vcs_pulling() const noexcept { return vcs_pull_job_.valid(); }
+    Status vcs_discard(const std::vector<std::string>& repo_paths);
+    Status vcs_start();               // git init + merge driver
+    Status vcs_install_merge_driver(); // `victus merge install` for this clone
+    [[nodiscard]] const std::string& vcs_message() const noexcept { return vcs_message_; }
+    [[nodiscard]] bool vcs_error() const noexcept { return vcs_message_is_error_; }
+    // The open scene's file as a repository path ("" without a scene or repository).
+    [[nodiscard]] std::string vcs_scene_path() const;
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2421,6 +2449,16 @@ private:
     void draw_physics_panel();
     bool show_gameplay_{false};
     void draw_gameplay_panel();
+    bool show_version_control_{false};
+    void draw_version_control_panel();
+    std::optional<project::VcsStatus> vcs_;
+    std::chrono::steady_clock::time_point vcs_refreshed_{};
+    std::string vcs_message_, vcs_commit_message_, vcs_selected_;
+    bool vcs_message_is_error_{false};
+    std::unordered_set<std::string> vcs_unchecked_; // files left out of the next commit
+    std::map<std::string, scene::DocumentDiff> vcs_diffs_; // per path, cleared on refresh
+    std::future<Result<std::string>> vcs_pull_job_;
+    std::string vcs_pull_scene_before_; // HEAD text of the scene file when the pull started
     std::string gameplay_new_tag_, gameplay_error_;
     std::vector<EntityState> gameplay_drag_before_;
     void start_play(std::uint64_t seed, bool networked = false);
@@ -2956,6 +2994,7 @@ private:
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);
     void controller_live_edit(const std::function<void(animation::Controller&)>& fn); // drag = one undo step
+    void draw_controller_events(const animation::Controller& whole, const animation::ControllerState& st);
     void draw_controller_layer(scene::Entity e, const animation::Controller& whole, std::int32_t layer);
     void draw_controller_graph(const animation::Controller& c, std::int32_t layer, bool fill);
     struct ControllerDoc {
@@ -2975,6 +3014,7 @@ private:
     int anim_tab_request_{0}; // 1 Inspect, 2 Edit (selected next frame)
     bool anim_edit_tab_drawn_{false};
     std::optional<animation::Controller> ctrl_drag_before_; // document before the held drag
+    std::size_t ctrl_events_drawn_{0}; // clip markers listed in the Events section last frame (ADR-0579)
     // controller graph (ADR-0492)
     math::Vec2 ctrl_graph_pan_{0.0f, 0.0f};
     float ctrl_graph_zoom_{1.0f};

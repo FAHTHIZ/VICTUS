@@ -21,6 +21,7 @@ struct LaunchOptions {
     std::vector<std::string> args; // args[0] is the program; looked up on PATH when it has no directory
     std::string working_directory; // empty: inherit
     bool discard_stderr{false};
+    bool stderr_to_stdout{false}; // stderr joins the stdout pipe (tool messages read in order); wins over discard_stderr
     std::size_t max_line_bytes{512u * 1024u * 1024u}; // read_line fails beyond this (untrusted output)
 };
 
@@ -43,6 +44,10 @@ public:
     // Exactly `count` bytes of stdout (binary protocols after a header line), same timeout and
     // end-of-stream rules as read_line.
     [[nodiscard]] Result<std::optional<std::string>> read_bytes(std::size_t count, int timeout_ms = -1);
+    // Everything the child writes to stdout until it closes it (including a last line without
+    // '\n'), at most `max_line_bytes`. Waits at most `timeout_ms` in total (<0 forever); returns
+    // nullopt on timeout, keeping what arrived for a later call.
+    [[nodiscard]] Result<std::optional<std::string>> read_to_end(int timeout_ms = -1);
 
     // True until the child has exited (non-blocking check).
     [[nodiscard]] bool running();
