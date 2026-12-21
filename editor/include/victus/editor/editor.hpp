@@ -18,6 +18,7 @@
 #include "victus/ai/ai.hpp"
 #include "victus/core/process.hpp"
 #include "victus/sequencer/sequencer.hpp"
+#include "victus/gameplay/framework.hpp"
 #include "victus/navigation/navigation.hpp"
 #include "victus/net/net.hpp"
 #include "victus/particles/particles.hpp"
@@ -264,6 +265,7 @@ enum class Panel : std::uint8_t {
     Face,         // ADR-0569
     Navigation,   // ADR-0570
     Physics,      // ADR-0571
+    Gameplay,     // ADR-0573
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -297,6 +299,14 @@ struct NavAgentPreset {
     float radius, height, climb, slope;
 };
 [[nodiscard]] std::span<const NavAgentPreset> nav_agent_presets() noexcept;
+// Gameplay panel helpers (ADR-0573): writes attributes back as an AttributeSet definition that
+// gameplay::parse_attributes reads unchanged, and ready-made attribute sets.
+[[nodiscard]] std::string format_attributes(std::span<const gameplay::Attribute> attributes);
+struct AttributePreset {
+    const char* name;
+    const char* definition;
+};
+[[nodiscard]] std::span<const AttributePreset> attribute_presets() noexcept;
 
 // The workspace tabs under the toolbar (ADR-0450): each opens a layout preset.
 struct WorkspaceTab {
@@ -1619,6 +1629,15 @@ public:
         std::vector<Problem> problems;
     };
     [[nodiscard]] PhysicsReport physics_report();
+    // Gameplay panel (ADR-0573). game_rules finds the scene's GameRules object and
+    // ensure_game_rules adds one ("Game Rules", one undo step). set_tags replaces an object's
+    // tags (invalid names are dropped) and set_attributes its AttributeSet definition, after
+    // checking that it parses; both are one undo step. scene_tags counts every tag in the scene.
+    [[nodiscard]] scene::Entity game_rules();
+    scene::Entity ensure_game_rules();
+    bool set_tags(scene::Entity e, const std::vector<std::string>& tags);
+    Status set_attributes(scene::Entity e, std::string definition);
+    [[nodiscard]] std::vector<std::pair<std::string, std::uint32_t>> scene_tags();
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2315,6 +2334,10 @@ private:
     std::vector<EntityState> nav_drag_before_;
     bool show_physics_{false};
     void draw_physics_panel();
+    bool show_gameplay_{false};
+    void draw_gameplay_panel();
+    std::string gameplay_new_tag_, gameplay_error_;
+    std::vector<EntityState> gameplay_drag_before_;
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();

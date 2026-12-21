@@ -4578,3 +4578,73 @@ TEST_CASE("editor: Physics panel makes objects physical in one undo step and exp
     h.frames(1);
     CHECK(std::string_view(editor::panel_title(editor::Panel::Physics)) == "Physics");
 }
+
+TEST_CASE("editor: Gameplay panel edits game rules, tags and attributes in undo steps and round-trips definitions (ADR-0573)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Gp", "Gp", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    auto& w = s.world();
+
+    // Definitions written by the panel parse back to the same attributes.
+    for (const auto& p : editor::attribute_presets()) {
+        auto a = gameplay::parse_attributes(p.definition);
+        REQUIRE(a);
+        const std::string text = editor::format_attributes(*a);
+        auto b = gameplay::parse_attributes(text);
+        REQUIRE(b);
+        REQUIRE(a->size() == b->size());
+        for (std::size_t i = 0; i < a->size(); ++i) {
+            CHECK((*a)[i].name == (*b)[i].name);
+            CHECK((*a)[i].base == (*b)[i].base);
+            CHECK((*a)[i].max_attribute == (*b)[i].max_attribute);
+            CHECK(((*a)[i].min == (*b)[i].min));
+        }
+    }
+    CHECK(editor::format_attributes(*gameplay::parse_attributes("hp = 5 [0..max_hp]; max_hp = 5; x = 1")) == "hp = 5 [0..max_hp]; max_hp = 5; x = 1");
+
+    // Game Rules: one undo step to add, found again afterwards.
+    if (const Entity old = ed.game_rules(); !old.is_null()) s.destroy(old);
+    CHECK(ed.game_rules().is_null());
+    const Entity rules = ed.ensure_game_rules();
+    REQUIRE_FALSE(rules.is_null());
+    CHECK(ed.ensure_game_rules() == rules);
+    ed.undo();
+    CHECK(ed.game_rules().is_null());
+    ed.redo();
+    REQUIRE_FALSE(ed.game_rules().is_null());
+
+    // Tags: invalid and duplicate names are dropped; undo restores.
+    const Entity orc = s.create("Orc");
+    REQUIRE(ed.set_tags(orc, {"Enemy", "Status.Burning", "bad tag!", "Enemy"}));
+    CHECK(w.get<gameplay::TagsComponent>(orc)->tags == "Enemy Status.Burning");
+    CHECK(gameplay::has_tag(s, orc, "Status"));
+    ed.undo();
+    CHECK_FALSE(w.get<gameplay::TagsComponent>(orc));
+    ed.redo();
+    const auto tags = ed.scene_tags();
+    CHECK(std::any_of(tags.begin(), tags.end(), [](const auto& t) { return t.first == "Enemy" && t.second == 1; }));
+
+    // Attributes: a bad definition is refused, a good one is one undo step.
+    CHECK_FALSE(ed.set_attributes(orc, "health = lots").ok());
+    CHECK_FALSE(w.get<gameplay::AttributeSetComponent>(orc));
+    REQUIRE(ed.set_attributes(orc, editor::attribute_presets()[0].definition).ok());
+    CHECK(gameplay::attribute(s, orc, "health").value_or(-1) == doctest::Approx(100.0f));
+    ed.undo();
+    CHECK_FALSE(w.get<gameplay::AttributeSetComponent>(orc));
+    ed.redo();
+
+    // The panel draws while editing and during Play with live values.
+    ed.show_panel(editor::Panel::Gameplay);
+    ed.select(orc);
+    h.frames(2);
+    ed.play();
+    h.frames(2);
+    ed.stop();
+    ed.clear_selection();
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::Gameplay)) == "Gameplay");
+}
