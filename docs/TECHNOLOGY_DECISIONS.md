@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0576: Import setting changes for several models at once
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** A pack of FBX props usually needs the same fix on every file, such as cm->m scale, fewer LODs or mobile texture compression. The Model Import Settings dialog (ADR-0499) edited one model at a time, and the Assets panel has no multi-selection. Copying a whole settings block would also overwrite each model's clip list (ADR-0574), corrective shapes and skeleton migrations.
+
+**Decision.**
+- The dialog adds an "Also apply to other models" section. It lists every other model with a path filter and Same folder, All shown and None buttons.
+- On Apply, `Editor::queue_model_import_changes` copies only the fields that differ between the settings as the dialog opened and as edited (`copy_changed_model_settings`: scale, tangents, textures, size, compression, RGBA8 limit, mesh optimisation, LODs, lights, cameras, light scale, keyframe reduction). Each model is then queued like a single change (ADR-0575), so failures roll back per model.
+- Clip lists, corrective shapes and skeleton migrations are never copied.
+
+**Evidence.** `studio model import settings: changes apply to several models, each keeping its clips (ADR-0576)` in `victus_editor_tests`.
+
+**Consequences.**
+- The dialog waits only for the model it was opened on. The other models report through notifications and the Import Queue panel.
+- Selecting several models in the Assets panel itself is still missing.
+
 ### ADR-0575: Model import settings re-import on the background queue
 
 **Status:** Accepted (2026-12-21).

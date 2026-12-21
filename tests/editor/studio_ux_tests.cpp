@@ -4462,6 +4462,67 @@ TEST_CASE("studio model import settings: re-import on the background queue, with
     h.frames(2);
 }
 
+TEST_CASE("studio model import settings: changes apply to several models, each keeping its clips (ADR-0576)") {
+    using editor::Editor;
+    assets::ModelImportSettings original, edited, target;
+    edited.scale = 0.01f;
+    edited.lods = 1;
+    target.scale = 5.0f;           // changed: overwritten
+    target.import_lights = false;  // not changed in the edit: kept
+    target.clips = {{"Bend", "Wave", 0.0f, -1.0f, false}};
+    edited.clips = {{"Lift", "", 0.0f, -1.0f, true}}; // per model: never copied
+    CHECK(Editor::copy_changed_model_settings(original, edited, target) == 2);
+    CHECK(target.scale == doctest::Approx(0.01f));
+    CHECK(target.lods == 1);
+    CHECK_FALSE(target.import_lights);
+    REQUIRE(target.clips.size() == 1);
+    CHECK(target.clips[0].name == "Wave");
+    CHECK(Editor::copy_changed_model_settings(original, original, target) == 0);
+
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Many", "Many", "3d").ok());
+    h.frames(2);
+    const sfs::path a = h.dir / "column_a.gltf", b = h.dir / "column_b.gltf";
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), a).ok());
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), b).ok());
+    const auto r = h.ed->import_files({a, b});
+    REQUIRE(r.added.size() == 2);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const Uuid ma = h.ed->assets()->find_path(r.added[0])->uuid;
+    const Uuid mb = h.ed->assets()->find_path(r.added[1])->uuid;
+    // B has its own clip list.
+    auto sb = assets::ModelImportSettings::from_json(h.ed->assets()->find(mb)->settings);
+    sb.clips = {{"Bend", "Wave", 0.0f, -1.0f, false}};
+    REQUIRE(h.ed->queue_model_import_settings(mb, sb).ok());
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const float height = h.ed->model_import_summary(mb)->size.y;
+
+    // The dialog on A draws the "Also apply to" list.
+    REQUIRE(h.ed->open_model_import_settings(ma));
+    h.frames(2);
+    const auto sa = assets::ModelImportSettings::from_json(h.ed->assets()->find(ma)->settings);
+    auto ea = sa;
+    ea.scale = 2.0f;
+    const std::vector<Uuid> also = {mb, Uuid::generate()}; // an unknown id is skipped
+    std::string err;
+    CHECK(h.ed->queue_model_import_changes(also, sa, ea, &err) == 1);
+    CHECK(err.empty());
+    REQUIRE(h.ed->queue_model_import_settings(ma, ea).ok());
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    for (int i = 0; i < 20 && (h.ed->model_settings_pending(ma) || h.ed->model_settings_pending(mb)); ++i)
+        REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const auto after_b = h.ed->model_import_summary(mb);
+    REQUIRE(after_b.ok());
+    CHECK(after_b->size.y == doctest::Approx(height * 2.0f).epsilon(0.01));
+    REQUIRE(after_b->clip_names.size() == 2);
+    CHECK(std::find(after_b->clip_names.begin(), after_b->clip_names.end(), "Wave") != after_b->clip_names.end());
+    CHECK(h.ed->model_import_summary(ma)->size.y == doctest::Approx(after_b->size.y).epsilon(0.01));
+    h.frames(2);
+}
+
 TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;
