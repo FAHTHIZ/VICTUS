@@ -133,7 +133,7 @@ void main() {
         p = clamp(p + vec3(n * w), 0.0, 1.0);
         c = p * p;
     }
-    // Output dither (ADR-0564): triangular noise of one 8-bit step in display (sRGB) space, so dark
+    // Output dither (ADR-0572): triangular noise of one 8-bit step in display (sRGB) space, so dark
     // gradients do not band and the grain above is not rounded away in the shadows. Applied in
     // sRGB and decoded again when the target encodes sRGB itself.
     uvec3 dq = uvec3(uvec2(gl_FragCoord.xy), uint(post.params4.w) + 104729u);
