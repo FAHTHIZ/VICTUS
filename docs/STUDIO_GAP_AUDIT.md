@@ -100,7 +100,7 @@ How to read the tables:
 | E6 | Search the scene by component or type | Yes ([Unity Search](https://docs.unity3d.com/Manual/search-overview.html)) | Yes | Yes | **Done (2026-12-20).** Hierarchy search takes `t:Light` / `type:script` terms next to name words (`editor/src/hierarchy_search.cpp`); the Assets panel and a cross-panel search are not covered | P2 | S |
 | E7 | Several viewports (split / quad view) | Yes (several Scene views) | Yes | Yes | **Missing.** One `Viewport` window (`editor/src/panels.cpp:37`); camera bookmarks exist (`editor/src/camera_bookmarks.cpp`) | P2 | M |
 | E8 | Game view resolution and aspect presets, device simulator | Yes ([Device Simulator](https://docs.unity3d.com/Manual/device-simulator.html)) | Yes | Yes | **Done for sizes (ADR-0511, 2026-12-20).** Viewport bar picker: 7 aspect ratios and 8 fixed resolutions applied in Play (`editor/src/game_view.cpp`). No device simulator yet (safe areas, notches, DPI, touch emulation) | P1 | M |
-| E9 | Play controls: step one frame, time scale, play from here | Yes | Yes | Yes | **Partial** (2026-12-20). Step Frame (F6) and Time Scale 0.1x-4x (`Editor::step_frame`, `set_play_time_scale`; test `editor: Play > Step Frame and Time Scale (audit E9)`); no "play from here" |frame_step\|time_scale"` in `editor/` empty) | P1 | S |
+| E9 | Play controls: step one frame, time scale, play from here | Yes | Yes | Yes | **Done** (2026-12-21). Step Frame (F6) and Time Scale 0.1x-4x (`Editor::step_frame`, `set_play_time_scale`; test `editor: Play > Step Frame and Time Scale (audit E9)`); Play From Here (ADR-0586, `Editor::play_from_here`; test `editor: Play > Play From Here ...`) |frame_step\|time_scale"` in `editor/` empty) | P1 | S |
 | E10 | Edit several scenes at once (additive scenes / sublevels) | Yes | Yes (sublevels, level instances) | Partial (scene instancing) | **Partial.** One open scene; large worlds go through streamed cells in the World panel (`editor/src/studio_world.cpp`, `engine/world/include/victus/world/world.hpp`) | P2 | L |
 | E11 | Reusable import presets / per-folder defaults | Yes ([Presets](https://docs.unity3d.com/Manual/Presets.html)) | Yes | Yes (import defaults) | **Partial.** Per-asset import settings for textures and models (`editor/src/panels.cpp` ~2551, `editor/src/model_import.cpp`); no saved presets | P2 | S |
 | E12 | Asset labels / tags and saved searches | Yes | Yes (collections) | Partial (favorites) | **Missing.** `engine/assets/include/victus/assets/database.hpp` has no tag or label field; Assets panel filters by type and name (`editor/src/panels.cpp` ~2693) | P2 | S |
@@ -211,7 +211,7 @@ Ranked by daily usability and reliability for teams (lost work, wrong results, s
 
 1. **E13** Undo in the Material Editor and every asset editor. Material Editor done (ADR-0514); other asset editors already had undo.
 2. **R1** Viewport view modes: base colour, normals, roughness, metallic and lighting only done (ADR-0567); wireframe and LOD colouring remain. M.
-3. **E9** Frame step and time scale in Play, `editor/src/panels.cpp:920`. S.
+3. **E9** Frame step, time scale and Play From Here in Play, `editor/src/panels.cpp:920`. S. Done (ADR-0586).
 4. **E4** Copy, paste and reset component values, `editor/src/panels.cpp` ~1802. S.
 5. **P1 + P2** Build profiles with an Android target and one-click run on a device (with D3 logcat), `editor/src/export_dialog.cpp:120-131`, `docs/ANDROID.md`. M.
 6. **V1 + V3** Version-control view and a scene/prefab JSON merge tool, no VCS code in `editor/`. M.

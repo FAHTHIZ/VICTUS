@@ -1378,6 +1378,15 @@ public:
     // Returns false when nothing was stepped.
     bool step_frame();
     [[nodiscard]] bool can_step_frame() const noexcept;
+    // Play > Play From Here (audit E9): starts Play with the player standing where the editor
+    // camera looks (its orbit target, dropped onto terrain below it; 2D: the view centre). The
+    // player is the entity with a CharacterController (3D) or CharacterController2D (2D) whose
+    // name contains "player", else the first one, else an entity named "Player". Only the play
+    // copy moves; the authored scene is unchanged. Returns false, and starts nothing, when not
+    // editing or when the scene has no player.
+    bool play_from_here();
+    // The player entity play_from_here would move in `s` (null when there is none).
+    [[nodiscard]] scene::Entity find_play_spawn_player(scene::Scene& s) const;
     // Game time multiplier for offline Play (0.05-4; Play > Time Scale). Recordings store the
     // scaled time, so replays match. Network play always runs at 1x (clients would fall out of sync).
     void set_play_time_scale(float scale) noexcept;
@@ -2421,6 +2430,8 @@ private:
     void component_card_menu(scene::Entity e, std::string_view type);
     void run_pending_component_ops();
     float play_time_scale_{1.0f};
+    std::optional<math::Vec3> play_spawn_; // set by play_from_here for the next start_play
+    bool play_spawn_applied_{false};
     std::string play_locale_; // Play > Language (ADR-0561); empty = project default
     // String Tables window (ADR-0562).
     struct StringTableEdit {

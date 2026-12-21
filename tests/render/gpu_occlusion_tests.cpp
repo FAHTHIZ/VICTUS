@@ -149,7 +149,10 @@ TEST_CASE("gpu occlusion culling: hidden instances are rejected, image unchanged
     // TAA jitters the projection; the cull pass uses the same jittered matrix as the pre-pass.
     RenderSettings taa = s;
     taa.taa = true;
-    const Shot taa_on = shoot(r, taa, scene, 3);
+    // Fresh renderers for both, so their TAA history and the per-frame dither seed (ADR-0583) match.
+    auto sr1 = SceneRenderer::create(ctx);
+    REQUIRE(sr1.ok());
+    const Shot taa_on = shoot(*sr1.value(), taa, scene, 3);
     RenderSettings taa_off = taa;
     taa_off.occlusion_culling = false;
     auto sr2 = SceneRenderer::create(ctx);
