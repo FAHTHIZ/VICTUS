@@ -6668,8 +6668,12 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     std::exp2(env_.exposure_compensation), env_.saturation};
     // The luma-in-alpha path always writes sRGB-encoded colour, which is what FXAA and the sharpen pass read.
     post.params3 = {env_.contrast, (fxaa && !sharpen_pass) ? 1.0f : 0.0f, linear_out ? 1.0f : 0.0f, 0.0f};
+    // ADR-0583: the dither/grain seed advances per frame only when something wants it to move (TAA
+    // averages the dither away, film grain is meant to animate). Otherwise the pattern is fixed, so
+    // identical frames encode to identical bytes (stills, golden images, exact-equality tests).
+    const bool animate_noise = taa || env_.film_grain > 0.0f;
     post.params4 = {env_.lens_distortion, env_.chromatic_aberration, env_.film_grain,
-                    static_cast<float>(post_frame_ % 4096u)};
+                    animate_noise ? static_cast<float>(post_frame_ % 4096u) : 0.0f};
     if (!white_balance_is_identity(env_.white_balance, env_.white_balance_tint)) {
         const WhiteBalanceMatrix wb = white_balance_matrix(env_.white_balance, env_.white_balance_tint);
         post.wb0 = {wb[0], wb[1], wb[2], 1.0f};

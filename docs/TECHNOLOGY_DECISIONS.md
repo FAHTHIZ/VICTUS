@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0583: Output dither and film grain move per frame only with TAA or grain
+
+**Status:** Accepted (2026-12-21). Amends ADR-0572.
+
+**Context.** ADR-0572's 8-bit output dither seeded its noise with the frame counter, so two renders of the same scene differed by up to one 8-bit step even with TAA off. This broke exact-byte comparisons that existing tests depend on: `gpu anisotropy` (strength 0 must ignore rotation) failed on every CI platform from 547f6646 on, and the `gpu decals` multiply and angle-fade cases (pixels outside the decal box must not change) failed on lavapipe. It also made still renders, golden images and replays non-reproducible for no visual gain. Without temporal accumulation a moving one-step pattern is shimmer, not dither.
+
+**Decision.** `SceneRenderer` passes the frame seed (`TonemapUniforms::params4.w`) only when TAA is active or `Environment::film_grain > 0`, and 0 otherwise. The shader is unchanged. The dither still applies to every non-capture frame, so dark gradients do not band and night scenes are not rounded to black. Without TAA the pattern is fixed in screen space.
+
+**Alternatives.** A `RenderSettings` switch to turn the dither off would let tests pass by testing a different image than users see, and would need regenerated shaders for all six backends. Loosening the tests to one step would hide real one-step regressions in decal and material code.
+
+**Evidence.** On lavapipe (2-core Linux): `victus_gpu_tests -tc="*aniso*,*decal*,*grain*,*tonemap*,*dither*"` 10/10 (232 assertions); anisotropy and three decal cases failed before. Full GPU suite 298/304. For the cloud, weather, TAA, occlusion and lightmap cases that still fail, a run without this change failed 13 of 18 matching cases instead of 5, with many more assertions.
+
+**Remaining (not fixed here).** The dither still lifts pure black by up to one step, so `gpu volumetric clouds` (two cases) and `gpu weather` fail `mean == 0` checks on black frames. Under TAA, frames still differ (`gpu occlusion culling` compares two TAA renders exactly; `gpu: taa converges` counts levels). `gpu scene lightmap baked` fails a tolerance of 20. Leaving exact black undithered needs a `tonemap.frag` change, which needs the shader toolchain (glslang, SPIRV-Cross, DXC) that this sandbox lacks. Tracked in KNOWN_LIMITATIONS.
+
+**Consequences.**
+- Without TAA, identical frames encode to identical bytes again. With TAA or film grain, frames still vary by design.
+- A fixed one-step pattern can in principle be visible as a static texture on a large flat dark area at very high zoom. This was judged below visibility at one 8-bit step.
+
 ### ADR-0582: Editable keyboard shortcuts in Studio
 
 **Status:** Accepted (2026-12-21).
@@ -3260,7 +3278,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 
 **Consequences:**
 - Pre-pass draw count rises by the number of discard-free surface-shaded draws (a depth-only draw each); the main pass gains early-depth rejection for them.
-- Output pixels vary by up to one 8-bit step per frame; perceptual comparisons are unaffected, exact-byte image comparisons are not supported.
+- Output pixels vary by up to one 8-bit step per frame; perceptual comparisons are unaffected, exact-byte image comparisons are not supported. (ADR-0583: now only with TAA or film grain; without them the pattern is fixed and frames repeat exactly.)
 
 **Evidence.** MARY D-159 (kitchen column gone, design/images/d159_ssao_prepass.jpg) and D-160 (front room pure-black pixels 63.4 % -> 55.6 %, mean unchanged).
 

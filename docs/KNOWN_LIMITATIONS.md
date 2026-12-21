@@ -64,6 +64,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Output dither (ADR-0572, ADR-0583):** the 8-bit dither lifts pure black by up to one step, and with TAA or film grain it changes every frame. Without TAA and grain, the pattern is fixed and identical frames encode identically. On lavapipe, 6 of 304 `victus_gpu_tests` cases fail because of this: `gpu volumetric clouds` (2) and `gpu weather` check black frames for `mean == 0`; `gpu occlusion culling` compares two TAA renders exactly; `gpu: taa converges` counts levels; and `gpu scene lightmap baked` exceeds a tolerance of 20 (cause not yet confirmed). Leaving exact black undithered needs a `tonemap.frag` change and the shader toolchain.
 - **Prefab mode (ADR-0577):** one level deep (opening a nested prefab replaces the stage) with no edit-in-context view; the prefab root's own Transform is not saved; Play, Open Scene and New Scene are refused until Back to scene.
 - **Background model re-import (ADR-0575, ADR-0576):** an import that has already started cannot be cancelled (it finishes first); closing the project while one is pending keeps the new `.meta`, which the next open imports. Several models are chosen inside the dialog (Also apply to); the Assets panel has no multi-selection.
 - **Model clip list (ADR-0574):** cut ranges sample cubic-spline channels linearly; there is no loop flag (clips have no loop field); when only ranges of a clip were imported its full length is unknown in the dialog, so Split needs an explicit End.
