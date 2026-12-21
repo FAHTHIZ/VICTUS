@@ -84,6 +84,8 @@ const char* window_id(Panel p) noexcept {
         return "Audio Mixer";
     case Panel::World:
         return "World";
+    case Panel::StringTables:
+        return "String Tables";
     case Panel::Count:
         break;
     }
@@ -156,6 +158,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Buses, volumes, mute and solo, and every sound source in the scene";
     case Panel::World:
         return "Large worlds: streaming sources, partition cells, cities and traffic";
+    case Panel::StringTables:
+        return "Every text of the game in every language, side by side: translate, add keys and languages, see what is missing";
     case Panel::Count:
         break;
     }
@@ -287,6 +291,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_audio_mixer_;
     case Panel::World:
         return &show_world_panel_;
+    case Panel::StringTables:
+        return &show_string_tables_;
     default:
         return nullptr;
     }
@@ -462,7 +468,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                   Panel::InputActions},
                  right);
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
-                  Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems},
+                  Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
         dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
@@ -591,7 +597,7 @@ void Editor::draw_window_menu() {
     ImGui::TextDisabled("Tools");
     for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
                     Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
-                    Panel::TerrainTools, Panel::InputActions, Panel::Plugins, Panel::ProjectSettings, Panel::History})
+                    Panel::TerrainTools, Panel::InputActions, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");

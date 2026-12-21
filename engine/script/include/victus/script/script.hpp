@@ -193,6 +193,10 @@ struct HostOptions {
     // Fallback locale of the `loc` API and keyed UiText (the project's "default_locale"); string
     // tables are read from <assets_root>/localization/*.vstrings.
     std::string default_locale{"en"};
+    // Locale the session starts in (Studio's Play > Language, `victus run --locale`, ADR-0561);
+    // empty = the fallback. gameui::kPseudoLocale builds the pseudo-localized table first. A code
+    // without a table is reported in the log and the fallback is used.
+    std::string start_locale;
     // Names of the 16 physics layers (the project's "physics.layers", ADR-0505) behind
     // `physics.layer(name)`, `physics.mask(...)` and `physics.layer_name(i)`. An empty slot 0
     // is "Default".
@@ -278,6 +282,13 @@ public:
     // Re-reads the string tables (hot reload of .vstrings files); the current locale is kept when
     // it still has a table. Returns the number of locales loaded.
     std::size_t reload_localization();
+    // Switches the session's locale now (Studio's Play > Language while playing, ADR-0561): keyed
+    // UiText and later loc.text calls follow, like loc.set_locale. gameui::kPseudoLocale builds
+    // the pseudo table first; an empty code returns to the fallback. False (no change) when the
+    // code has no string table.
+    bool set_locale(std::string_view code);
+    // The current locale of `loc` and keyed UiText.
+    [[nodiscard]] std::string locale() const;
 
     // Drops all instances (start runs again on the next update). Modules stay cached.
     void reset_instances();

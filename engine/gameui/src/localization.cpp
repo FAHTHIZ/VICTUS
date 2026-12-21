@@ -90,6 +90,14 @@ std::vector<std::string> StringTable::message_keys() const {
     return out;
 }
 
+std::vector<std::string> StringTable::keys() const {
+    std::vector<std::string> out;
+    out.reserve(strings_.size());
+    for (const auto& [key, value] : strings_) out.push_back(key);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool StringTable::has_message(std::string_view key) const {
     if (find(key)) return true;
     return find(std::string(key) + ".other") != nullptr;
@@ -122,6 +130,148 @@ std::string format_text(std::string_view pattern, const std::function<std::optio
     return out;
 }
 
+namespace {
+
+// Accented look-alikes of 'a'..'z' and 'A'..'Z' (UTF-8, Latin-1 and Latin Extended-A only);
+// letters without a well-supported look-alike stay as they are.
+constexpr const char* kPseudoLower[26] = {"\xc3\xa5", "b", "\xc3\xa7", "\xc4\x8f", "\xc3\xa9", "f", "\xc4\x9d", "\xc4\xa5", "\xc3\xae", "\xc4\xb5", "\xc4\xb7", "\xc4\xbc", "m", "\xc3\xb1", "\xc3\xb6", "p", "q", "\xc5\x95", "\xc5\xa1", "\xc5\xa3", "\xc3\xbc", "v", "\xc5\xb5", "x", "\xc3\xbd", "\xc5\xbe"};
+constexpr const char* kPseudoUpper[26] = {"\xc3\x85", "B", "\xc3\x87", "\xc4\x8e", "\xc3\x89", "F", "\xc4\x9c", "\xc4\xa4", "\xc3\x8e", "\xc4\xb4", "\xc4\xb6", "\xc4\xbb", "M", "\xc3\x91", "\xc3\x96", "P", "Q", "\xc5\x94", "\xc5\xa0", "\xc5\xa2", "\xc3\x9c", "V", "\xc5\xb4", "X", "\xc3\x9d", "\xc5\xbd"};
+
+} // namespace
+
+std::string pseudo_localize(std::string_view text) {
+    if (text.empty()) return {};
+    std::string out;
+    out.reserve(text.size() * 2 + 8);
+    out.push_back('[');
+    std::size_t visible = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if ((c == '{' || c == '}') && i + 1 < text.size() && text[i + 1] == c) {
+            out.append(text.substr(i, 2));
+            ++i;
+            ++visible;
+            continue;
+        }
+        if (c == '{') {
+            const std::size_t close = text.find('}', i + 1);
+            if (close != std::string_view::npos) {
+                out.append(text.substr(i, close - i + 1));
+                i = close;
+                visible += 3; // a filled placeholder is usually a short word or number
+                continue;
+            }
+        }
+        if (c >= 'a' && c <= 'z') out += kPseudoLower[c - 'a'];
+        else if (c >= 'A' && c <= 'Z') out += kPseudoUpper[c - 'A'];
+        else out.push_back(c);
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++visible; // count code points, not bytes
+    }
+    // About 30% longer, like German or Finnish compared with English.
+    out.append(std::max<std::size_t>(1, (visible * 3 + 9) / 10), '~');
+    out.push_back(']');
+    return out;
+}
+
+StringTable StringTable::pseudo_localized() const {
+    StringTable t;
+    t.name_ = name_.empty() ? std::string("Pseudo") : "Pseudo (" + name_ + ")";
+    for (const auto& [key, value] : strings_) t.strings_.emplace(key, pseudo_localize(value));
+    return t;
+}
+
+namespace {
+
+json::Object::iterator member(json::Object& o, std::string_view name) {
+    return std::find_if(o.begin(), o.end(), [&](const auto& m) { return m.first == name; });
+}
+
+// Finds the string member holding `key` below `node` (nested or dotted); null when absent.
+// `path` receives the chain of objects from `node` down to the one holding it.
+json::Value* find_table_key(json::Value& node, std::string_view key, std::vector<std::pair<json::Value*, std::string>>& path) {
+    json::Object& o = node.as_object();
+    for (auto& [name, value] : o) {
+        if (name == key && value.is_string()) {
+            path.emplace_back(&node, name);
+            return &value;
+        }
+        if (value.is_object() && key.size() > name.size() + 1 && key.starts_with(name) && key[name.size()] == '.') {
+            path.emplace_back(&node, name);
+            if (json::Value* v = find_table_key(value, key.substr(name.size() + 1), path)) return v;
+            path.pop_back();
+        }
+    }
+    return nullptr;
+}
+
+// Inserts `key` = `text` below `node`: into the existing objects along the path, then nested.
+void insert_table_key(json::Value& node, std::string_view key, std::string text) {
+    json::Object& o = node.as_object();
+    // The longest existing object member that is a prefix of the key.
+    json::Value* into = nullptr;
+    std::size_t used = 0;
+    for (auto& [name, value] : o)
+        if (value.is_object() && key.size() > name.size() + 1 && key.starts_with(name) && key[name.size()] == '.' &&
+            name.size() > used) {
+            into = &value;
+            used = name.size();
+        }
+    if (into) return insert_table_key(*into, key.substr(used + 1), std::move(text));
+    const std::size_t dot = key.find('.');
+    if (dot == std::string_view::npos) {
+        o.emplace_back(std::string(key), json::Value(std::move(text)));
+        return;
+    }
+    const std::string_view head = key.substr(0, dot);
+    if (member(o, head) != o.end()) { // a string of that name already: keep the rest dotted here
+        o.emplace_back(std::string(key), json::Value(std::move(text)));
+        return;
+    }
+    o.emplace_back(std::string(head), json::Value::object());
+    insert_table_key(o.back().second, key.substr(dot + 1), std::move(text));
+}
+
+} // namespace
+
+Result<std::string> set_table_string(std::string_view table_json, std::string_view key, const std::optional<std::string>& text) {
+    if (key.empty() || key.back() == '.' || key.front() == '.')
+        return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid key", key));
+    json::Value root = json::Value::object();
+    if (table_json.find_first_not_of(" \t\r\n") != std::string_view::npos) {
+        auto parsed = json::parse(table_json);
+        if (!parsed) return std::move(parsed).error();
+        if (!parsed->is_object()) return make_error(ErrorCode::ParseError, "a string table must be a JSON object");
+        root = std::move(*parsed);
+    }
+    if (const json::Value* st = root.find("strings"); st && !st->is_object())
+        return make_error(ErrorCode::ParseError, "a string table needs a 'strings' object");
+    if (!root.find("strings")) root.set("strings", json::Value::object());
+    json::Value& strings = member(root.as_object(), "strings")->second;
+    std::vector<std::pair<json::Value*, std::string>> path;
+    json::Value* existing = find_table_key(strings, key, path);
+    if (text) {
+        if (existing) *existing = json::Value(*text);
+        else insert_table_key(strings, key, *text);
+    } else if (existing) {
+        // Remove the member, then any objects that became empty, innermost first.
+        for (auto it = path.rbegin(); it != path.rend(); ++it) {
+            json::Object& o = it->first->as_object();
+            const auto m = member(o, it->second);
+            if (m == o.end()) break;
+            if (it != path.rbegin() && !(m->second.is_object() && m->second.as_object().empty())) break;
+            o.erase(m);
+        }
+    }
+    return json::stringify(root) + "\n";
+}
+
+std::string new_table_document(std::string_view name) {
+    json::Value root = json::Value::object();
+    if (!name.empty()) root.set("name", json::Value(std::string(name)));
+    root.set("strings", json::Value::object());
+    return json::stringify(root) + "\n";
+}
+
 Localization::Localization(std::string fallback_locale) : fallback_(std::move(fallback_locale)), current_(fallback_) {}
 
 std::shared_ptr<Localization> Localization::load(const fs::Path& assets_dir, std::string fallback_locale) {
@@ -150,6 +300,19 @@ std::shared_ptr<Localization> Localization::load(const fs::Path& assets_dir, std
 void Localization::add(std::string locale, StringTable table) {
     tables_.insert_or_assign(std::move(locale), std::move(table));
     ++revision_;
+}
+
+bool Localization::add_pseudo_locale() {
+    const StringTable* source = table(fallback_);
+    if (!source)
+        for (const auto& [code, t] : tables_)
+            if (code != kPseudoLocale) {
+                source = &t;
+                break;
+            }
+    if (!source) return false;
+    add(std::string(kPseudoLocale), source->pseudo_localized());
+    return true;
 }
 
 bool Localization::set_locale(std::string_view locale) {
@@ -209,8 +372,10 @@ const std::string* Localization::find_plural(std::string_view key, double count)
 }
 
 const std::string* Localization::find_plural(std::string_view key, double count, PluralType type) const {
+    // The pseudo locale is a disguised copy of the fallback, so it counts like the fallback.
+    const std::string_view rules = current_ == kPseudoLocale ? std::string_view(fallback_) : std::string_view(current_);
     if (const StringTable* t = table(current_))
-        if (const std::string* s = find_plural_in(*t, current_, key, count, type)) return s;
+        if (const std::string* s = find_plural_in(*t, rules, key, count, type)) return s;
     if (current_ != fallback_)
         if (const StringTable* t = table(fallback_))
             if (const std::string* s = find_plural_in(*t, fallback_, key, count, type)) return s;

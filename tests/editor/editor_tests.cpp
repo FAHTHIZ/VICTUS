@@ -3,6 +3,7 @@
 // GPU (projects from templates, viewport rendering, picking, create/delete/duplicate/reparent
 // with undo, play mode isolation, save and reopen).
 #include "../render/gpu_fixture.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/editor/editor.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/gameplay/capture.hpp"
@@ -31,6 +32,7 @@
 #include <thread>
 
 #include <algorithm>
+#include <iterator>
 #include <chrono>
 #include <filesystem>
 #include <set>
@@ -3927,6 +3929,129 @@ TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
     CHECK(ed.play_time_scale() == doctest::Approx(1.0f));
     ed.stop();
     CHECK_FALSE(ed.step_frame());
+    h.frames(1);
+}
+
+TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Lang", "Lang", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const auto loc_dir = ed.project()->root() / "assets" / "localization";
+    std::filesystem::create_directories(loc_dir);
+    std::ofstream(loc_dir / "en.vstrings") << R"({"strings":{"menu":{"start":"Start"}}})";
+    std::ofstream(loc_dir / "fr.vstrings") << R"({"strings":{"menu":{"start":"Commencer"}}})";
+    std::ofstream(loc_dir / "notes.txt") << "not a table";
+    CHECK(ed.project_locales() == std::vector<std::string>{"en", "fr"});
+    CHECK(ed.play_locale().empty());
+
+    // Chosen before Play: the game starts in it.
+    CHECK(ed.set_play_locale("fr"));
+    ed.play();
+    h.frames(2);
+    REQUIRE(ed.play_scripts() != nullptr);
+    CHECK(ed.play_scripts()->locale() == "fr");
+    // Changed while playing: applies at once; an unknown code is refused and nothing changes.
+    CHECK(ed.set_play_locale(std::string(gameui::kPseudoLocale)));
+    CHECK(ed.play_scripts()->locale() == "qps-ploc");
+    CHECK_FALSE(ed.set_play_locale("de"));
+    CHECK(ed.play_locale() == "qps-ploc");
+    h.frames(2);
+    ed.stop();
+    h.frames(1);
+    // The choice lasts for the session and the project file is untouched.
+    CHECK(ed.play_locale() == "qps-ploc");
+    CHECK(ed.project()->settings().default_locale == "en");
+    CHECK(ed.set_play_locale({}));
+    ed.play();
+    h.frames(2);
+    REQUIRE(ed.play_scripts() != nullptr);
+    CHECK(ed.play_scripts()->locale() == "en");
+    ed.stop();
+    h.frames(1);
+}
+
+TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, audit S3)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Strings", "Strings", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const auto loc_dir = ed.project()->root() / "assets" / "localization";
+    std::filesystem::remove_all(loc_dir); // start from no tables, whatever the template ships
+    const auto read = [](const std::filesystem::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    ed.reload_string_tables();
+    CHECK(ed.string_table_columns().empty());
+
+    // The first key creates the default locale's table.
+    REQUIRE(ed.add_string_key("menu.start", "Start").ok());
+    REQUIRE(std::filesystem::exists(loc_dir / "en.vstrings"));
+    CHECK_FALSE(ed.add_string_key("menu.start", "Again").ok()); // already a key
+    REQUIRE(ed.add_language("fr", "Francais").ok());
+    CHECK_FALSE(ed.add_language("fr", "x").ok());
+    CHECK_FALSE(ed.add_language("bad code", "x").ok());
+    CHECK_FALSE(ed.add_language("qps-ploc", "x").ok());
+    REQUIRE(ed.string_table_columns().size() == 2);
+    CHECK(ed.string_table_columns()[0].locale == "en"); // default first
+    CHECK(ed.string_table_columns()[1].name == "Francais");
+    CHECK(ed.string_table_columns()[1].missing == 1);
+    CHECK(ed.string_table_keys() == std::vector<std::string>{"menu.start"});
+
+    REQUIRE(ed.set_translation("fr", "menu.start", std::string("Commencer")).ok());
+    CHECK(ed.string_table_columns()[1].missing == 0);
+    CHECK(read(loc_dir / "fr.vstrings").find("Commencer") != std::string::npos);
+    CHECK_FALSE(ed.set_translation("de", "menu.start", std::string("x")).ok()); // no such table
+
+    // Undo and redo walk the same files back and forth.
+    const std::string fr_after = read(loc_dir / "fr.vstrings");
+    REQUIRE(ed.string_tables_undo());
+    CHECK(read(loc_dir / "fr.vstrings").find("Commencer") == std::string::npos);
+    REQUIRE(ed.string_tables_redo());
+    CHECK(read(loc_dir / "fr.vstrings") == fr_after);
+
+    // Removing a key is one step across every table.
+    REQUIRE(ed.add_string_key("menu.quit", "Quit").ok());
+    REQUIRE(ed.set_translation("fr", "menu.quit", std::string("Quitter")).ok());
+    REQUIRE(ed.remove_string_key("menu.quit").ok());
+    CHECK(ed.string_table_keys() == std::vector<std::string>{"menu.start"});
+    REQUIRE(ed.string_tables_undo());
+    CHECK(ed.string_table_keys() == std::vector<std::string>{"menu.quit", "menu.start"});
+    CHECK(read(loc_dir / "fr.vstrings").find("Quitter") != std::string::npos);
+    CHECK(read(loc_dir / "en.vstrings").find("Quit") != std::string::npos);
+
+    // Undoing the language creation deletes the file again.
+    while (ed.string_tables_can_undo() && std::filesystem::exists(loc_dir / "fr.vstrings")) (void)ed.string_tables_undo();
+    CHECK_FALSE(std::filesystem::exists(loc_dir / "fr.vstrings"));
+    REQUIRE(ed.string_tables_redo()); // recreated
+
+    // A change made outside the window clears the history instead of overwriting it.
+    REQUIRE(ed.set_translation("en", "menu.start", std::string("Begin")).ok());
+    std::ofstream(loc_dir / "en.vstrings", std::ios::trunc) << R"({"strings":{"menu":{"start":"Pulled"}}})";
+    CHECK_FALSE(ed.string_tables_undo());
+    CHECK_FALSE(ed.string_tables_can_undo());
+    CHECK(read(loc_dir / "en.vstrings").find("Pulled") != std::string::npos);
+
+    // A table that does not parse is read-only.
+    std::ofstream(loc_dir / "de.vstrings") << "{broken";
+    ed.reload_string_tables();
+    const auto& cols = ed.string_table_columns();
+    const auto de = std::ranges::find(cols, std::string("de"), &editor::Editor::StringTableColumn::locale);
+    REQUIRE(de != cols.end());
+    CHECK_FALSE(de->error.empty());
+    CHECK_FALSE(ed.set_translation("de", "menu.start", std::string("Start")).ok());
+
+    // The window draws with tables, filters and the empty state.
+    ed.show_panel(editor::Panel::StringTables);
+    h.frames(3);
+    CHECK(ed.panel_open(editor::Panel::StringTables));
+    ed.close_project();
+    CHECK_FALSE(ed.string_tables_can_undo());
     h.frames(1);
 }
 

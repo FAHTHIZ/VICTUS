@@ -21,6 +21,7 @@ int main(int argc, char** argv) {
         .option("frames", "exit after N frames", "0")
         .option("screenshot", "write the last frame to this PNG")
         .option("quality", "rendering quality: low, medium, high or ultra (default: project setting)")
+        .option("locale", "start in this language, e.g. fr or pt-BR; qps-ploc = pseudo-localized text (default: the game's)")
         .flag("fullscreen", "run fullscreen")
         .option("connect", "join a multiplayer server at host[:port]")
         .flag("host", "host a multiplayer session and play in it (listen server)")
@@ -74,6 +75,7 @@ int main(int argc, char** argv) {
     o.screenshot = p.get("screenshot");
     o.fullscreen = p.has("fullscreen");
     o.quality = p.get("quality");
+    o.locale = p.get("locale");
     o.connect = p.get("connect");
     o.player_name = p.get("name");
     o.server_key = p.get("server-key");

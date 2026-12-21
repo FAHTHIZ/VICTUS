@@ -43,6 +43,7 @@ add_library(victus_editor_core STATIC
     src/script_debugger.cpp
     src/camera_bookmarks.cpp
     src/scene_visibility.cpp
+    src/string_tables_panel.cpp
     src/preferences_window.cpp
     src/hierarchy_search.cpp
     src/game_view.cpp

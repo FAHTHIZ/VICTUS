@@ -24,6 +24,7 @@
 #include "victus/assets/sprite_atlas.hpp"
 #include "victus/plugin/plugin.hpp"
 #include "victus/gameui/gameui.hpp"
+#include "victus/gameui/localization.hpp"
 #include "victus/runtime/game_ui.hpp"
 #include "victus/core/log.hpp"
 #include "victus/editor/asset_store.hpp"
@@ -252,6 +253,7 @@ enum class Panel : std::uint8_t {
     CharacterCreator,
     AudioMixer,
     World,
+    StringTables, // ADR-0562
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -1275,6 +1277,46 @@ public:
     void set_play_time_scale(float scale) noexcept;
     [[nodiscard]] float play_time_scale() const noexcept { return play_time_scale_; }
     [[nodiscard]] float effective_play_time_scale() const noexcept;
+    // Language Play starts in (Play > Language, ADR-0561): empty = the project's default_locale,
+    // gameui::kPseudoLocale = pseudo-localized text. While playing, the change applies at once.
+    // For this Studio session only (like Time Scale); the project and exports are unchanged.
+    // False when playing and the running game has no table for `code`.
+    bool set_play_locale(std::string code);
+    [[nodiscard]] const std::string& play_locale() const noexcept { return play_locale_; }
+    // Locale codes with a string table in assets/localization (sorted), for the menu.
+    [[nodiscard]] std::vector<std::string> project_locales() const;
+
+    // String Tables window (ADR-0562, audit S3): every key of every assets/localization table in
+    // one grid. Edits rewrite the .vstrings file at once (layout kept, see
+    // gameui::set_table_string), so Play picks them up through hot reload, and each edit is one
+    // step of the window's own undo history. The history is cleared when a file changes outside
+    // the window.
+    struct StringTableColumn {
+        std::string locale;
+        std::string name;  // the table's "name"
+        std::string error; // parse error; the column is read-only then
+        gameui::StringTable table;
+        std::size_t missing{0}; // keys of the grid this table lacks
+    };
+    // Re-reads the tables. Columns: the project's default locale first, then by code.
+    void reload_string_tables();
+    [[nodiscard]] const std::vector<StringTableColumn>& string_table_columns() const noexcept { return string_columns_; }
+    // Union of every table's keys, sorted.
+    [[nodiscard]] const std::vector<std::string>& string_table_keys() const noexcept { return string_keys_; }
+    // Sets (nullopt: removes) one translation. Fails for an unknown locale, a table that does not
+    // parse or an invalid key.
+    Status set_translation(std::string_view locale, std::string_view key, const std::optional<std::string>& text);
+    // Adds `key` to the default locale's table with `text` (creating that table if needed).
+    Status add_string_key(std::string_view key, std::string_view text);
+    // Removes `key` from every table, as one undo step.
+    Status remove_string_key(std::string_view key);
+    // Creates assets/localization/<code>.vstrings with display `name`; fails if it exists or the
+    // code is not a locale code (letters, digits, '-' and '_').
+    Status add_language(std::string_view code, std::string_view name);
+    bool string_tables_undo();
+    bool string_tables_redo();
+    [[nodiscard]] bool string_tables_can_undo() const noexcept { return !string_undo_.empty(); }
+    [[nodiscard]] bool string_tables_can_redo() const noexcept { return !string_redo_.empty(); }
     // The project's saved mix (victus.project "audio", ADR-0458): applied when the Studio's audio
     // starts, and the mixer survives Play.
     [[nodiscard]] audio::Mix project_audio_mix() const;
@@ -2063,6 +2105,28 @@ private:
     void component_card_menu(scene::Entity e, std::string_view type);
     void run_pending_component_ops();
     float play_time_scale_{1.0f};
+    std::string play_locale_; // Play > Language (ADR-0561); empty = project default
+    // String Tables window (ADR-0562).
+    struct StringTableEdit {
+        struct File {
+            fs::Path path;
+            std::optional<std::string> before, after; // nullopt: the file did not exist
+        };
+        std::vector<File> files;
+    };
+    std::vector<StringTableColumn> string_columns_;
+    std::vector<std::string> string_keys_;
+    std::vector<StringTableEdit> string_undo_, string_redo_;
+    bool show_string_tables_{false};
+    bool string_tables_loaded_{false};
+    std::string string_filter_, string_new_key_, string_new_text_, string_new_code_, string_new_name_;
+    bool string_missing_only_{false};
+    std::string string_edit_key_, string_edit_locale_, string_edit_buf_;
+    bool string_edit_focus_{false};
+    bool string_tables_focused_{false}; // the window has its own Ctrl+Z / Ctrl+Y
+    Status write_string_tables(StringTableEdit edit);
+    bool apply_string_edit(const StringTableEdit& edit, bool undo);
+    void draw_string_tables();
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();
