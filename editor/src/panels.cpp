@@ -750,7 +750,7 @@ void Editor::draw_menu_bar() {
                     if (auto st = open_scene(s); !st.ok()) notify(st.error().message, true);
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Save Scene", "Ctrl+S", false, editing)) {
+        if (ImGui::MenuItem("Save Scene", shortcuts_.label(ShortcutAction::Save).c_str(), false, editing)) {
             if (scene_path_.empty()) show_save_as_ = true;
             else if (auto st = save_scene(); !st.ok()) notify(st.error().message, true);
         }
@@ -780,15 +780,15 @@ void Editor::draw_menu_bar() {
     if (ImGui::BeginMenu("Edit")) {
         const SceneCommand* u = undo_.next_undo();
         const SceneCommand* r = undo_.next_redo();
-        if (ImGui::MenuItem(u ? ("Undo " + u->label).c_str() : "Undo", "Ctrl+Z", false, editing && u)) undo();
-        if (ImGui::MenuItem(r ? ("Redo " + r->label).c_str() : "Redo", "Ctrl+Y", false, editing && r)) redo();
+        if (ImGui::MenuItem(u ? ("Undo " + u->label).c_str() : "Undo", shortcuts_.label(ShortcutAction::Undo).c_str(), false, editing && u)) undo();
+        if (ImGui::MenuItem(r ? ("Redo " + r->label).c_str() : "Redo", shortcuts_.label(ShortcutAction::Redo).c_str(), false, editing && r)) redo();
         ImGui::Separator();
-        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !selection_.empty())) duplicate_selected();
-        if (ImGui::MenuItem("Delete", "Del", false, !selection_.empty())) delete_selected();
-        if (ImGui::MenuItem("Frame Selected", "F", false, !selection_.empty())) frame_selected();
-        if (ImGui::MenuItem("Drop to Floor", "End", false, editing && !selection_.empty())) drop_to_floor();
-        if (ImGui::MenuItem("Hide Selected in Studio", "H", false, editing && !selection_.empty())) toggle_hide_selected();
-        if (ImGui::MenuItem("Show All Hidden", "Alt+H", false, editing)) show_all_editor_hidden();
+        if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str(), false, !selection_.empty())) duplicate_selected();
+        if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str(), false, !selection_.empty())) delete_selected();
+        if (ImGui::MenuItem("Frame Selected", shortcuts_.label(ShortcutAction::FrameSelected).c_str(), false, !selection_.empty())) frame_selected();
+        if (ImGui::MenuItem("Drop to Floor", shortcuts_.label(ShortcutAction::DropToFloor).c_str(), false, editing && !selection_.empty())) drop_to_floor();
+        if (ImGui::MenuItem("Hide Selected in Studio", shortcuts_.label(ShortcutAction::HideSelected).c_str(), false, editing && !selection_.empty())) toggle_hide_selected();
+        if (ImGui::MenuItem("Show All Hidden", shortcuts_.label(ShortcutAction::ShowAllHidden).c_str(), false, editing)) show_all_editor_hidden();
         if (ImGui::MenuItem("Unlock All", nullptr, false, editing)) unlock_all_editor_locked();
         if (ImGui::BeginMenu("Camera Bookmarks", project_.has_value())) {
             const std::vector<int> used = camera_bookmark_slots();
@@ -865,16 +865,16 @@ void Editor::draw_menu_bar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
-        if (ImGui::MenuItem("Command Palette...", "Ctrl+Shift+P")) open_command_palette();
+        if (ImGui::MenuItem("Command Palette...", shortcuts_.label(ShortcutAction::CommandPalette).c_str())) open_command_palette();
         if (ImGui::BeginMenu("Interface Size")) {
             for (const UiScaleChoice& c : kUiScales) {
                 const std::string label = std::format("{}  ({:.0f} %)", c.name, static_cast<double>(c.scale) * 100.0);
                 if (ImGui::MenuItem(label.c_str(), nullptr, std::abs(ui_scale_ - c.scale) < 1e-3f)) set_ui_scale(c.scale);
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Bigger", "Ctrl+=")) step_ui_scale(1);
-            if (ImGui::MenuItem("Smaller", "Ctrl+-")) step_ui_scale(-1);
-            if (ImGui::MenuItem("Default Size", "Ctrl+0")) step_ui_scale(0);
+            if (ImGui::MenuItem("Bigger", shortcuts_.label(ShortcutAction::ZoomIn).c_str())) step_ui_scale(1);
+            if (ImGui::MenuItem("Smaller", shortcuts_.label(ShortcutAction::ZoomOut).c_str())) step_ui_scale(-1);
+            if (ImGui::MenuItem("Default Size", shortcuts_.label(ShortcutAction::ZoomReset).c_str())) step_ui_scale(0);
             ImGui::EndMenu();
         }
         kit::tooltip("Make all text and buttons bigger or smaller");
@@ -942,9 +942,9 @@ void Editor::draw_menu_bar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Play")) {
-        if (ImGui::MenuItem(editing ? "Play" : "Resume", editing ? "Ctrl+P" : nullptr, false, play_state_ != PlayState::Playing)) play();
+        if (ImGui::MenuItem(editing ? "Play" : "Resume", editing ? shortcuts_.label(ShortcutAction::PlayStop).c_str() : nullptr, false, play_state_ != PlayState::Playing)) play();
         if (ImGui::MenuItem("Pause", nullptr, false, play_state_ == PlayState::Playing)) pause();
-        if (ImGui::MenuItem("Step Frame", "F6", false, can_step_frame())) (void)step_frame();
+        if (ImGui::MenuItem("Step Frame", shortcuts_.label(ShortcutAction::StepFrame).c_str(), false, can_step_frame())) (void)step_frame();
         if (ImGui::BeginMenu("Time Scale")) {
             constexpr float kScales[] = {0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
             for (const float k : kScales)
@@ -969,7 +969,7 @@ void Editor::draw_menu_bar() {
             if (locales.empty()) ImGui::TextDisabled("No string tables in assets/localization yet");
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Stop", "Ctrl+P", false, !editing)) stop();
+        if (ImGui::MenuItem("Stop", shortcuts_.label(ShortcutAction::PlayStop).c_str(), false, !editing)) stop();
         ImGui::Separator();
         if (ImGui::MenuItem("Play as Host", nullptr, false, editing && project_.has_value())) play_host();
         if (ImGui::BeginMenu("Network Mode", editing)) {
@@ -999,7 +999,7 @@ void Editor::draw_menu_bar() {
     if (ImGui::BeginMenu("Help")) {
         draw_help_menu_items();
         ImGui::Separator();
-        if (ImGui::MenuItem("Command Palette", "Ctrl+Shift+P")) open_command_palette();
+        if (ImGui::MenuItem("Command Palette", shortcuts_.label(ShortcutAction::CommandPalette).c_str())) open_command_palette();
         ImGui::Separator();
         if (ImGui::MenuItem("Report a Problem (Diagnostics Bundle)...", nullptr, false, !creating_bundle()))
             open_diagnostics_dialog();
@@ -1619,8 +1619,8 @@ void Editor::draw_hierarchy_node(Entity e, int depth) {
             draw_create_entity_items(e);
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Duplicate", "Ctrl+D")) duplicate_selected();
-        if (ImGui::MenuItem("Delete", "Del")) delete_selected();
+        if (ImGui::MenuItem("Duplicate", shortcuts_.label(ShortcutAction::Duplicate).c_str())) duplicate_selected();
+        if (ImGui::MenuItem("Delete", shortcuts_.label(ShortcutAction::Delete).c_str())) delete_selected();
         if (ImGui::MenuItem("Unparent", nullptr, false, !s.parent(e).is_null())) reparent(e, kNullEntity);
         ImGui::Separator();
         if (ImGui::MenuItem("Create Prefab", nullptr, false, play_state_ == PlayState::Editing)) {
@@ -3353,25 +3353,23 @@ void Editor::draw_modals() {
 
 void Editor::handle_shortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput) return;
+    if (io.WantTextInput || shortcuts_blocked()) return; // a key being recorded in Preferences is not a command
     const bool editing = play_state_ == PlayState::Editing;
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P) || ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+    if (shortcut_pressed(ShortcutAction::CommandPalette)) {
         open_command_palette();
         return;
     }
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Equal) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_KeypadAdd))
-        step_ui_scale(1);
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Minus) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_KeypadSubtract))
-        step_ui_scale(-1);
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_0)) step_ui_scale(0);
+    if (shortcut_pressed(ShortcutAction::ZoomIn)) step_ui_scale(1);
+    if (shortcut_pressed(ShortcutAction::ZoomOut)) step_ui_scale(-1);
+    if (shortcut_pressed(ShortcutAction::ZoomReset)) step_ui_scale(0);
     // F2 renames the focused asset while the Assets panel has focus (as in Unity, Unreal and
     // Godot); elsewhere it opens Help.
-    if (ImGui::IsKeyPressed(ImGuiKey_F2, false) && !assets_focused_) open_help();
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_P)) {
+    if (!assets_focused_ && shortcut_pressed(ShortcutAction::Help)) open_help();
+    if (shortcut_pressed(ShortcutAction::PlayStop)) {
         if (editing) play();
         else stop();
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_F6, false) && play_state_ == PlayState::Paused) (void)step_frame();
+    if (play_state_ == PlayState::Paused && shortcut_pressed(ShortcutAction::StepFrame)) (void)step_frame();
     // Ctrl+1..4 switch the viewed player of a hosted session with in-editor clients (also while
     // the game has the keyboard, so testing several players needs no mouse).
     if (!editing && !play_clients_.empty()) {
@@ -3384,23 +3382,19 @@ void Editor::handle_shortcuts() {
     if (graph_focused_ || bt_focused_) return; // these editors handle their own save, undo and delete
     // The Material Editor and String Tables have their own undo (ADR-0514, ADR-0562).
     const bool material_keys = material_focused_ || string_tables_focused_;
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S) && editing) {
+    if (editing && shortcut_pressed(ShortcutAction::Save)) {
         if (scene_path_.empty()) show_save_as_ = true;
         else if (auto st = save_scene(); !st.ok()) notify(st.error().message, true);
     }
-    if (!material_keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) undo();
-    if (!material_keys && (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
-                           ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)))
-        redo();
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicate_selected();
+    if (!material_keys && shortcut_pressed(ShortcutAction::Undo)) undo();
+    if (!material_keys && shortcut_pressed(ShortcutAction::Redo)) redo();
+    if (shortcut_pressed(ShortcutAction::Duplicate)) duplicate_selected();
     const bool mouse_nav = ImGui::IsMouseDown(ImGuiMouseButton_Right);
-    if (!mouse_nav && !assets_focused_ && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) delete_selected();
-    if (!mouse_nav && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) frame_selected();
-    if (!mouse_nav && editing && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_End, false)) drop_to_floor();
-    if (!mouse_nav && editing && !io.WantTextInput && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
-        if (io.KeyAlt) show_all_editor_hidden();
-        else toggle_hide_selected();
-    }
+    if (!mouse_nav && !assets_focused_ && shortcut_pressed(ShortcutAction::Delete)) delete_selected();
+    if (!mouse_nav && shortcut_pressed(ShortcutAction::FrameSelected)) frame_selected();
+    if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::DropToFloor)) drop_to_floor();
+    if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::ShowAllHidden)) show_all_editor_hidden();
+    if (!mouse_nav && editing && shortcut_pressed(ShortcutAction::HideSelected)) toggle_hide_selected();
     if (!mouse_nav) camera_bookmark_shortcuts();
     gizmo_shortcuts();
 }

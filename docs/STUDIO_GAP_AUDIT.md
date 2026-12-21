@@ -41,7 +41,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 |---|-----|----------|----------|-----------|
 | E1 | Done (ADR-0577, 2026-12-21). No prefab isolation edit mode | Prefabs are edited as instances in the scene; no separate prefab stage | P1 | Open a prefab on its own (like Unity's Prefab Mode), save back, return |
 | E2 | Done (ADR-0509, 2026-12-20). Editor-only hide and lock per entity | No hide/lock toggles in the Hierarchy | P1 | Eye and lock toggles that affect only Studio (not the game), saved per user |
-| E3 | Open (an earlier "in progress" label had no code behind it, re-checked 2026-12-20). Keyboard shortcuts cannot be changed | Shortcuts are hard-coded | P2 | Shortcut editor with conflicts shown, saved in preferences |
+| E3 | Done (ADR-0582, 2026-12-21). Keyboard shortcuts cannot be changed | Edit > Preferences > Keyboard Shortcuts: record, clear and reset 20 Studio commands, clashes shown, saved in studio_preferences.json (`editor/src/shortcut_editor.cpp`) | P2 | Shortcut editor with conflicts shown, saved in preferences |
 
 ### Debugging and profiling
 
@@ -106,7 +106,7 @@ How to read the tables:
 | E12 | Asset labels / tags and saved searches | Yes | Yes (collections) | Partial (favorites) | **Missing.** `engine/assets/include/victus/assets/database.hpp` has no tag or label field; Assets panel filters by type and name (`editor/src/panels.cpp` ~2693) | P2 | S |
 | E13 | Undo in every asset editor (Material Editor first) | Yes | Yes | Yes | **Material Editor done (ADR-0514, 2026-12-21):** its own undo/redo of saved states with Ctrl+Z/Ctrl+Y while focused (`editor/src/material_panel.cpp`, test `editor: Material Editor edits have their own undo and redo (audit E13)`). Was **Partial.** Scene, graph, controller, behaviour-tree, UI and sequencer edits have undo; Material Editor field edits are written to disk with no undo, only Assign/Clear material is undoable (`editor/src/material_panel.cpp` header lines 2-5, `record_edit` only at lines 151 and 573) | P1 | M |
 | E14 | Editor extension: custom panels, inspectors and gizmos | Yes ([custom Editors](https://docs.unity3d.com/Manual/editor-CustomEditors.html)) | Yes ([Editor Utility Widgets](https://dev.epicgames.com/documentation/en-us/unreal-engine/editor-utility-widgets-in-unreal-engine)) | Yes ([EditorPlugin](https://docs.godotengine.org/en/stable/tutorials/plugins/editor/making_plugins.html)) | **Partial.** Plugins can add menu commands and notifications only (`engine/plugin/include/victus/plugin/victus_plugin.h:151-166`, `victus.editor.1`); plugin components show under "Unknown Components" (`editor/src/panels.cpp` ~2210) | P1 | L |
-| E1-E3 | Prefab mode, hide/lock, shortcut editor | Yes ([Prefab Mode](https://docs.unity3d.com/Manual/EditingInPrefabMode.html), [Scene visibility](https://docs.unity3d.com/Manual/SceneVisibility.html), [Shortcuts](https://docs.unity3d.com/Manual/ShortcutsManager.html)) | Yes | Yes ([editor customisation](https://docs.godotengine.org/en/stable/tutorials/editor/customizing_editor.html)) | **(in progress)** see E1-E3 above | P1 | M |
+| E1-E3 | Prefab mode, hide/lock, shortcut editor | Yes ([Prefab Mode](https://docs.unity3d.com/Manual/EditingInPrefabMode.html), [Scene visibility](https://docs.unity3d.com/Manual/SceneVisibility.html), [Shortcuts](https://docs.unity3d.com/Manual/ShortcutsManager.html)) | Yes | Yes ([editor customisation](https://docs.godotengine.org/en/stable/tutorials/editor/customizing_editor.html)) | **Done (ADR-0577, ADR-0509, ADR-0582).** see E1-E3 above | P1 | M |
 | — | Already in VICTUS (for balance) | | | | Undo History, command palette, multi-select editing (`editor/src/selection.cpp`), Find References and reference-safe rename (`editor/src/asset_refs.cpp`), hot reload of changed assets (`editor.hpp` ~442), autosave/recovery and Safe Mode (`editor/src/autosave.cpp`, `editor/src/safe_mode.cpp`), New Script / Open in Code Editor (ADR-0504) | | |
 
 ### Code and scripting
@@ -207,7 +207,7 @@ How to read the tables:
 
 ### Next 15 highest-value items
 
-Ranked by daily usability and reliability for teams (lost work, wrong results, slow loops), then by how many users notice the gap, then by effort. Feature count was not the goal. Items in progress elsewhere (S2, E3, E1, E2, D1) are left out of the ranking; they would rank in the top 10.
+Ranked by daily usability and reliability for teams (lost work, wrong results, slow loops), then by how many users notice the gap, then by effort. Feature count was not the goal. Items in progress elsewhere (S2, E1, E2, D1) are left out of the ranking; they would rank in the top 10.
 
 1. **E13** Undo in the Material Editor and every asset editor. Material Editor done (ADR-0514); other asset editors already had undo.
 2. **R1** Viewport view modes: base colour, normals, roughness, metallic and lighting only done (ADR-0567); wireframe and LOD colouring remain. M.

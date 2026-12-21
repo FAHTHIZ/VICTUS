@@ -245,6 +245,7 @@ victus_add_test(victus_editor_tests
         editor/studio2_tests.cpp
         editor/asset_store_tests.cpp
         editor/code_editor_tests.cpp
+        editor/shortcut_tests.cpp
     DEPS VICTUS::EditorCore VICTUS::Platform victus_stb
     NO_TEST)
 target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"

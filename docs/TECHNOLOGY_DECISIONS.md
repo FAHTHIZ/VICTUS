@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0582: Editable keyboard shortcuts in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item E3 (P2). Every Studio shortcut was a literal ImGui chord in `handle_shortcuts` and `gizmo_shortcuts`, and the menus and command search repeated the key text by hand. Users coming from Unity, Unreal, Blender or Godot could not keep their muscle memory (for example Q/W/E/R tools or F for frame), and a chord that clashed with a window manager or remote-desktop client could not be moved. All three reference editors have a shortcut editor.
+
+**Decision.**
+- `editor/shortcuts.hpp` (ImGui-free, unit tested): `ShortcutAction` (20 global commands), the defaults that the hard-coded keys used, `KeyChord` (ImGui key name plus Ctrl/Shift/Alt) with `parse_chord`/`format_chord` (`Ctrl+Shift+P`, `Ctrl+=`), and `ShortcutMap` with two chords per action, `conflicts()`, and JSON that stores only changed actions by stable id.
+- `Editor::shortcut_pressed` maps the key name to an ImGui key once (via `ImGui::GetKeyName`) and uses `IsKeyChordPressed`, which matches modifiers exactly, so H and Alt+H stay separate without extra checks. The context rules (text input, Play with a focused viewport, graph and material editors that own their undo, right-mouse fly) are unchanged.
+- Edit > Preferences gains a Keyboard Shortcuts table with a filter: click a slot, press keys; Escape cancels and Backspace clears; Studio commands are suspended while recording and on the frame a chord is recorded. Clashes are shown, not refused, because two commands that are never available together can share keys.
+- Menus and the command search read the label from the map.
+
+**Alternatives.** Refusing clashes (Unity asks) would block legitimate context-separated reuse and needs a context model this Studio does not have. Including every panel's local keys would mean moving each panel's key handling to the map at once; they stay fixed for now and are listed in KNOWN_LIMITATIONS.
+
+**Evidence.** `victus_editor_tests` `shortcuts:` 3 cases (chord parsing and formatting, defaults valid and clash-free, rebinding, clash reporting, JSON round trip with bad entries skipped). `editor: keyboard shortcuts can be rebound ...` on llvmpipe drives real ImGui key events: E rotates by default, Shift+E after rebinding and plain E no longer does; recording Alt+K from Preferences stores it without running Scale, then Alt+K scales; Escape cancels, Backspace clears; a clash is reported; a second Studio session loads the keys from `studio_preferences.json`.
+
+**Consequences.**
+- New global commands should add a `ShortcutAction` instead of a literal chord.
+- The Help window's shortcut list still shows the defaults.
+
 ### ADR-0581: Frame Debugger panel and render-graph debug capture
 
 **Status:** Accepted (2026-12-21).

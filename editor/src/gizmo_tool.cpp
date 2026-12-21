@@ -177,13 +177,13 @@ void Editor::gizmo_cancel() {
 
 void Editor::gizmo_shortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || io.KeyCtrl || io.KeyAlt || play_state_ != PlayState::Editing || gizmo_active_) return;
+    if (io.WantTextInput || shortcuts_blocked() || play_state_ != PlayState::Editing || gizmo_active_) return;
     // While the right button flies the camera, W/E steer it instead.
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) return;
-    if (ImGui::IsKeyPressed(ImGuiKey_W, false)) gizmo_.mode = gizmo::Mode::Translate;
-    if (ImGui::IsKeyPressed(ImGuiKey_E, false)) gizmo_.mode = gizmo::Mode::Rotate;
-    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) gizmo_.mode = gizmo::Mode::Scale;
-    if (ImGui::IsKeyPressed(ImGuiKey_T, false))
+    if (shortcut_pressed(ShortcutAction::GizmoMove)) gizmo_.mode = gizmo::Mode::Translate;
+    if (shortcut_pressed(ShortcutAction::GizmoRotate)) gizmo_.mode = gizmo::Mode::Rotate;
+    if (shortcut_pressed(ShortcutAction::GizmoScale)) gizmo_.mode = gizmo::Mode::Scale;
+    if (shortcut_pressed(ShortcutAction::GizmoSpace))
         gizmo_.space = gizmo_.space == gizmo::Space::World ? gizmo::Space::Local : gizmo::Space::World;
 }
 

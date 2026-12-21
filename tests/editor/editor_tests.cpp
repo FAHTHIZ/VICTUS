@@ -4814,3 +4814,79 @@ TEST_CASE("editor: Frame Debugger lists the viewport's render passes and capture
     CHECK(ed.frame_debug_pass().empty());
     CHECK_FALSE(ed.frame_graph().captured);
 }
+
+TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked and persist (ADR-0582, audit E3)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "Keys", "Keys", "3d").ok());
+    h.frames(2);
+    auto& io = ImGui::GetIO();
+    const auto press = [&](std::initializer_list<ImGuiKey> mods, ImGuiKey key) {
+        for (ImGuiKey m : mods) io.AddKeyEvent(m, true);
+        io.AddKeyEvent(key, true);
+        h.frames(1);
+        io.AddKeyEvent(key, false);
+        for (ImGuiKey m : mods) io.AddKeyEvent(m, false);
+        h.frames(1);
+    };
+    // Defaults: E switches to the rotate tool.
+    ed.gizmo_settings().mode = editor::gizmo::Mode::Translate;
+    press({}, ImGuiKey_E);
+    CHECK(ed.gizmo_settings().mode == editor::gizmo::Mode::Rotate);
+
+    // Rebind Rotate to Shift+E: plain E no longer rotates, Shift+E does.
+    ed.set_shortcut(editor::ShortcutAction::GizmoRotate, 0, *editor::parse_chord("Shift+E"));
+    ed.gizmo_settings().mode = editor::gizmo::Mode::Translate;
+    press({}, ImGuiKey_E);
+    CHECK(ed.gizmo_settings().mode == editor::gizmo::Mode::Translate);
+    press({ImGuiMod_Shift}, ImGuiKey_E);
+    CHECK(ed.gizmo_settings().mode == editor::gizmo::Mode::Rotate);
+
+    // Recording from Preferences: the pressed chord is stored and does not run its command.
+    ed.open_preferences();
+    h.frames(1);
+    ed.begin_shortcut_capture(editor::ShortcutAction::GizmoScale, 0);
+    CHECK(ed.shortcut_capturing());
+    ed.gizmo_settings().mode = editor::gizmo::Mode::Translate;
+    press({ImGuiMod_Alt}, ImGuiKey_K);
+    CHECK_FALSE(ed.shortcut_capturing());
+    CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoScale) == "Alt+K");
+    CHECK(ed.gizmo_settings().mode == editor::gizmo::Mode::Translate);
+    press({ImGuiMod_Alt}, ImGuiKey_K);
+    CHECK(ed.gizmo_settings().mode == editor::gizmo::Mode::Scale);
+    // Escape cancels, Backspace clears.
+    ed.begin_shortcut_capture(editor::ShortcutAction::GizmoSpace, 1);
+    press({}, ImGuiKey_Escape);
+    CHECK(ed.shortcuts().bindings(editor::ShortcutAction::GizmoSpace)[1].empty());
+    CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoSpace) == "T");
+    ed.begin_shortcut_capture(editor::ShortcutAction::GizmoSpace, 0);
+    press({}, ImGuiKey_Backspace);
+    CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoSpace).empty());
+
+    // A clash is reported.
+    ed.set_shortcut(editor::ShortcutAction::Duplicate, 0, *editor::parse_chord("Ctrl+Z"));
+    CHECK(ed.shortcuts().conflicts().size() == 2);
+    h.frames(2); // Preferences draws the warning
+
+    // Saved and reloaded by the next Studio session.
+    auto text = fs::read_text(ed.preferences_file());
+    REQUIRE(text);
+    CHECK(text->find("\"shortcuts\"") != std::string::npos);
+    CHECK(text->find("Alt+K") != std::string::npos);
+    {
+        editor::EditorOptions o;
+        o.recent_file = h.dir / "recent.json";
+        o.default_project_dir = h.dir;
+        auto e2 = editor::Editor::create(*gpu().ctx, *h.ui, nullptr, nullptr, o);
+        REQUIRE(e2);
+        CHECK(e2.value()->shortcuts().label(editor::ShortcutAction::GizmoScale) == "Alt+K");
+        CHECK(e2.value()->shortcuts().label(editor::ShortcutAction::GizmoRotate) == "Shift+E");
+        CHECK(e2.value()->shortcuts().conflicts().size() == 2);
+    }
+
+    ed.reset_shortcuts();
+    CHECK(ed.shortcuts().conflicts().empty());
+    CHECK(ed.shortcuts().label(editor::ShortcutAction::GizmoScale) == "R");
+}
