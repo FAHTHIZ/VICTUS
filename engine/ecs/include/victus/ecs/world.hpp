@@ -144,6 +144,9 @@ public:
     [[nodiscard]] ComponentId id() const noexcept { return id_; }
     [[nodiscard]] const ComponentInfo& info() const noexcept { return *info_; }
     void reserve(std::size_t rows, std::size_t live_rows);
+    [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
+    // Bytes allocated for this column (capacity x component size; ADR-0565).
+    [[nodiscard]] std::size_t reserved_bytes() const noexcept { return capacity_ * info_->size; }
 
 private:
     ComponentId id_;
@@ -163,6 +166,11 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return entities_.size(); }
     [[nodiscard]] const std::vector<Entity>& entities() const noexcept { return entities_; }
     [[nodiscard]] std::uint32_t index() const noexcept { return index_; }
+    [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
+    [[nodiscard]] std::size_t column_count() const noexcept { return columns_.size(); }
+    // Component column bytes reserved and in use by live rows (memory profiler, ADR-0565).
+    [[nodiscard]] std::size_t reserved_bytes() const noexcept;
+    [[nodiscard]] std::size_t used_bytes() const noexcept;
     // Column index for a component, or -1.
     [[nodiscard]] int column_index(ComponentId id) const noexcept {
         return id < column_of_.size() ? column_of_[id] : -1;
@@ -225,6 +233,11 @@ struct WorldStats {
     std::size_t alive{0};
     std::size_t archetypes{0};
     std::size_t cached_queries{0};
+    // ADR-0565: component storage reserved by every archetype's columns, the part live rows use,
+    // and the entity bookkeeping (entity lists and slot table).
+    std::size_t component_bytes_reserved{0};
+    std::size_t component_bytes_used{0};
+    std::size_t entity_bytes{0};
 };
 
 class World {

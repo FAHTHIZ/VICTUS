@@ -189,7 +189,15 @@ TEST_CASE("audio: one-shots play, are reaped and capped; bad clips are reported"
     REQUIRE(made.ok());
     auto& a = **made;
     REQUIRE(a.preload("blip.wav").ok());
+    // ADR-0565: the preload holds one decoded clip of 4800 mono frames (f32 or s16, maybe stereo).
+    CHECK(a.stats().resident_clips == 1);
+    CHECK(a.stats().decoded_bytes >= 4800u * 2u);
+    CHECK(a.stats().decoded_bytes <= 4800u * 4u * 2u);
+    REQUIRE(a.clip_memory().size() == 1);
+    CHECK(a.clip_memory()[0].clip == "blip.wav");
+    CHECK(a.clip_memory()[0].bytes == a.stats().decoded_bytes);
     REQUIRE(a.play_one_shot("blip.wav", {.bus = audio::Bus::Ui, .volume = 1.0f}).ok());
+    CHECK(a.stats().resident_clips == 1); // the one-shot shares the preloaded data
     CHECK(a.stats().one_shots == 1);
     CHECK(mix(a, 2400).rms() > 0.2f);
     (void)mix(a, 9600);

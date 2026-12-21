@@ -3047,6 +3047,81 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0567: Viewport view modes for surface data and lighting
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** The only viewport debug view was Overdraw (audit R1). When a surface looks wrong, artists need to see which input is wrong: the albedo, the normal map, roughness or metallic, or the lighting itself. Unity's Scene view draw modes and Rendering Debugger, Unreal's view modes and Godot's debug draw modes all offer these; the forward PBR shader already has every value at hand, so no G-buffer is needed.
+
+**Decision.**
+- `DebugView` gains `BaseColor`, `Normals`, `Roughness`, `Metallic` and `LightingOnly`. `LightingUniforms::view_params.x` carries the view to `pbr.frag`, which, after the material, surface shader and alpha test have run (cut-outs stay cut out), writes the value and returns for the four data views, or replaces the surface with 50% grey, non-metallic and no emissive for Lighting Only (normal maps are kept so lighting detail stays visible).
+- Data views must show the stored numbers, so for them the renderer turns off bloom, volumetric fog and clouds, precipitation, SSR, SSGI, planar reflections, SSAO and contact shadows, and the tonemap pass runs neutral (exposure 1, no auto exposure, no curve, grading, vignette, lens effects or white balance) and only sRGB-encodes. Base colour is linear albedo, so it reads back as the authored sRGB colour; normals (world xyz x 0.5 + 0.5), roughness and metallic are decoded before the encode so the pixel holds the number itself. Lighting Only keeps the normal post chain.
+- Studio: View > View Mode (Lit, Base Colour, Normals, Roughness, Metallic, Lighting Only, Overdraw) and "View Mode: ..." commands in the palette; the viewport summary names the active view. Editor-only, never saved.
+
+**Evidence.** `gpu debug views: base colour, normals, roughness, metallic and lighting only (ADR-0567)` in `victus_gpu_tests` (lavapipe) checks the centre pixel of a cube against the material values within 3/255.
+
+**Consequences.**
+- Particles, water, decals and the sky use their own shaders and are drawn as usual in every view; only `pbr.frag` surfaces (meshes, skinned meshes, foliage, terrain and surface shaders) show their data.
+- No LOD, texel density, shader complexity or wireframe view yet.
+
+### ADR-0566: CSV spreadsheet exchange for string tables
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Translations lived only in per-locale `.vstrings` JSON files, edited in Studio's String Tables window (ADR-0562). Translators and localization vendors work in spreadsheets or CAT tools; asking them to edit JSON loses work to syntax errors and makes review of a whole language impossible. Godot imports CSV translations and Unity's Localization package exchanges CSV and XLIFF; the audit (S3) and KNOWN_LIMITATIONS listed "no CSV/XLIFF exchange".
+
+**Decision.**
+- `victus/gameui/localization_exchange.hpp`: one sheet for all locales, `key` then one column per locale, one row per flattened key (plural forms are rows, matching the String Tables grid). Export is RFC 4180 with a UTF-8 byte-order mark (Excel otherwise reads UTF-8 as ANSI) and CRLF rows; fields with a separator, quote, line break or edge space are quoted, and an empty translation is written as `""` so it differs from a missing one.
+- Import accepts comma, semicolon (Excel in many European locales) or tab separators detected from the header, with or without BOM and LF or CRLF. Errors name the line (bad header, invalid or repeated locale, repeated or invalid key, extra non-empty cells, unclosed quote). Rows without a key and trailing empty columns are ignored.
+- An empty cell never deletes: a partial or out-of-date sheet cannot remove strings. `apply_strings_sheet` reports added, changed and unchanged keys and edits the document through the new `set_table_strings`, the batched form of `set_table_string` (one parse and one write, same layout-keeping rules), so a 10 000-key import is not quadratic.
+- Studio: Export CSV writes `<project>/localization.csv` (outside `assets/`, so it is not imported as an asset); Import CSV... applies a sheet to every table as one undo step of the String Tables history. CLI: `victus strings-sheet <project> --export F | --import F [--write]`, reporting without `--write` and exiting 3 when an import would change tables, as `victus strings` and `victus migrate` do.
+- XLIFF is not implemented: CSV covers spreadsheets and most vendor tools import CSV; XLIFF 2.0 would add segment states and notes VICTUS tables do not have yet.
+
+**Evidence.** `strings csv: ...` (4 cases) in `victus_gameui_tests`; `editor: String Tables export a CSV sheet and import translations as one undo step (ADR-0566)` in `victus_editor_tests`.
+
+**Consequences.**
+- No translator comments, context or max-length columns yet; extra columns other than locales are rejected.
+- Formula-like text (`=SUM(...)`) is written as is; spreadsheet programs may evaluate it when the file is opened, so translators should import as text if a game string starts with `=`, `+`, `-` or `@`.
+
+### ADR-0565: Memory snapshots in the Studio profiler
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** The profiler showed device-wide GPU texture and buffer totals and, in builds that link `victus_alloc_tracking`, one CPU heap number (audit D1). Nothing said which textures, meshes or clips held the memory, how much the ECS stored, or what a level load or play session added. Unity's Memory Profiler and Unreal's Memory Insights answer this with captures that can be compared; a team needs at least that much to fix an over-budget level.
+
+**Decision.**
+- `victus/core/memory_snapshot.hpp` is a plain data model: categories of named items with byte sizes, `finish()` sorting each list largest first and keeping 256 items (bytes of dropped items stay in the category total and the list is marked truncated), `diff()` returning changed category totals and items largest first, and JSON (`victus.memory_snapshot`, version 1). An item missing from a truncated list is unknown, not freed, so the diff never reports it.
+- The subsystems that own memory report it: `GpuAssetCache::resident_assets()` (every texture and model counted by residency, ADR-0088, with its GPU bytes and idle frames), `AudioEngine::clip_memory()` and `AudioStats::decoded_bytes` (decoded, non-streamed clips held by a voice, one-shot or preload: frames x channels x bytes per sample of the decoded format), `WorldStats::component_bytes_reserved/used` and `entity_bytes` (column capacity x component size per archetype, plus entity lists and the slot table), and the existing `HostStats::heap_bytes` of script VMs.
+- `Editor::capture_memory_snapshot()` gathers GPU textures and meshes by asset path, "GPU other" (device texture and buffer bytes not tracked by residency: render targets, shadow atlases, environment maps, lightmaps, per-frame buffers), audio clips, ECS components and entities for the edit and play scenes, and script heaps. Profiler > Memory & GPU > Memory snapshots captures (keeping the last 8), shows a category tree with the largest items, compares any two captures and saves one to `<project>/.victus/profiles/memory-<time>.json`.
+- The CPU heap total stays a separate line: it overlaps the ECS, audio and script categories, so adding it would count memory twice.
+
+**Evidence.** `memory snapshot: ...` (4 cases) in `victus_core_tests`; `world: stats report component storage bytes (ADR-0565)` in `victus_ecs_tests`; the one-shot case in `victus_audio_tests` checks decoded bytes of a preloaded clip; `editor: profiler memory snapshots list assets, compare captures and save JSON (ADR-0565)` in `victus_editor_tests` (lavapipe).
+
+**Consequences.**
+- A capture costs one pass over resident assets, archetypes and voices; nothing is tracked per frame.
+- CPU-side copies of meshes and textures, particle buffers, physics, navigation and the asset database are not itemised yet; the CPU heap line still includes them.
+- GPU sizes are what VICTUS allocated, not what the driver reserves (alignment, compression padding); no physical-GPU comparison was made.
+
+### ADR-0564: Screen-space diffuse global illumination from the TAA history
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Diffuse indirect light came only from baked lightmaps, baked SH9 probe grids, hand-placed irradiance volumes and the sky (KNOWN_LIMITATIONS "dynamic GI is limited to probes/baked lighting"; audit R3). A dynamic object, a moved light, an emissive sign or an unbaked level therefore got no colour bleeding: a white floor next to a red wall stayed grey. Lumen and Godot's SSIL both use a screen-space trace as their first, cheapest GI tier; VICTUS already keeps everything such a trace needs for opaque SSR (ADR-0199): last frame's TAA-resolved HDR colour, its linear depth and last frame's view-projection, bound to the forward PBR shader.
+
+**Decision.**
+- `pbr.frag` gets `ssgi_gather`: `RenderSettings::ssgi_rays` cosine-weighted rays per pixel (rotated stratified samples, interleaved-gradient noise that changes each frame), 10 quadratically spaced depth taps each over `ssgi_distance` metres, hit test as for SSR with `ssgi_thickness`. A hit returns last frame's colour (clamped to 16 to avoid fireflies) faded by screen-edge and distance confidence; a miss returns the irradiance the surface already had (probe volume or sky). The mean replaces the probe irradiance of unlightmapped surfaces, blended by `ssgi_intensity`. Lightmapped surfaces keep their bake.
+- Because last frame's colour already contains this frame's bounce, light gains one more bounce per frame, as in other history-reprojecting GI; albedo below 1 keeps it convergent.
+- It is on for High (2 rays) and Ultra (4 rays) only, and only with TAA, which averages the noise. Medium (no TAA, ADR-0250 capture keeps one noise pattern), Low, GLES (no spare texture units), orthographic cameras, capture mode and the first frame report it off in the render-path report (`ssgi` feature) with the reason, the same reasons as opaque SSR. The history textures are bound when either SSR or SSGI needs them; planar reflection passes turn it off.
+- `LightingUniforms` gains `ssgi_params` at the end (the static size assertion moved to 43 vec4 + 6 mat4), and the generated shader library was rebuilt (SPIR-V, MSL, DXIL; GLSL ES is unchanged because the trace is compiled out there).
+
+**Evidence.** `gpu ssgi: a glowing red wall bleeds onto a white floor only with screen-space GI (ADR-0564)` and `gpu ssgi: Medium has no TAA, ...` in `victus_gpu_tests` (lavapipe); `render path: screen-space GI follows the tier, TAA and the backend (ADR-0564)` in `victus_render_tests`.
+
+**Consequences.**
+- Only what was on screen last frame bounces: light from off-screen or occluded surfaces falls back to probes, so GI changes as the camera turns, and thin objects (thickness heuristic) can leak or miss.
+- Cost on High is 20 extra depth taps and up to 2 colour fetches per opaque pixel; it has not been measured on a physical GPU. There is no separate denoiser: TAA is the only filter, so fast camera motion shows noise for a few frames.
+- SSAO still multiplies the result, so contact areas can be slightly darker than a ground truth.
+- Next steps: a half-resolution gather with a bilateral upsample for phones on High, a world-space radiance cache (probe update from the screen) so off-screen light persists, and GPU-time capture on real hardware.
+
 ### ADR-0563: Viewport grid and snap steps are saved Studio settings
 
 **Status:** Accepted (2026-12-21).

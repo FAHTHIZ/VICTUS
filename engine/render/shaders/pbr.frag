@@ -147,6 +147,8 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 ssr_frame;      // x frame index (noise offset), y history intensity scale
     vec4 sun_cookie;     // ADR-0201: x atlas slot + 1 (0 none), y 1 / tile size (m), zw offset (m)
     vec4 sun_cookie_right; // xyz right axis across the sun (up = cross(right, sun_dir))
+    vec4 ssgi_params;    // ADR-0564: x rays per pixel (0 off), y max distance (m), z intensity, w thickness (m)
+    vec4 view_params;    // ADR-0567: x debug view (0 lit, 2 base colour, 3 normals, 4 roughness, 5 metallic, 6 lighting only)
 } lighting;
 
 // Stochastic rounding to R11G11B10_FLOAT (compact HDR, ADR-0129). The result is exactly
@@ -427,6 +429,63 @@ vec4 ssr_trace(vec3 p, vec3 r, vec3 n, float roughness) {
     conf *= 1.0 - smoothstep(sp.w * 0.6, sp.w, roughness);
     vec3 hit = min(textureLod(u_ssr_color, uv, 0.0).rgb * lighting.ssr_frame.y, vec3(64.0));
     return vec4(hit, conf * fallback);
+}
+#endif
+#ifdef VX_SSR
+// Screen-space diffuse global illumination (ADR-0564). A few cosine-weighted rays per pixel march
+// last frame's linear depth history (the SSR inputs, ADR-0199) and gather the TAA-resolved colour
+// where they hit, which already holds direct light, emission and last frame's own bounce, so
+// light bounces once more every frame. Rays that leave the screen or find nothing take the
+// probe/sky irradiance the surface would have used anyway, so the result degrades to today's
+// ambient instead of to black. Returns the irradiance estimate (same units as `fallback`: mean
+// incoming radiance weighted by the cosine) and, in w, the share of rays that hit something.
+// The pattern changes every frame; TAA averages it (the renderer only enables this with TAA).
+vec4 ssgi_gather(vec3 p, vec3 n, vec3 fallback) {
+    vec4 gp = lighting.ssgi_params;
+    int rays = int(gp.x + 0.5);
+    if (rays <= 0) return vec4(fallback, 0.0);
+    const int kSteps = 10;
+    vec2 q = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
+    const vec2 k = vec2(0.06711056, 0.00583715);
+    float u0 = fract(52.9829189 * fract(dot(q, k)));
+    float u1 = fract(52.9829189 * fract(dot(q + vec2(47.0, 17.0), k)));
+    float jitter = fract(52.9829189 * fract(dot(q + vec2(13.0, 71.0), k)));
+    vec3 t1 = normalize(abs(n.y) < 0.999 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    vec3 t2 = cross(n, t1);
+    vec3 origin = p + n * 0.03;
+    vec3 sum = vec3(0.0);
+    float hits = 0.0;
+    for (int i = 0; i < rays; ++i) {
+        // Rotated stratified samples: ray i gets its own sector of the disc (golden-ratio offsets).
+        float a = fract(u0 + float(i) * 0.618034);
+        float b = fract(u1 + float(i) * 0.754878);
+        float r = sqrt(b);
+        float phi = 6.2831853 * a;
+        vec3 d = normalize(t1 * (r * cos(phi)) + t2 * (r * sin(phi)) + n * sqrt(max(1.0 - b, 0.0)));
+        vec3 radiance = fallback;
+        float t_prev = 0.0;
+        for (int j = 0; j < kSteps; ++j) {
+            float s = (float(j) + jitter) / float(kSteps);
+            float t = max(s * s * gp.y, 0.04);
+            vec4 c = lighting.ssr_prev_vp * vec4(origin + d * t, 1.0);
+            if (c.w <= 0.0) break;
+            vec2 uv = vec2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5);
+            if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+            float behind = c.w - textureLod(u_ssr_depth, uv, 0.0).r;
+            if (behind > 0.0 && behind < gp.w + 0.02 * c.w + (t - t_prev)) {
+                vec2 edge = min(uv, 1.0 - uv);
+                float conf = clamp(min(edge.x, edge.y) / 0.05, 0.0, 1.0) * clamp((1.0 - t / gp.y) / 0.3, 0.0, 1.0);
+                vec3 hit = min(textureLod(u_ssr_color, uv, 0.0).rgb * lighting.ssr_frame.y, vec3(16.0));
+                radiance = mix(fallback, hit, conf);
+                hits += conf;
+                break;
+            }
+            t_prev = t;
+        }
+        sum += radiance;
+    }
+    float inv = 1.0 / float(rays);
+    return vec4(mix(fallback, sum * inv, clamp(gp.z, 0.0, 4.0)), hits * inv);
 }
 #endif
 // Karis' analytic approximation of the split-sum environment BRDF (mobile). FP32 in every variant:
@@ -1262,6 +1321,24 @@ void main() {
         float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         if ((dither < abs(material.blend.w)) != (material.blend.w > 0.0)) discard;
     }
+    int debug_view = int(lighting.view_params.x + 0.5);
+    if (debug_view >= 2 && debug_view <= 5) {
+        // Surface data views (ADR-0567): the tonemap pass is neutral and sRGB-encodes, so values meant
+        // to read as encoded numbers (normals, roughness, metallic) are decoded here first.
+        vec3 v = s.base_color;
+        if (debug_view == 3) v = s.normal * 0.5 + 0.5;
+        else if (debug_view == 4) v = vec3(s.roughness);
+        else if (debug_view == 5) v = vec3(s.metallic);
+        if (debug_view != 2) v = mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
+        out_color = vec4(v, s.alpha);
+        return;
+    }
+    if (debug_view == 6) {
+        s.base_color = vec3(0.5);
+        s.metallic = 0.0;
+        s.emissive = vec3(0.0);
+        s.unlit = false;
+    }
     if (s.unlit) {
         out_color = vec4(blended_fog(s.base_color + s.emissive), s.alpha);
         if (lighting.screen.w > 0.0) out_color.rgb = hdr_quantize(out_color.rgb, lighting.screen.w);
@@ -1456,6 +1533,10 @@ void main() {
         lightmap_occlusion = sky_l > 1e-4 ? clamp(lm_l / sky_l, 0.0, 1.0) : 1.0;
     } else {
         irradiance = probe_irradiance;
+#ifdef VX_SSR
+        // ADR-0564: dynamic one-bounce diffuse from the screen; lightmapped surfaces keep their bake.
+        if (lighting.ssgi_params.x > 0.5) irradiance = max(ssgi_gather(v_world_pos, N, irradiance).rgb, vec3(0.0));
+#endif
     }
     vec2 ab = env_brdf(NdotV, roughness);
     vec3 R = reflect(-V, N);

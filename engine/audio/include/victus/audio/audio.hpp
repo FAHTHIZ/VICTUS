@@ -161,6 +161,15 @@ struct AudioStats {
     std::uint32_t clips_loaded{0}; // distinct clips opened so far
     std::uint32_t load_errors{0};
     bool device{false};            // an output device is open
+    // ADR-0565: decoded (non-streamed) clips held by a voice, one-shot or preload, and their size.
+    std::uint32_t resident_clips{0};
+    std::uint64_t decoded_bytes{0};
+};
+
+// One decoded clip held in memory (AudioEngine::clip_memory, ADR-0565).
+struct ClipMemory {
+    std::string clip;
+    std::uint64_t bytes{0};
 };
 
 // Result of the latest occlusion trace for one source (smoothed values as applied).
@@ -265,6 +274,8 @@ public:
     std::size_t render(float* out, std::size_t frames);
 
     [[nodiscard]] AudioStats stats() const;
+    // Decoded clips currently held, largest first (memory profiler, ADR-0565).
+    [[nodiscard]] std::vector<ClipMemory> clip_memory() const;
     [[nodiscard]] AcousticState acoustics() const;
     // Occlusion of an entity source, or nullopt when it has no live voice or occlusion is off.
     [[nodiscard]] std::optional<OcclusionState> occlusion(Entity e) const;

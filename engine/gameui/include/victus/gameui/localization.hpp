@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -87,6 +88,10 @@ private:
 // StringTable::parse would reject at the top level, an empty key, or a key ending in '.'.
 [[nodiscard]] Result<std::string> set_table_string(std::string_view table_json, std::string_view key,
                                                    const std::optional<std::string>& text);
+// Several set_table_string edits applied in order with one parse and one write (CSV import,
+// ADR-0566). An invalid key rejects the whole batch.
+[[nodiscard]] Result<std::string> set_table_strings(std::string_view table_json,
+                                                    std::span<const std::pair<std::string, std::optional<std::string>>> edits);
 // A new, empty table document with display `name` (may be empty).
 [[nodiscard]] std::string new_table_document(std::string_view name);
 

@@ -248,6 +248,8 @@ struct LightingUniforms {
     Vec4 ssr_frame;   // x frame index, y history intensity scale
     Vec4 sun_cookie;       // ADR-0201: x atlas slot + 1 (0 none), y 1 / tile size, zw offset (m)
     Vec4 sun_cookie_right; // xyz right axis across the light (up = cross(right, sun_dir))
+    Vec4 ssgi_params;      // ADR-0564: x rays (0 off), y max distance, z intensity, w thickness
+    Vec4 view_params;      // ADR-0567: x debug view (DebugView value; 0 lit)
 };
 struct MaterialUniforms {
     Vec4 base_color;
@@ -542,7 +544,7 @@ struct TaaUpscaleUniforms {
     Vec4 depth_clip; // as TaaUniforms::depth_clip
     Vec4 lock;       // as TaaUniforms::lock
 };
-static_assert(sizeof(LightingUniforms) == 42 * 16 + 64 * 6);
+static_assert(sizeof(LightingUniforms) == 44 * 16 + 64 * 6);
 
 constexpr std::uint32_t kLuminanceSize = 64;
 // Fraction at the far end of each cascade's slice where pbr.frag dithers into the next cascade.
@@ -749,6 +751,19 @@ std::optional<FogMode> parse_fog_mode(std::string_view n) noexcept {
     return std::nullopt;
 }
 
+std::string_view debug_view_name(DebugView v) noexcept {
+    switch (v) {
+    case DebugView::None: return "lit";
+    case DebugView::Overdraw: return "overdraw";
+    case DebugView::BaseColor: return "base colour";
+    case DebugView::Normals: return "normals";
+    case DebugView::Roughness: return "roughness";
+    case DebugView::Metallic: return "metallic";
+    case DebugView::LightingOnly: return "lighting only";
+    }
+    return "lit";
+}
+
 std::string_view quality_tier_name(QualityTier t) noexcept {
     switch (t) {
     case QualityTier::Low: return "low";
@@ -795,6 +810,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.irradiance_volumes = false;
         s.probe_sh_bands = 1;
         s.dynamic_gi = false;
+        s.screen_space_gi = false;
         s.volumetric_fog = false;
         s.volumetric_clouds = false;
         s.max_decals = 128;
@@ -825,6 +841,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.local_shadow_atlas = 1024;
         s.local_shadow_tile = 256;
         s.dynamic_gi = false;
+        s.screen_space_gi = false;
         s.volumetric_fog_slices = 48;
         s.volumetric_fog_shadow_steps = 2;
         s.cloud_downsample = 4;
@@ -846,6 +863,7 @@ RenderSettings RenderSettings::preset(QualityTier tier) noexcept {
         s.contact_shadow_steps = 16;
         s.ssr_steps = 48;
         s.planar_reflection_scale = 1.0f;
+        s.ssgi_rays = 4;
         s.bloom_levels = 6;
         s.max_point_lights = 1024;
         s.lod_error_pixels = 0.5f;
@@ -878,6 +896,10 @@ RenderSettings RenderSettings::sanitized() const noexcept {
     s.ssr_max_distance = std::isfinite(s.ssr_max_distance) ? std::clamp(s.ssr_max_distance, 1.0f, 500.0f) : 60.0f;
     s.ssr_thickness = std::isfinite(s.ssr_thickness) ? std::clamp(s.ssr_thickness, 0.01f, 10.0f) : 0.3f;
     s.ssr_max_roughness = std::isfinite(s.ssr_max_roughness) ? std::clamp(s.ssr_max_roughness, 0.0f, 1.0f) : 0.5f;
+    s.ssgi_rays = std::clamp(s.ssgi_rays, 1u, 8u);
+    s.ssgi_distance = std::isfinite(s.ssgi_distance) ? std::clamp(s.ssgi_distance, 0.5f, 100.0f) : 6.0f;
+    s.ssgi_intensity = std::isfinite(s.ssgi_intensity) ? std::clamp(s.ssgi_intensity, 0.0f, 4.0f) : 1.0f;
+    s.ssgi_thickness = std::isfinite(s.ssgi_thickness) ? std::clamp(s.ssgi_thickness, 0.05f, 10.0f) : 0.5f;
     s.planar_reflection_scale =
         std::isfinite(s.planar_reflection_scale) ? std::clamp(s.planar_reflection_scale, 0.25f, 1.0f) : 0.5f;
     s.bloom_levels = std::clamp(s.bloom_levels, 1u, 8u);
@@ -898,7 +920,19 @@ RenderSettings RenderSettings::sanitized() const noexcept {
     s.foliage_distance_scale = std::isfinite(s.foliage_distance_scale) ? std::clamp(s.foliage_distance_scale, 0.25f, 1.0f) : 1.0f;
     s.foliage_shadow_fraction = std::isfinite(s.foliage_shadow_fraction) ? std::clamp(s.foliage_shadow_fraction, 0.0f, 1.0f) : 1.0f;
     s.shadow_lod_texels = std::isfinite(s.shadow_lod_texels) ? std::clamp(s.shadow_lod_texels, 0.0f, 8.0f) : 1.0f;
-    if (s.debug_view != DebugView::Overdraw) s.debug_view = DebugView::None;
+    if (static_cast<std::uint8_t>(s.debug_view) > static_cast<std::uint8_t>(DebugView::LightingOnly)) s.debug_view = DebugView::None;
+    if (is_material_debug_view(s.debug_view)) {
+        // Surface data views (ADR-0567) show raw values: nothing may add light or haze on top.
+        s.bloom = false;
+        s.volumetric_fog = false;
+        s.volumetric_clouds = false;
+        s.precipitation = false;
+        s.screen_space_reflections = false;
+        s.screen_space_gi = false;
+        s.planar_reflections = false;
+        s.ssao = false;
+        s.contact_shadows = false;
+    }
     {
         std::uint32_t level = 1;
         while (level < 16 && level * 2 <= s.max_anisotropy) level *= 2;
@@ -4569,7 +4603,23 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             lighting.ssr_params = {static_cast<float>(steps), S.ssr_max_distance, S.ssr_thickness, S.ssr_max_roughness};
             lighting.ssr_frame = {taa ? static_cast<float>(frame_index_ % 64u) : 0.0f, 1.0f, 0.0f, 0.0f};
         }
+        // ADR-0564: screen-space GI reads the same history, but only with TAA, which averages its
+        // per-frame noise (the ADR-0250 capture keeps one pattern, which would stay as a dither).
+        O gi = O::Active;
+        if (!S.screen_space_gi || !(S.ssgi_intensity > 0.0f)) gi = O::Disabled;
+        else if (dev.capabilities().backend == rhi::Backend::GLES) gi = O::Backend;
+        else if (!(proj_unjittered[2].w < 0.0f) || depth_history_format_ == rhi::Format::RGBA8_UNORM) gi = O::Projection;
+        else if (!taa) gi = O::NeedsTaa;
+        else if (!history_valid_ || history_is_capture_ || !history_[hist] || !depth_history_[hist]) gi = O::NoHistory;
+        facts_.ssgi = gi;
+        stats_.ssgi = gi == O::Active;
+        if (gi == O::Active) {
+            lighting.ssr_prev_vp = prev_view_proj_;
+            lighting.ssr_frame = {static_cast<float>(frame_index_ % 64u), 1.0f, 0.0f, 0.0f};
+            lighting.ssgi_params = {static_cast<float>(S.ssgi_rays), S.ssgi_distance, S.ssgi_intensity, S.ssgi_thickness};
+        }
     }
+    if (!capture_mode_ && S.debug_view != DebugView::Overdraw) lighting.view_params.x = static_cast<float>(S.debug_view);
     lighting.cluster_grid = {static_cast<float>(clusters.grid.tiles_x), static_cast<float>(clusters.grid.tiles_y),
                              static_cast<float>(clusters.grid.slices), static_cast<float>(clusters.grid.max_lights_per_cluster)};
     lighting.cluster_depth = {clusters.z_near, static_cast<float>(clusters.grid.slices) / std::log(clusters.z_far / clusters.z_near), 0, 0};
@@ -5369,7 +5419,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             const rhi::TextureHandle ao_tex = ao.valid() && !mirror ? ctx.texture(ao) : ctx_.white();
             const rhi::TextureHandle lightmap_tex = env_.lightmap ? env_.lightmap : ctx_.black();
             const bool gles = dev.capabilities().backend == rhi::Backend::GLES;
-            const bool ssr_on = facts_.opaque_ssr == RenderPathFacts::OpaqueSsr::Active && !mirror;
+            const bool ssr_on = (facts_.opaque_ssr == RenderPathFacts::OpaqueSsr::Active ||
+                                 facts_.ssgi == RenderPathFacts::OpaqueSsr::Active) &&
+                                !mirror;
             const rhi::TextureHandle ssr_color_tex = ssr_on ? history_[hist] : ctx_.black();
             const rhi::TextureHandle ssr_depth_tex = ssr_on ? depth_history_[hist] : ctx_.black();
             const rhi::TextureHandle lightmap_dir_tex =
@@ -5557,6 +5609,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 mp.lighting.cluster_depth = {lighting.cluster_depth.x, 0.0f, static_cast<float>(reflection_cluster_base), 0.0f};
                 mp.lighting.volumetric.w = 0.0f;
                 mp.lighting.ssr_params.x = 0.0f;
+                mp.lighting.ssgi_params.x = 0.0f;
                 forward_body(ctx, true, false, &mp);
             });
     }
@@ -6587,6 +6640,14 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         post.wb0 = {wb[0], wb[1], wb[2], 1.0f};
         post.wb1 = {wb[3], wb[4], wb[5], 0.0f};
         post.wb2 = {wb[6], wb[7], wb[8], 0.0f};
+    }
+    if (is_material_debug_view(S.debug_view) && !capture_mode_) {
+        // ADR-0567: surface data passes through unchanged apart from the sRGB encode.
+        post.params = {1.0f, 0.0f, post.params.z, 0.0f};
+        post.params2 = {0.0f, 0.0f, 1.0f, 1.0f};
+        post.params3.x = 1.0f;
+        post.params4 = {};
+        post.wb0 = {};
     }
     if (capture_mode_) { // scene-referred radiance: the viewer's exposure applies later
         post.params4 = {};

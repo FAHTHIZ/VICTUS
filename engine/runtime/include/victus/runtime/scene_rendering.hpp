@@ -72,6 +72,14 @@ struct ResidencyStats {
     std::uint64_t budget_drops{0};      // total level drops forced by the budget (in-use textures)
 };
 
+// One texture or model counted by residency (GpuAssetCache::resident_assets, ADR-0565).
+struct ResidentAsset {
+    Uuid uuid;
+    std::size_t bytes{0};
+    bool model{false};               // a model's vertex/index buffers; otherwise a texture
+    std::uint64_t idle_frames{0};    // pumps since it was last drawn
+};
+
 // Approximate on-screen size in pixels of a world-space bounding box seen by `camera` on a
 // screen `screen_height` pixels tall (the diameter of its bounding sphere, nearest point).
 [[nodiscard]] float projected_pixels(const render::Camera3D& camera, const math::Aabb& world_bounds,
@@ -147,6 +155,8 @@ public:
     void set_residency(const ResidencySettings& settings) noexcept { residency_settings_ = settings; }
     [[nodiscard]] const ResidencySettings& residency_settings() const noexcept { return residency_settings_; }
     [[nodiscard]] ResidencyStats residency() const;
+    // Every resident texture and model with its GPU bytes, largest first (memory profiler, ADR-0565).
+    [[nodiscard]] std::vector<ResidentAsset> resident_assets() const;
     // Starts loading without using the result (scene preloading); no-op when synchronous.
     void prefetch(const Uuid& uuid, assets::LoadType type, assets::LoadPriority priority = assets::LoadPriority::Low);
     // True when the asset is resident, failed, or loads synchronously on first use (nothing to

@@ -262,6 +262,12 @@ std::vector<EditorCommand> Editor::commands() {
                 if (auto st = set_texture_preview(mode); !st.ok()) notify("texture preview: " + st.error().message, true);
             });
 
+    for (const render::DebugView v : {render::DebugView::None, render::DebugView::BaseColor, render::DebugView::Normals,
+                                      render::DebugView::Roughness, render::DebugView::Metallic, render::DebugView::LightingOnly}) {
+        std::string name(render::debug_view_name(v));
+        name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        add("View Mode: " + name, {}, true, [this, v] { set_debug_view(v); });
+    }
     add("View: Toggle Overdraw View", {}, true, [this] {
         set_debug_view(debug_view_ == render::DebugView::Overdraw ? render::DebugView::None
                                                                   : render::DebugView::Overdraw);

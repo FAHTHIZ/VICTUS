@@ -350,6 +350,9 @@ struct AudioEngine::Impl {
     std::uint64_t one_shot_order{0};
     std::uint64_t stolen{0}, virtualised{0};
     std::unordered_set<std::string> loaded, failed;
+    // Decoded size of each clip opened without streaming (memory profiler, ADR-0565): frames x
+    // channels x bytes per sample of the resource manager's decoded format.
+    std::unordered_map<std::string, std::uint64_t> decoded_bytes;
     std::uint32_t load_errors{0};
     std::uint64_t frame{0};
 
@@ -613,6 +616,14 @@ struct AudioEngine::Impl {
             return make_error(ErrorCode::IoError, "cannot open audio clip '" + key + "': " + ma_result_description(r));
         }
         loaded.insert(std::string(clip));
+        if (!stream && !decoded_bytes.contains(std::string(clip))) {
+            ma_format fmt = ma_format_unknown;
+            ma_uint32 ch = 0;
+            ma_uint64 frames = 0;
+            if (ma_sound_get_data_format(sound.get(), &fmt, &ch, nullptr, nullptr, 0) == MA_SUCCESS &&
+                ma_sound_get_length_in_pcm_frames(sound.get(), &frames) == MA_SUCCESS)
+                decoded_bytes.emplace(std::string(clip), frames * ch * ma_get_bytes_per_sample(fmt));
+        }
         return sound;
     }
 
@@ -1324,6 +1335,7 @@ std::size_t AudioEngine::reload_clip(std::string_view clip) {
         impl_->preloaded.erase(it);
     }
     impl_->failed.erase(key);
+    impl_->decoded_bytes.erase(key);
     // Release every voice of the clip first: decoded data is shared and reference-counted, so
     // it is only read again once nothing holds it.
     struct Restart {
@@ -1456,7 +1468,29 @@ AudioStats AudioEngine::stats() const {
     st.virtualised = impl_->virtualised;
     st.clips_loaded = static_cast<std::uint32_t>(impl_->loaded.size());
     st.load_errors = impl_->load_errors;
+    for (const auto& c : clip_memory()) {
+        ++st.resident_clips;
+        st.decoded_bytes += c.bytes;
+    }
     return st;
+}
+
+std::vector<ClipMemory> AudioEngine::clip_memory() const {
+    // A decoded clip stays in the resource manager while a sound references it: a voice, a live
+    // one-shot or a preload. Streamed voices hold only their stream buffers and are not listed.
+    std::unordered_set<std::string> held;
+    for (const auto& [e, v] : impl_->voices)
+        if (v.sound && !v.stream) held.insert(v.clip);
+    for (const auto& o : impl_->one_shots)
+        if (o.sound) held.insert(o.clip);
+    for (const auto& [k, snd] : impl_->preloaded) held.insert(k);
+    std::vector<ClipMemory> out;
+    for (const auto& c : held)
+        if (const auto it = impl_->decoded_bytes.find(c); it != impl_->decoded_bytes.end()) out.push_back({c, it->second});
+    std::sort(out.begin(), out.end(), [](const ClipMemory& a, const ClipMemory& b) {
+        return a.bytes != b.bytes ? a.bytes > b.bytes : a.clip < b.clip;
+    });
+    return out;
 }
 
 AcousticState AudioEngine::acoustics() const {

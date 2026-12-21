@@ -5,6 +5,7 @@
 #pragma once
 #include "victus/core/cvar.hpp"
 #include "victus/core/profiler.hpp"
+#include "victus/core/memory_snapshot.hpp"
 #include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/animation/controller.hpp"
@@ -25,6 +26,7 @@
 #include "victus/plugin/plugin.hpp"
 #include "victus/gameui/gameui.hpp"
 #include "victus/gameui/localization.hpp"
+#include "victus/gameui/localization_exchange.hpp"
 #include "victus/runtime/game_ui.hpp"
 #include "victus/core/log.hpp"
 #include "victus/editor/asset_store.hpp"
@@ -1313,6 +1315,11 @@ public:
     // Creates assets/localization/<code>.vstrings with display `name`; fails if it exists or the
     // code is not a locale code (letters, digits, '-' and '_').
     Status add_language(std::string_view code, std::string_view name);
+    // CSV exchange for translators (ADR-0566): export every table as one key x locale sheet
+    // (default `<project>/localization.csv`, outside assets/ so it is not imported), and import a
+    // sheet back as one undo step. Empty cells never delete; new locale columns create tables.
+    Result<fs::Path> export_string_sheet(const fs::Path& path = {});
+    Result<gameui::SheetImport> import_string_sheet(const fs::Path& path);
     bool string_tables_undo();
     bool string_tables_redo();
     [[nodiscard]] bool string_tables_can_undo() const noexcept { return !string_undo_.empty(); }
@@ -1358,6 +1365,16 @@ public:
     void record_profile_trace(std::size_t frames = 300);
     [[nodiscard]] bool recording_profile_trace() const noexcept;
     [[nodiscard]] const std::filesystem::path& last_profile_trace() const noexcept { return last_profile_trace_; }
+    // Profiler > Memory (ADR-0565): what Studio holds now, by category (GPU textures and meshes by
+    // asset, other GPU memory, decoded audio clips, ECS component storage per scene, script heaps)
+    // with the largest items. take_memory_snapshot() keeps the last kMaxMemorySnapshots captures to
+    // compare; save_memory_snapshot() writes one to <project>/.victus/profiles/memory-<time>.json.
+    static constexpr std::size_t kMaxMemorySnapshots = 8;
+    [[nodiscard]] memory::MemorySnapshot capture_memory_snapshot(std::string label = {}) const;
+    const memory::MemorySnapshot& take_memory_snapshot(std::string label = {});
+    [[nodiscard]] const std::vector<memory::MemorySnapshot>& memory_snapshots() const noexcept { return memory_snapshots_; }
+    void clear_memory_snapshots() noexcept { memory_snapshots_.clear(); }
+    Result<std::filesystem::path> save_memory_snapshot(std::size_t index);
     // ---- autosave & crash recovery ----
     // Unsaved edits of the open scene are written every autosave_interval() seconds to
     // <project>/.victus/autosave/; saving or discarding removes the copy. Opening a scene whose
@@ -2196,6 +2213,10 @@ private:
     bool profiler_focus_{false};
     std::unique_ptr<profiler::FrameProfiler> frame_profiler_;
     std::filesystem::path last_profile_trace_;
+    void draw_memory_snapshots();
+    std::vector<memory::MemorySnapshot> memory_snapshots_;
+    int memory_view_{-1}, memory_baseline_{-1}; // profiler UI: shown snapshot and compare target
+    std::uint64_t memory_snapshot_serial_{0};
     std::string net_filter_;
     std::string net_error_;
     float net_sample_{0};

@@ -2330,6 +2330,53 @@ TEST_CASE("editor: profiler window reports frame percentiles, scopes and records
     h.frames(1);
 }
 
+TEST_CASE("editor: profiler memory snapshots list assets, compare captures and save JSON (ADR-0565)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Mem", "Mem", "3d").ok());
+    h.frames(3);
+    const auto& first = h.ed->take_memory_snapshot("before");
+    CHECK(first.label == "before");
+    REQUIRE(first.find("ECS components") != nullptr);
+    CHECK(first.find("ECS components")->bytes > 0);
+    REQUIRE(first.find("GPU other") != nullptr);
+    CHECK(first.find("GPU other")->bytes > 0); // render targets at least
+    const std::uint64_t edit_before = first.find("ECS components")->items.at(0).bytes;
+
+    // Many new entities grow the edit scene's component storage; the diff shows it.
+    for (int i = 0; i < 300; ++i) {
+        (void)h.ed->edit_scene().create("bulk");
+    }
+    h.frames(1);
+    h.ed->take_memory_snapshot();
+    REQUIRE(h.ed->memory_snapshots().size() == 2);
+    CHECK(h.ed->memory_snapshots()[1].label == "Snapshot 1");
+    const auto changes = memory::diff(h.ed->memory_snapshots()[0], h.ed->memory_snapshots()[1]);
+    bool grew = false;
+    for (const auto& c : changes) grew = grew || (c.category == "ECS components" && c.item == "edit scene" && c.after > edit_before);
+    CHECK(grew);
+
+    auto saved = h.ed->save_memory_snapshot(1);
+    REQUIRE(saved);
+    CHECK(saved->parent_path() == h.ed->project()->root() / ".victus" / "profiles");
+    auto text = fs::read_text(*saved);
+    REQUIRE(text);
+    auto parsed = json::parse(*text);
+    REQUIRE(parsed);
+    auto back = memory::snapshot_from_json(*parsed);
+    REQUIRE(back);
+    CHECK(memory::diff(*back, h.ed->memory_snapshots()[1]).empty());
+    CHECK_FALSE(h.ed->save_memory_snapshot(9));
+
+    for (std::size_t i = 0; i < editor::Editor::kMaxMemorySnapshots + 2; ++i) h.ed->take_memory_snapshot();
+    CHECK(h.ed->memory_snapshots().size() == editor::Editor::kMaxMemorySnapshots);
+    h.ed->set_show_profiler(true);
+    h.frames(2); // the panel draws the snapshot tables
+    h.ed->clear_memory_snapshots();
+    CHECK(h.ed->memory_snapshots().empty());
+}
+
 TEST_CASE("editor: fuzzy matching ranks word starts and contiguous runs") {
     CHECK(editor::fuzzy_match_score("prof", "View: Toggle Profiler") >= 0);
     CHECK(editor::fuzzy_match_score("tog prof", "View: Toggle Profiler") >= 0);
@@ -3971,6 +4018,57 @@ TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)"
     CHECK(ed.play_scripts()->locale() == "en");
     ed.stop();
     h.frames(1);
+}
+
+TEST_CASE("editor: String Tables export a CSV sheet and import translations as one undo step (ADR-0566)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Sheet", "Sheet", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    const auto loc_dir = ed.project()->root() / "assets" / "localization";
+    std::filesystem::remove_all(loc_dir);
+    ed.reload_string_tables();
+    REQUIRE(ed.add_string_key("menu.start", "Start").ok());
+    REQUIRE(ed.add_string_key("menu.quit", "Quit").ok());
+    REQUIRE(ed.add_language("fr", "Francais").ok());
+
+    auto out = ed.export_string_sheet();
+    REQUIRE(out);
+    CHECK(*out == ed.project()->root() / "localization.csv");
+    auto csv = fs::read_text(*out);
+    REQUIRE(csv);
+    CHECK(csv->find("key,en,fr\r\n") != std::string::npos);
+    CHECK(csv->find("menu.start,Start,\r\n") != std::string::npos);
+
+    // A translator fills French, adds German and leaves one French cell empty.
+    const auto back = h.dir / "translated.csv";
+    REQUIRE(fs::write_text_atomic(back, "key;en;fr;de\nmenu.start;Start;Commencer;Starten\nmenu.quit;Quit;;Beenden\n").ok());
+    auto rep = ed.import_string_sheet(back);
+    REQUIRE(rep);
+    CHECK(rep->added == 3); // fr start, de start, de quit
+    CHECK(rep->changed == 0);
+    CHECK(rep->unchanged == 2); // en
+    REQUIRE(ed.string_table_columns().size() == 3);
+    const auto* fr = &ed.string_table_columns()[2];
+    if (fr->locale != "fr") fr = &ed.string_table_columns()[1];
+    REQUIRE(fr->locale == "fr");
+    CHECK(*fr->table.find("menu.start") == "Commencer");
+    CHECK(fr->table.find("menu.quit") == nullptr);
+    CHECK(std::filesystem::exists(loc_dir / "de.vstrings"));
+
+    // One undo step reverts every table the import touched (and removes the new one).
+    REQUIRE(ed.string_tables_undo());
+    CHECK_FALSE(std::filesystem::exists(loc_dir / "de.vstrings"));
+    CHECK(ed.string_table_columns().size() == 2);
+    REQUIRE(ed.string_tables_redo());
+    CHECK(std::filesystem::exists(loc_dir / "de.vstrings"));
+
+    REQUIRE(fs::write_text_atomic(back, "id,en\n").ok());
+    auto bad = ed.import_string_sheet(back);
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().message.find("translated.csv") != std::string::npos);
 }
 
 TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, audit S3)") {

@@ -18,6 +18,7 @@ victus_add_test(victus_core_tests
         core/math_tests.cpp
         core/ocean_tests.cpp
         core/memory_tests.cpp
+        core/memory_snapshot_tests.cpp
         core/pack_tests.cpp
         core/process_tests.cpp
         core/profiler_tests.cpp
@@ -212,6 +213,8 @@ victus_add_test(victus_gpu_tests
         render/gpu_decal_tests.cpp
         render/gpu_water_tests.cpp
         render/gpu_ssr_tests.cpp
+        render/gpu_ssgi_tests.cpp
+        render/gpu_debug_view_tests.cpp
         render/gpu_volumetric_fog_tests.cpp
         render/gpu_volumetric_cloud_tests.cpp
         render/gpu_weather_tests.cpp
@@ -484,7 +487,7 @@ victus_add_test(victus_groom_tests
     LABELS groom)
 
 victus_add_test(victus_gameui_tests
-    SOURCES gameui/gameui_tests.cpp
+    SOURCES gameui/gameui_tests.cpp gameui/localization_exchange_tests.cpp
     DEPS VICTUS::Gameui VICTUS::Core
     LABELS gameui)
 

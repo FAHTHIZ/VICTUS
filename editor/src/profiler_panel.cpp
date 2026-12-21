@@ -6,6 +6,9 @@
 #include "victus/core/log.hpp"
 #include "victus/core/memory.hpp"
 #include "victus/render/gpu_context.hpp"
+#include "victus/runtime/scene_rendering.hpp"
+#include "victus/script/script.hpp"
+#include "victus/core/fs.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -42,6 +45,65 @@ void Editor::record_profile_trace(std::size_t frames) {
 }
 
 bool Editor::recording_profile_trace() const noexcept { return frame_profiler_ && frame_profiler_->recording(); }
+
+memory::MemorySnapshot Editor::capture_memory_snapshot(std::string label) const {
+    memory::MemorySnapshot snap;
+    snap.label = std::move(label);
+    const rhi::DeviceStats& ds = gpu_.device().stats();
+    snap.frame = ds.frames_submitted;
+    auto asset_name = [&](const Uuid& id) {
+        if (db_)
+            if (const assets::AssetRecord* r = db_->find(id)) return r->path;
+        return id.to_string();
+    };
+    std::uint64_t tracked_gpu = 0;
+    if (cache_) {
+        for (const runtime::ResidentAsset& a : cache_->resident_assets()) {
+            snap.add(a.model ? "GPU meshes" : "GPU textures", asset_name(a.uuid), a.bytes);
+            tracked_gpu += a.bytes;
+        }
+    }
+    // The device counts every texture and buffer; what residency does not track is render
+    // targets, shadow atlases, environment maps, lightmaps, primitives and per-frame buffers.
+    const std::uint64_t device_gpu = ds.texture_bytes + ds.buffer_bytes;
+    snap.add("GPU other", "", device_gpu > tracked_gpu ? device_gpu - tracked_gpu : 0);
+    if (audio_)
+        for (const audio::ClipMemory& c : audio_->clip_memory()) snap.add("Audio clips", c.clip, c.bytes);
+    auto ecs = [&](const char* name, const scene::Scene* sc) {
+        if (!sc) return;
+        const ecs::WorldStats ws = sc->world().stats();
+        snap.add("ECS components", name, ws.component_bytes_reserved);
+        snap.add("ECS entities", name, ws.entity_bytes);
+    };
+    ecs("edit scene", scene_.get());
+    ecs("play scene", play_scene_.get());
+    if (play_scripts_) snap.add("Script heaps", "play session", play_scripts_->stats().heap_bytes);
+    if (edit_scripts_) snap.add("Script heaps", "inspector", edit_scripts_->stats().heap_bytes);
+    snap.finish();
+    return snap;
+}
+
+const memory::MemorySnapshot& Editor::take_memory_snapshot(std::string label) {
+    if (label.empty()) label = std::format("Snapshot {}", ++memory_snapshot_serial_);
+    if (memory_snapshots_.size() >= kMaxMemorySnapshots) memory_snapshots_.erase(memory_snapshots_.begin());
+    memory_snapshots_.push_back(capture_memory_snapshot(std::move(label)));
+    memory_view_ = static_cast<int>(memory_snapshots_.size()) - 1;
+    if (memory_baseline_ >= memory_view_) memory_baseline_ = -1;
+    return memory_snapshots_.back();
+}
+
+Result<std::filesystem::path> Editor::save_memory_snapshot(std::size_t index) {
+    if (index >= memory_snapshots_.size()) return make_error(ErrorCode::InvalidArgument, "no such memory snapshot");
+    const std::filesystem::path dir = project_ ? project_->root() / ".victus" / "profiles" : std::filesystem::temp_directory_path();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    auto path = dir / std::format("memory-{:%Y%m%d-%H%M%S}.json", now);
+    for (int i = 2; std::filesystem::exists(path); ++i) path.replace_filename(std::format("memory-{:%Y%m%d-%H%M%S}-{}.json", now, i));
+    if (auto st = fs::write_text_atomic(path, json::stringify(memory::to_json(memory_snapshots_[index]))); !st) return st.error();
+    notify("memory snapshot saved: " + path.string());
+    return path;
+}
 
 void Editor::update_profiler() {
     // The profiler runs continuously so the graph has history the moment the window opens; zones
@@ -197,8 +259,117 @@ void Editor::draw_profiler() {
         } else {
             ImGui::TextDisabled("CPU heap tracking is off in this build.");
         }
+        draw_memory_snapshots();
     }
     ImGui::End();
+}
+
+void Editor::draw_memory_snapshots() {
+    ImGui::SeparatorText("Memory snapshots");
+    if (ImGui::Button("Capture")) take_memory_snapshot();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Records what Studio holds now by category: GPU textures and meshes per asset, decoded audio clips,\nECS storage per scene and script heaps. Capture again after a change and compare.");
+    if (memory_snapshots_.empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("No snapshots yet.");
+        return;
+    }
+    const int n = static_cast<int>(memory_snapshots_.size());
+    memory_view_ = std::clamp(memory_view_ < 0 ? n - 1 : memory_view_, 0, n - 1);
+    if (memory_baseline_ >= n) memory_baseline_ = -1;
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(150);
+    if (ImGui::BeginCombo("Show", memory_snapshots_[static_cast<std::size_t>(memory_view_)].label.c_str())) {
+        for (int i = 0; i < n; ++i)
+            if (ImGui::Selectable(memory_snapshots_[static_cast<std::size_t>(i)].label.c_str(), i == memory_view_)) memory_view_ = i;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(150);
+    const char* base_label = memory_baseline_ < 0 ? "(none)" : memory_snapshots_[static_cast<std::size_t>(memory_baseline_)].label.c_str();
+    if (ImGui::BeginCombo("Compare to", base_label)) {
+        if (ImGui::Selectable("(none)", memory_baseline_ < 0)) memory_baseline_ = -1;
+        for (int i = 0; i < n; ++i)
+            if (i != memory_view_ && ImGui::Selectable(memory_snapshots_[static_cast<std::size_t>(i)].label.c_str(), i == memory_baseline_))
+                memory_baseline_ = i;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Save JSON")) {
+        if (auto saved = save_memory_snapshot(static_cast<std::size_t>(memory_view_)); !saved)
+            notify("could not save the memory snapshot: " + saved.error().message, true);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear")) {
+        clear_memory_snapshots();
+        memory_view_ = memory_baseline_ = -1;
+        return;
+    }
+    const memory::MemorySnapshot& snap = memory_snapshots_[static_cast<std::size_t>(memory_view_)];
+    ImGui::Text("%s: %s total (frame %llu)", snap.label.c_str(), memory::format_bytes(static_cast<double>(snap.total())).c_str(),
+                static_cast<unsigned long long>(snap.frame));
+    if (memory_baseline_ >= 0 && memory_baseline_ != memory_view_) {
+        const memory::MemorySnapshot& base = memory_snapshots_[static_cast<std::size_t>(memory_baseline_)];
+        const auto changes = memory::diff(base, snap);
+        const double total = static_cast<double>(snap.total()) - static_cast<double>(base.total());
+        ImGui::Text("Change since %s: %s%s", base.label.c_str(), total > 0 ? "+" : "", memory::format_bytes(total).c_str());
+        if (changes.empty()) ImGui::TextDisabled("No category or listed item changed.");
+        else if (ImGui::BeginTable("##memdiff", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY, ImVec2(0, 160))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Category / item", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Now", ImGuiTableColumnFlags_WidthFixed, 80);
+            ImGui::TableSetupColumn("Change", ImGuiTableColumnFlags_WidthFixed, 80);
+            ImGui::TableHeadersRow();
+            for (std::size_t i = 0; i < std::min<std::size_t>(changes.size(), 64); ++i) {
+                const auto& c = changes[i];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (c.item.empty()) ImGui::TextUnformatted(c.category.c_str());
+                else ImGui::Text("  %s / %s", c.category.c_str(), c.item.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(memory::format_bytes(static_cast<double>(c.after)).c_str());
+                ImGui::TableNextColumn();
+                const double d = static_cast<double>(c.delta());
+                ImGui::TextColored(d > 0 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : ImVec4(0.5f, 0.9f, 0.55f, 1), "%s%s", d > 0 ? "+" : "",
+                                   memory::format_bytes(d).c_str());
+            }
+            ImGui::EndTable();
+        }
+    }
+    if (ImGui::BeginTable("##memcats", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY, ImVec2(0, 220))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Items", ImGuiTableColumnFlags_WidthFixed, 48);
+        ImGui::TableSetupColumn("Bytes", ImGuiTableColumnFlags_WidthFixed, 80);
+        ImGui::TableHeadersRow();
+        for (const auto& c : snap.categories) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            const bool open = !c.items.empty() &&
+                              ImGui::TreeNodeEx(c.name.c_str(), ImGuiTreeNodeFlags_SpanFullWidth);
+            if (c.items.empty()) ImGui::TextUnformatted(c.name.c_str());
+            ImGui::TableNextColumn();
+            if (c.count > 0) ImGui::Text("%llu", static_cast<unsigned long long>(c.count));
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(memory::format_bytes(static_cast<double>(c.bytes)).c_str());
+            if (!open) continue;
+            for (std::size_t i = 0; i < std::min<std::size_t>(c.items.size(), 32); ++i) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("  %s", c.items[i].name.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(memory::format_bytes(static_cast<double>(c.items[i].bytes)).c_str());
+            }
+            if (c.items.size() > 32 || c.truncated) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled("  ... more items in the saved JSON");
+            }
+            ImGui::TreePop();
+        }
+        ImGui::EndTable();
+    }
 }
 
 } // namespace victus::editor

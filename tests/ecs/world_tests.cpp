@@ -8,6 +8,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace victus;
 using namespace victus::ecs;
@@ -305,4 +306,25 @@ TEST_CASE("ecs: each_archetype visits non-empty matching archetypes with optiona
     CHECK(with_velocity == 2);
     CHECK(sum == doctest::Approx(0.0f + 1.0f + 2.0f + 10.0f + 11.0f));
     CHECK_FALSE(w.iterating());
+}
+
+TEST_CASE("world: stats report component storage bytes (ADR-0565)") {
+    World w;
+    const WorldStats empty = w.stats();
+    CHECK(empty.component_bytes_used == 0);
+    std::vector<Entity> es;
+    for (int i = 0; i < 100; ++i) {
+        const Entity e = w.create();
+        w.add<Position>(e, 1.0f, 2.0f);
+        w.add<Velocity>(e, 3.0f, 4.0f);
+        es.push_back(e);
+    }
+    const WorldStats s = w.stats();
+    CHECK(s.component_bytes_used == 100 * (sizeof(Position) + sizeof(Velocity)));
+    CHECK(s.component_bytes_reserved >= s.component_bytes_used);
+    CHECK(s.entity_bytes >= 100 * sizeof(Entity));
+    for (int i = 0; i < 50; ++i) w.destroy(es[static_cast<std::size_t>(i)]);
+    const WorldStats half = w.stats();
+    CHECK(half.component_bytes_used == 50 * (sizeof(Position) + sizeof(Velocity)));
+    CHECK(half.component_bytes_reserved >= half.component_bytes_used);
 }

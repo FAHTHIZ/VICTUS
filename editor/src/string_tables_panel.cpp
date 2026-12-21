@@ -142,6 +142,51 @@ Status Editor::add_language(std::string_view code, std::string_view name) {
     return write_string_tables(StringTableEdit{{{path, std::nullopt, gameui::new_table_document(name)}}});
 }
 
+Result<fs::Path> Editor::export_string_sheet(const fs::Path& path) {
+    if (!project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    reload_string_tables();
+    std::vector<std::pair<std::string, const gameui::StringTable*>> cols;
+    for (const auto& c : string_columns_) {
+        if (!c.error.empty())
+            return make_error(ErrorCode::ParseError, std::format("localization/{}.vstrings does not parse: {}", c.locale, c.error));
+        cols.emplace_back(c.locale, &c.table);
+    }
+    const fs::Path out = path.empty() ? project_->root() / "localization.csv" : path;
+    const gameui::StringsSheet sheet = gameui::sheet_from_tables(cols);
+    VICTUS_TRY_STATUS(fs::write_text_atomic(out, gameui::write_strings_csv(sheet)));
+    notify(std::format("String Tables: {} keys x {} languages exported to {}", sheet.keys.size(), sheet.locales.size(), out.string()));
+    return out;
+}
+
+Result<gameui::SheetImport> Editor::import_string_sheet(const fs::Path& path) {
+    if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
+    auto text = fs::read_text(path, kMaxTableBytes);
+    if (!text) return std::move(text).error();
+    auto sheet = gameui::parse_strings_csv(*text);
+    if (!sheet) return make_error(sheet.error().code, path.filename().string() + ": " + sheet.error().message);
+    gameui::SheetImport total;
+    StringTableEdit edit;
+    for (const std::string& code : sheet->locales) {
+        if (code == gameui::kPseudoLocale) continue; // generated, never a file
+        const fs::Path file = db_->assets_dir() / std::string(gameui::kLocalizationFolder) /
+                              (code + std::string(gameui::kStringTableExtension));
+        StringTableEdit::File f{file, read_file(file), {}};
+        gameui::SheetImport rep;
+        auto next = gameui::apply_strings_sheet(f.before.value_or(std::string()), *sheet, code, rep);
+        if (!next) return make_error(next.error().code, std::format("localization/{}.vstrings: {}", code, next.error().message));
+        total.added += rep.added;
+        total.changed += rep.changed;
+        total.unchanged += rep.unchanged;
+        if (rep.added + rep.changed == 0) continue;
+        f.after = std::move(*next);
+        edit.files.push_back(std::move(f));
+    }
+    if (!edit.files.empty()) VICTUS_TRY_STATUS(write_string_tables(std::move(edit)));
+    notify(std::format("String Tables: imported {} - {} added, {} changed, {} unchanged", path.filename().string(), total.added,
+                       total.changed, total.unchanged));
+    return total;
+}
+
 bool Editor::apply_string_edit(const StringTableEdit& edit, bool undo) {
     // Refuse when a file no longer holds what this step left there (edited outside the window,
     // or a version-control pull): undoing would overwrite that change.
@@ -232,6 +277,19 @@ void Editor::draw_string_tables() {
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) reload_string_tables();
     kit::tooltip("Read the tables from disk again");
+    ImGui::SameLine();
+    if (ImGui::Button("Export CSV")) {
+        if (auto r = export_string_sheet(); !r) notify("String Tables: " + r.error().message, true);
+    }
+    kit::tooltip("Write every key and language to <project>/localization.csv for translators (Excel, LibreOffice, Google Sheets)");
+    ImGui::SameLine();
+    if (ImGui::Button("Import CSV...")) {
+        pick_files([this](std::vector<std::string> files) {
+            for (const std::string& f : files)
+                if (auto r = import_string_sheet(f); !r) notify("String Tables: " + r.error().message, true);
+        });
+    }
+    kit::tooltip("Read a translated sheet back: fills and changes strings (empty cells keep what is there) as one undo step");
 
     if (ImGui::BeginPopup("##addkey")) {
         ImGui::TextUnformatted("New key, e.g. menu.start or hud.score");
