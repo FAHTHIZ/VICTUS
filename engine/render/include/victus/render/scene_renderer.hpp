@@ -103,6 +103,11 @@ struct Material {
     // softer terminator; 0 = thin, light passes through).
     math::Vec3 subsurface_color{0, 0, 0};
     float subsurface_thickness{0.5f};
+    // Skin subsurface profile (ADR-0587): the wrap widens with surface curvature and with each
+    // channel's scattering distance (red far, blue little), after d'Eon's skin profile. Off: the
+    // fixed grey wrap. subsurface_radius scales the curvature (0.25..4; 1 = human skin at metre scale).
+    bool subsurface_skin{false};
+    float subsurface_radius{1.0f};
     float anti_tiling{0.0f}; // 0..1 macro variation, > 0.5 also a distant large-scale blend (ADR-0240)
     // Metres `vertex_stage` may move a vertex (ADR-0245): culling, shadow-caster and occlusion
     // bounds grow by this much (capped at 100 m). Ignored without a vertex stage.
@@ -1309,7 +1314,7 @@ public:
     // Every Material field packed as 32-bit words (floats by bit pattern); equal signatures mean
     // identical materials (ADR-0229). Public so file-local helpers in the renderer can fill it.
     struct MaterialSignature {
-        std::array<std::uint32_t, 80> words; // 77 used, padded to ten whole 32-byte hash blocks
+        std::array<std::uint32_t, 80> words; // 79 used, padded to ten whole 32-byte hash blocks
         bool operator==(const MaterialSignature&) const noexcept = default;
     };
 private:

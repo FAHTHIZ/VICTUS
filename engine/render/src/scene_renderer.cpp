@@ -105,7 +105,7 @@ std::uint64_t mix(std::uint64_t h, std::uint64_t v) noexcept {
 // Every Material field as 32-bit words (floats by bit pattern), in a fixed layout: equal
 // signatures mean identical materials, and the hash covers all of it (ADR-0229).
 // A new Material field changes its size: add it to pack_material and same_material, then here.
-static_assert(sizeof(void*) != 8 || sizeof(Material) == 336, "pack_material and same_material must cover every Material field");
+static_assert(sizeof(void*) != 8 || sizeof(Material) == 344, "pack_material and same_material must cover every Material field");
 void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noexcept {
     std::uint32_t* w = sig.words.data();
     std::size_t n = 0;
@@ -120,7 +120,8 @@ void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noe
     f(m.uv_scale.x), f(m.uv_scale.y), f(m.uv_offset.x), f(m.uv_offset.y), f(m.coverage_response);
     f(m.occlusion_strength), f(m.triplanar_sharpness), f(m.clearcoat), f(m.clearcoat_roughness), f(m.responsive);
     f(m.sheen_color.x), f(m.sheen_color.y), f(m.sheen_color.z), f(m.sheen_roughness), f(m.anisotropy), f(m.anisotropy_rotation);
-    f(m.subsurface_color.x), f(m.subsurface_color.y), f(m.subsurface_color.z), f(m.subsurface_thickness), f(m.anti_tiling),
+    f(m.subsurface_color.x), f(m.subsurface_color.y), f(m.subsurface_color.z), f(m.subsurface_thickness), f(m.subsurface_radius),
+        f(m.subsurface_skin ? 1.0f : 0.0f), f(m.anti_tiling),
         f(m.max_vertex_offset), f(m.peripheral_inner_deg), f(m.peripheral_outer_deg), f(m.hair_tilt), f(m.hair_scatter),
         f(m.hair_shadow_density);
     t(m.base_color_texture), t(m.metallic_roughness_texture), t(m.normal_texture), t(m.emissive_texture);
@@ -184,7 +185,8 @@ bool same_material(const Material& a, const Material& b) noexcept {
            a.triplanar == b.triplanar && a.triplanar_object == b.triplanar_object && a.triplanar_sharpness == b.triplanar_sharpness && a.clearcoat == b.clearcoat &&
            a.clearcoat_roughness == b.clearcoat_roughness && a.responsive == b.responsive && a.sheen_color == b.sheen_color &&
            a.sheen_roughness == b.sheen_roughness && a.anisotropy == b.anisotropy && a.anisotropy_rotation == b.anisotropy_rotation &&
-           a.subsurface_color == b.subsurface_color && a.subsurface_thickness == b.subsurface_thickness && a.anti_tiling == b.anti_tiling &&
+           a.subsurface_color == b.subsurface_color && a.subsurface_thickness == b.subsurface_thickness &&
+           a.subsurface_skin == b.subsurface_skin && a.subsurface_radius == b.subsurface_radius && a.anti_tiling == b.anti_tiling &&
            a.max_vertex_offset == b.max_vertex_offset && a.peripheral_inner_deg == b.peripheral_inner_deg &&
            a.peripheral_outer_deg == b.peripheral_outer_deg && a.hair == b.hair && a.hair_tilt == b.hair_tilt &&
            a.hair_scatter == b.hair_scatter && a.hair_shadow_density == b.hair_shadow_density;
@@ -262,7 +264,7 @@ struct MaterialUniforms {
     Vec4 custom[4];    // surface shader parameters
     Vec4 blend;        // x 0 opaque, 1 alpha, 2 additive (ADR-0119)
     Vec4 mapping;      // x triplanar: 1 world (ADR-0197), 2 object space (ADR-0246); y blend sharpness
-    Vec4 layers;       // x clear coat, y clear coat roughness (ADR-0203)
+    Vec4 layers;       // x clear coat, y clear coat roughness (ADR-0203), z skin subsurface profile, w its radius scale (ADR-0587)
     Vec4 sheen;        // rgb sheen colour, a sheen roughness (ADR-0231)
     Vec4 anisotropy;   // x strength, y rotation in radians (ADR-0232)
     Vec4 subsurface;   // rgb subsurface colour, a thickness (ADR-0233)
@@ -5496,7 +5498,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                              d->lod_fade};
                 mat.mapping = {m.triplanar ? (m.triplanar_object ? 2.0f : 1.0f) : 0.0f, std::clamp(m.triplanar_sharpness, 1.0f, 64.0f),
                                std::clamp(finite_or(m.anti_tiling, 0.0f), 0.0f, 1.0f), 0.0f};
-                mat.layers = {std::clamp(m.clearcoat, 0.0f, 1.0f), std::clamp(m.clearcoat_roughness, 0.0f, 1.0f), 0.0f, 0.0f};
+                mat.layers = {std::clamp(m.clearcoat, 0.0f, 1.0f), std::clamp(m.clearcoat_roughness, 0.0f, 1.0f), m.subsurface_skin ? 1.0f : 0.0f,
+                              std::clamp(finite_or(m.subsurface_radius, 1.0f), 0.25f, 4.0f)};
                 mat.sheen = {std::clamp(m.sheen_color.x, 0.0f, 1.0f), std::clamp(m.sheen_color.y, 0.0f, 1.0f),
                              std::clamp(m.sheen_color.z, 0.0f, 1.0f), std::clamp(m.sheen_roughness, 0.0f, 1.0f)};
                 mat.anisotropy = {std::isfinite(m.anisotropy) ? std::clamp(m.anisotropy, 0.0f, 1.0f) : 0.0f,
