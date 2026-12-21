@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0574: Clip list on model import
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Animation files from DCC tools and motion capture often hold one long take, or clips with exporter names such as `Armature|mixamo.com|Layer0`. VICTUS imported every clip as it was in the file, so a developer could not rename a clip, cut a take into Walk, Turn and Idle ranges, or drop a clip without editing the source file. ROADMAP adoption gap #3 listed the per-clip list as missing.
+
+**Decision.**
+- `ModelImportSettings::clips` is a list of `ClipImportSettings {source, name, start, end, skip}` saved in the model's `.meta` (only when non-empty). `kModelImporterVersion` goes from 12 to 13, so cached models are rebuilt once.
+- `apply_import_clips` runs last in all four model import paths (glTF and FBX, file and memory). A source named by a non-skip entry is replaced by that entry's ranges. Clips the list does not name are imported unchanged. `skip` drops a clip.
+- `cut_clip` keeps the keys inside the range, samples both ends, shifts keys and markers to start at 0, and keeps markers in range. A whole-range entry copies the clip exactly, cubic tangents included.
+- Import fails, naming the entry, for a missing source, an empty or inverted range, or two results with the same name. The model is untouched and Studio keeps the previous `.meta`.
+- Studio adds a Clips section to Model Import Settings. "Edit clip list" makes one entry per clip in the file. Rows hold From, Name, Start, End ("to end" or seconds), Skip, Split (cuts the range at its middle, with a unique "<name> 2") and Remove, plus Add range and Clear list. Problems are listed before Apply (`Editor::clip_list_problems`). The file's clips are worked out from the applied list and the import result (`Editor::model_file_clips`), so the dialog needs no second parse of the source.
+
+**Evidence.** `assets: the clip list renames, splits and skips clips on import (ADR-0574)` and `assets: the database re-imports a model with its clip list (ADR-0574)` in `victus_asset_tests`. `studio model import clip list: file clips, problems and split (ADR-0574)` and `studio model import clip list: the dialog applies a split and rename (ADR-0574)` in `victus_editor_tests`.
+
+**Consequences.**
+- Cut ranges turn cubic-spline channels into linear ones between the kept keys.
+- Clips have no loop field yet, so the list has no loop flag. Looping is still set where a clip is played (animator, state machine).
+- When only cut ranges of a clip were imported, the dialog does not know the clip's full length. Split then needs an explicit End.
+- Reimport still runs on the main thread, and the dialog edits one model at a time.
+
 ### ADR-0573: Gameplay panel in Studio
 
 **Status:** Accepted (2026-12-21).

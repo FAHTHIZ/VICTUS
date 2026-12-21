@@ -2,6 +2,8 @@
 // VICTUS Studio UX: design tokens (WCAG contrast), typography, and the workspace chrome (toolbar,
 // status bar, console counts) driven headlessly on the GPU.
 #include "../render/gpu_fixture.hpp"
+#include "../assets/skinned_model.hpp"
+#include "victus/assets/importers.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/animation/controller_edit.hpp"
 #include "victus/core/log.hpp"
@@ -4298,6 +4300,100 @@ TEST_CASE("studio model import settings: scale, LODs and compression re-import t
     for (const auto& a : h.ed->assets()->records())
         if (a.kind != assets::AssetKind::Model) other = &a;
     if (other) CHECK_FALSE(h.ed->set_model_import_settings(other->uuid, s).ok());
+    h.frames(2);
+}
+
+TEST_CASE("studio model import clip list: file clips, problems and split (ADR-0574)") {
+    using editor::Editor;
+    Editor::ModelImportSummary imported;
+    imported.clip_names = {"Bend", "Lift"};
+    imported.clip_durations = {1.0f, 2.0f};
+    // No list: the imported clips are the file's.
+    auto file = Editor::model_file_clips(imported, {});
+    REQUIRE(file.size() == 2);
+    CHECK(file[1].name == "Lift");
+    CHECK(file[1].duration == doctest::Approx(2.0f));
+    // A list renamed Lift whole and cut Bend: Lift's length is known, Bend's is not.
+    std::vector<assets::ClipImportSettings> applied = {{"Lift", "Rise", 0.0f, -1.0f, false}, {"Bend", "Half", 0.0f, 0.5f, false}};
+    Editor::ModelImportSummary after;
+    after.clip_names = {"Rise", "Half"};
+    after.clip_durations = {2.0f, 0.5f};
+    file = Editor::model_file_clips(after, applied);
+    REQUIRE(file.size() == 2);
+    CHECK(file[0].name == "Lift");
+    CHECK(file[0].duration == doctest::Approx(2.0f));
+    CHECK(file[1].name == "Bend");
+    CHECK(file[1].duration < 0.0f);
+
+    file = Editor::model_file_clips(imported, {});
+    CHECK(Editor::clip_list_problems(applied, file).empty());
+    auto bad = applied;
+    bad.push_back({"Walk", "", 0.0f, -1.0f, false});            // not in the file
+    bad.push_back({"Lift", "Half", 0.0f, 1.0f, false});         // duplicate name
+    bad.push_back({"Lift", "Late", 3.0f, -1.0f, false});        // starts after the clip ends
+    bad.push_back({"Bend", "Backwards", 0.8f, 0.2f, false});    // inverted
+    CHECK(Editor::clip_list_problems(bad, file).size() == 4);
+
+    // Split cuts at the middle and names the second half uniquely.
+    std::vector<assets::ClipImportSettings> list = {{"Lift", "Lift", 0.0f, -1.0f, false}};
+    REQUIRE(Editor::split_clip_entry(list, 0, file));
+    REQUIRE(list.size() == 2);
+    CHECK(list[0].end == doctest::Approx(1.0f));
+    CHECK(list[1].start == doctest::Approx(1.0f));
+    CHECK(list[1].end < 0.0f);
+    CHECK(list[1].name == "Lift 2");
+    CHECK(Editor::clip_list_problems(list, file).empty());
+    CHECK_FALSE(Editor::split_clip_entry(list, 5, file));
+    std::vector<assets::ClipImportSettings> unknown = {{"Walk", "", 0.0f, -1.0f, false}};
+    CHECK_FALSE(Editor::split_clip_entry(unknown, 0, file)); // its length is not known
+}
+
+TEST_CASE("studio model import clip list: the dialog applies a split and rename (ADR-0574)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Clips", "Clips", "3d").ok());
+    h.frames(2);
+    const sfs::path src = h.dir / "column.gltf";
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), src).ok());
+    const auto r = h.ed->import_files({src});
+    REQUIRE(r.added.size() == 1);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const assets::AssetRecord* rec = h.ed->assets()->find_path(r.added[0]);
+    REQUIRE(rec);
+    const Uuid model = rec->uuid;
+    const auto before = h.ed->model_import_summary(model);
+    REQUIRE(before.ok());
+    REQUIRE(before->clip_names.size() == 2);
+
+    REQUIRE(h.ed->open_model_import_settings(model));
+    h.frames(2); // draws the Clips section with no list
+
+    auto s = assets::ModelImportSettings::from_json(rec->settings);
+    const auto file = editor::Editor::model_file_clips(*before, s.clips);
+    s.clips = {{"Lift", "Rise", 0.0f, -1.0f, false}, {"Bend", "", 0.0f, -1.0f, true}};
+    REQUIRE(editor::Editor::split_clip_entry(s.clips, 0, file));
+    REQUIRE(h.ed->set_model_import_settings(model, s).ok());
+    const auto after = h.ed->model_import_summary(model);
+    REQUIRE(after.ok());
+    REQUIRE(after->clip_names.size() == 2);
+    CHECK(after->clip_names[0] == "Rise");
+    CHECK(after->clip_names[1] == "Rise 2");
+    CHECK(after->clip_durations[0] == doctest::Approx(1.0f));
+    CHECK(after->clip_durations[1] == doctest::Approx(1.0f));
+    // The file's clips are still known from the applied list.
+    const auto again = editor::Editor::model_file_clips(*after, s.clips);
+    CHECK(again.size() == 2);
+    REQUIRE(h.ed->open_model_import_settings(model));
+    h.frames(2); // draws the list rows
+
+    // A list naming a missing clip fails and keeps the applied settings.
+    const json::Value good = h.ed->assets()->find(model)->settings;
+    auto broken = s;
+    broken.clips.push_back({"Walk", "", 0.0f, -1.0f, false});
+    CHECK_FALSE(h.ed->set_model_import_settings(model, broken).ok());
+    CHECK(h.ed->assets()->find(model)->settings == good);
     h.frames(2);
 }
 

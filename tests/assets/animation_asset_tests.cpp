@@ -189,3 +189,74 @@ TEST_CASE("assets: database animation provider serves imported clips") {
     CHECK(set->nodes[1].name == "Hip");
     CHECK(provider(Uuid::generate()) == nullptr);
 }
+
+TEST_CASE("assets: the clip list renames, splits and skips clips on import (ADR-0574)") {
+    const CookedModel model = test::make_skinned_column();
+    // Settings round-trip through JSON, and bad entries are dropped.
+    ModelImportSettings s;
+    s.clips = {{"Lift", "Rise", 0.0f, 1.0f, false}, {"Lift", "Hold", 1.0f, -1.0f, false}, {"Bend", "", 0.0f, -1.0f, true}};
+    const auto back = ModelImportSettings::from_json(s.to_json());
+    CHECK(back.clips == s.clips);
+    CHECK_FALSE(ClipImportSettings::from_json(json::Value::object()).ok());
+    CHECK(ModelImportSettings::from_json(*json::parse(R"({"clips":[{"name":"x"},{"source":"Lift","start":-3}]})")).clips.size() == 1);
+    CHECK(ModelImportSettings::from_json(*json::parse(R"({"clips":[{"source":"Lift","start":-3}]})")).clips[0].start == 0.0f);
+    CHECK(ModelImportSettings{}.to_json().find("clips") == nullptr);
+
+    // Lift (2 s, step keys at 0, 1, 2) becomes Rise (0..1) and Hold (1..2); Bend is skipped.
+    CookedModel m = model;
+    REQUIRE(apply_import_clips(m, s.clips).ok());
+    REQUIRE(m.animations.size() == 2);
+    CHECK(m.animations[0].name == "Rise");
+    CHECK(m.animations[0].duration == doctest::Approx(1.0f));
+    CHECK(m.animations[1].name == "Hold");
+    CHECK(m.animations[1].duration == doctest::Approx(1.0f));
+    const auto& hold = m.animations[1].channels[0];
+    CHECK(hold.times.front() == 0.0f);
+    CHECK(hold.times.back() == doctest::Approx(1.0f));
+    CHECK(animation::sample_vec3(hold, 0.0f).y == doctest::Approx(0.5f));
+    CHECK(animation::sample_vec3(hold, 1.0f).y == doctest::Approx(1.0f));
+    CHECK(animation::validate(m.animations[1], model.nodes.size()).ok());
+
+    // A cut through the middle of a linear rotation samples its ends.
+    const animation::Clip half = cut_clip(model.animations[0], 0.25f, 0.75f, "Half");
+    CHECK(half.duration == doctest::Approx(0.5f));
+    const math::Quat q0 = animation::sample_quat(half.channels[0], 0.0f), r0 = animation::sample_quat(model.animations[0].channels[0], 0.25f);
+    CHECK(std::abs(q0.x * r0.x + q0.y * r0.y + q0.z * r0.z + q0.w * r0.w) == doctest::Approx(1.0f).epsilon(1e-4));
+    const math::Quat q1 = animation::sample_quat(half.channels[0], 0.5f), r1 = animation::sample_quat(model.animations[0].channels[0], 0.75f);
+    CHECK(std::abs(q1.x * r1.x + q1.y * r1.y + q1.z * r1.z + q1.w * r1.w) == doctest::Approx(1.0f).epsilon(1e-4));
+
+    // Unnamed clips stay; renaming the whole clip keeps its keys exactly.
+    CookedModel r = model;
+    REQUIRE(apply_import_clips(r, std::vector<ClipImportSettings>{{"Bend", "Lean", 0.0f, -1.0f, false}}).ok());
+    REQUIRE(r.animations.size() == 2);
+    CHECK(r.animations[0].name == "Lift");
+    CHECK(r.animations[1].name == "Lean");
+    CHECK(near_all(r.animations[1].channels[0].values, model.animations[0].channels[0].values));
+
+    // Errors name the problem: missing source, empty range, duplicate result names.
+    CookedModel e = model;
+    CHECK_FALSE(apply_import_clips(e, std::vector<ClipImportSettings>{{"Run", "", 0, -1, false}}).ok());
+    CHECK_FALSE(apply_import_clips(e, std::vector<ClipImportSettings>{{"Lift", "Zero", 1.5f, 1.0f, false}}).ok());
+    CHECK_FALSE(apply_import_clips(e, std::vector<ClipImportSettings>{{"Lift", "Bend", 0, 1, false}}).ok());
+    CHECK(e.animations.size() == 2); // failed lists leave the model alone
+}
+
+TEST_CASE("assets: the database re-imports a model with its clip list (ADR-0574)") {
+    TempDir dir("victus_clip_db");
+    std::filesystem::create_directories(dir.path / "assets" / "models");
+    REQUIRE(export_gltf(test::make_skinned_column(), dir.path / "assets" / "models" / "column.gltf").ok());
+    auto db = AssetDatabase::open(dir.path);
+    REQUIRE(db.ok());
+    const AssetRecord* rec = (*db)->find_path("models/column.gltf");
+    REQUIRE(rec);
+    const Uuid id = rec->uuid;
+    ModelImportSettings s = ModelImportSettings::from_json(rec->settings);
+    s.clips = {{"Lift", "Rise", 0.0f, 1.0f, false}, {"Bend", "", 0.0f, -1.0f, true}};
+    REQUIRE((*db)->set_settings(id, s.to_json()).ok());
+    REQUIRE((*db)->import(id).ok());
+    const auto set = animation_provider(**db)(id);
+    REQUIRE(set);
+    REQUIRE(set->clips.size() == 1);
+    CHECK(set->clips[0].name == "Rise");
+    CHECK(set->clips[0].duration == doctest::Approx(1.0f));
+}
