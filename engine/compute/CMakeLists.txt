@@ -8,6 +8,15 @@ victus_add_module(compute
 # The Python worker is embedded as bytes (MSVC limits string literals to 64 KB).
 set(_worker ${PROJECT_SOURCE_DIR}/tools/compute/worker/victus_worker.py)
 set(_embed ${CMAKE_CURRENT_BINARY_DIR}/generated/victus_worker_embed.hpp)
+# Also written at configure time: the clang-tidy CI job analyses a configured tree without
+# building it, so every header the sources include must exist after configure.
+if(NOT EXISTS ${_embed})
+    execute_process(COMMAND ${CMAKE_COMMAND} -DINPUT=${_worker} -DOUTPUT=${_embed} -P ${CMAKE_CURRENT_SOURCE_DIR}/embed_worker.cmake
+        RESULT_VARIABLE _embed_result)
+    if(NOT _embed_result EQUAL 0)
+        message(FATAL_ERROR "Embedding the VICTUS compute worker failed (${_embed_result})")
+    endif()
+endif()
 add_custom_command(
     OUTPUT ${_embed}
     COMMAND ${CMAKE_COMMAND} -DINPUT=${_worker} -DOUTPUT=${_embed} -P ${CMAKE_CURRENT_SOURCE_DIR}/embed_worker.cmake

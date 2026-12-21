@@ -347,6 +347,7 @@ Value merge_keyed(Ctx& ctx, const Value* b, const Value& o, const Value& t, cons
         const Value* be = bi == ib.index.end() ? nullptr : &(*b)[bi->second];
         const Value* oe = oi == io.index.end() ? nullptr : &o[oi->second];
         const Value* te = ti == it.index.end() ? nullptr : &t[ti->second];
+        if (!oe && !te) continue; // every key in `order` comes from ours or theirs
         const Value& any = oe ? *oe : *te;
         const std::string p = path + "[" + element_label(any, key, id) + "]";
         if (oe && te) {
