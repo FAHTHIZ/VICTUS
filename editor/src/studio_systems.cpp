@@ -100,6 +100,7 @@ constexpr SystemInfo kSystems[] = {
      Panel::ImportQueue, "Import Queue"},
     {"Platform & Tools", "Asset Store", "library", "Free models, materials, skies and sounds with licences", Maturity::Usable, {nullptr}, Panel::AssetStore, "Asset Store"},
     {"Platform & Tools", "Profiler", "core", "Frame timing, slowest systems and memory", Maturity::Usable, {nullptr}, Panel::Profiler, "Profiler"},
+    {"Platform & Tools", "Frame Debugger", "render", "Render passes of a frame and what each one drew", Maturity::Usable, {nullptr}, Panel::FrameDebugger, "Frame Debugger"},
     {"Platform & Tools", "Plugins", "plugin", "Native plugins with Studio commands", Maturity::Usable, {nullptr}, Panel::Plugins, "Plugins"},
 };
 

@@ -48,7 +48,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
 | D1 | Partial (2026-12-21, ADR-0565). Memory snapshots by category with capture diff and JSON | GPU textures/meshes per asset, other GPU, audio clips, ECS storage, script heaps; CPU-side asset copies, particles, physics and navigation are not itemised | P2 | Itemise CPU-side asset memory and particles/physics |
-| D2 | Open (an earlier "in progress" label had no code behind it, re-checked 2026-12-20). No frame debugger | No render-pass list with intermediate textures | P1 | Pause and step render-graph passes, view each target |
+| D2 | Done (ADR-0581, 2026-12-21). No frame debugger | Window > Frame Debugger: render passes with their textures and GPU times, a copy of any pass's colour target (`editor/src/frame_debugger.cpp`) | P1 | Pause and step render-graph passes, view each target |
 | D3 | No device console | Android runs cannot stream logs into Studio | P2 | Console source selector for a connected device (adb logcat filter) |
 | D4 | No test runner in Studio | Project tests run only from the command line | P2 | Run project tests from Studio with results in Problems |
 
@@ -122,7 +122,7 @@ How to read the tables:
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
 | D1 | Memory profiler with snapshots and diff | Yes ([Memory Profiler](https://docs.unity3d.com/Packages/com.unity.memoryprofiler@1.1/manual/index.html)) | Yes ([Memory Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/memory-insights-in-unreal-engine)) | Partial (monitors) | **Partial.** Snapshots with categories, largest items, diff and JSON (ADR-0565, `engine/core/include/victus/core/memory_snapshot.hpp`, Profiler > Memory snapshots); CPU-side asset copies not itemised | P2 | M |
-| D2 | Frame debugger (pass list, targets) | Yes ([Frame Debugger](https://docs.unity3d.com/Manual/FrameDebugger.html)) | Yes ([RenderDoc plugin](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-renderdoc-with-unreal-engine)) | Partial | **(in progress)** Render graph exists (`engine/render/include/victus/render/render_graph.hpp`), no viewer | P1 | M |
+| D2 | Frame debugger (pass list, targets) | Yes ([Frame Debugger](https://docs.unity3d.com/Manual/FrameDebugger.html)) | Yes ([RenderDoc plugin](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-renderdoc-with-unreal-engine)) | Partial | **Done (ADR-0581).** `editor/src/frame_debugger.cpp`, `RenderGraph::set_debug_capture`; colour targets only, no per-draw list; was missing (render graph had no viewer) | P1 | M |
 | D5 | Profile a standalone player or device from Studio | Yes ([Profiler](https://docs.unity3d.com/Manual/Profiler.html)) | Yes ([Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine)) | Yes ([remote profiler](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/the_profiler.html)) | **Missing.** The Profiler reads the Studio process only (`editor/src/profiler_panel.cpp:1-3`; KNOWN_LIMITATIONS Core row "one profiler per process"); no remote connection found (`rg -i "remote profil"` empty) | P1 | M |
 | D6 | Live scene tree of a running game (remote inspector) | Partial | Yes | Yes ([Remote scene tree](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/overview_of_debugging_tools.html)) | **Partial.** Play-in-editor runs in-process, so Hierarchy and Inspector show the live scene; no inspector for an exported or device build | P2 | M |
 | D7 | Custom counters / performance monitors from scripts | Yes | Yes ([stat commands](https://dev.epicgames.com/documentation/en-us/unreal-engine/stat-commands-in-unreal-engine)) | Yes ([custom monitors](https://docs.godotengine.org/en/stable/tutorials/scripting/debug/custom_performance_monitors.html)) | **Partial.** Profiler zones and Chrome trace export (`engine/core/include/victus/core/profiler.hpp`); script-defined counters not verified | P2 | S |
@@ -207,7 +207,7 @@ How to read the tables:
 
 ### Next 15 highest-value items
 
-Ranked by daily usability and reliability for teams (lost work, wrong results, slow loops), then by how many users notice the gap, then by effort. Feature count was not the goal. Items in progress elsewhere (S2, E3, E1, E2, D1, D2) are left out of the ranking; they would rank in the top 10.
+Ranked by daily usability and reliability for teams (lost work, wrong results, slow loops), then by how many users notice the gap, then by effort. Feature count was not the goal. Items in progress elsewhere (S2, E3, E1, E2, D1) are left out of the ranking; they would rank in the top 10.
 
 1. **E13** Undo in the Material Editor and every asset editor. Material Editor done (ADR-0514); other asset editors already had undo.
 2. **R1** Viewport view modes: base colour, normals, roughness, metallic and lighting only done (ADR-0567); wireframe and LOD colouring remain. M.

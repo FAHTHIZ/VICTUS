@@ -5,6 +5,7 @@
 #pragma once
 #include "victus/core/cvar.hpp"
 #include "victus/core/profiler.hpp"
+#include "victus/render/render_graph.hpp"
 #include "victus/core/memory_snapshot.hpp"
 #include "victus/groom/component.hpp"
 #include "victus/animation/ik.hpp"
@@ -269,6 +270,7 @@ enum class Panel : std::uint8_t {
     Physics,      // ADR-0571
     Gameplay,     // ADR-0573
     VersionControl, // ADR-0580
+    FrameDebugger,  // ADR-0581
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -1720,6 +1722,15 @@ public:
     Status vcs_start();               // git init + merge driver
     Status vcs_install_merge_driver(); // `victus merge install` for this clone
     [[nodiscard]] const std::string& vcs_message() const noexcept { return vcs_message_; }
+    // Frame Debugger (ADR-0581): the viewport's last render graph (or the frozen copy), and the
+    // pass whose colour target `resource` (empty: its first) is copied after it each frame.
+    // An empty pass stops capturing. frame_debug_texture() is null until a copy happened.
+    [[nodiscard]] const render::CompiledGraphInfo& frame_graph() const;
+    void frame_debug_select(std::string pass, std::string resource = {});
+    [[nodiscard]] const std::string& frame_debug_pass() const noexcept { return frame_debug_pass_; }
+    void set_frame_debug_frozen(bool frozen);
+    [[nodiscard]] bool frame_debug_captured() const;
+    [[nodiscard]] rhi::TextureHandle frame_debug_texture() const;
     [[nodiscard]] bool vcs_error() const noexcept { return vcs_message_is_error_; }
     // The open scene's file as a repository path ("" without a scene or repository).
     [[nodiscard]] std::string vcs_scene_path() const;
@@ -2451,6 +2462,11 @@ private:
     void draw_gameplay_panel();
     bool show_version_control_{false};
     void draw_version_control_panel();
+    bool show_frame_debugger_{false};
+    void draw_frame_debugger();
+    std::string frame_debug_pass_, frame_debug_resource_, frame_debug_filter_;
+    std::optional<render::CompiledGraphInfo> frame_debug_frozen_;
+    bool frame_debug_show_culled_{false};
     std::optional<project::VcsStatus> vcs_;
     std::chrono::steady_clock::time_point vcs_refreshed_{};
     std::string vcs_message_, vcs_commit_message_, vcs_selected_;

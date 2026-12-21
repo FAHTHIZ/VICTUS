@@ -4757,3 +4757,60 @@ TEST_CASE("editor: Version Control panel starts git, summarises scene changes, c
     ed.set_panel_open(editor::Panel::VersionControl, false);
     h.frames(1);
 }
+
+TEST_CASE("editor: Frame Debugger lists the viewport's render passes and captures a pass's colour target (ADR-0581, audit D2)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    auto& ed = *h.ed;
+    REQUIRE(ed.create_project(h.dir / "FrameDebug", "FrameDebug", "3d").ok());
+    ed.show_panel(editor::Panel::FrameDebugger);
+    h.frames(3);
+    const render::CompiledGraphInfo& g = ed.frame_graph();
+    REQUIRE_FALSE(g.passes.empty());
+    std::size_t alive = 0;
+    for (const auto& p : g.passes) alive += p.culled ? 0u : 1u;
+    CHECK(alive == g.executed_passes.size());
+    CHECK_FALSE(g.captured); // nothing selected: no capture cost
+
+    // The first pass that writes a sampled transient colour texture.
+    std::string pass, resource;
+    for (const auto& p : g.passes) {
+        if (p.culled || !p.raster) continue;
+        for (const auto& u : p.uses)
+            if (!u.imported && (u.kind == render::GraphResourceUse::Kind::Color || u.kind == render::GraphResourceUse::Kind::Resolve) &&
+                u.format != rhi::Format::Invalid) {
+                pass = p.name;
+                resource = u.name;
+                break;
+            }
+        if (!pass.empty()) break;
+    }
+    REQUIRE_FALSE(pass.empty());
+    INFO(pass << " / " << resource);
+    ed.frame_debug_select(pass, resource);
+    h.frames(2);
+    CHECK(ed.frame_debug_pass() == pass);
+    CHECK(ed.frame_debug_captured());
+    CHECK(ed.frame_debug_texture());
+    CHECK(ed.frame_graph().captured_resource == resource);
+
+    // Freezing keeps the list while rendering continues.
+    ed.set_frame_debug_frozen(true);
+    const std::size_t frozen_passes = ed.frame_graph().passes.size();
+    h.frames(1);
+    CHECK(ed.frame_graph().passes.size() == frozen_passes);
+    ed.set_frame_debug_frozen(false);
+
+    ed.frame_debug_select({});
+    h.frames(2);
+    CHECK_FALSE(ed.frame_debug_captured());
+    CHECK_FALSE(ed.frame_debug_texture());
+
+    // Closing the panel stops capturing.
+    ed.frame_debug_select(pass, resource);
+    ed.set_panel_open(editor::Panel::FrameDebugger, false);
+    h.frames(2);
+    CHECK(ed.frame_debug_pass().empty());
+    CHECK_FALSE(ed.frame_graph().captured);
+}
