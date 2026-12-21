@@ -36,6 +36,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Utility selectors in behaviour trees (ADR-0494): a `utility` composite scores each child from response-curve considerations over blackboard numbers or distances, runs the best one, keeps the running one with momentum and falls through to the next best on failure. The Behaviour Tree Editor has a Utility Selector node, a consideration editor with curve plots and live scores on the canvas. The 3D template's sentry now uses one.
 
 ### Fixed
+- Documentation now matches the code: Getting started lists all twelve templates, README and the website no longer claim Direct3D 12 rendering (it is opt-in and limited to built-in shaders), the README command table includes `sprites`, `compute` and `version`, and stale status entries in KNOWN_LIMITATIONS (editor crash reports), ROADMAP and ENGINE_COMPLETION_MATRIX (shipped collision layers, Preferences and sprite atlas items) are corrected.
 - Setting a shader on a material instance in the Material Editor now overrides it; before, the shader was dropped from the instance file (ADR-0514).
 - UDP connections no longer drop after one frame longer than 5 s (ADR-0497): ENet's maximum peer timeout is now `UdpOptions::peer_timeout` (30 s) instead of `connect_timeout`, on clients and on the server's incoming peers. This also fixes the Studio multiplayer tests that failed on slow Linux CI runners.
 - clang-tidy dead store in the utility selector (`engine/ai/src/ai.cpp`) that failed the CI clang-tidy job.

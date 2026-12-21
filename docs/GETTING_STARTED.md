@@ -7,7 +7,7 @@ This guide takes you from a clean machine to a running game, an open editor and 
 | Platform | What you need |
 |---|---|
 | Linux (Ubuntu 24.04+/Debian, Fedora) | `tools/setup/install_deps.sh` installs CMake, Ninja, a compiler and the X11/Wayland/audio headers SDL3 needs, plus Mesa's software Vulkan driver for GPU tests. The Ubuntu list is the one CI uses; the Fedora list is maintained by hand. |
-| Windows 10/11 x64 | Visual Studio 2022 (17.8 or newer) with "Desktop development with C++", CMake 3.24+ (bundled with VS), Python 3.10+, Git. A Vulkan-capable GPU driver to render (D3D12 is not supported yet). |
+| Windows 10/11 x64 | Visual Studio 2022 (17.8 or newer) with "Desktop development with C++", CMake 3.24+ (bundled with VS), Python 3.10+, Git. A Vulkan-capable GPU driver to render. Direct3D 12 is opt-in (`VICTUS_GPU_DRIVER=direct3d12`), runs only the precompiled built-in shaders and has not run on a physical GPU (see [Platform support](PLATFORM_SUPPORT.md)). |
 | macOS 14+ (Apple Silicon) | Xcode command line tools (`xcode-select --install`), then `tools/setup/install_deps.sh` (Homebrew: CMake, Ninja, Python). Rendering uses Metal. |
 
 Then check the machine:
@@ -61,7 +61,7 @@ Run one suite or one case: `./build/dev/bin/victus_physics_tests -tc="*character
 
 ~~~bash
 B=build/dev/bin
-$B/victus templates                          # 3d, 2d, hybrid, nocode, nocode3d, simulation, multiplayer
+$B/victus templates                          # empty2d, empty, nocode, nocode3d, hybrid, firstperson, horror, bodycam, 2d, 3d, simulation, multiplayer
 $B/victus new MyGame --template 3d           # MyGame/victus.project, scenes/, assets/
 $B/victus run MyGame                         # play it in a window
 $B/victus check MyGame                       # validate scenes, scripts, shaders, trees, sequences
