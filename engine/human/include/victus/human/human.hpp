@@ -95,10 +95,42 @@ struct Modifier {
 // Targets for one modifier value (clamped to its range); empty at 0.
 [[nodiscard]] std::vector<WeightedTarget> modifier_targets(const Modifier& m, float value);
 
+// ---- skin complexion (ADR-0584) -----------------------------------------------------------------
+
+// Skin colour from its optical causes, relative to a base tone (the ancestry mix): epidermal
+// melanin (brown-black eumelanin mixed with red-yellow pheomelanin) over a dermis whose colour
+// comes from oxygenated and deoxygenated hemoglobin. Adapted from Humanoit's spectral skin model
+// (MIT, third_party/humanoit): 31 spectral bands from 400 to 700 nm through Beer-Lambert
+// absorption, then CIE XYZ and linear sRGB. The defaults reproduce the base tone exactly.
+struct SkinComplexion {
+    float melanin{0.0f};       // -1 lighter .. 0 base tone .. 1 deeper (epidermal melanin)
+    float pheomelanin{0.18f};  // 0 brown-black .. 1 red-yellow melanin mix
+    float epidermis_mm{0.08f}; // 0.035 .. 0.16 effective pigment layer thickness
+    float blood{0.35f};        // 0 .. 1 hemoglobin volume (0.35 typical, 1 flushed)
+    float oxygenation{0.76f};  // 0 venous .. 1 fully oxygenated blood
+    float warmth{0.0f};        // -1 cool .. 1 warm undertone
+    float olive{0.0f};         // -1 pink .. 1 olive undertone
+
+    [[nodiscard]] bool operator==(const SkinComplexion&) const noexcept = default;
+};
+
+// Every field clamped to its range; non-finite values take the default.
+[[nodiscard]] SkinComplexion clamp_complexion(const SkinComplexion& c) noexcept;
+// Linear sRGB of the modelled skin under an equal-energy illuminant (no base tone), each channel
+// clamped to 0..1. Absolute values are approximate; complexion_gain uses only ratios.
+[[nodiscard]] math::Vec3 skin_reflectance(float melanin_fraction, float pheomelanin, float epidermis_mm, float blood_fraction,
+                                          float oxygenation) noexcept;
+// Per-channel multiplier for a base tone whose sRGB red channel is `base_red_srgb` (0..1). The
+// reference skin of that tone is modelled, so the gain is (1, 1, 1) at the defaults.
+[[nodiscard]] math::Vec3 complexion_gain(const SkinComplexion& c, float base_red_srgb) noexcept;
+// `base_linear` (linear RGB albedo) with the complexion applied, clamped to 0..1.
+[[nodiscard]] math::Vec3 apply_complexion(math::Vec3 base_linear, const SkinComplexion& c) noexcept;
+
 // ---- characters --------------------------------------------------------------------------------
 
 struct HumanSpec {
     Phenotype phenotype;
+    SkinComplexion skin; // .mhm "skinComplexion <field> <value>" lines (a VICTUS extension)
     std::map<std::string, float, std::less<>> modifiers; // Modifier::name -> value
     std::string name;                                    // .mhm "name", informational
 };

@@ -48,5 +48,7 @@ struct HumanModelOptions {
 
 // Linear base colour of the skin for an ethnicity mix (MakeHuman's litsphere tones, averaged).
 [[nodiscard]] math::Color human_skin_color(const human::Phenotype& phenotype) noexcept;
+// The ancestry tone with the spec's spectral complexion applied (ADR-0584); the skin material's base colour.
+[[nodiscard]] math::Color human_skin_color(const human::HumanSpec& spec) noexcept;
 
 } // namespace victus::assets

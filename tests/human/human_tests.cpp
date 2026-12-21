@@ -349,3 +349,84 @@ TEST_CASE("human: hm08 humans from the vendored MakeHuman library") {
     std::vector<WeightedTarget> big{{"nose-trans-up", 1.0f}};
     CHECK(apply_targets(tiny, lib, big).error().code == ErrorCode::InvalidArgument);
 }
+
+// ---- spectral skin complexion (ADR-0584) ---------------------------------------------------------
+
+TEST_CASE("human: skin complexion is the identity at its defaults and follows pigment and blood") {
+    const Vec3 tones[] = {{0.70f, 0.45f, 0.36f}, {0.60f, 0.40f, 0.28f}, {0.18f, 0.09f, 0.055f}};
+    for (const Vec3& base : tones) {
+        const Vec3 same = apply_complexion(base, SkinComplexion{});
+        CHECK(same.x == doctest::Approx(base.x));
+        CHECK(same.y == doctest::Approx(base.y));
+        CHECK(same.z == doctest::Approx(base.z));
+        const Vec3 g = complexion_gain(SkinComplexion{}, 0.8f);
+        CHECK(g.x == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(g.y == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(g.z == doctest::Approx(1.0f).epsilon(1e-4));
+
+        const auto luma = [](Vec3 c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; };
+        SkinComplexion deeper, lighter;
+        deeper.melanin = 0.8f;
+        lighter.melanin = -0.8f;
+        CHECK(luma(apply_complexion(base, deeper)) < luma(base));
+        CHECK(luma(apply_complexion(base, lighter)) > luma(base));
+
+        // More blood is redder relative to green; less oxygen pulls red down relative to blue.
+        SkinComplexion flushed;
+        flushed.blood = 1.0f;
+        const Vec3 f = apply_complexion(base, flushed);
+        CHECK(f.x / f.y > base.x / base.y);
+        SkinComplexion venous;
+        venous.oxygenation = 0.0f;
+        venous.blood = 0.8f;
+        const Vec3 v = apply_complexion(base, venous);
+        CHECK(v.x / v.z < f.x / f.z);
+        // Pheomelanin shifts toward red-yellow: red over blue rises.
+        SkinComplexion red;
+        red.pheomelanin = 1.0f;
+        red.melanin = 0.5f;
+        SkinComplexion brown = red;
+        brown.pheomelanin = 0.0f;
+        const Vec3 r = apply_complexion(base, red), b = apply_complexion(base, brown);
+        CHECK(r.x / r.z > b.x / b.z);
+    }
+    // Raw model: no melanin and no blood is a near-white reflector (equal-energy white in linear
+    // sRGB is about (1.2, 0.95, 0.91), red clamped to 1); reflectance stays in 0..1.
+    const Vec3 bare = skin_reflectance(0, 0, 0.08f, 0, 0.76f);
+    CHECK(bare.x == 1.0f);
+    CHECK(bare.y == doctest::Approx(0.95f).epsilon(0.02));
+    CHECK(bare.z > 0.85f);
+    const Vec3 dark = skin_reflectance(0.4f, 0.1f, 0.16f, 0.05f, 0.5f);
+    CHECK(dark.y < 0.1f);
+    CHECK(dark.x > dark.z);
+}
+
+TEST_CASE("human: skin complexion clamps bad input and round-trips through .mhm") {
+    SkinComplexion bad;
+    bad.melanin = std::nanf("");
+    bad.blood = 9.0f;
+    bad.epidermis_mm = -1.0f;
+    const SkinComplexion c = clamp_complexion(bad);
+    CHECK(c.melanin == 0.0f);
+    CHECK(c.blood == 1.0f);
+    CHECK(c.epidermis_mm == doctest::Approx(0.035f));
+    const Vec3 out = apply_complexion({0.7f, 0.45f, 0.36f}, bad);
+    CHECK(std::isfinite(out.x));
+    CHECK(out.x <= 1.0f);
+
+    // Unchanged skin writes no extension lines, so the file stays plain MakeHuman.
+    HumanSpec plain;
+    CHECK(write_mhm(plain).find("skinComplexion") == std::string::npos);
+
+    HumanSpec spec;
+    spec.skin.melanin = -0.25f;
+    spec.skin.blood = 0.6f;
+    spec.skin.olive = 0.4f;
+    const std::string text = write_mhm(spec);
+    CHECK(text.find("skinComplexion melanin -0.250000") != std::string::npos);
+    CHECK(text.find("skinComplexion pheomelanin") == std::string::npos);
+    auto back = parse_mhm(text + "skinComplexion future_field 3\n");
+    REQUIRE(back.ok());
+    CHECK(back->skin == spec.skin);
+    CHECK_FALSE(parse_mhm("skinComplexion melanin\n").ok());
+}
