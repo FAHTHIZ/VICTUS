@@ -1,7 +1,7 @@
 # Script API versioning
 
-VICTUS game scripts (Luau, see `engine/script/include/victus/script/script.hpp` for the full API
-reference) are written against a **script API version** `MAJOR.MINOR`, separate from the engine
+VICTUS game scripts (Luau; every function, member and callback with its arguments is listed in the
+[Luau script reference](SCRIPT_REFERENCE.md)) are written against a **script API version** `MAJOR.MINOR`, separate from the engine
 version. Decision record: ADR-0155 in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md).
 
 ## What counts as the API

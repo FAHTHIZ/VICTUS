@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Luau script reference (ADR-0560): docs/SCRIPT_REFERENCE.md lists all 377 names of script API 1.2 (globals, `Entity` members and methods, `Bridge`, callbacks) with arguments, defaults and returned fields. The `victus_docs_lint` test fails when a name of the newest API snapshot is undocumented or the page names one that does not exist.
 - Material Editor undo and redo (ADR-0514, audit E13): every saved change (one per slider drag) is a step, with Undo/Redo buttons and Ctrl+Z / Ctrl+Y while the window has focus; undo rewrites the `.vmat`, so the viewport follows. The history is cleared when the material changes outside Studio, so undo never overwrites a pull.
 - Headless swapchain (`VICTUS_HEADLESS_GPU=1`): on GPU hosts whose Vulkan driver cannot present to a window (cloud T4s without `nvidia-modeset`), the RHI renders each window into an internal RGBA8 colour target instead of claiming it, and presenting is a no-op; screenshots, captures and video work as before. Verified on a Kaggle T4 with eight 1920×1080 `ultra` stills (docs/REMOTE_COMPUTE.md, "Vulkan rendering on Kaggle").
 - Console variables in games (ADR-0513): `victus_player` and `victus run` accept `+set name value` (`r.quality`, `r.render_scale`, `game.time_scale`, `quit`), and scripts get `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec` and `cvar.list` to read engine settings and declare their own tunables (a `+set` for a name a script declares later still applies).

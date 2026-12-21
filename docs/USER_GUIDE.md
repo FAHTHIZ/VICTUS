@@ -44,6 +44,8 @@ Select an object with Patrol or Moving Platform and the viewport draws its route
 
 ## Scripting
 
+Every function, `Entity` member and callback is listed with its arguments and results in the [Luau script reference](SCRIPT_REFERENCE.md); this section shows them in use.
+
 Gameplay scripts are [Luau](https://luau.org) files in `assets/`. A script returns a table; public fields become editable properties in the inspector, and `start`, `update(dt)`, `fixed_update(dt)` and `reload` are called for each entity that has a Script component pointing at the file. Saving the file reloads it while the game runs.
 
 ~~~lua

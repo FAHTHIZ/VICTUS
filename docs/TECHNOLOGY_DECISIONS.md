@@ -5789,3 +5789,16 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - Extraction of the 10,000-cube scene drops from about 0.71 ms to 0.58-0.65 ms.
 - A new field that `MaterialOverridesComponent` writes must also be reset in `plain()`. The MaterialOverrides GPU test draws a plain renderer after an overridden one and fails if the emissive override leaks.
 
+### ADR-0560: Luau script reference checked against the API snapshot
+
+**Status:** Accepted (2026-12-21).
+
+**Context:** Script API 1.2 has 377 names (26 globals with their functions, about 170 `Entity` methods and 17 members, 6 `Bridge` methods, 19 callbacks), but the only reference was the comment block in `engine/script/include/victus/script/script.hpp` and scattered paragraphs of the User guide. docs/SCRIPT_API.md describes versioning only. A developer evaluating the engine could not find out what `scene.load` returns or which arguments `on_value_changed` receives without reading the bindings.
+
+**Decision:**
+- docs/SCRIPT_REFERENCE.md has one list entry per name, written `` - `scene.find(name) -> Entity?`: ... `` (`entity:method`, `entity.member`, `bridge:method`, `M:callback`, bare `require`), grouped by library, with arguments, defaults and returned table fields taken from the bindings in `engine/script/src/`.
+- `tools/lint/check_docs.py` (CTest `victus_docs_lint`) gains check 5: the set of documented names must equal the set in the newest `engine/script/api/victus_script_api_*.json`. Adding a binding therefore fails the lint until the page documents it, and a removed or misspelt name fails too.
+
+**Consequences:**
+- The name list cannot drift. Argument lists, defaults and returned fields are hand-written and can still go stale; they become checkable only if the snapshot format grows signatures (a later minor version).
+- `victus.d.luau` still has untyped signatures; the reference is the place to look up argument order.
