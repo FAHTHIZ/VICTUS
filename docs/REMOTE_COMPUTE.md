@@ -118,8 +118,8 @@ same `victus_worker.py` through `execute_code`, download outputs, then `delete_r
   correctly held in the queue while both GPU slots were in use by the account's own notebooks.
 - Live GPU `probe`, 2026-12-20 (job `f0837910…`): succeeded on Kaggle. 2× Tesla T4 (driver 580.178, compute 7.5,
   14,911 MB usable each), CUDA 13.0, PyTorch 2.11.0+cu130, Python 3.13, 4 CPUs, 32 GB RAM, 20 GB disk. FP16 matmul
-  measured 9.2 and 21.5 TFLOPS on the two GPUs (the first number includes warm-up). **No NVIDIA Vulkan ICD**
-  (`/etc/vulkan/icd.d` empty, no `vulkaninfo`), so Kaggle cannot run or test the Vulkan renderer.
+  measured 9.2 and 21.5 TFLOPS on the two GPUs (the first number includes warm-up). No NVIDIA Vulkan ICD ships in
+  the image (`/etc/vulkan/icd.d` empty, no `vulkaninfo`); see "Vulkan rendering on Kaggle" for how it was added.
 - Live GPU `texture.upscale`, 2026-12-20 (job `bfb799a4…`): Real-ESRGAN x4plus on `cuda:0` upscaled the same
   320×180 golden frame to 1280×720 in 4.46 s (5.9 s wall in the worker, 516 MB peak VRAM), consistency SSIM 0.994 /
   PSNR 37.6 dB (accepted), model BLAKE2b matched the pinned hash, and the output's hash was verified on download.
@@ -129,10 +129,37 @@ same `victus_worker.py` through `execute_code`, download outputs, then `delete_r
   fail with `CONNECT tunnel failed, response 407`. The job is unaffected; run `wait`/`tick` again in a fresh session
   (polling in short sessions is what was used here).
 
+## Vulkan rendering on Kaggle
+
+Live, 2026-12-21 (MARY notebook `mary-gpu-stills` v9): the full Vulkan renderer ran on a Kaggle T4 and wrote eight
+1920×1080 `ultra` stills of MARY's house (TAA, 4-cascade sun shadows, local shadows, SSAO, SSR, volumetric fog,
+GPU occlusion culling). What it takes:
+
+1. **The NVIDIA user-space driver.** The container has the kernel module (driver 580.178.04, `/dev/nvidia0..1`,
+   `nvidiactl`, `nvidia-uvm`) but no Vulkan ICD. Download the matching `NVIDIA-Linux-x86_64-<ver>.run` from
+   `us.download.nvidia.com/tesla/<ver>/`, extract it with `-x` (no install), copy `libGLX_nvidia`, `libnvidia-glcore`,
+   `libnvidia-glvkspirv`, `libnvidia-gpucomp`, `libnvidia-tls`, `libEGL_nvidia`, `libnvidia-eglcore` and
+   `libnvidia-glsi` to a directory on `LD_LIBRARY_PATH`, write an ICD JSON pointing at `libGLX_nvidia.so.<ver>` and
+   remove the Mesa ICDs so nothing falls back to lavapipe. `vulkaninfo` then lists both T4s (Vulkan 1.4.312).
+2. **An X display** for SDL's window: Xorg with the NVIDIA DDX (`nvidia_drv.so`, `libglxserver_nvidia`, `BusID`,
+   `AllowEmptyInitialConfiguration`, `Virtual 1920 1080`) starts; Xvfb also works for the window itself.
+3. **`VICTUS_HEADLESS_GPU=1`.** Presentation does not work there: `vkGetPhysicalDeviceSurfacePresentModesKHR` fails
+   with `VK_ERROR_UNKNOWN` on both Xvfb and the NVIDIA Xorg (no `/dev/nvidia-modeset`; creating the node with `mknod`
+   does not help), and NVIDIA has no `VK_EXT_headless_surface`, so `SDL_VIDEO_DRIVER=offscreen` fails too. With the
+   variable set, `Device::attach_window` does not claim the window, `CommandBuffer::acquire_swapchain` returns an
+   internal RGBA8 colour target of the window's pixel size, and presenting is a no-op. Screenshots, `--capture` and
+   video read the player frame as before, so every capture path works.
+4. **A binary for the container's glibc.** Release tarballs built against a newer glibc than Kaggle's Ubuntu 24.04
+   need a bundled loader (`patchelf --set-interpreter`); building `victus_cli` and `victus_player_app` in the
+   session instead (Release, tests, samples and benchmarks off) takes about 15 minutes on its 4 CPUs.
+
+Wall time for the eight stills, including the build, the driver download and `victus import` of MARY: about 45
+minutes of one T4 session.
+
 ## Limitations
 
-- A CUDA-capable T4 does not show that VICTUS's Vulkan renderer works there; the live probe found no Vulkan ICD in
-  Kaggle's container, so GPU rendering tests cannot run there.
+- Vulkan rendering on Kaggle needs the steps above (driver user-space libraries, an X display, `VICTUS_HEADLESS_GPU=1`);
+  it is not a `victus-compute` workload yet. Presentation itself (swapchain, present modes, vsync) cannot be tested there.
 - Each Kaggle job carries roughly 20-30 minutes of queue and start-up overhead.
 - T4 timings are desktop datacenter numbers and are not a substitute for mobile-device profiling.
 - Inline inputs are limited to 24 MB per job (Kaggle datasets for larger inputs are not implemented).
