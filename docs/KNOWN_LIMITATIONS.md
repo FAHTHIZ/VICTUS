@@ -60,6 +60,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Hair panel (ADR-0568):** hair still grows on a procedural head shape sized by Head size, not the character's own scalp; there is no in-panel preview, comb or cut brush, or live LOD readout.
 - **Viewport view modes (ADR-0567):** only surfaces drawn by the standard PBR shader show base colour, normals, roughness or metallic; particles, water, decals and the sky are drawn as usual. There is no wireframe, LOD colouring or texel-density view.
 - **Memory snapshots (ADR-0565):** GPU sizes are VICTUS allocations, not driver reservations; CPU-side mesh/texture copies, particles, physics, navigation and the asset database are not itemised (only the overall CPU heap in `victus_alloc_tracking` builds); snapshots are taken on demand in Studio, not in exported players.
 - **Screen-space GI (ADR-0564):** High and Ultra only, and only with TAA (no Medium, Low, OpenGL ES or orthographic cameras); only surfaces visible last frame bounce light, so GI shifts as the camera turns and off-screen light falls back to probes; TAA is the only denoiser (noise shows for a few frames under fast motion); lightmapped surfaces keep their bake; not measured on a physical GPU.

@@ -6,6 +6,7 @@
 #include "victus/core/cvar.hpp"
 #include "victus/core/profiler.hpp"
 #include "victus/core/memory_snapshot.hpp"
+#include "victus/groom/component.hpp"
 #include "victus/animation/ik.hpp"
 #include "victus/animation/animation.hpp"
 #include "victus/animation/controller.hpp"
@@ -256,6 +257,7 @@ enum class Panel : std::uint8_t {
     AudioMixer,
     World,
     StringTables, // ADR-0562
+    Hair,         // ADR-0568
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -268,6 +270,19 @@ enum class Layout : std::uint8_t { Default, LevelDesign, Animation, Scripting, D
 // suggestions; Creator is the everyday set; Expert shows every engine setting and statistic.
 enum class Experience : std::uint8_t { Guided, Creator, Expert, Count };
 [[nodiscard]] const char* experience_name(Experience e) noexcept;
+
+// Ready-made hair looks for the Hair panel (ADR-0568).
+enum class HairLook : std::uint8_t { Short, Long, Curly, Buzz, Bearded, BrowsAndLashes, Fur, Count };
+[[nodiscard]] const char* hair_look_name(HairLook look) noexcept;
+// Applies `look` to `hair`: regions, length, density, curl and stiffness. Colour, shading and
+// wind are kept.
+void apply_hair_look(groom::GroomComponent& hair, HairLook look) noexcept;
+// Named hair colours (linear root and tip) for the swatches.
+struct HairColor {
+    const char* name;
+    math::Color root, tip;
+};
+[[nodiscard]] std::span<const HairColor> hair_colors() noexcept;
 
 // The workspace tabs under the toolbar (ADR-0450): each opens a layout preset.
 struct WorkspaceTab {
@@ -1502,6 +1517,28 @@ public:
     // returns the wheel count; set_vehicle_player_input toggles keyboard/gamepad driving.
     std::size_t make_vehicle(scene::Entity chassis);
     bool set_vehicle_player_input(scene::Entity chassis, bool on);
+    // Hair panel (ADR-0568): strand hair (groom::GroomComponent) without typing region lists.
+    // hair_target is where new hair goes: the head joint of a character (a descendant named
+    // "head"), else `e` itself. add_hair adds a Groom with `look` there as one undo step and
+    // returns that entity (null when `e` is not alive); an object that already has hair keeps it.
+    // set_hair replaces the component as one undo step (false if `e` has no Groom).
+    [[nodiscard]] scene::Entity hair_target(scene::Entity e);
+    scene::Entity add_hair(scene::Entity e, HairLook look = HairLook::Short);
+    bool set_hair(scene::Entity e, const groom::GroomComponent& hair, std::string label);
+    // What the hair costs and what may be wrong with it, from the grown groom (cached until the
+    // component changes).
+    struct HairRegionRow {
+        std::string region;
+        std::uint32_t guides{0}, strands{0}, points{0};
+    };
+    struct HairReport {
+        std::vector<HairRegionRow> regions;
+        groom::GroomStats total;
+        std::size_t bytes{0};    // CPU groom data plus the per-frame strand buffer at full LOD
+        double build_ms{0};      // growing time on this machine
+        std::vector<std::string> warnings;
+    };
+    [[nodiscard]] const HairReport& hair_report(scene::Entity e);
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2169,6 +2206,16 @@ private:
     Status write_string_tables(StringTableEdit edit);
     bool apply_string_edit(const StringTableEdit& edit, bool undo);
     void draw_string_tables();
+    bool show_hair_{false};
+    void draw_hair_panel();
+    struct HairCache {
+        Uuid id;
+        groom::GroomComponent key;
+        HairReport report;
+        bool valid{false};
+    };
+    HairCache hair_cache_;
+    std::vector<EntityState> hair_drag_before_; // slider drag in progress: state before it
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();

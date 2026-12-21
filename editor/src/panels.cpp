@@ -699,6 +699,7 @@ void Editor::draw_workspace(float) {
     draw_asset_store();
     draw_import_queue();
     draw_string_tables();
+    draw_hair_panel();
     draw_plugins_panel();
     draw_behavior_tree_editor();
     draw_ui_editor();

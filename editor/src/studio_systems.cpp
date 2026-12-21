@@ -59,7 +59,7 @@ constexpr SystemInfo kSystems[] = {
     {"Animation & Characters", "MIMIC Humans", "human", "Parametric humans from sliders (body, face, proportions), rigged to the VICTUS Humanoid", Maturity::Experimental,
      {"BodyShape", nullptr}, Panel::CharacterCreator, "Character Creator"},
     {"Animation & Characters", "Strand Hair", "groom", "Strand-based hair and fur with guide simulation and LOD", Maturity::Experimental,
-     {"Groom", nullptr}, kNone, nullptr},
+     {"Groom", nullptr}, Panel::Hair, "Hair"},
     {"Gameplay & Logic", "Behaviours", "script", "Ready-made parts: movement for platformers, top-down and first-person, health, collectibles, spawners, patrols, triggers", Maturity::Usable,
      {"PlatformerMovement", "TopDownMovement", "FirstPersonMovement", "Health", "Collectible", "Trigger"}, Panel::Place, "Place Gameplay"},
     {"Gameplay & Logic", "Visual Scripting", "graph", "Node graphs for game logic without code; compiled to the same runtime as Luau", Maturity::Usable,

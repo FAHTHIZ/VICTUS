@@ -87,7 +87,8 @@ Masks come from `region_mask(surface, region, head_sphere, forward)` until heads
 | Quality-tier budgets and solid strands without TAA (ADR-0371) | done |
 | Low tiers: guide-only and clump strands, card fallback | next |
 | All-region proof on a head: scalp, brows, lashes, moustache, beard, sideburns, body | planned |
-| Studio groom panel: preview, stats, LOD and sim controls, validation, profiling | planned |
+| Studio Hair panel: looks, regions, colours, shape, sim and shading controls, per-region cost and warnings (ADR-0568) | done |
+| Studio: in-panel preview, comb and cut brushes, live LOD readout | planned |
 | GPU interpolation from guides, release benchmarks per tier | planned |
 
 ## Format
