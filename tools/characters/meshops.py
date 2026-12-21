@@ -244,7 +244,9 @@ def uv_islands(fuv, nuv):
 
 def repack_islands(q: Quads, density=None, padding=0.006, aspect=1.0):
     """Packs the UV islands of q into [0,1] x [0,aspect], each scaled to equal texel density times
-    `density[face]` (mean over the island). Returns a new Quads sharing q's topology."""
+    `density[face]` (mean over the island). Returns a new Quads sharing q's topology. Both extents
+    bound the scale: the shelf search used to bound only the height, so one wide island (a hair
+    cap, a gown) ran out to u = 2.7 and those faces sampled the texture's empty padding."""
     lab = uv_islands(q.fuv, len(q.uv))
     nisl = lab.max() + 1
     uv = q.uv.copy()
@@ -272,6 +274,8 @@ def repack_islands(q: Quads, density=None, padding=0.006, aspect=1.0):
         place = {}
         for i, ids, ext in order:
             w, h = ext * scale
+            if w + padding > 1.0:
+                return place, False   # an island wider than the atlas: the scale must shrink too
             if x + w + padding > 1.0:
                 x = 0.0
                 y += shelf + padding
