@@ -259,6 +259,21 @@ std::vector<WeightedTarget> modifier_targets(const Modifier& m, float value) {
 
 // ---- characters --------------------------------------------------------------------------------
 
+namespace {
+constexpr const char* kComplexionFields[] = {"melanin", "pheomelanin", "epidermis", "blood", "oxygenation", "warmth", "olive"};
+
+float* complexion_field(SkinComplexion& c, std::string_view name) noexcept {
+    if (name == "melanin") return &c.melanin;
+    if (name == "pheomelanin") return &c.pheomelanin;
+    if (name == "epidermis") return &c.epidermis_mm;
+    if (name == "blood") return &c.blood;
+    if (name == "oxygenation") return &c.oxygenation;
+    if (name == "warmth") return &c.warmth;
+    if (name == "olive") return &c.olive;
+    return nullptr;
+}
+} // namespace
+
 Result<HumanSpec> parse_mhm(std::string_view text) {
     HumanSpec spec;
     std::string error;
@@ -270,6 +285,15 @@ Result<HumanSpec> parse_mhm(std::string_view text) {
         const std::size_t n = split(line, f, 3);
         if (f[0] == "name" && n >= 2) {
             spec.name = std::string(n == 3 ? trim(line.substr(4)) : f[1]);
+            return true;
+        }
+        if (f[0] == "skinComplexion") { // VICTUS extension (ADR-0584); MakeHuman skips unknown lines
+            float v = 0;
+            if (n != 3 || !parse_float(f[2], v)) {
+                error = "line " + std::to_string(no) + ": expected 'skinComplexion <field> <value>'";
+                return false;
+            }
+            if (float* field = complexion_field(spec.skin, f[1])) *field = v; // unknown fields: newer file, skipped
             return true;
         }
         if (f[0] != "modifier") return true;
@@ -300,6 +324,7 @@ Result<HumanSpec> parse_mhm(std::string_view text) {
     if (race[0] >= 0) spec.phenotype.african = race[0];
     if (race[1] >= 0) spec.phenotype.asian = race[1];
     if (race[2] >= 0) spec.phenotype.caucasian = race[2];
+    spec.skin = clamp_complexion(spec.skin);
     return spec;
 }
 
@@ -324,6 +349,15 @@ std::string write_mhm(const HumanSpec& spec) {
     line("breast/BreastSize", p.breast_size);
     line("breast/BreastFirmness", p.breast_firmness);
     for (const auto& [name, v] : spec.modifiers) line(name, v);
+    // Only changed fields, so unchanged characters stay plain MakeHuman files.
+    SkinComplexion skin = clamp_complexion(spec.skin);
+    SkinComplexion defaults;
+    for (const char* field : kComplexionFields) {
+        const float v = *complexion_field(skin, field);
+        if (v == *complexion_field(defaults, field)) continue;
+        std::snprintf(buf, sizeof buf, "skinComplexion %s %.6f\n", field, static_cast<double>(v));
+        out += buf;
+    }
     return out;
 }
 

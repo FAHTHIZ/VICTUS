@@ -208,7 +208,38 @@ void Editor::draw_character_creator() {
         ImGui::ColorButton("##skin", ImVec4(std::pow(skin.r, 1 / 2.2f), std::pow(skin.g, 1 / 2.2f), std::pow(skin.b, 1 / 2.2f), 1),
                            ImGuiColorEditFlags_NoTooltip, ImVec2(48, 18));
         ImGui::SameLine();
-        ImGui::TextDisabled("Skin tone");
+        ImGui::TextDisabled("Base tone");
+    }
+
+    // Spectral complexion (ADR-0584): pigment and blood on top of the ancestry tone.
+    human::SkinComplexion& c = s.spec.skin;
+    const bool skin_edited = c != human::SkinComplexion{};
+    if (kit::component_card("Skin", kit::Icon::Material, tk::kAccent, nullptr, skin_edited ? std::string_view("edited") : std::string_view{},
+                            false)) {
+        ImGui::TextDisabled("Colour from melanin and blood, relative to the base tone.");
+        kit::begin_props();
+        ImGui::SliderFloat(kit::prop("Melanin"), &c.melanin, -1.0f, 1.0f, "%.2f");
+        kit::tooltip("Lighter or deeper pigment in the outer skin layer.");
+        ImGui::SliderFloat(kit::prop("Pheomelanin"), &c.pheomelanin, 0.0f, 1.0f, "%.2f");
+        kit::tooltip("Shifts the pigment from brown-black toward red-yellow.");
+        ImGui::SliderFloat(kit::prop("Epidermis"), &c.epidermis_mm, 0.035f, 0.16f, "%.3f mm");
+        kit::tooltip("Thickness of the pigment layer.");
+        ImGui::SliderFloat(kit::prop("Blood"), &c.blood, 0.0f, 1.0f, "%.2f");
+        kit::tooltip("Hemoglobin in the skin: pale at 0, flushed toward 1.");
+        ImGui::SliderFloat(kit::prop("Oxygenation"), &c.oxygenation, 0.0f, 1.0f, "%.2f");
+        kit::tooltip("Bluish (venous) at 0, rosy at 1.");
+        ImGui::SliderFloat(kit::prop("Warmth"), &c.warmth, -1.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat(kit::prop("Olive"), &c.olive, -1.0f, 1.0f, "%.2f");
+        kit::end_props();
+        c = human::clamp_complexion(c);
+        const math::Color final_skin = assets::human_skin_color(s.spec);
+        ImGui::ColorButton("##skinfinal",
+                           ImVec4(std::pow(final_skin.r, 1 / 2.2f), std::pow(final_skin.g, 1 / 2.2f), std::pow(final_skin.b, 1 / 2.2f), 1),
+                           ImGuiColorEditFlags_NoTooltip, ImVec2(48, 18));
+        ImGui::SameLine();
+        ImGui::TextDisabled("Skin colour");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset skin")) c = {};
     }
 
     // Face and body detail (MakeHuman modifiers).

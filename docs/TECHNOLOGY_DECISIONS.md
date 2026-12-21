@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0584: Spectral skin complexion for MIMIC humans, adapted from Humanoit
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** MIMIC humans (ADR-0423) had one skin control: the ancestry mix picked a flat average of MakeHuman's litsphere tones. A character could not be paler, more tanned, flushed or sallow without a texture. Hand-picked RGB tints produce orange or grey skin quickly, because skin colour comes from absorption by two pigments in two layers. The owner pointed at [Humanoit](https://github.com/azakhary/humanoit) (MIT code). Its `src/skin/spectrum.js` models exactly this in about 40 lines with no assets.
+
+**Decision.**
+- `engine/human/src/skin.cpp` is a C++ port of Humanoit's `integrate` and `spectralGain`. Melanin (eumelanin/pheomelanin power laws, Donner and Jensen 2006) absorbs in the epidermis. Oxygenated and deoxygenated hemoglobin (Prahl's OMLC tables) absorb in the dermis over a short and a long path. 31 bands from 400 to 700 nm go through the Wyman/Sloan/Shirley CIE fit to XYZ and then linear sRGB. The band table is built once.
+- `human::SkinComplexion` (melanin -1..1, pheomelanin, epidermis 0.035..0.16 mm, blood, oxygenation, warmth, olive), `clamp_complexion`, `skin_reflectance`, `complexion_gain`, `apply_complexion`. The result is a gain relative to the base tone: the reference skin for that tone is modelled from its sRGB red channel, as Humanoit does. The defaults are exactly the identity, so existing characters do not change.
+- `HumanSpec::skin` is stored in `.mhm` as `skinComplexion <field> <value>` lines, written only for changed fields. MakeHuman ignores unknown lines, and unknown fields from newer files are skipped.
+- `assets::human_skin_color(const HumanSpec&)` gives the skin material's base colour in `build_human_model`. The Studio Character Creator gains a Skin card with the seven sliders, a live swatch and a reset button.
+- Licence: MIT notice in `third_party/humanoit/LICENSE` plus a modification record in `VICTUS_VENDOR.md`, the `THIRD_PARTY_AND_LICENSES.md` row, and exported games' `THIRD_PARTY_NOTICES.txt`. None of Humanoit's models, rigs, textures, artwork or third-party components are used; its `LICENSES.md` excludes them from the MIT grant.
+
+**Alternatives.** A full spectral or BSSRDF skin shader (Humanoit's diffusion and dual-lobe specular) needs shader changes on six backends and a skin shading model in `pbr.frag`. It is the next step, not this one. Copying Humanoit's whole editor is not possible: it is browser JavaScript on Three.js, and much of its value is in assets that are not MIT.
+
+**Evidence.** `victus_human_tests` 12/12 (2136 assertions): the identity at defaults for three base tones; melanin darkens and lightens; blood raises red over green; low oxygen lowers red over blue; pheomelanin raises red over blue; the raw reflector is near white; bad input is clamped; `.mhm` round trip with unknown fields skipped and nothing written for default skin. `victus_asset_tests` human model case: the material uses the spec's complexion.
+
+**Consequences.**
+- The colour is one albedo per character. Freckles, flush zones (cheeks, nose, joints), pores and oil are not modelled; they need textures or a skin shader.
+- Subsurface colour is still the fixed starter value and does not follow blood or melanin.
+
 ### ADR-0583: Output dither and film grain move per frame only with TAA or grain
 
 **Status:** Accepted (2026-12-21). Amends ADR-0572.

@@ -186,6 +186,12 @@ math::Color human_skin_color(const human::Phenotype& p) noexcept {
     return {rgb.x, rgb.y, rgb.z, 1.0f};
 }
 
+math::Color human_skin_color(const human::HumanSpec& spec) noexcept {
+    const math::Color base = human_skin_color(spec.phenotype);
+    const Vec3 rgb = human::apply_complexion({base.r, base.g, base.b}, spec.skin);
+    return {rgb.x, rgb.y, rgb.z, 1.0f};
+}
+
 Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Path& dir, const HumanModelOptions& options) {
     auto base = human::read_obj(dir / "base.obj");
     if (!base) return std::move(base).error();
@@ -208,7 +214,7 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
     // Materials: skin, then eyes.
     ModelMaterial skin;
     skin.name = options.name + "_Skin";
-    skin.base_color = human_skin_color(spec.phenotype);
+    skin.base_color = human_skin_color(spec);
     skin.metallic = 0.0f;
     skin.roughness = 0.55f;
     skin.subsurface_color[0] = 0.32f; // the starter characters' diffuse transmission

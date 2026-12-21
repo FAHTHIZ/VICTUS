@@ -132,6 +132,12 @@ TEST_CASE("human model: a generated human validates as a character and shares th
     dark.asian = dark.caucasian = 0;
     CHECK(assets::human_skin_color(dark).r < model->materials[0].base_color.r);
     CHECK(model->materials[0].metallic == 0.0f);
+    // The material uses the spec's complexion (ADR-0584); defaults leave the ancestry tone.
+    const math::Color tone = assets::human_skin_color(spec.phenotype);
+    CHECK(model->materials[0].base_color.r == doctest::Approx(tone.r));
+    human::HumanSpec deeper = spec;
+    deeper.skin.melanin = 0.7f;
+    CHECK(assets::human_skin_color(deeper).g < tone.g);
 }
 
 TEST_CASE("human model: without a clip source only controller clips are missing; eyes follow the eye joints") {
