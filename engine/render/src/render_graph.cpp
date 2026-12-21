@@ -191,6 +191,30 @@ Status RenderGraph::compile() {
         res.alias_slot = chosen;
     }
     info_.physical_textures = static_cast<std::uint32_t>(slots.size());
+    info_.passes.reserve(n);
+    for (const Pass& p : passes_) {
+        GraphPassInfo gp;
+        gp.name = p.name;
+        gp.raster = p.raster;
+        gp.culled = !p.alive;
+        for (const Access& a : p.accesses) {
+            const Resource& r = resources_[a.resource];
+            GraphResourceUse u;
+            u.kind = a.kind == Access::Color   ? GraphResourceUse::Kind::Color
+                     : a.kind == Access::Depth ? GraphResourceUse::Kind::Depth
+                     : a.kind == Access::Resolve ? GraphResourceUse::Kind::Resolve
+                                                 : GraphResourceUse::Kind::Read;
+            u.name = r.name;
+            u.format = r.desc.format;
+            u.width = r.desc.width;
+            u.height = r.desc.height;
+            u.imported = r.imported;
+            u.alias_slot = r.alias_slot;
+            u.cleared = (a.kind == Access::Color || a.kind == Access::Depth) && a.load == rhi::LoadOp::Clear;
+            gp.uses.push_back(std::move(u));
+        }
+        info_.passes.push_back(std::move(gp));
+    }
     compiled_ = true;
     return {};
 }
@@ -245,6 +269,20 @@ Status RenderGraph::execute(rhi::Device& device, rhi::CommandBuffer& cmd, Transi
             PassContext ctx{device, cmd, &pass, w, h, *this};
             if (p.execute) p.execute(ctx);
             pass.end();
+            if (capture_ && capture_->pass == p.name && capture_->destination) {
+                for (const Access& a : p.accesses) {
+                    if (a.kind != Access::Color && a.kind != Access::Resolve) continue;
+                    if (a.kind == Access::Color && a.resolve != ~0u) continue; // multisampled: use its resolve
+                    const Resource& r = resources_[a.resource];
+                    if (!capture_->resource.empty() && capture_->resource != r.name) continue;
+                    if (!(r.desc.usage & rhi::TextureUsageSampled) || r.desc.sample_count > 1) break; // not blittable
+                    cmd.blit(r.physical, capture_->destination, rhi::Filter::Linear);
+                    info_.captured = true;
+                    info_.captured_pass = p.name;
+                    info_.captured_resource = r.name;
+                    break;
+                }
+            }
         } else {
             PassContext ctx{device, cmd, nullptr, 0, 0, *this};
             if (p.execute) p.execute(ctx);

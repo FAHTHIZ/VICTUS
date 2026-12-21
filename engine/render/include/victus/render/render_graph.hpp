@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,11 +58,42 @@ private:
 
 using PassExecute = std::function<void(PassContext&)>;
 
+// A texture a pass touches, for the frame debugger (ADR-0581).
+struct GraphResourceUse {
+    enum class Kind : std::uint8_t { Read, Color, Depth, Resolve } kind{Kind::Read};
+    std::string name;
+    rhi::Format format{};
+    std::uint32_t width{0}, height{0};
+    bool imported{false};
+    int alias_slot{-1}; // physical slot after aliasing; -1 for imported
+    bool cleared{false}; // Color/Depth: the pass clears it first
+};
+struct GraphPassInfo {
+    std::string name;
+    bool raster{true};
+    bool culled{false}; // nothing that reaches an output uses it
+    std::vector<GraphResourceUse> uses; // declaration order
+};
+
 struct CompiledGraphInfo {
     std::vector<std::string> executed_passes; // in execution order
     std::uint32_t culled_passes{0};
     std::uint32_t transient_textures{0};
     std::uint32_t physical_textures{0}; // after aliasing
+    std::vector<GraphPassInfo> passes;  // every declared pass, culled ones included (ADR-0581)
+    // Set by execute when a debug capture (RenderGraph::set_debug_capture) copied a texture.
+    bool captured{false};
+    std::string captured_pass, captured_resource;
+};
+
+// Frame debugger capture (ADR-0581): right after `pass` runs, its colour texture `resource`
+// (empty: the pass's first colour target) is blitted into `destination`, so a texture that a
+// later pass overwrites or that aliasing reuses can still be looked at. Depth targets and compute
+// passes cannot be captured (blits are colour only).
+struct GraphDebugCapture {
+    std::string pass;
+    std::string resource;
+    rhi::TextureHandle destination;
 };
 
 class RenderGraph {
@@ -77,6 +109,8 @@ public:
     [[nodiscard]] Status execute(rhi::Device& device, rhi::CommandBuffer& cmd, TransientTexturePool& pool);
 
     [[nodiscard]] const CompiledGraphInfo& info() const noexcept { return info_; }
+    // Nothing is captured while unset (the default); costs one blit when the pass runs.
+    void set_debug_capture(GraphDebugCapture capture) { capture_ = std::move(capture); }
     [[nodiscard]] const rhi::TextureDesc& desc(RGTexture t) const { return resources_.at(t.id).desc; }
     [[nodiscard]] rhi::TextureHandle physical(RGTexture t) const { return resources_.at(t.id).physical; }
     // Physical slot assignment after compile() (transients only, -1 for imported) for tests/tools.
@@ -114,6 +148,7 @@ private:
     std::vector<Resource> resources_;
     std::vector<Pass> passes_;
     CompiledGraphInfo info_;
+    std::optional<GraphDebugCapture> capture_;
     bool compiled_{false};
 };
 

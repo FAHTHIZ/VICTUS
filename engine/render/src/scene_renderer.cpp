@@ -1665,6 +1665,7 @@ SceneRenderer::~SceneRenderer() {
         for (auto pl : row)
             if (pl) d.destroy(pl);
     if (overdraw_tex_) d.destroy(overdraw_tex_);
+    if (capture_tex_) d.destroy(capture_tex_);
     if (motion_buffer_) d.destroy(motion_buffer_);
     if (vertex_motion_buffer_) d.destroy(vertex_motion_buffer_);
     if (palette_buffer_) d.destroy(palette_buffer_);
@@ -2056,6 +2057,34 @@ Result<rhi::PipelineHandle> SceneRenderer::post_pipeline(const char* fragment, r
     if (!p) return p;
     post_.emplace(std::move(key), p.value());
     return p;
+}
+
+void SceneRenderer::set_frame_capture(std::string pass, std::string resource) {
+    capture_pass_ = std::move(pass);
+    capture_resource_ = std::move(resource);
+    if (capture_pass_.empty() && capture_tex_) {
+        ctx_.device().destroy(capture_tex_);
+        capture_tex_ = {};
+        capture_w_ = capture_h_ = 0;
+    }
+}
+
+Status SceneRenderer::prepare_frame_capture(RenderGraph& graph, std::uint32_t width, std::uint32_t height) {
+    if (capture_pass_.empty() || width == 0 || height == 0) return {};
+    auto& dev = ctx_.device();
+    if (!capture_tex_ || capture_w_ != width || capture_h_ != height) {
+        if (capture_tex_) dev.destroy(capture_tex_);
+        capture_tex_ = {};
+        rhi::TextureDesc d = color_desc(rhi::Format::RGBA8_UNORM, width, height);
+        d.name = "frame_capture";
+        auto made = dev.create_texture(d);
+        if (!made) return std::move(made).error();
+        capture_tex_ = made.value();
+        capture_w_ = width;
+        capture_h_ = height;
+    }
+    graph.set_debug_capture({capture_pass_, capture_resource_, capture_tex_});
+    return {};
 }
 
 Status SceneRenderer::ensure_exposure_textures() {
@@ -6612,6 +6641,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             });
         stage.reset();
         VICTUS_TRY_STATUS(graph.compile());
+        VICTUS_TRY_STATUS(prepare_frame_capture(graph, width, height));
         VICTUS_TRY_STATUS(graph.execute(dev, cmd, pool_));
         graph_info_ = graph.info();
         overdraw_valid_ = true;
@@ -6728,6 +6758,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
 
     stage.reset();
     VICTUS_TRY_STATUS(graph.compile());
+    VICTUS_TRY_STATUS(prepare_frame_capture(graph, width, height));
     VICTUS_TRY_STATUS(graph.execute(dev, cmd, pool_));
     graph_info_ = graph.info();
     if (taa || ssr_capture) {

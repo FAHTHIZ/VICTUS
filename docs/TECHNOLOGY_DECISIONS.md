@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0581: Frame Debugger panel and render-graph debug capture
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item D2 (P1). The renderer builds a render graph every frame (passes declare the textures they read and write, the graph culls passes nothing uses and aliases transient textures), but nothing showed it: finding out why fog was missing or which pass made a frame expensive meant reading `scene_renderer.cpp` or attaching RenderDoc. Unity's Frame Debugger and Unreal's RenderDoc integration both list passes and show intermediate targets.
+
+**Decision.**
+- `CompiledGraphInfo::passes` lists every declared pass in execution order, culled ones flagged, with each texture it touches: how (read, colour, depth, resolve), name, format, size, imported or transient, alias slot after aliasing and whether the pass clears it. `compile()` fills it; it adds a few small strings per pass per frame.
+- `RenderGraph::set_debug_capture({pass, resource, destination})`: right after that raster pass ends, its colour (or resolve) target is blitted into `destination`. A later pass that overwrites the texture or reuses its aliased memory therefore cannot hide what the pass drew. Only single-sample, sampled colour textures are copied (blits are colour-only, and multisampled targets are captured through their resolve); `info().captured` reports whether it happened.
+- `SceneRenderer::set_frame_capture(pass, resource)` owns an RGBA8 texture at the render size and applies the capture to both of its graph executions (normal frames and the overdraw view). Float targets are clamped to 0..1 by the blit; no tone mapping is applied, so HDR targets look bright.
+- Window > Frame Debugger (Debug group and the Debugging layout) shows the passes with their textures and mean GPU time (ADR-0500, when the device has timestamps), a filter, a "Show skipped passes" toggle and "Freeze list". Selecting a pass or one of its colour targets shows the copy under the list. Closing the panel stops the capture, so it costs nothing while closed.
+
+**Alternatives.** Stopping the frame after the selected pass (Unity's model) would show the viewport target only, which most passes do not write, and would break temporal history; copying the target needs one blit and no renderer changes. Embedding RenderDoc gives per-draw detail but needs its library at launch and is unavailable on many Android devices; it remains the tool for per-draw work.
+
+**Evidence.** `victus_render_tests` `render graph reports every pass ...` checks the pass list, culled flag, formats, sizes, clear flags, imported targets and alias slots. `victus_gpu_tests` `render graph debug capture ...` on llvmpipe Vulkan reads back the captured texture: red after the pass that clears it red although the next pass writes blue, the output after the last pass, and no capture for unknown names. `victus_editor_tests` `editor: Frame Debugger ...` opens the panel over a cube scene, checks the list against the executed passes, captures a transient colour target, freezes the list, clears the selection and closes the panel.
+
+**Consequences.**
+- No per-draw-call list, depth or compute-written (storage) texture view, pixel history or single-pass stepping yet (KNOWN_LIMITATIONS).
+- One extra blit per frame while a pass is selected.
+
 ### ADR-0580: Version Control panel in Studio
 
 **Status:** Accepted (2026-12-21).

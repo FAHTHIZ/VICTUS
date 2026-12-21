@@ -1295,6 +1295,12 @@ public:
     // frame used it.
     [[nodiscard]] Result<OverdrawStats> read_overdraw();
     [[nodiscard]] const CompiledGraphInfo& graph_info() const noexcept { return graph_info_; }
+    // Frame debugger (ADR-0581): while a pass name is set, each frame copies that pass's colour
+    // target `resource` (empty: its first one) into frame_capture_texture() (RGBA8, the render
+    // size; float targets are clamped to 0..1). graph_info().captured says whether it happened.
+    void set_frame_capture(std::string pass, std::string resource = {});
+    [[nodiscard]] const std::string& frame_capture_pass() const noexcept { return capture_pass_; }
+    [[nodiscard]] rhi::TextureHandle frame_capture_texture() const noexcept { return capture_tex_; }
     // Cascade 0 matrix (identity when shadows are off).
     [[nodiscard]] const math::Mat4& light_view_projection() const noexcept { return cascade_vp_[0]; }
     [[nodiscard]] const std::array<math::Mat4, 4>& cascade_view_projections() const noexcept { return cascade_vp_; }
@@ -1461,6 +1467,10 @@ private:
     // DebugView::Overdraw: [skinned][double_sided] counters and the persistent RGBA8 count target.
     rhi::PipelineHandle overdraw_[2][2]{};
     rhi::TextureHandle overdraw_tex_{};
+    std::string capture_pass_, capture_resource_;
+    rhi::TextureHandle capture_tex_{};
+    std::uint32_t capture_w_{0}, capture_h_{0};
+    Status prepare_frame_capture(RenderGraph& graph, std::uint32_t width, std::uint32_t height);
     std::uint32_t overdraw_w_{0}, overdraw_h_{0};
     bool overdraw_valid_{false};
     std::unordered_map<std::string, rhi::PipelineHandle> post_; // "<shader>/<format>/<blend>"
