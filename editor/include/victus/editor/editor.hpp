@@ -765,6 +765,17 @@ public:
         std::string error;
     };
     [[nodiscard]] std::optional<ModelSettingsResult> take_model_settings_result(const Uuid& model);
+    // Several models at once (ADR-0576): the fields that differ between `original` and `edited`
+    // are copied onto `target`; every other field, and the per-model clip list, corrective shapes
+    // and skeleton migrations, stay as they are. Returns how many fields were copied.
+    static std::size_t copy_changed_model_settings(const assets::ModelImportSettings& original,
+                                                   const assets::ModelImportSettings& edited,
+                                                   assets::ModelImportSettings& target);
+    // Applies the changes from `original` to `edited` to each model in `targets` (queued like
+    // queue_model_import_settings). Returns how many models were queued; non-models are skipped
+    // and the first error is reported through `error` when given.
+    std::size_t queue_model_import_changes(std::span<const Uuid> targets, const assets::ModelImportSettings& original,
+                                           const assets::ModelImportSettings& edited, std::string* error = nullptr);
     [[nodiscard]] bool model_settings_pending(const Uuid& model) const { return pending_model_settings_.contains(model); }
     // What the current import of a model produced, for the import dialog and tests.
     struct ModelImportSummary {
@@ -2253,7 +2264,10 @@ private:
     std::optional<ModelImportSummary> import_model_summary_;
     std::vector<FileClip> import_model_file_clips_;
     bool import_model_waiting_{false};
-    std::string import_model_error_; // why the last Apply failed, shown in the dialog // the dialog applied and waits for the background import
+    std::string import_model_error_; // why the last Apply failed, shown in the dialog
+    assets::ModelImportSettings import_model_original_; // as opened, to find what the edit changed
+    std::vector<Uuid> import_model_also_;              // "Also apply to" models (ADR-0576)
+    std::string import_model_also_filter_; // the dialog applied and waits for the background import
     // Queued settings changes (ADR-0575): the .meta to put back if the import fails.
     struct PendingModelSettings {
         json::Value previous;

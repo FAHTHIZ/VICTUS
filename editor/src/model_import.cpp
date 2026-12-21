@@ -174,6 +174,52 @@ Status Editor::queue_model_import_settings(const Uuid& model, const assets::Mode
     return {};
 }
 
+std::size_t Editor::copy_changed_model_settings(const assets::ModelImportSettings& original,
+                                                const assets::ModelImportSettings& edited,
+                                                assets::ModelImportSettings& target) {
+    std::size_t n = 0;
+    const auto copy = [&](auto member) {
+        if (!(original.*member == edited.*member)) {
+            target.*member = edited.*member;
+            ++n;
+        }
+    };
+    using S = assets::ModelImportSettings;
+    copy(&S::scale);
+    copy(&S::generate_tangents);
+    copy(&S::import_textures);
+    copy(&S::max_texture_size);
+    copy(&S::texture_compression);
+    copy(&S::rgba8_max_size);
+    copy(&S::optimize_meshes);
+    copy(&S::lods);
+    copy(&S::lod_error);
+    copy(&S::import_lights);
+    copy(&S::import_cameras);
+    copy(&S::light_intensity_scale);
+    copy(&S::keyframe_reduction);
+    copy(&S::keyframe_rotation_error);
+    copy(&S::keyframe_error);
+    return n;
+}
+
+std::size_t Editor::queue_model_import_changes(std::span<const Uuid> targets, const assets::ModelImportSettings& original,
+                                               const assets::ModelImportSettings& edited, std::string* error) {
+    std::size_t queued = 0;
+    for (const Uuid& t : targets) {
+        const assets::AssetRecord* rec = db_ ? db_->find(t) : nullptr;
+        if (!rec || rec->kind != assets::AssetKind::Model) continue;
+        auto s = assets::ModelImportSettings::from_json(rec->settings);
+        if (copy_changed_model_settings(original, edited, s) == 0) continue;
+        if (auto st = queue_model_import_settings(t, s); !st) {
+            if (error && error->empty()) *error = st.error().message;
+            continue;
+        }
+        ++queued;
+    }
+    return queued;
+}
+
 std::optional<Editor::ModelSettingsResult> Editor::take_model_settings_result(const Uuid& model) {
     const auto it = model_settings_results_.find(model);
     if (it == model_settings_results_.end()) return std::nullopt;
@@ -330,6 +376,8 @@ bool Editor::open_model_import_settings(const Uuid& model) {
     if (!rec || rec->kind != assets::AssetKind::Model || db_->packaged()) return false;
     import_model_ = model;
     import_model_edit_ = assets::ModelImportSettings::from_json(rec->settings);
+    import_model_original_ = import_model_edit_;
+    import_model_also_.clear();
     import_model_summary_.reset();
     import_model_waiting_ = model_settings_pending(model);
     return true;
@@ -442,6 +490,54 @@ void Editor::draw_model_import_settings() {
     if (!e.skeleton_migrations.empty() || !e.correctives.empty())
         ImGui::TextDisabled("Kept: %zu skeleton migrations, %zu corrective shapes", e.skeleton_migrations.size(), e.correctives.size());
     draw_clip_list(e.clips, import_model_file_clips_);
+    {
+        // Other models that take the same changes (ADR-0576). Each keeps its own clips and shapes.
+        std::vector<const assets::AssetRecord*> models;
+        for (const auto& a : db_->records())
+            if (a.kind == assets::AssetKind::Model && a.uuid != import_model_) models.push_back(&a);
+        if (!models.empty()) {
+            const std::string header = import_model_also_.empty()
+                                           ? std::string("Also apply to other models")
+                                           : std::format("Also apply to {} other model{}", import_model_also_.size(),
+                                                         import_model_also_.size() == 1 ? "" : "s");
+            if (ImGui::CollapsingHeader((header + "###also").c_str())) {
+                char filter[128];
+                std::snprintf(filter, sizeof(filter), "%s", import_model_also_filter_.c_str());
+                ImGui::SetNextItemWidth(220.0f);
+                if (ImGui::InputTextWithHint("##alsofilter", "Filter by path", filter, sizeof(filter))) import_model_also_filter_ = filter;
+                const auto matches = [&](const assets::AssetRecord& a) {
+                    return import_model_also_filter_.empty() || a.path.find(import_model_also_filter_) != std::string::npos;
+                };
+                const auto chosen = [&](const Uuid& u) {
+                    return std::find(import_model_also_.begin(), import_model_also_.end(), u) != import_model_also_.end();
+                };
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Same folder")) {
+                    const std::string folder = fs::Path(rec->path).parent_path().generic_string();
+                    for (const auto* a : models)
+                        if (fs::Path(a->path).parent_path().generic_string() == folder && !chosen(a->uuid)) import_model_also_.push_back(a->uuid);
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("All shown"))
+                    for (const auto* a : models)
+                        if (matches(*a) && !chosen(a->uuid)) import_model_also_.push_back(a->uuid);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("None")) import_model_also_.clear();
+                if (ImGui::BeginChild("##alsolist", {0.0f, 110.0f}, ImGuiChildFlags_Borders)) {
+                    for (const auto* a : models) {
+                        if (!matches(*a)) continue;
+                        bool on = chosen(a->uuid);
+                        if (ImGui::Checkbox((a->path + "##" + a->uuid.to_string()).c_str(), &on)) {
+                            if (on) import_model_also_.push_back(a->uuid);
+                            else std::erase(import_model_also_, a->uuid);
+                        }
+                    }
+                }
+                ImGui::EndChild();
+                ImGui::TextDisabled("Only the fields changed here are copied; clip lists and corrective shapes stay per model.");
+            }
+        }
+    }
     ImGui::EndDisabled();
     ImGui::Separator();
     const auto close = [&] {
@@ -464,6 +560,12 @@ void Editor::draw_model_import_settings() {
     if (ImGui::Button("Apply")) {
         import_model_error_.clear();
         const bool background = imports_ != nullptr;
+        if (!import_model_also_.empty()) {
+            std::string err;
+            const std::size_t n = queue_model_import_changes(import_model_also_, import_model_original_, e, &err);
+            if (!err.empty()) notify(err, true);
+            if (n > 0) notify(std::format("Re-importing {} other model{} with the same changes", n, n == 1 ? "" : "s"));
+        }
         if (auto st = queue_model_import_settings(import_model_, e); !st) {
             import_model_error_ = st.error().message;
             notify(st.error().message, true);
