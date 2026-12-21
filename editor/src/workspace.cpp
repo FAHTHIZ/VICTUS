@@ -90,6 +90,8 @@ const char* window_id(Panel p) noexcept {
         return "Hair";
     case Panel::Face:
         return "Face";
+    case Panel::Navigation:
+        return "Navigation";
     case Panel::Count:
         break;
     }
@@ -162,6 +164,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Buses, volumes, mute and solo, and every sound source in the scene";
     case Panel::World:
         return "Large worlds: streaming sources, partition cells, cities and traffic";
+    case Panel::Navigation:
+        return "Where AI characters can walk: the navmesh, its agent size, test paths and every agent";
     case Panel::Face:
         return "Emotions, reactions, eyes and lip sync of the selected character, previewed live";
     case Panel::Hair:
@@ -305,6 +309,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_hair_;
     case Panel::Face:
         return &show_face_;
+    case Panel::Navigation:
+        return &show_navigation_;
     default:
         return nullptr;
     }
@@ -479,7 +485,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock(Panel::GettingStarted, left_bottom);
         dock_all({Panel::Hierarchy, Panel::Place}, left);
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,
-                  Panel::InputActions},
+                  Panel::Navigation, Panel::InputActions},
                  right);
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
@@ -576,7 +582,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                                                           : Panel::Inspector;
         dock(main_tool, right);
         dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
-                  Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger},
+                  Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation},
                  right);
         dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
@@ -615,7 +621,7 @@ void Editor::draw_window_menu() {
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::Network, Panel::AiDebugger})
+    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::Navigation})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Learn");

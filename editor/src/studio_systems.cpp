@@ -77,7 +77,7 @@ constexpr SystemInfo kSystems[] = {
     {"AI & Navigation", "Perception", "ai", "Sight and hearing for AI characters", Maturity::Usable, {"Perception", "Perceptible", nullptr}, Panel::AiDebugger,
      "AI Debugger"},
     {"AI & Navigation", "Navigation", "navigation", "Recast nav meshes, agents with avoidance, off-mesh links", Maturity::Usable,
-     {"NavMeshSurface", "NavAgent", "NavLink", nullptr}, kNone, nullptr},
+     {"NavMeshSurface", "NavAgent", "NavLink", nullptr}, Panel::Navigation, "Navigation"},
     {"World", "Terrain", "terrain", "Heightfield terrain with sculpting, painting, holes and foliage scatter", Maturity::Experimental,
      {nullptr}, Panel::TerrainTools, "Terrain Tools"},
     {"World", "Tilemaps", "tilemap", "Square-grid tilemaps painted from tilesets, with collision", Maturity::Usable, {nullptr}, Panel::TilePalette, "Tile Palette"},

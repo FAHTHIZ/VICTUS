@@ -4432,3 +4432,79 @@ TEST_CASE("editor: Face panel sets emotions, previews reactions and lines live, 
     h.frames(1);
     CHECK(std::string_view(editor::panel_title(editor::Panel::Face)) == "Face");
 }
+
+TEST_CASE("editor: Navigation panel makes ground walkable, tunes the agent size in undo steps and tests paths (ADR-0570)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Nav", "Nav", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    // A fresh scene: no surface yet, so the panel offers one.
+    if (const Entity old = ed.nav_surface(); !old.is_null()) s.destroy(old);
+    CHECK(ed.nav_surface().is_null());
+    CHECK(editor::nav_agent_presets().size() == 4);
+    CHECK(std::string_view(editor::nav_agent_presets()[0].name) == "Human");
+
+    const Entity ground = s.create("Ground Slab");
+    s.world().get<Transform>(ground)->position = {100, -0.5f, 100};
+    auto& col = s.world().add<physics::ColliderComponent>(ground);
+    col.size = {20, 1, 20};
+    s.update_transforms();
+
+    const Entity surf = ed.ensure_nav_surface();
+    REQUIRE_FALSE(surf.is_null());
+    CHECK(ed.nav_surface() == surf);
+    CHECK(ed.ensure_nav_surface() == surf); // idempotent
+    ed.undo();
+    CHECK(ed.nav_surface().is_null());
+    ed.redo();
+    const Entity surf2 = ed.nav_surface();
+    REQUIRE_FALSE(surf2.is_null());
+
+    // Presets and edits are single undo steps, clamped to buildable values.
+    const auto large = editor::nav_agent_presets()[2];
+    navigation::NavMeshSurfaceComponent v = *s.world().get<navigation::NavMeshSurfaceComponent>(surf2);
+    v.agent_radius = large.radius;
+    v.agent_height = large.height;
+    REQUIRE(ed.set_nav_surface(v, "Navmesh Agent: Large creature"));
+    CHECK(s.world().get<navigation::NavMeshSurfaceComponent>(surf2)->agent_radius == doctest::Approx(1.0f));
+    ed.undo();
+    CHECK(s.world().get<navigation::NavMeshSurfaceComponent>(surf2)->agent_radius == doctest::Approx(0.4f));
+    v.cell_size = 0.0f;
+    REQUIRE(ed.set_nav_surface(v, "Navmesh: Detail"));
+    CHECK(s.world().get<navigation::NavMeshSurfaceComponent>(surf2)->cell_size >= 0.02f);
+    ed.undo();
+
+    // The navmesh builds over the slab; a path across it is found and kept for the overlay.
+    REQUIRE(ed.rebuild_navmesh().ok());
+    navigation::NavigationSystem* nav = ed.navigation_tools();
+    REQUIRE(nav != nullptr);
+    CHECK(nav->valid());
+    CHECK(nav->stats().polygons > 0);
+    const auto& p = ed.test_nav_path({94, 0, 94}, {106, 0, 106});
+    CHECK(p.found);
+    CHECK_FALSE(p.partial);
+    CHECK(p.points.size() >= 2);
+    CHECK(p.length >= 16.0f);
+    CHECK(ed.nav_path_test().found);
+
+    // A wide agent is flagged; problems are plain sentences.
+    const Entity bot = s.create("Bot");
+    s.world().add<navigation::NavAgentComponent>(bot).radius = 0.9f;
+    bool wide = false;
+    for (const auto& msg : ed.nav_problems()) wide |= msg.find("\"Bot\" is wider") != std::string::npos;
+    CHECK(wide);
+
+    // The panel draws (with the path overlay) with and without a selection.
+    ed.set_show_navmesh(true);
+    ed.show_panel(editor::Panel::Navigation);
+    ed.select(bot);
+    h.frames(2);
+    ed.clear_selection();
+    h.frames(1);
+    ed.clear_nav_path_test();
+    CHECK_FALSE(ed.nav_path_test().found);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::Navigation)) == "Navigation");
+}

@@ -2025,6 +2025,19 @@ void Editor::draw_overlays_3d(render::SceneRenderer& r) {
         nav->debug_lines(nav_scratch_);
         for (const auto& l : nav_scratch_) r.line(l.a, l.b, l.color);
     }
+    // Navigation panel path test (ADR-0570): the path in magenta, raised a little above the
+    // navmesh so it reads over it, with crosses at both ends.
+    if (nav_path_.from != nav_path_.to) {
+        const math::Color c = nav_path_.found ? (nav_path_.partial ? math::Color{1, 0.6f, 0.1f, 1} : math::Color{1, 0.2f, 0.9f, 1})
+                                              : math::Color{1, 0.2f, 0.2f, 1};
+        const math::Vec3 up{0, 0.08f, 0};
+        for (std::size_t i = 1; i < nav_path_.points.size(); ++i) r.line(nav_path_.points[i - 1] + up, nav_path_.points[i] + up, c);
+        for (const math::Vec3 p : {nav_path_.from, nav_path_.to}) {
+            r.line(p + math::Vec3{-0.3f, 0.08f, 0}, p + math::Vec3{0.3f, 0.08f, 0}, c);
+            r.line(p + math::Vec3{0, 0.08f, -0.3f}, p + math::Vec3{0, 0.08f, 0.3f}, c);
+            r.line(p, p + math::Vec3{0, 1.0f, 0}, c);
+        }
+    }
     if (show_ik_)
         for (const auto& [a, b] : ik_overlay_lines()) r.line(a, b, {0.3f, 0.9f, 1.0f, 1});
     if (show_bones_ || show_weights_) {
