@@ -397,7 +397,7 @@ facts = ''.join(f'<div><h3>{h}</h3><p>{d}</p></div>' for h, d in [
     ('Behaviours instead of code', 'Player, Enemy, Coin, Hazard, Moving Platform, Door and more. One click in the Inspector, working the moment you press Play.'),
     ('Lessons that check your work', 'Getting Started ticks each step off when the Studio sees it done, and can do any step for you while you watch.'),
     ('Code when you want it', 'Luau scripts with hot reload and a debugger, node-based visual scripting, or C++ and native plugins.'),
-    ('Real rendering', 'Clustered PBR, cascaded shadows, baked lightmaps, volumetric fog and clouds, water, particles, on Vulkan, Metal and D3D12 through SDL_GPU.'),
+    ('Real rendering', 'Clustered PBR, cascaded shadows, baked lightmaps, volumetric fog and clouds, water, particles, on Vulkan and Metal through SDL_GPU, with an OpenGL ES 3 fallback.'),
     ('Physics, AI, animation', 'Jolt and Box2D, navmeshes and behaviour trees, state machines, IK, retargeting and blend shapes.'),
     ('One-click export', 'File › Export Game writes a folder that runs without VICTUS. Compressed and optionally signed packs.'),
 ])

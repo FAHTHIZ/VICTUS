@@ -122,7 +122,7 @@ Each command is `victus new MyGame --template ...`. The sample games in [`sample
 
 The engine is 34 modules under [`engine/`](engine/), each with its own public headers, plus the Studio in [`editor/`](editor/), the `victus` command-line tool in [`tools/cli/`](tools/cli/) and the standalone player in [`apps/`](apps/). Maturity varies a lot: the table in [Known limitations](docs/KNOWN_LIMITATIONS.md) rates each subsystem as Usable, Beta, Experimental, Incomplete or Missing and names the tests behind the rating. No subsystem is rated production-ready.
 
-- **Rendering** (`render`, `rhi`, `shadercompiler`). One render graph over SDL_GPU (Vulkan, Metal, D3D12) with an OpenGL ES 3 fallback. Clustered forward PBR with clear coat, sheen, anisotropy and subsurface layers, cascaded and local shadows, contact shadows, baked lightmaps and SH light probes, reflection probes, IBL, a physical sky, SSAO, screen-space reflections, volumetric fog and clouds, weather, water, decals, mirrors, TAA and temporal upscaling, white balance, LODs and occlusion culling. Materials are `.vmat` assets, material graphs or GLSL surface shaders compiled at run time with a disk cache. Low to Ultra quality tiers let one scene target desktops and phones. There is no dynamic global illumination.
+- **Rendering** (`render`, `rhi`, `shadercompiler`). One render graph over SDL_GPU (Vulkan and Metal; Direct3D 12 is opt-in and limited to built-in shaders) with an OpenGL ES 3 fallback. Clustered forward PBR with clear coat, sheen, anisotropy and subsurface layers, cascaded and local shadows, contact shadows, baked lightmaps and SH light probes, reflection probes, IBL, a physical sky, SSAO, screen-space reflections, volumetric fog and clouds, weather, water, decals, mirrors, TAA and temporal upscaling, white balance, LODs and occlusion culling. Materials are `.vmat` assets, material graphs or GLSL surface shaders compiled at run time with a disk cache. Low to Ultra quality tiers let one scene target desktops and phones. There is no dynamic global illumination.
 - **2D** (`render`, `tilemap`, `navigation`). Sprite batching, sprite sheets and sprite animation, tilemaps with autotiling, pixel-art sampling, 2D lights with normal maps and shadow casters, 2D grid navigation, and Sprites that can billboard and cast shadows in 3D scenes.
 - **Gameplay** (`ecs`, `scene`, `gameplay`, `gameui`, `ui`, `text`). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).
 - **Physics** (`physics`). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.
@@ -150,8 +150,11 @@ Third-party libraries are pinned, hash-verified and kept behind VICTUS-owned int
 | `bake-lighting`, `world` | Bake lightmaps and probes; split a scene into streamed world cells |
 | `library` | Search and install Asset Store content into a project |
 | `human`, `photo`, `skeleton`, `character-check` | Generate MIMIC humans, make a mesh from a photo, inspect and migrate skeletons |
+| `sprites` | Pack a folder of images into a sprite atlas, import Aseprite or TexturePacker sheets |
+| `compute` | Run GPU jobs (texture upscaling) locally or on a remote provider ([Remote compute](docs/REMOTE_COMPUTE.md)) |
 | `strings`, `script-api`, `plugins` | Localisation keys, the frozen Luau API, native plugins |
 | `compare`, `diagnose`, `debug-adapter` | Perceptual image diffs, diagnostics bundles, the script debugger |
+| `version` | Print the engine and script API versions |
 
 Run `victus <command> --help` for options.
 
