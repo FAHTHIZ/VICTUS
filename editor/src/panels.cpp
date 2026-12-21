@@ -914,6 +914,17 @@ void Editor::draw_menu_bar() {
             ImGui::EndMenu();
         }
         kit::tooltip("Sample the textures an export for that platform ships (block-compressed, same GPU memory); saved in the project");
+        if (ImGui::BeginMenu("View Mode")) { // ADR-0567
+            using DV = render::DebugView;
+            static constexpr std::pair<const char*, DV> kViews[] = {
+                {"Lit", DV::None},          {"Base Colour", DV::BaseColor}, {"Normals", DV::Normals},
+                {"Roughness", DV::Roughness}, {"Metallic", DV::Metallic},   {"Lighting Only", DV::LightingOnly},
+                {"Overdraw", DV::Overdraw}};
+            for (const auto& [label, v] : kViews)
+                if (ImGui::MenuItem(label, nullptr, debug_view_ == v)) set_debug_view(v);
+            ImGui::EndMenu();
+        }
+        kit::tooltip("Show one input of the lighting instead of the lit image (editor only, never saved)");
         if (ImGui::MenuItem("Overdraw View", nullptr, debug_view_ == render::DebugView::Overdraw))
             set_debug_view(debug_view_ == render::DebugView::Overdraw ? render::DebugView::None : render::DebugView::Overdraw);
         ImGui::EndMenu();
@@ -1371,7 +1382,8 @@ void Editor::draw_viewport() {
             std::string summary = std::format("{}  {}  ·  {} draws  ·  {:.1f}k tris", two_d ? "2D" : "3D", tier_label,
                                               rs.main_batches, static_cast<double>(rs.triangles) / 1000.0);
             if (two_d || last_view_stats_.sprites > 0) summary += std::format("  ·  {} sprites", last_view_stats_.sprites);
-            if (debug_view_ == render::DebugView::Overdraw) summary += "  ·  overdraw view";
+            if (!two_d && debug_view_ != render::DebugView::None)
+                summary += std::format("  ·  {} view", render::debug_view_name(debug_view_));
             const float lh = ImGui::GetTextLineHeight();
             const float pad = tk::kSpace3;
             const ImVec2 s_size = ImGui::CalcTextSize(summary.c_str());

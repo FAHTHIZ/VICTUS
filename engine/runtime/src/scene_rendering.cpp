@@ -741,6 +741,19 @@ void GpuAssetCache::touch(const Uuid& uuid) noexcept {
     if (const auto it = resident_.find(uuid); it != resident_.end()) it->second.last_used = residency_stats_.frame;
 }
 
+std::vector<ResidentAsset> GpuAssetCache::resident_assets() const {
+    std::vector<ResidentAsset> out;
+    out.reserve(resident_.size());
+    const std::uint64_t now = residency_stats_.frame;
+    for (const auto& [uuid, r] : resident_)
+        out.push_back({uuid, r.bytes, models_.contains(uuid), now > r.last_used ? now - r.last_used : 0});
+    std::sort(out.begin(), out.end(), [](const ResidentAsset& a, const ResidentAsset& b) {
+        if (a.bytes != b.bytes) return a.bytes > b.bytes;
+        return a.uuid < b.uuid;
+    });
+    return out;
+}
+
 void GpuAssetCache::make_resident(const Uuid& uuid, std::size_t bytes) {
     Resident& r = resident_[uuid];
     residency_stats_.resident_bytes += bytes - r.bytes;

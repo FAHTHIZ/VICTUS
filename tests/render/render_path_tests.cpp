@@ -3,6 +3,8 @@
 #include "victus/render/render_path.hpp"
 #include "victus/render/scene_renderer.hpp"
 
+#include <limits>
+
 using namespace victus;
 using namespace victus::render;
 
@@ -233,7 +235,7 @@ TEST_CASE("render path: effect budgets scale with the tier and name the tier, a 
     CHECK(get(r, "particles").state == PathState::Reduced);
     CHECK(get(r, "particles").reason == PathReason::QualityTier);
     CHECK(get(r, "particles").detail == "12000 particles in 2 batches; nearest 12000 of 30000 CPU particles in view (max_particles 16384)");
-    CHECK(r.reduced_summary().find("decals (quality_tier), water (quality_tier), ssr off (quality_tier), planar_reflections off (quality_tier), ssr_opaque off (quality_tier), particles (quality_tier)") !=
+    CHECK(r.reduced_summary().find("decals (quality_tier), water (quality_tier), ssr off (quality_tier), planar_reflections off (quality_tier), ssr_opaque off (quality_tier), ssgi off (quality_tier), particles (quality_tier)") !=
           std::string::npos);
     // ADR-0196: water reflections follow the tier: off on Low, reduced steps below Ultra.
     CHECK(get(r, "ssr").state == PathState::Off);
@@ -304,4 +306,45 @@ TEST_CASE("render path: volumetric clouds follow the scene, tier and settings (A
     CHECK(wild.cloud_downsample == 1);
     CHECK(wild.cloud_steps == 128);
     CHECK(wild.cloud_light_steps == 1);
+}
+
+TEST_CASE("render path: screen-space GI follows the tier, TAA and the backend (ADR-0564)") {
+    RenderPathFacts f = full_frame();
+    const RenderSettings ultra = RenderSettings::preset(QualityTier::Ultra);
+    const RenderSettings high = RenderSettings::preset(QualityTier::High);
+    CHECK(ultra.screen_space_gi);
+    CHECK(high.screen_space_gi);
+    CHECK(ultra.ssgi_rays == 4);
+    CHECK(high.ssgi_rays == 2);
+    CHECK_FALSE(RenderSettings::preset(QualityTier::Medium).screen_space_gi);
+    CHECK_FALSE(RenderSettings::preset(QualityTier::Low).screen_space_gi);
+
+    f.ssgi = RenderPathFacts::OpaqueSsr::Active;
+    CHECK(get(describe_render_path(ultra, f), "ssgi").state == PathState::Active);
+    CHECK(get(describe_render_path(ultra, f), "ssgi").detail == "4 rays over 6 m from last frame, intensity 1");
+    CHECK(get(describe_render_path(high, f), "ssgi").state == PathState::Reduced);
+    CHECK(get(describe_render_path(high, f), "ssgi").reason == PathReason::QualityTier);
+    RenderSettings off = ultra;
+    off.screen_space_gi = false;
+    CHECK(get(describe_render_path(off, f), "ssgi").reason == PathReason::Setting);
+    off = ultra;
+    off.ssgi_intensity = 0.0f;
+    CHECK(get(describe_render_path(off, f), "ssgi").state == PathState::Off);
+    f.ssgi = RenderPathFacts::OpaqueSsr::NeedsTaa;
+    CHECK(get(describe_render_path(ultra, f), "ssgi").reason == PathReason::Requires);
+    f.ssgi = RenderPathFacts::OpaqueSsr::Backend;
+    CHECK(get(describe_render_path(ultra, f), "ssgi").reason == PathReason::Unsupported);
+    f.ssgi = RenderPathFacts::OpaqueSsr::NoHistory;
+    CHECK(get(describe_render_path(ultra, f), "ssgi").reason == PathReason::NoHistory);
+
+    RenderSettings wild = ultra;
+    wild.ssgi_rays = 99;
+    wild.ssgi_distance = -3.0f;
+    wild.ssgi_intensity = 1e9f;
+    wild.ssgi_thickness = std::numeric_limits<float>::quiet_NaN();
+    const RenderSettings s = wild.sanitized();
+    CHECK(s.ssgi_rays == 8);
+    CHECK(s.ssgi_distance == doctest::Approx(0.5f));
+    CHECK(s.ssgi_intensity == doctest::Approx(4.0f));
+    CHECK(s.ssgi_thickness == doctest::Approx(0.5f));
 }

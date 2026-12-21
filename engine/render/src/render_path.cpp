@@ -335,6 +335,34 @@ RenderPathReport describe_render_path(const RenderSettings& settings, const Rend
         break;
     }
 
+    // ADR-0564: screen-space diffuse GI.
+    const bool ssgi_set = S.screen_space_gi && S.ssgi_intensity > 0.0f;
+    const bool ssgi_tier = tier.screen_space_gi && tier.ssgi_intensity > 0.0f;
+    switch (ssgi_set ? f.ssgi : RenderPathFacts::OpaqueSsr::Disabled) {
+    case RenderPathFacts::OpaqueSsr::Active:
+        add("ssgi", S.ssgi_rays < ref.ssgi_rays ? PathState::Reduced : PathState::Active,
+            S.ssgi_rays < ref.ssgi_rays ? by(S.ssgi_rays == tier.ssgi_rays) : PathReason::None,
+            std::format("{} over {:g} m from last frame, intensity {:g}", count(S.ssgi_rays, "ray", "rays"), S.ssgi_distance,
+                        S.ssgi_intensity));
+        break;
+    case RenderPathFacts::OpaqueSsr::Disabled:
+        add("ssgi", PathState::Off, by(ssgi_set == ssgi_tier), "diffuse ambient from probes, lightmaps and the sky only");
+        break;
+    case RenderPathFacts::OpaqueSsr::NeedsTaa:
+        add("ssgi", PathState::Off, f.capture_mode ? PathReason::CaptureMode : PathReason::Requires,
+            "needs temporal anti-aliasing to average its noise (off in capture mode and debug views)");
+        break;
+    case RenderPathFacts::OpaqueSsr::Backend:
+        add("ssgi", PathState::Off, PathReason::Unsupported, "no spare texture units on OpenGL ES");
+        break;
+    case RenderPathFacts::OpaqueSsr::Projection:
+        add("ssgi", PathState::Off, PathReason::NotNeeded, "orthographic camera");
+        break;
+    case RenderPathFacts::OpaqueSsr::NoHistory:
+        add("ssgi", PathState::Off, PathReason::NoHistory, "first frame: no history yet");
+        break;
+    }
+
     const std::uint32_t emitters = f.particle_batches_submitted + f.gpu_emitters_submitted;
     if (emitters == 0) add("particles", PathState::Off, PathReason::Scene, "no particle emitters in the scene");
     else if (f.particle_batches_drawn == 0 && f.gpu_emitters_submitted == 0)

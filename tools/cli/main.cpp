@@ -3,6 +3,7 @@
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "victus/gameui/gameui.hpp"
 #include "victus/gameui/localization.hpp"
+#include "victus/gameui/localization_exchange.hpp"
 #include "victus/assets/database.hpp"
 #include "victus/compute/compute.hpp"
 #include "victus/core/build_info.hpp"
@@ -116,6 +117,7 @@ constexpr const char* kUsage =
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
     "  strings <project> [--write] [--no-speakers]                add dialogue #id keys to the default locale's table\n"
+    "  strings-sheet <project> --export F.csv | --import F.csv [--write]  string tables <-> CSV sheet for translators\n"
     "  plugins <project> [--load] [--new NAME]                    list, load or create native plugins\n"
     "  export <project> --out DIR [--name EXE] [--player PATH]    package a runnable game folder\n"
     "         [--sign-key FILE] [--no-compress] [--compression-level N]  ...sign / compress game.vpak\n"
@@ -1406,6 +1408,85 @@ int cmd_strings(const std::vector<std::string>& a) {
     return 0;
 }
 
+int cmd_strings_sheet(const std::vector<std::string>& a) {
+    cli::Parser p("victus strings-sheet",
+                  "Exchange string tables with translators as one CSV sheet (ADR-0566): --export writes key,<locale>... "
+                  "rows for every assets/localization/*.vstrings; --import reads such a sheet (comma, semicolon or tab "
+                  "separated) and, with --write, adds and changes strings (empty cells never delete; new locale columns "
+                  "create tables). Exit 3 when an import would change tables (without --write), 1 on errors");
+    p.positional("project", "project folder", true)
+        .option("export", "write the sheet to this .csv file")
+        .option("import", "read this .csv sheet")
+        .flag("write", "with --import: save the changed tables (default: report only)");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message);
+    if (p.get("export").empty() == p.get("import").empty()) return error("give exactly one of --export FILE or --import FILE");
+    auto proj = project::Project::open(p.get("project"));
+    if (!proj) return error(proj.error().message);
+    const fs::Path dir = proj->root() / "assets" / std::string(gameui::kLocalizationFolder);
+    const std::string def = proj->settings().default_locale.empty() ? std::string("en") : proj->settings().default_locale;
+    // Locales: the default first, then every table file, sorted.
+    std::vector<std::string> codes{def};
+    std::error_code ec;
+    for (const std::string& rel : fs::list_files(dir)) {
+        const fs::Path f = dir / rel;
+        if (rel.find('/') != std::string::npos || f.extension().string() != gameui::kStringTableExtension) continue;
+        const std::string code = f.stem().string();
+        if (code != def && gameui::valid_locale_code(code)) codes.push_back(code);
+    }
+    std::sort(codes.begin() + 1, codes.end());
+    auto read_table = [&](const std::string& code) -> Result<std::string> {
+        const fs::Path f = dir / (code + std::string(gameui::kStringTableExtension));
+        if (!std::filesystem::exists(f, ec)) return std::string();
+        return fs::read_text(f);
+    };
+    if (!p.get("export").empty()) {
+        std::vector<gameui::StringTable> tables;
+        tables.reserve(codes.size());
+        std::vector<std::pair<std::string, const gameui::StringTable*>> cols;
+        for (const std::string& code : codes) {
+            auto text = read_table(code);
+            if (!text) return error(std::format("localization/{}.vstrings: {}", code, text.error().message));
+            gameui::StringTable t;
+            if (!text->empty()) {
+                auto parsed = gameui::StringTable::parse(*text);
+                if (!parsed) return error(std::format("localization/{}.vstrings: {}", code, parsed.error().message));
+                t = std::move(*parsed);
+            }
+            tables.push_back(std::move(t));
+        }
+        for (std::size_t i = 0; i < codes.size(); ++i) cols.emplace_back(codes[i], &tables[i]);
+        const gameui::StringsSheet sheet = gameui::sheet_from_tables(cols);
+        if (auto st = fs::write_text_atomic(p.get("export"), gameui::write_strings_csv(sheet)); !st) return error(st.error().message);
+        std::printf("%zu key(s) x %zu locale(s) written to %s\n", sheet.keys.size(), sheet.locales.size(), p.get("export").c_str());
+        return 0;
+    }
+    auto csv = fs::read_text(p.get("import"));
+    if (!csv) return error(csv.error().message);
+    auto sheet = gameui::parse_strings_csv(*csv);
+    if (!sheet) return error(p.get("import") + ": " + sheet.error().message);
+    std::size_t pending = 0;
+    std::vector<std::pair<fs::Path, std::string>> writes;
+    for (const std::string& code : sheet->locales) {
+        auto text = read_table(code);
+        if (!text) return error(std::format("localization/{}.vstrings: {}", code, text.error().message));
+        gameui::SheetImport rep;
+        auto out = gameui::apply_strings_sheet(*text, *sheet, code, rep);
+        if (!out) return error(std::format("localization/{}.vstrings: {}", code, out.error().message));
+        std::printf("%s: %zu added, %zu changed, %zu unchanged%s\n", code.c_str(), rep.added, rep.changed, rep.unchanged,
+                    text->empty() && rep.added > 0 ? " (new table)" : "");
+        if (rep.added + rep.changed == 0) continue;
+        pending += rep.added + rep.changed;
+        writes.emplace_back(dir / (code + std::string(gameui::kStringTableExtension)), std::move(*out));
+    }
+    if (pending == 0) return 0;
+    if (!p.has("write")) return 3;
+    std::filesystem::create_directories(dir, ec);
+    for (const auto& [path, text] : writes)
+        if (auto st = fs::write_text_atomic(path, text); !st) return error(st.error().message);
+    return 0;
+}
+
 int cmd_migrate(const std::vector<std::string>& a) {
     cli::Parser p("victus migrate",
                   "Report project files written by an older VICTUS (project, scenes, prefabs, worlds) and, with --write, "
@@ -2335,6 +2416,7 @@ int main(int argc, char** argv) {
     if (cmd == "debug-adapter") return cmd_debug_adapter(args);
     if (cmd == "check") return cmd_check(args);
     if (cmd == "strings") return cmd_strings(args);
+    if (cmd == "strings-sheet") return cmd_strings_sheet(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
     if (cmd == "compute") return victus::compute::run_cli(args, std::cout, std::cerr);

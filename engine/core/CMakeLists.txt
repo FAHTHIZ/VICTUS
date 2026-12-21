@@ -37,6 +37,7 @@ victus_add_module(core
         src/compress.cpp
         src/zip.cpp
         src/memory.cpp
+        src/memory_snapshot.cpp
         src/process.cpp
         src/profiler.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/build_info.cpp

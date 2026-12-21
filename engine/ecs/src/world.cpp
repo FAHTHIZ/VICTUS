@@ -351,8 +351,27 @@ const std::vector<Archetype*>& World::match(const QueryDesc& desc) {
     return cache.archetypes;
 }
 
+std::size_t Archetype::reserved_bytes() const noexcept {
+    std::size_t n = 0;
+    for (const auto& c : columns_) n += c.reserved_bytes();
+    return n;
+}
+
+std::size_t Archetype::used_bytes() const noexcept {
+    std::size_t n = 0;
+    for (const auto& c : columns_) n += entities_.size() * c.info().size;
+    return n;
+}
+
 WorldStats World::stats() const noexcept {
-    return WorldStats{alive_, archetypes_.size(), queries_.size()};
+    WorldStats s{alive_, archetypes_.size(), queries_.size()};
+    s.entity_bytes = records_.capacity() * sizeof(Record) + free_.capacity() * sizeof(std::uint32_t);
+    for (const auto& a : archetypes_) {
+        s.component_bytes_reserved += a->reserved_bytes();
+        s.component_bytes_used += a->used_bytes();
+        s.entity_bytes += a->entities().capacity() * sizeof(Entity);
+    }
+    return s;
 }
 
 } // namespace victus::ecs

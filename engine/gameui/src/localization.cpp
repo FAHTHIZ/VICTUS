@@ -4,6 +4,7 @@
 #include "victus/core/json.hpp"
 
 #include <algorithm>
+#include <span>
 #include <cmath>
 #include <format>
 
@@ -234,8 +235,15 @@ void insert_table_key(json::Value& node, std::string_view key, std::string text)
 } // namespace
 
 Result<std::string> set_table_string(std::string_view table_json, std::string_view key, const std::optional<std::string>& text) {
-    if (key.empty() || key.back() == '.' || key.front() == '.')
-        return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid key", key));
+    const std::pair<std::string, std::optional<std::string>> edit{std::string(key), text};
+    return set_table_strings(table_json, std::span(&edit, 1));
+}
+
+Result<std::string> set_table_strings(std::string_view table_json,
+                                      std::span<const std::pair<std::string, std::optional<std::string>>> edits) {
+    for (const auto& [key, text] : edits)
+        if (key.empty() || key.back() == '.' || key.front() == '.')
+            return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not a valid key", key));
     json::Value root = json::Value::object();
     if (table_json.find_first_not_of(" \t\r\n") != std::string_view::npos) {
         auto parsed = json::parse(table_json);
@@ -247,19 +255,21 @@ Result<std::string> set_table_string(std::string_view table_json, std::string_vi
         return make_error(ErrorCode::ParseError, "a string table needs a 'strings' object");
     if (!root.find("strings")) root.set("strings", json::Value::object());
     json::Value& strings = member(root.as_object(), "strings")->second;
-    std::vector<std::pair<json::Value*, std::string>> path;
-    json::Value* existing = find_table_key(strings, key, path);
-    if (text) {
-        if (existing) *existing = json::Value(*text);
-        else insert_table_key(strings, key, *text);
-    } else if (existing) {
-        // Remove the member, then any objects that became empty, innermost first.
-        for (auto it = path.rbegin(); it != path.rend(); ++it) {
-            json::Object& o = it->first->as_object();
-            const auto m = member(o, it->second);
-            if (m == o.end()) break;
-            if (it != path.rbegin() && !(m->second.is_object() && m->second.as_object().empty())) break;
-            o.erase(m);
+    for (const auto& [key, text] : edits) {
+        std::vector<std::pair<json::Value*, std::string>> path;
+        json::Value* existing = find_table_key(strings, key, path);
+        if (text) {
+            if (existing) *existing = json::Value(*text);
+            else insert_table_key(strings, key, *text);
+        } else if (existing) {
+            // Remove the member, then any objects that became empty, innermost first.
+            for (auto it = path.rbegin(); it != path.rend(); ++it) {
+                json::Object& o = it->first->as_object();
+                const auto m = member(o, it->second);
+                if (m == o.end()) break;
+                if (it != path.rbegin() && !(m->second.is_object() && m->second.as_object().empty())) break;
+                o.erase(m);
+            }
         }
     }
     return json::stringify(root) + "\n";

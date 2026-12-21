@@ -688,7 +688,17 @@ struct Environment {
 // Scalability tiers. Low targets entry-level phones, Medium mid-range phones/tablets, High
 // desktops/consoles/flagship phones, Ultra high-end desktops.
 enum class QualityTier : std::uint8_t { Low, Medium, High, Ultra };
-enum class DebugView : std::uint8_t { None, Overdraw };
+// Viewport debug views (ADR-0567). Overdraw counts layers; the others show one input of the
+// lighting instead of the lit image: BaseColor (linear albedo, displayed as authored sRGB),
+// Normals (world space, xyz * 0.5 + 0.5), Roughness and Metallic (grey 0..1) bypass exposure,
+// tone mapping, grading, bloom and fog; LightingOnly lights every surface as 50% grey
+// non-metal (normal maps kept) with the usual exposure and tone mapping.
+enum class DebugView : std::uint8_t { None, Overdraw, BaseColor, Normals, Roughness, Metallic, LightingOnly };
+[[nodiscard]] std::string_view debug_view_name(DebugView v) noexcept;
+// True for the views that show raw surface data (BaseColor, Normals, Roughness, Metallic).
+[[nodiscard]] constexpr bool is_material_debug_view(DebugView v) noexcept {
+    return v == DebugView::BaseColor || v == DebugView::Normals || v == DebugView::Roughness || v == DebugView::Metallic;
+}
 [[nodiscard]] std::string_view quality_tier_name(QualityTier t) noexcept;
 [[nodiscard]] std::optional<QualityTier> parse_quality_tier(std::string_view name) noexcept;
 
@@ -719,6 +729,16 @@ struct RenderSettings {
     // reflections, against last frame's TAA history (so only with TAA, High and Ultra), with half
     // of ssr_steps (at least 8). 0 turns opaque reflections off; water keeps its own trace.
     float ssr_max_roughness{0.5f};
+    // Screen-space global illumination (ADR-0564): surfaces without a lightmap take their diffuse
+    // ambient from ssgi_rays cosine-weighted rays per pixel marched through last frame's depth
+    // history, gathering the TAA-resolved colour where they hit (one more bounce every frame) and
+    // the probe/sky irradiance where they miss. Needs TAA (it averages the per-frame noise), so
+    // only High and Ultra; off on Low/Medium, OpenGL ES and orthographic cameras.
+    bool screen_space_gi{true};
+    std::uint32_t ssgi_rays{2};   // 1..8 rays per pixel (Ultra 4); each ray takes 10 depth taps
+    float ssgi_distance{6.0f};    // metres a ray travels (0.5..100)
+    float ssgi_intensity{1.0f};   // 0..4: 0 = probe ambient only, 1 = physically based, > 1 exaggerates
+    float ssgi_thickness{0.5f};   // metres a surface is assumed to extend behind its depth (0.05..10)
     // Planar reflections (ADR-0260): the nearest water surface in view (with
     // WaterSurface::planar_reflection) reflects the opaque scene and sky rendered a second time from
     // the camera mirrored about its rest plane, so objects off screen or hidden behind others
@@ -962,6 +982,7 @@ struct SceneStats {
     bool taa{false};                   // TAA resolved this frame
     bool taa_by_scale{false};          // ... because the render scale fell below taa_below_scale (ADR-0188)
     bool opaque_ssr{false};            // ADR-0199: opaque surfaces traced screen-space reflections
+    bool ssgi{false};                  // ADR-0564: unlightmapped surfaces gathered screen-space diffuse GI
     bool ssr_history_capture{false};   // ADR-0250: without TAA, a pass kept last frame's colour and depth for SSR
     bool taa_history{false};           // ... with a valid history (false on the first frame / after a reset)
     bool taa_disocclusion{false};      // ... with the depth-history disocclusion test (ADR-0147)

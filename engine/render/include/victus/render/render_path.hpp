@@ -81,6 +81,7 @@ struct RenderPathFacts {
     // ADR-0199: opaque screen-space reflections this frame, or why not.
     enum class OpaqueSsr : std::uint8_t { Disabled, NeedsTaa, Backend, Projection, NoHistory, Active };
     OpaqueSsr opaque_ssr{OpaqueSsr::NoHistory};
+    OpaqueSsr ssgi{OpaqueSsr::NoHistory}; // ADR-0564: screen-space GI uses the same inputs and reasons
     bool ssr_history_capture{false}; // ADR-0250: the history came from the capture pass, not TAA
     // ADR-0260: planar water reflection rendered this frame (size, opaque draws, plane height).
     bool planar{false};
