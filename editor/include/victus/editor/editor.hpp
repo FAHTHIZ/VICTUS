@@ -753,6 +753,19 @@ public:
     // result into every scene instance, preview and play session (apply_asset_changes). On a
     // failed import the .meta keeps the previous settings and the previous cooked model stays.
     Status set_model_import_settings(const Uuid& model, const assets::ModelImportSettings& settings);
+    // The same on the background import queue (ADR-0575): writes the .meta and returns at once;
+    // the re-import runs on a worker and poll_imports swaps the result in. A failed or cancelled
+    // import puts the previous settings back. Without a queue (safe mode) it imports in place.
+    // Settings equal to the current ones do nothing and leave no pending import.
+    Status queue_model_import_settings(const Uuid& model, const assets::ModelImportSettings& settings);
+    // How a queued settings change ended, once poll_imports has seen it: an empty error means it
+    // imported. Taking it forgets it. Nothing while it is still queued or running.
+    struct ModelSettingsResult {
+        bool ok{false};
+        std::string error;
+    };
+    [[nodiscard]] std::optional<ModelSettingsResult> take_model_settings_result(const Uuid& model);
+    [[nodiscard]] bool model_settings_pending(const Uuid& model) const { return pending_model_settings_.contains(model); }
     // What the current import of a model produced, for the import dialog and tests.
     struct ModelImportSummary {
         std::size_t meshes{0}, triangles{0}, lod_levels{0}, nodes{0}, skins{0}, animations{0};
@@ -2239,6 +2252,16 @@ private:
     assets::ModelImportSettings import_model_edit_;
     std::optional<ModelImportSummary> import_model_summary_;
     std::vector<FileClip> import_model_file_clips_;
+    bool import_model_waiting_{false};
+    std::string import_model_error_; // why the last Apply failed, shown in the dialog // the dialog applied and waits for the background import
+    // Queued settings changes (ADR-0575): the .meta to put back if the import fails.
+    struct PendingModelSettings {
+        json::Value previous;
+        std::string path;
+        bool requeue{false}; // the settings changed while an import with older ones was running
+    };
+    std::unordered_map<Uuid, PendingModelSettings, UuidHash> pending_model_settings_;
+    std::unordered_map<Uuid, ModelSettingsResult, UuidHash> model_settings_results_;
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
     // "Pack Folder into Atlas" popup: the folder and the packer settings.

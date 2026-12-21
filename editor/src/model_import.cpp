@@ -113,6 +113,13 @@ void draw_clip_list(std::vector<assets::ClipImportSettings>& list, const std::ve
     for (const auto& p : Editor::clip_list_problems(list, file)) ImGui::TextColored(ui::tokens::kWarning, "%s", p.c_str());
 }
 
+struct ModelSkinRef {
+    const assets::ModelSkin* skin{nullptr};
+};
+ModelSkinRef skin_of(const assets::CookedModel& m, std::int32_t index) {
+    return {index >= 0 && static_cast<std::size_t>(index) < m.skins.size() ? &m.skins[static_cast<std::size_t>(index)] : nullptr};
+}
+
 } // namespace
 
 Status Editor::set_model_import_settings(const Uuid& model, const assets::ModelImportSettings& settings) {
@@ -140,6 +147,39 @@ Status Editor::set_model_import_settings(const Uuid& model, const assets::ModelI
     (void)apply_asset_changes(reimported(model, path));
     notify("Updated import settings of " + path);
     return {};
+}
+
+Status Editor::queue_model_import_settings(const Uuid& model, const assets::ModelImportSettings& settings) {
+    if (!imports_) return set_model_import_settings(model, settings);
+    if (!db_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    const assets::AssetRecord* rec = db_->find(model);
+    if (!rec || rec->kind != assets::AssetKind::Model)
+        return make_error(ErrorCode::NotFound, "model asset " + model.to_string() + " not found");
+    if (db_->packaged()) return make_error(ErrorCode::InvalidArgument, "packaged projects cannot be re-imported");
+    const std::string path = rec->path;
+    const json::Value current = rec->settings;
+    const json::Value next = assets::ModelImportSettings::from_json(settings.to_json()).to_json();
+    if (next == current) return {};
+    VICTUS_TRY_STATUS(db_->set_settings(model, next));
+    // A change queued while an earlier one is still pending keeps the oldest settings to go back to:
+    // those are what the cooked model on disk was built with.
+    PendingModelSettings& pending = pending_model_settings_.try_emplace(model, PendingModelSettings{current, path, false}).first->second;
+    model_settings_results_.erase(model);
+    if (imports_->enqueue({assets::ImportRequest{model, path}}) == 0) {
+        // Already listed. A queued import re-reads the .meta before it runs; a running one was
+        // built from the old settings, so it is queued again when it ends (poll_imports).
+        for (const auto& item : imports_->items())
+            if (item.uuid == model && item.state == assets::ImportState::Running) pending.requeue = true;
+    }
+    return {};
+}
+
+std::optional<Editor::ModelSettingsResult> Editor::take_model_settings_result(const Uuid& model) {
+    const auto it = model_settings_results_.find(model);
+    if (it == model_settings_results_.end()) return std::nullopt;
+    ModelSettingsResult r = std::move(it->second);
+    model_settings_results_.erase(it);
+    return r;
 }
 
 Result<Editor::ModelImportSummary> Editor::model_import_summary(const Uuid& model) {
@@ -174,8 +214,28 @@ Result<Editor::ModelImportSummary> Editor::model_import_summary(const Uuid& mode
         for (const std::uint32_t mi : m->nodes[n].meshes) {
             if (mi >= m->meshes.size()) continue;
             placed[mi] = true;
-            const bool skinned = m->meshes[mi].data.skinned(); // skinned vertices are already in model space
-            for (const auto& v : m->meshes[mi].data.vertices) box.expand(skinned ? v.position : world[n].transform_point(v.position));
+            const auto& data = m->meshes[mi].data;
+            const ModelSkinRef skin = skin_of(*m, m->nodes[n].skin);
+            if (data.skinned() && skin.skin) {
+                // Rest pose through the skin, as the renderer draws it: the import scale lives on
+                // the root nodes, so the bind-space vertices alone would hide it.
+                std::vector<math::Mat4> palette(skin.skin->joints.size());
+                for (std::size_t j = 0; j < palette.size(); ++j) {
+                    const std::uint32_t jn = skin.skin->joints[j];
+                    palette[j] = (jn < world.size() ? world[jn] : math::Mat4{}) *
+                                 (j < skin.skin->inverse_bind.size() ? skin.skin->inverse_bind[j] : math::Mat4{});
+                }
+                for (std::size_t vi = 0; vi < data.vertices.size(); ++vi) {
+                    math::Vec3 p{};
+                    const render::SkinVertex& sv = data.skin[vi];
+                    for (int k = 0; k < 4; ++k)
+                        if (sv.weights[k] > 0.0f && sv.joints[k] < palette.size())
+                            p = p + palette[sv.joints[k]].transform_point(data.vertices[vi].position) * sv.weights[k];
+                    box.expand(p);
+                }
+            } else {
+                for (const auto& v : data.vertices) box.expand(data.skinned() ? v.position : world[n].transform_point(v.position));
+            }
         }
     for (std::size_t mi = 0; mi < m->meshes.size(); ++mi)
         if (!placed[mi])
@@ -271,6 +331,7 @@ bool Editor::open_model_import_settings(const Uuid& model) {
     import_model_ = model;
     import_model_edit_ = assets::ModelImportSettings::from_json(rec->settings);
     import_model_summary_.reset();
+    import_model_waiting_ = model_settings_pending(model);
     return true;
 }
 
@@ -306,6 +367,27 @@ void Editor::draw_model_import_settings() {
     }
     ImGui::Separator();
     auto& e = import_model_edit_;
+    if (import_model_waiting_) {
+        if (auto r = take_model_settings_result(import_model_); r) {
+            import_model_waiting_ = false;
+            import_model_summary_.reset();
+            if (r->ok) {
+                import_model_ = {};
+                ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+                return;
+            }
+            import_model_error_ = r->error; // the dialog stays open with the edits kept
+        }
+    }
+    if (import_model_waiting_) {
+        ImGui::TextColored(ui::tokens::kInfo, "Re-importing in the background...");
+        ImGui::SameLine();
+        ImGui::TextDisabled("(Studio stays usable; placed copies update when it finishes)");
+    } else if (!import_model_error_.empty()) {
+        ImGui::TextColored(ui::tokens::kWarning, "Not applied: %s", import_model_error_.c_str());
+    }
+    ImGui::BeginDisabled(import_model_waiting_);
     ImGui::SeparatorText("Geometry");
     ImGui::InputFloat("Scale", &e.scale, 0.0f, 0.0f, "%.4g");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Multiplies the whole model. 0.01 turns centimetres into metres");
@@ -360,16 +442,34 @@ void Editor::draw_model_import_settings() {
     if (!e.skeleton_migrations.empty() || !e.correctives.empty())
         ImGui::TextDisabled("Kept: %zu skeleton migrations, %zu corrective shapes", e.skeleton_migrations.size(), e.correctives.size());
     draw_clip_list(e.clips, import_model_file_clips_);
+    ImGui::EndDisabled();
     ImGui::Separator();
     const auto close = [&] {
         import_model_ = {};
         import_model_summary_.reset();
+        import_model_waiting_ = false;
+        import_model_error_.clear();
         ImGui::CloseCurrentPopup();
     };
+    if (import_model_waiting_) {
+        // Hide leaves the import running (its result is reported); Cancel drops it if it has not
+        // started, and the previous settings come back.
+        if (ImGui::Button("Hide")) close();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel import") && imports_ && !imports_->cancel(import_model_))
+            notify("The import has already started; it finishes first.", false);
+        ImGui::EndPopup();
+        return;
+    }
     if (ImGui::Button("Apply")) {
-        if (auto st = set_model_import_settings(import_model_, e); !st) {
+        import_model_error_.clear();
+        const bool background = imports_ != nullptr;
+        if (auto st = queue_model_import_settings(import_model_, e); !st) {
+            import_model_error_ = st.error().message;
             notify(st.error().message, true);
             import_model_summary_.reset(); // the dialog stays open on failure, with the settings kept
+        } else if (background && model_settings_pending(import_model_)) {
+            import_model_waiting_ = true;
         } else {
             close();
         }

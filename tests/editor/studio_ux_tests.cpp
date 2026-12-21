@@ -4397,6 +4397,71 @@ TEST_CASE("studio model import clip list: the dialog applies a split and rename 
     h.frames(2);
 }
 
+TEST_CASE("studio model import settings: re-import on the background queue, with failures rolled back (ADR-0575)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Queued", "Queued", "3d").ok());
+    h.frames(2);
+    const sfs::path src = h.dir / "column.gltf";
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), src).ok());
+    const auto r = h.ed->import_files({src});
+    REQUIRE(r.added.size() == 1);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    REQUIRE(h.ed->import_queue());
+    const Uuid model = h.ed->assets()->find_path(r.added[0])->uuid;
+    const auto before = h.ed->model_import_summary(model);
+    REQUIRE(before.ok());
+    const float height = before->size.y;
+    REQUIRE(height > 0.0f);
+    const auto placed = h.ed->instantiate_asset(model);
+    CHECK_FALSE(placed.is_null());
+
+    // Unchanged settings queue nothing.
+    auto s = assets::ModelImportSettings::from_json(h.ed->assets()->find(model)->settings);
+    REQUIRE(h.ed->queue_model_import_settings(model, s).ok());
+    CHECK_FALSE(h.ed->model_settings_pending(model));
+
+    // A change returns at once with the .meta written; the dialog waits and closes on success.
+    REQUIRE(h.ed->open_model_import_settings(model));
+    s.scale = 2.0f;
+    REQUIRE(h.ed->queue_model_import_settings(model, s).ok());
+    CHECK(h.ed->assets()->find(model)->settings["scale"].as_number() == doctest::Approx(2.0));
+    // Changed again before the first import ends: the newest settings win.
+    s.scale = 3.0f;
+    REQUIRE(h.ed->queue_model_import_settings(model, s).ok());
+    CHECK(h.ed->model_settings_pending(model));
+    REQUIRE(h.ed->open_model_import_settings(model)); // reopened: shows the wait
+    h.frames(2);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    for (int i = 0; i < 20 && h.ed->model_settings_pending(model); ++i) REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    CHECK_FALSE(h.ed->model_settings_pending(model));
+    h.frames(2); // the dialog takes the result and closes
+    CHECK_FALSE(h.ed->model_import_settings_open());
+    CHECK_FALSE(h.ed->take_model_settings_result(model)); // taken by the dialog
+    const auto after = h.ed->model_import_summary(model);
+    REQUIRE(after.ok());
+    CHECK(after->size.y == doctest::Approx(height * 3.0f).epsilon(0.01));
+
+    // A failing import puts the previous .meta back and reports why.
+    const json::Value good = h.ed->assets()->find(model)->settings;
+    auto broken = s;
+    broken.clips = {{"Walk", "", 0.0f, -1.0f, false}}; // the file has no such clip
+    REQUIRE(h.ed->queue_model_import_settings(model, broken).ok());
+    CHECK(h.ed->model_settings_pending(model));
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const auto failed = h.ed->take_model_settings_result(model);
+    REQUIRE(failed);
+    CHECK_FALSE(failed->ok);
+    CHECK(failed->error.find("Walk") != std::string::npos);
+    CHECK(h.ed->assets()->find(model)->settings == good);
+    const auto kept = h.ed->model_import_summary(model);
+    REQUIRE(kept.ok());
+    CHECK(kept->size.y == doctest::Approx(after->size.y));
+    h.frames(2);
+}
+
 TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;
