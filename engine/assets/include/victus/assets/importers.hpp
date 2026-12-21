@@ -53,6 +53,22 @@ struct CorrectiveSettings {
     bool operator==(const CorrectiveSettings&) const = default;
 };
 
+// One animation clip to import (ADR-0574), as Unity's clip list: `source` names a clip in the file;
+// the result is called `name` (empty: the source name) and covers `start`..`end` seconds of it
+// (end < 0: to the source's end), with keys and markers shifted to start at 0. `skip` drops the
+// source clip. A source clip named by any non-skip entry is replaced by those entries' clips (list
+// the whole range too to keep it); clips the list does not name are imported unchanged.
+struct ClipImportSettings {
+    std::string source;
+    std::string name;
+    float start{0.0f};
+    float end{-1.0f};
+    bool skip{false};
+    [[nodiscard]] json::Value to_json() const;
+    static Result<ClipImportSettings> from_json(const json::Value& v);
+    bool operator==(const ClipImportSettings&) const = default;
+};
+
 struct ModelImportSettings {
     float scale{1.0f};
     bool generate_tangents{true};    // when the source has none
@@ -88,9 +104,19 @@ struct ModelImportSettings {
     // Corrective shapes driven by joint angles (ADR-0220, assets/correctives.hpp), applied after
     // the migrations so they may name added joints.
     std::vector<CorrectiveSettings> correctives;
+    // Clip list (ADR-0574): rename, split into ranges and skip clips, applied last.
+    std::vector<ClipImportSettings> clips;
     [[nodiscard]] json::Value to_json() const;
     static ModelImportSettings from_json(const json::Value& v);
 };
+
+// Applies `clips` to the model's animations. Fails (naming the entry) when an entry names a clip
+// the file does not have, has an empty or inverted range, or two results share a name.
+[[nodiscard]] Result<void> apply_import_clips(CookedModel& model, std::span<const ClipImportSettings> clips);
+// The part of `clip` between `start` and `end` seconds, keys shifted to start at 0. Keys inside
+// the range are kept and the ends are sampled; cubic-spline channels become linear between their
+// keys; markers in range are kept.
+[[nodiscard]] animation::Clip cut_clip(const animation::Clip& clip, float start, float end, std::string name);
 
 struct ImportResult {
     std::vector<fs::Path> dependencies; // extra source files read (beyond the primary file)
@@ -98,7 +124,7 @@ struct ImportResult {
 };
 
 inline constexpr std::uint32_t kTextureImporterVersion = 5; // v5: IES profiles; v2: HDR (.hdr) sources keep linear float data; v3: BC/ASTC variants; v4: alpha_coverage_cutoff
-inline constexpr std::uint32_t kModelImporterVersion = 12; // v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
+inline constexpr std::uint32_t kModelImporterVersion = 13; // v13: clip list (rename, split, skip; ADR-0574); v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
 
 [[nodiscard]] Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSettings& settings);
 // HDR (.hdr) sources: half-float pixels (limited to max_size x max_size/2), SH9 irradiance and a

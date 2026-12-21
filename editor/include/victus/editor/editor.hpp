@@ -759,8 +759,26 @@ public:
         std::size_t textures{0}, lights{0}, cameras{0};
         math::Vec3 size{};             // rest-pose bounding box of every mesh, in metres
         std::uintmax_t cooked_bytes{0}; // the cooked file in the project cache
+        std::vector<std::string> clip_names; // the imported clips (after the clip list), with
+        std::vector<float> clip_durations;   // their lengths in seconds
     };
     [[nodiscard]] Result<ModelImportSummary> model_import_summary(const Uuid& model);
+    // Clip list (ADR-0574). The clips the model file itself holds, worked out from what an import
+    // with `applied` produced: clips the list does not name pass through, and the list names the
+    // rest. duration < 0 when only cut ranges of a clip were imported, so its length is unknown.
+    struct FileClip {
+        std::string name;
+        float duration{-1.0f};
+    };
+    [[nodiscard]] static std::vector<FileClip> model_file_clips(const ModelImportSummary& imported,
+                                                                std::span<const assets::ClipImportSettings> applied);
+    // What would make an import with `list` fail or surprise, one line each (empty when fine).
+    [[nodiscard]] static std::vector<std::string> clip_list_problems(std::span<const assets::ClipImportSettings> list,
+                                                                     std::span<const FileClip> file);
+    // Splits entry `index` at the middle of its range into two entries (the second named
+    // "<name> 2", made unique). False when the range end is unknown or the index is out of range.
+    static bool split_clip_entry(std::vector<assets::ClipImportSettings>& list, std::size_t index,
+                                 std::span<const FileClip> file);
     // Opens the Model Import Settings dialog (Assets context menu > Import Settings...).
     bool open_model_import_settings(const Uuid& model);
     [[nodiscard]] bool model_import_settings_open() const noexcept { return !import_model_.is_nil(); }
@@ -2220,6 +2238,7 @@ private:
     Uuid import_model_; // "Model Import Settings" popup target
     assets::ModelImportSettings import_model_edit_;
     std::optional<ModelImportSummary> import_model_summary_;
+    std::vector<FileClip> import_model_file_clips_;
     int sheet_columns_{4}, sheet_rows_{1};
     float sheet_fps_{10.0f};
     // "Pack Folder into Atlas" popup: the folder and the packer settings.

@@ -116,6 +116,11 @@ json::Value ModelImportSettings::to_json() const {
         for (const CorrectiveSettings& c : correctives) a.push(c.to_json());
         v.set("correctives", std::move(a));
     }
+    if (!clips.empty()) {
+        json::Value a = json::Value::array();
+        for (const ClipImportSettings& c : clips) a.push(c.to_json());
+        v.set("clips", std::move(a));
+    }
     return v;
 }
 
@@ -153,6 +158,9 @@ ModelImportSettings ModelImportSettings::from_json(const json::Value& v) {
         for (const json::Value& c : v["correctives"].as_array())
             if (auto parsed = CorrectiveSettings::from_json(c); parsed && s.correctives.size() < render::kMaxMorphTargets)
                 s.correctives.push_back(std::move(*parsed));
+    if (v["clips"].is_array())
+        for (const json::Value& c : v["clips"].as_array())
+            if (auto parsed = ClipImportSettings::from_json(c); parsed && s.clips.size() < 1024) s.clips.push_back(std::move(*parsed));
     return s;
 }
 
@@ -1364,6 +1372,8 @@ Result<CookedModel> import_gltf(const fs::Path& path, const ModelImportSettings&
         if (auto m = apply_import_skeleton_migrations(*model, settings, path, sandbox_root, deps); !m) return std::move(m).error();
     if (model)
         if (auto c = apply_import_correctives(*model, settings); !c) return std::move(c).error();
+    if (model)
+        if (auto c = apply_import_clips(*model, settings.clips); !c) return std::move(c).error();
     std::sort(deps.begin(), deps.end());
     deps.erase(std::unique(deps.begin(), deps.end()), deps.end());
     res.dependencies = std::move(deps);
@@ -1379,6 +1389,8 @@ Result<CookedModel> import_gltf_memory(std::span<const std::uint8_t> bytes, std:
     auto model = import_gltf_bytes(bytes, utf8_path(name), settings, ctx, res);
     if (model)
         if (auto c = apply_import_correctives(*model, settings); !c) return std::move(c).error();
+    if (model)
+        if (auto c = apply_import_clips(*model, settings.clips); !c) return std::move(c).error();
     return model;
 }
 

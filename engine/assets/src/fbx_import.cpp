@@ -745,6 +745,8 @@ Result<CookedModel> import_fbx(const fs::Path& path, const ModelImportSettings& 
         if (auto m = apply_import_skeleton_migrations(*model, settings, path, sandbox_root, deps); !m) return std::move(m).error();
     if (model)
         if (auto c = apply_import_correctives(*model, settings); !c) return std::move(c).error();
+    if (model)
+        if (auto c = apply_import_clips(*model, settings.clips); !c) return std::move(c).error();
     std::sort(deps.begin(), deps.end());
     deps.erase(std::unique(deps.begin(), deps.end()), deps.end());
     res.dependencies = std::move(deps);
@@ -760,6 +762,8 @@ Result<CookedModel> import_fbx_memory(std::span<const std::uint8_t> bytes, std::
     auto model = import_ufbx_bytes(bytes, utf8_path(name), settings, files, res);
     if (model)
         if (auto c = apply_import_correctives(*model, settings); !c) return std::move(c).error();
+    if (model)
+        if (auto c = apply_import_clips(*model, settings.clips); !c) return std::move(c).error();
     return model;
 }
 

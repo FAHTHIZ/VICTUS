@@ -9,9 +9,11 @@
 #include <imgui.h>
 
 #include <algorithm>
-
 #include <filesystem>
 #include <format>
+#include <cstdio>
+#include <optional>
+#include <set>
 
 namespace victus::editor {
 
@@ -24,6 +26,91 @@ runtime::HotReloadReport reimported(const Uuid& uuid, const std::string& path) {
     r.reimported.push_back(uuid);
     r.reimported_paths.push_back(path);
     return r;
+}
+
+
+// The clip list (ADR-0574): one row per imported clip, each a range of a clip in the file.
+void draw_clip_list(std::vector<assets::ClipImportSettings>& list, const std::vector<Editor::FileClip>& file) {
+    ImGui::SeparatorText("Clips");
+    if (file.empty() && list.empty()) {
+        ImGui::TextDisabled("The file has no animation clips.");
+        return;
+    }
+    if (list.empty()) {
+        ImGui::TextDisabled("%zu clips, imported as they are in the file.", file.size());
+        if (ImGui::Button("Edit clip list")) // one entry per file clip, ready to rename, split or skip
+            for (const auto& f : file) list.push_back({f.name, f.name, 0.0f, -1.0f, false});
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Rename clips, split a long take into ranges, or skip clips");
+        return;
+    }
+    const auto duration = [&](const std::string& n) {
+        for (const auto& f : file)
+            if (f.name == n) return f.duration;
+        return -1.0f;
+    };
+    std::optional<std::size_t> remove, split;
+    const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
+    if (ImGui::BeginTable("##clips", 6, flags)) {
+        ImGui::TableSetupColumn("From");
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+        ImGui::TableSetupColumn("Start (s)", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+        ImGui::TableSetupColumn("End (s)", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+        ImGui::TableSetupColumn("Skip");
+        ImGui::TableSetupColumn("");
+        ImGui::TableHeadersRow();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            auto& c = list[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(120.0f);
+            if (ImGui::BeginCombo("##src", c.source.c_str())) {
+                for (const auto& f : file)
+                    if (ImGui::Selectable(f.name.c_str(), f.name == c.source)) c.source = f.name;
+                ImGui::EndCombo();
+            }
+            if (const float d = duration(c.source); d >= 0.0f && ImGui::IsItemHovered()) ImGui::SetTooltip("%.3g s in the file", d);
+            ImGui::TableNextColumn();
+            ImGui::BeginDisabled(c.skip);
+            ImGui::SetNextItemWidth(-1.0f);
+            char name[128];
+            std::snprintf(name, sizeof(name), "%s", c.name.c_str());
+            if (ImGui::InputTextWithHint("##name", c.source.c_str(), name, sizeof(name))) c.name = name;
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::InputFloat("##start", &c.start, 0.0f, 0.0f, "%.3f")) c.start = std::max(c.start, 0.0f);
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1.0f);
+            const bool to_end = c.end < 0.0f;
+            if (to_end) {
+                if (ImGui::Button("to end", {-1.0f, 0.0f})) c.end = std::max(duration(c.source), c.start + 1.0f);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Up to the end of the file's clip; click to set an end");
+            } else {
+                ImGui::InputFloat("##end", &c.end, 0.0f, 0.0f, "%.3f");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("A negative end runs to the end of the file's clip");
+            }
+            ImGui::EndDisabled();
+            ImGui::TableNextColumn();
+            ImGui::Checkbox("##skip", &c.skip);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Do not import this clip");
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton("Split")) split = i;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cut this range in two at its middle; adjust Start and End after");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Remove")) remove = i;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (split) (void)Editor::split_clip_entry(list, *split, file);
+    else if (remove) list.erase(list.begin() + static_cast<std::ptrdiff_t>(*remove));
+    if (!file.empty() && ImGui::SmallButton("Add range")) list.push_back({file.front().name, "", 0.0f, -1.0f, false});
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Another clip cut from a clip in the file");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Clear list")) list.clear();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Import every clip as it is in the file");
+    ImGui::TextDisabled("Clips the list does not name are imported unchanged. Cut ranges sample cubic curves linearly.");
+    for (const auto& p : Editor::clip_list_problems(list, file)) ImGui::TextColored(ui::tokens::kWarning, "%s", p.c_str());
 }
 
 } // namespace
@@ -70,6 +157,10 @@ Result<Editor::ModelImportSummary> Editor::model_import_summary(const Uuid& mode
     s.textures = m->textures.size();
     s.lights = m->lights.size();
     s.cameras = m->cameras.size();
+    for (const auto& c : m->animations) {
+        s.clip_names.push_back(c.name);
+        s.clip_durations.push_back(c.duration);
+    }
     for (const auto& mesh : m->meshes) {
         s.triangles += mesh.data.triangle_count();
         s.lod_levels = std::max(s.lod_levels, mesh.data.lods.size());
@@ -94,6 +185,84 @@ Result<Editor::ModelImportSummary> Editor::model_import_summary(const Uuid& mode
     const auto bytes = std::filesystem::file_size(db_->cooked_path(model), ec);
     s.cooked_bytes = ec ? 0 : bytes;
     return s;
+}
+
+std::vector<Editor::FileClip> Editor::model_file_clips(const ModelImportSummary& imported,
+                                                       std::span<const assets::ClipImportSettings> applied) {
+    std::set<std::string> results;
+    for (const auto& e : applied)
+        if (!e.skip) results.insert(e.name.empty() ? e.source : e.name);
+    const auto imported_duration = [&](const std::string& n) -> float {
+        for (std::size_t i = 0; i < imported.clip_names.size() && i < imported.clip_durations.size(); ++i)
+            if (imported.clip_names[i] == n) return imported.clip_durations[i];
+        return -1.0f;
+    };
+    std::vector<FileClip> out;
+    std::set<std::string> seen;
+    for (std::size_t i = 0; i < imported.clip_names.size(); ++i)
+        if (!results.contains(imported.clip_names[i]) && seen.insert(imported.clip_names[i]).second)
+            out.push_back({imported.clip_names[i], i < imported.clip_durations.size() ? imported.clip_durations[i] : -1.0f});
+    for (const auto& e : applied) {
+        if (!seen.insert(e.source).second) continue;
+        float d = -1.0f;
+        for (const auto& w : applied) // a whole-range entry was imported unchanged: its length is the file's
+            if (w.source == e.source && !w.skip && w.start <= 0.0f && w.end < 0.0f) d = imported_duration(w.name.empty() ? w.source : w.name);
+        out.push_back({e.source, d});
+    }
+    return out;
+}
+
+std::vector<std::string> Editor::clip_list_problems(std::span<const assets::ClipImportSettings> list,
+                                                    std::span<const FileClip> file) {
+    std::vector<std::string> out;
+    std::set<std::string> names, listed;
+    for (const auto& e : list)
+        if (!e.skip) listed.insert(e.source);
+    for (const auto& f : file) // clips the list leaves alone keep their names
+        if (!listed.contains(f.name)) names.insert(f.name);
+    for (const auto& e : list) {
+        const auto f = std::find_if(file.begin(), file.end(), [&](const FileClip& c) { return c.name == e.source; });
+        if (f == file.end()) {
+            out.push_back(std::format("The file has no clip \"{}\"", e.source));
+            continue;
+        }
+        if (e.skip) continue;
+        const std::string name = e.name.empty() ? e.source : e.name;
+        const float end = e.end < 0.0f ? f->duration : (f->duration >= 0.0f ? std::min(e.end, f->duration) : e.end);
+        if (e.start < 0.0f) out.push_back(std::format("\"{}\" starts before 0 s", name));
+        else if (f->duration >= 0.0f && e.start >= f->duration)
+            out.push_back(std::format("\"{}\" starts after \"{}\" ends ({:.3g} s)", name, e.source, f->duration));
+        else if (end >= 0.0f && !(end > e.start))
+            out.push_back(std::format("\"{}\" ends ({:.3g} s) at or before it starts ({:.3g} s)", name, end, e.start));
+        if (!names.insert(name).second) out.push_back(std::format("Two clips are called \"{}\"", name));
+    }
+    return out;
+}
+
+bool Editor::split_clip_entry(std::vector<assets::ClipImportSettings>& list, std::size_t index, std::span<const FileClip> file) {
+    if (index >= list.size()) return false;
+    assets::ClipImportSettings& e = list[index];
+    float end = e.end;
+    if (end < 0.0f) {
+        const auto f = std::find_if(file.begin(), file.end(), [&](const FileClip& c) { return c.name == e.source; });
+        if (f == file.end() || f->duration < 0.0f) return false;
+        end = f->duration;
+    }
+    if (!(end > e.start)) return false;
+    const float mid = 0.5f * (e.start + end);
+    assets::ClipImportSettings second = e;
+    second.start = mid;
+    e.end = mid;
+    const std::string base = e.name.empty() ? e.source : e.name;
+    std::set<std::string> taken;
+    for (const auto& c : list) taken.insert(c.name.empty() ? c.source : c.name);
+    for (const auto& f : file) taken.insert(f.name);
+    for (int n = 2;; ++n) {
+        second.name = std::format("{} {}", base, n);
+        if (!taken.contains(second.name)) break;
+    }
+    list.insert(list.begin() + static_cast<std::ptrdiff_t>(index) + 1, std::move(second));
+    return true;
 }
 
 bool Editor::open_model_import_settings(const Uuid& model) {
@@ -121,6 +290,8 @@ void Editor::draw_model_import_settings() {
     if (!import_model_summary_) {
         if (auto s = model_import_summary(import_model_); s) import_model_summary_ = *s;
         else import_model_summary_ = ModelImportSummary{};
+        const auto applied = assets::ModelImportSettings::from_json(rec->settings);
+        import_model_file_clips_ = model_file_clips(*import_model_summary_, applied.clips);
     }
     {
         const ModelImportSummary& s = *import_model_summary_;
@@ -188,6 +359,7 @@ void Editor::draw_model_import_settings() {
     ImGui::EndDisabled();
     if (!e.skeleton_migrations.empty() || !e.correctives.empty())
         ImGui::TextDisabled("Kept: %zu skeleton migrations, %zu corrective shapes", e.skeleton_migrations.size(), e.correctives.size());
+    draw_clip_list(e.clips, import_model_file_clips_);
     ImGui::Separator();
     const auto close = [&] {
         import_model_ = {};
@@ -207,6 +379,7 @@ void Editor::draw_model_import_settings() {
         assets::ModelImportSettings d;
         d.skeleton_migrations = e.skeleton_migrations; // edits made in Studio's skeleton tools stay
         d.correctives = e.correctives;
+        d.clips = e.clips; // so is the clip list; clear it in the Clips section
         e = d;
     }
     ImGui::SameLine();
