@@ -60,6 +60,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Navigation panel (ADR-0570):** edits the scene's single NavMeshSurface, so there is one agent size per scene. NavLinks are counted but not placed from the panel, and there are no area costs to paint.
 - **Face panel (ADR-0569):** Preview face needs an Animator on the character; there is no voice-clip picker, authored expression poses, expression timeline track or per-blend-shape view.
 - **Hair panel (ADR-0568):** hair still grows on a procedural head shape sized by Head size, not the character's own scalp; there is no in-panel preview, comb or cut brush, or live LOD readout.
 - **Viewport view modes (ADR-0567):** only surfaces drawn by the standard PBR shader show base colour, normals, roughness or metallic; particles, water, decals and the sky are drawn as usual. There is no wireframe, LOD colouring or texel-density view.

@@ -262,6 +262,7 @@ enum class Panel : std::uint8_t {
     StringTables, // ADR-0562
     Hair,         // ADR-0568
     Face,         // ADR-0569
+    Navigation,   // ADR-0570
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -289,6 +290,12 @@ struct HairColor {
 [[nodiscard]] std::span<const HairColor> hair_colors() noexcept;
 // "a" alone when `mix` is 0 or `b` is empty, else "a <1-mix>, b <mix>" (Face panel, ADR-0569).
 [[nodiscard]] std::string face_emotion_mix(std::string_view a, std::string_view b, float mix);
+// Agent sizes for the Navigation panel (ADR-0570): a NavMeshSurface tuned for that agent.
+struct NavAgentPreset {
+    const char* name;
+    float radius, height, climb, slope;
+};
+[[nodiscard]] std::span<const NavAgentPreset> nav_agent_presets() noexcept;
 
 // The workspace tabs under the toolbar (ADR-0450): each opens a layout preset.
 struct WorkspaceTab {
@@ -1563,6 +1570,28 @@ public:
     [[nodiscard]] bool face_previewing() noexcept;
     bool face_react(scene::Entity root, std::string_view reaction);
     bool face_say(scene::Entity root, std::string_view line);
+    // Navigation panel (ADR-0570). navigation_tools() is the navmesh the panel reads: the play
+    // session's while playing, else the edit-mode preview, built now if it is missing or stale
+    // (null only when the build failed; the error goes to the console). nav_surface finds the
+    // scene's NavMeshSurface; ensure_nav_surface adds a "Navigation" object with one (one undo
+    // step) when there is none. set_nav_surface replaces its settings as one undo step.
+    // rebuild_navmesh builds again now. test_nav_path finds a path between two points, keeps it
+    // for the viewport overlay and reports it; nav_problems lists what stops agents walking.
+    [[nodiscard]] navigation::NavigationSystem* navigation_tools();
+    [[nodiscard]] scene::Entity nav_surface();
+    scene::Entity ensure_nav_surface();
+    bool set_nav_surface(const navigation::NavMeshSurfaceComponent& surface, std::string label);
+    Status rebuild_navmesh();
+    struct NavPathTest {
+        bool found{false}, partial{false};
+        std::vector<math::Vec3> points;
+        float length{0};
+        math::Vec3 from, to;
+    };
+    const NavPathTest& test_nav_path(math::Vec3 from, math::Vec3 to);
+    [[nodiscard]] const NavPathTest& nav_path_test() const noexcept { return nav_path_; }
+    void clear_nav_path_test() noexcept { nav_path_ = {}; }
+    [[nodiscard]] std::vector<std::string> nav_problems();
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2252,6 +2281,11 @@ private:
     std::string face_line_{"Hello there. Is anyone home?"};
     std::string face_mix_with_;
     float face_mix_{0.0f};
+    bool show_navigation_{false};
+    void draw_navigation_panel();
+    NavPathTest nav_path_;
+    math::Vec3 nav_from_{0, 0, 0}, nav_to_{5, 0, 5};
+    std::vector<EntityState> nav_drag_before_;
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();

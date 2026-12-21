@@ -3047,6 +3047,26 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0570: Navigation panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Navigation (navmesh from static colliders, NavAgent, NavLink, ADR-0417) had only View > Navigation Mesh in Studio. Agent size, climb and slope were Inspector fields on a NavMeshSurface that users had to know to add. Nothing showed whether the navmesh had built, how big it was, or why agents stood still, and paths could only be tested from scripts during Play. The Systems catalogue listed Navigation with no tool.
+
+**Decision.**
+- A new Navigation panel (Window > Debug, Default and Level Design workspaces, Systems > Navigation) reads `Editor::navigation_tools()`. That is the Play session's navmesh while playing. While editing it is the existing edit-mode preview, built on demand (`ensure_built` only rebuilds when colliders or surface settings change).
+- The status shows ready, building or no walkable area, plus polygons, source triangles, tiles and how many were rebuilt, links, build time and, in Play, agents and how many are moving. The panel also has a "Show in viewport" switch and Rebuild.
+- "Make Ground Walkable" adds a "Navigation" object with a NavMeshSurface as one undo step. Agent-size presets (Human, Small creature, Large creature, Vehicle; `nav_agent_presets()`) set radius, height, climb and slope as one undo step. Sliders record one step per drag. `set_nav_surface` clamps values to what the builder can use, so a zero cell size cannot hang a build.
+- The path tester takes From and To points, each settable from the selection, or two random walkable points. `test_nav_path` keeps the path, and the viewport draws it in magenta (orange when partial, red when no path) with markers at both ends. The panel reports length, corners and partial results.
+- An agent table lists every NavAgent with its size and speed. In Play the last column shows walking, partial, crossing a link, arrived, idle or off the navmesh. A button makes the selection an agent.
+- `nav_problems()` explains in plain sentences what stops agents walking: no static colliders, no walkable area for the agent size, agents wider or taller than the surface allows, and agents without a tuned surface.
+
+**Evidence.** `editor: Navigation panel makes ground walkable, tunes the agent size in undo steps and tests paths (ADR-0570)` in `victus_editor_tests`.
+
+**Consequences.**
+- One NavMeshSurface per scene is edited, as the builder uses. Several agent sizes still need several navmeshes, which the engine does not build yet.
+- NavLinks are counted but not placed or edited from the panel, and there are no area costs or per-area filters to paint.
+
 ### ADR-0569: Face panel in Studio
 
 **Status:** Accepted (2026-12-21).
