@@ -1283,6 +1283,7 @@ void Editor::draw_viewport() {
         ImGui::End();
         return;
     }
+    draw_prefab_stage_bar(); // prefab mode (ADR-0577): breadcrumb, Save and Back above the view
     // A tool bar above the image holds the gizmo strip (Edit mode) and the render summary, so
     // neither covers the game's own HUD in the corners of the view (ADR-0402). It stays in Play
     // too, so the game sees the same aspect ratio in both modes.
@@ -2494,6 +2495,14 @@ void Editor::draw_prefab_section(Entity e) {
         unpack_prefab(root);
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Turn the instance into ordinary entities");
+    if (rec && editing && !(prefab_stage_ && prefab_stage_->asset == inst->prefab)) {
+        ImGui::SameLine();
+        if (ImGui::Button("Open")) {
+            flush();
+            if (auto st = open_prefab(inst->prefab); !st) notify(st.error().message, true);
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Edit the prefab on its own (prefab mode)");
+    }
     if (root != e) {
         ImGui::SameLine();
         if (ImGui::SmallButton("Select root")) select(root);
@@ -2713,6 +2722,10 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
             ImGui::Separator();
         }
         if (r.kind == assets::AssetKind::Prefab) {
+            if (ImGui::MenuItem("Open Prefab", nullptr, false, play_state_ == PlayState::Editing)) {
+                if (auto st = open_prefab(r.uuid); !st) notify(st.error().message, true);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Edit the prefab on its own; Back to scene updates its instances");
             if (ImGui::MenuItem("Create Variant")) {
                 if (auto v = create_prefab_variant(r.uuid); !v) notify("Create variant failed: " + v.error().message, true);
                 else asset_focus_ = *v;

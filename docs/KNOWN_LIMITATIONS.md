@@ -60,6 +60,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Prefab mode (ADR-0577):** one level deep (opening a nested prefab replaces the stage) with no edit-in-context view; the prefab root's own Transform is not saved; Play, Open Scene and New Scene are refused until Back to scene.
 - **Background model re-import (ADR-0575, ADR-0576):** an import that has already started cannot be cancelled (it finishes first); closing the project while one is pending keeps the new `.meta`, which the next open imports. Several models are chosen inside the dialog (Also apply to); the Assets panel has no multi-selection.
 - **Model clip list (ADR-0574):** cut ranges sample cubic-spline channels linearly; there is no loop flag (clips have no loop field); when only ranges of a clip were imported its full length is unknown in the dialog, so Split needs an explicit End.
 - **Gameplay panel (ADR-0573):** editing attributes from the table rewrites the definition in a normalised form (comments and line breaks are lost); abilities, timers, starting inventory and simulation LOD have no panel section.

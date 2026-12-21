@@ -4523,6 +4523,91 @@ TEST_CASE("studio model import settings: changes apply to several models, each k
     h.frames(2);
 }
 
+TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to updated instances (ADR-0577)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Stage", "Stage", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    scene::Scene* outer = &ed.edit_scene();
+    const scene::Entity lamp = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(lamp, "Lamp");
+    ed.rename(ed.create_entity(editor::Primitive::PointLight, lamp), "Bulb");
+    const auto asset = ed.create_prefab(lamp);
+    REQUIRE(asset);
+    const scene::Entity lamp2 = ed.instantiate_prefab(*asset);
+    REQUIRE_FALSE(lamp2.is_null());
+    const Uuid lamp2_id = outer->uuid(lamp2);
+    const std::size_t outer_undo = ed.undo_stack().size();
+    REQUIRE(ed.dirty()); // the scene has unsaved edits that prefab mode must keep
+    const std::size_t outer_entities = outer->size();
+
+    // Opening shows only the prefab (plus the scene's camera and sun for context).
+    REQUIRE(ed.open_prefab(*asset).ok());
+    CHECK(ed.editing_prefab());
+    CHECK(ed.edited_prefab() == *asset);
+    scene::Scene& stage = ed.edit_scene();
+    CHECK(&stage != outer);
+    const scene::Entity root = ed.prefab_stage_root();
+    REQUIRE_FALSE(root.is_null());
+    CHECK(stage.world().get<scene::Name>(root)->value == "Lamp");
+    CHECK(stage.find(lamp2_id).is_null());
+    CHECK(ed.selection() == std::vector<Uuid>{stage.uuid(root)});
+    CHECK_FALSE(ed.dirty());
+    CHECK(ed.undo_stack().size() == 0);
+    h.frames(2); // the stage bar draws
+
+    // Playing, opening another scene and Save As are refused while the prefab is open.
+    ed.play();
+    CHECK(ed.play_state() == editor::PlayState::Editing);
+    CHECK_FALSE(ed.open_scene("scenes/main.vscene").ok());
+    CHECK_FALSE(ed.save_scene_as("scenes/other").ok());
+
+    // Edit: add a part under the root (undoable), then Ctrl+S saves the prefab.
+    ed.rename(ed.create_entity(editor::Primitive::Sphere, root), "Shade");
+    CHECK(ed.dirty());
+    ed.undo(); // the rename
+    ed.undo(); // the new part
+    CHECK(stage.children(root).size() == 1);
+    ed.redo();
+    ed.redo();
+    CHECK(stage.children(root).size() == 2);
+    REQUIRE(ed.save_scene().ok()); // saves the prefab in prefab mode
+    CHECK_FALSE(ed.dirty());
+    {
+        const auto prefab = ed.load_prefab(*asset);
+        REQUIRE(prefab.ok());
+        bool shade = false;
+        for (const auto& n : prefab->entities.as_array()) shade = shade || n["name"].as_string() == "Shade";
+        CHECK(shade);
+    }
+
+    // An unsaved edit is discarded by Back without saving.
+    ed.rename(ed.prefab_stage_root(), "Renamed");
+    REQUIRE(ed.close_prefab(false).ok());
+    CHECK_FALSE(ed.editing_prefab());
+    CHECK(&ed.edit_scene() == outer);
+    // The scene's history is back, plus one undoable step that updated its instances.
+    REQUIRE(ed.undo_stack().size() == outer_undo + 1);
+    CHECK(ed.undo_stack().commands().back().label == "Update prefab instances");
+    CHECK(ed.dirty());
+    // Both instances now have the Shade; the discarded rename never reached them.
+    for (const scene::Entity inst : scene::find_instances(*outer, *asset)) {
+        CHECK(outer->children(inst).size() == 2);
+        CHECK(outer->world().get<scene::Name>(inst)->value != "Renamed");
+    }
+    CHECK(outer->size() == outer_entities + 2);
+    h.frames(2);
+
+    // Not a prefab: refused; reopening and closing with save works.
+    CHECK_FALSE(ed.open_prefab(Uuid::generate()).ok());
+    REQUIRE(ed.open_prefab(*asset).ok());
+    REQUIRE(ed.close_prefab(true).ok());
+    CHECK_FALSE(ed.editing_prefab());
+}
+
 TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

@@ -304,6 +304,8 @@ void Editor::close_project() {
     recovery_.reset();
     autosave_written_ = false;
     project_.reset();
+    prefab_stage_.reset(); // prefab mode (ADR-0577) belongs to the project being closed
+    prefab_close_prompt_ = false;
     scene_ = std::make_unique<Scene>();
     scene_path_.clear();
     update_title();
@@ -444,6 +446,8 @@ std::size_t Editor::apply_asset_changes(const runtime::HotReloadReport& changes)
 
 void Editor::set_scene(std::unique_ptr<Scene> s, std::string path) {
     stop();
+    prefab_stage_.reset(); // a scene replaced wholesale (recovery, project close) ends prefab mode
+    prefab_close_prompt_ = false;
     end_sequence_preview(); // restores the outgoing scene before it goes away
     end_animation_preview();
     end_ik_posing();
@@ -467,6 +471,7 @@ void Editor::set_scene(std::unique_ptr<Scene> s, std::string path) {
 
 Status Editor::open_scene(std::string_view rel) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (prefab_stage_) return make_error(ErrorCode::InvalidArgument, "go back to the scene (prefab mode) before opening another");
     auto path = project_->resolve(rel);
     if (!path) return std::move(path).error();
     auto s = std::make_unique<Scene>();
@@ -478,6 +483,7 @@ Status Editor::open_scene(std::string_view rel) {
 
 Status Editor::save_scene() {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
+    if (prefab_stage_) return save_prefab(); // prefab mode (ADR-0577): Ctrl+S writes the prefab
     if (scene_path_.empty()) return make_error(ErrorCode::InvalidArgument, "scene has no path; use Save As");
     auto path = project_->resolve(scene_path_);
     if (!path) return std::move(path).error();
@@ -500,6 +506,7 @@ Status Editor::save_scene() {
 }
 
 Status Editor::save_scene_as(std::string_view rel) {
+    if (prefab_stage_) return make_error(ErrorCode::InvalidArgument, "go back to the scene to save it under another name");
     std::string r(rel);
     if (!r.ends_with(project::kSceneExtension)) r += project::kSceneExtension;
     auto clean = fs::sanitize_relative(r);
@@ -509,6 +516,10 @@ Status Editor::save_scene_as(std::string_view rel) {
 }
 
 void Editor::new_scene() {
+    if (prefab_stage_) {
+        notify("Go back to the scene (prefab mode) before starting a new one.", true);
+        return;
+    }
     auto s = std::make_unique<Scene>();
     project::TemplateOptions bare;
     bare.character = std::string(project::kNoCharacter); // stripped below anyway
@@ -1593,6 +1604,10 @@ void Editor::tick_play(float dt) {
 }
 
 void Editor::start_play(std::uint64_t seed, bool networked) {
+    if (prefab_stage_) {
+        notify("Go back to the scene to play it (prefab mode shows only the prefab).", true);
+        return;
+    }
     if (safe_mode_) {
         notify("Play is off in safe mode: it runs the project's scripts and plugins. Use Restart Normally first.", true);
         return;

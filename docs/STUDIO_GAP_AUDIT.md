@@ -39,7 +39,7 @@ Studio has a large amount of tooling (32 panels: material and graph editors, seq
 
 | # | Gap | Evidence | Priority | Done when |
 |---|-----|----------|----------|-----------|
-| E1 | Open (an earlier "in progress" label had no code behind it, re-checked 2026-12-20). No prefab isolation edit mode | Prefabs are edited as instances in the scene; no separate prefab stage | P1 | Open a prefab on its own (like Unity's Prefab Mode), save back, return |
+| E1 | Done (ADR-0577, 2026-12-21). No prefab isolation edit mode | Prefabs are edited as instances in the scene; no separate prefab stage | P1 | Open a prefab on its own (like Unity's Prefab Mode), save back, return |
 | E2 | Done (ADR-0509, 2026-12-20). Editor-only hide and lock per entity | No hide/lock toggles in the Hierarchy | P1 | Eye and lock toggles that affect only Studio (not the game), saved per user |
 | E3 | Open (an earlier "in progress" label had no code behind it, re-checked 2026-12-20). Keyboard shortcuts cannot be changed | Shortcuts are hard-coded | P2 | Shortcut editor with conflicts shown, saved in preferences |
 
