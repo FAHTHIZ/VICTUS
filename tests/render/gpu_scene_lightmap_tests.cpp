@@ -285,20 +285,21 @@ TEST_CASE("gpu: baked light probes shade dynamic objects under cover (ADR-0133)"
         dev.destroy(target);
         return px;
     };
-    // Upward-facing part of each sphere: find the sphere's centre column on the centre row (the
-    // brightest pixel of that half), then average the three rows above it, whose normals tilt
-    // 30-70 degrees towards the roof / open sky.
+    // Upward-facing part of each sphere: the sphere's centre column on the centre row, projected
+    // from its position (x = -/+2.5 m, 9 m ahead of the camera), then the mean of the two rows
+    // above it over three columns (the spheres are about 6 px across), whose normals tilt
+    // towards the roof / open sky.
+    // (Picking the brightest pixel instead let the ADR-0572 output dither move the pick onto the
+    // sky behind an evenly lit sphere.)
     auto sphere_level = [&](const std::vector<std::uint8_t>& px, bool left) {
-        int best = -1;
-        std::uint32_t col = 0;
+        const float aspect = float(W) / float(H);
+        const float ndc = (2.5f / 9.0f) / (std::tan(camera.fov_y * 0.5f) * aspect);
+        const auto col = static_cast<std::uint32_t>(std::lround(float(W) * 0.5f * (1.0f + (left ? -ndc : ndc))));
         const std::uint32_t y = H / 2;
-        for (std::uint32_t x = left ? 4 : W / 2 + 4; x < (left ? W / 2 - 4 : W - 4); ++x) {
-            const int v = int(channel(pixel(px, W, x, y), 1));
-            if (v > best) best = v, col = x;
-        }
         int sum = 0;
-        for (std::uint32_t r = 1; r <= 3; ++r) sum += int(channel(pixel(px, W, col, y - r), 1));
-        return sum / 3;
+        for (std::uint32_t r = 1; r <= 2; ++r)
+            for (std::uint32_t dx = 0; dx < 3; ++dx) sum += int(channel(pixel(px, W, col + dx - 1, y - r), 1));
+        return sum / 6;
     };
 
     runtime::ExtractStats stats;
