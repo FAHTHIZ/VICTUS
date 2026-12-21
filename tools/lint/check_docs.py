@@ -9,6 +9,8 @@
 3. No ADR number is used twice in docs/TECHNOLOGY_DECISIONS.md except the known historical
    duplicates (cite those with their topic).
 4. Every relative Markdown link in the top-level and docs/ Markdown files points at a file that exists.
+5. docs/SCRIPT_REFERENCE.md documents every symbol of the newest Luau API snapshot
+   (engine/script/api/victus_script_api_*.json) and names no symbol the snapshot lacks.
 
 Usage: check_docs.py [repo_root]. Exits 1 and lists every problem when a check fails.
 """
@@ -18,6 +20,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+import json
 
 FIRST_TRACKED_ADR = 149
 INTERNAL_ADRS = {
@@ -69,6 +72,47 @@ def check(root: Path) -> list[str]:
                 continue
             if not (md.parent / target).exists():
                 problems.append(f"{md.relative_to(root)} links to missing {target}")
+    problems += check_script_reference(root)
+    return problems
+
+
+# A reference entry is a list item starting with the symbol in backticks: `scene.find(name)`,
+# `entity:get(c)`, `entity.position`, `bridge:request(...)`, `M:start()` or `require(path)`.
+REFERENCE_ENTRY = re.compile(r"^- `([A-Za-z_][A-Za-z0-9_]*)(?:([.:])([A-Za-z_][A-Za-z0-9_]*))?", re.MULTILINE)
+
+
+def api_version(path: Path) -> tuple[int, ...]:
+    return tuple(int(p) for p in path.stem.rsplit("_", 1)[1].split("."))
+
+
+def check_script_reference(root: Path) -> list[str]:
+    snapshots = sorted((root / "engine/script/api").glob("victus_script_api_*.json"), key=api_version)
+    reference = root / "docs/SCRIPT_REFERENCE.md"
+    if not snapshots:
+        return []
+    if not reference.exists():
+        return ["docs/SCRIPT_REFERENCE.md is missing"]
+    api = json.loads(snapshots[-1].read_text(encoding="utf-8"))
+    expected: set[str] = set()
+    for name, members in api["globals"].items():
+        if isinstance(members, dict):
+            expected |= {f"{name}.{m}" for m in members}
+        else:
+            expected.add(name)
+    entity = api["types"]["Entity"]
+    expected |= {f"entity:{m}" for m in entity.get("methods", [])}
+    expected |= {f"entity.{p}" for p in entity.get("properties", [])}
+    expected |= {f"bridge:{m}" for m in api["types"].get("Bridge", {}).get("methods", [])}
+    expected |= {f"M:{c}" for c in api["callbacks"]}
+
+    documented: set[str] = set()
+    for head, sep, member in REFERENCE_ENTRY.findall(reference.read_text(encoding="utf-8")):
+        documented.add(f"{head}{sep}{member}" if sep else head)
+    snap = snapshots[-1].relative_to(root)
+    problems = [f"docs/SCRIPT_REFERENCE.md does not document `{s}` from {snap}"
+                for s in sorted(expected - documented)]
+    problems += [f"docs/SCRIPT_REFERENCE.md documents `{s}`, which is not in {snap}"
+                 for s in sorted(documented - expected)]
     return problems
 
 
@@ -79,7 +123,7 @@ def main() -> int:
         print(f"check_docs: {p}")
     if problems:
         return 1
-    print("check_docs: module map, ADR numbering, CHANGELOG citations and links are consistent")
+    print("check_docs: module map, ADR numbering, CHANGELOG citations, links and the Luau reference are consistent")
     return 0
 
 

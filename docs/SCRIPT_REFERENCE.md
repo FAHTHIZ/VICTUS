@@ -1,0 +1,536 @@
+# Luau script reference
+
+Every global, library function, `Entity` and `Bridge` member and engine callback that VICTUS adds to Luau, with its arguments and results. This page covers script API **1.2** (`victus script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
+
+`tools/lint/check_docs.py` (CTest `victus_docs_lint`) fails when a symbol of the newest snapshot in `engine/script/api/` is missing here or when this page names one that does not exist, so the list stays complete. Argument and result details come from the bindings in `engine/script/src/`; they are not machine-checked, so report anything that disagrees with the engine.
+
+Notation: `name?` is optional, `= value` is the default, `T?` means "T or nil", and `a | b` lists alternatives. A result written `ok, error` is `true` on success or `nil` (sometimes `false`) plus a message. Vectors are Luau `vector` values (`vector.create(x, y, z)`); rotations are Euler angles in degrees. 2D calls read the x and y of a vector.
+
+Contents: [Script modules and callbacks](#script-modules-and-callbacks) · [Entity](#entity) · [scene](#scene) · [input](#input) · [time](#time) · [log](#log) · [events](#events) · [game](#game) · [physics](#physics) · [audio](#audio) · [graphics](#graphics) · [ui](#ui) · [loc](#loc) · [dialogue](#dialogue) · [nav](#nav) · [ai](#ai) · [terrain](#terrain) · [water](#water) · [world](#world) · [traffic](#traffic) · [sequencer](#sequencer) · [net](#net) · [save](#save) · [cvar](#cvar) · [json](#json) · [plugins](#plugins) · [bridge](#bridge)
+
+## Script modules and callbacks
+
+A script is a `.luau` file in `assets/` that returns a table. Each entity with a Script component naming the file gets its own instance whose metatable is the module, so module fields are defaults that the component's properties override per entity. `self.entity` is the entity. The engine calls these functions when the module defines them (all are optional):
+
+- `M:start()`: once, before the instance's first update.
+- `M:update(dt)`: every frame; `dt` is seconds since the last frame.
+- `M:fixed_update(dt)`: at the simulation's fixed rate (`time.fixed_delta`).
+- `M:reload()`: after hot reload replaced the module; the instance table and its fields are kept.
+- `M:on_collision_enter(other, info)`: a physics contact began; `info.point` and `info.normal` (pointing from self to other). Dispatched after update, once per event of the frame's fixed steps.
+- `M:on_collision_exit(other)`: the contact ended.
+- `M:on_trigger_enter(other)`: `other` entered this trigger collider (or this entity entered a trigger).
+- `M:on_trigger_exit(other)`: it left.
+- `M:on_event(name, payload, sender)`: an event from `events.emit` or a Behaviour (`collected`, `died`, `game_won`, ... listed in the [User guide](USER_GUIDE.md#make-a-game-without-code)); `sender` is nil when the sender is gone. Events emitted inside a handler arrive next frame.
+- `M:on_click(button, action)`: a `UiButton` on this entity or a descendant was clicked; `action` is the button's action string.
+- `M:on_value_changed(widget, action, value)`: a slider (number), toggle (boolean) or text field (string) on this entity or a descendant changed.
+- `M:on_submit(widget, action, text)`: Enter was pressed in a `UiTextInput`.
+- `M:on_net_message(name, value, sender)`: a `net.send` message arrived; `sender` is the client id (0 for the server).
+- `M:on_sequence_event(name, payload, player)`: an event key of a playing sequence; `payload` is a string and `player` the SequencePlayer entity.
+- `M:on_task_abort(action)`: a behaviour tree interrupted the Luau action leaf `action`. Action leaves themselves call `self:<action>(dt, first)`, which returns `"running"`, `"success"` or `"failure"`.
+- `M:on_cell_loaded(name, id)`: a streamed world cell finished loading ([world](#world)).
+- `M:on_cell_unloaded(name, id)`: a cell was unloaded.
+- `M:save_state()`: return a table to store with `save.checkpoint`; entities inside it are stored by id.
+- `M:load_state(state)`: called right after `start` when `save.restore` reloaded the scene, with what `save_state` returned.
+
+Globals:
+
+- `require(path) -> value`: loads another module from `assets/` (for example `require("scripts/util")`) and returns what it returns; modules are cached per VM and hot reloaded with their dependants.
+
+The standard Luau libraries (`math`, `string`, `table`, `vector`, `buffer`, `coroutine`, `bit32`, `utf8`, `os`, `debug`) are opened as Luau provides them and then sandboxed (`luaL_sandbox`), so built-in tables are read-only; Luau has no `io` or `package`. Each `start`/`update` call has a time budget (0.25 s by default) and the VM a heap limit (256 MiB by default); a script that errors is disabled until it is reloaded.
+
+## Entity
+
+Entities are userdata values. `entity.valid` is false once the entity is destroyed; calling a method on a destroyed entity raises an error.
+
+### Members
+
+- `entity.valid`: read-only; whether the entity still exists.
+- `entity.id`: read-only; the stable UUID string saved in the scene (`scene.find_id(id)` finds it again).
+- `entity.name`: read/write; the Name component.
+- `entity.parent`: read-only; the parent entity, or nil. Change it with `set_parent`.
+- `entity.position`: read/write; local position.
+- `entity.rotation`: read/write; local rotation as Euler degrees.
+- `entity.scale`: read/write; local scale.
+- `entity.forward`: read-only; local -Z axis in the parent's space.
+- `entity.right`: read-only; local +X axis.
+- `entity.up`: read-only; local +Y axis.
+- `entity.world_position`: read-only; position in world space.
+- `entity.world_forward`: read-only; forward axis in world space.
+- `entity.world_right`: read-only; right axis in world space.
+- `entity.world_up`: read-only; up axis in world space.
+- `entity.velocity`: read/write; linear velocity of the entity's physics body (zero without one).
+- `entity.angular_velocity`: read/write; angular velocity of the physics body.
+- `entity.grounded`: read-only; a character controller is standing on ground.
+
+### Components and hierarchy
+
+- `entity:get(component) -> table?`: the component's fields as a table (the same JSON the scene file holds), or nil when the entity does not have it. `component` is the type name, for example `"Light"`.
+- `entity:set(component, fields)`: adds the component when missing and sets the listed fields; other fields keep their values. Errors on invalid values.
+- `entity:has(component) -> boolean`
+- `entity:remove(component)`: removes a component (Transform cannot be removed).
+- `entity:destroy()`: destroys the entity and its children.
+- `entity:children() -> {Entity}`: direct children in order.
+- `entity:find_child(name) -> Entity?`: a direct child by name.
+- `entity:find_descendant(name) -> Entity?`: the first node with that name anywhere below.
+- `entity:set_parent(parent?, keep_world = false) -> boolean`: reparents (nil makes it a root); `keep_world` keeps the world transform.
+- `entity:attach(item, socket, keep_world = false) -> Entity?`: parents `item` under a socket node such as `"Socket.Hand.R"`; returns the socket, or nil when there is none.
+- `entity:translate(offset)`: adds `offset` to the local position.
+- `entity:rotate(axis, degrees)`: rotates about a local axis.
+- `entity:look_at(point)`: turns the entity's forward axis towards a point (yaw and pitch).
+
+### Tags, timers and attributes
+
+- `entity:has_tag(tag) -> boolean`
+- `entity:add_tag(tag) -> boolean`: tags are letters, digits, `_`, `-` and dots; false when already present.
+- `entity:remove_tag(tag) -> boolean`
+- `entity:tags() -> {string}`
+- `entity:start_timer(name, seconds, repeat = false)`: starts or restarts a named timer on the entity's Timers.
+- `entity:stop_timer(name) -> boolean`
+- `entity:pause_timer(name, paused = true) -> boolean`
+- `entity:timer_left(name) -> number?`: seconds remaining, or nil when there is no such timer.
+- `entity:attribute(name) -> number?`: current value of an attribute (base plus active effects).
+- `entity:attribute_base(name) -> number?`: base value without effects.
+- `entity:set_attribute(name, value)`: sets the base value (adding the attribute when missing).
+- `entity:modify_attribute(name, delta) -> number?`: adds `delta` to the base value and returns the new value.
+- `entity:apply_effect{name, attribute, op = "add" | "multiply" | "override", magnitude, duration, period, tag, stacking = "refresh" | "stack" | "independent", max_stacks} (source?) -> id`: applies a gameplay effect; 0 for instant effects.
+- `entity:remove_effect(id | name) -> number`: effects removed.
+- `entity:effect(name) -> {remaining, stacks, attribute, tag}?`
+- `entity:activate_ability{name, cooldown, cost = {attribute = amount}, requires = "tags", blocked_by = "tags"} -> ok, reason`: `reason` is `"activated"`, `"cooldown"`, `"blocked"`, `"missing_tags"` or `"cannot_afford"`.
+- `entity:ability_cooldown(name) -> number`: seconds until the ability can be used again (0 when ready).
+
+### Health, inventory and conversations
+
+- `entity:hurt(amount, source?) -> boolean`: damages the entity's Health; true when the hit landed (not invulnerable or dead).
+- `entity:heal(amount, source?) -> boolean`: heals up to the maximum; true when the entity has Health and is alive.
+- `entity:add_item(item, count, stack_size?) -> number`: items added to the Inventory.
+- `entity:remove_item(item, count) -> number`: items removed.
+- `entity:item_count(item) -> number`
+- `entity:items() -> {{item, count}}`: in slot order.
+- `entity:give_item(other, item, count) -> number`: moves items to another entity's Inventory and returns how many moved.
+- `entity:talk(section?) -> boolean`: starts the entity's Conversation on the next update; false without one or when already talking.
+- `entity:is_talking() -> boolean`
+
+### Characters and physics
+
+- `entity:move_character(velocity)`: desired walking velocity of a character controller (kept until changed).
+- `entity:jump(speed) -> boolean`: false when not grounded.
+- `entity:drop_through(seconds = 0.25) -> boolean`: a 2D character falls through the one-way platform it stands on.
+- `entity:character_state() -> {valid, grounded, on_steep_slope, ground_normal, velocity, ground}`
+- `entity:add_force(force)`: continuous force on the body this step (newtons, world space).
+- `entity:add_impulse(impulse)`: instant change of momentum.
+- `entity:add_torque(torque)`
+- `entity:add_angular_impulse(impulse)`
+- `entity:joint_state() -> {valid, active, broken, angle, position, force}`
+- `entity:set_motor(enabled, speed)`: hinge or wheel motors in degrees per second, slider motors in metres per second, 3D or 2D.
+- `entity:set_vehicle_input(forward, steer, brake?, handbrake?)`: driver controls for a Vehicle.
+- `entity:vehicle_state() -> {valid, speed, rpm, gear, wheels_in_contact, wheels = {{contact, suspension, steer, rpm}}, error}`
+- `entity:set_ragdoll(mode, blend?)`: `"off"`, `"kinematic"`, `"powered"` or `"passive"` on a Ragdoll root.
+- `entity:ragdoll_state() -> {valid, mode, bodies, awake, center_of_mass, velocity, pose_error}`
+- `entity:ragdoll_root() -> Entity?`: the Ragdoll whose bone this entity is.
+- `entity:ragdoll_get_up(blend_seconds = 0.4) -> {face_up, position, rotation} | nil, reason`: recovers a fallen ragdoll onto the ground.
+- `entity:damage(point, impulse)`: damages a Destructible at a world point; it breaks on the next step when `impulse` reaches its strength.
+- `entity:destructible_state() -> {broken, fragments, loose}?`
+- `entity:cloth_state() -> {simulated, sleeping, particles, pinned, reason}?`
+- `entity:cloth_impulse(point, velocity, radius)`: pushes cloth particles near a point.
+- `entity:set_wind(velocity)`: world-space wind on a Cloth.
+- `entity:water_state() -> {water, submerged, surface}?`: while a body floats in a water volume.
+
+### Animation and faces
+
+- `entity:play_animation(clip, fade?, restart = false) -> boolean`: cross-fades the Animator to a clip.
+- `entity:animation() -> {valid, clip, time, duration, playing, looping, finished, blend, controlled, state, normalized_time}`
+- `entity:animation_clips() -> {string}`: empty until the model has loaded.
+- `entity:set_anim_param(name, value) -> boolean`: a number or boolean controller parameter.
+- `entity:anim_param(name) -> number | boolean | nil`
+- `entity:anim_trigger(name) -> boolean`: sets a trigger parameter.
+- `entity:reset_anim_trigger(name) -> boolean`
+- `entity:anim_state() -> string?`: current controller state.
+- `entity:anim_controller() -> table`: controller details (`valid`, `controller`, `error`, `state`, `previous_state`, `normalized_time`, `blend`, `states`, `parameters`, `types`, `weights`, ...).
+- `entity:set_anim_layer_weight(layer, weight) -> boolean`
+- `entity:anim_layer_weight(layer) -> number?`
+- `entity:anim_events() -> {{name, clip, state, layer, weight, time}}`: clip markers passed by the latest animation update.
+- `entity:root_motion() -> {active, applied, position, yaw}`
+- `entity:set_ik_target(target, weight?) -> boolean`: a world position, an entity to follow, or nil to switch the IKConstraint off.
+- `entity:ik_state() -> {enabled, weight, solver, target, reached}?`
+- `entity:morph_targets() -> {string}`
+- `entity:set_morph_weight(target, weight) -> boolean`: `target` is a name or 1-based index.
+- `entity:morph_weight(target) -> number?`
+- `entity:set_hand_pose(side, preset, weight?) -> boolean`: `side` is `"left"`, `"right"` or `"both"`; presets include `"relaxed"`, `"open"`, `"fist"`, `"point"`, `"grip"`, `"pinch"`.
+- `entity:set_hand_curl({thumb, index, middle, ring, pinky, spread}, side = "both") -> boolean`
+- `entity:hand_pose() -> {left, right, left_weight, right_weight}?`
+- `entity:set_body(preset | fields) -> boolean`: a body-shape preset (`"athletic"`, `"heavy"`, `"child"`, ...) or a table of shape fields.
+- `entity:body() -> table?`
+- `entity:speak(text, duration | options?) -> boolean`: lip-syncs a line; a number fits it into that many seconds, a table can name a `voice` clip.
+- `entity:stop_speaking()`
+- `entity:is_speaking() -> boolean`
+- `entity:speech() -> {playing, time, duration, viseme, phonemes, voiced}?`
+- `entity:set_gaze(target?) -> boolean`: eyes and head turn to an entity; nil returns to idle glances.
+- `entity:blink() -> boolean`
+- `entity:gaze() -> {point, yaw, pitch, blink, saccade, blinks, averted}?`
+- `entity:set_emotion(name | mix, intensity?) -> boolean`: `"happy"`, `"sad 0.5"` or `"happy 0.6, surprised 0.3"`; unknown names are an error.
+- `entity:emotion() -> {emotion, dominant, settle, reaction}?`
+- `entity:react(name, intensity?, duration?) -> boolean`: `nod`, `shake`, `brow_flash`, `think`, `hesitate`, `wince`, `laugh`, `gasp` or `listen`.
+
+### Sprites and tilemaps
+
+- `entity:play_sprite(clip, restart = false) -> boolean`: plays a clip of the SpriteAnimator's sheet.
+- `entity:sprite_animation() -> {valid, clip, frame, clip_frame, time, duration, playing, looping, finished}`
+- `entity:sprite_clips() -> {string}`
+- `entity:set_sprite(texture_path?)`: the Sprite's texture.
+- `entity:sprite() -> string?`
+- `entity:set_tile(x, y, tile?, flip_x = false, flip_y = false)`: paints one cell, or erases it with nil.
+- `entity:tile(x, y) -> tile?, flip_x, flip_y`
+- `entity:fill_tiles(x0, y0, x1, y1, tile?) -> number`: cells changed in the inclusive rectangle.
+- `entity:clear_tiles()`
+- `entity:paint_terrain(x, y, name?)`: autotiled painting with the tile set's terrain rules.
+- `entity:world_to_tile(point) -> x, y`
+- `entity:tile_to_world(x, y) -> vector`: the cell's centre.
+- `entity:tile_bounds() -> min_x, min_y, max_x, max_y | nil`
+
+### Rendering and particles
+
+- `entity:set_visible(visible)`: the UiCanvas, UiRect, MeshRenderer, Sprite or Light of the entity, in that order.
+- `entity:visible() -> boolean`
+- `entity:set_material(path?)`: the MeshRenderer's `.vmat` (nil uses the mesh's own).
+- `entity:material() -> string?`
+- `entity:set_mesh(primitive | model_path, mesh_index?)`: `"cube"`, `"sphere"`, `"plane"`, `"cylinder"` or a model.
+- `entity:mesh() -> name, index | nil`
+- `entity:set_mesh_data(spec) -> vertices, triangles`: builds a procedural mesh (`positions`, `indices`, optional `normals`, `uvs`, `colors`, `scale`, ...).
+- `entity:clear_mesh_data()`
+- `entity:mesh_data() -> {vertices, triangles, min, max}?`
+- `entity:set_color(color, alpha?)`: MeshRenderer tint or Sprite tint.
+- `entity:color() -> vector, alpha | nil`
+- `entity:set_emissive(color?, strength?)`: overrides the material's emission (nil restores it).
+- `entity:set_uv_offset(offset)`: per-entity texture offset.
+- `entity:set_uv_scroll(speed)`: UV units per second.
+- `entity:set_cast_shadows(on)`
+- `entity:set_render_layer(layer)`: `"all"`, `"reflection_only"`, `"main_only"` or `"shadow_only"`.
+- `entity:render_layer() -> string`
+- `entity:set_peripheral(inner_deg, outer_deg)`: hidden when looked at directly; `(0, 0)` turns it off.
+- `entity:peripheral() -> inner_deg, outer_deg`
+- `entity:emit_particles(count) -> boolean`: a burst on the ParticleEmitter.
+- `entity:set_emitting(on) -> boolean`
+- `entity:reset_particles() -> boolean`
+- `entity:particles() -> {valid, emitting, alive, emitted, time, finished}`
+
+### Audio
+
+- `entity:play_audio() -> boolean`: plays the entity's AudioSource.
+- `entity:stop_audio()`
+- `entity:pause_audio(paused = true)`
+- `entity:audio_playing() -> boolean`
+- `entity:audio_occlusion() -> {blocked, gain, cutoff}?`: when occlusion traced the voice.
+
+### UI and text
+
+- `entity:set_text(value)`: the UiText (numbers and booleans are converted).
+- `entity:text() -> string?`: the UiText or world text.
+- `entity:set_text_key(key?)`: shows a localisation key and follows locale changes; nil goes back to literal text.
+- `entity:set_text_count(n, kind = "cardinal")`: a keyed UiText shows the plural form for `n`; `"ordinal"` for ranks, `"none"` stops.
+- `entity:shown_text() -> string`: what the UiText displays now.
+- `entity:ui_state() -> {visible, hovered, pressed, focused, x, y, width, height, clicks}?`
+- `entity:ui_value() -> number | boolean | string | nil`: slider, toggle, text field or progress bar value.
+- `entity:set_ui_value(value)`
+- `entity:scroll_to(x, y)`: scrolls a UiScroll view.
+- `entity:scroll() -> x, y, max_x, max_y`
+
+### Navigation and AI
+
+- `entity:set_destination(point) -> boolean`: a NavAgent (3D) or NavAgent2D walks there.
+- `entity:stop()`: the agent stops.
+- `entity:nav_state() -> {active, has_destination, reached, partial, destination, velocity, remaining_distance}`
+- `entity:bb_get(key) -> value`: a behaviour tree blackboard value.
+- `entity:bb_set(key, value?)`: nil erases the key.
+- `entity:blackboard() -> table`
+- `entity:perception() -> {target, visible, last_position, since_seen, seen, heard, noise_position, since_heard}?`
+
+### Sequences
+
+- `entity:play_sequence(path?) -> boolean`: (re)starts the SequencePlayer, adding one when missing.
+- `entity:stop_sequence()`: stops and rewinds (camera cuts are undone).
+- `entity:pause_sequence(paused = true)`
+- `entity:seek_sequence(time) -> boolean`: moves the playhead without firing events.
+- `entity:sequence_state() -> {valid, sequence, error, time, duration, playing, paused, finished, loops, camera}?`
+
+### Networking
+
+- `entity:set_net(key, value) -> ok, error`: a replicated variable (authority only).
+- `entity:get_net(key) -> value`
+- `entity:has_authority() -> boolean`: true offline and on the server.
+- `entity:is_local() -> boolean`: the entity is driven by this machine's input.
+- `entity:owner() -> number`: the owning client id (0 for the server).
+
+## scene
+
+- `scene.find(name) -> Entity?`: the first entity with that name.
+- `scene.find_id(id) -> Entity?`: by UUID string (`entity.id`).
+- `scene.spawn(name = "Entity", parent?) -> Entity`: an empty entity with a Transform.
+- `scene.instantiate(prefab_path, {position, parent, name}?) -> Entity?`: an instance of a `.vprefab`; its scripts start on the next update.
+- `scene.effect(id, {position, parent, lifetime}?) -> Entity?`: a ready-made particle effect (`"fire"`, `"explosion"`, `"sparks"`, ...).
+- `scene.destroy(entity)`
+- `scene.query(component) -> {Entity}`: every entity with that component.
+- `scene.tagged(tag) -> {Entity}`
+- `scene.count() -> number`
+- `scene.load(path, params?) -> ok, error`: validates a scene and switches to it at the end of this update; every script restarts. `params` is passed on (`{carry_over = false}` resets Game Rules score and lives).
+- `scene.reload(params?) -> ok, error`: restarts the current scene.
+- `scene.current() -> string?`: the running scene's path.
+- `scene.params() -> table?`: the params of the load that started it.
+
+## input
+
+Keys are SDL key names (`"A"`, `"Space"`, `"Left"`). In a network session, input inside a script reads the client that owns the entity.
+
+- `input.down(key) -> boolean`: held.
+- `input.pressed(key) -> boolean`: went down this frame.
+- `input.released(key) -> boolean`: went up this frame.
+- `input.axis(negative, positive, ...) -> number`: -1, 0 or 1; extra pairs are alternatives (`input.axis("A", "D", "Left", "Right")`).
+- `input.mouse_down(button = 1) -> boolean`: 1 left, 2 middle, 3 right.
+- `input.mouse_pressed(button = 1) -> boolean`
+- `input.mouse_position() -> x, y`: window pixels.
+- `input.mouse_delta() -> dx, dy`: movement this frame.
+- `input.mouse_wheel() -> number`: wheel notches this frame (positive away from the user).
+- `input.capture_mouse(on = true)`: hides and locks the cursor for mouse look; Escape releases it.
+- `input.mouse_captured() -> boolean`
+- `input.touch_count() -> number`
+- `input.touch(i) -> vector, id | nil`: finger `i` (1-based) as x, y and pressure normalised to the window.
+- `input.action(name) -> boolean`: an action of the project's input map (keyboard, mouse and gamepads) is held.
+- `input.action_pressed(name) -> boolean`
+- `input.action_released(name) -> boolean`
+- `input.value(name) -> number`: -1..1, partial for analog sticks.
+- `input.vector(x_action, y_action) -> vector`: length at most 1.
+- `input.actions() -> {string}`
+- `input.bindings(name) -> {string}`: `"Space"`, `"Pad.South"`; negative bindings start with `-`.
+- `input.rebind(name, bindings) -> ok, error`: replaces an action's bindings for this session.
+- `input.gamepad_connected(pad?) -> boolean`: any pad when nil.
+- `input.gamepad_button(name, pad?) -> boolean`: `"South"`, `"Start"`, ...
+- `input.gamepad_axis(name, pad?) -> number`: `"LeftX"`, `"RightTrigger"`, ... -1..1 (triggers 0..1).
+
+## time
+
+- `time.delta() -> number`: seconds since the last frame.
+- `time.fixed_delta() -> number`: the fixed simulation step.
+- `time.now() -> number`: seconds since the scene started.
+- `time.frame() -> number`: frame counter.
+
+## log
+
+- `log.info(...)`: writes the arguments, joined by spaces, to the `script` log channel (Studio Console, player log).
+- `log.warn(...)`
+- `log.error(...)`: logs at error level; it does not stop the script (use Luau's `error` for that).
+
+## events
+
+- `events.emit(name, payload?, target?) -> id`: sends an event; `on_event` runs on the target's scripts (every script when nil) next frame. The sender is the calling script's entity.
+
+## game
+
+Talks to the scene's Game Rules Behaviour; without one these do nothing.
+
+- `game.add_score(amount)`
+- `game.score() -> number?`
+- `game.win() -> boolean`: ends a game in progress as won and shows its message.
+- `game.lose() -> boolean`
+- `game.quit()`: asks the host to close the game after this frame (ignored headless).
+
+## physics
+
+Needs a physics world in the scene (`physics.available()`); otherwise queries raise an error.
+
+- `physics.available() -> boolean`
+- `physics.raycast(origin, direction, max_distance = 1000, mask = all, ignore?) -> {entity, point, normal, distance}?`
+- `physics.raycast2d(origin, direction, max_distance = 1000, mask = all, ignore?) -> {entity, point, normal, distance}?`
+- `physics.overlap_sphere(center, radius, mask?) -> {Entity}`
+- `physics.overlap_box(center, half_extents, rotation?, mask?) -> {Entity}`
+- `physics.overlap_circle(center, radius, mask?) -> {Entity}`: 2D.
+- `physics.overlap_box2d(center, half_extents, angle_deg = 0, mask?) -> {Entity}`
+- `physics.gravity() -> vector`
+- `physics.set_gravity(g)`
+- `physics.gravity2d() -> vector`
+- `physics.set_gravity2d(g)`
+- `physics.layer(name) -> number`: a collision layer named in Project Settings > Physics.
+- `physics.mask(name_or_number, ...) -> number`: a bitmask for the `mask` arguments; no arguments gives every layer.
+- `physics.layer_name(i) -> string?`
+
+## audio
+
+Buses are `"Master"`, `"Music"`, `"Sfx"`, `"Ui"`, `"Ambient"` and `"Voice"`. Without an audio engine (headless runs, servers) the calls do nothing and return false or 0.
+
+- `audio.available() -> boolean`
+- `audio.play(clip, {volume, pitch, bus = "Sfx", position, priority, max_instances, highpass, lowpass, distortion, binaural}?) -> boolean`: a one-shot sound.
+- `audio.set_volume(bus, volume)`
+- `audio.volume(bus) -> number`
+- `audio.set_muted(bus, muted)`
+- `audio.muted(bus) -> boolean`
+- `audio.set_lowpass(bus, hz)`: 0 turns the filter off.
+- `audio.lowpass(bus) -> number`
+- `audio.set_reverb_send(bus, amount)`: 0..1; Master has no send.
+- `audio.reverb_send(bus) -> number`
+- `audio.set_reverb_decay(seconds)`
+- `audio.reverb_decay() -> number`
+- `audio.set_reverb_damping(amount)`: 0..1 high-frequency absorption of the tail.
+- `audio.reverb_damping() -> number`
+- `audio.set_ducking(target, trigger?, {depth, attack, release}?)`: turns `target` down while `trigger` plays; a nil trigger removes it.
+- `audio.ducking(target) -> {trigger, depth, attack, release, gain}?`
+- `audio.acoustics() -> {zone, zone_weight, underwater, decay, rays, occluded}?`
+- `audio.microphone_start({margin_db, min_db, onset, hangover, floor_window, highpass}?) -> ok, error`: opt-in voice activity from the microphone.
+- `audio.microphone_stop()`
+- `audio.microphone() -> {active, speaking, level_db, floor_db, speech_seconds, last_utterance_seconds, utterances}?`
+
+## graphics
+
+- `graphics.quality() -> string?`: `"low"`, `"medium"`, `"high"` or `"ultra"` (nil headless).
+- `graphics.set_quality(name) -> boolean`: from the next frame; `"auto"` is allowed.
+- `graphics.render_scale() -> number?`
+- `graphics.set_render_scale(scale)`: 0.25..2.
+- `graphics.fps() -> number?`: smoothed over about a second.
+- `graphics.set_draw_world(on)`: false skips the 3D world under a full-screen menu.
+- `graphics.draw_world() -> boolean`
+
+## ui
+
+- `ui.screen_size() -> width, height`: pixels the UI is laid out for.
+- `ui.pointer_over_ui() -> boolean`: the pointer is over a UI element (ignore game clicks then).
+- `ui.focus(entity?)`: gives keyboard and gamepad focus to a widget (nil clears it).
+- `ui.focused() -> Entity?`
+- `ui.click(entity) -> boolean`: clicks a button as if pressed.
+
+## loc
+
+String tables are `assets/localization/*.vstrings`.
+
+- `loc.text(key, params?) -> string`: the key's text in the current locale with `{name}` placeholders filled; unknown keys return the key.
+- `loc.has(key) -> boolean`
+- `loc.plural(key, count, params?) -> string`: the plural form for `count`, with `{count}` filled.
+- `loc.plural_category(count, locale?) -> string`: CLDR category (`"one"`, `"few"`, `"other"`, ...).
+- `loc.ordinal(key, count, params?) -> string`: ordinal forms for ranks (1st, 2nd).
+- `loc.ordinal_category(count, locale?) -> string`
+- `loc.locale() -> string`
+- `loc.set_locale(code) -> boolean`: for the rest of the session; false when there is no table.
+- `loc.locales() -> {string}`
+- `loc.name(code?) -> string`: the table's display name.
+
+## dialogue
+
+- `dialogue.get(name) -> value`: a conversation variable.
+- `dialogue.set(name, value)`: number, boolean, string or nil; every conversation in the scene sees it.
+- `dialogue.active() -> Entity?`: whose conversation is on screen.
+- `dialogue.stop()`
+- `dialogue.check(text) -> ok, error`: validates a `.vdlg` screenplay.
+
+## nav
+
+The navmesh is built on first use from static colliders and terrain.
+
+- `nav.available() -> boolean`
+- `nav.find_path(from, to) -> {vector}, partial | nil`
+- `nav.find_path_2d(from, to) -> {vector}, partial | nil`: on the top-down 2D grid.
+- `nav.nearest(point, extent?) -> vector?`
+- `nav.raycast(from, to) -> hit, point, normal`: a straight walk along the surface.
+- `nav.random_point(seed?) -> vector?`
+- `nav.rebuild() -> boolean`
+
+## ai
+
+- `ai.available() -> boolean`: behaviour trees and perception run in this scene.
+- `ai.report_noise(position, loudness = 0, source?)`: a noise agents with hearing can perceive.
+- `ai.query(entity, spec) -> point, score | nil, reason`: runs an environment query now (`spec` holds a `query` node's fields).
+
+## terrain
+
+- `terrain.height(x, z, terrain?) -> number?`
+- `terrain.sample(x, z, terrain?) -> {entity, height, normal, weights}?`
+- `terrain.raycast(origin, direction, max_distance = 1000) -> {entity, point, normal, distance}?`: exact against the heightfields.
+- `terrain.brush(x, z, {mode, radius = 4, strength = 1, falloff = 0.5, amount, depth, height, layer, entity}) -> number`: sculpts or paints a run-time copy; `mode` is `"raise"`, `"lower"`, `"smooth"`, `"flatten"`, `"paint"`, `"plant"`, `"clear"`, `"hole"` or `"fill"`.
+- `terrain.reset(terrain?) -> boolean`: drops run-time edits.
+
+## water
+
+- `water.query(position) -> {surface, depth, normal, current, water}?`
+- `water.height(x, z) -> number?`
+
+## world
+
+For scenes that stream a `.vworld` ([Known limitations](KNOWN_LIMITATIONS.md) lists what scripts cannot do yet).
+
+- `world.available() -> boolean`
+- `world.name() -> string?`
+- `world.cells() -> {{name, id, state, entities, min, max}}`
+- `world.state(cell) -> state, error?`: `"unloaded"`, `"loading"`, `"waiting"`, `"active"` or `"failed"`.
+- `world.is_loaded(cell) -> boolean`
+- `world.cell_at(position) -> name, id | nil`
+- `world.cell_of(entity) -> name, id | nil`
+- `world.stats() -> {active, loading, waiting, failed, entities, loads, unloads, pressure}?`
+
+## traffic
+
+- `traffic.available() -> boolean`
+- `traffic.stats() -> {agents, updated, stopped, waiting_at_light, routed, arrivals, congested_lanes, mean_speed}?`
+- `traffic.nearest_road(position) -> {lane, distance, point, direction, speed_limit, light, travel_time}?`
+- `traffic.route_time(from, to) -> number?`: estimated seconds to drive between the nearest roads.
+
+## sequencer
+
+- `sequencer.available() -> boolean`: timelines play in this scene. The per-entity calls are under [Sequences](#sequences).
+
+## net
+
+Offline every entity is local and has authority, so the same scripts run in single-player.
+
+- `net.role() -> string`: `"offline"`, `"server"` or `"client"`.
+- `net.is_server() -> boolean`
+- `net.is_client() -> boolean`
+- `net.authority() -> boolean`: true offline or on the server.
+- `net.id() -> number`: this machine's client id (0 for the server).
+- `net.connected() -> boolean`
+- `net.local_player() -> Entity?`: the entity this machine's input drives.
+- `net.send(name, value?, to?) -> ok, error`: a message to the server, or from the server to one client (`to`) or all.
+- `net.clients() -> {{id, name, player, rtt_ms, send_kbps, relevant, deferred}}`
+- `net.stats() -> table`: transport and replication diagnostics.
+- `net.rewind_raycast(origin, direction, max_distance = 1000, mask = all, shooter?) -> {entity, root, point, normal, distance, rewind_ms, clamped}?`: lag-compensated hit test against networked colliders.
+
+## save
+
+Available when the host has a save folder (`save.available()`); otherwise calls return nil plus an error.
+
+- `save.available() -> boolean`
+- `save.version() -> number`: the project's save data version.
+- `save.write(slot, data, label?) -> ok, error`
+- `save.read(slot) -> data, info | nil, error`: `info` has `version`, `saved_at`, `label`, `recovered` and `migrated`.
+- `save.exists(slot) -> boolean`
+- `save.delete(slot) -> boolean`
+- `save.list() -> {{slot, label, saved_at, version, damaged}}`: newest first.
+- `save.migrate(from, fn)`: `fn(data)` upgrades data from version `from` to `from + 1`.
+- `save.checkpoint(slot, label?) -> ok, error`: the whole scene plus every `save_state()`; refused in multiplayer.
+- `save.restore(slot) -> ok, error`: reloads the scene from a checkpoint at the end of this update.
+
+## cvar
+
+Console variables shared with the Studio Console and `+set` arguments.
+
+- `cvar.get(name) -> boolean | number | string | nil`
+- `cvar.set(name, value) -> ok, error`: parsed and clamped like a console line.
+- `cvar.add(name, default, help?, {min, max, choices, saved}?) -> value | nil, error`: declares a game variable.
+- `cvar.exec(line) -> text | nil, error`: runs a console line (`"r.quality low; game.time_scale 0.5"`).
+- `cvar.list(prefix?) -> {{name, help, value}}`
+
+## json
+
+- `json.encode(value, pretty = false) -> string`
+- `json.decode(text) -> value`: raises an error on invalid JSON.
+
+## plugins
+
+- `plugins.call(name, args?) -> value`: calls a native plugin function ([Plugins](PLUGINS.md)); arguments and results cross as JSON.
+- `plugins.has(name) -> boolean`
+
+## bridge
+
+Helper processes declared by the project, spoken to with one JSON message per line.
+
+- `bridge.open(name) -> Bridge | nil, error`: starts the helper, or returns the one already running.
+- `bridge:request(message, timeout_seconds = 60) -> reply`: sends and waits for the reply with the same `id`.
+- `bridge:send(message) -> id`: does not wait.
+- `bridge:receive(timeout_seconds = 0) -> message?`
+- `bridge:running() -> boolean`
+- `bridge:stats() -> {name, requests, wait_seconds, queued, pid}`
+- `bridge:close(timeout_seconds = 2)`
