@@ -1227,6 +1227,21 @@ public:
     // Palette search: node types of the open graph's library matching every word of `query`,
     // best first (title prefix, then title, then type, category and tooltip).
     [[nodiscard]] std::vector<const graph::NodeDesc*> graph_search_nodes(std::string_view query) const;
+    // ---- prefab mode (ADR-0577, audit E1) ----
+    // Opens prefab `asset` on its own: the scene being edited is set aside (with its undo history,
+    // selection and camera) and the Hierarchy, Inspector and Viewport show only the prefab, as an
+    // instance at its own position. Edits are undoable as usual. Save (Ctrl+S) writes the prefab;
+    // close_prefab brings the scene back and updates every instance of the prefab in it. Opening
+    // a prefab while one is open replaces it (refused when the open one has unsaved changes).
+    Status open_prefab(const Uuid& asset);
+    // Writes the open prefab (apply_instance, so nesting and variants keep working).
+    Status save_prefab();
+    // Leaves prefab mode. `save`: write the prefab first; otherwise unsaved edits are discarded.
+    Status close_prefab(bool save);
+    [[nodiscard]] bool editing_prefab() const noexcept { return prefab_stage_.has_value(); }
+    [[nodiscard]] Uuid edited_prefab() const noexcept { return prefab_stage_ ? prefab_stage_->asset : Uuid{}; }
+    // The open prefab's root in the stage scene (null outside prefab mode).
+    [[nodiscard]] scene::Entity prefab_stage_root();
     // Writes the instance's current content to its prefab and updates every instance in the scene.
     Status apply_prefab(scene::Entity instance);
     // Discards the instance's overrides and brings it back in line with its prefab.
@@ -2226,6 +2241,20 @@ private:
     std::unique_ptr<scene::Scene> play_scene_;
     std::string scene_path_;
     UndoStack undo_;
+    // Prefab mode (ADR-0577): the scene set aside while a prefab is open on its own.
+    struct PrefabStage {
+        Uuid asset;
+        std::string path;  // the prefab's asset path
+        Uuid root;         // instance root uuid in the stage scene
+        std::unique_ptr<scene::Scene> scene;
+        std::string scene_path;
+        UndoStack undo;
+        std::vector<Uuid> selection;
+        EditorCamera camera;
+    };
+    std::optional<PrefabStage> prefab_stage_;
+    bool prefab_close_prompt_{false}; // "Save changes to the prefab?" on Back with unsaved edits
+    void draw_prefab_stage_bar();
     std::unique_ptr<jobs::JobSystem> jobs_; // created on first use; outlives play_physics_
     gameplay::Simulation sim_;
     std::unique_ptr<script::ScriptHost> play_scripts_; // fresh per play session, hot reloads files

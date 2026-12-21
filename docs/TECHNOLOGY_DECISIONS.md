@@ -3047,6 +3047,28 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0577: Prefab mode in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Studio gap audit item E1 (P1): prefabs could only be edited as instances inside a scene and then applied. Editing one meant finding or placing an instance, working around the level's other objects, and pressing Apply, which also folded in that instance's overrides. Unity (Prefab Mode), Unreal (Blueprint viewport) and Godot (open the scene) all edit a prefab on its own.
+
+**Decision.**
+- `Editor::open_prefab` sets the edited scene aside, with its undo history, selection and camera, in `prefab_stage_`. It replaces it with a stage scene holding one instance of the prefab at its own position, plus copies of the scene's root camera, directional lights and environment, so the prefab is seen under the same light and 2D scenes keep their orthographic view.
+- Hierarchy, Inspector, Viewport and undo work on the stage as on any scene. The Viewport shows a bar with "< Back to scene", a breadcrumb (scene > Prefab: path, * when unsaved) and Save prefab.
+- `save_prefab` (also Ctrl+S, through `save_scene`) writes the instance with `apply_instance` and the resolved prefab, so nesting and variants behave as with Apply (ADR-0270).
+- `close_prefab(save)` restores the scene and runs `update_prefab_instances`, one undoable step. Back with unsaved edits asks Save, Discard or Cancel.
+- Opening is available from the Assets context menu (Open Prefab) and the Inspector's prefab row (Open). Opening another prefab from the stage replaces the stage, which is refused while it has unsaved edits.
+- Play, Open Scene, New Scene and Save As are refused in prefab mode with a message. Closing the project or recovering an autosave ends it.
+
+**Evidence.** `studio prefab mode: open a prefab on its own, save it, and go back to updated instances (ADR-0577)` in `victus_editor_tests`. It covers the stage contents, refused actions, undo, Ctrl+S, discarding, the scene's restored history and both instances updated. The existing prefab tests were rerun.
+
+**Consequences.**
+- As with Apply, the prefab root's own Transform is not saved. Moving the root in prefab mode has no effect on the prefab.
+- The context copies (camera, sun, environment) can be edited in the stage but are never saved.
+- Prefab mode is one level deep. Opening a nested prefab replaces the stage instead of stacking breadcrumbs, and there is no "edit in context" view showing the surrounding level.
+- Double-clicking a prefab in Assets still places an instance, as before.
+
 ### ADR-0576: Import setting changes for several models at once
 
 **Status:** Accepted (2026-12-21).
