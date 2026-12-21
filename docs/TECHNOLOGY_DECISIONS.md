@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0572: Surface shaders without discard in the depth pre-pass; output dither
+
+**Status:** Accepted (2026-12-21). Recorded as ADR-0564 in commits 64af6d37 and 547f6646, which collided with the screen-space GI record; renumbered.
+
+**Context:** The depth pre-pass skipped every draw with a surface shader unless its vertex stage reported that the fragment never discards. Fragment-only surface shaders (a game's plaster, floor and wallpaper shaders) were therefore missing from the depth that SSAO and contact shadows read, and AO showed what stood behind them: in MARY a cellar shelf appeared as a dark dithered column on the kitchen floor above it. Separately, the tonemap wrote 8-bit output with no dither, so night scenes banded and the film grain, added in square-root space, rounded to 0 in the darkest pixels.
+
+**Decision:**
+- `render::Material::surface_never_discards` is set by `GpuAssetCache` from `render::surface_code_may_discard` on the compiled code. Such materials join the pre-pass with the built-in depth stage. The default (false) keeps the old behaviour while a shader compiles or when it fails. The flag is part of the material signature.
+- `tonemap.frag` adds triangular noise of one 8-bit step in display (sRGB) space to every non-capture output, decoding back to linear when the target encodes sRGB itself.
+
+**Consequences:**
+- Pre-pass draw count rises by the number of discard-free surface-shaded draws (a depth-only draw each); the main pass gains early-depth rejection for them.
+- Output pixels vary by up to one 8-bit step per frame; perceptual comparisons are unaffected, exact-byte image comparisons are not supported.
+
+**Evidence.** MARY D-159 (kitchen column gone, design/images/d159_ssao_prepass.jpg) and D-160 (front room pure-black pixels 63.4 % -> 55.6 %, mean unchanged).
+
 ### ADR-0571: Physics panel in Studio
 
 **Status:** Accepted (2026-12-21).
@@ -6005,19 +6021,3 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 **Consequences:**
 - The name list cannot drift. Argument lists, defaults and returned fields are hand-written and can still go stale; they become checkable only if the snapshot format grows signatures (a later minor version).
 - `victus.d.luau` still has untyped signatures; the reference is the place to look up argument order.
-
-### ADR-0564: Surface shaders without discard in the depth pre-pass; output dither
-
-**Status:** Accepted (2026-12-21).
-
-**Context:** The depth pre-pass skipped every draw with a surface shader unless its vertex stage reported that the fragment never discards. Fragment-only surface shaders (a game's plaster, floor and wallpaper shaders) were therefore missing from the depth that SSAO and contact shadows read, and AO showed what stood behind them: in MARY a cellar shelf appeared as a dark dithered column on the kitchen floor above it. Separately, the tonemap wrote 8-bit output with no dither, so night scenes banded and the film grain, added in square-root space, rounded to 0 in the darkest pixels.
-
-**Decision:**
-- `render::Material::surface_never_discards` is set by `GpuAssetCache` from `render::surface_code_may_discard` on the compiled code. Such materials join the pre-pass with the built-in depth stage. The default (false) keeps the old behaviour while a shader compiles or when it fails. The flag is part of the material signature.
-- `tonemap.frag` adds triangular noise of one 8-bit step in display (sRGB) space to every non-capture output, decoding back to linear when the target encodes sRGB itself.
-
-**Consequences:**
-- Pre-pass draw count rises by the number of discard-free surface-shaded draws (a depth-only draw each); the main pass gains early-depth rejection for them.
-- Output pixels vary by up to one 8-bit step per frame; perceptual comparisons are unaffected, exact-byte image comparisons are not supported.
-
-**Evidence.** MARY D-159 (kitchen column gone, design/images/d159_ssao_prepass.jpg) and D-160 (front room pure-black pixels 63.4 % -> 55.6 %, mean unchanged).
