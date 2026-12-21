@@ -3047,6 +3047,18 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0514: The Material Editor keeps its own undo history of saved states
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Audit E13 ranked this first among open Studio items: every Material Editor change (sliders, colours, texture drops, Detach, inheriting a field again, assigning a shader) was written to the `.vmat` file with no way back. Materials are project assets, not scene data, so the scene `UndoStack` (entity snapshots by UUID) does not fit them, and the graph, sequencer, controller and behaviour-tree editors already keep per-document histories. Unity and Unreal both undo asset edits; losing a tuned material to a slip of the mouse is the kind of thing that makes a team distrust a tool.
+
+**Decision.** The open material has an undo and a redo list of whole `MaterialAsset` values (128 steps). A step is recorded each time the editor saves a changed value, which already happens once when a slider, drag or colour picker is released, so one drag is one step; a release that ends where it started records nothing (`MaterialAsset` equality). `Editor::edit_material(fn)` is the same path for code and tests; `set_editing_material_shader` uses it too. Undo and redo write the restored values to the file through `save_material`, so the viewport, thumbnails, instances and the hot-reload hash check behave exactly as for a normal save. For instances the restored value is re-resolved afterwards, so inherited fields show the parent as it is now. The window has Undo and Redo buttons; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to the material while the Material Editor has focus, and the scene shortcuts skip those keys in that case. The history belongs to the open material: opening another material and closing the project clear it, and when the open material's file changes outside Studio (a pull, another tool, a teammate) the history is cleared with a Console note, because undoing would silently overwrite that outside change. A parent changing outside does not clear an instance's history: only overridden fields are written. Setting a shader on an instance now marks the Shader field overridden; before, the shader was written to memory but dropped from the instance file.
+
+**Evidence.** `victus_editor_tests` case `editor: Material Editor edits have their own undo and redo (audit E13)`: steps per edit, no step for an unchanged value, undo and redo on disk, the redo branch dropped by a new edit, scene undo untouched, our own saves keeping the history, Ctrl+Z through ImGui with the window focused undoing the material and not the scene, shader on an instance overriding and undoing, and an outside edit clearing the history and showing the outside value. Run on Linux with lavapipe only.
+
+**Consequences.** Material steps do not appear in Edit > Undo History, and a material's history is lost when you switch to another material (as in the Sequencer); a per-asset or unified asset-and-scene history would need a different command model. Undo that rewrites the file is visible to version control as a normal edit.
+
 ### ADR-0513: Players and scripts reach console variables through the process-wide registry
 
 **Status:** Accepted (2026-12-20).

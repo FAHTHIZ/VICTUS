@@ -1449,6 +1449,117 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
     h.frames(2);
 }
 
+TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "MatUndo", "MatUndo", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const auto file = h.dir / "MatUndo" / "assets" / "materials" / "Crate.vmat";
+    const Entity box = ed.create_entity(editor::Primitive::Cube);
+    ed.rename(box, "Crate");
+    ed.select(box);
+    ed.new_material_for_selection();
+    const Uuid mat = s.world().get<MeshRendererComponent>(box)->material_asset;
+    REQUIRE_FALSE(mat.is_nil());
+    REQUIRE(ed.editing_material() == mat);
+    h.frames(2);
+    CHECK_FALSE(ed.material_can_undo());
+    CHECK_FALSE(ed.material_undo());
+    auto roughness_on_disk = [&] {
+        auto m = assets::load_material_file(file);
+        REQUIRE(m);
+        return m->roughness;
+    };
+    const float r0 = roughness_on_disk();
+
+    // Each change is saved and becomes one step; a change to the same value records nothing.
+    CHECK(ed.edit_material([](assets::MaterialAsset& m) { m.roughness = 0.9f; }));
+    CHECK(ed.edit_material([](assets::MaterialAsset& m) { m.metallic = 1.0f; }));
+    CHECK_FALSE(ed.edit_material([](assets::MaterialAsset& m) { m.metallic = 1.0f; }));
+    CHECK(roughness_on_disk() == doctest::Approx(0.9f));
+    CHECK(ed.material_can_undo());
+    CHECK_FALSE(ed.material_can_redo());
+    // Material steps are not scene steps: scene undo is untouched.
+    const std::size_t scene_steps = ed.undo_stack().position();
+
+    REQUIRE(ed.material_undo()); // metallic back
+    CHECK(ed.editing_material_values().metallic == doctest::Approx(0.0f));
+    REQUIRE(ed.material_undo()); // roughness back, on disk too
+    CHECK(ed.editing_material_values().roughness == doctest::Approx(r0));
+    CHECK(roughness_on_disk() == doctest::Approx(r0));
+    CHECK_FALSE(ed.material_can_undo());
+    CHECK(ed.undo_stack().position() == scene_steps);
+    REQUIRE(ed.material_redo());
+    CHECK(roughness_on_disk() == doctest::Approx(0.9f));
+    CHECK(ed.material_can_redo());
+    // A new edit drops the redo branch.
+    CHECK(ed.edit_material([](assets::MaterialAsset& m) { m.unlit = true; }));
+    CHECK_FALSE(ed.material_can_redo());
+    // Our own saves are not reported as outside changes and keep the history.
+    (void)ed.check_asset_changes();
+    CHECK(ed.material_can_undo());
+    h.frames(2); // Undo/Redo buttons drawn
+
+    // Ctrl+Z while the Material Editor has focus undoes the material, not the scene.
+    {
+        auto& io = ImGui::GetIO();
+        ImGuiWindow* win = ImGui::FindWindowByName("Material Editor");
+        REQUIRE(win);
+        ImGui::FocusWindow(win);
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(ImGuiKey_Z, true);
+        h.frames(1);
+        io.AddKeyEvent(ImGuiKey_Z, false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        h.frames(1);
+        CHECK_FALSE(ed.editing_material_values().unlit);
+        CHECK(ed.undo_stack().position() == scene_steps);
+        CHECK(ed.material_can_redo());
+    }
+
+    // Instances: setting the shader overrides it (it was silently dropped before) and undoes.
+    auto inst = ed.create_material_instance(mat);
+    REQUIRE(inst.ok());
+    ed.open_material_editor(*inst);
+    CHECK_FALSE(ed.material_can_undo()); // history belongs to the open material
+    auto shader = ed.create_surface_shader();
+    REQUIRE(shader.ok());
+    CHECK(ed.set_editing_material_shader(*shader));
+    {
+        auto resolved = ed.assets()->resolve_material(*inst);
+        REQUIRE(resolved);
+        CHECK(resolved->shader == *shader);
+    }
+    REQUIRE(ed.material_undo());
+    {
+        auto resolved = ed.assets()->resolve_material(*inst);
+        REQUIRE(resolved);
+        CHECK(resolved->shader.is_nil());
+    }
+    CHECK(ed.material_can_redo());
+
+    // A change made outside Studio ends the open material's history so undo cannot overwrite it.
+    ed.open_material_editor(mat);
+    CHECK(ed.edit_material([](assets::MaterialAsset& m) { m.roughness = 0.4f; }));
+    REQUIRE(ed.material_can_undo());
+    {
+        auto outside = assets::load_material_file(file);
+        REQUIRE(outside);
+        outside->roughness = 0.25f;
+        REQUIRE(assets::save_material_file(file, *outside).ok());
+        sfs::last_write_time(file, sfs::file_time_type::clock::now() + std::chrono::seconds(3));
+    }
+    CHECK(ed.check_asset_changes() >= 1);
+    CHECK_FALSE(ed.material_can_undo());
+    CHECK_FALSE(ed.material_can_redo());
+    CHECK(ed.editing_material_values().roughness == doctest::Approx(0.25f));
+    CHECK(roughness_on_disk() == doctest::Approx(0.25f));
+    h.frames(2);
+}
+
 TEST_CASE("editor: tile sets are created from textures and painted in the viewport with undo per stroke") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Harness h;

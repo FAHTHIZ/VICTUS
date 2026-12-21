@@ -793,6 +793,20 @@ public:
     void open_material_editor(const Uuid& asset);
     [[nodiscard]] bool material_editor_open() const noexcept { return show_material_editor_; }
     [[nodiscard]] const Uuid& editing_material() const noexcept { return material_editing_; }
+    // Material Editor undo (audit E13, ADR-0514). The open material has its own history, like the
+    // graph and sequencer editors: every save of a changed value is one step (a slider drag saves
+    // once, on release). Undo and redo rewrite the .vmat file, so the viewport, thumbnails and
+    // instances follow. The history belongs to the open material: opening another material, closing
+    // the project, or the file changing outside Studio clears it (undo must not overwrite a pull
+    // or a teammate's edit). Ctrl+Z / Ctrl+Y while the Material Editor has focus.
+    // edit_material applies `edit` to the open material and saves it as one undo step; returns
+    // false when no material is open, nothing changed, or the save failed.
+    bool edit_material(const std::function<void(assets::MaterialAsset&)>& edit);
+    [[nodiscard]] const assets::MaterialAsset& editing_material_values() const noexcept { return material_edit_; }
+    bool material_undo();
+    bool material_redo();
+    [[nodiscard]] bool material_can_undo() const noexcept { return !material_undo_.empty(); }
+    [[nodiscard]] bool material_can_redo() const noexcept { return !material_redo_.empty(); }
 
     // ---- sequencer (.vseq timelines, docs/SEQUENCER.md; sequencer_panel.cpp) ----
     // The Sequencer panel edits one sequence file with its own undo history; edits are saved
@@ -2481,6 +2495,12 @@ private:
     bool material_dirty_{false};
     Uuid material_editing_;
     assets::MaterialAsset material_edit_;
+    assets::MaterialAsset material_saved_; // last state written (or loaded) for material_editing_
+    std::vector<assets::MaterialAsset> material_undo_, material_redo_;
+    bool material_focused_{false};
+    // Saves material_edit_ when it differs from material_saved_ and records one undo step.
+    Status commit_material_edit();
+    void clear_material_history() noexcept;
     std::unordered_map<std::string, std::uint64_t> written_materials_; // path -> hash of our last write
     // sequencer panel (sequencer_panel.cpp)
     void draw_sequencer();

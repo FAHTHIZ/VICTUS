@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Added
+- Material Editor undo and redo (ADR-0514, audit E13): every saved change (one per slider drag) is a step, with Undo/Redo buttons and Ctrl+Z / Ctrl+Y while the window has focus; undo rewrites the `.vmat`, so the viewport follows. The history is cleared when the material changes outside Studio, so undo never overwrites a pull.
 - Headless swapchain (`VICTUS_HEADLESS_GPU=1`): on GPU hosts whose Vulkan driver cannot present to a window (cloud T4s without `nvidia-modeset`), the RHI renders each window into an internal RGBA8 colour target instead of claiming it, and presenting is a no-op; screenshots, captures and video work as before. Verified on a Kaggle T4 with eight 1920×1080 `ultra` stills (docs/REMOTE_COMPUTE.md, "Vulkan rendering on Kaggle").
 - Console variables in games (ADR-0513): `victus_player` and `victus run` accept `+set name value` (`r.quality`, `r.render_scale`, `game.time_scale`, `quit`), and scripts get `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec` and `cvar.list` to read engine settings and declare their own tunables (a `+set` for a name a script declares later still applies).
 - Console variables and commands (ADR-0512, audit C6): `cvar::Registry` in core (typed bool/int/float/string variables with ranges, choices, read-only and saved flags, change callbacks, commands, `;` chaining, quoting, completion, JSON save/load and `+set name value` arguments) and a Console command line in the Studio with history and Tab completion, bound to quality, interface size, autosave, redraw, experience, time scale and game view size, plus `play`, `pause`, `stop`, `save`, `stats`, `select` and `clear`.
@@ -35,6 +36,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Utility selectors in behaviour trees (ADR-0494): a `utility` composite scores each child from response-curve considerations over blackboard numbers or distances, runs the best one, keeps the running one with momentum and falls through to the next best on failure. The Behaviour Tree Editor has a Utility Selector node, a consideration editor with curve plots and live scores on the canvas. The 3D template's sentry now uses one.
 
 ### Fixed
+- Setting a shader on a material instance in the Material Editor now overrides it; before, the shader was dropped from the instance file (ADR-0514).
 - UDP connections no longer drop after one frame longer than 5 s (ADR-0497): ENet's maximum peer timeout is now `UdpOptions::peer_timeout` (30 s) instead of `connect_timeout`, on clients and on the server's incoming peers. This also fixes the Studio multiplayer tests that failed on slow Linux CI runners.
 - clang-tidy dead store in the utility selector (`engine/ai/src/ai.cpp`) that failed the CI clang-tidy job.
 - CI builds on GCC, Clang and MSVC: a shadowed loop variable and an unused field in the demo timeline player broke every build-and-test job.
