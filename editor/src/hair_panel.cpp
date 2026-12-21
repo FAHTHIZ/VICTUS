@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hair panel (ADR-0568): strand hair (groom::GroomComponent, ADR-0370) on the selected
+// character without typing region lists. Looks and colour swatches, region toggles, shape,
+// motion and shading controls (live while dragging, one undo step per drag), and what the hair
+// costs per region with warnings. New hair goes on the character's head joint so it follows the
+// head.
+#include "victus/editor/editor.hpp"
+#include "widgets.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <deque>
+#include <format>
+#include <string>
+#include <vector>
+
+namespace victus::editor {
+
+namespace tk = ui::tokens;
+using namespace scene;
+
+namespace {
+
+constexpr std::array<groom::Region, 7> kRegions{groom::Region::Scalp,     groom::Region::Eyebrows,  groom::Region::Eyelashes,
+                                                groom::Region::Moustache, groom::Region::Beard,     groom::Region::Sideburns,
+                                                groom::Region::Body};
+constexpr const char* kRegionLabels[] = {"Scalp", "Eyebrows", "Eyelashes", "Moustache", "Beard", "Sideburns", "Body fur"};
+
+constexpr HairColor kColors[] = {
+    {"Black", {0.012f, 0.010f, 0.009f, 1}, {0.020f, 0.017f, 0.015f, 1}},
+    {"Dark brown", {0.045f, 0.032f, 0.024f, 1}, {0.075f, 0.055f, 0.040f, 1}},
+    {"Brown", {0.110f, 0.065f, 0.035f, 1}, {0.180f, 0.110f, 0.060f, 1}},
+    {"Auburn", {0.170f, 0.050f, 0.020f, 1}, {0.260f, 0.090f, 0.040f, 1}},
+    {"Ginger", {0.350f, 0.120f, 0.040f, 1}, {0.500f, 0.200f, 0.070f, 1}},
+    {"Blonde", {0.450f, 0.320f, 0.170f, 1}, {0.620f, 0.480f, 0.280f, 1}},
+    {"Platinum", {0.700f, 0.650f, 0.550f, 1}, {0.820f, 0.780f, 0.700f, 1}},
+    {"Grey", {0.250f, 0.250f, 0.250f, 1}, {0.400f, 0.400f, 0.400f, 1}},
+};
+
+std::string lower(std::string_view v) {
+    std::string out(v);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::string entity_name(const Scene& s, Entity e) {
+    const auto* n = s.world().get<Name>(e);
+    return n ? n->value : std::string("Object");
+}
+
+bool has_region(const groom::GroomComponent& c, groom::Region r) {
+    const auto list = groom::parse_regions(c.regions);
+    return std::find(list.begin(), list.end(), r) != list.end();
+}
+
+// Rebuilds the comma list in the fixed region order, so toggling never reorders it.
+std::string with_region(const groom::GroomComponent& c, groom::Region r, bool on) {
+    const auto list = groom::parse_regions(c.regions);
+    std::string out;
+    for (const groom::Region k : kRegions) {
+        const bool keep = k == r ? on : std::find(list.begin(), list.end(), k) != list.end();
+        if (!keep) continue;
+        if (!out.empty()) out += ", ";
+        out += groom::region_name(k);
+    }
+    return out;
+}
+
+ImVec4 display(const math::Color& linear) {
+    const auto enc = [](float v) {
+        v = std::clamp(v, 0.0f, 1.0f);
+        return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+    };
+    return {enc(linear.r), enc(linear.g), enc(linear.b), 1.0f};
+}
+
+std::string bytes_text(std::size_t b) {
+    if (b >= 1024u * 1024u) return std::format("{:.1f} MB", static_cast<double>(b) / (1024.0 * 1024.0));
+    return std::format("{:.0f} KB", static_cast<double>(b) / 1024.0);
+}
+
+} // namespace
+
+const char* hair_look_name(HairLook look) noexcept {
+    switch (look) {
+    case HairLook::Short:
+        return "Short";
+    case HairLook::Long:
+        return "Long";
+    case HairLook::Curly:
+        return "Curly";
+    case HairLook::Buzz:
+        return "Buzz cut";
+    case HairLook::Bearded:
+        return "Bearded";
+    case HairLook::BrowsAndLashes:
+        return "Brows & lashes";
+    case HairLook::Fur:
+        return "Fur";
+    case HairLook::Count:
+        break;
+    }
+    return "";
+}
+
+void apply_hair_look(groom::GroomComponent& c, HairLook look) noexcept {
+    c.length_scale = 1.0f;
+    c.density_scale = 1.0f;
+    c.curl = 0.0f;
+    c.stiffness = 1.0f;
+    c.simulate = true;
+    switch (look) {
+    case HairLook::Short:
+    case HairLook::Count:
+        c.regions = "scalp, eyebrows, eyelashes";
+        break;
+    case HairLook::Long:
+        c.regions = "scalp, eyebrows, eyelashes";
+        c.length_scale = 3.2f;
+        c.stiffness = 0.7f;
+        break;
+    case HairLook::Curly:
+        c.regions = "scalp, eyebrows, eyelashes";
+        c.length_scale = 1.6f;
+        c.density_scale = 0.9f;
+        c.curl = 6.0f;
+        break;
+    case HairLook::Buzz:
+        c.regions = "scalp, eyebrows, eyelashes";
+        c.length_scale = 0.15f;
+        c.stiffness = 2.0f;
+        c.simulate = false;
+        break;
+    case HairLook::Bearded:
+        c.regions = "scalp, eyebrows, eyelashes, moustache, beard, sideburns";
+        break;
+    case HairLook::BrowsAndLashes:
+        c.regions = "eyebrows, eyelashes";
+        break;
+    case HairLook::Fur:
+        c.regions = "body";
+        c.length_scale = 0.6f;
+        c.density_scale = 0.6f;
+        break;
+    }
+}
+
+std::span<const HairColor> hair_colors() noexcept { return kColors; }
+
+Entity Editor::hair_target(Entity e) {
+    Scene& s = active_scene();
+    auto& w = s.world();
+    if (!w.alive(e)) return {};
+    if (w.get<groom::GroomComponent>(e)) return e;
+    // Breadth first, so the character's own head wins over a deeper "head_end" helper.
+    Entity partial{};
+    std::deque<Entity> queue{e};
+    while (!queue.empty()) {
+        const Entity cur = queue.front();
+        queue.pop_front();
+        if (cur != e) {
+            if (w.get<groom::GroomComponent>(cur)) return cur;
+            const std::string n = lower(entity_name(s, cur));
+            if (n == "head" || n.ends_with(":head") || n.ends_with("_head") || n.ends_with(" head")) return cur;
+            if (partial.is_null() && n.find("head") != std::string::npos && n.find("end") == std::string::npos &&
+                n.find("top") == std::string::npos)
+                partial = cur;
+        }
+        for (const Entity c : s.children(cur)) queue.push_back(c);
+    }
+    return partial.is_null() ? e : partial;
+}
+
+Entity Editor::add_hair(Entity e, HairLook look) {
+    Scene& s = active_scene();
+    const Entity target = hair_target(e);
+    if (target.is_null()) return {};
+    auto& w = s.world();
+    if (w.get<groom::GroomComponent>(target)) return target;
+    groom::register_components();
+    auto before = capture(s, {s.uuid(target)});
+    auto& g = w.add<groom::GroomComponent>(target);
+    apply_hair_look(g, look);
+    record_edit(std::format("Add Hair ({})", hair_look_name(look)), std::move(before));
+    hair_cache_.valid = false;
+    return target;
+}
+
+bool Editor::set_hair(Entity e, const groom::GroomComponent& hair, std::string label) {
+    Scene& s = active_scene();
+    auto* g = s.world().alive(e) ? s.world().get<groom::GroomComponent>(e) : nullptr;
+    if (!g) return false;
+    if (*g == hair) return true;
+    auto before = capture(s, {s.uuid(e)});
+    *g = hair;
+    record_edit(std::move(label), std::move(before));
+    return true;
+}
+
+const Editor::HairReport& Editor::hair_report(Entity e) {
+    static const HairReport kEmpty;
+    Scene& s = active_scene();
+    const auto* g = s.world().alive(e) ? s.world().get<groom::GroomComponent>(e) : nullptr;
+    if (!g) return kEmpty;
+    const Uuid id = s.uuid(e);
+    if (hair_cache_.valid && hair_cache_.id == id && hair_cache_.key == *g) return hair_cache_.report;
+    HairReport r;
+    const auto t0 = std::chrono::steady_clock::now();
+    const groom::Groom built = groom::build_component_groom(*g);
+    r.build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    r.total = groom::stats(built);
+    for (const groom::Layer& l : built.layers) {
+        HairRegionRow row;
+        row.region = std::string(groom::region_name(l.region));
+        row.guides = static_cast<std::uint32_t>(l.guides.size());
+        row.strands = static_cast<std::uint32_t>(l.strands.size());
+        row.points = row.strands * (l.style.segments + 1);
+        for (const groom::Guide& gd : l.guides) r.bytes += sizeof(groom::Guide) + gd.points.size() * sizeof(math::Vec3) * 3; // rest + sim
+        r.bytes += l.strands.size() * (sizeof(groom::Strand) + sizeof(math::Vec3));
+        r.bytes += static_cast<std::size_t>(row.points) * sizeof(math::Vec4);
+        r.regions.push_back(std::move(row));
+    }
+    const auto regions = groom::parse_regions(g->regions);
+    if (!g->enabled) r.warnings.emplace_back("Hair is turned off: it is not drawn or simulated.");
+    if (regions.empty())
+        r.warnings.emplace_back("No regions are ticked, so nothing grows.");
+    else if (built.layers.size() < regions.size())
+        r.warnings.emplace_back("Some regions grew no strands: raise Density or Head size.");
+    if (r.total.strands > 80000)
+        r.warnings.push_back(std::format("{} strands is heavy for laptops and phones: Low and Medium quality draw fewer, but "
+                                         "lower Density if this is a crowd character.",
+                                         r.total.strands));
+    const std::string n = lower(entity_name(s, e));
+    if (n.find("head") == std::string::npos)
+        r.warnings.emplace_back("This object is not a head joint. Hair grows on a built-in head shape centred on it; put it on the "
+                                "character's head so it follows the head.");
+    hair_cache_ = {id, *g, std::move(r), true};
+    return hair_cache_.report;
+}
+
+void Editor::draw_hair_panel() {
+    if (!show_hair_) return;
+    ImGui::SetNextWindowSize(ImVec2(400, 640), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(panel_title(Panel::Hair), &show_hair_)) {
+        ImGui::End();
+        return;
+    }
+    Scene& s = active_scene();
+    auto& w = s.world();
+    const Entity sel = selected();
+    if (sel.is_null() || !w.alive(sel)) {
+        (void)kit::empty_state(kit::Icon::Search, "Select a character",
+                               "Pick a character or object in the scene, then give it scalp hair, brows, lashes, a beard or fur.");
+        ImGui::End();
+        return;
+    }
+    const Entity e = hair_target(sel);
+    auto* g = w.get<groom::GroomComponent>(e);
+    ImGui::PushTextWrapPos(0);
+    if (!g) {
+        ImGui::TextColored(tk::kTextMuted, "%s has no hair yet.", entity_name(s, sel).c_str());
+        if (e != sel) ImGui::TextColored(tk::kInfo, "It goes on \"%s\" so it follows the head.", entity_name(s, e).c_str());
+        ImGui::PopTextWrapPos();
+        kit::section_label("Start from");
+        for (int i = 0; i < static_cast<int>(HairLook::Count); ++i) {
+            if (i % 3 != 0) ImGui::SameLine();
+            if (ImGui::Button(hair_look_name(static_cast<HairLook>(i)), ImVec2(118, 0))) {
+                const Entity t = add_hair(sel, static_cast<HairLook>(i));
+                if (!t.is_null() && t != sel) select(t);
+            }
+        }
+        ImGui::End();
+        return;
+    }
+    ImGui::PopTextWrapPos();
+    if (e != sel) {
+        ImGui::TextColored(tk::kInfo, "Hair on \"%s\"", entity_name(s, e).c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Select")) select(e);
+    }
+    groom::GroomComponent c = *g;
+    // Sliders write live and record one undo step per drag.
+    const auto track = [&](bool changed, const char* label) {
+        if (ImGui::IsItemActivated() && hair_drag_before_.empty()) hair_drag_before_ = capture(s, {s.uuid(e)});
+        if (changed) *g = c;
+        if (ImGui::IsItemDeactivatedAfterEdit() && !hair_drag_before_.empty()) {
+            record_edit(label, std::move(hair_drag_before_));
+            hair_drag_before_.clear();
+        } else if (ImGui::IsItemDeactivated()) {
+            hair_drag_before_.clear();
+        }
+    };
+
+    bool on = c.enabled;
+    if (kit::toggle("Show hair", &on)) {
+        c.enabled = on;
+        (void)set_hair(e, c, on ? "Hair On" : "Hair Off");
+    }
+
+    kit::section_label("Look");
+    for (int i = 0; i < static_cast<int>(HairLook::Count); ++i) {
+        if (i % 4 != 0) ImGui::SameLine();
+        if (ImGui::SmallButton(hair_look_name(static_cast<HairLook>(i)))) {
+            apply_hair_look(c, static_cast<HairLook>(i));
+            (void)set_hair(e, c, std::format("Hair Look: {}", hair_look_name(static_cast<HairLook>(i))));
+        }
+    }
+
+    kit::section_label("Regions");
+    for (std::size_t i = 0; i < kRegions.size(); ++i) {
+        if (i % 3 != 0) ImGui::SameLine(static_cast<float>(i % 3) * 120.0f);
+        bool has = has_region(c, kRegions[i]);
+        if (ImGui::Checkbox(kRegionLabels[i], &has)) {
+            c.regions = with_region(c, kRegions[i], has);
+            (void)set_hair(e, c, std::format("{} {}", has ? "Grow" : "Remove", kRegionLabels[i]));
+        }
+    }
+
+    kit::section_label("Colour");
+    for (std::size_t i = 0; i < std::size(kColors); ++i) {
+        if (i % 8 != 0) ImGui::SameLine();
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::ColorButton(kColors[i].name, display(kColors[i].tip), ImGuiColorEditFlags_NoTooltip, ImVec2(28, 28))) {
+            c.root_color = kColors[i].root;
+            c.tip_color = kColors[i].tip;
+            (void)set_hair(e, c, std::format("Hair Colour: {}", kColors[i].name));
+        }
+        kit::tooltip(kColors[i].name);
+        ImGui::PopID();
+    }
+    kit::begin_props();
+    const bool preset = c.root_color.a <= 0 && c.tip_color.a <= 0;
+    float root[3] = {c.root_color.r, c.root_color.g, c.root_color.b};
+    float tip[3] = {c.tip_color.r, c.tip_color.g, c.tip_color.b};
+    const ImGuiColorEditFlags cf = ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs;
+    bool ch = ImGui::ColorEdit3(kit::prop("Roots"), root, cf);
+    if (ch) c.root_color = {root[0], root[1], root[2], 1};
+    track(ch, "Hair Root Colour");
+    ch = ImGui::ColorEdit3(kit::prop("Tips"), tip, cf);
+    if (ch) c.tip_color = {tip[0], tip[1], tip[2], 1};
+    track(ch, "Hair Tip Colour");
+    kit::end_props();
+    if (preset)
+        ImGui::TextDisabled("Each region uses its natural colour; pick a swatch to dye it all.");
+    else if (ImGui::SmallButton("Use natural colours")) {
+        c.root_color.a = 0;
+        c.tip_color.a = 0;
+        (void)set_hair(e, c, "Hair Colour: Natural");
+    }
+
+    kit::section_label("Shape");
+    kit::begin_props();
+    track(ImGui::SliderFloat(kit::prop("Length"), &c.length_scale, 0.05f, 6.0f, "%.2fx", ImGuiSliderFlags_Logarithmic), "Hair Length");
+    kit::tooltip("Multiplies every region's natural length");
+    track(ImGui::SliderFloat(kit::prop("Density"), &c.density_scale, 0.05f, 3.0f, "%.2fx", ImGuiSliderFlags_Logarithmic),
+          "Hair Density");
+    kit::tooltip("Strands per square centimetre; the biggest cost");
+    track(ImGui::SliderFloat(kit::prop("Thickness"), &c.width_scale, 0.2f, 5.0f, "%.2fx", ImGuiSliderFlags_Logarithmic),
+          "Hair Thickness");
+    track(ImGui::SliderFloat(kit::prop("Curl"), &c.curl, 0.0f, 20.0f, c.curl > 0 ? "%.1f mm" : "straight"), "Hair Curl");
+    kit::tooltip("Curl radius. Brows and lashes stay straight.");
+    float head_cm = c.head_radius * 100.0f;
+    ch = ImGui::SliderFloat(kit::prop("Head size"), &head_cm, 2.0f, 40.0f, "%.1f cm radius");
+    if (ch) c.head_radius = head_cm / 100.0f;
+    track(ch, "Hair Head Size");
+    int seed = static_cast<int>(c.seed);
+    ch = ImGui::InputInt(kit::prop("Variation"), &seed);
+    if (ch) c.seed = static_cast<std::uint32_t>(std::max(seed, 0));
+    track(ch, "Hair Variation");
+    kit::end_props();
+
+    kit::section_label("Motion");
+    bool sim = c.simulate;
+    if (kit::toggle("Moves with the head and wind", &sim)) {
+        c.simulate = sim;
+        (void)set_hair(e, c, sim ? "Hair Simulation On" : "Hair Simulation Off");
+    }
+    kit::begin_props();
+    ImGui::BeginDisabled(!c.simulate);
+    track(ImGui::SliderFloat(kit::prop("Stiffness"), &c.stiffness, 0.0f, 4.0f, "%.2f"), "Hair Stiffness");
+    track(ImGui::SliderFloat(kit::prop("Gravity"), &c.gravity, 0.0f, 3.0f, "%.2fx"), "Hair Gravity");
+    track(ImGui::DragFloat3(kit::prop("Wind"), &c.wind.x, 0.02f, -20.0f, 20.0f, "%.2f"), "Hair Wind");
+    kit::tooltip("World-space wind in metres per second");
+    ImGui::EndDisabled();
+    kit::end_props();
+
+    if (experience_ != Experience::Guided) {
+        kit::section_label("Shading");
+        kit::begin_props();
+        track(ImGui::SliderFloat(kit::prop("Roughness"), &c.roughness, 0.05f, 1.0f, "%.2f"), "Hair Roughness");
+        track(ImGui::SliderFloat(kit::prop("Highlight shift"), &c.shift, -0.3f, 0.3f, "%.3f"), "Hair Highlight Shift");
+        track(ImGui::SliderFloat(kit::prop("Light through"), &c.scatter, 0.0f, 1.0f, "%.2f"), "Hair Scatter");
+        track(ImGui::SliderFloat(kit::prop("Detail distance"), &c.quality, 0.1f, 4.0f, "%.2fx", ImGuiSliderFlags_Logarithmic),
+              "Hair Detail Distance");
+        kit::tooltip("Full detail is kept while the head is 600 pixels tall times this; strands thin out below that");
+        kit::end_props();
+    }
+
+    // Cost, from the grown groom; not rebuilt while a slider is held.
+    if (hair_drag_before_.empty() || hair_cache_.valid) {
+        const HairReport& r = hair_drag_before_.empty() ? hair_report(e) : hair_cache_.report;
+        kit::section_label("Cost");
+        if (ImGui::BeginTable("##hair_cost", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+            ImGui::TableSetupColumn("Region");
+            ImGui::TableSetupColumn("Guides");
+            ImGui::TableSetupColumn("Strands");
+            ImGui::TableSetupColumn("Points");
+            ImGui::TableHeadersRow();
+            for (const HairRegionRow& row : r.regions) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(row.region.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%u", row.guides);
+                ImGui::TableNextColumn();
+                ImGui::Text("%u", row.strands);
+                ImGui::TableNextColumn();
+                ImGui::Text("%u", row.points);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::Text("%u strands, %u simulated guides, %s", r.total.strands, r.total.guides, bytes_text(r.bytes).c_str());
+        if (experience_ == Experience::Expert) ImGui::TextDisabled("Grown in %.1f ms on this machine", r.build_ms);
+        ImGui::PushTextWrapPos(0);
+        for (const std::string& warn : r.warnings) ImGui::TextColored(tk::kWarning, "%s", warn.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::End();
+}
+
+} // namespace victus::editor

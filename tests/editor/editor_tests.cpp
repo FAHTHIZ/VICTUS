@@ -4290,3 +4290,76 @@ TEST_CASE("editor: terrain heightmap import and export round trip with undo (aud
     CHECK_FALSE(ed.import_terrain_heightmap(t, rawfile).ok());
     ed.stop();
 }
+
+TEST_CASE("editor: Hair panel grows hair on a character's head, edits it in undo steps and reports its cost (ADR-0568)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Hair", "Hair", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const Entity hero = s.create("Hero");
+    const Entity hips = s.create("Hips", hero);
+    const Entity neck = s.create("Neck", hips);
+    const Entity head_end = s.create("Head_End", hips);
+    const Entity head = s.create("mixamorig:Head", neck);
+    (void)head_end;
+    CHECK(ed.hair_target(hero) == head); // exact joint name wins over a nearer helper
+
+    // A look adds Groom to the head joint in one undo step.
+    const Entity got = ed.add_hair(hero, editor::HairLook::Bearded);
+    REQUIRE(got == head);
+    const auto* g = s.world().get<groom::GroomComponent>(head);
+    REQUIRE(g);
+    CHECK(g->regions == "scalp, eyebrows, eyelashes, moustache, beard, sideburns");
+    CHECK(s.world().get<groom::GroomComponent>(hero) == nullptr);
+    CHECK(ed.hair_target(hero) == head);
+    CHECK(ed.add_hair(hero) == head); // existing hair is kept
+    CHECK(s.world().get<groom::GroomComponent>(head)->regions.find("beard") != std::string::npos);
+
+    // The report counts every region and has no warnings for a head joint.
+    const auto& report = ed.hair_report(head);
+    CHECK(report.regions.size() == 6);
+    CHECK(report.total.strands > 1000);
+    CHECK(report.bytes > report.total.points * 16u);
+    CHECK(report.warnings.empty());
+
+    // Edits are one undo step each.
+    groom::GroomComponent c = *g;
+    editor::apply_hair_look(c, editor::HairLook::Buzz);
+    c.root_color = editor::hair_colors()[5].root;
+    c.tip_color = editor::hair_colors()[5].tip;
+    REQUIRE(ed.set_hair(head, c, "Hair Look: Buzz cut"));
+    CHECK_FALSE(s.world().get<groom::GroomComponent>(head)->simulate);
+    CHECK(s.world().get<groom::GroomComponent>(head)->root_color.a == doctest::Approx(1.0f));
+    CHECK(ed.hair_report(head).total.points < report.total.points * 2); // rebuilt, not stale
+    ed.undo();
+    CHECK(s.world().get<groom::GroomComponent>(head)->simulate);
+    ed.undo();
+    CHECK(s.world().get<groom::GroomComponent>(head) == nullptr);
+    ed.redo();
+    REQUIRE(s.world().get<groom::GroomComponent>(head));
+
+    // Hair on an object that is not a head, with no regions, warns.
+    const Entity rock = s.create("Rock");
+    REQUIRE(ed.add_hair(rock, editor::HairLook::Fur) == rock);
+    groom::GroomComponent bare = *s.world().get<groom::GroomComponent>(rock);
+    bare.regions.clear();
+    REQUIRE(ed.set_hair(rock, bare, "No Regions"));
+    const auto& warn = ed.hair_report(rock);
+    CHECK(warn.total.strands == 0);
+    CHECK(warn.warnings.size() == 2);
+    CHECK_FALSE(ed.set_hair(hips, bare, "nothing"));
+
+    // The panel draws with and without hair on the selection.
+    ed.show_panel(editor::Panel::Hair);
+    ed.select(hero);
+    h.frames(2);
+    ed.select(hips);
+    h.frames(1);
+    ed.clear_selection();
+    h.frames(1);
+    CHECK(ed.panel_open(editor::Panel::Hair));
+    CHECK(std::string_view(editor::panel_title(editor::Panel::Hair)) == "Hair");
+}

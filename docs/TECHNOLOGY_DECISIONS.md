@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0568: Hair panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Strand hair (ADR-0367..0371) had no Studio tool. The Systems catalogue listed Strand Hair with no panel, and the only way in was the generic Inspector, where regions are a comma-separated string, colours are linear RGBA whose alpha turns the override on, and nothing shows what a groom costs. `docs/GROOM.md` listed "Studio groom panel: preview, stats, LOD and sim controls, validation, profiling" as planned.
+
+**Decision.**
+- A new Hair panel (Window > Tools, the Characters workspace, Systems > Strand Hair) works on the selection. `Editor::hair_target` searches the selection breadth-first for its head joint: an entity named `head`, `*:head`, `*_head` or `* head`, or failing that one whose name contains "head" but not "end" or "top". Hair added to a character goes where the runtime attaches and simulates it.
+- Looks (`HairLook`: Short, Long, Curly, Buzz cut, Bearded, Brows & lashes, Fur) set regions, length, density, curl, stiffness and simulation. Region checkboxes rebuild the region list in a fixed order. Eight colour swatches (`hair_colors()`) and root and tip pickers set the colour, and "Use natural colours" returns to the per-region presets. Shape, motion and shading sliders cover the rest.
+- Every button or checkbox is one undo step (`set_hair`). Sliders write the component live and record one step per drag, with the state captured when the drag starts.
+- Cost: `hair_report` grows the groom the runtime would grow (`build_component_groom`), cached until the component changes and not rebuilt during a drag. It lists guides, strands and points per region, total memory and growth time, and warns when hair is off, no regions are ticked, a region grew nothing, there are more than 80 000 strands (a bearded head at default density is about 57 000), or the hair is not on a head joint.
+
+**Evidence.** `editor: Hair panel grows hair on a character's head, edits it in undo steps and reports its cost (ADR-0568)` in `victus_editor_tests`.
+
+**Consequences.**
+- Hair still grows on the procedural head shape of `head_radius`, not the character's own scalp mesh (KNOWN_LIMITATIONS). The panel makes this visible through Head size and the head-joint warning but does not fix it.
+- There is no in-panel preview viewport, no guide comb or cut brushes and no per-frame live LOD readout yet; the scene viewport is the preview.
+
 ### ADR-0567: Viewport view modes for surface data and lighting
 
 **Status:** Accepted (2026-12-21).
