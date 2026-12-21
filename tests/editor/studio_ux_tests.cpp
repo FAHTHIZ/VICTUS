@@ -4027,6 +4027,65 @@ TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse inval
     CHECK(s.world().get<animation::AnimatorComponent>(robot)->controller.empty());
 }
 
+TEST_CASE("studio controller editor: the Events section adds, moves and deletes clip markers and saves them (ADR-0579)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "CtrlEvents", "CtrlEvents", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    const std::string path = s.world().get<animation::AnimatorComponent>(robot)->controller;
+    h.ed->select(robot);
+    h.ed->show_animation_tab(true);
+    h.frames(3);
+    REQUIRE(h.ed->edited_controller() != nullptr);
+    const animation::Controller& c0 = *h.ed->edited_controller();
+    // The default state's clip (or its first blend point's) gets two events.
+    const animation::ControllerState& st = c0.states[static_cast<std::size_t>(c0.default_state)];
+    const std::string clip = st.motion == animation::MotionType::Clip ? st.clip : st.points.front().clip;
+    REQUIRE_FALSE(clip.empty());
+    const std::size_t before = c0.markers.size();
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        return animation::add_marker(c, clip, animation::unique_marker_name(c, clip, "Footstep"), 0.25f).ok() ? Status{}
+                                                                                                             : make_error(ErrorCode::InvalidArgument, "add_marker");
+    }).ok());
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        return animation::add_marker(c, clip, animation::unique_marker_name(c, clip, "Footstep"), 0.75f).ok() ? Status{}
+                                                                                                             : make_error(ErrorCode::InvalidArgument, "add_marker");
+    }).ok());
+    h.frames(2); // draws the Events strip and list
+    CHECK(h.ed->controller_events_drawn() == animation::clip_markers(*h.ed->edited_controller(), clip).size());
+    CHECK(h.ed->controller_events_drawn() >= 2);
+    CHECK(h.ed->controller_problem().empty());
+
+    // Moving, renaming and deleting are undoable controller edits.
+    const std::size_t second = h.ed->edited_controller()->markers.size() - 1;
+    REQUIRE(h.ed->edit_controller([&](animation::Controller& c) {
+        animation::ControllerMarker m = c.markers[second];
+        m.name = "Land";
+        m.at = 0.9f;
+        return animation::set_marker(c, second, m);
+    }).ok());
+    CHECK(h.ed->edited_controller()->markers[second].name == "Land");
+    CHECK(h.ed->undo_controller_edit());
+    CHECK(h.ed->edited_controller()->markers[second].name == "Footstep 2");
+    CHECK(h.ed->redo_controller_edit());
+    CHECK_FALSE(h.ed->edit_controller([&](animation::Controller& c) { return animation::remove_marker(c, 999); }).ok());
+
+    REQUIRE(h.ed->save_controller().ok());
+    auto text = fs::read_text(h.dir / "CtrlEvents" / "assets" / path, 1u << 20);
+    REQUIRE(text);
+    auto reparsed = animation::Controller::parse(*text, path);
+    REQUIRE(reparsed);
+    REQUIRE((*reparsed)->markers.size() == before + 2);
+    bool land = false;
+    for (const auto& m : (*reparsed)->markers) land = land || (m.clip == clip && m.name == "Land" && std::abs(m.at - 0.9f) < 1e-4f);
+    CHECK(land);
+    h.frames(1);
+}
+
 TEST_CASE("studio controller editor: layers, the bone-mask picker and layer states (ADR-0489)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

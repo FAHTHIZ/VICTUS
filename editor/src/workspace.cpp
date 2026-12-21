@@ -96,6 +96,8 @@ const char* window_id(Panel p) noexcept {
         return "Physics";
     case Panel::Gameplay:
         return "Gameplay";
+    case Panel::VersionControl:
+        return "Version Control";
     case Panel::Count:
         break;
     }
@@ -168,6 +170,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Buses, volumes, mute and solo, and every sound source in the scene";
     case Panel::World:
         return "Large worlds: streaming sources, partition cells, cities and traffic";
+    case Panel::VersionControl:
+        return "Changed files, what changed in each scene, commit and pull (git), and scene merging";
     case Panel::Gameplay:
         return "Game rules (score, lives, time), tags and attributes such as health, with effects to try during Play";
     case Panel::Physics:
@@ -323,6 +327,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_physics_;
     case Panel::Gameplay:
         return &show_gameplay_;
+    case Panel::VersionControl:
+        return &show_version_control_;
     default:
         return nullptr;
     }
@@ -502,7 +508,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
                  bottom);
-        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
+        dock_all({Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -599,7 +605,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
                  bottom);
-        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins}, right);
+        dock_all({Panel::GettingStarted, Panel::ProjectSettings, Panel::History, Panel::Plugins, Panel::VersionControl}, right);
         dock_all({Panel::Viewport, Panel::GraphEditor, Panel::AssetStore, Panel::BehaviorTreeEditor, Panel::UiEditor}, center);
         break;
     }
@@ -629,7 +635,7 @@ void Editor::draw_window_menu() {
     ImGui::TextDisabled("Tools");
     for (Panel p : {Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer, Panel::World, Panel::Animation, Panel::Sequencer,
                     Panel::GraphEditor, Panel::BehaviorTreeEditor, Panel::UiEditor, Panel::MaterialEditor, Panel::TilePalette,
-                    Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History})
+                    Panel::TerrainTools, Panel::InputActions, Panel::Gameplay, Panel::StringTables, Panel::Plugins, Panel::ProjectSettings, Panel::History, Panel::VersionControl})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");

@@ -379,6 +379,71 @@ Status set_graph_position(Controller& c, std::int32_t state, math::Vec2 at) {
     return {};
 }
 
+namespace {
+Status check_marker(const ControllerMarker& m) {
+    if (m.clip.empty()) return invalid("a marker needs a clip");
+    if (m.name.empty()) return invalid("a marker needs a name");
+    if (m.name.size() > 256) return invalid("marker names are limited to 256 bytes");
+    const bool has_at = m.at >= 0, has_time = m.time >= 0;
+    if (has_at == has_time) return invalid("a marker needs exactly one of a normalized position or a time");
+    if (has_at && !(m.at <= 1)) return invalid("a marker position must be between 0 and 1");
+    if (has_time && !std::isfinite(m.time)) return invalid("a marker time must be finite");
+    return {};
+}
+} // namespace
+
+float marker_position(const ControllerMarker& m, float duration) noexcept {
+    if (m.at >= 0) return m.at;
+    if (duration > 0 && m.time >= 0) return std::min(1.0f, m.time / duration);
+    return 0;
+}
+
+std::vector<std::size_t> clip_markers(const Controller& c, std::string_view clip) {
+    std::vector<std::size_t> r;
+    for (std::size_t i = 0; i < c.markers.size(); ++i)
+        if (c.markers[i].clip == clip) r.push_back(i);
+    std::stable_sort(r.begin(), r.end(), [&](std::size_t a, std::size_t b) {
+        const ControllerMarker& x = c.markers[a];
+        const ControllerMarker& y = c.markers[b];
+        // Time markers sort after normalized ones only when their kinds differ.
+        if ((x.at >= 0) != (y.at >= 0)) return x.at >= 0;
+        return x.at >= 0 ? x.at < y.at : x.time < y.time;
+    });
+    return r;
+}
+
+std::string unique_marker_name(const Controller& c, std::string_view clip, std::string_view base) {
+    return unique(base, [&](std::string_view n) {
+        return std::any_of(c.markers.begin(), c.markers.end(), [&](const ControllerMarker& m) { return m.clip == clip && m.name == n; });
+    });
+}
+
+Result<std::size_t> add_marker(Controller& c, std::string_view clip, std::string_view name, float at) {
+    if (c.markers.size() >= Controller::kMaxMarkers) return make_error(ErrorCode::LimitExceeded, "animation controller: too many markers");
+    ControllerMarker m;
+    m.clip = std::string(clip);
+    m.name = std::string(name);
+    m.at = std::isfinite(at) ? std::clamp(at, 0.0f, 1.0f) : -1.0f;
+    if (auto st = check_marker(m); !st) return st.error();
+    c.markers.push_back(std::move(m));
+    return c.markers.size() - 1;
+}
+
+Status set_marker(Controller& c, std::size_t marker, const ControllerMarker& value) {
+    if (marker >= c.markers.size()) return invalid("no such marker");
+    ControllerMarker m = value;
+    if (m.at >= 0) m.at = std::min(m.at, 1.0f);
+    if (auto st = check_marker(m); !st) return st;
+    c.markers[marker] = std::move(m);
+    return {};
+}
+
+Status remove_marker(Controller& c, std::size_t marker) {
+    if (marker >= c.markers.size()) return invalid("no such marker");
+    c.markers.erase(c.markers.begin() + static_cast<std::ptrdiff_t>(marker));
+    return {};
+}
+
 Status validate(const Controller& c) {
     auto r = Controller::from_json(c.to_json(), c.name);
     if (!r) return r.error();

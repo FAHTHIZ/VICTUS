@@ -12,6 +12,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace victus::animation {
 
@@ -72,6 +73,18 @@ inline constexpr math::Vec2 kGraphNodeSize{150.0f, 44.0f};
 [[nodiscard]] math::Vec2 graph_position(const Controller& c, std::int32_t state);
 [[nodiscard]] math::Vec2 any_state_position(const Controller& c);
 Status set_graph_position(Controller& c, std::int32_t state, math::Vec2 at); // state -1 = Any State
+
+// Clip markers (ADR-0579): named events fired when playback passes a point of a clip (ADR-0321).
+// They belong to the whole controller, so layers see them too. Positions are normalized (`at`,
+// 0..1) or seconds (`time`); set_marker keeps whichever form the marker uses.
+[[nodiscard]] std::vector<std::size_t> clip_markers(const Controller& c, std::string_view clip); // indices into c.markers, by position
+[[nodiscard]] std::string unique_marker_name(const Controller& c, std::string_view clip, std::string_view base);
+Result<std::size_t> add_marker(Controller& c, std::string_view clip, std::string_view name, float at);
+Status set_marker(Controller& c, std::size_t marker, const ControllerMarker& value);
+Status remove_marker(Controller& c, std::size_t marker);
+// Normalized position of a marker in a clip of `duration` seconds (time markers are divided by
+// it; 0 when unknown).
+[[nodiscard]] float marker_position(const ControllerMarker& m, float duration) noexcept;
 
 // The checks a load runs (Controller::from_json(to_json())).
 Status validate(const Controller& c);

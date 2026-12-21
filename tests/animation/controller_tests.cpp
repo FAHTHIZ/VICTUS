@@ -877,3 +877,45 @@ TEST_CASE("controller edit: graph positions are saved, optional and validated (A
     REQUIRE_FALSE(bad);
     CHECK(bad.error().message.find("states[0]") != std::string::npos);
 }
+
+TEST_CASE("controller edit: clip markers add, move, rename, delete and round-trip (ADR-0579)") {
+    Controller c = editable();
+    CHECK(unique_marker_name(c, "Run", "Footstep") == "Footstep");
+    auto a = add_marker(c, "Run", "Footstep", 0.5f);
+    REQUIRE(a.ok());
+    CHECK(unique_marker_name(c, "Run", "Footstep") == "Footstep 2");
+    CHECK(unique_marker_name(c, "Idle", "Footstep") == "Footstep"); // names are per clip
+    auto b = add_marker(c, "Run", "Footstep 2", 1.5f);              // clamped to the clip end
+    REQUIRE(b.ok());
+    CHECK(c.markers[*b].at == doctest::Approx(1.0f));
+    auto t = add_marker(c, "Run", "Early", 0.1f);
+    REQUIRE(t.ok());
+    CHECK(clip_markers(c, "Run") == std::vector<std::size_t>{*t, *a, *b});
+    CHECK(clip_markers(c, "Idle").empty());
+    CHECK_FALSE(add_marker(c, "", "x", 0).ok());
+    CHECK_FALSE(add_marker(c, "Run", "", 0).ok());
+    CHECK_FALSE(add_marker(c, "Run", std::string(300, 'n'), 0).ok());
+    round_trips(c);
+
+    // Time markers keep their form; their position is relative to the clip duration.
+    ControllerMarker m = c.markers[*a];
+    m.at = -1;
+    m.time = 0.25f;
+    REQUIRE(set_marker(c, *a, m).ok());
+    CHECK(marker_position(c.markers[*a], 1.0f) == doctest::Approx(0.25f));
+    CHECK(marker_position(c.markers[*a], 0.0f) == 0.0f);
+    m.at = 0.5f; // both forms
+    CHECK_FALSE(set_marker(c, *a, m).ok());
+    m.at = -1;
+    m.time = -1; // neither
+    CHECK_FALSE(set_marker(c, *a, m).ok());
+    CHECK_FALSE(set_marker(c, 99, m).ok());
+    round_trips(c);
+
+    REQUIRE(remove_marker(c, *t).ok());
+    CHECK_FALSE(remove_marker(c, 99).ok());
+    CHECK(c.markers.size() == 2);
+    round_trips(c);
+    auto doc = c.to_json();
+    CHECK(doc["markers"].size() == 2);
+}

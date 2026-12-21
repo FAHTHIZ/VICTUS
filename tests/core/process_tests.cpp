@@ -93,6 +93,46 @@ TEST_CASE("process: exit codes, partial output and missing programs") {
     CHECK(process::find_executable("sh"));
 }
 
+TEST_CASE("process: read_to_end returns all output including a last line without a newline") {
+    auto child = process::ChildProcess::spawn({{"sh", "-c", "printf 'a\\nb\\n\\nlast'; exit 0"}});
+    REQUIRE(child);
+    auto& c = *child.value();
+    auto first = c.read_line(5000);
+    REQUIRE(first);
+    CHECK(first->value() == "a");
+    auto rest = c.read_to_end(5000);
+    REQUIRE(rest);
+    REQUIRE(rest->has_value());
+    CHECK(**rest == "b\n\nlast");
+    CHECK(c.wait(5000) == 0);
+
+    // A child that keeps its output open times out and keeps what arrived.
+    auto slow = process::ChildProcess::spawn({{"cat"}});
+    REQUIRE(slow);
+    REQUIRE((*slow)->write("partial"));
+    auto none = (*slow)->read_to_end(50);
+    REQUIRE(none);
+    CHECK_FALSE(none->has_value());
+    (*slow)->close_stdin();
+    auto all = (*slow)->read_to_end(5000);
+    REQUIRE(all);
+    CHECK(all->value() == "partial");
+
+    process::LaunchOptions joined{{"sh", "-c", "echo out; echo err >&2; echo out2"}};
+    joined.stderr_to_stdout = true;
+    auto both = process::ChildProcess::spawn(joined);
+    REQUIRE(both);
+    auto text = (*both)->read_to_end(5000);
+    REQUIRE(text);
+    CHECK(text->value() == "out\nerr\nout2\n");
+
+    process::LaunchOptions limited{{"sh", "-c", "printf '0123456789'"}};
+    limited.max_line_bytes = 4;
+    auto big = process::ChildProcess::spawn(limited);
+    REQUIRE(big);
+    CHECK_FALSE((*big)->read_to_end(5000));
+}
+
 TEST_CASE("process: writing to a dead child is an error, not SIGPIPE") {
     auto child = process::ChildProcess::spawn({{"sh", "-c", "exit 0"}});
     REQUIRE(child);

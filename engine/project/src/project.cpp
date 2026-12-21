@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "victus/project/project.hpp"
+#include "victus/project/vcs.hpp"
 
 #include "victus/core/build_info.hpp"
 #include "victus/script/api.hpp"
@@ -372,6 +373,7 @@ Result<Project> Project::create(const fs::Path& directory, std::string_view name
     if (!scene_path) return std::move(scene_path).error();
     VICTUS_TRY_STATUS(starter.save_file(*scene_path));
     VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / ".gitignore", kGitIgnore));
+    if (auto attributes = ensure_gitattributes(p.root_); !attributes) return std::move(attributes).error(); // ADR-0578
     VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / "README.md", readme(name, it->display_name)));
     VICTUS_TRY_STATUS(write_script_editor_support(p.root_));
     VICTUS_TRY_STATUS(p.save());
