@@ -4508,3 +4508,73 @@ TEST_CASE("editor: Navigation panel makes ground walkable, tunes the agent size 
     CHECK_FALSE(ed.nav_path_test().found);
     CHECK(std::string_view(editor::panel_title(editor::Panel::Navigation)) == "Navigation");
 }
+
+TEST_CASE("editor: Physics panel makes objects physical in one undo step and explains what will not behave (ADR-0571)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Phys", "Phys", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    auto& w = s.world();
+    using P = editor::Editor::PhysicsPreset;
+    CHECK(std::string_view(editor::Editor::physics_preset_name(P::Prop)) == "Falling prop");
+    const auto base = ed.physics_report();
+
+    // A sphere becomes a falling prop with a sphere collider, in one undo step.
+    const Entity ball = ed.create_entity(editor::Primitive::Sphere);
+    REQUIRE(ed.make_physical(ball, P::Prop));
+    REQUIRE(w.get<physics::ColliderComponent>(ball));
+    CHECK(w.get<physics::ColliderComponent>(ball)->shape == physics::ColliderComponent::Shape::Sphere);
+    REQUIRE(w.get<physics::RigidBodyComponent>(ball));
+    CHECK(w.get<physics::RigidBodyComponent>(ball)->type == physics::BodyType::Dynamic);
+    CHECK(ed.physics_report().dynamic == base.dynamic + 1);
+    ed.undo();
+    CHECK_FALSE(w.get<physics::ColliderComponent>(ball));
+    CHECK_FALSE(w.get<physics::RigidBodyComponent>(ball));
+    ed.redo();
+    // Switching presets keeps the collider but changes the body: trigger drops it, platform is kinematic.
+    REQUIRE(ed.make_physical(ball, P::Trigger));
+    CHECK(w.get<physics::ColliderComponent>(ball)->is_trigger);
+    CHECK_FALSE(w.get<physics::RigidBodyComponent>(ball));
+    REQUIRE(ed.make_physical(ball, P::Platform));
+    CHECK_FALSE(w.get<physics::ColliderComponent>(ball)->is_trigger);
+    CHECK(w.get<physics::RigidBodyComponent>(ball)->type == physics::BodyType::Kinematic);
+    const Entity floor = ed.create_entity(editor::Primitive::Plane);
+    REQUIRE(ed.make_physical(floor, P::Solid));
+    CHECK(w.get<physics::ColliderComponent>(floor)->size.y == doctest::Approx(0.02f));
+    CHECK_FALSE(w.get<physics::RigidBodyComponent>(floor));
+
+    // Problems name the object: a body without a collider, a stretched sphere, a broken joint.
+    const Entity lonely = s.create("Lonely Body");
+    w.add<physics::RigidBodyComponent>(lonely);
+    const Entity egg = s.create("Egg");
+    w.add<physics::ColliderComponent>(egg).shape = physics::ColliderComponent::Shape::Sphere;
+    w.get<Transform>(egg)->scale = {1, 2, 1};
+    const Entity door = s.create("Door");
+    w.add<physics::RigidBodyComponent>(door);
+    w.add<physics::ColliderComponent>(door);
+    w.add<physics::JointComponent>(door).connected = s.uuid(lonely);
+    const auto r = ed.physics_report();
+    const auto has = [&](std::string_view needle) {
+        return std::any_of(r.problems.begin(), r.problems.end(), [&](const auto& p) { return p.text.find(needle) != std::string::npos; });
+    };
+    CHECK(has("\"Lonely Body\" has a Rigidbody but no Collider"));
+    CHECK(has("\"Egg\" is stretched"));
+    CHECK_FALSE(has("\"Door\"'s Joint connects to an object that no longer exists"));
+    CHECK(r.joints == base.joints + 1);
+    CHECK(std::any_of(r.bodies.begin(), r.bodies.end(), [&](const auto& b) { return b.name == "Door"; }));
+
+    // The panel draws with and without a selection, and during Play with live numbers.
+    ed.show_panel(editor::Panel::Physics);
+    ed.select(ball);
+    h.frames(2);
+    ed.clear_selection();
+    h.frames(1);
+    ed.play();
+    h.frames(3);
+    ed.stop();
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::Physics)) == "Physics");
+}

@@ -60,6 +60,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Physics panel (ADR-0571):** presets fit colliders to unit primitives and whole meshes; there is no simulate-while-editing drop test, mass or centre-of-mass view, or joint gizmo.
 - **Navigation panel (ADR-0570):** edits the scene's single NavMeshSurface, so there is one agent size per scene. NavLinks are counted but not placed from the panel, and there are no area costs to paint.
 - **Face panel (ADR-0569):** Preview face needs an Animator on the character; there is no voice-clip picker, authored expression poses, expression timeline track or per-blend-shape view.
 - **Hair panel (ADR-0568):** hair still grows on a procedural head shape sized by Head size, not the character's own scalp; there is no in-panel preview, comb or cut brush, or live LOD readout.

@@ -263,6 +263,7 @@ enum class Panel : std::uint8_t {
     Hair,         // ADR-0568
     Face,         // ADR-0569
     Navigation,   // ADR-0570
+    Physics,      // ADR-0571
     Count
 };
 static_assert(static_cast<int>(Panel::Count) <= 64, "open-panel masks are 64-bit");
@@ -1592,6 +1593,32 @@ public:
     [[nodiscard]] const NavPathTest& nav_path_test() const noexcept { return nav_path_; }
     void clear_nav_path_test() noexcept { nav_path_ = {}; }
     [[nodiscard]] std::vector<std::string> nav_problems();
+    // Physics panel (ADR-0571). make_physical gives an object a collider fitted to its mesh and,
+    // for props and platforms, a body, as one undo step (Solid: a static collider; Prop: a
+    // dynamic body; Trigger: an overlap-only zone; Platform: a kinematic body scripts move).
+    // physics_report counts the scene's physics objects and lists what will not behave.
+    enum class PhysicsPreset : std::uint8_t { Solid, Prop, Trigger, Platform };
+    [[nodiscard]] static const char* physics_preset_name(PhysicsPreset p) noexcept;
+    bool make_physical(scene::Entity e, PhysicsPreset preset);
+    struct PhysicsReport {
+        std::uint32_t dynamic{0}, kinematic{0}, static_bodies{0}, static_colliders{0}, triggers{0};
+        std::uint32_t joints{0}, characters{0}, vehicles{0}, cloths{0};
+        std::uint32_t bodies_2d{0}, colliders_2d{0}, characters_2d{0};
+        struct Body {
+            Uuid id;
+            std::string name;
+            physics::BodyType type{physics::BodyType::Dynamic};
+            float mass{0};
+            bool two_d{false};
+        };
+        std::vector<Body> bodies; // dynamic and kinematic bodies, 3D then 2D
+        struct Problem {
+            Uuid id;
+            std::string text;
+        };
+        std::vector<Problem> problems;
+    };
+    [[nodiscard]] PhysicsReport physics_report();
     // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
@@ -2286,6 +2313,8 @@ private:
     NavPathTest nav_path_;
     math::Vec3 nav_from_{0, 0, 0}, nav_to_{5, 0, 5};
     std::vector<EntityState> nav_drag_before_;
+    bool show_physics_{false};
+    void draw_physics_panel();
     void start_play(std::uint64_t seed, bool networked = false);
     [[nodiscard]] Status start_hosting();
     void draw_network();

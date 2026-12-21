@@ -92,6 +92,8 @@ const char* window_id(Panel p) noexcept {
         return "Face";
     case Panel::Navigation:
         return "Navigation";
+    case Panel::Physics:
+        return "Physics";
     case Panel::Count:
         break;
     }
@@ -164,6 +166,8 @@ const char* panel_hint(Panel p) noexcept {
         return "Buses, volumes, mute and solo, and every sound source in the scene";
     case Panel::World:
         return "Large worlds: streaming sources, partition cells, cities and traffic";
+    case Panel::Physics:
+        return "What collides and falls: bodies, colliders, triggers and joints, one-click physics for the selection and problems";
     case Panel::Navigation:
         return "Where AI characters can walk: the navmesh, its agent size, test paths and every agent";
     case Panel::Face:
@@ -311,6 +315,8 @@ bool* Editor::panel_flag(Panel p) noexcept {
         return &show_face_;
     case Panel::Navigation:
         return &show_navigation_;
+    case Panel::Physics:
+        return &show_physics_;
     default:
         return nullptr;
     }
@@ -485,7 +491,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
         dock(Panel::GettingStarted, left_bottom);
         dock_all({Panel::Hierarchy, Panel::Place}, left);
         dock_all({Panel::Inspector, Panel::TerrainTools, Panel::TilePalette, Panel::MaterialEditor, Panel::AiDebugger,
-                  Panel::Navigation, Panel::InputActions},
+                  Panel::Navigation, Panel::Physics, Panel::InputActions},
                  right);
         dock_all({Panel::Assets, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Animation, Panel::Sequencer, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::AudioMixer, Panel::World, Panel::Systems, Panel::StringTables},
@@ -582,7 +588,7 @@ void Editor::build_layout(unsigned int dockspace_id, Layout l) {
                                                           : Panel::Inspector;
         dock(main_tool, right);
         dock_all({Panel::Inspector, Panel::MaterialEditor, Panel::Environment, Panel::CharacterCreator, Panel::Hair, Panel::Face, Panel::AudioMixer,
-                  Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation},
+                  Panel::TerrainTools, Panel::TilePalette, Panel::InputActions, Panel::AiDebugger, Panel::Navigation, Panel::Physics},
                  right);
         dock_all({Panel::Assets, Panel::Animation, Panel::Sequencer, Panel::Console, Panel::Problems, Panel::ImportQueue, Panel::Profiler,
                   Panel::Network, Panel::ScriptDebugger, Panel::Systems},
@@ -621,7 +627,7 @@ void Editor::draw_window_menu() {
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Debug");
-    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::Navigation})
+    for (Panel p : {Panel::Systems, Panel::Profiler, Panel::Network, Panel::AiDebugger, Panel::Navigation, Panel::Physics})
         item(p);
     ImGui::Separator();
     ImGui::TextDisabled("Learn");
