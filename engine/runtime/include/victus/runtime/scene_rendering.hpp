@@ -260,6 +260,8 @@ public:
     // with it by surface_shader(); nullptr when it has none or failed (the material then uses the
     // built-in vertex stage).
     [[nodiscard]] const render::SurfaceVertexStage* surface_vertex_stage(const Uuid& uuid);
+    // True when the compiled surface shader's code has no `discard` (false while compiling or failed).
+    [[nodiscard]] bool surface_shader_never_discards(const Uuid& uuid);
     // The named parameters and textures a compiled surface shader declares (ADR-0171); nullptr
     // when it failed to compile.
     [[nodiscard]] const render::SurfaceDeclarations* surface_declarations(const Uuid& uuid);
@@ -427,6 +429,7 @@ private:
     std::unordered_map<Uuid, Result<rhi::ShaderHandle>, UuidHash> shaders_;
     std::unordered_map<Uuid, std::unique_ptr<render::SurfaceVertexStage>, UuidHash> vertex_stages_;
     std::unordered_map<Uuid, render::SurfaceDeclarations, UuidHash> shader_declarations_;
+    std::unordered_map<Uuid, bool, UuidHash> shader_never_discards_;
     struct PendingShader; // a surface-shader compile on a worker job
     std::unordered_map<Uuid, std::shared_ptr<PendingShader>, UuidHash> pending_shaders_;
     std::unique_ptr<jobs::Counter> shader_jobs_{std::make_unique<jobs::Counter>()};

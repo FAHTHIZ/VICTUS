@@ -127,7 +127,8 @@ void pack_material(const Material& m, SceneRenderer::MaterialSignature& sig) noe
     w[n++] = (m.double_sided ? 1u : 0u) | (m.unlit ? 2u : 0u) | (m.cast_shadows ? 4u : 0u) | (m.nearest_filter ? 8u : 0u) |
              (m.vertex_alpha_coverage_mask ? 16u : 0u) | (m.shadow_only ? 32u : 0u) | (m.triplanar ? 64u : 0u) | (m.triplanar_object ? 128u : 0u) |
              (std::uint32_t{static_cast<std::uint8_t>(m.blend)} << 8) | (static_cast<std::uint32_t>(m.shader_texture_count) << 16) |
-             (m.reflection_only ? 1u << 24 : 0u) | (m.main_only ? 1u << 25 : 0u) | (m.hair ? 1u << 26 : 0u);
+             (m.reflection_only ? 1u << 24 : 0u) | (m.main_only ? 1u << 25 : 0u) | (m.hair ? 1u << 26 : 0u) |
+             (m.surface_never_discards ? 1u << 27 : 0u);
     w[n++] = m.surface_shader.index;
     w[n++] = m.surface_shader.generation;
     const auto stage = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(m.vertex_stage));
@@ -172,7 +173,8 @@ bool same_material(const Material& a, const Material& b) noexcept {
            a.metallic_roughness_texture == b.metallic_roughness_texture && a.normal_texture == b.normal_texture &&
            a.emissive_texture == b.emissive_texture && a.double_sided == b.double_sided && a.unlit == b.unlit &&
            a.cast_shadows == b.cast_shadows && a.uv_scale == b.uv_scale && a.uv_offset == b.uv_offset &&
-           a.nearest_filter == b.nearest_filter && a.surface_shader == b.surface_shader && a.vertex_stage == b.vertex_stage &&
+           a.nearest_filter == b.nearest_filter && a.surface_shader == b.surface_shader && a.surface_never_discards == b.surface_never_discards &&
+           a.vertex_stage == b.vertex_stage &&
            a.shader_texture_count == b.shader_texture_count && a.shader_textures == b.shader_textures &&
            std::equal(a.shader_params.begin(), a.shader_params.end(), b.shader_params.begin(),
                       [](const Vec4& x, const Vec4& y) { return x.x == y.x && x.y == y.y && x.z == y.z && x.w == y.w; }) &&
@@ -5231,7 +5233,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     // never discards (vertex-only shaders, the starter foliage).
                     // Cross-fading draws (ADR-0184) dither in the main pass, so they are left out too.
                     const SurfaceVertexStage* vx = d->material->vertex_stage;
-                    const bool may_discard = d->material->surface_shader && msaa <= 1 && !(vx && !vx->fragment_may_discard);
+                    // A surface shader that never discards (house plaster, floors) must be here: SSAO
+                    // reads this depth, and a wall missing from it lets the AO see what stands behind.
+                    const bool never_discards = vx ? !vx->fragment_may_discard : d->material->surface_never_discards;
+                    const bool may_discard = d->material->surface_shader && msaa <= 1 && !never_discards;
                     if (d->material->alpha_cutoff > 0.0f || may_discard || d->lod_fade != 0.0f) continue;
                     rhi::PipelineHandle want = d->skinned ? (d->material->double_sided ? skin_prepass_double_ : skin_prepass_cull_)
                                                           : (d->material->double_sided ? prepass_double_ : prepass_cull_);
