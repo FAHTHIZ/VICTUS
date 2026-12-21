@@ -153,7 +153,7 @@ Status Editor::commit_material_edit() {
     if (material_editing_.is_nil()) return make_error(ErrorCode::InvalidArgument, "no material open");
     if (material_edit_ == material_saved_) return {}; // e.g. a slider released where it started
     VICTUS_TRY_STATUS(save_material(material_editing_, material_edit_));
-    material_undo_.push_back(std::move(material_saved_));
+    material_undo_.push_back(material_saved_);
     if (material_undo_.size() > kMaterialUndoLimit) material_undo_.erase(material_undo_.begin());
     material_redo_.clear();
     material_saved_ = material_edit_;
@@ -183,12 +183,12 @@ bool Editor::material_undo() {
         return false;
     }
     material_undo_.pop_back();
-    material_redo_.push_back(std::move(material_saved_));
+    material_redo_.push_back(material_saved_);
     // Instances show inherited values; re-resolve so they match the parent as it is now.
     if (target.is_instance())
-        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = std::move(*fresh);
+        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = *fresh;
     material_saved_ = target;
-    material_edit_ = std::move(target);
+    material_edit_ = target;
     return true;
 }
 
@@ -200,11 +200,11 @@ bool Editor::material_redo() {
         return false;
     }
     material_redo_.pop_back();
-    material_undo_.push_back(std::move(material_saved_));
+    material_undo_.push_back(material_saved_);
     if (target.is_instance())
-        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = std::move(*fresh);
+        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = *fresh;
     material_saved_ = target;
-    material_edit_ = std::move(target);
+    material_edit_ = target;
     return true;
 }
 

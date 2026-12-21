@@ -124,6 +124,7 @@ struct EyesState {
     BlinkTimer blink;
     bool force_blink{false};
     bool seeded{false};
+    std::uint32_t seeded_with{0}; // EyesComponent::seed at seeding (0: from the UUID)
     std::uint32_t rng{1};
     // gaze
     bool has_gaze{false};
@@ -575,10 +576,16 @@ EyesStats apply_eyes(Scene& scene, AnimationSystem& sys, float dt, std::uint32_t
     world.each<EyesComponent, EyesState>([&](Entity e, EyesComponent& c, EyesState& st) {
         st.frame = frame;
         const EyeBias bias = st.bias_frame == frame ? st.bias : EyeBias{};
-        if (!st.seeded) {
+        // A changed seed (Inspector, script, or set after the first update) restarts the random
+        // streams, so a fixed seed always gives the same blinks and glances.
+        if (!st.seeded || st.seeded_with != c.seed) {
             st.rng = c.seed ? c.seed : static_cast<std::uint32_t>(UuidHash{}(scene.uuid(e)) | 1u);
+            const std::uint32_t blinks = st.blink.count;
+            st.blink = {};
+            st.blink.count = blinks;
             st.blink.rng = st.rng * 2654435761u + 1u;
             st.seeded = true;
+            st.seeded_with = c.seed;
         }
         // Distant characters (skeleton LOD easing detail joints out) drop their eyes with it.
         const float target_fade = c.enabled ? std::clamp(sys.detail(scene, e), 0.0f, 1.0f) : 0.0f;

@@ -476,6 +476,8 @@ TEST_CASE("compute: scheduler routing, limits, retries and cancellation with a f
                 Job other = j;
                 other.id = "ffffffffffffffffffffffff";
                 write_fake_result(other, s);
+                // Windows cannot rename a directory onto an existing one (POSIX replaces it if empty).
+                std::filesystem::remove_all(s.outputs_dir(j.id));
                 std::filesystem::rename(s.outputs_dir(other.id), s.outputs_dir(j.id));
                 return {};
             }

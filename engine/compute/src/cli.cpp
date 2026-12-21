@@ -59,7 +59,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
         else return usage_text(err), 2;
     }
     if (i >= a.size()) return usage_text(err), 2;
-    const std::string cmd = a[i++];
+    const std::string& cmd = a[i++];
     const auto rest = [&](std::size_t k) -> const std::string* { return i + k < a.size() ? &a[i + k] : nullptr; };
 
     JobStore store(store_dir);
