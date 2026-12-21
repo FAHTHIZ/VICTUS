@@ -282,25 +282,48 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     ImGui::SameLine();
     if (kit::icon_button("snap", kit::Icon::Magnet, gizmo_.snap ? "Snapping on (hold Ctrl while dragging to invert)"
                                                                 : "Snapping off (hold Ctrl while dragging to snap)",
-                         gizmo_.snap))
+                         gizmo_.snap)) {
         gizmo_.snap = !gizmo_.snap;
+        save_preferences();
+    }
     ImGui::SameLine();
-    if (kit::icon_button("steps", kit::Icon::Gear, "Snap steps and gizmo visibility")) ImGui::OpenPopup("##snapsteps");
+    if (kit::icon_button("steps", kit::Icon::Gear, "Snap steps, grid and gizmo visibility")) ImGui::OpenPopup("##snapsteps");
     ImGui::PopStyleVar();
     if (ImGui::BeginPopup("##snapsteps")) {
         kit::heading("Snap steps", tk::kTypeBody);
         ImGui::SetNextItemWidth(120);
         ImGui::DragFloat("Move", &gizmo_.steps.translate, 0.01f, 0.001f, 1000.0f, "%.3f");
+        bool changed = ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetNextItemWidth(120);
         ImGui::DragFloat("Rotate (deg)", &gizmo_.steps.rotate_degrees, 0.5f, 0.1f, 180.0f, "%.1f");
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetNextItemWidth(120);
         ImGui::DragFloat("Scale", &gizmo_.steps.scale, 0.005f, 0.001f, 10.0f, "%.3f");
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
         gizmo_.steps.translate = std::max(gizmo_.steps.translate, 0.001f);
         gizmo_.steps.rotate_degrees = std::max(gizmo_.steps.rotate_degrees, 0.1f);
         gizmo_.steps.scale = std::max(gizmo_.steps.scale, 0.001f);
         ImGui::Separator();
+        kit::heading("Grid", tk::kTypeBody);
+        GridSettings g = grid_;
+        bool grid_changed = ImGui::Checkbox("Show grid", &g.visible);
+        ImGui::SetNextItemWidth(120);
+        ImGui::DragFloat("Spacing (m)", &g.spacing, 0.01f, 0.01f, 100.0f, "%.2f");
+        grid_changed |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetNextItemWidth(120);
+        ImGui::DragFloat("Size (m)", &g.half_size, 0.5f, 0.01f, 5000.0f, "%.1f");
+        grid_changed |= ImGui::IsItemDeactivatedAfterEdit();
+        kit::tooltip("Distance from the centre to the edge. At most 200 cells per side are drawn.");
+        grid_changed |= ImGui::Checkbox("Follow camera", &g.follow_camera);
+        kit::tooltip("Centre the grid under the camera so it never runs out while you move around");
+        grid_ = clamp_grid(g); // live while dragging; saved when the drag ends
+        if (grid_changed) set_grid(grid_);
+        if (ImGui::Button("Snap Move to grid")) match_snap_to_grid();
+        kit::tooltip("Set the Move snap step to the grid spacing so objects land on grid lines");
+        ImGui::Separator();
         ImGui::Checkbox("Show gizmo", &gizmo_.visible);
         ImGui::EndPopup();
+        if (changed) save_preferences();
     }
 }
 

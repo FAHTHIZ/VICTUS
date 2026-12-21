@@ -60,6 +60,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
+- **Grid and snap settings (ADR-0563):** the grid is one colour on the ground plane (no major lines, distance fade, or 2D/vertical planes) and draws at most 200 cells per side, so a fine spacing limits its size; snapping rounds gizmo drags to steps only, with no vertex or surface snapping.
 - **String Tables window (ADR-0562):** plural forms are separate rows (`coins.one`, `coins.other`) rather than one plural-aware row; keys cannot be renamed (delete and re-add); there is no CSV, PO or XLIFF import/export and no translator comments. A table that does not parse is read-only until fixed in a text editor.
 - **Play > Language and pseudo-localization (ADR-0561):** the chosen language lasts for the Studio session only and is not saved. Pseudo text only shows Latin-style expansion and missing keys; it does not exercise right-to-left layout, CJK glyph coverage or line breaking. In-editor network clients start in the chosen language but do not follow a change made during Play. The Studio's own interface is not translated.
 - **Material Editor undo (ADR-0514):** the history covers the open material only; switching materials, closing the project or the file changing outside Studio clears it, and material steps are not listed in Edit > Undo History. Tested on Linux with lavapipe only.

@@ -4425,6 +4425,78 @@ TEST_CASE("studio: Preferences window changes and remembers every Studio setting
     CHECK(text.value().find("autosave_seconds") == std::string::npos);
 }
 
+TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (ADR-0563, audit E5)") {
+    using G = editor::Editor::GridSettings;
+    // Clamping: spacing in [0.01, 100], at most kMaxGridCells cells per side, NaN falls back.
+    G g = editor::Editor::clamp_grid(G{true, 0.0f, 1e9f, true});
+    CHECK(g.spacing == doctest::Approx(0.01f));
+    CHECK(g.half_size == doctest::Approx(0.01f * editor::Editor::kMaxGridCells * 0.5f));
+    g = editor::Editor::clamp_grid(G{true, std::nanf(""), std::nanf(""), false});
+    CHECK(g.spacing == doctest::Approx(1.0f));
+    CHECK(g.half_size == doctest::Approx(20.0f));
+    g = editor::Editor::clamp_grid(G{true, 5.0f, 1.0f, false});
+    CHECK(g.half_size == doctest::Approx(5.0f)); // never smaller than one cell
+    // Follow camera: centred on the target rounded to whole cells, on the ground.
+    const math::Vec3 c = editor::Editor::grid_center(G{true, 2.0f, 20.0f, true}, {3.1f, 7.0f, -4.9f});
+    CHECK(c.x == doctest::Approx(4.0f));
+    CHECK(c.y == doctest::Approx(0.0f));
+    CHECK(c.z == doctest::Approx(-4.0f));
+
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Grid", "Grid", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    CHECK(ed.grid_settings().visible);
+    CHECK(ed.grid_settings().spacing == doctest::Approx(1.0f));
+    CHECK(ed.grid_settings().half_size == doctest::Approx(20.0f));
+
+    ed.set_grid(G{true, 0.25f, 10.0f, true});
+    ed.match_snap_to_grid();
+    CHECK(ed.gizmo_settings().steps.translate == doctest::Approx(0.25f));
+    ed.gizmo_settings().snap = true;
+    ed.gizmo_settings().steps.rotate_degrees = 45.0f;
+    ed.save_snap_preferences();
+    ed.camera().target = {50.0f, 0.0f, -30.0f};
+    h.frames(2); // the grid draws around the camera at the new spacing
+    ed.set_grid(G{false, 0.25f, 10.0f, true});
+    h.frames(1); // and not at all when hidden
+    {
+        auto text = fs::read_text(ed.preferences_file());
+        REQUIRE(text);
+        auto doc = json::parse(text.value());
+        REQUIRE(doc);
+        CHECK_FALSE(doc.value()["grid"]["visible"].as_bool(true));
+        CHECK(doc.value()["grid"]["spacing"].as_float(0) == doctest::Approx(0.25f));
+        CHECK(doc.value()["snap"]["enabled"].as_bool(false));
+    }
+
+    // A later session starts with the same grid and snap steps.
+    editor::EditorOptions o;
+    o.recent_file = h.dir / "recent.json";
+    o.default_project_dir = h.dir;
+    o.diagnostics_dir = h.dir / "diagnostics";
+    h.ed.reset();
+    auto e = editor::Editor::create(*gpu().ctx, *h.ui, nullptr, nullptr, o);
+    REQUIRE(e);
+    h.ed = std::move(e).value();
+    h.ed->set_viewport_size_override(320, 180);
+    CHECK_FALSE(h.ed->grid_settings().visible);
+    CHECK(h.ed->grid_settings().spacing == doctest::Approx(0.25f));
+    CHECK(h.ed->grid_settings().half_size == doctest::Approx(10.0f));
+    CHECK(h.ed->gizmo_settings().snap);
+    CHECK(h.ed->gizmo_settings().steps.translate == doctest::Approx(0.25f));
+    CHECK(h.ed->gizmo_settings().steps.rotate_degrees == doctest::Approx(45.0f));
+
+    // Reset Preferences puts the default grid and snap back.
+    h.ed->reset_preferences();
+    CHECK(h.ed->grid_settings().visible);
+    CHECK(h.ed->grid_settings().spacing == doctest::Approx(1.0f));
+    CHECK_FALSE(h.ed->gizmo_settings().snap);
+    CHECK(h.ed->gizmo_settings().steps.translate == doctest::Approx(0.5f));
+}
+
 TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)") {
     VICTUS_REQUIRE_GPU_OR_SKIP();
     Studio h;

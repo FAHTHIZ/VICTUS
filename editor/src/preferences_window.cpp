@@ -32,6 +32,9 @@ void Editor::reset_preferences() {
     set_code_editor_command({});
     autosave_seconds_ = std::max(options_.autosave_seconds, 0.0f);
     autosave_preference_set_ = false;
+    grid_ = GridSettings{};
+    gizmo_.snap = false;
+    gizmo_.steps = gizmo::Snap{};
     save_preferences();
     notify("Preferences reset to the defaults");
 }

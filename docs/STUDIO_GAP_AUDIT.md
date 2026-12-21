@@ -96,7 +96,7 @@ How to read the tables:
 | # | Feature | Unity | Unreal | Godot | VICTUS status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
 | E4 | Copy, paste and reset component values | Yes ([Use components](https://docs.unity3d.com/Manual/UsingComponents.html)) | Yes | Yes | **Has** (2026-12-20). Right-click a component header: Copy, Paste Values, Reset (`editor/src/component_clipboard.cpp`); test `editor: copy, paste and reset component values (audit E4)` |paste component\|reset component"`) | P1 | S |
-| E5 | Grid and snap settings, vertex and surface snapping | Yes ([Grid snapping](https://docs.unity3d.com/Manual/GridSnapping.html)) | Yes | Yes | **Partial.** Gizmo snap toggle with steps (`editor/include/victus/editor/editor.hpp` ~1577, `editor/include/victus/editor/gizmo.hpp` `snap_value`), Drop to Floor; the ground grid is fixed at 20 m / 1 m (`editor/src/editor.cpp:1881`); no vertex snap (`rg -i "vertex snap"` empty) | P1 | M |
+| E5 | Grid and snap settings, vertex and surface snapping | Yes ([Grid snapping](https://docs.unity3d.com/Manual/GridSnapping.html)) | Yes | Yes | **Grid and snap settings done (ADR-0563, 2026-12-21):** grid spacing, size, visibility and follow-camera in the viewport gear menu, Snap Move to Grid, all saved in Studio preferences (`editor/src/gizmo_tool.cpp`, test `studio: grid size, spacing and snap steps are settings that persist (ADR-0563, audit E5)`); vertex and surface snap still missing. Was **Partial.** Gizmo snap toggle with steps (`editor/include/victus/editor/editor.hpp` ~1577, `editor/include/victus/editor/gizmo.hpp` `snap_value`), Drop to Floor; the ground grid is fixed at 20 m / 1 m (`editor/src/editor.cpp:1881`); no vertex snap (`rg -i "vertex snap"` empty) | P1 | M |
 | E6 | Search the scene by component or type | Yes ([Unity Search](https://docs.unity3d.com/Manual/search-overview.html)) | Yes | Yes | **Done (2026-12-20).** Hierarchy search takes `t:Light` / `type:script` terms next to name words (`editor/src/hierarchy_search.cpp`); the Assets panel and a cross-panel search are not covered | P2 | S |
 | E7 | Several viewports (split / quad view) | Yes (several Scene views) | Yes | Yes | **Missing.** One `Viewport` window (`editor/src/panels.cpp:37`); camera bookmarks exist (`editor/src/camera_bookmarks.cpp`) | P2 | M |
 | E8 | Game view resolution and aspect presets, device simulator | Yes ([Device Simulator](https://docs.unity3d.com/Manual/device-simulator.html)) | Yes | Yes | **Done for sizes (ADR-0511, 2026-12-20).** Viewport bar picker: 7 aspect ratios and 8 fixed resolutions applied in Play (`editor/src/game_view.cpp`). No device simulator yet (safe areas, notches, DPI, touch emulation) | P1 | M |
@@ -220,7 +220,7 @@ Ranked by daily usability and reliability for teams (lost work, wrong results, s
 9. **A2** Animation event markers in Studio, `engine/animation/include/victus/animation/animation.hpp:61`. M.
 10. **T1** Heightmap import/export, `engine/terrain/include/victus/terrain/terrain.hpp`. S.
 11. **E8** Game view resolution and aspect presets, `editor/src/panels.cpp` ~1220. M.
-12. **E5** Grid size and snap settings, vertex snap, `editor/src/editor.cpp:1881`. M.
+12. **E5** Grid size and snap settings done (ADR-0563); vertex snap remains. M.
 13. **T3** Foliage species palette, `engine/terrain/src/foliage.cpp`, `docs/VEGETATION.md`. M.
 14. **E14** Editor extension API for panels and inspectors, `engine/plugin/include/victus/plugin/victus_plugin.h:151`. L.
 15. **A1** Keyframe clip editor for character animation, `editor/src/animation_panel.cpp`. L.
