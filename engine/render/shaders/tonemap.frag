@@ -65,6 +65,7 @@ vec3 reinhard(vec3 c) {
     float l = luma(c);
     return c / (1.0 + l);
 }
+vec3 from_srgb(vec3 s) { return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)); }
 vec3 to_srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
 // Integer hash (PCG-ish) -> [0, 1); stable across GPUs, no texture needed.
@@ -132,11 +133,17 @@ void main() {
         p = clamp(p + vec3(n * w), 0.0, 1.0);
         c = p * p;
     }
+    // Output dither (ADR-0564): triangular noise of one 8-bit step in display (sRGB) space, so dark
+    // gradients do not band and the grain above is not rounded away in the shadows. Applied in
+    // sRGB and decoded again when the target encodes sRGB itself.
+    uvec3 dq = uvec3(uvec2(gl_FragCoord.xy), uint(post.params4.w) + 104729u);
+    float dn = (hash13(dq) + hash13(dq + uvec3(0u, 0u, 15485863u)) - 1.0) / 255.0;
+    vec3 ds = clamp(to_srgb(c) + vec3(dn), 0.0, 1.0);
     if (post.params3.y > 0.5) {
-        vec3 s = to_srgb(c);
+        vec3 s = ds;
         out_color = vec4(s, dot(s, vec3(0.299, 0.587, 0.114)));
         return;
     }
-    if (post.params.z > 0.5) c = to_srgb(c);
+    c = post.params.z > 0.5 ? ds : from_srgb(ds);
     out_color = vec4(c, 1.0);
 }
