@@ -55,7 +55,7 @@ constexpr SystemInfo kSystems[] = {
     {"Animation & Characters", "Motion Matching", "animation", "Picks animation frames from a database to match the desired motion", Maturity::Experimental,
      {"MotionMatching", nullptr}, Panel::Animation, "Animation"},
     {"Animation & Characters", "Faces", "animation", "Expressions, eyes that look at targets, and lip sync from audio", Maturity::Usable,
-     {"Expression", "Eyes", "LipSync", nullptr}, kNone, nullptr},
+     {"Expression", "Eyes", "LipSync", nullptr}, Panel::Face, "Face"},
     {"Animation & Characters", "MIMIC Humans", "human", "Parametric humans from sliders (body, face, proportions), rigged to the VICTUS Humanoid", Maturity::Experimental,
      {"BodyShape", nullptr}, Panel::CharacterCreator, "Character Creator"},
     {"Animation & Characters", "Strand Hair", "groom", "Strand-based hair and fur with guide simulation and LOD", Maturity::Experimental,

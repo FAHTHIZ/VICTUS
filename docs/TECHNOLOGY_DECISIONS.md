@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0569: Face panel in Studio
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** MIMIC faces (Expression ADR-0364, Eyes ADR-0362, lip sync ADR-0349) were reachable only through the generic Inspector: emotions were a free-text field ("happy 0.6, surprised 0.3"), reactions and lines worked only from scripts during Play, and the Systems catalogue listed Faces with no tool. `docs/DIGITAL_HUMANS.md` listed "Studio preview" as open.
+
+**Decision.**
+- A new Face panel (Window > Tools, the Characters workspace, Systems > Faces) works on the character the selection belongs to: `Editor::face_root` is the nearest of the selection and its ancestors with a face component, or failing that an Animator. "Bring Face to Life" adds whichever of Expression, Eyes and LipSync are missing as one undo step.
+- Emotion buttons for every `animation::emotion_names()` entry, a second emotion and a mix amount (`face_emotion_mix` writes "a 0.70, b 0.30"), and intensity, change time, asymmetry and idle-motion controls. Eyes: a look-at picker (characters, cameras and root objects), attend tag, blink rate, glance range, head follow and gaze aversion. Every change is one undo step, and sliders record one step per drag.
+- Preview face runs the face live while editing through the existing Animation preview (`begin_animation_preview`), so blinks, glances, emotion changes, reactions (`face_react`) and typed lines (`face_say`) can be seen without pressing Play. Face weights and face state are runtime-only components, and the Animation preview already restores transforms. Ending the preview, which also happens when the window closes, Play starts or another preview takes over, puts the LipSync component back, so nothing a preview does is saved. During Play the same controls act on the running face.
+- A "Now" readout shows the dominant emotion and how settled it is, the playing reaction, blinks and glances, and the line's phonemes, and warns when the character has no face blend shapes.
+
+**Evidence.** `editor: Face panel sets emotions, previews reactions and lines live, and the preview leaves no trace (ADR-0569)` in `victus_editor_tests`.
+
+**Consequences.**
+- Preview needs an Animator on the character, as the Animation preview does; MIMIC and starter characters have one.
+- There is no voice-clip picker yet (scripts can pass `voice`), no authored expression poses or timeline tracks, and no per-blend-shape view.
+
 ### ADR-0568: Hair panel in Studio
 
 **Status:** Accepted (2026-12-21).

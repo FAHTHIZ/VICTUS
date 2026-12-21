@@ -4363,3 +4363,72 @@ TEST_CASE("editor: Hair panel grows hair on a character's head, edits it in undo
     CHECK(ed.panel_open(editor::Panel::Hair));
     CHECK(std::string_view(editor::panel_title(editor::Panel::Hair)) == "Hair");
 }
+
+TEST_CASE("editor: Face panel sets emotions, previews reactions and lines live, and the preview leaves no trace (ADR-0569)") {
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "Face", "Face", "3d").ok());
+    h.frames(2);
+    auto& ed = *h.ed;
+    Scene& s = ed.edit_scene();
+    const Entity hero = s.create("Hero");
+    (void)s.world().add<animation::AnimatorComponent>(hero);
+    const Entity head = s.create("Head", s.create("Neck", hero));
+    CHECK(ed.face_root(head) == hero);
+
+    CHECK(editor::face_emotion_mix("happy", "", 0.5f) == "happy");
+    CHECK(editor::face_emotion_mix("happy", "sad", 0.0f) == "happy");
+    CHECK(editor::face_emotion_mix("happy", "sad", 1.0f) == "sad");
+    CHECK(editor::face_emotion_mix("happy", "surprised", 0.3f) == "happy 0.70, surprised 0.30");
+
+    // One undo step adds all three face components to the character root.
+    REQUIRE(ed.add_face(head) == hero);
+    CHECK(s.world().get<animation::ExpressionComponent>(hero));
+    CHECK(s.world().get<animation::EyesComponent>(hero));
+    CHECK(s.world().get<animation::LipSyncComponent>(hero));
+    CHECK(ed.face_root(head) == hero);
+    ed.undo();
+    CHECK_FALSE(s.world().get<animation::ExpressionComponent>(hero));
+    CHECK_FALSE(s.world().get<animation::LipSyncComponent>(hero));
+    ed.redo();
+    REQUIRE(s.world().get<animation::ExpressionComponent>(hero));
+
+    REQUIRE(ed.set_face_emotion(hero, editor::face_emotion_mix("happy", "surprised", 0.3f), 1.4f));
+    CHECK(s.world().get<animation::ExpressionComponent>(hero)->emotion == "happy 0.70, surprised 0.30");
+    CHECK(s.world().get<animation::ExpressionComponent>(hero)->intensity == doctest::Approx(1.4f));
+    ed.undo();
+    CHECK(s.world().get<animation::ExpressionComponent>(hero)->emotion == "neutral");
+    CHECK_FALSE(ed.set_face_emotion(head, "happy"));
+
+    // Reactions and lines need the live preview.
+    CHECK_FALSE(ed.face_say(hero, "Hello"));
+    CHECK_FALSE(ed.face_react(hero, "nod"));
+    REQUIRE(ed.begin_face_preview(hero));
+    CHECK(ed.face_previewing());
+    CHECK(ed.face_say(hero, "Hello there."));
+    CHECK(s.world().get<animation::LipSyncComponent>(hero)->playing);
+    CHECK(s.world().get<animation::LipSyncComponent>(hero)->text == "Hello there.");
+    CHECK(ed.face_react(hero, "nod"));
+    CHECK_FALSE(ed.face_react(hero, "no-such-reaction"));
+    ed.show_panel(editor::Panel::Face);
+    ed.select(head);
+    h.frames(3);
+    CHECK(ed.face_previewing());
+    ed.end_face_preview();
+    CHECK_FALSE(ed.face_previewing());
+    CHECK_FALSE(s.world().get<animation::LipSyncComponent>(hero)->playing);
+    CHECK(s.world().get<animation::LipSyncComponent>(hero)->text.empty());
+
+    // Closing the window ends a running preview; the panel draws without a face too.
+    REQUIRE(ed.begin_face_preview(hero));
+    ed.set_panel_open(editor::Panel::Face, false);
+    h.frames(1);
+    CHECK_FALSE(ed.face_previewing());
+    ed.show_panel(editor::Panel::Face);
+    ed.select(s.create("Rock"));
+    h.frames(1);
+    ed.clear_selection();
+    h.frames(1);
+    CHECK(std::string_view(editor::panel_title(editor::Panel::Face)) == "Face");
+}
