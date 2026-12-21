@@ -271,6 +271,7 @@ void Editor::close_project() {
     graph_ = {};
     graph_diags_.clear();
     graph_undo_.clear();
+    clear_material_history();
     graph_redo_.clear();
     graph_dirty_ = false;
     show_graph_editor_ = false;
@@ -378,9 +379,19 @@ std::size_t Editor::apply_asset_changes(const runtime::HotReloadReport& changes)
             if (const auto* rec = db_->find_path(m))
                 if (auto text = fs::read_text(db_->source_path(*rec)); text && fnv1a64(*text) == it->second) continue; // our own save
         notify("Reloaded material " + m);
-        // Edited outside the editor: the open material (or one of its parents) changed.
+        // Edited outside the editor: the open material (or one of its parents) changed. Its own
+        // file changing ends its undo history, so undo cannot overwrite the outside edit (ADR-0514).
+        if (db_ && !material_editing_.is_nil())
+            if (const auto* open_rec = db_->find(material_editing_); open_rec && open_rec->path == m) {
+                if (material_can_undo() || material_can_redo())
+                    notify("Material Editor undo history cleared: " + m + " changed outside Studio");
+                clear_material_history();
+            }
         if (show_material_editor_ && db_ && !material_editing_.is_nil() && !material_dirty_)
-            if (auto fresh = db_->resolve_material(material_editing_); fresh) material_edit_ = *fresh;
+            if (auto fresh = db_->resolve_material(material_editing_); fresh) {
+                material_edit_ = *fresh;
+                material_saved_ = *fresh;
+            }
     }
     for (const auto& sh : changes.shaders) {
         // Report compile errors right away (the viewport falls back to built-in PBR meanwhile).

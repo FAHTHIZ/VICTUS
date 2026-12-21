@@ -2,7 +2,8 @@
 // Material assets in the editor: creating .vmat files, assigning them to mesh renderers (undoable)
 // and the Material Editor window, which edits one material file with live viewport feedback.
 // Material files are project assets, not scene data: their edits are saved to disk directly and are
-// not part of scene undo (like prefab files).
+// not part of scene undo (like prefab files). The Material Editor keeps its own undo history of
+// saved states instead (audit E13, ADR-0514).
 #include "victus/editor/editor.hpp"
 #include "widgets.hpp"
 
@@ -130,10 +131,80 @@ bool Editor::set_editing_material_shader(const Uuid& shader) {
         if (!rec || rec->kind != assets::AssetKind::Shader) return false;
     }
     material_edit_.shader = shader;
-    if (auto st = save_material(material_editing_, material_edit_); !st) {
+    if (material_edit_.is_instance()) material_edit_.overrides |= assets::field_bit(assets::MaterialField::Shader);
+    if (auto st = commit_material_edit(); !st) {
         notify("Material save failed: " + st.error().message, true);
         return false;
     }
+    return true;
+}
+
+namespace {
+constexpr std::size_t kMaterialUndoLimit = 128;
+} // namespace
+
+void Editor::clear_material_history() noexcept {
+    material_undo_.clear();
+    material_redo_.clear();
+}
+
+Status Editor::commit_material_edit() {
+    material_dirty_ = false;
+    if (material_editing_.is_nil()) return make_error(ErrorCode::InvalidArgument, "no material open");
+    if (material_edit_ == material_saved_) return {}; // e.g. a slider released where it started
+    VICTUS_TRY_STATUS(save_material(material_editing_, material_edit_));
+    material_undo_.push_back(std::move(material_saved_));
+    if (material_undo_.size() > kMaterialUndoLimit) material_undo_.erase(material_undo_.begin());
+    material_redo_.clear();
+    material_saved_ = material_edit_;
+    return {};
+}
+
+bool Editor::edit_material(const std::function<void(assets::MaterialAsset&)>& edit) {
+    if (!db_ || material_editing_.is_nil() || !edit) return false;
+    if (material_dirty_) (void)commit_material_edit(); // a held slider's value is its own step
+    const assets::MaterialAsset before = material_saved_;
+    edit(material_edit_);
+    if (material_edit_ == before) return false;
+    if (auto st = commit_material_edit(); !st) {
+        notify("Material save failed: " + st.error().message, true);
+        return false;
+    }
+    return true;
+}
+
+bool Editor::material_undo() {
+    if (!db_ || material_editing_.is_nil()) return false;
+    if (material_dirty_) (void)commit_material_edit();
+    if (material_undo_.empty()) return false;
+    assets::MaterialAsset target = material_undo_.back();
+    if (auto st = save_material(material_editing_, target); !st) {
+        notify("Material undo failed: " + st.error().message, true);
+        return false;
+    }
+    material_undo_.pop_back();
+    material_redo_.push_back(std::move(material_saved_));
+    // Instances show inherited values; re-resolve so they match the parent as it is now.
+    if (target.is_instance())
+        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = std::move(*fresh);
+    material_saved_ = target;
+    material_edit_ = std::move(target);
+    return true;
+}
+
+bool Editor::material_redo() {
+    if (!db_ || material_editing_.is_nil() || material_redo_.empty()) return false;
+    assets::MaterialAsset target = material_redo_.back();
+    if (auto st = save_material(material_editing_, target); !st) {
+        notify("Material redo failed: " + st.error().message, true);
+        return false;
+    }
+    material_redo_.pop_back();
+    material_undo_.push_back(std::move(material_saved_));
+    if (target.is_instance())
+        if (auto fresh = db_->resolve_material(material_editing_); fresh) target = std::move(*fresh);
+    material_saved_ = target;
+    material_edit_ = std::move(target);
     return true;
 }
 
@@ -162,25 +233,45 @@ void Editor::open_material_editor(const Uuid& asset) {
         m = db_->load_material(asset);
         if (!m) return;
     }
+    if (material_editing_ != asset) clear_material_history();
     material_editing_ = asset;
     material_edit_ = *m;
+    material_saved_ = *m;
     material_dirty_ = false;
     show_material_editor_ = true;
 }
 
 void Editor::draw_material_editor() {
+    material_focused_ = false;
     if (!show_material_editor_) return;
     ImGui::SetNextWindowSize(ImVec2(430, 620), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Material Editor", &show_material_editor_)) {
         ImGui::End();
         return;
     }
+    material_focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     const assets::AssetRecord* rec = db_ && !material_editing_.is_nil() ? db_->find(material_editing_) : nullptr;
     if (!rec || rec->kind != assets::AssetKind::Material) {
         ImGui::TextDisabled("Double-click a material in Assets, or use Assets > New Material.");
         ImGui::End();
         return;
     }
+    // Material shortcuts (the scene's Ctrl+Z / Ctrl+Y are suppressed while this window has focus).
+    if (material_focused_ && !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive()) {
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) (void)material_undo();
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
+            (void)material_redo();
+    }
+    ImGui::BeginDisabled(!material_can_undo());
+    if (ImGui::SmallButton("Undo")) (void)material_undo();
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Undo the last material change (Ctrl+Z while this window has focus)");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!material_can_redo());
+    if (ImGui::SmallButton("Redo")) (void)material_redo();
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Redo (Ctrl+Y)");
+    ImGui::SameLine();
     ImGui::TextUnformatted(rec->path.c_str());
     assets::MaterialAsset& m = material_edit_;
     bool changed = false;
@@ -537,9 +628,9 @@ void Editor::draw_material_editor() {
     material_dirty_ |= changed;
     // Save once the user lets go of a slider/colour (not on every drag step); the viewport updates
     // from the saved file, so what you see is what ships.
+    // Each save is one Material Editor undo step.
     if (material_dirty_ && !ImGui::IsAnyItemActive()) {
-        if (auto st = save_material(material_editing_, m); !st) notify("Material save failed: " + st.error().message, true);
-        material_dirty_ = false;
+        if (auto st = commit_material_edit(); !st) notify("Material save failed: " + st.error().message, true);
     }
     ImGui::End();
 }
