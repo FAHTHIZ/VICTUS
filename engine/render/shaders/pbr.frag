@@ -454,7 +454,16 @@ vec4 ssgi_gather(vec3 p, vec3 n, vec3 fallback) {
     vec3 t2 = cross(n, t1);
     vec3 origin = p + n * 0.03;
     vec3 sum = vec3(0.0);
+    float wsum = 0.0;
     float hits = 0.0;
+    // Firefly suppression (after Karis 2014, "High quality temporal supersampling"): rays are
+    // averaged with weights 1 / (1 + luma / scale), scale four times the probe irradiance the pixel
+    // would have had (exposure-free: the history is scene-referred), so one ray in four that strikes
+    // a lamp shade cannot make a shadowed pixel flash white for a frame; a ray's share saturates at
+    // about 4x the ambient. TAA at weight 0.1 never averaged those out: in shadow beside a lamp
+    // they read as glitter on cloth and chrome (Mary, T4 mary_close).
+    const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
+    float inv_scale = 1.0 / (4.0 * dot(fallback, kLuma) + 1e-4);
     for (int i = 0; i < rays; ++i) {
         // Rotated stratified samples: ray i gets its own sector of the disc (golden-ratio offsets).
         float a = fract(u0 + float(i) * 0.618034);
@@ -482,10 +491,12 @@ vec4 ssgi_gather(vec3 p, vec3 n, vec3 fallback) {
             }
             t_prev = t;
         }
-        sum += radiance;
+        float w = 1.0 / (1.0 + dot(radiance, kLuma) * inv_scale);
+        sum += radiance * w;
+        wsum += w;
     }
     float inv = 1.0 / float(rays);
-    return vec4(mix(fallback, sum * inv, clamp(gp.z, 0.0, 4.0)), hits * inv);
+    return vec4(mix(fallback, sum / max(wsum, 1e-6), clamp(gp.z, 0.0, 4.0)), hits * inv);
 }
 #endif
 // Karis' analytic approximation of the split-sum environment BRDF (mobile). FP32 in every variant:
