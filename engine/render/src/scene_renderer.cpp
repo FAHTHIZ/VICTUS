@@ -2871,17 +2871,18 @@ void SceneRenderer::box(const Aabb& bx, Color color) {
     for (int i = 0; i < 24; i += 2) line(v[e[i]], v[e[i + 1]], color);
 }
 
-void SceneRenderer::grid(float half, float spacing, Color color) {
+void SceneRenderer::grid(float half, float spacing, Color color, Vec3 center) {
     if (spacing <= 0) return;
     // Lines are emitted as short segments: long lines that cross the camera plane are clipped
     // into degenerate, screen-filling primitives by some rasterizers (observed on llvmpipe).
     const int cells = static_cast<int>(std::floor(2.0f * half / spacing + 1e-4f));
+    const float cx = center.x, cz = center.z;
     for (int i = 0; i <= cells; ++i) {
-        const float x = -half + static_cast<float>(i) * spacing;
+        const float o = -half + static_cast<float>(i) * spacing;
         for (int j = 0; j < cells; ++j) {
-            const float z0 = -half + static_cast<float>(j) * spacing, z1 = z0 + spacing;
-            line({x, 0, z0}, {x, 0, z1}, color);
-            line({z0, 0, x}, {z1, 0, x}, color);
+            const float a0 = -half + static_cast<float>(j) * spacing, a1 = a0 + spacing;
+            line({cx + o, 0, cz + a0}, {cx + o, 0, cz + a1}, color);
+            line({cx + a0, 0, cz + o}, {cx + a1, 0, cz + o}, color);
         }
     }
 }

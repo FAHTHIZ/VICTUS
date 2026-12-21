@@ -1947,9 +1947,37 @@ Status Editor::ensure_viewport(std::uint32_t w, std::uint32_t h) {
     return {};
 }
 
+Editor::GridSettings Editor::clamp_grid(GridSettings g) noexcept {
+    if (!std::isfinite(g.spacing)) g.spacing = 1.0f;
+    if (!std::isfinite(g.half_size)) g.half_size = 20.0f;
+    g.spacing = std::clamp(g.spacing, 0.01f, 100.0f);
+    g.half_size = std::clamp(g.half_size, g.spacing, 5000.0f);
+    g.half_size = std::min(g.half_size, g.spacing * kMaxGridCells * 0.5f);
+    return g;
+}
+
+math::Vec3 Editor::grid_center(const GridSettings& g, math::Vec3 target) noexcept {
+    const float s = g.spacing > 0 ? g.spacing : 1.0f;
+    const auto snap = [s](float v) { return std::isfinite(v) ? std::round(v / s) * s : 0.0f; };
+    return {snap(target.x), 0.0f, snap(target.z)};
+}
+
+void Editor::set_grid(GridSettings g) {
+    grid_ = clamp_grid(g);
+    save_preferences();
+}
+
+void Editor::match_snap_to_grid() {
+    gizmo_.steps.translate = grid_.spacing;
+    save_preferences();
+    notify(std::format("Move snaps to the {:g} m grid", static_cast<double>(grid_.spacing)));
+}
+
 void Editor::draw_overlays_3d(render::SceneRenderer& r) {
     Scene& s = active_scene();
-    if (play_state_ == PlayState::Editing) r.grid(20.0f, 1.0f, {0.35f, 0.36f, 0.4f, 1});
+    if (play_state_ == PlayState::Editing && grid_.visible)
+        r.grid(grid_.half_size, grid_.spacing, {0.35f, 0.36f, 0.4f, 1},
+               grid_.follow_camera ? grid_center(grid_, camera_.target) : math::Vec3{});
     for (const Uuid& u : selection_) {
         const Entity e = s.find(u);
         if (e.is_null()) continue;

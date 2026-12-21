@@ -225,6 +225,12 @@ std::vector<EditorCommand> Editor::commands() {
     toggle("Bones", &show_bones_);
     toggle("Skin Weights", &show_weights_);
     add("View: Toggle Profiler", {}, true, [this] { set_show_profiler(!show_profiler_); });
+    add(grid_.visible ? "View: Hide Grid" : "View: Show Grid", {}, true, [this] {
+        GridSettings g = grid_;
+        g.visible = !g.visible;
+        set_grid(g);
+    });
+    add("View: Snap Move to Grid", {}, true, [this] { match_snap_to_grid(); });
     // Window
     for (int i = 0; i < static_cast<int>(Panel::Count); ++i) {
         const auto p = static_cast<Panel>(i);

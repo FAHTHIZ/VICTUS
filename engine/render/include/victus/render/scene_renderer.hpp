@@ -1252,7 +1252,8 @@ public:
                                bool baked = false);
     void line(math::Vec3 a, math::Vec3 b, math::Color color);
     void box(const math::Aabb& box, math::Color color);
-    void grid(float half_size, float spacing, math::Color color);
+    // Ground grid on y = 0: lines every `spacing` out to `half_size` from `center` (x/z used).
+    void grid(float half_size, float spacing, math::Color color, math::Vec3 center = {});
 
     // Renders into `target` (any colour-target format; sRGB encoding is applied for UNORM targets).
     [[nodiscard]] Status render(rhi::CommandBuffer& cmd, rhi::TextureHandle target, std::uint32_t width,

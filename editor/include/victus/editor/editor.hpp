@@ -1739,6 +1739,31 @@ public:
         bool visible{true};
     };
     [[nodiscard]] GizmoSettings& gizmo_settings() noexcept { return gizmo_; }
+    // Gizmo snap on/off and steps are Studio preferences (ADR-0563): call after changing them
+    // through gizmo_settings() so the next session starts with the same steps.
+    void save_snap_preferences() const { save_preferences(); }
+
+    // ---- viewport ground grid (ADR-0563, audit E5) ----
+    // Lines every `spacing` metres out to `half_size` metres on y = 0. `follow_camera` centres the
+    // grid on the camera's orbit target (rounded to whole cells) so it never runs out under the
+    // view. At most kMaxGridCells cells per side are drawn: half_size shrinks to fit. Saved in the
+    // Studio preferences.
+    struct GridSettings {
+        bool visible{true};
+        float spacing{1.0f};
+        float half_size{20.0f};
+        bool follow_camera{true};
+    };
+    static constexpr float kMaxGridCells = 200.0f;
+    // Clamps spacing to [0.01, 100] m and half_size to [spacing, 5000] m within kMaxGridCells.
+    [[nodiscard]] static GridSettings clamp_grid(GridSettings g) noexcept;
+    // Where the grid is centred for camera target `target` (x/z rounded to the spacing, y = 0).
+    [[nodiscard]] static math::Vec3 grid_center(const GridSettings& g, math::Vec3 target) noexcept;
+    [[nodiscard]] const GridSettings& grid_settings() const noexcept { return grid_; }
+    // Applies (clamped) and saves the preferences.
+    void set_grid(GridSettings g);
+    // Sets the gizmo Move snap step to the grid spacing, so moved objects land on grid lines.
+    void match_snap_to_grid();
 
     // ---- asset thumbnails (Assets panel) ----
     // nullptr while no project is open (or when the preview renderer could not be created).
@@ -2772,6 +2797,7 @@ private:
         math::Vec3 scale;
     };
     GizmoSettings gizmo_;
+    GridSettings grid_;
     std::optional<gizmo::Drag> gizmo_active_;
     std::vector<GizmoTarget> gizmo_targets_;
     std::vector<EntityState> gizmo_before_;

@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0563: Viewport grid and snap steps are saved Studio settings
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** The ground grid was fixed at 20 m by 1 m around the world origin (`r.grid(20.0f, 1.0f, ...)` in `Editor::draw_overlays_3d`), so it ran out as soon as the camera moved away and did not match small props or large levels. The gizmo snap steps could be changed but were forgotten every session (audit E5).
+
+**Decision.**
+- `Editor::GridSettings` holds visible, spacing (0.01-100 m), half size and follow camera. `Editor::clamp_grid` keeps at most `kMaxGridCells` (200) cells per side, because `SceneRenderer::grid` draws short segments (cells² × 2 lines) to avoid rasterizer clipping trouble; a smaller spacing shrinks the size instead of drawing millions of lines.
+- With follow camera on (the default) the grid is centred on the orbit target rounded to whole cells (`Editor::grid_center`), so lines stay put under a moving camera. `SceneRenderer::grid` takes an optional centre.
+- The gear menu of the viewport tool strip gains Grid (show, spacing, size, follow camera) and Snap Move to Grid, which sets the Move step to the spacing; the palette has View: Show/Hide Grid and View: Snap Move to Grid.
+- Grid and snap (on/off, move, rotate, scale steps) are saved in `studio_preferences.json` and reset by Preferences > Reset.
+
+**Evidence.** `studio: grid size, spacing and snap steps are settings that persist (ADR-0563, audit E5)` in `victus_editor_tests`.
+
+**Consequences.** The grid is one flat colour on y = 0 with no major lines, no fade with distance and no 2D or vertical planes; there is no vertex or surface snapping yet (still open in audit E5).
+
 ### ADR-0562: String Tables window edits .vstrings files in place
 
 **Status:** Accepted (2026-12-21).

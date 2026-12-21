@@ -323,6 +323,20 @@ void Editor::load_preferences() {
         autosave_seconds_ = std::clamp(a.as_float(autosave_seconds_), 0.0f, 3600.0f);
         autosave_preference_set_ = true;
     }
+    if (const json::Value& g = (*doc)["grid"]; g.is_object()) {
+        GridSettings gs;
+        gs.visible = g["visible"].as_bool(gs.visible);
+        gs.spacing = g["spacing"].as_float(gs.spacing);
+        gs.half_size = g["size"].as_float(gs.half_size);
+        gs.follow_camera = g["follow_camera"].as_bool(gs.follow_camera);
+        grid_ = clamp_grid(gs);
+    }
+    if (const json::Value& sn = (*doc)["snap"]; sn.is_object()) {
+        gizmo_.snap = sn["enabled"].as_bool(gizmo_.snap);
+        gizmo_.steps.translate = std::clamp(sn["move"].as_float(gizmo_.steps.translate), 0.001f, 1000.0f);
+        gizmo_.steps.rotate_degrees = std::clamp(sn["rotate"].as_float(gizmo_.steps.rotate_degrees), 0.1f, 180.0f);
+        gizmo_.steps.scale = std::clamp(sn["scale"].as_float(gizmo_.steps.scale), 0.001f, 10.0f);
+    }
     const json::Value& ws = (*doc)["workspace"];
     if (ws.is_object()) {
         const std::string layout = ws["layout"].as_string_or("");
@@ -366,6 +380,20 @@ void Editor::save_preferences() const {
     if (!code_editor_command_.empty()) doc.set("code_editor", code_editor_command_);
     if (game_view_size_ != 0) doc.set("game_view", kGameViewSizes[game_view_size_].name);
     if (autosave_preference_set_) doc.set("autosave_seconds", static_cast<double>(autosave_seconds_));
+    {
+        json::Value g = json::Value::object();
+        g.set("visible", grid_.visible);
+        g.set("spacing", static_cast<double>(grid_.spacing));
+        g.set("size", static_cast<double>(grid_.half_size));
+        g.set("follow_camera", grid_.follow_camera);
+        doc.set("grid", std::move(g));
+        json::Value sn = json::Value::object();
+        sn.set("enabled", gizmo_.snap);
+        sn.set("move", static_cast<double>(gizmo_.steps.translate));
+        sn.set("rotate", static_cast<double>(gizmo_.steps.rotate_degrees));
+        sn.set("scale", static_cast<double>(gizmo_.steps.scale));
+        doc.set("snap", std::move(sn));
+    }
     json::Value ws = json::Value::object();
     ws.set("layout", layout_name(layout_));
     json::Value open = json::Value::array();
