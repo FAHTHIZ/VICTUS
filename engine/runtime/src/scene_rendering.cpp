@@ -1066,6 +1066,7 @@ Result<render::Material> GpuAssetCache::material(const Uuid& uuid) {
         if (!src->shader.is_nil()) {
             if (auto sh = surface_shader(src->shader); sh) {
                 m.surface_shader = *sh;
+                m.surface_never_discards = surface_shader_never_discards(src->shader);
                 m.vertex_stage = surface_vertex_stage(src->shader);
                 if (const render::SurfaceDeclarations* decl = surface_declarations(src->shader)) {
                     // Slots the material does not set take the shader's declared defaults.
@@ -1139,6 +1140,7 @@ void GpuAssetCache::install_shader(const Uuid& uuid, const std::string& path, co
         auto objects = create_surface_program(ctx_->device(), *program, path);
         if (!objects) return std::move(objects).error();
         shader_declarations_[uuid] = render::parse_surface_declarations(code);
+        shader_never_discards_[uuid] = !render::surface_code_may_discard(code);
         if (objects->vertex) vertex_stages_[uuid] = std::make_unique<render::SurfaceVertexStage>(*objects->vertex);
         return objects->fragment;
     };
@@ -1237,6 +1239,12 @@ const render::SurfaceVertexStage* GpuAssetCache::surface_vertex_stage(const Uuid
     return it == vertex_stages_.end() ? nullptr : it->second.get();
 }
 
+bool GpuAssetCache::surface_shader_never_discards(const Uuid& uuid) {
+    if (!shaders_.contains(uuid)) (void)surface_shader(uuid);
+    const auto it = shader_never_discards_.find(uuid);
+    return it != shader_never_discards_.end() && it->second;
+}
+
 const render::SurfaceDeclarations* GpuAssetCache::surface_declarations(const Uuid& uuid) {
     if (!shaders_.contains(uuid)) (void)surface_shader(uuid);
     const auto it = shader_declarations_.find(uuid);
@@ -1256,6 +1264,7 @@ void GpuAssetCache::evict_shaders() {
             if (sh) ctx_->device().destroy(sh);
     vertex_stages_.clear();
     shader_declarations_.clear();
+    shader_never_discards_.clear();
 }
 
 Result<const GpuModel*> GpuAssetCache::model(const Uuid& uuid) {

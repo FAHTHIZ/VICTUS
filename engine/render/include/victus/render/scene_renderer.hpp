@@ -160,6 +160,10 @@ struct Material {
     // vertex alpha is the strand's pixel coverage (dithered, resolved by TAA). base_color times the
     // vertex colour is the fibre colour; roughness is the longitudinal roughness (about 0.25-0.4).
     bool hair{false};
+    // The surface shader never `discard`s (render::surface_code_may_discard), so its coverage is
+    // the mesh's: the depth pre-pass draws it with the built-in depth stage and SSAO, contact
+    // shadows and early depth see it. False (the safe default) leaves its depth to the main pass.
+    bool surface_never_discards{false};
     float hair_tilt{0.04f};             // cuticle tilt in radians (shifts R towards the root, TT/TRT to the tip)
     float hair_scatter{1.0f};           // multiple-scattering strength (0 = single scattering only)
     float hair_shadow_density{150.0f};  // 1/m: how quickly hair in front of a strand dims the sun
