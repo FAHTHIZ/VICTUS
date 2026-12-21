@@ -254,6 +254,12 @@ void Editor::close_project() {
     string_redo_.clear();
     string_tables_loaded_ = false;
     string_edit_key_.clear();
+    // Queued model settings (ADR-0575): the .meta keeps the new settings, so the next open
+    // re-imports with them.
+    pending_model_settings_.clear();
+    model_settings_results_.clear();
+    import_model_waiting_ = false;
+    import_model_error_.clear();
     unload_plugins();
     plugin_manifests_.clear();
     plugin_issues_.clear();

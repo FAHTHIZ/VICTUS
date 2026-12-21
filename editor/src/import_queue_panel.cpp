@@ -21,7 +21,34 @@ std::size_t Editor::poll_imports() {
     if (!imports_) return 0;
     auto finished = imports_->take_finished();
     runtime::HotReloadReport changes;
+    runtime::HotReloadReport settings_changes; // model settings applied from the dialog (ADR-0575)
     for (const auto& item : finished) {
+        if (auto p = pending_model_settings_.find(item.uuid); p != pending_model_settings_.end()) {
+            if (p->second.requeue && item.state != assets::ImportState::Cancelled) {
+                p->second.requeue = false; // built from older settings: import again with the new ones
+                (void)imports_->enqueue({assets::ImportRequest{item.uuid, item.path}});
+                continue;
+            }
+            const PendingModelSettings pending = std::move(p->second);
+            pending_model_settings_.erase(p);
+            ModelSettingsResult result;
+            if (item.state == assets::ImportState::Imported || item.state == assets::ImportState::UpToDate) {
+                result.ok = true;
+                for (const auto& m : item.messages) notify(m, false);
+                settings_changes.changed.push_back(pending.path + ".meta");
+                settings_changes.reimported.push_back(item.uuid);
+                settings_changes.reimported_paths.push_back(pending.path);
+                notify("Updated import settings of " + pending.path);
+            } else {
+                // Keep the project consistent: the .meta goes back to what the cooked model was built with.
+                result.error = item.state == assets::ImportState::Cancelled ? std::string("Import cancelled") : item.error;
+                if (db_)
+                    if (auto st = db_->set_settings(item.uuid, pending.previous); !st) notify(st.error().message, true);
+                notify(std::format("Import settings of {} not applied: {}", pending.path, result.error), true);
+            }
+            model_settings_results_[item.uuid] = std::move(result);
+            continue;
+        }
         import_batch_.reported = false;
         switch (item.state) {
         case assets::ImportState::Imported:
@@ -48,6 +75,10 @@ std::size_t Editor::poll_imports() {
         }
         if (cache_) cache_->evict_materials(); // materials hold the textures they sample
         if (edit_animation_) edit_animation_->clear_cache();
+    }
+    if (!settings_changes.reimported.empty()) {
+        if (cache_) cache_->wait_loads(); // no background decode may read the old cooked file meanwhile
+        (void)apply_asset_changes(settings_changes);
     }
     if (!import_batch_.reported && !imports_->progress().busy()) {
         const auto& b = import_batch_;

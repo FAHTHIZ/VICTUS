@@ -3047,6 +3047,25 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0575: Model import settings re-import on the background queue
+
+**Status:** Accepted (2026-12-21).
+
+**Context.** Apply in Model Import Settings (ADR-0499) re-imported the model on the UI thread. A large FBX or glTF with textures and LODs froze Studio for the whole import. Changes on disk and Reimport already ran on the background import queue (ADR-0189). The dialog's size summary also read skinned vertices in bind space, so the import scale, which glTF and FBX imports put on the root nodes, did not show for skinned models.
+
+**Decision.**
+- `Editor::queue_model_import_settings` writes the `.meta`, queues the model on the import queue and returns at once. Settings equal to the current ones queue nothing. In safe mode there is no queue, so it imports in place (`set_model_import_settings`, kept for scripts and tests).
+- The editor remembers the `.meta` each pending model was built with. `poll_imports` handles these models separately. On success it swaps the result in with the full asset-change path (`apply_asset_changes`: placed copies, previews, atlases, shipped-texture preview). On failure or cancel it writes the previous settings back, so the `.meta` again matches the cooked model.
+- If a change arrives while an import with older settings is running, the model is queued again when that import ends. Only the newest settings are reported. A change to a model that is queued but not yet running is picked up when the queue re-reads the `.meta`.
+- The dialog shows "Re-importing in the background..." and disables its fields. Hide leaves the import running, and Cancel import drops it if it has not started. The dialog closes when the import succeeds. On failure it stays open with the edits and the reason (`take_model_settings_result`).
+- The size summary now poses skinned meshes through their skin at rest, as the renderer does.
+
+**Evidence.** `studio model import settings: re-import on the background queue, with failures rolled back (ADR-0575)` in `victus_editor_tests`: unchanged settings, two changes in a row where the newest wins, a 3x scale on a skinned model, and a failing clip list rolled back. Import queue and hot-reload regressions also ran.
+
+**Consequences.**
+- Closing the project while an import is pending keeps the new `.meta`. The next open re-imports with it.
+- Multi-model editing is still missing; the dialog edits one model at a time.
+
 ### ADR-0574: Clip list on model import
 
 **Status:** Accepted (2026-12-21).
