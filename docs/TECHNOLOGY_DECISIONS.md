@@ -6718,6 +6718,21 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** A 2048² textured GLB is several MB larger (ten images). The socket, pupil and cornea stay flat colours, and the eye, teeth and cavity have no normal maps, so character-check still warns about those. The face gets about 0.4 mm per texel at 2048², so pores only resolve at 4096². No wrinkle or animated maps, no subsurface or specular-occlusion extensions in the export yet, and the brows are painted, not groomed (M9).
 
+### ADR-0614: MIMIC eyelashes as lid-margin ribbons
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M3 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** MIMIC faces had no lashes, which reads as an unfinished face at any distance. MetaHuman ships an eyelash card mesh (1,722 triangles at LOD0) and Humanoit loads that mesh; neither may be copied.
+
+**Decision:**
+- `mimic_lashes.cpp` grows lashes from each eye's lid rim (the eye hole loop found after `has_eyes`): per eye 75 upper front-row, 45 upper back-row and 40 lower lashes from a fixed LCG layout (spacing jitter, length and lift noise, denser and longer towards the outer third). Each lash is a 4-segment tapered ribbon (10 vertices, 8 triangles) that leaves along the outward lid normal, lifts (upper 0.22 rad) and curls (0.80 rad over its length); upper lashes are 6 to 10.5 mm, lower 3 to 6 mm; root widths 0.15/0.10 mm. 3,200 vertices and 2,560 triangles in all.
+- One new part `eye_lashes` (dark brown, roughness 0.45), with a new `BodyPart::double_sided` flag that `write_glb` exports as glTF `doubleSided`. `validate` skips double-sided parts when counting open edges: the lash sheets are open by design and the rest of the surface stays closed.
+- Skin weights are copied from the nearest rim vertex, so lashes follow the lids under skinning. Expression targets regrow each lash from the rim as moved by the shape, so a blink turns the upper lashes down onto the lower lid instead of pushing them into the eye.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (41 in all, 910,649 assertions): lash roots lie on the lid margins, every lash vertex stays outside the eyeballs open, at 30° gaze and through `eyeBlinkLeft/Right`, lashes rotate with the blink, and `validate` is clean. Visual review with `mimic_look` close-ups (open, side, half and full blink). The part-order tests now expect 13 parts; the CLI triangle counts are 59,308.
+
+**Consequences:** Ribbons are geometry, not alpha cards, so there is no strand clumping or transparency fade; the lash colour is fixed (not yet tied to `SkinLook::hair_color`). Brows are still painted (M9), and the tear line and caruncle remain open in M3.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

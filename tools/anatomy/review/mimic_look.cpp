@@ -4,7 +4,7 @@
 // diffuse) so skin, eye and mouth materials can be judged without the editor.
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
-//                      [dist=M] [expr=name:w,...] [maps=DIR]
+//                      [dist=M] [pitch=DEG] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -64,10 +64,10 @@ int main(int argc, char** argv) {
     const std::string out = argv[1];
     mimic::SkinLook look;
     mimic::BakeOptions opt;
-    float yaw = 0, dist = 0.55f, pitch = 0;
+    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f;
     std::string exprs, maps;
     std::uint64_t seed = 0;
-    int W = 640, H = 800;
+    int W = 640, H = 800, ss = 3;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         const auto e = a.find('=');
@@ -86,6 +86,8 @@ int main(int argc, char** argv) {
         else if (k == "maps") maps = v;
         else if (k == "w") W = int(f);
         else if (k == "h") H = int(f);
+        else if (k == "ss") ss = std::max(1, int(f));
+        else if (k == "ty") target_dy = f;
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
     }
     mimic::Design d = seed ? mimic::random(seed) : mimic::Design{};
@@ -120,7 +122,9 @@ int main(int argc, char** argv) {
     for (const BodyPart& p : body.parts)
         if (p.name == "eye_sclera")
             for (std::uint32_t i = 0; i < p.index_count; ++i) eyes = eyes + body.positions[body.indices[p.first_index + i]], ++ne;
-    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{0, -0.03f, 0};
+    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{0, target_dy, 0};
+    const int OW = W, OH = H;
+    W *= ss, H *= ss;
     const float ya = yaw * 3.14159265f / 180.0f, pa = pitch * 3.14159265f / 180.0f;
     const Vec3 fwd = math::normalize(Vec3{-std::sin(ya) * std::cos(pa), -std::sin(pa), -std::cos(ya) * std::cos(pa)});
     const Vec3 eye = target - fwd * dist;
@@ -231,9 +235,13 @@ int main(int argc, char** argv) {
                 }
         }
     }
-    std::vector<std::uint8_t> rgb(std::size_t(W * H * 3));
-    for (std::size_t i = 0; i < col.size(); ++i) {
-        const Vec3 c = col[i];
+    std::vector<std::uint8_t> rgb(std::size_t(OW * OH * 3));
+    for (std::size_t i = 0; i < std::size_t(OW * OH); ++i) {
+        const int ox = int(i % std::size_t(OW)), oy = int(i / std::size_t(OW));
+        Vec3 c{};
+        for (int sy = 0; sy < ss; ++sy)
+            for (int sx = 0; sx < ss; ++sx) c = c + col[std::size_t((oy * ss + sy) * W + ox * ss + sx)];
+        c = c / float(ss * ss);
         const float ch[3] = {c.x, c.y, c.z};
         for (int k = 0; k < 3; ++k) {
             float x = ch[k] / (1 + ch[k] * 0.35f); // soft tone map
@@ -241,6 +249,6 @@ int main(int argc, char** argv) {
             rgb[i * 3 + std::size_t(k)] = std::uint8_t(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f);
         }
     }
-    write_ppm(out, W, H, rgb, 3);
+    write_ppm(out, OW, OH, rgb, 3);
     return 0;
 }

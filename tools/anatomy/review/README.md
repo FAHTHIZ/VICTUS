@@ -14,8 +14,10 @@ Developer tools for reviewing MIMIC bodies by eye. CMake does not build them, an
   front view of each blink and gaze expression.
 - `mimic_look.cpp` (ADR-0613) bakes a body's materials and renders a textured, normal-mapped,
   GGX-lit perspective view of the face as PPM: `mimic_look OUT.ppm seed=5 tone=0.7 yaw=40
-  size=4096 dist=0.3 expr=jawOpen:0.5 maps=DIR` (`maps` also writes the baked textures). Build it
-  like `mimic_dump`, adding `-pthread`.
+  size=4096 dist=0.3 expr=jawOpen:0.5 maps=DIR` (`maps` also writes the baked textures). `pitch` tilts the view, `ty` shifts the
+  target height (default -0.03 m), `w`/`h` set the image size and `ss` the supersampling (default 3);
+  for an eye and lash close-up use `dist=0.16 ty=0 w=500 h=300`. Build it like `mimic_dump`, adding
+  `-pthread`.
 
 ```sh
 cmake --build build/rel --target gamut_anatomy

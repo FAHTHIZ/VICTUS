@@ -882,8 +882,14 @@ std::vector<std::string> validate(const Body& body) {
     if (templ) weld = tmpl().weld;
     std::vector<std::uint64_t> edges;
     edges.reserve(body.indices.size());
+    // Double-sided parts (lash ribbons, ADR-0614) are open sheets by design: not part of the
+    // closed surface.
+    std::vector<char> sheet(body.indices.size() / 3, 0);
+    for (const BodyPart& p : body.parts)
+        if (p.double_sided)
+            for (std::size_t t = p.first_index / 3; t < (std::size_t(p.first_index) + p.index_count) / 3 && t < sheet.size(); ++t) sheet[t] = 1;
     for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3)
-        for (int e = 0; e < 3; ++e) {
+        for (int e = 0; e < 3 && !sheet[t / 3]; ++e) {
             const std::uint64_t a = weld[body.indices[t + std::size_t(e)]], b = weld[body.indices[t + std::size_t((e + 1) % 3)]];
             edges.push_back(a << 32 | b);
         }

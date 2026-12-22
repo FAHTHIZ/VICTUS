@@ -367,7 +367,7 @@ add_test(NAME gamut_cli_body_mimic COMMAND gamut_cli body --model mimic --identi
     --proportion uparms=0.3,r_hands=0.1,l_index2_length=-0.2 --slider frame=0.4,waist=-3,calf=2,index_length=0.3
     --height 181 --expression smile --out ${CMAKE_BINARY_DIR}/test_output/mimic.glb)
 set_tests_properties(gamut_cli_body_mimic PROPERTIES LABELS "cli" FIXTURES_SETUP mimic_body
-    PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, 56748 triangles, 48 clips, 1\\.810 m tall"
+    PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, 59308 triangles, 48 clips, 1\\.810 m tall"
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
 add_test(NAME gamut_cli_body_mimic_check COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/mimic.glb --json)
 set_tests_properties(gamut_cli_body_mimic_check PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_body
@@ -376,7 +376,7 @@ set_tests_properties(gamut_cli_body_mimic_check PROPERTIES LABELS "cli" FIXTURES
 add_test(NAME gamut_cli_body_mimic_textures COMMAND gamut_cli body --model mimic --textures 256
     --look tone=0.6,warmth=0.4,freckles=0.3,seed=3 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/mimic_tex.glb)
 set_tests_properties(gamut_cli_body_mimic_textures PROPERTIES LABELS "cli"
-    PASS_REGULAR_EXPRESSION "mimic_tex\\.glb: 60 joints, 56748 triangles"
+    PASS_REGULAR_EXPRESSION "mimic_tex\\.glb: 60 joints, 59308 triangles"
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
 add_test(NAME gamut_cli_body_mimic_bad_textures COMMAND gamut_cli body --model mimic --textures 300 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_textures PROPERTIES LABELS "cli" WILL_FAIL TRUE)
@@ -394,7 +394,7 @@ set_tests_properties(gamut_cli_body_mimic_design PROPERTIES LABELS "cli" FIXTURE
 add_test(NAME gamut_cli_body_mimic_design_load COMMAND gamut_cli body ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody
     --preset athletic_female --out ${CMAKE_BINARY_DIR}/test_output/mimic_design.glb)
 set_tests_properties(gamut_cli_body_mimic_design_load PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
-    PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, 56748 triangles" FAIL_REGULAR_EXPRESSION "warning:")
+    PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, 59308 triangles" FAIL_REGULAR_EXPRESSION "warning:")
 add_test(NAME gamut_cli_body_mimic_bad_slider COMMAND gamut_cli body --model mimic --slider waist=40 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_slider PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 # `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight
