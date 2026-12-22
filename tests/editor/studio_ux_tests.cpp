@@ -3087,7 +3087,37 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     CHECK_FALSE(h.ed->create_plugin("my_tool").ok());
     h.frames(3);
 
+    // Automatic hot reload (ADR-0707): the loaded library is a shadow copy, so a rebuild can
+    // overwrite the original; once the change settles the editor plugins reload by themselves.
+    const sfs::path built = pdir / "bin" / lib.filename();
+    const sfs::path shadow = root / ".gamut" / "cache" / "plugins";
+    CHECK(sfs::is_directory(shadow));
+    CHECK_FALSE(sfs::is_empty(shadow));
+    CHECK(h.ed->editor_plugins()->status("tools")->library == built);
+    const plugin::PluginManager* before = h.ed->editor_plugins();
+    CHECK_FALSE(h.ed->check_plugin_changes(100.0)); // nothing changed
+    const auto stamp = sfs::last_write_time(built);
+    sfs::copy_file(lib, built, sfs::copy_options::overwrite_existing);
+    sfs::last_write_time(built, stamp + std::chrono::seconds(5));
+    CHECK_FALSE(h.ed->check_plugin_changes(101.0)); // seen, still settling
+    CHECK(h.ed->check_plugin_changes(102.0));
+    REQUIRE(h.ed->editor_plugins() != nullptr);
+    CHECK(h.ed->editor_plugins() != before);
+    CHECK(h.ed->editor_plugins()->loaded_count() == 1);
+    CHECK(h.ed->editor_plugins()->commands().size() == 4);
+    CHECK_FALSE(h.ed->check_plugin_changes(103.0)); // reported once
+    // Turned off, or unloaded on purpose, a change is left alone.
+    h.ed->set_auto_reload_plugins(false);
+    sfs::last_write_time(built, stamp + std::chrono::seconds(9));
+    CHECK_FALSE(h.ed->check_plugin_changes(104.0));
+    CHECK_FALSE(h.ed->check_plugin_changes(106.0));
+    h.ed->set_auto_reload_plugins(true);
+    h.frames(1);
+
     h.ed->unload_plugins();
+    CHECK(h.ed->editor_plugins() == nullptr);
+    CHECK_FALSE(h.ed->check_plugin_changes(108.0));
+    CHECK_FALSE(h.ed->check_plugin_changes(110.0));
     CHECK(h.ed->editor_plugins() == nullptr);
     h.frames(1);
 }

@@ -105,6 +105,35 @@ struct HostOptions {
     std::string target{"player"}; // matched against Manifest::targets
     // Receives gamut.editor.1 notify() calls (plugin name, message, is_error). Editor hosts only.
     std::function<void(std::string_view plugin, std::string_view message, bool error)> notify;
+    // When set, each library is copied to a uniquely named file in this directory and loaded
+    // from there (ADR-0707), so the original can be rebuilt while the plugin is loaded (Windows
+    // locks loaded DLLs; rewriting a mapped .so in place crashes) and a reload always maps the
+    // new build. Copies are deleted when the plugin unloads. `PluginStatus::library` keeps the
+    // original path.
+    fs::Path shadow_dir;
+};
+
+// Notices edits to a plugins directory for automatic hot reload (ADR-0707): the set of
+// manifests and, for each, its manifest file and this platform's library (path, size and
+// modification time). changed() reports a change once it has been stable for `settle` seconds,
+// so a linker still writing the library is not caught half-way.
+class PluginWatcher {
+public:
+    explicit PluginWatcher(fs::Path plugins_dir, double settle_seconds = 0.5);
+    // Call periodically with a monotonic clock in seconds. True once per settled change.
+    [[nodiscard]] bool changed(double now_seconds);
+    // Takes the current state as the baseline (after a reload the caller did itself).
+    void reset();
+    [[nodiscard]] const fs::Path& dir() const noexcept { return dir_; }
+
+private:
+    [[nodiscard]] std::string fingerprint() const;
+    fs::Path dir_;
+    double settle_{0.5};
+    std::string baseline_;
+    std::string pending_;
+    double pending_since_{0};
+    double last_scan_{-1e9};
 };
 
 // A Studio command registered through gamut.editor.1 (editor target only).

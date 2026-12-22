@@ -6,8 +6,10 @@
 #include "gamut/scene/scene.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <set>
 #include <system_error>
@@ -79,14 +81,21 @@ public:
 #endif
     }
     void close() {
-        if (!handle_) return;
+        if (handle_) {
 #if defined(_WIN32)
-        FreeLibrary(static_cast<HMODULE>(handle_));
+            FreeLibrary(static_cast<HMODULE>(handle_));
 #else
-        dlclose(handle_);
+            dlclose(handle_);
 #endif
-        handle_ = nullptr;
+            handle_ = nullptr;
+        }
+        if (!remove_on_close.empty()) {
+            std::error_code ec;
+            std::filesystem::remove(remove_on_close, ec);
+            remove_on_close.clear();
+        }
     }
+    fs::Path remove_on_close; // shadow copy (HostOptions::shadow_dir), deleted after unloading
 
 private:
     void* handle_{nullptr};
@@ -576,7 +585,22 @@ struct PluginManager::Impl {
         }
         Live l;
         l.library = std::make_unique<Library>();
-        if (auto s = l.library->open(st.library); !s) {
+        fs::Path load_from = st.library;
+        if (!options.shadow_dir.empty()) {
+            // A unique name per load: dlopen returns the old mapping for a path it still knows.
+            static std::atomic<std::uint64_t> counter{0};
+            std::filesystem::create_directories(options.shadow_dir, ec);
+            load_from = options.shadow_dir / std::format("{}-{}-{}", m.name, ++counter, st.library.filename().string());
+            std::filesystem::copy_file(st.library, load_from, std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                fail(index, State::Failed,
+                     std::format("cannot copy '{}' to '{}': {}", st.library.string(), load_from.string(), ec.message()));
+                return;
+            }
+            l.library->remove_on_close = load_from; // also when the load below fails
+        }
+        if (auto s = l.library->open(load_from); !s) {
+            l.library->close();
             fail(index, State::Failed, s.error().message);
             return;
         }
@@ -815,6 +839,56 @@ Status PluginManager::run_command(std::string_view id, scene::Scene& scene) { re
 std::size_t PluginManager::loaded_count() const noexcept {
     return static_cast<std::size_t>(std::count_if(impl_->statuses.begin(), impl_->statuses.end(),
                                                   [](const PluginStatus& s) { return s.state == State::Loaded; }));
+}
+
+// ---- hot reload watcher (ADR-0707) --------------------------------------------------------
+
+PluginWatcher::PluginWatcher(fs::Path plugins_dir, double settle_seconds) : dir_(std::move(plugins_dir)), settle_(settle_seconds) {
+    baseline_ = fingerprint();
+}
+
+std::string PluginWatcher::fingerprint() const {
+    std::string out;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir_, ec)) return out;
+    const auto stamp = [&](const fs::Path& p) {
+        std::error_code e2;
+        const auto size = std::filesystem::file_size(p, e2);
+        const auto time = std::filesystem::last_write_time(p, e2);
+        out += std::format("{}|{}|{}\n", p.generic_string(), e2 ? 0 : size, e2 ? 0 : time.time_since_epoch().count());
+    };
+    std::vector<DiscoveryIssue> issues;
+    for (const Manifest& m : discover(dir_, &issues)) {
+        stamp(m.manifest_path);
+        if (const auto it = m.libraries.find(std::string(platform_key())); it != m.libraries.end()) stamp(m.dir / fs::Path(it->second));
+    }
+    for (const DiscoveryIssue& i : issues) stamp(i.path); // a manifest being edited into shape
+    return out;
+}
+
+bool PluginWatcher::changed(double now_seconds) {
+    // Scanning reads every manifest: at most four times a second.
+    if (now_seconds - last_scan_ < 0.25) return false;
+    last_scan_ = now_seconds;
+    const std::string now = fingerprint();
+    if (now == baseline_) {
+        pending_.clear();
+        return false;
+    }
+    if (now != pending_) {
+        pending_ = now;
+        pending_since_ = now_seconds;
+        return false;
+    }
+    if (now_seconds - pending_since_ < settle_) return false;
+    baseline_ = now;
+    pending_.clear();
+    return true;
+}
+
+void PluginWatcher::reset() {
+    baseline_ = fingerprint();
+    pending_.clear();
 }
 
 } // namespace gamut::plugin
