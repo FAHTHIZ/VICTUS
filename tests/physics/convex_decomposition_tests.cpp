@@ -7,6 +7,8 @@
 #include <doctest.h>
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 using namespace gamut;
@@ -194,6 +196,7 @@ TEST_CASE("decompositions build on the job system and are shared by colliders wi
     auto created = PhysicsWorld::create(ps);
     REQUIRE(created.ok());
     PhysicsWorld& w = *created.value();
+    clear_convex_decomposition_cache();
     Scene scene;
     auto pm = scene::publish_mesh(u_shape());
     REQUIRE(pm.ok());
@@ -222,4 +225,74 @@ TEST_CASE("decompositions build on the job system and are shared by colliders wi
     const auto hit = w.raycast({5, 5, 0}, {0, -1, 0}, 20);
     REQUIRE(hit.has_value());
     CHECK(hit->point.y < 0.7f);
+}
+
+TEST_CASE("decompositions are cached by content in memory and on disk (ADR-0705)") {
+    namespace sfs = std::filesystem;
+    const sfs::path dir = sfs::temp_directory_path() / "gamut_vhull_cache_test";
+    std::error_code ec;
+    sfs::remove_all(dir, ec);
+    clear_convex_decomposition_cache();
+    ConvexDecompositionSettings s;
+    s.max_hulls = 8;
+    s.resolution = 20000;
+    const auto mesh = u_collision_mesh();
+    auto first = decompose_convex_cached(*mesh, s, dir);
+    REQUIRE(first.ok());
+    CHECK(convex_decomposition_cache_stats().computed == 1);
+    // Same content from a different mesh object: a memory hit returning the same pieces.
+    const auto copy = u_collision_mesh();
+    auto again = decompose_convex_cached(*copy, s, dir);
+    REQUIRE(again.ok());
+    CHECK(again->get() == first->get());
+    CHECK(convex_decomposition_cache_stats().memory_hits == 1);
+    // Different settings are a different entry.
+    ConvexDecompositionSettings other = s;
+    other.max_hulls = 4;
+    auto fewer = decompose_convex_cached(*mesh, other);
+    REQUIRE(fewer.ok());
+    CHECK(convex_decomposition_cache_stats().computed == 2);
+    CHECK((*fewer)->size() <= 4);
+    // A new session (memory cleared) reads the file back, identical to the computed pieces.
+    std::size_t files = 0;
+    for (const auto& f : sfs::directory_iterator(dir)) files += f.path().extension() == ".vhull";
+    CHECK(files == 1);
+    clear_convex_decomposition_cache();
+    auto loaded = decompose_convex_cached(*mesh, s, dir);
+    REQUIRE(loaded.ok());
+    CHECK(convex_decomposition_cache_stats().disk_hits == 1);
+    CHECK(convex_decomposition_cache_stats().computed == 0);
+    REQUIRE((*loaded)->size() == (*first)->size());
+    for (std::size_t i = 0; i < (*loaded)->size(); ++i) {
+        REQUIRE((**loaded)[i].size() == (**first)[i].size());
+        for (std::size_t k = 0; k < (**loaded)[i].size(); ++k) CHECK((**loaded)[i][k].y == (**first)[i][k].y);
+    }
+    // A truncated file is ignored and rewritten.
+    for (const auto& f : sfs::directory_iterator(dir)) sfs::resize_file(f.path(), 20, ec);
+    clear_convex_decomposition_cache();
+    auto rebuilt = decompose_convex_cached(*mesh, s, dir);
+    REQUIRE(rebuilt.ok());
+    CHECK(convex_decomposition_cache_stats().computed == 1);
+    CHECK(convex_decomposition_cache_stats().disk_hits == 0);
+    clear_convex_decomposition_cache();
+    CHECK(decompose_convex_cached(*mesh, s, dir).ok());
+    CHECK(convex_decomposition_cache_stats().disk_hits == 1);
+    // Failures are not cached.
+    auto empty = make_collision_mesh({}, {});
+    REQUIRE(empty.ok());
+    CHECK_FALSE(decompose_convex_cached(**empty, s, dir).ok());
+    CHECK(convex_decomposition_cache_stats().entries == 1);
+    // Two physics worlds (two Play sessions) share one decomposition.
+    clear_convex_decomposition_cache();
+    for (int session = 0; session < 2; ++session) {
+        Scene scene;
+        auto created = PhysicsWorld::create();
+        REQUIRE(created.ok());
+        const Entity u = u_entity(scene, ColliderComponent::Shape::Convex, true, {}, false);
+        run(*created.value(), scene, 1);
+        CHECK(created.value()->has_body(u));
+    }
+    CHECK(convex_decomposition_cache_stats().computed == 1);
+    CHECK(convex_decomposition_cache_stats().memory_hits == 1);
+    sfs::remove_all(dir, ec);
 }

@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -117,6 +118,24 @@ struct ConvexDecompositionSettings {
 // decomposition that produced no hull; a mesh that is already convex returns one piece.
 [[nodiscard]] Result<std::vector<std::vector<math::Vec3>>> decompose_convex(const CollisionMesh& mesh,
                                                                            const ConvexDecompositionSettings& settings = {});
+using ConvexPieces = std::vector<std::vector<math::Vec3>>;
+// decompose_convex through a process-wide cache keyed by the mesh's content (positions, indices)
+// and the settings, so every physics world (each Play press, every level load) shares one
+// decomposition per mesh. With `disk_dir` set, results are also stored there as
+// `<key>.vhull` files and read back in later sessions (corrupt or mismatched files are ignored
+// and rewritten); write failures are not errors. Thread-safe. Failures are not cached.
+[[nodiscard]] Result<std::shared_ptr<const ConvexPieces>> decompose_convex_cached(const CollisionMesh& mesh,
+                                                                                const ConvexDecompositionSettings& settings = {},
+                                                                                const std::filesystem::path& disk_dir = {});
+struct ConvexDecompositionCacheStats {
+    std::uint64_t memory_hits{0};
+    std::uint64_t disk_hits{0};
+    std::uint64_t computed{0}; // decompositions actually run
+    std::size_t entries{0};    // in memory
+};
+[[nodiscard]] ConvexDecompositionCacheStats convex_decomposition_cache_stats();
+// Forgets the in-memory decompositions and zeroes the statistics (disk files stay).
+void clear_convex_decomposition_cache();
 
 // Where convex/mesh collider geometry comes from: a model asset's mesh or a built-in primitive.
 struct CollisionMeshSource {
@@ -687,6 +706,9 @@ struct PhysicsSettings {
     int substeps_2d{4};          // 2D: solver sub-steps per fixed step
     // Worker threads shared with the engine. Null runs the solvers on the calling thread.
     jobs::JobSystem* jobs{nullptr};
+    // Where decomposed convex colliders (ADR-0705) persist between sessions; empty = memory
+    // only. The player and Studio use `<project>/.gamut/cache/collision` for project folders.
+    std::filesystem::path decomposition_cache;
     // With `jobs`: convex and mesh colliders whose mesh has more triangles than this build their
     // Jolt shape in the background; the body is created on the first step after the build
     // finishes (`PhysicsStats::mesh_shapes_pending` counts builds in flight). 0 = always build
