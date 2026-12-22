@@ -95,6 +95,7 @@ void Editor::start_editor_clients() {
         physics::PhysicsSettings ps;
         ps.jobs = &workers();
         if (project_) std::copy(project_->settings().physics_layer_matrix.begin(), project_->settings().physics_layer_matrix.end(), ps.layer_matrix);
+        if (project_) ps.decomposition_cache = project_->root() / ".gamut" / "cache" / "collision"; // ADR-0705
         if (auto pw = physics::PhysicsWorld::create(ps)) {
             c->physics = std::move(pw).value();
             if (db_) c->physics->set_mesh_provider(assets::collision_mesh_provider(*db_));

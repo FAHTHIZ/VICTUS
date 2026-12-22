@@ -1103,7 +1103,8 @@ private:
 
     // Builds a convex hull, triangle mesh or compound of decomposed hulls (ADR-0705); thread-safe
     // (reads only `mesh`).
-    static JPH::Shape::ShapeResult build_mesh_shape(const CollisionMesh& mesh, MeshKind kind, std::uint32_t hulls) {
+    static JPH::Shape::ShapeResult build_mesh_shape(const CollisionMesh& mesh, MeshKind kind, std::uint32_t hulls,
+                                                    const std::filesystem::path& cache_dir) {
         JPH::Shape::ShapeResult res;
         if (kind == kTriangles) {
             JPH::VertexList verts;
@@ -1118,16 +1119,16 @@ private:
         } else if (kind == kDecomposed) {
             ConvexDecompositionSettings ds;
             ds.max_hulls = hulls;
-            auto pieces = decompose_convex(mesh, ds);
+            auto pieces = decompose_convex_cached(mesh, ds, cache_dir);
             if (!pieces) {
                 // Fall back to the single hull so the body still exists.
                 GAMUT_LOG_WARN("physics", "{}; using the convex hull", pieces.error().message);
                 return build_hull(mesh.positions);
             }
-            if (pieces->size() == 1) return build_hull(std::move(pieces->front()));
+            if ((*pieces)->size() == 1) return build_hull((*pieces)->front());
             JPH::StaticCompoundShapeSettings cs;
-            for (auto& piece : *pieces) {
-                JPH::Shape::ShapeResult h = build_hull(std::move(piece));
+            for (const auto& piece : **pieces) {
+                JPH::Shape::ShapeResult h = build_hull(piece);
                 if (h.IsValid()) cs.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), h.Get());
             }
             if (cs.mSubShapes.empty()) return build_hull(mesh.positions);
@@ -1165,11 +1166,13 @@ private:
             std::erase_if(in_flight_, [](const auto& b) { return b->counter.done(); });
             slot.build = std::make_shared<ShapeBuild>();
             in_flight_.push_back(slot.build);
-            settings_.jobs->submit([b = slot.build, mesh, kind, hulls] { b->result = build_mesh_shape(*mesh, kind, hulls); },
+            settings_.jobs->submit([b = slot.build, mesh, kind, hulls, dir = settings_.decomposition_cache] {
+                                       b->result = build_mesh_shape(*mesh, kind, hulls, dir);
+                                   },
                                    &slot.build->counter, jobs::Priority::Background);
             return {};
         } else {
-            res = build_mesh_shape(*mesh, kind, hulls);
+            res = build_mesh_shape(*mesh, kind, hulls, settings_.decomposition_cache);
         }
         if (!res.IsValid()) {
             slot.failed = true;
