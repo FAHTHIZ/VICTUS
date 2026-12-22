@@ -34,6 +34,7 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
@@ -705,7 +706,7 @@ public:
                 ++out.cloths;
                 out.cloth_particles += static_cast<std::uint32_t>(kv.second.grid.rest.size());
             }
-        for (const auto& kv : shape_cache_) out.mesh_shapes_pending += (kv.second.convex_build != nullptr) + (kv.second.triangles_build != nullptr);
+        for (const auto& kv : shape_cache_) out.mesh_shapes_pending += (kv.second.slots[0].build != nullptr) + (kv.second.slots[1].build != nullptr) + (kv.second.slots[2].build != nullptr);
     }
 
     void write_ragdolls(scene::Scene& scene) override {
@@ -1010,9 +1011,14 @@ private:
     // Unscaled Jolt shapes built from one CollisionMesh, shared by every body using it.
     struct MeshShapes {
         std::weak_ptr<const CollisionMesh> source;
-        JPH::ShapeRefC convex, triangles;
-        bool convex_failed{false}, triangles_failed{false};
-        std::shared_ptr<ShapeBuild> convex_build, triangles_build; // in flight
+        struct Slot {
+            JPH::ShapeRefC shape;
+            bool failed{false};
+            std::shared_ptr<ShapeBuild> build; // in flight
+            std::uint32_t hulls{0};            // Decomposed: piece budget the slot was built with
+        };
+        Slot slots[3]; // indexed by MeshKind
+        [[nodiscard]] bool building() const { return slots[0].build || slots[1].build || slots[2].build; }
     };
 
     struct Character {
@@ -1067,7 +1073,7 @@ private:
     void prune_shape_cache() {
         // Entries with a build in flight stay until it finishes (the job holds the mesh alive).
         std::erase_if(shape_cache_, [](const auto& kv) {
-            return kv.second.source.expired() && !kv.second.convex_build && !kv.second.triangles_build;
+            return kv.second.source.expired() && !kv.second.building();
         });
     }
 
@@ -1079,10 +1085,27 @@ private:
         in_flight_.clear();
     }
 
-    // Builds a convex hull (`triangles` false) or triangle mesh; thread-safe (reads only `mesh`).
-    static JPH::Shape::ShapeResult build_mesh_shape(const CollisionMesh& mesh, bool triangles) {
+    enum MeshKind : std::uint8_t { kHull = 0, kTriangles = 1, kDecomposed = 2 };
+
+    static JPH::Shape::ShapeResult build_hull(std::vector<math::Vec3> pts) {
+        // Duplicate positions (UV/normal seams) make the hull builder slower without changing it.
+        std::sort(pts.begin(), pts.end(), [](math::Vec3 a, math::Vec3 b) {
+            return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+        });
+        pts.erase(std::unique(pts.begin(), pts.end(), [](math::Vec3 a, math::Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }),
+                  pts.end());
+        JPH::Array<JPH::Vec3> jp;
+        jp.reserve(pts.size());
+        for (const math::Vec3& p : pts) jp.push_back(to_jolt(p));
+        JPH::ConvexHullShapeSettings hs(jp);
+        return hs.Create();
+    }
+
+    // Builds a convex hull, triangle mesh or compound of decomposed hulls (ADR-0705); thread-safe
+    // (reads only `mesh`).
+    static JPH::Shape::ShapeResult build_mesh_shape(const CollisionMesh& mesh, MeshKind kind, std::uint32_t hulls) {
         JPH::Shape::ShapeResult res;
-        if (triangles) {
+        if (kind == kTriangles) {
             JPH::VertexList verts;
             verts.reserve(mesh.positions.size());
             for (const math::Vec3& p : mesh.positions) verts.push_back(JPH::Float3(p.x, p.y, p.z));
@@ -1092,62 +1115,73 @@ private:
                 tris.push_back(JPH::IndexedTriangle(mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]));
             JPH::MeshShapeSettings ms(std::move(verts), std::move(tris));
             res = ms.Create();
+        } else if (kind == kDecomposed) {
+            ConvexDecompositionSettings ds;
+            ds.max_hulls = hulls;
+            auto pieces = decompose_convex(mesh, ds);
+            if (!pieces) {
+                // Fall back to the single hull so the body still exists.
+                GAMUT_LOG_WARN("physics", "{}; using the convex hull", pieces.error().message);
+                return build_hull(mesh.positions);
+            }
+            if (pieces->size() == 1) return build_hull(std::move(pieces->front()));
+            JPH::StaticCompoundShapeSettings cs;
+            for (auto& piece : *pieces) {
+                JPH::Shape::ShapeResult h = build_hull(std::move(piece));
+                if (h.IsValid()) cs.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), h.Get());
+            }
+            if (cs.mSubShapes.empty()) return build_hull(mesh.positions);
+            res = cs.Create();
         } else {
-            // Duplicate positions (UV/normal seams) make the hull builder slower without changing it.
-            std::vector<math::Vec3> pts(mesh.positions);
-            std::sort(pts.begin(), pts.end(), [](math::Vec3 a, math::Vec3 b) {
-                return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
-            });
-            pts.erase(std::unique(pts.begin(), pts.end(), [](math::Vec3 a, math::Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }),
-                      pts.end());
-            JPH::Array<JPH::Vec3> jp;
-            jp.reserve(pts.size());
-            for (const math::Vec3& p : pts) jp.push_back(to_jolt(p));
-            JPH::ConvexHullShapeSettings hs(jp);
-            res = hs.Create();
+            res = build_hull(mesh.positions);
         }
         return res;
     }
 
-    // Convex hull (`triangles` false) or triangle mesh of `mesh`, built once and cached. Large
-    // meshes build on the job system: null is returned (no body yet) until a later sync finds the
-    // build finished, so the body appears without stalling the frame that first saw the mesh.
-    JPH::ShapeRefC mesh_shape(const std::shared_ptr<const CollisionMesh>& mesh, bool triangles) {
+    // Shape of `kind` for `mesh`, built once and cached. Large meshes (and every decomposition,
+    // which costs tenths of a second) build on the job system: null is returned (no body yet) until a
+    // later sync finds the build finished, so the body appears without stalling the frame that
+    // first saw the mesh.
+    JPH::ShapeRefC mesh_shape(const std::shared_ptr<const CollisionMesh>& mesh, MeshKind kind, std::uint32_t hulls = 0) {
         MeshShapes& m = shape_cache_[mesh.get()];
         if (m.source.lock() != mesh) {
             // Address reused by a new mesh: an old in-flight build keeps its own mesh alive and
             // finishes into a result nobody reads.
-            m = MeshShapes{mesh, {}, {}, false, false, {}, {}};
+            m = MeshShapes{};
+            m.source = mesh;
         }
-        JPH::ShapeRefC& slot = triangles ? m.triangles : m.convex;
-        bool& failed = triangles ? m.triangles_failed : m.convex_failed;
-        std::shared_ptr<ShapeBuild>& build = triangles ? m.triangles_build : m.convex_build;
-        if (slot || failed) return slot;
+        MeshShapes::Slot& slot = m.slots[kind];
+        if (kind == kDecomposed && slot.hulls != hulls) slot = MeshShapes::Slot{{}, false, {}, hulls};
+        if (slot.shape || slot.failed) return slot.shape;
         JPH::Shape::ShapeResult res;
-        if (build) {
-            if (!build->counter.done()) return {};
-            res = build->result;
-            build.reset();
-        } else if (settings_.jobs && settings_.async_mesh_triangles > 0 && mesh->indices.size() / 3 > settings_.async_mesh_triangles) {
+        const bool async = settings_.jobs && (kind == kDecomposed ? settings_.async_mesh_triangles > 0
+                                                                  : settings_.async_mesh_triangles > 0 &&
+                                                                        mesh->indices.size() / 3 > settings_.async_mesh_triangles);
+        if (slot.build) {
+            if (!slot.build->counter.done()) return {};
+            res = slot.build->result;
+            slot.build.reset();
+        } else if (async) {
             std::erase_if(in_flight_, [](const auto& b) { return b->counter.done(); });
-            build = std::make_shared<ShapeBuild>();
-            in_flight_.push_back(build);
-            settings_.jobs->submit([b = build, mesh, triangles] { b->result = build_mesh_shape(*mesh, triangles); }, &build->counter,
-                                   jobs::Priority::Background);
+            slot.build = std::make_shared<ShapeBuild>();
+            in_flight_.push_back(slot.build);
+            settings_.jobs->submit([b = slot.build, mesh, kind, hulls] { b->result = build_mesh_shape(*mesh, kind, hulls); },
+                                   &slot.build->counter, jobs::Priority::Background);
             return {};
         } else {
-            res = build_mesh_shape(*mesh, triangles);
+            res = build_mesh_shape(*mesh, kind, hulls);
         }
         if (!res.IsValid()) {
-            failed = true;
+            slot.failed = true;
             GAMUT_LOG_WARN("physics", "cannot build a {} collision shape from {} vertices / {} triangles: {}",
-                            triangles ? "mesh" : "convex", mesh->positions.size(), mesh->indices.size() / 3,
+                            kind == kTriangles ? "mesh" : kind == kDecomposed ? "decomposed convex" : "convex",
+                            mesh->positions.size(), mesh->indices.size() / 3,
                             res.HasError() ? res.GetError().c_str() : "unknown error");
             return {};
         }
-        slot = res.Get();
+        slot.shape = res.Get();
         ++mesh_shapes_built_;
-        return slot;
+        return slot.shape;
     }
 
     JPH::ShapeRefC make_shape(const ColliderComponent& c, math::Vec3 s, const Entry& entry, bool dynamic) {
@@ -1180,15 +1214,15 @@ private:
         case ColliderComponent::Shape::Convex:
         case ColliderComponent::Shape::Mesh: {
             if (!entry.mesh) return {};
-            bool triangles = c.shape == ColliderComponent::Shape::Mesh;
-            if (triangles && dynamic) {
+            MeshKind kind = c.shape == ColliderComponent::Shape::Mesh ? kTriangles : c.decompose ? kDecomposed : kHull;
+            if (kind == kTriangles && dynamic) {
                 // Jolt triangle meshes have no volume (no mass properties) and do not collide
-                // with other meshes: dynamic bodies use the hull instead.
+                // with other meshes: dynamic bodies use the convex decomposition instead.
                 if (warned_dynamic_mesh_.insert(entry.mesh.get()).second)
-                    GAMUT_LOG_WARN("physics", "a dynamic body uses a mesh collider; simulating its convex hull instead");
-                triangles = false;
+                    GAMUT_LOG_WARN("physics", "a dynamic body uses a mesh collider; simulating its convex decomposition instead");
+                kind = kDecomposed;
             }
-            JPH::ShapeRefC base = mesh_shape(entry.mesh, triangles);
+            JPH::ShapeRefC base = mesh_shape(entry.mesh, kind, kind == kDecomposed ? std::clamp(c.max_hulls, 1u, 256u) : 0u);
             if (!base) return {};
             shape = base;
             if (!nearly_equal(s, math::Vec3{1, 1, 1}, 1e-6f)) {

@@ -78,7 +78,11 @@ bool Editor::make_physical(Entity e, PhysicsPreset preset) {
         const bool mesh_on_mover = moving && old->shape == physics::ColliderComponent::Shape::Mesh;
         const auto shape = c.shape;
         c = *old;
-        if (mesh_on_mover) c.shape = shape == physics::ColliderComponent::Shape::Mesh ? physics::ColliderComponent::Shape::Convex : shape;
+        if (mesh_on_mover) {
+            // A moving body cannot use triangles: keep the concave shape as convex pieces (ADR-0705).
+            c.shape = shape == physics::ColliderComponent::Shape::Mesh ? physics::ColliderComponent::Shape::Convex : shape;
+            c.decompose = c.shape == physics::ColliderComponent::Shape::Convex;
+        }
     }
     c.is_trigger = preset == PhysicsPreset::Trigger;
     if (c.is_trigger && c.shape == physics::ColliderComponent::Shape::Mesh) c.shape = physics::ColliderComponent::Shape::Convex;
@@ -121,8 +125,8 @@ Editor::PhysicsReport Editor::physics_report() {
             problem(e, std::format("\"{}\" has a {} collider but no mesh to build it from, so it does not collide.", label_of(s, e),
                                    c.shape == physics::ColliderComponent::Shape::Mesh ? "mesh" : "convex"));
         if (rb && rb->type == physics::BodyType::Dynamic && c.shape == physics::ColliderComponent::Shape::Mesh)
-            problem(e, std::format("\"{}\" falls with a mesh collider, which moving bodies replace with a convex hull. Use Convex "
-                                   "(or a box) to see the real shape.",
+            problem(e, std::format("\"{}\" falls with a mesh collider, which moving bodies replace with its convex decomposition. Use "
+                                   "Convex with Decompose (or a box) to see the real shape.",
                                    label_of(s, e)));
         const bool round = c.shape == physics::ColliderComponent::Shape::Sphere || c.shape == physics::ColliderComponent::Shape::Capsule ||
                            c.shape == physics::ColliderComponent::Shape::Cylinder;
