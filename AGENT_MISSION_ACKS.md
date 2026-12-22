@@ -44,3 +44,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 | f042ad6b1d30e7ad8e511ade | characters-anatomy | engine.test @ 0f57685b (gamut_gpu_tests, gamut_editor_tests; fixed Vulkan setup) | kaggle, NvidiaTeslaT4 | failed | 2026-12-22T12:29Z | driver 580.178.04 downloaded and extracted, ICD registered, but the loader reported "Could not get vkCreateInstance via vk_icdGetInstanceProcAddr" (libglvnd missing; the MARY notebook that worked installed libegl1/libgles2). Results downloaded fine through NO_PROXY |
 | ce45d466957cfaf57a119bde | characters-anatomy | engine.test @ 9dba8c88 (short SHA) | kaggle, NvidiaTeslaT4 | cancelled | 2026-12-22T13:40Z | submitted with a short SHA, which a shallow fetch cannot resolve; cancelled locally and resubmitted as 3b5e0900 |
 | 3b5e0900a240db494857483d | characters-anatomy | engine.test @ 9dba8c88 (libglvnd added, ldd + VK_LOADER_DEBUG logged) | kaggle, NvidiaTeslaT4 | submitted | 2026-12-22T13:42Z | resubmission of f042ad6b |
+
+- Session: mimic-pipeline (Perplexity Computer task 07dc124e-4b00-474c-adbb-ae2b0b777cde; owner-assigned exclusive MIMIC scope: anatomy, Character Creator, face, eyes, teeth, groom, materials, export)
+- Read commit: 3dcb51ab07a42b78525b9cae233415d4c2ea970b
+- Acknowledged at (UTC): 2026-12-22T14:41:54Z
+- Assigned role: workload (MIMIC). Not the Kaggle coordinator: it will add a ledger row before submitting any MIMIC GPU job and never submits duplicates. Uses its own owner-provided vault entry "Kaggle API (username + key)" (user scope) through `pplx credentials run`; no credential material is stored anywhere in the repository. Takes over anatomy/Creator work from characters-anatomy per docs/MIMIC_ROADMAP.md#coordination.
