@@ -467,7 +467,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     // and, as glTF requires, the same morph targets.
     const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
     REQUIRE(prims.size() == b.parts.size());
-    REQUIRE(prims.size() == 13);
+    REQUIRE(prims.size() == 15);
     const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
@@ -544,11 +544,11 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         const auto issues = validate(b); // the socket keeps the whole surface closed
         for (const auto& m : issues) MESSAGE(m);
         CHECK(issues.empty());
-        REQUIRE(b.parts.size() == 13);
-        const char* names[] = {"skin",      "eye_socket",  "eye_sclera",  "eye_iris",  "eye_pupil", "eye_cornea", "mouth_bag",
-                               "teeth_upper", "teeth_lower", "gum_upper", "gum_lower", "tongue",   "eye_lashes"};
+        REQUIRE(b.parts.size() == 15);
+        const char* names[] = {"skin",      "eye_socket",  "eye_sclera",  "eye_iris",  "eye_pupil", "eye_cornea", "mouth_bag",  "teeth_upper",
+                               "teeth_lower", "gum_upper", "gum_lower", "tongue",   "eye_lashes", "eye_tearline", "eye_caruncle"};
         std::uint32_t at = 0;
-        for (std::size_t k = 0; k < 13; ++k) {
+        for (std::size_t k = 0; k < 15; ++k) {
             CHECK(b.parts[k].name == names[k]);
             CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
             CHECK(b.parts[k].index_count % 3 == 0);
@@ -715,7 +715,7 @@ TEST_CASE("MIMIC: the mouth has teeth, gums and a tongue that stay out of the li
     for (const std::uint64_t seed : {0ull, 19ull}) {
         INFO("seed " << seed);
         const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
-        REQUIRE(b.parts.size() == 13);
+        REQUIRE(b.parts.size() == 15);
         const int head = joint(b, "Head"), jaw = joint(b, "Jaw");
         // Rigid binding: upper teeth/gum to the head, lower teeth/gum and tongue to the jaw.
         for (std::size_t pi = 7; pi < 12; ++pi)
@@ -1513,7 +1513,6 @@ TEST_CASE("MIMIC: eyelashes grow from the lid margins, clear the eyes and turn w
             v0 = std::min(v0, b.indices[lashes->first_index + i]);
             v1 = std::max(v1, b.indices[lashes->first_index + i]);
         }
-        CHECK(v1 + 1 == b.positions.size());
         CHECK(v1 + 1 - v0 == 2u * 160u * 10u);
         // Eye centres and radius from the sclera (front-most and back-most z per side).
         Vec3 c[2]{};
@@ -1554,7 +1553,7 @@ TEST_CASE("MIMIC: eyelashes grow from the lid margins, clear the eyes and turn w
             int lash_rows = 0;
             for (std::size_t i = 0; i < x->indices.size(); ++i) {
                 moved[x->indices[i]] = moved[x->indices[i]] + x->position_deltas[i];
-                lash_rows += x->indices[i] >= v0;
+                lash_rows += x->indices[i] >= v0 && x->indices[i] <= v1;
             }
             CHECK(lash_rows > 500);
             CHECK(inside_eye(moved) == 0);
@@ -1577,5 +1576,87 @@ TEST_CASE("MIMIC: eyelashes grow from the lid margins, clear the eyes and turn w
         const int s = std::abs(closed_dy[0] - rest_dy[0]) > std::abs(closed_dy[1] - rest_dy[1]) ? 0 : 1;
         CHECK(rest_dy[s] > 0);
         CHECK(closed_dy[s] < 0.3f * rest_dy[s]);
+    }
+}
+
+TEST_CASE("MIMIC: tear line and caruncle sit on the eye, clear it and follow the lids") {
+    for (const std::uint64_t seed : {0ull, 19ull}) {
+        CAPTURE(seed);
+        const Body b = mimic::generate(seed ? mimic::random(seed).resolve() : mimic::Design{}.resolve());
+        const BodyPart *tear = nullptr, *car = nullptr, *sclera = nullptr;
+        for (const BodyPart& p : b.parts) {
+            if (p.name == "eye_tearline") tear = &p;
+            if (p.name == "eye_caruncle") car = &p;
+            if (p.name == "eye_sclera") sclera = &p;
+        }
+        REQUIRE(tear);
+        REQUIRE(car);
+        REQUIRE(sclera);
+        CHECK(tear->double_sided);
+        CHECK(car->double_sided);
+        CHECK(tear->base_color[3] < 0.2f); // a wet film: mostly specular
+        CHECK(tear->roughness < 0.1f);
+        CHECK(car->base_color[0] > car->base_color[1] + 0.2f); // pink
+        CHECK(validate(b).empty());
+        const auto range = [&](const BodyPart& p) {
+            std::uint32_t lo = ~0u, hi = 0;
+            for (std::uint32_t i = 0; i < p.index_count; ++i) lo = std::min(lo, b.indices[p.first_index + i]), hi = std::max(hi, b.indices[p.first_index + i]);
+            return std::pair{lo, hi};
+        };
+        const auto [t0, t1] = range(*tear);
+        const auto [k0, k1] = range(*car);
+        CHECK(t1 + 1 == k0);
+        CHECK(k1 + 1 == b.positions.size());
+        CHECK(k1 + 1 - k0 == 2u * 49u);
+        Vec3 c[2]{};
+        float r[2]{};
+        for (int side = 0; side < 2; ++side) {
+            Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+            for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+                const Vec3 p = b.positions[b.indices[sclera->first_index + i]];
+                if ((p.x >= 0) != (side == 0)) continue;
+                lo = math::min(lo, p), hi = math::max(hi, p);
+            }
+            c[side] = (lo + hi) * 0.5f;
+            r[side] = 0.5f * (hi.y - lo.y);
+        }
+        // Outside the eye (no closer to its centre than the sclera radius) and near it.
+        const auto count = [&](const std::vector<Vec3>& pos, std::uint32_t v0, std::uint32_t v1, float lo_gap, float hi_gap) {
+            int out = 0;
+            for (std::uint32_t v = v0; v <= v1; ++v) {
+                const int side = pos[v].x >= 0 ? 0 : 1;
+                const float d = math::length(pos[v] - c[side]) - r[side];
+                out += d < lo_gap || d > hi_gap;
+            }
+            return out;
+        };
+        CHECK(count(b.positions, t0, t1, 0.0f, 0.004f) == 0);
+        // The caruncle clears the eye at every gaze in the 30-degree cone, so in the inner corner it
+        // stands up to about 2.5 mm off the resting eye (the lids keep the same envelope).
+        CHECK(count(b.positions, k0, k1, 0.0f, 0.0035f) == 0);
+        // The caruncle sits in the inner corner: nearer the midline than the iris, within a few mm
+        // of the eye's medial extreme.
+        for (int side = 0; side < 2; ++side) {
+            const float sgn = side == 0 ? 1.0f : -1.0f;
+            const std::uint32_t apex = k0 + std::uint32_t(side * 49);
+            CHECK(sgn * (b.positions[apex].x - c[side].x) < -0.6f * r[side]);
+        }
+        const std::vector<Expression> ex = expressions(b);
+        for (const char* name : {"eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeSquintRight"}) {
+            CAPTURE(name);
+            const Expression* x = nullptr;
+            for (const Expression& e : ex)
+                if (e.name == name) x = &e;
+            REQUIRE(x);
+            CHECK(std::is_sorted(x->indices.begin(), x->indices.end()));
+            std::vector<Vec3> moved = b.positions;
+            int rows = 0;
+            for (std::size_t i = 0; i < x->indices.size(); ++i) {
+                moved[x->indices[i]] = moved[x->indices[i]] + x->position_deltas[i];
+                rows += x->indices[i] >= t0 && x->indices[i] <= t1;
+            }
+            CHECK(rows > 40);
+            CHECK(count(moved, t0, t1, 0.0f, 0.006f) == 0);
+        }
     }
 }

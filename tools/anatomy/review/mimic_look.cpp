@@ -4,7 +4,7 @@
 // diffuse) so skin, eye and mouth materials can be judged without the editor.
 //
 //   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
-//                      [dist=M] [pitch=DEG] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
+//                      [dist=M] [pitch=DEG] [tx=M] [ty=M] [w=PX] [h=PX] [ss=3] [expr=name:w,...] [maps=DIR]
 //
 // `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
 //   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
     const std::string out = argv[1];
     mimic::SkinLook look;
     mimic::BakeOptions opt;
-    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f;
+    float yaw = 0, dist = 0.55f, pitch = 0, target_dy = -0.03f, target_dx = 0;
     std::string exprs, maps;
     std::uint64_t seed = 0;
     int W = 640, H = 800, ss = 3;
@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
         else if (k == "h") H = int(f);
         else if (k == "ss") ss = std::max(1, int(f));
         else if (k == "ty") target_dy = f;
+        else if (k == "tx") target_dx = f;
         else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
     }
     mimic::Design d = seed ? mimic::random(seed) : mimic::Design{};
@@ -122,7 +123,7 @@ int main(int argc, char** argv) {
     for (const BodyPart& p : body.parts)
         if (p.name == "eye_sclera")
             for (std::uint32_t i = 0; i < p.index_count; ++i) eyes = eyes + body.positions[body.indices[p.first_index + i]], ++ne;
-    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{0, target_dy, 0};
+    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{target_dx, target_dy, 0};
     const int OW = W, OH = H;
     W *= ss, H *= ss;
     const float ya = yaw * 3.14159265f / 180.0f, pa = pitch * 3.14159265f / 180.0f;
@@ -142,8 +143,12 @@ int main(int argc, char** argv) {
         sx = float(W) * 0.5f + math::dot(r, right) / z * focal * float(H) * 0.5f;
         sy = float(H) * 0.5f - math::dot(r, up) / z * focal * float(H) * 0.5f;
     };
+    // Opaque parts first, then translucent ones (cornea, tear line) blended over them without
+    // writing depth: their diffuse is weighted by alpha, their specular is added in full.
+    for (int pass = 0; pass < 2; ++pass)
     for (const BodyPart& part : body.parts) {
-        if (part.name == "eye_cornea") continue; // drawn as a highlight-only layer would need blending
+        const float alpha = part.base_color[3];
+        if ((pass == 0) != (alpha >= 1.0f)) continue;
         const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
         const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
         const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
@@ -200,7 +205,7 @@ int main(int argc, char** argv) {
                     }
                     const Vec3 V = math::normalize(eye - p);
                     if (math::dot(n, V) < 0 && !skin) n = n * -1.0f;
-                    Vec3 c{};
+                    Vec3 c{}, spec_sum{};
                     const auto light = [&](Vec3 L, Vec3 rad) {
                         const float nl = math::dot(n, L);
                         // Wrapped diffuse with a red-shifted wrap for skin (cheap subsurface look).
@@ -223,13 +228,18 @@ int main(int argc, char** argv) {
                             const float G = nl / (nl * (1 - k) + k) * nv / (nv * (1 - k) + k);
                             const float F = 0.028f + (1 - 0.028f) * std::pow(1 - std::max(0.0f, math::dot(Hh, V)), 5.0f);
                             const float spec = D * G * F / (4 * nl * nv) * nl;
-                            r = r + rad * (spec * 0.9f);
+                            spec_sum = spec_sum + rad * (spec * 0.9f);
                         }
                         return r;
                     };
                     c = light(key, Vec3{2.6f, 2.5f, 2.35f}) + light(fill, Vec3{0.55f, 0.6f, 0.7f}) + light(rim, Vec3{0.9f, 0.9f, 1.0f});
                     c = c + alb * 0.12f * ao;
-                    c = c * ao;
+                    c = c * ao + spec_sum * ao;
+                    if (pass == 1) {
+                        Vec3& dst = col[std::size_t(y * W + x)];
+                        dst = dst * (1 - alpha) + (c - spec_sum * ao) * alpha + spec_sum * ao;
+                        continue;
+                    }
                     zb = z;
                     col[std::size_t(y * W + x)] = c;
                 }

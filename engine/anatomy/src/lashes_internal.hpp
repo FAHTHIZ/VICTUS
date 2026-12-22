@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace gamut::anatomy::detail {
@@ -15,6 +16,9 @@ struct LashRig {
     std::array<std::vector<std::uint32_t>, 2> rim;
     std::array<math::Vec3, 2> centre;
     std::array<float, 2> radius{};
+    // Pushes a point out of the eye (every sampled gaze) to its surface + gap; returns whether it
+    // moved. Used to lay the tear line and caruncle on the eye (ADR-0615).
+    std::array<std::function<bool(math::Vec3&, float)>, 2> clear;
 };
 
 // Appends the "eye_lashes" part (tapered ribbons, double-sided) after the existing parts.
@@ -22,5 +26,11 @@ void mimic_add_lashes(Body& body, const LashRig& rig);
 // Adds lash rows to expressions that move a lid rim: lashes are regrown from the moved rim, so
 // they turn with the lid. Rows are appended (lash vertices come last, so rows stay sorted).
 void mimic_lash_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out);
+
+// ADR-0615: appends "eye_tearline" (a wet translucent strip around each lid margin, laid from the
+// rim onto the eye) and "eye_caruncle" (the pink mound in the inner corner), both double-sided.
+void mimic_add_eye_adnexa(Body& body, const LashRig& rig);
+// Regrows the tear line from moved rims (call after mimic_lash_expressions; rows stay sorted).
+void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out);
 
 } // namespace gamut::anatomy::detail

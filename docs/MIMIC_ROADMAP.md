@@ -13,8 +13,8 @@ run). Nothing here claims production readiness until the [release gate](#release
 ## 0. Handoff (read this first when picking the work up)
 
 Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
-(ADR-0612, `mimic_mouth.cpp`) and the lashes (ADR-0614, `mimic_lashes.cpp`) are done; next are
-the tear line and caruncle. The [progress log](#progress-log)
+(ADR-0612, `mimic_mouth.cpp`) the lashes (ADR-0614, `mimic_lashes.cpp`), tear line and caruncle
+(ADR-0615, `mimic_adnexa.cpp`) are done; M3 is complete apart from an eye-shell occlusion mesh. The [progress log](#progress-log)
 is the history, newest last.
 
 - **Code.** `engine/anatomy/src/mimic.cpp` (asset load, `generate`, girths, bust),
@@ -199,7 +199,8 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       sagittal section.
 - [x] Lashes attached to the lids, following blinks (ADR-0614): 160 ribbons per eye, roots on the
       lid margins, clear of the eyes open, at 30° gaze and blinking; validate clean.
-- [ ] Tear line / caruncle strip geometry.
+- [x] Tear line / caruncle geometry (ADR-0615): on the eye, clear of it at every gaze, following
+      blink, wide and squint; validate clean.
 
 Design notes from the M3 survey (2026-12-22):
 - **The eye openings.** MHR's skin is one closed piece, skinned only to `Head` around the eyes.
@@ -362,3 +363,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   lid rims, skinned to the rim and regrown in every expression target; `BodyPart::double_sided`
   (glTF `doubleSided`); `validate` skips open double-sided parts. 13 parts, 59,308 triangles. 41
   anatomy cases, 910,649 assertions green. Next: tear line, caruncle, groomed brows.
+- 2026-12-23: M3 tear line and caruncle (ADR-0615, `mimic_adnexa.cpp`); lash roots moved onto the
+  front of the lid margin; `mimic_look` blends translucent parts. 15 parts, 59,804 triangles. 42
+  anatomy cases, 918,864 assertions green. Next: groomed brows (M9), eye-look and tongue shapes (M4).

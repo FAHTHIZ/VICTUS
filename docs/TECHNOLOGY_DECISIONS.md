@@ -6733,6 +6733,23 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Ribbons are geometry, not alpha cards, so there is no strand clumping or transparency fade; the lash colour is fixed (not yet tied to `SkinLook::hair_color`). Brows are still painted (M9), and the tear line and caruncle remain open in M3.
 
+### ADR-0615: MIMIC tear line and caruncle
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M3 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** With lashes in (ADR-0614), the eye still lacked the two small pieces that make an eye read as wet and set in a face: the tear meniscus along the lid margin and the pink caruncle in the inner corner. MetaHuman ships both as meshes (tear line and "cartilage", 576 triangles); neither may be copied.
+
+**Decision:**
+- `mimic_adnexa.cpp` builds both from the lash rig (`LashRig` gains a per-eye `clear` callback that runs the eye's gaze-aware `conform`).
+- Tear line: a closed strip of three vertices per lid-rim vertex (41 per eye): just inside the margin, then laid onto the eye 0.55 and 1.05 mm into the opening (pulled inside the sclera, then pushed out to the surface + 0.08/0.04 mm for every sampled gaze). Part `eye_tearline`: base colour alpha 0.07, roughness 0.04, double-sided, so it renders as a specular film. Skin weights come from the rim vertex; every expression that moves a rim regrows the strip, with rows appended after the lash rows.
+- Caruncle: an elliptical dome (1 + 4 x 12 vertices per eye, 1.25 x 0.95 mm, 0.55 mm high, lightly lobulated) on the eye 1.35 mm inside the medial canthus, cleared for every gaze, bound to the head like the medial rim vertex. Part `eye_caruncle`: pink, roughness 0.22, double-sided.
+- Lash roots (ADR-0614) moved from inside the lid onto the front of the margin (0.15 mm along the lid, row + 0.2 mm out from the eye); before, both rows emerged a millimetre or more away from the margin.
+- `mimic_look` draws translucent parts (cornea, tear line) in a second, blended pass and gains `tx`.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (42 in all, 918,864 assertions): both parts exist, are double-sided and ordered last; validate is clean; every tear-line vertex is outside the eye and within 4 mm of it at rest and within 6 mm through blink, wide and squint shapes, which regrow more than 40 tear-line rows each; the caruncle is outside the eye, within 3.5 mm of it and on the medial side. Visual review of close-ups open, half and full blink. 15 parts, 59,804 triangles.
+
+**Consequences:** The caruncle stands up to about 2.5 mm off the resting eye in the corner because it keeps the 30° gaze envelope the lids use; at rest that gap is hidden by the corner. No plica semilunaris, no eye-shell occlusion mesh, and the tear line has no refraction or animated wetness.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

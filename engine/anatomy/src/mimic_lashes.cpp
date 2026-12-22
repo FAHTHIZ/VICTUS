@@ -168,7 +168,7 @@ void grow(int side, const std::vector<Vec3>& rest, const std::vector<Vec3>& rp, 
         const float sign = (l.arc == 0) == (u0.y > 0) ? 1.0f : -1.0f;
         const Vec3 u = math::normalize(math::cross(rad, t)) * sign;
         const Vec3 lateral = t; // arcs run medial -> lateral
-        const Vec3 root = p + u * (l.row * s) + rad * (0.0003f * s);
+        const Vec3 root = p + u * (0.00015f * s) + rad * ((l.row + 0.0002f) * s);
         Vec3 dir = rotate_toward(rad, u, l.lift);
         dir = math::normalize(dir + lateral * l.lean);
         const float seg = l.length * s / float(kSegments);

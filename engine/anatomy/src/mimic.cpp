@@ -728,6 +728,8 @@ bool has_eyes(const Body& body) {
     return !body.parts.empty() && body.parts.size() > 1 && body.parts[1].name == "eye_socket";
 }
 
+bool conform(const EyeShape& e, Vec3& p, float gap);
+
 // The lash rig (ADR-0614): each eye's rim and its eyeball on this body.
 detail::LashRig lash_rig(const Body& body) {
     const EyeRig& R = eye_rig();
@@ -737,6 +739,7 @@ detail::LashRig lash_rig(const Body& body) {
         L.rim[std::size_t(side)] = R.rim[std::size_t(side)];
         L.centre[std::size_t(side)] = e.c;
         L.radius[std::size_t(side)] = e.r;
+        L.clear[std::size_t(side)] = [e](Vec3& p, float gap) { return conform(e, p, gap); };
     }
     return L;
 }
@@ -1095,7 +1098,11 @@ std::vector<Expression> mimic_expressions(const Body& body) {
     }
     eye_expressions(body, out);
     if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
-    if (has_eyes(body) && eye_rig().ok) detail::mimic_lash_expressions(body, lash_rig(body), out);
+    if (has_eyes(body) && eye_rig().ok) {
+        const detail::LashRig L = lash_rig(body);
+        detail::mimic_lash_expressions(body, L, out);
+        detail::mimic_adnexa_expressions(body, L, out);
+    }
     return out;
 }
 } // namespace detail
@@ -1158,7 +1165,11 @@ std::vector<Expression> facs(const Body& body) {
     }
     eye_expressions(body, out);
     if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
-    if (has_eyes(body) && eye_rig().ok) detail::mimic_lash_expressions(body, lash_rig(body), out);
+    if (has_eyes(body) && eye_rig().ok) {
+        const detail::LashRig L = lash_rig(body);
+        detail::mimic_lash_expressions(body, L, out);
+        detail::mimic_adnexa_expressions(body, L, out);
+    }
     return out;
 }
 
@@ -1529,7 +1540,11 @@ Body generate(const Params& params) {
     Body body = detail::mimic_generate_skin(params);
     add_eyes(body);
     if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
-    if (has_eyes(body) && eye_rig().ok) detail::mimic_add_lashes(body, lash_rig(body));
+    if (has_eyes(body) && eye_rig().ok) {
+        const detail::LashRig L = lash_rig(body);
+        detail::mimic_add_lashes(body, L);
+        detail::mimic_add_eye_adnexa(body, L);
+    }
     body.stats.vertices = std::uint32_t(body.positions.size());
     body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;
