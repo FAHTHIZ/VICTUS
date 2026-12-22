@@ -370,3 +370,4 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M9 brows (ADR-0616, `mimic_brows.cpp`): 650 strands per brow, ray-planted on the skin,
   regrown in expressions; bake colours hair parts from `hair_color`; painted brow reduced to an
   under-tone. 16 parts, 67,604 triangles; 43 anatomy cases, 1,197,776 assertions green.
+- 2026-12-23: lashes shortened to natural lengths (upper 5-8.8 mm, lower 2.2-4.4 mm) after review.
