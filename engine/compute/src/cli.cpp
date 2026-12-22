@@ -23,7 +23,8 @@ void usage_text(std::ostream& err) {
         "  status <id> | log <id> | cancel <id> | script <id> | list\n"
         "  tick                           one scheduling pass (poll, fetch, start queued jobs)\n"
         "  wait <id> [--timeout S] [--poll S]\n"
-        "Workloads: probe, texture.upscale (Real-ESRGAN on GPU; bicubic CPU fallback), image.compare (local).\n");
+        "Workloads: probe, texture.upscale (Real-ESRGAN on GPU; bicubic CPU fallback), image.compare (local),\n"
+        "           engine.test (remote: build a commit and run the GPU test suites on the NVIDIA Vulkan driver).\n");
 }
 
 fs::Path default_store() {
