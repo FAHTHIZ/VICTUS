@@ -429,6 +429,10 @@ def _setup_nvidia_vulkan(ctx, log):
         for name in os.listdir(d) if os.path.isdir(d) else []:
             if any(k in name for k in ("lvp", "mesa", "radeon", "intel", "nouveau", "virtio", "asahi", "freedreno", "panfrost", "broadcom", "powervr")):
                 os.remove(os.path.join(d, name))  # NVIDIA only: never a software rasteriser
+    # libGLX_nvidia needs libglvnd (libGLdispatch.so.0); an unresolved dependency shows up only as
+    # "Could not get 'vkCreateInstance'" from the loader, so the log keeps ldd's view of it.
+    _run_logged(ctx, "LD_LIBRARY_PATH=%s:/usr/local/nvidia/lib64 ldd %s" % (lib, os.path.join(lib, "libGLX_nvidia" + suffix)),
+                log, 60)
     ctx.metrics["nvidia_driver"] = ver
     return lib
 
@@ -456,7 +460,7 @@ def workload_engine_test(ctx):
     apt = ("DEBIAN_FRONTEND=noninteractive apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "
            "ninja-build xvfb libvulkan1 vulkan-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev "
            "libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev "
-           "libudev-dev libdbus-1-dev >/dev/null")
+           "libudev-dev libdbus-1-dev libglvnd0 libgl1 libegl1 libgles2 xauth >/dev/null")
     m["apt_seconds"] = _run_logged(ctx, apt, log, 1200)[1]
     _run_logged(ctx, "%s -m pip install -q 'cmake>=3.28'" % sys.executable, log, 600)
     rc, m["clone_seconds"] = _run_logged(
@@ -473,10 +477,14 @@ def workload_engine_test(ctx):
     os.environ["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH"]
     env["DISPLAY"] = ":99"
     env["GAMUT_HEADLESS_GPU"] = "1"
+    env["XDG_RUNTIME_DIR"] = "/tmp/xdg"
+    os.makedirs("/tmp/xdg", mode=0o700, exist_ok=True)
     subprocess.Popen("Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp", shell=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2)
     _run_logged(ctx, "vulkaninfo --summary", log, 120, env=env)
+    vk_env = dict(env, VK_LOADER_DEBUG="error,driver")
+    _run_logged(ctx, "vulkaninfo --summary 2>&1 | head -60", log, 120, env=vk_env)
     vk = sh("vulkaninfo --summary 2>&1 | grep -E 'deviceName|driverVersion|apiVersion|ERROR' | head -8", timeout=60)
     m["vulkaninfo"] = vk
     if "Tesla" not in vk and "NVIDIA" not in vk:

@@ -819,4 +819,15 @@ TEST_CASE("compute: the command line runs a local job end to end") {
     CHECK(out.str().find("succeeded on local") != std::string::npos);
     CHECK(run_cli({"--store", store, "--local-only", "submit", "texture.upscale", "--param", "noequals"}, out, err) == 2);
     CHECK(run_cli({"--store", store, "--local-only", "status", "nope"}, out, err) == 1);
+    {
+        // Help never submits: neither `submit --help` nor a flag where the workload goes queues a job.
+        std::ostringstream o2, e2;
+        CHECK(run_cli({"--store", store, "--local-only", "submit", "--help"}, o2, e2) == 0);
+        CHECK(o2.str().find("usage: gamut-compute") != std::string::npos);
+        CHECK(run_cli({"--store", store, "--local-only", "submit", "--gpu", "texture.upscale"}, o2, e2) == 2);
+        std::ostringstream lo, le;
+        CHECK(run_cli({"--store", store, "--local-only", "list"}, lo, le) == 0);
+        CHECK(lo.str().find("--help") == std::string::npos);
+        CHECK(lo.str().find("--gpu") == std::string::npos);
+    }
 }

@@ -50,6 +50,10 @@ void print_detail(std::ostream& out, const Job& j, const JobStore& store) {
 
 int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& err) {
     out << std::unitbuf; // progress stays visible when redirected to a log
+    // Help anywhere prints the usage and does nothing else (`submit --help` used to queue a job
+    // for a workload called "--help").
+    for (const std::string& s : a)
+        if (s == "-h" || s == "--help") return usage_text(out), 0;
     fs::Path store_dir = default_store();
     bool local_only = false, direct = false;
     std::size_t i = 0;
@@ -94,7 +98,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
         return 0;
     }
     if (cmd == "submit") {
-        if (!rest(0)) return usage_text(err), 2;
+        if (!rest(0) || rest(0)->starts_with("-")) return usage_text(err), 2;
         JobSpec spec;
         spec.workload = a[i++];
         std::int64_t wait_s = -1;
