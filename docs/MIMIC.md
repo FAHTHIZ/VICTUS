@@ -120,9 +120,15 @@ const mimic::SolveResult r = mimic::solve(pins);   // r.params, r.achieved, r.wo
 
 The 14 measures are `anatomy::Measurements::rows()` in order. The solver is a minimum-norm
 Gauss-Newton on whitened variables (20 body and 5 hand identity components within ±3σ, plus 9
-symmetric proportion groups), with a finite-difference Jacobian refined by Broyden updates and
-backtracking. A pinned height is met exactly through `height_cm`. Four typical solves take about
-2.5 s together (Release, 2 cores); the interactive path is still M2 work.
+symmetric proportion groups, plus a local girth for each limb tape and the neck, free only when that
+tape is pinned). It starts from the mean body's Jacobian (computed once), refines it with Broyden
+updates, falls back to a fresh forward-difference Jacobian when a step stalls, and holds a variable at
+its limit out of the step rather than letting a clamp cancel it. Steps are accepted when the sum of
+squared residuals falls. While iterating it measures only the pinned rows, on MIMIC's exact weld;
+`achieved` is a full `measure()` of the result. A pinned height is met exactly through `height_cm`.
+On Release builds with 2 cores, typical solves of 2 to 4 pins take 8 to 20 ms, and a drag step
+(re-solving from the previous answer) takes at most 18 ms. Seven pins far from the mean take about
+0.18 s. The first call takes about 0.5 s more to load the model and its mean Jacobian.
 
 From the command line:
 
@@ -224,8 +230,8 @@ sanitizers).
   MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives are M6).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
-- `mimic::solve` is too slow for live dragging (about 0.6 s per solve); the sliders are the
-  interactive path.
+- `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
+  about 0.2 s. The sliders (a few microseconds) stay the fastest path.
 - Exported MIMIC GLBs have no skin textures, so the importer reports two material warnings, the same
   as mannequin bodies (M5).
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

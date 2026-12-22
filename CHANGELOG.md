@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- MIMIC body measuring is about a third faster with identical results, and `mimic::solve` is fast enough to drag: typical solves take 8 to 20 ms instead of about 0.6 s. Limb and neck tapes beyond the identity space are now met through local girths, and solves no longer stall when identity components reach their limits.
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
 
 ### Added

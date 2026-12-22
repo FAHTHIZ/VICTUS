@@ -10,6 +10,7 @@
 // Jacobian is measured by finite differences on generate() + measure(), so the solve sees the
 // same tape measurements the user does. Uses only the public anatomy API.
 #include "gamut/anatomy/mimic.hpp"
+#include "measure_internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,7 @@ struct Var {
     int identity{-1};           // identity component, or -1
     std::vector<int> props;     // proportion indices moved together (symmetric groups)
     float sigma{1.0f}, lo{-kIdentityLimit}, hi{kIdentityLimit};
+    int girth{-1};              // local girth (Girth), or -1
 };
 
 std::vector<Var> variables(bool with_proportions) {
@@ -58,14 +60,26 @@ std::vector<Var> variables(bool with_proportions) {
         var.sigma = (pi.max - pi.min) * 0.25f;
         v.push_back(std::move(var));
     }
+    // The local limb girths: MHR's identity cannot change a calf or an upper arm alone, so a
+    // pinned limb girth would otherwise drag the whole body along.
+    for (const Girth g : {Girth::Neck, Girth::UpperArm, Girth::Wrist, Girth::Thigh, Girth::Calf, Girth::Ankle}) {
+        Var var;
+        var.girth = int(g);
+        var.sigma = 0.1f;
+        var.lo = -0.3f;
+        var.hi = 0.5f;
+        v.push_back(std::move(var));
+    }
     return v;
 }
 
 float get(const Params& p, const Var& v) {
+    if (v.girth >= 0) return p.girth[std::size_t(v.girth)];
     return v.identity >= 0 ? p.identity[std::size_t(v.identity)] : p.proportions[std::size_t(v.props.front())];
 }
 void set(Params& p, const Var& v, float x) {
     x = std::clamp(x, v.lo, v.hi);
+    if (v.girth >= 0) p.girth[std::size_t(v.girth)] = x;
     if (v.identity >= 0) p.identity[std::size_t(v.identity)] = x;
     for (const int i : v.props) p.proportions[std::size_t(i)] = x;
 }
@@ -97,6 +111,10 @@ std::vector<double> solve_dense(std::vector<double> A, std::vector<double> b) {
     }
     return x;
 }
+
+// Central-difference Jacobian of every measurement at the mean body, in variables(true) order
+// (row = Measure, cm per sigma); derived once with the slider directions.
+const std::vector<double>& mean_jacobian();
 
 } // namespace
 
@@ -158,14 +176,36 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
         set(p, vars[i], float(y[i] * vars[i].sigma));
     }
 
+    // Only the pinned rows are measured while iterating, on MIMIC's exact weld (a fraction of a
+    // full measure); the result reports a full measure() of the final body.
+    std::uint32_t mask = 0;
+    for (const Constraint& c : pins) mask |= 1u << unsigned(c.measure);
+    const auto measure_pins = [&](const Params& q) { return detail::measure_rows(generate(q), mask, detail::mimic_weld()); };
+    // A local girth only moves its own tape, so it is free only when that tape is pinned.
+    std::vector<char> frozen(n, 0);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (vars[i].girth < 0) continue;
+        static constexpr std::pair<Girth, Measure> kTape[] = {
+            {Girth::Neck, Measure::Neck},   {Girth::UpperArm, Measure::UpperArm}, {Girth::Wrist, Measure::Wrist},
+            {Girth::Thigh, Measure::Thigh}, {Girth::Calf, Measure::Calf},         {Girth::Ankle, Measure::Ankle},
+        };
+        frozen[i] = 1;
+        for (const auto& [g, tape] : kTape)
+            if (vars[i].girth == int(g) && (mask >> unsigned(tape)) & 1u) frozen[i] = 0;
+    }
     const auto residual = [&](const Params& q, std::vector<double>& r, Measurements& m) {
-        m = measure(generate(q));
+        m = measure_pins(q);
         double worst = 0;
         for (std::size_t c = 0; c < k; ++c) {
             r[c] = double(pins[c].target_cm) - double(measurement(m, pins[c].measure));
             worst = std::max(worst, std::fabs(r[c]));
         }
         return worst;
+    };
+    const auto sumsq = [](const std::vector<double>& r) {
+        double s = 0;
+        for (const double x : r) s += x * x;
+        return s;
     };
 
     std::vector<double> r(k), rt(k);
@@ -176,40 +216,73 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
     const auto jacobian = [&] {
         constexpr double h = 0.05;
         for (std::size_t i = 0; i < n; ++i) {
+            if (frozen[i]) continue;
             Params q = p;
             const double hi = double(vars[i].hi / vars[i].sigma);
             const double use = y[i] + h <= hi ? h : -h; // at the upper limit, step down
             set(q, vars[i], float((y[i] + use) * vars[i].sigma));
-            const Measurements mq = measure(generate(q));
+            const Measurements mq = measure_pins(q);
             for (std::size_t c = 0; c < k; ++c)
                 J[c * n + i] = (double(measurement(mq, pins[c].measure)) - double(measurement(m, pins[c].measure))) / use;
         }
     };
+    const auto freeze = [&] {
+        for (std::size_t c = 0; c < k; ++c)
+            for (std::size_t i = 0; i < n; ++i)
+                if (frozen[i]) J[c * n + i] = 0.0;
+    };
     int it = 0;
     bool fresh = false;
     if (k > 0 && worst > options.tolerance_cm) {
-        jacobian();
-        fresh = true;
+        // Start from the mean body's Jacobian when the variables match (Broyden refines it and a
+        // stalled step falls back to a fresh one), else measure one here.
+        const std::vector<double>& mj = mean_jacobian();
+        if (options.proportions && mj.size() == kMeasureCount * n) {
+            for (std::size_t c = 0; c < k; ++c)
+                for (std::size_t i = 0; i < n; ++i) J[c * n + i] = mj[std::size_t(pins[c].measure) * n + i];
+        } else {
+            jacobian();
+            fresh = true;
+        }
+        freeze();
     }
     for (; it < options.max_iterations && k > 0 && worst > options.tolerance_cm; ++it) {
-        // y' = y0 + J^T (J J^T + mu I)^-1 (r + J (y - y0))
-        std::vector<double> rhs(k), A(k * k);
-        for (std::size_t c = 0; c < k; ++c) {
-            double sum = r[c];
-            for (std::size_t i = 0; i < n; ++i) sum += J[c * n + i] * (y[i] - y0[i]);
-            rhs[c] = sum;
-            for (std::size_t d = 0; d < k; ++d) {
-                double a = 0;
-                for (std::size_t i = 0; i < n; ++i) a += J[c * n + i] * J[d * n + i];
-                A[c * k + d] = a + (c == d ? 1e-4 : 0.0);
-            }
-        }
-        const std::vector<double> lam = solve_dense(A, rhs);
+        // y' = y0 + J^T (J J^T + mu I)^-1 (r + J (y - y0)), over the free variables. A variable
+        // at a limit that the step would push further out is held for this step (active set),
+        // otherwise clamping it would silently cancel the step's effect on the other pins.
+        std::vector<char> held(n, 0);
         std::vector<double> target(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            double sum = y0[i];
-            for (std::size_t c = 0; c < k; ++c) sum += J[c * n + i] * lam[c];
-            target[i] = sum;
+        for (int pass = 0; pass < 4; ++pass) {
+            std::vector<double> rhs(k), A(k * k);
+            for (std::size_t c = 0; c < k; ++c) {
+                double sum = r[c];
+                for (std::size_t i = 0; i < n; ++i)
+                    if (!held[i]) sum += J[c * n + i] * (y[i] - y0[i]);
+                rhs[c] = sum;
+                for (std::size_t d = 0; d < k; ++d) {
+                    double v = 0;
+                    for (std::size_t i = 0; i < n; ++i)
+                        if (!held[i]) v += J[c * n + i] * J[d * n + i];
+                    A[c * k + d] = v + (c == d ? 1e-4 : 0.0);
+                }
+            }
+            const std::vector<double> lam = solve_dense(A, rhs);
+            bool changed = false;
+            for (std::size_t i = 0; i < n; ++i) {
+                if (held[i]) {
+                    target[i] = y[i];
+                    continue;
+                }
+                double sum = y0[i];
+                for (std::size_t c = 0; c < k; ++c) sum += J[c * n + i] * lam[c];
+                target[i] = sum;
+                const double lo = double(vars[i].lo / vars[i].sigma), hi = double(vars[i].hi / vars[i].sigma);
+                if ((target[i] > hi && y[i] >= hi - 1e-6) || (target[i] < lo && y[i] <= lo + 1e-6)) {
+                    held[i] = 1;
+                    changed = true;
+                }
+            }
+            if (!changed) break;
         }
         // Backtrack if the full step overshoots (the measurements are only piecewise smooth).
         bool improved = false;
@@ -221,7 +294,9 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
                 set(q, vars[i], float(yt[i] * vars[i].sigma));
             }
             const double w = residual(q, rt, mt);
-            if (w < worst) {
+            // Accept on the sum of squares: a minimum-norm step for several pins can lower the
+            // total error while one residual grows a little.
+            if (sumsq(rt) < sumsq(r)) {
                 // Broyden rank-1 update of J from the observed change, so later iterations cost
                 // one evaluation instead of a fresh Jacobian.
                 double dd = 0;
@@ -249,10 +324,11 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
         }
         if (fresh) break; // a fresh Jacobian made no progress: as close as the space allows
         jacobian();
+        freeze();
         fresh = true;
     }
     out.params = p;
-    out.achieved = m;
+    out.achieved = measure(generate(p));
     out.iterations = it;
     out.worst_error_cm = float(worst);
     out.converged = worst <= options.tolerance_cm;
@@ -321,6 +397,7 @@ struct Direction {
 
 struct Directions {
     std::array<Direction, kMeasureCount> measure; // index by Measure; Height unused
+    std::vector<double> jacobian;                 // see mean_jacobian()
 };
 
 bool uses_local_girth(Measure m) {
@@ -355,12 +432,15 @@ Directions derive_directions() {
             J[c * n + i] = (double(measurement(ma, Measure(c))) - double(measurement(mb, Measure(c)))) / (2 * step);
     }
     Directions out;
+    out.jacobian = J;
     for (std::size_t m = 1; m < k; ++m) {
         if (uses_local_girth(Measure(m))) continue; // see from_sliders()
         const bool length = is_length(m);
         std::vector<std::size_t> cols, rows{m};
-        for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t i = 0; i < n; ++i) {
+            if (vars[i].girth >= 0) continue; // slider directions use identity and proportions only
             if ((vars[i].identity < 0) == length || Measure(m) == Measure::ShoulderWidth) cols.push_back(i);
+        }
         for (std::size_t c = 0; c < k; ++c) {
             if (c == m) continue;
             // Shoulder width also holds the girths, using identity as well (wider clavicles push
@@ -424,6 +504,8 @@ const Directions& directions() {
     static const Directions d = derive_directions(); // thread-safe static init
     return d;
 }
+
+const std::vector<double>& mean_jacobian() { return directions().jacobian; }
 
 void add(Params& p, std::span<const Term> terms, float v) {
     for (const Term& t : terms) p.identity[std::size_t(t.index)] += t.weight * v;
