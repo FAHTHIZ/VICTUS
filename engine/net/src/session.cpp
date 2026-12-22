@@ -532,6 +532,10 @@ struct NetServer::Impl {
         std::map<std::string, json::Value, std::less<>> sent_components; // replication keys
         double last_update{-1};
         std::set<std::uint16_t> relevant_to; // client ids whose latest snapshot considered it
+        // Interest cache, refreshed once per tick by refresh_interest() (ADR-0594).
+        math::Vec3 i_pos{};
+        float i_radius{0}, i_priority{1};
+        bool i_xf{false}, i_replicate{true};
     };
     std::map<std::uint32_t, Tracked> tracked;
 
@@ -572,8 +576,22 @@ struct NetServer::Impl {
         // variable keys per net id, and net ids whose components changed.
         std::unordered_map<std::uint32_t, std::set<std::string, std::less<>>> stale_vars;
         std::set<std::uint32_t> stale_components;
+        // Interest cache (ADR-0594): the player's position this tick and the net ids the last
+        // snapshot considered relevant (sorted), to clear relevant_to for those that left.
+        math::Vec3 i_view{};
+        bool i_viewer{false};
+        std::vector<std::uint32_t> i_relevant;
     };
     std::map<PeerId, Client> clients;
+    // Interest grid (ADR-0594): entities with a relevancy radius bucketed in a uniform xz hash
+    // grid, so a client's snapshot only visits entities near its player instead of all of them.
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> interest_cells;
+    std::vector<std::uint32_t> interest_always; // no radius or no transform: relevant to everyone
+    std::vector<std::uint32_t> interest_wide;   // radius spans more than two cells: tested directly
+    std::unordered_map<std::uint16_t, std::vector<std::uint32_t>> interest_owned;
+    float interest_cell{1}, interest_reach{0};
+    std::uint64_t interest_tests{0};
+    std::vector<std::uint32_t> ids_scratch;
     std::vector<NetMessage> inbox;
     std::vector<TransportEvent> events;
     Meter out_meter, in_meter;
@@ -599,13 +617,89 @@ struct NetServer::Impl {
     // spawn message.
     [[nodiscard]] bool relevant(const Client& c, const Tracked& t) const {
         if (t.owner == c.id) return true;
+        if (!t.i_xf || t.i_radius <= 0 || !c.i_viewer) return true;
+        return math::length(t.i_pos - c.i_view) <= t.i_radius;
+    }
+    static std::uint64_t cell_key(std::int64_t x, std::int64_t z) {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) | static_cast<std::uint32_t>(z);
+    }
+    [[nodiscard]] std::int64_t cell_of(float v) const {
+        return static_cast<std::int64_t>(std::floor(static_cast<double>(v) / static_cast<double>(interest_cell)));
+    }
+    // Caches positions and radii for this tick and rebuilds the interest grid (ADR-0594). The
+    // cell is ServerOptions::interest_cell, or the median relevancy radius when that is 0, so a
+    // typical entity touches a handful of cells; much larger radii go to a short list instead.
+    void refresh_interest() {
         auto& w = scene->world();
-        const auto* ni = w.get<NetworkIdentityComponent>(t.e);
-        if (!ni || ni->relevancy_radius <= 0) return true;
-        const Transform* viewer = w.alive(c.player) ? w.get<Transform>(c.player) : nullptr;
-        const Transform* xf = w.get<Transform>(t.e);
-        if (!viewer || !xf) return true;
-        return math::length(xf->position - viewer->position) <= ni->relevancy_radius;
+        interest_always.clear();
+        interest_wide.clear();
+        interest_owned.clear();
+        if (interest_cells.size() > 4 * tracked.size() + 64) interest_cells.clear();
+        for (auto& [k, v] : interest_cells) v.clear();
+        std::vector<float> radii;
+        for (auto& [id, tr] : tracked) {
+            const bool alive = w.alive(tr.e);
+            const auto* ni = alive ? w.get<NetworkIdentityComponent>(tr.e) : nullptr;
+            const Transform* xf = alive ? w.get<Transform>(tr.e) : nullptr;
+            tr.i_xf = xf != nullptr;
+            tr.i_pos = xf ? xf->position : math::Vec3{};
+            tr.i_radius = ni ? ni->relevancy_radius : 0.0f;
+            tr.i_priority = ni ? ni->priority : 1.0f;
+            tr.i_replicate = !ni || ni->replicate_transform;
+            if (tr.owner != kServerId) interest_owned[tr.owner].push_back(id);
+            if (tr.i_xf && tr.i_radius > 0 && std::isfinite(tr.i_radius)) radii.push_back(tr.i_radius);
+        }
+        if (options.interest_cell > 0) {
+            interest_cell = options.interest_cell;
+        } else if (!radii.empty()) {
+            std::nth_element(radii.begin(), radii.begin() + static_cast<std::ptrdiff_t>(radii.size() / 2), radii.end());
+            interest_cell = radii[radii.size() / 2];
+        }
+        interest_cell = std::max(1.0f, interest_cell);
+        interest_reach = 0;
+        for (auto& [id, tr] : tracked) {
+            if (!tr.i_xf || tr.i_radius <= 0) {
+                interest_always.push_back(id);
+            } else if (!std::isfinite(tr.i_radius) || tr.i_radius > 2 * interest_cell ||
+                       !std::isfinite(tr.i_pos.x) || !std::isfinite(tr.i_pos.z)) {
+                interest_wide.push_back(id);
+            } else {
+                interest_cells[cell_key(cell_of(tr.i_pos.x), cell_of(tr.i_pos.z))].push_back(id);
+                interest_reach = std::max(interest_reach, tr.i_radius);
+            }
+        }
+        for (auto& [peer, c] : clients) {
+            const Transform* viewer = w.alive(c.player) ? w.get<Transform>(c.player) : nullptr;
+            c.i_viewer = viewer != nullptr;
+            c.i_view = viewer ? viewer->position : math::Vec3{};
+        }
+    }
+    // The net ids relevant to `c` this tick, ascending (the order `tracked` iterates in).
+    void interest_query(const Client& c, std::vector<std::uint32_t>& out) {
+        out.clear();
+        if (!c.i_viewer || !std::isfinite(c.i_view.x) || !std::isfinite(c.i_view.z)) {
+            for (const auto& [id, tr] : tracked)
+                if (relevant(c, tr)) out.push_back(id);
+            return;
+        }
+        out.insert(out.end(), interest_always.begin(), interest_always.end());
+        if (auto it = interest_owned.find(c.id); it != interest_owned.end()) out.insert(out.end(), it->second.begin(), it->second.end());
+        const auto test = [&](std::uint32_t id) {
+            const Tracked& t = tracked.find(id)->second;
+            ++interest_tests;
+            if (t.owner != c.id && math::length(t.i_pos - c.i_view) <= t.i_radius) out.push_back(id);
+        };
+        for (const std::uint32_t id : interest_wide) test(id);
+        if (interest_reach > 0) {
+            const std::int64_t x0 = cell_of(c.i_view.x - interest_reach), x1 = cell_of(c.i_view.x + interest_reach);
+            const std::int64_t z0 = cell_of(c.i_view.z - interest_reach), z1 = cell_of(c.i_view.z + interest_reach);
+            for (std::int64_t x = x0; x <= x1; ++x)
+                for (std::int64_t z = z0; z <= z1; ++z)
+                    if (auto it = interest_cells.find(cell_key(x, z)); it != interest_cells.end())
+                        for (const std::uint32_t id : it->second) test(id);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
     }
     // Sends `c` the state of `id` that changed while it was out of relevancy.
     void catch_up(Client& c, std::uint32_t id, Tracked& t) {
@@ -1288,6 +1382,7 @@ struct NetServer::Impl {
             it = tracked.erase(it);
         }
         scan_new();
+        refresh_interest();
         // Variable changes (reliable, only changed keys; null = removed).
         for (auto& [id, tr] : tracked) {
             const auto* st = w.get<NetState>(tr.e);
@@ -1396,18 +1491,15 @@ struct NetServer::Impl {
             };
             std::vector<Candidate> cands;
             std::uint32_t relevant_count = 0;
-            for (auto& [id, tr] : tracked) {
-                const auto* ni = w.get<NetworkIdentityComponent>(tr.e);
+            std::vector<std::uint32_t> now_relevant;
+            interest_query(c, ids_scratch);
+            for (const std::uint32_t id : ids_scratch) {
+                auto& tr = tracked.find(id)->second;
+                if (!tr.i_xf || !tr.i_replicate) continue;
                 const auto* xf = w.get<Transform>(tr.e);
-                if (!xf || (ni && !ni->replicate_transform)) {
-                    tr.relevant_to.erase(c.id);
-                    continue;
-                }
-                if (!relevant(c, tr)) {
-                    tr.relevant_to.erase(c.id);
-                    continue;
-                }
+                if (!xf) continue;
                 tr.relevant_to.insert(c.id);
+                now_relevant.push_back(id);
                 ++relevant_count;
                 auto& sent = c.sent[id];
                 const QState q = quantize(xf->position, xf->rotation);
@@ -1418,11 +1510,21 @@ struct NetServer::Impl {
                 } else {
                     if (sent.q == q && now - sent.at < kResendInterval) continue; // unchanged, resent each second
                 }
-                float share = (ni ? ni->priority : 1.0f) * (tr.owner == c.id ? 4.0f : 1.0f);
+                float share = tr.i_priority * (tr.owner == c.id ? 4.0f : 1.0f);
                 if (options.priority_distance > 0 && viewer && tr.owner != c.id)
                     share *= options.priority_distance / (options.priority_distance + math::length(xf->position - viewer->position));
                 sent.priority += share;
                 cands.push_back({id, q, sent.priority});
+            }
+            // Entities that left this client's interest since its last snapshot.
+            {
+                std::size_t j = 0;
+                for (const std::uint32_t id : c.i_relevant) {
+                    while (j < now_relevant.size() && now_relevant[j] < id) ++j;
+                    if (j < now_relevant.size() && now_relevant[j] == id) continue;
+                    if (auto it = tracked.find(id); it != tracked.end()) it->second.relevant_to.erase(c.id);
+                }
+                c.i_relevant = std::move(now_relevant);
             }
             std::sort(cands.begin(), cands.end(), [](const Candidate& a, const Candidate& b) {
                 return a.priority != b.priority ? a.priority > b.priority : a.id < b.id;
@@ -1591,6 +1693,8 @@ NetDiagnostics NetServer::diagnostics() const {
     d.rewinds = m.rewinds;
     d.rewinds_clamped = m.rewinds_clamped;
     d.held_players = static_cast<std::uint32_t>(m.held.size());
+    d.interest_cell = m.interest_cell;
+    d.interest_tests = m.interest_tests;
     d.encrypted = m.transport->encrypted();
     d.status = "serving " + std::to_string(d.clients) + " client(s) over " + std::string(m.transport->name());
     return d;

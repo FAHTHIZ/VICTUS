@@ -221,6 +221,8 @@ struct NetDiagnostics {
     std::uint64_t rejected_messages{0}; // server: invalid/over-limit client payloads dropped
     std::uint32_t reconnects{0};       // client: times it rejoined after losing the connection
     std::uint32_t held_players{0};     // server: dropped clients whose characters await a reconnect
+    float interest_cell{0};            // server: interest grid cell size in use (m, ADR-0594)
+    std::uint64_t interest_tests{0};   // server: distance tests made by interest queries so far
     bool encrypted{false};             // traffic is encrypted and authenticated (with_encryption)
     std::string server_key;            // client: the server's verified public key (hex)
     std::string status;                // human-readable state ("connected", "rejected: ...")
@@ -385,6 +387,10 @@ struct ServerOptions {
     // priority_distance / (priority_distance + distance to the client's player), so nearby
     // entities update more often when the budget is tight. 0 = distance does not matter.
     float priority_distance{0.0f};
+    // Interest grid cell size (m, ADR-0594). Entities with a relevancy radius are bucketed in a
+    // uniform grid on the ground plane so each client's snapshot only visits nearby cells.
+    // 0 = the median relevancy radius of the replicated entities, at least 1 m.
+    float interest_cell{0.0f};
     std::uint32_t input_buffer{4};    // max queued input frames per client before catch-up
     float message_rate{60.0f};        // reliable client messages per second allowed (burst = rate)
     std::uint32_t max_violations{20}; // malformed payloads before a client is kicked
