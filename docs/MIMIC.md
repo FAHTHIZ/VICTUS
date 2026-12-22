@@ -133,8 +133,27 @@ MHR or MetaHuman.
 - **Lids.** The lid margins are drawn onto the eyeball by up to 3 mm, then every skin vertex is kept
   0.3 mm outside the eye at rest, in every expression, and for any gaze within 30°. In each
   expression the socket follows its lid.
-- **Counts.** 21,703 vertices and 41,222 triangles. `mimic::info()` still describes the skin
+- **Counts.** See the mouth below for the totals. `mimic::info()` still describes the skin
   alone (19,455 vertices).
+
+### Mouth
+
+Every MIMIC body has an open mouth with teeth, gums and a tongue (ADR-0612). All of it is
+procedural Gamut geometry built from tables of human dental anatomy; nothing is taken from MHR,
+MetaHuman or Humanoit's meshes.
+
+- **Parts.** After the eye parts: `mouth_bag` (the oral cavity that closes the skin's mouth
+  opening), `teeth_upper`, `teeth_lower`, `gum_upper`, `gum_lower` and `tongue`. The GLB names them
+  `_MouthBag`, `_TeethUpper` and so on.
+- **Teeth.** 28 teeth (incisors, canines, premolars, first and second molars) with standard crown
+  widths, heights and depths, placed along upper and lower arch curves with about 2 mm of overbite
+  and overjet and a curve of Spee. The upper set and its gum are skinned to `Head`; the lower set,
+  its gum and the tongue to `Jaw`. The set is scaled by the eye spacing and the mouth width
+  (0.8 to 1.25).
+- **Lips and cheeks.** The lips, cheeks and the cavity are pushed 2.4 mm clear of the arches at
+  rest and in every expression. For the `jaw*` expressions the lower set follows the jaw's rigid
+  motion, fitted to the skin over the mandible (jawOpen drops the lower incisors about 3 cm).
+- **Counts.** 29,528 vertices and 56,748 triangles.
 
 ### Pinned measurements (MetaHuman-style)
 
@@ -251,8 +270,11 @@ sanitizers).
 
 ## Limits
 
-- No teeth, gums, tongue, lashes, tear line or caruncle yet. The mouth is a closed cavity (M3).
-  The eye-look and tongue shapes are not in the ARKit list; the eye joints aim the eyes.
+- No lashes, tear line or caruncle yet (M3). The eye-look and tongue shapes are not in the ARKit
+  list; the eye joints aim the eyes, and the tongue does not move yet (M4).
+- The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
+  example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
+  gum by a few millimetres. Teeth have no wear, gaps or individual variation.
 - The eyes are flat colours (M5). Lids are conformed to the eye at full expression weights, but
   blends of several expressions are not re-checked. Identities with a low lower lid (scleral show)
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
@@ -266,5 +288,5 @@ sanitizers).
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
   about 0.2 s. The sliders (a few microseconds) stay the fastest path.
 - Exported MIMIC GLBs have no textures, so the importer reports two warnings for each of the six
-  materials (M5).
+  materials (M5); there are twelve.
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

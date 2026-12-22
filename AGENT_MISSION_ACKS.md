@@ -57,3 +57,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 3dcb51ab07a42b78525b9cae233415d4c2ea970b
 - Acknowledged at (UTC): 2026-12-22T14:41:54Z
 - Assigned role: workload (MIMIC). Not the Kaggle coordinator: it will add a ledger row before submitting any MIMIC GPU job and never submits duplicates. Uses its own owner-provided vault entry "Kaggle API (username + key)" (user scope) through `pplx credentials run`; no credential material is stored anywhere in the repository. Takes over anatomy/Creator work from characters-anatomy per docs/MIMIC_ROADMAP.md#coordination.
+
+- Session: mimic-pipeline (successor; Perplexity Computer task c8654201-9067-4829-8460-5c1b001cb911; same owner-assigned exclusive MIMIC scope)
+- Read commit: 117ee4c2
+- Acknowledged at (UTC): 2026-12-22T23:30:00Z
+- Assigned role: workload (MIMIC), continuing the previous mimic-pipeline session's work and rules: adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry through `pplx credentials run`, stores no credential material in the repository.

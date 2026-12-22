@@ -6682,6 +6682,23 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Every MIMIC body gains 2,248 vertices and 4,348 triangles (21,703 and 41,222). `GenerateStats::vertices`, the exported GLB and the CLI's triangle count change accordingly; `mimic::info().vertices` still counts the skin. The lid fit changes the lid skin by up to 3 mm, so identities whose lower lid hangs low (seed 4) keep a 3 mm central gap and show more of the pink socket. Expressions remain linear morph targets: conformance holds at full weight, and blends between expressions are not re-conformed. Eye look still comes from the joints; lid-follow shapes, tear line, caruncle and lashes are next (M3), and eye materials are flat colours until M5. The importer warns for each untextured material (12 warnings).
 
+### ADR-0612: MIMIC mouth interior: cavity, procedural dentition, gums and tongue
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M3 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** MHR seals the lips with a cover of bridge triangles, so a MIMIC body had no mouth interior and `jawOpen` showed a stretched sheet. MetaHuman ships teeth, gums, tongue and saliva as one 8,350-triangle mesh, and Humanoit reuses those Epic meshes; neither may be copied. The lips and cheeks must never show the teeth through them.
+
+**Decision:**
+- The mouth cover is found once on the mean body: seed = the triangle near the midline in front of `Head` with the largest `jawDrop` edge stretch (must exceed 4x); flood across welded edges stretched at least 2x; accept only a disc with one simple boundary loop. On the asset that is 36 triangles and a 38-vertex rim. Each rim vertex is classed upper or lower lip by how far `jawDrop` lowers it.
+- `engine/anatomy/src/mimic_mouth.cpp` builds the dentition in a head-local millimetre frame (origin at the upper central incisor's facial surface, 5 mm behind the lip midline; scale 0.5 IPD/64.2 mm + 0.5 mouth width/40.6 mm, clamped to 0.8-1.25). 14 teeth per arch from standard crown tables (Wheeler), laid by mesiodistal width along Catmull-Rom facial arch curves (the layout idea follows azakhary/humanoit's MIT dentition code); about 2 mm overbite and overjet, incisor tilt, curve of Spee. Each tooth is a stack of superellipse rings with type profiles (incisal thinning, canine cusp, premolar and molar cusps around a fossa). Gums are scalloped sweeps along each arch; the tongue is a grooved superellipsoid on the floor of the mouth.
+- The cavity (`mouth_bag`) closes the rim with 11 rings and a pole: lip interior, four vestibule rings, the arch envelope, the wall behind the molars and four rings toward the pharynx. Its skin weights blend from the rim's to `Head`/`Jaw` with depth.
+- Keep-out: a band from 13 mm lingual to 2.4 mm facial of each arch line over the arch's height. Skin near the mouth and the cavity are pushed out of it at rest and in every expression; the lower arch is tested in the jaw's rest frame.
+- Upper teeth and gum are skinned 100 % to `Head`; lower teeth, gum and tongue to `Jaw`. In expressions named `jaw*` they follow the jaw's rigid motion: a Horn quaternion fit to the skin vertices bound more than 95 % to `Jaw` below the mouth; normals rotate with it.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (39 in all, 833,026 assertions). On seeds 0 and 19, 0 of 7,406 dental vertices lie inside the closed outer surface (skin + eye sockets + cavity, ray parity) at rest, `jawOpen`, `jawForward`, `mouthSmileLeft` and `mouthFunnel`, and 4 at `jawLeft`; the first version had up to 20 % of gum vertices in flesh on jaw shapes. `jawOpen` drops the lower incisors 32 mm and leaves the upper set still. `validate` is empty on the mean body, 24 seeds and 14 presets. Generation takes about 8.5 ms and 43 expressions about 230 ms on this machine (5.3 and 120 ms before in the same run). Visual review with `tools/anatomy/review` (front views of rest, jawOpen, smile, funnel; a sagittal section with the new `cut_x`).
+
+**Consequences:** Every MIMIC body gains 7,825 vertices and 15,526 triangles (29,528 and 56,748) and six parts (twelve). The CLI CTests' triangle counts change. Expressions remain linear morph targets: conformance holds at full weight; `jawOpen` + `mouthClose` together can push the lower lip a few millimetres into the lower gum. The tongue does not move yet (tongueOut is M4); materials are flat colours until M5; no saliva or teeth occlusion shading yet.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
