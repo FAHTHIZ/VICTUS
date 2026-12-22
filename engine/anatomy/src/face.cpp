@@ -224,6 +224,39 @@ std::vector<float> expression_weights(std::string_view preset) {
     return w;
 }
 
+namespace {
+// The part of the template an expression can affect, fixed by the topology: `verts` are the
+// vertices whose normal can change (on a triangle with a face vertex), `tris` every normal
+// triangle touching their welded groups, `groups` those groups.
+struct Region {
+    std::vector<std::uint32_t> verts, tris, groups;
+};
+
+const Region& face_region(const std::vector<std::uint32_t>& indices) {
+    static const Region r = [&] {
+        Region out;
+        const auto& weld = detail::weld_map();
+        const std::size_t nv = weld.size(), end = std::min(indices.size(), detail::normal_index_count());
+        std::vector<char> face(nv, 0), vert(nv, 0), group(nv, 0);
+        for (const auto& fv : detail::face_frame().verts) face[weld[fv.index]] = group[weld[fv.index]] = 1;
+        for (std::size_t t = 0; t + 2 < end; t += 3) {
+            const std::uint32_t a = indices[t], b = indices[t + 1], c = indices[t + 2];
+            if (face[weld[a]] || face[weld[b]] || face[weld[c]]) group[weld[a]] = group[weld[b]] = group[weld[c]] = 1;
+        }
+        for (std::uint32_t v = 0; v < nv; ++v)
+            if (group[weld[v]]) out.verts.push_back(v), vert[v] = 1;
+        for (std::size_t t = 0; t + 2 < end; t += 3) {
+            const std::uint32_t a = indices[t], b = indices[t + 1], c = indices[t + 2];
+            if (group[weld[a]] || group[weld[b]] || group[weld[c]]) out.tris.insert(out.tris.end(), {a, b, c});
+        }
+        for (const std::uint32_t t : out.tris)
+            if (group[weld[t]] != 2) group[weld[t]] = 2, out.groups.push_back(weld[t]);
+        return out;
+    }();
+    return r;
+}
+} // namespace
+
 std::vector<Expression> expressions(const Body& body) {
     std::vector<Expression> out;
     if (body.positions.size() != template_vertex_count()) return out;
@@ -246,7 +279,9 @@ std::vector<Expression> expressions(const Body& body) {
         q.radial = l > 1e-6f ? r * (1.0f / l) : Vec3{0, 0, 1};
     }
     const float eps = 1e-5f * rig.face.h;
-    std::vector<Vec3> moved = body.positions, normals;
+    const Region& region = face_region(body.indices);
+    const auto& weld = detail::weld_map();
+    std::vector<Vec3> moved = body.positions, acc(body.positions.size(), Vec3{0, 0, 0});
     out.reserve(kNames.size());
     for (int i = 0; i < int(kNames.size()); ++i) {
         Expression e;
@@ -257,17 +292,25 @@ std::vector<Expression> expressions(const Body& body) {
             e.indices.push_back(f.verts[k].index);
             e.position_deltas.push_back(d);
         }
-        // Normal offsets: rebuild the normals of the moved surface and keep the ones that change.
+        // Normal offsets: only vertices on triangles that touch the face can change normal, so
+        // just the triangles around those vertices (welded across UV seams) are re-accumulated.
         for (std::size_t k = 0; k < e.indices.size(); ++k) moved[e.indices[k]] = body.positions[e.indices[k]] + e.position_deltas[k];
-        detail::build_normals(moved, body.indices, normals);
+        for (const std::uint32_t g : region.groups) acc[g] = Vec3{0, 0, 0};
+        for (std::size_t t = 0; t < region.tris.size(); t += 3) {
+            const std::uint32_t a = region.tris[t], b = region.tris[t + 1], c = region.tris[t + 2];
+            const Vec3 n = math::cross(moved[b] - moved[a], moved[c] - moved[a]);
+            acc[weld[a]] = acc[weld[a]] + n;
+            acc[weld[b]] = acc[weld[b]] + n;
+            acc[weld[c]] = acc[weld[c]] + n;
+        }
         for (std::size_t k = 0; k < e.indices.size(); ++k) moved[e.indices[k]] = body.positions[e.indices[k]];
-        // Normals change on the moved vertices and their neighbours; the neighbours are not in
-        // `indices`, so the moved set is grown to every vertex whose normal changes.
         std::vector<std::uint32_t> idx;
         std::vector<Vec3> dp, dn;
         std::size_t m = 0;
-        for (std::uint32_t v = 0; v < body.positions.size(); ++v) {
-            const Vec3 dnv = normals[v] - body.normals[v];
+        for (const std::uint32_t v : region.verts) { // ascending, a superset of e.indices
+            const Vec3 a = acc[weld[v]];
+            const float l = std::sqrt(math::dot(a, a));
+            const Vec3 dnv = (l > 1e-12f ? a * (1.0f / l) : Vec3{0, 1, 0}) - body.normals[v];
             const bool moved_v = m < e.indices.size() && e.indices[m] == v;
             if (!moved_v && std::fabs(dnv.x) + std::fabs(dnv.y) + std::fabs(dnv.z) < 1e-4f) continue;
             idx.push_back(v);

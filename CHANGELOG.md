@@ -6,6 +6,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+### Changed
+- Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
+
 ### Added
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 

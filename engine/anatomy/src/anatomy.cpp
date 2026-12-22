@@ -540,6 +540,7 @@ const FaceFrame& face_frame() {
 }
 
 const std::vector<std::uint32_t>& weld_map() { return tmpl().weld; }
+std::size_t normal_index_count() { return tmpl().cap_begin; }
 
 void build_normals(const std::vector<Vec3>& positions, const std::vector<std::uint32_t>& indices, std::vector<Vec3>& normals) {
     const auto& weld = tmpl().weld;
