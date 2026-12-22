@@ -12,8 +12,8 @@ run). Nothing here claims production readiness until the [release gate](#release
 
 ## 0. Handoff (read this first when picking the work up)
 
-Where things stand: M1 and M2 are done. In M3 the eyes are done (ADR-0611); next are the mouth
-interior (teeth, gums, tongue), then the tear line, caruncle and lashes. The [progress log](#progress-log)
+Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
+(ADR-0612, `mimic_mouth.cpp`) are done; next are the tear line, caruncle and lashes. The [progress log](#progress-log)
 is the history, newest last.
 
 - **Code.** `engine/anatomy/src/mimic.cpp` (asset load, `generate`, girths, bust),
@@ -92,6 +92,19 @@ The main fidelity gaps relative to Humanoit and MetaHuman:
   component, zero boundary or non-manifold edges, at most 4 influences per vertex. Apache-2.0 is
   compatible with Gamut's licence (attribution plus a notice of modifications).
 - **MakeHuman** (CC0 assets) remains an import/export path (ADR-0423) and the mannequin source.
+- **MetaHuman component and LOD budgets** (studied 2026-12-23; targets for M3-M7, not data to copy).
+  LOD0 head 48,004 triangles with 846 facial joints and 737 blend shapes; teeth + gums + tongue
+  8,350; saliva 1,004; eyelashes 1,722; caruncle ("cartilage") 576; eye shell 980; tear line
+  ("eyeEdge") 386; each eye 1,536 ([MetaHuman living notebook](https://dev.epicgames.com/community/learning/tutorials/B3Yy/metahuman-living-notebook-ue5-6)).
+  Eight LODs: head 24,000 / 12,000 / 6,000 / 2,500 / 1,300 / 560 / 270 / 130 vertices; joints
+  713 to 26; skin influences 12 at LOD0 down to 4; blend shapes and animated wrinkle maps only on
+  LOD0-1 ([LOD specifications](https://dev.epicgames.com/documentation/metahuman/platform-support-and-lod-specifications-for-metahumans?lang=en-US)).
+  The rig is data (DNA) evaluated by RigLogic: controls drive joints, blend shapes and animated
+  maps, with one joint set across LODs ([DNA and rig operation](https://dev.epicgames.com/documentation/pt-br/metahuman/metahuman-dna-rig-definition-and-rig-operation)).
+  Gamut's equivalents: M3 adds saliva, tear line, caruncle, eye shell and lash cards as separate
+  parts; M4 adds a control layer (ARKit 52 + MetaHuman Animator-style curves) over the FACS shapes;
+  M5 adds wrinkle maps driven by the same controls; M7 follows the eight-LOD vertex budget.
+  MIMIC today: 29,528 vertices, 56,748 triangles (LOD1-derived skin of 19,455 vertices).
 
 ## 3. Architecture decision (ADR-0610)
 
@@ -176,8 +189,13 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       over 43 expressions and 0.28 to 0.31 mm at 30° gaze, on 4 bodies) and "the lid margins rest on
       the eyeball and blinks close the eye" (gap 1.88 mm; the blink overlaps by 1.2 mm); a 6-primitive GLB
       test; 11 CLI CTests; visual review of open, half, closed, wide and squint.
-- [ ] Upper and lower dentition and gums skinned to Head / Jaw; tongue on Jaw; visible at `jawOpen`,
-      never through the lips or cheeks at rest (penetration test).
+- [x] Upper and lower dentition and gums skinned to Head / Jaw; tongue on Jaw; visible at `jawOpen`,
+      never through the lips or cheeks at rest (penetration test). Evidence (ADR-0612): the case
+      "the mouth has teeth, gums and a tongue that stay out of the lips and cheeks" (seeds 0 and 19:
+      0 of 7,406 dental vertices inside the closed outer surface at rest, jawOpen, jawForward,
+      mouthSmileLeft and mouthFunnel, 4 at jawLeft; lower incisors drop 32 mm at jawOpen; upper set
+      still); 24 seeds and 14 presets validate; visual review of rest, jawOpen, smile, funnel and a
+      sagittal section.
 - [ ] Tear line / caruncle strip geometry and lashes (cards) attached to lids, following blinks.
 
 Design notes from the M3 survey (2026-12-22):
@@ -310,3 +328,11 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   coincided with its rim on three presets (fixed by keeping it at least 0.25 mm behind). 38
   anatomy cases and 11 CLI body CTests are clean. Review helpers: `mimic_dump` writes `NAME.parts`
   and accepts `@expr=w`, and `render.py` colours the parts.
+- 2026-12-23: M3 mouth interior (ADR-0612), by the successor mimic-pipeline session. The mouth cover
+  (36 triangles, 38-vertex rim) is found as the triangles jawDrop stretches most. A cavity closes the
+  rim; 28 procedural teeth, two scalloped gums and a tongue are added and skinned to Head / Jaw. A
+  keep-out band 2.4 mm in front of each arch conforms the lips, cheeks and cavity at rest and in
+  every expression; `jaw*` expressions move the lower set rigidly (Horn fit to the jaw skin). First
+  pass had 3-20 % of gum vertices in flesh on jaw shapes; the cavity's cheek wall now has four
+  conformed vestibule rings. 39 anatomy cases pass (833,026 assertions). Generation 8.5 ms,
+  43 expressions 229 ms (was 5.3 / 120 on this run). `render.py` gained `cut_x` (sagittal sections).

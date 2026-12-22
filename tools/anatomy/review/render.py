@@ -1,7 +1,9 @@
 """MIMIC review renderer: per-pixel z-buffer, smooth shading. See README.md.
 
 python3 render.py '{"dir": "/tmp/rv", "names": ["a", "b"], "out": "sheet.png",
-                    "views": ["front", "side", "back"], "crop": [[x0, y0], [x1, y1]], "W": 260, "H": 520}'
+                    "views": ["front", "side", "back"], "crop": [[x0, y0], [x1, y1]], "W": 260, "H": 520,
+                    "cut_x": 0.0}'
+"cut_x" drops every triangle with a vertex at x > cut_x: a sagittal section (view it "side").
 """
 import numpy as np, sys, matplotlib
 matplotlib.use("Agg"); import matplotlib.pyplot as plt
@@ -48,13 +50,16 @@ def raster(P,I,view,W=260,H=520,crop=None,C=None):
         z=w0*Z[a[t]]+w1*Z[b[t]]+w2*Z[c[t]]; zr=zb[y0:y1+1,x0:x1+1]; m&=z>zr
         zr[m]=z[m]; img[y0:y1+1,x0:x1+1][m]=(w0*vs[a[t]]+w1*vs[b[t]]+w2*vs[c[t]])[m][:,None]*C[t,:3][None,:]
     return img
-def sheet(names,out,views=("front","side"),crop=None,W=260,H=520,dir="."):
+def cut(P,I,C,x):
+    keep=(P[I][:,:,0]<=x).all(1); return I[keep],C[keep]
+def sheet(names,out,views=("front","side"),crop=None,W=260,H=520,dir=".",cut_x=None):
     fig,ax=plt.subplots(1,len(names)*len(views),figsize=(len(names)*len(views)*W/100,H/100+0.4))
     ax=np.atleast_1d(ax); k=0
     for nm in names:
         P,I,C=load(f"{dir}/{nm}.bin")
+        if cut_x is not None: I,C=cut(P,I,C,cut_x)
         for v in views:
             ax[k].imshow(np.clip(raster(P,I,v,W,H,crop,C),0,1)); ax[k].set_title(f"{nm} {v}",fontsize=8); ax[k].axis("off"); k+=1
     plt.tight_layout(); plt.savefig(out,dpi=100); plt.close()
 if __name__=="__main__":
-    import json; cfg=json.loads(sys.argv[1]); sheet(cfg["names"],cfg["out"],tuple(cfg.get("views",["front","side"])),cfg.get("crop"),cfg.get("W",260),cfg.get("H",520),cfg.get("dir","."))
+    import json; cfg=json.loads(sys.argv[1]); sheet(cfg["names"],cfg["out"],tuple(cfg.get("views",["front","side"])),cfg.get("crop"),cfg.get("W",260),cfg.get("H",520),cfg.get("dir","."),cfg.get("cut_x"))

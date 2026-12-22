@@ -467,7 +467,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     // and, as glTF requires, the same morph targets.
     const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
     REQUIRE(prims.size() == b.parts.size());
-    REQUIRE(prims.size() == 6);
+    REQUIRE(prims.size() == 12);
     const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
@@ -544,10 +544,11 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         const auto issues = validate(b); // the socket keeps the whole surface closed
         for (const auto& m : issues) MESSAGE(m);
         CHECK(issues.empty());
-        REQUIRE(b.parts.size() == 6);
-        const char* names[] = {"skin", "eye_socket", "eye_sclera", "eye_iris", "eye_pupil", "eye_cornea"};
+        REQUIRE(b.parts.size() == 12);
+        const char* names[] = {"skin", "eye_socket", "eye_sclera", "eye_iris", "eye_pupil", "eye_cornea",
+                               "mouth_bag", "teeth_upper", "teeth_lower", "gum_upper", "gum_lower", "tongue"};
         std::uint32_t at = 0;
-        for (std::size_t k = 0; k < 6; ++k) {
+        for (std::size_t k = 0; k < 12; ++k) {
             CHECK(b.parts[k].name == names[k]);
             CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
             CHECK(b.parts[k].index_count % 3 == 0);
@@ -556,7 +557,7 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         }
         CHECK(at == b.indices.size());
         CHECK(b.parts[5].base_color[3] < 0.5f); // the cornea is clear
-        // The cover is gone: the skin alone has two holes, each a single rim loop.
+        // The covers are gone: the skin alone has three holes (eyes, mouth), each a single rim loop.
         CHECK(b.parts[0].index_count < 3 * mimic::info().triangles);
         const std::vector<Expression> ex = expressions(b);
         for (int side = 0; side < 2; ++side) {
@@ -630,7 +631,7 @@ TEST_CASE("MIMIC: the lid margins rest on the eyeball and blinks close the eye")
     std::vector<std::uint32_t> rim;
     for (const std::uint64_t e : edges)
         if (!std::binary_search(edges.begin(), edges.end(), (e & 0xffffffffu) << 32 | e >> 32)) rim.push_back(std::uint32_t(e >> 32));
-    CHECK(rim.size() == 82); // two simple loops of 41
+    CHECK(rim.size() == 120); // two eye loops of 41 and the mouth loop of 38
     const std::vector<Expression> ex = expressions(b);
     for (int side = 0; side < 2; ++side) {
         const EyeProbe e = eye_probe(b, side);
@@ -670,6 +671,95 @@ TEST_CASE("MIMIC: the lid margins rest on the eyeball and blinks close the eye")
         MESSAGE("eye " << side << ": blink opening " << (top - bottom) * 1000 << " mm");
         CHECK(top - bottom < 0.0005f);
         CHECK(top - bottom > -0.003f);
+    }
+}
+
+namespace {
+// Ray-parity count along a near-vertical ray from o over the triangles of the given parts,
+// positions P (bbox-culled: only triangles whose XZ box contains the ray's footprint).
+int ray_hits(const Body& b, const std::vector<Vec3>& P, Vec3 o, std::initializer_list<std::size_t> parts) {
+    const Vec3 d = math::normalize(Vec3{0.0123f, 1.0f, 0.0071f});
+    int hits = 0;
+    for (const std::size_t pi : parts) {
+        const BodyPart& part = b.parts[pi];
+        for (std::uint32_t t = part.first_index; t < part.first_index + part.index_count; t += 3) {
+            const Vec3 a = P[b.indices[t]], b1 = P[b.indices[t + 1]], c = P[b.indices[t + 2]];
+            const float lx = std::min({a.x, b1.x, c.x}), hx = std::max({a.x, b1.x, c.x});
+            const float lz = std::min({a.z, b1.z, c.z}), hz = std::max({a.z, b1.z, c.z});
+            if (std::max({a.y, b1.y, c.y}) < o.y || hx < o.x - 0.01f || lx > o.x + 0.01f || hz < o.z - 0.01f || lz > o.z + 0.01f) continue;
+            const Vec3 e1 = b1 - a, e2 = c - a, pv = math::cross(d, e2);
+            const float det = math::dot(e1, pv);
+            if (std::fabs(det) < 1e-14f) continue;
+            const Vec3 s = o - a;
+            const float u = math::dot(s, pv) / det;
+            if (u < 0 || u > 1) continue;
+            const Vec3 q = math::cross(s, e1);
+            const float v = math::dot(d, q) / det;
+            if (v < 0 || u + v > 1) continue;
+            if (math::dot(e2, q) / det > 0) ++hits;
+        }
+    }
+    return hits;
+}
+std::vector<std::uint32_t> part_vertices(const Body& b, std::size_t pi) {
+    std::vector<std::uint32_t> v(b.indices.begin() + b.parts[pi].first_index, b.indices.begin() + b.parts[pi].first_index + b.parts[pi].index_count);
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+    return v;
+}
+} // namespace
+
+TEST_CASE("MIMIC: the mouth has teeth, gums and a tongue that stay out of the lips and cheeks") {
+    // ADR-0612. Parts 6..11: the cavity (closing the skin's mouth opening) and the dentition.
+    // "In flesh" = inside the closed outer surface (skin + eye sockets + mouth cavity).
+    for (const std::uint64_t seed : {0ull, 19ull}) {
+        INFO("seed " << seed);
+        const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
+        REQUIRE(b.parts.size() == 12);
+        const int head = joint(b, "Head"), jaw = joint(b, "Jaw");
+        // Rigid binding: upper teeth/gum to the head, lower teeth/gum and tongue to the jaw.
+        for (std::size_t pi = 7; pi < 12; ++pi)
+            for (const std::uint32_t v : part_vertices(b, pi)) {
+                CHECK(b.skin_weights[v][0] == 1.0f);
+                CHECK(b.skin_joints[v][0] == ((pi == 7 || pi == 9) ? head : jaw));
+            }
+        // Dimensions: the upper arch is 50-65 mm wide at the molars and the teeth sit inside the mouth.
+        float w = 0;
+        for (const std::uint32_t v : part_vertices(b, 7)) w = std::max(w, std::fabs(b.positions[v].x));
+        CHECK(2 * w / b.model_scale > 0.045f);
+        CHECK(2 * w / b.model_scale < 0.065f);
+        const std::vector<Expression> ex = expressions(b);
+        for (const char* name : {"rest", "jawOpen", "jawForward", "jawLeft", "mouthSmileLeft", "mouthFunnel"}) {
+            INFO(std::string(name));
+            std::vector<Vec3> P = b.positions;
+            const Expression* x = nullptr;
+            for (const Expression& e : ex)
+                if (e.name == name) x = &e;
+            if (x)
+                for (std::size_t k = 0; k < x->indices.size(); ++k) P[x->indices[k]] = P[x->indices[k]] + x->position_deltas[k];
+            std::size_t bad = 0, total = 0;
+            for (std::size_t pi = 7; pi < 12; ++pi)
+                for (const std::uint32_t v : part_vertices(b, pi)) {
+                    ++total;
+                    if (ray_hits(b, P, P[v], {0, 1, 6}) % 2 == 1) ++bad;
+                }
+            MESSAGE(name << ": dental vertices in flesh " << bad << " / " << total);
+            CHECK(bad * 200 <= total); // <= 0.5 % (measured: 0 except jawLeft ~0.07 %)
+        }
+        // jawOpen drops the lower incisors ~2 cm and leaves the upper teeth still.
+        const auto jo = std::find_if(ex.begin(), ex.end(), [](const Expression& e) { return e.name == "jawOpen"; });
+        REQUIRE(jo != ex.end());
+        float low = 0, up = 0;
+        const std::vector<std::uint32_t> tl = part_vertices(b, 8), tu = part_vertices(b, 7);
+        for (std::size_t k = 0; k < jo->indices.size(); ++k) {
+            const std::uint32_t v = jo->indices[k];
+            const float l = std::sqrt(math::dot(jo->position_deltas[k], jo->position_deltas[k]));
+            if (std::binary_search(tl.begin(), tl.end(), v)) low = std::max(low, l);
+            if (std::binary_search(tu.begin(), tu.end(), v)) up = std::max(up, l);
+        }
+        MESSAGE("jawOpen: lower teeth move up to " << low * 1000 << " mm");
+        CHECK(low / b.model_scale > 0.015f);
+        CHECK(up == 0.0f);
     }
 }
 

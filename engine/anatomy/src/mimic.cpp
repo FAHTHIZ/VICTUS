@@ -16,6 +16,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "face_internal.hpp"
 #include "measure_internal.hpp"
+#include "mouth_internal.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -609,6 +610,101 @@ const EyeRig& eye_rig() {
     return rig;
 }
 
+// The mouth cover (ADR-0612): on the mean body, jawDrop stretches the bridge triangles that seal
+// the lips by far the most. Flood from the most stretched triangle near the midline across
+// stretched welded edges; the selection must be a disc whose boundary is one simple loop.
+const detail::MouthRim& mouth_rig() {
+    static const detail::MouthRim rig = [] {
+        const Body mean = detail::mimic_generate_skin(mimic::Params{});
+        const Asset& A = asset();
+        detail::MouthRim R;
+        R.cover.assign(A.nt, 0);
+        const std::vector<Expression> fx = mimic::facs(mean);
+        const Expression* drop = nullptr;
+        for (const Expression& x : fx)
+            if (x.name == "jawDrop") drop = &x;
+        if (!drop) return R;
+        std::vector<Vec3> P(A.np), Q;
+        for (std::uint32_t v = 0; v < A.nr; ++v) P[A.map[v]] = mean.positions[v];
+        Q = P;
+        for (std::size_t k = 0; k < drop->indices.size(); ++k) {
+            const std::uint32_t v = drop->indices[k];
+            if (v < A.nr) Q[A.map[v]] = mean.positions[v] + drop->position_deltas[k];
+        }
+        const float s = mean.model_scale;
+        const auto W = [&](std::uint32_t t, int k) { return A.map[A.tri[3 * t + std::uint32_t(k)]]; };
+        const auto stretch = [&](std::uint32_t a, std::uint32_t b) { return len(Q[a] - Q[b]) / std::max(len(P[a] - P[b]), 1e-9f); };
+        const Vec3 head = mean.joints[std::size_t(layout_index("Head"))].world_position;
+        std::int64_t seed = -1;
+        float best = 0;
+        for (std::uint32_t t = 0; t < A.nt; ++t) {
+            const Vec3 c = (P[W(t, 0)] + P[W(t, 1)] + P[W(t, 2)]) * (1.0f / 3.0f);
+            if (std::fabs(c.x) > 0.004f * s || c.z < head.z) continue;
+            const float st = std::max({stretch(W(t, 0), W(t, 1)), stretch(W(t, 1), W(t, 2)), stretch(W(t, 2), W(t, 0))});
+            if (st > best) best = st, seed = t;
+        }
+        if (seed < 0 || best < 4.0f) return R;
+        std::vector<std::pair<std::uint64_t, std::uint32_t>> edges;
+        for (std::uint32_t t = 0; t < A.nt; ++t)
+            for (int k = 0; k < 3; ++k) {
+                const std::uint64_t a = W(t, k), b = W(t, (k + 1) % 3);
+                edges.push_back({std::min(a, b) << 32 | std::max(a, b), t});
+            }
+        std::sort(edges.begin(), edges.end());
+        std::vector<std::uint32_t> sel{std::uint32_t(seed)};
+        std::vector<char>& in = R.cover;
+        in[std::size_t(seed)] = 1;
+        for (std::size_t q = 0; q < sel.size() && sel.size() < 400; ++q)
+            for (int k = 0; k < 3; ++k) {
+                const std::uint64_t a = W(sel[q], k), b = W(sel[q], (k + 1) % 3);
+                if (stretch(std::uint32_t(a), std::uint32_t(b)) < 2.0f) continue;
+                const std::uint64_t key = std::min(a, b) << 32 | std::max(a, b);
+                for (auto it = std::lower_bound(edges.begin(), edges.end(), std::pair<std::uint64_t, std::uint32_t>{key, 0}); it != edges.end() && it->first == key; ++it)
+                    if (!in[it->second]) in[it->second] = 1, sel.push_back(it->second);
+            }
+        const auto fail = [&] {
+            std::fill(R.cover.begin(), R.cover.end(), 0);
+            return R;
+        };
+        if (sel.size() < 12 || sel.size() >= 400) return fail();
+        std::vector<std::uint64_t> dir;
+        for (const std::uint32_t t : sel)
+            for (int k = 0; k < 3; ++k) dir.push_back(std::uint64_t(W(t, k)) << 32 | W(t, (k + 1) % 3));
+        std::sort(dir.begin(), dir.end());
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> next;
+        for (const std::uint64_t d : dir)
+            if (!std::binary_search(dir.begin(), dir.end(), (d & 0xffffffffu) << 32 | d >> 32)) next.push_back({std::uint32_t(d >> 32), std::uint32_t(d)});
+        std::sort(next.begin(), next.end());
+        for (std::size_t i = 1; i < next.size(); ++i)
+            if (next[i].first == next[i - 1].first) return fail();
+        if (next.empty()) return fail();
+        std::vector<std::uint32_t> loop{next[0].first};
+        for (std::size_t guard = 0; guard < next.size(); ++guard) {
+            const auto it = std::lower_bound(next.begin(), next.end(), std::pair<std::uint32_t, std::uint32_t>{loop.back(), 0});
+            if (it == next.end() || it->first != loop.back()) return fail();
+            if (it->second == loop.front()) break;
+            loop.push_back(it->second);
+        }
+        std::vector<std::uint32_t> vs;
+        for (const std::uint32_t t : sel)
+            for (int k = 0; k < 3; ++k) vs.push_back(W(t, k));
+        std::sort(vs.begin(), vs.end());
+        vs.erase(std::unique(vs.begin(), vs.end()), vs.end());
+        if (loop.size() != next.size() || vs.size() + sel.size() != (sel.size() * 3 + next.size()) / 2 + 1) return fail();
+        float maxdrop = 0;
+        for (const std::uint32_t p : loop) maxdrop = std::max(maxdrop, P[p].y - Q[p].y);
+        if (maxdrop <= 0) return fail();
+        for (const std::uint32_t p : loop) {
+            R.rim.push_back(A.first_render[p]);
+            const float t = std::clamp(((P[p].y - Q[p].y) / maxdrop - 0.35f) / 0.3f, 0.0f, 1.0f);
+            R.lower.push_back(t * t * (3 - 2 * t));
+        }
+        R.ok = true;
+        return R;
+    }();
+    return rig;
+}
+
 // The eye shape of a body that has eyes, from its geometry (the sclera back pole fixes r).
 EyeShape body_eye(const Body& body, int side, const EyeRig& R, std::uint32_t* socket_first = nullptr) {
     const Asset& A = asset();
@@ -668,10 +764,11 @@ void add_eyes(Body& body) {
     const Asset& A = asset();
     const EyeRig& R = eye_rig();
     if (!R.ok) return;
+    const detail::MouthRim& M = mouth_rig();
     std::vector<std::uint32_t> skin;
     skin.reserve(A.tri.size());
     for (std::uint32_t t = 0; t < A.nt; ++t)
-        if (!R.cover[t]) skin.insert(skin.end(), {A.tri[3 * t], A.tri[3 * t + 1], A.tri[3 * t + 2]});
+        if (!R.cover[t] && !(M.ok && M.cover[t])) skin.insert(skin.end(), {A.tri[3 * t], A.tri[3 * t + 1], A.tri[3 * t + 2]});
     std::vector<std::uint32_t> socket_idx, sclera, iris, pupil, cornea;
     const auto push = [&](std::vector<std::uint32_t>& to, std::uint32_t a, std::uint32_t b, std::uint32_t c) { to.insert(to.end(), {a, b, c}); };
     const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, std::array<std::uint8_t, 4> j, std::array<float, 4> w) {
@@ -983,6 +1080,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
         out.push_back(make_expression(body, n, terms, dp, touched, wp));
     }
     eye_expressions(body, out);
+    if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
     return out;
 }
 } // namespace detail
@@ -1044,6 +1142,7 @@ std::vector<Expression> facs(const Body& body) {
         out.push_back(make_expression(body, kFacs[i], {&t, 1}, dp, touched, wp));
     }
     eye_expressions(body, out);
+    if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
     return out;
 }
 
@@ -1413,6 +1512,7 @@ Body generate(const Params& params) {
     const auto t0 = std::chrono::steady_clock::now();
     Body body = detail::mimic_generate_skin(params);
     add_eyes(body);
+    if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
     body.stats.vertices = std::uint32_t(body.positions.size());
     body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;

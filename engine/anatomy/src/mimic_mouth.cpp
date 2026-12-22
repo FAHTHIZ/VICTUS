@@ -1,0 +1,782 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC mouth interior (ADR-0612): the oral cavity that closes the skin's mouth opening, both
+// dental arches (14 teeth each, standard crown dimensions), the gums and the tongue. All of it is
+// generated procedurally from tables of human dental anatomy; nothing is taken from scanned or
+// third-party meshes. The arch layout follows the approach of azakhary/humanoit's dentition
+// module (MIT): crowns placed along a facial arch curve by mesiodistal width.
+#include "mouth_internal.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+namespace gamut::anatomy::detail {
+namespace {
+
+using math::Quat;
+using math::Vec3;
+
+constexpr float kPi = 3.14159265f;
+
+float len(Vec3 v) { return std::sqrt(math::dot(v, v)); }
+Vec3 unit(Vec3 v) {
+    const float l = len(v);
+    return l > 1e-12f ? v * (1.0f / l) : Vec3{0, 0, 1};
+}
+float spow(float c, float e) { return std::copysign(std::pow(std::fabs(c), e), c); }
+float smooth(float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
+int joint(const Body& body, std::string_view name) {
+    for (std::size_t i = 0; i < body.joints.size(); ++i)
+        if (body.joints[i].name == name) return int(i);
+    return 0;
+}
+
+// Crown dimensions in mm (mesiodistal width, crown + cervical height, faciolingual depth), the
+// tooth type (0 incisor, 1 canine, 2 premolar, 3 molar) and the axial tilt (radians, crown
+// facial). Values: typical permanent dentition (Wheeler's tables), second molars last.
+struct ToothSpec {
+    float w, h, d;
+    int type;
+    float tilt;
+};
+constexpr std::array<ToothSpec, 7> kUpper{{{8.5f, 10.5f, 7.0f, 0, 0.28f},
+                                           {6.5f, 9.0f, 6.0f, 0, 0.26f},
+                                           {7.5f, 10.0f, 8.0f, 1, 0.16f},
+                                           {7.0f, 8.5f, 9.0f, 2, 0.06f},
+                                           {6.5f, 7.5f, 9.0f, 2, 0.04f},
+                                           {10.0f, 7.5f, 11.0f, 3, 0.0f},
+                                           {9.0f, 7.0f, 11.0f, 3, 0.0f}}};
+constexpr std::array<ToothSpec, 7> kLower{{{5.0f, 9.0f, 6.0f, 0, 0.20f},
+                                           {5.5f, 9.5f, 6.0f, 0, 0.18f},
+                                           {7.0f, 11.0f, 7.5f, 1, 0.10f},
+                                           {7.0f, 8.5f, 7.5f, 2, 0.04f},
+                                           {7.0f, 8.0f, 8.0f, 2, 0.02f},
+                                           {11.0f, 7.5f, 10.5f, 3, 0.0f},
+                                           {10.5f, 7.0f, 10.0f, 3, 0.0f}}};
+// Incisal/occlusal edge height (mm) above the occlusal plane per tooth: the upper incisors overlap
+// the lower ones by ~2 mm (overbite).
+constexpr std::array<float, 7> kUpperEdge{-1.2f, -0.9f, -0.6f, 0, 0, 0, 0};
+constexpr std::array<float, 7> kLowerEdge{1.0f, 0.9f, 0.6f, 0, 0, 0, 0};
+
+// Facial arch curves at the occlusal level (mm: x lateral, z forward; 0 = upper central facial).
+// The lower arch sits ~2.5 mm behind (overjet) and is narrower.
+constexpr std::array<std::array<float, 2>, 10> kUpperArch{{{0, 0}, {8, -2}, {14, -5.5f}, {18, -10}, {21, -16}, {23, -22}, {25.5f, -30}, {27, -40}, {28, -48}, {28.5f, -56}}};
+constexpr std::array<std::array<float, 2>, 10> kLowerArch{{{0, -2.5f}, {6, -3.8f}, {11, -6.5f}, {15, -10}, {18.5f, -15.5f}, {21, -22}, {23.5f, -30}, {25, -40}, {26, -49}, {26.5f, -57}}};
+
+// A smooth (Catmull-Rom) arch, parameterised by arc length.
+struct Arch {
+    std::vector<std::array<float, 2>> p;
+    std::vector<float> s;
+    explicit Arch(const std::array<std::array<float, 2>, 10>& c) {
+        const auto at = [&](int i) { return c[std::size_t(std::clamp(i, 0, int(c.size()) - 1))]; };
+        for (int i = 0; i + 1 < int(c.size()); ++i)
+            for (int k = 0; k < 24; ++k) {
+                const float t = float(k) / 24.0f, t2 = t * t, t3 = t2 * t;
+                std::array<float, 2> q{};
+                for (int d = 0; d < 2; ++d) {
+                    const float p0 = i == 0 ? 2 * at(0)[std::size_t(d)] - at(1)[std::size_t(d)] : at(i - 1)[std::size_t(d)];
+                    const float p1 = at(i)[std::size_t(d)], p2 = at(i + 1)[std::size_t(d)], p3 = at(i + 2)[std::size_t(d)];
+                    q[std::size_t(d)] = 0.5f * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+                }
+                p.push_back(q);
+            }
+        p.push_back(c.back());
+        p[0][0] = 0; // the midline
+        s.assign(p.size(), 0.0f);
+        for (std::size_t i = 1; i < p.size(); ++i) s[i] = s[i - 1] + std::hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    }
+    // Point (x, z) and unit tangent at arc length a (extrapolated linearly past the end).
+    void at(float a, float& x, float& z, float& tx, float& tz) const {
+        std::size_t i = std::size_t(std::upper_bound(s.begin(), s.end(), a) - s.begin());
+        i = std::clamp<std::size_t>(i, 1, s.size() - 1);
+        const float seg = s[i] - s[i - 1], t = (a - s[i - 1]) / std::max(seg, 1e-6f);
+        tx = (p[i][0] - p[i - 1][0]) / std::max(seg, 1e-6f);
+        tz = (p[i][1] - p[i - 1][1]) / std::max(seg, 1e-6f);
+        x = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t;
+        z = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t;
+    }
+};
+
+// Mesh under construction, in head-local millimetres (x lateral, y up from the occlusal plane, z
+// forward from the upper central facial surface); mapped to the body when appended.
+struct Mesh {
+    std::vector<Vec3> p;
+    std::vector<std::uint32_t> tri;
+    std::uint32_t add(Vec3 v) {
+        p.push_back(v);
+        return std::uint32_t(p.size() - 1);
+    }
+};
+
+// Closes `rings` rings of n vertices starting at `first` into a tube with fan caps (cap0 joins
+// the first ring, cap1 the last), then fixes the winding so the shell's volume is positive.
+void tube(Mesh& m, std::uint32_t first, int rings, int n, std::uint32_t cap0, std::uint32_t cap1) {
+    const std::size_t t0 = m.tri.size();
+    const auto V = [&](int r, int i) { return first + std::uint32_t(r * n + (i % n)); };
+    for (int r = 0; r + 1 < rings; ++r)
+        for (int i = 0; i < n; ++i) {
+            m.tri.insert(m.tri.end(), {V(r, i), V(r, i + 1), V(r + 1, i + 1)});
+            m.tri.insert(m.tri.end(), {V(r, i), V(r + 1, i + 1), V(r + 1, i)});
+        }
+    for (int i = 0; i < n; ++i) {
+        m.tri.insert(m.tri.end(), {cap0, V(0, i + 1), V(0, i)});
+        m.tri.insert(m.tri.end(), {cap1, V(rings - 1, i), V(rings - 1, i + 1)});
+    }
+    double vol = 0;
+    for (std::size_t k = t0; k < m.tri.size(); k += 3)
+        vol += double(math::dot(m.p[m.tri[k]], math::cross(m.p[m.tri[k + 1]], m.p[m.tri[k + 2]])));
+    if (vol < 0)
+        for (std::size_t k = t0; k < m.tri.size(); k += 3) std::swap(m.tri[k + 1], m.tri[k + 2]);
+}
+
+constexpr int kToothSeg = 16;
+constexpr std::array<float, 9> kToothT{0, 0.08f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f, 1.15f, 1.3f};
+
+// Per-tooth placement (mm, head-local) of one arch side; mirrored for the character's right.
+struct Placed {
+    float a0, a1;     // arc range
+    float x, z;       // facial point at the crown centre
+    float nx, nz;     // facial (outward) normal
+    float half_d, edge, neck_y, neck_back;
+    ToothSpec spec;
+};
+
+std::vector<Placed> place(const Arch& arch, const std::array<ToothSpec, 7>& specs, const std::array<float, 7>& edge, float up) {
+    std::vector<Placed> out;
+    float a = 0.05f;
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        const ToothSpec& t = specs[i];
+        Placed q{};
+        q.spec = t;
+        q.a0 = a;
+        q.a1 = a + t.w;
+        float tx = 0, tz = 0;
+        arch.at(a + 0.5f * t.w, q.x, q.z, tx, tz);
+        q.nx = -tz;
+        q.nz = tx;
+        q.half_d = 0.5f * t.d;
+        // Curve of Spee: the occlusal plane rises toward the back.
+        const float spee = 1.2f * (a / 55.0f) * (a / 55.0f);
+        q.edge = edge[i] + spee;
+        q.neck_y = q.edge + up * t.h * std::cos(t.tilt);
+        q.neck_back = t.h * std::sin(t.tilt);
+        out.push_back(q);
+        a += t.w + 0.08f;
+    }
+    return out;
+}
+
+// One crown + root stub: superellipse rings stacked from the incisal/occlusal edge to the neck.
+void tooth(Mesh& m, const Placed& q, float side, float up) {
+    const ToothSpec& t = q.spec;
+    const Vec3 N = unit(Vec3{q.nx * side, 0, q.nz});
+    const Vec3 T = unit(math::cross(Vec3{0, 1, 0}, N)) * side; // mesiodistal, away from the midline
+    const Vec3 E0{q.x * side - N.x * q.half_d, q.edge, q.z - N.z * q.half_d};
+    const Vec3 axis = unit(Vec3{0, up, 0} - N * std::tan(t.tilt));
+    const float H = t.h / std::max(0.2f, math::dot(axis, Vec3{0, up, 0}));
+    const auto profile = [&](float tt, float& hw, float& hd) {
+        // Widest just above the neck for the crown; incisors thin toward the edge.
+        float fw = 1.0f, fd = 1.0f;
+        if (t.type == 0) fw = 0.92f + 0.08f * smooth(0, 0.5f, tt), fd = 0.35f + 0.65f * smooth(0, 0.75f, tt);
+        else if (t.type == 1) fw = 0.55f + 0.45f * smooth(0, 0.4f, tt), fd = 0.6f + 0.4f * smooth(0, 0.6f, tt);
+        else fw = 0.85f + 0.15f * smooth(0, 0.3f, tt), fd = 0.85f + 0.15f * smooth(0, 0.3f, tt);
+        if (tt > 0.6f) { // cervical constriction and the root stub
+            const float c = smooth(0.6f, 1.0f, tt);
+            fw *= 1.0f - 0.22f * c - 0.25f * smooth(1.0f, 1.3f, tt);
+            fd *= 1.0f - 0.12f * c - 0.25f * smooth(1.0f, 1.3f, tt);
+        }
+        hw = 0.5f * t.w * fw;
+        hd = 0.5f * t.d * fd;
+    };
+    const auto ring = [&](float tt, float scale, float depress) {
+        float hw = 0, hd = 0;
+        profile(tt, hw, hd);
+        hw *= scale;
+        hd *= scale;
+        const Vec3 c = E0 + axis * (tt * H);
+        for (int i = 0; i < kToothSeg; ++i) {
+            const float th = 2 * kPi * float(i) / float(kToothSeg);
+            const float ct = std::cos(th), st = std::sin(th);
+            float off = depress;
+            if (tt == 0) {
+                if (t.type == 1) off += 0.22f * t.w * std::pow(std::fabs(ct), 1.2f);
+                else if (t.type == 2) off += 0.9f * ct * ct;
+                else if (t.type == 3) off += 0.8f * (0.5f + 0.5f * std::cos(4 * th));
+            }
+            m.add(c + T * (hw * spow(ct, 0.77f)) + N * (hd * spow(st, 0.77f)) + axis * off);
+        }
+    };
+    const bool occlusal = t.type >= 2;
+    const std::uint32_t first = std::uint32_t(m.p.size());
+    ring(0, 0.45f, occlusal ? 1.0f : 0.0f); // occlusal table inner ring (the fossa rim)
+    for (const float tt : kToothT) ring(tt, 1.0f, 0.0f);
+    const std::uint32_t cap0 = m.add(E0 + axis * (occlusal ? 1.4f : 0.0f));
+    const std::uint32_t cap1 = m.add(E0 + axis * (1.36f * H));
+    tube(m, first, int(kToothT.size()) + 1, kToothSeg, cap0, cap1);
+}
+
+// Gum: a scalloped sweep along the arch from the character's right end to the left end.
+void gum(Mesh& m, const std::vector<Placed>& teeth, const Arch& arch, float up) {
+    const float end = teeth.back().a1 + 1.5f;
+    std::vector<float> as;
+    for (float a = 0; a < end; a += 1.25f) as.push_back(a);
+    as.push_back(end);
+    const auto lerp_tooth = [&](float a, auto get) {
+        if (a <= 0.5f * (teeth[0].a0 + teeth[0].a1)) return get(teeth[0]);
+        for (std::size_t i = 1; i < teeth.size(); ++i) {
+            const float c0 = 0.5f * (teeth[i - 1].a0 + teeth[i - 1].a1), c1 = 0.5f * (teeth[i].a0 + teeth[i].a1);
+            if (a <= c1) return get(teeth[i - 1]) + (get(teeth[i]) - get(teeth[i - 1])) * ((a - c0) / (c1 - c0));
+        }
+        return get(teeth.back());
+    };
+    constexpr int kProf = 14;
+    const std::uint32_t first = std::uint32_t(m.p.size());
+    int rings = 0;
+    for (int sgn : {-1, 1})
+        for (std::size_t j = 0; j < as.size(); ++j) {
+            const std::size_t jj = sgn < 0 ? as.size() - 1 - j : j;
+            if (sgn > 0 && jj == 0) continue; // the midline ring is shared
+            const float a = as[jj], side = sgn < 0 && jj > 0 ? -1.0f : 1.0f;
+            float x = 0, z = 0, tx = 0, tz = 0;
+            arch.at(a, x, z, tx, tz);
+            const Vec3 N = unit(Vec3{-tz * side, 0, tx});
+            const float hd = lerp_tooth(a, [](const Placed& q) { return q.half_d; });
+            const float neck_y = lerp_tooth(a, [](const Placed& q) { return q.neck_y; });
+            const float back = lerp_tooth(a, [](const Placed& q) { return q.neck_back; });
+            // Scallop: the margin dips toward the crown at the papillae between teeth.
+            float u = 0.5f;
+            int type = 3;
+            for (const Placed& q : teeth)
+                if (a >= q.a0 - 0.04f && a <= q.a1 + 0.04f) u = std::clamp((a - q.a0) / (q.a1 - q.a0), 0.0f, 1.0f), type = q.spec.type;
+            const float pap = type <= 1 ? 2.6f : 1.4f;
+            const float mrg = -(0.9f + pap * (1.0f - std::sin(kPi * u)));
+            const float D = hd + 1.2f, H = 11.0f;
+            const std::array<std::array<float, 2>, kProf> prof{{{0.80f * D, mrg},
+                                                               {1.00f * D, mrg + 1.6f},
+                                                               {1.08f * D, mrg + 5.0f},
+                                                               {1.05f * D, H - 2.5f},
+                                                               {0.75f * D, H - 0.3f},
+                                                               {0.25f * D, H + 0.4f},
+                                                               {-0.25f * D, H + 0.4f},
+                                                               {-0.75f * D, H - 0.3f},
+                                                               {-1.05f * D, H - 2.5f},
+                                                               {-1.08f * D, mrg + 5.0f},
+                                                               {-1.00f * D, mrg + 1.6f},
+                                                               {-0.80f * D, mrg},
+                                                               {-0.30f * D, mrg + 0.9f},
+                                                               {0.30f * D, mrg + 0.9f}}};
+            const Vec3 c{x * side - N.x * (hd + back), neck_y, z - N.z * (hd + back)};
+            for (const auto& [n, v] : prof) m.add(c + N * n + Vec3{0, up * v, 0});
+            ++rings;
+        }
+    const auto centre = [&](int r) {
+        Vec3 c{0, 0, 0};
+        for (int i = 0; i < kProf; ++i) c = c + m.p[first + std::uint32_t(r * kProf + i)];
+        return c * (1.0f / kProf);
+    };
+    const Vec3 c0 = centre(0), c1 = centre(rings - 1);
+    const std::uint32_t cap0 = m.add(c0), cap1 = m.add(c1);
+    tube(m, first, rings, kProf, cap0, cap1);
+}
+
+// Tongue: a superellipsoid resting on the floor of the mouth, tip behind the lower incisors.
+void tongue(Mesh& m) {
+    constexpr int kRings = 18, kAround = 16;
+    const float L = 44.0f, tip = -12.0f;
+    const std::uint32_t first = std::uint32_t(m.p.size());
+    for (int j = 0; j < kRings; ++j) {
+        const float u = 0.02f + 0.98f * float(j) / float(kRings - 1);
+        const float z = tip - L * u;
+        const float hw = 6.0f + 9.0f * smooth(0, 0.4f, u);
+        const float hh = 2.5f + 5.5f * smooth(0, 0.5f, u);
+        const float top = -2.0f + 3.0f * u, yc = top - hh;
+        for (int i = 0; i < kAround; ++i) {
+            const float th = 2 * kPi * float(i) / float(kAround);
+            const float st = std::sin(th);
+            float y = yc + hh * spow(st, 0.6f);
+            if (st > 0 && u > 0.15f) y -= 0.6f * std::pow(st, 8.0f); // median groove
+            m.add(Vec3{hw * spow(std::cos(th), 0.6f), y, z});
+        }
+    }
+    const std::uint32_t cap0 = m.add(Vec3{0, -4.0f, tip + 0.6f});
+    const std::uint32_t cap1 = m.add(Vec3{0, -4.0f, tip - L - 2.0f});
+    tube(m, first, kRings, kAround, cap0, cap1);
+}
+
+struct Frame {
+    Vec3 origin; // world position of head-local (0, 0, 0)
+    float s;     // metres per head-local millimetre
+    Vec3 world(Vec3 p) const { return origin + p * s; }
+};
+
+void normals_of(const std::vector<Vec3>& p, const std::vector<std::uint32_t>& tri, std::uint32_t base, std::vector<Vec3>& n) {
+    for (std::size_t k = 0; k < tri.size(); k += 3) {
+        const std::uint32_t a = tri[k] - base, b = tri[k + 1] - base, c = tri[k + 2] - base;
+        const Vec3 f = math::cross(p[b] - p[a], p[c] - p[a]);
+        n[a] = n[a] + f, n[b] = n[b] + f, n[c] = n[c] + f;
+    }
+    for (Vec3& v : n) v = unit(v);
+}
+
+std::array<float, 4> merge_weights(const Body& body, std::uint32_t v, int j_to, float t, std::array<std::uint8_t, 4>& joints_out) {
+    std::array<std::pair<int, float>, 5> acc{};
+    int n = 0;
+    const auto put = [&](int j, float w) {
+        if (w <= 0) return;
+        for (int i = 0; i < n; ++i)
+            if (acc[std::size_t(i)].first == j) {
+                acc[std::size_t(i)].second += w;
+                return;
+            }
+        acc[std::size_t(n++)] = {j, w};
+    };
+    for (int i = 0; i < 4; ++i) put(body.skin_joints[v][std::size_t(i)], (1 - t) * body.skin_weights[v][std::size_t(i)]);
+    put(j_to, t);
+    for (int i = 1; i < n; ++i) // insertion sort, heaviest first
+        for (int j = i; j > 0 && acc[std::size_t(j)].second > acc[std::size_t(j - 1)].second; --j) std::swap(acc[std::size_t(j)], acc[std::size_t(j - 1)]);
+    std::array<float, 4> w{};
+    float sum = 0;
+    joints_out = {0, 0, 0, 0};
+    for (int i = 0; i < std::min(n, 4); ++i) joints_out[std::size_t(i)] = std::uint8_t(acc[std::size_t(i)].first), w[std::size_t(i)] = acc[std::size_t(i)].second, sum += w[std::size_t(i)];
+    for (float& x : w) x /= sum;
+    return w;
+}
+
+float jaw_weight(const Body& body, std::uint32_t v, int jaw) {
+    float w = 0;
+    for (int i = 0; i < 4; ++i)
+        if (body.skin_joints[v][std::size_t(i)] == jaw) w += body.skin_weights[v][std::size_t(i)];
+    return w;
+}
+
+constexpr std::array<const char*, 6> kPartNames{"mouth_bag", "teeth_upper", "teeth_lower", "gum_upper", "gum_lower", "tongue"};
+// Cavity rings behind the rim, then a pole: the lip interior, four vestibule rings (conformed onto
+// the teeth: the cheeks hug the arches), the vestibule floor/roof on the arch envelope, the wall
+// behind the last molars and four rings closing toward the pharynx.
+constexpr int kVest = 4;
+constexpr int kBagRings = 7 + kVest;
+constexpr std::array<float, kBagRings> kBagFollow{0.25f, 0.4f, 0.5f, 0.6f, 0.65f, 0.7f, 1, 1, 1, 1, 1}; // jaw (vs rim) share per ring
+
+const BodyPart* find_part(const Body& body, std::string_view name) {
+    for (const BodyPart& p : body.parts)
+        if (p.name == name) return &p;
+    return nullptr;
+}
+
+// Vertex range [lo, hi] covered by a part's indices.
+void part_range(const Body& body, const BodyPart& p, std::uint32_t& lo, std::uint32_t& hi) {
+    lo = ~0u, hi = 0;
+    for (std::uint32_t k = p.first_index; k < p.first_index + p.index_count; ++k) lo = std::min(lo, body.indices[k]), hi = std::max(hi, body.indices[k]);
+}
+
+// The dental geometry in head-local mm: identical for every body (only the frame differs).
+struct Dental {
+    Arch ua{kUpperArch}, la{kLowerArch};
+    std::vector<Placed> up_t, lo_t;
+    std::array<Mesh, 5> mesh; // teeth_upper, teeth_lower, gum_upper, gum_lower, tongue
+    float ua_end{0}, la_end{0};
+    float uy0{1e9f}, uy1{-1e9f}, ly0{1e9f}, ly1{-1e9f}; // vertical spans of each arch (teeth + gum)
+};
+
+const Dental& dental() {
+    static const Dental d = [] {
+        Dental D;
+        D.up_t = place(D.ua, kUpper, kUpperEdge, 1.0f);
+        D.lo_t = place(D.la, kLower, kLowerEdge, -1.0f);
+        for (const float side : {1.0f, -1.0f}) {
+            for (const Placed& q : D.up_t) tooth(D.mesh[0], q, side, 1.0f);
+            for (const Placed& q : D.lo_t) tooth(D.mesh[1], q, side, -1.0f);
+        }
+        gum(D.mesh[2], D.up_t, D.ua, 1.0f);
+        gum(D.mesh[3], D.lo_t, D.la, -1.0f);
+        tongue(D.mesh[4]);
+        D.ua_end = D.up_t.back().a1 + 1.5f;
+        D.la_end = D.lo_t.back().a1 + 1.5f;
+        for (int m : {0, 2})
+            for (const Vec3& p : D.mesh[std::size_t(m)].p) D.uy0 = std::min(D.uy0, p.y), D.uy1 = std::max(D.uy1, p.y);
+        for (int m : {1, 3})
+            for (const Vec3& p : D.mesh[std::size_t(m)].p) D.ly0 = std::min(D.ly0, p.y), D.ly1 = std::max(D.ly1, p.y);
+        return D;
+    }();
+    return d;
+}
+
+constexpr float kClear = 2.4f; // soft tissue clearance in front of the facial arch line (mm, head-local)
+
+// Pushes the head-local point p out of one arch's keep-out: the band in front of (and lingual of,
+// down to the crowns' depth) the facial arch line, over the arch's vertical span. Returns whether
+// it moved.
+bool keep_out(const Arch& arch, float a_end, float y0, float y1, Vec3& p) {
+    if (p.y < y0 - 2.5f || p.y > y1 + 2.5f) return false;
+    const float sx = p.x < 0 ? -1.0f : 1.0f, x = std::fabs(p.x);
+    float best = 1e9f, sd = 0, nx = 0, nz = 0;
+    for (std::size_t i = 1; i < arch.p.size() && arch.s[i - 1] < a_end; ++i) {
+        const float ax = arch.p[i - 1][0], az = arch.p[i - 1][1], dx = arch.p[i][0] - ax, dz = arch.p[i][1] - az;
+        const float l2 = dx * dx + dz * dz;
+        if (l2 <= 0) continue;
+        const float t = ((x - ax) * dx + (p.z - az) * dz) / l2;
+        if (t > 1.0f && arch.s[i] >= a_end) continue; // beyond the distal end
+        const float tc = std::clamp(t, 0.0f, 1.0f);
+        const float cx = ax + dx * tc, cz = az + dz * tc, d = std::hypot(x - cx, p.z - cz);
+        if (d < best) {
+            const float l = std::sqrt(l2);
+            best = d, nx = -dz / l, nz = dx / l;
+            sd = (x - cx) * nx + (p.z - cz) * nz;
+        }
+    }
+    if (best > 1e8f || sd >= kClear || sd < -13.0f) return false;
+    p.x += sx * nx * (kClear - sd);
+    p.z += nz * (kClear - sd);
+    return true;
+}
+
+// The body's mouth frame, recovered from two teeth_upper vertices (their local positions are known).
+bool body_frame(const Body& body, Frame& F) {
+    const BodyPart* t = find_part(body, "teeth_upper");
+    if (!t) return false;
+    std::uint32_t lo = 0, hi = 0;
+    part_range(body, *t, lo, hi);
+    const Mesh& m = dental().mesh[0];
+    const std::uint32_t far = std::uint32_t(m.p.size() / 2 - 1); // the last left tooth
+    const float l = len(m.p[far] - m.p[0]);
+    F.s = len(body.positions[lo + far] - body.positions[lo]) / l;
+    F.origin = body.positions[lo] - m.p[0] * F.s;
+    return true;
+}
+
+// Moves the world point p out of both arches. The lower arch is tested in its rest pose: the jaw's
+// rigid motion (q, ca -> cb) is undone first and reapplied after.
+bool conform_teeth(const Frame& F, Vec3& p, bool rigid, Quat q, Vec3 ca, Vec3 cb) {
+    const Dental& D = dental();
+    Vec3 u = (p - F.origin) * (1.0f / F.s);
+    bool moved = keep_out(D.ua, D.ua_end, D.uy0, D.uy1, u);
+    if (moved) p = F.origin + u * F.s;
+    Vec3 r = rigid ? q.conjugate().rotate(p - cb) + ca : p;
+    Vec3 v = (r - F.origin) * (1.0f / F.s);
+    if (keep_out(D.la, D.la_end, D.ly0, D.ly1, v)) {
+        r = F.origin + v * F.s;
+        p = rigid ? q.rotate(r - ca) + cb : r;
+        moved = true;
+    }
+    return moved;
+}
+
+// Skin vertices near the mouth that may need conforming (head-local box around the arches).
+std::vector<std::uint32_t> mouth_skin(const Body& body, const Frame& F) {
+    std::vector<std::uint32_t> out;
+    const BodyPart& skin = body.parts[0];
+    std::vector<char> seen(body.positions.size(), 0);
+    for (std::uint32_t k = skin.first_index; k < skin.first_index + skin.index_count; ++k) {
+        const std::uint32_t v = body.indices[k];
+        if (seen[v]) continue;
+        seen[v] = 1;
+        const Vec3 u = (body.positions[v] - F.origin) * (1.0f / F.s);
+        if (std::fabs(u.x) < 45.0f && u.y > -40.0f && u.y < 35.0f && u.z > -75.0f && u.z < 25.0f) out.push_back(v);
+    }
+    return out;
+}
+
+} // namespace
+
+bool mimic_has_mouth(const Body& body) { return find_part(body, "mouth_bag") != nullptr; }
+
+void mimic_add_mouth(Body& body, const MouthRim& R) {
+    if (!R.ok || R.rim.size() < 8) return;
+    const std::size_t n = R.rim.size();
+    const int head = joint(body, "Head"), jaw = joint(body, "Jaw");
+    // Frame: scale with the eye spacing and the mouth width; origin at the upper central incisor's
+    // facial surface on the occlusal plane, 5 mm behind the lip midline.
+    float xmin = 1e9f, xmax = -1e9f, ymid = 0, zmid = -1e9f;
+    for (const std::uint32_t v : R.rim) {
+        const Vec3 p = body.positions[v];
+        xmin = std::min(xmin, p.x), xmax = std::max(xmax, p.x);
+    }
+    int nmid = 0;
+    for (const std::uint32_t v : R.rim) {
+        const Vec3 p = body.positions[v];
+        if (std::fabs(p.x) < 0.15f * (xmax - xmin)) zmid = std::max(zmid, p.z), ymid += p.y, ++nmid;
+    }
+    ymid /= float(std::max(nmid, 1));
+    const float ipd = len(body.joints[std::size_t(joint(body, "Eye.L"))].world_position - body.joints[std::size_t(joint(body, "Eye.R"))].world_position);
+    const float k = std::clamp(0.5f * ipd / 0.0642f + 0.5f * (xmax - xmin) / 0.0406f, 0.8f, 1.25f);
+    const Frame F{Vec3{0, ymid - 0.0005f * k, zmid - 0.005f * k}, 0.001f * k};
+
+    const Dental& D = dental();
+    const std::array<Mesh, 5>& mesh = D.mesh;
+    // The lips and cheeks rest clear of the teeth and gums.
+    for (const std::uint32_t v : mouth_skin(body, F)) conform_teeth(F, body.positions[v], false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+    // Bounds of the dental geometry (head-local) for the cavity.
+    float W = 0, yhi = -1e9f, ylo = 1e9f, zback = 1e9f;
+    constexpr int kBins = 161; // 0.5 mm bins over +-40 mm (head-local)
+    std::array<float, kBins> env{};
+    env.fill(-1e9f);
+    for (const Mesh& m : mesh)
+        for (const Vec3& p : m.p) {
+            W = std::max(W, std::fabs(p.x));
+            yhi = std::max(yhi, p.y), ylo = std::min(ylo, p.y), zback = std::min(zback, p.z);
+            for (int b = 0; b < kBins; ++b) {
+                const float bx = -40.0f + 0.5f * float(b);
+                if (std::fabs(bx - p.x) <= 2.0f) env[std::size_t(b)] = std::max(env[std::size_t(b)], p.z);
+            }
+        }
+    constexpr float kMargin = 2.5f, kFront = 1.5f;
+    W += kMargin, yhi += kMargin, ylo -= kMargin;
+    const float zb = zback - 1.5f;
+    // Conservative front envelope: non-decreasing toward the midline from either side.
+    for (int b = 0; b < kBins; ++b) env[std::size_t(b)] = std::max(env[std::size_t(b)], zb);
+    for (int b = 1; b <= kBins / 2; ++b) env[std::size_t(b)] = std::max(env[std::size_t(b)], env[std::size_t(b - 1)]);
+    for (int b = kBins - 2; b >= kBins / 2; --b) env[std::size_t(b)] = std::max(env[std::size_t(b)], env[std::size_t(b + 1)]);
+    const auto envelope = [&](float x) {
+        const float f = std::clamp((x + 40.0f) / 0.5f, 0.0f, float(kBins - 1));
+        const int b = std::min(int(f), kBins - 2);
+        return env[std::size_t(b)] + (env[std::size_t(b + 1)] - env[std::size_t(b)]) * (f - float(b)) + kFront;
+    };
+
+    // Cavity rings (head-local), ring 0 = the rim.
+    std::vector<Vec3> rim_local(n);
+    float wr = 0;
+    for (std::size_t i = 0; i < n; ++i) rim_local[i] = (body.positions[R.rim[i]] - F.origin) * (1.0f / F.s), wr = std::max(wr, std::fabs(rim_local[i].x));
+    std::vector<std::vector<Vec3>> rings(kBagRings, std::vector<Vec3>(n));
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 p = rim_local[i];
+        const bool lower = R.lower[i] > 0.5f;
+        const float phi = (lower ? -1.0f : 1.0f) * std::acos(std::clamp(p.x / wr, -1.0f, 1.0f));
+        const float cx = std::cos(phi), sy = std::sin(phi);
+        const float x2 = W * spow(cx, 0.25f);
+        const float y2 = sy >= 0 ? yhi * spow(sy, 0.25f) : -ylo * spow(sy, 0.25f);
+        const float ty = sy >= 0 ? yhi : ylo;
+        // Ring 1: inside the lips, in front of the teeth.
+        const float e1 = envelope(p.x);
+        rings[0][i] = Vec3{p.x * 0.97f, p.y + (ty * std::fabs(sy) - p.y) * 0.3f, std::max(e1 + 0.5f, p.z - 0.6f * std::max(0.0f, p.z - e1)) };
+        rings[0][i].z = std::min(rings[0][i].z, p.z - 0.8f);
+        const Vec3 r2{x2, y2, envelope(x2)};
+        for (int r = 1; r <= kVest; ++r) {
+            const float t = float(r) / float(kVest + 1);
+            rings[std::size_t(r)][i] = rings[0][i] + (r2 - rings[0][i]) * t;
+        }
+        rings[1 + kVest][i] = r2;
+        rings[2 + kVest][i] = Vec3{x2, y2, zb - 1.5f};
+        constexpr std::array<float, 4> shrink{0.92f, 0.78f, 0.6f, 0.38f};
+        for (int r = 0; r < 4; ++r) {
+            const float sh = shrink[std::size_t(r)];
+            rings[std::size_t(3 + kVest + r)][i] = Vec3{x2 * sh, y2 * sh - 3.0f * (1 - sh), zb - 1.5f - 2.0f * float(r + 1)};
+        }
+    }
+    const Vec3 pole_local{0, -2.0f, zb - 1.5f - 8.0f - 1.5f};
+
+    // Append: bag first (its vertices come before the dental parts), then the dental parts.
+    const auto add = [&](Vec3 p, Vec3 nrm, std::array<std::uint8_t, 4> j, std::array<float, 4> w) {
+        body.positions.push_back(p);
+        body.normals.push_back(nrm);
+        const Vec3 l = (p - F.origin) * (1.0f / F.s);
+        body.uvs.push_back({0.5f + l.x / 80.0f, 0.5f - l.y / 80.0f});
+        body.skin_joints.push_back(j);
+        body.skin_weights.push_back(w);
+        return std::uint32_t(body.positions.size() - 1);
+    };
+    std::vector<std::uint32_t> bag_idx;
+    const std::uint32_t b0 = std::uint32_t(body.positions.size());
+    for (int r = 0; r < kBagRings; ++r)
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::uint32_t m = R.rim[i];
+            const float lw = smooth(0.2f, 0.8f, R.lower[i]);
+            // Skin: blend from the rim's weights to Head / Jaw by depth and side.
+            std::array<std::uint8_t, 4> j{};
+            std::array<float, 4> w = merge_weights(body, m, lw > 0.5f ? jaw : head, kBagFollow[std::size_t(r)], j);
+            add(F.world(rings[std::size_t(r)][i]), Vec3{0, 0, 1}, j, w);
+        }
+    std::array<std::uint8_t, 4> hj{std::uint8_t(head), 0, 0, 0}, jj{std::uint8_t(jaw), 0, 0, 0};
+    const std::array<float, 4> one{1, 0, 0, 0};
+    const std::uint32_t pole = add(F.world(pole_local), Vec3{0, 0, 1}, hj, one);
+    const auto ring = [&](int r, std::size_t i) { return r < 0 ? R.rim[i % n] : b0 + std::uint32_t(r) * std::uint32_t(n) + std::uint32_t(i % n); };
+    for (int r = -1; r + 1 < kBagRings; ++r)
+        for (std::size_t i = 0; i < n; ++i) {
+            bag_idx.insert(bag_idx.end(), {ring(r, i), ring(r, i + 1), ring(r + 1, i + 1)});
+            bag_idx.insert(bag_idx.end(), {ring(r, i), ring(r + 1, i + 1), ring(r + 1, i)});
+        }
+    for (std::size_t i = 0; i < n; ++i) bag_idx.insert(bag_idx.end(), {ring(kBagRings - 1, i), ring(kBagRings - 1, i + 1), pole});
+    for (std::uint32_t v = b0; v <= pole; ++v) conform_teeth(F, body.positions[v], false, Quat{0, 0, 0, 1}, Vec3{}, Vec3{});
+    // Bag normals from its own triangles (the rim keeps the skin's).
+    {
+        std::vector<Vec3> nn(body.positions.size() - b0, Vec3{0, 0, 0});
+        for (std::size_t t = 0; t < bag_idx.size(); t += 3) {
+            const std::uint32_t a = bag_idx[t], b = bag_idx[t + 1], c = bag_idx[t + 2];
+            const Vec3 f = math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a]);
+            for (const std::uint32_t v : {a, b, c})
+                if (v >= b0) nn[v - b0] = nn[v - b0] + f;
+        }
+        for (std::size_t i = 0; i < nn.size(); ++i) body.normals[b0 + i] = unit(nn[i]);
+    }
+
+    std::array<std::vector<std::uint32_t>, 5> idx;
+    for (std::size_t m = 0; m < mesh.size(); ++m) {
+        const bool lower = m == 1 || m == 3 || m == 4;
+        const std::uint32_t base = std::uint32_t(body.positions.size());
+        std::vector<Vec3> nn(mesh[m].p.size(), Vec3{0, 0, 0});
+        normals_of(mesh[m].p, mesh[m].tri, 0, nn);
+        for (std::size_t v = 0; v < mesh[m].p.size(); ++v) add(F.world(mesh[m].p[v]), nn[v], lower ? jj : hj, one);
+        for (const std::uint32_t t : mesh[m].tri) idx[m].push_back(base + t);
+    }
+
+    const auto part = [&](const char* name, const std::vector<std::uint32_t>& ix, std::array<float, 4> color, float rough) {
+        BodyPart p;
+        p.name = name;
+        p.first_index = std::uint32_t(body.indices.size());
+        p.index_count = std::uint32_t(ix.size());
+        p.base_color = color;
+        p.roughness = rough;
+        body.indices.insert(body.indices.end(), ix.begin(), ix.end());
+        body.parts.push_back(std::move(p));
+    };
+    part(kPartNames[0], bag_idx, {0.45f, 0.12f, 0.12f, 1}, 0.35f);
+    part(kPartNames[1], idx[0], {0.88f, 0.85f, 0.76f, 1}, 0.25f);
+    part(kPartNames[2], idx[1], {0.88f, 0.85f, 0.76f, 1}, 0.25f);
+    part(kPartNames[3], idx[2], {0.75f, 0.35f, 0.36f, 1}, 0.35f);
+    part(kPartNames[4], idx[3], {0.75f, 0.35f, 0.36f, 1}, 0.35f);
+    part(kPartNames[5], idx[4], {0.70f, 0.32f, 0.33f, 1}, 0.45f);
+}
+
+namespace {
+
+// Rigid fit (Horn's quaternion method) mapping points a onto b.
+bool rigid_fit(const std::vector<Vec3>& a, const std::vector<Vec3>& b, Quat& q, Vec3& ca, Vec3& cb) {
+    if (a.size() < 10) return false;
+    ca = cb = Vec3{0, 0, 0};
+    for (std::size_t i = 0; i < a.size(); ++i) ca = ca + a[i], cb = cb + b[i];
+    ca = ca * (1.0f / float(a.size())), cb = cb * (1.0f / float(a.size()));
+    double S[3][3] = {};
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const Vec3 p = a[i] - ca, r = b[i] - cb;
+        const double pv[3] = {p.x, p.y, p.z}, rv[3] = {r.x, r.y, r.z};
+        for (int u = 0; u < 3; ++u)
+            for (int v = 0; v < 3; ++v) S[u][v] += pv[u] * rv[v];
+    }
+    double N[4][4] = {{S[0][0] + S[1][1] + S[2][2], S[1][2] - S[2][1], S[2][0] - S[0][2], S[0][1] - S[1][0]},
+                      {S[1][2] - S[2][1], S[0][0] - S[1][1] - S[2][2], S[0][1] + S[1][0], S[2][0] + S[0][2]},
+                      {S[2][0] - S[0][2], S[0][1] + S[1][0], -S[0][0] + S[1][1] - S[2][2], S[1][2] + S[2][1]},
+                      {S[0][1] - S[1][0], S[2][0] + S[0][2], S[1][2] + S[2][1], -S[0][0] - S[1][1] + S[2][2]}};
+    double V[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    for (int sweep = 0; sweep < 50; ++sweep) { // cyclic Jacobi
+        double off = 0;
+        for (int p = 0; p < 4; ++p)
+            for (int r = p + 1; r < 4; ++r) off += N[p][r] * N[p][r];
+        if (off < 1e-30) break;
+        for (int p = 0; p < 4; ++p)
+            for (int r = p + 1; r < 4; ++r) {
+                if (std::fabs(N[p][r]) < 1e-300) continue;
+                const double th = 0.5 * (N[r][r] - N[p][p]) / N[p][r];
+                const double t = (th >= 0 ? 1.0 : -1.0) / (std::fabs(th) + std::sqrt(th * th + 1));
+                const double c = 1 / std::sqrt(t * t + 1), s = t * c;
+                for (int k = 0; k < 4; ++k) {
+                    const double kp = N[k][p], kr = N[k][r];
+                    N[k][p] = c * kp - s * kr, N[k][r] = s * kp + c * kr;
+                }
+                for (int k = 0; k < 4; ++k) {
+                    const double pk = N[p][k], rk = N[r][k];
+                    N[p][k] = c * pk - s * rk, N[r][k] = s * pk + c * rk;
+                }
+                for (int k = 0; k < 4; ++k) {
+                    const double kp = V[k][p], kr = V[k][r];
+                    V[k][p] = c * kp - s * kr, V[k][r] = s * kp + c * kr;
+                }
+            }
+    }
+    int best = 0;
+    for (int i = 1; i < 4; ++i)
+        if (N[i][i] > N[best][best]) best = i;
+    q = math::normalize(Quat{float(V[1][best]), float(V[2][best]), float(V[3][best]), float(V[0][best])});
+    return true;
+}
+
+} // namespace
+
+void mimic_mouth_expressions(const Body& body, const MouthRim& R, std::vector<Expression>& out) {
+    if (!mimic_has_mouth(body) || !R.ok) return;
+    const int jaw = joint(body, "Jaw");
+    const std::size_t n = R.rim.size();
+    const BodyPart* bag = find_part(body, "mouth_bag");
+    // The bag's own vertices follow the rim (skin) vertices it shares.
+    const std::uint32_t rim_max = *std::max_element(R.rim.begin(), R.rim.end());
+    std::uint32_t b0 = ~0u;
+    for (std::uint32_t k = bag->first_index; k < bag->first_index + bag->index_count; ++k)
+        if (body.indices[k] > rim_max) b0 = std::min(b0, body.indices[k]);
+    // Lower dental vertices (teeth_lower, gum_lower, tongue), ascending.
+    std::vector<std::uint32_t> lower;
+    for (const char* name : {"teeth_lower", "gum_lower", "tongue"}) {
+        std::uint32_t a = 0, b = 0;
+        part_range(body, *find_part(body, name), a, b);
+        for (std::uint32_t v = a; v <= b; ++v) lower.push_back(v);
+    }
+    std::sort(lower.begin(), lower.end());
+    Frame F{};
+    if (!body_frame(body, F)) return;
+    const std::vector<std::uint32_t> near = mouth_skin(body, F);
+    // Jaw proxy: skin vertices bound (almost) only to the jaw, below the mouth.
+    float rim_y = 0;
+    for (const std::uint32_t v : R.rim) rim_y += body.positions[v].y;
+    rim_y /= float(n);
+    std::vector<std::uint32_t> proxy;
+    for (const std::uint32_t v : mouth_skin(body, Frame{F.origin, F.s * 2.0f}))
+        if (jaw_weight(body, v, jaw) > 0.95f && body.positions[v].y < rim_y - 0.03f * body.model_scale) proxy.push_back(v);
+    for (Expression& x : out) {
+        const auto delta = [&](std::uint32_t v) {
+            const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+            return it != x.indices.end() && *it == v ? x.position_deltas[std::size_t(it - x.indices.begin())] : Vec3{0, 0, 0};
+        };
+        Quat q{0, 0, 0, 1};
+        Vec3 ca{0, 0, 0}, cb{0, 0, 0};
+        bool rigid = false;
+        if (x.name.starts_with("jaw")) {
+            std::vector<Vec3> a, b;
+            for (const std::uint32_t v : proxy) a.push_back(body.positions[v]), b.push_back(body.positions[v] + delta(v));
+            rigid = rigid_fit(a, b, q, ca, cb);
+        }
+        const auto jaw_delta = [&](Vec3 p) { return rigid ? q.rotate(p - ca) + cb - p : Vec3{0, 0, 0}; };
+        // Lips and cheeks stay clear of the (moved) teeth.
+        for (const std::uint32_t v : near) {
+            const auto it = std::lower_bound(x.indices.begin(), x.indices.end(), v);
+            if (it == x.indices.end() || *it != v) continue;
+            Vec3& d = x.position_deltas[std::size_t(it - x.indices.begin())];
+            Vec3 p = body.positions[v] + d;
+            if (conform_teeth(F, p, rigid, q, ca, cb)) d = p - body.positions[v];
+        }
+        struct Row {
+            std::uint32_t v;
+            Vec3 d, dn;
+        };
+        std::vector<Row> rows;
+        std::vector<Vec3> rim_d(n);
+        bool any_rim = false;
+        for (std::size_t i = 0; i < n; ++i) rim_d[i] = delta(R.rim[i]), any_rim |= len(rim_d[i]) > 0;
+        if (any_rim || rigid)
+            for (int r = 0; r < kBagRings; ++r)
+                for (std::size_t i = 0; i < n; ++i) {
+                    const std::uint32_t v = b0 + std::uint32_t(r) * std::uint32_t(n) + std::uint32_t(i);
+                    const float f = kBagFollow[std::size_t(r)];
+                    Vec3 p = body.positions[v] + rim_d[i] * (1 - f) + jaw_delta(body.positions[v]) * (f * jaw_weight(body, v, jaw));
+                    conform_teeth(F, p, rigid, q, ca, cb);
+                    const Vec3 d = p - body.positions[v];
+                    if (len(d) > 1e-7f) rows.push_back({v, d, Vec3{0, 0, 0}});
+                }
+        if (rigid)
+            for (const std::uint32_t v : lower) {
+                const Vec3 nn = body.normals[v];
+                rows.push_back({v, jaw_delta(body.positions[v]), q.rotate(nn) - nn});
+            }
+        if (rows.empty()) continue;
+        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.v < b.v; });
+        const bool normals = !x.normal_deltas.empty();
+        for (const Row& r : rows) {
+            x.indices.push_back(r.v);
+            x.position_deltas.push_back(r.d);
+            if (normals) x.normal_deltas.push_back(r.dn);
+        }
+    }
+}
+
+} // namespace gamut::anatomy::detail
