@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Transform gizmo math: projection, hit testing, drag solving and snapping (no GPU needed).
 #include "gamut/editor/gizmo.hpp"
+#include "gamut/editor/spline_edit.hpp"
 #include "gamut/render/scene_renderer.hpp"
 #include "gamut/render/sprite_batch.hpp"
 
@@ -252,4 +253,52 @@ TEST_CASE("gizmo: draw lists highlight and isolate handles") {
     CHECK(gizmo::snap_value(-0.76f, 0.5f) == doctest::Approx(-1.0f));
     CHECK(gizmo::snap_value(0.3f, 0.0f) == doctest::Approx(0.3f));
     CHECK(std::string(gizmo::handle_name(gizmo::Handle::ZX)) == "ZX");
+}
+
+TEST_CASE("spline edit: picks points and the curve, drags on a plane and snaps (ADR-0598)") {
+    using namespace editor::spline_edit;
+    const gizmo::View v = perspective({0, 10, 10});
+    gameplay::SplineComponent s;
+    s.points = {{-4, 0, 0}, {0, 0, 0}, {4, 0, 0}};
+    s.type = gameplay::SplineType::Linear;
+    const math::Mat4 world = math::Mat4::identity();
+    CHECK(pick_point(v, world, s, px(v, {0, 0, 0})) == 1);
+    CHECK(pick_point(v, world, s, px(v, {4, 0, 0}) + Vec2{5, 0}) == 2);
+    CHECK(pick_point(v, world, s, px(v, {2, 0, 3})) == -1);
+    // The entity's transform moves the points on screen.
+    const math::Mat4 moved = math::Mat4::trs({0, 0, -2}, {}, {1, 1, 1});
+    CHECK(pick_point(v, moved, s, px(v, {0, 0, -2})) == 1);
+
+    // Clicking the curve between points 1 and 2 inserts at index 2, on the curve.
+    const auto ins = pick_insert(v, world, s, px(v, {2, 0, 0}));
+    REQUIRE(ins.has_value());
+    CHECK(ins->index == 2);
+    check_vec(ins->local, {2, 0, 0}, 0.05f);
+    CHECK_FALSE(pick_insert(v, world, s, px(v, {2, 0, 4})).has_value());
+    // Closed curves can insert on the closing segment (after the last point).
+    gameplay::SplineComponent tri;
+    tri.points = {{-4, 0, 0}, {4, 0, 0}, {0, 0, -4}};
+    tri.type = gameplay::SplineType::Linear;
+    tri.closed = true;
+    const auto close = pick_insert(v, world, tri, px(v, {-2, 0, -2}));
+    REQUIRE(close.has_value());
+    CHECK(close->index == 3);
+
+    // Dragging on the horizontal plane keeps the height; the upright plane changes it.
+    const Plane flat = drag_plane(v, {0, 0, 0}, {0, 1, 0}, false);
+    check_vec(flat.normal, {0, 1, 0});
+    const auto to = drag_to(v, flat, px(v, {1.3f, 0, -0.6f}));
+    REQUIRE(to.has_value());
+    check_vec(*to, {1.3f, 0, -0.6f});
+    const auto snapped = drag_to(v, flat, px(v, {1.3f, 0, -0.6f}), 0.5f);
+    REQUIRE(snapped.has_value());
+    check_vec(*snapped, {1.5f, 0, -0.5f});
+    const Plane up = drag_plane(v, {0, 0, 0}, {0, 1, 0}, true);
+    CHECK(std::abs(up.normal.y) < 1e-4f);
+    const auto lifted = drag_to(v, up, px(v, {0, 2, 0}));
+    REQUIRE(lifted.has_value());
+    check_vec(*lifted, {0, 2, 0});
+    // Looking along the horizon falls back to the upright plane.
+    const gizmo::View side = perspective({0, 0, 10});
+    CHECK(std::abs(drag_plane(side, {0, 0, 0}, {0, 1, 0}, false).normal.y) < 1e-4f);
 }

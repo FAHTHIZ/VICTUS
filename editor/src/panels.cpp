@@ -1439,6 +1439,15 @@ void Editor::draw_viewport() {
                               !ImGui::GetIO().KeyAlt;
         // The transform gizmo takes clicks on its handles before camera navigation and picking.
         gizmo_viewport({origin.x, origin.y}, {avail.x, avail.y}, hovered, painting);
+        {
+            // Spline points (ADR-0598) take clicks the gizmo did not: drag a point, Shift+click the
+            // curve to add one, Ctrl+click a point to delete it.
+            const ImGuiIO& sio = ImGui::GetIO();
+            const bool usable = hovered && !painting && !gizmo_consumed_click_ && !gizmo_dragging() &&
+                                gizmo_hot_ == gizmo::Handle::None && !sio.KeyAlt && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+                                !ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+            if (spline_point_viewport({origin.x, origin.y}, {avail.x, avail.y}, usable)) gizmo_consumed_click_ = true;
+        }
         if (play_state_ == PlayState::Editing) {
             if (!gizmo_consumed_click_) viewport_input({avail.x, avail.y}, hovered);
             if (!gizmo_consumed_click_) tile_viewport_input({origin.x, origin.y}, {avail.x, avail.y}, hovered);

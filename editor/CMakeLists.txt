@@ -27,6 +27,7 @@ add_library(gamut_editor_core STATIC
     src/editor_clients.cpp
     src/gizmo.cpp
     src/gizmo_tool.cpp
+    src/spline_edit.cpp
     src/thumbnails.cpp
     src/widgets.cpp
     src/widgets_v2.cpp
