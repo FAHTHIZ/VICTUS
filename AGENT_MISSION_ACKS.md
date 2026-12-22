@@ -41,3 +41,4 @@ concurrent sessions and they are shared with the owner's notebooks.
 | Job | Owner | Workload | Provider / GPU | Status | Submitted (UTC) | Notes |
 |---|---|---|---|---|---|---|
 | 25652169796d556b5a4a77d5 | characters-anatomy | engine.test @ d46ab59c (gamut_gpu_tests, gamut_editor_tests) | kaggle, NvidiaTeslaT4 requested; quota 22.9 h left | failed | 2026-12-22T11:43Z | failed after 50 s in the worker: "Vulkan does not see the NVIDIA GPU" (ICD setup; fixed in the worker). Results could not be downloaded through the credentials proxy (kaggleusercontent.com, CONNECT 403); fixed with NO_PROXY and download retry. Baseline: both suites hit the 600 s timeout on the 2-core software GPU |
+| f042ad6b1d30e7ad8e511ade | characters-anatomy | engine.test @ 0f57685b (gamut_gpu_tests, gamut_editor_tests; fixed Vulkan setup) | kaggle, NvidiaTeslaT4 | submitted | 2026-12-22T13:10Z | resubmission of 25652169 |
