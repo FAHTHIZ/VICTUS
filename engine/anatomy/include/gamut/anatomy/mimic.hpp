@@ -36,9 +36,11 @@ inline constexpr std::size_t kFacsCount = 72;
 inline constexpr std::size_t kProportionCount = 68;
 // Local girth controls (Gamut, not MHR): a smooth radial scale about one bone's axis, weighted
 // by that limb's skin weights, both sides together. MHR's identity space cannot change these
-// girths alone, so they complement it like MetaHuman's regional body controls.
-enum class Girth : std::uint8_t { Neck, UpperArm, Forearm, Wrist, Thigh, Calf, Ankle };
-inline constexpr std::size_t kGirthCount = 7;
+// girths alone, so they complement it like MetaHuman's regional body controls. Bust is not a
+// radial girth: two smooth mounds on the chest front, centred on the body's own bust points,
+// projecting each up to 6 cm at the 0.5 clamp (0.12 m per unit); negative values flatten.
+enum class Girth : std::uint8_t { Neck, UpperArm, Forearm, Wrist, Thigh, Calf, Ankle, Bust };
+inline constexpr std::size_t kGirthCount = 8;
 
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).

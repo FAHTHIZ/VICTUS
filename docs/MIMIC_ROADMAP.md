@@ -123,7 +123,10 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       `gamut_cli_body_mimic_design`.
 - [x] Text format (`.gbody`) round-trips every MIMIC parameter; old files still load. Evidence:
       ".gbody round-trip" case, CLI tests `_design`, `_design_load`; mannequin `.gbody` tests unchanged.
-- [ ] Stronger sex/bust control (bust moves the chest about 1 cm today) and per-side girths.
+- [x] Stronger sex/bust control. Evidence: `Girth::Bust` mounds (+0.5 is about 6 cm of projection,
+      sides within 2 mm, arms unchanged), the bust slider and feminine frame drive it; "the bust control
+      projects two symmetric mounds" case; visual review with a depth-buffered smooth render.
+- [ ] Per-side girths.
 
 ### M3. Eyes, mouth interior, teeth, tongue
 - [ ] Eyeballs (sclera, iris, pupil, cornea bulge) on the eye joints; lid aperture opened in the skin;
@@ -210,3 +213,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   (ankle height opened to ±0.1; verifier still 0.1869 mm). 34 anatomy cases (568,349 assertions)
   and 11 CLI body CTests green, clang-tidy 18 clean. Visual review of every slider extreme found a
   knee ledge and ankle ring from the first girth window; fixed before commit.
+- 2026-12-22: M2 bust: MHR cannot shape a bust (at most 1.7 cm over ±2σ), so a Gamut bust mound
+  with a fold-safe surface-distance gate was added. The bust slider and frame −1 drive it. 35 anatomy
+  cases, 11 CLI body CTests and clang-tidy are clean. The review renderer now depth-tests per pixel; the
+  old painter's sort drew false slivers at folds.

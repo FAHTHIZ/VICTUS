@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <queue>
 #include <stdexcept>
 #include <string>
 
@@ -551,7 +552,7 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, s
         std::array<const char*, 3> joints;
         float centre, flat, ramp; // plateau centre +/- flat, then a cosine ramp, in bone lengths
     };
-    static constexpr Spec kSpecs[kGirthCount] = {
+    static constexpr Spec kSpecs[std::size_t(Girth::Bust)] = {
         {"Neck", "Head", {"Neck", nullptr, nullptr}, 0.5f, 0.35f, 0.3f},
         {"UpperArm", "LowerArm", {"UpperArm", "UpperArmTwist", nullptr}, 0.5f, 0.0f, 0.6f},
         {"LowerArm", "Hand", {"LowerArm", "LowerArmTwist", nullptr}, 0.4f, 0.0f, 0.5f},
@@ -564,7 +565,7 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, s
         x = std::clamp(x, 0.0f, 1.0f);
         return x * x * (3.0f - 2.0f * x);
     };
-    for (std::size_t g = 0; g < kGirthCount; ++g) {
+    for (std::size_t g = 0; g < std::size(kSpecs); ++g) {
         const float k = std::isfinite(girth[g]) ? std::clamp(girth[g], -0.3f, 0.5f) : 0.0f;
         if (k == 0.0f) continue;
         const Spec& sp = kSpecs[g];
@@ -594,6 +595,93 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, s
                 const Vec3 axis = a + ab * std::clamp(t, 0.0f, 1.0f);
                 P[p] = P[p] + (P[p] - axis) * (k * smooth(w / 0.6f) * win);
             }
+        }
+    }
+}
+
+
+// Bust (Gamut, not MHR): MHR's identity space moves the bust's projection by millimetres, so
+// this adds two mounds. Each is centred on the body's own bust point (the most forward surface
+// point 5-14 cm off the midline, 2-16 cm above the Chest joint), has a C1 profile (1 - r^2)^2 over
+// an ellipse scaled to that point's distance from the midline (rounder below, longer above) and
+// pushes forward with a little lift-and-fall and outward spread. Only the front of the torso
+// moves: vertices skinned to the arms or the neck, or behind the Chest joint, fade out smoothly.
+// Negative values push the same field back, more gently, to flatten the chest.
+void apply_bust(const Asset& A, float k, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    k = std::isfinite(k) ? std::clamp(k, -0.3f, 0.5f) : 0.0f;
+    if (k == 0.0f) return;
+    const Vec3 chest = J[std::size_t(layout_index("Chest"))];
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    static const std::array<int, 6> kExclude = {layout_index("UpperArm.L"), layout_index("UpperArm.R"),
+                                                layout_index("UpperArmTwist.L"), layout_index("UpperArmTwist.R"),
+                                                layout_index("Neck"), layout_index("Head")};
+    // Surfaces that face down or sideways (the underside of a fold) move less, so a mound never
+    // pushes a fold's underside through the skin below it.
+    std::vector<Vec3> n;
+    position_normals(A, P, n);
+    for (int side = 0; side < 2; ++side) {
+        const float sx = side == 0 ? 1.0f : -1.0f;
+        std::uint32_t ci = A.np;
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            const float ax = (P[p].x - chest.x) * sx;
+            if (ax < 0.05f || ax > 0.14f || P[p].y < chest.y + 0.02f || P[p].y > chest.y + 0.16f) continue;
+            if (ci == A.np || P[p].z > P[ci].z) ci = p;
+        }
+        if (ci == A.np) continue;
+        const Vec3 c = P[ci];
+        const float spread = std::clamp(std::fabs(c.x - chest.x) / 0.095f, 0.7f, 1.4f);
+        const float rx = 0.09f * spread, r_up = 0.13f * spread, r_down = 0.095f * spread, rz = 0.2f * spread;
+        // The profile uses the straight elliptical distance (smooth). A surface distance in the same
+        // metric (Dijkstra on mesh edges, cut at 1.5) gates it: skin below a fold is reachable only
+        // through the fold's depth, so its surface distance is much longer than its straight one
+        // and the belly under a full bust stays put.
+        std::vector<float> dist(A.np, 1.5f);
+        using Item = std::pair<float, std::uint32_t>;
+        std::priority_queue<Item, std::vector<Item>, std::greater<>> open;
+        dist[ci] = 0.0f;
+        open.emplace(0.0f, ci);
+        while (!open.empty()) {
+            const auto [d0, u] = open.top();
+            open.pop();
+            if (d0 > dist[u]) continue;
+            for (std::uint32_t e = A.tri_start[u]; e < A.tri_start[u + 1]; ++e) {
+                const std::uint32_t t = A.tri_of[e];
+                for (std::size_t k3 = 0; k3 < 3; ++k3) {
+                    const std::uint32_t v = A.map[A.tri[3 * t + k3]];
+                    if (v == u) continue;
+                    const Vec3 dv = P[v] - P[u];
+                    const float ry = (P[v].y + P[u].y) * 0.5f > c.y ? r_up : r_down;
+                    const float step = std::sqrt((dv.x / rx) * (dv.x / rx) + (dv.y / ry) * (dv.y / ry) + (dv.z / rz) * (dv.z / rz));
+                    const float nd = d0 + step;
+                    if (nd < dist[v]) {
+                        dist[v] = nd;
+                        open.emplace(nd, v);
+                    }
+                }
+            }
+        }
+        for (std::uint32_t p = 0; p < A.np; ++p) {
+            const Vec3 q = P[p];
+            const float dx = (q.x - c.x) / rx, dy = (q.y - c.y) / (q.y > c.y ? r_up : r_down);
+            const float dz = (q.z - c.z) / rz;
+            const float r2 = dx * dx + dy * dy;
+            if (r2 >= 1.0f) continue;
+            const float gate = 1.0f - smooth((dist[p] - std::sqrt(r2 + dz * dz)) / 0.3f);
+            if (gate <= 0.0f) continue;
+            float w = 0;
+            for (std::size_t s = 0; s < 4; ++s) {
+                const int j = int(A.joints[p][s]);
+                if (std::find(kExclude.begin(), kExclude.end(), j) != kExclude.end()) w += A.weights[p][s];
+            }
+            const float mask = (1.0f - smooth(w / 0.35f)) * smooth((q.z - chest.z) / 0.06f) * smooth((n[p].z + 0.1f) / 0.6f);
+            if (mask <= 0.0f) continue;
+            const float f = (1.0f - r2) * (1.0f - r2) * mask * gate;
+            // 6 cm forward at the 0.5 clamp; flattening is gentler (1.8 cm back at -0.3).
+            const float d = (k > 0.0f ? 0.12f : 0.06f) * k * f;
+            P[p] = q + Vec3{sx * 0.15f * std::max(0.0f, d) * std::max(0.0f, dx), 0.0f, d};
         }
     }
 }
@@ -658,6 +746,7 @@ Body generate(const Params& params) {
         }
     }
     apply_girths(A, params.girth, P, J);
+    apply_bust(A, params.girth[std::size_t(Girth::Bust)], P, J);
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);
