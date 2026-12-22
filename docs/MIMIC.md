@@ -194,6 +194,24 @@ gamut body --model mimic --list      # identity names, proportions, girths, slid
 `mimic::facs(body)` returns the raw 72 FACS shapes and `mimic::arkit_recipe("jawOpen")` gives the
 FACS mix behind one ARKit shape.
 
+## Materials
+
+`mimic::bake_materials(body, look, options)` (ADR-0613) paints the skin and eyes for a body and
+binds the maps to its parts; `write_glb` then embeds them as PNGs.
+
+```cpp
+mimic::SkinLook look;      // tone 0 light .. 1 deep, warmth 0 rose .. 1 gold, flush, freckles,
+look.tone = 0.6f;          // brows, pores, hair_color, iris_color, seed
+mimic::BakeOptions sizes;  // skin_size 2048, eye_size 512 (powers of two)
+mimic::bake_materials(body, look, sizes);
+```
+
+From the command line: `gamut body --model mimic --textures 2048 --look tone=0.6,freckles=0.3`.
+Skin maps are base colour (sRGB), tangent-space normal and ORM (occlusion, roughness, metalness 0).
+All of it is generated from 3D noise and landmarks found on the body; no image data ships. At
+2048² the face has about 0.4 mm per texel, so pores fade out; use 4096² for close-ups (about 9 s
+on a 2-core machine). Review with `tools/anatomy/review/mimic_look.cpp`.
+
 ## Baking the asset
 
 The runtime never reads MHR files; only the bake does. To rebuild the asset:
@@ -275,7 +293,8 @@ sanitizers).
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
   gum by a few millimetres. Teeth have no wear, gaps or individual variation.
-- The eyes are flat colours (M5). Lids are conformed to the eye at full expression weights, but
+- Skin and eye textures are procedural (`mimic::bake_materials`, ADR-0613); teeth, gums, tongue
+  and the socket are still flat colours, and the brows are painted into the skin map. Lids are conformed to the eye at full expression weights, but
   blends of several expressions are not re-checked. Identities with a low lower lid (scleral show)
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
@@ -287,6 +306,7 @@ sanitizers).
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
   about 0.2 s. The sliders (a few microseconds) stay the fastest path.
-- Exported MIMIC GLBs have no textures, so the importer reports two warnings for each of the six
-  materials (M5); there are twelve.
+- Without `--textures`, exported MIMIC GLBs have no textures, so character-check reports two
+  warnings for each of the twelve materials; with it, the skin and eye materials are textured and
+  the mouth and socket materials still warn.
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

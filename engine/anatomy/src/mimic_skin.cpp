@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC materials (ADR-0613): procedural skin, eye and mouth textures baked into a MIMIC body's
+// UV layout. Every texel of a skin triangle is shaded from 3D fields evaluated at its surface
+// point (so UV seams do not show in the pattern) plus landmark masks found on this body: the
+// mouth rim (lips), the eyes (brows, lids, under-eye), the nose tip, cheeks and ears. Nothing
+// here is scanned or third-party image data; the tone palette follows Humanoit's hand-picked
+// rose-to-gold bands (src/skin/tone.js, MIT).
+#include "gamut/anatomy/mimic.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace gamut::anatomy::mimic {
+namespace {
+
+using math::Vec3;
+
+float clamp01(float x) noexcept { return std::clamp(x, 0.0f, 1.0f); }
+float smooth(float a, float b, float x) noexcept {
+    const float t = clamp01((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+}
+float lerp(float a, float b, float t) noexcept { return a + (b - a) * t; }
+Vec3 lerp(Vec3 a, Vec3 b, float t) noexcept { return a + (b - a) * t; }
+Vec3 mul(Vec3 a, Vec3 b) noexcept { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
+float srgb_to_linear(float c) noexcept { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+std::uint8_t to_srgb8(float c) noexcept {
+    c = clamp01(c);
+    const float s = c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f;
+    return std::uint8_t(std::lround(s * 255.0f));
+}
+std::uint8_t to_unorm8(float c) noexcept { return std::uint8_t(std::lround(clamp01(c) * 255.0f)); }
+
+// Seeded 3D gradient noise (Perlin 2002 "improved" noise), range about [-1, 1].
+class Noise {
+public:
+    explicit Noise(std::uint64_t seed) {
+        for (int i = 0; i < 256; ++i) p_[std::size_t(i)] = std::uint8_t(i);
+        std::uint64_t s = seed * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull;
+        for (int i = 255; i > 0; --i) {
+            s ^= s >> 33;
+            s *= 0xFF51AFD7ED558CCDull;
+            s ^= s >> 33;
+            std::swap(p_[std::size_t(i)], p_[std::size_t(s % std::uint64_t(i + 1))]);
+        }
+        for (int i = 0; i < 256; ++i) p_[std::size_t(256 + i)] = p_[std::size_t(i)];
+    }
+    float operator()(float x, float y, float z) const noexcept {
+        const float fx = std::floor(x), fy = std::floor(y), fz = std::floor(z);
+        const int X = int(fx) & 255, Y = int(fy) & 255, Z = int(fz) & 255;
+        x -= fx, y -= fy, z -= fz;
+        const float u = fade(x), v = fade(y), w = fade(z);
+        const int A = p_[std::size_t(X)] + Y, AA = p_[std::size_t(A)] + Z, AB = p_[std::size_t(A + 1)] + Z;
+        const int B = p_[std::size_t(X + 1)] + Y, BA = p_[std::size_t(B)] + Z, BB = p_[std::size_t(B + 1)] + Z;
+        return lerp(lerp(lerp(grad(AA, x, y, z), grad(BA, x - 1, y, z), u),
+                         lerp(grad(AB, x, y - 1, z), grad(BB, x - 1, y - 1, z), u), v),
+                    lerp(lerp(grad(AA + 1, x, y, z - 1), grad(BA + 1, x - 1, y, z - 1), u),
+                         lerp(grad(AB + 1, x, y - 1, z - 1), grad(BB + 1, x - 1, y - 1, z - 1), u), v),
+                    w);
+    }
+    float operator()(Vec3 p) const noexcept { return (*this)(p.x, p.y, p.z); }
+    float fbm(Vec3 p, int octaves) const noexcept {
+        float sum = 0, amp = 0.5f, norm = 0;
+        for (int o = 0; o < octaves; ++o) {
+            sum += amp * (*this)(p);
+            norm += amp;
+            amp *= 0.5f;
+            p = p * 2.03f + Vec3{17.1f, 3.7f, 9.2f};
+        }
+        return sum / norm;
+    }
+
+private:
+    static float fade(float t) noexcept { return t * t * t * (t * (t * 6 - 15) + 10); }
+    float grad(int h, float x, float y, float z) const noexcept {
+        h = p_[std::size_t(h & 511)] & 15;
+        const float u = h < 8 ? x : y, v = h < 4 ? y : (h == 12 || h == 14 ? x : z);
+        return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+    }
+    std::array<std::uint8_t, 512> p_{};
+};
+
+// Humanoit's tone bands (sRGB 0..255): {rose, gold} per depth step, light to deep.
+constexpr float kBands[5][2][3] = {
+    {{250, 215, 213}, {253, 228, 189}}, {{225, 162, 156}, {233, 185, 125}}, {{175, 109, 100}, {187, 132, 72}},
+    {{103, 59, 59}, {121, 77, 38}},     {{36, 23, 29}, {48, 31, 17}},
+};
+Vec3 tone_color(float depth, float warmth) {
+    const float f = clamp01(depth) * 4.0f;
+    const int i = std::min(int(f), 3);
+    const float t = f - float(i);
+    Vec3 c;
+    for (int k = 0; k < 3; ++k) {
+        const float a = lerp(kBands[i][0][k], kBands[i][1][k], warmth), b = lerp(kBands[i + 1][0][k], kBands[i + 1][1][k], warmth);
+        (&c.x)[k] = srgb_to_linear(lerp(a, b, t) / 255.0f);
+    }
+    return c;
+}
+
+const BodyPart* find_part(const Body& b, std::string_view name) {
+    for (const BodyPart& p : b.parts)
+        if (p.name == name) return &p;
+    return nullptr;
+}
+
+// Landmarks found on this body (metres, body frame). `s` scales the 63 mm adult interpupillary
+// distance, so mm constants below are multiplied by `mm`.
+struct Landmarks {
+    Vec3 eye[2]; // 0 = +x side, 1 = -x side
+    float cx{0}, mm{0.001f};
+    Vec3 nose_tip, cheek[2], ear[2], mouth_mid;
+    float mouth_half{0.025f};
+    std::vector<Vec3> rim; // the lip line (mouth bag rim)
+};
+
+bool find_landmarks(const Body& b, Landmarks& L) {
+    const BodyPart* sclera = find_part(b, "eye_sclera");
+    const BodyPart* bag = find_part(b, "mouth_bag");
+    if (!sclera || !bag || b.parts.empty()) return false;
+    Vec3 sum[2]{};
+    int n[2]{};
+    for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+        const Vec3 p = b.positions[b.indices[sclera->first_index + i]];
+        const int k = p.x >= 0 ? 0 : 1;
+        sum[k] = sum[k] + p;
+        ++n[k];
+    }
+    if (!n[0] || !n[1]) return false;
+    L.eye[0] = sum[0] / float(n[0]);
+    L.eye[1] = sum[1] / float(n[1]);
+    L.cx = 0.5f * (L.eye[0].x + L.eye[1].x);
+    L.mm = std::abs(L.eye[0].x - L.eye[1].x) / 63.0f;
+    const float mm = L.mm;
+    const Vec3 ec = (L.eye[0] + L.eye[1]) * 0.5f;
+    const BodyPart& skin = b.parts[0];
+    std::vector<std::uint8_t> is_skin(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < skin.index_count; ++i) is_skin[b.indices[skin.first_index + i]] = 1;
+    std::vector<std::uint8_t> seen(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < bag->index_count; ++i) {
+        const std::uint32_t v = b.indices[bag->first_index + i];
+        if (is_skin[v] && !seen[v]) {
+            seen[v] = 1;
+            L.rim.push_back(b.positions[v]);
+        }
+    }
+    if (L.rim.size() < 8) return false;
+    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (const Vec3& p : L.rim) lo = math::min(lo, p), hi = math::max(hi, p);
+    L.mouth_mid = (lo + hi) * 0.5f;
+    L.mouth_half = std::max(0.5f * (hi.x - lo.x), 10 * mm);
+    // Nose tip: the most forward skin point between the eyes and the mouth near the midline.
+    float best = -1e9f;
+    L.nose_tip = ec;
+    std::array<float, 2> cheek_best{-1e9f, -1e9f};
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        if (!is_skin[v]) continue;
+        const Vec3 p = b.positions[v];
+        if (std::abs(p.x - L.cx) < 12 * mm && p.y < ec.y - 10 * mm && p.y > L.mouth_mid.y + 8 * mm && p.z > best) {
+            best = p.z;
+            L.nose_tip = p;
+        }
+        for (int k = 0; k < 2; ++k) {
+            const float side = k == 0 ? 1.0f : -1.0f;
+            const float tx = L.cx + side * 42 * mm, ty = ec.y - 30 * mm;
+            if (std::abs(p.x - tx) < 6 * mm && std::abs(p.y - ty) < 6 * mm && p.z > cheek_best[std::size_t(k)]) {
+                cheek_best[std::size_t(k)] = p.z;
+                L.cheek[k] = p;
+            }
+        }
+    }
+    for (int k = 0; k < 2; ++k) {
+        if (cheek_best[std::size_t(k)] < -1e8f) L.cheek[k] = L.eye[k] + Vec3{0, -30 * mm, 0};
+        const float side = k == 0 ? 1.0f : -1.0f;
+        L.ear[k] = {L.cx + side * 74 * mm, ec.y - 12 * mm, ec.z - 88 * mm};
+    }
+    return true;
+}
+
+struct Shade {
+    Vec3 albedo;
+    float height;    // micro relief (unitless, ~[-1, 1])
+    float roughness; // perceptual
+    float occlusion;
+};
+
+class SkinShader {
+public:
+    SkinShader(const Landmarks& L, const SkinLook& look) : L_(L), look_(look), n_(look.seed), m_(look.seed ^ 0xA5A5ull) {
+        base_ = tone_color(look.tone, look.warmth);
+        hair_ = {look.hair_color[0], look.hair_color[1], look.hair_color[2]};
+    }
+
+    // Micro relief: pores (0.8 mm), fine crossing lines (2.4 mm) and soft undulation (9 mm);
+    // detail finer than ~2 texels (`footprint`: metres per texel) fades out instead of aliasing.
+    struct Relief {
+        float height, pore, undul;
+    };
+    Relief relief(Vec3 p, float footprint) const {
+        const float q = 1.0f / L_.mm; // to millimetres
+        const Vec3 pm = p * q;
+        const float fp = smooth(2.0f, 4.0f, 0.8f / (footprint * q)), fl = smooth(2.0f, 4.0f, 2.4f / (footprint * q));
+        const float pore = fp * smooth(0.35f, 0.75f, n_(pm * (1 / 0.6f)));
+        const float lines = fl * (std::abs(n_(pm * (1 / 2.4f) + Vec3{41, 7, 3})) - 0.25f);
+        const float undul = n_.fbm(pm * (1 / 9.0f) + Vec3{5, 91, 23}, 2);
+        return {(-0.5f * pore + 0.3f * lines + 0.25f * undul) * look_.pores, pore, undul};
+    }
+
+    Shade operator()(Vec3 p, Vec3 nrm, float footprint) const {
+        const Vec3 pm = p * (1.0f / L_.mm);
+        const Relief rf = relief(p, footprint);
+        const float pore = rf.pore, undul = rf.undul;
+        // Masks.
+        const Face f = face(p, nrm);
+        Vec3 c = base_;
+        // Melanin mottling (large soft blotches) and a little chroma variation.
+        const float blot = n_.fbm(pm * (1 / 35.0f) + Vec3{3, 1, 7}, 3);
+        c = c * (1.0f + 0.10f * blot);
+        const float hue = n_(pm * (1 / 60.0f) + Vec3{77, 5, 1});
+        c = mul(c, Vec3{1.0f + 0.03f * hue, 1.0f, 1.0f - 0.03f * hue});
+        // Haemoglobin: cheeks, nose, ears, chin; deeper tones show it less.
+        const float blood = clamp01(look_.flush * (0.9f * f.cheek + 0.7f * f.nose + 0.8f * f.ear + 0.3f * f.chin)) *
+                            (1.0f - 0.6f * clamp01(look_.tone));
+        c = mul(c, Vec3{1.0f, 1.0f - 0.22f * blood, 1.0f - 0.18f * blood});
+        // Under-eye: thin, slightly darker and cooler skin.
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.86f, 0.80f, 0.86f}, f.under_eye));
+        // Upper eyelid: a touch darker and pinker.
+        c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.93f, 0.85f, 0.85f}, f.lid));
+        // Freckles: small melanin spots on the face and shoulders.
+        if (look_.freckles > 0) {
+            const float fr = smooth(0.62f - 0.25f * look_.freckles, 0.72f - 0.25f * look_.freckles, m_(pm * (1 / 1.6f))) *
+                             smooth(0.0f, 0.4f, m_.fbm(pm * (1 / 25.0f), 2) + 0.2f) * std::max(f.cheek * 1.4f + f.nose, f.face * 0.6f);
+            c = mul(c, lerp(Vec3{1, 1, 1}, Vec3{0.72f, 0.62f, 0.52f}, clamp01(fr * look_.freckles)));
+        }
+        // Lips: the vermilion, redder and darker, with vertical furrows.
+        if (f.lip > 0) {
+            const Vec3 lip = mul(base_, Vec3{0.80f, 0.48f, 0.50f}) * (1.0f - 0.15f * clamp01(look_.tone));
+            const float furrow = 0.06f * n_(pm.x * 1.6f, pm.y * 0.25f, pm.z * 1.6f);
+            c = lerp(c, lip * (1.0f + furrow), f.lip);
+        }
+        // Painted eyebrow under the groom: stroke noise stretched along the brow.
+        float brow = 0;
+        if (f.brow > 0 && look_.brows > 0) {
+            const float stroke = smooth(-0.1f, 0.5f, m_(pm.x * 0.35f, pm.y * 2.2f, pm.z * 0.35f));
+            brow = clamp01(f.brow * look_.brows * (0.35f + 0.65f * stroke));
+            c = lerp(c, math::min(hair_, base_ * 0.45f), 0.85f * brow);
+        }
+        // Pores read slightly darker (cavity).
+        const float cavity = 1.0f - 0.02f * pore;
+        c = c * cavity;
+
+        float rough = 0.58f + 0.06f * undul;
+        rough = lerp(rough, 0.44f, f.tzone);    // forehead and nose: oilier
+        rough = lerp(rough, 0.38f, f.lip);      // moist lips
+        rough = lerp(rough, 0.52f, f.under_eye);
+        rough = lerp(rough, 0.70f, brow);
+        rough += 0.06f * pore;
+        return {c, rf.height, std::clamp(rough, 0.2f, 0.95f), 1.0f - 0.25f * pore};
+    }
+
+private:
+    struct Face {
+        float face{0}, lip{0}, cheek{0}, nose{0}, ear{0}, chin{0}, under_eye{0}, lid{0}, brow{0}, tzone{0};
+    };
+    static float gauss(Vec3 d, float r) noexcept { return std::exp(-math::dot(d, d) / (r * r)); }
+
+    Face face(Vec3 p, Vec3 nrm) const {
+        Face f;
+        const float mm = L_.mm;
+        const Vec3 ec = (L_.eye[0] + L_.eye[1]) * 0.5f;
+        if (p.y < L_.mouth_mid.y - 90 * mm || p.y > ec.y + 110 * mm) return f; // far from the head
+        const float front = smooth(-0.1f, 0.4f, nrm.z);
+        f.face = front * smooth(ec.z - 40 * mm, ec.z - 15 * mm, p.z) * smooth(L_.mouth_mid.y - 45 * mm, L_.mouth_mid.y - 25 * mm, p.y);
+        for (int k = 0; k < 2; ++k) {
+            f.cheek = std::max(f.cheek, gauss(p - L_.cheek[k], 20 * mm) * front);
+            f.ear = std::max(f.ear, gauss(mul(p - L_.ear[k], Vec3{1.6f, 0.9f, 1.0f}), 26 * mm));
+            const float side = k == 0 ? 1.0f : -1.0f;
+            const Vec3 e = L_.eye[k];
+            const float xl = (p.x - e.x) * side / mm, yl = (p.y - e.y) / mm; // lateral, up (mm)
+            const float fwd = smooth(e.z - 5 * mm, e.z + 5 * mm, p.z);
+            // Under-eye crescent (the tear trough) and the upper lid.
+            const float ue = std::exp(-std::pow((xl + 2) / 11.0f, 2.0f) - std::pow((yl + 11) / 4.5f, 2.0f));
+            f.under_eye = std::max(f.under_eye, 0.8f * ue * fwd);
+            const float lid = std::exp(-std::pow(xl / 12.0f, 2.0f) - std::pow((yl - 6) / 4.0f, 2.0f));
+            f.lid = std::max(f.lid, lid * fwd);
+            // Brow: an arc from medial (-17 mm) to the tail (+24 mm), thick medially.
+            if (xl > -20 && xl < 28) {
+                const float t = clamp01((xl + 17) / 41);
+                const float yc = 15.0f + 4.0f * std::sin(3.14159f * std::pow(t, 0.8f)) - 2.0f * t;
+                const float half = lerp(4.5f, 1.6f, t);
+                const float along = smooth(-20, -15, xl) * smooth(27, 22, xl);
+                const float across = smooth(half + 1.2f, half - 0.6f, std::abs(yl - yc));
+                f.brow = std::max(f.brow, along * across * front);
+            }
+        }
+        f.nose = gauss(mul(p - L_.nose_tip, Vec3{1.0f, 0.8f, 1.0f}), 13 * mm) * front;
+        const Vec3 chin = L_.mouth_mid + Vec3{0, -35 * mm, -5 * mm};
+        f.chin = gauss(p - chin, 16 * mm) * front;
+        // T-zone: forehead centre band and the nose bridge.
+        const float mid = smooth(28 * mm, 8 * mm, std::abs(p.x - L_.cx));
+        f.tzone = front * mid * smooth(L_.nose_tip.y - 10 * mm, L_.nose_tip.y, p.y) * smooth(ec.y + 75 * mm, ec.y + 55 * mm, p.y);
+        // Lips: distance to the lip line, against a vermilion height that peaks mid-lip (upper with
+        // a Cupid's bow) and tapers to the corners.
+        const float t = (p.x - L_.mouth_mid.x) / L_.mouth_half;
+        if (std::abs(t) < 1.25f && std::abs(p.y - L_.mouth_mid.y) < 20 * mm && p.z > L_.mouth_mid.z - 25 * mm) {
+            float d2 = std::numeric_limits<float>::max();
+            float qy = L_.mouth_mid.y;
+            for (const Vec3& r : L_.rim) {
+                const Vec3 d = p - r;
+                const float dd = math::dot(d, d);
+                if (dd < d2) d2 = dd, qy = r.y;
+            }
+            const float d = std::sqrt(d2) / mm;
+            const float shape = std::sqrt(std::max(0.0f, 1.0f - t * t));
+            const bool upper = p.y > qy;
+            const float bow = upper ? 1.3f * std::exp(-std::pow((std::abs(t) - 0.18f) / 0.1f, 2.0f)) - 0.6f * std::exp(-t * t / 0.004f) : 0.0f;
+            const float h = (upper ? 7.0f : 9.0f) * shape + 1.2f + bow;
+            f.lip = smooth(h + 0.8f, h - 0.6f, d);
+        }
+        return f;
+    }
+
+    const Landmarks& L_;
+    SkinLook look_;
+    Noise n_, m_;
+    Vec3 base_, hair_;
+};
+
+struct Maps {
+    std::uint32_t size;
+    std::vector<std::uint8_t> color, normal, orm;
+    std::vector<std::uint8_t> filled;
+};
+
+// Grows filled texels outward so bilinear/mip sampling at UV seams finds skin colour.
+void dilate(Maps& m, int passes) {
+    static constexpr std::array<std::pair<int, int>, 4> kSteps{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    const int S = int(m.size);
+    std::vector<std::uint8_t> next;
+    for (int pass = 0; pass < passes; ++pass) {
+        next = m.filled;
+        for (int y = 0; y < S; ++y)
+            for (int x = 0; x < S; ++x) {
+                const std::size_t i = std::size_t(y) * std::size_t(S) + std::size_t(x);
+                if (m.filled[i]) continue;
+                int from = -1;
+                for (const auto& [dx, dy] : kSteps) {
+                    const int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+                    const std::size_t j = std::size_t(ny) * std::size_t(S) + std::size_t(nx);
+                    if (m.filled[j]) {
+                        from = int(j);
+                        break;
+                    }
+                }
+                if (from < 0) continue;
+                for (auto* img : {&m.color, &m.normal, &m.orm})
+                    for (int c = 0; c < 4; ++c) (*img)[i * 4 + std::size_t(c)] = (*img)[std::size_t(from) * 4 + std::size_t(c)];
+                next[i] = 1;
+            }
+        m.filled.swap(next);
+    }
+}
+
+Maps bake_skin(const Body& b, const Landmarks& L, const SkinLook& look, std::uint32_t size) {
+    Maps m{size, {}, {}, {}, {}};
+    const std::size_t texels = std::size_t(size) * size;
+    m.color.assign(texels * 4, 0);
+    m.normal.assign(texels * 4, 0);
+    m.orm.assign(texels * 4, 0);
+    m.filled.assign(texels, 0);
+    for (std::size_t i = 0; i < texels; ++i) {
+        m.normal[i * 4 + 0] = 128, m.normal[i * 4 + 1] = 128, m.normal[i * 4 + 2] = 255, m.normal[i * 4 + 3] = 255;
+        m.color[i * 4 + 3] = m.orm[i * 4 + 3] = 255;
+    }
+    const SkinShader shade(L, look);
+    const BodyPart& skin = b.parts[0];
+    const float S = float(size);
+    const std::uint32_t ntri = skin.index_count / 3;
+    const auto work = [&](std::uint32_t t0, std::uint32_t t1) {
+        for (std::uint32_t t = t0; t < t1; ++t) {
+            const std::uint32_t i0 = b.indices[skin.first_index + 3 * t], i1 = b.indices[skin.first_index + 3 * t + 1],
+                                i2 = b.indices[skin.first_index + 3 * t + 2];
+            const Vec3 P[3] = {b.positions[i0], b.positions[i1], b.positions[i2]};
+            const Vec3 N[3] = {b.normals[i0], b.normals[i1], b.normals[i2]};
+            const std::array<float, 2> U[3] = {b.uvs[i0], b.uvs[i1], b.uvs[i2]};
+            const float ax = U[0][0] * S, ay = U[0][1] * S, bx = U[1][0] * S, by = U[1][1] * S, cx = U[2][0] * S, cy = U[2][1] * S;
+            const float area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+            if (std::abs(area) < 1e-9f) continue;
+            // Tangent frame: T along +u, B along -v (glTF: +Y up in the image).
+            const Vec3 e1 = P[1] - P[0], e2 = P[2] - P[0];
+            const float du1 = U[1][0] - U[0][0], dv1 = U[1][1] - U[0][1], du2 = U[2][0] - U[0][0], dv2 = U[2][1] - U[0][1];
+            const float det = du1 * dv2 - du2 * dv1;
+            if (std::abs(det) < 1e-12f) continue;
+            const Vec3 dPdu = (e1 * dv2 - e2 * dv1) / det, dPdv = (e2 * du1 - e1 * du2) / det;
+            const float footprint = std::sqrt(math::length(math::cross(e1, e2)) / (std::abs(det) * S * S));
+            const int x0 = std::max(0, int(std::floor(std::min({ax, bx, cx})))), x1 = std::min(int(size) - 1, int(std::ceil(std::max({ax, bx, cx}))));
+            const int y0 = std::max(0, int(std::floor(std::min({ay, by, cy})))), y1 = std::min(int(size) - 1, int(std::ceil(std::max({ay, by, cy}))));
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                    float w0 = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area;
+                    float w1 = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area;
+                    float w2 = 1 - w0 - w1;
+                    if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f) continue;
+                    const Vec3 p = P[0] * w0 + P[1] * w1 + P[2] * w2;
+                    const Vec3 n = math::normalize(N[0] * w0 + N[1] * w1 + N[2] * w2);
+                    Vec3 T = math::normalize(dPdu - n * math::dot(n, dPdu));
+                    Vec3 B = math::cross(n, T);
+                    if (math::dot(B, dPdv) > 0) B = B * -1.0f; // B follows -v
+                    const Shade s = shade(p, n, footprint);
+                    // Height slope by central differences along T and B over ~one texel.
+                    const float h = std::max(footprint, 0.05f * L.mm);
+                    const float hx = shade.relief(p + T * h, footprint).height - shade.relief(p - T * h, footprint).height;
+                    const float hy = shade.relief(p + B * h, footprint).height - shade.relief(p - B * h, footprint).height;
+                    const float k = 0.10f; // relief strength (height units per texel)
+                    const Vec3 tn = math::normalize(Vec3{-k * hx, -k * hy, 1.0f});
+                    const std::size_t i = std::size_t(y) * size + std::size_t(x);
+                    m.color[i * 4 + 0] = to_srgb8(s.albedo.x);
+                    m.color[i * 4 + 1] = to_srgb8(s.albedo.y);
+                    m.color[i * 4 + 2] = to_srgb8(s.albedo.z);
+                    m.normal[i * 4 + 0] = to_unorm8(0.5f + 0.5f * tn.x);
+                    m.normal[i * 4 + 1] = to_unorm8(0.5f + 0.5f * tn.y);
+                    m.normal[i * 4 + 2] = to_unorm8(0.5f + 0.5f * tn.z);
+                    m.orm[i * 4 + 0] = to_unorm8(s.occlusion);
+                    m.orm[i * 4 + 1] = to_unorm8(s.roughness);
+                    m.orm[i * 4 + 2] = 0;
+                    m.filled[i] = 1;
+                }
+        }
+    };
+    const unsigned hw = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+    if (hw <= 1 || ntri < 1024) {
+        work(0, ntri);
+    } else {
+        // Bucket triangles by the band of their first UV row; a triangle spanning bands is run by
+        // the band owning its min row, and bands are processed in two phases (even, odd) so no
+        // two concurrent bands touch adjacent rows.
+        const unsigned bands = hw * 4;
+        std::vector<std::vector<std::uint32_t>> bucket(bands);
+        for (std::uint32_t t = 0; t < ntri; ++t) {
+            float vmin = 1, vmax = 0;
+            for (int c = 0; c < 3; ++c) {
+                const float v = b.uvs[b.indices[skin.first_index + 3 * t + std::uint32_t(c)]][1];
+                vmin = std::min(vmin, v), vmax = std::max(vmax, v);
+            }
+            if (vmax - vmin > 0.8f / float(bands)) {
+                bucket[0].push_back(t | 0x80000000u); // large: run serially afterwards
+                continue;
+            }
+            bucket[std::min(bands - 1, unsigned(std::clamp(vmin, 0.0f, 0.999f) * float(bands)))].push_back(t);
+        }
+        const auto run_list = [&](const std::vector<std::uint32_t>& list, bool large) {
+            for (const std::uint32_t e : list)
+                if (bool(e & 0x80000000u) == large) work(e & 0x7FFFFFFFu, (e & 0x7FFFFFFFu) + 1);
+        };
+        for (unsigned phase = 0; phase < 2; ++phase) {
+            std::vector<std::thread> pool;
+            for (unsigned k = phase; k < bands; k += 2) pool.emplace_back([&, k] { run_list(bucket[k], false); });
+            for (auto& th : pool) th.join();
+        }
+        run_list(bucket[0], true);
+    }
+    dilate(m, 8);
+    return m;
+}
+
+// Eye: iris stroma (radial fibres, collarette, crypts, limbal ring) inside the limbus and sclera
+// (off-white with fine vessels toward the edge) outside, in the eye parts' planar UVs.
+std::vector<std::uint8_t> bake_eye(const SkinLook& look, std::uint32_t size, float limbus_uv, float pupil_uv) {
+    std::vector<std::uint8_t> px(std::size_t(size) * size * 4, 255);
+    const Noise n(look.seed ^ 0xE7Eull);
+    const Vec3 iris{look.iris_color[0], look.iris_color[1], look.iris_color[2]};
+    const Vec3 sclera{0.80f, 0.76f, 0.71f}, vessel{0.55f, 0.12f, 0.10f};
+    for (std::uint32_t y = 0; y < size; ++y)
+        for (std::uint32_t x = 0; x < size; ++x) {
+            const float u = (float(x) + 0.5f) / float(size) - 0.5f, v = (float(y) + 0.5f) / float(size) - 0.5f;
+            const float r = std::sqrt(u * u + v * v), a = std::atan2(v, u);
+            const float ca = std::cos(a), sa = std::sin(a);
+            Vec3 c;
+            const float rn = (r - pupil_uv) / (limbus_uv - pupil_uv); // 0 pupil edge .. 1 limbus
+            // Iris.
+            const float fib = n(ca * 9.0f, sa * 9.0f, rn * 1.5f) * 0.6f + n(ca * 31.0f, sa * 31.0f, rn * 3.0f) * 0.4f;
+            const float collar = std::exp(-std::pow((rn - 0.32f) / 0.07f, 2.0f));
+            const float crypt = smooth(0.35f, 0.6f, n(ca * 14.0f + 3, sa * 14.0f, rn * 5.0f)) * smooth(0.25f, 0.4f, rn) * smooth(0.8f, 0.6f, rn);
+            Vec3 ic = iris * (0.75f + 0.55f * fib);
+            ic = lerp(ic, mul(iris, Vec3{1.9f, 1.6f, 1.0f}), 0.5f * collar);  // lighter, warmer collarette
+            ic = lerp(ic, mul(iris, Vec3{1.3f, 1.0f, 0.6f}), 0.35f * smooth(0.3f, 0.0f, rn)); // pupillary zone
+            ic = ic * (1.0f - 0.45f * crypt);
+            ic = ic * (1.0f - 0.65f * smooth(0.82f, 1.0f, rn)); // limbal ring
+            ic = ic * (1.0f - 0.6f * smooth(0.04f, 0.0f, rn));  // pupil margin
+            // Sclera.
+            const float ridge = 1.0f - std::abs(n(u * 40.0f, v * 40.0f, 0.5f));
+            const float veins = std::pow(clamp01(ridge), 14.0f) * smooth(limbus_uv + 0.03f, 0.45f, r);
+            Vec3 sc = lerp(sclera, mul(sclera, Vec3{1.0f, 0.86f, 0.80f}), smooth(limbus_uv + 0.05f, 0.5f, r));
+            sc = lerp(sc, vessel, 0.6f * veins);
+            sc = lerp(sc, sc * 0.82f, smooth(limbus_uv + 0.04f, limbus_uv, r)); // shaded limbus edge
+            const float t = smooth(limbus_uv - 0.006f, limbus_uv + 0.006f, r);
+            c = lerp(ic, sc, t);
+            if (rn < 0) c = {0.01f, 0.01f, 0.01f};
+            const std::size_t i = (std::size_t(y) * size + x) * 4;
+            px[i + 0] = to_srgb8(c.x), px[i + 1] = to_srgb8(c.y), px[i + 2] = to_srgb8(c.z), px[i + 3] = 255;
+        }
+    return px;
+}
+
+bool valid_size(std::uint32_t s) noexcept { return s >= 64 && s <= 8192 && (s & (s - 1)) == 0; }
+
+} // namespace
+
+bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options) {
+    if (body.model != Model::Mimic || body.parts.empty() || body.uvs.size() != body.positions.size() ||
+        body.normals.size() != body.positions.size() || !valid_size(options.skin_size) || !valid_size(options.eye_size))
+        return false;
+    Landmarks L;
+    if (!find_landmarks(body, L)) return false;
+    const Maps m = bake_skin(body, L, look, options.skin_size);
+    body.textures.clear();
+    const auto add = [&](std::string name, std::uint32_t size, std::vector<std::uint8_t> rgba) {
+        body.textures.push_back({std::move(name), size, size, std::move(rgba)});
+        return int(body.textures.size() - 1);
+    };
+    const int color = add("SkinColor", m.size, m.color);
+    const int normal = add("SkinNormal", m.size, m.normal);
+    const int orm = add("SkinORM", m.size, m.orm);
+    // The eye parts map the eye's front onto [0,1]^2 around its centre with the eye radius r at
+    // 0.5; the limbus sits at 0.49 r and the pupil at 0.33 of that (see eye_rig()).
+    const float limbus_uv = 0.49f * 0.5f, pupil_uv = 0.33f * limbus_uv;
+    const int eye = add("EyeColor", options.eye_size, bake_eye(look, options.eye_size, limbus_uv, pupil_uv));
+    for (BodyPart& p : body.parts) {
+        p.base_color_texture = p.normal_texture = p.orm_texture = -1;
+        if (&p == &body.parts[0]) {
+            p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
+            p.base_color = {1, 1, 1, 1};
+        } else if (p.name == "eye_sclera" || p.name == "eye_iris") {
+            p.base_color_texture = eye;
+            p.base_color = {1, 1, 1, 1};
+        }
+    }
+    return true;
+}
+
+} // namespace gamut::anatomy::mimic

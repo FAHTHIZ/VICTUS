@@ -2,6 +2,7 @@
 // Gamut Anatomy: glTF 2.0 binary export, with the starter clips retargeted by joint name.
 #include "gamut/anatomy/anatomy.hpp"
 #include "gamut/core/json.hpp"
+#include "stb_static.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,6 +14,18 @@ namespace gamut::anatomy {
 namespace {
 
 using json::Value;
+
+std::vector<std::uint8_t> encode_png(const Texture& t) {
+    std::vector<std::uint8_t> out;
+    if (!t.width || !t.height || t.rgba.size() != std::size_t(t.width) * t.height * 4) return out;
+    stbi_write_png_to_func(
+        [](void* ctx, void* data, int size) {
+            auto* o = static_cast<std::vector<std::uint8_t>*>(ctx);
+            o->insert(o->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
+        },
+        &out, int(t.width), int(t.height), 4, t.rgba.data(), int(t.width * 4));
+    return out;
+}
 
 struct Writer {
     std::vector<std::uint8_t> bin;
@@ -435,7 +448,11 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     for (std::size_t k = 0; k < parts.size(); ++k) {
         const BodyPart& part = parts[k];
         const bool skin = k == 0;
-        const std::array<float, 4> c = skin ? std::array<float, 4>{base_color.x, base_color.y, base_color.z, 1.0f} : part.base_color;
+        const bool textured = part.base_color_texture >= 0 && std::size_t(part.base_color_texture) < body.textures.size();
+        // A baked skin map carries the colour, so the flat `base_color` tint only applies untextured.
+        const std::array<float, 4> c = skin && !textured
+                                           ? std::array<float, 4>{base_color.x, base_color.y, base_color.z, 1.0f}
+                                           : part.base_color;
         Value pbr = Value::object();
         pbr.set("baseColorFactor", vec({c[0], c[1], c[2], c[3]}));
         pbr.set("metallicFactor", 0.0);
@@ -457,11 +474,48 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             }
             mat.set("name", base + "_" + pascal);
         }
+        const auto tex = [&](int t) {
+            Value v = Value::object();
+            v.set("index", std::uint64_t(t));
+            return v;
+        };
+        const auto valid = [&](int t) { return t >= 0 && std::size_t(t) < body.textures.size(); };
+        if (valid(part.base_color_texture)) pbr.set("baseColorTexture", tex(part.base_color_texture));
+        if (valid(part.orm_texture)) {
+            pbr.set("metallicRoughnessTexture", tex(part.orm_texture));
+            mat.set("occlusionTexture", tex(part.orm_texture));
+            pbr.set("roughnessFactor", 1.0);
+            pbr.set("metallicFactor", 1.0); // the map's B channel is 0: dielectric
+        }
+        if (valid(part.normal_texture)) mat.set("normalTexture", tex(part.normal_texture));
         mat.set("pbrMetallicRoughness", std::move(pbr));
         if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
         mats.push(std::move(mat));
     }
     doc.set("materials", std::move(mats));
+    if (!body.textures.empty()) {
+        Value images = Value::array(), textures = Value::array(), samplers = Value::array();
+        Value sampler = Value::object();
+        sampler.set("magFilter", 9729);
+        sampler.set("minFilter", 9987);
+        samplers.push(std::move(sampler));
+        for (std::size_t t = 0; t < body.textures.size(); ++t) {
+            const Texture& x = body.textures[t];
+            Value img = Value::object();
+            img.set("name", base + "_" + x.name);
+            img.set("mimeType", "image/png");
+            const std::vector<std::uint8_t> png = encode_png(x);
+            img.set("bufferView", w.view(png.data(), png.size()));
+            images.push(std::move(img));
+            Value tx = Value::object();
+            tx.set("source", std::uint64_t(t));
+            tx.set("sampler", 0);
+            textures.push(std::move(tx));
+        }
+        doc.set("samplers", std::move(samplers));
+        doc.set("images", std::move(images));
+        doc.set("textures", std::move(textures));
+    }
     Value skin = Value::object();
     skin.set("inverseBindMatrices", ba);
     Value joints = Value::array();

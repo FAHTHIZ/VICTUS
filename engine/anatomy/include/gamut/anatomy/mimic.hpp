@@ -207,6 +207,29 @@ struct TextResult {
 // Names of the local girths ("neck", "upper_arm", ...), indexed by Girth.
 [[nodiscard]] std::span<const std::string_view> girth_names() noexcept;
 
+// Skin, eye and mouth materials (ADR-0613). bake_materials() paints textures for a MIMIC body in
+// its UV layout and points its parts at them; write_glb() then embeds them as PNGs. Everything
+// is procedural (no scanned or third-party images). The tone palette follows Humanoit's
+// rose-to-gold / light-to-deep bands (MIT).
+struct SkinLook {
+    float tone{0.3f};     // 0 very light .. 1 very deep
+    float warmth{0.5f};   // 0 rose .. 1 gold
+    float flush{0.5f};    // haemoglobin: cheeks, nose, ears, lips (0..1)
+    float freckles{0.0f}; // 0..1
+    float brows{0.7f};    // painted brow density under the groom (0..1)
+    float pores{1.0f};    // normal-map relief (0..2)
+    std::array<float, 3> hair_color{0.09f, 0.06f, 0.045f}; // linear RGB (brows)
+    std::array<float, 3> iris_color{0.25f, 0.14f, 0.06f};  // linear RGB (stroma)
+    std::uint64_t seed{1};
+};
+struct BakeOptions {
+    std::uint32_t skin_size{2048}; // skin maps (square, power of two, 256..8192)
+    std::uint32_t eye_size{512};
+};
+// Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
+// Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.
+bool bake_materials(Body& body, const SkinLook& look = {}, const BakeOptions& options = {});
+
 // The 72 FACS shapes for this body (sparse position and normal offsets at full weight).
 [[nodiscard]] std::vector<Expression> facs(const Body& body);
 

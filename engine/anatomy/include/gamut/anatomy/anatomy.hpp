@@ -116,6 +116,16 @@ struct BodyPart {
     std::uint32_t index_count{0};
     std::array<float, 4> base_color{1, 1, 1, 1}; // linear RGBA; alpha < 1 blends
     float roughness{0.6f};
+    // Indices into Body::textures, -1 = none (MIMIC materials, ADR-0613). With a texture the
+    // factors above multiply it, as in glTF. `orm`: R occlusion, G roughness, B metalness.
+    int base_color_texture{-1}, normal_texture{-1}, orm_texture{-1};
+};
+
+// An RGBA8 image a BodyPart samples with TEXCOORD_0 (row 0 = v 0); write_glb() embeds it as PNG.
+struct Texture {
+    std::string name;
+    std::uint32_t width{0}, height{0};
+    std::vector<std::uint8_t> rgba; // width * height * 4
 };
 
 struct Body {
@@ -127,6 +137,7 @@ struct Body {
     std::vector<std::array<std::uint8_t, 4>> skin_joints;
     std::vector<std::array<float, 4>> skin_weights; // sum 1
     std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
+    std::vector<Texture> textures;                  // images the parts sample (empty = flat colours)
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
     BodyParams params;                              // the (clamped) parameters it was made from
     float height_m{0};
