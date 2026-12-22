@@ -56,12 +56,17 @@ float contact_shadow(vec3 P, vec3 N, float noise) {
 }
 
 void main() {
-    float d = textureLod(u_depth, v_uv, 0.0).r;
-    if (d >= 1.0) { out_ao = vec4(1.0); return; }
-    vec3 P = view_pos(v_uv);
     vec2 px = u.screen.xy;
-    vec3 r = view_pos(v_uv + vec2(px.x, 0.0)) - P, l = P - view_pos(v_uv - vec2(px.x, 0.0));
-    vec3 t = view_pos(v_uv + vec2(0.0, px.y)) - P, b = P - view_pos(v_uv - vec2(0.0, px.y));
+    // Snap to a depth texel centre (ADR-0593). At half resolution every AO pixel centre lies on
+    // the boundary between two depth texels, and the nearest fetch rounded either way column by
+    // column: P and its "neighbour" were sometimes the same texel, the reconstructed normal
+    // degenerated, and flat walls came out striped.
+    vec2 uv = (floor(v_uv / px) + 0.5) * px;
+    float d = textureLod(u_depth, uv, 0.0).r;
+    if (d >= 1.0) { out_ao = vec4(1.0); return; }
+    vec3 P = view_pos(uv);
+    vec3 r = view_pos(uv + vec2(px.x, 0.0)) - P, l = P - view_pos(uv - vec2(px.x, 0.0));
+    vec3 t = view_pos(uv + vec2(0.0, px.y)) - P, b = P - view_pos(uv - vec2(0.0, px.y));
     vec3 dx = abs(r.z) < abs(l.z) ? r : l;
     vec3 dy = abs(t.z) < abs(b.z) ? t : b;
     vec3 N = normalize(cross(dy, dx));
@@ -70,7 +75,13 @@ void main() {
     float radius = u.params.x;
     float screen_radius = radius * u.screen.z / max(-P.z, 1e-3); // pixels
     int count = u.params.y > 0.0 ? int(u.params.w) : 0; // contact shadows alone skip the AO taps
-    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // A 4x4 Bayer rotation (ADR-0593): ssao_blur.frag averages exactly one 4x4 tile, so the
+    // sixteen rotations cancel and flat surfaces come out flat. Interleaved gradient noise has no
+    // 4x4 period: the blur left its diagonal bands on every flat wall seen at a grazing angle.
+    const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                      3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    ivec2 q = ivec2(gl_FragCoord.xy) & 3;
+    float noise = (BAYER[q.y * 4 + q.x] + 0.5) / 16.0;
     float angle0 = 6.2831853 * noise;
     float sum = 0.0;
     float r2 = radius * radius;
@@ -78,11 +89,14 @@ void main() {
         float a = (float(i) + 0.5) / float(count);
         float ang = angle0 + float(i) * 2.39996323; // golden angle
         vec2 offset = vec2(cos(ang), sin(ang)) * sqrt(a) * max(screen_radius, 1.0) * px;
-        vec3 v = view_pos(v_uv + offset) - P;
+        vec3 v = view_pos(uv + offset) - P;
         float vv = dot(v, v);
         float vn = dot(v, N);
         float falloff = max(r2 - vv, 0.0) / r2;
-        sum += falloff * max(vn - u.params.z * -P.z, 0.0) / (vv + 0.01);
+        // Angle bias (as in HBAO's tangent bias): a sample must rise more than about 6 degrees
+        // above the tangent plane. A flat surface at a grazing angle reconstructs as terraces of
+        // quantised depth, and without it every terrace edge occluded the next: stripes (ADR-0593).
+        sum += falloff * max(vn - u.params.z * -P.z - 0.1 * sqrt(vv), 0.0) / (vv + 0.01);
     }
     float ao = max(0.0, 1.0 - 2.0 * u.params.y * sum / float(max(count, 1)));
     // Fade out with distance: far away the reconstruction is undersampled and grazing.

@@ -13,12 +13,21 @@ layout(location = 0) out vec4 out_ao;
 float view_z(vec2 uv) { return u.proj.x / (textureLod(u_depth, uv, 0.0).r * u.proj.y + u.proj.z); }
 void main() {
     float z0 = view_z(v_uv);
+    // Depth weights against the local plane, not against z0 (ADR-0593): a wall seen at a grazing
+    // angle changes depth fast across the screen, so comparing with z0 rejected every neighbour
+    // and the blur kept only the centre texel, leaving the 4x4 rotation pattern as stripes.
+    // The slope is the smaller of the one-sided differences, so it does not straddle an edge.
+    vec2 s = u.screen.xy;
+    float zr = view_z(v_uv + vec2(s.x, 0.0)) - z0, zl = z0 - view_z(v_uv - vec2(s.x, 0.0));
+    float zt = view_z(v_uv + vec2(0.0, s.y)) - z0, zb = z0 - view_z(v_uv - vec2(0.0, s.y));
+    vec2 slope = vec2(abs(zr) < abs(zl) ? zr : zl, abs(zt) < abs(zb) ? zt : zb);
     vec2 sum = vec2(0.0);
     float wsum = 0.0;
     for (int y = -2; y < 2; ++y)
         for (int x = -2; x < 2; ++x) {
-            vec2 uv = v_uv + (vec2(x, y) + 0.5) * u.screen.xy;
-            float w = 1.0 / (1e-3 + abs(view_z(uv) - z0) / max(abs(z0), 1e-3) * 40.0);
+            vec2 o = vec2(x, y) + 0.5;
+            vec2 uv = v_uv + o * s;
+            float w = 1.0 / (1e-3 + abs(view_z(uv) - (z0 + dot(slope, o))) / max(abs(z0), 1e-3) * 40.0);
             sum += textureLod(u_ao, uv, 0.0).rg * w;
             wsum += w;
         }
