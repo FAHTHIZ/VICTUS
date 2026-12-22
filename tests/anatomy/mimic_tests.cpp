@@ -463,14 +463,214 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     const auto glb = write_glb(b, "MIMIC Human", clips);
     REQUIRE(glb.size() > 1000);
     const json::Value doc = glb_json(glb);
-    const json::Value& prim = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array()[0];
+    // One primitive per material part (skin first, then the eyes), sharing the vertex streams
+    // and, as glTF requires, the same morph targets.
+    const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
+    REQUIRE(prims.size() == b.parts.size());
+    REQUIRE(prims.size() == 6);
+    const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
-    CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == 19455);
+    CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
     REQUIRE(prim.find("targets"));
     CHECK(prim.find("targets")->as_array().size() == expression_names().size());
+    const auto& mats = doc.find("materials")->as_array();
+    REQUIRE(mats.size() == prims.size());
+    CHECK(mats[0].find("name")->as_string() == "MIMIC Human_Skin");
+    std::size_t index_sum = 0;
+    for (std::size_t k = 0; k < prims.size(); ++k) {
+        CHECK(std::size_t(prims[k].find("attributes")->find("POSITION")->as_number()) == pos);
+        CHECK(std::size_t(prims[k].find("material")->as_number()) == k);
+        REQUIRE(prims[k].find("targets"));
+        CHECK(prims[k].find("targets")->as_array().size() == expression_names().size());
+        index_sum += std::size_t(doc.find("accessors")->as_array()[std::size_t(prims[k].find("indices")->as_number())].find("count")->as_number());
+    }
+    CHECK(index_sum == b.indices.size());
+    CHECK(mats[5].find("name")->as_string() == "MIMIC Human_EyeCornea");
+    CHECK(mats[5].find("alphaMode")->as_string() == "BLEND");
     CHECK(doc.find("skins")->as_array()[0].find("joints")->as_array().size() == 60);
     REQUIRE(doc.find("animations"));
     CHECK(doc.find("animations")->as_array().size() > 10);
+}
+
+namespace {
+// The eye surface (ADR-0611) of a body: its eyeball triangles (sclera, iris, pupil, cornea),
+// ray-cast from the eye joint. extent(u, yaw, pitch) is the farthest hit along unit u with the
+// eye turned by (yaw, pitch) about the joint; 0 when the ray misses.
+struct EyeProbe {
+    Vec3 pivot;
+    std::vector<Vec3> ball; // eyeball vertices relative to the pivot
+    std::vector<std::array<Vec3, 3>> tris;
+    [[nodiscard]] float extent(Vec3 u, float yaw, float pitch) const {
+        // Turning the eye by R equals casting R^-1 u at the resting eye.
+        const Vec3 q{u.x, u.y * std::cos(pitch) + u.z * std::sin(pitch), -u.y * std::sin(pitch) + u.z * std::cos(pitch)};
+        const Vec3 d{q.x * std::cos(yaw) - q.z * std::sin(yaw), q.y, q.x * std::sin(yaw) + q.z * std::cos(yaw)};
+        float best = 0;
+        for (const auto& t : tris) { // Moller-Trumbore from the pivot (origin)
+            const Vec3 e1 = t[1] - t[0], e2 = t[2] - t[0];
+            const Vec3 pv = math::cross(d, e2);
+            const float det = math::dot(e1, pv);
+            if (std::fabs(det) < 1e-14f) continue;
+            const Vec3 tv = Vec3{0, 0, 0} - t[0];
+            const float a = math::dot(tv, pv) / det;
+            if (a < 0 || a > 1) continue;
+            const Vec3 qv = math::cross(tv, e1);
+            const float c = math::dot(d, qv) / det;
+            if (c < 0 || a + c > 1) continue;
+            best = std::max(best, math::dot(e2, qv) / det);
+        }
+        return best;
+    }
+};
+EyeProbe eye_probe(const Body& b, int side) {
+    EyeProbe e;
+    const int j = joint(b, side ? "Eye.R" : "Eye.L");
+    e.pivot = b.joints[std::size_t(j)].world_position;
+    for (std::size_t v = mimic::info().vertices; v < b.positions.size(); ++v)
+        if (b.skin_joints[v][0] == j && b.skin_weights[v][0] > 0.99f) e.ball.push_back(b.positions[v] - e.pivot);
+    for (std::size_t k = 2; k < b.parts.size(); ++k)
+        for (std::uint32_t i = b.parts[k].first_index; i < b.parts[k].first_index + b.parts[k].index_count; i += 3) {
+            const std::uint32_t v = b.indices[i];
+            if (b.skin_joints[v][0] != j) continue;
+            e.tris.push_back({b.positions[v] - e.pivot, b.positions[b.indices[i + 1]] - e.pivot, b.positions[b.indices[i + 2]] - e.pivot});
+        }
+    return e;
+}
+} // namespace
+
+TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear them") {
+    for (const std::uint64_t seed : {0ull, 1ull, 4ull, 19ull}) {
+        INFO("seed " << seed);
+        const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
+        const auto issues = validate(b); // the socket keeps the whole surface closed
+        for (const auto& m : issues) MESSAGE(m);
+        CHECK(issues.empty());
+        REQUIRE(b.parts.size() == 6);
+        const char* names[] = {"skin", "eye_socket", "eye_sclera", "eye_iris", "eye_pupil", "eye_cornea"};
+        std::uint32_t at = 0;
+        for (std::size_t k = 0; k < 6; ++k) {
+            CHECK(b.parts[k].name == names[k]);
+            CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
+            CHECK(b.parts[k].index_count % 3 == 0);
+            CHECK(b.parts[k].index_count > 0);
+            at += b.parts[k].index_count;
+        }
+        CHECK(at == b.indices.size());
+        CHECK(b.parts[5].base_color[3] < 0.5f); // the cornea is clear
+        // The cover is gone: the skin alone has two holes, each a single rim loop.
+        CHECK(b.parts[0].index_count < 3 * mimic::info().triangles);
+        const std::vector<Expression> ex = expressions(b);
+        for (int side = 0; side < 2; ++side) {
+            const EyeProbe e = eye_probe(b, side);
+            REQUIRE(e.ball.size() == 836); // sclera, iris, pupil, corneal lens
+            float rmin = 1e9f, rmax = 0, zmax = -1e9f;
+            for (const Vec3 p : e.ball) {
+                rmin = std::min(rmin, std::sqrt(math::dot(p, p)));
+                rmax = std::max(rmax, std::sqrt(math::dot(p, p)));
+                zmax = std::max(zmax, p.z);
+            }
+            // Anatomical sizes (metres): sclera ~12 mm radius, cornea apex ~13-15 mm ahead.
+            CHECK(rmax > 0.010f * b.model_scale);
+            CHECK(rmax < 0.0155f * b.model_scale);
+            CHECK(zmax > 0.012f * b.model_scale);
+            // Lid skin near the eye, at rest and in every expression, never inside the eye.
+            std::vector<std::uint32_t> near;
+            for (std::uint32_t v = 0; v < mimic::info().vertices; ++v) {
+                const Vec3 d = b.positions[v] - e.pivot;
+                if (math::dot(d, d) < 0.02f * 0.02f) near.push_back(v); // ascending
+            }
+            REQUIRE(!near.empty());
+            REQUIRE(e.tris.size() > 1500);
+            const auto clearance = [&](Vec3 p, float yaw, float pitch) { // > 0: outside the eye
+                const Vec3 d = p - e.pivot;
+                const float l = std::sqrt(math::dot(d, d));
+                return l - e.extent(d * (1.0f / l), yaw, pitch);
+            };
+            float worst = 1;
+            for (const std::uint32_t v : near) worst = std::min(worst, clearance(b.positions[v], 0, 0));
+            for (const Expression& x : ex)
+                for (std::size_t k = 0; k < x.indices.size(); ++k) {
+                    const std::uint32_t v = x.indices[k];
+                    if (v >= mimic::info().vertices || !std::binary_search(near.begin(), near.end(), v)) continue;
+                    worst = std::min(worst, clearance(b.positions[v] + x.position_deltas[k], 0, 0));
+                }
+            MESSAGE("eye " << side << ": closest lid clearance over rest and expressions " << worst * 1000 << " mm");
+            CHECK(worst > 0.00025f);
+            // Gaze 30 degrees in eight directions: the turned eye stays behind the resting lids.
+            float gaze = 1;
+            for (int g = 0; g < 8; ++g) {
+                const float a = 0.785398f * float(g) + 0.13f; // off the generator's sample azimuths
+                for (const std::uint32_t v : near) gaze = std::min(gaze, clearance(b.positions[v], 0.5236f * std::cos(a), 0.5236f * std::sin(a)));
+            }
+            MESSAGE("eye " << side << ": closest lid clearance at 30 degree gaze " << gaze * 1000 << " mm");
+            CHECK(gaze > 0.0002f);
+        }
+    }
+}
+
+TEST_CASE("MIMIC: the lid margins rest on the eyeball and blinks close the eye") {
+    // Lid margin = the open boundary of the skin part. On the mean body the central margin (the
+    // middle 60 % of the opening's width) sits within 2 mm of the eye surface: the single skin
+    // surface is the lid's front, and a real lid margin is 1-2 mm thick.
+    const Body b = mimic::generate();
+    std::vector<std::uint32_t> weld(b.positions.size());
+    {
+        std::vector<std::uint32_t> order(b.positions.size());
+        for (std::uint32_t v = 0; v < order.size(); ++v) order[v] = v;
+        auto key = [&](std::uint32_t v) {
+            const Vec3 p = b.positions[v];
+            return std::array<long, 3>{std::lround(p.x * 1e5f), std::lround(p.y * 1e5f), std::lround(p.z * 1e5f)};
+        };
+        std::sort(order.begin(), order.end(), [&](auto x, auto y) { return key(x) < key(y); });
+        for (std::size_t i = 0; i < order.size(); ++i) weld[order[i]] = (i && key(order[i]) == key(order[i - 1])) ? weld[order[i - 1]] : order[i];
+    }
+    std::vector<std::uint64_t> edges;
+    for (std::uint32_t t = 0; t + 2 < b.parts[0].index_count; t += 3)
+        for (int k = 0; k < 3; ++k) edges.push_back(std::uint64_t(weld[b.indices[t + std::uint32_t(k)]]) << 32 | weld[b.indices[t + std::uint32_t((k + 1) % 3)]]);
+    std::sort(edges.begin(), edges.end());
+    std::vector<std::uint32_t> rim;
+    for (const std::uint64_t e : edges)
+        if (!std::binary_search(edges.begin(), edges.end(), (e & 0xffffffffu) << 32 | e >> 32)) rim.push_back(std::uint32_t(e >> 32));
+    CHECK(rim.size() == 82); // two simple loops of 41
+    const std::vector<Expression> ex = expressions(b);
+    for (int side = 0; side < 2; ++side) {
+        const EyeProbe e = eye_probe(b, side);
+        std::vector<std::uint32_t> mine;
+        float xl = 1e9f, xh = -1e9f;
+        for (const std::uint32_t v : rim) {
+            const Vec3 d = b.positions[v] - e.pivot;
+            if (math::dot(d, d) > 0.025f * 0.025f) continue;
+            mine.push_back(v);
+            xl = std::min(xl, d.x);
+            xh = std::max(xh, d.x);
+        }
+        CHECK(mine.size() == 41);
+        float central = 0;
+        for (const std::uint32_t v : mine) {
+            const Vec3 d = b.positions[v] - e.pivot;
+            const float l = std::sqrt(math::dot(d, d));
+            if (std::fabs(d.x - 0.5f * (xl + xh)) < 0.3f * (xh - xl)) central = std::max(central, l - e.extent(d * (1.0f / l), 0, 0));
+        }
+        MESSAGE("eye " << side << ": central lid margin gap " << central * 1000 << " mm");
+        CHECK(central < 0.002f);
+        // A full blink closes the opening: the upper central margin comes down to the lower one
+        // (the upper lid may overlap it in front by a little, as MHR's blink does).
+        const std::string_view blink = side ? "eyeBlinkRight" : "eyeBlinkLeft";
+        const auto it = std::find_if(ex.begin(), ex.end(), [&](const Expression& x) { return x.name == blink; });
+        REQUIRE(it != ex.end());
+        float top = 1e9f, bottom = -1e9f; // the lowest upper-margin and highest lower-margin points near the centre
+        for (const std::uint32_t v : mine) {
+            Vec3 p = b.positions[v];
+            const auto k = std::lower_bound(it->indices.begin(), it->indices.end(), v);
+            if (k != it->indices.end() && *k == v) p = p + it->position_deltas[std::size_t(k - it->indices.begin())];
+            const Vec3 d = b.positions[v] - e.pivot;
+            if (std::fabs(d.x - 0.5f * (xl + xh)) > 0.15f * (xh - xl)) continue;
+            if (d.y > 0) top = std::min(top, p.y);
+            else bottom = std::max(bottom, p.y);
+        }
+        MESSAGE("eye " << side << ": blink opening " << (top - bottom) * 1000 << " mm");
+        CHECK(top - bottom < 0.0005f);
+        CHECK(top - bottom > -0.003f);
+    }
 }
 
 TEST_CASE("MIMIC: every exported clip frame skins without exploding and sockets sit on the body") {

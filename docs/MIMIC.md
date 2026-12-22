@@ -115,6 +115,27 @@ A `mimic::Design` (raw params plus sliders) saves as `.gbody` text (`mimic::writ
 the line number. Mannequin `.gbody` files still load in `gamut body`, which picks the model from the
 file.
 
+### Eyes
+
+Every MIMIC body has open eyes (ADR-0611). The skin's flat eye covers are removed. Each opening is
+closed behind the lids by a socket, and a procedural eyeball sits in it. The eyeball has a
+sclera, an iris with a pupil, and a clear corneal lens. It is skinned to `Eye.L` or `Eye.R`, so
+turning those joints aims the eyes. All of this geometry is Gamut's own; none of it comes from
+MHR or MetaHuman.
+
+- **Parts.** `Body::parts` lists the material ranges of `Body::indices`, in this order: `skin`,
+  `eye_socket`, `eye_sclera`, `eye_iris`, `eye_pupil` and `eye_cornea`. The GLB has one
+  primitive and material per part (`<name>_Skin`, `_EyeSocket`, `_EyeSclera`, `_EyeIris`,
+  `_EyePupil`, `_EyeCornea`). The cornea is alpha-blended. Tape measurements use only the skin.
+- **Sizes.** The sclera radius is 12 mm × `model_scale`, and it is smaller only when the head
+  is too small for it. The eyeball centre is 1.2 mm in front of the eye joint, the pivot it turns
+  about. The cornea's apex is about 13.4 mm in front of the centre, and the iris is 11.8 mm across.
+- **Lids.** The lid margins are drawn onto the eyeball by up to 3 mm, then every skin vertex is kept
+  0.3 mm outside the eye at rest, in every expression, and for any gaze within 30°. In each
+  expression the socket follows its lid.
+- **Counts.** 21,703 vertices and 41,222 triangles. `mimic::info()` still describes the skin
+  alone (19,455 vertices).
+
 ### Pinned measurements (MetaHuman-style)
 
 Like MetaHuman's body constraints, `mimic::solve` takes measurements in centimetres and finds the
@@ -214,13 +235,13 @@ reference") covers six proportions, including a finger segment and a hand scale.
 
 ### Unit tests
 
-`gamut_anatomy_tests` (22 MIMIC cases): topology and names; the default body passes
+`gamut_anatomy_tests` (24 MIMIC cases): topology and names; the default body passes
 `anatomy::validate` with a closed surface, is floored and has its eyes in the sockets; parity
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
 surface closed; every starter pose skins to finite positions, nothing more than 6 cm below the
-floor and the hands within 8 cm of the forearm height; the GLB carries 19,455 vertices, 43 morph targets, 60 joints and the
-starter clips; proportions lengthen the bones they name, per finger and per side; extreme
+floor and the hands within 8 cm of the forearm height; the GLB carries one primitive per part over 21,703 vertices, 43 morph targets on each, 60 joints and the
+starter clips; the eyes are open and rigged, and the lids clear them at rest, in every expression and at 30° gaze (exact ray casts); the central lid margin rests within 2 mm of the eyeball and a blink closes the eye; proportions lengthen the bones they name, per finger and per side; extreme
 proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
 pinned measurements solve within tolerance; measurement sliders hit their own tape with little leak;
 local girths move only their limb; the bust projects two symmetric mounds and the arms stay put; length sliders lengthen what they name; body sliders at both
@@ -230,8 +251,11 @@ sanitizers).
 
 ## Limits
 
-- No separate eyeballs, teeth, gums, tongue or lashes yet: the eyes are the skin's sculpted eye caps
-  and the mouth is a closed cavity (M3). The eye-look and tongue shapes are not in the ARKit list.
+- No teeth, gums, tongue, lashes, tear line or caruncle yet. The mouth is a closed cavity (M3).
+  The eye-look and tongue shapes are not in the ARKit list; the eye joints aim the eyes.
+- The eyes are flat colours (M5). Lids are conformed to the eye at full expression weights, but
+  blends of several expressions are not re-checked. Identities with a low lower lid (scleral show)
+  keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - No pose correctives, so deep bends lose volume (visible in a squat) (M6).
 - LOD1 only (M7). The importer still builds LODs for exported GLBs.
@@ -241,6 +265,6 @@ sanitizers).
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
   about 0.2 s. The sliders (a few microseconds) stay the fastest path.
-- Exported MIMIC GLBs have no skin textures, so the importer reports two material warnings, the same
-  as mannequin bodies (M5).
+- Exported MIMIC GLBs have no textures, so the importer reports two warnings for each of the six
+  materials (M5).
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

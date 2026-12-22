@@ -374,7 +374,512 @@ std::vector<Vec3> welded_positions(const Body& body) {
 
 bool compatible(const Body& body) {
     const Asset& A = asset();
-    return body.model == Model::Mimic && body.positions.size() == A.nr && body.normals.size() == A.nr;
+    return body.model == Model::Mimic && body.positions.size() >= A.nr && body.normals.size() == body.positions.size();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Eyes (ADR-0611). MHR closes each eye opening with a flat cover of bridge triangles skinned to
+// the head. MIMIC removes the cover, closes the rim with a socket (a sac tucked behind the lids
+// and around the eyeball) and adds a Gamut-authored procedural eyeball skinned to Eye.L/Eye.R:
+// a sclera sphere opened at the limbus, an iris disc with a pupil, and a closed corneal lens.
+// Everything is generated here; no third-party eye mesh is used.
+
+Vec3 unit(Vec3 v) {
+    const float l = len(v);
+    return l > 1e-12f ? v * (1.0f / l) : Vec3{0, 0, 1};
+}
+
+// Topology of the two eye openings, found once on the mean body.
+struct EyeRig {
+    std::vector<char> cover;                  // per triangle of A.tri: 1 = part of an eye cover
+    std::array<std::vector<std::uint32_t>, 2> rim; // ordered render vertices, in the cover's edge direction
+    bool ok{false};
+};
+
+constexpr int kSocketRings = 6;      // rings behind the tuck ring
+constexpr int kSeg = 32;             // eyeball segments around the gaze axis
+constexpr int kScleraRings = 14;     // sclera rings from the limbus to the back pole (excluding the pole)
+constexpr int kIrisRings = 4;        // iris rings from the limbus to the pupil edge (inclusive)
+constexpr int kCorneaRings = 5;      // corneal cap rings from the rim to the apex (excluding the apex)
+constexpr float kTuck = 0.0004f;     // socket clearance over the eye surface (m)
+constexpr float kLidGap = 0.0003f;   // lid clearance over the eye surface after conformance (m)
+constexpr float kLidFit = 0.0030f;   // largest inward move of the lid margin onto the eyeball (m, at unit scale)
+constexpr float kAhead = 0.0012f;    // eyeball centre in front of the Eye joint (the rotation pivot), at unit scale
+constexpr float kGaze = 0.5236f;     // lids clear the eye anywhere within this gaze cone (30 degrees)
+
+int eye_joint(int side) {
+    static const int j[2] = {layout_index("Eye.L"), layout_index("Eye.R")};
+    return j[side];
+}
+
+struct EyeShape { // in the eye's frame: centre c, gaze axis f (rest +z), all lengths in metres
+    Vec3 c, f;
+    Vec3 pivot;       // the Eye joint; the eye rotates about it, c = pivot + f * ahead
+    float ahead;
+    float r;          // sclera radius
+    float limbus;     // limbus (iris) radius
+    float iris_z;     // iris plane along f
+    float pupil;      // pupil radius
+    float lens_back;  // corneal lens back plane along f
+    float lens_rim;   // corneal lens rim radius
+    float cornea_r;   // corneal cap sphere radius
+    float cornea_z;   // corneal sphere centre along f
+};
+
+EyeShape eye_shape(Vec3 pivot, float ahead, float r) {
+    EyeShape e{};
+    e.f = Vec3{0, 0, 1};
+    e.pivot = pivot;
+    e.ahead = ahead;
+    e.c = pivot + e.f * ahead;
+    e.r = r;
+    e.limbus = 0.49f * r; // 5.9 mm at 12 mm
+    e.iris_z = std::sqrt(r * r - e.limbus * e.limbus);
+    e.pupil = 0.33f * e.limbus;
+    e.lens_back = e.iris_z + 0.02f * r;
+    e.lens_rim = e.limbus * 0.995f;
+    e.cornea_r = 0.65f * r; // 7.8 mm at 12 mm
+    e.cornea_z = e.lens_back - std::sqrt(e.cornea_r * e.cornea_r - e.lens_rim * e.lens_rim);
+    return e;
+}
+
+// Distance from the centre to the eye's outer surface (sclera or cornea) along unit direction u,
+// for an eye gazing along `f`.
+float eye_extent(const EyeShape& e, Vec3 u, Vec3 f) {
+    const float uf = math::dot(u, f);
+    float t = e.r;
+    // Corneal sphere centred at f * cornea_z: |u t - f z|^2 = R^2.
+    const float b = uf * e.cornea_z;
+    const float disc = b * b - (e.cornea_z * e.cornea_z - e.cornea_r * e.cornea_r);
+    if (disc >= 0) {
+        const float tc = b + std::sqrt(disc);
+        if (tc * uf >= e.lens_back) t = std::max(t, tc);
+    }
+    return t;
+}
+
+const EyeRig& eye_rig();
+
+// Socket ring k (0 = the tuck ring on the eye surface) for the rim points `m`, in loop order.
+// Ring 0 sits on the eye surface straight behind each rim point; the deeper rings sweep back to
+// ~160 degrees from the gaze axis while their azimuths blend to an even spacing, so the rings
+// never fold where neighbouring rim points share an azimuth (the canthi).
+std::vector<Vec3> socket_ring(const EyeShape& e, const std::vector<Vec3>& m, int k) {
+    const std::size_t n = m.size();
+    std::vector<Vec3> out(n);
+    const Vec3 ex{1, 0, 0}, ey{0, 1, 0};
+    std::vector<float> az(n), th(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec3 u = unit(m[i] - e.c);
+        th[i] = std::acos(std::clamp(math::dot(u, e.f), -1.0f, 1.0f));
+        az[i] = std::atan2(math::dot(u, ey), math::dot(u, ex));
+        if (i) {
+            while (az[i] - az[i - 1] > 3.14159265f) az[i] -= 6.2831853f;
+            while (az[i] - az[i - 1] < -3.14159265f) az[i] += 6.2831853f;
+        }
+        if (k == 0) { // on the eye surface, and always 0.25 mm behind its rim point (no zero-length wall)
+            const float t = eye_extent(e, u, e.f), d = len(m[i] - e.c);
+            out[i] = e.c + u * std::max(t + 0.05f * kTuck, std::min(t + kTuck, d - 0.00025f));
+        }
+    }
+    if (k == 0) return out;
+    const float total = az[n - 1] > az[0] ? 6.2831853f : -6.2831853f; // the loop winds once around the axis
+    const float t = float(k) / float(kSocketRings), th1 = 2.8f;
+    for (std::size_t i = 0; i < n; ++i) {
+        const float even = az[0] + total * float(i) / float(n);
+        const float a = az[i] + (even - az[i]) * std::min(1.0f, 2.0f * t);
+        const float thk = th[i] + (th1 - th[i]) * t;
+        const Vec3 d = e.f * std::cos(thk) + (ex * std::cos(a) + ey * std::sin(a)) * std::sin(thk);
+        out[i] = e.c + d * (eye_extent(e, d, e.f) + kTuck + 0.0008f);
+    }
+    return out;
+}
+Vec3 socket_pole(const EyeShape& e) { return e.c - e.f * (e.r + kTuck + 0.0008f); }
+
+struct EyeLayout {
+    std::uint32_t socket{0}, ball{0}, end{0}; // vertex offsets per eye
+};
+
+// Vertices appended per eye: socket rings and pole, then the eyeball (sclera rings + back pole,
+// iris rings sharing the limbus, pupil centre, cornea cap rings + apex, lens back rim + centre).
+std::uint32_t socket_vertex_count(std::size_t nrim) { return std::uint32_t(nrim) * (kSocketRings + 1) + 1; }
+constexpr std::uint32_t kBallVertices = kSeg * (kScleraRings + 1) + 1 + kSeg * kIrisRings + 1 + kSeg * (kCorneaRings + 1) + 1 + kSeg + 1;
+
+const EyeRig& eye_rig() {
+    static const EyeRig rig = [] {
+        const Body mean = detail::mimic_generate_skin(mimic::Params{});
+        const Asset& A = asset();
+        EyeRig R;
+        R.cover.assign(A.nt, 0);
+        std::vector<Vec3> P(A.np);
+        for (std::uint32_t v = 0; v < A.nr; ++v) P[A.map[v]] = mean.positions[v];
+        const auto W = [&](std::uint32_t t, int k) { return A.map[A.tri[3 * t + std::uint32_t(k)]]; };
+        // Welded edge -> triangles.
+        std::vector<std::pair<std::uint64_t, std::uint32_t>> edges;
+        edges.reserve(std::size_t(A.nt) * 3);
+        for (std::uint32_t t = 0; t < A.nt; ++t)
+            for (int k = 0; k < 3; ++k) {
+                const std::uint64_t a = W(t, k), b = W(t, (k + 1) % 3);
+                edges.push_back({std::min(a, b) << 32 | std::max(a, b), t});
+            }
+        std::sort(edges.begin(), edges.end());
+        const auto other = [&](std::uint32_t t, std::uint64_t key) -> std::int64_t {
+            auto it = std::lower_bound(edges.begin(), edges.end(), std::pair<std::uint64_t, std::uint32_t>{key, 0});
+            std::int64_t o = -1;
+            int n = 0;
+            for (; it != edges.end() && it->first == key; ++it, ++n)
+                if (it->second != t) o = it->second;
+            return n == 2 ? o : -1;
+        };
+        for (int side = 0; side < 2; ++side) {
+            const Vec3 e = mean.joints[std::size_t(eye_joint(side))].world_position;
+            const float s = mean.model_scale;
+            // Candidate seeds near the eye axis, front-most first; the cover is the first whose flood
+            // (across long, mostly vertical shared edges: the cover's bridges) closes a simple loop.
+            std::vector<std::pair<float, std::uint32_t>> cand;
+            for (std::uint32_t t = 0; t < A.nt; ++t) {
+                const Vec3 c = (P[W(t, 0)] + P[W(t, 1)] + P[W(t, 2)]) * (1.0f / 3.0f);
+                if (std::hypot(c.x - e.x, c.y - e.y) < 0.004f * s) cand.push_back({-c.z, t});
+            }
+            std::sort(cand.begin(), cand.end());
+            std::vector<std::uint32_t> sel, loop;
+            std::vector<char> in(A.nt, 0);
+            const auto flood = [&](std::uint32_t seed) -> bool {
+                for (const std::uint32_t t : sel) in[t] = 0;
+                sel.assign(1, seed);
+                loop.clear();
+                in[seed] = 1;
+                std::vector<std::uint32_t> stack{seed};
+                while (!stack.empty()) {
+                    const std::uint32_t t = stack.back();
+                    stack.pop_back();
+                    for (int k = 0; k < 3; ++k) {
+                        const std::uint64_t a = W(t, k), b = W(t, (k + 1) % 3);
+                        const Vec3 d = P[a] - P[b];
+                        if (len(d) <= 0.001f * s || std::fabs(d.y) <= 0.8f * std::fabs(d.x)) continue;
+                        const std::int64_t o = other(t, std::min(a, b) << 32 | std::max(a, b));
+                        if (o < 0 || in[std::size_t(o)]) continue;
+                        in[std::size_t(o)] = 1;
+                        sel.push_back(std::uint32_t(o));
+                        stack.push_back(std::uint32_t(o));
+                        if (sel.size() > 200) return false;
+                    }
+                }
+                if (sel.size() < 12) return false;
+                // Boundary: directed cover edges whose reverse is not in the cover.
+                std::vector<std::uint64_t> dir;
+                for (const std::uint32_t t : sel)
+                    for (int k = 0; k < 3; ++k) dir.push_back(std::uint64_t(W(t, k)) << 32 | W(t, (k + 1) % 3));
+                std::sort(dir.begin(), dir.end());
+                std::vector<std::pair<std::uint32_t, std::uint32_t>> next;
+                for (const std::uint64_t d : dir) {
+                    const std::uint64_t rev = (d & 0xffffffffu) << 32 | d >> 32;
+                    if (!std::binary_search(dir.begin(), dir.end(), rev)) next.push_back({std::uint32_t(d >> 32), std::uint32_t(d)});
+                }
+                std::sort(next.begin(), next.end());
+                for (std::size_t i = 1; i < next.size(); ++i)
+                    if (next[i].first == next[i - 1].first) return false; // not a simple loop
+                if (next.empty()) return false;
+                loop.push_back(next[0].first);
+                for (std::size_t guard = 0; guard < next.size(); ++guard) {
+                    const auto it = std::lower_bound(next.begin(), next.end(), std::pair<std::uint32_t, std::uint32_t>{loop.back(), 0});
+                    if (it == next.end() || it->first != loop.back()) return false;
+                    if (it->second == loop.front()) break;
+                    loop.push_back(it->second);
+                }
+                // A disc: one simple boundary loop and Euler characteristic V - E + F = 1.
+                std::vector<std::uint32_t> vs;
+                for (const std::uint32_t t : sel)
+                    for (int k = 0; k < 3; ++k) vs.push_back(W(t, k));
+                std::sort(vs.begin(), vs.end());
+                vs.erase(std::unique(vs.begin(), vs.end()), vs.end());
+                const std::size_t edges_used = (sel.size() * 3 + next.size()) / 2;
+                return loop.size() == next.size() && vs.size() + sel.size() == edges_used + 1;
+            };
+            bool found = false;
+            for (const auto& [_, t] : cand)
+                if ((found = flood(t))) break;
+            if (!found) return R;
+            for (const std::uint32_t t : sel) R.cover[t] = 1;
+            for (const std::uint32_t p : loop) R.rim[std::size_t(side)].push_back(A.first_render[p]);
+        }
+        R.ok = true;
+        return R;
+    }();
+    return rig;
+}
+
+// The eye shape of a body that has eyes, from its geometry (the sclera back pole fixes r).
+EyeShape body_eye(const Body& body, int side, const EyeRig& R, std::uint32_t* socket_first = nullptr) {
+    const Asset& A = asset();
+    std::uint32_t at = A.nr;
+    for (int s = 0; s < side; ++s) at += socket_vertex_count(R.rim[std::size_t(s)].size()) + kBallVertices;
+    if (socket_first) *socket_first = at;
+    // From the sclera: the limbus ring centre L0 = c + f r cos(phi_l), the back pole = c - f r.
+    const std::uint32_t ball = at + socket_vertex_count(R.rim[std::size_t(side)].size());
+    Vec3 l0{0, 0, 0};
+    for (int i = 0; i < kSeg; ++i) l0 = l0 + body.positions[ball + std::uint32_t(i)];
+    l0 = l0 * (1.0f / float(kSeg));
+    const Vec3 pole = body.positions[ball + kSeg * (kScleraRings + 1)];
+    const float r = len(l0 - pole) / (1.0f + std::sqrt(1.0f - 0.49f * 0.49f));
+    const Vec3 pivot = body.joints[std::size_t(eye_joint(side))].world_position;
+    const Vec3 c = pole + Vec3{0, 0, 1} * r;
+    return eye_shape(pivot, len(c - pivot), r);
+}
+
+bool has_eyes(const Body& body) {
+    return !body.parts.empty() && body.parts.size() > 1 && body.parts[1].name == "eye_socket";
+}
+
+// Gaze directions sampled over the cone kGaze around f (the rest gaze first).
+const std::vector<Vec3>& gazes() {
+    static const std::vector<Vec3> g = [] {
+        std::vector<Vec3> v{Vec3{0, 0, 1}};
+        for (const float a : {kGaze / 3.0f, 2.0f * kGaze / 3.0f, kGaze})
+            for (int k = 0; k < 24; ++k) {
+                const float b = 6.2831853f * float(k) / 24.0f;
+                v.push_back(Vec3{std::sin(a) * std::cos(b), std::sin(a) * std::sin(b), std::cos(a)});
+            }
+        return v;
+    }();
+    return g;
+}
+
+// Pushes `p` out of the eye, for every sampled gaze in the cone, to its surface + gap; returns
+// whether it moved. The eye turns about its pivot, so its centre moves with the gaze.
+bool conform(const EyeShape& e, Vec3& p, float gap) {
+    if (len(p - e.pivot) > 0.03f) return false;
+    bool moved = false;
+    for (int pass = 0; pass < 2; ++pass)
+        for (const Vec3& f : gazes()) {
+            const Vec3 c = e.pivot + f * e.ahead;
+            const Vec3 d = p - c;
+            const float l = len(d);
+            const Vec3 u = unit(d);
+            const float t = eye_extent(e, u, f) + gap;
+            if (l >= t) continue;
+            p = c + u * t;
+            moved = true;
+        }
+    return moved;
+}
+
+void add_eyes(Body& body) {
+    const Asset& A = asset();
+    const EyeRig& R = eye_rig();
+    if (!R.ok) return;
+    std::vector<std::uint32_t> skin;
+    skin.reserve(A.tri.size());
+    for (std::uint32_t t = 0; t < A.nt; ++t)
+        if (!R.cover[t]) skin.insert(skin.end(), {A.tri[3 * t], A.tri[3 * t + 1], A.tri[3 * t + 2]});
+    std::vector<std::uint32_t> socket_idx, sclera, iris, pupil, cornea;
+    const auto push = [&](std::vector<std::uint32_t>& to, std::uint32_t a, std::uint32_t b, std::uint32_t c) { to.insert(to.end(), {a, b, c}); };
+    const auto add = [&](Vec3 p, Vec3 n, std::array<float, 2> uv, std::array<std::uint8_t, 4> j, std::array<float, 4> w) {
+        body.positions.push_back(p);
+        body.normals.push_back(n);
+        body.uvs.push_back(uv);
+        body.skin_joints.push_back(j);
+        body.skin_weights.push_back(w);
+        return std::uint32_t(body.positions.size() - 1);
+    };
+    for (int side = 0; side < 2; ++side) {
+        const std::vector<std::uint32_t>& rim = R.rim[std::size_t(side)];
+        const std::size_t n = rim.size();
+        // Lid skin: the margin and four rings around it (falloff weights for the lid fit).
+        std::vector<float> wgt(A.np, 0.0f);
+        {
+            std::vector<std::uint32_t> front;
+            for (const std::uint32_t m : rim) wgt[A.map[m]] = 1.0f, front.push_back(A.map[m]);
+            const float falloff[4] = {0.78f, 0.52f, 0.28f, 0.1f};
+            for (const float fw : falloff) {
+                std::vector<std::uint32_t> nxt;
+                for (const std::uint32_t q : front)
+                    for (std::uint32_t k = A.tri_start[q]; k < A.tri_start[q + 1]; ++k) {
+                        const std::uint32_t t = A.tri_of[k];
+                        if (R.cover[t]) continue;
+                        for (int j = 0; j < 3; ++j) {
+                            const std::uint32_t o = A.map[A.tri[3 * t + std::uint32_t(j)]];
+                            if (wgt[o] == 0.0f) wgt[o] = fw, nxt.push_back(o);
+                        }
+                    }
+                front = std::move(nxt);
+            }
+        }
+        // Sclera radius: 12 mm scaled with the body, kept 1.2 mm inside the nearest skin that is
+        // not lid (the lids are fitted and conformed below).
+        const Vec3 pivot = body.joints[std::size_t(eye_joint(side))].world_position;
+        const float ahead = kAhead * body.model_scale;
+        const Vec3 c = pivot + Vec3{0, 0, 1} * ahead;
+        float dmin = kInf;
+        for (std::uint32_t v = 0; v < A.nr; ++v)
+            if (wgt[A.map[v]] == 0.0f) dmin = std::min(dmin, len(body.positions[v] - c));
+        const float r = std::max(0.5f * dmin, std::min(0.012f * body.model_scale, dmin - 0.0012f));
+        const EyeShape e = eye_shape(pivot, ahead, r);
+        // Lid fit: the margin (with falloff) is drawn toward the eyeball so the lids rest on it as
+        // real lids do, by at most kLidFit; then every vertex clears the eye at any gaze.
+        for (std::uint32_t v = 0; v < A.nr; ++v) {
+            const float k = wgt[A.map[v]];
+            if (k == 0.0f) continue;
+            const Vec3 u = unit(body.positions[v] - c);
+            const float d = len(body.positions[v] - c), t = eye_extent(e, u, e.f) + kLidGap;
+            if (d > t) body.positions[v] = c + u * (d - k * std::min(kLidFit * body.model_scale, d - t));
+        }
+        for (std::uint32_t v = 0; v < A.nr; ++v) conform(e, body.positions[v], kLidGap);
+        // Socket.
+        const std::uint32_t s0 = std::uint32_t(body.positions.size());
+        std::vector<Vec3> rp(n);
+        for (std::size_t i = 0; i < n; ++i) rp[i] = body.positions[rim[i]];
+        for (int k = 0; k < kSocketRings + 1; ++k) {
+            const std::vector<Vec3> ring = socket_ring(e, rp, k);
+            for (std::size_t i = 0; i < n; ++i) {
+                const std::uint32_t m = rim[i];
+                add(ring[i], unit(c - ring[i]), body.uvs[m], body.skin_joints[m], body.skin_weights[m]);
+            }
+        }
+        const std::uint32_t pole = add(socket_pole(e), e.f, body.uvs[rim[0]], body.skin_joints[rim[0]], body.skin_weights[rim[0]]);
+        const auto ring = [&](int k, std::size_t i) { return k < 0 ? rim[i % n] : s0 + std::uint32_t(k) * std::uint32_t(n) + std::uint32_t(i % n); };
+        for (int k = -1; k < kSocketRings; ++k)
+            for (std::size_t i = 0; i < n; ++i) {
+                push(socket_idx, ring(k, i), ring(k, i + 1), ring(k + 1, i + 1));
+                push(socket_idx, ring(k, i), ring(k + 1, i + 1), ring(k + 1, i));
+            }
+        for (std::size_t i = 0; i < n; ++i) push(socket_idx, ring(kSocketRings, i), ring(kSocketRings, i + 1), pole);
+        // Eyeball, skinned rigidly to the eye joint.
+        const std::array<std::uint8_t, 4> ej{std::uint8_t(eye_joint(side)), 0, 0, 0};
+        const std::array<float, 4> ew{1, 0, 0, 0};
+        const Vec3 ex{1, 0, 0}, ey{0, 1, 0}, ez = e.f;
+        const auto at = [&](float rho, float z, float a) { return c + ex * (rho * std::cos(a)) + ey * (rho * std::sin(a)) + ez * z; };
+        const auto uv = [&](Vec3 p) { return std::array<float, 2>{0.5f + (p.x - c.x) / (2 * r), 0.5f - (p.y - c.y) / (2 * r)}; };
+        const auto ang = [&](int i) { return 6.2831853f * float(i % kSeg) / float(kSeg); };
+        // Sclera: rings from the limbus (polar phi_l) back to the pole.
+        const float phl = std::asin(e.limbus / r);
+        const std::uint32_t sc0 = std::uint32_t(body.positions.size());
+        for (int k = 0; k <= kScleraRings; ++k) {
+            const float ph = phl + (3.14159265f - phl) * float(k) / float(kScleraRings + 1);
+            for (int i = 0; i < kSeg; ++i) {
+                const Vec3 p = at(r * std::sin(ph), r * std::cos(ph), ang(i));
+                add(p, unit(p - c), uv(p), ej, ew);
+            }
+        }
+        const std::uint32_t sback = add(c - ez * r, ez * -1.0f, uv(c), ej, ew);
+        const auto S = [&](int k, int i) { return sc0 + std::uint32_t(k * kSeg + (i % kSeg)); };
+        // Winding: counter-clockwise seen from outside. Angle runs counter-clockwise seen from the
+        // front (+z) and rings run front to back.
+        for (int k = 0; k < kScleraRings; ++k)
+            for (int i = 0; i < kSeg; ++i) {
+                push(sclera, S(k, i), S(k + 1, i), S(k + 1, i + 1));
+                push(sclera, S(k, i), S(k + 1, i + 1), S(k, i + 1));
+            }
+        for (int i = 0; i < kSeg; ++i) push(sclera, S(kScleraRings, i), sback, S(kScleraRings, i + 1));
+        // Iris: ring 0 is the sclera's limbus ring; rings move in and back to a slight recess.
+        const std::uint32_t ir0 = std::uint32_t(body.positions.size());
+        const auto I = [&](int k, int i) { return k == 0 ? S(0, i) : ir0 + std::uint32_t((k - 1) * kSeg + (i % kSeg)); };
+        for (int k = 1; k <= kIrisRings; ++k) {
+            const float t = float(k) / float(kIrisRings);
+            const float rho = e.limbus + (e.pupil - e.limbus) * t;
+            const float z = e.iris_z - 0.025f * r * std::sin(3.14159265f * 0.5f * t);
+            for (int i = 0; i < kSeg; ++i) {
+                const Vec3 p = at(rho, z, ang(i));
+                add(p, ez, uv(p), ej, ew);
+            }
+        }
+        for (int k = 0; k < kIrisRings; ++k)
+            for (int i = 0; i < kSeg; ++i) {
+                push(iris, I(k, i), I(k, i + 1), I(k + 1, i + 1));
+                push(iris, I(k, i), I(k + 1, i + 1), I(k + 1, i));
+            }
+        const std::uint32_t pc = add(c + ez * (e.iris_z - 0.035f * r), ez, uv(c), ej, ew);
+        for (int i = 0; i < kSeg; ++i) push(pupil, I(kIrisRings, i), I(kIrisRings, i + 1), pc);
+        // Cornea: a closed lens (front cap, back disc) just in front of the iris.
+        const std::uint32_t co0 = std::uint32_t(body.positions.size());
+        const float a0 = std::asin(std::clamp(e.lens_rim / e.cornea_r, 0.0f, 1.0f));
+        for (int k = 0; k <= kCorneaRings; ++k) {
+            const float a = a0 * (1.0f - float(k) / float(kCorneaRings + 1));
+            for (int i = 0; i < kSeg; ++i) {
+                const Vec3 p = at(e.cornea_r * std::sin(a), e.cornea_z + e.cornea_r * std::cos(a), ang(i));
+                add(p, unit(p - (c + ez * e.cornea_z)), uv(p), ej, ew);
+            }
+        }
+        const std::uint32_t apex = add(c + ez * (e.cornea_z + e.cornea_r), ez, uv(c), ej, ew);
+        const auto C = [&](int k, int i) { return co0 + std::uint32_t(k * kSeg + (i % kSeg)); };
+        for (int k = 0; k < kCorneaRings; ++k)
+            for (int i = 0; i < kSeg; ++i) {
+                push(cornea, C(k, i), C(k, i + 1), C(k + 1, i + 1));
+                push(cornea, C(k, i), C(k + 1, i + 1), C(k + 1, i));
+            }
+        for (int i = 0; i < kSeg; ++i) push(cornea, C(kCorneaRings, i), C(kCorneaRings, i + 1), apex);
+        const std::uint32_t lb0 = std::uint32_t(body.positions.size());
+        for (int i = 0; i < kSeg; ++i) {
+            const Vec3 p = body.positions[C(0, i)];
+            add(p, ez * -1.0f, uv(p), ej, ew);
+        }
+        const std::uint32_t lbc = add(c + ez * e.lens_back, ez * -1.0f, uv(c), ej, ew);
+        for (int i = 0; i < kSeg; ++i)
+            push(cornea, lb0 + std::uint32_t((i + 1) % kSeg), lb0 + std::uint32_t(i), lbc);
+    }
+    body.indices = std::move(skin);
+    const auto part = [&](std::string name, const std::vector<std::uint32_t>& idx, std::array<float, 4> color, float rough) {
+        BodyPart p;
+        p.name = std::move(name);
+        p.first_index = std::uint32_t(body.indices.size());
+        p.index_count = std::uint32_t(idx.size());
+        p.base_color = color;
+        p.roughness = rough;
+        body.indices.insert(body.indices.end(), idx.begin(), idx.end());
+        body.parts.push_back(std::move(p));
+    };
+    body.parts.clear();
+    part("skin", {}, {1, 1, 1, 1}, 0.55f);
+    body.parts[0].first_index = 0;
+    body.parts[0].index_count = std::uint32_t(body.indices.size());
+    part("eye_socket", socket_idx, {0.72f, 0.42f, 0.40f, 1}, 0.3f);
+    part("eye_sclera", sclera, {0.86f, 0.83f, 0.78f, 1}, 0.25f);
+    part("eye_iris", iris, {0.22f, 0.13f, 0.06f, 1}, 0.4f);
+    part("eye_pupil", pupil, {0.01f, 0.01f, 0.01f, 1}, 0.3f);
+    part("eye_cornea", cornea, {1, 1, 1, 0.08f}, 0.02f);
+}
+
+// Expressions on a body with eyes: lid vertices stay outside the eye, and each socket follows
+// its moved rim (its rings are recomputed, so no chord cuts through the eyeball).
+void eye_expressions(const Body& body, std::vector<Expression>& out) {
+    if (!has_eyes(body)) return;
+    const EyeRig& R = eye_rig();
+    if (!R.ok) return;
+    for (Expression& x : out) {
+        const std::size_t n0 = x.indices.size(); // the skin rows; socket rows are appended below
+        std::vector<Vec3> moved(n0);
+        for (std::size_t k = 0; k < n0; ++k) moved[k] = body.positions[x.indices[k]] + x.position_deltas[k];
+        for (int side = 0; side < 2; ++side) {
+            std::uint32_t s0 = 0;
+            const EyeShape e = body_eye(body, side, R, &s0);
+            for (std::size_t k = 0; k < n0; ++k)
+                if (conform(e, moved[k], kLidGap)) x.position_deltas[k] = moved[k] - body.positions[x.indices[k]];
+            const std::vector<std::uint32_t>& rim = R.rim[std::size_t(side)];
+            bool any = false;
+            std::vector<Vec3> rp(rim.size());
+            for (std::size_t i = 0; i < rim.size(); ++i) {
+                rp[i] = body.positions[rim[i]];
+                const auto end = x.indices.begin() + std::ptrdiff_t(n0);
+                const auto it = std::lower_bound(x.indices.begin(), end, rim[i]);
+                if (it != end && *it == rim[i]) {
+                    rp[i] = moved[std::size_t(it - x.indices.begin())];
+                    any = true;
+                }
+            }
+            if (!any) continue;
+            for (int k = 0; k <= kSocketRings; ++k) {
+                const std::vector<Vec3> ring = socket_ring(e, rp, k);
+                for (std::size_t i = 0; i < rim.size(); ++i) {
+                    const std::uint32_t v = s0 + std::uint32_t(k) * std::uint32_t(rim.size()) + std::uint32_t(i);
+                    const Vec3 d = ring[i] - body.positions[v];
+                    if (std::fabs(d.x) + std::fabs(d.y) + std::fabs(d.z) < 1e-7f) continue;
+                    x.indices.push_back(v);
+                    x.position_deltas.push_back(d);
+                    if (!x.normal_deltas.empty()) x.normal_deltas.push_back(Vec3{0, 0, 0});
+                }
+            }
+        }
+    }
 }
 
 constexpr std::array<std::string_view, mimic::kFacsCount> kFacs = {
@@ -477,6 +982,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
         for (const mimic::ArkitTerm& t : mimic::arkit_recipe(n)) terms.push_back({int(mimic::kIdentityCount) + facs_index(t.facs), t.weight});
         out.push_back(make_expression(body, n, terms, dp, touched, wp));
     }
+    eye_expressions(body, out);
     return out;
 }
 } // namespace detail
@@ -537,6 +1043,7 @@ std::vector<Expression> facs(const Body& body) {
         const Term t{int(kIdentityCount + i), 1.0f};
         out.push_back(make_expression(body, kFacs[i], {&t, 1}, dp, touched, wp));
     }
+    eye_expressions(body, out);
     return out;
 }
 
@@ -702,7 +1209,10 @@ void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P
 
 } // namespace
 
-Body generate(const Params& params) {
+} // namespace mimic
+
+Body detail::mimic_generate_skin(const mimic::Params& params) {
+    using namespace mimic;
     const auto t0 = std::chrono::steady_clock::now();
     const Asset& A = asset();
     std::vector<Vec3> P = A.pos;
@@ -894,6 +1404,17 @@ Body generate(const Params& params) {
     body.params.height_cm = target * 100.0f;
     body.stats.vertices = A.nr;
     body.stats.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    return body;
+}
+
+namespace mimic {
+
+Body generate(const Params& params) {
+    const auto t0 = std::chrono::steady_clock::now();
+    Body body = detail::mimic_generate_skin(params);
+    add_eyes(body);
+    body.stats.vertices = std::uint32_t(body.positions.size());
+    body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;
 }
 

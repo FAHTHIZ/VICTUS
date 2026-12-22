@@ -108,6 +108,16 @@ struct GenerateStats {
 // Mimic = MIMIC Human (gamut/anatomy/mimic.hpp, ADR-0610). Both share the 60-joint layout.
 enum class Model : std::uint8_t { Mannequin = 0, Mimic = 1 };
 
+// A range of Body::indices drawn with one material (MIMIC eyes, ADR-0611). The skin is always
+// parts[0] and starts at index 0; an empty `parts` means the whole mesh is skin.
+struct BodyPart {
+    std::string name;              // "skin", "eye_socket", "eye_sclera", "eye_iris", "eye_pupil", "eye_cornea"
+    std::uint32_t first_index{0}; // into Body::indices
+    std::uint32_t index_count{0};
+    std::array<float, 4> base_color{1, 1, 1, 1}; // linear RGBA; alpha < 1 blends
+    float roughness{0.6f};
+};
+
 struct Body {
     Model model{Model::Mannequin};
     std::vector<Joint> joints; // the 60-joint layout, in starter order
@@ -116,6 +126,7 @@ struct Body {
     std::vector<std::uint32_t> indices;       // triangles, counter-clockwise from outside
     std::vector<std::array<std::uint8_t, 4>> skin_joints;
     std::vector<std::array<float, 4>> skin_weights; // sum 1
+    std::vector<BodyPart> parts;                    // material ranges of `indices` (see BodyPart)
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
     BodyParams params;                              // the (clamped) parameters it was made from
     float height_m{0};
