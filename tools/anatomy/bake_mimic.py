@@ -45,7 +45,11 @@ PINNED = {
     "lod1/lod1.npz": "c49cbd7cb05938c9c650b8f52a267769b23eb3a901c4eba272a66336eedebef4",
 }
 FORMAT_MAGIC = b"GMIM"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+# MHR model parameters 136..203: skeletal proportions (bone lengths, widths, hand scale,
+# per-phalanx finger lengths and knuckle offsets).
+PROPORTION_FIRST, PROPORTION_COUNT = 136, 68
+PROPORTION_NAMES: list[str] = []  # filled by bake()
 
 # MHR face expression coefficient names (mhr/face_expression.py, v1.x order).
 FACE_EXPRESSION_NAMES = (
@@ -191,6 +195,38 @@ def mhr_rest(rig):
             R[j] = R[p] @ qmat(pre[j])
             P[j] = P[p] + R[p] @ off[j]
     return P, R
+
+
+def euler_xyz_quat(e):
+    """MHR's XYZ Euler angles to an (x, y, z, w) quaternion (mhr._torch_rig._euler_xyz_to_quaternion)."""
+    roll, pitch, yaw = e
+    cy, sy = np.cos(yaw * 0.5), np.sin(yaw * 0.5)
+    cp, sp = np.cos(pitch * 0.5), np.sin(pitch * 0.5)
+    cr, sr = np.cos(roll * 0.5), np.sin(roll * 0.5)
+    return np.array([sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy,
+                     cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy])
+
+
+def mhr_fk(rig, model_params):
+    """MHR forward kinematics for arbitrary model parameters: world positions (cm), rotation
+    matrices and uniform scales, following mhr._torch_rig (translation added to the offset,
+    prerotation * Euler, scale 2^s; children inherit translation, rotation and scale)."""
+    jp = (rig["parameter_transform"].astype(np.float64) @ model_params).reshape(-1, 7)
+    off = rig["joint_offsets"].astype(np.float64)
+    pre = rig["joint_prerotations"].astype(np.float64)
+    par = rig["joint_parents"]
+    n = len(off)
+    P, R, S = np.zeros((n, 3)), np.zeros((n, 3, 3)), np.ones(n)
+    for j in range(n):
+        t = off[j] + jp[j, :3]
+        r = qmat(qmul(pre[j], euler_xyz_quat(jp[j, 3:6])))
+        sc = np.exp2(jp[j, 6])
+        p = par[j]
+        if p < 0:
+            P[j], R[j], S[j] = t, r, sc
+        else:
+            P[j], R[j], S[j] = P[p] + S[p] * (R[p] @ t), R[p] @ r, S[p] * sc
+    return P, R, S
 
 
 def starter_target(mhr_name: str) -> str:
@@ -426,10 +462,73 @@ def bake(assets: pathlib.Path, report: bool = False) -> bytes:
         w = W[:, j:j + 1]
         V += w * (NP[j] + (base - MP[j]) @ D[j].T)
         lin += w[:, :, None] * D[j][None]
+    shapes_r = np.einsum("vab,svb->sva", lin, shapes)
+
+    # ---- proportion bases ----------------------------------------------
+    # The MHR skeleton under proportion parameters, reposed with the same D (and the same seg
+    # propagation as NP) and skinned through MHR's bind pose:
+    #   v' = sum_j w_j (NP'_j + s_j D_j R_j R0_j^T (v - MP_j)).
+    # Translation channels are exactly linear; the two hand scales (2^s) are linearised at 0
+    # (error at the MHR limits is reported by verify_mimic_mhr.py).
+    act = np.nonzero(W.sum(0) > 0)[0]
+    nparam = rig["parameter_transform"].shape[1]
+
+    def reposed(mp):
+        Pc, Rm, Sc = mhr_fk(rig, mp)
+        Pm = Pc / 100.0
+        N2 = np.zeros_like(Pm)
+        for j in range(nj):
+            p = par[j]
+            N2[j] = Pm[j] if p < 0 else N2[p] + seg[p] @ (Pm[j] - Pm[p])
+        out_v = np.zeros((nv, 3))
+        for j in act:
+            M = Sc[j] * D[j] @ Rm[j] @ MR[j].T
+            out_v += W[:, j:j + 1] * (N2[j] + (base - MP[j]) @ M.T)
+        return out_v, N2
+
+    v0, n0 = reposed(np.zeros(nparam))
+    if np.abs(v0 - V).max() > 1e-9 or np.abs(n0 - NP).max() > 1e-9:
+        sys.exit("proportion forward model does not reproduce the neutral repose")
+    prop_v, prop_j = [], []
+    h = 1e-3
+    for k in range(PROPORTION_COUNT):
+        e = np.zeros(nparam)
+        e[PROPORTION_FIRST + k] = h
+        vp, jp_ = reposed(e)
+        vm, jm = reposed(-e)
+        prop_v.append((vp - vm) / (2 * h))
+        prop_j.append(np.array([(jp_ - jm)[ix[starter_source(n)]] / (2 * h) for n in snames]))
+    pnames = [str(n) for n in rig["parameter_names"][PROPORTION_FIRST:PROPORTION_FIRST + PROPORTION_COUNT]]
+    PROPORTION_NAMES[:] = pnames
+    # Hand scale (2^s on each wrist) is applied exactly by the runtime instead: the hand subtree's
+    # joints scale about the wrist and each vertex moves by (2^s - 1) * w_hand * (v - wrist),
+    # where w_hand is its MHR skin weight on the wrist subtree. Its linear bases are zero.
+    # In the wrist blend band the hand joints' rigid images differ from the blended surface; the
+    # residual e = sum_sub w_j r_j(v) - w_hand v (neutral identity) is stored so the runtime adds
+    # (2^s - 1) * e there as well.
+    hand_w, hand_e = [], []
+    for side in ("l", "r"):
+        sub = {ix[f"{side}_wrist"]}
+        for j in range(nj):
+            if par[j] in sub:
+                sub.add(j)
+        sub = sorted(sub)
+        hw = W[:, sub].sum(1)
+        acc = np.zeros((nv, 3))
+        for j in sub:
+            acc += W[:, j:j + 1] * (NP[j] + (base - MP[j]) @ D[j].T)
+        hand_w.append(hw)
+        hand_e.append(acc - hw[:, None] * V)
+    for k, n in enumerate(pnames):
+        if n in ("scale_l_hands", "scale_r_hands"):
+            prop_v[k] = np.zeros_like(prop_v[k])
+            prop_j[k] = np.zeros_like(prop_j[k])
+    limits = {int(i): (float(a), float(b)) for i, a, b in zip(rig["limit_parameter_index"], rig["limit_min"], rig["limit_max"])}
+    prop_range = [limits.get(PROPORTION_FIRST + k, (0.0, 0.0)) for k in range(PROPORTION_COUNT)]
+
     floor = V[:, 1].min()
     V[:, 1] -= floor
     NP[:, 1] -= floor
-    shapes_r = np.einsum("vab,svb->sva", lin, shapes)
 
     # ---- remap skin to the starter layout -------------------------------
     T = np.zeros((nj, 60))
@@ -517,6 +616,24 @@ def bake(assets: pathlib.Path, report: bool = False) -> bytes:
         out += keep.astype("<u4").tobytes()
         out += qd.tobytes()
         stats.append((all_names[s], len(keep), float(np.abs(dlt).max())))
+    out += struct.pack("<I", PROPORTION_COUNT)
+    for k in range(PROPORTION_COUNT):
+        dlt = prop_v[k]
+        keep = np.nonzero(np.abs(dlt).max(1) > 2e-6)[0]
+        scale = max(np.abs(dlt[keep]).max() / 32767.0, 1e-9) if len(keep) else 1e-9
+        qd = np.clip(np.round(dlt[keep] / scale), -32767, 32767).astype("<i2")
+        nm = pnames[k].removeprefix("scale_").encode()
+        out += struct.pack("<B", len(nm)) + nm
+        out += struct.pack("<2f", *prop_range[k])
+        out += struct.pack("<fI", scale, len(keep))
+        out += keep.astype("<u4").tobytes()
+        out += qd.tobytes()
+        out += prop_j[k].astype("<f4").tobytes()
+    for hw in hand_w:  # wrist-subtree skin weight per position, character left then right
+        out += np.clip(np.round(hw * 255.0), 0, 255).astype(np.uint8).tobytes()
+    for he in hand_e:  # wrist blend-band residual: u32 n, u32[n] positions, f32[n][3] metres
+        keep = np.nonzero(np.abs(he).max(1) > 1e-7)[0]
+        out += struct.pack("<I", len(keep)) + keep.astype("<u4").tobytes() + he[keep].astype("<f4").tobytes()
     out += b"GMIE"
 
     if report:
@@ -527,7 +644,7 @@ def bake(assets: pathlib.Path, report: bool = False) -> bytes:
             print(f"  {n:16s} {JP[k].round(4)} regress {len(regress[k][0])}")
         print("shape stats (name, nonzero, max m):", stats[:3], stats[45:48])
         print(f"bytes {len(out)}")
-    return bytes(out), (V, tri, render_pos, JP, shapes_r, order, q, regress, D, NP, floor)
+    return bytes(out), (V, tri, render_pos, JP, shapes_r, order, q, regress, D, NP, floor, prop_v, prop_j, prop_range, seg, W, hand_w, hand_e)
 
 
 # Identity and sample indices of the C++ parity test ("MIMIC: the C++ generator matches the float64
@@ -535,6 +652,11 @@ def bake(assets: pathlib.Path, report: bool = False) -> bytes:
 FIXTURE_IDENTITY = {0: 1.5, 3: -1.0, 20: 2.0, 41: 1.0}
 FIXTURE_VERTICES = (0, 1234, 5000, 9876, 12000, 15555, 19000)
 FIXTURE_JOINTS = (0, 4, 8, 58)
+# Second fixture ("MIMIC: proportions match the float64 bake reference"): the same identity
+# plus these proportions, including the exact hand scale.
+FIXTURE_PROPORTIONS = {"uparms": 0.5, "uplegs": -0.3, "shoulder_width": 0.1, "l_index2_length": 0.2,
+                       "r_thumb1_length": -0.3, "r_hands": 0.15}
+FIXTURE_PROPORTION_JOINTS = (7, 12, 14, 28, 43, 48)
 
 
 def print_fixture(arrays):
@@ -551,6 +673,39 @@ def print_fixture(arrays):
         cand, w = regress[j]
         print(f"  joint  {j:5d} {np.round(Vi[cand].T @ w, 6).tolist()}")
     print(f"  height {Vi[:, 1].max():.6f}")
+
+    # Proportions, mirroring mimic.cpp: identity, regressed joints, linear proportion bases, then
+    # the exact hand scale with the stored u8 wrist weights and the blend-band residual.
+    prop_v, prop_j, _range, _seg, _W, hand_w, hand_e = arrays[11:18]
+    snames = [l[0] for l in starter_layout()]
+    pn = [n.removeprefix("scale_") for n in PROPORTION_NAMES]
+    Vp = V.copy()
+    for k, c in FIXTURE_IDENTITY.items():
+        Vp += c * shapes_r[k]
+    J = np.array([Vp[cand].T @ w for cand, w in regress])
+    pv = np.zeros(PROPORTION_COUNT)
+    for n, v in FIXTURE_PROPORTIONS.items():
+        pv[pn.index(n)] = v
+    Vp += np.einsum("p,pva->va", pv, np.array(prop_v))
+    J += np.einsum("p,pja->ja", pv, np.array(prop_j))
+    for side, name, hw, he in (("L", "l_hands", hand_w[0], hand_e[0]), ("R", "r_hands", hand_w[1], hand_e[1])):
+        k = 2.0 ** pv[pn.index(name)] - 1.0
+        if k == 0.0:
+            continue
+        wrist = J[snames.index("Hand." + side)].copy()
+        Vp += k * ((np.round(hw * 255.0) / 255.0)[:, None] * (Vp - wrist) + he.astype(np.float32))
+        for i, n in enumerate(snames):
+            if n.endswith("." + side) and n.startswith(("Thumb", "Index", "Middle", "Ring", "Pinky")):
+                J[i] = wrist + (1.0 + k) * (J[i] - wrist)
+    floor = Vp[:, 1].min()
+    Vp[:, 1] -= floor
+    J[:, 1] -= floor
+    print("proportion fixture", FIXTURE_PROPORTIONS)
+    for i in FIXTURE_VERTICES:
+        print(f"  vertex {i:5d} {np.round(Vp[render_pos[i]], 6).tolist()}")
+    for j in FIXTURE_PROPORTION_JOINTS:
+        print(f"  joint  {j:5d} {snames[j]:10s} {np.round(J[j], 6).tolist()}")
+    print(f"  height {Vp[:, 1].max():.6f}")
 
 
 def main():

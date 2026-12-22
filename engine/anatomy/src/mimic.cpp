@@ -8,6 +8,10 @@
 //   u32[T][3] render indices (counter-clockwise from outside)
 //   J x { u32 n, u32[n] positions, f32[n] affine weights }   joint regressor
 //   (NI + NE) x { u8 len, name, f32 scale, u32 n, u32[n] positions, i16[n][3] deltas } shapes
+//   u32 NP=68, NP x { u8 len, name, f32 min, f32 max, f32 scale, u32 n, u32[n] positions,
+//                     i16[n][3] deltas, f32[J][3] joint deltas }      proportions (per unit)
+//   u8[P] left wrist-subtree weight (x/255), u8[P] right            exact hand scale
+//   2 x { u32 n, u32[n] positions, f32[n][3] residual }               wrist blend band, left/right
 //   "GMIE"
 #include "gamut/anatomy/mimic.hpp"
 #include "face_internal.hpp"
@@ -41,6 +45,12 @@ struct Shape {
     std::vector<std::array<std::int16_t, 3>> d;
 };
 
+struct Proportion {
+    Shape shape;
+    float min{0}, max{0};
+    std::array<Vec3, kLayoutJoints> joint{};
+};
+
 struct Regressor {
     std::vector<std::uint32_t> idx;
     std::vector<float> w;
@@ -56,6 +66,10 @@ struct Asset {
     std::vector<std::uint32_t> tri;
     std::array<Regressor, kLayoutJoints> reg;
     std::vector<Shape> shapes; // identity then facs
+    std::vector<Proportion> props;
+    std::array<std::vector<float>, 2> hand_w; // left, right
+    std::array<std::vector<std::uint32_t>, 2> hand_e_idx;
+    std::array<std::vector<Vec3>, 2> hand_e;
     // Derived adjacency.
     std::vector<std::uint32_t> first_render;          // position -> one render vertex
     std::vector<std::uint32_t> render_start, render_of; // position -> render vertices (CSR)
@@ -101,7 +115,7 @@ Asset load() {
     if (std::memcmp(magic, "GMIM", 4) != 0) throw std::runtime_error("mimic asset: bad magic");
     std::uint32_t h[7];
     r.read(h, 7);
-    if (h[0] != 1 || h[4] != std::uint32_t(kLayoutJoints) || h[5] != mimic::kIdentityCount || h[6] != mimic::kFacsCount)
+    if (h[0] != 2 || h[4] != std::uint32_t(kLayoutJoints) || h[5] != mimic::kIdentityCount || h[6] != mimic::kFacsCount)
         throw std::runtime_error("mimic asset: unsupported version or layout");
     Asset a;
     a.np = h[1];
@@ -155,6 +169,48 @@ Asset load() {
         for (const std::uint32_t i : sh.idx)
             if (i >= a.np) throw std::runtime_error("mimic asset: bad shape index");
         a.shapes.push_back(std::move(sh));
+    }
+    const auto read_shape = [&](Shape& sh) {
+        const auto len = r.get<std::uint8_t>();
+        sh.name.resize(len);
+        r.read(sh.name.data(), len);
+    };
+    if (r.get<std::uint32_t>() != mimic::kProportionCount) throw std::runtime_error("mimic asset: bad proportion count");
+    a.props.resize(mimic::kProportionCount);
+    for (Proportion& pr : a.props) {
+        read_shape(pr.shape);
+        pr.min = r.get<float>();
+        pr.max = r.get<float>();
+        pr.shape.scale = r.get<float>();
+        const auto n = r.get<std::uint32_t>();
+        pr.shape.idx.resize(n);
+        pr.shape.d.resize(n);
+        r.read(pr.shape.idx.data(), n);
+        r.read(pr.shape.d.data(), n);
+        for (const std::uint32_t i : pr.shape.idx)
+            if (i >= a.np) throw std::runtime_error("mimic asset: bad proportion index");
+        std::vector<float> jd(std::size_t(kLayoutJoints) * 3);
+        r.read(jd.data(), jd.size());
+        for (int j = 0; j < kLayoutJoints; ++j)
+            pr.joint[std::size_t(j)] = Vec3{jd[3 * std::size_t(j)], jd[3 * std::size_t(j) + 1], jd[3 * std::size_t(j) + 2]};
+        if (!(pr.min <= 0.0f && pr.max >= 0.0f)) throw std::runtime_error("mimic asset: bad proportion range");
+    }
+    for (auto& hw : a.hand_w) {
+        std::vector<std::uint8_t> b(a.np);
+        r.read(b.data(), a.np);
+        hw.resize(a.np);
+        for (std::uint32_t i = 0; i < a.np; ++i) hw[i] = float(b[i]) / 255.0f;
+    }
+    for (std::size_t side = 0; side < 2; ++side) {
+        const auto n = r.get<std::uint32_t>();
+        a.hand_e_idx[side].resize(n);
+        r.read(a.hand_e_idx[side].data(), n);
+        for (const std::uint32_t i : a.hand_e_idx[side])
+            if (i >= a.np) throw std::runtime_error("mimic asset: bad hand residual index");
+        std::vector<float> e(std::size_t(n) * 3);
+        r.read(e.data(), e.size());
+        a.hand_e[side].resize(n);
+        for (std::uint32_t i = 0; i < n; ++i) a.hand_e[side][i] = Vec3{e[3 * i], e[3 * i + 1], e[3 * i + 2]};
     }
     r.read(magic, 4);
     if (std::memcmp(magic, "GMIE", 4) != 0 || r.left() != 0) throw std::runtime_error("mimic asset: bad trailer");
@@ -426,6 +482,26 @@ namespace mimic {
 std::span<const std::string_view> identity_names() noexcept { return kIdentity; }
 std::span<const std::string_view> facs_names() noexcept { return kFacs; }
 
+std::span<const ProportionInfo> proportions() {
+    static const std::vector<ProportionInfo> list = [] {
+        std::vector<ProportionInfo> v;
+        for (const Proportion& p : asset().props) v.push_back({p.shape.name, p.min, p.max});
+        return v;
+    }();
+    return list;
+}
+
+int proportion_index(std::string_view name) noexcept {
+    try {
+        const auto list = proportions();
+        for (std::size_t i = 0; i < list.size(); ++i)
+            if (list[i].name == name) return int(i);
+    } catch (...) {
+        return -1;
+    }
+    return -1;
+}
+
 std::span<const ArkitTerm> arkit_recipe(std::string_view arkit_name) noexcept {
     for (const Recipe& r : kRecipes)
         if (r.arkit == arkit_name) return {r.t.data(), r.n};
@@ -479,6 +555,43 @@ Body generate(const Params& params) {
         Vec3 p{0, 0, 0};
         for (std::size_t n = 0; n < g.idx.size(); ++n) p = p + P[g.idx[n]] * g.w[n];
         J[std::size_t(j)] = p;
+    }
+    // Skeletal proportions (MHR model parameters 136..203): exact linear bases for bone
+    // lengths, widths and finger phalanges, clamped to MHR's validated limits ...
+    std::array<float, kProportionCount> pv{};
+    for (std::size_t k = 0; k < kProportionCount; ++k) {
+        const float v = params.proportions[k];
+        const Proportion& pr = A.props[k];
+        pv[k] = std::isfinite(v) ? std::clamp(v, pr.min, pr.max) : 0.0f;
+        if (pv[k] == 0.0f) continue;
+        const float c = pr.shape.scale * pv[k];
+        for (std::size_t n = 0; n < pr.shape.idx.size(); ++n) {
+            const auto& d = pr.shape.d[n];
+            P[pr.shape.idx[n]] = P[pr.shape.idx[n]] + Vec3{float(d[0]), float(d[1]), float(d[2])} * c;
+        }
+        for (int j = 0; j < kLayoutJoints; ++j) J[std::size_t(j)] = J[std::size_t(j)] + pr.joint[std::size_t(j)] * pv[k];
+    }
+    // ... and the hand scale (2^s at each wrist) applied exactly: the hand's joints scale about
+    // the wrist and each position by its wrist-subtree skin weight (plus the blend-band residual).
+    static const int kHandScale[2] = {proportion_index("l_hands"), proportion_index("r_hands")};
+    for (std::size_t side = 0; side < 2; ++side) {
+        const float v = kHandScale[side] >= 0 ? pv[std::size_t(kHandScale[side])] : 0.0f;
+        if (v == 0.0f) continue;
+        const float k = std::exp2(v) - 1.0f;
+        const std::string_view suffix = side == 0 ? ".L" : ".R";
+        const Vec3 wrist = J[std::size_t(layout_index(side == 0 ? "Hand.L" : "Hand.R"))];
+        const std::vector<float>& hw = A.hand_w[side];
+        for (std::uint32_t i = 0; i < A.np; ++i)
+            if (hw[i] > 0.0f) P[i] = P[i] + (P[i] - wrist) * (k * hw[i]);
+        for (std::size_t n = 0; n < A.hand_e_idx[side].size(); ++n)
+            P[A.hand_e_idx[side][n]] = P[A.hand_e_idx[side][n]] + A.hand_e[side][n] * k;
+        for (int j = 0; j < kLayoutJoints; ++j) {
+            const std::string_view jn = kLayout[j].name;
+            if (!jn.ends_with(suffix)) continue;
+            if (jn.starts_with("Thumb") || jn.starts_with("Index") || jn.starts_with("Middle") || jn.starts_with("Ring") ||
+                jn.starts_with("Pinky"))
+                J[std::size_t(j)] = wrist + (J[std::size_t(j)] - wrist) * (1.0f + k);
+        }
     }
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {

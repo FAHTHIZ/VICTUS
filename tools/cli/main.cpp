@@ -2,6 +2,7 @@
 // `gamut` command-line tool: project creation, asset import, running games and inspection
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
 #include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/gameui/localization.hpp"
 #include "gamut/gameui/localization_exchange.hpp"
@@ -454,6 +455,9 @@ int cmd_body(const std::vector<std::string>& a) {
     p.positional("params", "a body parameter file (one 'id value' per line, 'preset <id>' allowed)", false)
         .option("out", "output .glb file")
         .option("name", "character name (node and material prefix)", "Body")
+        .option("model", "base model: mannequin (sliders and presets) or mimic (MIMIC Human, docs/MIMIC.md)", "mannequin")
+        .option("identity", "MIMIC Human identity components, e.g. body00=1.2,head03=-0.5 (see --list --model mimic)")
+        .option("proportion", "MIMIC Human skeletal proportions in MHR units, e.g. uparms=0.5,r_hands=0.1 (see --list --model mimic)")
         .option("preset", "start from a preset (see --list)")
         .option("set", "comma-separated overrides, e.g. muscle=0.5,waist=-0.3")
         .option("sex", "0 female .. 1 male")
@@ -468,6 +472,25 @@ int cmd_body(const std::vector<std::string>& a) {
         .flag("no-poses", "do not add the Pose_* clips");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    const std::string base_model = p.get("model");
+    if (base_model != "mannequin" && base_model != "mimic")
+        return error(std::format("unknown model '{}' (mannequin or mimic)", base_model));
+    const bool mimic_model = base_model == "mimic";
+    if (mimic_model && (p.has("preset") || p.has("set") || p.has("params") || p.has("sex")))
+        return error("--model mimic takes --identity and --height; presets, sliders and --sex are mannequin options");
+    if (!mimic_model && (p.has("identity") || p.has("proportion"))) return error("--identity and --proportion need --model mimic");
+    if (p.has("list") && mimic_model) {
+        std::printf("MIMIC Human identity components (raw, about unit variance; -3 .. 3 covers the population):\n ");
+        for (const auto n : anatomy::mimic::identity_names()) std::printf(" %s", std::string(n).c_str());
+        std::printf("\nMIMIC Human proportions (MHR units and limits; finger and foot lengths are negative-is-longer):\n");
+        for (const auto& pr : anatomy::mimic::proportions())
+            if (pr.max > pr.min) std::printf("  %-20s %6.2f .. %.2f\n", std::string(pr.name).c_str(), double(pr.min), double(pr.max));
+        std::printf("poses:\n");
+        for (const auto& po : anatomy::poses()) std::printf("  %-18s %s\n", std::string(po.id).c_str(), std::string(po.label).c_str());
+        std::printf("expressions:\n");
+        for (const auto& e : anatomy::expression_presets()) std::printf("  %-18s %s\n", std::string(e.id).c_str(), std::string(e.label).c_str());
+        return 0;
+    }
     if (p.has("list")) {
         std::printf("presets:\n");
         for (const auto& pr : anatomy::presets()) std::printf("  %-18s %s\n", std::string(pr.id).c_str(), std::string(pr.label).c_str());
@@ -549,7 +572,54 @@ int cmd_body(const std::vector<std::string>& a) {
     }
     if (p.has("sex")) params.sex = std::stof(p.get("sex"));
     if (p.has("height")) params.height_cm = std::stof(p.get("height"));
-    const anatomy::Body body = anatomy::generate(params);
+    anatomy::mimic::Params mimic_params;
+    if (mimic_model) {
+        if (p.has("height")) {
+            mimic_params.height_cm = params.height_cm;
+            if (!(mimic_params.height_cm >= 120.0f && mimic_params.height_cm <= 240.0f))
+                return error("--height must be 120 .. 240 cm");
+        }
+        // "name=value,..." against a name list; values limited to [lo, hi].
+        const auto parse = [&](std::string_view flag, const auto& names, const auto& name_of, auto&& assign) -> std::optional<std::string> {
+            const std::string list = p.has(std::string(flag)) ? p.get(std::string(flag)) : std::string{};
+            for (std::size_t at = 0; at <= list.size();) {
+                const std::size_t end = std::min(list.find(',', at), list.size());
+                const std::string item = list.substr(at, end - at);
+                at = end + 1;
+                if (item.empty()) continue;
+                const std::size_t eq = item.find('=');
+                const std::string key = item.substr(0, eq);
+                std::size_t idx = names.size();
+                for (std::size_t i = 0; i < names.size(); ++i)
+                    if (name_of(names[i]) == key) idx = i;
+                if (eq == std::string::npos || idx == names.size())
+                    return std::format("unknown --{} name '{}' (see gamut body --list --model mimic)", flag, key);
+                char* stop = nullptr;
+                const float v = std::strtof(item.c_str() + eq + 1, &stop);
+                if (stop == item.c_str() + eq + 1 || *stop != 0 || !std::isfinite(v))
+                    return std::format("--{} value for '{}' is not a number", flag, key);
+                if (auto e = assign(idx, key, v)) return e;
+            }
+            return std::nullopt;
+        };
+        if (auto e = parse("identity", anatomy::mimic::identity_names(), [](std::string_view n) { return n; },
+                           [&](std::size_t i, const std::string& key, float v) -> std::optional<std::string> {
+                               if (!(v >= -5.0f && v <= 5.0f)) return std::format("identity value for '{}' must be -5 .. 5", key);
+                               mimic_params.identity[i] = v;
+                               return std::nullopt;
+                           }))
+            return error(*e);
+        if (auto e = parse("proportion", anatomy::mimic::proportions(), [](const anatomy::mimic::ProportionInfo& n) { return n.name; },
+                           [&](std::size_t i, const std::string& key, float v) -> std::optional<std::string> {
+                               const auto& pr = anatomy::mimic::proportions()[i];
+                               if (!(v >= pr.min && v <= pr.max))
+                                   return std::format("proportion '{}' must be {} .. {} (MHR's limits)", key, pr.min, pr.max);
+                               mimic_params.proportions[i] = v;
+                               return std::nullopt;
+                           }))
+            return error(*e);
+    }
+    const anatomy::Body body = mimic_model ? anatomy::mimic::generate(mimic_params) : anatomy::generate(params);
     for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
     if (p.has("measure")) {
         const std::string csv = anatomy::measurements_csv(anatomy::measure(body));
@@ -562,7 +632,8 @@ int cmd_body(const std::vector<std::string>& a) {
         return error("--color needs r,g,b");
     std::span<const std::uint8_t> clips;
     if (!p.has("no-clips"))
-        clips = project::starter_character_glb(*project::find_starter_character(params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
+        clips = project::starter_character_glb(
+            *project::find_starter_character(mimic_model || params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
     const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color, !p.has("no-poses"), shown_pose,
                                                                  !p.has("no-face"), face_weights);

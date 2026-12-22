@@ -36,6 +36,48 @@ auto shapes = gamut::anatomy::expressions(body);                // 43 ARKit shap
 gamut::anatomy::write_glb(body, "hero", clips_from, colour);    // same as mannequin bodies
 ```
 
+### Proportions
+
+`p.proportions` holds MHR's 68 skeleton proportion parameters (`mimic::proportions()` lists name,
+min and max; `mimic::proportion_index("uparms")` finds one). They scale bones, not the surface
+shape: spine, neck, shoulder width, upper and lower arms, hands, hip width, upper and lower legs,
+foot length and every finger segment per side (`l_index2_length`, `r_thumb1_offset`, ...). Values
+are clamped to MHR's limits. Two conventions come straight from MHR:
+
+- `uparms +1` lengthens the upper arm by about 10 cm, `neck_length +1` the neck by 10 cm, and
+  `shoulder_width +1` widens each side by 8.4 cm.
+- Finger `<finger>k_length` and `foot_length` are negative-is-longer: `l_index2_length +0.2`
+  shortens the knuckle-1-to-2 bone by 2 mm, `foot_length +0.1` shortens the foot by 8.5 mm.
+
+`l_hands`/`r_hands` scale the whole hand (and finger joints) about the wrist by \(2^s\), exactly as
+MHR does, with a baked blend band at the wrist.
+
+### Pinned measurements (MetaHuman-style)
+
+Like MetaHuman's body constraints, `mimic::solve` takes measurements in centimetres and finds the
+identity and proportions that hit them, staying as close as possible to the start body so the
+measurements you did not pin follow naturally:
+
+```cpp
+const mimic::Constraint pins[] = {{mimic::Measure::Height, 182}, {mimic::Measure::Waist, 80},
+                                  {mimic::Measure::ArmLength, 60}};
+const mimic::SolveResult r = mimic::solve(pins);   // r.params, r.achieved, r.worst_error_cm
+```
+
+The 14 measures are `anatomy::Measurements::rows()` in order. The solver is a minimum-norm
+Gauss-Newton on whitened variables (20 body and 5 hand identity components within ±3σ, plus 9
+symmetric proportion groups), with a finite-difference Jacobian refined by Broyden updates and
+backtracking. A pinned height is met exactly through `height_cm`. Four typical solves take about
+2.5 s together (Release, 2 cores); the interactive path is still M2 work.
+
+From the command line:
+
+```sh
+gamut body --model mimic --identity body00=1,head02=-1 --proportion uparms=0.3,r_hands=0.1 \
+           --height 181 --expression smile --out hero.glb --measure -
+gamut body --model mimic --list      # identity names, proportions with ranges, poses, expressions
+```
+
 `body.model` is `Model::Mimic` and `body.model_scale` records the height scale that was applied.
 `mimic::facs(body)` returns the raw 72 FACS shapes and `mimic::arkit_recipe("jawOpen")` gives the
 FACS mix behind one ARKit shape.
@@ -51,7 +93,7 @@ python3 tools/anatomy/bake_mimic.py --assets mhr            # needs NumPy only
 ```
 
 The bake checks both `.npz` inputs against pinned SHA-256 digests and is deterministic: the
-committed asset has SHA-256 `de4aa879ca5b66bb3272206d2a89a94b48f2f245117f0ba897ca67e7718d5d0c`
+committed asset has SHA-256 `202e7dff9b1740de9d3c45523b9b31ec0a29d1bdf559c1fa2533cffe687010e9`
 and a rebuild must reproduce it byte for byte. `--report` prints joints and shape statistics.
 
 The bake:
@@ -66,7 +108,10 @@ The bake:
    between the joint and its parent (eyes: vertices within 2.2 cm) that reproduce the rest joint
    exactly;
 4. splits vertices at UV seams, converts centimetres to metres and stores the identity and
-   expression shapes as sparse 16-bit deltas (deltas under 2 µm dropped).
+   expression shapes as sparse 16-bit deltas (deltas under 2 µm dropped);
+5. differentiates MHR's skinning for each of the 68 proportion parameters (central differences,
+   h = 1e-3) into linear vertex and joint bases, except the hand scales, which are stored as
+   wrist-subtree weights plus a blend-band residual and applied exactly (format version 2).
 
 ## Verification
 
@@ -83,7 +128,8 @@ git clone https://github.com/facebookresearch/MHR mhr-src
 
 Result on 2026-12-22 (MHR commit `eaa6b64d`, torch 2.16 CPU): the rest skeleton matches exactly
 (rotation error 8e-16); the neutral body and 8 random identities within ±2.5σ reproduce to
-0.0004 mm at worst. Pose correctives are excluded on both sides because they are not baked.
+0.0004 mm at worst. Proportions at their limits and at random values, with and without identities,
+reproduce MHR to 0.19 mm at worst (joints exact); the tolerance is 0.5 mm. Pose correctives are excluded on both sides because they are not baked.
 
 ### Parity fixture
 
@@ -91,25 +137,31 @@ Result on 2026-12-22 (MHR commit `eaa6b64d`, torch 2.16 CPU): the rest skeleton 
 seven vertices, four joints and the height of one identity (`identity[0] = 1.5`, `[3] = -1`,
 `[20] = 2`, `[41] = 1`) against values computed by the bake in float64 before int16 quantisation,
 to 0.02 mm. Regenerate them with `bake_mimic.py --assets DIR --fixture`; the identity and indices
-are `FIXTURE_*` in the bake script.
+are `FIXTURE_*` in the bake script. A second fixture ("proportions match the float64 bake
+reference") covers six proportions, including a finger segment and a hand scale.
 
 ### Unit tests
 
-`gamut_anatomy_tests` (9 MIMIC cases): topology and names; the default body passes
+`gamut_anatomy_tests` (14 MIMIC cases): topology and names; the default body passes
 `anatomy::validate` with a closed surface, is floored and has its eyes in the sockets; parity
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
 surface closed; every starter pose skins to finite positions, nothing more than 6 cm below the
 floor and the hands within 8 cm of the forearm height; the GLB carries 19,455 vertices, 43 morph targets, 60 joints and the
-starter clips; and generation and expressions stay inside their time budgets (skipped under
+starter clips; proportions lengthen the bones they name, per finger and per side; extreme
+proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
+pinned measurements solve within tolerance; and generation and expressions stay inside their time budgets (skipped under
 sanitizers).
 
-## Limits (M1)
+## Limits
 
 - No separate eyeballs, teeth, gums, tongue or lashes yet: the eyes are the skin's sculpted eye caps
   and the mouth is a closed cavity (M3). The eye-look and tongue shapes are not in the ARKit list.
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - No pose correctives, so deep bends lose volume (visible in a squat) (M6).
 - LOD1 only (M7). The importer still builds LODs for exported GLBs.
-- Raw identity components only; measurement sliders, presets and `.gbody` storage are M2.
-- Not yet selectable in the Character Creator or `gamut body` (M8).
+- Semantic sliders with positive-is-longer units, sex/muscle/fat globals, presets, seeded Generate
+  and `.gbody` storage are still M2. The solver is too slow for live dragging.
+- Exported MIMIC GLBs have no skin textures, so the importer reports two material warnings, the same
+  as mannequin bodies (M5).
+- Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

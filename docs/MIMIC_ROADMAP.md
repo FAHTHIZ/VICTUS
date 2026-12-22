@@ -89,18 +89,28 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       Evidence: `tools/anatomy/verify_mimic_mhr.py` runs MHR's own PyTorch `TorchCharacter`: rest
       skeleton exact (rotation error 7.8e-16), neutral plus 8 identities within ±2.5 σ, worst vertex
       0.000393 mm. The C++ parity fixture (`bake_mimic.py --fixture`) is checked by `mimic_tests.cpp`.
-- [~] Output passes `anatomy::validate` (done, 0 errors / 0 warnings in `mimic_tests.cpp`) and
-      `project::validate_character` (exercised through `gamut character-check` by the
-      `gamut_cli_body_mimic_check` CTest; graphics build).
+- [x] Output passes `anatomy::validate` (0 errors / 0 warnings in `mimic_tests.cpp`) and
+      `project::validate_character`: `gamut character-check` reports `"ok": true`, 60 joints, 8
+      sockets, 36,874 triangles, 3 LODs, 48 clips, 43 morph targets (`gamut_cli_body_mimic_check`).
 - [x] The starter clips play on it: 48 clips, 1,986 frames, every skinned vertex finite and no vertex
       deviates more than 9.7 cm from its dominant bone's rigid motion (limit 25 cm). Sockets are
       inside the body or within 5 mm of it; `Socket.Root` is the floor origin and `Socket.Back` rests
       on the plane across the shoulder blades (9 mm off the spine groove; limit 25 mm, matching the
       mannequin's 2 cm offset).
-- [~] `gamut body --model mimic [--identity body00=1,...] [--height cm]` writes a GLB that imports with
-      zero importer warnings (`gamut_cli_body_mimic` CTest).
+- [x] `gamut body --model mimic [--identity body00=1,...] [--proportion ...] [--height cm]` writes a
+      GLB that imports with zero geometry, skin and rig warnings (`gamut_cli_body_mimic`, plus
+      `_bad_identity` and `_bad_proportion` rejecting out-of-range input). The two material warnings
+      (no base colour or normal texture) are shared with the mannequin and move to M5.
 
 ### M2. Identity controls
+- [x] MHR's 68 skeleton proportions (spine, neck, shoulders, arms, hands, hips, legs, feet, every
+      finger segment per side) baked exactly. Evidence: `verify_mimic_mhr.py` section 3, worst vertex
+      0.1869 mm and joints exact against MHR torch at the limits and random values with identities;
+      C++ fixture and 3 behaviour tests in `mimic_tests.cpp`.
+- [x] MetaHuman-style pinned measurements: `mimic::solve` hits pinned cm targets (height exact,
+      others within 0.25 cm in the tested cases) while unpinned measurements follow. Evidence:
+      "pinned measurements solve like MetaHuman's body params" (4 solves, 2.45 s).
+- [ ] Interactive solve (< 50 ms per slider drag).
 - [ ] Semantic sliders (height, sex, weight, muscle, plus regional body and face sliders) derived from
       the identity space by measurement regression; each moves its own measurement by its documented
       amount while others change < 15 % of that.
@@ -183,3 +193,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   identity-driven skeleton regression, independent parity against MHR's PyTorch runtime, 10 MIMIC test
   cases (23 anatomy cases, 293,230 assertions green), licence/notice files,
   ADR-0610 and docs.
+- 2026-12-22: M2 part 1: 68 proportions (asset format 2, SHA-256 `202e7dff…`), exact hand scale,
+  `mimic::solve` with Broyden updates, `gamut body --model mimic` with `--identity`/`--proportion`,
+  limb girths measured on limb triangles only (MIMIC upper arm read 141.9 cm, now 37.7). 28 anatomy
+  cases green, 8 CLI body CTests green, clang-tidy 18.1.8 clean on changed sources.

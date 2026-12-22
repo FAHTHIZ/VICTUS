@@ -134,8 +134,18 @@ struct Slicer {
         return best_enclosing;
     }
 
+    // Joint whose skin weight dominates vertex v.
+    [[nodiscard]] int dominant(std::uint32_t v) const {
+        if (v >= body.skin_joints.size()) return -1;
+        const auto& w = body.skin_weights[v];
+        const std::size_t k = std::size_t(std::max_element(w.begin(), w.end()) - w.begin());
+        return body.skin_joints[v][k];
+    }
+
     // Largest (or smallest) girth across `steps` planes between a and b, perpendicular to `n`.
-    double extreme(V3 a, V3 b, V3 n, bool largest, int steps = 10) const {
+    // `limb` (joint indices) keeps only triangles with a vertex skinned mainly to one of them,
+    // so a limb's loop cannot merge with the torso where they touch (armpit, groin).
+    double extreme(V3 a, V3 b, V3 n, bool largest, int steps = 10, const std::vector<int>* limb = nullptr) const {
         // Only triangles spanning part of the band can cross any of its planes.
         n = norm(n);
         const double da = dot(a, n), db = dot(b, n), lo = std::min(da, db), hi = std::max(da, db);
@@ -144,7 +154,14 @@ struct Slicer {
         for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
             const double d0 = dot(of(body.positions[body.indices[t]]), n), d1 = dot(of(body.positions[body.indices[t + 1]]), n),
                          d2 = dot(of(body.positions[body.indices[t + 2]]), n);
-            if (std::max({d0, d1, d2}) >= lo && std::min({d0, d1, d2}) <= hi) tris.push_back(std::uint32_t(t));
+            if (!(std::max({d0, d1, d2}) >= lo && std::min({d0, d1, d2}) <= hi)) continue;
+            if (limb) {
+                bool on = true;
+                for (int k = 0; k < 3 && on; ++k)
+                    on = std::ranges::find(*limb, dominant(body.indices[t + std::size_t(k)])) != limb->end();
+                if (!on) continue;
+            }
+            tris.push_back(std::uint32_t(t));
         }
         double best = largest ? 0.0 : 1e30;
         for (int i = 0; i <= steps; ++i) {
@@ -180,14 +197,25 @@ Measurements measure(const Body& body) {
     m.hips_cm = float(s.extreme(on_axis(leg_l.y - 0.02), on_axis(hips.y + 0.02), up, true) * cm);
     m.neck_cm = float(s.extreme(lerp(neck, head, 0.2), lerp(neck, head, 0.8), sub(head, neck), false, 6) * cm);
 
+    const auto joints_of = [&](std::initializer_list<std::string_view> names) {
+        std::vector<int> v;
+        for (std::size_t i = 0; i < body.joints.size(); ++i)
+            for (const std::string_view n : names)
+                if (body.joints[i].name == n) v.push_back(int(i));
+        return v;
+    };
+    const std::vector<int> thigh_j = joints_of({"UpperLeg.L", "UpperLegTwist.L"});
+    const std::vector<int> shin_j = joints_of({"LowerLeg.L", "Foot.L"});
+    const std::vector<int> arm_j = joints_of({"UpperArm.L", "UpperArmTwist.L"});
+    const std::vector<int> forearm_j = joints_of({"LowerArm.L", "LowerArmTwist.L", "Hand.L"});
     const V3 knee = J("LowerLeg.L"), ankle = J("Foot.L");
-    m.thigh_cm = float(s.extreme(lerp(leg_l, knee, 0.3), lerp(leg_l, knee, 0.55), sub(knee, leg_l), true, 6) * cm);
-    m.calf_cm = float(s.extreme(lerp(knee, ankle, 0.15), lerp(knee, ankle, 0.5), sub(ankle, knee), true, 6) * cm);
-    m.ankle_cm = float(s.extreme(lerp(knee, ankle, 0.78), lerp(knee, ankle, 0.95), sub(ankle, knee), false, 6) * cm);
+    m.thigh_cm = float(s.extreme(lerp(leg_l, knee, 0.3), lerp(leg_l, knee, 0.55), sub(knee, leg_l), true, 6, &thigh_j) * cm);
+    m.calf_cm = float(s.extreme(lerp(knee, ankle, 0.15), lerp(knee, ankle, 0.5), sub(ankle, knee), true, 6, &shin_j) * cm);
+    m.ankle_cm = float(s.extreme(lerp(knee, ankle, 0.78), lerp(knee, ankle, 0.95), sub(ankle, knee), false, 6, &shin_j) * cm);
 
     const V3 shoulder = J("UpperArm.L"), elbow = J("LowerArm.L"), wrist = J("Hand.L");
-    m.upper_arm_cm = float(s.extreme(lerp(shoulder, elbow, 0.3), lerp(shoulder, elbow, 0.7), sub(elbow, shoulder), true, 6) * cm);
-    m.wrist_cm = float(s.extreme(lerp(elbow, wrist, 0.85), lerp(elbow, wrist, 0.97), sub(wrist, elbow), false, 4) * cm);
+    m.upper_arm_cm = float(s.extreme(lerp(shoulder, elbow, 0.3), lerp(shoulder, elbow, 0.7), sub(elbow, shoulder), true, 6, &arm_j) * cm);
+    m.wrist_cm = float(s.extreme(lerp(elbow, wrist, 0.85), lerp(elbow, wrist, 0.97), sub(wrist, elbow), false, 4, &forearm_j) * cm);
 
     m.shoulder_width_cm = float(len(sub(J("UpperArm.R"), shoulder)) * cm);
     m.arm_length_cm = float((len(sub(elbow, shoulder)) + len(sub(wrist, elbow))) * cm);
