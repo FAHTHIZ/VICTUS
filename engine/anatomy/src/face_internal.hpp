@@ -22,6 +22,8 @@ struct FaceFrame {
 [[nodiscard]] const FaceFrame& face_frame();
 // Welded twin of each vertex (UV seams); shared normal accumulation.
 [[nodiscard]] const std::vector<std::uint32_t>& weld_map();
+// Index count of the template's surface triangles that take part in normals (the caps after it do not).
+[[nodiscard]] std::size_t normal_index_count();
 
 // Per-body frame from the anchors: face height (metres), chin height and the head centre.
 struct BodyFace {
