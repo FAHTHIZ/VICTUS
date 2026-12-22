@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0593: Striping-free screen-space ambient occlusion
+
+**Status:** Accepted (2026-12-22). Amends the SSAO pass (`ssao.frag`, `ssao_blur.frag`).
+
+**Context.** In MARY a laminate headboard and a pillow seen from 0.5-1 m showed regular vertical bands about 8-10 screen pixels apart at any resolution. Turning SSAO off removed them. There were four causes: (1) at half resolution each AO pixel centre lies exactly on a boundary between two depth texels, so the nearest fetch rounded either way column by column, and P and its neighbour sometimes read the same texel, which made the reconstructed normal degenerate; (2) the rotation was interleaved gradient noise, which has no 4x4 period, while the blur averages one 4x4 tile; (3) the bilateral blur compared depths against the centre depth, so on a wall seen at a grazing angle it rejected every neighbour; (4) samples barely above the tangent plane counted as occluders.
+
+**Decision.**
+- Snap the AO pixel's lookup to a depth texel centre before reconstructing P and its neighbours.
+- Rotate the spiral with a 4x4 Bayer index, so the 4x4 blur sees each of the 16 rotations once.
+- Subtract an angle bias of 0.1 x |v| (about 6 degrees, as HBAO's tangent bias does) from each sample's height above the plane.
+- Weigh blur taps by their distance from the local depth plane (slope from the smaller one-sided differences) instead of from the centre depth.
+
+**Consequences.**
+- Stripe amplitude on the MARY headboard fell from 0.56 to 0.20 grey levels (0.10 with SSAO off).
+- The angle bias slightly lightens very shallow creases. Corners and contact areas are unchanged.
+- The cost is unchanged: four extra depth fetches in the blur, and one floor in the AO pass.
+
 ### ADR-0592: Probe backface weighting and bake probe bounds
 
 **Status:** Accepted (2026-12-22). Extends ADR-0056 and ADR-0133.
