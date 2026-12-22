@@ -37,6 +37,7 @@ gamut_add_module(render
         src/render_path.cpp
         src/mesh.cpp
         src/mesh_optimize.cpp
+        src/virtual_geometry.cpp
         src/strands.cpp
         src/skinning.cpp
         src/render_graph.cpp

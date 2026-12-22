@@ -25,6 +25,11 @@ The coordinator must reconcile this ledger against the actual active-session lis
 - Acknowledged at (UTC): 2026-12-22T12:03:50Z
 - Assigned role: review. Not the coordinator and submits no Kaggle jobs. Read-only check at 2026-12-22T12:03:50Z: job 25652169796d556b5a4a77d5 reports RUNNING via GetKernelSessionStatus; GPU quota used 7.1 h of 30 h this week (resets 2026-12-26T00:00Z).
 
+- Session: engine-core (Perplexity Computer task 66ef8102-b755-4e4f-9283-1e53a0905cc8; shared engine systems excluding MIMIC/anatomy: rendering, virtual geometry, physics, world, net, ECS, CI)
+- Read commit: 3dcb51ab07a42b78525b9cae233415d4c2ea970b
+- Acknowledged at (UTC): 2026-12-22T14:33:51Z
+- Assigned role: review / integration. Not the coordinator and submits no Kaggle jobs; CPU and lavapipe engine work on main. Observed: every CI build lane on main fails at `engine/anatomy/src/anatomy.cpp:166` (unused `M`, -Werror) plus clang-tidy widening casts at lines 726/760/761; left for the characters-anatomy session that owns that file.
+
 ## How other sessions use the Kaggle credential
 
 The owner stored it in the Perplexity credential vault as "Kaggle API (username + key)" (host www.kaggle.com).
