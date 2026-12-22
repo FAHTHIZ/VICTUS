@@ -406,12 +406,26 @@ vec3 env_specular(vec3 r, float roughness, vec3 p) {
 // when it lies behind the stored surface by less than the thickness plus 2% of its depth plus the
 // step length; five bisection steps refine it. Returns the history colour and, in w, a confidence
 // that fades at the screen edges, near the maximum distance and towards the roughness limit.
+// ADR-0595: per-pixel white-noise hash (Wellons' lowbias32) advanced along the R2 sequence every
+// frame: three uncorrelated numbers in [0, 1). The screen-space marches used shifted copies of one
+// interleaved-gradient pattern, nearly the same number in every dimension, so their hits and
+// misses fell on a fixed lattice that TAA's variance clip kept: a 3-pixel crosshatch on curved
+// glaze (MARY's tub, basin and toilet). White noise has no lattice and averages out under TAA.
+vec3 march_noise() {
+    uvec2 pix = uvec2(gl_FragCoord.xy);
+    uint h = pix.x * 0x9e3779b9u ^ (pix.y * 0x85ebca6bu + 0x632be5abu);
+    h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+    uint g = h * 0x2c1b3c6du + 0x297a2d39u;
+    g ^= g >> 16; g *= 0x7feb352du; g ^= g >> 15; g *= 0x846ca68bu; g ^= g >> 16;
+    vec3 u = vec3(float(h & 0xffffu), float(h >> 16), float(g & 0xffffu)) * (1.0 / 65536.0);
+    return fract(u + lighting.ssr_frame.x * vec3(0.7548777, 0.5698403, 0.6180340));
+}
+
 vec4 ssr_trace(vec3 p, vec3 r, vec3 n, float roughness) {
     vec4 sp = lighting.ssr_params;
     if (sp.x < 0.5 || roughness >= sp.w) return vec4(0.0);
     int steps = int(sp.x + 0.5);
-    vec2 q = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
-    float jitter = fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715))));
+    float jitter = march_noise().z;
     vec3 origin = p + n * 0.02;
     float t_prev = 0.0, t_hit = -1.0, t_occluded = -1.0;
     for (int i = 0; i < steps; ++i) {
@@ -472,11 +486,8 @@ vec4 ssgi_gather(vec3 p, vec3 n, vec3 fallback) {
     int rays = int(gp.x + 0.5);
     if (rays <= 0) return vec4(fallback, 0.0);
     const int kSteps = 10;
-    vec2 q = gl_FragCoord.xy + 5.588238 * lighting.ssr_frame.x;
-    const vec2 k = vec2(0.06711056, 0.00583715);
-    float u0 = fract(52.9829189 * fract(dot(q, k)));
-    float u1 = fract(52.9829189 * fract(dot(q + vec2(47.0, 17.0), k)));
-    float jitter = fract(52.9829189 * fract(dot(q + vec2(13.0, 71.0), k)));
+    vec3 un = march_noise();
+    float u0 = un.x, u1 = un.y, jitter = un.z;
     vec3 t1 = normalize(abs(n.y) < 0.999 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     vec3 t2 = cross(n, t1);
     vec3 origin = p + n * 0.03;
