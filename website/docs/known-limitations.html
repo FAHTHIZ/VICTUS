@@ -173,7 +173,7 @@
 <tr>
 <td>Gamut Anatomy (ADR-0600, ADR-0601, ADR-0603, ADR-0606)</td>
 <td>Usable</td>
-<td><code>engine/anatomy</code>: 42 sliders (33 body, 9 face) and ten presets deform one embedded 24k-triangle template through its skin weights (about 4.6 ms per body, plus about 5 ms for measurements); 60-joint skeleton, eight sockets, the starter clips, seven pose presets, tape measurements and CSV; a sculpted face and 43 ARKit-named expression shapes saved as sparse morph targets (about 11 ms, 400 KB); the importer generates LODs as for any model; live 3D preview in the Character Creator</td>
+<td><code>engine/anatomy</code>: 42 sliders (33 body, 9 face) and ten presets deform one embedded 24k-triangle template through its skin weights (about 4.6 ms per body, plus about 5 ms for measurements); 60-joint skeleton, eight sockets, the starter clips, seven pose presets, tape measurements and CSV; a sculpted face and 43 ARKit-named expression shapes saved as sparse morph targets (about 3.4 ms, 400 KB); the importer generates LODs as for any model; live 3D preview in the Character Creator</td>
 <td>The face is smooth and stylised (about 7 mm between face vertices): no eyeballs, lids, mouth opening, teeth or tongue, so the eye-look shapes and tongueOut are missing, blinks fill the socket and jawOpen does not part the lips. Not yet: age, hair on the body's own scalp, clothing.</td>
 </tr>
 <tr>
@@ -217,6 +217,12 @@
 <td>Usable</td>
 <td>Canvases, anchors, text and rich text, images, buttons, sliders, toggles, text fields, progress bars, layout, navigation, scroll views</td>
 <td>UI Editor (ADR-0193) has multi-select, group move, align, distribute and match size (ADR-0272), but resizes and re-anchors one element at a time; it has no style or theme editor and no localisation or focus-order preview, and has not been tried by a person in a moderated test; rich text has <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code>, <code>&lt;s&gt;</code> and <code>&lt;color&gt;</code> (ADR-0278: italic is synthesized, with no per-run size, font or link tags); text fields are single-line with keyboard and pointer selection, the clipboard and undo/redo (ADR-0274, ADR-0280, ADR-0287) but no touch selection handles or IME composition window, and the undo history is kept for the field being edited only; system font fallback (ADR-0498) depends on the fonts installed on the device, picks the first installed face covering a character (no locale-specific Han variant choice), skips colour emoji fonts and does not apply to the Studio's own interface</td>
+</tr>
+<tr>
+<td>Game accessibility kit (ADR-0609)</td>
+<td>Usable</td>
+<td>Text scale, subtitles with speakers, colour-vision correction and simulation (protanopia, deuteranopia, tritanopia, achromatopsia), high contrast, <code>UiAccessible</code> names with focus announcements, Luau <code>accessibility</code> library</td>
+<td>The colour filter covers the game UI only, not the 3D frame; announcements are queued for the game to speak (no operating-system screen reader bridge yet); subtitle box sizes are estimated from character counts; text scale does not resize the element rectangles, so long text needs <code>wrap</code> or room; no Studio options page, games build their own settings menu</td>
 </tr>
 <tr>
 <td>Scripting (Luau)</td>
