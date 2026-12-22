@@ -12,6 +12,7 @@
 #include "face_internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -264,8 +265,101 @@ struct Template {
     std::vector<std::uint32_t> adj_start, adj; // welded neighbours of each welded vertex (CSR)
     std::array<int, kLayoutJoints> base{}; // twist joints deform with the bone they twist
     std::array<float, kLayoutJoints> length{};
-    std::size_t open_edges{0}; // boundary edges of the welded template (its neck seam)
+    std::size_t open_edges{0}; // boundary edges of the welded template after capping (0 = closed)
+    std::size_t capped_edges{0}; // boundary edges the caps closed (the seam under the jaw)
+    std::size_t cap_begin{0};    // first index of the cap triangles (they take no part in normals)
 };
+
+// Closes the template's openings (the seam where the jaw's underside meets the neck, which showed
+// the background through a gap under the chin) with triangles between existing vertices, so no
+// vertex, UV or weight changes. Each boundary loop is ear-clipped in its Newell plane, shortest
+// diagonal first, never reusing an edge the surface already has.
+void cap_openings(Template& t) {
+    std::vector<std::uint64_t> d, und;
+    for (std::size_t i = 0; i + 2 < t.indices.size(); i += 3)
+        for (int k = 0; k < 3; ++k) {
+            const std::uint64_t a = t.weld[t.indices[i + std::size_t(k)]], b = t.weld[t.indices[i + std::size_t((k + 1) % 3)]];
+            d.push_back(a << 32 | b);
+            und.push_back(std::min(a, b) << 32 | std::max(a, b));
+        }
+    std::sort(d.begin(), d.end());
+    std::sort(und.begin(), und.end());
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> open; // a -> b without b -> a
+    for (const auto x : d)
+        if (!std::binary_search(d.begin(), d.end(), (x & 0xffffffffu) << 32 | x >> 32))
+            open.push_back({std::uint32_t(x >> 32), std::uint32_t(x & 0xffffffffu)});
+    t.capped_edges = open.size();
+    t.cap_begin = t.indices.size();
+    if (open.empty()) return;
+    std::sort(open.begin(), open.end());
+    auto next_of = [&](std::uint32_t a) -> std::int64_t {
+        auto it = std::lower_bound(open.begin(), open.end(), std::pair<std::uint32_t, std::uint32_t>{a, 0});
+        return it != open.end() && it->first == a ? std::int64_t(it->second) : -1;
+    };
+    auto has_edge = [&](std::uint64_t a, std::uint64_t b) {
+        return std::binary_search(und.begin(), und.end(), std::min(a, b) << 32 | std::max(a, b));
+    };
+    std::vector<char> used(t.vertices, 0);
+    for (const auto& [start, unused] : open) {
+        (void)unused;
+        if (used[start]) continue;
+        // Walk the loop; the cap runs against the boundary's direction.
+        std::vector<std::uint32_t> loop;
+        for (std::int64_t v = start; v >= 0 && !used[std::size_t(v)]; v = next_of(std::uint32_t(v))) {
+            used[std::size_t(v)] = 1;
+            loop.push_back(std::uint32_t(v));
+        }
+        if (loop.size() < 3) continue;
+        std::reverse(loop.begin(), loop.end());
+        Vec3 n{0, 0, 0}, c{0, 0, 0};
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            const Vec3 a = t.pos[loop[i]], b = t.pos[loop[(i + 1) % loop.size()]];
+            n = n + Vec3{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+            c = c + a;
+        }
+        const float nl = std::sqrt(math::dot(n, n));
+        if (nl < 1e-12f) continue;
+        n = n * (1.0f / nl);
+        const Vec3 ax = math::normalize(std::fabs(n.x) < 0.9f ? math::cross(n, Vec3{1, 0, 0}) : math::cross(n, Vec3{0, 1, 0}));
+        const Vec3 ay = math::cross(n, ax);
+        std::vector<std::array<float, 2>> q(loop.size());
+        for (std::size_t i = 0; i < loop.size(); ++i) q[i] = {math::dot(t.pos[loop[i]], ax), math::dot(t.pos[loop[i]], ay)};
+        auto turn = [&](std::size_t o, std::size_t a, std::size_t b) {
+            return (q[a][0] - q[o][0]) * (q[b][1] - q[o][1]) - (q[a][1] - q[o][1]) * (q[b][0] - q[o][0]);
+        };
+        std::vector<std::size_t> idx(loop.size());
+        for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+        while (idx.size() > 3) {
+            const std::size_t m = idx.size();
+            std::size_t best = m;
+            float best_len = kInf;
+            for (std::size_t k = 0; k < m; ++k) {
+                const std::size_t i0 = idx[(k + m - 1) % m], i1 = idx[k], i2 = idx[(k + 1) % m];
+                if (turn(i0, i1, i2) <= 0) continue; // reflex (the Newell normal makes the loop counter-clockwise)
+                if (has_edge(loop[i0], loop[i2])) continue;
+                bool inside = false;
+                for (const std::size_t j : idx) {
+                    if (j == i0 || j == i1 || j == i2) continue;
+                    if (turn(i0, i1, j) > 0 && turn(i1, i2, j) > 0 && turn(i2, i0, j) > 0) {
+                        inside = true;
+                        break;
+                    }
+                }
+                if (inside) continue;
+                const Vec3 e = t.pos[loop[i0]] - t.pos[loop[i2]];
+                const float len = math::dot(e, e);
+                if (len < best_len) best_len = len, best = k;
+            }
+            if (best == m) break; // degenerate loop: leave the rest open
+            const std::size_t i0 = idx[(best + m - 1) % m], i1 = idx[best], i2 = idx[(best + 1) % m];
+            t.indices.insert(t.indices.end(), {loop[i0], loop[i1], loop[i2]});
+            und.insert(std::upper_bound(und.begin(), und.end(), std::min<std::uint64_t>(loop[i0], loop[i2]) << 32 | std::max<std::uint64_t>(loop[i0], loop[i2])),
+                       std::min<std::uint64_t>(loop[i0], loop[i2]) << 32 | std::max<std::uint64_t>(loop[i0], loop[i2]));
+            idx.erase(idx.begin() + std::ptrdiff_t(best));
+        }
+        if (idx.size() == 3) t.indices.insert(t.indices.end(), {loop[idx[0]], loop[idx[1]], loop[idx[2]]});
+    }
+}
 
 template <class T> void take(std::span<const std::uint8_t>& s, T* out, std::size_t n) {
     const std::size_t bytes = n * sizeof(T);
@@ -320,6 +414,7 @@ Template load_template() {
     t.weld.resize(nv);
     for (std::size_t i = 0; i < order.size(); ++i)
         t.weld[order[i]] = (i && key(order[i]) == key(order[i - 1])) ? t.weld[order[i - 1]] : order[i];
+    cap_openings(t);
     // Welded edge graph for smoothing the deformation offsets.
     {
         std::vector<std::uint64_t> e;
@@ -450,7 +545,10 @@ void build_normals(const std::vector<Vec3>& positions, const std::vector<std::ui
     const auto& weld = tmpl().weld;
     const std::size_t nv = positions.size();
     std::vector<Vec3> acc(nv, Vec3{0, 0, 0});
-    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+    // The caps over the template's openings sit under the jaw; leaving them out keeps the jaw's
+    // own shading on its rim.
+    const std::size_t end = std::min(indices.size(), tmpl().cap_begin);
+    for (std::size_t i = 0; i + 2 < end; i += 3) {
         const std::uint32_t a = indices[i], b = indices[i + 1], c = indices[i + 2];
         const Vec3 n = math::cross(positions[b] - positions[a], positions[c] - positions[a]);
         acc[weld[a]] = acc[weld[a]] + n;
@@ -795,7 +893,8 @@ std::vector<std::string> validate(const Body& body) {
         const std::uint64_t rev = (edges[i] & 0xffffffffu) << 32 | edges[i] >> 32;
         if (!std::binary_search(edges.begin(), edges.end(), rev)) ++open;
     }
-    // The template's neck seam (the head shell overlaps the neck) is its only intended opening.
+    // The template is closed once its openings are capped (see cap_openings); allow only what the
+    // caps could not close.
     const std::size_t allowed = templ ? tmpl().open_edges : 0;
     if (open > allowed) issues.push_back(std::to_string(open) + " boundary edges (the surface has new openings)");
     if (dup) issues.push_back(std::to_string(dup) + " repeated directed edges (non-manifold)");

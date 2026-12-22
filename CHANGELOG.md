@@ -6,6 +6,10 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+### Fixed
+- Gamut Anatomy bodies no longer show a see-through gap under the chin. The template's seam between the jaw's underside and the top of the neck is closed when the template loads, with triangles between existing vertices, so vertex count, UVs and skin weights are unchanged (ear-clipped, never reusing a surface edge; the cap takes no part in vertex normals, so the jaw keeps its shading). The surface goes from 52 open edges to 4.
+- `gamut-compute submit --help` (and `-h`/`--help` anywhere) prints the usage instead of queueing a job for a workload named "--help", and a flag in the workload position is a usage error.
+
 ### Changed
 - Remote compute: `gamut-compute status` shows whether a Kaggle session is still queued or running (`remote_status`), records the queue time (`queue_seconds`), and no longer counts queue time against `--max-runtime`.
 - Networking: interest queries use a spatial grid (ADR-0594). Positions and radii are cached once per tick and each client's snapshot visits only the grid cells near its player, with the same results as the old scan of every entity. New `ServerOptions::interest_cell` (0 = median relevancy radius) and `NetDiagnostics::interest_cell` / `interest_tests`.
