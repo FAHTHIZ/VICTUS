@@ -488,6 +488,7 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             pbr.set("metallicFactor", 1.0); // the map's B channel is 0: dielectric
         }
         if (valid(part.normal_texture)) mat.set("normalTexture", tex(part.normal_texture));
+        if (part.double_sided) mat.set("doubleSided", true);
         mat.set("pbrMetallicRoughness", std::move(pbr));
         if (c[3] < 1.0f) mat.set("alphaMode", "BLEND");
         mats.push(std::move(mat));

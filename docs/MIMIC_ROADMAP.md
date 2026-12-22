@@ -13,7 +13,8 @@ run). Nothing here claims production readiness until the [release gate](#release
 ## 0. Handoff (read this first when picking the work up)
 
 Where things stand: M1 and M2 are done. In M3 the eyes (ADR-0611) and the mouth interior
-(ADR-0612, `mimic_mouth.cpp`) are done; next are the tear line, caruncle and lashes. The [progress log](#progress-log)
+(ADR-0612, `mimic_mouth.cpp`) and the lashes (ADR-0614, `mimic_lashes.cpp`) are done; next are
+the tear line and caruncle. The [progress log](#progress-log)
 is the history, newest last.
 
 - **Code.** `engine/anatomy/src/mimic.cpp` (asset load, `generate`, girths, bust),
@@ -196,7 +197,9 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       mouthSmileLeft and mouthFunnel, 4 at jawLeft; lower incisors drop 32 mm at jawOpen; upper set
       still); 24 seeds and 14 presets validate; visual review of rest, jawOpen, smile, funnel and a
       sagittal section.
-- [ ] Tear line / caruncle strip geometry and lashes (cards) attached to lids, following blinks.
+- [x] Lashes attached to the lids, following blinks (ADR-0614): 160 ribbons per eye, roots on the
+      lid margins, clear of the eyes open, at 30° gaze and blinking; validate clean.
+- [ ] Tear line / caruncle strip geometry.
 
 Design notes from the M3 survey (2026-12-22):
 - **The eye openings.** MHR's skin is one closed piece, skinned only to `Head` around the eyes.
@@ -355,3 +358,7 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M5 part 2: teeth, gum (+ normal), tongue (+ normal) and cavity maps; the cavity's
   UVs follow rim and depth. Ten textures per baked body. 40 anatomy cases green. Open in M5: lash
   material (needs the lashes, M3) and KHR material extensions in the export.
+- 2026-12-23: M3 lashes (ADR-0614): `mimic_lashes.cpp` grows 160 curled ribbons per eye from the
+  lid rims, skinned to the rim and regrown in every expression target; `BodyPart::double_sided`
+  (glTF `doubleSided`); `validate` skips open double-sided parts. 13 parts, 59,308 triangles. 41
+  anatomy cases, 910,649 assertions green. Next: tear line, caruncle, groomed brows.

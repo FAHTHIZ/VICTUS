@@ -467,7 +467,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     // and, as glTF requires, the same morph targets.
     const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
     REQUIRE(prims.size() == b.parts.size());
-    REQUIRE(prims.size() == 12);
+    REQUIRE(prims.size() == 13);
     const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
@@ -544,11 +544,11 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         const auto issues = validate(b); // the socket keeps the whole surface closed
         for (const auto& m : issues) MESSAGE(m);
         CHECK(issues.empty());
-        REQUIRE(b.parts.size() == 12);
-        const char* names[] = {"skin", "eye_socket", "eye_sclera", "eye_iris", "eye_pupil", "eye_cornea",
-                               "mouth_bag", "teeth_upper", "teeth_lower", "gum_upper", "gum_lower", "tongue"};
+        REQUIRE(b.parts.size() == 13);
+        const char* names[] = {"skin",      "eye_socket",  "eye_sclera",  "eye_iris",  "eye_pupil", "eye_cornea", "mouth_bag",
+                               "teeth_upper", "teeth_lower", "gum_upper", "gum_lower", "tongue",   "eye_lashes"};
         std::uint32_t at = 0;
-        for (std::size_t k = 0; k < 12; ++k) {
+        for (std::size_t k = 0; k < 13; ++k) {
             CHECK(b.parts[k].name == names[k]);
             CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
             CHECK(b.parts[k].index_count % 3 == 0);
@@ -715,7 +715,7 @@ TEST_CASE("MIMIC: the mouth has teeth, gums and a tongue that stay out of the li
     for (const std::uint64_t seed : {0ull, 19ull}) {
         INFO("seed " << seed);
         const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
-        REQUIRE(b.parts.size() == 12);
+        REQUIRE(b.parts.size() == 13);
         const int head = joint(b, "Head"), jaw = joint(b, "Jaw");
         // Rigid binding: upper teeth/gum to the head, lower teeth/gum and tongue to the jaw.
         for (std::size_t pi = 7; pi < 12; ++pi)
@@ -1491,4 +1491,91 @@ TEST_CASE("MIMIC: baked materials texture the skin and eyes and embed in the GLB
     CHECK(m0.find("normalTexture"));
     CHECK(m0.find("occlusionTexture"));
     CHECK(pbr->find("baseColorFactor")->as_array()[0].as_float() == doctest::Approx(1.0f));
+}
+
+TEST_CASE("MIMIC: eyelashes grow from the lid margins, clear the eyes and turn with a blink") {
+    for (const std::uint64_t seed : {0ull, 19ull}) {
+        CAPTURE(seed);
+        Body b = mimic::generate(seed ? mimic::random(seed).resolve() : mimic::Design{}.resolve());
+        const BodyPart* lashes = nullptr;
+        const BodyPart* sclera = nullptr;
+        for (const BodyPart& p : b.parts) {
+            if (p.name == "eye_lashes") lashes = &p;
+            if (p.name == "eye_sclera") sclera = &p;
+        }
+        REQUIRE(lashes);
+        REQUIRE(sclera);
+        CHECK(lashes->double_sided);
+        CHECK(lashes->index_count == 2u * 160u * 8u * 3u);
+        CHECK(validate(b).empty());
+        std::uint32_t v0 = ~0u, v1 = 0;
+        for (std::uint32_t i = 0; i < lashes->index_count; ++i) {
+            v0 = std::min(v0, b.indices[lashes->first_index + i]);
+            v1 = std::max(v1, b.indices[lashes->first_index + i]);
+        }
+        CHECK(v1 + 1 == b.positions.size());
+        CHECK(v1 + 1 - v0 == 2u * 160u * 10u);
+        // Eye centres and radius from the sclera (front-most and back-most z per side).
+        Vec3 c[2]{};
+        float r[2]{};
+        for (int side = 0; side < 2; ++side) {
+            Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+            for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+                const Vec3 p = b.positions[b.indices[sclera->first_index + i]];
+                if ((p.x >= 0) != (side == 0)) continue;
+                lo = math::min(lo, p), hi = math::max(hi, p);
+            }
+            c[side] = (lo + hi) * 0.5f;
+            r[side] = 0.5f * (hi.y - lo.y);
+        }
+        const auto inside_eye = [&](const std::vector<Vec3>& pos) {
+            int bad = 0;
+            for (std::uint32_t v = v0; v <= v1; ++v) {
+                const int side = pos[v].x >= 0 ? 0 : 1;
+                bad += math::length(pos[v] - c[side]) < r[side];
+            }
+            return bad;
+        };
+        CHECK(inside_eye(b.positions) == 0);
+        // Upper lashes reach 7-14 mm from their root on the mean body and point forward.
+        float longest = 0;
+        for (std::uint32_t v = v0; v + 9 <= v1; v += 10) longest = std::max(longest, math::length(b.positions[v + 8] - b.positions[v]));
+        CHECK(longest > 0.007f);
+        CHECK(longest < 0.016f);
+        const std::vector<Expression> ex = expressions(b);
+        for (const char* name : {"eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeSquintRight"}) {
+            CAPTURE(name);
+            const Expression* x = nullptr;
+            for (const Expression& e : ex)
+                if (e.name == name) x = &e;
+            REQUIRE(x);
+            CHECK(std::is_sorted(x->indices.begin(), x->indices.end()));
+            std::vector<Vec3> moved = b.positions;
+            int lash_rows = 0;
+            for (std::size_t i = 0; i < x->indices.size(); ++i) {
+                moved[x->indices[i]] = moved[x->indices[i]] + x->position_deltas[i];
+                lash_rows += x->indices[i] >= v0;
+            }
+            CHECK(lash_rows > 500);
+            CHECK(inside_eye(moved) == 0);
+        }
+        // A closed upper lid turns its lashes down: the mean tip-minus-root y goes negative.
+        const Expression* blink = nullptr;
+        for (const Expression& e : ex)
+            if (e.name == "eyeBlinkLeft") blink = &e;
+        REQUIRE(blink);
+        std::vector<Vec3> moved = b.positions;
+        for (std::size_t i = 0; i < blink->indices.size(); ++i) moved[blink->indices[i]] = moved[blink->indices[i]] + blink->position_deltas[i];
+        // Side of the left eye: the one whose upper lashes move most.
+        float rest_dy[2]{}, closed_dy[2]{};
+        for (int side = 0; side < 2; ++side)
+            for (int l = 0; l < 120; ++l) {
+                const std::uint32_t v = v0 + std::uint32_t(side * 1600 + l * 10);
+                rest_dy[side] += b.positions[v + 8].y - b.positions[v].y;
+                closed_dy[side] += moved[v + 8].y - moved[v].y;
+            }
+        const int s = std::abs(closed_dy[0] - rest_dy[0]) > std::abs(closed_dy[1] - rest_dy[1]) ? 0 : 1;
+        CHECK(rest_dy[s] > 0);
+        CHECK(closed_dy[s] < 0.3f * rest_dy[s]);
+    }
 }

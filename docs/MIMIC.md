@@ -288,7 +288,8 @@ sanitizers).
 
 ## Limits
 
-- No lashes, tear line or caruncle yet (M3). The eye-look and tongue shapes are not in the ARKit
+- Eyelashes are lid-margin ribbons (ADR-0614, 160 per eye, double-sided, fixed dark colour); no
+  tear line or caruncle yet (M3). The eye-look and tongue shapes are not in the ARKit
   list; the eye joints aim the eyes, and the tongue does not move yet (M4).
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower

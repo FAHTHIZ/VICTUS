@@ -16,6 +16,7 @@
 #include "gamut/anatomy/mimic.hpp"
 #include "face_internal.hpp"
 #include "measure_internal.hpp"
+#include "lashes_internal.hpp"
 #include "mouth_internal.hpp"
 
 #include <algorithm>
@@ -727,6 +728,19 @@ bool has_eyes(const Body& body) {
     return !body.parts.empty() && body.parts.size() > 1 && body.parts[1].name == "eye_socket";
 }
 
+// The lash rig (ADR-0614): each eye's rim and its eyeball on this body.
+detail::LashRig lash_rig(const Body& body) {
+    const EyeRig& R = eye_rig();
+    detail::LashRig L;
+    for (int side = 0; side < 2; ++side) {
+        const EyeShape e = body_eye(body, side, R);
+        L.rim[std::size_t(side)] = R.rim[std::size_t(side)];
+        L.centre[std::size_t(side)] = e.c;
+        L.radius[std::size_t(side)] = e.r;
+    }
+    return L;
+}
+
 // Gaze directions sampled over the cone kGaze around f (the rest gaze first).
 const std::vector<Vec3>& gazes() {
     static const std::vector<Vec3> g = [] {
@@ -1081,6 +1095,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
     }
     eye_expressions(body, out);
     if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
+    if (has_eyes(body) && eye_rig().ok) detail::mimic_lash_expressions(body, lash_rig(body), out);
     return out;
 }
 } // namespace detail
@@ -1143,6 +1158,7 @@ std::vector<Expression> facs(const Body& body) {
     }
     eye_expressions(body, out);
     if (detail::mimic_has_mouth(body)) detail::mimic_mouth_expressions(body, mouth_rig(), out);
+    if (has_eyes(body) && eye_rig().ok) detail::mimic_lash_expressions(body, lash_rig(body), out);
     return out;
 }
 
@@ -1513,6 +1529,7 @@ Body generate(const Params& params) {
     Body body = detail::mimic_generate_skin(params);
     add_eyes(body);
     if (has_eyes(body)) detail::mimic_add_mouth(body, mouth_rig());
+    if (has_eyes(body) && eye_rig().ok) detail::mimic_add_lashes(body, lash_rig(body));
     body.stats.vertices = std::uint32_t(body.positions.size());
     body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;
