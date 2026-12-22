@@ -49,8 +49,52 @@ are clamped to MHR's limits. Two conventions come straight from MHR:
 - Finger `<finger>k_length` and `foot_length` are negative-is-longer: `l_index2_length +0.2`
   shortens the knuckle-1-to-2 bone by 2 mm, `foot_length +0.1` shortens the foot by 8.5 mm.
 
+One range is a Gamut extension: MHR pins `scale_ankle_height` at 0; the bake opens it to ±0.1 so the
+foot-length slider can keep the ankle where it is (the verifier covers it like every other
+proportion).
+
 `l_hands`/`r_hands` scale the whole hand (and finger joints) about the wrist by \(2^s\), exactly as
 MHR does, with a baked blend band at the wrist.
+
+### Local girths
+
+MHR's identity space cannot change the neck, upper arm, calf or ankle on their own (each moves the
+whole body), so `p.girth[mimic::Girth::Thigh]` and its siblings (neck, upper arm, forearm, wrist,
+thigh, calf, ankle; `mimic::girth_names()`) scale the surface radially about the limb bone, both
+sides, as a fraction of the radius (−0.3 to +0.5). The effect is the vertex's skin weight on that
+limb (smoothly saturated) times a window along the bone (a raised-cosine bump over the tape's span,
+or for the neck a plateau with cosine ramps), so the surface stays smooth and the joints do not
+move. A girth moves its own tape by the requested amount and every other measurement by 0-1 %.
+
+### Sliders, presets and Generate
+
+`mimic::Sliders` holds 28 creator sliders (`mimic::sliders()` lists name, label, group, unit and
+range; positive is always bigger or longer). `mimic::from_sliders(sliders, base)` adds them to a
+raw `Params`:
+
+| Group | Sliders |
+|---|---|
+| Body (−1..1) | `frame` (feminine to masculine), `fullness`, `muscle`, `bust`, `seat`, `torso_depth`, `knees`: humanoit's identity recipes (`third_party/humanoit`, MIT) |
+| Measurements (cm) | `chest`, `waist`, `hips` (identity only, the other measurements and height held), `shoulder_width` (identity and proportions, everything but height held), `arm_length`, `inside_leg`, `torso_length` (proportions only, the other lengths held, height follows), `neck`, `upper_arm`, `wrist`, `thigh`, `calf`, `ankle` (local girths, calibrated on the mean body) |
+| Lengths | `hand_size` (%), `foot_length` (cm, ankle height held), `thumb_length` ... `pinky_length` (cm, both sides); `forearm` (% girth) |
+
+Directions for the measurement sliders are a central-difference Jacobian at the mean body, worked out
+once on first use (about 0.7 s); after that `from_sliders` is microseconds. Measured on the mean
+body: each measurement slider moves its own tape to within 6 % of the requested centimetres, and no
+other measurement moves more than 15 % of that (shoulder width 7 %, arm length 14 %, the local girths
+0-1 %).
+
+`mimic::presets()` has 14 starting points (`mean`, `average_male`, `average_female`,
+`athletic_male`, `athletic_female`, `heavy_male`, `heavy_female`, `slim_male`, `slim_female`,
+`bodybuilder`, `tall_lean`, `petite`, `stocky`, `long_limbed`). `mimic::random(seed, spread)` is a
+reproducible Generate: identity components drawn from \(N(0, 0.8\,\mathrm{spread})\) and clamped to
+±2.5σ, plus small symmetric proportion changes.
+
+A `mimic::Design` (raw params plus sliders) saves as `.gbody` text (`mimic::write_text`,
+`mimic::parse_text`): a `model mimic` line, then `height`, `identity.<name>`, `proportion.<name>`,
+`girth.<name>` and `slider.<name>` lines with only non-default values. Unknown keys are errors with
+the line number. Mannequin `.gbody` files still load in `gamut body`, which picks the model from the
+file.
 
 ### Pinned measurements (MetaHuman-style)
 
@@ -75,7 +119,10 @@ From the command line:
 ```sh
 gamut body --model mimic --identity body00=1,head02=-1 --proportion uparms=0.3,r_hands=0.1 \
            --height 181 --expression smile --out hero.glb --measure -
-gamut body --model mimic --list      # identity names, proportions with ranges, poses, expressions
+gamut body --model mimic --slider frame=0.4,waist=-3,calf=2,index_length=0.3 --out a.glb
+gamut body --model mimic --preset athletic_female --seed 7 --spread 0.5 --save-design me.gbody --out b.glb
+gamut body --params me.gbody --out c.glb   # "model mimic" in the file selects MIMIC
+gamut body --model mimic --list      # identity names, proportions, girths, sliders, presets, poses, expressions
 ```
 
 `body.model` is `Model::Mimic` and `body.model_scale` records the height scale that was applied.
@@ -93,7 +140,7 @@ python3 tools/anatomy/bake_mimic.py --assets mhr            # needs NumPy only
 ```
 
 The bake checks both `.npz` inputs against pinned SHA-256 digests and is deterministic: the
-committed asset has SHA-256 `202e7dff9b1740de9d3c45523b9b31ec0a29d1bdf559c1fa2533cffe687010e9`
+committed asset has SHA-256 `471f6dad0ab3a16bfd7959f86112834a4e0c461baf782743d924fac243624a92`
 and a rebuild must reproduce it byte for byte. `--report` prints joints and shape statistics.
 
 The bake:
@@ -142,7 +189,7 @@ reference") covers six proportions, including a finger segment and a hand scale.
 
 ### Unit tests
 
-`gamut_anatomy_tests` (14 MIMIC cases): topology and names; the default body passes
+`gamut_anatomy_tests` (20 MIMIC cases): topology and names; the default body passes
 `anatomy::validate` with a closed surface, is floored and has its eyes in the sockets; parity
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
@@ -150,7 +197,10 @@ surface closed; every starter pose skins to finite positions, nothing more than 
 floor and the hands within 8 cm of the forearm height; the GLB carries 19,455 vertices, 43 morph targets, 60 joints and the
 starter clips; proportions lengthen the bones they name, per finger and per side; extreme
 proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
-pinned measurements solve within tolerance; and generation and expressions stay inside their time budgets (skipped under
+pinned measurements solve within tolerance; measurement sliders hit their own tape with little leak;
+local girths move only their limb; length sliders lengthen what they name; body sliders at both
+extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
+every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers).
 
 ## Limits
@@ -160,8 +210,12 @@ sanitizers).
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - No pose correctives, so deep bends lose volume (visible in a squat) (M6).
 - LOD1 only (M7). The importer still builds LODs for exported GLBs.
-- Semantic sliders with positive-is-longer units, sex/muscle/fat globals, presets, seeded Generate
-  and `.gbody` storage are still M2. The solver is too slow for live dragging.
+- `bust` is weak (about 1 cm of chest across its range) and the mean body leans male; a stronger
+  sex/bust control is still M2 work. Girths are symmetric (no per-side girth yet).
+- Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
+  under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
+- `mimic::solve` is too slow for live dragging (about 0.6 s per solve); the sliders are the
+  interactive path.
 - Exported MIMIC GLBs have no skin textures, so the importer reports two material warnings, the same
   as mannequin bodies (M5).
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

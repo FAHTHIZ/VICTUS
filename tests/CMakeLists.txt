@@ -364,8 +364,8 @@ set_tests_properties(gamut_cli_body_face PROPERTIES LABELS "cli" FIXTURES_REQUIR
     PASS_REGULAR_EXPRESSION "\"ok\": true.*\"lods\": [1-9].*\"morph_targets\": 43")
 # MIMIC Human (ADR-0610): the scan-derived body through the same writer, importer and checks.
 add_test(NAME gamut_cli_body_mimic COMMAND gamut_cli body --model mimic --identity body00=1,head02=-1
-    --proportion uparms=0.3,r_hands=0.1,l_index2_length=-0.2 --height 181
-    --expression smile --out ${CMAKE_BINARY_DIR}/test_output/mimic.glb)
+    --proportion uparms=0.3,r_hands=0.1,l_index2_length=-0.2 --slider frame=0.4,waist=-3,calf=2,index_length=0.3
+    --height 181 --expression smile --out ${CMAKE_BINARY_DIR}/test_output/mimic.glb)
 set_tests_properties(gamut_cli_body_mimic PROPERTIES LABELS "cli" FIXTURES_SETUP mimic_body
     PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, 36874 triangles, 48 clips, 1\\.810 m tall"
     FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
@@ -376,6 +376,17 @@ add_test(NAME gamut_cli_body_mimic_bad_identity COMMAND gamut_cli body --model m
 set_tests_properties(gamut_cli_body_mimic_bad_identity PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 add_test(NAME gamut_cli_body_mimic_bad_proportion COMMAND gamut_cli body --model mimic --proportion uparms=3 --out x.glb)
 set_tests_properties(gamut_cli_body_mimic_bad_proportion PROPERTIES LABELS "cli" WILL_FAIL TRUE)
+# Presets, seeded Generate and .gbody designs (the file selects the MIMIC model by itself).
+add_test(NAME gamut_cli_body_mimic_design COMMAND gamut_cli body --model mimic --seed 42 --slider waist=-2
+    --save-design ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody --measure -)
+set_tests_properties(gamut_cli_body_mimic_design PROPERTIES LABELS "cli" FIXTURES_SETUP mimic_design
+    PASS_REGULAR_EXPRESSION "measurement,cm.*waist," FAIL_REGULAR_EXPRESSION "warning")
+add_test(NAME gamut_cli_body_mimic_design_load COMMAND gamut_cli body ${CMAKE_BINARY_DIR}/test_output/mimic_seed.gbody
+    --preset athletic_female --out ${CMAKE_BINARY_DIR}/test_output/mimic_design.glb)
+set_tests_properties(gamut_cli_body_mimic_design_load PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_design
+    PASS_REGULAR_EXPRESSION "mimic_design\\.glb: 60 joints, 36874 triangles" FAIL_REGULAR_EXPRESSION "warning:")
+add_test(NAME gamut_cli_body_mimic_bad_slider COMMAND gamut_cli body --model mimic --slider waist=40 --out x.glb)
+set_tests_properties(gamut_cli_body_mimic_bad_slider PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 # `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight
 # outside 0..1 is an error, not a silently neutral face.
 add_test(NAME gamut_cli_body_expression COMMAND gamut_cli body --preset average_female --expression jawOpen=0.4,mouthSmileLeft=1 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/smile.glb)

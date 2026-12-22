@@ -536,6 +536,70 @@ std::vector<Expression> facs(const Body& body) {
     return out;
 }
 
+namespace {
+
+// Local girths: P += k * w(p) * window(t) * (P - axis(t)), where t is the position along the
+// bone a -> b, w(p) a smooth saturation of the vertex's skin weight on the limb's joints (full
+// effect wherever the limb clearly owns the vertex) and window(t) a window over the tape
+// measurement's span (a raised-cosine bump, or a plateau with cosine ramps). Both factors are C1, so the surface has no ledges; the cm
+// sliders calibrate the resulting gain. Both sides, joints unchanged.
+void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, std::vector<Vec3>& P,
+                  const std::array<Vec3, kLayoutJoints>& J) {
+    struct Spec {
+        const char* a;
+        const char* b;
+        std::array<const char*, 3> joints;
+        float centre, flat, ramp; // plateau centre +/- flat, then a cosine ramp, in bone lengths
+    };
+    static constexpr Spec kSpecs[kGirthCount] = {
+        {"Neck", "Head", {"Neck", nullptr, nullptr}, 0.5f, 0.35f, 0.3f},
+        {"UpperArm", "LowerArm", {"UpperArm", "UpperArmTwist", nullptr}, 0.5f, 0.0f, 0.6f},
+        {"LowerArm", "Hand", {"LowerArm", "LowerArmTwist", nullptr}, 0.4f, 0.0f, 0.5f},
+        {"LowerArm", "Hand", {"LowerArm", "LowerArmTwist", "Hand"}, 0.9f, 0.0f, 0.3f},
+        {"UpperLeg", "LowerLeg", {"UpperLeg", "UpperLegTwist", nullptr}, 0.5f, 0.0f, 0.45f},
+        {"LowerLeg", "Foot", {"LowerLeg", nullptr, nullptr}, 0.35f, 0.0f, 0.5f},
+        {"LowerLeg", "Foot", {"LowerLeg", "Foot", nullptr}, 0.85f, 0.0f, 0.25f},
+    };
+    const auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    for (std::size_t g = 0; g < kGirthCount; ++g) {
+        const float k = std::isfinite(girth[g]) ? std::clamp(girth[g], -0.3f, 0.5f) : 0.0f;
+        if (k == 0.0f) continue;
+        const Spec& sp = kSpecs[g];
+        const bool sided = g != std::size_t(Girth::Neck);
+        for (int side = 0; side < (sided ? 2 : 1); ++side) {
+            const auto name = [&](const char* n) {
+                return sided ? std::string(n) + (side == 0 ? ".L" : ".R") : std::string(n);
+            };
+            const Vec3 a = J[std::size_t(layout_index(name(sp.a)))], b = J[std::size_t(layout_index(name(sp.b)))];
+            const Vec3 ab = b - a;
+            const float len2 = math::dot(ab, ab);
+            if (len2 < 1e-10f) continue;
+            std::array<int, 3> js{-1, -1, -1};
+            for (std::size_t i = 0; i < 3; ++i)
+                if (sp.joints[i]) js[i] = layout_index(name(sp.joints[i]));
+            for (std::uint32_t p = 0; p < A.np; ++p) {
+                float w = 0;
+                for (std::size_t s = 0; s < 4; ++s) {
+                    const int j = int(A.joints[p][s]);
+                    if (j == js[0] || j == js[1] || j == js[2]) w += A.weights[p][s];
+                }
+                if (w <= 0.0f) continue;
+                const float t = math::dot(P[p] - a, ab) / len2;
+                const float x = (std::abs(t - sp.centre) - sp.flat) / sp.ramp;
+                if (x >= 1.0f) continue;
+                const float win = x <= 0.0f ? 1.0f : 0.5f + 0.5f * std::cos(3.14159265f * x);
+                const Vec3 axis = a + ab * std::clamp(t, 0.0f, 1.0f);
+                P[p] = P[p] + (P[p] - axis) * (k * smooth(w / 0.6f) * win);
+            }
+        }
+    }
+}
+
+} // namespace
+
 Body generate(const Params& params) {
     const auto t0 = std::chrono::steady_clock::now();
     const Asset& A = asset();
@@ -593,6 +657,7 @@ Body generate(const Params& params) {
                 J[std::size_t(j)] = wrist + (J[std::size_t(j)] - wrist) * (1.0f + k);
         }
     }
+    apply_girths(A, params.girth, P, J);
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);

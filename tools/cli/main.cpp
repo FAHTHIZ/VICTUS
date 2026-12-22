@@ -458,6 +458,10 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("model", "base model: mannequin (sliders and presets) or mimic (MIMIC Human, docs/MIMIC.md)", "mannequin")
         .option("identity", "MIMIC Human identity components, e.g. body00=1.2,head03=-0.5 (see --list --model mimic)")
         .option("proportion", "MIMIC Human skeletal proportions in MHR units, e.g. uparms=0.5,r_hands=0.1 (see --list --model mimic)")
+        .option("seed", "MIMIC Human: start from a random but plausible body with this seed (Generate)")
+        .option("spread", "MIMIC Human: how far --seed strays from the mean, 0 .. 2", "1")
+        .option("save-design", "MIMIC Human: also write the design as .gbody text to this file")
+        .option("slider", "MIMIC Human creator sliders in their units, e.g. frame=0.5,waist=-4,index_length=0.3 (see --list --model mimic)")
         .option("preset", "start from a preset (see --list)")
         .option("set", "comma-separated overrides, e.g. muscle=0.5,waist=-0.3")
         .option("sex", "0 female .. 1 male")
@@ -475,16 +479,33 @@ int cmd_body(const std::vector<std::string>& a) {
     const std::string base_model = p.get("model");
     if (base_model != "mannequin" && base_model != "mimic")
         return error(std::format("unknown model '{}' (mannequin or mimic)", base_model));
-    const bool mimic_model = base_model == "mimic";
-    if (mimic_model && (p.has("preset") || p.has("set") || p.has("params") || p.has("sex")))
-        return error("--model mimic takes --identity and --height; presets, sliders and --sex are mannequin options");
-    if (!mimic_model && (p.has("identity") || p.has("proportion"))) return error("--identity and --proportion need --model mimic");
+    std::string text;
+    if (p.has("params")) {
+        auto t = fs::read_text(fs::Path(p.get("params")));
+        if (!t) return error(t.error().message);
+        text = t.value();
+    }
+    // A MIMIC design file selects the MIMIC model by itself.
+    const bool mimic_text = !text.empty() && anatomy::mimic::is_mimic_text(text);
+    const bool mimic_model = base_model == "mimic" || mimic_text;
+    if (mimic_model && (p.has("set") || p.has("sex")))
+        return error("--set and --sex are mannequin options; MIMIC Human takes --slider, --identity, --proportion and --height");
+    if (mimic_model && !text.empty() && !mimic_text) return error("this parameter file is a mannequin body (no 'model mimic' line)");
+    if (!mimic_model && (p.has("identity") || p.has("proportion") || p.has("slider") || p.has("seed") || p.has("save-design")))
+        return error("--identity, --proportion, --slider, --seed and --save-design need --model mimic");
     if (p.has("list") && mimic_model) {
         std::printf("MIMIC Human identity components (raw, about unit variance; -3 .. 3 covers the population):\n ");
         for (const auto n : anatomy::mimic::identity_names()) std::printf(" %s", std::string(n).c_str());
         std::printf("\nMIMIC Human proportions (MHR units and limits; finger and foot lengths are negative-is-longer):\n");
         for (const auto& pr : anatomy::mimic::proportions())
             if (pr.max > pr.min) std::printf("  %-20s %6.2f .. %.2f\n", std::string(pr.name).c_str(), double(pr.min), double(pr.max));
+        std::printf("MIMIC Human presets:\n");
+        for (const auto& pr : anatomy::mimic::presets())
+            std::printf("  %-18s %s\n", std::string(pr.id).c_str(), std::string(pr.label).c_str());
+        std::printf("MIMIC Human sliders (added to identity and proportions; positive is bigger or longer):\n");
+        for (const auto& sl : anatomy::mimic::sliders())
+            std::printf("  %-15s %-13s %6.2f .. %-6.2f %-3s %s\n", std::string(sl.name).c_str(), std::string(sl.group).c_str(), double(sl.min),
+                        double(sl.max), std::string(sl.unit).c_str(), std::string(sl.label).c_str());
         std::printf("poses:\n");
         for (const auto& po : anatomy::poses()) std::printf("  %-18s %s\n", std::string(po.id).c_str(), std::string(po.label).c_str());
         std::printf("expressions:\n");
@@ -511,16 +532,10 @@ int cmd_body(const std::vector<std::string>& a) {
     }
     if (!p.has("out") && !p.has("measure")) return error("--out or --measure is required\n" + p.help());
     anatomy::BodyParams params;
-    if (p.has("preset")) {
+    if (p.has("preset") && !mimic_model) {
         const auto* pr = anatomy::find_preset(p.get("preset"));
         if (!pr) return error(std::format("unknown preset '{}' (see gamut body --list)", p.get("preset")));
         params = pr->params;
-    }
-    std::string text;
-    if (p.has("params")) {
-        auto t = fs::read_text(fs::Path(p.get("params")));
-        if (!t) return error(t.error().message);
-        text = t.value();
     }
     if (p.has("set")) {
         std::string list = p.get("set");
@@ -528,7 +543,7 @@ int cmd_body(const std::vector<std::string>& a) {
         std::ranges::replace(list, '=', ' ');
         text += "\n" + list;
     }
-    if (!text.empty()) {
+    if (!text.empty() && !mimic_model) {
         // Start from the chosen preset; the file and --set override it line by line.
         std::string full = anatomy::write_params(params) + "\n" + text;
         auto r = anatomy::parse_params(full);
@@ -574,6 +589,39 @@ int cmd_body(const std::vector<std::string>& a) {
     if (p.has("height")) params.height_cm = std::stof(p.get("height"));
     anatomy::mimic::Params mimic_params;
     if (mimic_model) {
+        // Design order: preset or --seed, then the design file, then the flags.
+        anatomy::mimic::Design design;
+        if (p.has("preset")) {
+            const auto* pr = anatomy::mimic::find_preset(p.get("preset"));
+            if (!pr) return error(std::format("unknown MIMIC preset '{}' (see gamut body --list --model mimic)", p.get("preset")));
+            design = pr->design;
+        }
+        if (p.has("seed")) {
+            if (p.has("preset")) return error("--seed and --preset both choose the starting body; use one");
+            char* stop = nullptr;
+            const std::string seed = p.get("seed"), spread = p.get("spread");
+            const unsigned long long n = std::strtoull(seed.c_str(), &stop, 10);
+            if (seed.empty() || *stop != 0) return error("--seed must be a whole number");
+            const float k = std::strtof(spread.c_str(), &stop);
+            if (spread.empty() || *stop != 0 || !(k >= 0.0f && k <= 2.0f)) return error("--spread must be 0 .. 2");
+            design = anatomy::mimic::random(std::uint64_t(n), k);
+        }
+        if (!text.empty()) {
+            const auto r = anatomy::mimic::parse_text(text);
+            for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+            // The file's values override the preset or seed; zero values in the file are absent.
+            const anatomy::mimic::Design& f = r.design;
+            for (std::size_t i = 0; i < f.raw.identity.size(); ++i)
+                if (f.raw.identity[i] != 0.0f) design.raw.identity[i] = f.raw.identity[i];
+            for (std::size_t i = 0; i < f.raw.proportions.size(); ++i)
+                if (f.raw.proportions[i] != 0.0f) design.raw.proportions[i] = f.raw.proportions[i];
+            for (std::size_t i = 0; i < f.raw.girth.size(); ++i)
+                if (f.raw.girth[i] != 0.0f) design.raw.girth[i] = f.raw.girth[i];
+            for (std::size_t i = 0; i < f.sliders.value.size(); ++i)
+                if (f.sliders.value[i] != 0.0f) design.sliders.value[i] = f.sliders.value[i];
+            if (f.raw.height_cm != 0.0f) design.raw.height_cm = f.raw.height_cm;
+        }
+        mimic_params = design.raw;
         if (p.has("height")) {
             mimic_params.height_cm = params.height_cm;
             if (!(mimic_params.height_cm >= 120.0f && mimic_params.height_cm <= 240.0f))
@@ -613,11 +661,27 @@ int cmd_body(const std::vector<std::string>& a) {
                            [&](std::size_t i, const std::string& key, float v) -> std::optional<std::string> {
                                const auto& pr = anatomy::mimic::proportions()[i];
                                if (!(v >= pr.min && v <= pr.max))
-                                   return std::format("proportion '{}' must be {} .. {} (MHR's limits)", key, pr.min, pr.max);
+                                   return std::format("proportion '{}' must be {} .. {} (its validated range)", key, pr.min, pr.max);
                                mimic_params.proportions[i] = v;
                                return std::nullopt;
                            }))
             return error(*e);
+        anatomy::mimic::Sliders sliders = design.sliders;
+        if (auto e = parse("slider", anatomy::mimic::sliders(), [](const anatomy::mimic::SliderInfo& n) { return n.name; },
+                           [&](std::size_t i, const std::string& key, float v) -> std::optional<std::string> {
+                               const auto& sl = anatomy::mimic::sliders()[i];
+                               if (!(v >= sl.min && v <= sl.max)) return std::format("slider '{}' must be {} .. {} {}", key, sl.min, sl.max, sl.unit);
+                               sliders.value[i] = v;
+                               return std::nullopt;
+                           }))
+            return error(*e);
+        design.raw = mimic_params;
+        design.sliders = sliders;
+        if (p.has("save-design")) {
+            if (auto st = fs::write_text_atomic(fs::Path(p.get("save-design")), anatomy::mimic::write_text(design)); !st)
+                return error(st.error().message);
+        }
+        mimic_params = design.resolve();
     }
     const anatomy::Body body = mimic_model ? anatomy::mimic::generate(mimic_params) : anatomy::generate(params);
     for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
