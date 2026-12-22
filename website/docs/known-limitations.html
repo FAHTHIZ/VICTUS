@@ -291,6 +291,12 @@
 <td>Builds the engine on the runner (no release binaries yet); Linux only; no GPU screenshot tests, other platforms or store publishing</td>
 </tr>
 <tr>
+<td>Git LFS file locks (ADR-0608)</td>
+<td>Usable</td>
+<td>Version Control &gt; File Locks and <code>gamut lock</code> list, take and release Git LFS locks on the remote (<code>git lfs locks/lock/unlock</code>), with yours and other people's told apart and changed files held by someone else marked</td>
+<td>Needs git-lfs and a lock-capable LFS server; files are not made read-only (no <code>lockable</code> attributes), so Studio warns but does not stop you editing a file someone else holds; the list refreshes on demand, not live</td>
+</tr>
+<tr>
 <td>Studio keyboard shortcuts (ADR-0582)</td>
 <td>Usable</td>
 <td>Edit &gt; Preferences &gt; Keyboard Shortcuts rebinds 20 global Studio commands (two chords each: play, save, undo/redo, duplicate, delete, frame, drop to floor, hide, gizmo tools, interface size, help, command search) by pressing the keys; clashes are listed; menus and the command search show the current keys; saved per user in <code>studio_preferences.json</code></td>
