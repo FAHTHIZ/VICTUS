@@ -317,6 +317,19 @@ void select_clusters(const VirtualGeometry& vg, const ClusterView& view, std::ve
     if (stats) *stats = st;
 }
 
+std::size_t cluster_runs(const VirtualGeometry& vg, std::span<const std::uint32_t> selection, std::uint32_t index_base,
+                         std::vector<ClusterRun>& out) {
+    std::size_t triangles = 0;
+    for (std::uint32_t id : selection) {
+        const VirtualCluster& c = vg.clusters[id];
+        triangles += c.triangle_count();
+        const std::uint32_t first = index_base + c.first_index;
+        if (!out.empty() && out.back().first_index + out.back().index_count == first) out.back().index_count += c.index_count;
+        else out.push_back({first, c.index_count});
+    }
+    return triangles;
+}
+
 void gather_cluster_indices(const VirtualGeometry& vg, std::span<const std::uint32_t> selection,
                             std::vector<std::uint32_t>& out) {
     for (std::uint32_t id : selection) {

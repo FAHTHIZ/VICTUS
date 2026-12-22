@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <memory>
 #include <vector>
 
 namespace gamut::render {
@@ -81,6 +82,8 @@ struct MorphTarget {
 // Most morph targets per mesh (ARKit faces use 52; glTF has no limit).
 inline constexpr std::uint32_t kMaxMorphTargets = 256;
 
+struct VirtualGeometry;
+
 struct MeshData {
     std::vector<Vertex3D> vertices;
     std::vector<std::uint32_t> indices; // triangle list, counter-clockwise front faces (LOD 0)
@@ -92,6 +95,10 @@ struct MeshData {
     // "weights", zeros when absent).
     std::vector<MorphTarget> morphs;
     std::vector<float> morph_weights;
+    // Optional cluster hierarchy over `vertices` (ADR-0701, build_virtual_geometry). When set and
+    // valid for this mesh, the renderer draws a per-view cluster cut instead of `lods`. Shared and
+    // immutable so copies of the mesh do not duplicate it. Not kept by append().
+    std::shared_ptr<const VirtualGeometry> virtual_geometry;
     [[nodiscard]] math::Aabb bounds() const noexcept;
     [[nodiscard]] std::size_t triangle_count() const noexcept { return indices.size() / 3; }
     // Appends transformed geometry. Skin data is kept only when both meshes are skinned (or this

@@ -105,6 +105,18 @@ struct ClusterSelectionStats {
 void select_clusters(const VirtualGeometry& vg, const ClusterView& view, std::vector<std::uint32_t>& out,
                      ClusterSelectionStats* stats = nullptr);
 
+// A contiguous range of the index buffer: neighbouring selected clusters stored back to back merge
+// into one range, so a cut draws with far fewer calls than clusters.
+struct ClusterRun {
+    std::uint32_t first_index{0}, index_count{0};
+};
+
+// Converts a selection (ascending cluster ids, as select_clusters returns) into merged index ranges,
+// offset by `index_base` (where VirtualGeometry::indices start in the GPU index buffer). Returns the
+// triangle count.
+std::size_t cluster_runs(const VirtualGeometry& vg, std::span<const std::uint32_t> selection, std::uint32_t index_base,
+                         std::vector<ClusterRun>& out);
+
 // Copies the triangles of `selection` into one index list (for drawing on the CPU path or tests).
 void gather_cluster_indices(const VirtualGeometry& vg, std::span<const std::uint32_t> selection,
                             std::vector<std::uint32_t>& out);

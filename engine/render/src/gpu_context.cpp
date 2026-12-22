@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/render/gpu_context.hpp"
+#include "gamut/render/virtual_geometry.hpp"
 #include "gamut/render/lightmap.hpp"
 
 #include "gamut/render/builtin_shaders.hpp"
@@ -207,7 +208,17 @@ Result<GpuMesh> GpuContext::create_mesh(const MeshData& mesh, std::string_view n
     const std::vector<std::uint32_t>* indices = &mesh.indices;
     g.lods[0] = {0, static_cast<std::uint32_t>(mesh.indices.size()), 0.0f};
     g.lod_count = 1;
-    if (!mesh.lods.empty()) {
+    // Virtual geometry replaces the LOD chain: its cluster indices follow LOD 0 instead.
+    const bool virtual_geo = mesh.virtual_geometry && mesh.virtual_geometry->vertex_count == mesh.vertices.size() &&
+                             validate_virtual_geometry(*mesh.virtual_geometry).empty();
+    if (virtual_geo) {
+        all_lods.reserve(mesh.indices.size() + mesh.virtual_geometry->indices.size());
+        all_lods = mesh.indices;
+        g.cluster_index_base = static_cast<std::uint32_t>(all_lods.size());
+        all_lods.insert(all_lods.end(), mesh.virtual_geometry->indices.begin(), mesh.virtual_geometry->indices.end());
+        g.virtual_geometry = mesh.virtual_geometry;
+        indices = &all_lods;
+    } else if (!mesh.lods.empty()) {
         all_lods = mesh.indices;
         for (const MeshLod& lod : mesh.lods) {
             if (g.lod_count >= kMaxMeshLods || lod.indices.empty()) break;
@@ -255,7 +266,7 @@ Status GpuContext::update_mesh(GpuMesh& mesh, const MeshData& data, std::string_
         return make_error(ErrorCode::InvalidArgument, std::format("mesh '{}' is empty", name));
     const auto nv = static_cast<std::uint32_t>(data.vertices.size());
     const auto ni = static_cast<std::uint32_t>(data.indices.size());
-    if (data.skinned() || !data.lods.empty() || !mesh.valid() || mesh.skinned() || mesh.lightmap_uv) {
+    if (data.skinned() || !data.lods.empty() || data.virtual_geometry || !mesh.valid() || mesh.skinned() || mesh.lightmap_uv) {
         auto g = create_mesh(data, name);
         if (!g) return std::move(g).error();
         destroy(mesh);
@@ -263,6 +274,8 @@ Status GpuContext::update_mesh(GpuMesh& mesh, const MeshData& data, std::string_
         return {};
     }
     GpuMesh next = mesh;
+    next.virtual_geometry.reset(); // the new geometry has no cluster hierarchy
+    next.cluster_index_base = 0;
     rhi::BufferHandle new_vb, new_ib;
     if (nv > mesh.vertex_capacity) {
         next.vertex_capacity = nv + nv / 2;

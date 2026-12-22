@@ -153,6 +153,21 @@ TEST_CASE("virtual geometry: every cut is watertight and detail falls with dista
         previous = st.triangles;
     }
     CHECK(previous < mesh.triangle_count() / 50);
+    {
+        // Merged runs cover exactly the selected triangles, in far fewer ranges than clusters.
+        std::vector<std::uint32_t> sel;
+        std::vector<ClusterRun> runs;
+        select_clusters(*vg, view_from({0, 0.9f, 3.0f}), sel);
+        const std::size_t tris = cluster_runs(*vg, sel, 1000, runs);
+        std::size_t covered = 0;
+        for (const ClusterRun& r : runs) {
+            CHECK(r.first_index >= 1000);
+            covered += r.index_count / 3;
+        }
+        CHECK(covered == tris);
+        CHECK(runs.size() < sel.size());
+        std::printf("virtual geometry runs: %zu clusters in %zu ranges at 3 m\n", sel.size(), runs.size());
+    }
     // Mixed levels in one cut: a camera grazing the surface draws near parts fine and far parts coarse.
     std::vector<std::uint32_t> sel, idx;
     select_clusters(*vg, view_from({0, 0, 1.02f}, 2.0f), sel);

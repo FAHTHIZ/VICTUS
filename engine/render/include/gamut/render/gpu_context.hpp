@@ -35,6 +35,10 @@ struct GpuMesh {
     math::Aabb bounds;
     std::array<GpuMeshLod, kMaxMeshLods> lods{}; // lods[0] is the full mesh
     std::uint32_t lod_count{1};
+    // Cluster hierarchy drawn instead of `lods` (ADR-0701): its indices sit in `indices` from
+    // `cluster_index_base`. Null for ordinary meshes.
+    std::shared_ptr<const VirtualGeometry> virtual_geometry;
+    std::uint32_t cluster_index_base{0};
     // Elements the buffers can hold (>= the counts above after update_mesh grew them with headroom).
     std::uint32_t vertex_capacity{0}, index_capacity{0};
     [[nodiscard]] bool valid() const noexcept { return vertices.valid() && indices.valid(); }

@@ -630,7 +630,12 @@ std::uint8_t cascade_shadow_lod(const GpuMesh& mesh, const Mat4& model, float te
     return static_cast<std::uint8_t>(lod);
 }
 
-void draw_mesh_lod(rhi::RenderPass& pass, const GpuMesh& mesh, std::uint32_t lod, std::uint32_t instances) {
+void draw_mesh_lod(rhi::RenderPass& pass, const GpuMesh& mesh, std::uint32_t lod, std::uint32_t instances,
+                   const std::vector<ClusterRun>* runs = nullptr) {
+    if (runs) { // virtual geometry: the frame's cluster cut (ADR-0701)
+        for (const ClusterRun& r : *runs) pass.draw_indexed(r.index_count, instances, r.first_index);
+        return;
+    }
     const GpuMeshLod& l = mesh.lods[std::min(lod, mesh.lod_count - 1)];
     pass.draw_indexed(l.index_count, instances, l.first_index);
 }
@@ -3308,6 +3313,10 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     auto& vis = F.visibility;
     vis.resize(draws_.size());
     const Vec3 view_forward = camera_.forward();
+    // Virtual-geometry draws get their own run slot, assigned serially so classify writes only its own.
+    std::size_t vg_slots = 0;
+    for (Draw& d : draws_) d.vg = d.mesh->virtual_geometry ? static_cast<std::int32_t>(vg_slots++) : -1;
+    if (vg_runs_.size() < vg_slots) vg_runs_.resize(vg_slots);
     const auto classify = [&](std::size_t first, std::size_t last) {
         for (std::size_t i = first; i < last; ++i) {
             Draw& d = draws_[i];
@@ -3319,6 +3328,25 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (lod_history && lod_tracked(d)) previous = lod_prev_.entry(lod_key(d));
             std::uint8_t stateless = 0;
             d.lod = select_lod(*d.mesh, d.model, world, camera_.position, lod_pixels_per_unit, S, previous.lod, &stateless);
+            if (d.vg >= 0) {
+                // Virtual geometry: one cluster cut per frame, shared by every pass (shadow views
+                // included, so no per-cluster view culling). LODs off draws the full mesh, a
+                // forced LOD > 0 the coarsest cut.
+                thread_local std::vector<std::uint32_t> selection;
+                selection.clear();
+                ClusterView cv;
+                cv.model = d.model;
+                cv.eye = camera_.position;
+                cv.pixels_per_unit = lod_pixels_per_unit;
+                cv.error_pixels = (!S.lods || S.force_lod == 0) ? 0.0f
+                                  : S.force_lod > 0             ? std::numeric_limits<float>::max()
+                                                                : S.lod_error_pixels;
+                const VirtualGeometry& vg = *d.mesh->virtual_geometry;
+                select_clusters(vg, cv, selection);
+                auto& runs = vg_runs_[static_cast<std::size_t>(d.vg)];
+                runs.clear();
+                d.vg_triangles = static_cast<std::uint32_t>(cluster_runs(vg, selection, d.mesh->cluster_index_base, runs));
+            }
             r.held = previous.lod >= 0 && d.lod != stateless;
             // Cross-fade: a level change starts a fade from the previous level; a fade in progress
             // advances one step per frame and ends after lod_fade_frames.
@@ -3463,7 +3491,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         }
         if (d.probe >= 0) ++stats_.probe_draws;
         if (d.lod > 0) ++stats_.lod_draws;
-        const std::uint32_t tris = d.mesh->lods[d.lod].index_count / 3;
+        const std::uint32_t tris = d.vg >= 0 ? d.vg_triangles : d.mesh->lods[d.lod].index_count / 3;
+        if (d.vg >= 0) {
+            ++stats_.virtual_geometry_draws;
+            stats_.virtual_geometry_runs += static_cast<std::uint32_t>(vg_runs_[static_cast<std::size_t>(d.vg)].size());
+        }
         stats_.triangles += tris;
         // Shading-cost counters (H2): kept apart from geometry so a fill/shading bottleneck is
         // visible as such.
@@ -3598,7 +3630,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 motion_instances.push_back(mi);
                 if (!motion_batches.empty()) {
                     const Draw* f = motion_batches.back().first;
-                    if (f->mesh == d->mesh && f->lod == d->lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
+                    if (f->mesh == d->mesh && d->vg < 0 && f->lod == d->lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
                         f->material->double_sided == d->material->double_sided) {
                         ++motion_batches.back().instance_count;
                         continue;
@@ -3625,7 +3657,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 if (!vertex_motion_batches.empty()) {
                     Batch& p = vertex_motion_batches.back();
                     const Draw* f = p.first;
-                    if (!p.buffer && f->mesh == d->mesh && p.lod == d->lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
+                    if (!p.buffer && f->mesh == d->mesh && d->vg < 0 && p.lod == d->lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
                         f->material->double_sided == d->material->double_sided && same_vertex_stage(*f->material, *d->material) &&
                         p.instance_offset + p.instance_count == offset) {
                         ++p.instance_count;
@@ -3719,7 +3751,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 const rhi::BufferHandle buf = groups_[static_cast<std::size_t>(d->group)].buffer;
                 if (!out.empty()) {
                     Batch& p = out.back();
-                    if (p.buffer == buf && p.lod == lod && p.first->probe == d->probe && p.first->lod_fade == d->lod_fade &&
+                    if (p.buffer == buf && d->vg < 0 && p.lod == lod && p.first->probe == d->probe && p.first->lod_fade == d->lod_fade &&
                         p.instance_offset + p.instance_count == d->cluster_first) {
                         p.instance_count += d->cluster_count;
                         continue;
@@ -3731,7 +3763,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             instances.push_back(make_instance(d->model, d->palette, d->lightmap_offset));
             if (S.instancing && !out.empty()) {
                 const Draw* f = out.back().first;
-                if (f->mesh == d->mesh && out.back().lod == lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
+                if (f->mesh == d->mesh && d->vg < 0 && out.back().lod == lod && f->skinned == d->skinned && f->palette_src == d->palette_src &&
                     (!match_material || ((f->material == d->material || same_material(*f->material, *d->material)) &&
                                          f->probe == d->probe && f->lod_fade == d->lod_fade)) &&
                     (match_material || f->material == d->material ||
@@ -3762,7 +3794,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         });
         build_batches(casters[c], false, shadow_batches[c], static_cast<int>(c));
         stats_.shadow_batches += static_cast<std::uint32_t>(shadow_batches[c].size());
-        for (const Batch& b : shadow_batches[c]) stats_.shadow_triangles += std::uint64_t{b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
+        for (const Batch& b : shadow_batches[c]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
     }
     if (rain_occlusion) {
         sort_draws(F.rain_casters, sort_scratch_, [](const Draw& d, SortState& k) {
@@ -3787,7 +3819,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             return d.cluster_first;
         });
         build_batches(local_casters[v], false, local_batches[v]);
-        for (const Batch& b : local_batches[v]) stats_.shadow_triangles += std::uint64_t{b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
+        for (const Batch& b : local_batches[v]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
         stats_.local_shadow_draws += static_cast<std::uint32_t>(local_casters[v].size());
     }
     stats_.main_batches = static_cast<std::uint32_t>(main_batches.size());
@@ -5132,7 +5164,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                         ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                         ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count);
+                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
                     }
                 }
             });
@@ -5176,7 +5208,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                         ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                         ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count);
+                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
                     }
                 }
             });
@@ -5217,7 +5249,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                     ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                     ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                    draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count);
+                    draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
                 }
             });
     }
@@ -5292,7 +5324,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     pass.bind_vertex_buffer(0, d->mesh->vertices);
                     pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                     pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
-                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count);
+                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
                     stats_.prepass_draws += b.instance_count;
                     ++stats_.prepass_batches;
                 }
@@ -5559,7 +5591,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     pass.bind_vertex_buffer(3, d->mesh->lightmap_uv);
                 }
                 pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
-                if (indirect >= 0) {
+                if (indirect >= 0 && d->vg < 0) {
                     // Survivors are packed from the batch's own offset; first_instance stays 0
                     // (SDL_GPU does not require indirect first-instance support).
                     pass.bind_vertex_buffer(1, occl_instances_, b.instance_offset * kInstanceStride);
@@ -5568,7 +5600,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     ++stats_.occlusion_batches;
                 } else {
                     pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
-                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count);
+                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
                 }
             };
             const std::vector<Batch>& opaque_batches = mirror ? *mirror->batches : main_batches;
@@ -6076,7 +6108,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     }
                     pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
                     pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
-                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count);
+                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
                     ++stats_.reactive_mesh_draws;
                 }
             });
@@ -6338,7 +6370,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         if (b.buffer) pass.bind_vertex_buffer(1, b.buffer, b.instance_offset * kInstanceStride);
                         else pass.bind_vertex_buffer(1, vertex_motion_buffer_, b.instance_offset * static_cast<std::uint32_t>(sizeof(VertexMotionInstance)));
                         pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(pass, *d->mesh, b.lod, b.instance_count);
+                        draw_mesh_lod(pass, *d->mesh, b.lod, b.instance_count, vg_runs_of(*d));
                     }
                     bound = {};
                     for (const auto& b : motion_batches) {
@@ -6357,7 +6389,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         pass.bind_vertex_buffer(0, d->mesh->vertices);
                         pass.bind_vertex_buffer(1, motion_buffer_, b.instance_offset * static_cast<std::uint32_t>(sizeof(MotionInstance)));
                         pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count);
+                        draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
                     }
                 });
         }
@@ -6607,7 +6639,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         pass.bind_vertex_buffer(0, d->mesh->vertices);
                         pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                         pass.bind_index_buffer(d->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count);
+                        draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
                     }
                 if (particle_draws.empty()) return;
                 ctx.cmd.push_uniforms(rhi::ShaderStage::Vertex, 0, od_pf);
