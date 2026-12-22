@@ -485,7 +485,8 @@ TEST_CASE("built-in systems: rotator and uv_scroll share a batch, oscillator run
     REQUIRE(update.size() >= 2);
     CHECK(update[0] == std::vector<std::string>{"builtin.rotator", "builtin.uv_scroll"});
     CHECK(update[1] == std::vector<std::string>{"builtin.oscillator"});
-    CHECK(sim.schedule(Phase::Update) == std::vector<std::string>{"builtin.rotator", "builtin.uv_scroll", "builtin.oscillator"});
+    CHECK(sim.schedule(Phase::Update) == std::vector<std::string>{"builtin.rotator", "builtin.uv_scroll", "builtin.oscillator",
+                                                                   "builtin.spline_follow"});
 
     const auto run = [](jobs::JobSystem* js) {
         Scene s;

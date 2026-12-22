@@ -85,6 +85,8 @@ constexpr Blurb kBlurbs[] = {
     {"NetworkIdentity", "Shares this entity with the other players online"},
     {"TextRender", "Shows text in the 3D world: signs, labels and floating names"},
     {"LineRenderer", "Draws a line or beam through a list of points, with width and colour along it"},
+    {"Spline", "A smooth curve through points for roads, rivers, rails, patrol routes and camera paths"},
+    {"SplineFollower", "Moves this entity along a Spline at a steady speed: loop, stop at the end or turn round"},
     {"PostProcessVolume", "Changes exposure, colour, bloom or fog while the camera is inside a box"},
     {"ParticleEmitter", "Sparks, smoke, fire, dust and other effects"},
     {"ParticleForceField", "Pulls, swirls or blows nearby particles (vacuums, portals, gusts)"},
