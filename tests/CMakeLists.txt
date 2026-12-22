@@ -660,3 +660,12 @@ foreach(_gamut_fixed_fonts gamut_gpu_tests gamut_editor_tests gamut_studio_tests
         set_property(TEST ${_gamut_fixed_fonts} APPEND PROPERTY ENVIRONMENT GAMUT_SYSTEM_FONTS=0)
     endif()
 endforeach()
+
+# These MIMIC-owned test files keep helpers whose test cases were removed with the Orion and Nova
+# starters (b1fd21b9); unused helpers must not break -Werror builds while the MIMIC session
+# decides whether to delete or reuse them. Remove this once the files are cleaned up.
+set_source_files_properties(
+    assets/character_expression_tests.cpp
+    render/gpu_expression_tests.cpp
+    render/gpu_eye_shading_tests.cpp
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/wd4505,-Wno-unused-function>")

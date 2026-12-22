@@ -6722,3 +6722,13 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - Characters only: they are the entities that are instantiated per session. Runtime-spawned non-player entities (none exist in the protocol today) would need the same treatment.
 
 **Evidence (local, GCC 15 Release, in-memory transport):** `tests/net/net_tests.cpp` "interest: scoped existence hides far characters until they are relevant": two clients 200 m apart do not know each other exist, the roster has no entity for the hidden one, a far level entity's variable does not travel on join; walking up spawns both with current position and variables; the hysteresis band keeps a character; leaving culls it; moving while hidden then returning respawns it at its live position and snapshots keep decoding; a far entity's state catches up on arrival; a hidden character's owner leaving is clean. A second case checks the default still tells everyone. All 46 net cases pass. Not tested over real sockets or under OS-level impairment.
+
+### ADR-0704: Virtualised geometry, part 4: view culling for the camera passes
+
+**Status:** Accepted (2026-12-22). Follows ADR-0701.
+
+**Context:** ADR-0701 drew one cluster cut per frame in every pass, so the camera drew clusters behind it, outside the view and facing away, because the shadow views and the planar reflection share that cut and need them.
+
+**Decision:** Each virtual-geometry draw gets two cuts with the same error budget. The unculled cut feeds the shadow passes (cascades, local lights) and the planar reflection; the camera passes (depth pre-pass, opaque and blended forward, motion vectors, overdraw) draw a second cut that also drops clusters outside the camera frustum and, for single-sided materials, clusters whose normal cone faces away from the eye. Statistics count the culled cut for `triangles` and the unculled one for `shadow_triangles`. `RenderSettings::virtual_geometry_view_culling` (on) turns it off for debugging. It costs a second CPU scan per visible draw until the cut moves to the GPU.
+
+**Evidence (local, lavapipe on llvmpipe LLVM 22, not physical hardware):** `tests/render/gpu_virtual_geometry_tests.cpp` "the camera passes cull clusters out of view or facing away": a 16,128-triangle sphere at full detail draws 6,224 triangles centred and 4,354 straddling the right edge of the view, the image matching the unculled one within 0.02 mean difference per channel, shadow triangles unchanged, and a double-sided material keeping all 16,128. The earlier virtual-geometry case passes with culling off; all 100 render CPU cases pass.
