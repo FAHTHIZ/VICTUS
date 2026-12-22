@@ -2944,3 +2944,99 @@ TEST_CASE("interest soak: 100 clients over a 200 m world stay within budget and 
     CHECK(var_updates * 4 < broadcast_updates); // interest management cut variable traffic by > 4x
     CHECK(catchups > 0);
 }
+
+// ---- run-time spawned networked entities (ADR-0709) --------------------------------------------
+
+namespace {
+int named(Scene& sc, std::string_view name) {
+    int n = 0;
+    sc.world().each<scene::Name>([&](Entity, scene::Name& nm) {
+        if (nm.value == name) ++n;
+    });
+    return n;
+}
+} // namespace
+
+TEST_CASE("spawned: entities the server creates at run time appear on clients with their subtree") {
+    Session s(scoped_file(0.0f), ServerOptions{});
+    NetClient& a = s.add_client("alice");
+    s.step(20);
+    REQUIRE(a.connected());
+    Scene& srv = s.server_peer.scene;
+    // A server script would instantiate a prefab; build the same thing by hand.
+    const Entity crate = srv.create("Crate");
+    srv.world().get<Transform>(crate)->position = {3, 0, 4};
+    srv.world().add<NetworkIdentityComponent>(crate);
+    const Entity lid = srv.create("Lid", crate);
+    srv.world().get<Transform>(lid)->scale = {2, 0.5f, 2};
+    REQUIRE(set_var(srv, crate, "hp", json::Value(3.0)).ok());
+    s.step(10);
+    Peer& ca = *s.peers[0];
+    REQUIRE(named(ca.scene, "Crate") == 1);
+    const Entity crate_a = ca.find("Crate");
+    CHECK(ca.scene.uuid(crate_a) == srv.uuid(crate));
+    const Entity lid_a = ca.scene.find_descendant(crate_a, "Lid");
+    REQUIRE_FALSE(lid_a.is_null());
+    CHECK(ca.scene.world().get<Transform>(lid_a)->scale.x == doctest::Approx(2.0f));
+    CHECK(horizontal(ca.position(crate_a), {3, 0, 4}) < 0.05f);
+    CHECK(get_var(ca.scene, crate_a, "hp").as_number() == doctest::Approx(3.0));
+    // It moves with the server.
+    srv.world().get<Transform>(crate)->position = {8, 0, -2};
+    s.step(30);
+    CHECK(horizontal(ca.position(crate_a), {8, 0, -2}) < 0.05f);
+    // A spawned child with its own identity binds to the copy built with its parent.
+    const Entity gem = srv.create("Gem", crate);
+    srv.world().add<NetworkIdentityComponent>(gem);
+    s.step(10);
+    CHECK(named(ca.scene, "Gem") == 1);
+    // A late joiner gets the current state, built once.
+    NetClient& b = s.add_client("bob");
+    s.step(20);
+    REQUIRE(b.connected());
+    Peer& cb = *s.peers[1];
+    CHECK(named(cb.scene, "Crate") == 1);
+    CHECK(named(cb.scene, "Gem") == 1);
+    CHECK(named(cb.scene, "Lid") == 1);
+    CHECK(horizontal(cb.position(cb.find("Crate")), {8, 0, -2}) < 0.05f);
+    CHECK(get_var(cb.scene, cb.find("Crate"), "hp").as_number() == doctest::Approx(3.0));
+    // Destroying it removes it everywhere, children included.
+    srv.destroy(crate);
+    s.step(10);
+    CHECK(named(ca.scene, "Crate") == 0);
+    CHECK(named(ca.scene, "Lid") == 0);
+    CHECK(named(ca.scene, "Gem") == 0);
+    CHECK(named(cb.scene, "Crate") == 0);
+    // Level entities are still bound, not rebuilt.
+    CHECK(named(ca.scene, "Far Marker") == 1);
+}
+
+TEST_CASE("spawned: scoped existence builds a spawned entity only near the player and rebuilds it on return") {
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    so.scoped_existence = true;
+    Session s(scoped_file(30.0f), so);
+    NetClient& a = s.add_client("alice");
+    s.step(20);
+    REQUIRE(a.connected());
+    Scene& srv = s.server_peer.scene;
+    const Entity pa = s.server_player(1);
+    REQUIRE(pa != scene::kNullEntity);
+    srv.world().get<Transform>(pa)->position = {0, 1, 0};
+    const Entity pickup = srv.create("Pickup");
+    srv.world().get<Transform>(pickup)->position = {300, 1, 0};
+    srv.world().add<NetworkIdentityComponent>(pickup).relevancy_radius = 20.0f;
+    s.step(10);
+    Peer& ca = *s.peers[0];
+    CHECK(named(ca.scene, "Pickup") == 0); // far: not even built
+    srv.world().get<Transform>(pa)->position = {290, 1, 0};
+    s.step(20);
+    REQUIRE(named(ca.scene, "Pickup") == 1);
+    CHECK(horizontal(ca.position(ca.find("Pickup")), {300, 1, 0}) < 0.05f);
+    srv.world().get<Transform>(pa)->position = {0, 1, 0};
+    s.step(20);
+    CHECK(named(ca.scene, "Pickup") == 0); // culled
+    srv.world().get<Transform>(pickup)->position = {10, 1, 5}; // moved while hidden
+    s.step(20);
+    REQUIRE(named(ca.scene, "Pickup") == 1);
+    CHECK(horizontal(ca.position(ca.find("Pickup")), {10, 1, 5}) < 0.05f);
+}

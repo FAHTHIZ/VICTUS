@@ -53,7 +53,10 @@ enum Msg : std::uint8_t {
 constexpr std::size_t kMaxLevelBytes = 512;
 constexpr std::size_t kMaxTravelParamsBytes = 16 * 1024;
 constexpr std::size_t kMaxComponentBytes = 64 * 1024;
-enum SpawnKind : std::uint8_t { kSceneEntity = 0, kPlayer = 1 };
+// kSpawned (ADR-0709): created at run time on the server (not in the level file); its spawn
+// carries the entity subtree so clients can build it.
+enum SpawnKind : std::uint8_t { kSceneEntity = 0, kPlayer = 1, kSpawned = 2 };
+constexpr std::size_t kMaxSpawnSubtreeBytes = 192 * 1024;
 constexpr std::size_t kMaxInputFrames = 8;
 // Session time per server tick, exactly as clients stamp snapshot samples (tick * float(1/60)).
 constexpr double kTickSeconds = static_cast<double>(1.0f / 60.0f);
@@ -539,6 +542,7 @@ struct NetServer::Impl {
         bool i_xf{false}, i_replicate{true};
     };
     std::map<std::uint32_t, Tracked> tracked;
+    std::set<Uuid> level_entities; // networked entities of the level as begun (ADR-0709)
 
     struct Client {
         PeerId peer{0};
@@ -737,7 +741,9 @@ struct NetServer::Impl {
             if (c.welcomed) send(c, ch, w);
     }
     // Relevancy-scoped existence (ADR-0703). Whether `t`'s existence depends on the client.
-    [[nodiscard]] bool scoped(const Tracked& t) const { return options.scoped_existence && t.kind == kPlayer; }
+    [[nodiscard]] bool scoped(const Tracked& t) const {
+        return options.scoped_existence && (t.kind == kPlayer || t.kind == kSpawned);
+    }
     // Whether client `c` has been told `t` exists (always, unless it is scoped).
     [[nodiscard]] bool knows(const Client& c, std::uint32_t id, const Tracked& t) const {
         return !scoped(t) || c.known.count(id) != 0;
@@ -865,6 +871,12 @@ struct NetServer::Impl {
         scene = &s;
         begun = true;
         templates = park_templates(s);
+        // Everything networked that exists now came from the level file, which clients load
+        // too; networked entities that appear later were spawned at run time (ADR-0709).
+        level_entities.clear();
+        s.world().each<NetworkIdentityComponent>([&](Entity e, NetworkIdentityComponent& ni) {
+            if (!ni.player_template) level_entities.insert(s.uuid(e));
+        });
         lag_history.clear();
         auto& routing = s.world().set_resource<gameplay::InputRouting>();
         routing.route = [this](Entity e, const gameplay::InputSource* fallback) -> const gameplay::InputSource* {
@@ -907,6 +919,17 @@ struct NetServer::Impl {
         w.vec3(tr ? tr->position : math::Vec3{});
         w.quat(tr ? tr->rotation : math::Quat{});
         w.str(t.name);
+        if (t.kind == kSpawned) {
+            // The subtree as it is now, so a late or re-entering client builds the current state.
+            const auto bytes = encode_json(scene->save_subtree(t.e));
+            if (bytes.size() > kMaxSpawnSubtreeBytes) {
+                GAMUT_LOG_ERROR("net", "spawned entity '{}' (net id {}) is larger than {} bytes; clients cannot build it", t.name, id,
+                                kMaxSpawnSubtreeBytes);
+                w.str(std::string_view{});
+            } else {
+                w.str(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+            }
+        }
     }
     // Replicated component states of `t` (ADR-0258): all present ones when `full`, else only
     // those whose replication key changed since the last broadcast (updating the keys). Returns
@@ -1077,9 +1100,28 @@ struct NetServer::Impl {
             const auto* st = w.get<NetState>(e);
             if (!st || st->net_id == 0) fresh.push_back(e);
         });
+        // Parents before children: a spawned child is usually built with its parent's subtree.
+        std::vector<std::pair<std::size_t, Entity>> ordered;
+        ordered.reserve(fresh.size());
         for (const Entity e : fresh) {
+            std::size_t depth = 0;
+            for (Entity p = scene->parent(e); !p.is_null(); p = scene->parent(p)) ++depth;
+            ordered.emplace_back(depth, e);
+        }
+        std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& [depth, e] : ordered) {
             const auto* nm = w.get<scene::Name>(e);
-            announce(track(e, kSceneEntity, scene->uuid(e), kServerId, nm ? nm->value : std::string()));
+            const Uuid uuid = scene->uuid(e);
+            std::uint8_t kind = level_entities.count(uuid) ? kSceneEntity : kSpawned;
+            // Parts of a player character are built with the character on clients.
+            if (kind == kSpawned)
+                for (Entity p = scene->parent(e); !p.is_null(); p = scene->parent(p))
+                    if (const auto* st = w.get<NetState>(p); st && st->net_id)
+                        if (const auto it = tracked.find(st->net_id); it != tracked.end() && it->second.kind == kPlayer) {
+                            kind = kSceneEntity;
+                            break;
+                        }
+            announce(track(e, kind, uuid, kServerId, nm ? nm->value : std::string()));
         }
     }
 
@@ -2058,6 +2100,7 @@ struct NetClient::Impl {
         const math::Vec3 p = r.vec3();
         const math::Quat q = r.quat();
         const std::string name = r.str(kMaxNameBytes * 2);
+        const std::string subtree = kind == kSpawned ? r.str(kMaxSpawnSubtreeBytes) : std::string();
         if (!r.done() || net_id == 0) return;
         if (const auto known = entities.find(net_id); known != entities.end()) {
             known->second.confirmed = true; // re-announced after a rejoin
@@ -2085,6 +2128,15 @@ struct NetClient::Impl {
             auto made = instantiate(*scene, *t, name);
             if (!made) return;
             e = *made;
+        } else if (kind == kSpawned) {
+            e = scene->find(uuid); // already here (e.g. the client loaded the same content)
+            if (e.is_null()) {
+                e = build_spawned(uuid, subtree);
+                if (e.is_null()) {
+                    GAMUT_LOG_WARN("net", "cannot build spawned entity {} ('{}')", uuid.to_string(), name);
+                    return;
+                }
+            }
         } else {
             return;
         }
@@ -2123,6 +2175,46 @@ struct NetClient::Impl {
     }
 
     // A character left this client's relevancy (ADR-0703): like a despawn, but its id comes back.
+    // Builds a run-time spawned entity from the subtree in its spawn message (ADR-0709). The
+    // root keeps its parent when the client has it, else becomes a root. Every built entity is a
+    // proxy: the server simulates it.
+    Entity build_spawned(const Uuid& uuid, const std::string& text) {
+        if (text.empty()) return {};
+        json::ParseLimits limits;
+        limits.max_depth = 64;
+        limits.max_bytes = kMaxSpawnSubtreeBytes;
+        limits.max_string_bytes = kMaxSpawnSubtreeBytes;
+        auto doc = json::parse(text, limits);
+        if (!doc || !doc->is_array() || doc->size() == 0) return {};
+        json::Value& root = doc->as_array()[0];
+        if (!root.is_object() || root["uuid"].as_string_or("") != uuid.to_string()) return {};
+        if (const json::Value* parent = root.find("parent"); parent && parent->is_string()) {
+            Uuid pu;
+            if (!Uuid::parse(parent->as_string_or(""), pu) || scene->find(pu).is_null()) {
+                json::Value copy = json::Value::object();
+                for (const auto& [k, v] : root.as_object())
+                    if (k != "parent") copy.set(k, v);
+                root = std::move(copy);
+            }
+        }
+        std::vector<Uuid> made;
+        for (std::size_t i = 0; i < doc->size(); ++i) {
+            Uuid u;
+            if (!Uuid::parse((*doc)[i]["uuid"].as_string_or(""), u) || !scene->find(u).is_null()) continue; // never overwrite
+
+            auto r = scene->restore_entity((*doc)[i]);
+            if (!r) {
+                GAMUT_LOG_WARN("net", "spawned entity {}: {}", uuid.to_string(), r.error().message);
+                if (i == 0) return {};
+                continue;
+            }
+            made.push_back(u);
+        }
+        for (const Uuid& u : made)
+            if (const Entity m = scene->find(u); !m.is_null()) make_proxy(*scene, m);
+        return scene->find(uuid);
+    }
+
     void handle_cull(ByteReader& r) {
         const auto net_id = static_cast<std::uint32_t>(r.varuint());
         const std::uint32_t cull_seq = r.u32();
