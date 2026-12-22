@@ -18,6 +18,7 @@ gamut_add_module(assets
         src/correctives.cpp
         src/reference_rigs.cpp
         src/database.cpp
+        src/import_presets.cpp
         src/importers.cpp
         src/instantiate.cpp
         src/gltf_export.cpp

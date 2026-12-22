@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/assets/database.hpp"
+#include "gamut/assets/import_presets.hpp"
 #include "gamut/assets/shipped_textures.hpp"
 #include "gamut/assets/human_model.hpp"
 
@@ -397,7 +398,8 @@ RefreshReport AssetDatabase::refresh() {
         } else {
             r.uuid = Uuid::generate();
             r.importer = default_importer(r.kind);
-            r.settings = default_settings(r.importer, rel);
+            // New assets take their folder's default import preset (ADR-0605).
+            r.settings = settings_with_folder_default(root_, rel, r.importer, default_settings(r.importer, rel));
             write = true;
             report.added.push_back(rel);
         }
