@@ -51,6 +51,10 @@ add_subdirectory(engine/core)
 add_subdirectory(engine/ecs)
 add_subdirectory(engine/graph)
 add_subdirectory(engine/anatomy)
+# engine/anatomy/src/anatomy.cpp (MIMIC-owned) keeps an unused `kPi`, which stops -Werror clang
+# builds (macOS CI and release). Silenced here without editing the file; remove once it is fixed.
+set_source_files_properties(engine/anatomy/src/anatomy.cpp DIRECTORY engine/anatomy
+    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-unused-const-variable>")
 add_subdirectory(engine/human)
 add_subdirectory(engine/scene)
 add_subdirectory(engine/world)
