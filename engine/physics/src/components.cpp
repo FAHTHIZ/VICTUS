@@ -36,6 +36,10 @@ void register_components() {
             .field(&ColliderComponent::mesh_asset, "mesh_asset",
                    {.tooltip = "convex/mesh: model to collide with; empty = this entity's own mesh", .hint = "model"})
             .field(&ColliderComponent::mesh_index, "mesh_index", {.min = 0, .max = 4096, .tooltip = "convex/mesh: mesh within the model"})
+            .field(&ColliderComponent::decompose, "decompose",
+                   {.tooltip = "convex: build a compound of convex pieces (V-HACD) so concave shapes keep their holes"})
+            .field(&ColliderComponent::max_hulls, "max_hulls",
+                   {.min = 1, .max = 256, .tooltip = "decomposed convex / dynamic mesh: maximum convex pieces"})
             .commit();
         scene::Schema<CharacterControllerComponent>("CharacterController", "Physics 3D")
             .field(&CharacterControllerComponent::radius, "radius", {.min = 0.05f, .max = 100, .speed = 0.01f})

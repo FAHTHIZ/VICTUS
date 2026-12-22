@@ -65,9 +65,12 @@ struct RigidBodyComponent {
 // Convex and mesh shapes are built from triangle geometry: the model mesh named by `mesh_asset` /
 // `mesh_index`, or, when `mesh_asset` is nil, the entity's own ProceduralMesh, MeshRenderer model
 // or MeshRenderer primitive (see CollisionMeshCache). `convex` wraps the points in a convex hull
-// and works for every body type; `mesh` collides against the exact triangles and is meant for
-// static and kinematic level geometry: a dynamic body with a `mesh` collider uses its convex hull
-// instead (logged once). Both follow the entity's (non-uniform) scale.
+// and works for every body type; with `decompose` it is instead a compound of up to `max_hulls`
+// convex pieces from an approximate convex decomposition (V-HACD, ADR-0705), so concave props
+// (chairs, bowls, arches) keep their holes and cavities while staying dynamic. `mesh` collides
+// against the exact triangles and is meant for static and kinematic level geometry: a dynamic body
+// with a `mesh` collider uses its convex decomposition instead (logged once). Both follow the
+// entity's (non-uniform) scale.
 struct ColliderComponent {
     enum class Shape : std::uint8_t { Box, Sphere, Capsule, Cylinder, Convex, Mesh };
     Shape shape{Shape::Box};
@@ -82,6 +85,8 @@ struct ColliderComponent {
     std::uint32_t mask{kAllLayers}; // layers this collider collides with
     Uuid mesh_asset;             // convex/mesh: model asset; nil = the entity's own mesh
     std::uint32_t mesh_index{0}; // convex/mesh: mesh within the model
+    bool decompose{false};       // convex: compound of convex pieces instead of one hull
+    std::uint32_t max_hulls{16}; // decomposed convex (and dynamic mesh): piece budget, 1..256
     friend bool operator==(const ColliderComponent&, const ColliderComponent&) = default;
 };
 
@@ -95,6 +100,23 @@ struct CollisionMesh {
 // computing bounds. Degenerate triangles are kept; the backends drop them.
 [[nodiscard]] Result<std::shared_ptr<const CollisionMesh>> make_collision_mesh(std::vector<math::Vec3> positions,
                                                                                std::vector<std::uint32_t> indices);
+
+// Approximate convex decomposition of a collision mesh (V-HACD 4.1, ADR-0705). The mesh is
+// voxelised at `resolution` voxels and recursively split until each piece is within
+// `max_volume_error_percent` of its hull's volume or `max_hulls` pieces exist. Deterministic and
+// single-threaded (callers run it on the job system); cost grows with `resolution`: about
+// 0.3 s for a small concave prop at the default on a 2-core Linux sandbox (Release). Open or non-manifold meshes still decompose (the voxel
+// flood fill treats them as solid from the outside).
+struct ConvexDecompositionSettings {
+    std::uint32_t max_hulls{16};             // 1..256
+    std::uint32_t resolution{100000};        // voxel count, 10'000..4'000'000
+    std::uint32_t max_vertices_per_hull{64}; // 8..256
+    float max_volume_error_percent{1.0f};    // stop splitting a piece below this error
+};
+// Point sets of the convex pieces, in the mesh's local space. An error for an empty mesh or a
+// decomposition that produced no hull; a mesh that is already convex returns one piece.
+[[nodiscard]] Result<std::vector<std::vector<math::Vec3>>> decompose_convex(const CollisionMesh& mesh,
+                                                                           const ConvexDecompositionSettings& settings = {});
 
 // Where convex/mesh collider geometry comes from: a model asset's mesh or a built-in primitive.
 struct CollisionMeshSource {

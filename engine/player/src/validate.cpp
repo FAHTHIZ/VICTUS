@@ -329,8 +329,8 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             const char* kind = c.shape == physics::ColliderComponent::Shape::Mesh ? "mesh" : "convex";
             const auto* rb = scene.world().get<physics::RigidBodyComponent>(e);
             if (c.shape == physics::ColliderComponent::Shape::Mesh && rb && rb->type == physics::BodyType::Dynamic)
-                entity(Severity::Warning, e, who(e) + " is a dynamic body with a mesh collider; it simulates the convex hull",
-                       "Use shape 'convex' for dynamic bodies, or make the body static or kinematic.");
+                entity(Severity::Warning, e, who(e) + " is a dynamic body with a mesh collider; it simulates the convex decomposition",
+                       "Use shape 'convex' (with 'decompose' for concave shapes) for dynamic bodies, or make the body static or kinematic.");
             Uuid model = c.mesh_asset;
             std::uint32_t index = c.mesh_index;
             if (model.is_nil()) {

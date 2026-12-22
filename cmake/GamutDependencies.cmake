@@ -572,6 +572,25 @@ function(gamut_fetch_xatlas)
     gamut_third_party_tsan(gamut_xatlas)
 endfunction()
 
+# V-HACD 4.1.0 (BSD-3-Clause). https://github.com/kmammou/v-hacd/releases/tag/v4.1.0
+# Approximate convex decomposition of collision meshes so dynamic bodies can collide with
+# concave shapes (engine/physics convex_decomposition.cpp, ADR-0705). Single header
+# `include/VHACD.h`; the implementation is compiled into gamut_physics with
+# VHACD_DISABLE_THREADING so decompositions are deterministic and run on the engine's job system.
+function(gamut_fetch_vhacd)
+    if(TARGET gamut_vhacd)
+        return()
+    endif()
+    FetchContent_Declare(vhacd
+        URL https://github.com/kmammou/v-hacd/archive/refs/tags/v4.1.0.tar.gz
+        URL_HASH SHA256=9fe895cd10ec995d2171b11bde97aaaa221b418a3aaed0f5d9a068ae057d626b
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR gamut_no_cmake)
+    FetchContent_MakeAvailable(vhacd)
+    add_library(gamut_vhacd INTERFACE)
+    target_include_directories(gamut_vhacd SYSTEM INTERFACE ${vhacd_SOURCE_DIR}/include)
+endfunction()
+
 # Zstandard 1.6.0 (BSD-3-Clause; upstream is dual BSD-3-Clause / GPL-2.0-only, Gamut uses it
 # under BSD-3-Clause). https://github.com/facebook/zstd/releases/tag/v1.6.0
 # Per-entry compression of `.vpak` archives (engine/core pack.cpp, ADR-0154). Only lib/common,
