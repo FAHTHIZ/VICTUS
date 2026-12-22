@@ -14,3 +14,25 @@ The coordinator must reconcile this ledger against the actual active-session lis
 - Read commit: d107bd20281be75a9a35a44e5077fa672a2cf9c6
 - Acknowledged at (UTC): 2026-12-22T11:33:28Z
 - Assigned role: review / integration. Not the coordinator: this session does not launch Kaggle jobs or read the credential vault, so it cannot duplicate GPU submissions; it keeps CPU-side engine work on main and can integrate results from the coordinator's runs.
+
+- Session: characters-anatomy (Perplexity Computer task cfa6d102-9cb1-4aff-b285-dc6a107ba568; Gamut Anatomy, Character Creator, compute)
+- Read commit: d46ab59c9b6ecc0fa3bdf0b25c0dfd0b8026ff94
+- Acknowledged at (UTC): 2026-12-22T11:43:10Z
+- Assigned role: coordinator. The only session that submits Kaggle jobs; owns every workload in the ledger below.
+
+## How other sessions use the Kaggle credential
+
+The owner stored it in the Perplexity credential vault as "Kaggle API (username + key)" (host www.kaggle.com).
+List your credentials, take that entry's `custom-cred:<uuid>@www.kaggle.com` handle and wrap the CLI, with no
+KAGGLE_* variables set (the proxy injects the auth header; the provider omits it when no token is present):
+
+    env -u KAGGLE_API_TOKEN -u KAGGLE_KEY pplx credentials run "<handle>" -- gamut-compute providers --refresh
+
+Before submitting, add a row to the ledger below and push it, so that no job is submitted twice. Kaggle allows 2
+concurrent sessions and they are shared with the owner's notebooks.
+
+## Workload ledger
+
+| Job | Owner | Workload | Provider / GPU | Status | Submitted (UTC) | Notes |
+|---|---|---|---|---|---|---|
+| 25652169796d556b5a4a77d5 | characters-anatomy | engine.test @ d46ab59c (gamut_gpu_tests, gamut_editor_tests) | kaggle, NvidiaTeslaT4 requested; quota 22.9 h left | running | 2026-12-22T11:43Z | baseline: both suites hit the 600 s timeout on the 2-core software GPU |
