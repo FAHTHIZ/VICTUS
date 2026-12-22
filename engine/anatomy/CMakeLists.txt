@@ -18,5 +18,5 @@ add_custom_command(OUTPUT ${_gamut_anatomy_embedded}
 set_source_files_properties(${_gamut_anatomy_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_anatomy_template})
 
 gamut_add_module(anatomy
-    SOURCES src/anatomy.cpp src/glb.cpp src/measure.cpp src/pose.cpp ${_gamut_anatomy_embedded}
+    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp ${_gamut_anatomy_embedded}
     DEPS GAMUT::Core)

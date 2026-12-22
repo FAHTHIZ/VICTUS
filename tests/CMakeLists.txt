@@ -355,6 +355,11 @@ set_tests_properties(gamut_cli_skeleton_corrective PROPERTIES LABELS "cli"
 add_test(NAME gamut_cli_body COMMAND gamut_cli body --preset heroic --set waist=0.2 --out ${CMAKE_BINARY_DIR}/test_output/heroic.glb --measure -)
 set_tests_properties(gamut_cli_body PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "measurement,cm.*waist,[0-9]+.*heroic\\.glb: 60 joints, [0-9]+ triangles, 48 clips, 1\\.900 m tall")
+set_tests_properties(gamut_cli_body PROPERTIES FIXTURES_SETUP anatomy_body)
+# The importer reads the 43 ARKit-named face shapes (ADR-0606) and generates LODs for the body.
+add_test(NAME gamut_cli_body_face COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/heroic.glb --json)
+set_tests_properties(gamut_cli_body_face PROPERTIES LABELS "cli" FIXTURES_REQUIRED anatomy_body
+    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"lods\": [1-9].*\"morph_targets\": 43")
 
 add_test(NAME gamut_cli_skeleton_quadruped COMMAND gamut_cli skeleton quadruped --deformation)
 set_tests_properties(gamut_cli_skeleton_quadruped PROPERTIES LABELS "cli"

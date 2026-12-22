@@ -20,6 +20,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -47,7 +48,7 @@ const Swatch kSwatches[] = {
     {"Deep", {0.13f, 0.07f, 0.045f}},
 };
 
-constexpr const char* kGroups[] = {"Body", "Torso", "Legs", "Arms", "Head"};
+constexpr const char* kGroups[] = {"Body", "Torso", "Legs", "Arms", "Head", "Face"};
 
 struct CreatorState {
     anatomy::BodyParams params;
@@ -129,7 +130,11 @@ struct Editor::CharacterPreview {
     bool clay{false};
     float yaw{20.0f}, pitch{-8.0f}, zoom{1.0f};
     float height{1.75f};
+    int expression{0}; // index into anatomy::expression_presets()
     anatomy::Body cached;
+    anatomy::Body faced;                    // `cached` wearing the expression (when one is shown)
+    std::vector<anatomy::Expression> shapes; // made on demand for `cached`
+    bool shapes_stale{true};
     std::vector<math::Vec3> positions, normals;
 };
 
@@ -166,13 +171,13 @@ Status Editor::render_character_preview(rhi::CommandBuffer& cmd) {
         auto& l = s.world().add<LightComponent>(sun);
         l.type = LightComponent::Type::Directional;
         l.color = {1.0f, 0.97f, 0.92f, 1};
-        l.intensity = 2.0f;
+        l.intensity = 2.4f;
         l.shadows = true;
         auto& env = s.world().add<gameplay::EnvironmentComponent>(s.create("Environment"));
         env.sky_zenith = {0.30f, 0.32f, 0.36f, 1};
         env.sky_horizon = {0.46f, 0.48f, 0.52f, 1};
         env.ground = {0.16f, 0.16f, 0.17f, 1};
-        env.ambient_intensity = 0.6f;
+        env.ambient_intensity = 0.4f;
         env.bloom_intensity = 0.0f;
         env.vignette = 0.0f;
         env.auto_exposure = false;
@@ -204,7 +209,22 @@ Status Editor::render_character_preview(rhi::CommandBuffer& cmd) {
     const auto list = anatomy::poses();
     const auto P = anatomy::pose(pv->cached.joints, list[std::size_t(std::clamp(pv->pose, 0, int(list.size()) - 1))].id);
     if (!P || pv->cached.positions.empty()) return {};
-    anatomy::skin(pv->cached, *P, pv->positions, pv->normals);
+    const anatomy::Body* shown = &pv->cached;
+    if (pv->expression > 0) {
+        // Expression shapes cost about 10 ms, so they are made only while one is shown.
+        if (pv->shapes_stale) {
+            pv->shapes = anatomy::expressions(pv->cached);
+            pv->shapes_stale = false;
+        }
+        const auto presets = anatomy::expression_presets();
+        const auto w = anatomy::expression_weights(presets[std::size_t(std::clamp(pv->expression, 0, int(presets.size()) - 1))].id);
+        pv->faced.joints = pv->cached.joints;
+        pv->faced.skin_joints = pv->cached.skin_joints;
+        pv->faced.skin_weights = pv->cached.skin_weights;
+        anatomy::apply_expressions(pv->cached, pv->shapes, w, pv->faced.positions, pv->faced.normals);
+        shown = &pv->faced;
+    }
+    anatomy::skin(*shown, *P, pv->positions, pv->normals);
     ProceduralMesh mesh;
     mesh.positions = pv->positions;
     mesh.normals = pv->normals;
@@ -221,10 +241,13 @@ Status Editor::render_character_preview(rhi::CommandBuffer& cmd) {
     s.update_transforms();
     // Orbit camera round the body's middle.
     const float h = std::max(pv->height, 0.5f);
-    const math::Vec3 target{0, h * 0.49f, 0};
+    // Zooming in moves the aim from the body's middle up to the face.
+    const float zoom = std::clamp(pv->zoom, 0.4f, 6.0f);
+    const float to_face = std::clamp((zoom - 1.5f) / 2.5f, 0.0f, 1.0f);
+    const math::Vec3 target{0, h * (0.49f + (0.925f - 0.49f) * to_face * to_face * (3.0f - 2.0f * to_face)), 0};
     const float yaw = math::radians(pv->yaw), pitch = math::radians(pv->pitch);
     const float fov = math::radians(30.0f);
-    const float dist = h * 0.68f / std::tan(fov * 0.5f) / std::clamp(pv->zoom, 0.4f, 4.0f);
+    const float dist = h * 0.68f / std::tan(fov * 0.5f) / zoom;
     const math::Vec3 back{std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     render::Camera3D cam = render::Camera3D::look_at(target + back * dist, target);
     cam.fov_y = fov;
@@ -322,17 +345,29 @@ void Editor::draw_character_creator() {
                 pv->dirty = true;
             }
             if (io.MouseWheel != 0) {
-                pv->zoom = std::clamp(pv->zoom * (io.MouseWheel > 0 ? 1.15f : 1.0f / 1.15f), 0.4f, 4.0f);
+                pv->zoom = std::clamp(pv->zoom * (io.MouseWheel > 0 ? 1.15f : 1.0f / 1.15f), 0.4f, 6.0f);
                 pv->dirty = true;
             }
             kit::tooltip("Drag to turn, scroll to zoom");
         }
-        constexpr const char* kViews[] = {"Front", "Side", "Back", "3/4"};
-        constexpr float kYaw[] = {0.0f, 90.0f, 180.0f, 35.0f};
-        for (int i = 0; i < 4; ++i) {
+        constexpr const char* kViews[] = {"Front", "Side", "Back", "3/4", "Face"};
+        constexpr float kYaw[] = {0.0f, 90.0f, 180.0f, 35.0f, 15.0f};
+        for (int i = 0; i < 5; ++i) {
             if (i) ImGui::SameLine(0, 4);
-            if (ImGui::SmallButton(kViews[i])) pv->yaw = kYaw[i], pv->pitch = -6.0f, pv->zoom = 1.0f, pv->dirty = true;
+            if (ImGui::SmallButton(kViews[i]))
+                pv->yaw = kYaw[i], pv->pitch = i == 4 ? -2.0f : -6.0f, pv->zoom = i == 4 ? 5.5f : 1.0f, pv->dirty = true;
         }
+        const auto presets = anatomy::expression_presets();
+        ImGui::SetNextItemWidth(std::min(avail * 0.5f, 160.0f));
+        if (ImGui::BeginCombo("Expression", std::string(presets[std::size_t(pv->expression)].label).c_str())) {
+            for (int i = 0; i < int(presets.size()); ++i)
+                if (ImGui::Selectable(std::string(presets[std::size_t(i)].label).c_str(), i == pv->expression)) {
+                    pv->expression = i;
+                    pv->dirty = true;
+                }
+            ImGui::EndCombo();
+        }
+        kit::tooltip("Previews the face shapes saved with the body (ARKit names, so the Face, Eyes and lip-sync layers can drive them)");
         ImGui::SameLine();
         if (ImGui::Checkbox("Clay", &pv->clay)) pv->dirty = true;
         kit::tooltip("Matte grey shading that shows the form without skin colour");
@@ -446,8 +481,18 @@ void Editor::draw_character_creator() {
         if (!character_preview_) {
             character_preview_.reset(new CharacterPreview());
             character_preview_->gpu = &gpu_;
+            // GAMUT_CREATOR_PREVIEW=face,smile opens on a view and an expression (screenshots, QA).
+            if (const char* env = std::getenv("GAMUT_CREATOR_PREVIEW")) {
+                CharacterPreview& pv0 = *character_preview_;
+                const std::string_view spec(env);
+                if (spec.find("face") != std::string_view::npos) pv0.yaw = 15.0f, pv0.pitch = -2.0f, pv0.zoom = 5.5f;
+                const auto presets = anatomy::expression_presets();
+                for (int i = 1; i < int(presets.size()); ++i)
+                    if (spec.find(presets[std::size_t(i)].id) != std::string_view::npos) pv0.expression = i;
+            }
         }
         character_preview_->cached = std::move(body);
+        character_preview_->shapes_stale = true;
     }
     if (CharacterPreview* pv = character_preview_.get()) {
         // The card at the top shows it from the next frame on.
