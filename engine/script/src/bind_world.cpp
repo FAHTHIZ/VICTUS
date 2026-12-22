@@ -89,8 +89,9 @@ float opt_field_number(lua_State* L, int t, const char* name, float fallback) {
 }
 } // namespace
 
-// terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint"|"plant"|"clear"|"hole"|"fill", radius = 4,
-//     strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, entity = e })
+// terrain.brush(x, z, { mode = "raise"|"lower"|"smooth"|"flatten"|"paint"|"plant"|"clear"|"hole"|"fill"|"noise"|"erode"|
+//     "terrace", radius = 4, strength = 1, falloff = 0.5, amount = 1, depth = m, height = m, layer = 0..3, scale = 8 (noise
+//     bump size, m), step = 2 (terrace step, m), seed = 1, entity = e })
 // -> number of changed samples. Sculpts or paints the terrain under world (x, z) (or `entity`'s)
 // on a private copy (the asset and the Studio's level never change). `depth` (raise/lower) is
 // metres at the centre and replaces `amount`; `height` (flatten) is the world height to level to.
@@ -119,7 +120,10 @@ int terrain_brush(lua_State* L) {
             else if (m == "clear") b.mode = terrain::BrushMode::Clear;
             else if (m == "hole") b.mode = terrain::BrushMode::Hole;
             else if (m == "fill") b.mode = terrain::BrushMode::Fill;
-            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear, hole, fill)", lua_tostring(L, -1));
+            else if (m == "noise") b.mode = terrain::BrushMode::Noise;
+            else if (m == "erode") b.mode = terrain::BrushMode::Erode;
+            else if (m == "terrace") b.mode = terrain::BrushMode::Terrace;
+            else luaL_error(L, "terrain.brush: unknown mode '%s' (raise, lower, smooth, flatten, paint, plant, clear, hole, fill, noise, erode, terrace)", lua_tostring(L, -1));
         }
         lua_pop(L, 1);
         b.radius = opt_field_number(L, 3, "radius", b.radius);
@@ -130,6 +134,11 @@ int terrain_brush(lua_State* L) {
         if (layer < 0.0f || layer >= static_cast<float>(terrain::kLayerCount))
             luaL_error(L, "terrain.brush: layer must be 0..%d", static_cast<int>(terrain::kLayerCount) - 1);
         b.layer = static_cast<std::uint32_t>(layer);
+        b.scale = opt_field_number(L, 3, "scale", b.scale);
+        b.step = opt_field_number(L, 3, "step", b.step);
+        b.seed = static_cast<std::uint32_t>(std::max(0.0f, opt_field_number(L, 3, "seed", static_cast<float>(b.seed))));
+        if (!(b.scale > 0.0f) || !std::isfinite(b.scale)) luaL_error(L, "terrain.brush: scale must be > 0");
+        if (!(b.step > 0.0f) || !std::isfinite(b.step)) luaL_error(L, "terrain.brush: step must be > 0");
         lua_getfield(L, 3, "depth");
         if (!lua_isnil(L, -1)) depth = static_cast<float>(luaL_checknumber(L, -1));
         lua_pop(L, 1);

@@ -318,6 +318,7 @@ void Editor::terrain_viewport_input(math::Vec2 origin, math::Vec2 size, bool hov
         if (ImGui::IsKeyPressed(ImGuiKey_7, false)) terrain_brush_.mode = terrain::BrushMode::Clear;
         if (ImGui::IsKeyPressed(ImGuiKey_8, false)) terrain_brush_.mode = terrain::BrushMode::Hole;
         if (ImGui::IsKeyPressed(ImGuiKey_9, false)) terrain_brush_.mode = terrain::BrushMode::Fill;
+        if (ImGui::IsKeyPressed(ImGuiKey_0, false)) terrain_brush_.mode = terrain::BrushMode::Noise;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) terrain_brush_.radius = std::max(terrain_brush_.radius / 1.15f, 0.25f);
         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) terrain_brush_.radius = std::min(terrain_brush_.radius * 1.15f, 512.0f);
     }
@@ -375,11 +376,13 @@ void Editor::draw_terrain_tools() {
                                                     terrain::BrushMode::Smooth, terrain::BrushMode::Flatten,
                                                     terrain::BrushMode::Paint, terrain::BrushMode::Plant,
                                                     terrain::BrushMode::Clear, terrain::BrushMode::Hole,
-                                                    terrain::BrushMode::Fill};
+                                                    terrain::BrushMode::Fill, terrain::BrushMode::Noise,
+                                                    terrain::BrushMode::Erode, terrain::BrushMode::Terrace};
     for (std::size_t i = 0; i < std::size(kModes); ++i) {
-        if (i && i != 5) ImGui::SameLine(); // foliage and hole brushes on their own row
+        if (i && i != 5 && i != 9) ImGui::SameLine(); // foliage and hole brushes, then shaping brushes, on their own rows
         const std::string label(terrain::brush_mode_name(kModes[i]));
-        if (ImGui::RadioButton(std::format("{} ({})", label, i + 1).c_str(), terrain_brush_.mode == kModes[i])) {
+        const std::string text = i < 9 ? std::format("{} ({})", label, i + 1) : (i == 9 ? label + " (0)" : label);
+        if (ImGui::RadioButton(text.c_str(), terrain_brush_.mode == kModes[i])) {
             terrain_brush_.mode = kModes[i];
             terrain_tool_ = true;
         }
@@ -397,11 +400,23 @@ void Editor::draw_terrain_tools() {
         if (ImGui::Combo("Layer", &layer, kLayers, static_cast<int>(std::size(kLayers))))
             terrain_brush_.layer = static_cast<std::uint32_t>(layer);
     }
+    if (terrain_brush_.mode == terrain::BrushMode::Noise) {
+        ImGui::DragFloat("Bump size (m)", &terrain_brush_.scale, 0.1f, 0.5f, 256.0f, "%.1f");
+        int nseed = static_cast<int>(terrain_brush_.seed & 0x7fffffff);
+        if (ImGui::InputInt("Pattern", &nseed)) terrain_brush_.seed = static_cast<std::uint32_t>(std::max(nseed, 0));
+        ImGui::TextDisabled("Adds rough ground; brushing the same spot again deepens the same bumps.");
+    }
+    if (terrain_brush_.mode == terrain::BrushMode::Erode)
+        ImGui::TextDisabled("Water carves gullies down slopes and drops sediment below; steep cliffs crumble.");
+    if (terrain_brush_.mode == terrain::BrushMode::Terrace) {
+        ImGui::DragFloat("Step height (m)", &terrain_brush_.step, 0.05f, 0.1f, 100.0f, "%.2f");
+        ImGui::TextDisabled("Pulls slopes onto flat steps, for fields, rice terraces and stepped cliffs.");
+    }
     if (terrain_brush_.mode == terrain::BrushMode::Plant || terrain_brush_.mode == terrain::BrushMode::Clear)
         ImGui::TextDisabled("Plant and Clear paint where Foliage grows (all species on this terrain).");
     if (terrain_brush_.mode == terrain::BrushMode::Hole || terrain_brush_.mode == terrain::BrushMode::Fill)
         ImGui::TextDisabled("Hole cuts the surface, collision and navmesh for cave and tunnel entrances; Fill closes it.");
-    ImGui::TextDisabled("Shift swaps raise/lower, plant/clear and hole/fill, [ and ] resize, 1-9 pick a mode.");
+    ImGui::TextDisabled("Shift swaps raise/lower, plant/clear and hole/fill, [ and ] resize, 1-9 and 0 pick a mode.");
     ImGui::Separator();
     int seed = static_cast<int>(terrain_generate_.seed & 0x7fffffff);
     if (ImGui::InputInt("Seed", &seed)) terrain_generate_.seed = static_cast<std::uint64_t>(std::max(seed, 0));

@@ -440,7 +440,7 @@ The navmesh is built on first use from static colliders and terrain.
 - `terrain.height(x, z, terrain?) -> number?`
 - `terrain.sample(x, z, terrain?) -> {entity, height, normal, weights}?`
 - `terrain.raycast(origin, direction, max_distance = 1000) -> {entity, point, normal, distance}?`: exact against the heightfields.
-- `terrain.brush(x, z, {mode, radius = 4, strength = 1, falloff = 0.5, amount, depth, height, layer, entity}) -> number`: sculpts or paints a run-time copy; `mode` is `"raise"`, `"lower"`, `"smooth"`, `"flatten"`, `"paint"`, `"plant"`, `"clear"`, `"hole"` or `"fill"`.
+- `terrain.brush(x, z, {mode, radius = 4, strength = 1, falloff = 0.5, amount, depth, height, layer, scale = 8, step = 2, seed = 1, entity}) -> number`: sculpts or paints a run-time copy; `mode` is `"raise"`, `"lower"`, `"smooth"`, `"flatten"`, `"paint"`, `"plant"`, `"clear"`, `"hole"`, `"fill"`, `"noise"` (bumps `scale` metres across), `"erode"` (water and slope erosion) or `"terrace"` (flat steps `step` metres apart).
 - `terrain.reset(terrain?) -> boolean`: drops run-time edits.
 
 ## water

@@ -3,6 +3,7 @@
 #include "gamut/terrain/terrain.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace gamut::terrain {
@@ -19,6 +20,134 @@ SampleRect clamp_rect(const Heightfield& hf, SampleRect r) noexcept {
     r.x1 = std::min(r.x1, last);
     r.z1 = std::min(r.z1, last);
     return r;
+}
+
+
+std::uint32_t mix(std::uint32_t x) noexcept {
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+// Value noise in -1..1 on integer lattice points, smoothly interpolated.
+float lattice(std::int32_t x, std::int32_t z, std::uint32_t seed) noexcept {
+    const std::uint32_t h = mix(static_cast<std::uint32_t>(x) * 0x8DA6B343u ^ static_cast<std::uint32_t>(z) * 0xD8163841u ^ seed * 0xCB1AB31Fu);
+    return static_cast<float>(h >> 8) / static_cast<float>(1u << 23) - 1.0f;
+}
+float value_noise(float x, float z, std::uint32_t seed) noexcept {
+    const float fx = std::floor(x), fz = std::floor(z);
+    const auto ix = static_cast<std::int32_t>(fx), iz = static_cast<std::int32_t>(fz);
+    float tx = x - fx, tz = z - fz;
+    tx = tx * tx * (3 - 2 * tx);
+    tz = tz * tz * (3 - 2 * tz);
+    const float a = lattice(ix, iz, seed), b = lattice(ix + 1, iz, seed), c = lattice(ix, iz + 1, seed), d = lattice(ix + 1, iz + 1, seed);
+    return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
+}
+
+// Hydraulic droplets and one pass of slope collapse inside `area` (Erode). Heights are worked
+// in metres so slopes are real; each change is scaled by the brush weight where it lands.
+void erode_area(Heightfield& hf, math::Vec3 size, const Brush& b, SampleRect area, float sx, float sz, float cx, float cz,
+                float strength, float amount) {
+    const float hs = std::max(size.y, 1e-6f);
+    const float cell = std::max(0.5f * (cx + cz), 1e-4f);
+    const auto at = [&](std::int32_t x, std::int32_t z) -> float& {
+        return hf.heights[hf.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z))];
+    };
+    const auto weight = [&](float x, float z) {
+        const float dx = (x - sx) * cx, dz = (z - sz) * cz;
+        return brush_weight(b, std::sqrt(dx * dx + dz * dz));
+    };
+    const auto inside = [&](float x, float z) {
+        return x >= static_cast<float>(area.x0) && z >= static_cast<float>(area.z0) && x < static_cast<float>(area.x1) &&
+               z < static_cast<float>(area.z1);
+    };
+    // Height (metres) and gradient (metres per cell) by bilinear interpolation.
+    const auto sample = [&](float x, float z, float& gx, float& gz) {
+        const auto ix = static_cast<std::int32_t>(std::floor(x)), iz = static_cast<std::int32_t>(std::floor(z));
+        const float u = x - static_cast<float>(ix), v = z - static_cast<float>(iz);
+        const float h00 = at(ix, iz) * hs, h10 = at(ix + 1, iz) * hs, h01 = at(ix, iz + 1) * hs, h11 = at(ix + 1, iz + 1) * hs;
+        gx = (h10 - h00) * (1 - v) + (h11 - h01) * v;
+        gz = (h01 - h00) * (1 - u) + (h11 - h10) * u;
+        return h00 * (1 - u) * (1 - v) + h10 * u * (1 - v) + h01 * (1 - u) * v + h11 * u * v;
+    };
+    const auto deposit = [&](float x, float z, float metres) { // metres > 0 adds, < 0 removes
+        const auto ix = static_cast<std::int32_t>(std::floor(x)), iz = static_cast<std::int32_t>(std::floor(z));
+        const float u = x - static_cast<float>(ix), v = z - static_cast<float>(iz);
+        const float k = metres / hs;
+        at(ix, iz) = std::clamp(at(ix, iz) + k * (1 - u) * (1 - v), 0.0f, 1.0f);
+        at(ix + 1, iz) = std::clamp(at(ix + 1, iz) + k * u * (1 - v), 0.0f, 1.0f);
+        at(ix, iz + 1) = std::clamp(at(ix, iz + 1) + k * (1 - u) * v, 0.0f, 1.0f);
+        at(ix + 1, iz + 1) = std::clamp(at(ix + 1, iz + 1) + k * u * v, 0.0f, 1.0f);
+    };
+    constexpr float kInertia = 0.05f, kCapacity = 4.0f, kMinCapacity = 0.01f, kErode = 0.3f, kDeposit = 0.3f, kEvaporate = 0.02f,
+                    kGravity = 4.0f;
+    const float effort = strength * std::min(amount * 8.0f, 1.0f);
+    const auto droplets = static_cast<int>(std::clamp(static_cast<float>(area.count()) * 0.25f * effort, 4.0f, 4000.0f));
+    std::uint32_t rng = mix(b.seed * 0x9E3779B9u ^ std::bit_cast<std::uint32_t>(sx) ^ mix(std::bit_cast<std::uint32_t>(sz)));
+    const auto next = [&]() {
+        rng = mix(rng + 0x6D2B79F5u);
+        return static_cast<float>(rng >> 8) / static_cast<float>(1u << 24);
+    };
+    const float rx = b.radius / cx, rz = b.radius / cz;
+    for (int d = 0; d < droplets; ++d) {
+        const float ang = next() * 6.2831853f, rad = std::sqrt(next());
+        float x = sx + std::cos(ang) * rad * rx, z = sz + std::sin(ang) * rad * rz;
+        if (!inside(x, z)) continue;
+        float dirx = 0, dirz = 0, speed = 1, water = 1, sediment = 0;
+        for (int life = 0; life < 48; ++life) {
+            float gx = 0, gz = 0;
+            const float h = sample(x, z, gx, gz);
+            dirx = dirx * kInertia - gx * (1 - kInertia);
+            dirz = dirz * kInertia - gz * (1 - kInertia);
+            const float len = std::sqrt(dirx * dirx + dirz * dirz);
+            if (len < 1e-6f) break;
+            dirx /= len;
+            dirz /= len;
+            const float nx = x + dirx, nz = z + dirz;
+            if (!inside(nx, nz)) break;
+            float ngx = 0, ngz = 0;
+            const float dh = sample(nx, nz, ngx, ngz) - h;
+            const float w = weight(x, z) * effort;
+            const float capacity = std::max(-dh / cell * speed * water * kCapacity, kMinCapacity) * cell * 0.1f;
+            if (sediment > capacity || dh > 0) {
+                const float put = dh > 0 ? std::min(dh, sediment) : (sediment - capacity) * kDeposit;
+                sediment -= put;
+                deposit(x, z, put * w);
+            } else {
+                const float take = std::min((capacity - sediment) * kErode, -dh);
+                sediment += take;
+                deposit(x, z, -take * w);
+            }
+            speed = std::sqrt(std::max(0.0f, speed * speed - dh / cell * kGravity));
+            water *= 1 - kEvaporate;
+            x = nx;
+            z = nz;
+        }
+    }
+    // Slope collapse: material above the talus angle (about 40 degrees) slides to lower neighbours.
+    const float talus = 0.84f * cell; // tan(40 deg) metres per cell
+    const HeightfieldRegion before = copy_region(hf, area);
+    const auto old = [&](std::int32_t x, std::int32_t z) {
+        return before.heights[static_cast<std::size_t>(z - before.rect.z0) * static_cast<std::size_t>(before.rect.x1 - before.rect.x0 + 1) +
+                              static_cast<std::size_t>(x - before.rect.x0)] * hs;
+    };
+    for (std::int32_t z = area.z0 + 1; z < area.z1; ++z)
+        for (std::int32_t x = area.x0 + 1; x < area.x1; ++x) {
+            const float w = weight(static_cast<float>(x), static_cast<float>(z)) * effort;
+            if (w <= 0) continue;
+            const float h = old(x, z);
+            static constexpr std::int32_t kN[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (const auto& n : kN) {
+                const float diff = h - old(x + n[0], z + n[1]);
+                if (diff <= talus) continue;
+                const float move = (diff - talus) * 0.125f * w / hs;
+                at(x, z) = std::clamp(at(x, z) - move, 0.0f, 1.0f);
+                at(x + n[0], z + n[1]) = std::clamp(at(x + n[0], z + n[1]) + move, 0.0f, 1.0f);
+            }
+        }
 }
 
 } // namespace
@@ -58,6 +187,9 @@ std::string_view brush_mode_name(BrushMode mode) noexcept {
     case BrushMode::Clear: return "Clear";
     case BrushMode::Hole: return "Hole";
     case BrushMode::Fill: return "Fill";
+    case BrushMode::Noise: return "Noise";
+    case BrushMode::Erode: return "Erode";
+    case BrushMode::Terrace: return "Terrace";
     }
     return "Raise";
 }
@@ -108,6 +240,20 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
     }
     if (brush.mode == BrushMode::Fill && !hf.has_holes()) return {}; // nothing to fill
     if (brush.mode == BrushMode::Hole) hf.ensure_hole_mask();
+    if (brush.mode == BrushMode::Erode) {
+        const HeightfieldRegion before = copy_region(hf, area);
+        erode_area(hf, size, b, area, sx, sz, cx, cz, strength, amount);
+        SampleRect changed;
+        std::size_t k = 0;
+        for (std::int32_t iz = area.z0; iz <= area.z1; ++iz)
+            for (std::int32_t ix = area.x0; ix <= area.x1; ++ix, ++k)
+                if (hf.heights[hf.index(static_cast<std::uint32_t>(ix), static_cast<std::uint32_t>(iz))] != before.heights[k])
+                    changed.merge({ix, iz, ix, iz});
+        if (!changed.empty()) hf.touch(changed.x0, changed.z0, changed.x1, changed.z1);
+        return changed;
+    }
+    const float noise_scale = std::isfinite(brush.scale) ? std::max(brush.scale, 0.05f) : 8.0f;
+    const float step = std::isfinite(brush.step) && brush.step > 1e-3f ? brush.step * height_scale : 0.0f;
     SampleRect changed;
     for (std::int32_t iz = area.z0; iz <= area.z1; ++iz)
         for (std::int32_t ix = area.x0; ix <= area.x1; ++ix) {
@@ -171,6 +317,36 @@ SampleRect apply_brush(Heightfield& hf, math::Vec3 size, const Brush& brush, flo
                 hf.foliage[i] = v;
                 break;
             }
+            case BrushMode::Noise: {
+                // Four octaves of value noise at terrain-local position: repeated dabs build the
+                // same pattern instead of fuzz.
+                const float px = static_cast<float>(ix) * cx / noise_scale, pz = static_cast<float>(iz) * cz / noise_scale;
+                float n = 0, amp = 1, freq = 1, norm = 0;
+                for (int o = 0; o < 4; ++o) {
+                    n += value_noise(px * freq, pz * freq, brush.seed + static_cast<std::uint32_t>(o) * 101u) * amp;
+                    norm += amp;
+                    amp *= 0.5f;
+                    freq *= 2.0f;
+                }
+                n /= norm;
+                const float h = std::clamp(hf.heights[i] + n * strength * amount * w * noise_scale * 0.5f * height_scale, 0.0f, 1.0f);
+                did = h != hf.heights[i];
+                hf.heights[i] = h;
+                break;
+            }
+            case BrushMode::Terrace: {
+                if (step <= 0) break;
+                // Flat treads with a short riser in the top fifth of each step.
+                const float t = hf.heights[i] / step;
+                const float base = std::floor(t), f = t - base;
+                const float goal = std::clamp((base + std::clamp((f - 0.8f) / 0.2f, 0.0f, 1.0f)) * step, 0.0f, 1.0f);
+                const float k = std::clamp(strength * amount * w * 4.0f, 0.0f, 1.0f);
+                const float h = hf.heights[i] + (goal - hf.heights[i]) * k;
+                did = h != hf.heights[i];
+                hf.heights[i] = h;
+                break;
+            }
+            case BrushMode::Erode: break; // handled above
             case BrushMode::Hole:
             case BrushMode::Fill: {
                 // Binary: the inner half of the brush's weight cuts or closes.

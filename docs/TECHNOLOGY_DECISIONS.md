@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0599: Noise, Erode and Terrace terrain brushes
+
+**Status:** Accepted (2026-12-22). Audit T2. Extends ADR-0063 (terrain brushes).
+
+**Context:** Terrain Tools could raise, lower, smooth, flatten and paint. Making ground look natural needed an external tool (World Machine, Gaea) and a heightmap import. Unreal's landscape mode has erosion and noise brushes; Unity's Terrain Tools package adds erosion, noise and terrace brushes.
+
+**Decision:**
+- Three new `terrain::BrushMode`s, appended so saved settings and scripts keep their numbers: `Noise`, `Erode`, `Terrace`, with new `Brush` fields `scale` (noise feature size, m), `step` (terrace height, m) and `seed`.
+- Noise adds four octaves of value noise sampled at the terrain-local position, scaled by strength, amount and brush weight, so brushing the same spot deepens the same bumps rather than adding fuzz.
+- Erode runs water droplets (inertia, carrying capacity from slope, speed and water, erosion and deposition, evaporation; the usual particle method) from seeded random points inside the brush, then one pass of slope collapse that moves material above about 40 degrees to lower neighbours. All work is in metres, every change is scaled by the brush weight where it lands, droplets stop at the brush's edge, and the seed comes from the brush seed and the dab position, so a stroke repeats exactly.
+- Terrace moves each height towards flat treads with a riser in the top fifth of each step.
+- Studio: the three modes are a third row in Terrain Tools (key 0 for Noise) with their settings; strokes are one undo step like the other sculpt brushes. Luau: `terrain.brush` modes `"noise"`, `"erode"`, `"terrace"` with `scale`, `step` and `seed`.
+
+**Consequences:**
+- Erode is a local brush, not a whole-map simulation: very large brushes cost up to 4000 droplets per dab.
+- Not yet: stamp brushes from heightmap images, and erosion that writes a sediment or flow map for painting.
 ### ADR-0598: Editing spline points in the viewport
 
 **Status:** Accepted (2026-12-22). Completes audit T5 with ADR-0596 and ADR-0597.
