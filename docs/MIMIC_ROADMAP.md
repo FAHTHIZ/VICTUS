@@ -240,6 +240,17 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] MHR's sparse pose-corrective network evaluated on CPU; elbow/knee/shoulder volume loss
       measurably reduced versus plain LBS (cross-section area test at 120° flexion).
 
+### M6. Soft-tissue and secondary-motion dynamics (priority: start immediately after the current in-flight MIMIC change)
+- [ ] Research and document an original, anatomy-aware MIMIC soft-tissue system before choosing the solver. Compare position-based dynamics / XPBD, mass-spring approaches, pose-space correctives, and hybrid methods using primary papers, implementation references, stability, authoring cost, collision behavior, determinism, and measured CPU/GPU cost. Do not copy proprietary engine code or assets.
+- [ ] Define a reusable, non-sexualized-by-default tissue profile model that can represent muscle, adipose tissue, skin, facial soft tissue, and creature tissue. Profiles must be data-driven and independent of hardcoded body-part names; provide per-region stiffness, damping, mass/inertia, attachment, permitted displacement, and quality tier.
+- [ ] Implement a first CPU-friendly secondary-motion vertical slice for MIMIC: animation-driven inertial response, gravity, damping, bounded deformation, stable reset/teleport handling, and deterministic fixed-step evaluation. It must work with generated identities and the existing skeleton/skin deformation path.
+- [ ] Add collision constraints against the character's own body and relevant attached geometry, with safeguards against penetration, inversion, runaway oscillation, and visible seams. Define how cloth/hair/attachments can later share collision data without coupling MIMIC to one solver.
+- [ ] Support authorable region masks and per-character/per-region enablement; provide conservative defaults and explicit opt-in profiles. Do not assume every body region should simulate.
+- [ ] Add quality tiers (off / low / medium / high), distance and significance-based throttling, stable LOD behavior, and hard per-character time/memory budgets. Measure on low-end CPU targets before enabling by default.
+- [ ] Add tests for rest-pose stability, impulse response, damping, timestep variation, determinism, collision/penetration, identity extremes, asymmetric bodies, animation transitions, teleports, save/load of profiles, and budget enforcement.
+- [ ] Add visual regression scenes and captures showing the same character at rest, during locomotion, abrupt direction changes, jumps/landings, and facial motion under multiple profiles. Report measured frame cost and limitations; do not claim realism from a single static render.
+- [ ] Record the architecture in a new ADR and update MIMIC docs, roadmap, known limitations, and the technology registry. Keep this subsystem modular so a future full soft-body solver can replace or augment the first implementation without changing character content formats.
+
 ### M7. LODs
 - [ ] At least three baked LODs; shared skeleton and expression names; LOD switch error documented.
 
