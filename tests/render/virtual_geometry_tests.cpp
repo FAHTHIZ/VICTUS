@@ -11,6 +11,7 @@
 #include "doctest.h"
 #include "gamut/render/virtual_geometry.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -208,26 +209,36 @@ TEST_CASE("virtual geometry: open meshes and uv seams stay crack-free (ADR-0700)
         INFO("sphere, distance " << distance);
         CHECK(open_edges(sphere, idx, true) == 0);
     }
-    // A dense plane: its outer border may be simplified, but no open edge may appear inside.
-    const MeshData plane = make_plane({10, 10}, 160);
-    auto vp = build_virtual_geometry(plane);
-    REQUIRE(vp);
-    for (float distance : {2.0f, 10.0f, 40.0f, 300.0f}) {
-        std::vector<std::uint32_t> sel, idx;
-        select_clusters(*vp, view_from({0.5f, distance, 0.25f * distance}), sel);
-        gather_cluster_indices(*vp, sel, idx);
-        std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
-        for (std::size_t t = 0; t < idx.size(); t += 3)
-            for (int e = 0; e < 3; ++e) ++edges[std::minmax(idx[t + e], idx[t + (e + 1) % 3])];
-        std::size_t inner_open = 0;
-        for (const auto& [e, n] : edges) {
-            if (n == 2) continue;
-            const Vec3 a = plane.vertices[e.first].position, b = plane.vertices[e.second].position;
-            const auto on_border = [](Vec3 p) { return std::abs(std::abs(p.x) - 5.0f) < 1e-4f || std::abs(std::abs(p.z) - 5.0f) < 1e-4f; };
-            if (!(on_border(a) && on_border(b))) ++inner_open;
+    // Dense planes: the outer border may be simplified, but no crack may open inside. Flat regions
+    // let the simplifier emit zero-area slivers over collinear locked border vertices on both sides
+    // of a group border; such an overlap uses its edges an even number of times and draws nothing,
+    // so only odd-use edges (holes) count. The resolutions and sub-micron height jitter reproduce
+    // the cases that differed between compilers (ADR-0710); folds are removed at build time.
+    for (const auto& [res, jitter] : std::array<std::pair<std::uint32_t, float>, 5>{
+             {{160u, 0.0f}, {150u, 1e-6f}, {180u, 1e-6f}, {150u, 1e-8f}, {200u, 3e-6f}}}) {
+        MeshData plane = make_plane({10, 10}, res);
+        std::uint32_t k = 0;
+        for (Vertex3D& v : plane.vertices) v.position.y += jitter * static_cast<float>((k++ * 2654435761u) % 7u);
+        auto vp = build_virtual_geometry(plane);
+        REQUIRE(vp);
+        CHECK(validate_virtual_geometry(*vp).empty());
+        for (float distance : {1.0f, 2.0f, 5.0f, 10.0f, 40.0f, 300.0f}) {
+            std::vector<std::uint32_t> sel, idx;
+            select_clusters(*vp, view_from({0.5f, distance, 0.25f * distance}), sel);
+            gather_cluster_indices(*vp, sel, idx);
+            std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+            for (std::size_t t = 0; t < idx.size(); t += 3)
+                for (int e = 0; e < 3; ++e) ++edges[std::minmax(idx[t + e], idx[t + (e + 1) % 3])];
+            std::size_t inner_open = 0;
+            for (const auto& [e, n] : edges) {
+                if (n % 2 == 0) continue;
+                const Vec3 a = plane.vertices[e.first].position, b = plane.vertices[e.second].position;
+                const auto on_border = [](Vec3 p) { return std::abs(std::abs(p.x) - 5.0f) < 1e-4f || std::abs(std::abs(p.z) - 5.0f) < 1e-4f; };
+                if (!(on_border(a) && on_border(b))) ++inner_open;
+            }
+            INFO("plane " << res << " jitter " << jitter << ", distance " << distance);
+            CHECK(inner_open == 0);
         }
-        INFO("plane, distance " << distance);
-        CHECK(inner_open == 0);
     }
 }
 
