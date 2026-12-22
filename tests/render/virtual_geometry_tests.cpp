@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Virtualised geometry (ADR-0700): cluster hierarchy build and the per-view cluster cut.
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define GAMUT_VG_UNDER_SANITIZER 1
+#endif
+#endif
+#ifndef GAMUT_VG_UNDER_SANITIZER
+#define GAMUT_VG_UNDER_SANITIZER 0
+#endif
 #include "doctest.h"
 #include "gamut/render/virtual_geometry.hpp"
 
@@ -336,5 +344,11 @@ TEST_CASE("virtual geometry: build and selection budget on a 1.3M-triangle mesh 
                 "triangles drawn at 3 m\n",
                 build_ms, mesh.triangle_count(), vg->clusters.size(), select_ms, st.triangles, mesh.triangle_count());
     CHECK(st.triangles < mesh.triangle_count() / 4);
-    CHECK(select_ms < 20.0); // linear scan over ~22k clusters; generous for Debug and sanitizer builds
+    // Linear scan over ~22k clusters: 20 ms in optimised builds; instrumented builds (Debug,
+    // sanitizers) only get a sanity bound, they ran 26 ms under ASan+UBSan in CI.
+#if !defined(NDEBUG) || defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) || GAMUT_VG_UNDER_SANITIZER
+    CHECK(select_ms < 200.0);
+#else
+    CHECK(select_ms < 20.0);
+#endif
 }

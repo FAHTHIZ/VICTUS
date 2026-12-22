@@ -1215,11 +1215,11 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
         const float h = std::max({lr->width_start, lr->width_end, 0.01f}) * 0.5f;
         local = {box.min - math::Vec3{h, h, h}, box.max + math::Vec3{h, h, h}};
         mesh = true;
-    } else if (const auto* sp = s.world().get<gameplay::SplineComponent>(e); sp && !sp->points.empty()) {
+    } else if (const auto* spline = s.world().get<gameplay::SplineComponent>(e); spline && !spline->points.empty()) {
         // The control points' box (the curve stays close to it), for picking and framing.
         math::Aabb box{{0, 0, 0}, {0, 0, 0}};
         bool any = false;
-        for (const math::Vec3& p : sp->points) {
+        for (const math::Vec3& p : spline->points) {
             if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
             box = any ? math::Aabb{math::min(box.min, p), math::max(box.max, p)} : math::Aabb{p, p};
             any = true;

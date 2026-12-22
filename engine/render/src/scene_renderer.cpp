@@ -3317,6 +3317,12 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     std::size_t vg_slots = 0;
     for (Draw& d : draws_) d.vg = d.mesh->virtual_geometry ? static_cast<std::int32_t>(vg_slots++) : -1;
     if (vg_runs_.size() < vg_slots) vg_runs_.resize(vg_slots);
+    if (vg_full_runs_.size() < vg_slots) vg_full_runs_.resize(vg_slots);
+    // The error budget of a virtual-geometry cut: LODs off draws the full mesh, a forced LOD > 0
+    // the coarsest cut.
+    const float vg_error_pixels = (!S.lods || S.force_lod == 0) ? 0.0f
+                                  : S.force_lod > 0             ? std::numeric_limits<float>::max()
+                                                                : S.lod_error_pixels;
     const auto classify = [&](std::size_t first, std::size_t last) {
         for (std::size_t i = first; i < last; ++i) {
             Draw& d = draws_[i];
@@ -3329,23 +3335,23 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             std::uint8_t stateless = 0;
             d.lod = select_lod(*d.mesh, d.model, world, camera_.position, lod_pixels_per_unit, S, previous.lod, &stateless);
             if (d.vg >= 0) {
-                // Virtual geometry: one cluster cut per frame, shared by every pass (shadow views
-                // included, so no per-cluster view culling). LODs off draws the full mesh, a
-                // forced LOD > 0 the coarsest cut.
+                // Virtual geometry: the unculled cluster cut for this camera's error budget, used
+                // by shadows and the planar reflection; the camera passes start from it and get a
+                // view-culled cut below once the draw's visibility is known (ADR-0704).
                 thread_local std::vector<std::uint32_t> selection;
                 selection.clear();
                 ClusterView cv;
                 cv.model = d.model;
                 cv.eye = camera_.position;
                 cv.pixels_per_unit = lod_pixels_per_unit;
-                cv.error_pixels = (!S.lods || S.force_lod == 0) ? 0.0f
-                                  : S.force_lod > 0             ? std::numeric_limits<float>::max()
-                                                                : S.lod_error_pixels;
+                cv.error_pixels = vg_error_pixels;
                 const VirtualGeometry& vg = *d.mesh->virtual_geometry;
                 select_clusters(vg, cv, selection);
-                auto& runs = vg_runs_[static_cast<std::size_t>(d.vg)];
-                runs.clear();
-                d.vg_triangles = static_cast<std::uint32_t>(cluster_runs(vg, selection, d.mesh->cluster_index_base, runs));
+                auto& full = vg_full_runs_[static_cast<std::size_t>(d.vg)];
+                full.clear();
+                d.vg_full_triangles = static_cast<std::uint32_t>(cluster_runs(vg, selection, d.mesh->cluster_index_base, full));
+                vg_runs_[static_cast<std::size_t>(d.vg)] = full;
+                d.vg_triangles = d.vg_full_triangles;
             }
             r.held = previous.lod >= 0 && d.lod != stateless;
             // Cross-fade: a level change starts a fade from the previous level; a fade in progress
@@ -3424,6 +3430,23 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (d.material->shadow_only) continue; // casts, never drawn
             r.in_view = !d.material->reflection_only && frustum.intersects(world);
             r.reflected = planar && !blended && !d.material->main_only && in_front_of(world, *planar) && planar_frustum.intersects(world);
+            if (d.vg >= 0 && r.in_view && S.virtual_geometry_view_culling) {
+                // Camera passes: drop clusters outside the view and, single-sided, facing away.
+                thread_local std::vector<std::uint32_t> selection;
+                selection.clear();
+                ClusterView cv;
+                cv.model = d.model;
+                cv.eye = camera_.position;
+                cv.pixels_per_unit = lod_pixels_per_unit;
+                cv.error_pixels = vg_error_pixels;
+                cv.frustum = &frustum;
+                cv.backface_culling = !d.material->double_sided;
+                const VirtualGeometry& vg = *d.mesh->virtual_geometry;
+                select_clusters(vg, cv, selection);
+                auto& runs = vg_runs_[static_cast<std::size_t>(d.vg)];
+                runs.clear();
+                d.vg_triangles = static_cast<std::uint32_t>(cluster_runs(vg, selection, d.mesh->cluster_index_base, runs));
+            }
             if (r.in_view || r.reflected) {
                 // Peripheral visibility (ADR-0284): the share kept rides on the LOD cross-fade
                 // dither, so batching, sorting and the depth pre-pass treat it like a fade.
@@ -3794,7 +3817,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         });
         build_batches(casters[c], false, shadow_batches[c], static_cast<int>(c));
         stats_.shadow_batches += static_cast<std::uint32_t>(shadow_batches[c].size());
-        for (const Batch& b : shadow_batches[c]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
+        for (const Batch& b : shadow_batches[c]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_full_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
     }
     if (rain_occlusion) {
         sort_draws(F.rain_casters, sort_scratch_, [](const Draw& d, SortState& k) {
@@ -3819,7 +3842,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             return d.cluster_first;
         });
         build_batches(local_casters[v], false, local_batches[v]);
-        for (const Batch& b : local_batches[v]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
+        for (const Batch& b : local_batches[v]) stats_.shadow_triangles += std::uint64_t{b.first->vg >= 0 ? b.first->vg_full_triangles : b.first->mesh->lods[b.lod].index_count / 3} * b.instance_count;
         stats_.local_shadow_draws += static_cast<std::uint32_t>(local_casters[v].size());
     }
     stats_.main_batches = static_cast<std::uint32_t>(main_batches.size());
@@ -5164,7 +5187,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                         ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                         ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
+                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_full_runs_of(*b.first));
                     }
                 }
             });
@@ -5208,7 +5231,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                         ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                         ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                         ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
+                        draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_full_runs_of(*b.first));
                     }
                 }
             });
@@ -5249,7 +5272,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     ctx.pass->bind_vertex_buffer(0, b.first->mesh->vertices);
                     ctx.pass->bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
                     ctx.pass->bind_index_buffer(b.first->mesh->indices, rhi::IndexType::U32);
-                    draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_runs_of(*b.first));
+                    draw_mesh_lod(*ctx.pass, *b.first->mesh, b.lod, b.instance_count, vg_full_runs_of(*b.first));
                 }
             });
     }
@@ -5600,7 +5623,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                     ++stats_.occlusion_batches;
                 } else {
                     pass.bind_vertex_buffer(1, b.buffer ? b.buffer : instance_buffer_, b.instance_offset * kInstanceStride);
-                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, vg_runs_of(*d));
+                    draw_mesh_lod(pass, *d->mesh, d->lod, b.instance_count, mirror ? vg_full_runs_of(*d) : vg_runs_of(*d));
                 }
             };
             const std::vector<Batch>& opaque_batches = mirror ? *mirror->batches : main_batches;

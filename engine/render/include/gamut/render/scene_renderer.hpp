@@ -818,6 +818,10 @@ struct RenderSettings {
     // at the draw's distance, stays within `lod_error_pixels` render pixels (0.25..16).
     bool lods{true};
     float lod_error_pixels{1.0f};
+    // Virtual geometry (ADR-0704): the camera passes draw only clusters inside the view frustum
+    // and, for single-sided materials, not facing away. Shadows and planar reflections always
+    // draw the unculled cut. Off: every pass draws the unculled cut (debugging).
+    bool virtual_geometry_view_culling{true};
     int force_lod{-1};                    // debugging: >= 0 draws that level (clamped per mesh)
     // LOD hysteresis (ADR-0077): a draw submitted with a motion id keeps last frame's level while
     // that level is between the stateless pick for `lod_error_pixels` and the pick for
@@ -1348,6 +1352,9 @@ private:
         // triangle count. -1 = draw `lod` from the LOD chain.
         std::int32_t vg{-1};
         std::uint32_t vg_triangles{0};
+        // The unculled cut (shadows, planar reflection; ADR-0704) and its triangle count; the
+        // camera passes draw vg_runs_, which also drops clusters outside the view or facing away.
+        std::uint32_t vg_full_triangles{0};
         bool has_bounds() const noexcept { return skinned || group >= 0; }
         // World bounds for culling: mesh bounds * model or world_bounds, grown by the material's
         // max_vertex_offset for vertex functions (ADR-0245; group clusters are grown when built).
@@ -1355,9 +1362,12 @@ private:
     };
     // Index ranges of each virtual-geometry draw's cluster cut this frame (Draw::vg indexes it).
     // Inner vectors keep their capacity across frames.
-    std::vector<std::vector<ClusterRun>> vg_runs_;
+    std::vector<std::vector<ClusterRun>> vg_runs_, vg_full_runs_;
     [[nodiscard]] const std::vector<ClusterRun>* vg_runs_of(const Draw& d) const noexcept {
         return d.vg >= 0 ? &vg_runs_[static_cast<std::size_t>(d.vg)] : nullptr;
+    }
+    [[nodiscard]] const std::vector<ClusterRun>* vg_full_runs_of(const Draw& d) const noexcept {
+        return d.vg >= 0 ? &vg_full_runs_[static_cast<std::size_t>(d.vg)] : nullptr;
     }
     // Storage buffer a skinned draw's palette offsets index: its baked palette or this frame's.
     [[nodiscard]] rhi::BufferHandle palette_of(const Draw& d) const noexcept { return d.palette_src ? d.palette_src : palette_buffer_; }
