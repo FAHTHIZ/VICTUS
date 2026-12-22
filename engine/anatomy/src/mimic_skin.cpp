@@ -244,12 +244,13 @@ public:
             const float furrow = 0.06f * n_(pm.x * 1.6f, pm.y * 0.25f, pm.z * 1.6f);
             c = lerp(c, lip * (1.0f + furrow), f.lip);
         }
-        // Painted eyebrow under the groom: stroke noise stretched along the brow.
+        // Brow under-tone beneath the hair strands: stroke noise stretched along the brow.
         float brow = 0;
         if (f.brow > 0 && look_.brows > 0) {
             const float stroke = smooth(-0.1f, 0.5f, m_(pm.x * 0.35f, pm.y * 2.2f, pm.z * 0.35f));
             brow = clamp01(f.brow * look_.brows * (0.35f + 0.65f * stroke));
-            c = lerp(c, math::min(hair_, base_ * 0.45f), 0.85f * brow);
+            // Under-tone only: the hairs are geometry (ADR-0616); this darkens the skin between them.
+            c = lerp(c, math::min(hair_, base_ * 0.45f), 0.30f * brow);
         }
         // Pores read slightly darker (cavity).
         const float cavity = 1.0f - 0.02f * pore;
@@ -610,6 +611,10 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
         if (p.name == "teeth_upper" || p.name == "teeth_lower") p.base_color_texture = teeth, p.base_color = {1, 1, 1, 1};
         if (p.name == "gum_upper" || p.name == "gum_lower") p.base_color_texture = gum, p.normal_texture = gum_n, p.base_color = {1, 1, 1, 1};
         if (p.name == "tongue") p.base_color_texture = tongue, p.normal_texture = tongue_n, p.base_color = {1, 1, 1, 1};
+        // Hair parts take the look's hair colour: brows as given, lashes darker (ADR-0616).
+        if (p.name == "eye_brows") p.base_color = {look.hair_color[0], look.hair_color[1], look.hair_color[2], 1};
+        if (p.name == "eye_lashes")
+            p.base_color = {look.hair_color[0] * 0.25f, look.hair_color[1] * 0.25f, look.hair_color[2] * 0.25f, 1};
         if (&p == &body.parts[0]) {
             p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
             p.base_color = {1, 1, 1, 1};

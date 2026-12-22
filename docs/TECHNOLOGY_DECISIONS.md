@@ -6750,6 +6750,22 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** The caruncle stands up to about 2.5 mm off the resting eye in the corner because it keeps the 30° gaze envelope the lids use; at rest that gap is hidden by the corner. No plica semilunaris, no eye-shell occlusion mesh, and the tear line has no refraction or animated wetness.
 
+### ADR-0616: MIMIC eyebrows as hair strands
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M9 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** MIMIC brows were painted into the skin map (ADR-0613) and looked blotchy at any distance; MetaHuman and Humanoit both use hair geometry (cards or strands) for brows. The groom system is not yet bound to generated bodies, and brows need to exist on every body without a bake.
+
+**Decision:**
+- `mimic_brows.cpp` plants 650 hairs per brow from a fixed pseudo-random layout over the same arc the skin painter uses (17 mm medial to 24 mm lateral of the eye centre, spine rising 4 mm mid-brow, 4.5 mm half-thick medially tapering to 1.6 mm), denser mid-brow and thinner at the edges. Each root is found by a ray from the front against front-facing skin triangles (2 mm grid), stored as triangle + barycentrics.
+- Growth pattern: medial head hairs point up and fan (75° to 50°), body hairs sweep laterally with upper-edge hairs angled down and lower-edge hairs up (a herringbone meeting along the spine), the tail points laterally down. Hairs leave the skin at 7 to 17° and curl back 0.30 to 0.45 rad; lengths 4.2 mm (head), 7.5 mm (body), 6 mm (tail) ±25 %, shorter at the edges; three tapered segments (8 vertices, 6 triangles), 0.09 mm root width, rooted 0.05 mm under the skin. 20,800 vertices, 15,600 triangles in all.
+- Part `eye_brows` (double-sided), last in the part list; skin weights from the root triangle's dominant vertex; every expression that moves a root triangle regrows the hairs from the moved skin, so brow shapes carry them.
+- `bake_materials` colours brows with `SkinLook::hair_color` and lashes at a quarter of it, and the painted brow drops to an under-tone (30 % instead of 85 %).
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (43 in all, 1,197,776 assertions): 1,300 hairs, every root inside the brow box and within 3 mm of the skin, no hair tip more than 3 mm forward of its root, validate clean, `browInnerUp` moves more than 500 hair vertices and lifts them; generation 11 ms (budget 50 ms), 43 ARKit expressions 251 ms (budget 400 ms). Visual review front and three-quarter close-ups. 16 parts, 67,604 triangles.
+
+**Consequences:** Strands are opaque ribbons, so there is no alpha fade at the tips and no per-hair colour variation; density and shape are fixed (no brow style or thickness slider yet). Hairs translate with their skin rather than being re-combed by strong brow shapes.
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

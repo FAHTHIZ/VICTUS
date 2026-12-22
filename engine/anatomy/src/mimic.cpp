@@ -1102,6 +1102,7 @@ std::vector<Expression> mimic_expressions(const Body& body) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_lash_expressions(body, L, out);
         detail::mimic_adnexa_expressions(body, L, out);
+        detail::mimic_brow_expressions(body, out);
     }
     return out;
 }
@@ -1169,6 +1170,7 @@ std::vector<Expression> facs(const Body& body) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_lash_expressions(body, L, out);
         detail::mimic_adnexa_expressions(body, L, out);
+        detail::mimic_brow_expressions(body, out);
     }
     return out;
 }
@@ -1544,6 +1546,7 @@ Body generate(const Params& params) {
         const detail::LashRig L = lash_rig(body);
         detail::mimic_add_lashes(body, L);
         detail::mimic_add_eye_adnexa(body, L);
+        detail::mimic_add_brows(body);
     }
     body.stats.vertices = std::uint32_t(body.positions.size());
     body.stats.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

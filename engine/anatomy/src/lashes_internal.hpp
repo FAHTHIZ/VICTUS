@@ -33,4 +33,9 @@ void mimic_add_eye_adnexa(Body& body, const LashRig& rig);
 // Regrows the tear line from moved rims (call after mimic_lash_expressions; rows stay sorted).
 void mimic_adnexa_expressions(const Body& body, const LashRig& rig, std::vector<Expression>& out);
 
+// ADR-0616: appends "eye_brows" (hair strands planted on the skin, double-sided) last.
+void mimic_add_brows(Body& body);
+// Moves the brow hairs with their root skin triangles (call last; rows stay sorted).
+void mimic_brow_expressions(const Body& body, std::vector<Expression>& out);
+
 } // namespace gamut::anatomy::detail

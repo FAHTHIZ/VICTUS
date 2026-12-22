@@ -264,7 +264,8 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
 
 ### M9. Hair and groom
-- [ ] Brows and lashes as groom regions generated on the MIMIC face; scalp groom presets bind to the
+- [x] Brows (ADR-0616) and lashes (ADR-0614) generated on the MIMIC face as strand geometry.
+- [ ] Brow and lash styles as groom regions; scalp groom presets bind to the
       MIMIC scalp; groom follows identity changes.
 
 ### M10. GPU validation on Kaggle
@@ -366,3 +367,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 - 2026-12-23: M3 tear line and caruncle (ADR-0615, `mimic_adnexa.cpp`); lash roots moved onto the
   front of the lid margin; `mimic_look` blends translucent parts. 15 parts, 59,804 triangles. 42
   anatomy cases, 918,864 assertions green. Next: groomed brows (M9), eye-look and tongue shapes (M4).
+- 2026-12-23: M9 brows (ADR-0616, `mimic_brows.cpp`): 650 strands per brow, ray-planted on the skin,
+  regrown in expressions; bake colours hair parts from `hair_color`; painted brow reduced to an
+  under-tone. 16 parts, 67,604 triangles; 43 anatomy cases, 1,197,776 assertions green.

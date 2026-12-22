@@ -289,7 +289,8 @@ sanitizers).
 ## Limits
 
 - Eyelashes are lid-margin ribbons (ADR-0614, 160 per eye, double-sided, fixed dark colour); the
-  tear line and caruncle (ADR-0615) are simple geometry; no plica or eye-shell occlusion mesh. The eye-look and tongue shapes are not in the ARKit
+  tear line and caruncle (ADR-0615) are simple geometry; no plica or eye-shell occlusion mesh.
+- Brows are 650 opaque strands each (ADR-0616) with a fixed shape and density; no brow styles yet. The eye-look and tongue shapes are not in the ARKit
   list; the eye joints aim the eyes, and the tongue does not move yet (M4).
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
