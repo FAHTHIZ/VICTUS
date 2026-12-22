@@ -9,6 +9,7 @@
 #define MODE_FAIL_INIT 1
 #define MODE_NEWER_API 2
 #define MODE_NO_ENTRY 3
+#define MODE_PARALLEL 4 /* also registers gamut.systems.2 systems (ADR-0708) */
 
 static const GamutHostApi* g_host;
 static const GamutLogV1* g_log;
@@ -92,6 +93,75 @@ static int relay(void* user, const char* args, GamutCallResult* result) {
     return GAMUT_PLUGIN_OK;
 }
 
+#if TEST_PLUGIN_MODE == MODE_PARALLEL
+/* gamut.systems.2: a parallel transform writer that also tries a structural change, an
+ * every-other-pass system and one ordered after the parallel one. */
+static const GamutSystemsV2* g_systems2;
+static int g_spin_ticks, g_refused, g_slow_ticks, g_after_ok = 1;
+static float g_slow_dt;
+static void spin(void* user, GamutScene* scene, float dt) {
+    GamutEntity e = g_scene->find_by_name(scene, "Spinner");
+    float p[3];
+    (void)user;
+    if (e == GAMUT_NULL_ENTITY || g_scene->get_position(scene, e, p) != GAMUT_PLUGIN_OK) return;
+    p[1] += dt;
+    g_scene->set_position(scene, e, p);
+    if (g_scene->create(scene, "NotAllowed", GAMUT_NULL_ENTITY) == GAMUT_NULL_ENTITY) ++g_refused;
+    ++g_spin_ticks;
+}
+static void slow(void* user, GamutScene* scene, float dt) {
+    (void)user;
+    (void)scene;
+    ++g_slow_ticks;
+    g_slow_dt += dt;
+}
+static void after_spin(void* user, GamutScene* scene, float dt) {
+    (void)user;
+    (void)scene;
+    (void)dt;
+    if (g_spin_ticks == 0) g_after_ok = 0; /* must run after spin in every pass */
+}
+static int parallel_report(void* user, const char* args, GamutCallResult* result) {
+    char buf[160];
+    (void)user;
+    (void)args;
+    snprintf(buf, sizeof buf, "{\"spin\":%d,\"refused\":%d,\"slow\":%d,\"slow_dt\":%.4f,\"after_ok\":%d}", g_spin_ticks,
+             g_refused, g_slow_ticks, (double)g_slow_dt, g_after_ok);
+    g_functions->set_result(result, buf);
+    return GAMUT_PLUGIN_OK;
+}
+static int register_v2(void) {
+    GamutSystemOptions o;
+    memset(&o, 0, sizeof o);
+    o.struct_size = sizeof o;
+    o.parallel = 1;
+    o.reads = "Name, Hierarchy";
+    o.writes = "Transform";
+    if (g_systems2->add_system(g_host->host, "spin", GAMUT_PHASE_UPDATE, spin, NULL, &o) != GAMUT_PLUGIN_OK) return 0;
+    memset(&o, 0, sizeof o);
+    o.struct_size = sizeof o;
+    o.interval = 2;
+    o.offset = 1;
+    if (g_systems2->add_system(g_host->host, "slow", GAMUT_PHASE_UPDATE, slow, NULL, &o) != GAMUT_PLUGIN_OK) return 0;
+    memset(&o, 0, sizeof o);
+    o.struct_size = sizeof o;
+    o.after = "plugin.parallel.spin";
+    if (g_systems2->add_system(g_host->host, "after_spin", GAMUT_PHASE_UPDATE, after_spin, NULL, &o) != GAMUT_PLUGIN_OK)
+        return 0;
+    /* Rejected: offset outside the interval, a struct from an unknown older SDK. */
+    o.interval = 2;
+    o.offset = 2;
+    if (g_systems2->add_system(g_host->host, "bad_offset", GAMUT_PHASE_UPDATE, slow, NULL, &o) == GAMUT_PLUGIN_OK) return 0;
+    o.offset = 0;
+    o.struct_size = 8;
+    if (g_systems2->add_system(g_host->host, "bad_size", GAMUT_PHASE_UPDATE, slow, NULL, &o) == GAMUT_PLUGIN_OK) return 0;
+    /* NULL options: a plain serial system. */
+    if (g_systems2->add_system(g_host->host, "plain", GAMUT_PHASE_POST_UPDATE, slow, NULL, NULL) != GAMUT_PLUGIN_OK) return 0;
+    g_slow_ticks = 0;
+    return g_functions->register_function(g_host->host, "parallel_report", parallel_report, NULL) == GAMUT_PLUGIN_OK;
+}
+#endif
+
 /* Studio commands (gamut.editor.1). */
 static int cmd_spawn(void* user, GamutScene* scene) {
     float p[3] = {1.0f, 2.0f, 3.0f};
@@ -131,6 +201,10 @@ static int has_editor(void* user, const char* args, GamutCallResult* result) {
 static int plugin_init(void* user) {
     (void)user;
     g_log->write(g_host->host, GAMUT_LOG_INFO, "init");
+#if TEST_PLUGIN_MODE == MODE_PARALLEL
+    g_systems2 = (const GamutSystemsV2*)g_host->get_interface(g_host->host, GAMUT_SYSTEMS_INTERFACE_2);
+    if (!g_systems2 || !register_v2()) return 1;
+#endif
     if (g_systems->add_system(g_host->host, "mover", GAMUT_PHASE_UPDATE, mover, NULL) != GAMUT_PLUGIN_OK) return 1;
     if (g_systems->add_system(g_host->host, "bad", 99, mover, NULL) == GAMUT_PLUGIN_OK) return 1;
     g_functions->register_function(g_host->host, "greet", greet, NULL);
