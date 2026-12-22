@@ -3,17 +3,17 @@
 // .vlightmap file, referenced by the Environment, saved and reloaded with the scene, and drawn
 // with the bake by extract_scene. Stale, missing and unsafe lightmaps fall back to plain ambient.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/runtime/scene_lightmap.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/runtime/scene_lightmap.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 
@@ -94,11 +94,11 @@ TEST_CASE("scene lightmap: albedo texture mean for bounce colour (ADR-0145)") {
 }
 
 TEST_CASE("gpu: scene lightmap baked, saved with the scene and drawn by extract_scene") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components(); // the Environment component must survive the save/load round trip
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_lm_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_lm_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "assets");
     auto db = assets::AssetDatabase::open(project);
     REQUIRE(db.ok());
@@ -220,11 +220,11 @@ TEST_CASE("gpu: scene lightmap baked, saved with the scene and drawn by extract_
 }
 
 TEST_CASE("gpu: baked light probes shade dynamic objects under cover (ADR-0133)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_lp_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_lp_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "lighting");
     auto db = assets::AssetDatabase::open(project);
     REQUIRE(db.ok());

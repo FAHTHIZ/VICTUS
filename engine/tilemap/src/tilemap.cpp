@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/tilemap/tilemap.hpp"
+#include "gamut/tilemap/tilemap.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -16,7 +16,7 @@
 #include <map>
 #include <mutex>
 
-namespace victus::tilemap {
+namespace gamut::tilemap {
 
 using json::Value;
 using scene::Entity;
@@ -92,7 +92,7 @@ std::int32_t Tileset::terrain_index(std::string_view name) const noexcept {
 }
 
 Result<Tileset> parse_tileset(const Value& doc) {
-    if (!doc.is_object() || doc["format"].as_string_or("") != "victus.tileset") return bad("not a victus.tileset document");
+    if (!doc.is_object() || doc["format"].as_string_or("") != "gamut.tileset") return bad("not a gamut.tileset document");
     const std::int64_t version = doc["version"].as_int(0);
     if (version < 1 || version > kTilesetVersion)
         return make_error(ErrorCode::VersionMismatch, std::format("tileset: unsupported version {}", version));
@@ -147,7 +147,7 @@ Result<Tileset> parse_tileset(const Value& doc) {
 
 Value to_json(const Tileset& t) {
     Value v = Value::object();
-    v.set("format", "victus.tileset");
+    v.set("format", "gamut.tileset");
     v.set("version", kTilesetVersion);
     v.set("texture", t.texture.is_nil() ? Value{} : Value(t.texture.to_string()));
     v.set("columns", t.columns);
@@ -277,7 +277,7 @@ void register_components() {
                 return v;
             },
             [fields](TilemapComponent& m, const Value& v) -> Status {
-                VICTUS_TRY_STATUS(fields->load(&m, v));
+                GAMUT_TRY_STATUS(fields->load(&m, v));
                 if (const Value* cells = v.find("cells")) return load_cells(m, *cells);
                 touch(m);
                 return {};
@@ -638,4 +638,4 @@ void add_tilemap_systems(gameplay::Simulation& sim, TilemapSystem& system) {
     sim.add_system("tilemap.post", gameplay::Phase::PostUpdate, [sys](Scene& scene, const gameplay::FrameTime&) { sys->update(scene); });
 }
 
-} // namespace victus::tilemap
+} // namespace gamut::tilemap

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gerstner water volumes (ADR-0095): wave set construction, the inverse-displacement height
 // query, normals, volume bounds, the water clock and reflection.
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/water.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/water.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include "doctest.h"
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::gameplay;
+using namespace gamut;
+using namespace gamut::gameplay;
 using scene::Entity;
 using scene::Scene;
 

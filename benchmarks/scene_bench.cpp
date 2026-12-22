@@ -3,12 +3,12 @@
 // hierarchy transform propagation and scene (de)serialization.
 #include "bench_harness.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 struct Position {

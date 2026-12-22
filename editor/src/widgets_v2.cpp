@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio 2 design system (ADR-0450): property rows with the label on the left, component cards,
-// tiles, segmented controls and switches. Colours come from victus/ui/style.hpp only.
+// tiles, segmented controls and switches. Colours come from gamut/ui/style.hpp only.
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -11,7 +11,7 @@
 #include <cmath>
 #include <string>
 
-namespace victus::editor::kit {
+namespace gamut::editor::kit {
 
 namespace tk = ui::tokens;
 
@@ -238,4 +238,4 @@ void status_dot(std::string_view text, ImVec4 color) {
     ImGui::TextUnformatted(text.data(), text.data() + text.size());
 }
 
-} // namespace victus::editor::kit
+} // namespace gamut::editor::kit

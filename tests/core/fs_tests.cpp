@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <filesystem>
 #include <string>
@@ -9,10 +9,10 @@
 #include <unistd.h>
 #endif
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("fs: atomic write and read back") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_fs_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_fs_test";
     std::filesystem::remove_all(dir);
     const auto file = dir / "nested" / "a.txt";
     REQUIRE(fs::write_text_atomic(file, "hello").ok());
@@ -68,7 +68,7 @@ int temp_files(const std::filesystem::path& dir) {
 } // namespace
 
 TEST_CASE("fs: atomic writes surface write faults and never touch the target") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_fs_fault_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_fs_fault_test";
     std::filesystem::remove_all(dir);
     const auto file = dir / "a.txt";
     REQUIRE(fs::write_text_atomic(file, "good").ok());
@@ -100,7 +100,7 @@ TEST_CASE("fs: atomic writes surface write faults and never touch the target") {
 }
 
 TEST_CASE("fs: safe writes keep verified generations and recover from damage") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_fs_safe_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_fs_safe_test";
     std::filesystem::remove_all(dir);
     const auto file = dir / "level.vscene";
     const fs::SafeWriteOptions opts{.history = 2, .validate = check_doc};
@@ -184,7 +184,7 @@ TEST_CASE("fs: safe writes keep verified generations and recover from damage") {
 }
 
 TEST_CASE("fs: write_text_if_absent creates once and never replaces") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_fs_absent_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_fs_absent_test";
     std::filesystem::remove_all(dir);
     const auto file = dir / "id.meta";
     auto first = fs::write_text_if_absent(file, "first");

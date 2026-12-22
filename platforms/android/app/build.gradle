@@ -2,13 +2,13 @@
 // Builds the engine (repo root CMakeLists.txt) for arm64-v8a with the NDK, adds SDL's Java glue
 // (fetched from the same pinned, hash-checked SDL release CMake uses) and packages the exported
 // game's game.vpak as an APK asset. Properties (-P on the command line or gradle.properties):
-//   victus.game           exported game folder (the output of `victus export`), required
-//   victus.applicationId  default dev.victus.game
-//   victus.appName        launcher label, default "VICTUS Game"
-//   victus.versionCode / victus.versionName
-//   victus.orientation    activity screenOrientation, default sensorLandscape
-//   victus.sdlSource      optional local SDL3 source tree (skips the download)
-//   victus.nativeBuildType CMake build type of debug APKs, default RelWithDebInfo; Release
+//   gamut.game           exported game folder (the output of `gamut export`), required
+//   gamut.applicationId  default dev.gamut.game
+//   gamut.appName        launcher label, default "Gamut Game"
+//   gamut.versionCode / gamut.versionName
+//   gamut.orientation    activity screenOrientation, default sensorLandscape
+//   gamut.sdlSource      optional local SDL3 source tree (skips the download)
+//   gamut.nativeBuildType CMake build type of debug APKs, default RelWithDebInfo; Release
 //                          skips the debug info (much smaller intermediates, faster builds)
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -17,23 +17,23 @@ plugins {
     id 'com.android.application'
 }
 
-def victusRoot = rootProject.file('../..')
+def gamutRoot = rootProject.file('../..')
 def prop = { String name, String fallback -> (project.findProperty(name) ?: fallback) as String }
 
-// The SDL release is pinned once, in cmake/VictusDependencies.cmake (victus_fetch_sdl3).
-def depsCmake = new File(victusRoot, 'cmake/VictusDependencies.cmake').text
+// The SDL release is pinned once, in cmake/GamutDependencies.cmake (gamut_fetch_sdl3).
+def depsCmake = new File(gamutRoot, 'cmake/GamutDependencies.cmake').text
 def sdlPin = (depsCmake =~ /URL (https:\S+\/SDL3-([0-9.]+)\.tar\.gz)\s+URL_HASH SHA256=([0-9a-f]{64})/)
-if (!sdlPin.find()) throw new GradleException('SDL3 URL/hash not found in cmake/VictusDependencies.cmake')
+if (!sdlPin.find()) throw new GradleException('SDL3 URL/hash not found in cmake/GamutDependencies.cmake')
 def sdlUrl = sdlPin.group(1)
 def sdlVersion = sdlPin.group(2)
 def sdlSha256 = sdlPin.group(3)
 
-def sdlJavaDir = layout.buildDirectory.dir('generated/victus/sdl-java')
-def gameAssetsDir = layout.buildDirectory.dir('generated/victus/game-assets')
+def sdlJavaDir = layout.buildDirectory.dir('generated/gamut/sdl-java')
+def gameAssetsDir = layout.buildDirectory.dir('generated/gamut/game-assets')
 
 // Extracts SDL's Android Java sources (org.libsdl.app) from the pinned, hash-checked release
 // tarball, or from a local SDL source tree. Uses injected services (configuration-cache safe).
-abstract class VictusSdlJavaTask extends DefaultTask {
+abstract class GamutSdlJavaTask extends DefaultTask {
     @Input abstract Property<String> getUrl()
     @Input abstract Property<String> getSha256()
     @Input @Optional abstract Property<String> getLocalSource()
@@ -82,54 +82,54 @@ abstract class VictusSdlJavaTask extends DefaultTask {
     }
 }
 
-def fetchSdlJava = tasks.register('victusSdlJava', VictusSdlJavaTask) {
+def fetchSdlJava = tasks.register('gamutSdlJava', GamutSdlJavaTask) {
     description = "Extracts SDL ${sdlVersion}'s Android Java sources (org.libsdl.app)"
     url = sdlUrl
     sha256 = sdlSha256
-    localSource = providers.gradleProperty('victus.sdlSource')
+    localSource = providers.gradleProperty('gamut.sdlSource')
     tarball = layout.buildDirectory.file("downloads/SDL3-${sdlVersion}.tar.gz")
     outputDir = sdlJavaDir
 }
 
-def copyGame = tasks.register('victusGameAssets', Sync) {
+def copyGame = tasks.register('gamutGameAssets', Sync) {
     description = 'Copies the exported game pack (and its third-party notices) into the APK assets'
-    def game = project.findProperty('victus.game')
+    def game = project.findProperty('gamut.game')
     if (game) {
-        // Accept the `victus export` output folder or its game/ subfolder.
+        // Accept the `gamut export` output folder or its game/ subfolder.
         def root = new File(game as String)
         def pack = new File(root, 'game.vpak').isFile() ? new File(root, 'game.vpak') : new File(root, 'game/game.vpak')
         from(pack)
         from(root) { include 'THIRD_PARTY_NOTICES.txt' }
         from(root.parentFile) { include 'THIRD_PARTY_NOTICES.txt' }
         doFirst {
-            if (!pack.isFile()) throw new GradleException("victus.game: no game.vpak in ${root} or ${root}/game; export the game with `victus export`")
+            if (!pack.isFile()) throw new GradleException("gamut.game: no game.vpak in ${root} or ${root}/game; export the game with `gamut export`")
         }
     } else {
-        doFirst { throw new GradleException('set -Pvictus.game=<exported game folder> (the output of `victus export`)') }
+        doFirst { throw new GradleException('set -Pgamut.game=<exported game folder> (the output of `gamut export`)') }
     }
     into(gameAssetsDir)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 android {
-    namespace = 'dev.victus.player'
+    namespace = 'dev.gamut.player'
     compileSdk = 36
     ndkVersion = '29.0.14206865'
 
     defaultConfig {
-        applicationId = prop('victus.applicationId', 'dev.victus.game')
+        applicationId = prop('gamut.applicationId', 'dev.gamut.game')
         minSdk = 28
         targetSdk = 36
-        versionCode = prop('victus.versionCode', '1') as int
-        versionName = prop('victus.versionName', '0.1.0')
-        manifestPlaceholders = [victusAppName: prop('victus.appName', 'VICTUS Game'),
-                                victusOrientation: prop('victus.orientation', 'sensorLandscape')]
+        versionCode = prop('gamut.versionCode', '1') as int
+        versionName = prop('gamut.versionName', '0.1.0')
+        manifestPlaceholders = [gamutAppName: prop('gamut.appName', 'Gamut Game'),
+                                gamutOrientation: prop('gamut.orientation', 'sensorLandscape')]
         ndk {
             abiFilters 'arm64-v8a'
         }
         externalNativeBuild {
             cmake {
-                arguments '-DVICTUS_BUILD_TESTS=OFF', '-DVICTUS_BUILD_SAMPLES=OFF', '-DVICTUS_BUILD_BENCHMARKS=OFF',
+                arguments '-DGAMUT_BUILD_TESTS=OFF', '-DGAMUT_BUILD_SAMPLES=OFF', '-DGAMUT_BUILD_BENCHMARKS=OFF',
                           '-DANDROID_STL=c++_shared', '-DCMAKE_CXX_SCAN_FOR_MODULES=OFF'
                 targets 'main', 'SDL3-shared'
             }
@@ -138,7 +138,7 @@ android {
 
     externalNativeBuild {
         cmake {
-            path = new File(victusRoot, 'CMakeLists.txt')
+            path = new File(gamutRoot, 'CMakeLists.txt')
             version = '3.31.6'
         }
     }
@@ -150,7 +150,7 @@ android {
         }
         debug {
             // Debug APKs still run the optimized engine: an unoptimized renderer is unusable on phones.
-            externalNativeBuild { cmake { arguments "-DCMAKE_BUILD_TYPE=${prop('victus.nativeBuildType', 'RelWithDebInfo')}" } }
+            externalNativeBuild { cmake { arguments "-DCMAKE_BUILD_TYPE=${prop('gamut.nativeBuildType', 'RelWithDebInfo')}" } }
         }
     }
 

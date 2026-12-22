@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/scene/prefab.hpp"
+#include "gamut/scene/prefab.hpp"
 
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace victus::scene {
+namespace gamut::scene {
 
 using json::Value;
 
@@ -380,13 +380,13 @@ constexpr const char* kVersion2Step = "version 2: nested prefab instances and va
 } // namespace
 
 const migration::Format& prefab_format() {
-    static const migration::Format format("victus.prefab", kPrefabFormatVersion,
+    static const migration::Format format("gamut.prefab", kPrefabFormatVersion,
                                           {migration::Step{1, kVersion2Step, [](Value&) -> Status { return {}; }}});
     return format;
 }
 
 Result<Prefab> parse_prefab(const Value& source) {
-    if (!source.is_object() || source["format"].as_string_or("") != "victus.prefab") return bad("not a VICTUS prefab (format must be \"victus.prefab\")");
+    if (!source.is_object() || source["format"].as_string_or("") != "gamut.prefab") return bad("not a Gamut prefab (format must be \"gamut.prefab\")");
     Value doc = source;
     auto report = prefab_format().upgrade(doc);
     if (!report) return std::move(report).error();
@@ -428,7 +428,7 @@ Result<Prefab> parse_prefab(const Value& source) {
 }
 
 Result<Prefab> load_prefab_file(const std::filesystem::path& path) {
-    auto text = fs::read_with_recovery(path, json::document_validator("victus.prefab"), fs::kDefaultHistory, 64u << 20);
+    auto text = fs::read_with_recovery(path, json::document_validator("gamut.prefab"), fs::kDefaultHistory, 64u << 20);
     if (!text) return std::move(text).error();
     auto doc = json::parse(text->bytes);
     if (!doc) return make_error(ErrorCode::ParseError, std::format("{}: {}", path.string(), doc.error().message));
@@ -439,7 +439,7 @@ Result<Prefab> load_prefab_file(const std::filesystem::path& path) {
 
 Value prefab_to_json(const Prefab& prefab) {
     Value doc = Value::object();
-    doc.set("format", "victus.prefab");
+    doc.set("format", "gamut.prefab");
     doc.set("version", prefab.has_links() ? kPrefabFormatVersion : 1); // unchanged files stay version 1
     doc.set("name", prefab.name);
     doc.set("entities", prefab.entities);
@@ -449,9 +449,9 @@ Value prefab_to_json(const Prefab& prefab) {
 Status save_prefab_file(const Prefab& prefab, const std::filesystem::path& path) {
     std::error_code ec;
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
-    if (!prefab.migrations.empty()) VICTUS_TRY_STATUS(fs::keep_premigration_copy(path));
+    if (!prefab.migrations.empty()) GAMUT_TRY_STATUS(fs::keep_premigration_copy(path));
     return fs::write_safely(path, json::stringify(prefab_to_json(prefab)) + "\n",
-                            {.validate = json::document_validator("victus.prefab")});
+                            {.validate = json::document_validator("gamut.prefab")});
 }
 
 // ---- instances ---------------------------------------------------------------------------------
@@ -851,7 +851,7 @@ Result<std::size_t> update_instances(Scene& scene, const Uuid& prefab_asset, con
     std::size_t n = 0;
     for (const Entity e : find_instances(scene, prefab_asset)) {
         if (!scene.world().alive(e)) continue; // removed as a part of an outer instance
-        VICTUS_TRY_STATUS(update_instance(scene, e, prefab));
+        GAMUT_TRY_STATUS(update_instance(scene, e, prefab));
         ++n;
     }
     return n;
@@ -929,7 +929,7 @@ struct Resolver {
             auto inner = get(inst->prefab, p.name);
             if (!inner) return std::move(inner).error();
             if (!*inner) continue; // missing: keep the cached content
-            VICTUS_TRY_STATUS(update_instance(tmp, e, **inner, /*keep_overrides=*/true));
+            GAMUT_TRY_STATUS(update_instance(tmp, e, **inner, /*keep_overrides=*/true));
         }
         if (roots_out) *roots_out = std::move(roots);
         return {};
@@ -967,7 +967,7 @@ template <typename F>
 Status edit_instance(Prefab& p, std::size_t at, F&& f) {
     Value s = p.entities[at];
     PrefabInstance inst;
-    VICTUS_TRY_STATUS(read_instance(s["components"][kInstanceKey], inst));
+    GAMUT_TRY_STATUS(read_instance(s["components"][kInstanceKey], inst));
     f(inst);
     set_component(s, kInstanceKey, instance_json(inst));
     p.entities.as_array()[at] = std::move(s);
@@ -1035,10 +1035,10 @@ Status detect_nested_overrides(Prefab& prefab, const PrefabLoader& load, const U
     Resolver res{load, nullptr};
     if (!self.is_nil()) res.stack.emplace_back(self, prefab.name);
     Scene actual, expected;
-    VICTUS_TRY_STATUS(actual.restore_subtree(prefab.entities));
-    VICTUS_TRY_STATUS(expected.restore_subtree(prefab.entities));
+    GAMUT_TRY_STATUS(actual.restore_subtree(prefab.entities));
+    GAMUT_TRY_STATUS(expected.restore_subtree(prefab.entities));
     std::vector<Uuid> roots;
-    VICTUS_TRY_STATUS(res.refresh(expected, prefab, &roots)); // also rejects cycles
+    GAMUT_TRY_STATUS(res.refresh(expected, prefab, &roots)); // also rejects cycles
     for (const Uuid& u : roots) {
         const Entity a = actual.find(u);
         PrefabInstance* inst = a.is_null() ? nullptr : actual.world().get<PrefabInstance>(a);
@@ -1123,7 +1123,7 @@ Result<Prefab> apply_instance(Scene& scene, Entity root, const Prefab& previous,
     if (!scene.world().has<PrefabInstance>(root)) return make_error(ErrorCode::InvalidArgument, "apply_instance: entity is not a prefab instance root");
     Prefab p = build(scene, root, previous.root(), &previous);
     keep_previous_root_transform(p, previous);
-    VICTUS_TRY_STATUS(detect_nested_overrides(p, load, asset));
+    GAMUT_TRY_STATUS(detect_nested_overrides(p, load, asset));
     link_as_instance(scene, root, asset);
     return p;
 }
@@ -1365,7 +1365,7 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
             const std::size_t n = c.nested_root(at);
             const Uuid next = (*levels)[j + 1].local;
             if (n != Content::npos) {
-                VICTUS_TRY_STATUS(edit_instance(p, n, [&](PrefabInstance& inst) {
+                GAMUT_TRY_STATUS(edit_instance(p, n, [&](PrefabInstance& inst) {
                     if (one_field) {
                         const auto same = [&](const PrefabOverride& o) {
                             return o.part == next && o.component == component && o.field == field;
@@ -1398,4 +1398,4 @@ Result<std::vector<PrefabEdit>> apply_override(Scene& scene, Entity e, std::stri
     return edits;
 }
 
-} // namespace victus::scene
+} // namespace gamut::scene

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // City layout generation (ADR-0202): roads, blocks, lots, buildings, props and walking loops.
-#include "victus/procgen/city.hpp"
+#include "gamut/procgen/city.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <numbers>
 
-namespace victus::procgen {
+namespace gamut::procgen {
 
 using math::Vec2;
 using math::Vec3;
@@ -339,4 +339,4 @@ Result<City> generate_city(const CitySettings& s) {
     return c;
 }
 
-} // namespace victus::procgen
+} // namespace gamut::procgen

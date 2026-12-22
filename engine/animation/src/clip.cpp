@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/animation.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 
@@ -297,4 +297,4 @@ NodePose blend(const NodePose& a, const NodePose& b, float w) noexcept {
     return out;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

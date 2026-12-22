@@ -3,17 +3,17 @@
 // report per-file state and errors, can be cancelled and retried, and leave cooked files the
 // caller's database treats as up to date.
 #include "doctest.h"
-#include "victus/assets/database.hpp"
-#include "victus/assets/import_queue.hpp"
-#include "victus/render/image.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/import_queue.hpp"
+#include "gamut/render/image.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -46,7 +46,7 @@ const ImportItem* item(const std::vector<ImportItem>& items, std::string_view pa
 } // namespace
 
 TEST_CASE("import queue: imports in the background, reports per-file results and errors") {
-    Project p("victus_import_queue");
+    Project p("gamut_import_queue");
     for (int i = 0; i < 6; ++i) p.texture(std::format("t{}.png", i), 64, 0xff0000ffu + static_cast<std::uint32_t>(i) * 0x100u);
     p.broken("bad.png");
     auto db = AssetDatabase::open(p.path);
@@ -102,7 +102,7 @@ TEST_CASE("import queue: imports in the background, reports per-file results and
 }
 
 TEST_CASE("import queue: cancelling drops queued work, pausing holds it, settings changes are seen") {
-    Project p("victus_import_cancel");
+    Project p("gamut_import_cancel");
     for (int i = 0; i < 8; ++i) p.texture(std::format("c{}.png", i), 256, 0xff112233u + static_cast<std::uint32_t>(i));
     auto db = AssetDatabase::open(p.path);
     REQUIRE(db.ok());
@@ -158,7 +158,7 @@ TEST_CASE("import queue: cancelling drops queued work, pausing holds it, setting
 }
 
 TEST_CASE("import queue: a deleted asset fails with a plain reason") {
-    Project p("victus_import_gone");
+    Project p("gamut_import_gone");
     p.texture("gone.png", 16, 0xffffffffu);
     auto db = AssetDatabase::open(p.path);
     REQUIRE(db.ok());
@@ -180,7 +180,7 @@ TEST_CASE("import queue: a deleted asset fails with a plain reason") {
 TEST_CASE("asset database: cached source hashes notice edits to files with old timestamps") {
     // Source hashes are cached per (path, size, mtime); files edited in the last few seconds are
     // never cached. Back-date the source so the cache is used, then change it.
-    Project p("victus_hash_cache");
+    Project p("gamut_hash_cache");
     p.texture("t.png", 64, 0xff0000ffu);
     const fs::Path file = p.path / "assets" / "textures" / "t.png";
     const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);

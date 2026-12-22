@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/compute/image_qa.hpp"
+#include "gamut/compute/image_qa.hpp"
 #include "stb_static.hpp"
 
 #include <algorithm>
@@ -8,7 +8,7 @@
 #include <format>
 #include <limits>
 
-namespace victus::compute {
+namespace gamut::compute {
 
 Result<Image> decode_image(std::span<const std::uint8_t> bytes) {
     if (bytes.empty() || bytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
@@ -194,4 +194,4 @@ Result<Image> difference_image(const Image& a, const Image& b, float gain) {
     return d;
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

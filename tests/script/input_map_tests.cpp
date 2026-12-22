@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/input_map.hpp"
+#include "gamut/gameplay/input_map.hpp"
 
 #include "doctest.h"
 
-using namespace victus;
+using namespace gamut;
 using gameplay::InputBinding;
 using gameplay::InputMap;
 using gameplay::ManualInput;
@@ -129,7 +129,7 @@ TEST_CASE("input map: project JSON round-trip, validation and errors") {
 }
 
 TEST_CASE("input map: capture_binding reports the first new control") {
-    using namespace victus::gameplay;
+    using namespace gamut::gameplay;
     ManualInput in;
     const std::vector<std::string> keys{"Space", "J"};
     CHECK_FALSE(capture_binding(in, keys).has_value());

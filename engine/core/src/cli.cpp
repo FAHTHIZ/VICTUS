@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/cli.hpp"
-#include "victus/core/charconv.hpp"
+#include "gamut/core/cli.hpp"
+#include "gamut/core/charconv.hpp"
 
 #include <charconv>
 #include <format>
 
-namespace victus::cli {
+namespace gamut::cli {
 
 Parser::Parser(std::string program, std::string summary) : program_(std::move(program)), summary_(std::move(summary)) {}
 
@@ -100,7 +100,7 @@ double Parser::get_number(std::string_view name, double fallback) const {
     const std::string s = get(name);
     double d = fallback;
     if (s.empty()) return fallback;
-    const auto res = victus::from_chars_double(s.data(), s.data() + s.size(), d);
+    const auto res = gamut::from_chars_double(s.data(), s.data() + s.size(), d);
     return res.ec == std::errc() ? d : fallback;
 }
 
@@ -127,4 +127,4 @@ std::string Parser::help() const {
     return out;
 }
 
-} // namespace victus::cli
+} // namespace gamut::cli

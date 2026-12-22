@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // City meshes (ADR-0202): one vertex-coloured mesh per (cell, layer), flat-shaded.
-#include "victus/procgen/city.hpp"
+#include "gamut/procgen/city.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <numbers>
 #include <tuple>
 
-namespace victus::procgen {
+namespace gamut::procgen {
 
 using math::Vec2;
 using math::Vec3;
@@ -411,4 +411,4 @@ std::vector<CityMesh> build_city_meshes(const City& city, float cell_size) {
     return out;
 }
 
-} // namespace victus::procgen
+} // namespace gamut::procgen

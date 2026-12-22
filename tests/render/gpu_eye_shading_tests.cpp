@@ -2,19 +2,19 @@
 // Eye shading (ADR-0412): eyeballs are found on skinned meshes from their eye joints, and the
 // built-in eye shader changes the image only on the eyes.
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/instantiate.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/runtime/eye_shading.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/instantiate.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/runtime/eye_shading.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 namespace {
 
@@ -190,7 +190,7 @@ TEST_CASE("eye shading: Nova's eyeballs are found and only her Eye primitive is 
 }
 
 TEST_CASE("gpu eye shading: the eye shader compiles and changes Nova's image only on her eyes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     animation::register_components();
     const assets::CookedModel& m = nova();
     runtime::GpuAssetCache cache(*gpu().ctx, nullptr);

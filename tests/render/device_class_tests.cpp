@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/device_class.hpp"
+#include "gamut/render/device_class.hpp"
 
-using namespace victus::render;
+using namespace gamut::render;
 
 namespace {
 DeviceClass phone(const char* gpu, std::uint32_t ram_mb = 8192) {

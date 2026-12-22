@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// OpenGL ES 3.0 implementation of the VICTUS RHI (ADR-0144). Internal to the rhi module: the
+// OpenGL ES 3.0 implementation of the Gamut RHI (ADR-0144). Internal to the rhi module: the
 // public Device/CommandBuffer/RenderPass methods in rhi_sdl.cpp forward here when the device was
 // created on GLES.
 //
@@ -24,14 +24,14 @@
 //  * The device is single-threaded: every call must come from the thread that created it.
 #pragma once
 
-#include "victus/rhi/rhi.hpp"
+#include "gamut/rhi/rhi.hpp"
 
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
-namespace victus::rhi {
+namespace gamut::rhi {
 
 class GlesBackend {
 public:
@@ -101,4 +101,4 @@ private:
     std::unique_ptr<State> s_;
 };
 
-} // namespace victus::rhi
+} // namespace gamut::rhi

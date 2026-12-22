@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/hot_reload.hpp"
+#include "gamut/runtime/hot_reload.hpp"
 
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <format>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 namespace sfs = std::filesystem;
 
 namespace {
@@ -138,7 +138,7 @@ HotReloadReport AssetHotReloader::check() {
             report.restart_needed.push_back(path);
         }
     }
-    for (const auto& line : report.lines()) VICTUS_LOG_INFO("hotreload", "{}", line);
+    for (const auto& line : report.lines()) GAMUT_LOG_INFO("hotreload", "{}", line);
     return report;
 }
 
@@ -157,4 +157,4 @@ void AssetHotReloader::apply(const HotReloadReport& report, GpuAssetCache* cache
     }
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Builds the first-party VICTUS Library animation packs (ADR-0279).
+"""Builds the first-party Gamut Library animation packs (ADR-0279).
 
     python3 tools/library/build_library.py            # writes library/animations/*.glb + catalogue
     python3 tools/library/build_library.py --check    # rebuilds in memory, compares with the files
     python3 tools/library/build_library.py --sheets out/  # also writes stick-figure contact sheets
 
-Each pack is one GLB: the VICTUS Humanoid skeleton (same 60 joint names and rest pose as Orion and
-Nova, plus the sockets), a skinned "VICTUS Puppet" mannequin so the file previews on its own, and
+Each pack is one GLB: the Gamut Humanoid skeleton (same 60 joint names and rest pose as Orion and
+Nova, plus the sockets), a skinned "Gamut Puppet" mannequin so the file previews on its own, and
 every clip of the pack as a glTF animation. Apply the clips to any humanoid with an Animator's
 `clip_source` (ADR-0075 retargeting by bone name). Clip metadata (loop, tags, description, root
-motion, contact frames in descriptions) is in `extras.victus.clips`.
+motion, contact frames in descriptions) is in `extras.gamut.clips`.
 """
 from __future__ import annotations
 
@@ -229,7 +229,7 @@ def write_pack(h, rig, mod, out_path=None):
     if dup:
         raise SystemExit(f"{pack['id']}: duplicate clip names {sorted(dup)}")
     w = gltf.Writer()
-    w.j["asset"]["generator"] = "VICTUS Library animation pipeline (tools/library)"
+    w.j["asset"]["generator"] = "Gamut Library animation pipeline (tools/library)"
     rig_node, joint_nodes = _copy_skeleton(w, h)
 
     # Mannequin: author-space parts -> glTF space, rigid weights.
@@ -262,9 +262,9 @@ def write_pack(h, rig, mod, out_path=None):
         weights = np.zeros((len(pos), 4), np.uint8)
         weights[:, 0] = 255
         prims.append(w.skinned_primitive(pos, nrm, uv, tan, T, joints, weights, mats[mname]))
-    skin = w.skin("VictusHumanoid", joint_nodes, _ibms(h), skeleton=joint_nodes[0])
+    skin = w.skin("GamutHumanoid", joint_nodes, _ibms(h), skeleton=joint_nodes[0])
     body = w.node("Puppet", parent=rig_node)
-    w.j["nodes"][body]["mesh"] = w.mesh("VICTUS_Puppet", prims)
+    w.j["nodes"][body]["mesh"] = w.mesh("GAMUT_Puppet", prims)
     w.j["nodes"][body]["skin"] = skin
 
     hips = h.index("Hips")
@@ -286,12 +286,12 @@ def write_pack(h, rig, mod, out_path=None):
         meta.append({"name": c.name, "seconds": round(c.seconds, 4), "loop": bool(c.loop), "layer": c.layer,
                      "tags": list(c.tags), "description": c.description,
                      "rootMotion": [round(float(x), 4) for x in c.root_motion]})
-    extras = {"victus": {
+    extras = {"gamut": {
         "kind": "animationPack", "pipeline": "tools/library", "pipelineVersion": PIPELINE_VERSION,
-        "pack": pack["id"], "displayName": pack["name"], "skeleton": "VictusHumanoid", "joints": len(h.names),
-        "fps": 30, "licence": "CC0-1.0", "author": "VICTUS", "clips": meta,
+        "pack": pack["id"], "displayName": pack["name"], "skeleton": "GamutHumanoid", "joints": len(h.names),
+        "fps": 30, "licence": "CC0-1.0", "author": "Gamut", "clips": meta,
         "retarget": "Set an Animator's clip_source to this model (bones match by name, ADR-0075).",
-        "preview": {"mesh": "VICTUS Puppet", "triangles": int(tris)},
+        "preview": {"mesh": "Gamut Puppet", "triangles": int(tris)},
     }}
     data = w.tobytes(extras=extras)
     if out_path:
@@ -312,13 +312,13 @@ def _ibms(h):
 
 def catalogue_entry(pack, meta, rel, data, tris, preview):
     return {
-        "id": f"victus_{pack['id']}",
-        "name": f"VICTUS Animations: {pack['name']}",
+        "id": f"gamut_{pack['id']}",
+        "name": f"Gamut Animations: {pack['name']}",
         "type": "animation",
         "category": pack.get("category", "Animation"),
         "description": pack["description"],
         "tags": pack["tags"],
-        "author": "VICTUS",
+        "author": "Gamut",
         "licence": "CC0-1.0",
         "files": [{"path": rel, "bytes": len(data), "md5": hashlib.md5(data).hexdigest(),
                    "sha256": hashlib.sha256(data).hexdigest()}],
@@ -345,7 +345,7 @@ def main(argv=None):
     bad = []
     for name in args.packs:
         mod = importlib.import_module(f"packs.{name}")
-        rel = f"animations/victus_{mod.PACK['id']}.glb"
+        rel = f"animations/gamut_{mod.PACK['id']}.glb"
         path = os.path.join(ROOT, "library", rel)
         data, meta, pack, tris = write_pack(h, rig, mod, None)
         if args.check:
@@ -354,7 +354,7 @@ def main(argv=None):
         else:
             with open(path, "wb") as fh:
                 fh.write(data)
-        preview_rel = f"animations/victus_{mod.PACK['id']}.png"
+        preview_rel = f"animations/gamut_{mod.PACK['id']}.png"
         if not args.check and not args.no_previews:
             render_preview(path, os.path.join(ROOT, "library", preview_rel), PREVIEWS[name])
         if args.sheets:
@@ -390,7 +390,7 @@ PREVIEWS = {
 
 
 def render_preview(glb, png, shots):
-    """Cycles render of posed VICTUS Puppets (tools/library/blender_preview.py); needs Blender."""
+    """Cycles render of posed Gamut Puppets (tools/library/blender_preview.py); needs Blender."""
     import shutil
     import subprocess
     blender = os.environ.get("BLENDER") or shutil.which("blender")
@@ -415,8 +415,8 @@ def _load_catalogue():
     if os.path.exists(CATALOGUE):
         with open(CATALOGUE) as fh:
             return json.load(fh)
-    return {"format": "victus-library", "version": 1, "name": "VICTUS Library",
-            "description": "First-party CC0 assets built by the VICTUS asset pipelines (tools/library).",
+    return {"format": "gamut-library", "version": 1, "name": "Gamut Library",
+            "description": "First-party CC0 assets built by the Gamut asset pipelines (tools/library).",
             "assets": []}
 
 

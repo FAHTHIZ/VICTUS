@@ -23,19 +23,19 @@ if(MODE STREQUAL "incbin")
     file(TO_CMAKE_PATH "${INPUT}" _in)
     set(_body
 "#if defined(__APPLE__)
-#define VICTUS_EMBED_SYM(s) \"_\" #s
-#define VICTUS_EMBED_SECTION \".const_data\"
+#define GAMUT_EMBED_SYM(s) \"_\" #s
+#define GAMUT_EMBED_SECTION \".const_data\"
 #else
-#define VICTUS_EMBED_SYM(s) #s
-#define VICTUS_EMBED_SECTION \".section .rodata\"
+#define GAMUT_EMBED_SYM(s) #s
+#define GAMUT_EMBED_SECTION \".section .rodata\"
 #endif
 extern \"C\" const std::uint8_t ${_cname}_begin[];
 extern \"C\" const std::uint8_t ${_cname}_end[];
-__asm__(VICTUS_EMBED_SECTION \"\\n\"
+__asm__(GAMUT_EMBED_SECTION \"\\n\"
         \".balign 16\\n\"
-        VICTUS_EMBED_SYM(${_cname}_begin) \":\\n\"
+        GAMUT_EMBED_SYM(${_cname}_begin) \":\\n\"
         \".incbin \\\"${_in}\\\"\\n\"
-        VICTUS_EMBED_SYM(${_cname}_end) \":\\n\"
+        GAMUT_EMBED_SYM(${_cname}_end) \":\\n\"
         \".byte 0\\n\"
         \".text\\n\");
 namespace ${NAMESPACE} {

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/hand_pose.hpp"
+#include "gamut/animation/hand_pose.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <numbers>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using math::Quat;
 using math::Vec3;
@@ -204,4 +204,4 @@ void register_hand_pose_components() {
     });
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Private interfaces shared by the physics backends.
 #pragma once
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <cmath>
 #include <memory>
@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace victus::physics::detail {
+namespace gamut::physics::detail {
 
 struct Pose {
     math::Vec3 position;
@@ -164,9 +164,9 @@ public:
     virtual void stats(PhysicsStats& out) const = 0;
 };
 
-} // namespace victus::physics::detail
+} // namespace gamut::physics::detail
 
-namespace victus::physics::detail {
+namespace gamut::physics::detail {
 
 // ---- cloth (cloth.cpp, ADR-0205) ----
 // Particle grid of a ClothComponent in entity-local space: (segments_x + 1) * (segments_y + 1)
@@ -189,4 +189,4 @@ std::shared_ptr<const scene::ProceduralMesh> cloth_mesh(const ClothGrid& grid, c
 // Fields whose change rebuilds the soft body (the others are applied live).
 [[nodiscard]] bool cloth_same_shape(const ClothComponent& a, const ClothComponent& b);
 
-} // namespace victus::physics::detail
+} // namespace gamut::physics::detail

@@ -4,10 +4,10 @@
 // chips; its attributes (AttributeSet, ADR-0258) as an editable table with ready-made sets and,
 // during Play, live values, active effects and buttons to try damage, healing and effects; its
 // inventory while playing; and every tag used in the scene.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/script/behaviours.hpp"
+#include "gamut/script/behaviours.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -379,4 +379,4 @@ void Editor::draw_gameplay_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

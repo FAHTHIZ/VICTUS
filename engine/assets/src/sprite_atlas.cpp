@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/sprite_atlas.hpp"
+#include "gamut/assets/sprite_atlas.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <format>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 Result<PackedAtlas> pack_sprite_atlas(std::span<const AtlasInput> inputs, const AtlasPackOptions& options) {
     if (inputs.empty()) return make_error(ErrorCode::InvalidArgument, "atlas: no images");
@@ -39,7 +39,7 @@ Result<PackedAtlas> pack_sprite_atlas(std::span<const AtlasInput> inputs, const 
     size.set("w", packed->width);
     size.set("h", packed->height);
     meta.set("size", std::move(size));
-    meta.set("app", "victus");
+    meta.set("app", "gamut");
     doc.set("meta", std::move(meta));
     json::Value frames = json::Value::array();
     const float duration = options.fps > 0 ? 1000.0f / options.fps : 100.0f;
@@ -87,4 +87,4 @@ Result<PackedAtlas> pack_sprite_atlas(std::span<const AtlasInput> inputs, const 
     return out;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

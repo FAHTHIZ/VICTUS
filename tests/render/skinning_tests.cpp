@@ -3,13 +3,13 @@
 // (render/skinning.hpp, ADR-0205).
 #include "doctest.h"
 #include "skin_test_meshes.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 using math::Mat4;
 using math::Quat;
 using math::Vec3;

@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-victus_add_module(traffic
+gamut_add_module(traffic
     SOURCES src/traffic.cpp
-    DEPS VICTUS::Scene VICTUS::Gameplay VICTUS::Core)
+    DEPS GAMUT::Scene GAMUT::Gameplay GAMUT::Core)

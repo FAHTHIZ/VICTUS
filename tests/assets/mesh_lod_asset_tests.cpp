@@ -2,15 +2,15 @@
 // Mesh LODs in the asset pipeline (Slice 54, ADR-0049): cooked v6 keeps LODs and rejects corrupt
 // ones; the glTF importer optimises meshes and builds LODs per the model import settings.
 #include "doctest.h"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/json.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -76,7 +76,7 @@ TEST_CASE("assets: cooked model v6 keeps mesh LODs and rejects corrupt ones") {
 }
 
 TEST_CASE("assets: the glTF importer optimises meshes and builds LODs") {
-    TempDir dir("victus_lod_import");
+    TempDir dir("gamut_lod_import");
     const fs::Path file = dir.path / "ball.gltf";
     REQUIRE(export_gltf(dense_ball(), file).ok());
     const std::size_t full = dense_ball().meshes[0].data.triangle_count();

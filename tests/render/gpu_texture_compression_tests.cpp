@@ -2,15 +2,15 @@
 // Compressed textures on the GPU (Slice 49): cooked BC/ASTC variants upload when the device
 // samples them, render like their RGBA8 source, and fall back to RGBA8 otherwise.
 #include "gpu_fixture.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/texture_compression.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/texture_compression.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 namespace {
 
@@ -66,7 +66,7 @@ render::Image draw(rhi::TextureHandle tex, const char* name) {
 } // namespace
 
 TEST_CASE("gpu: cooked BC and ASTC variants upload, sample like the source and fall back to RGBA8") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     const auto& caps = dev.capabilities();

@@ -4,14 +4,14 @@
 // sampling them, keeps every body joint identical to a full-detail animator, and eases them back.
 #include "doctest.h"
 
-#include "victus/animation/animation.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,8 +19,8 @@
 #include <memory>
 #include <string>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 using math::Quat;
 using math::Vec3;
 
@@ -316,7 +316,7 @@ TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and s
     r.scene.world().get<animation::EyesComponent>(root)->partial_blinks = 0;
     // The default seed comes from the entity's random UUID; with a 3.5 s mean interval the first
     // blink then missed the 8 s window in a few percent of runs. A fixed seed keeps it deterministic
-    // (the generator is VICTUS's own, so every platform draws the same intervals).
+    // (the generator is Gamut's own, so every platform draws the same intervals).
     r.scene.world().get<animation::EyesComponent>(root)->seed = 7;
     const std::vector<std::string> eyes{"Eye.L", "Eye.R"};
     std::vector<Quat> rest;

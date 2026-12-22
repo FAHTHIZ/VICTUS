@@ -3,11 +3,11 @@
 // ramp shows them, and blended, alpha-tested, double-sided and back-facing surfaces count the way
 // the main passes rasterise them.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -16,7 +16,7 @@ constexpr std::uint32_t W = 128, H = 96;
 } // namespace
 
 TEST_CASE("gpu overdraw: stacked layers are counted per pixel and shown as heat") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

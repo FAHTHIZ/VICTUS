@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Per-animator motion matching runtime (ADR-0366), owned by the animator state.
 #pragma once
-#include "victus/animation/motion_matching.hpp"
-#include "victus/animation/spring.hpp"
+#include "gamut/animation/motion_matching.hpp"
+#include "gamut/animation/spring.hpp"
 
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 struct MotionMatchRun {
     std::weak_ptr<const AnimationSet> set; // the set the database was built for
@@ -42,4 +42,4 @@ bool attach_motion_database(MotionMatchRun& run, const MotionMatchingComponent& 
 MotionStep step_motion_matching(MotionMatchRun& run, const MotionMatchingComponent& c, const AnimationSet& set,
                                 const math::Mat4& world, float dt, std::vector<NodePose>& pose, std::uint8_t max_lod);
 
-} // namespace victus::animation
+} // namespace gamut::animation

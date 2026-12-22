@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio workspace: the Window menu (every panel can be reopened from it), layout presets and
 // the docking layouts behind them.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -13,7 +13,7 @@
 #include <format>
 #include <initializer_list>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 
@@ -695,4 +695,4 @@ void Editor::draw_window_menu() {
     ImGui::EndMenu();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

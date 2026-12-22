@@ -1,6 +1,6 @@
 # Security Policy
 
-VICTUS is early-stage; do not assume production security guarantees.
+Gamut is early-stage; do not assume production security guarantees.
 
 Report suspected vulnerabilities privately through GitHub private vulnerability reporting if enabled, or another private contact published by the maintainer. Do not publish exploit details for unpatched issues.
 

@@ -2,16 +2,16 @@
 // Microphone voice activity detection (ADR-0393): synthetic rooms and voices through the detector,
 // and the engine's microphone refusing to open in a run without devices.
 #include "doctest.h"
-#include "victus/audio/audio.hpp"
-#include "victus/audio/microphone.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/audio/microphone.hpp"
 
 #include <cmath>
 #include <numbers>
 #include <random>
 #include <vector>
 
-using victus::audio::VoiceDetector;
-using victus::audio::VoiceDetectorSettings;
+using gamut::audio::VoiceDetector;
+using gamut::audio::VoiceDetectorSettings;
 
 namespace {
 
@@ -152,9 +152,9 @@ TEST_CASE("microphone: sample rate, blocks and bad samples") {
 }
 
 TEST_CASE("microphone: the engine never opens one without devices, but accepts fed samples") {
-    victus::audio::EngineOptions o;
+    gamut::audio::EngineOptions o;
     o.null_device = true;
-    auto a = victus::audio::AudioEngine::create(o);
+    auto a = gamut::audio::AudioEngine::create(o);
     REQUIRE(a.ok());
     auto& mic = (*a)->microphone();
     CHECK_FALSE(mic.active());

@@ -2,23 +2,23 @@
 // IES photometric profiles (ADR-0235): LM-63 parsing, symmetry folding, the lat-long cookie bake
 // and import as a texture asset.
 #include "doctest.h"
-#include "victus/assets/database.hpp"
-#include "victus/assets/ies.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/ies.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <filesystem>
 #include <string>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 // A rotationally symmetric downlight: 1000 cd straight down falling to 0 at the horizon.
 constexpr const char* kDownlight = "IESNA:LM-63-2002\r\n"
                                    "[TEST] downlight\r\n"
-                                   "[MANUFAC] VICTUS\r\n"
+                                   "[MANUFAC] Gamut\r\n"
                                    "TILT=NONE\r\n"
                                    "1 1200 2.0 4 1 1 2 0.1 0.1 0.05\r\n"
                                    "1.0 1.0 15\r\n"
@@ -93,7 +93,7 @@ TEST_CASE("ies: TILT=INCLUDE is skipped and malformed files are rejected (ADR-02
 TEST_CASE("ies: .ies files import as sRGB 256 x 256 cookie textures (ADR-0235)") {
     CHECK(kind_for_extension(".ies") == AssetKind::Texture);
     CHECK(kind_for_extension(".IES") == AssetKind::Texture);
-    const auto dir = std::filesystem::temp_directory_path() / ("victus_ies_" + Uuid::generate().to_string().substr(0, 8));
+    const auto dir = std::filesystem::temp_directory_path() / ("gamut_ies_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(dir);
     REQUIRE(fs::write_text_atomic(dir / "downlight.ies", kDownlight).ok());
     auto tex = import_texture(dir / "downlight.ies", TextureImportSettings{});

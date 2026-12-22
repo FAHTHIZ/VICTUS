@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Eyes: blinking, saccadic gaze, lids and head-eye coordination (ADR-0362). See eyes.hpp.
-#include "victus/animation/eyes.hpp"
+#include "gamut/animation/eyes.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/animation/lipsync.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/lipsync.hpp"
 #include "face_channels.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using math::Quat;
 using math::Vec3;
@@ -750,4 +750,4 @@ EyesStatus eyes_status(Scene& scene, Entity e) {
     return s;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

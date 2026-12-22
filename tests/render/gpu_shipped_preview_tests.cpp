@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shipped-texture preview (ADR-0501): with AssetDatabase::set_shipped_preview the editor and
-// `victus run` upload the textures an export ships, so GPU texture memory matches the game.
+// `gamut run` upload the textures an export ships, so GPU texture memory matches the game.
 #include "gpu_fixture.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/render/image.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -23,7 +23,7 @@ struct PreviewProject {
 
 PreviewProject make_project() {
     PreviewProject p;
-    p.root = sfs::temp_directory_path() / ("victus_preview_" + Uuid::generate().to_string().substr(0, 8));
+    p.root = sfs::temp_directory_path() / ("gamut_preview_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(p.root / "assets" / "textures");
     sfs::create_directories(p.root / "assets" / "materials");
     const auto img = render::make_checker(256, 16, 0xff2040c0u, 0xffc0a020u);
@@ -51,7 +51,7 @@ std::uint64_t upload_cost(runtime::GpuAssetCache& cache, const Uuid& id) {
 } // namespace
 
 TEST_CASE("gpu shipped preview: Studio's texture memory matches the desktop export's (ADR-0501)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     PreviewProject p = make_project();
     if (!gpu().ctx->device().capabilities().bc_compression) {
         MESSAGE("device samples no BC7: the preview's memory saving is not measurable here");

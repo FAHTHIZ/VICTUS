@@ -4,17 +4,17 @@
 // primitive; a prop attached to the right-hand socket of a running, GPU-skinned Orion must be
 // drawn where the hand socket projects, following it from pose to pose.
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/instantiate.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/instantiate.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <algorithm>
 #include <chrono>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 namespace {
 
@@ -108,7 +108,7 @@ Diff diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b
 } // namespace
 
 TEST_CASE("gpu expressions: face-display shapes change only the visor in the runtime renderer and morph only its primitive") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     animation::register_components();
     const assets::CookedModel& m = orion();
     runtime::GpuAssetCache cache(*gpu().ctx, nullptr);
@@ -201,7 +201,7 @@ TEST_CASE("gpu expressions: face-display shapes change only the visor in the run
 }
 
 TEST_CASE("gpu equipment: a prop on the right-hand socket is drawn where the GPU-skinned hand puts it, pose after pose") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     animation::register_components();
     const assets::CookedModel& m = orion();
     runtime::GpuAssetCache cache(*gpu().ctx, nullptr);

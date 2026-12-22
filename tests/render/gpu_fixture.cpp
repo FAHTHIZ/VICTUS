@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gpu_fixture.hpp"
 
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -10,18 +10,18 @@
 #include <stdlib.h>
 #endif
 
-namespace victus::test {
+namespace gamut::test {
 
 bool gpu_required() {
-    const char* v = std::getenv("VICTUS_REQUIRE_GPU");
+    const char* v = std::getenv("GAMUT_REQUIRE_GPU");
     return v && v[0] == '1';
 }
 
 Gpu& gpu() {
     static Gpu g = [] {
         Gpu r;
-        if (const char* skip = std::getenv("VICTUS_NO_GPU"); skip && skip[0] == '1') {
-            r.failure = "VICTUS_NO_GPU=1";
+        if (const char* skip = std::getenv("GAMUT_NO_GPU"); skip && skip[0] == '1') {
+            r.failure = "GAMUT_NO_GPU=1";
             return r;
         }
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -56,8 +56,8 @@ Gpu& gpu() {
     }();
     static const bool reported = [] {
         // Always printed so CI logs show which backend actually executed (or why it skipped).
-        if (g.device) std::printf("[victus] GPU tests running on backend: %s\n", g.device->capabilities().driver_name.c_str());
-        else std::printf("[victus] GPU tests skipped: %s\n", g.failure.c_str());
+        if (g.device) std::printf("[gamut] GPU tests running on backend: %s\n", g.device->capabilities().driver_name.c_str());
+        else std::printf("[gamut] GPU tests skipped: %s\n", g.failure.c_str());
         std::fflush(stdout);
         return true;
     }();
@@ -71,7 +71,7 @@ void save_output(const char* name, std::uint32_t w, std::uint32_t h, const std::
     img.height = h;
     img.pixels = rgba;
     for (std::size_t i = 3; i < img.pixels.size(); i += 4) img.pixels[i] = 255;
-    const fs::Path dir = fs::Path(VICTUS_TEST_OUTPUT_DIR);
+    const fs::Path dir = fs::Path(GAMUT_TEST_OUTPUT_DIR);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     (void)render::save_png(dir / (std::string(name) + ".png"), img);
@@ -95,4 +95,4 @@ std::uint32_t pixel(const std::vector<std::uint8_t>& rgba, std::uint32_t w, std:
     return v;
 }
 
-} // namespace victus::test
+} // namespace gamut::test

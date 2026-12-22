@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Motion matching: pose database, search and the per-character runtime (ADR-0366).
-#include "victus/animation/motion_matching.hpp"
+#include "gamut/animation/motion_matching.hpp"
 #include "motion_matching_run.hpp"
-#include "victus/animation/spring.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/spring.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <map>
 #include <mutex>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 
@@ -592,4 +592,4 @@ MotionStep step_motion_matching(MotionMatchRun& run, const MotionMatchingCompone
     return out;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

@@ -4,13 +4,13 @@
 // stretches it sideways and a 90 degree rotation stretches it vertically); strength 0 is exactly
 // the isotropic image whatever the rotation.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 128;
@@ -52,7 +52,7 @@ Spread highlight(const std::vector<std::uint8_t>& px, int threshold) {
 } // namespace
 
 TEST_CASE("gpu anisotropy: the highlight stretches along the rotated tangent (ADR-0232)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

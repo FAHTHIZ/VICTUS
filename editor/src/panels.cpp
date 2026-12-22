@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editor UI: launcher, dockspace workspace and panels (Dear ImGui).
-#include "victus/gameui/localization.hpp"
-#include "victus/editor/editor.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 #include "studio_internal.hpp"
 
 #include "editor_client.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/procgen/tree.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/particles/effects.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/procgen/tree.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/particles/effects.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -27,14 +27,14 @@
 #include <cstring>
 #include <filesystem>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
 
 namespace {
-constexpr const char* kEntityPayload = "VICTUS_ENTITY";
-constexpr const char* kAssetPayload = "VICTUS_ASSET";
+constexpr const char* kEntityPayload = "GAMUT_ENTITY";
+constexpr const char* kAssetPayload = "GAMUT_ASSET";
 constexpr const char* kViewportWindow = "Viewport";
 constexpr const char* kHierarchyWindow = "Hierarchy";
 constexpr const char* kInspectorWindow = "Inspector";
@@ -660,7 +660,7 @@ void Editor::draw_workspace(float) {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
                      ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar(3);
-    const ImGuiID dock_id = ImGui::GetID("VictusDockSpace");
+    const ImGuiID dock_id = ImGui::GetID("GamutDockSpace");
     if (!layout_built_ || layout_rebuild_) {
         // First frame: build the default layout unless the saved one (editor_layout.ini) has
         // docked panels. Reset Layout and the presets always rebuild.
@@ -995,7 +995,7 @@ void Editor::draw_menu_bar() {
         }
         if (ImGui::MenuItem("Copy Captures Folder Path", nullptr, false, project_.has_value() && platform_ != nullptr) &&
             project_.has_value() && platform_ != nullptr)
-            platform_->set_clipboard((project_->root() / ".victus" / "captures").string());
+            platform_->set_clipboard((project_->root() / ".gamut" / "captures").string());
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Help")) {
@@ -1016,7 +1016,7 @@ void Editor::draw_menu_bar() {
             if (auto st = open_project_safe(root); !st.ok()) notify("cannot reopen in safe mode: " + st.error().message, true);
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("About VICTUS Studio")) open_about_dialog();
+        if (ImGui::MenuItem("About Gamut Studio")) open_about_dialog();
         ImGui::EndMenu();
     }
     ImGui::EndMainMenuBar();
@@ -1059,7 +1059,7 @@ void Editor::draw_toolbar() {
         if (kit::icon_button("redo", kit::Icon::Redo, redo_tip.c_str(), false, editing && nr != nullptr)) redo();
         ImGui::SameLine(0, tk::kSpace4);
         if (kit::icon_button("export", kit::Icon::Export,
-                             exporting() ? "Exporting the game..." : "Export Game: build a folder with your game that runs without VICTUS",
+                             exporting() ? "Exporting the game..." : "Export Game: build a folder with your game that runs without Gamut",
                              false, editing && project_.has_value() && !exporting()))
             open_export_dialog();
         kit::mark_anchor("toolbar.export");
@@ -2877,7 +2877,7 @@ void Editor::draw_assets() {
         ImGui::SameLine(0, tk::kSpace2);
         draw_asset_labels_button(); // labels and saved searches (ADR-0591)
         ImGui::SameLine(0, tk::kSpace2);
-        if (kit::icon_button("##reimport", kit::Icon::Rotate, "Reimport every asset (after changing files outside VICTUS)"))
+        if (kit::icon_button("##reimport", kit::Icon::Rotate, "Reimport every asset (after changing files outside Gamut)"))
             (void)reimport_assets();
         ImGui::SameLine(0, tk::kSpace2);
         (void)kit::icon_button("##assets_help", kit::Icon::Help,
@@ -3171,7 +3171,7 @@ void Editor::draw_input_actions() {
         return;
     }
     ImGui::TextWrapped("Scripts read these with input.action(\"jump\"), input.value(\"move_x\") and "
-                       "input.vector(\"move_x\", \"move_y\"). Changes are saved to victus.project.");
+                       "input.vector(\"move_x\", \"move_y\"). Changes are saved to gamut.project.");
     if (!input_error_.empty()) ImGui::TextColored(ui::tokens::kDanger, "%s", input_error_.c_str());
     ImGui::Separator();
 
@@ -3414,4 +3414,4 @@ void Editor::handle_shortcuts() {
     gizmo_shortcuts();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

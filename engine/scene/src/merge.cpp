@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Three-way JSON merge for VICTUS documents (ADR-0578). See merge.hpp for the rules.
-#include "victus/scene/merge.hpp"
+// Three-way JSON merge for Gamut documents (ADR-0578). See merge.hpp for the rules.
+#include "gamut/scene/merge.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace victus::scene {
+namespace gamut::scene {
 namespace {
 
 using json::Array;
@@ -560,7 +560,7 @@ std::string describe_conflicts(const std::vector<MergeConflict>& conflicts, std:
 
 Value merge_report(const MergeResult& result) {
     Value report = Value::object();
-    report.set("format", "victus.merge_report");
+    report.set("format", "gamut.merge_report");
     report.set("version", 1);
     Value list = Value::array();
     for (const MergeConflict& c : result.conflicts) {
@@ -583,4 +583,4 @@ Value merge_report(const MergeResult& result) {
     return report;
 }
 
-} // namespace victus::scene
+} // namespace gamut::scene

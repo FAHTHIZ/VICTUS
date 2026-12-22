@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Scene transitions: scene.load/reload/current/params, validation, checkpoints across scenes and
 // the literal scene references export/check verify.
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -10,7 +10,7 @@
 #include <fstream>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using scene::Entity;
 using scene::Scene;
 
@@ -19,7 +19,7 @@ namespace {
 struct Project {
     std::filesystem::path root;
     Project() {
-        root = std::filesystem::temp_directory_path() / ("victus_scene_transition_" + Uuid::generate().to_string().substr(0, 8));
+        root = std::filesystem::temp_directory_path() / ("gamut_scene_transition_" + Uuid::generate().to_string().substr(0, 8));
         std::filesystem::create_directories(root / "assets" / "scripts");
         std::filesystem::create_directories(root / "scenes");
     }

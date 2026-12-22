@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/reference_rigs.hpp"
+#include "gamut/assets/reference_rigs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 using math::Mat4;
 using math::Quat;
@@ -438,4 +438,4 @@ bool parse_reference_rig(std::string_view name, ReferenceRig& out) noexcept {
     return false;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

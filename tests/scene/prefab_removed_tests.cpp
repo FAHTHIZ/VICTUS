@@ -2,12 +2,12 @@
 // Prefab entities deleted from an instance stay deleted (ADR-0478): updates, nested prefabs,
 // variants, revert, restore, unpack and the saved form.
 #include "doctest.h"
-#include "victus/scene/prefab.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <unordered_map>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 using math::Vec3;
 

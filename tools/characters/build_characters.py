@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Build the VICTUS starter characters, Orion and Nova (docs/CHARACTERS.md, ADR-0179, ADR-0198).
+"""Build the Gamut starter characters, Orion and Nova (docs/CHARACTERS.md, ADR-0179, ADR-0198).
 
 Usage (Python 3.11 with NumPy, SciPy, Pillow; Blender's `bpy` module for the ambient-occlusion
 bake; see docs/CHARACTERS.md for the exact environment):
@@ -8,7 +8,7 @@ bake; see docs/CHARACTERS.md for the exact environment):
 
 Pipeline per character:
   fit.build          MakeHuman base mesh (CC0, third_party/makehuman) shaped by macro targets,
-                     facial pose units as blend shapes, A-pose, VICTUS Humanoid skeleton;
+                     facial pose units as blend shapes, A-pose, Gamut Humanoid skeleton;
   mannequin.assemble the Frame mannequin (ADR-0198): undersuit body and head shell, hard-surface
                      armour plates, visor and face-display glyphs, with weights, morphs, UVs;
   meshops            one Catmull-Clark step for the highest LOD, GPU vertices with tangents;
@@ -481,10 +481,10 @@ def export(spec, body, lods, textures, sk: Skeleton, L, style, out_path):
         clip_meta.append({"name": cname, "seconds": seconds, "loop": bool(loop),
                           "layer": "Face" if cname in anim.FACE_ONLY else "Full"})
 
-    extras = {"victus": {
+    extras = {"gamut": {
         "kind": "character", "pipeline": "tools/characters", "pipelineVersion": PIPELINE_VERSION,
         "character": spec.key, "displayName": name, "profile": spec.profile,
-        "skeleton": "VictusHumanoid", "coreJoints": 21, "joints": len(sk.names),
+        "skeleton": "GamutHumanoid", "coreJoints": 21, "joints": len(sk.names),
         "height": float(max(lod.r.pos[:, 2].max() for lod in lods)), "skullTop": float(top),
         "look": "frame",
         "variants": {"helmet": list(HELMET_SET), "head": list(HEAD_SET),
@@ -529,7 +529,7 @@ def check_gear_clearance(spec, L, lods):
         if len(c):
             log(f"    {gear_mod.KINDS[kind]}: clearance min {c.min() * 1000:.2f} mm, "
                 f"p1 {np.percentile(c, 1) * 1000:.2f} mm over {len(c)} points")
-            if os.environ.get("VICTUS_GEAR_DEBUG"):
+            if os.environ.get("GAMUT_GEAR_DEBUG"):
                 m = gear_mod.covered(L.J, kind, by[surf].r.pos)
                 bad = by[surf].r.pos[m][c < 0.0002]
                 log("      worst at", bad[:: max(1, len(bad) // 12)].round(3).tolist(), "count", len(bad))
@@ -563,7 +563,7 @@ def build_one(spec, out_dir, size_scale, ao):
         textures[lod.part.name], _ = bake_part(lod, L, style, lods, size, ao, seed)
         gc.collect()  # the per-texel maps of one 2048² part are several hundred MB
     sk = Skeleton(body)
-    path = os.path.join(out_dir, f"victus_{spec.key}.glb")
+    path = os.path.join(out_dir, f"gamut_{spec.key}.glb")
     data, targets, clips = export(spec, body, lods, textures, sk, L, style, path)
     tris = sum(len(lod.r.tri) for lod in lods)
     log(f"{spec.name}: {path} {len(data) / 1e6:.2f} MB, {tris} triangles, {len(sk.names)} joints, "

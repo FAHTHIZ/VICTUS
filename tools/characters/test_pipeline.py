@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Unit checks for the VICTUS character pipeline (docs/CHARACTERS.md, ADR-0179).
+"""Unit checks for the Gamut character pipeline (docs/CHARACTERS.md, ADR-0179).
 
 Run with the pipeline's Python: `python tools/characters/test_pipeline.py` (needs NumPy, SciPy and
 Pillow; not bpy). Covers the pieces whose mistakes are invisible in a render: the subdivision
@@ -280,7 +280,7 @@ def test_head_variant_material_order_matches_the_engine():
     """characters.hpp kCharacter*Mesh indices: Frame, Armor, Visor, Helmet, Skin, Eye, Hair."""
     src = (Path(__file__).resolve().parent / "build_characters.py").read_text()
     assert 'MATERIAL_ORDER = ("Frame", "Armor", "Visor", "Helmet", "Skin", "Eye", "Hair")' in src
-    hpp = (Path(__file__).resolve().parents[2] / "engine/project/include/victus/project/characters.hpp").read_text()
+    hpp = (Path(__file__).resolve().parents[2] / "engine/project/include/gamut/project/characters.hpp").read_text()
     for i, name in enumerate(("Frame", "Armor", "Visor", "Helmet", "Skin", "Eye", "Hair")):
         assert f"kCharacter{name}Mesh = {i}" in hpp, name
 

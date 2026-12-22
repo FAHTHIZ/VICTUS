@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/light_clusters.hpp"
+#include "gamut/render/light_clusters.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 using math::Vec2;
 using math::Vec3;
 using math::Vec4;
@@ -173,4 +173,4 @@ LightClusters build_light_clusters(std::span<const GpuLight> lights, const math:
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

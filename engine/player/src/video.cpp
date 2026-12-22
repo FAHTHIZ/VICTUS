@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/video.hpp"
+#include "gamut/player/video.hpp"
 
-#include "victus/audio/audio.hpp"
+#include "gamut/audio/audio.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace victus::player {
+namespace gamut::player {
 namespace {
 
 std::string lower_extension(const fs::Path& p) {
@@ -61,11 +61,11 @@ std::vector<std::string> video_encode_args(const std::string& ffmpeg, const fs::
 Result<std::unique_ptr<VideoEncoder>> VideoEncoder::open(const fs::Path& out, int width, int height, int fps) {
     if (width <= 0 || height <= 0 || fps <= 0) return make_error(ErrorCode::InvalidArgument, "video: bad frame size or rate");
     std::string ffmpeg;
-    if (const char* env = std::getenv("VICTUS_FFMPEG"); env && *env) ffmpeg = env;
+    if (const char* env = std::getenv("GAMUT_FFMPEG"); env && *env) ffmpeg = env;
     else {
         auto found = process::find_executable("ffmpeg");
         if (!found)
-            return make_error(ErrorCode::NotFound, "--video needs ffmpeg on PATH (or VICTUS_FFMPEG set to it); "
+            return make_error(ErrorCode::NotFound, "--video needs ffmpeg on PATH (or GAMUT_FFMPEG set to it); "
                                                    "use --capture-dir for a PNG sequence instead");
         ffmpeg = std::move(found).value();
     }
@@ -130,4 +130,4 @@ Status VideoEncoder::finish(std::uint32_t channels, std::uint32_t sample_rate) {
     return st;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

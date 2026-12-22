@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Demo timelines (ADR-0396).
-#include "victus/editor/demo_script.hpp"
+#include "gamut/editor/demo_script.hpp"
 
-#include "victus/editor/editor.hpp"
-#include "victus/editor/undo.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/editor/undo.hpp"
 #include "widgets.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/project/project.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <imgui.h>
 
@@ -25,7 +25,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 
@@ -706,4 +706,4 @@ void DemoDirector::end_frame() {
     taps_.clear();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

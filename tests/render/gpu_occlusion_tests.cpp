@@ -3,18 +3,18 @@
 // indirect draws, and the renderer's Hi-Z test hiding instances behind a wall without changing
 // the image.
 #include "gpu_fixture.hpp"
-#include "victus/render/builtin_shaders.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/builtin_shaders.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <array>
 #include <cstring>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 TEST_CASE("gpu compute: built-in pipeline reduces a buffer and reads it back") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& dev = gpu().ctx->device();
     REQUIRE(dev.capabilities().compute);
     auto pl = create_builtin_compute_pipeline(dev, "hiz_reduce.comp");
@@ -109,7 +109,7 @@ Shot shoot(SceneRenderer& r, RenderSettings s, const WallScene& scene, int frame
 } // namespace
 
 TEST_CASE("gpu occlusion culling: hidden instances are rejected, image unchanged") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

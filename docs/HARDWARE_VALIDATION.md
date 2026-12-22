@@ -1,6 +1,6 @@
 # Hardware validation
 
-Every VICTUS rendering result so far comes from Mesa's software renderers (lavapipe, llvmpipe) or the virtualised Apple GPU on CI ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md)). This page explains how to turn a machine with a real GPU into evidence, so that results are repeatable and nobody has to guess what was measured (ADR-0459).
+Every Gamut rendering result so far comes from Mesa's software renderers (lavapipe, llvmpipe) or the virtualised Apple GPU on CI ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md)). This page explains how to turn a machine with a real GPU into evidence, so that results are repeatable and nobody has to guess what was measured (ADR-0459).
 
 ## One command on a Linux GPU machine
 
@@ -19,7 +19,7 @@ The script installs the build packages (the same list CI uses, plus `vulkan-tool
 | `gpu-vulkan.log`, `gpu-gles.log`, `gpu-backend.txt` | The GPU suite on Vulkan and on the OpenGL ES backend, and the backend the engine picked |
 | `ctest.log` | The whole test suite |
 | `player.png`, `showcase.png`, `test_output/` | A 300-frame windowed player run, the render showcase at 1920x1080 and the pixel-checked test images |
-| `bench/*.json` | `victus.bench.v1` results from every benchmark executable |
+| `bench/*.json` | `gamut.bench.v1` results from every benchmark executable |
 
 Options: `--skip-deps`, `--skip-build` (reuse `--build-dir`), `--bench-reps N`, `--out DIR`.
 
@@ -43,4 +43,4 @@ Do not edit the platform matrix from memory. Attach the `.tar.gz` (or link the A
 
 - Windows and macOS: the script is Linux only. On Windows, the CI steps in `.github/workflows/ci.yml` can be followed by hand.
 - Android devices: use the APK from CI on a device lab (for example Samsung Remote Test Lab or Firebase Test Lab); there is no automated device run yet.
-- Frame-time captures beyond the benchmark executables: per-pass GPU timings exist in SDL 3.6 preview builds (`victus run --profile`, ADR-0500) but the validation script does not build with `VICTUS_SDL_PREVIEW=ON` or export them to the results folder yet.
+- Frame-time captures beyond the benchmark executables: per-pass GPU timings exist in SDL 3.6 preview builds (`gamut run --profile`, ADR-0500) but the validation script does not build with `GAMUT_SDL_PREVIEW=ON` or export them to the results folder yet.

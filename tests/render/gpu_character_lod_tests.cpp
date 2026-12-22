@@ -4,15 +4,15 @@
 // automatic mesh LODs and once at LOD 0. The LOD image must keep the silhouette: few pixels may
 // change, and none of the face/hand detail may disappear at the distances where LODs engage.
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <cstdio>
 #include <filesystem>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 namespace {
 
@@ -26,13 +26,13 @@ struct Frame {
 } // namespace
 
 TEST_CASE("gpu character lods: Orion silhouette over poses and distances") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
 
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_charlod_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_charlod_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "assets" / "models");
-    std::filesystem::copy_file(fs::Path(VICTUS_SOURCE_DIR) / "engine" / "project" / "data" / "characters" / "victus_orion.glb",
+    std::filesystem::copy_file(fs::Path(GAMUT_SOURCE_DIR) / "engine" / "project" / "data" / "characters" / "gamut_orion.glb",
                                project / "assets" / "models" / "v01.glb");
     auto db = assets::AssetDatabase::open(project);
     REQUIRE(db.ok());

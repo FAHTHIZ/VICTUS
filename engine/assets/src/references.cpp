@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Asset reference index, reference-safe rename/move and delete (ADR-0175).
-#include "victus/assets/references.hpp"
+#include "gamut/assets/references.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <map>
 #include <set>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 namespace sfs = std::filesystem;
@@ -133,9 +133,9 @@ ReferenceIndex ReferenceIndex::build(const AssetDatabase& db) {
     const fs::Path& root = db.project_root();
     scan_dir(db, root, root / "scenes", idx.refs_, idx.files_scanned_);
     scan_dir(db, root, db.assets_dir(), idx.refs_, idx.files_scanned_);
-    if (auto text = fs::read_text(root / "victus.project", kMaxScanBytes); text) {
+    if (auto text = fs::read_text(root / "gamut.project", kMaxScanBytes); text) {
         ++idx.files_scanned_;
-        scan_text(db, "victus.project", *text, idx.refs_);
+        scan_text(db, "gamut.project", *text, idx.refs_);
     }
     std::sort(idx.refs_.begin(), idx.refs_.end(), [](const AssetReference& a, const AssetReference& b) {
         return a.file != b.file ? a.file < b.file : a.target.to_string() < b.target.to_string();
@@ -307,7 +307,7 @@ Status delete_asset(AssetDatabase& db, const Uuid& asset) {
     return {};
 }
 
-fs::Path trash_dir(const AssetDatabase& db) { return db.project_root() / ".victus" / "trash"; }
+fs::Path trash_dir(const AssetDatabase& db) { return db.project_root() / ".gamut" / "trash"; }
 
 namespace {
 
@@ -367,7 +367,7 @@ Result<TrashEntry> trash_asset(AssetDatabase& db, const Uuid& asset) {
     doc.set("uuid", asset.to_string());
     doc.set("deleted", e.deleted_unix);
     doc.set("bytes", e.bytes);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(folder / "entry.json", json::stringify(doc, true)));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(folder / "entry.json", json::stringify(doc, true)));
     const std::string file = src.filename().string();
     if (auto st = move_file(src, folder / file); !st.ok()) {
         sfs::remove_all(folder, ec);
@@ -407,7 +407,7 @@ Status restore_from_trash(AssetDatabase& db, std::string_view id, std::string_vi
     if (sfs::exists(dest)) return make_error(ErrorCode::AlreadyExists, *rel + " already exists; restore under another name");
     if (db.find(e->uuid)) return make_error(ErrorCode::AlreadyExists, "an asset with the same ID is back in the project");
     const std::string file = original.filename().string();
-    VICTUS_TRY_STATUS(move_file(folder / file, dest));
+    GAMUT_TRY_STATUS(move_file(folder / file, dest));
     if (sfs::exists(folder / (file + ".meta"))) (void)move_file(folder / (file + ".meta"), fs::Path(dest.string() + ".meta"));
     std::error_code ec;
     sfs::remove_all(folder, ec);
@@ -430,4 +430,4 @@ Status purge_trash(AssetDatabase& db, std::string_view id) {
     return {};
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

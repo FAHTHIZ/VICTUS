@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# `victus sprites` (ADR-0496): pack a folder of images into an atlas + .vsheet, then import a
+# `gamut sprites` (ADR-0496): pack a folder of images into an atlas + .vsheet, then import a
 # TexturePacker JSON export. No GPU needed.
-#   cmake -DVICTUS_CLI=<victus> -DDATA=<tests/data/sprites> -DWORK=<dir> -P sprites_smoke.cmake
+#   cmake -DGAMUT_CLI=<gamut> -DDATA=<tests/data/sprites> -DWORK=<dir> -P sprites_smoke.cmake
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
@@ -13,7 +13,7 @@ function(run_ok)
     set(LAST_OUTPUT "${out}" PARENT_SCOPE)
 endfunction()
 
-run_ok("${VICTUS_CLI}" sprites pack "${DATA}" --out "${WORK}/atlas.png" --padding 1 --ppu 16)
+run_ok("${GAMUT_CLI}" sprites pack "${DATA}" --out "${WORK}/atlas.png" --padding 1 --ppu 16)
 if(NOT LAST_OUTPUT MATCHES "packed 3 images into .*atlas.png .* 1 clips")
     message(FATAL_ERROR "unexpected pack output:\n${LAST_OUTPUT}")
 endif()
@@ -30,18 +30,18 @@ foreach(name walk_0 walk_1 idle)
     endif()
 endforeach()
 
-run_ok("${VICTUS_CLI}" sprites import "${DATA}/hero.json" --out "${WORK}/hero.vsheet")
+run_ok("${GAMUT_CLI}" sprites import "${DATA}/hero.json" --out "${WORK}/hero.vsheet")
 if(NOT LAST_OUTPUT MATCHES "imported 2 frames and 1 clips")
     message(FATAL_ERROR "unexpected import output:\n${LAST_OUTPUT}")
 endif()
 
 # Errors are reported, not crashes.
-execute_process(COMMAND "${VICTUS_CLI}" sprites pack "${WORK}/missing" --out "${WORK}/x.png" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+execute_process(COMMAND "${GAMUT_CLI}" sprites pack "${WORK}/missing" --out "${WORK}/x.png" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
 if(rc EQUAL 0)
     message(FATAL_ERROR "packing a missing folder succeeded")
 endif()
-execute_process(COMMAND "${VICTUS_CLI}" sprites import "${DATA}/hero.json" --out "${WORK}/x.txt" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+execute_process(COMMAND "${GAMUT_CLI}" sprites import "${DATA}/hero.json" --out "${WORK}/x.txt" RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
 if(rc EQUAL 0)
     message(FATAL_ERROR "import to a non-.vsheet path succeeded")
 endif()
-message(STATUS "victus sprites: pack + import OK")
+message(STATUS "gamut sprites: pack + import OK")

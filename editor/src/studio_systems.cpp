@@ -3,7 +3,7 @@
 // is (docs/ENGINE_COMPONENT_MATRIX.md), how many objects in the open scene use it, and buttons
 // that open the Studio tool for it or add its components. Engine systems that have no panel of
 // their own are still reachable from here, so nothing the engine can do is hidden.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 
@@ -56,7 +56,7 @@ constexpr SystemInfo kSystems[] = {
      {"MotionMatching", nullptr}, Panel::Animation, "Animation"},
     {"Animation & Characters", "Faces", "animation", "Expressions, eyes that look at targets, and lip sync from audio", Maturity::Usable,
      {"Expression", "Eyes", "LipSync", nullptr}, Panel::Face, "Face"},
-    {"Animation & Characters", "MIMIC Humans", "human", "Parametric humans from sliders (body, face, proportions), rigged to the VICTUS Humanoid", Maturity::Experimental,
+    {"Animation & Characters", "MIMIC Humans", "human", "Parametric humans from sliders (body, face, proportions), rigged to the Gamut Humanoid", Maturity::Experimental,
      {"BodyShape", nullptr}, Panel::CharacterCreator, "Character Creator"},
     {"Animation & Characters", "Strand Hair", "groom", "Strand-based hair and fur with guide simulation and LOD", Maturity::Experimental,
      {"Groom", nullptr}, Panel::Hair, "Hair"},
@@ -218,4 +218,4 @@ void Editor::draw_systems_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

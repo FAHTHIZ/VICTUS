@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Asset labels and saved searches in the Assets panel (ADR-0591). Labels live in each asset's
 // .meta (so they travel with the project in git); the search box takes `l:label` terms; saved
-// searches (search text, type and folder) are kept per project in .victus/asset_searches.json
+// searches (search text, type and folder) are kept per project in .gamut/asset_searches.json
 // (this computer only, like camera bookmarks).
-#include "victus/editor/editor.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/ui/style.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -18,7 +18,7 @@
 #include <map>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tok = ui::tokens;
 
@@ -26,7 +26,7 @@ namespace {
 constexpr const char* kLabelsPopup = "Asset Labels";
 constexpr std::size_t kMaxSavedSearches = 32;
 
-fs::Path searches_file(const project::Project& p) { return p.root() / ".victus" / "asset_searches.json"; }
+fs::Path searches_file(const project::Project& p) { return p.root() / ".gamut" / "asset_searches.json"; }
 
 bool has_label(const assets::AssetRecord& r, std::string_view l) {
     return std::find(r.labels.begin(), r.labels.end(), l) != r.labels.end();
@@ -153,7 +153,7 @@ Status write_searches(const project::Project& p, const std::vector<SavedAssetSea
         arr.push(std::move(v));
     }
     json::Value root = json::Value::object();
-    root.set("format", "victus.asset_searches");
+    root.set("format", "gamut.asset_searches");
     root.set("version", 1);
     root.set("searches", std::move(arr));
     std::error_code ec;
@@ -317,4 +317,4 @@ void Editor::draw_asset_labels_dialog() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -6,7 +6,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 struct Instance { vec4 v[7]; }; // mat4 model + 3 normal-matrix rows (112 bytes)
 struct Bounds { vec4 lo; vec4 hi; }; // lo.w = batch index, hi.w = batch instance offset
 
-#ifdef VICTUS_MSL
+#ifdef GAMUT_MSL
 layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instances[]; };
 layout(std430, set = 0, binding = 2) readonly buffer BoundsBuf { Bounds bounds[]; };
 layout(std430, set = 0, binding = 3) readonly buffer HiZ { float hiz[]; };

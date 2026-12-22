@@ -4,11 +4,11 @@
 // mip 0 again (no residency state). Each level of the chain is a distinct solid colour, so the
 // colour on screen identifies the level the GPU sampled.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -53,7 +53,7 @@ Rgb centre(const std::vector<std::uint8_t>& px) {
 } // namespace
 
 TEST_CASE("gpu texture mips: level follows the footprint and recovers on close-up") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

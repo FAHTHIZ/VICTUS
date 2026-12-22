@@ -1,4 +1,4 @@
-# VICTUS Studio 2: front-end redesign
+# Gamut Studio 2: front-end redesign
 
 Status: in progress (started 2026-12-19). ADR-0450 to ADR-0459 are reserved for this work so it does not collide with ADR numbers used by parallel work on `main`.
 
@@ -6,11 +6,11 @@ This document records the research behind the Studio redesign, the design it pro
 
 ## 1. Why a redesign
 
-VICTUS has 34 engine modules. The Studio exposes many of them, but mostly through one generic path: the reflected Inspector (`scene::Schema` fields), the `Entity` menu and the `Window` menu. A user can only find a system if they already know which component or window to look for. Examples found while auditing `editor/src` against `engine/*` on 2026-12-19:
+Gamut has 34 engine modules. The Studio exposes many of them, but mostly through one generic path: the reflected Inspector (`scene::Schema` fields), the `Entity` menu and the `Window` menu. A user can only find a system if they already know which component or window to look for. Examples found while auditing `editor/src` against `engine/*` on 2026-12-19:
 
 | Engine system | What the engine can do | How the Studio exposed it before |
 |---|---|---|
-| `engine/human` (MIMIC) | Parametric humans with macros, ARKit face shapes and a fitted 60-joint rig | No Studio file references it; only `victus human` on the command line |
+| `engine/human` (MIMIC) | Parametric humans with macros, ARKit face shapes and a fitted 60-joint rig | No Studio file references it; only `gamut human` on the command line |
 | `engine/world` | `.vworld` cell streaming, `partition_scene` | No Studio entry point |
 | `engine/traffic` | Lane graphs, IDM/MOBIL cars, signals | Only as raw components in Add Component |
 | `engine/audio` | Buses, reverb zones, acoustic materials, voice budgets | Inspector fields only, no mixer |
@@ -34,7 +34,7 @@ Sources were read on 2026-12-19. Only public documentation and observable behavi
 - **GDevelop.** Event sheets of conditions on the left and actions on the right; when every condition is true the actions run ([GDevelop standard events](https://wiki.gdevelop.io/gdevelop5/events/standard/)).
 - **Unreal MetaSounds.** Node graphs for procedural audio, previewed live in the editor ([MetaSounds](https://dev.epicgames.com/documentation/unreal-engine/metasounds-the-next-generation-sound-sources-in-unreal-engine?lang=en-US)).
 
-Patterns that recur across all of them, and which VICTUS adopts:
+Patterns that recur across all of them, and which Gamut adopts:
 
 1. **Task workspaces** (Blender, Godot) rather than one layout plus a long Window menu.
 2. **A placement palette** (Unreal Place Actors, Roblox Toolbox) so creating things is visual and categorised.
@@ -108,6 +108,6 @@ The website gets long-form, multi-chapter tutorials that use the new Studio to b
 
 ## 6. Verification
 
-- `victus_editor_tests` (doctest under Xvfb) must stay green; new panels get tests that drive them through `Editor` methods.
+- `gamut_editor_tests` (doctest under Xvfb) must stay green; new panels get tests that drive them through `Editor` methods.
 - Screenshots in `docs/images` and the website are captured from the real Studio under Xvfb with lavapipe.
 - Nothing in this document claims hardware, Windows or macOS validation that has not been done.

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Blackboard values and behaviour tree parsing/validation.
-#include "victus/ai/ai.hpp"
+#include "gamut/ai/ai.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 
-namespace victus::ai {
+namespace gamut::ai {
 
 // ---- values -----------------------------------------------------------------------------------
 
@@ -490,4 +490,4 @@ Result<std::shared_ptr<const BehaviorTree>> BehaviorTree::parse(std::string_view
     return from_json(*doc, std::move(name));
 }
 
-} // namespace victus::ai
+} // namespace gamut::ai

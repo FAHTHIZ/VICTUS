@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Measures anti-aliasing and upscaling choices for the Low quality tier (ADR-0188).
 
-Renders samples/reference_scenes with `victus run` at Low supersampled (render scale 2 with 4x
+Renders samples/reference_scenes with `gamut run` at Low supersampled (render scale 2 with 4x
 MSAA, the reference: the same features, so only anti-aliasing and resolution differ) and at Low
 with each candidate configuration, then scores every candidate against the reference with
-`victus compare` (FLIP, worst tile, temporal change) and records median frame time from
+`gamut compare` (FLIP, worst tile, temporal change) and records median frame time from
 `--profile`.
 
-  python3 tools/render/measure_low_aa.py --victus build/bin/victus --out /tmp/low_aa
+  python3 tools/render/measure_low_aa.py --gamut build/bin/gamut --out /tmp/low_aa
 
 Timings from a software rasteriser (lavapipe) mostly scale with shaded samples, so they rank
 configurations by fragment work only; phone GPUs are often bandwidth bound (MSAA resolves on
@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 SCENES = ["exterior", "interior", "effects", "photoreal"]
-# name -> extra `victus run` arguments on top of --quality low
+# name -> extra `gamut run` arguments on top of --quality low
 CANDIDATES = {
     "low_msaa4_fxaa_0.75": [],
     "low_taau_0.75": ["--taa", "on"],
@@ -42,12 +42,12 @@ def run(cmd):
 
 
 def capture(args, project, scene, quality, extra, out_dir):
-    cmd = [args.victus, "run", str(project), "--scene", f"scenes/{scene}.vscene", "--frames", str(args.frames),
+    cmd = [args.gamut, "run", str(project), "--scene", f"scenes/{scene}.vscene", "--frames", str(args.frames),
            "--capture-dir", str(out_dir), "--capture-every", str(args.frames // 3), "--quality", quality,
            "--width", str(args.width), "--height", str(args.height), "--profile", f"{out_dir}.profile.json"] + extra
     rc, out = run(cmd)
     if rc != 0:
-        sys.exit(f"victus run failed ({rc}): {' '.join(cmd)}\n{out}")
+        sys.exit(f"gamut run failed ({rc}): {' '.join(cmd)}\n{out}")
 
 
 def frame_ms(profile_path):
@@ -60,7 +60,7 @@ def frame_ms(profile_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--victus", required=True)
+    ap.add_argument("--gamut", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--height", type=int, default=360)
@@ -81,9 +81,9 @@ def main():
             d = out / scene / name
             capture(args, project, scene, "low", extra, d)
             report = out / scene / f"{name}.json"
-            rc, text = run([args.victus, "compare", str(ref), str(d), "--json", str(report)])
+            rc, text = run([args.gamut, "compare", str(ref), str(d), "--json", str(report)])
             if rc not in (0, 4):
-                sys.exit(f"victus compare failed ({rc}):\n{text}")
+                sys.exit(f"gamut compare failed ({rc}):\n{text}")
             r = json.loads(report.read_text())
             results.setdefault(name, {})[scene] = {
                 "flip_mean": r.get("flip_mean"),

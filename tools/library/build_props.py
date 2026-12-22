@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the VICTUS Library prop pack: procedural PBR textures + Blender-modelled, animated props.
+"""Build the Gamut Library prop pack: procedural PBR textures + Blender-modelled, animated props.
 
     python3 tools/library/build_props.py                 # all props, with Cycles previews
     python3 tools/library/build_props.py door_vault,gate_iron
@@ -31,15 +31,15 @@ from build_library import _load_catalogue, _save_catalogue  # noqa: E402
 def catalogue_entry(m, data, preview):
     clips = sorted(m.get("clips", []), key=lambda c: c["name"])
     entry = {
-        "id": f"victus_prop_{m['id']}",
+        "id": f"gamut_prop_{m['id']}",
         "name": m["name"],
         "type": "model",
         "category": m["category"],
         "description": m["description"],
         "tags": m["tags"],
-        "author": "VICTUS",
+        "author": "Gamut",
         "licence": "CC0-1.0",
-        "files": [{"path": f"props/victus_prop_{m['id']}.glb", "bytes": len(data),
+        "files": [{"path": f"props/gamut_prop_{m['id']}.glb", "bytes": len(data),
                    "md5": hashlib.md5(data).hexdigest(), "sha256": hashlib.sha256(data).hexdigest()}],
         "preview": preview,
         "clips": [c["name"] for c in clips],
@@ -61,7 +61,7 @@ def merge(out):
     cat = _load_catalogue()
     by_id = {a["id"]: a for a in cat["assets"]}
     for m in manifest:
-        base = f"victus_prop_{m['id']}"
+        base = f"gamut_prop_{m['id']}"
         glb = os.path.join(out, base + ".glb")
         if not os.path.exists(glb):
             continue

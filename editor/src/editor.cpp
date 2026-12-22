@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editor core: projects, scenes, editing operations, undo, selection, play mode, rendering.
-#include "victus/gameui/localization.hpp"
-#include "victus/player/bake_lighting.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/editor/editor.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/player/bake_lighting.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/editor/editor.hpp"
 
 #include "editor_client.hpp"
 #include "widgets.hpp"
 
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
-#include "victus/procgen/city.hpp"
-#include "victus/project/starter_materials.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/traffic/traffic.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/project/starter_materials.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/traffic/traffic.hpp"
 
 #include <algorithm>
 #include <thread>
@@ -33,7 +33,7 @@
 #include <optional>
 #include <unordered_set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -59,7 +59,7 @@ fs::Path default_projects_dir() {
 #ifdef _WIN32
     if (!home) home = std::getenv("USERPROFILE");
 #endif
-    return fs::Path(home ? home : ".") / "VICTUS Projects";
+    return fs::Path(home ? home : ".") / "Gamut Projects";
 }
 } // namespace
 
@@ -122,8 +122,8 @@ Editor::~Editor() {
 }
 
 void Editor::notify(std::string message, bool error) {
-    if (error) VICTUS_LOG_ERROR("editor", "{}", message);
-    else VICTUS_LOG_INFO("editor", "{}", message);
+    if (error) GAMUT_LOG_ERROR("editor", "{}", message);
+    else GAMUT_LOG_INFO("editor", "{}", message);
     status_line_ = message;
     status_time_ = 4.0;
     status_messages_.push_back(std::move(message));
@@ -132,10 +132,10 @@ void Editor::notify(std::string message, bool error) {
 
 void Editor::update_title() {
     if (!window_) return;
-    std::string title = "VICTUS Editor";
+    std::string title = "Gamut Editor";
     if (project_) {
         title = project_->settings().name + " - " + (scene_path_.empty() ? std::string("untitled scene") : scene_path_) +
-                (dirty() ? " *" : "") + (safe_mode_ ? " - Safe Mode" : "") + " - VICTUS Editor";
+                (dirty() ? " *" : "") + (safe_mode_ ? " - Safe Mode" : "") + " - Gamut Editor";
     }
     window_->set_title(title);
 }
@@ -222,7 +222,7 @@ Status Editor::create_project(const fs::Path& directory, std::string_view name, 
     // 3D templates ship with baked static lighting and light probes (ADR-0134); a failed bake
     // only costs the baked look, so the project still opens.
     if (auto baked = player::bake_template_lighting(*p); !baked)
-        VICTUS_LOG_WARN("editor", "baking the template's lighting failed: {}", baked.error().message);
+        GAMUT_LOG_WARN("editor", "baking the template's lighting failed: {}", baked.error().message);
     return open_project(directory);
 }
 
@@ -475,7 +475,7 @@ Status Editor::open_scene(std::string_view rel) {
     auto path = project_->resolve(rel);
     if (!path) return std::move(path).error();
     auto s = std::make_unique<Scene>();
-    VICTUS_TRY_STATUS(s->load_file(*path));
+    GAMUT_TRY_STATUS(s->load_file(*path));
     set_scene(std::move(s), std::string(rel));
     check_recovery();
     return {};
@@ -492,8 +492,8 @@ Status Editor::save_scene() {
     end_sequence_preview(); // never save previewed transforms
     end_animation_preview();
     end_ik_posing();
-    VICTUS_TRY_STATUS(save_terrains());
-    VICTUS_TRY_STATUS(scene_->save_file(*path));
+    GAMUT_TRY_STATUS(save_terrains());
+    GAMUT_TRY_STATUS(scene_->save_file(*path));
     undo_.mark_saved();
     if (autosave_written_) remove_autosave(autosave_scene_); // e.g. the untitled copy after Save As
     remove_autosave(scene_path_);
@@ -783,7 +783,7 @@ Status Editor::write_prefab_asset(const Uuid& asset, const Prefab& prefab) {
     if (!rec) return make_error(ErrorCode::NotFound, "prefab asset " + asset.to_string() + " not found");
     const std::string text = json::stringify(prefab_to_json(prefab)) + "\n";
     // Transactional, like save_prefab_file: the replaced save becomes a Previous Version (ADR-0461).
-    VICTUS_TRY_STATUS(fs::write_safely(db_->source_path(*rec), text, {.validate = json::document_validator("victus.prefab")}));
+    GAMUT_TRY_STATUS(fs::write_safely(db_->source_path(*rec), text, {.validate = json::document_validator("gamut.prefab")}));
     written_prefabs_[rec->path] = fnv1a64(text);
     if (thumbnails_) thumbnails_->invalidate(asset);
     prefab_levels_cache_.time = -1.0;
@@ -812,7 +812,7 @@ Result<Uuid> Editor::create_prefab(Entity e, std::string_view relative_path) {
     const std::string text = json::stringify(prefab_to_json(prefab)) + "\n";
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
     written_prefabs_[*clean] = fnv1a64(text);
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -896,7 +896,7 @@ Result<std::size_t> Editor::update_prefab_instances(const Uuid& asset) {
     for (const auto& [id, index] : roots) {
         const Entity root = s.find(id);
         if (root.is_null() || !s.world().has<PrefabInstance>(root)) continue; // removed by an outer update
-        VICTUS_TRY_STATUS(update_instance(s, root, resolved[index].second));
+        GAMUT_TRY_STATUS(update_instance(s, root, resolved[index].second));
         ++n;
     }
     // Undo restores the previous instance content (entities the update removed come back too).
@@ -921,7 +921,7 @@ Status Editor::apply_prefab(Entity instance) {
     auto before = capture_subtrees(s, {s.uuid(root)});
     auto applied = apply_instance(s, root, *previous, asset, prefab_loader());
     if (!applied) return std::move(applied).error(); // e.g. it would make the prefab contain itself
-    VICTUS_TRY_STATUS(write_prefab_asset(asset, *applied));
+    GAMUT_TRY_STATUS(write_prefab_asset(asset, *applied));
     record_edit("Apply prefab", std::move(before));
     auto n = update_prefab_instances(asset);
     if (!n) return std::move(n).error();
@@ -957,7 +957,7 @@ Result<Uuid> Editor::create_prefab_variant(const Uuid& base, std::string_view re
     const std::string text = json::stringify(prefab_to_json(*variant)) + "\n";
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
     written_prefabs_[*clean] = fnv1a64(text);
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -975,7 +975,7 @@ Status Editor::apply_prefab_override(Entity e, std::string_view component, std::
     auto before = capture_subtrees(s, {s.uuid(root)});
     auto edits = apply_override(s, e, component, level, prefab_loader(), field);
     if (!edits) return std::move(edits).error();
-    for (const auto& edit : *edits) VICTUS_TRY_STATUS(write_prefab_asset(edit.asset, edit.prefab));
+    for (const auto& edit : *edits) GAMUT_TRY_STATUS(write_prefab_asset(edit.asset, edit.prefab));
     record_edit(field.empty() ? "Apply override" : "Apply field", std::move(before));
     // Every edited prefab is the scene instance's prefab or one it depends on.
     std::vector<Uuid> updated;
@@ -1000,7 +1000,7 @@ Status Editor::revert_prefab_override(Entity e, std::string_view component, std:
     if (!prefab) return std::move(prefab).error();
     auto before = capture_subtrees(s, {s.uuid(root)});
     if (!remove_override(s, e, component, *prefab, field)) return {};
-    VICTUS_TRY_STATUS(update_instance(s, root, *prefab));
+    GAMUT_TRY_STATUS(update_instance(s, root, *prefab));
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, {s.uuid(root)});
         pair_states(before, after);
@@ -1020,7 +1020,7 @@ Status Editor::restore_prefab_part(Entity root, const Uuid& part) {
     if (!prefab) return std::move(prefab).error();
     auto before = capture_subtrees(s, {s.uuid(root)});
     if (!restore_removed(s, root, part)) return {};
-    VICTUS_TRY_STATUS(update_instance(s, root, *prefab));
+    GAMUT_TRY_STATUS(update_instance(s, root, *prefab));
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, {s.uuid(root)});
         pair_states(before, after);
@@ -1040,7 +1040,7 @@ Status Editor::revert_prefab(Entity instance) {
     auto prefab = load_prefab(s.world().get<PrefabInstance>(root)->prefab);
     if (!prefab) return std::move(prefab).error();
     auto before = capture_subtrees(s, {s.uuid(root)});
-    VICTUS_TRY_STATUS(update_instance(s, root, *prefab, /*keep_overrides=*/false));
+    GAMUT_TRY_STATUS(update_instance(s, root, *prefab, /*keep_overrides=*/false));
     if (play_state_ == PlayState::Editing) {
         auto after = capture_subtrees(s, {s.uuid(root)});
         pair_states(before, after);
@@ -1504,7 +1504,7 @@ Status Editor::set_net_settings(NetPlaySettings s) {
 }
 
 std::string Editor::join_command() const {
-    std::string cmd = "victus run \"";
+    std::string cmd = "gamut run \"";
     cmd += project_ ? project_->root().string() : std::string("<project>");
     cmd += std::format("\" --connect 127.0.0.1:{} --name player2", net_settings_.port);
     if (net_settings_.insecure) cmd += " --insecure";
@@ -1528,8 +1528,8 @@ Status Editor::start_hosting() {
     }
     server_key_.clear();
     if (!net_settings_.insecure) {
-        // Same key file as `victus serve` / `victus run --host`, so pinned keys keep working.
-        auto kp = net::load_or_create_key(project_->root() / ".victus" / "server.key");
+        // Same key file as `gamut serve` / `gamut run --host`, so pinned keys keep working.
+        auto kp = net::load_or_create_key(project_->root() / ".gamut" / "server.key");
         if (!kp) return std::move(kp).error();
         net::SecureOptions sec;
         sec.server_secret = kp->secret;
@@ -1590,7 +1590,7 @@ std::vector<std::filesystem::path> Editor::captures() const {
     std::vector<std::filesystem::path> out;
     if (!project_) return out;
     std::error_code ec;
-    const auto dir = project_->root() / ".victus" / "captures";
+    const auto dir = project_->root() / ".gamut" / "captures";
     for (const auto& e : std::filesystem::directory_iterator(dir, ec))
         if (e.is_regular_file(ec) && e.path().extension() == ".vcapture") out.push_back(e.path());
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
@@ -1688,7 +1688,7 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     }
     reset_simulation();
     play_physics_.reset();
-    // Native plugins (ADR-0192): Play runs the "player" plugins like `victus run`, loaded fresh so
+    // Native plugins (ADR-0192): Play runs the "player" plugins like `gamut run`, loaded fresh so
     // a rebuilt library is picked up. The editor copies are unloaded meanwhile: a library loaded
     // twice shares its globals, and the plugin would keep the host pointer of the wrong copy.
     if (editor_plugins_) {
@@ -1859,7 +1859,7 @@ audio::AudioEngine* Editor::audio() {
         o.null_device = audio::audio_disabled_by_env();
         if (auto a = audio::AudioEngine::create(o)) {
             audio_ = std::move(a).value();
-            audio::apply_mix(*audio_, project_audio_mix()); // victus.project "audio" (ADR-0458)
+            audio::apply_mix(*audio_, project_audio_mix()); // gamut.project "audio" (ADR-0458)
         } else {
             audio_failed_ = true;
             notify("audio disabled: " + a.error().message, true);
@@ -1949,7 +1949,7 @@ void Editor::stop() {
         if (project_) {
             const auto now = std::chrono::system_clock::now();
             const std::string stem = scene_path_.empty() ? std::string("scene") : std::filesystem::path(scene_path_).stem().string();
-            auto path = project_->root() / ".victus" / "captures" /
+            auto path = project_->root() / ".gamut" / "captures" /
                         std::format("{}-{:%Y%m%d-%H%M%S}.vcapture", stem, std::chrono::floor<std::chrono::seconds>(now));
             for (int i = 2; std::filesystem::exists(path); ++i)
                 path.replace_filename(std::format("{}-{:%Y%m%d-%H%M%S}-{}.vcapture", stem,
@@ -2222,7 +2222,7 @@ Status Editor::set_quality(render::QualityTier tier) {
     apply_quality();
     if (!project_) return {};
     project_->settings().render_quality = std::string(render::quality_tier_name(tier));
-    VICTUS_TRY_STATUS(project_->save());
+    GAMUT_TRY_STATUS(project_->save());
     notify(std::string("Rendering quality: ") + std::string(render::quality_tier_name(tier)));
     return {};
 }
@@ -2258,7 +2258,7 @@ Status Editor::set_texture_preview(std::string_view target) {
     }
     if (!project_) return {};
     project_->settings().preview_textures = texture_preview_;
-    VICTUS_TRY_STATUS(project_->save());
+    GAMUT_TRY_STATUS(project_->save());
     notify(texture_preview_ == "off" ? std::string("Texture preview: cooked textures")
                                      : "Texture preview: as shipped for " + texture_preview_ +
                                            " (first use encodes; later exports reuse the cache)");
@@ -2325,15 +2325,15 @@ bool Editor::capture_from(const gameplay::InputSource& input) {
 const render::SceneStats& Editor::render_stats() const { return view_->renderer().stats(); }
 
 Status Editor::render(rhi::CommandBuffer& cmd) {
-    VICTUS_PROFILE_SCOPE("editor.render");
+    GAMUT_PROFILE_SCOPE("editor.render");
     if (!project_ || !cache_) return {};
     // Before the viewport, whose layout of the scene's UI for its own size must come last.
-    VICTUS_TRY_STATUS(render_ui_editor(cmd));
+    GAMUT_TRY_STATUS(render_ui_editor(cmd));
     const bool sized = game_view_sized() && viewport_w_ > 0; // the viewport panel picked the size
     const std::uint32_t w = forced_w_ && !sized ? forced_w_ : viewport_w_;
     const std::uint32_t h = forced_h_ && !sized ? forced_h_ : viewport_h_;
     if (w == 0 || h == 0) return {};
-    VICTUS_TRY_STATUS(ensure_viewport(w, h));
+    GAMUT_TRY_STATUS(ensure_viewport(w, h));
     Scene& s = active_scene();
     s.update_transforms();
     runtime::SceneViewOptions opt;
@@ -2352,7 +2352,7 @@ Status Editor::render(rhi::CommandBuffer& cmd) {
     if (!stats) return std::move(stats).error();
     last_view_stats_ = *stats;
     if (thumbnails_ && db_ && thumbnail_budget_ > 0) {
-        VICTUS_PROFILE_SCOPE("editor.thumbnails");
+        GAMUT_PROFILE_SCOPE("editor.thumbnails");
         auto n = thumbnails_->render_pending(cmd, *cache_, *db_, thumbnail_budget_);
         if (!n) return std::move(n).error();
     }
@@ -2382,4 +2382,4 @@ physics::CollisionMeshCache* Editor::collider_meshes() {
     return &collider_meshes_;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

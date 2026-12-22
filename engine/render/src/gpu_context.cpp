@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/gpu_context.hpp"
-#include "victus/render/lightmap.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/render/lightmap.hpp"
 
-#include "victus/render/builtin_shaders.hpp"
+#include "gamut/render/builtin_shaders.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <format>
 #include <vector>
 
-namespace victus::render {
+namespace gamut::render {
 
 namespace {
 Result<rhi::TextureHandle> solid(GpuContext& ctx, std::uint32_t rgba, bool srgb, const char* name) {
@@ -394,4 +394,4 @@ Result<GpuMesh> GpuContext::create_lightmapped_mesh(const MeshData& mesh, const 
     return g;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

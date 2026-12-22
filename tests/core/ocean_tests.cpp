@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // FFT ocean (ADR-0261): the FFT itself, spectrum determinism and scaling, dispersion, choppy
 // crests, periodic sampling, the inverse-displacement height query and normals.
-#include "victus/core/ocean.hpp"
+#include "gamut/core/ocean.hpp"
 
 #include "doctest.h"
 
@@ -12,8 +12,8 @@
 #include <utility>
 #include <vector>
 
-using namespace victus;
-using namespace victus::ocean;
+using namespace gamut;
+using namespace gamut::ocean;
 
 namespace {
 

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // In-game UI rendering (Slice 15): canvases drawn by SceneView over 2D and 3D frames.
 #include "gpu_fixture.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/text/text.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/text/text.hpp"
 
 #include <algorithm>
 #include <imgui.h>
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -78,7 +78,7 @@ void check_hud(const std::vector<std::uint8_t>& px) {
 } // namespace
 
 TEST_CASE("gpu ui: SceneView draws canvases over 2D and 3D frames") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();
@@ -137,7 +137,7 @@ TEST_CASE("gpu ui: SceneView draws canvases over 2D and 3D frames") {
 // come from the embedded Inter font, not its fallback glyph. "????" draws ImGui's fallback, so
 // a missing glyph would produce the same pixels.
 TEST_CASE("gpu ui: non-ASCII UTF-8 text draws real glyphs") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();
@@ -187,7 +187,7 @@ TEST_CASE("gpu ui: non-ASCII UTF-8 text draws real glyphs") {
 // embedded Noto fallbacks with no missing glyphs; repeated frames reuse the cached layout and the
 // uploaded glyph atlas; right-to-left fields align to the right.
 TEST_CASE("gpu ui: Bengali and Arabic text are shaped and drawn") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();
@@ -243,7 +243,7 @@ TEST_CASE("gpu ui: Bengali and Arabic text are shaped and drawn") {
     CHECK(bright_pixels(right.px, 0, 0, W / 2, H) == 0);
     // A script no built-in font covers is reported, not silently drawn as boxes.
     const Frame cjk = render_text("\xE4\xB8\xAD\xE6\x96\x87", gameui::TextAlign::Center); // 中文
-    // ctest runs this with VICTUS_SYSTEM_FONTS=0; run directly, installed CJK fonts may draw them.
+    // ctest runs this with GAMUT_SYSTEM_FONTS=0; run directly, installed CJK fonts may draw them.
     std::uint32_t installed = 0;
     if (const auto sys = text::SystemFonts::shared()) installed = (sys->face_for(0x4E2D) ? 1u : 0u) + (sys->face_for(0x6587) ? 1u : 0u);
     CHECK(cjk.ui.missing_glyphs == 2 - installed);
@@ -274,7 +274,7 @@ TEST_CASE("gpu ui: Bengali and Arabic text are shaped and drawn") {
 // Widgets and rich text: a slider's fill and handle, a toggle's track, a text field's caret and
 // coloured rich-text runs all reach the frame.
 TEST_CASE("gpu ui: widgets, text field caret and rich text runs draw") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();
@@ -363,7 +363,7 @@ TEST_CASE("gpu ui: widgets, text field caret and rich text runs draw") {
 // Rich-text decorations: <u> draws a solid bar under the word, <s> one through it, and <i> slants
 // the glyphs (the same text drawn upright and italic covers different pixels).
 TEST_CASE("gpu ui: rich text underline, strikethrough and italic draw") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();
@@ -434,7 +434,7 @@ TEST_CASE("gpu ui: rich text underline, strikethrough and italic draw") {
 // Pointer selection (ADR-0280): after a frame, a text field's caret positions come from the shaped
 // layout, so a point left of the text is offset 0, right of it the end, and offsets grow with x.
 TEST_CASE("gpu ui: drawn text fields report caret stops for the pointer") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameui::register_components();

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Foot placement and foot locking (ADR-0163). See foot_placement.hpp for the model.
-#include "victus/animation/foot_placement.hpp"
-#include "victus/animation/ik.hpp"
+#include "gamut/animation/foot_placement.hpp"
+#include "gamut/animation/ik.hpp"
 #include "ik_internal.hpp"
 
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 using scene::Entity;
@@ -370,4 +370,4 @@ void foot_placement_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& e
     });
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

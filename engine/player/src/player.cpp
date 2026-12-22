@@ -1,45 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/gameui.hpp"
-#include "victus/player/player.hpp"
-#include "victus/plugin/plugin.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/plugin/plugin.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/memory.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/audio/mix.hpp"
-#include "victus/player/video.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/procgen/city.hpp"
-#include "victus/traffic/traffic.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/net/net.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/player/export.hpp"
-#include "victus/player/mobile.hpp"
-#include "victus/player/platform_input.hpp"
-#include "victus/project/project.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/temporal.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/runtime/world_streaming.hpp"
-#include "victus/script/script.hpp"
-#include "victus/core/cvar.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/memory.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/audio/mix.hpp"
+#include "gamut/player/video.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/traffic/traffic.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/player/export.hpp"
+#include "gamut/player/mobile.hpp"
+#include "gamut/player/platform_input.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/temporal.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/runtime/world_streaming.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/core/cvar.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +51,7 @@
 #include <optional>
 #include <thread>
 
-namespace victus::player {
+namespace gamut::player {
 
 namespace {
 // Keeps an exported game's pack mounted over its folder for the duration of a run.
@@ -86,7 +86,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     auto proj = project::Project::open(o.project);
     if (!proj) return std::move(proj).error();
     project::register_components();
-    // The project's saved mix (victus.project "audio", ADR-0458), applied at start and after every
+    // The project's saved mix (gamut.project "audio", ADR-0458), applied at start and after every
     // scene change: AudioEngine::stop_all clears the bus effects between scenes.
     audio::Mix project_mix;
     if (const json::Value* am = proj->settings().extra.find("audio")) {
@@ -104,13 +104,13 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (!opened) return std::move(opened).error();
         db_ptr = std::move(opened).value();
         const auto imported = db_ptr->import_all();
-        for (const auto& m : imported.messages) VICTUS_LOG_WARN("player", "{}", m);
+        for (const auto& m : imported.messages) GAMUT_LOG_WARN("player", "{}", m);
         const std::string preview = o.preview_textures.empty() ? proj->settings().preview_textures : o.preview_textures;
         if (preview != "off") {
             auto shipped = assets::ShippedTextures::create(*db_ptr, preview);
             if (!shipped) return std::move(shipped).error();
             db_ptr->set_shipped_preview(std::move(shipped).value());
-            VICTUS_LOG_INFO("player", "textures as shipped for {} (rendering.preview_textures)", preview);
+            GAMUT_LOG_INFO("player", "textures as shipped for {} (rendering.preview_textures)", preview);
         }
     }
     auto* db = &db_ptr;
@@ -119,7 +119,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     const std::string rel = o.scene.empty() ? proj->settings().startup_scene : o.scene;
     auto path = proj->resolve(rel);
     if (!path) return std::move(path).error();
-    VICTUS_TRY_STATUS(scene.load_file(*path));
+    GAMUT_TRY_STATUS(scene.load_file(*path));
 
     // A mistyped --quality is reported before any window or GPU device exists: failing after the
     // device is up raced the Vulkan driver's worker threads at exit (a crash instead of the error).
@@ -146,27 +146,27 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     auto window = (*plat)->create_window(wd);
     if (!window) return std::move(window).error();
     apply_project_icon(**window, o.project, proj->settings().window_icon);
-    VICTUS_TRY_STATUS(dev->attach_window(**window, proj->settings().vsync ? rhi::PresentMode::VSync : rhi::PresentMode::Immediate));
+    GAMUT_TRY_STATUS(dev->attach_window(**window, proj->settings().vsync ? rhi::PresentMode::VSync : rhi::PresentMode::Immediate));
     auto created_gpu = render::GpuContext::create(*dev);
     if (!created_gpu) return std::move(created_gpu).error();
     std::unique_ptr<render::GpuContext> gpu = std::move(created_gpu).value();
     runtime::GpuAssetCache cache(*gpu, db->get());
     // Software rasterisers (llvmpipe, SwiftShader, WARP) decode BC/ASTC on every sample, about 15x
-    // slower than RGBA8 (ADR-0435): decode once at load instead. VICTUS_COMPRESSED_TEXTURES=1
+    // slower than RGBA8 (ADR-0435): decode once at load instead. GAMUT_COMPRESSED_TEXTURES=1
     // keeps the compressed upload (tests of the compressed path).
     {
         render::DeviceProfile sw;
         sw.gpu = dev->capabilities().driver_name;
         if (render::classify_device(sw, render::QualityTier::High).family == render::GpuFamily::Software &&
-            std::getenv("VICTUS_COMPRESSED_TEXTURES") == nullptr) {
+            std::getenv("GAMUT_COMPRESSED_TEXTURES") == nullptr) {
             cache.set_allow_compressed(false);
             // Decoded RGBA8 is four times the memory of BC7: cap the top level at 1024 px, which
-            // software-rendered resolutions never need (ADR-0463). VICTUS_MAX_TEXTURE_SIZE overrides.
+            // software-rendered resolutions never need (ADR-0463). GAMUT_MAX_TEXTURE_SIZE overrides.
             cache.set_max_texture_size(1024);
-            VICTUS_LOG_INFO("player", "software GPU: compressed textures are decoded at load, at most 1024 px");
+            GAMUT_LOG_INFO("player", "software GPU: compressed textures are decoded at load, at most 1024 px");
         }
     }
-    if (const char* cap = std::getenv("VICTUS_MAX_TEXTURE_SIZE"); cap && *cap)
+    if (const char* cap = std::getenv("GAMUT_MAX_TEXTURE_SIZE"); cap && *cap)
         cache.set_max_texture_size(static_cast<std::uint32_t>(std::strtoul(cap, nullptr, 10)));
     const bool mobile = platform::Platform::is_mobile();
     const std::string quality_name = !o.quality.empty() ? o.quality
@@ -185,7 +185,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         const render::DeviceClass dc = render::classify_device(profile, mobile ? render::QualityTier::Medium : render::QualityTier::High);
         tier = dc.tier;
         device_class = dc.reason;
-        VICTUS_LOG_INFO("player", "quality auto -> {} ({})", render::quality_tier_name(dc.tier), dc.reason);
+        GAMUT_LOG_INFO("player", "quality auto -> {} ({})", render::quality_tier_name(dc.tier), dc.reason);
     } else {
         tier = render::parse_quality_tier(quality_name);
     }
@@ -302,7 +302,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         }
         if (server_for_scenes && scripts_for_scenes)
             if (auto st = server_for_scenes->travel(s, loaded, scripts_for_scenes->scene_params()); !st.ok())
-                VICTUS_LOG_ERROR("player", "level travel to {}: {}", loaded, st.error().message);
+                GAMUT_LOG_ERROR("player", "level travel to {}: {}", loaded, st.error().message);
     };
     // Native plugins (ADR-0078) load before scripts so Luau can call their functions from the
     // first frame; their systems join the simulation after the engine's own.
@@ -339,7 +339,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         const render::ResidencyPolicy policy = render::residency_policy(profile, *tier);
         asset_budget_mb = policy.budget_mb;
         texture_streaming = texture_streaming || policy.mip_streaming;
-        if (mobile) VICTUS_LOG_INFO("player", "asset budget auto -> {}", policy.reason);
+        if (mobile) GAMUT_LOG_INFO("player", "asset budget auto -> {}", policy.reason);
     }
     if (asset_budget_mb > 0 || texture_streaming)
         cache.set_residency({.budget_bytes = asset_budget_mb << 20,
@@ -364,22 +364,22 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         if (!file) return std::move(file).error();
         auto desc = world::load_world_file(*file);
         if (!desc) return std::move(desc).error();
-        VICTUS_LOG_INFO("player", "streaming world '{}' ({} cells)", desc->name, desc->cells.size());
+        GAMUT_LOG_INFO("player", "streaming world '{}' ({} cells)", desc->name, desc->cells.size());
         streamer = std::make_unique<world::WorldStreamer>(std::move(*desc), proj->root(), deterministic ? nullptr : &workers,
                                                           runtime::world_dependencies(cache));
         return {};
     };
-    VICTUS_TRY_STATUS(start_world());
+    GAMUT_TRY_STATUS(start_world());
     // Camera motion for prefetch (ADR-0302) when the camera is the streaming source.
     std::optional<math::Vec3> last_camera;
     auto stream_world = [&](float dt) {
         if (world_changed) {
             world_changed = false;
             last_camera.reset(); // a new level is a jump, not motion
-            if (auto st = start_world(); !st) VICTUS_LOG_ERROR("player", "world streaming: {}", st.error().message);
+            if (auto st = start_world(); !st) GAMUT_LOG_ERROR("player", "world streaming: {}", st.error().message);
         }
         if (!streamer) return;
-        VICTUS_PROFILE_SCOPE("world.stream");
+        GAMUT_PROFILE_SCOPE("world.stream");
         world::bind(scene, streamer.get()); // scripts see it (world.*); re-bound after transitions
         scene.update_transforms();
         std::optional<math::Vec3> camera;
@@ -437,7 +437,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     sequencer::SequencerSystem sequencer_system(sequencer::directory_loader((*db)->assets_dir()));
     sequencer::add_sequencer_systems(sim, sequencer_system);
     plugins.attach(sim);
-    // Audio is optional: without a device (or with VICTUS_NO_AUDIO=1) the game runs silently.
+    // Audio is optional: without a device (or with GAMUT_NO_AUDIO=1) the game runs silently.
     audio::EngineOptions ao;
     ao.assets_root = (*db)->assets_dir();
     // A video recording mixes offline: no device, the mix is pulled once per fixed step.
@@ -448,8 +448,8 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         audio_for_scenes = audio_engine->get();
         audio::apply_mix(**audio_engine, project_mix);
     }
-    else VICTUS_LOG_WARN("player", "audio disabled: {}", audio_engine.error().message);
-    for (const auto& d : sim.schedule_diagnostics()) VICTUS_LOG_WARN("player", "schedule: {}", d);
+    else GAMUT_LOG_WARN("player", "audio disabled: {}", audio_engine.error().message);
+    for (const auto& d : sim.schedule_diagnostics()) GAMUT_LOG_WARN("player", "schedule: {}", d);
     sim.input = &input;
     // Captures drive the simulation through a ReplayInput in both directions, so a recording sees
     // exactly the input states its replay will feed back.
@@ -459,7 +459,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         replay.emplace(*replay_capture);
         sim.input = &replay->input();
         if (!replay_capture->scene.empty() && replay_capture->scene != rel)
-            VICTUS_LOG_WARN("player", "capture was recorded in {}, replaying in {}", replay_capture->scene, rel);
+            GAMUT_LOG_WARN("player", "capture was recorded in {}, replaying in {}", replay_capture->scene, rel);
     } else if (!o.record.empty()) {
         recording.project = proj->settings().name;
         recording.scene = rel;
@@ -505,7 +505,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         };
         client = std::make_unique<net::NetClient>(std::move(t), co);
         client->install(sim);
-        VICTUS_LOG_INFO("player", "connecting to {}:{} as '{}'", co.host, co.port, co.name);
+        GAMUT_LOG_INFO("player", "connecting to {}:{} as '{}'", co.host, co.port, co.name);
     }
     // Listen server: this player hosts the session and plays in it.
     std::unique_ptr<net::NetServer> server;
@@ -531,7 +531,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                     const fs::Path sd = gameplay::default_save_directory(proj->settings().name);
                     key_file = sd.parent_path() / (sd.filename().string() + ".server.key");
                 } else {
-                    key_file = proj->root() / ".victus" / "server.key";
+                    key_file = proj->root() / ".gamut" / "server.key";
                 }
             }
             auto kp = net::load_or_create_key(key_file);
@@ -551,7 +551,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         server = std::make_unique<net::NetServer>(std::move(t), so2);
         server->install(sim);
         server_for_scenes = server.get();
-        VICTUS_LOG_INFO("player", "hosting on UDP port {} as '{}' ({})", uo.port, o.player_name, security);
+        GAMUT_LOG_INFO("player", "hosting on UDP port {} as '{}' ({})", uo.port, o.player_name, security);
     }
     PlayerReport report;
     report.backend = dev->capabilities().driver_name;
@@ -560,7 +560,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     report.quality = std::string(render::quality_tier_name(*tier));
     report.hdr_format = hdr_format;
     report.device_class = device_class;
-    VICTUS_LOG_INFO("player", "{}: {} on {}", proj->settings().name, rel, report.backend);
+    GAMUT_LOG_INFO("player", "{}: {} on {}", proj->settings().name, rel, report.backend);
 
     rhi::TextureHandle frame;
     std::uint32_t fw = 0, fh = 0;
@@ -609,7 +609,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     bool device_lost = false;
     const auto recover_device = [&]() -> Status {
         const std::string reason = dev->lost_reason();
-        VICTUS_LOG_WARN("player", "{}; recreating the GPU device ({} of {} recoveries left)", reason, recoveries_left - 1,
+        GAMUT_LOG_WARN("player", "{}; recreating the GPU device ({} of {} recoveries left)", reason, recoveries_left - 1,
                         o.device_recoveries);
         --recoveries_left;
         const render::RenderSettings settings = view->renderer().settings(); // includes the dynamic resolution scale
@@ -652,7 +652,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         view->renderer().set_settings(settings);
         view->renderer().set_job_system(&workers);
         ++report.device_recoveries;
-        VICTUS_LOG_INFO("player", "GPU device recreated: {}", dev->capabilities().driver_name);
+        GAMUT_LOG_INFO("player", "GPU device recreated: {}", dev->capabilities().driver_name);
         return {};
     };
     // What the game's options screen sees (ADR-0404): the tier and scale in effect, and the rate.
@@ -668,7 +668,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     struct CvarScope {
         cvar::Registry& r;
         ~CvarScope() {
-            for (const auto& n : r.pending()) VICTUS_LOG_WARN("player", "+set {}: nothing declared this console variable", n);
+            for (const auto& n : r.pending()) GAMUT_LOG_WARN("player", "+set {}: nothing declared this console variable", n);
             for (const char* n : {"r.quality", "r.render_scale", "game.time_scale", "quit"}) r.remove(n);
         }
     } cvar_scope{cvars};
@@ -695,9 +695,9 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         cvar_quit = true;
         return std::string("quitting");
     });
-    for (const auto& w : cvars.apply_args(o.cvar_args)) VICTUS_LOG_WARN("player", "{}", w);
+    for (const auto& w : cvars.apply_args(o.cvar_args)) GAMUT_LOG_WARN("player", "{}", w);
     for (const auto& n : cvars.pending())
-        VICTUS_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
+        GAMUT_LOG_INFO("player", "+set {}: no such variable yet; it applies when a script declares it (cvar.add)", n);
     // A game that binds Escape to an action (a pause or back input) handles it and offers its own
     // Quit (game.quit, ADR-0404); Escape then never closes the window. It still frees the cursor.
     bool escape_bound = false;
@@ -714,7 +714,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
         for (const auto& ev : (*plat)->poll_events()) {
             if (ev.type == platform::EventType::WindowFocusLost) window_focused = false;
             if (ev.type == platform::EventType::WindowFocusGained) window_focused = true;
-            if (ev.type == platform::EventType::AppLowMemory) VICTUS_LOG_WARN("player", "the OS reports low memory");
+            if (ev.type == platform::EventType::AppLowMemory) GAMUT_LOG_WARN("player", "the OS reports low memory");
             if (!lifecycle.on_event(ev.type)) continue;
             if (audio_engine) {
                 if (lifecycle.suspended()) {
@@ -724,7 +724,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                     (*audio_engine)->set_bus_muted(audio::Bus::Master, master_was_muted);
                 }
             }
-            VICTUS_LOG_INFO("player", "{}", lifecycle.suspended() ? "suspended: app in the background" : "resumed");
+            GAMUT_LOG_INFO("player", "{}", lifecycle.suspended() ? "suspended: app in the background" : "resumed");
             if (!lifecycle.suspended()) last = platform::Platform::seconds(); // no time jump on resume
         }
         profile_frame();
@@ -817,7 +817,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
                         quality = settings_for(*tier);
                         quality.render_scale = scale; // the scale is its own setting
                         quality = quality.sanitized();
-                        VICTUS_LOG_INFO("player", "quality -> {} (asked for by the game)", render::quality_tier_name(*tier));
+                        GAMUT_LOG_INFO("player", "quality -> {} (asked for by the game)", render::quality_tier_name(*tier));
                     }
                 }
                 if (g.requested_render_scale > 0.0f) {
@@ -854,7 +854,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             text_input_on = want_text;
         }
         if (replay) {
-            if (!replay->end_tick(scene)) VICTUS_LOG_WARN("player", "replay diverged at {}", replay->mismatch());
+            if (!replay->end_tick(scene)) GAMUT_LOG_WARN("player", "replay diverged at {}", replay->mismatch());
         } else if (!o.record.empty()) {
             captured_input.end_frame();
             recording.after_tick(scene);
@@ -899,7 +899,7 @@ Result<PlayerReport> run(const PlayerOptions& o) {
             }
             frame = *t;
         }
-        VICTUS_PROFILE_SCOPE("frame.render");
+        GAMUT_PROFILE_SCOPE("frame.render");
         const std::uint64_t draws_before = dev->stats().draw_calls;
         runtime::SceneViewOptions view_options;
         view_options.draw_world = gameplay::graphics_settings(scene).draw_world; // ADR-0404
@@ -1082,4 +1082,4 @@ Result<PlayerReport> run(const PlayerOptions& o) {
     return report;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

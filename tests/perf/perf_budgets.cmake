@@ -2,22 +2,22 @@
 # Performance regression gate (roadmap priority 3, docs/PERFORMANCE_STRATEGY.md).
 #
 # Runs every template and sample for a fixed number of 1/60 s frames at a fixed size and
-# quality tier, reads the deterministic counters `victus run --profile` writes for the last
+# quality tier, reads the deterministic counters `gamut run --profile` writes for the last
 # frame (draw calls, render passes, triangles, batches, entities, GPU memory) and fails when
 # one leaves the [min, max] range in budgets.json. CPU frame time p95 is checked against a
 # generous per-case ceiling only (it depends on the machine; lavapipe renders on the CPU).
 #
-#   cmake -DVICTUS_CLI=<victus> -DSOURCE_DIR=<repo> -DBUDGETS=<budgets.json> -DWORK=<dir>
+#   cmake -DGAMUT_CLI=<gamut> -DSOURCE_DIR=<repo> -DBUDGETS=<budgets.json> -DWORK=<dir>
 #         [-DCASES=template-3d;sample-arena] -P perf_budgets.cmake
 #
-# Without a GPU (VICTUS_REQUIRE_GPU unset or VICTUS_NO_GPU=1) the test prints
-# VICTUS_PERF_SKIPPED and CTest reports it as skipped. Measured values of every run are
+# Without a GPU (GAMUT_REQUIRE_GPU unset or GAMUT_NO_GPU=1) the test prints
+# GAMUT_PERF_SKIPPED and CTest reports it as skipped. Measured values of every run are
 # written to <WORK>/measured.json; copy them into budgets.json (with headroom) when a change
 # legitimately moves a counter, and say why in the commit.
 cmake_minimum_required(VERSION 3.24)
 
-if(NOT "$ENV{VICTUS_REQUIRE_GPU}" STREQUAL "1" OR "$ENV{VICTUS_NO_GPU}" STREQUAL "1")
-    message("VICTUS_PERF_SKIPPED: performance budgets need a GPU (set VICTUS_REQUIRE_GPU=1)")
+if(NOT "$ENV{GAMUT_REQUIRE_GPU}" STREQUAL "1" OR "$ENV{GAMUT_NO_GPU}" STREQUAL "1")
+    message("GAMUT_PERF_SKIPPED: performance budgets need a GPU (set GAMUT_REQUIRE_GPU=1)")
     return()
 endif()
 
@@ -50,19 +50,19 @@ foreach(i RANGE ${last})
     string(JSON source GET "${budgets}" cases ${name} source)
     set(dir "${WORK}/${name}")
     if(kind STREQUAL "template")
-        run_ok("${VICTUS_CLI}" new "${dir}" --template ${source} --name "Perf ${source}")
+        run_ok("${GAMUT_CLI}" new "${dir}" --template ${source} --name "Perf ${source}")
     else()
         file(COPY "${SOURCE_DIR}/${source}/" DESTINATION "${dir}")
-        file(REMOVE_RECURSE "${dir}/.victus")
+        file(REMOVE_RECURSE "${dir}/.gamut")
     endif()
-    run_ok("${VICTUS_CLI}" import "${dir}")
+    run_ok("${GAMUT_CLI}" import "${dir}")
     set(scene_args "")
     string(JSON scene ERROR_VARIABLE no_scene GET "${budgets}" cases ${name} scene)
     if(NOT no_scene)
         set(scene_args --scene "${scene}")
     endif()
     set(profile "${WORK}/${name}.profile.json")
-    run_ok("${VICTUS_CLI}" run "${dir}" ${scene_args} --frames ${frames} --width ${width} --height ${height}
+    run_ok("${GAMUT_CLI}" run "${dir}" ${scene_args} --frames ${frames} --width ${width} --height ${height}
            --quality ${quality} --no-hot-reload --profile "${profile}")
     file(READ "${profile}" report)
 

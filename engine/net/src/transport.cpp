@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Transports: UDP via ENet, the in-memory network and the link-conditions decorator.
-#include "victus/net/net.hpp"
+#include "gamut/net/net.hpp"
 
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <enet/enet.h>
 
@@ -15,9 +15,9 @@
 #include <queue>
 #include <unordered_map>
 
-namespace victus::net {
+namespace gamut::net {
 
-static_assert(std::endian::native == std::endian::little, "VICTUS wire format assumes a little-endian host");
+static_assert(std::endian::native == std::endian::little, "Gamut wire format assumes a little-endian host");
 
 namespace {
 
@@ -66,7 +66,7 @@ public:
         const auto it = peers_.find(id);
         if (it == peers_.end()) return;
         if (data.size() > max_payload()) {
-            VICTUS_LOG_WARN("net", "dropping {} byte packet (limit {})", data.size(), max_payload());
+            GAMUT_LOG_WARN("net", "dropping {} byte packet (limit {})", data.size(), max_payload());
             return;
         }
         const enet_uint32 flags = channel == Channel::Reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT;
@@ -462,9 +462,9 @@ Result<LinkConditions> parse_conditions(std::string_view text) {
         };
         if (key == "latency") c.latency_ms = static_cast<float>(v);
         else if (key == "jitter") c.jitter_ms = static_cast<float>(v);
-        else if (key == "loss") VICTUS_TRY_STATUS(probability(c.loss));
-        else if (key == "duplicate") VICTUS_TRY_STATUS(probability(c.duplicate));
-        else if (key == "reorder") VICTUS_TRY_STATUS(probability(c.reorder));
+        else if (key == "loss") GAMUT_TRY_STATUS(probability(c.loss));
+        else if (key == "duplicate") GAMUT_TRY_STATUS(probability(c.duplicate));
+        else if (key == "reorder") GAMUT_TRY_STATUS(probability(c.reorder));
         else if (key == "reorder_ms") c.reorder_ms = static_cast<float>(v);
         else if (key == "bandwidth") c.bandwidth_kbps = static_cast<float>(v);
         else if (key == "seed") c.seed = static_cast<std::uint64_t>(v);
@@ -492,4 +492,4 @@ Result<std::pair<std::string, std::uint16_t>> parse_address(std::string_view tex
     return std::pair{host, port};
 }
 
-} // namespace victus::net
+} // namespace gamut::net

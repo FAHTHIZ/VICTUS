@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Lip sync, part 2: timing, voice analysis, coarticulation and the LipSync component (ADR-0349).
-#include "victus/animation/lipsync.hpp"
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/lipsync.hpp"
+#include "gamut/animation/animation.hpp"
 #include "face_channels.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <mutex>
 #include <numbers>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using scene::Entity;
 using scene::Scene;
@@ -784,4 +784,4 @@ LipSyncStats apply_lip_sync(Scene& scene, AnimationSystem& sys, float dt, std::u
     return stats;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Clip list on model import (ADR-0574): rename, split into time ranges and skip animation clips.
-#include "victus/assets/importers.hpp"
+#include "gamut/assets/importers.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <set>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 json::Value ClipImportSettings::to_json() const {
     json::Value v = json::Value::object();
@@ -158,4 +158,4 @@ Result<void> apply_import_clips(CookedModel& model, std::span<const ClipImportSe
     return {};
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

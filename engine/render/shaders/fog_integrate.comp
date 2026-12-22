@@ -6,7 +6,7 @@
 // Output per froxel: vec4(scattered radiance reaching the camera from the slice's far edge, transmittance).
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
-#ifdef VICTUS_MSL
+#ifdef GAMUT_MSL
 layout(std430, set = 0, binding = 1) readonly buffer Froxels { vec4 froxels[]; };
 layout(std430, set = 1, binding = 2) buffer Integrated { vec4 integrated[]; };
 #else

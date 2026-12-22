@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Stored-only ZIP writer/reader used by diagnostics bundles (victus/core/zip.hpp).
+// Stored-only ZIP writer/reader used by diagnostics bundles (gamut/core/zip.hpp).
 #include "doctest.h"
-#include "victus/core/zip.hpp"
+#include "gamut/core/zip.hpp"
 
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 std::span<const std::uint8_t> bytes(std::string_view s) { return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()}; }
@@ -22,7 +22,7 @@ TEST_CASE("zip: crc32 matches the standard check value") {
 TEST_CASE("zip: round trip keeps names, order and contents") {
     zip::Writer w;
     REQUIRE(w.add("README.txt", std::string_view("hello\n"), 1700000000).ok());
-    REQUIRE(w.add("crashes/crash-1-2-victus.txt", std::string_view("reason: test\n"), 1700000000).ok());
+    REQUIRE(w.add("crashes/crash-1-2-gamut.txt", std::string_view("reason: test\n"), 1700000000).ok());
     REQUIRE(w.add("empty.txt", std::string_view(""), 0).ok()); // before 1980: clamped, still valid
     std::string big(70000, 'x');
     for (std::size_t i = 0; i < big.size(); i += 97) big[i] = static_cast<char>('a' + i % 26);
@@ -43,7 +43,7 @@ TEST_CASE("zip: round trip keeps names, order and contents") {
     REQUIRE(entries->size() == 4);
     CHECK((*entries)[0].name == "README.txt");
     CHECK(text((*entries)[0].data) == "hello\n");
-    CHECK((*entries)[1].name == "crashes/crash-1-2-victus.txt");
+    CHECK((*entries)[1].name == "crashes/crash-1-2-gamut.txt");
     CHECK((*entries)[2].data.empty());
     CHECK(text((*entries)[3].data) == big);
 }

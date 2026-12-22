@@ -2,13 +2,13 @@
 // Script bindings: scene.*, input.*, time.*, log.* and graph trace bindings.
 #include "script_internal.hpp"
 
-#include "victus/particles/effects.hpp"
-#include "victus/script/behaviours.hpp"
+#include "gamut/particles/effects.hpp"
+#include "gamut/script/behaviours.hpp"
 
 #include <algorithm>
 #include <string_view>
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- global libraries --------------------------------------------------------------------------
@@ -56,7 +56,7 @@ int scene_effect(lua_State* L) {
     if (!root) {
         std::string known;
         for (const auto& p : particles::effect_presets()) known += (known.empty() ? "" : ", ") + std::string(p.id);
-        VICTUS_LOG_WARN("script", "scene.effect: {} (available: {})", root.error().message, known);
+        GAMUT_LOG_WARN("script", "scene.effect: {} (available: {})", root.error().message, known);
         lua_pushnil(L);
         return 1;
     }
@@ -416,17 +416,17 @@ std::string concat_args(lua_State* L) {
 
 
 int log_info(lua_State* L) {
-    VICTUS_LOG_INFO("script", "{}", concat_args(L));
+    GAMUT_LOG_INFO("script", "{}", concat_args(L));
     return 0;
 }
 
 int log_warn(lua_State* L) {
-    VICTUS_LOG_WARN("script", "{}", concat_args(L));
+    GAMUT_LOG_WARN("script", "{}", concat_args(L));
     return 0;
 }
 
 int log_error(lua_State* L) {
-    VICTUS_LOG_ERROR("script", "{}", concat_args(L));
+    GAMUT_LOG_ERROR("script", "{}", concat_args(L));
     return 0;
 }
 
@@ -645,9 +645,9 @@ int entity_heal(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail
 
-namespace victus::script {
+namespace gamut::script {
 
 
 
@@ -710,4 +710,4 @@ Result<PrefabSource> read_prefab(const std::filesystem::path& assets_root, std::
     return src;
 }
 
-} // namespace victus::script
+} // namespace gamut::script

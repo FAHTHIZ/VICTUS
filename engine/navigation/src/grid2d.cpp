@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/navigation/grid2d.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/physics/physics.hpp"
+#include "gamut/navigation/grid2d.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,7 +11,7 @@
 #include <queue>
 #include <string>
 
-namespace victus::navigation {
+namespace gamut::navigation {
 namespace {
 
 using math::Vec2;
@@ -434,7 +434,7 @@ std::uint64_t Navigator2D::signature(Scene& scene, const NavGrid2DComponent& set
 }
 
 Status Navigator2D::build(Scene& scene) {
-    VICTUS_PROFILE_SCOPE("navigation.build_2d");
+    GAMUT_PROFILE_SCOPE("navigation.build_2d");
     const auto t0 = std::chrono::steady_clock::now();
     NavGrid2DComponent fallback;
     const NavGrid2DComponent settings = settings_of(scene, fallback);
@@ -545,7 +545,7 @@ void Navigator2D::update(Scene& scene, float dt) {
     bool any = false;
     w.each<NavAgent2DComponent>([&](Entity, NavAgent2DComponent&) { any = true; });
     if (!any) return;
-    VICTUS_PROFILE_SCOPE("navigation.update_2d");
+    GAMUT_PROFILE_SCOPE("navigation.update_2d");
     check_timer_ -= dt;
     if (!grid_ || check_timer_ <= 0) {
         check_timer_ = 0.25f;
@@ -662,4 +662,4 @@ void Navigator2D::update(Scene& scene, float dt) {
     }
 }
 
-} // namespace victus::navigation
+} // namespace gamut::navigation

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Post-process volumes (ADR-0418): blend environment overrides by camera position.
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 float post_volume_factor(const PostProcessVolumeComponent& v, const math::Mat4& world, math::Vec3 eye) {
     if (!v.enabled) return 0.0f;
@@ -76,4 +76,4 @@ EnvironmentComponent blend_post_volumes(scene::Scene& scene, const EnvironmentCo
     return env;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

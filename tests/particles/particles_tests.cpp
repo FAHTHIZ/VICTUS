@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Particle emitter simulation tests (Slice 13).
-#include "victus/particles/particles.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -13,8 +13,8 @@
 #include <string>
 #include <tuple>
 
-using namespace victus;
-using namespace victus::particles;
+using namespace gamut;
+using namespace gamut::particles;
 using math::Vec3;
 using scene::Entity;
 using scene::Scene;
@@ -2074,7 +2074,7 @@ TEST_CASE("particle lights: a share of particles carry stable, fading point ligh
 }
 
 // ---- ADR-0348: ready-made effects.
-#include "victus/particles/effects.hpp"
+#include "gamut/particles/effects.hpp"
 
 TEST_CASE("effect presets: unique ids, every preset builds, simulates cleanly and shows particles") {
     std::set<std::string_view> ids;

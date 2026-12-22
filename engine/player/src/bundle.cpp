@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/bundle.hpp"
+#include "gamut/player/bundle.hpp"
 
-#include "victus/core/process.hpp"
+#include "gamut/core/process.hpp"
 
 #include <algorithm>
 #include <array>
@@ -21,7 +21,7 @@
 #include <windows.h>
 #endif
 
-namespace victus::player {
+namespace gamut::player {
 namespace {
 
 // Bilinear resize with area averaging when shrinking by more than 2x (box pre-pass).
@@ -265,11 +265,11 @@ Status set_windows_executable_icon(const fs::Path& exe, std::span<const std::uin
 }
 
 Result<std::string> find_appimagetool() {
-    if (const char* env = std::getenv("VICTUS_APPIMAGETOOL"); env && *env) return std::string(env);
+    if (const char* env = std::getenv("GAMUT_APPIMAGETOOL"); env && *env) return std::string(env);
     for (const char* name : {"appimagetool", "appimagetool-x86_64.AppImage", "appimagetool-aarch64.AppImage"})
         if (auto found = process::find_executable(name)) return std::move(found).value();
     return make_error(ErrorCode::NotFound, "--bundle appimage needs appimagetool (https://github.com/AppImage/appimagetool/releases) "
-                                           "on PATH or VICTUS_APPIMAGETOOL set to it; --bundle none writes a plain folder");
+                                           "on PATH or GAMUT_APPIMAGETOOL set to it; --bundle none writes a plain folder");
 }
 
 std::string linux_desktop_entry(std::string_view display_name, std::string_view executable) {
@@ -283,17 +283,17 @@ std::string linux_desktop_entry(std::string_view display_name, std::string_view 
 Status build_appimage(const std::string& tool, const fs::Path& app_dir, std::string_view executable, std::string_view display_name,
                       const render::Image& icon, const fs::Path& out_file) {
     const std::string exe(executable);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(app_dir / "AppRun", "#!/bin/sh\n# VICTUS game launcher (ADR-0439)\nHERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
+    GAMUT_TRY_STATUS(fs::write_text_atomic(app_dir / "AppRun", "#!/bin/sh\n# Gamut game launcher (ADR-0439)\nHERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
                                                                 "exec \"$HERE/usr/bin/" + exe + "\" \"$@\"\n"));
     std::error_code ec;
     std::filesystem::permissions(app_dir / "AppRun", std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
                                                          std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
                                                          std::filesystem::perms::others_exec, ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(app_dir / (exe + ".desktop"), linux_desktop_entry(display_name, exe)));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(app_dir / (exe + ".desktop"), linux_desktop_entry(display_name, exe)));
     auto png = render::encode_png(resize(icon, 256));
     if (!png) return std::move(png).error();
-    VICTUS_TRY_STATUS(fs::write_atomic(app_dir / (exe + ".png"), *png));
-    VICTUS_TRY_STATUS(fs::write_atomic(app_dir / ".DirIcon", *png));
+    GAMUT_TRY_STATUS(fs::write_atomic(app_dir / (exe + ".png"), *png));
+    GAMUT_TRY_STATUS(fs::write_atomic(app_dir / ".DirIcon", *png));
     // AppImage tools need FUSE unless told to extract themselves (containers, CI).
 #if !defined(_WIN32)
     ::setenv("APPIMAGE_EXTRACT_AND_RUN", "1", 0);
@@ -346,7 +346,7 @@ std::string bundle_identifier(std::string_view game_name) {
         else if (!id.empty() && id.back() != '-') id += '-';
     }
     while (!id.empty() && id.back() == '-') id.pop_back();
-    return "io.victus.game." + (id.empty() ? std::string("game") : id);
+    return "io.gamut.game." + (id.empty() ? std::string("game") : id);
 }
 
 std::string macos_info_plist(std::string_view display_name, std::string_view executable, std::string_view identifier,
@@ -387,4 +387,4 @@ fs::Path default_game_folder(const fs::Path& executable_dir) {
     return beside;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run-time terrain edits (ADR-0406): gameplay sculpting and painting on a private copy of the
 // heightfield, so the shared asset data (and the Studio's edit scene) never change.
-#include "victus/terrain/terrain.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 
 using scene::Entity;
 using scene::Scene;
@@ -67,4 +67,4 @@ bool has_edits(Scene& scene, Entity entity) {
     return rt && rt->local;
 }
 
-} // namespace victus::terrain
+} // namespace gamut::terrain

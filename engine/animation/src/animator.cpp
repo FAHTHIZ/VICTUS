@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/animation.hpp"
 #include "face_channels.hpp"
 #include "motion_matching_run.hpp"
-#include "victus/animation/crowd.hpp"
-#include "victus/animation/hand_pose.hpp"
-#include "victus/animation/body_shape.hpp"
-#include "victus/animation/eyes.hpp"
-#include "victus/animation/lipsync.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/animation/retarget.hpp"
-#include "victus/animation/spring.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/crowd.hpp"
+#include "gamut/animation/hand_pose.hpp"
+#include "gamut/animation/body_shape.hpp"
+#include "gamut/animation/eyes.hpp"
+#include "gamut/animation/lipsync.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/animation/retarget.hpp"
+#include "gamut/animation/spring.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,7 +22,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 using scene::Entity;
@@ -345,7 +345,7 @@ void resolve_run_clips(ControllerRun& r, const AnimationSet* set, std::vector<st
         auto add = [&](const std::string& name) {
             const std::int32_t ci = set ? set->find_clip(name) : -1;
             if (ci < 0 && set)
-                VICTUS_LOG_WARN("animation", "controller {}: state '{}': model has no clip '{}' (rest pose used)",
+                GAMUT_LOG_WARN("animation", "controller {}: state '{}': model has no clip '{}' (rest pose used)",
                                 r.path, st.name, name);
             if (ci >= 0)
                 for (const Channel& ch : set->clips[static_cast<std::size_t>(ci)].channels)
@@ -384,7 +384,7 @@ void resolve_layer(LayerRun& lr, const ControllerLayer& def, const AnimationSet&
     };
     auto warn_missing = [&](const std::string& nm) {
         if (std::none_of(set.nodes.begin(), set.nodes.end(), [&](const AnimationSet::Node& nd) { return nd.name == nm; }))
-            VICTUS_LOG_WARN("animation", "controller {}: layer '{}': model has no node '{}' (ignored)", path, def.name, nm);
+            GAMUT_LOG_WARN("animation", "controller {}: layer '{}': model has no node '{}' (ignored)", path, def.name, nm);
     };
     for (const auto* names : {&def.mask, &def.exclude})
         for (const std::string& nm : *names) warn_missing(nm);
@@ -451,7 +451,7 @@ void resolve_controller_clips(AnimatorState& s) {
         tw.weight = t.weight;
         tw.from_parent = jn.parent == src;
         if (!tw.from_parent && jn.parent != sn.parent) {
-            VICTUS_LOG_WARN("animation", "controller {}: twist source '{}' is neither the parent nor a sibling of '{}'",
+            GAMUT_LOG_WARN("animation", "controller {}: twist source '{}' is neither the parent nor a sibling of '{}'",
                             r.path, t.source, t.joint);
             continue;
         }
@@ -470,7 +470,7 @@ void resolve_controller_clips(AnimatorState& s) {
             if (c.root_node.empty() ? s.set->nodes[i].parent < 0 : s.set->nodes[i].name == c.root_node)
                 r.root = static_cast<std::int32_t>(i);
         if (r.root < 0)
-            VICTUS_LOG_WARN("animation", "controller {}: model has no root node '{}' (root motion disabled)", r.path,
+            GAMUT_LOG_WARN("animation", "controller {}: model has no root node '{}' (root motion disabled)", r.path,
                             c.root_node);
     }
 }
@@ -1399,7 +1399,7 @@ struct AnimationSystem::Impl {
             } else {
                 c.ctrl = std::move(*ctrl);
             }
-            if (!c.error.empty()) VICTUS_LOG_ERROR("animation", "{}", c.error);
+            if (!c.error.empty()) GAMUT_LOG_ERROR("animation", "{}", c.error);
             it = controller_cache.emplace(path, std::move(c)).first;
         }
         error = it->second.error;
@@ -1422,7 +1422,7 @@ struct AnimationSystem::Impl {
         if (set) {
             for (const Clip& clip : set->clips) {
                 if (auto st = validate(clip, set->nodes.size()); !st) {
-                    VICTUS_LOG_WARN("animation", "model {}: {}", model.to_string(), st.error().message);
+                    GAMUT_LOG_WARN("animation", "model {}: {}", model.to_string(), st.error().message);
                     set = nullptr;
                     break;
                 }
@@ -1440,16 +1440,16 @@ struct AnimationSystem::Impl {
             if (r.model == a.model && r.source == a.clip_source) return r.set;
         std::shared_ptr<const AnimationSet> result = target;
         if (auto src = resolve(a.clip_source); !src) {
-            VICTUS_LOG_WARN("animation", "model {}: clip source {} has no animation data (own clips only)",
+            GAMUT_LOG_WARN("animation", "model {}: clip source {} has no animation data (own clips only)",
                             a.model.to_string(), a.clip_source.to_string());
         } else {
             RetargetReport rep;
             if (auto merged = retarget_set(*src, *target, {}, &rep)) {
-                VICTUS_LOG_INFO("animation", "retargeted {} clips from {} onto {} ({}/{} bones mapped)", rep.clips,
+                GAMUT_LOG_INFO("animation", "retargeted {} clips from {} onto {} ({}/{} bones mapped)", rep.clips,
                                 a.clip_source.to_string(), a.model.to_string(), rep.mapped_bones, rep.target_bones);
                 result = std::move(merged);
             } else {
-                VICTUS_LOG_WARN("animation", "model {}: no bone of clip source {} matches by name (own clips only)",
+                GAMUT_LOG_WARN("animation", "model {}: no bone of clip source {} matches by name (own clips only)",
                                 a.model.to_string(), a.clip_source.to_string());
             }
         }
@@ -2037,11 +2037,11 @@ void skeleton_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& emit) {
     });
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation
 
 // ---- sprite animation ------------------------------------------------------------------------
 
-namespace victus::animation {
+namespace gamut::animation {
 
 namespace {
 // Runtime state: the clip last applied, to restart time when the component's clip changes.
@@ -2140,4 +2140,4 @@ std::vector<std::string> AnimationSystem::sprite_clips(Scene& scene, Entity e) {
     return out;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

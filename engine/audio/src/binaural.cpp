@@ -5,7 +5,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 
 namespace {
 
@@ -155,4 +155,4 @@ void Binaural::process(const float* in, std::uint32_t in_channels, float* out, s
     }
 }
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

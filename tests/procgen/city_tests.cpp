@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Procedural city (ADR-0202, GAP-20): layout, meshes, scene build, traffic and pedestrians.
-#include "victus/procgen/city.hpp"
+#include "gamut/procgen/city.hpp"
 
-#include "victus/animation/crowd.hpp"
-#include "victus/core/json.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/traffic/traffic.hpp"
+#include "gamut/animation/crowd.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/traffic/traffic.hpp"
 
 #include <doctest.h>
 
@@ -17,8 +17,8 @@
 #include <cstdio>
 #include <string>
 
-using namespace victus;
-using namespace victus::procgen;
+using namespace gamut;
+using namespace gamut::procgen;
 using math::Vec3;
 
 namespace {

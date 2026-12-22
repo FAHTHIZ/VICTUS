@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/game_ui.hpp"
-#include "victus/runtime/builtin_fonts.hpp"
+#include "gamut/runtime/game_ui.hpp"
+#include "gamut/runtime/builtin_fonts.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui_internal.h>
 
@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <span>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 namespace {
 
@@ -28,7 +28,7 @@ std::shared_ptr<text::Font> builtin(std::span<const unsigned char> data, const c
     // Embedded arrays live for the program, so the font borrows them.
     auto f = text::Font::create({reinterpret_cast<const std::uint8_t*>(data.data()), data.size()}, name, false);
     if (!f) {
-        VICTUS_LOG_WARN("ui", "built-in font {} failed to load: {}", name, f.error().message);
+        GAMUT_LOG_WARN("ui", "built-in font {} failed to load: {}", name, f.error().message);
         return nullptr;
     }
     return std::move(f).value();
@@ -55,7 +55,7 @@ Result<std::unique_ptr<GameUiRenderer>> GameUiRenderer::create(render::GpuContex
     ImGuiContext* previous = ImGui::GetCurrentContext();
     ui::UiOptions o;
     o.docking = false;
-    o.victus_theme = false;
+    o.gamut_theme = false;
     auto ctx = ui::UiContext::create(gpu, target_format, nullptr, nullptr, o);
     if (!ctx) {
         ImGui::SetCurrentContext(previous);
@@ -183,12 +183,12 @@ text::FontStack& GameUiRenderer::stack_for(const gameui::DrawItem& item, bool bo
                         pf.stack.add(std::move(font).value());
                         for (const auto& f : medium_.faces()) pf.stack.add(f);
                     } else {
-                        VICTUS_LOG_WARN("ui", "font '{}': {}", item.font, font.error().message);
+                        GAMUT_LOG_WARN("ui", "font '{}': {}", item.font, font.error().message);
                     }
                 }
             }
         }
-        if (pf.stack.empty()) VICTUS_LOG_WARN("ui", "font '{}' could not be loaded; using the built-in font", item.font);
+        if (pf.stack.empty()) GAMUT_LOG_WARN("ui", "font '{}' could not be loaded; using the built-in font", item.font);
         it = fonts_.emplace(item.font, std::move(pf)).first;
     }
     if (it->second.stack.empty()) {
@@ -405,7 +405,7 @@ void GameUiRenderer::upload_atlas(rhi::CommandBuffer& cmd, GameUiStats& stats) {
 
 Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene& scene, GpuAssetCache& assets,
                                            rhi::TextureHandle target, std::uint32_t width, std::uint32_t height) {
-    VICTUS_PROFILE_SCOPE("runtime.game_ui");
+    GAMUT_PROFILE_SCOPE("runtime.game_ui");
     GameUiStats stats;
     if (width == 0 || height == 0) return stats;
     const math::Vec2 size{static_cast<float>(width), static_cast<float>(height)};
@@ -550,4 +550,4 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
     return stats;
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

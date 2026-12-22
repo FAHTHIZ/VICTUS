@@ -3,18 +3,18 @@
 // and leaf colours, and the wind vertex function moves the crown and its shadow over time while
 // a material with zero wind holds still.
 #include "gpu_fixture.hpp"
-#include "victus/procgen/city.hpp"
-#include "victus/procgen/tree.hpp"
-#include "victus/project/starter_materials.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/procgen/tree.hpp"
+#include "gamut/project/starter_materials.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <chrono>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -25,7 +25,7 @@ struct TreeProject {
     fs::Path dir;
     std::unique_ptr<assets::AssetDatabase> db;
     TreeProject() {
-        dir = sfs::temp_directory_path() / ("victus_trees_" + Uuid::generate().to_string().substr(0, 8));
+        dir = sfs::temp_directory_path() / ("gamut_trees_" + Uuid::generate().to_string().substr(0, 8));
         std::vector<project::TemplateFile> files;
         project::add_starter_material_files(files);
         for (const auto& f : files) {
@@ -86,7 +86,7 @@ std::size_t changed(const std::vector<std::uint8_t>& a, const std::vector<std::u
 } // namespace
 
 TEST_CASE("gpu trees: starter foliage wind sways the crown over time, zero wind holds still (ADR-0243)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     procgen::register_components();
     TreeProject proj;
     REQUIRE(proj.db->find(project::starter_leaves_uuid()));

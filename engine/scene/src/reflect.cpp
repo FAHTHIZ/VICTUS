@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/reflect.hpp"
 
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <mutex>
 
-namespace victus::scene {
+namespace gamut::scene {
 
 using json::Value;
 
@@ -284,4 +284,4 @@ std::vector<const ComponentSchema*> schemas() {
     return out;
 }
 
-} // namespace victus::scene
+} // namespace gamut::scene

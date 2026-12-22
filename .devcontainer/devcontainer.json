@@ -1,8 +1,8 @@
 {
-  // GitHub Codespaces / Dev Containers environment for building and testing VICTUS.
+  // GitHub Codespaces / Dev Containers environment for building and testing Gamut.
   // Packages come from tools/setup/install_deps.sh (the same list CI uses).
   // Rendering tests use Mesa lavapipe/llvmpipe under Xvfb; there is no GPU in a codespace.
-  "name": "VICTUS (Ubuntu 24.04, Debug)",
+  "name": "Gamut (Ubuntu 24.04, Debug)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
   "postCreateCommand": "tools/setup/install_deps.sh && sudo apt-get install -y --no-install-recommends ccache",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/cvar.hpp"
+#include "gamut/core/cvar.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <cmath>
 #include <format>
 
-namespace victus::cvar {
+namespace gamut::cvar {
 
 namespace {
 
@@ -331,10 +331,10 @@ Result<std::string> Registry::run_one(std::span<const std::string> words) {
         Var* v = find(args[0]);
         if (!v) return make_error(ErrorCode::NotFound, std::format("unknown console variable '{}'", args[0]));
         if (head == "reset") {
-            VICTUS_TRY_STATUS(reset(args[0]));
+            GAMUT_TRY_STATUS(reset(args[0]));
         } else {
             if (v->type_ != Type::Bool) return make_error(ErrorCode::InvalidArgument, std::format("'{}' is not true/false", args[0]));
-            VICTUS_TRY_STATUS(set(args[0], v->get_bool() ? "false" : "true"));
+            GAMUT_TRY_STATUS(set(args[0], v->get_bool() ? "false" : "true"));
         }
         return std::format("{} = {}", v->name_, v->to_string());
     }
@@ -348,7 +348,7 @@ Result<std::string> Registry::run_one(std::span<const std::string> words) {
                                (v->flags_ & ReadOnly) ? ", read-only" : "", v->help_);
         std::string value = args[0];
         for (std::size_t i = 1; i < args.size(); ++i) value += " " + args[i]; // strings may hold spaces
-        VICTUS_TRY_STATUS(set(head, value));
+        GAMUT_TRY_STATUS(set(head, value));
         return std::format("{} = {}", v->name_, v->to_string());
     }
     std::string hint;
@@ -439,4 +439,4 @@ Registry& global() {
     return r;
 }
 
-} // namespace victus::cvar
+} // namespace gamut::cvar

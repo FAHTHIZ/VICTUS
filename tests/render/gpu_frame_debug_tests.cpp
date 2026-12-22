@@ -2,10 +2,10 @@
 // Frame debugger capture (ADR-0581): a pass's colour target is copied right after the pass, so
 // a texture that later passes overwrite can still be inspected.
 #include "gpu_fixture.hpp"
-#include "victus/render/render_graph.hpp"
+#include "gamut/render/render_graph.hpp"
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 rhi::TextureDesc rgba8(std::uint32_t w, std::uint32_t h) {
@@ -19,7 +19,7 @@ rhi::TextureDesc rgba8(std::uint32_t w, std::uint32_t h) {
 } // namespace
 
 TEST_CASE("render graph debug capture copies a pass's colour target (ADR-0581)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     rhi::DeviceDesc dd;
     dd.headless = true;
     auto made = rhi::Device::create(dd);

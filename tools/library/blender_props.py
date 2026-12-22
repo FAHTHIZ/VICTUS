@@ -1,4 +1,4 @@
-"""Blender modelling script for the VICTUS Library prop packs (ADR-0280).
+"""Blender modelling script for the Gamut Library prop packs (ADR-0280).
 
 Run through tools/library/build_props.py, which generates the textures first:
 
@@ -10,11 +10,11 @@ writes Y up), box-mapped at a fixed texel density onto shared procedural PBR set
 
 - a root node named after the prop, standing on the floor at the origin, facing -Y (glTF +Z);
 - moving parts under named pivot nodes (Door_Pivot, Lid_Pivot, Handle_Pivot ...) so animation
-  clips are plain node TRS channels the VICTUS animation system binds by name;
+  clips are plain node TRS channels the Gamut animation system binds by name;
 - clips exported from NLA tracks (Open, Close, Press, Turn ...), sampled at 30 fps;
 - interaction sockets (empty nodes named Socket_*) where a character's hand or feet go, matching
   the interaction animation pack (door handles at 1.0 m, lever grips, chest lids);
-- extras.victus on the root: kind "prop", category, clip list with seconds, sockets.
+- extras.gamut on the root: kind "prop", category, clip list with seconds, sockets.
 
 Each prop also gets a Cycles preview (OUT_DIR/<id>.png) and its stats are written to
 OUT_DIR/props_manifest.json for the catalogue.
@@ -1871,9 +1871,9 @@ def build(spec):
     for c in clips:
         c["seconds"] = round(c["seconds"], 3)
     sockets = sorted(o.name for o in scn.objects if o.name.startswith("Socket_"))
-    _root["victus"] = json.dumps(dict(kind="prop", category=spec["category"], clips=clips, sockets=sockets,
+    _root["gamut"] = json.dumps(dict(kind="prop", category=spec["category"], clips=clips, sockets=sockets,
                                       licence="CC0-1.0", generator="tools/library/blender_props.py"))
-    path = os.path.join(OUT, f"victus_prop_{spec['id']}.glb")
+    path = os.path.join(OUT, f"gamut_prop_{spec['id']}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_animation_mode="NLA_TRACKS", export_extras=True,
                               export_yup=True, export_apply=False, export_cameras=False, export_lights=False,
                               export_image_format="AUTO", export_texcoords=True, export_normals=True, export_tangents=False,
@@ -1948,7 +1948,7 @@ def render(pid, lo, hi):
     light("Key", 260, (-2.2, -2.6, 2.8), 2.2, (1.0, 0.93, 0.85))
     light("Fill", 60, (2.8, -2.0, 1.0), 3.0, (0.75, 0.85, 1.0))
     light("Rim", 220, (1.2, 3.2, 2.4), 1.6, (1.0, 0.65, 0.35))
-    scn.render.filepath = os.path.join(OUT, f"victus_prop_{pid}.png")
+    scn.render.filepath = os.path.join(OUT, f"gamut_prop_{pid}.png")
     bpy.ops.render.render(write_still=True)
 
 

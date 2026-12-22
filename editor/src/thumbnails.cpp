@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/thumbnails.hpp"
+#include "gamut/editor/thumbnails.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using assets::AssetKind;
 using scene::Entity;
@@ -232,7 +232,7 @@ Result<std::uint32_t> ThumbnailCache::render_pending(rhi::CommandBuffer& cmd, ru
         if (it == entries_.end()) continue;
         Entry& e = it->second;
         if (auto st = render_one(cmd, cache, db, id, e); !st) {
-            VICTUS_LOG_WARN("editor", "thumbnail for {} failed: {}", id.to_string(), st.error().message);
+            GAMUT_LOG_WARN("editor", "thumbnail for {} failed: {}", id.to_string(), st.error().message);
             release(e);
             e.state = State::Failed;
         } else {
@@ -323,4 +323,4 @@ Status ThumbnailCache::render_one(rhi::CommandBuffer& cmd, runtime::GpuAssetCach
     return {};
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

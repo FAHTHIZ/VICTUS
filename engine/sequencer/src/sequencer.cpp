@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SequencerSystem: plays sequences on entities with a SequencePlayer component.
-#include "victus/sequencer/sequencer.hpp"
+#include "gamut/sequencer/sequencer.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace victus::sequencer {
+namespace gamut::sequencer {
 
 using scene::Scene;
 
@@ -153,7 +153,7 @@ struct SequencerSystem::Impl {
             }
             if (!c.error.empty()) {
                 ++stats.load_errors;
-                VICTUS_LOG_WARN("sequencer", "{}", c.error);
+                GAMUT_LOG_WARN("sequencer", "{}", c.error);
             }
             it = cache.emplace(path, std::move(c)).first;
         }
@@ -170,7 +170,7 @@ struct SequencerSystem::Impl {
             if (ts.target.is_null() && !ts.warned) {
                 ts.warned = true;
                 ++stats.missing_targets;
-                VICTUS_LOG_WARN("sequencer", "{}: track {} target '{}' not found", in.seq->name, ti,
+                GAMUT_LOG_WARN("sequencer", "{}: track {} target '{}' not found", in.seq->name, ti,
                                 in.seq->tracks[ti].target);
             }
         }
@@ -218,7 +218,7 @@ struct SequencerSystem::Impl {
         if (cam.is_null() || !s.world().get<scene::CameraComponent>(cam)) {
             if (in.camera != active->camera) {
                 ++stats.missing_targets;
-                VICTUS_LOG_WARN("sequencer", "{}: camera '{}' not found", in.seq->name, active->camera);
+                GAMUT_LOG_WARN("sequencer", "{}: camera '{}' not found", in.seq->name, active->camera);
                 in.camera = active->camera;
             }
             return;
@@ -247,7 +247,7 @@ struct SequencerSystem::Impl {
                 if (!e.is_null() && !write_property(s, e, tr.component, tr.property, *v) && !ps.property_warned) {
                     ps.property_warned = true;
                     ++stats.missing_targets;
-                    VICTUS_LOG_WARN("sequencer", "{}: track {}: '{}' has no animatable {}.{}", in.seq->name, i, tr.target,
+                    GAMUT_LOG_WARN("sequencer", "{}: track {}: '{}' has no animatable {}.{}", in.seq->name, i, tr.target,
                                     tr.component, tr.property);
                 }
                 continue;
@@ -337,7 +337,7 @@ struct SequencerSystem::Impl {
                 if (anim->play(s, target, k.clip, k.fade, true))
                     ++stats.clips;
                 else
-                    VICTUS_LOG_WARN("sequencer", "{}: clip '{}' not found on the target of track {}", seq->name, k.clip,
+                    GAMUT_LOG_WARN("sequencer", "{}: clip '{}' not found on the target of track {}", seq->name, k.clip,
                                     f.track);
                 break;
             }
@@ -353,7 +353,7 @@ struct SequencerSystem::Impl {
                 if (auto st = eng->play_one_shot(k.clip, o); st)
                     ++stats.one_shots;
                 else
-                    VICTUS_LOG_WARN("sequencer", "{}: {}", seq->name, st.error().message);
+                    GAMUT_LOG_WARN("sequencer", "{}: {}", seq->name, st.error().message);
                 break;
             }
             case TrackType::Event: {
@@ -506,7 +506,7 @@ SequencerSystem::~SequencerSystem() = default;
 void SequencerSystem::set_event_handler(EventFn fn) { impl_->handler = std::move(fn); }
 
 void SequencerSystem::update(Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("sequencer.update");
+    GAMUT_PROFILE_SCOPE("sequencer.update");
     Impl& im = *impl_;
     im.bind_scene(scene);
     // Drop events that had a full update cycle to be delivered (or were delivered).
@@ -727,4 +727,4 @@ void add_sequencer_systems(gameplay::Simulation& sim, SequencerSystem& system) {
     });
 }
 
-} // namespace victus::sequencer
+} // namespace gamut::sequencer

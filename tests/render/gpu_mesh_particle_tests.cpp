@@ -3,13 +3,13 @@
 // instances through runtime extraction (built-in primitive and default material tinted by
 // color_start), with the cast-shadow option honoured.
 #include "gpu_fixture.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -31,7 +31,7 @@ std::pair<std::uint32_t, std::uint32_t> project(const render::Camera3D& cam, mat
 } // namespace
 
 TEST_CASE("gpu mesh particles: emitter meshes draw lit and opaque and cast sun shadows through runtime extraction") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     particles::register_components();

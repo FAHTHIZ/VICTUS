@@ -2,14 +2,14 @@
 // glTF KHR_lights_punctual lights and cameras: import, cooked round trip, instantiation, export.
 #include "doctest.h"
 #include "gltf_writer.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/instantiate.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/instantiate.hpp"
 
 #include <cmath>
 #include <span>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 // The quad fixture plus a sun, a spot (range 12), a point light without range, a perspective

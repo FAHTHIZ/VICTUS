@@ -4,7 +4,7 @@
 // motion and shading controls (live while dragging, one undo step per drag), and what the hair
 // costs per region with warnings. New hair goes on the character's head joint so it follows the
 // head.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -433,4 +433,4 @@ void Editor::draw_hair_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

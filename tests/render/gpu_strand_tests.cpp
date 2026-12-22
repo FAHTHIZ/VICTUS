@@ -4,17 +4,17 @@
 // thin strands keep a coverage share instead of vanishing or thickening, they shade by the hair
 // model, and they cast sun shadows.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/strands.hpp"
-#include "victus/groom/component.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/strands.hpp"
+#include "gamut/groom/component.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 TEST_CASE("strand chunks: mesh encodes strand, point and side; packing pads the last chunk") {
     const MeshData m = make_strand_chunk_mesh(5);
@@ -78,7 +78,7 @@ int lum(const std::vector<std::uint8_t>& px, std::size_t i) { return px[i] + px[
 } // namespace
 
 TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts shadows (ADR-0369)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -193,7 +193,7 @@ TEST_CASE("gpu strands: hair draws, keeps coverage when thin, shades and casts s
 }
 
 TEST_CASE("gpu strands: TAA and motion vectors draw moving strands (ADR-0369)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -243,7 +243,7 @@ TEST_CASE("gpu strands: TAA and motion vectors draw moving strands (ADR-0369)") 
 // grown on the procedural head appear where they should, the LOD trims strands with distance
 // and a disabled component draws nothing.
 TEST_CASE("gpu strands: Groom components draw through scene extraction with distance LOD (ADR-0370)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     groom::register_components();

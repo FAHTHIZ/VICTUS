@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your first 2D game · VICTUS</title>
-<meta name="description" content="Make a 2D platformer in VICTUS Studio without writing code: a template, then a game from an empty scene.">
+<title>Your first 2D game · Gamut</title>
+<meta name="description" content="Make a 2D platformer in Gamut Studio without writing code: a template, then a game from an empty scene.">
 <meta name="theme-color" content="#05070d">
-<meta property="og:title" content="Your first 2D game · VICTUS">
-<meta property="og:description" content="Make a 2D platformer in VICTUS Studio without writing code: a template, then a game from an empty scene.">
+<meta property="og:title" content="Your first 2D game · Gamut">
+<meta property="og:description" content="Make a 2D platformer in Gamut Studio without writing code: a template, then a game from an empty scene.">
 <meta property="og:image" content="../assets/img/og.jpg">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
@@ -21,7 +21,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html" aria-current="page">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
   </div>
@@ -36,16 +36,16 @@
   </aside>
   <article class="article">
     <header>
-      <div class="eyebrow">Learn VICTUS</div>
+      <div class="eyebrow">Learn Gamut</div>
       <h1>Your first 2D game</h1>
       <p>Two ways in. First open a finished platformer and change it. Then build one from an empty scene with the Studio's lesson, which checks each step for you.</p>
       <div class="meta"><span class="chip">15 minutes</span><span class="chip">2D</span><span class="chip">No code</span><span class="chip">Video</span></div>
     </header>
-    <section class="step" id="watch"><h2><span class="n">01</span>Watch it first</h2><figure class="video"><div class="frame"><video controls preload="metadata" playsinline width="1280" height="720" poster="../assets/video/first-2d-game.jpg" aria-label="Video: building a 2D platformer from an empty scene in VICTUS Studio, narrated"><source src="../assets/video/first-2d-game.mp4" type="video/mp4"><track kind="captions" src="../assets/video/first-2d-game.vtt" srclang="en" label="English" default><a href="../assets/video/first-2d-game.mp4">Download the video</a></video></div><figcaption>A minute and a half, narrated, with captions: the Studio builds the lesson below step by step, plays it and wins. Recorded straight from VICTUS Studio.</figcaption></figure></section><section class="step" id="create"><h2><span class="n">02</span>Create the project</h2><ol class="do">
+    <section class="step" id="watch"><h2><span class="n">01</span>Watch it first</h2><figure class="video"><div class="frame"><video controls preload="metadata" playsinline width="1280" height="720" poster="../assets/video/first-2d-game.jpg" aria-label="Video: building a 2D platformer from an empty scene in Gamut Studio, narrated"><source src="../assets/video/first-2d-game.mp4" type="video/mp4"><track kind="captions" src="../assets/video/first-2d-game.vtt" srclang="en" label="English" default><a href="../assets/video/first-2d-game.mp4">Download the video</a></video></div><figcaption>A minute and a half, narrated, with captions: the Studio builds the lesson below step by step, plays it and wins. Recorded straight from Gamut Studio.</figcaption></figure></section><section class="step" id="create"><h2><span class="n">02</span>Create the project</h2><ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>2D</strong> filter.</li>
 <li>Pick <strong>No-Code Platformer</strong>.</li>
 <li>Type a name, such as <code>MyPlatformer</code>, and press <strong>Create Project</strong>.</li>
-</ol><div class="note "><strong>From a terminal</strong><p><code>victus new MyPlatformer --template nocode</code> makes the same project; <code>victus_editor MyPlatformer</code> opens it.</p></div></section><section class="step" id="play"><h2><span class="n">03</span>Press Play</h2><p>The level is already a whole game. Press <strong>Play</strong>, click the viewport, then press <kbd>Space</kbd> to start.</p>
+</ol><div class="note "><strong>From a terminal</strong><p><code>gamut new MyPlatformer --template nocode</code> makes the same project; <code>gamut_editor MyPlatformer</code> opens it.</p></div></section><section class="step" id="play"><h2><span class="n">03</span>Press Play</h2><p>The level is already a whole game. Press <strong>Play</strong>, click the viewport, then press <kbd>Space</kbd> to start.</p>
 <ul class="do"><li><kbd>A</kbd> <kbd>D</kbd> or the arrow keys run.</li><li><kbd>Space</kbd> jumps; press it again in the air to double jump.</li><li>Land on slimes to stomp them, collect coins, reach the flag.</li></ul>
 <p>Press <strong>Stop</strong> when you are done.</p></section><section class="step" id="feel"><h2><span class="n">04</span>Change how it feels</h2><div class="two"><figure><div class="frame"><img class="zoom" src="../assets/img/inspector_2d.webp" width="335" height="800" alt="Platformer Movement settings in the Inspector: Speed 7, Jump Speed 12.5, Max Jumps 2" loading="lazy" decoding="async"></div></figure><div><ol class="do"><li>Click <strong>Player</strong> in the Hierarchy.</li>
 <li>In the Inspector, find <strong>Platformer Movement</strong>.</li>
@@ -71,7 +71,7 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

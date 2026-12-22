@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "groom_rendering.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/strands.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/strands.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 using namespace math;
 
@@ -30,7 +30,7 @@ const render::GpuMesh* GroomCache::chunk_mesh(render::GpuContext& ctx, std::uint
     if (auto it = chunk_meshes_.find(points); it != chunk_meshes_.end()) return &it->second;
     auto mesh = ctx.create_mesh(render::make_strand_chunk_mesh(points), "groom_strand_chunk");
     if (!mesh) {
-        VICTUS_LOG_ERROR("runtime", "groom strand chunk mesh: {}", mesh.error().message);
+        GAMUT_LOG_ERROR("runtime", "groom strand chunk mesh: {}", mesh.error().message);
         return nullptr;
     }
     return &chunk_meshes_.emplace(points, *mesh).first->second;
@@ -161,4 +161,4 @@ void GroomCache::extract(scene::Scene& scene, render::GpuContext& ctx, render::S
     std::erase_if(instances_, [&](const auto& kv) { return calls_ - kv.second.seen > 600; });
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

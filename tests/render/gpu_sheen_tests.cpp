@@ -3,13 +3,13 @@
 // grazing angles (the Charlie lobe) while its centre barely changes; a rougher sheen spreads the
 // rim inwards; black sheen is exactly the plain metallic-roughness image.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 128;
@@ -39,7 +39,7 @@ struct Shot {
 } // namespace
 
 TEST_CASE("gpu sheen: fabric gains a grazing-angle rim without brightening its centre (ADR-0231)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

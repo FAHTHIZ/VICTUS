@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-texel PBR maps of the VICTUS Frame mannequin (mannequin.py, docs/CHARACTERS.md, ADR-0198).
+"""Per-texel PBR maps of the Gamut Frame mannequin (mannequin.py, docs/CHARACTERS.md, ADR-0198).
 
 Every function returns {"color", "rough", "metal", "height" (metres, -> normal map), "cavity"
 (multiplied into the baked AO), optionally "emissive"} per covered texel, the contract
@@ -582,8 +582,8 @@ def armor_maps(tx, P, N, L: Landmarks, style, kind, cuff, trim, attrs, seed, ton
 
     if True:
         # The sheet's small lettering under the V: "NOVA" painted black on Nova (ADR-0252),
-        # "VICTUS" in brushed silver on Orion. A stroke font.
-        word = "NOVA" if L.key == "nova" else "VICTUS"
+        # "Gamut" in brushed silver on Orion. A stroke font.
+        word = "NOVA" if L.key == "nova" else "Gamut"
         th_, lw_, gap_ = (0.0095, 0.0068, 0.0032) if L.key == "nova" else (0.0085, 0.0060, 0.0026)
         glyphs = {"N": [((0, 0), (0, 1)), ((0, 1), (1, 0)), ((1, 0), (1, 1))],
                   "O": [((0, 0), (1, 0)), ((1, 0), (1, 1)), ((1, 1), (0, 1)), ((0, 1), (0, 0))],

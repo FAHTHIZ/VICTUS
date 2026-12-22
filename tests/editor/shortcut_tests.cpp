@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio shortcut map (ADR-0582, audit E3): chord text, defaults, conflicts and preferences JSON.
 #include "doctest.h"
-#include "victus/editor/shortcuts.hpp"
+#include "gamut/editor/shortcuts.hpp"
 
-using namespace victus;
-using namespace victus::editor;
+using namespace gamut;
+using namespace gamut::editor;
 
 TEST_CASE("shortcuts: chords parse and format (ADR-0582)") {
     auto c = parse_chord("ctrl+shift+p");

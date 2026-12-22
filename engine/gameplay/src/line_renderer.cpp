@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Line renderer ribbons (ADR-0421).
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <cmath>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 namespace {
 
 bool finite(math::Vec3 p) noexcept { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); }
@@ -63,4 +63,4 @@ std::size_t line_points(const LineRendererComponent& line, const math::Mat4& wor
     return out.size() - first;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

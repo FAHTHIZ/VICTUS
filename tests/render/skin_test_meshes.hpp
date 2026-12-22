@@ -2,13 +2,13 @@
 // Test-only skinned tube (ADR-0205): the elbow/forearm stress mesh the CPU and GPU skinning tests
 // deform with linear and dual quaternion skinning.
 #pragma once
-#include "victus/render/mesh.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <cmath>
 #include <numbers>
 #include <vector>
 
-namespace victus::test {
+namespace gamut::test {
 
 // A capped tube along +X from 0 to `length`, `rings` rings of `sides` vertices, two joints:
 // joint 0 at x = 0, joint 1 at x = length / 2. Weights blend linearly over the middle `blend`
@@ -79,4 +79,4 @@ inline float mid_ring_radius(const std::vector<render::Vertex3D>& v, int rings =
     return sum / static_cast<float>(sides);
 }
 
-} // namespace victus::test
+} // namespace gamut::test

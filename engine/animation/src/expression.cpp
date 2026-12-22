@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Expression: emotions, idle face motion and reactions (ADR-0364). See expression.hpp.
-#include "victus/animation/expression.hpp"
+#include "gamut/animation/expression.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/animation/eyes.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/eyes.hpp"
 #include "face_channels.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using scene::Entity;
 using scene::Scene;
@@ -684,4 +684,4 @@ ExpressionStatus expression_status(Scene& scene, Entity e) {
     return s;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

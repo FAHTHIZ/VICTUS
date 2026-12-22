@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/image_compare.hpp"
+#include "gamut/render/image_compare.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,13 +7,13 @@
 #include <format>
 #include <limits>
 
-namespace victus_flip {
+namespace gamut_flip {
 std::vector<float> ldr_error_map(const float* reference, const float* test, int width, int height, float ppd);
 float pixels_per_degree(float distance_m, float resolution_x, float width_m);
 void magma(float value, float rgb[3]);
-} // namespace victus_flip
+} // namespace gamut_flip
 
-namespace victus::render {
+namespace gamut::render {
 
 namespace {
 
@@ -118,7 +118,7 @@ std::vector<std::uint32_t> tile_edges(std::uint32_t size, std::uint32_t tile) {
 } // namespace
 
 float pixels_per_degree(float distance_m, float resolution_x, float monitor_width_m) noexcept {
-    return victus_flip::pixels_per_degree(distance_m, resolution_x, monitor_width_m);
+    return gamut_flip::pixels_per_degree(distance_m, resolution_x, monitor_width_m);
 }
 
 Result<ImageComparison> compare_images(const Image& reference, const Image& test, const CompareOptions& options) {
@@ -133,9 +133,9 @@ Result<ImageComparison> compare_images(const Image& reference, const Image& test
     r.height = reference.height;
     const int w = static_cast<int>(r.width), h = static_cast<int>(r.height);
 
-    const float ppd = options.pixels_per_degree > 0 ? options.pixels_per_degree : victus_flip::pixels_per_degree(0.7f, 3840.0f, 0.7f);
+    const float ppd = options.pixels_per_degree > 0 ? options.pixels_per_degree : gamut_flip::pixels_per_degree(0.7f, 3840.0f, 0.7f);
     const auto ref_lin = linear_rgb(reference), test_lin = linear_rgb(test);
-    std::vector<float> flip = victus_flip::ldr_error_map(ref_lin.data(), test_lin.data(), w, h, ppd);
+    std::vector<float> flip = gamut_flip::ldr_error_map(ref_lin.data(), test_lin.data(), w, h, ppd);
     // Identical inputs must score exactly zero. Optimised builds may evaluate the reference and
     // test filter chains with different floating-point contraction, leaving ~1e-7 residue that
     // would fail a zero-tolerance determinism check, so pixel-identical images and sub-epsilon
@@ -213,7 +213,7 @@ Image flip_heatmap(const ImageComparison& c) {
     out.pixels.resize(c.flip_map.size() * 4);
     for (std::size_t i = 0; i < c.flip_map.size(); ++i) {
         float rgb[3];
-        victus_flip::magma(c.flip_map[i], rgb);
+        gamut_flip::magma(c.flip_map[i], rgb);
         for (std::size_t k = 0; k < 3; ++k)
             out.pixels[i * 4 + k] = static_cast<std::uint8_t>(std::lround(std::clamp(rgb[k], 0.0f, 1.0f) * 255.0f));
         out.pixels[i * 4 + 3] = 255;
@@ -276,4 +276,4 @@ std::vector<std::string> check_limits(const SequenceComparison& r, const Compare
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

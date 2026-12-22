@@ -2,14 +2,14 @@
 // MakeHuman proxies (.mhclo): parsing, fitting to a shaped or posed base and weight transfer
 // (ADR-0425). The format is MakeHuman's: header keys, then a `verts 0` block of either
 // "i j k wi wj wk dx dy dz" (triangle binding) or a single base vertex index per line.
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <map>
 
-namespace victus::human {
+namespace gamut::human {
 
 using math::Vec3;
 
@@ -139,4 +139,4 @@ void proxy_skin(const Proxy& proxy, const RiggedHuman& human, std::vector<std::a
     }
 }
 
-} // namespace victus::human
+} // namespace gamut::human

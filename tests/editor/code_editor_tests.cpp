@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio's code loop (ADR-0504): code-editor commands, file:line parsing, the New Script
 // template and detached launches. GPU-free; the Studio actions are in studio_ux_tests.cpp.
-#include "victus/editor/code_editor.hpp"
-#include "victus/core/process.hpp"
+#include "gamut/editor/code_editor.hpp"
+#include "gamut/core/process.hpp"
 
 #include "doctest.h"
 
@@ -11,8 +11,8 @@
 #include <fstream>
 #include <thread>
 
-using namespace victus;
-using namespace victus::editor;
+using namespace gamut;
+using namespace gamut::editor;
 namespace sfs = std::filesystem;
 
 TEST_CASE("code editor: file:line locations in compiler and runtime messages") {
@@ -75,7 +75,7 @@ TEST_CASE("code editor: script class names and the New Script template") {
 
 #if !defined(_WIN32)
 TEST_CASE("code editor: launch_detached starts a program that outlives the call") {
-    const sfs::path dir = sfs::temp_directory_path() / "victus_detached_test";
+    const sfs::path dir = sfs::temp_directory_path() / "gamut_detached_test";
     sfs::remove_all(dir);
     sfs::create_directories(dir);
     process::LaunchOptions o;
@@ -85,7 +85,7 @@ TEST_CASE("code editor: launch_detached starts a program that outlives the call"
     CHECK_FALSE(sfs::exists(dir / "out.txt"));
     for (int i = 0; i < 100 && !sfs::exists(dir / "out.txt"); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     CHECK(sfs::exists(dir / "out.txt"));
-    o.args = {"victus-no-such-program-xyz"};
+    o.args = {"gamut-no-such-program-xyz"};
     CHECK_FALSE(process::launch_detached(o).ok());
     sfs::remove_all(dir);
 }

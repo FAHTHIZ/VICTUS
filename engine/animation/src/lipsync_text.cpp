@@ -10,7 +10,7 @@
 //   '+' a front vowel (E I Y)   '%' a suffix (ER E ES ED ING ELY)
 //   '&' a sibilant (S C G Z X J CH SH)   '@' a consonant that makes U long (T S R D L Z N J TH CH SH)
 // Lip sync only needs visemes, which merge many phonemes, so the rules' known misses rarely show.
-#include "victus/animation/lipsync.hpp"
+#include "gamut/animation/lipsync.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 namespace {
 
@@ -193,7 +193,7 @@ const std::unordered_map<std::string_view, std::string_view>& dictionary() {
         {"should", "SH UH D"}, {"shouldn't", "SH UH D AH N T"}, {"some", "S AH M"}, {"something", "S AH M TH IH NG"},
         {"sure", "SH UH R"}, {"the", "DH AH"}, {"their", "DH EH R"}, {"there", "DH EH R"}, {"they", "DH EY"},
         {"they're", "DH EH R"}, {"though", "DH OW"}, {"thought", "TH AO T"}, {"through", "TH R UW"},
-        {"to", "T UW"}, {"today", "T AH D EY"}, {"two", "T UW"}, {"very", "V EH R IY"}, {"victus", "V IH K T AH S"},
+        {"to", "T UW"}, {"today", "T AH D EY"}, {"two", "T UW"}, {"very", "V EH R IY"}, {"gamut", "V IH K T AH S"},
         {"vix", "V IH K S"}, {"want", "W AA N T"}, {"was", "W AA Z"}, {"wasn't", "W AA Z AH N T"},
         {"water", "W AO T ER"}, {"we're", "W IY R"}, {"were", "W ER"}, {"what", "W AH T"}, {"what's", "W AH T S"},
         {"where", "W EH R"}, {"who", "HH UW"}, {"whose", "HH UW Z"}, {"woman", "W UH M AH N"},
@@ -526,4 +526,4 @@ std::vector<Phoneme> text_to_phonemes(std::string_view text) {
     return out;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

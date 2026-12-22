@@ -1,6 +1,6 @@
 # Timeline sequencer
 
-`engine/sequencer` (`VICTUS::Sequencer`, `victus/sequencer/sequencer.hpp`) plays timelines
+`engine/sequencer` (`GAMUT::Sequencer`, `gamut/sequencer/sequencer.hpp`) plays timelines
 (`.vseq` sequences) for cutscenes, scripted doors and lifts, intros and camera moves. The player,
 the CLI `simulate`/`run` commands, editor play sessions and in-editor clients all run a
 `SequencerSystem` after scripts and AI.
@@ -89,7 +89,7 @@ the first descendant with that name, otherwise any entity in the scene with that
 targets are warned once per player and track.
 
 Limits: 512 tracks, 65536 keys per channel. Parse errors name the track and key, e.g.
-`sequence: tracks[1].keys[0]: needs a "clip"`. `victus check` and export validate every `.vseq` and
+`sequence: tracks[1].keys[0]: needs a "clip"`. `gamut check` and export validate every `.vseq` and
 every `SequencePlayer` reference.
 
 ## Playback semantics
@@ -153,8 +153,8 @@ Selecting keys: click a key to select it, Ctrl- or Shift-click to add or remove 
 
 ### Export Video
 
-The toolbar's Export Video... records the saved scene to `.mp4`, `.webm`, `.mov`, `.mkv` or `.gif` with sound (ADR-0462). It runs `victus run --video` (ADR-0436) in the background, which needs ffmpeg on `PATH` or in `VICTUS_FFMPEG`. Pick the file (project-relative paths land in the project), a frame rate that divides 60, the length (0 = the sequence's duration) and the size (0 = the project's window size). The recording starts at the scene's beginning, so the sequence only appears if an enabled SequencePlayer plays it on start; the dialog warns otherwise. Save the scene and the sequence first. The same recording from a terminal:
+The toolbar's Export Video... records the saved scene to `.mp4`, `.webm`, `.mov`, `.mkv` or `.gif` with sound (ADR-0462). It runs `gamut run --video` (ADR-0436) in the background, which needs ffmpeg on `PATH` or in `GAMUT_FFMPEG`. Pick the file (project-relative paths land in the project), a frame rate that divides 60, the length (0 = the sequence's duration) and the size (0 = the project's window size). The recording starts at the scene's beginning, so the sequence only appears if an enabled SequencePlayer plays it on start; the dialog warns otherwise. Save the scene and the sequence first. The same recording from a terminal:
 
 ```sh
-victus run MyGame --scene scenes/main.vscene --frames 300 --video build/videos/intro.mp4 --video-fps 30
+gamut run MyGame --scene scenes/main.vscene --frames 300 --video build/videos/intro.mp4 --video-fps 30
 ```

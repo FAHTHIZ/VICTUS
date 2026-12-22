@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Controller editing operations (ADR-0488) for Studio's controller editor.
-#include "victus/animation/controller_edit.hpp"
+#include "gamut/animation/controller_edit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 namespace {
 
@@ -450,4 +450,4 @@ Status validate(const Controller& c) {
     return {};
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

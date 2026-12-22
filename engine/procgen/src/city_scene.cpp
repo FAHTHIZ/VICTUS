@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // City component, generation into a scene, and pedestrians (ADR-0202).
-#include "victus/procgen/city.hpp"
-#include "victus/procgen/tree.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/procgen/tree.hpp"
 
-#include "victus/animation/crowd.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/crowd.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -16,7 +16,7 @@
 #include <limits>
 #include <mutex>
 
-namespace victus::procgen {
+namespace gamut::procgen {
 
 using math::Vec3;
 using scene::Entity;
@@ -135,7 +135,7 @@ CitySettings CityComponent::settings() const {
 }
 
 bool build_city(scene::Scene& scene) {
-    VICTUS_PROFILE_SCOPE("procgen.build_city");
+    GAMUT_PROFILE_SCOPE("procgen.build_city");
     auto& w = scene.world();
     Entity owner{};
     CityComponent* cc = nullptr;
@@ -152,7 +152,7 @@ bool build_city(scene::Scene& scene) {
     const auto t0 = clock::now();
     auto generated = generate_city(conf.settings());
     if (!generated) {
-        VICTUS_LOG_WARN("procgen", "city: {}", generated.error().message);
+        GAMUT_LOG_WARN("procgen", "city: {}", generated.error().message);
         return false;
     }
     auto city = std::make_shared<const City>(std::move(generated).value());
@@ -172,7 +172,7 @@ bool build_city(scene::Scene& scene) {
         st.triangles += static_cast<std::uint32_t>(m.mesh.indices.size() / 3);
         auto mesh = scene::publish_mesh(std::move(m.mesh));
         if (!mesh) {
-            VICTUS_LOG_WARN("procgen", "city mesh: {}", mesh.error().message);
+            GAMUT_LOG_WARN("procgen", "city mesh: {}", mesh.error().message);
             continue;
         }
         const auto layer = static_cast<std::uint32_t>(m.layer);
@@ -280,7 +280,7 @@ bool build_city(scene::Scene& scene) {
     cw.owner = owner;
     cw.stats = st;
     update_pedestrians(scene, 0.0f); // place them before the first frame
-    VICTUS_LOG_INFO("procgen", "city: {} blocks, {} buildings, {} props, {} meshes ({} triangles), {} colliders, {} vehicles, {} pedestrians in {:.1f} + {:.1f} ms",
+    GAMUT_LOG_INFO("procgen", "city: {} blocks, {} buildings, {} props, {} meshes ({} triangles), {} colliders, {} vehicles, {} pedestrians in {:.1f} + {:.1f} ms",
                     st.blocks, st.buildings, st.props, st.meshes, st.triangles, st.colliders, st.vehicles, st.pedestrians, st.generate_ms,
                     st.mesh_ms);
     return true;
@@ -505,4 +505,4 @@ void add_procgen_systems(gameplay::Simulation& sim) {
     });
 }
 
-} // namespace victus::procgen
+} // namespace gamut::procgen

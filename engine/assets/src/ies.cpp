@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/ies.hpp"
+#include "gamut/assets/ies.hpp"
 
-#include "victus/core/charconv.hpp"
+#include "gamut/core/charconv.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <string>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 // Splits on whitespace and commas (LM-63 allows both between numbers).
@@ -174,4 +174,4 @@ render::Image ies_cookie_image(const IesProfile& profile, std::uint32_t size) {
     return img;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

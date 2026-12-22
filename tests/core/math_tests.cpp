@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/math.hpp"
+#include "gamut/core/math.hpp"
 
-using namespace victus::math;
+using namespace gamut::math;
 
 namespace {
 bool near(Vec3 a, Vec3 b, float eps = 1e-4f) { return length(a - b) < eps; }

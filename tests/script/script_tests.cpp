@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Luau scripting: lifecycle, entity/scene/input API, sandboxing, budgets, errors, hot reload.
-#include "victus/animation/hand_pose.hpp"
-#include "victus/animation/body_shape.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/audio/microphone.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/water.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/script.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/world/world.hpp"
-#include "victus/traffic/traffic.hpp"
+#include "gamut/animation/hand_pose.hpp"
+#include "gamut/animation/body_shape.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/audio/microphone.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/water.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/world/world.hpp"
+#include "gamut/traffic/traffic.hpp"
 
 #include "doctest.h"
 
@@ -30,7 +30,7 @@
 #include <set>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 using scene::Entity;
 using scene::Scene;
 using scene::Transform;
@@ -89,7 +89,7 @@ Entity scripted(Scene& s, const char* name, const char* path, json::Value props 
 } // namespace
 
 TEST_CASE("script: lifecycle, properties and transforms") {
-    TempDir d("victus_script_life");
+    TempDir d("gamut_script_life");
     d.write("scripts/mover.luau", R"lua(
 local Mover = {}
 Mover.speed = 2
@@ -162,7 +162,7 @@ return Mover
 }
 
 TEST_CASE("script: world_forward, world_right and world_up include the parent's rotation (ADR-0285)") {
-    TempDir d("victus_script_world_axes");
+    TempDir d("gamut_script_world_axes");
     d.write("scripts/axes.luau", R"lua(
 local M = {}
 local function near(a, b) return vector.magnitude(a - b) < 1e-4 end
@@ -194,7 +194,7 @@ return M
 }
 
 TEST_CASE("script: scene, entity and input API") {
-    TempDir d("victus_script_api");
+    TempDir d("gamut_script_api");
     d.write("scripts/api.luau", R"lua(
 local M = {}
 function M:start()
@@ -269,7 +269,7 @@ return M
 }
 
 TEST_CASE("script: graphics settings and game.quit (ADR-0404)") {
-    TempDir d("victus_script_graphics");
+    TempDir d("gamut_script_graphics");
     d.write("scripts/gfx.luau", R"lua(
 local M = {}
 function M:start()
@@ -312,7 +312,7 @@ return M
 }
 
 TEST_CASE("script: input actions, gamepads and rebinding") {
-    TempDir d("victus_script_actions");
+    TempDir d("gamut_script_actions");
     d.write("scripts/actions.luau", R"lua(
 local M = {}
 function M:start()
@@ -403,7 +403,7 @@ return M
 }
 
 TEST_CASE("script: sandbox, budgets and error isolation") {
-    TempDir d("victus_script_safety");
+    TempDir d("gamut_script_safety");
     d.write("scripts/bad_runtime.luau", R"lua(
 local M = {}
 function M:update(dt)
@@ -473,7 +473,7 @@ return M
 }
 
 TEST_CASE("script: memory limit") {
-    TempDir d("victus_script_mem");
+    TempDir d("gamut_script_mem");
     script::HostOptions o;
     o.assets_root = d.path;
     o.memory_limit_bytes = 8u << 20;
@@ -492,7 +492,7 @@ TEST_CASE("script: memory limit") {
 }
 
 TEST_CASE("script: hot reload keeps instance state") {
-    TempDir d("victus_script_reload");
+    TempDir d("gamut_script_reload");
     d.write("scripts/counter.luau", R"lua(
 local M = {}
 function M:update(dt) self.count = (self.count or 0) + 1 ; self.entity.position = vector.create(self.count, 0, 0) end
@@ -551,7 +551,7 @@ TEST_CASE("script: component serialization round trip") {
 }
 
 TEST_CASE("script: physics queries, velocities and collision/trigger callbacks") {
-    TempDir d("victus_script_physics");
+    TempDir d("gamut_script_physics");
     // Callbacks record into the Name of a "Probe" entity so the test can observe them.
     d.write("scripts/ball.luau", R"lua(
 local Ball = {}
@@ -623,7 +623,7 @@ return { hit = hit.entity.name, n = #zone, available = physics.available(), g = 
 }
 
 TEST_CASE("script: physics.layer, physics.mask and physics.layer_name use the project's layer names (ADR-0505)") {
-    TempDir d("victus_script_layers");
+    TempDir d("gamut_script_layers");
     script::HostOptions o;
     o.assets_root = d.path;
     o.physics_layer_names[3] = "Enemies";
@@ -651,7 +651,7 @@ return { e = physics.layer("Enemies"), d = physics.layer("Default"), n = physics
 }
 
 TEST_CASE("script: character controller and joint motor") {
-    TempDir d("victus_script_character");
+    TempDir d("gamut_script_character");
     d.write("scripts/walker.luau", R"lua(
 local Walker = {}
 function Walker:update(dt)
@@ -715,7 +715,7 @@ return { valid = cs.valid, grounded = cs.grounded, ny = cs.ground_normal.y, grou
 }
 
 TEST_CASE("script: vehicle input and state (ADR-0166)") {
-    TempDir d("victus_script_vehicle");
+    TempDir d("gamut_script_vehicle");
     d.write("scripts/driver.luau", R"lua(
 local Driver = {}
 function Driver:update(dt)
@@ -774,7 +774,7 @@ return { valid = v.valid, speed = v.speed, gear = v.gear, contacts = v.wheels_in
 }
 
 TEST_CASE("script: ragdoll mode, state and bone lookup") {
-    TempDir d("victus_script_ragdoll");
+    TempDir d("gamut_script_ragdoll");
     auto host = make_host(d);
     auto pw = physics::PhysicsWorld::create();
     REQUIRE(pw.ok());
@@ -850,7 +850,7 @@ return { started = g ~= nil, face_up = g and g.face_up or false, gy = g and g.po
 }
 
 TEST_CASE("script: damaging a destructible breaks it into fragments") {
-    TempDir d("victus_script_destruction");
+    TempDir d("gamut_script_destruction");
     auto host = make_host(d);
     auto pw = physics::PhysicsWorld::create();
     REQUIRE(pw.ok());
@@ -890,7 +890,7 @@ return { broken = st.broken, fragments = st.fragments, loose = st.loose }
 }
 
 TEST_CASE("script: cloth state, wind and impulses") {
-    TempDir d("victus_script_cloth");
+    TempDir d("gamut_script_cloth");
     auto host = make_host(d);
     auto pw = physics::PhysicsWorld::create();
     REQUIRE(pw.ok());
@@ -927,7 +927,7 @@ return { simulated = st.simulated, particles = st.particles, pinned = st.pinned,
 }
 
 TEST_CASE("script: 2D character, one-way drop-through and 2D joint motor") {
-    TempDir d("victus_script_character2d");
+    TempDir d("gamut_script_character2d");
     d.write("scripts/runner.luau", R"lua(
 local Runner = {}
 function Runner:update(dt)
@@ -988,7 +988,7 @@ return { grounded = cs.grounded, ground = cs.ground and cs.ground.name or "", ac
 }
 
 TEST_CASE("script: hand pose API") {
-    TempDir d("victus_script_hands");
+    TempDir d("gamut_script_hands");
     auto host = make_host(d);
     Scene s;
     const Entity root = s.create("Hero");
@@ -1024,7 +1024,7 @@ return { ok1 = ok1, ok2 = ok2, bad = bad, none = none, curl = curl, left = hp.le
 }
 
 TEST_CASE("script: body shape API (entity:set_body, entity:body)") {
-    TempDir d("victus_script_body");
+    TempDir d("gamut_script_body");
     auto host = make_host(d);
     Scene s;
     const Entity root = s.create("Hero");
@@ -1063,7 +1063,7 @@ return { before = before.height, ok1 = ok1, ok2 = ok2, bad = bad, none = none, f
 }
 
 TEST_CASE("script: eyes API (entity:set_gaze, entity:blink, entity:gaze)") {
-    TempDir d("victus_script_eyes");
+    TempDir d("gamut_script_eyes");
     auto host = make_host(d);
     Scene s;
     const Entity root = s.create("Hero");
@@ -1096,7 +1096,7 @@ return { before = before == nil, ok = ok, b = b, none = none, back = back }
 }
 
 TEST_CASE("script: expression API (entity:set_emotion, entity:emotion, entity:react)") {
-    TempDir d("victus_script_expression");
+    TempDir d("gamut_script_expression");
     auto host = make_host(d);
     Scene s;
     const Entity root = s.create("Hero");
@@ -1130,7 +1130,7 @@ return { before = before == nil, ok = ok, emotion = now.emotion, dominant = now.
 }
 
 TEST_CASE("script: animation playback API") {
-    TempDir d("victus_script_animation");
+    TempDir d("gamut_script_animation");
     d.write("scripts/dancer.luau", R"lua(
 local Dancer = {}
 function Dancer:start()
@@ -1193,7 +1193,7 @@ return { valid = st.valid, clip = st.clip, playing = st.playing, looping = st.lo
 }
 
 TEST_CASE("script: animation controller API") {
-    TempDir d("victus_script_anim_controller");
+    TempDir d("gamut_script_anim_controller");
     d.write("scripts/hero.luau", R"lua(
 local Hero = {}
 function Hero:update(dt)
@@ -1283,7 +1283,7 @@ return { state = h:anim_state(), jump = h:anim_param("jump") }
 }
 
 TEST_CASE("script: entity:anim_events reads the markers of the latest animation update") {
-    TempDir d("victus_script_anim_events");
+    TempDir d("gamut_script_anim_events");
     d.write("scripts/steps.luau", R"lua(
 local Steps = {}
 function Steps:update(dt)
@@ -1330,7 +1330,7 @@ return Steps
 }
 
 TEST_CASE("script: sprite animation API") {
-    TempDir d("victus_script_sprites");
+    TempDir d("gamut_script_sprites");
     d.write("scripts/hero.luau", R"lua(
 local Hero = {}
 function Hero:start()
@@ -1384,7 +1384,7 @@ return { valid = st.valid, clip = st.clip, frame = st.frame, looping = st.loopin
 }
 
 TEST_CASE("script: particle emitter API") {
-    TempDir d("victus_script_particles");
+    TempDir d("gamut_script_particles");
     d.write("scripts/fx.luau", R"lua(
 local Fx = {}
 function Fx:update(dt)
@@ -1428,7 +1428,7 @@ return { reset = reset, none = none.valid, alive = fx:particles().alive }
 }
 
 TEST_CASE("script: scene.effect builds ready-made particle effects (ADR-0348)") {
-    TempDir d("victus_script_effects");
+    TempDir d("gamut_script_effects");
     auto host = make_host(d);
     Scene s;
     auto q = host->eval(R"lua(
@@ -1454,7 +1454,7 @@ return { boom = boom ~= nil, name = boom.name, x = boom.position.x, fire = fire.
 }
 
 TEST_CASE("script: audio one-shots, entity sources and bus control") {
-    TempDir d("victus_script_audio");
+    TempDir d("gamut_script_audio");
     std::vector<float> tone(4800);
     for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = 0.5f * std::sin(static_cast<float>(i) * 0.0576f);
     REQUIRE(audio::write_wav(d.path / "tone.wav", tone.data(), tone.size(), 1, 48000).ok());
@@ -1588,7 +1588,7 @@ return { d.trigger, d.depth, d.attack, d.release, d.gain, audio.ducking("Sfx") =
 }
 
 TEST_CASE("script: in-game UI text, visibility, state and on_click") {
-    TempDir d("victus_script_ui");
+    TempDir d("gamut_script_ui");
     // The menu script sits on the canvas: clicks on its buttons bubble up to it.
     d.write("scripts/menu.luau", R"lua(
 local Menu = {}
@@ -1683,7 +1683,7 @@ return { hovered = st.hovered, x = st.x, w = st.width, clicks = st.clicks, click
 }
 
 TEST_CASE("script: UI widgets report on_value_changed and on_submit; ui_value reads and writes") {
-    TempDir d("victus_script_ui_widgets");
+    TempDir d("gamut_script_ui_widgets");
     d.write("scripts/options.luau", R"lua(
 local Options = {}
 function Options:start()
@@ -1783,7 +1783,7 @@ return { scene.find("Volume"):ui_value(), scene.find("Bar"):ui_value(), scene.fi
 }
 
 TEST_CASE("script: navigation queries and agents (nav.*, set_destination, nav_state)") {
-    TempDir d("victus_script_nav");
+    TempDir d("gamut_script_nav");
     d.write("scripts/walker.luau", R"lua(
 local Walker = {}
 Walker.goal = vector.create(4, 0, 0)
@@ -1870,7 +1870,7 @@ return { active = a.active, moving = a.has_destination, stopped = not b.has_dest
 }
 
 TEST_CASE("script: 2D grid navigation (nav.find_path_2d, NavAgent2D via set_destination)") {
-    TempDir d("victus_script_nav2d");
+    TempDir d("gamut_script_nav2d");
     d.write("scripts/chaser.luau", R"lua(
 local Chaser = {}
 function Chaser:start()
@@ -1928,7 +1928,7 @@ return { moving = a.has_destination, stopped = not c:nav_state().has_destination
 }
 
 TEST_CASE("script: scene.instantiate creates prefab instances whose scripts run") {
-    TempDir d("victus_script_prefab");
+    TempDir d("gamut_script_prefab");
     script::register_components();
     // Build the prefab: a "Coin" root with a spinning script and a "Glow" child light.
     {
@@ -1978,15 +1978,15 @@ return M
 }
 
 TEST_CASE("script: rendering API swaps materials, meshes, colors and sprites") {
-    TempDir d("victus_script_render");
+    TempDir d("gamut_script_render");
     script::register_components();
-    d.write("materials/gold.vmat", R"({"victus_material": 1})");
+    d.write("materials/gold.vmat", R"({"gamut_material": 1})");
     d.write("materials/gold.vmat.meta", R"({"uuid": "7a1e2d3c-4b5a-4978-8a1b-2c3d4e5f6a01", "version": 1})");
     d.write("models/ship.glb", "x");
     d.write("models/ship.glb.meta", R"({"uuid": "7a1e2d3c-4b5a-4978-8a1b-2c3d4e5f6a02", "version": 1})");
     d.write("textures/coin.png", "x");
     d.write("textures/coin.png.meta", R"({"uuid": "7a1e2d3c-4b5a-4978-8a1b-2c3d4e5f6a03", "version": 1})");
-    d.write("materials/raw.vmat", R"({"victus_material": 1})"); // no .meta: not imported
+    d.write("materials/raw.vmat", R"({"gamut_material": 1})"); // no .meta: not imported
     d.write("scripts/render.luau", R"lua(
 local M = {}
 function M:start()
@@ -2069,7 +2069,7 @@ return M
 }
 
 TEST_CASE("script: uv offset, scroll and emissive overrides") {
-    TempDir d("victus_script_overrides");
+    TempDir d("gamut_script_overrides");
     script::register_components();
     gameplay::register_components();
     d.write("scripts/glow.luau", R"lua(
@@ -2108,7 +2108,7 @@ return M
 }
 
 TEST_CASE("script: tilemap painting, queries and coordinates") {
-    TempDir d("victus_script_tilemap");
+    TempDir d("gamut_script_tilemap");
     script::register_components();
     gameplay::register_components();
     tilemap::register_components();
@@ -2177,7 +2177,7 @@ return M
 }
 
 TEST_CASE("script: terrain height, sample and raycast queries") {
-    TempDir d("victus_script_terrain");
+    TempDir d("gamut_script_terrain");
     script::register_components();
     gameplay::register_components();
     terrain::register_components();
@@ -2230,7 +2230,7 @@ return M
 }
 
 TEST_CASE("script: terrain.brush digs, levels and paints a private copy; terrain.reset restores it (ADR-0406)") {
-    TempDir d("victus_script_terrain_edit");
+    TempDir d("gamut_script_terrain_edit");
     script::register_components();
     gameplay::register_components();
     terrain::register_components();
@@ -2318,7 +2318,7 @@ return M
 }
 
 TEST_CASE("script: AI blackboards, perception, noises and Luau behaviour tree tasks") {
-    TempDir d("victus_script_ai");
+    TempDir d("gamut_script_ai");
     script::register_components();
     gameplay::register_components();
     ai::register_components();
@@ -2454,7 +2454,7 @@ return pcall(function() e:bb_set("x", 1) end)
 }
 
 TEST_CASE("script: sequencer playback control, state and on_sequence_event") {
-    TempDir d("victus_script_sequencer");
+    TempDir d("gamut_script_sequencer");
     script::register_components();
     gameplay::register_components();
     sequencer::register_components();
@@ -2529,7 +2529,7 @@ return not e:play_sequence() and not e:seek_sequence(1) and e:sequence_state() =
 }
 
 TEST_CASE("script: root motion API reports world-space travel") {
-    TempDir d("victus_script_root_motion");
+    TempDir d("gamut_script_root_motion");
     auto host = make_host(d);
     auto set = std::make_shared<animation::AnimationSet>();
     set->nodes.push_back({.name = "Hips", .parent = -1, .rest = {}});
@@ -2576,7 +2576,7 @@ return { active = m.active, applied = m.applied, x = m.position.x, z = m.positio
 }
 
 TEST_CASE("script: root motion drives a character controller (docs/ANIMATION.md pattern)") {
-    TempDir d("victus_script_root_motion_cc");
+    TempDir d("gamut_script_root_motion_cc");
     d.write("scripts/player.luau", R"lua(
 local Player = {}
 function Player:start() self.robot = scene.find("Model") end
@@ -2630,7 +2630,7 @@ return Player
 }
 
 TEST_CASE("script: IK targets from Luau (set_ik_target, ik_state, generic set)") {
-    TempDir d("victus_script_ik");
+    TempDir d("gamut_script_ik");
     animation::register_components();
     auto host = make_host(d);
     animation::AnimationSystem anim;
@@ -2686,7 +2686,7 @@ return { enabled = st.enabled, solver = foot:ik_state().solver, none = scene.fin
 }
 
 TEST_CASE("script: animation layer weights (set_anim_layer_weight, anim_layer_weight, anim_controller().layers)") {
-    TempDir d("victus_script_anim_layers");
+    TempDir d("gamut_script_anim_layers");
     auto host = make_host(d);
     auto set = std::make_shared<animation::AnimationSet>();
     set->nodes.push_back({.name = "Hips", .parent = -1, .rest = {}});
@@ -2742,7 +2742,7 @@ return { ok = ok, bad = bad, w = h:anim_layer_weight("Upper"), none = h:anim_lay
 }
 
 TEST_CASE("script: morph target weights (morph_targets, set_morph_weight, morph_weight)") {
-    TempDir d("victus_script_morphs");
+    TempDir d("gamut_script_morphs");
     auto host = make_host(d);
     auto set = std::make_shared<animation::AnimationSet>();
     set->nodes.push_back({.name = "Face", .parent = -1, .rest = {}});
@@ -2826,7 +2826,7 @@ TEST_CASE("script: plugins.call crosses to native plugin functions as JSON") {
 }
 
 TEST_CASE("script: gameplay events, tags, timers, attributes, abilities and items") {
-    TempDir d("victus_script_gameplay");
+    TempDir d("gamut_script_gameplay");
     d.write("scripts/sender.luau", R"lua(
 local S = {}
 function S:start()
@@ -2891,7 +2891,7 @@ return { left = r:timer_left("ping"), tags = #r:tags(), fx = r:effect("burn") ==
 }
 
 TEST_CASE("script: water queries and floating body state") {
-    TempDir d("victus_script_water");
+    TempDir d("gamut_script_water");
     d.write("scripts/float.luau", R"lua(
 local F = {}
 function F:on_event(name, payload, sender)
@@ -2945,7 +2945,7 @@ return { surface = q.surface, depth = q.depth, ny = q.normal.y, cx = q.current.x
 }
 
 TEST_CASE("script: lip sync (speak, is_speaking, speech, stop_speaking)") {
-    TempDir d("victus_script_lipsync");
+    TempDir d("gamut_script_lipsync");
     auto host = make_host(d);
     auto set = std::make_shared<animation::AnimationSet>();
     set->nodes.push_back({.name = "Head", .parent = -1, .rest = {}});
@@ -2991,7 +2991,7 @@ return { speaking = h:is_speaking(), fit = h:speak("Hi", 2) and h:speech().durat
 }
 
 TEST_CASE("script: entity:speak follows a voice clip or the entity's AudioSource (ADR-0395)") {
-    TempDir d("victus_script_lipsync_voice");
+    TempDir d("gamut_script_lipsync_voice");
     // 0.4 s tone, 0.3 s silence, 0.4 s tone at 16 kHz: 1.1 s with two phrases.
     constexpr std::uint32_t rate = 16000;
     std::vector<float> pcm(static_cast<std::size_t>(rate * 1.1));
@@ -3039,7 +3039,7 @@ return { ok = ok, voiced = a.voiced, dur = a.duration, ok2 = ok2, voiced2 = b.vo
 }
 
 TEST_CASE("script: conversations (entity:talk, is_talking, dialogue.get/set/active/stop/check)") {
-    TempDir d("victus_script_dialogue");
+    TempDir d("gamut_script_dialogue");
     auto host = make_host(d);
     gameplay::Simulation sim;
     script::add_script_systems(sim, *host);
@@ -3086,7 +3086,7 @@ return { active = a ~= nil and a.name == "Guard", talking = scene.find("Guard"):
 }
 
 TEST_CASE("script: world.* reports streamed cells and on_cell_loaded/on_cell_unloaded fire (ADR-0472)") {
-    TempDir d("victus_script_world");
+    TempDir d("gamut_script_world");
     world::register_components();
     world::WorldDesc desc;
     desc.name = "Line";
@@ -3182,7 +3182,7 @@ return world.available() and world.name() == "Line"
 }
 
 TEST_CASE("script: a script sends a car to a destination and traffic.* queries the roads (ADR-0473)") {
-    TempDir d("victus_script_traffic");
+    TempDir d("gamut_script_traffic");
     traffic::register_components();
     d.write("scripts/taxi.luau", R"lua(
 local M = {}

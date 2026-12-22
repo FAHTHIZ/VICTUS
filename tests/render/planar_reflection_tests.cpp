@@ -2,13 +2,13 @@
 // Planar water reflections (ADR-0260): the mirrored view with its oblique near plane, the quality
 // presets and the rendering-path report.
 #include "doctest.h"
-#include "victus/render/render_path.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/render_path.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 using math::Vec3;
 using math::Vec4;
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/particles/particles.hpp"
+#include "gamut/particles/particles.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -12,7 +12,7 @@
 #include <functional>
 #include <mutex>
 
-namespace victus::particles {
+namespace gamut::particles {
 
 using math::Aabb;
 using math::Color;
@@ -1563,4 +1563,4 @@ void gather(Scene& scene, std::vector<EmitterView>& out) {
     });
 }
 
-} // namespace victus::particles
+} // namespace gamut::particles

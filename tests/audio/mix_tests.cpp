@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Saved audio mixes (ADR-0458): JSON round trip, validation, and capture/apply on a real engine.
 #include "doctest.h"
-#include "victus/audio/mix.hpp"
+#include "gamut/audio/mix.hpp"
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("audio mix: default mix writes an empty object and reads back") {
     const audio::Mix def;

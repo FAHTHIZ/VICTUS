@@ -1,11 +1,11 @@
 {
-  "title": "Your first 2D game in VICTUS",
+  "title": "Your first 2D game in Gamut",
   "template": "2d",
   "voice": "charon",
   "poster": 66.0,
   "segments": [
     {
-      "text": "Welcome to VICTUS. In the next two minutes, we will build a small 2D platformer from an empty scene, without writing a single line of code.",
+      "text": "Welcome to Gamut. In the next two minutes, we will build a small 2D platformer from an empty scene, without writing a single line of code.",
       "actions": [
         [
           0,

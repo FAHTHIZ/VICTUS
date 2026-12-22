@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC human generator (ADR-0423): gzip, MakeHuman targets, macro weighting, detail
+// Gamut MIMIC human generator (ADR-0423): gzip, MakeHuman targets, macro weighting, detail
 // modifiers, .mhm round trips, and real characters built from the vendored hm08 base mesh.
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <numeric>
 
-using namespace victus;
-using namespace victus::human;
+using namespace gamut;
+using namespace gamut::human;
 using math::Vec3;
 
 namespace {
 
-const fs::Path kDir = VICTUS_MAKEHUMAN_DIR;
+const fs::Path kDir = GAMUT_MAKEHUMAN_DIR;
 
 float weight_of(const std::vector<WeightedTarget>& ts, std::string_view name) {
     for (const auto& t : ts)

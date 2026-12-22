@@ -3,14 +3,14 @@
 // stream in place of the sky ambient, a CPU bake darkens the floor next to an object, and meshes
 // without a lightmap (or a scene without one) render exactly as before.
 #include "gpu_fixture.hpp"
-#include "victus/render/lightmap.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/lightmap.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 
@@ -38,7 +38,7 @@ RenderSettings plain_settings() {
 } // namespace
 
 TEST_CASE("gpu: lightmapped meshes take ambient light from the baked atlas") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -130,7 +130,7 @@ TEST_CASE("gpu: lightmapped meshes take ambient light from the baked atlas") {
 }
 
 TEST_CASE("gpu: directional lightmaps let normal maps shade baked light (ADR-0130)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -219,7 +219,7 @@ TEST_CASE("gpu: directional lightmaps let normal maps shade baked light (ADR-013
 }
 
 TEST_CASE("gpu: the baked shadowmask shades static sun shadows beyond the shadow distance (ADR-0131)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -300,7 +300,7 @@ TEST_CASE("gpu: the baked shadowmask shades static sun shadows beyond the shadow
 }
 
 TEST_CASE("gpu: congruent lightmapped copies share one mesh and batch (ADR-0135)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -402,7 +402,7 @@ TEST_CASE("gpu: congruent lightmapped copies share one mesh and batch (ADR-0135)
 }
 
 TEST_CASE("gpu: probe sun occlusion shadows dynamic objects beyond the shadow distance (ADR-0136)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

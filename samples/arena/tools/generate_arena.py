@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Builds the Robot Arena sample from a fresh VICTUS 3D template project.
+"""Builds the Robot Arena sample from a fresh Gamut 3D template project.
 
-    victus new /tmp/arena_template --template 3d
+    gamut new /tmp/arena_template --template 3d
     python3 samples/arena/tools/generate_arena.py /tmp/arena_template samples/arena
 
 Copies the template's art (the Orion and Nova starter characters, ground texture and material, energy shader, impact
 sound, HUD script) with their .meta files so asset UUIDs stay stable, reuses the template's
 Player, Sun, Environment and HUD entities, and writes the arena level, the enemy robot and
-health orb prefabs, scenes/main.vscene, scenes/autoplay.vscene and victus.project. The
+health orb prefabs, scenes/main.vscene, scenes/autoplay.vscene and gamut.project. The
 hand-written game scripts in assets/scripts are left untouched. UUIDs are derived from names
 (uuid5) so regenerating produces identical files.
 """
@@ -129,7 +129,7 @@ def write_json(path, data):
 def write_meta(path, guid):
     meta = Path(str(path) + ".meta")
     if not meta.exists():
-        write_json(meta, {"victus_meta": 1, "uuid": guid, "importer": ""})
+        write_json(meta, {"gamut_meta": 1, "uuid": guid, "importer": ""})
 
 
 def main():
@@ -138,7 +138,7 @@ def main():
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
     a_src, a_dst = src / "assets", dst / "assets"
 
-    for rel in ["models/characters/victus_orion.glb", "models/characters/victus_nova.glb", "materials/ground.vmat", "shaders/energy.vshader", "textures/ground_grid.png",
+    for rel in ["models/characters/gamut_orion.glb", "models/characters/gamut_nova.glb", "materials/ground.vmat", "shaders/energy.vshader", "textures/ground_grid.png",
                 "audio/impact.wav", "scripts/hud.luau"]:
         for suffix in ["", ".meta"]:
             # Newer templates leave some .meta files to the editor: keep the sample's own then.
@@ -298,7 +298,7 @@ def main():
                 mr["visible"] = part <= 3
             mr["base_color"] = [c * t for c, t in zip(mr["base_color"], (0.85, 0.16, 0.12, 1))]
     write_json(a_dst / "prefabs/enemy_robot.vprefab",
-               {"format": "victus.prefab", "version": 1, "name": "Enemy Robot", "entities": enemy})
+               {"format": "gamut.prefab", "version": 1, "name": "Enemy Robot", "entities": enemy})
     write_meta(a_dst / "prefabs/enemy_robot.vprefab", uid("prefab/enemy_robot"))
 
     gem = copy.deepcopy(by_name(ents, "Floating Gem"))
@@ -308,18 +308,18 @@ def main():
     gem["components"]["Oscillator"]["amplitude"] = [0, 0.25, 0]
     gem["components"]["Oscillator"]["frequency"] = 0.8
     write_json(a_dst / "prefabs/health_orb.vprefab",
-               {"format": "victus.prefab", "version": 1, "name": "Health Orb", "entities": [gem]})
+               {"format": "gamut.prefab", "version": 1, "name": "Health Orb", "entities": [gem]})
     write_meta(a_dst / "prefabs/health_orb.vprefab", uid("prefab/health_orb"))
 
     # ---- project -----------------------------------------------------------------------------
-    project = json.loads((src / "victus.project").read_text())
+    project = json.loads((src / "gamut.project").read_text())
     project["name"] = "Robot Arena"
     project.pop("template", None)
     actions = [a for a in project["input"]["actions"] if a["name"] not in ("fire", "interact", "pause")]
     actions += [{"name": "attack", "bindings": ["Mouse0", "J", "Pad.West", "Pad.RightTrigger"]},
                 {"name": "restart", "bindings": ["R", "Pad.Start"]}]
     project["input"]["actions"] = actions
-    write_json(dst / "victus.project", project)
+    write_json(dst / "gamut.project", project)
 
 
 if __name__ == "__main__":

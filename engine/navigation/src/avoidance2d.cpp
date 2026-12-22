@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reciprocal collision avoidance for 2D agents (ADR-0495). See avoidance2d.hpp.
-#include "victus/navigation/avoidance2d.hpp"
+#include "gamut/navigation/avoidance2d.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
 
-namespace victus::navigation {
+namespace gamut::navigation {
 
 namespace {
 
@@ -220,4 +220,4 @@ void solve_avoidance_2d(std::span<const Avoidance2DAgent> agents, const Avoidanc
     if (stats) *stats = st;
 }
 
-} // namespace victus::navigation
+} // namespace gamut::navigation

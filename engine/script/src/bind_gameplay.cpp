@@ -3,14 +3,14 @@
 // effects, abilities and inventories.
 #include "script_internal.hpp"
 
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/water.hpp"
 
 #include <algorithm>
 #include <string>
 #include <string_view>
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 namespace {
 
@@ -315,10 +315,10 @@ int entity_give_item(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail
 
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 // ---- water (ADR-0095) ----
 
@@ -375,4 +375,4 @@ int entity_water_state(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

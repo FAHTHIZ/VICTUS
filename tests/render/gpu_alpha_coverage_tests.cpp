@@ -5,13 +5,13 @@
 // surface vanishes; with coverage-preserving mips (render::preserve_alpha_coverage) it keeps about
 // half or more of the close-up's coverage at every distance.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -37,7 +37,7 @@ Image speckles(std::uint32_t size) {
 } // namespace
 
 TEST_CASE("gpu alpha coverage: cutout surfaces keep their coverage when zoomed out") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

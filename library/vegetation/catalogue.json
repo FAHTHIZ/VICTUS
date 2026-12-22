@@ -1,12 +1,12 @@
 {
-  "format": "victus-vegetation-pack",
+  "format": "gamut-vegetation-pack",
   "version": 1,
   "licence": "CC0-1.0",
   "status": "starter-assets",
-  "note": "Original CC0 OBJ starter meshes are also published in the first-party VICTUS Asset Store catalogue and can be installed into a project for the existing OBJ importer. SVG cards remain source artwork pending raster/texture import support. These are starter/blockout assets, not final photoreal production vegetation or runtime species integration.",
+  "note": "Original CC0 OBJ starter meshes are also published in the first-party Gamut Asset Store catalogue and can be installed into a project for the existing OBJ importer. SVG cards remain source artwork pending raster/texture import support. These are starter/blockout assets, not final photoreal production vegetation or runtime species integration.",
   "assets": [
     {
-      "id": "victus_veg_grass_tuft",
+      "id": "gamut_veg_grass_tuft",
       "name": "Grass Tuft (Starter)",
       "type": "model",
       "format": "obj",
@@ -19,7 +19,7 @@
         0.29
       ],
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "grass",
         "ground-cover",
@@ -28,7 +28,7 @@
       ]
     },
     {
-      "id": "victus_veg_fern_starter",
+      "id": "gamut_veg_fern_starter",
       "name": "Fern (Starter)",
       "type": "model",
       "format": "obj",
@@ -41,7 +41,7 @@
         0.38
       ],
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "fern",
         "understory",
@@ -49,7 +49,7 @@
       ]
     },
     {
-      "id": "victus_veg_sapling_starter",
+      "id": "gamut_veg_sapling_starter",
       "name": "Broadleaf Sapling (Starter)",
       "type": "model",
       "format": "obj",
@@ -62,7 +62,7 @@
         0.9
       ],
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "sapling",
         "tree",
@@ -70,7 +70,7 @@
       ]
     },
     {
-      "id": "victus_veg_grass_card",
+      "id": "gamut_veg_grass_card",
       "name": "Grass Card (2D)",
       "type": "sprite-source",
       "format": "svg",
@@ -78,7 +78,7 @@
       "representation": "2d-card",
       "category": "ground-cover",
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "grass",
         "card",
@@ -86,7 +86,7 @@
       ]
     },
     {
-      "id": "victus_veg_fern_card",
+      "id": "gamut_veg_fern_card",
       "name": "Fern Card (2D)",
       "type": "sprite-source",
       "format": "svg",
@@ -94,7 +94,7 @@
       "representation": "2d-card",
       "category": "fern",
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "fern",
         "card",
@@ -102,7 +102,7 @@
       ]
     },
     {
-      "id": "victus_veg_broadleaf_card",
+      "id": "gamut_veg_broadleaf_card",
       "name": "Broadleaf Card (2D)",
       "type": "sprite-source",
       "format": "svg",
@@ -110,7 +110,7 @@
       "representation": "2d-card",
       "category": "broadleaf",
       "licence": "CC0-1.0",
-      "author": "VICTUS",
+      "author": "Gamut",
       "tags": [
         "broadleaf",
         "card",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "sprite_art.hpp"
 
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <functional>
 
-namespace victus::project::detail {
+namespace gamut::project::detail {
 namespace {
 
 struct Rgba {
@@ -285,4 +285,4 @@ const char* nocode_sprite_uuid(const char* name) {
     return nullptr;
 }
 
-} // namespace victus::project::detail
+} // namespace gamut::project::detail

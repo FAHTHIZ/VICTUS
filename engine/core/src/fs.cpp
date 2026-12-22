@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/pack.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/pack.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -38,7 +38,7 @@
 #include <unistd.h>
 #endif
 
-namespace victus::fs {
+namespace gamut::fs {
 
 namespace {
 
@@ -402,7 +402,7 @@ Result<bool> write_text_if_absent(const Path& path, std::string_view text) {
         return false;
     }
     // No hard links here (FAT, some network shares): best effort.
-    VICTUS_TRY_STATUS(swap_in(*tmp, path));
+    GAMUT_TRY_STATUS(swap_in(*tmp, path));
     return true;
 }
 
@@ -446,7 +446,7 @@ Status write_safely(const Path& path, std::string_view bytes, const SafeWriteOpt
         if (!ok) {
             // Never overwrite or rotate a file we could not verify: keep it for inspection.
             std::filesystem::rename(path, damaged_path(path), ec);
-            VICTUS_LOG_WARN("fs", "'{}' failed validation ({}); kept as '{}'", path.string(), ok.error().message,
+            GAMUT_LOG_WARN("fs", "'{}' failed validation ({}); kept as '{}'", path.string(), ok.error().message,
                             damaged_path(path).filename().string());
         } else if (keep > 0) {
             std::filesystem::remove(history_path(path, keep), ec);
@@ -488,7 +488,7 @@ Result<Recovered> read_with_recovery(const Path& path, const Validator& validate
             out.bytes = std::move(text).value();
             out.generation = g;
             if (g > 0)
-                VICTUS_LOG_WARN("fs", "'{}' recovered from generation {} ({})", path.string(), g,
+                GAMUT_LOG_WARN("fs", "'{}' recovered from generation {} ({})", path.string(), g,
                                 out.rejected.empty() ? std::string("current file missing") : out.rejected.front());
             return out;
         }
@@ -572,14 +572,14 @@ Path executable_dir() { return executable_path().parent_path(); }
 
 Path user_data_dir() {
 #if defined(_WIN32)
-    if (const char* appdata = std::getenv("APPDATA")) return Path(appdata) / "VICTUS";
+    if (const char* appdata = std::getenv("APPDATA")) return Path(appdata) / "Gamut";
 #elif defined(__APPLE__)
-    if (const char* home = std::getenv("HOME")) return Path(home) / "Library" / "Application Support" / "VICTUS";
+    if (const char* home = std::getenv("HOME")) return Path(home) / "Library" / "Application Support" / "Gamut";
 #else
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) return Path(xdg) / "victus";
-    if (const char* home = std::getenv("HOME")) return Path(home) / ".config" / "victus";
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) return Path(xdg) / "gamut";
+    if (const char* home = std::getenv("HOME")) return Path(home) / ".config" / "gamut";
 #endif
-    return std::filesystem::temp_directory_path() / "victus";
+    return std::filesystem::temp_directory_path() / "gamut";
 }
 
-} // namespace victus::fs
+} // namespace gamut::fs

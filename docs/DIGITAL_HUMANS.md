@@ -1,14 +1,14 @@
 # Digital Humans and Character Fidelity
 
-Status: active major engine initiative. The framework is named **VICTUS MIMIC**. This is not a small rendering polish task.
+Status: active major engine initiative. The framework is named **Gamut MIMIC**. This is not a small rendering polish task.
 
-VICTUS's direction includes photorealistic characters that remain convincing in motion, conversation, close-ups, changing light, and player interaction. The engine needs a substantial, integrated character-technology programme. The goal is not to copy proprietary RE ENGINE implementation, but to study published techniques and build an original, maintainable system suited to VICTUS's renderer, asset pipeline, Studio, and hardware targets.
+Gamut's direction includes photorealistic characters that remain convincing in motion, conversation, close-ups, changing light, and player interaction. The engine needs a substantial, integrated character-technology programme. The goal is not to copy proprietary RE ENGINE implementation, but to study published techniques and build an original, maintainable system suited to Gamut's renderer, asset pipeline, Studio, and hardware targets.
 
-## VICTUS MIMIC
+## Gamut MIMIC
 
-**MIMIC** is the umbrella name for VICTUS's complete digital-human technology: character appearance, grooming, facial performance, eyes, animation, behaviour, and the authoring/runtime tools that connect them. It is not merely a character creator or a collection of cosmetic effects. Keep the public-facing name consistent as **VICTUS MIMIC**; subsystem names may use clear descriptive labels such as Hair/Groom, Face, Eyes, Motion, and Behaviour. Do not introduce competing branded names for individual subsystems without a deliberate naming decision.
+**MIMIC** is the umbrella name for Gamut's complete digital-human technology: character appearance, grooming, facial performance, eyes, animation, behaviour, and the authoring/runtime tools that connect them. It is not merely a character creator or a collection of cosmetic effects. Keep the public-facing name consistent as **Gamut MIMIC**; subsystem names may use clear descriptive labels such as Hair/Groom, Face, Eyes, Motion, and Behaviour. Do not introduce competing branded names for individual subsystems without a deliberate naming decision.
 
-## Existing VICTUS foundations
+## Existing Gamut foundations
 
 The current codebase already provides useful building blocks:
 
@@ -27,7 +27,7 @@ These are foundations, not a finished digital-human solution. A generic morph ta
 
 **Progress (2026-12-18):** audit done (no strand code existed; hair is ADR-0232 cards). Groom foundation landed as `engine/groom` (ADR-0367, [GROOM.md](GROOM.md)), guide simulation (ADR-0368) and strand rendering with hair shading (ADR-0369). Scene integration, LOD fallbacks, Studio and validation are open.
 
-**Immediate engineering priority for VICTUS MIMIC.** Build one reusable, first-class grooming system rather than treating hair as an ordinary static mesh or implementing separate one-off effects. The same groom representation, authoring pipeline, rendering technology, and quality controls must support scalp hair, eyebrows, eyelashes, moustaches, beards, sideburns, and body hair (including fine/short hair where appropriate). These are different groom regions and presets over a shared system, not unrelated features.
+**Immediate engineering priority for Gamut MIMIC.** Build one reusable, first-class grooming system rather than treating hair as an ordinary static mesh or implementing separate one-off effects. The same groom representation, authoring pipeline, rendering technology, and quality controls must support scalp hair, eyebrows, eyelashes, moustaches, beards, sideburns, and body hair (including fine/short hair where appropriate). These are different groom regions and presets over a shared system, not unrelated features.
 
 - Define an artist-authored groom/strand asset workflow, including import, validation, preview, editing metadata, and reproducible cooking.
 - Support strand guides, clumps, interpolation, density controls, root attachment, scalp masks, length, width, colour variation, and groom LOD generation.
@@ -96,7 +96,7 @@ Progress: the `Expression` component (ADR-0364, [ANIMATION.md](ANIMATION.md#expr
 
 ## Performance and scalability requirements
 
-The system must support VICTUS's 2D-to-photoreal direction and low-end hardware goals. Use quality tiers and significance budgets for hair, face, and eyes. High-end hardware may use dense strands and richer skin/eye shading; lower tiers should use cheaper hair representations, fewer simulated guides, reduced facial update rates at distance, and simpler shading. Keep close-up characters high quality and avoid abrupt LOD popping.
+The system must support Gamut's 2D-to-photoreal direction and low-end hardware goals. Use quality tiers and significance budgets for hair, face, and eyes. High-end hardware may use dense strands and richer skin/eye shading; lower tiers should use cheaper hair representations, fewer simulated guides, reduced facial update rates at distance, and simpler shading. Keep close-up characters high quality and avoid abrupt LOD popping.
 
 Animation, hair simulation, eye behaviour, and facial evaluation should be scheduled according to visibility, distance, screen size, importance, and interaction state. Provide deterministic or controllable update modes where replay, networking, or testing requires them.
 

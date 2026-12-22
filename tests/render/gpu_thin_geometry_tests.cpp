@@ -4,13 +4,13 @@
 // wide. Measures per-row coverage ("energy", in pixels) and continuity (rows where it shows at all)
 // without and with TAA, and checks that mesh LOD selection does not thin it further.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -45,7 +45,7 @@ Coverage measure(const std::vector<std::uint8_t>& px) {
 } // namespace
 
 TEST_CASE("gpu thin geometry: sub-pixel poles keep their coverage") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

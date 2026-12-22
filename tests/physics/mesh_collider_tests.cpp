@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Convex-hull and triangle-mesh colliders: geometry sources (procedural meshes, providers),
 // shared shape building, scaling, the dynamic-mesh fallback, invalidation and debug lines.
-#include "victus/physics/physics.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <cmath>
 #include <thread>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

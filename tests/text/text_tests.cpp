@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Text shaping and bidirectional layout tests (ADR-0224): Bengali conjuncts, Arabic joining,
 // mixed-direction reordering, font fallback, wrapping, carets, atlas and hostile input.
-#include "victus/text/text.hpp"
+#include "gamut/text/text.hpp"
 
 #include <doctest.h>
 
@@ -15,13 +15,13 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
-using namespace victus::text;
+using namespace gamut;
+using namespace gamut::text;
 
 namespace {
 
 std::vector<std::uint8_t> read_file(const std::string& rel) {
-    std::ifstream in(std::string(VICTUS_SOURCE_DIR) + "/" + rel, std::ios::binary);
+    std::ifstream in(std::string(GAMUT_SOURCE_DIR) + "/" + rel, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
@@ -425,7 +425,7 @@ namespace stdfs = std::filesystem;
 
 // A fresh folder of fonts: name -> repository font file copied under that name.
 stdfs::path font_dir(const char* tag, std::initializer_list<std::pair<const char*, const char*>> files) {
-    const stdfs::path dir = stdfs::temp_directory_path() / (std::string("victus_sysfonts_") + tag);
+    const stdfs::path dir = stdfs::temp_directory_path() / (std::string("gamut_sysfonts_") + tag);
     std::error_code ec;
     stdfs::remove_all(dir, ec);
     stdfs::create_directories(dir / "nested", ec);
@@ -434,7 +434,7 @@ stdfs::path font_dir(const char* tag, std::initializer_list<std::pair<const char
             std::ofstream(dir / name, std::ios::binary) << std::string(256, '\xAB'); // not a font
             continue;
         }
-        stdfs::copy_file(stdfs::path(VICTUS_SOURCE_DIR) / src, dir / name, ec);
+        stdfs::copy_file(stdfs::path(GAMUT_SOURCE_DIR) / src, dir / name, ec);
         REQUIRE_FALSE(ec);
     }
     return dir;
@@ -514,13 +514,13 @@ TEST_CASE("system fonts: the loaded-face budget is respected (ADR-0498)") {
 }
 
 TEST_CASE("system fonts: Font::create_from_file rejects what it cannot use") {
-    CHECK_FALSE(Font::create_from_file("/nonexistent/victus.ttf").ok());
+    CHECK_FALSE(Font::create_from_file("/nonexistent/gamut.ttf").ok());
     const auto dir = font_dir("files", {{"bad.ttf", nullptr}, {"Inter.ttf", "third_party/fonts/inter/Inter-Medium.ttf"}});
     CHECK_FALSE(Font::create_from_file((dir / "bad.ttf").string()).ok());
     CHECK(Font::create_from_file((dir / "Inter.ttf").string()).ok());
     CHECK_FALSE(Font::create_from_file((dir / "Inter.ttf").string(), 3).ok()); // no such face
     CHECK(Font::face_count((dir / "Inter.ttf").string()) == 1);
-    CHECK(Font::face_count("/nonexistent/victus.ttf") == 0);
+    CHECK(Font::face_count("/nonexistent/gamut.ttf") == 0);
 }
 
 TEST_CASE("system fonts: installed fonts on this machine (informational)") {

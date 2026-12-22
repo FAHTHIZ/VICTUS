@@ -2,26 +2,26 @@
 // In-editor clients of a hosted play session (NetPlaySettings::editor_clients). Each one is a
 // complete client machine: its own copy of the authored scene, script host, physics, animation,
 // particles and navigation, joined to the editor's listen server over UDP loopback with the
-// session's key and password, exactly like `victus run --connect`. The viewport, hierarchy and
+// session's key and password, exactly like `gamut run --connect`. The viewport, hierarchy and
 // inspector show the viewed peer's world (set_view_peer) and only that peer gets the keyboard.
 #include "editor_client.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/procgen/city.hpp"
-#include "victus/traffic/traffic.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/script/script.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/traffic/traffic.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
 
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 
 std::size_t Editor::editor_client_count() const noexcept { return play_clients_.size(); }
@@ -164,4 +164,4 @@ void Editor::stop_editor_clients() {
     view_peer_ = 0;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

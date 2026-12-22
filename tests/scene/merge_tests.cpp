@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Three-way merge of VICTUS JSON documents (ADR-0578): entities matched by uuid, field-level
+// Three-way merge of Gamut JSON documents (ADR-0578): entities matched by uuid, field-level
 // conflicts, string sets, hierarchy repair and a scene round trip through the Scene API.
 #include "doctest.h"
-#include "victus/scene/merge.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/merge.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <string>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 using math::Vec3;
 
@@ -42,7 +42,7 @@ std::vector<std::string> uuids(const Value& doc) {
 }
 
 constexpr const char* kBase = R"({
-  "format": "victus.scene", "version": 1, "name": "Level",
+  "format": "gamut.scene", "version": 1, "name": "Level",
   "entities": [
     {"uuid": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Camera",
      "components": {"Transform": {"position": [0, 2, 10], "scale": [1, 1, 1]}, "Camera": {"fov_y": 60}}},
@@ -74,7 +74,7 @@ TEST_CASE("merge: different fields of one entity and different entities merge cl
     // Ours moves the player and changes the camera fov; theirs renames the player, scales it,
     // adds a light and deletes the crate.
     Value ours = parse(R"({
-  "format": "victus.scene", "version": 1, "name": "Level",
+  "format": "gamut.scene", "version": 1, "name": "Level",
   "entities": [
     {"uuid": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Camera",
      "components": {"Transform": {"position": [0, 2, 10], "scale": [1, 1, 1]}, "Camera": {"fov_y": 75}}},
@@ -84,7 +84,7 @@ TEST_CASE("merge: different fields of one entity and different entities merge cl
      "components": {"Transform": {"position": [1, 0, 0], "scale": [1, 1, 1]}}}
   ]})");
     Value theirs = parse(R"({
-  "format": "victus.scene", "version": 1, "name": "Level",
+  "format": "gamut.scene", "version": 1, "name": "Level",
   "entities": [
     {"uuid": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Camera",
      "components": {"Transform": {"position": [0, 2, 10], "scale": [1, 1, 1]}, "Camera": {"fov_y": 60}}},
@@ -130,7 +130,7 @@ TEST_CASE("merge: same field changed on both sides is a conflict with a readable
     CHECK(entity(t.merged, "aaaaaaaa-0000-0000-0000-000000000002")->operator[]("components")["Transform"]["position"] ==
           parse("[0, 0, 9]"));
     const Value report = merge_report(t);
-    CHECK(report["format"].as_string() == "victus.merge_report");
+    CHECK(report["format"].as_string() == "gamut.merge_report");
     CHECK(report["conflicts"][0]["kept"].as_string() == "theirs");
 }
 
@@ -167,13 +167,13 @@ TEST_CASE("merge: a child added under an entity the other side deleted moves to 
 }
 
 TEST_CASE("merge: parents stay before children when the other side re-parents") {
-    const Value base = parse(R"({"format": "victus.prefab", "entities": [
+    const Value base = parse(R"({"format": "gamut.prefab", "entities": [
         {"uuid": "r", "name": "Root"}, {"uuid": "a", "name": "A", "parent": "r"}]})");
     // Theirs adds B as a root at the end; ours moves A under B? B only exists in theirs, so
     // ours instead adds C under A while theirs makes A a child of a new B appended at the end.
-    const Value ours = parse(R"({"format": "victus.prefab", "entities": [
+    const Value ours = parse(R"({"format": "gamut.prefab", "entities": [
         {"uuid": "r", "name": "Root"}, {"uuid": "a", "name": "A", "parent": "r"}, {"uuid": "c", "name": "C", "parent": "a"}]})");
-    const Value theirs = parse(R"({"format": "victus.prefab", "entities": [
+    const Value theirs = parse(R"({"format": "gamut.prefab", "entities": [
         {"uuid": "r", "name": "Root"}, {"uuid": "a", "name": "A", "parent": "b"}, {"uuid": "b", "name": "B", "parent": "r"}]})");
     MergeResult r = merge(base, ours, theirs);
     CHECK(r.clean());
@@ -186,20 +186,20 @@ TEST_CASE("merge: parents stay before children when the other side re-parents") 
 }
 
 TEST_CASE("merge: reordering on one side is kept; additions follow their neighbour") {
-    const Value base = parse(R"({"format": "victus.anim", "states": [{"name": "Idle"}, {"name": "Walk"}, {"name": "Run"}]})");
-    const Value ours = parse(R"({"format": "victus.anim", "states": [{"name": "Run"}, {"name": "Idle"}, {"name": "Walk"}]})");
+    const Value base = parse(R"({"format": "gamut.anim", "states": [{"name": "Idle"}, {"name": "Walk"}, {"name": "Run"}]})");
+    const Value ours = parse(R"({"format": "gamut.anim", "states": [{"name": "Run"}, {"name": "Idle"}, {"name": "Walk"}]})");
     const Value theirs = parse(
-        R"({"format": "victus.anim", "states": [{"name": "Idle"}, {"name": "Jump"}, {"name": "Walk"}, {"name": "Run", "speed": 2}]})");
+        R"({"format": "gamut.anim", "states": [{"name": "Idle"}, {"name": "Jump"}, {"name": "Walk"}, {"name": "Run", "speed": 2}]})");
     MergeResult r = merge(base, ours, theirs);
     CHECK(r.clean());
     CHECK(r.merged["states"] == parse(R"([{"name": "Run", "speed": 2}, {"name": "Idle"}, {"name": "Jump"}, {"name": "Walk"}])"));
 }
 
 TEST_CASE("merge: prefab overrides merge by component and field") {
-    const Value base = parse(R"({"format": "victus.scene", "overrides": [{"component": "Transform", "field": "position"}]})");
-    const Value ours = parse(R"({"format": "victus.scene", "overrides": [{"component": "Transform", "field": "position"},
+    const Value base = parse(R"({"format": "gamut.scene", "overrides": [{"component": "Transform", "field": "position"}]})");
+    const Value ours = parse(R"({"format": "gamut.scene", "overrides": [{"component": "Transform", "field": "position"},
         {"component": "Light", "field": "intensity"}]})");
-    const Value theirs = parse(R"({"format": "victus.scene", "overrides": [{"component": "Transform", "field": "position"},
+    const Value theirs = parse(R"({"format": "gamut.scene", "overrides": [{"component": "Transform", "field": "position"},
         {"component": "MeshRenderer", "field": "material"}]})");
     MergeResult r = merge(base, ours, theirs);
     CHECK(r.clean());
@@ -207,22 +207,22 @@ TEST_CASE("merge: prefab overrides merge by component and field") {
 }
 
 TEST_CASE("merge: both added without a base, different formats and bad input") {
-    const Value a = parse(R"({"format": "victus.scene", "name": "A"})");
-    const Value b = parse(R"({"format": "victus.scene", "name": "B"})");
+    const Value a = parse(R"({"format": "gamut.scene", "name": "A"})");
+    const Value b = parse(R"({"format": "gamut.scene", "name": "B"})");
     MergeResult r = merge(Value(), a, b);
     REQUIRE(r.conflicts.size() == 1);
     CHECK(r.conflicts[0].kind == MergeConflictKind::BothAdded);
     CHECK(r.conflicts[0].path == "name");
 
-    CHECK_FALSE(merge_documents(Value(), a, parse(R"({"format": "victus.material"})")));
+    CHECK_FALSE(merge_documents(Value(), a, parse(R"({"format": "gamut.material"})")));
     CHECK_FALSE(merge_documents(Value(), Value(3), a));
     CHECK_FALSE(merge_documents(parse("[1]"), a, a));
 }
 
 TEST_CASE("merge: conflicting re-parents form no cycle in the result") {
-    const Value base = parse(R"({"format": "victus.scene", "entities": [{"uuid": "x", "name": "X"}, {"uuid": "y", "name": "Y"}]})");
-    const Value ours = parse(R"({"format": "victus.scene", "entities": [{"uuid": "x", "name": "X", "parent": "y"}, {"uuid": "y", "name": "Y"}]})");
-    const Value theirs = parse(R"({"format": "victus.scene", "entities": [{"uuid": "x", "name": "X"}, {"uuid": "y", "name": "Y", "parent": "x"}]})");
+    const Value base = parse(R"({"format": "gamut.scene", "entities": [{"uuid": "x", "name": "X"}, {"uuid": "y", "name": "Y"}]})");
+    const Value ours = parse(R"({"format": "gamut.scene", "entities": [{"uuid": "x", "name": "X", "parent": "y"}, {"uuid": "y", "name": "Y"}]})");
+    const Value theirs = parse(R"({"format": "gamut.scene", "entities": [{"uuid": "x", "name": "X"}, {"uuid": "y", "name": "Y", "parent": "x"}]})");
     MergeResult r = merge(base, ours, theirs);
     CHECK_FALSE(r.clean());
     // Whatever was kept, loading needs every parent to appear before its child.
@@ -270,11 +270,11 @@ TEST_CASE("merge: scenes edited through the Scene API merge and load") {
 }
 
 TEST_CASE("merge: two-way diff names added, removed and changed entities (ADR-0580)") {
-    const Value before = parse(R"({"format":"victus.scene","version":3,"settings":{"gravity":-9.8},
+    const Value before = parse(R"({"format":"gamut.scene","version":3,"settings":{"gravity":-9.8},
       "entities":[{"uuid":"aaaaaaaa-1","name":"Player","components":{"Transform":{"position":[0,0,0]}}},
                   {"uuid":"bbbbbbbb-2","name":"Enemy"},
                   {"uuid":"cccccccc-3","name":"Old"}]})");
-    const Value after = parse(R"({"format":"victus.scene","version":3,"settings":{"gravity":-9.8,"fog":true},
+    const Value after = parse(R"({"format":"gamut.scene","version":3,"settings":{"gravity":-9.8,"fog":true},
       "entities":[{"uuid":"bbbbbbbb-2","name":"Enemy"},
                   {"uuid":"aaaaaaaa-1","name":"Hero","components":{"Transform":{"position":[1,0,0]},"Rigidbody":{}}},
                   {"uuid":"dddddddd-4","name":"Sun"}]})");

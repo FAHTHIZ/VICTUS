@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/scene.hpp"
 
-#include "victus/scene/prefab.hpp"
+#include "gamut/scene/prefab.hpp"
 
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -11,7 +11,7 @@
 #include <cstring>
 #include <format>
 
-namespace victus::scene {
+namespace gamut::scene {
 
 const char* render_layer_name(RenderLayer layer) {
     switch (layer) {
@@ -381,7 +381,7 @@ Scene::Scene() { (void)SerializerRegistry::instance(); }
 
 Entity Scene::create(std::string_view entity_name, Entity parent_entity, Uuid id) {
     if (id.is_nil()) id = Uuid::generate();
-    VICTUS_VERIFY(!by_uuid_.contains(id), "duplicate entity uuid");
+    GAMUT_VERIFY(!by_uuid_.contains(id), "duplicate entity uuid");
     const Entity e = world_.create();
     world_.add<Id>(e, id);
     world_.add<Name>(e, std::string(entity_name));
@@ -395,7 +395,7 @@ Entity Scene::create(std::string_view entity_name, Entity parent_entity, Uuid id
 void Scene::link_child(Entity p, Entity child) {
     ++hierarchy_version_;
     Hierarchy* h = world_.get<Hierarchy>(child);
-    VICTUS_ASSERT(h, "scene entity without Hierarchy");
+    GAMUT_ASSERT(h, "scene entity without Hierarchy");
     h->parent = p;
     h->next_sibling = kNullEntity;
     Entity* first = &first_root_;
@@ -672,7 +672,7 @@ static_assert(std::is_trivially_copyable_v<Transform> && sizeof(Transform) == 10
 
 void Scene::update_transforms() {
     // Unity's TransformHierarchy keeps transforms of one hierarchy packed in parent-first order
-    // with dirty bits set by its setters. VICTUS exposes Transform as a plain mutable component,
+    // with dirty bits set by its setters. Gamut exposes Transform as a plain mutable component,
     // so change detection compares each local value with the snapshot that produced the cached
     // world matrix; the packed order and pointers are cached until the structure changes.
     if (flat_hierarchy_version_ != hierarchy_version_) rebuild_transform_order();
@@ -746,7 +746,7 @@ Value Scene::save_subtree(Entity e) const {
 
 Value Scene::save() const {
     Value doc = Value::object();
-    doc.set("format", "victus.scene");
+    doc.set("format", "gamut.scene");
     doc.set("version", kSceneFormatVersion);
     doc.set("name", name);
     Value entities = Value::array();
@@ -810,7 +810,7 @@ Status Scene::load_components(Entity e, const Value& comps) {
     if (!comps.is_object()) return bad("entity components must be an object");
     const auto& registry = SerializerRegistry::instance();
     Value migrated = comps;
-    VICTUS_TRY_STATUS(migrate_components(migrated, migrations_));
+    GAMUT_TRY_STATUS(migrate_components(migrated, migrations_));
     for (const auto& [key, value] : migrated.as_object()) {
         const ComponentSerializer* s = registry.by_name(key);
         if (s && migration::component_version(value) > s->version) s = nullptr; // newer build's data: keep unread
@@ -865,7 +865,7 @@ Result<Entity> Scene::restore_entity(const Value& ev) {
             if (const Entity n = find(nid); !n.is_null() && parent(n) == parent_entity) move_before(e, n);
         }
     }
-    VICTUS_TRY_STATUS(load_components(e, ev["components"]));
+    GAMUT_TRY_STATUS(load_components(e, ev["components"]));
     return e;
 }
 
@@ -880,12 +880,12 @@ Status Scene::restore_subtree(const Value& snapshots) {
 
 const migration::Format& scene_format() {
     // Add a Step here when the document layout changes and raise kSceneFormatVersion.
-    static const migration::Format format("victus.scene", kSceneFormatVersion);
+    static const migration::Format format("gamut.scene", kSceneFormatVersion);
     return format;
 }
 
 Status Scene::load(const Value& source) {
-    if (source["format"].as_string_or("") != "victus.scene") return bad("not a victus.scene document");
+    if (source["format"].as_string_or("") != "gamut.scene") return bad("not a gamut.scene document");
     Value doc = source;
     auto report = scene_format().upgrade(doc);
     if (!report) return std::move(report).error();
@@ -905,7 +905,7 @@ Status Scene::load(const Value& source) {
 }
 
 Status Scene::load_additive(const Value& source, std::vector<Entity>* created_out) {
-    if (source["format"].as_string_or("") != "victus.scene") return bad("not a victus.scene document");
+    if (source["format"].as_string_or("") != "gamut.scene") return bad("not a gamut.scene document");
     Value doc = source;
     auto report = scene_format().upgrade(doc);
     if (!report) return std::move(report).error();
@@ -948,18 +948,18 @@ Status Scene::load_entities(const Value& entities, std::vector<Entity>& created)
     }
     // Pass 3: components.
     for (std::size_t i = 0; i < entities.size(); ++i)
-        VICTUS_TRY_STATUS(load_components(created[i], entities[i]["components"]));
+        GAMUT_TRY_STATUS(load_components(created[i], entities[i]["components"]));
     return {};
 }
 
 Status Scene::save_file(const std::filesystem::path& path) const {
-    if (!migrations_.empty()) VICTUS_TRY_STATUS(fs::keep_premigration_copy(path));
-    return fs::write_safely(path, json::stringify(save(), true) + "\n", {.validate = json::document_validator("victus.scene")});
+    if (!migrations_.empty()) GAMUT_TRY_STATUS(fs::keep_premigration_copy(path));
+    return fs::write_safely(path, json::stringify(save(), true) + "\n", {.validate = json::document_validator("gamut.scene")});
 }
 
 Status Scene::load_file(const std::filesystem::path& path) {
     // A torn or damaged scene falls back to its newest valid generation (logged by fs).
-    auto text = fs::read_with_recovery(path, json::document_validator("victus.scene"));
+    auto text = fs::read_with_recovery(path, json::document_validator("gamut.scene"));
     if (!text) return std::move(text).error();
     auto doc = json::parse(text->bytes);
     if (!doc) return make_error(ErrorCode::ParseError, path.string() + ": " + doc.error().message);
@@ -1004,4 +1004,4 @@ Result<std::shared_ptr<const ProceduralMesh>> publish_mesh(ProceduralMesh mesh) 
     return std::shared_ptr<const ProceduralMesh>(std::make_shared<ProceduralMesh>(std::move(mesh)));
 }
 
-} // namespace victus::scene
+} // namespace gamut::scene

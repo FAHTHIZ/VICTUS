@@ -2,15 +2,15 @@
 // GPU instancing: identical mesh+material draws merge into instanced batches in every pass, the
 // image is unchanged versus one draw per object, and differing materials/meshes stay separate.
 #include "gpu_fixture.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cstdlib>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -53,7 +53,7 @@ int max_diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>
 } // namespace
 
 TEST_CASE("gpu instancing: identical objects become one batch per pass with an unchanged image") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -95,7 +95,7 @@ TEST_CASE("gpu instancing: identical objects become one batch per pass with an u
 }
 
 TEST_CASE("gpu instancing: submit_instances matches one submit per copy") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -124,7 +124,7 @@ TEST_CASE("gpu instancing: submit_instances matches one submit per copy") {
 }
 
 TEST_CASE("gpu instancing: different materials or meshes never share a batch") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -156,7 +156,7 @@ TEST_CASE("gpu instancing: different materials or meshes never share a batch") {
 }
 
 TEST_CASE("gpu instancing: instance buffer grows across frames and stays correct") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -177,7 +177,7 @@ TEST_CASE("gpu instancing: instance buffer grows across frames and stays correct
 
 TEST_CASE("gpu instancing: parallel per-draw visibility matches the serial pass exactly") {
     // ADR-0228: classification on the job system, lists and history built serially in order.
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     MeshData data = make_uv_sphere(0.5f, 24, 12);

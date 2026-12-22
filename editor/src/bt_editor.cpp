@@ -6,10 +6,10 @@
 //
 // The model lives in BehaviorTreeDocument (bt_document.cpp) so tests drive edits without a window;
 // this file only draws and routes input.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -22,7 +22,7 @@
 #include <functional>
 #include <limits>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using ai::Node;
 using ai::NodeArity;
@@ -290,12 +290,12 @@ Result<Uuid> Editor::create_behavior_tree(std::string_view relative_path) {
     std::error_code ec;
     sfs::create_directories(file.parent_path(), ec);
     BehaviorTreeDocument doc;
-    VICTUS_TRY_STATUS(doc.save_as(file, *clean));
+    GAMUT_TRY_STATUS(doc.save_as(file, *clean));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
     if (!rec) return make_error(ErrorCode::IoError, "behaviour tree was written but not registered: " + *clean);
     notify("Created behaviour tree " + *clean);
-    VICTUS_TRY_STATUS(open_behavior_tree(rec->uuid));
+    GAMUT_TRY_STATUS(open_behavior_tree(rec->uuid));
     return rec->uuid;
 }
 
@@ -332,7 +332,7 @@ Status Editor::open_behavior_tree_path(std::string_view asset_path) {
 
 Status Editor::save_behavior_tree() {
     if (!bt_doc_) return make_error(ErrorCode::InvalidArgument, "no behaviour tree open");
-    VICTUS_TRY_STATUS(bt_doc_->save());
+    GAMUT_TRY_STATUS(bt_doc_->save());
     if (play_ai_) play_ai_->reload(bt_doc_->asset_path());
     if (const std::string problem = bt_doc_->validate(); !problem.empty())
         notify("Saved " + bt_doc_->asset_path() + ", but it will not run until fixed: " + problem, true);
@@ -921,4 +921,4 @@ void Editor::draw_behavior_tree_editor() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

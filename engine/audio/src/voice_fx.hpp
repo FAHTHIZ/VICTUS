@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 
 struct VoiceFxParams {
     float highpass{0.0f};   // Hz; 0 (or <= 10 Hz) = off
@@ -60,4 +60,4 @@ private:
     std::array<State, kMaxChannels> hps_{}, lps_{};
 };
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

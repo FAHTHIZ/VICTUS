@@ -2,15 +2,15 @@
 // Local reflection probes: scene captures land in the right directions, probes replace the
 // sky in reflections of objects inside their box, and the runtime captures them on demand.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/reflection_capture.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/reflection_capture.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 struct Marker {
@@ -44,7 +44,7 @@ TEST_CASE("faces_to_equirect maps each face to its axis") {
 }
 
 TEST_CASE("gpu: capture_equirect puts scene objects in the right directions") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -79,7 +79,7 @@ TEST_CASE("gpu: capture_equirect puts scene objects in the right directions") {
 }
 
 TEST_CASE("gpu: a reflection probe replaces the sky in reflections inside its box") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -145,7 +145,7 @@ TEST_CASE("gpu: a reflection probe replaces the sky in reflections inside its bo
 }
 
 TEST_CASE("gpu: ReflectionProbe components are captured once and recaptured on change") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     runtime::GpuAssetCache cache(ctx, nullptr);

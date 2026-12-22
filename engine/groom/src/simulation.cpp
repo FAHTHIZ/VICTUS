@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/groom/simulation.hpp"
+#include "gamut/groom/simulation.hpp"
 
-#include "victus/core/jobs.hpp"
+#include "gamut/core/jobs.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::groom {
+namespace gamut::groom {
 namespace {
 
 using math::Quat;
@@ -225,4 +225,4 @@ void GuideSim::substep(float h, const Attachment&, const Attachment& to, float t
     }
 }
 
-} // namespace victus::groom
+} // namespace gamut::groom

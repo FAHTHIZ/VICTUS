@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Assets panel helpers: plain type names, search / type / folder filters and the folder list.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
@@ -15,11 +15,11 @@
 #include <ranges>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
-constexpr const char* kAssetPayload = "VICTUS_ASSET"; // matches the asset browser's drag source
+constexpr const char* kAssetPayload = "GAMUT_ASSET"; // matches the asset browser's drag source
 
 namespace {
 
@@ -236,4 +236,4 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

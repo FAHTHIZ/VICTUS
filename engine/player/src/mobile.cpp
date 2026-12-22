@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/mobile.hpp"
+#include "gamut/player/mobile.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/player/export.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/player/export.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -11,7 +11,7 @@
 #include <fstream>
 #include <vector>
 
-namespace victus::player {
+namespace gamut::player {
 
 namespace {
 // The v2 header ends with the TOC digest, so these bytes change whenever any entry does.
@@ -36,7 +36,7 @@ Result<BundledInstall> install_bundled_pack(const std::string& bundled, const fs
     auto head = platform::Platform::read_bundled_prefix(bundled, kHeaderBytes, &bundled_size);
     if (!head) return std::move(head).error();
     if (head->size() < kHeaderBytes || std::memcmp(head->data(), "VPAK", 4) != 0)
-        return make_error(ErrorCode::InvalidArgument, std::format("bundled '{}' is not a VICTUS pack", bundled));
+        return make_error(ErrorCode::InvalidArgument, std::format("bundled '{}' is not a Gamut pack", bundled));
 
     BundledInstall out;
     out.game_dir = dest_dir;
@@ -50,8 +50,8 @@ Result<BundledInstall> install_bundled_pack(const std::string& bundled, const fs
     if (*copied != bundled_size)
         return make_error(ErrorCode::IoError, std::format("bundled '{}' changed while copying", bundled));
     out.copied = true;
-    VICTUS_LOG_INFO("player", "installed bundled game pack ({} bytes) to {}", bundled_size, target.string());
+    GAMUT_LOG_INFO("player", "installed bundled game pack ({} bytes) to {}", bundled_size, target.string());
     return out;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

@@ -1,66 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
-// `victus` command-line tool: project creation, asset import, running games and inspection
+// `gamut` command-line tool: project creation, asset import, running games and inspection
 // from a terminal or CI. Shares the project, asset and player modules with the editor.
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/gameui/localization_exchange.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/compute/compute.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/cli.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/gameui/localization_exchange.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/compute/compute.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/cli.hpp"
 #include <cmath>
 #include <cstdlib>
-#include "victus/core/crash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/image_compare.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/dialogue.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/net/net.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/player/bake_lighting.hpp"
-#include "victus/player/diagnostics.hpp"
-#include "victus/player/export.hpp"
-#include "victus/player/migrate.hpp"
-#include "victus/player/player.hpp"
-#include "victus/player/validate.hpp"
-#include "victus/plugin/plugin.hpp"
-#include "victus/project/project.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/project/vcs.hpp"
-#include "victus/scene/merge.hpp"
-#include "victus/core/process.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/human_model.hpp"
-#include "victus/assets/photo_mesh.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/assets/sprite_atlas.hpp"
-#include "victus/render/skinning.hpp"
-#include "victus/library/install.hpp"
-#include "victus/library/library.hpp"
-#include "victus/runtime/scene_lightmap.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/script/dap.hpp"
-#include "victus/script/script.hpp"
-#include "victus/world/world.hpp"
+#include "gamut/core/crash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/image_compare.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/dialogue.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/player/bake_lighting.hpp"
+#include "gamut/player/diagnostics.hpp"
+#include "gamut/player/export.hpp"
+#include "gamut/player/migrate.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/player/validate.hpp"
+#include "gamut/plugin/plugin.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/project/vcs.hpp"
+#include "gamut/scene/merge.hpp"
+#include "gamut/core/process.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/human_model.hpp"
+#include "gamut/assets/photo_mesh.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/assets/sprite_atlas.hpp"
+#include "gamut/render/skinning.hpp"
+#include "gamut/library/install.hpp"
+#include "gamut/library/library.hpp"
+#include "gamut/runtime/scene_lightmap.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/dap.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/world/world.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -91,12 +91,12 @@
 #include <unistd.h>
 #endif
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
 constexpr const char* kUsage =
-    "usage: victus <command> [options]\n"
+    "usage: gamut <command> [options]\n"
     "\n"
     "commands:\n"
     "  new <folder> [--template 3d|2d|empty|empty2d|nocode|...] [--name NAME] [--character orion|nova|mannequin_m|mannequin_f|none]\n"
@@ -107,7 +107,7 @@ constexpr const char* kUsage =
     "  run <project> [--scene S] [--frames N] [--screenshot PNG] [--quality TIER] [--profile F] [--trace F]  play a scene\n"
     "      [--capture-dir DIR] [--capture-every N] [--render-report F.json]  ...capture frames, report the rendering path\n"
     "      [--video F.mp4] [--video-fps N]  ...record a video with audio (ffmpeg)\n"
-    "      [--connect HOST[:PORT]] [--name NAME]                  ...as a client of a `victus serve` server\n"
+    "      [--connect HOST[:PORT]] [--name NAME]                  ...as a client of a `gamut serve` server\n"
     "      [--host] [--port P] [--max-clients N]                  ...host a session and play in it (listen server)\n"
     "      [--server-key HEX] [--password P] [--insecure]         ...pin the server key / join a protected server\n"
     "      [--record F.vcapture] [--replay F.vcapture]            ...record a play session, or watch one replay\n"
@@ -117,7 +117,7 @@ constexpr const char* kUsage =
     "  serve <project> [--port P] [--max-clients N] [--frames N]  host a multiplayer session (dedicated server)\n"
     "        [--password P] [--key FILE] [--insecure]              ...encrypted by default; prints its public key\n"
     "  debug-adapter                                              Debug Adapter Protocol server on stdio (script debugging)\n"
-    "  migrate <project> [--write]                                upgrade files written by an older VICTUS (keeps originals)\n"
+    "  migrate <project> [--write]                                upgrade files written by an older Gamut (keeps originals)\n"
     "  compute <command> ...                                      remote/local GPU jobs: providers, submit, status, wait (docs/REMOTE_COMPUTE.md)\n"
     "  compare <reference> <test> [--heatmap PNG] [--json F] [--max-flip X] ...  perceptual image/sequence diff (FLIP, SSIM)\n"
     "  check <project>                                            validate scenes and script syntax\n"
@@ -137,14 +137,14 @@ constexpr const char* kUsage =
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
-    "  merge install [project]                                    use `victus merge` as git's merge driver for VICTUS files (ADR-0578)\n"
+    "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files (ADR-0578)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
     "\n"
-    "Run `victus <command> --help` for command options. The editor is `victus_editor`.\n";
+    "Run `gamut <command> --help` for command options. The editor is `gamut_editor`.\n";
 
 int error(const std::string& message) {
-    std::fprintf(stderr, "victus: %s\n", message.c_str());
+    std::fprintf(stderr, "gamut: %s\n", message.c_str());
     return 1;
 }
 
@@ -161,13 +161,13 @@ bool wants_help(const std::vector<std::string>& a) {
 }
 
 int cmd_new(const std::vector<std::string>& a) {
-    cli::Parser p("victus new", "Create a project from a template");
+    cli::Parser p("gamut new", "Create a project from a template");
     p.positional("folder", "new project folder", true)
         .option("template", "3d, 2d, empty, empty2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation or multiplayer", "3d")
         .option("name", "project name (default: folder name)")
         .option("character", "starter character for 3d/multiplayer: orion, nova, mannequin_m, mannequin_f or none", "orion")
         .option("helmet", "player character's head: auto (Orion helmeted, Nova bare-headed), on or off", "auto")
-        .flag("no-bake", "do not bake the template's static lighting (victus bake-lighting can do it later)");
+        .flag("no-bake", "do not bake the template's static lighting (gamut bake-lighting can do it later)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
     const fs::Path dir = p.get("folder");
@@ -183,10 +183,10 @@ int cmd_new(const std::vector<std::string>& a) {
         // 3D templates ship with baked static lighting and light probes (ADR-0134).
         jobs::JobSystem workers(0);
         auto baked = player::bake_template_lighting(*proj, &workers);
-        if (!baked) std::fprintf(stderr, "victus: warning: baking the template's lighting failed: %s\n", baked.error().message.c_str());
-        else if (*baked) std::printf("Baked static lighting (victus bake-lighting re-bakes it after you change the scene)\n");
+        if (!baked) std::fprintf(stderr, "gamut: warning: baking the template's lighting failed: %s\n", baked.error().message.c_str());
+        else if (*baked) std::printf("Baked static lighting (gamut bake-lighting re-bakes it after you change the scene)\n");
     }
-    std::printf("Open it with: victus_editor \"%s\"   or run it with: victus run \"%s\"\n", proj->root().string().c_str(),
+    std::printf("Open it with: gamut_editor \"%s\"   or run it with: gamut run \"%s\"\n", proj->root().string().c_str(),
                 proj->root().string().c_str());
     return 0;
 }
@@ -194,11 +194,11 @@ int cmd_new(const std::vector<std::string>& a) {
 // The versioned script API (ADR-0155): print it, write the snapshot of this version into a
 // folder, or check a folder of snapshots against the live bindings and each other.
 int cmd_script_api(const std::vector<std::string>& a) {
-    cli::Parser p("victus script-api", "Print, freeze or check the versioned Luau scripting API");
+    cli::Parser p("gamut script-api", "Print, freeze or check the versioned Luau scripting API");
     p.option("out", "write the API description (JSON) to FILE instead of stdout")
-        .option("write", "write victus_script_api_<version>.json into DIR (freezes this version)")
+        .option("write", "write gamut_script_api_<version>.json into DIR (freezes this version)")
         .option("check", "verify DIR's snapshots: newest equals this build, each step follows the rules")
-        .option("luau-defs", "write a Luau definition file for luau-lsp / luau-analyze to FILE; given a project folder, write its victus.d.luau and VS Code settings");
+        .option("luau-defs", "write a Luau definition file for luau-lsp / luau-analyze to FILE; given a project folder, write its gamut.d.luau and VS Code settings");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
     auto api = script::describe_api();
@@ -211,7 +211,7 @@ int cmd_script_api(const std::vector<std::string>& a) {
     }
     if (const std::string defs = p.get("luau-defs"); !defs.empty()) {
         std::error_code ec;
-        if (std::filesystem::is_directory(defs, ec)) { // a project: victus.d.luau plus VS Code settings
+        if (std::filesystem::is_directory(defs, ec)) { // a project: gamut.d.luau plus VS Code settings
             if (auto st = project::write_script_editor_support(defs); !st) return error(st.error().message);
             std::printf("wrote %s\n", (fs::Path(defs) / std::string(project::kLuauDefinitionsFile)).string().c_str());
         } else {
@@ -239,9 +239,9 @@ int cmd_script_api(const std::vector<std::string>& a) {
 // migration files in order and reports compatibility with the original; --deformation compares
 // linear and dual quaternion skinning of the largest skinned mesh under a twisted-limb pose.
 int cmd_skeleton(const std::vector<std::string>& a) {
-    cli::Parser p("victus skeleton", "Inspect a model's skeleton and check skeleton migrations");
+    cli::Parser p("gamut skeleton", "Inspect a model's skeleton and check skeleton migrations");
     p.positional("model", "a .glb, .gltf or .fbx file, a starter character id (orion, nova, mannequin_m, mannequin_f) or a reference rig (quadruped, mech)", true)
-        .option("migration", "a victus.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
+        .option("migration", "a gamut.skeleton_migration JSON file to apply (repeat in order: comma-separated)")
         .option("write", "also write the JSON report to this file")
         .flag("deformation", "measure LBS against DQS on a twisted, bent limb")
         .option("corrective", "bake a corrective shape: joint:axis:degrees[:start] (axis x, y = twist, or z; ADR-0220)")
@@ -441,15 +441,15 @@ int cmd_skeleton(const std::vector<std::string>& a) {
 }
 
 // MIMIC humans (ADR-0425): a MakeHuman / MPFB2 .mhm save (or the default human) becomes a skinned
-// VICTUS Humanoid with eyes, sockets and, by default, Orion's clip library, written as glTF.
+// Gamut Humanoid with eyes, sockets and, by default, Orion's clip library, written as glTF.
 int cmd_human(const std::vector<std::string>& a) {
-    cli::Parser p("victus human", "Generate a rigged human character from MakeHuman sliders");
+    cli::Parser p("gamut human", "Generate a rigged human character from MakeHuman sliders");
     p.positional("mhm", "a MakeHuman / MPFB2 .mhm save (default: the average human)", false)
         .option("out", "output .gltf file")
         .option("name", "character name", "Human")
         .option("height", "metres from soles to the top of the head (0 = the sliders' size)", "0")
         .option("gender", "0 female .. 1 male, overrides the .mhm value")
-        .option("data", "MakeHuman asset folder (base.obj, targets/, default.mhskel ...); default: VICTUS_MAKEHUMAN_DIR, "
+        .option("data", "MakeHuman asset folder (base.obj, targets/, default.mhskel ...); default: GAMUT_MAKEHUMAN_DIR, "
                         "data/makehuman beside bin/, else the source tree")
         .flag("no-eyes", "skip the eye proxy")
         .flag("no-clips", "do not copy the starter characters' clip library");
@@ -498,10 +498,10 @@ int cmd_human(const std::vector<std::string>& a) {
 // an embedded starter character by id) and reports what would break the templates, the shared
 // controller or socket attachment. Exit 1 when there are errors.
 int cmd_character_check(const std::vector<std::string>& a) {
-    cli::Parser p("victus character-check", "Check that a model can replace a VICTUS starter character");
+    cli::Parser p("gamut character-check", "Check that a model can replace a Gamut starter character");
     p.positional("model", "a .glb, .gltf or .fbx file, or a starter character id (orion, nova, mannequin_m, mannequin_f)", true)
         .flag("json", "print the report as JSON")
-        .flag("any-joints", "do not warn when the joint count differs from the VICTUS skeleton")
+        .flag("any-joints", "do not warn when the joint count differs from the Gamut skeleton")
         .flag("strict", "treat warnings as errors (exit 1)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
@@ -579,7 +579,7 @@ int cmd_templates() {
 }
 
 int cmd_info(const std::vector<std::string>& a) {
-    cli::Parser p("victus info", "Show a project");
+    cli::Parser p("gamut info", "Show a project");
     p.positional("project", "project folder", true);
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -636,7 +636,7 @@ Uuid project_texture(const std::string& project_dir, const fs::Path& file, std::
 }
 
 int cmd_sprites(const std::vector<std::string>& a) {
-    cli::Parser p("victus sprites", "Pack images into a sprite atlas, or turn an Aseprite/TexturePacker JSON export into a .vsheet");
+    cli::Parser p("gamut sprites", "Pack images into a sprite atlas, or turn an Aseprite/TexturePacker JSON export into a .vsheet");
     p.positional("action", "pack | import", true)
         .positional("input", "pack: a folder of images; import: the exported .json", true)
         .option("out", "pack: the atlas .png (a .vsheet is written next to it); import: the .vsheet to write")
@@ -714,7 +714,7 @@ int cmd_sprites(const std::vector<std::string>& a) {
 }
 
 int cmd_import(const std::vector<std::string>& a) {
-    cli::Parser p("victus import", "Import changed assets");
+    cli::Parser p("gamut import", "Import changed assets");
     p.positional("project", "project folder", true);
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -743,12 +743,12 @@ int cmd_run(const std::vector<std::string>& all) {
             a.push_back(all[i]);
         }
     }
-    cli::Parser p("victus run", "Play a project");
+    cli::Parser p("gamut run", "Play a project");
     p.positional("project", "project folder", true)
         .option("scene", "project-relative scene (default: startup scene)")
         .option("frames", "exit after N frames (deterministic 1/60 s steps)", "0")
         .option("screenshot", "write the last frame to this PNG (with --frames)")
-        .option("capture-dir", "write frames to DIR/frame_NNNNN.png for `victus compare` (with --frames)")
+        .option("capture-dir", "write frames to DIR/frame_NNNNN.png for `gamut compare` (with --frames)")
         .option("capture-every", "with --capture-dir: write every Nth frame", "1")
         .option("video", "record the run to a video file (.mp4, .webm, .mov, .mkv, .gif) with ffmpeg, game audio included (with --frames)")
         .option("video-fps", "with --video: frames per second, a divisor of 60", "60")
@@ -769,18 +769,18 @@ int cmd_run(const std::vector<std::string>& all) {
         .flag("sync-assets", "load textures and models on first use instead of in the background")
         .flag("no-hot-reload", "do not reload scripts, textures, models and audio when their files change")
         .flag("strict", "exit with code 3 if any script raised an error")
-        .option("connect", "join a `victus serve` server at host[:port]")
+        .option("connect", "join a `gamut serve` server at host[:port]")
         .flag("host", "host a multiplayer session and play in it (listen server)")
         .option("port", "with --host: UDP port to listen on", std::to_string(net::kDefaultPort))
         .option("max-clients", "with --host: players who may join", "8")
-        .option("key", "with --host: secret key file, created if missing (default: <project>/.victus/server.key)")
+        .option("key", "with --host: secret key file, created if missing (default: <project>/.gamut/server.key)")
         .option("name", "player name shown to others when connected", "player")
-        .option("server-key", "with --connect: refuse servers whose public key differs (printed by `victus serve`)")
+        .option("server-key", "with --connect: refuse servers whose public key differs (printed by `gamut serve`)")
         .option("password", "with --connect: password of a protected server; with --host: require it")
         .option("pack-key", "exported game: required game.vpak signer (hex; default: export.json signing_public_key)")
         .flag("insecure", "no encryption: join a server started with --insecure, or host one")
         .option("conditions", "emulate a bad link, e.g. latency=80,jitter=10,loss=0.05 or profile=poor (lan, good, average, poor, terrible); also duplicate=, reorder=, reorder_ms=, bandwidth=, seed=")
-        .option("saves", "save games folder (default: <project>/.victus/saves)")
+        .option("saves", "save games folder (default: <project>/.gamut/saves)")
         .option("record", "record input, frame times and state digests to this .vcapture file")
         .option("replay", "replay a .vcapture file (exit 5 if the game state diverges)")
         .option("profile", "write frame-time percentiles and per-scope timings (JSON) to this file at exit")
@@ -910,7 +910,7 @@ std::vector<std::string> split_list(const std::string& s) {
     return out;
 }
 
-// The game simulation of `victus simulate` and `victus serve`: gameplay, UI, scripts, physics,
+// The game simulation of `gamut simulate` and `gamut serve`: gameplay, UI, scripts, physics,
 // animation, particles, navigation and (device-less) audio on a scene, without a window or GPU.
 struct Headless {
     std::optional<project::Project> proj;
@@ -1103,17 +1103,17 @@ void print_net(const net::NetContext& ctx) {
 // Runs a scene's gameplay and scripts at a fixed 1/60 s step without a window or GPU. Used for
 // CI checks of game logic, simulation batch jobs and (with --connect) headless test clients.
 int cmd_simulate(const std::vector<std::string>& a) {
-    cli::Parser p("victus simulate", "Run a scene's gameplay and scripts headless");
+    cli::Parser p("gamut simulate", "Run a scene's gameplay and scripts headless");
     p.positional("project", "project folder", true)
         .option("scene", "project-relative scene (default: startup scene)")
         .option("frames", "number of 1/60 s frames to run", "600")
         .option("hold", "comma-separated controls held for the whole run, e.g. D,Space or Pad.LeftX+,Pad.South")
         .option("print", "comma-separated entity names whose final position is printed")
         .option("save", "write the final scene state to this .vscene file")
-        .option("saves", "save games folder for the save API (default: <project>/.victus/saves)")
-        .option("connect", "join a `victus serve` server at host[:port] (runs in real time)")
+        .option("saves", "save games folder for the save API (default: <project>/.gamut/saves)")
+        .option("connect", "join a `gamut serve` server at host[:port] (runs in real time)")
         .option("name", "player name sent to the server", "player")
-        .option("server-key", "with --connect: refuse servers whose public key differs (printed by `victus serve`)")
+        .option("server-key", "with --connect: refuse servers whose public key differs (printed by `gamut serve`)")
         .option("password", "with --connect: password of a server started with --password")
         .flag("insecure", "with --connect: join a server started with --insecure (no encryption)")
         .option("conditions", "emulate a bad link, e.g. latency=80,jitter=10,loss=0.05,bandwidth=256 or profile=poor; also duplicate=, reorder=, reorder_ms=, seed=")
@@ -1268,7 +1268,7 @@ int cmd_simulate(const std::vector<std::string>& a) {
 
 // Dedicated server: runs the scene headless in real time at 60 Hz and replicates it to clients.
 int cmd_serve(const std::vector<std::string>& a) {
-    cli::Parser p("victus serve", "Host a multiplayer session (headless dedicated server)");
+    cli::Parser p("gamut serve", "Host a multiplayer session (headless dedicated server)");
     p.positional("project", "project folder", true)
         .option("scene", "project-relative scene (default: startup scene)")
         .option("port", "UDP port to listen on", std::to_string(net::kDefaultPort))
@@ -1276,7 +1276,7 @@ int cmd_serve(const std::vector<std::string>& a) {
         .option("max-clients", "maximum connected players", "8")
         .option("frames", "stop after N frames (0 = until Ctrl+C)", "0")
         .option("conditions", "emulate a bad link on every client, e.g. latency=80,loss=0.05 or profile=poor; also jitter=, duplicate=, reorder=, reorder_ms=, bandwidth=, seed=")
-        .option("key", "server secret key file, created if missing (default: <project>/.victus/server.key)")
+        .option("key", "server secret key file, created if missing (default: <project>/.gamut/server.key)")
         .option("password", "players must send this password (it travels encrypted)")
         .flag("insecure", "accept unencrypted clients only (no keys, no passwords); for trusted networks")
         .option("expect-clients", "exit 4 unless at least N clients joined", "0");
@@ -1299,7 +1299,7 @@ int cmd_serve(const std::vector<std::string>& a) {
     if (p.has("insecure")) {
         if (p.has("password")) return error("--password needs encryption; remove --insecure");
     } else {
-        const fs::Path key_file = p.has("key") ? fs::Path(p.get("key")) : hs->proj->root() / ".victus" / "server.key";
+        const fs::Path key_file = p.has("key") ? fs::Path(p.get("key")) : hs->proj->root() / ".gamut" / "server.key";
         auto kp = net::load_or_create_key(key_file);
         if (!kp) return error(kp.error().message);
         net::SecureOptions sec;
@@ -1342,9 +1342,9 @@ int cmd_serve(const std::vector<std::string>& a) {
 }
 
 // Validates every scene (loads, no unknown components) and every script (syntax, module loads,
-// referenced files exist); see victus/player/validate.hpp. Exit 1 if anything is wrong.
+// referenced files exist); see gamut/player/validate.hpp. Exit 1 if anything is wrong.
 int cmd_check(const std::vector<std::string>& a) {
-    cli::Parser p("victus check", "Validate scenes, prefabs, materials, shaders, sprite sheets, tile sets, animation controllers and scripts");
+    cli::Parser p("gamut check", "Validate scenes, prefabs, materials, shaders, sprite sheets, tile sets, animation controllers and scripts");
     p.positional("project", "project folder", true);
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1360,7 +1360,7 @@ int cmd_check(const std::vector<std::string>& a) {
 
 // ADR-0416: collect every dialogue `#id` into the default locale's string table for translators.
 int cmd_strings(const std::vector<std::string>& a) {
-    cli::Parser p("victus strings",
+    cli::Parser p("gamut strings",
                   "List the dialogue #id keys (and speaker.<Name> keys) missing from the default locale's string table "
                   "and, with --write, add them with the screenplay text so translators have every line. Existing entries "
                   "are never changed. Exit 3 when keys are missing (without --write), 1 on errors");
@@ -1385,7 +1385,7 @@ int cmd_strings(const std::vector<std::string>& a) {
         auto text = fs::read_text(f);
         auto d = text ? gameplay::parse_dialogue(*text) : Result<gameplay::Dialogue>(std::move(text).error());
         if (!d) {
-            std::fprintf(stderr, "victus: %s: %s\n", rel.c_str(), d.error().message.c_str());
+            std::fprintf(stderr, "gamut: %s: %s\n", rel.c_str(), d.error().message.c_str());
             failed = true;
             continue;
         }
@@ -1416,7 +1416,7 @@ int cmd_strings(const std::vector<std::string>& a) {
 }
 
 int cmd_strings_sheet(const std::vector<std::string>& a) {
-    cli::Parser p("victus strings-sheet",
+    cli::Parser p("gamut strings-sheet",
                   "Exchange string tables with translators as one CSV sheet (ADR-0566): --export writes key,<locale>... "
                   "rows for every assets/localization/*.vstrings; --import reads such a sheet (comma, semicolon or tab "
                   "separated) and, with --write, adds and changes strings (empty cells never delete; new locale columns "
@@ -1495,10 +1495,10 @@ int cmd_strings_sheet(const std::vector<std::string>& a) {
 }
 
 int cmd_migrate(const std::vector<std::string>& a) {
-    cli::Parser p("victus migrate",
-                  "Report project files written by an older VICTUS (project, scenes, prefabs, worlds) and, with --write, "
+    cli::Parser p("gamut migrate",
+                  "Report project files written by an older Gamut (project, scenes, prefabs, worlds) and, with --write, "
                   "save them in the current format; each original is kept once as <file>.premigration. Exit 3 when "
-                  "files need migrating (without --write), 1 when a file cannot be read or is from a newer VICTUS");
+                  "files need migrating (without --write), 1 when a file cannot be read or is from a newer Gamut");
     p.positional("project", "project folder", true).flag("write", "save upgraded files (default: report only)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1542,7 +1542,7 @@ Result<std::vector<std::pair<std::string, render::Image>>> load_frames(const fs:
 }
 
 int cmd_photo(const std::vector<std::string>& a) {
-    cli::Parser p("victus photo",
+    cli::Parser p("gamut photo",
                   "Build a textured, watertight 3D model from one photo (ADR-0264). The front matches the photo\n"
                   "pixel for pixel; depth comes from silhouette inflation and shading relief, not from a network.");
     p.positional("image", "PNG, JPEG, TGA or BMP; a transparent background or a plain backdrop gives the best outline", true)
@@ -1603,7 +1603,7 @@ int cmd_photo(const std::vector<std::string>& a) {
 }
 
 int cmd_compare(const std::vector<std::string>& a) {
-    cli::Parser p("victus compare",
+    cli::Parser p("gamut compare",
                   "Compare a rendered image or frame sequence with a reference (FLIP, SSIM, worst tile, temporal)");
     p.positional("reference", "reference PNG, or folder of frame PNGs", true)
         .positional("test", "test PNG, or folder with the same frame names", true)
@@ -1694,20 +1694,20 @@ int cmd_compare(const std::vector<std::string>& a) {
         root.set("pass", failures.empty());
         if (auto st = fs::write_text_atomic(p.get("json"), json::stringify(root, true)); !st) return error(st.error().message);
     }
-    for (const auto& f : failures) std::fprintf(stderr, "victus compare: outside tolerance: %s\n", f.c_str());
+    for (const auto& f : failures) std::fprintf(stderr, "gamut compare: outside tolerance: %s\n", f.c_str());
     return failures.empty() ? 0 : 4;
 }
 
 int cmd_export(const std::vector<std::string>& a) {
-    cli::Parser p("victus export", "Package a project into a runnable game folder (player + game/game.vpak)");
+    cli::Parser p("gamut export", "Package a project into a runnable game folder (player + game/game.vpak)");
     p.positional("project", "project folder", true)
         .option("out", "output folder (created; must be empty or a previous export)", "")
         .option("name", "executable name (default: project name)", "")
-        .option("player", "player executable to ship (default: victus_player next to victus)", "")
+        .option("player", "player executable to ship (default: gamut_player next to gamut)", "")
         .option("target", "texture profile: auto (desktop, or all with --pack-only), all (cooked cache as is), desktop (no ASTC), android (ASTC, 1024 px cap)", "auto")
         .flag("pack-only", "write game/game.vpak and the manifest without copying the player")
         .option("bundle", "packaging: auto (a macOS .app on macOS, else a folder), app (macOS .app bundle), appimage (Linux, needs appimagetool) or none", "auto")
-        .option("sign-key", "Ed25519 key file (`victus pack keygen`) to sign game.vpak with; the player then requires it", "")
+        .option("sign-key", "Ed25519 key file (`gamut pack keygen`) to sign game.vpak with; the player then requires it", "")
         .flag("no-compress", "store every entry raw (faster export, larger pack)")
         .flag("no-texture-compression", "ship 3D textures uncompressed (default: BC7 for desktop, ASTC for android; cached)")
         .option("compression-level", "zstd level 1..19 (decoding speed does not depend on it)", "12");
@@ -1747,7 +1747,7 @@ int cmd_export(const std::vector<std::string>& a) {
 
 // Pack tools (ADR-0154): signing keys, full verification and listing of .vpak archives.
 int cmd_pack(const std::vector<std::string>& a) {
-    cli::Parser p("victus pack", "keygen --out FILE: new Ed25519 signing key; verify PAK: check structure, signature and every "
+    cli::Parser p("gamut pack", "keygen --out FILE: new Ed25519 signing key; verify PAK: check structure, signature and every "
                                  "entry digest; list PAK: entries with sizes and codecs");
     p.positional("action", "keygen, verify or list", true)
         .positional("pack", "pack file (verify, list)")
@@ -1802,19 +1802,19 @@ int cmd_pack(const std::vector<std::string>& a) {
 }
 
 // Collects crash reports, recent session logs, system facts and (with a project) its settings
-// and `victus check` results into one zip for a bug report. Nothing is uploaded; see
-// docs/DIAGNOSTICS.md and victus/player/diagnostics.hpp.
+// and `gamut check` results into one zip for a bug report. Nothing is uploaded; see
+// docs/DIAGNOSTICS.md and gamut/player/diagnostics.hpp.
 int cmd_diagnose(const std::vector<std::string>& a) {
-    cli::Parser p("victus diagnose", "Bundle crash reports, logs and project checks into a zip for a bug report (nothing is uploaded)");
-    p.positional("project", "project folder (optional; adds victus.project and validation results)")
+    cli::Parser p("gamut diagnose", "Bundle crash reports, logs and project checks into a zip for a bug report (nothing is uploaded)");
+    p.positional("project", "project folder (optional; adds gamut.project and validation results)")
         .option("out", "zip file to write", "")
-        .option("diagnostics", "diagnostics folder to read (default: VICTUS_DIAGNOSTICS_DIR or the user data folder)", "")
+        .option("diagnostics", "diagnostics folder to read (default: GAMUT_DIAGNOSTICS_DIR or the user data folder)", "")
         .flag("list", "only list crash reports and logs that would be bundled")
         .flag("no-system", "leave out OS, CPU and memory facts")
         .flag("no-crashes", "leave out crash reports")
         .flag("no-logs", "leave out session logs")
-        .flag("no-project", "leave out victus.project")
-        .flag("no-validation", "leave out `victus check` results")
+        .flag("no-project", "leave out gamut.project")
+        .flag("no-validation", "leave out `gamut check` results")
         .flag("keep-paths", "do not replace home folder, user name and project path");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -1832,7 +1832,7 @@ int cmd_diagnose(const std::vector<std::string>& a) {
     o.output = p.get("out");
     o.diagnostics_dir = dir;
     o.project = p.get("project");
-    o.requested_by = "victus diagnose";
+    o.requested_by = "gamut diagnose";
     o.include_system = !p.has("no-system");
     o.include_crash_reports = !p.has("no-crashes");
     o.include_logs = !p.has("no-logs");
@@ -1859,7 +1859,7 @@ int plugins_new(const fs::Path& root, const std::string& name) {
 }
 
 int cmd_plugins(const std::vector<std::string>& a) {
-    cli::Parser p("victus plugins", "List, check, load or create native plugins in <project>/plugins");
+    cli::Parser p("gamut plugins", "List, check, load or create native plugins in <project>/plugins");
     p.positional("project", "project folder", true)
         .flag("load", "load and initialize every plugin (as the player does), then shut them down")
         .option("new", "create plugins/NAME with a C template, CMake file and the SDK header", "");
@@ -1869,7 +1869,7 @@ int cmd_plugins(const std::vector<std::string>& a) {
     if (!proj) return error(proj.error().message);
     if (!p.get("new").empty()) return plugins_new(proj->root(), p.get("new"));
     const fs::Path dir = proj->root() / "plugins";
-    std::printf("plugin API %u.%u, platform %s\n", VICTUS_PLUGIN_API_MAJOR, VICTUS_PLUGIN_API_MINOR,
+    std::printf("plugin API %u.%u, platform %s\n", GAMUT_PLUGIN_API_MAJOR, GAMUT_PLUGIN_API_MINOR,
                 std::string(plugin::platform_key()).c_str());
     int problems = 0;
     if (p.has("load")) {
@@ -1912,7 +1912,7 @@ int cmd_plugins(const std::vector<std::string>& a) {
 
 // World partition (6h, ADR-0090): moves the scene's streamable root subtrees into grid cell
 // scenes under DIR, writes DIR.vworld and rewrites the scene as the persistent part.
-// ---- victus library: the Studio Asset Store from a terminal (ADR-0174) ----------------------
+// ---- gamut library: the Studio Asset Store from a terminal (ADR-0174) ----------------------
 
 library::Provider* find_provider(std::vector<std::unique_ptr<library::Provider>>& all, std::string_view id) {
     for (auto& p : all)
@@ -1925,14 +1925,14 @@ struct LibrarySession {
     library::CachingHttpClient http{*curl, fs::user_data_dir() / "store_cache" / "http", std::chrono::hours(12)};
     std::vector<std::unique_ptr<library::Provider>> providers = library::make_all_providers();
     LibrarySession() {
-        if (const char* token = std::getenv("VICTUS_SKETCHFAB_TOKEN"))
+        if (const char* token = std::getenv("GAMUT_SKETCHFAB_TOKEN"))
             if (auto* p = find_provider(providers, "sketchfab")) p->set_api_key(token);
     }
 };
 
 int cmd_library(const std::vector<std::string>& a) {
     constexpr const char* kLibraryUsage =
-        "usage: victus library <subcommand>\n"
+        "usage: gamut library <subcommand>\n"
         "  providers                                         list content providers and their licences\n"
         "  search <provider> [words] [--type T] [--page N]   search a provider (T: model, material, hdri, texture, audio, pack)\n"
         "  install <project> <provider> <id> [--variant V] [--query Q] [--replace]\n"
@@ -1941,7 +1941,7 @@ int cmd_library(const std::vector<std::string>& a) {
         "  list <project>                                    installed assets with licences\n"
         "  remove <project> <folder>                         uninstall (folder as printed by list)\n"
         "  credits <project>                                 regenerate CREDITS.md\n"
-        "Sketchfab downloads read your API token from VICTUS_SKETCHFAB_TOKEN.\n";
+        "Sketchfab downloads read your API token from GAMUT_SKETCHFAB_TOKEN.\n";
     if (a.empty() || wants_help(a)) return std::printf("%s", kLibraryUsage), a.empty() ? 1 : 0;
     const std::string& sub = a[0];
     const std::vector<std::string> args(a.begin() + 1, a.end());
@@ -1992,9 +1992,9 @@ int cmd_library(const std::vector<std::string>& a) {
         }
         for (const auto& [k, v] : opts)
             if (k != "type" && k != "page") return error("unknown option --" + k);
-        if (positionals.empty()) return error("search needs a provider id (see `victus library providers`)");
+        if (positionals.empty()) return error("search needs a provider id (see `gamut library providers`)");
         auto* prov = find_provider(session.providers, positionals[0]);
-        if (!prov) return error("unknown provider '" + positionals[0] + "' (see `victus library providers`)");
+        if (!prov) return error("unknown provider '" + positionals[0] + "' (see `gamut library providers`)");
         std::string words;
         for (std::size_t i = 1; i < positionals.size(); ++i) words += (words.empty() ? "" : " ") + positionals[i];
         library::SearchQuery q;
@@ -2011,7 +2011,7 @@ int cmd_library(const std::vector<std::string>& a) {
     }
     if (sub == "install" || sub == "import-zip") {
         const bool zip = sub == "import-zip";
-        cli::Parser p("victus library " + sub, zip ? "Import a downloaded pack" : "Install an asset into a project");
+        cli::Parser p("gamut library " + sub, zip ? "Import a downloaded pack" : "Install an asset into a project");
         p.positional("project", "project folder", true).positional("provider", "provider id", true).positional("id", "asset id", true);
         if (zip) p.positional("zip", "downloaded .zip", true);
         p.option("variant", "variant id (resolution / format)", "").option("query", "search words that find the asset", "").flag("replace", "reinstall");
@@ -2040,7 +2040,7 @@ int cmd_library(const std::vector<std::string>& a) {
         return ir.failed ? 1 : 0;
     }
     if (sub == "list" || sub == "credits") {
-        cli::Parser p("victus library " + sub, "");
+        cli::Parser p("gamut library " + sub, "");
         p.positional("project", "project folder", true);
         if (auto st = p.parse(args); !st) return error(st.error().message);
         auto proj = project::Project::open(p.get("project"));
@@ -2058,7 +2058,7 @@ int cmd_library(const std::vector<std::string>& a) {
         return errors.empty() ? 0 : 1;
     }
     if (sub == "remove") {
-        cli::Parser p("victus library remove", "");
+        cli::Parser p("gamut library remove", "");
         p.positional("project", "project folder", true).positional("folder", "installed folder", true);
         if (auto st = p.parse(args); !st) return error(st.error().message);
         auto db = open_db(p.get("project"));
@@ -2071,7 +2071,7 @@ int cmd_library(const std::vector<std::string>& a) {
 }
 
 int cmd_bake_lighting(const std::vector<std::string>& a) {
-    cli::Parser p("victus bake-lighting", "Bake static lighting (lightmaps, ADR-0125) for a scene's Lightmapped mesh renderers");
+    cli::Parser p("gamut bake-lighting", "Bake static lighting (lightmaps, ADR-0125) for a scene's Lightmapped mesh renderers");
     p.positional("project", "project folder", true)
         .option("scene", "scene to bake (project-relative; default: the startup scene)", "")
         .option("out", "project-relative .vlightmap to write (default: the Environment's lightmap, else next to the scene)", "")
@@ -2141,7 +2141,7 @@ int cmd_bake_lighting(const std::vector<std::string>& a) {
     if (!r) return error(r.error().message);
     if (o.mark_static) std::printf("marked %u mesh renderers as Static Lighting\n", r->marked);
     const auto& bake = r->bake;
-    for (const auto& w : bake.warnings) std::fprintf(stderr, "victus: warning: %s\n", w.c_str());
+    for (const auto& w : bake.warnings) std::fprintf(stderr, "gamut: warning: %s\n", w.c_str());
     const auto& st = bake.stats;
     std::printf("baked %u lightmapped renderers (%u blockers, %u lights): %ux%u atlas at %.2f texels/m, %llu texels "
                 "(%llu inside geometry), %llu rays in %.1f s\n",
@@ -2160,7 +2160,7 @@ int cmd_bake_lighting(const std::vector<std::string>& a) {
 }
 
 int cmd_world(const std::vector<std::string>& a) {
-    cli::Parser p("victus world", "Split a scene into streamed world cells");
+    cli::Parser p("gamut world", "Split a scene into streamed world cells");
     p.positional("project", "project folder", true)
         .option("scene", "scene to partition (project-relative; default: the startup scene)", "")
         .option("out", "project-relative folder for the cell scenes; the descriptor is <out>.vworld", "")
@@ -2213,7 +2213,7 @@ int cmd_crash_test(const std::vector<std::string>& a) {
     return 0;
 }
 
-// ---- victus debug-adapter (ADR-0099) ------------------------------------------------------------
+// ---- gamut debug-adapter (ADR-0099) ------------------------------------------------------------
 
 // Messages from the debugger client, read by a background thread from stdin.
 class DapInbox {
@@ -2283,9 +2283,9 @@ private:
 };
 
 int cmd_debug_adapter(const std::vector<std::string>& a) {
-    cli::Parser p("victus debug-adapter",
+    cli::Parser p("gamut debug-adapter",
                   "Debug Adapter Protocol server on stdin/stdout: breakpoints, stepping and inspection of a "
-                  "project's Luau scripts in a headless game. Started by editors such as VS Code (tools/vscode-victus); "
+                  "project's Luau scripts in a headless game. Started by editors such as VS Code (tools/vscode-gamut); "
                   "the `launch` request takes {project, scene?, frames?, stopOnEntry?, saves?, noDebug?}.");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message);
@@ -2333,7 +2333,7 @@ int cmd_debug_adapter(const std::vector<std::string>& a) {
             for (;;) {
                 auto m = decoder.next();
                 if (!m || !*m) {
-                    if (!m) std::fprintf(stderr, "victus debug-adapter: %s\n", m.error().message.c_str());
+                    if (!m) std::fprintf(stderr, "gamut debug-adapter: %s\n", m.error().message.c_str());
                     break;
                 }
                 inbox.push(std::move(**m));
@@ -2418,11 +2418,11 @@ int cmd_debug_adapter(const std::vector<std::string>& a) {
 }
 
 
-// `victus merge` (ADR-0578): three-way merge of VICTUS JSON documents, usable as a git merge
+// `gamut merge` (ADR-0578): three-way merge of Gamut JSON documents, usable as a git merge
 // driver. Exit 0 when clean, 1 with conflicts (merged file written, ours kept at each conflict
 // unless --prefer theirs), 2 when the inputs cannot be merged structurally.
 int cmd_merge_install(const std::vector<std::string>& a) {
-    cli::Parser p("victus merge install", "Route VICTUS files to `victus merge` in this project's git repository");
+    cli::Parser p("gamut merge install", "Route Gamut files to `gamut merge` in this project's git repository");
     p.positional("project", "project folder (default: current folder)");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
@@ -2459,8 +2459,8 @@ int merge_text_fallback(const std::string& base, const std::string& ours, const 
 
 int cmd_merge(const std::vector<std::string>& a) {
     if (!a.empty() && a[0] == "install") return cmd_merge_install(std::vector<std::string>(a.begin() + 1, a.end()));
-    cli::Parser p("victus merge",
-                  "Three-way merge of scenes, prefabs and other VICTUS JSON files by object and field (git merge driver)");
+    cli::Parser p("gamut merge",
+                  "Three-way merge of scenes, prefabs and other Gamut JSON files by object and field (git merge driver)");
     p.positional("base", "common ancestor (may be empty or missing when both sides added the file)", true)
         .positional("ours", "our version (git's %A)", true)
         .positional("theirs", "their version (git's %B)", true)
@@ -2491,7 +2491,7 @@ int cmd_merge(const std::vector<std::string>& a) {
     std::string why;
     if (!read_doc(p.get("base"), true, base, why) || !read_doc(p.get("ours"), false, ours, why) ||
         !read_doc(p.get("theirs"), false, theirs, why)) {
-        std::fprintf(stderr, "victus merge: %s is not a JSON document (%s); falling back to a line merge\n", label.c_str(), why.c_str());
+        std::fprintf(stderr, "gamut merge: %s is not a JSON document (%s); falling back to a line merge\n", label.c_str(), why.c_str());
         if (p.has("dry-run")) return 2;
         return merge_text_fallback(p.get("base"), p.get("ours"), p.get("theirs"), output);
     }
@@ -2509,14 +2509,14 @@ int cmd_merge(const std::vector<std::string>& a) {
             return error("cannot write " + p.get("report") + ": " + w.error().message), 2;
     }
     if (r->clean()) {
-        std::printf("victus merge: %s merged cleanly (%zu changes from ours, %zu from theirs, %zu objects added, %zu removed)\n",
+        std::printf("gamut merge: %s merged cleanly (%zu changes from ours, %zu from theirs, %zu objects added, %zu removed)\n",
                     label.c_str(), st.changes_from_ours, st.changes_from_theirs, st.elements_added, st.elements_removed);
         return 0;
     }
-    std::fprintf(stderr, "victus merge: %s has %zu conflict(s); kept %s at each:\n%s", label.c_str(), r->conflicts.size(),
+    std::fprintf(stderr, "gamut merge: %s has %zu conflict(s); kept %s at each:\n%s", label.c_str(), r->conflicts.size(),
                  prefer.c_str(), scene::describe_conflicts(r->conflicts).c_str());
     std::fprintf(stderr, "Review them, then `git add` the file. To take the other side everywhere, run\n"
-                         "  victus merge <base> <ours> <theirs> --prefer %s\n",
+                         "  gamut merge <base> <ours> <theirs> --prefer %s\n",
                  prefer == "ours" ? "theirs" : "ours");
     return 1;
 }
@@ -2535,10 +2535,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<crash::Session> session;
     if (cmd != "version" && cmd != "--version" && cmd != "help" && cmd != "--help" && cmd != "-h" && cmd != "templates") {
         crash::Options co;
-        co.app = "victus";
+        co.app = "gamut";
         co.log_file = cmd == "run" || cmd == "serve" || cmd == "simulate" || cmd == "crash-test";
         if (auto s = crash::Session::start(co)) session = std::move(*s);
-        else std::fprintf(stderr, "victus: warning: crash reporting is off: %s\n", s.error().message.c_str());
+        else std::fprintf(stderr, "gamut: warning: crash reporting is off: %s\n", s.error().message.c_str());
     }
     if (cmd == "new") return cmd_new(args);
     if (cmd == "templates") return cmd_templates();
@@ -2553,7 +2553,7 @@ int main(int argc, char** argv) {
     if (cmd == "strings-sheet") return cmd_strings_sheet(args);
     if (cmd == "migrate") return cmd_migrate(args);
     if (cmd == "compare") return cmd_compare(args);
-    if (cmd == "compute") return victus::compute::run_cli(args, std::cout, std::cerr);
+    if (cmd == "compute") return gamut::compute::run_cli(args, std::cout, std::cerr);
     if (cmd == "photo") return cmd_photo(args);
     if (cmd == "plugins") return cmd_plugins(args);
     if (cmd == "export") return cmd_export(args);
@@ -2570,8 +2570,8 @@ int main(int argc, char** argv) {
     if (cmd == "skeleton") return cmd_skeleton(args);
     if (cmd == "sprites") return cmd_sprites(args);
     if (cmd == "version" || cmd == "--version")
-        return std::printf("VICTUS %s (script API %s)\n", build::version(), script::to_string(script::kScriptApiVersion).c_str()), 0;
+        return std::printf("Gamut %s (script API %s)\n", build::version(), script::to_string(script::kScriptApiVersion).c_str()), 0;
     if (cmd == "help" || cmd == "--help" || cmd == "-h") return std::printf("%s", kUsage), 0;
-    std::fprintf(stderr, "victus: unknown command '%s'\n\n%s", cmd.c_str(), kUsage);
+    std::fprintf(stderr, "gamut: unknown command '%s'\n\n%s", cmd.c_str(), kUsage);
     return 2;
 }

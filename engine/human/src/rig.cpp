@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// MakeHuman reference rig -> VICTUS Humanoid (ADR-0425). A C++ port of the fitting steps of
+// MakeHuman reference rig -> Gamut Humanoid (ADR-0425). A C++ port of the fitting steps of
 // tools/characters/fit.py and the skeleton frames of tools/characters/build_characters.py, so a
 // generated human has exactly the joints, rest pose and frames of the shipped characters.
-#include "victus/core/json.hpp"
-#include "victus/human/human.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/human/human.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <unordered_map>
 
-namespace victus::human {
+namespace gamut::human {
 
 using math::Quat;
 using math::Vec3;
@@ -323,7 +323,7 @@ Result<std::vector<Quat>> arm_rest_rotations(std::span<const Vec3> v, const Rig&
     return rots;
 }
 
-// Rest orientation with local +Y along the bone and zero roll in VICTUS authoring axes (Z up,
+// Rest orientation with local +Y along the bone and zero roll in Gamut authoring axes (Z up,
 // -Y forward), mapped to glTF (build_characters.bone_rotation, then C).
 Quat bone_rest(Vec3 head_gl, Vec3 tail_gl) {
     const Vec3 d = tail_gl - head_gl;
@@ -491,4 +491,4 @@ Result<RiggedHuman> rig_human(std::span<const Vec3> shaped, const BaseMesh& mesh
     return out;
 }
 
-} // namespace victus::human
+} // namespace gamut::human

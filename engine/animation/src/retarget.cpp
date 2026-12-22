@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/retarget.hpp"
+#include "gamut/animation/retarget.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 
-namespace victus::animation {
+namespace gamut::animation {
 using namespace math;
 
 namespace {
@@ -265,4 +265,4 @@ std::shared_ptr<AnimationSet> retarget_set(const AnimationSet& source, const Ani
     return out;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

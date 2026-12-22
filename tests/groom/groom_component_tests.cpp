@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC Groom component (ADR-0370): head masks, procedural head, component grooms,
+// Gamut MIMIC Groom component (ADR-0370): head masks, procedural head, component grooms,
 // projected-size LOD and the parallel deform.
-#include "victus/core/jobs.hpp"
-#include "victus/groom/component.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/groom/component.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::groom;
+using namespace gamut;
+using namespace gamut::groom;
 using math::Vec3;
 
 namespace {

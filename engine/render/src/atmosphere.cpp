@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/atmosphere.hpp"
+#include "gamut/render/atmosphere.hpp"
 
-#include "victus/render/environment_map.hpp"
+#include "gamut/render/environment_map.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 namespace {
 constexpr float kPi = 3.14159265358979f;
 constexpr float kPlanet = 6360e3f;     // metres
@@ -157,4 +157,4 @@ ImageF render_atmosphere(const AtmosphereSettings& s) {
     return img;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

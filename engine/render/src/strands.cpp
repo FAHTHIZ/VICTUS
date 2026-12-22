@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/strands.hpp"
+#include "gamut/render/strands.hpp"
 
 #include <algorithm>
 
-namespace victus::render {
+namespace gamut::render {
 
 MeshData make_strand_chunk_mesh(std::uint32_t points) {
     points = std::clamp(points, kMinStrandPoints, kMaxStrandPoints);
@@ -50,4 +50,4 @@ std::uint32_t pack_strand_chunks(std::span<const math::Vec4> positions, std::spa
     return chunks;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

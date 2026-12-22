@@ -4,13 +4,13 @@
 // of neighbouring pieces across diagonals while the union stays convex and small enough. Hertel-
 // Mehlhorn yields at most 4x the optimal number of convex pieces; it is O(n^2) here, bounded by
 // kMaxPolygonPoints.
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 namespace {
 
@@ -174,4 +174,4 @@ Result<std::vector<std::vector<math::Vec2>>> decompose_polygon(const std::vector
     return out;
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

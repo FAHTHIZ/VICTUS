@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Inspector > Add Component: one searchable list of every component, grouped by category, each
 // with a one-line description written for someone new to game engines.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -269,4 +269,4 @@ bool Editor::draw_add_component(Entity e) {
     return changed;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

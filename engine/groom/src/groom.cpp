@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC Groom: guides, render strands, LOD and .vgroom (ADR-0367).
-#include "victus/groom/groom.hpp"
+// Gamut MIMIC Groom: guides, render strands, LOD and .vgroom (ADR-0367).
+#include "gamut/groom/groom.hpp"
 
-#include "victus/core/jobs.hpp"
+#include "gamut/core/jobs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <numeric>
 #include <unordered_map>
 
-namespace victus::groom {
+namespace gamut::groom {
 
 using namespace math;
 
@@ -642,7 +642,7 @@ Vec3 vec_of(const json::Value& v, Vec3 fallback) {
 
 json::Value to_json(const Groom& groom) {
     json::Value doc = json::Value::object();
-    doc.set("format", "victus.groom");
+    doc.set("format", "gamut.groom");
     doc.set("version", 1);
     doc.set("name", groom.name);
     json::Value layers = json::Value::array();
@@ -693,8 +693,8 @@ json::Value to_json(const Groom& groom) {
 }
 
 Result<Groom> from_json(const json::Value& doc) {
-    if (!doc.is_object() || doc["format"].as_string_or("") != "victus.groom")
-        return make_error(ErrorCode::ParseError, "groom: expected \"format\": \"victus.groom\"");
+    if (!doc.is_object() || doc["format"].as_string_or("") != "gamut.groom")
+        return make_error(ErrorCode::ParseError, "groom: expected \"format\": \"gamut.groom\"");
     if (doc["version"].as_int(0) != 1) return make_error(ErrorCode::VersionMismatch, "groom: unsupported version");
     Groom g;
     g.name = doc["name"].as_string_or("");
@@ -748,4 +748,4 @@ Result<Groom> from_json(const json::Value& doc) {
     return g;
 }
 
-} // namespace victus::groom
+} // namespace gamut::groom

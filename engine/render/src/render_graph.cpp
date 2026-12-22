@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/render_graph.hpp"
+#include "gamut/render/render_graph.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <format>
 
-namespace victus::render {
+namespace gamut::render {
 
 namespace {
 bool same_shape(const rhi::TextureDesc& a, const rhi::TextureDesc& b) {
@@ -71,7 +71,7 @@ void RenderGraph::mark_output(RGTexture t) {
 }
 
 Status RenderGraph::compile() {
-    VICTUS_PROFILE_SCOPE("RenderGraph::compile");
+    GAMUT_PROFILE_SCOPE("RenderGraph::compile");
     info_ = {};
     const std::size_t n = passes_.size();
     // Validate and derive dependencies: each access depends on the most recent prior writer of
@@ -220,8 +220,8 @@ Status RenderGraph::compile() {
 }
 
 Status RenderGraph::execute(rhi::Device& device, rhi::CommandBuffer& cmd, TransientTexturePool& pool) {
-    VICTUS_PROFILE_SCOPE("RenderGraph::execute");
-    if (!compiled_) VICTUS_TRY_STATUS(compile());
+    GAMUT_PROFILE_SCOPE("RenderGraph::execute");
+    if (!compiled_) GAMUT_TRY_STATUS(compile());
     // One physical texture per alias slot.
     std::vector<rhi::TextureHandle> slot_textures(info_.physical_textures);
     for (auto& r : resources_) {
@@ -327,4 +327,4 @@ void TransientTexturePool::clear() {
     entries_.clear();
 }
 
-} // namespace victus::render
+} // namespace gamut::render

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Assets > Bake Lighting (ADR-0125): the same bake as `victus bake-lighting`, gathered on the UI
+// Assets > Bake Lighting (ADR-0125): the same bake as `gamut bake-lighting`, gathered on the UI
 // thread and traced on a worker so the Studio stays responsive.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 using scene::Entity;
@@ -56,7 +56,7 @@ void Editor::poll_lighting_bake() {
         notify("Bake Lighting failed: " + bake_error_, true);
         return;
     }
-    for (const auto& w : r->warnings) VICTUS_LOG_WARN("editor", "bake lighting: {}", w);
+    for (const auto& w : r->warnings) GAMUT_LOG_WARN("editor", "bake lighting: {}", w);
     std::error_code ec;
     sfs::create_directories(bake_target_path_.parent_path(), ec);
     if (auto st = fs::write_atomic(bake_target_path_, render::encode_lightmap_file(r->file)); !st) {
@@ -98,4 +98,4 @@ void Editor::wait_for_lighting_bake() {
     poll_lighting_bake();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

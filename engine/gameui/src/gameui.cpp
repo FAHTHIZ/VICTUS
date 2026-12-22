@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
 
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <tuple>
 #include <unordered_map>
 
-namespace victus::gameui {
+namespace gamut::gameui {
 
 using scene::Entity;
 using scene::Scene;
@@ -893,7 +893,7 @@ void set_screen_size(Scene& scene, math::Vec2 size) {
 math::Vec2 screen_size(Scene& scene) { return frame_of(scene).screen; }
 
 void layout(Scene& scene) {
-    VICTUS_PROFILE_SCOPE("ui.layout");
+    GAMUT_PROFILE_SCOPE("ui.layout");
     ecs::World& w = scene.world();
     UiFrame& f = frame_of(scene);
     f.order.clear();
@@ -952,7 +952,7 @@ void layout(Scene& scene) {
 }
 
 void update(Scene& scene, const gameplay::InputSource* input) {
-    VICTUS_PROFILE_SCOPE("ui.update");
+    GAMUT_PROFILE_SCOPE("ui.update");
     layout(scene);
     ecs::World& w = scene.world();
     UiFrame& f = frame_of(scene);
@@ -1495,4 +1495,4 @@ std::optional<math::Vec2> parent_size(Scene& scene, Entity e) {
     return math::Vec2{st->rect.w / st->scale, st->rect.h / st->scale};
 }
 
-} // namespace victus::gameui
+} // namespace gamut::gameui

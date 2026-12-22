@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Critically damped springs, inertialized controller transitions (ADR-0262) and spring bones
 // (ADR-0263).
-#include "victus/animation/animation.hpp"
-#include "victus/animation/spring.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/spring.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -12,8 +12,8 @@
 #include <numbers>
 #include <string>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

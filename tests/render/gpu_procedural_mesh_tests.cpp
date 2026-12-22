@@ -2,14 +2,14 @@
 // Procedural meshes (scene::ProceduralMeshComponent) are uploaded by the GPU asset cache, drawn
 // through their MeshRenderer with vertex colours, and dropped once their entity stops using them.
 #include "gpu_fixture.hpp"
-#include "victus/render/mesh.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/render/mesh.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 // Two quads on the ground, red for x < 0 and green for x > 0 (counter-clockwise from above).
@@ -55,7 +55,7 @@ Frame draw(Scene& s, runtime::GpuAssetCache& cache) {
 } // namespace
 
 TEST_CASE("gpu: procedural meshes draw with vertex colours and are collected when replaced") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene s;
     const Entity cam = s.create("Camera");
     s.world().get<Transform>(cam)->position = {0, 8, 0};

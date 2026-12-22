@@ -4,14 +4,14 @@
 // compiled graphs is covered by tests/script/graph_tests.cpp, material code generation by
 // tests/render/gpu_material_graph_tests.cpp.
 #include "doctest.h"
-#include "victus/graph/graph.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/graph/graph.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <ostream>
 #include <sstream>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using graph::GraphDomain;
 using graph::PinType;
 using graph::ScriptGraph;
@@ -27,7 +27,7 @@ bool has_error(const std::vector<graph::GraphDiagnostic>& d, std::uint32_t node,
 }
 
 std::string doc_with(std::string_view body) {
-    return std::string(R"({"format": "victus.graph", "version": 1, )") + std::string(body) + "}";
+    return std::string(R"({"format": "gamut.graph", "version": 1, )") + std::string(body) + "}";
 }
 
 } // namespace
@@ -56,14 +56,14 @@ TEST_CASE("graph format: version 1 unless functions, comments or breakpoints are
 }
 
 TEST_CASE("graph format: unknown versions, formats and domains are refused with a reason") {
-    auto newer = graph::parse_graph(R"({"format": "victus.graph", "version": 3})");
+    auto newer = graph::parse_graph(R"({"format": "gamut.graph", "version": 3})");
     REQUIRE_FALSE(newer.ok());
     CHECK(newer.error().code == ErrorCode::VersionMismatch);
     CHECK(newer.error().message.find("3") != std::string::npos);
 
-    CHECK(graph::parse_graph(R"({"format": "victus.graph", "version": 0})").error().code == ErrorCode::VersionMismatch);
-    CHECK(graph::parse_graph(R"({"format": "victus.graph"})").error().code == ErrorCode::VersionMismatch);
-    CHECK(graph::parse_graph(R"({"format": "victus.scene", "version": 1})").error().code == ErrorCode::ParseError);
+    CHECK(graph::parse_graph(R"({"format": "gamut.graph", "version": 0})").error().code == ErrorCode::VersionMismatch);
+    CHECK(graph::parse_graph(R"({"format": "gamut.graph"})").error().code == ErrorCode::VersionMismatch);
+    CHECK(graph::parse_graph(R"({"format": "gamut.scene", "version": 1})").error().code == ErrorCode::ParseError);
     CHECK(graph::parse_graph(R"([1, 2, 3])").error().code == ErrorCode::ParseError);
     CHECK_FALSE(graph::parse_graph("{ not json").ok());
 

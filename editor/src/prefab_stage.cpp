@@ -3,10 +3,10 @@
 // instance of the prefab plus copies of the scene's camera, sun and environment for context.
 // Save writes the instance back with apply_instance, so nested prefabs and variants keep their
 // structure, and leaving updates every instance in the scene.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <imgui.h>
 
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -113,7 +113,7 @@ Status Editor::save_prefab() {
     // still restores earlier states of the instance (saved again on the next Save).
     auto applied = apply_instance(*scene_, root, *previous, asset, prefab_loader());
     if (!applied) return std::move(applied).error();
-    VICTUS_TRY_STATUS(write_prefab_asset(asset, *applied));
+    GAMUT_TRY_STATUS(write_prefab_asset(asset, *applied));
     undo_.mark_saved();
     update_title();
     notify("Saved prefab " + prefab_stage_->path);
@@ -122,7 +122,7 @@ Status Editor::save_prefab() {
 
 Status Editor::close_prefab(bool save) {
     if (!prefab_stage_) return {};
-    if (save && dirty()) VICTUS_TRY_STATUS(save_prefab());
+    if (save && dirty()) GAMUT_TRY_STATUS(save_prefab());
     const Uuid asset = prefab_stage_->asset;
     end_sequence_preview();
     end_animation_preview();
@@ -201,4 +201,4 @@ void Editor::draw_prefab_stage_bar() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

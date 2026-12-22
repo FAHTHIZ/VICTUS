@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Text shaping (HarfBuzz), bidirectional layout (SheenBidi) and glyph rasterisation (ADR-0224).
-#include "victus/text/text.hpp"
+#include "gamut/text/text.hpp"
 
 #include <hb-ot.h>
 #include <hb.h>
@@ -33,7 +33,7 @@
 #include <cmath>
 #include <limits>
 
-namespace victus::text {
+namespace gamut::text {
 
 struct Font::Impl {
     hb_blob_t* blob{nullptr};
@@ -809,4 +809,4 @@ TextBitmap rasterize_text(const FontStack& fonts, std::string_view text, const L
     return out;
 }
 
-} // namespace victus::text
+} // namespace gamut::text

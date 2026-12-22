@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <atomic>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 namespace {
 std::atomic<std::uint32_t> g_face_frame{0};
@@ -58,4 +58,4 @@ void finish_face_channels(ecs::World& world, std::uint32_t frame) {
     });
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

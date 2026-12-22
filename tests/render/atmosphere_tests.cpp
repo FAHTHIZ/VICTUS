@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Physical sky: blue zenith, brighter horizon, red sunsets, dark nights, and cheap to evaluate.
 #include "doctest.h"
-#include "victus/render/atmosphere.hpp"
-#include "victus/render/environment_map.hpp"
+#include "gamut/render/atmosphere.hpp"
+#include "gamut/render/environment_map.hpp"
 
 #include <chrono>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 TEST_CASE("atmosphere: noon sky is blue overhead and the ground is lit") {
     AtmosphereSettings s;

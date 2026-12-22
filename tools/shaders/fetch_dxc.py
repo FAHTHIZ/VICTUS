@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Download the pinned DirectX Shader Compiler release used to generate the committed DXIL.
 
-DXC is a build-time tool only (it is never linked into or shipped with VICTUS). The archive is
-verified against its SHA-256 before extraction. Prints the dxc path; use it as VICTUS_DXC for
+DXC is a build-time tool only (it is never linked into or shipped with Gamut). The archive is
+verified against its SHA-256 before extraction. Prints the dxc path; use it as GAMUT_DXC for
 tools/shaders/compile_shaders.py (ADR-0466).
 
     python3 tools/shaders/fetch_dxc.py [--dest DIR]

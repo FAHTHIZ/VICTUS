@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Dialogue screenplay compiler, expression evaluator and runner (ADR-0350).
-#include "victus/gameplay/dialogue.hpp"
+#include "gamut/gameplay/dialogue.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 namespace {
 
 using Vars = std::map<std::string, DialogueValue, std::less<>>;
@@ -1113,4 +1113,4 @@ void DialogueRunner::run() {
     state_ = DialogueState::Ended;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

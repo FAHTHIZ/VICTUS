@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/spring_bone.hpp"
+#include "gamut/animation/spring_bone.hpp"
 
-#include "victus/animation/ik.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/ik.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <numbers>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 using scene::Entity;
@@ -375,4 +375,4 @@ void spring_bone_lines(Scene& scene, const std::function<void(Vec3, Vec3)>& emit
     }
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

@@ -2,13 +2,13 @@
 // gzip decoding for the vendored MakeHuman assets (ADR-0423), delegated to libdeflate (MIT), a
 // mature, fuzzed and fast DEFLATE implementation. Input is untrusted: the declared size (ISIZE)
 // is bounded before allocating, and libdeflate verifies the CRC-32 and exact length.
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
 #include <libdeflate.h>
 
 #include <memory>
 
-namespace victus::human {
+namespace gamut::human {
 
 Result<std::vector<std::uint8_t>> gunzip(std::span<const std::uint8_t> data, std::size_t max_bytes) {
     if (data.size() < 18 || data[0] != 0x1f || data[1] != 0x8b) return make_error(ErrorCode::ParseError, "not a gzip file");
@@ -27,4 +27,4 @@ Result<std::vector<std::uint8_t>> gunzip(std::span<const std::uint8_t> data, std
     return out;
 }
 
-} // namespace victus::human
+} // namespace gamut::human

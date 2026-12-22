@@ -2,16 +2,16 @@
 // 2D polygon and chain colliders: convex decomposition, concave static polygons, dynamic polygons,
 // one-sided chains (open, loops, inside loops, mirroring), fallbacks, invalid outlines, reflection
 // and debug lines.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 using Shape2D = Collider2DComponent::Shape;

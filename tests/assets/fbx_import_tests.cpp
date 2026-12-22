@@ -3,22 +3,22 @@
 // unweighted vertices, blend shapes and their animation, lights, cameras, OBJ + MTL + texture,
 // sandboxing and the asset database path.
 #include "doctest.h"
-#include "victus/assets/database.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/render/image.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/image.hpp"
 
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
-const fs::Path kDir = fs::Path(VICTUS_FBX_DIR);
+const fs::Path kDir = fs::Path(GAMUT_FBX_DIR);
 
 struct TempDir {
     fs::Path path;
@@ -236,7 +236,7 @@ TEST_CASE("assets fbx: lights and cameras look along -Z") {
 }
 
 TEST_CASE("assets fbx: OBJ with MTL and a texture, sandbox and memory import") {
-    TempDir dir("victus_obj");
+    TempDir dir("gamut_obj");
     render::Image img;
     img.width = img.height = 4;
     img.pixels.assign(4 * 4 * 4, 0);
@@ -265,7 +265,7 @@ TEST_CASE("assets fbx: OBJ with MTL and a texture, sandbox and memory import") {
         CHECK(mesh.data.vertices.size() == 4);
         CHECK(mesh.data.indices.size() == 6);
     }
-    // OBJ v = 0 is the bottom of the image; VICTUS (like glTF) has v = 0 at the top.
+    // OBJ v = 0 is the bottom of the image; Gamut (like glTF) has v = 0 at the top.
     bool found = false;
     for (const auto& v : m->meshes[0].data.vertices)
         if (v.position.x == 0.0f && v.position.y == 0.0f) {
@@ -301,7 +301,7 @@ TEST_CASE("assets fbx: the asset database imports .fbx and .obj as models") {
     CHECK(kind_for_extension(".fbx") == AssetKind::Model);
     CHECK(kind_for_extension(".FBX") == AssetKind::Model);
     CHECK(kind_for_extension(".obj") == AssetKind::Model);
-    TempDir project("victus_fbx_project");
+    TempDir project("gamut_fbx_project");
     std::filesystem::create_directories(project.path / "assets" / "models");
     std::filesystem::copy_file(kDir / "maya_blend_shape_cube_7700_ascii.fbx", project.path / "assets" / "models" / "cube.fbx");
     auto opened = AssetDatabase::open(project.path);
@@ -323,14 +323,14 @@ TEST_CASE("assets fbx: the asset database imports .fbx and .obj as models") {
 }
 
 TEST_CASE("assets: skin weight warnings describe dropped, merged and missing influences") {
-    victus::render::SkinWeightStats s;
-    CHECK(victus::assets::skin_weight_warnings("Body", s).empty());
+    gamut::render::SkinWeightStats s;
+    CHECK(gamut::assets::skin_weight_warnings("Body", s).empty());
     s.vertices = 10;
     s.over_limit = 3;
     s.max_dropped_weight = 0.08f;
     s.duplicate_joints = 1;
     s.unweighted = 2;
-    const auto w = victus::assets::skin_weight_warnings("Body", s);
+    const auto w = gamut::assets::skin_weight_warnings("Body", s);
     REQUIRE(w.size() == 3);
     CHECK(w[0].find("2 of 10") != std::string::npos);
     CHECK(w[1].find("3 vertices have more than 4") != std::string::npos);

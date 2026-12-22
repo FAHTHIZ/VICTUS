@@ -9,13 +9,13 @@
 // layer touches this frame goes back to its base. Expression also leaves a "keep" value on mouth
 // weights: the share of its shape LipSync keeps while speaking (a smile through a sentence).
 #pragma once
-#include "victus/animation/animation.hpp"
-#include "victus/ecs/world.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/ecs/world.hpp"
 
 #include <cstdint>
 #include <vector>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 // On the entity holding MorphWeightsComponent; runtime only.
 struct FaceChannelsState {
@@ -39,4 +39,4 @@ void finish_face_channels(ecs::World& world, std::uint32_t frame);
 // Adds FaceChannelsState where missing (structural; call before iterating).
 void ensure_face_channels(ecs::World& world, scene::Entity holder);
 
-} // namespace victus::animation
+} // namespace gamut::animation

@@ -1,18 +1,18 @@
-# Dungeon Crawler (VICTUS sample)
+# Dungeon Crawler (Gamut sample)
 
-A top-down 2D maze game built only from engine features, to show that VICTUS is not limited to
+A top-down 2D maze game built only from engine features, to show that Gamut is not limited to
 one genre. Every floor is generated at run time: walk the maze, collect every gem to open the
 exit portal, avoid the slimes, and clear three floors that grow larger each time.
 
 ```sh
-victus run samples/dungeon_crawler                 # play (WASD / arrows / left stick, Shift runs, R restarts the floor)
-victus_editor samples/dungeon_crawler              # open it in the editor
-victus simulate samples/dungeon_crawler --scene scenes/autoplay.vscene --frames 36000 --seed 1 --save final.vscene
+gamut run samples/dungeon_crawler                 # play (WASD / arrows / left stick, Shift runs, R restarts the floor)
+gamut_editor samples/dungeon_crawler              # open it in the editor
+gamut simulate samples/dungeon_crawler --scene scenes/autoplay.vscene --frames 36000 --seed 1 --save final.vscene
 ```
 
 `scenes/autoplay.vscene` is the same game with the hero's `autopilot` property on: it finds its
 way with a breadth-first search over the wall tilemap and plays all three floors by itself. The
-`victus_sample_dungeon_crawler` CTest runs it headless and checks that the dungeon is cleared.
+`gamut_sample_dungeon_crawler` CTest runs it headless and checks that the dungeon is cleared.
 
 ## What it uses
 
@@ -24,7 +24,7 @@ way with a breadth-first search over the wall tilemap and plays all three floors
 | Top-down `CharacterController2D` (`top_down`) sliding along tile walls | `Hero` + `assets/scripts/hero.luau` |
 | Pixel-art texture (`"filter": "nearest"`), sprites cut from the same texture with `uv`, pixel-snapped orthographic camera | `assets/textures/dungeon_tiles.png(.meta)`, `Main Camera` |
 | Entities spawned and configured from scripts (`scene.spawn`, `entity:set("Sprite", ...)`) | gems and slimes |
-| Game UI (canvas, panels, text) and input actions with gamepad bindings | `HUD`, `victus.project` |
+| Game UI (canvas, panels, text) and input actions with gamepad bindings | `HUD`, `gamut.project` |
 | Seeded `math.random` for reproducible levels | `--seed` |
 
 ## Art

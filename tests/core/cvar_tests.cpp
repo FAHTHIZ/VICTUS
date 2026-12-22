@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/cvar.hpp"
+#include "gamut/core/cvar.hpp"
 
 #include <doctest.h>
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("cvar: typed variables parse, clamp and refuse bad values") {
     cvar::Registry r;

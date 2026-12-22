@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Procedural trees (ADR-0243).
-#include "victus/procgen/tree.hpp"
+#include "gamut/procgen/tree.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace victus::procgen {
+namespace gamut::procgen {
 
 using math::Vec3;
 using scene::Entity;
@@ -308,7 +308,7 @@ std::uint32_t build_trees(scene::Scene& scene) {
         if (c.built != settings_hash(c)) stale.push_back(e);
     });
     if (stale.empty()) return 0;
-    VICTUS_PROFILE_SCOPE("procgen.build_trees");
+    GAMUT_PROFILE_SCOPE("procgen.build_trees");
     std::uint32_t built = 0;
     for (const Entity owner : stale) {
         for (const Entity child : scene.children(owner))
@@ -327,7 +327,7 @@ std::uint32_t build_trees(scene::Scene& scene) {
         for (const auto& part : parts) {
             auto mesh = scene::publish_mesh(std::move(*part.mesh));
             if (!mesh) {
-                VICTUS_LOG_WARN("procgen", "tree mesh: {}", mesh.error().message);
+                GAMUT_LOG_WARN("procgen", "tree mesh: {}", mesh.error().message);
                 continue;
             }
             const Entity e = scene.create(part.name, owner);
@@ -345,4 +345,4 @@ std::uint32_t build_trees(scene::Scene& scene) {
 
 void register_tree_components() { register_schema(); }
 
-} // namespace victus::procgen
+} // namespace gamut::procgen

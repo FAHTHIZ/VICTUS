@@ -6,15 +6,15 @@
 // on every contact (the impulse calls are included in the time).
 #include "bench_harness.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/physics/physics.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Morph target weights (ADR-0076): Path::Weights channels expanded into weight nodes, written by
 // the Animator into MorphWeightsComponent, blended by cross-fades, and set from code by name/index.
-#include "victus/animation/animation.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using scene::Entity;
 using scene::Scene;
 

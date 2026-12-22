@@ -1,5 +1,5 @@
 {
-  "format": "victus.prefab",
+  "format": "gamut.prefab",
   "version": 1,
   "name": "Enemy Robot",
   "entities": [

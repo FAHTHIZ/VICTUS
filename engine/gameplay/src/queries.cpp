@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/queries.hpp"
+#include "gamut/gameplay/queries.hpp"
 
 #include <utility>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 namespace {
 struct SegmentQueryProvider {
@@ -29,4 +29,4 @@ bool segment_hits(scene::Scene& scene, math::Vec3 from, math::Vec3 to, std::size
     return true;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

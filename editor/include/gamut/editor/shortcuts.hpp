@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+// Studio keyboard shortcuts (ADR-0582, audit E3): the bindable actions, their default chords and
+// the user's overrides, saved in studio_preferences.json. Pure and ImGui-free so it is unit
+// tested on its own; Studio maps key names to ImGui keys when it checks for presses.
+#pragma once
+
+#include "gamut/core/json.hpp"
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace gamut::editor {
+
+enum class ShortcutAction : std::uint8_t {
+    CommandPalette,
+    PlayStop,
+    StepFrame,
+    Save,
+    Undo,
+    Redo,
+    Duplicate,
+    Delete,
+    FrameSelected,
+    DropToFloor,
+    HideSelected,
+    ShowAllHidden,
+    GizmoMove,
+    GizmoRotate,
+    GizmoScale,
+    GizmoSpace,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    Help,
+    Count
+};
+
+// A key with modifiers. `key` is an ImGui key name ("A", "F1", "Delete", "Equal", "Keypad+"...);
+// empty means unbound.
+struct KeyChord {
+    std::string key;
+    bool ctrl{false}, shift{false}, alt{false};
+    [[nodiscard]] bool empty() const noexcept { return key.empty(); }
+    friend bool operator==(const KeyChord&, const KeyChord&) = default;
+};
+// "Ctrl+Shift+P"; "Ctrl+=" for Equal; "" when unbound.
+[[nodiscard]] std::string format_chord(const KeyChord& c);
+// Inverse of format_chord, case-insensitive for modifiers ("ctrl+s", "Shift+Alt+F5"). Accepts
+// "=", "-", "+" and the ImGui names. nullopt for text that is not a chord.
+[[nodiscard]] std::optional<KeyChord> parse_chord(std::string_view text);
+
+struct ShortcutInfo {
+    ShortcutAction action;
+    const char* id;       // stable, saved in preferences: "undo", "gizmo.move"
+    const char* label;    // "Undo"
+    const char* category; // "Edit", "Play", "Gizmo", "View"
+    const char* primary;  // default chords (format_chord text); "" for none
+    const char* secondary;
+};
+[[nodiscard]] const ShortcutInfo& shortcut_info(ShortcutAction a) noexcept;
+[[nodiscard]] std::optional<ShortcutAction> shortcut_by_id(std::string_view id) noexcept;
+
+// Two chords per action (for example Ctrl+Y and Ctrl+Shift+Z for Redo).
+class ShortcutMap {
+public:
+    ShortcutMap(); // defaults
+    [[nodiscard]] const std::array<KeyChord, 2>& bindings(ShortcutAction a) const noexcept {
+        return bindings_[static_cast<std::size_t>(a)];
+    }
+    void set(ShortcutAction a, std::size_t slot, KeyChord chord);
+    void reset(ShortcutAction a);
+    void reset_all();
+    [[nodiscard]] bool is_default(ShortcutAction a) const;
+    // The text the menus and command palette show next to an action: its first chord.
+    [[nodiscard]] std::string label(ShortcutAction a) const;
+    // Every action bound to `chord` (one entry when there is no conflict).
+    [[nodiscard]] std::vector<ShortcutAction> actions_for(const KeyChord& chord) const;
+    // Actions that share at least one chord with another action, ascending.
+    [[nodiscard]] std::vector<ShortcutAction> conflicts() const;
+
+    // Only the actions that differ from the defaults: {"undo": ["Ctrl+Z", ""], ...}.
+    [[nodiscard]] json::Value to_json() const;
+    // Unknown ids and unparsable chords are skipped; missing actions keep their defaults.
+    void from_json(const json::Value& v);
+
+private:
+    std::array<std::array<KeyChord, 2>, static_cast<std::size_t>(ShortcutAction::Count)> bindings_;
+};
+
+} // namespace gamut::editor

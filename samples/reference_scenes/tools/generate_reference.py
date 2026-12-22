@@ -4,7 +4,7 @@
 
     python3 samples/reference_scenes/tools/generate_reference.py samples/reference_scenes
 
-Two deterministic scenes for `victus run --capture-dir` + `victus compare` (ADR-0102) and the
+Two deterministic scenes for `gamut run --capture-dir` + `gamut compare` (ADR-0102) and the
 rendering-path report (ADR-0103). Each one has a fixed camera, no scripts, no physics and no
 particles, so a fixed-frame run renders the same pixels every time; one slowly rotating object
 gives the sequence a temporal signal (flicker, ghosting, TAA trails).
@@ -91,7 +91,7 @@ def environment(**overrides):
 
 
 def material(name, color, roughness, metallic=0.0, emissive=(0, 0, 0), strength=1.0):
-    return {"victus_material": 1, "base_color": list(color) + [1], "base_color_texture": None, "metallic": metallic,
+    return {"gamut_material": 1, "base_color": list(color) + [1], "base_color_texture": None, "metallic": metallic,
             "roughness": roughness, "metallic_roughness_texture": None, "normal_texture": None, "normal_scale": 1,
             "emissive": list(emissive), "emissive_strength": strength, "emissive_texture": None, "alpha_cutoff": 0,
             "uv_scale": [1, 1], "uv_offset": [0, 0], "filter": "linear", "unlit": False, "double_sided": False,
@@ -120,7 +120,7 @@ def write_json(path, data):
 
 
 def scene(name, entities):
-    return {"format": "victus.scene", "version": 1, "name": name, "entities": entities}
+    return {"format": "gamut.scene", "version": 1, "name": name, "entities": entities}
 
 
 def exterior(mats):
@@ -243,22 +243,22 @@ def main():
     write_json(out / "assets/materials/glow.vmat", material("glow", (1, 0.6, 0.25), 0.5, emissive=(1, 0.55, 0.2), strength=6))
     write_json(out / "assets/materials/panel.vmat", material("panel", (0.9, 0.95, 1), 0.5, emissive=(0.85, 0.92, 1), strength=4))
     for key, file in (("glow", "glow.vmat"), ("panel", "panel.vmat")):
-        write_json(out / f"assets/materials/{file}.meta", {"victus_meta": 1, "uuid": mats[key], "importer": ""})
+        write_json(out / f"assets/materials/{file}.meta", {"gamut_meta": 1, "uuid": mats[key], "importer": ""})
     for name, (uv, maps) in SCANNED.items():
         mats[name] = uid(f"material/{name}")
         write_json(out / f"assets/materials/{name}.vmat", scanned(name, uv, maps))
-        write_json(out / f"assets/materials/{name}.vmat.meta", {"victus_meta": 1, "uuid": mats[name], "importer": ""})
+        write_json(out / f"assets/materials/{name}.vmat.meta", {"gamut_meta": 1, "uuid": mats[name], "importer": ""})
     for name in sorted({maps for _, maps in SCANNED.values()}):
         for kind in ("color", "normal", "orm"):
             write_json(out / f"assets/textures/{name}_{kind}.jpg.meta",
-                       {"victus_meta": 1, "uuid": uid(f"texture/{name}_{kind}"), "importer": "texture",
+                       {"gamut_meta": 1, "uuid": uid(f"texture/{name}_{kind}"), "importer": "texture",
                         "settings": {"srgb": kind == "color", "mipmaps": True, "max_size": 4096, "flip_y": False,
                                      "filter": "linear"}})
     write_json(out / "scenes/photoreal.vscene", photoreal(mats))
     write_json(out / "scenes/exterior.vscene", exterior(mats))
     write_json(out / "scenes/interior.vscene", interior(mats))
     write_json(out / "scenes/effects.vscene", effects(mats))
-    write_json(out / "victus.project", {"format": "victus.project", "version": 1, "name": "Reference Scenes",
+    write_json(out / "gamut.project", {"format": "gamut.project", "version": 1, "name": "Reference Scenes",
                                          "startup_scene": "scenes/exterior.vscene", "engine_version": "0.2.0",
                                          "window": {"width": 1280, "height": 720, "vsync": True},
                                          "rendering": {"quality": "ultra"}, "input": {"actions": []}})

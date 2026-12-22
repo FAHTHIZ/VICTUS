@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test-only glTF 2.0 generator so asset tests need no third-party sample files.
 #pragma once
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
 
-namespace victus::test {
+namespace gamut::test {
 
 inline std::string base64(const std::vector<std::uint8_t>& in) {
     static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -178,4 +178,4 @@ private:
     }
 };
 
-} // namespace victus::test
+} // namespace gamut::test

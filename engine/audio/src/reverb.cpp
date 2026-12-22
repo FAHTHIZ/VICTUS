@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 namespace {
 
 // Freeverb's tunings in samples at 44.1 kHz (mutually prime-ish so the combs' resonances do not
@@ -139,4 +139,4 @@ void Reverb::process(const float* in, float* out, std::uint32_t frames, std::uin
     }
 }
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

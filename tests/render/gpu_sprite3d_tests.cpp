@@ -2,18 +2,18 @@
 // Sprites in 3D views (ADR-0265): SpriteComponents become depth-tested cards in the scene, with
 // the texture region and flips applied, alpha cutout, camera-facing modes and sun shadows.
 #include "gpu_fixture.hpp"
-#include "victus/render/image.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <thread>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -28,7 +28,7 @@ struct SpriteScene {
     Entity camera, card;
 
     SpriteScene() {
-        project = sfs::temp_directory_path() / ("victus_sprite3d_" + Uuid::generate().to_string().substr(0, 8));
+        project = sfs::temp_directory_path() / ("gamut_sprite3d_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(project / "assets");
         // 2x2 checker: red top-left and bottom-right, green top-right and bottom-left.
         auto png = render::encode_png(render::make_checker(16, 2, kRed, kGreen));
@@ -88,7 +88,7 @@ bool greenish(std::uint32_t p) { return channel(p, 1) > 120 && channel(p, 1) > c
 } // namespace
 
 TEST_CASE("gpu sprites in 3D: cards, facing modes, texture regions and cutout (ADR-0265)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     SpriteScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
 
@@ -153,7 +153,7 @@ TEST_CASE("gpu sprites in 3D: cards, facing modes, texture regions and cutout (A
 }
 
 TEST_CASE("gpu sprites in 3D: lit cards cast sun shadows on 3D ground (ADR-0265)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     SpriteScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
     // Look straight down at a white floor with a lit sprite card floating above it.

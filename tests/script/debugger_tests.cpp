@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Luau source debugger (ADR-0099): breakpoints, line resolution, stepping, pause, conditions,
 // hit counts, logpoints, stops on errors, inspection, evaluation and assignment.
-#include "victus/core/fs.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/script/dap.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/script/dap.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 using scene::Entity;
 using scene::Scene;
 using script::DebugStop;
@@ -53,7 +53,7 @@ struct Fixture {
     gameplay::Simulation sim{1.0f / 60.0f};
 
     explicit Fixture(bool debugger = true, double budget = 0.25, int fail_at = 0) {
-        dir = std::filesystem::temp_directory_path() / ("victus_dbg_" + Uuid::generate().to_string().substr(0, 8));
+        dir = std::filesystem::temp_directory_path() / ("gamut_dbg_" + Uuid::generate().to_string().substr(0, 8));
         std::filesystem::create_directories(dir / "scripts");
         REQUIRE(fs::write_text_atomic(dir / kPath, kScript).ok());
         script::register_components();

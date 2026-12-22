@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The VICTUS Humanoid skeleton, read back from a shipped character GLB (ADR-0279).
+"""The Gamut Humanoid skeleton, read back from a shipped character GLB (ADR-0279).
 
 The character pipeline (tools/characters) builds Orion and Nova from the MakeHuman base mesh, which
-needs the full MakeHuman checkout and minutes of fitting. The VICTUS Library only needs the
+needs the full MakeHuman checkout and minutes of fitting. The Gamut Library only needs the
 skeleton: joint names, hierarchy, rest frames and the finger curl axes. All of it is recoverable
 from the GLB exactly:
 
 * world rest rotation M_j (glTF space) and position T_j come from the node tree;
-* the authoring rest frame is R_auth_j = C^T M_j, where C maps VICTUS authoring axes (Z up,
+* the authoring rest frame is R_auth_j = C^T M_j, where C maps Gamut authoring axes (Z up,
   -Y forward) to glTF (Y up, +Z forward);
 * the finger curl axes (anim.Pose.hand_axes) are the rotation axes of the Grip_L / Grip_R clips,
   which curl every phalanx about its own axis.
@@ -34,7 +34,7 @@ import anim  # noqa: E402  (tools/characters/anim.py)
 import gltf  # noqa: E402
 
 C = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])  # authoring -> glTF
-DEFAULT_GLB = os.path.join(ROOT, "engine", "project", "data", "characters", "victus_orion.glb")
+DEFAULT_GLB = os.path.join(ROOT, "engine", "project", "data", "characters", "gamut_orion.glb")
 
 
 def quat_to_mat(q):
@@ -64,7 +64,7 @@ def accessor(j, binary, index):
 
 
 class Humanoid:
-    """Rest skeleton of a VICTUS Humanoid profile in the form tools/characters/anim.py expects."""
+    """Rest skeleton of a Gamut Humanoid profile in the form tools/characters/anim.py expects."""
 
     def __init__(self, glb=DEFAULT_GLB):
         j, binary = read_glb(glb)
@@ -94,7 +94,7 @@ class Humanoid:
                 self.T.append(self.M[p] @ self.local_t[k] + self.T[p])
         self.R_auth = [C.T @ m for m in self.M]
         self.head = np.array([C.T @ t for t in self.T])  # authoring space
-        self.extras = j.get("extras", {}).get("victus", {})
+        self.extras = j.get("extras", {}).get("gamut", {})
         self.blend_shapes = list(self.extras.get("blendShapes", []))
         self.hand_axes = self._hand_axes()
         self.arm_rest = {}

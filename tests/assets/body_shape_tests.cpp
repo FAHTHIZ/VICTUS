@@ -3,11 +3,11 @@
 // the skeleton, girth reaches the skinned mesh without inflating child joints, feet stay on the
 // ground, and the component reaches the renderer through BodySkinComponent.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/animation/body_shape.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/project/characters.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/body_shape.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/project/characters.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 using math::Mat4;
 using math::Vec3;
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Traffic (ADR-0167, GAP-22): road networks, lane graphs, signals and IDM agents.
-#include "victus/traffic/traffic.hpp"
+#include "gamut/traffic/traffic.hpp"
 
-#include "victus/gameplay/framework.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -17,8 +17,8 @@
 #include <memory>
 #include <vector>
 
-using namespace victus;
-using namespace victus::traffic;
+using namespace gamut;
+using namespace gamut::traffic;
 using math::Vec3;
 
 namespace {
@@ -65,10 +65,10 @@ TEST_CASE("traffic: grid network, validation and JSON round trip") {
     bad.roads.push_back({1, 1});
     bad.roads.push_back({0, 1, 0, 0});
     CHECK(validate(bad).size() == 3);
-    CHECK_FALSE(parse_road_network(std::string_view(R"({"format":"victus.roads","version":2})")).ok());
+    CHECK_FALSE(parse_road_network(std::string_view(R"({"format":"gamut.roads","version":2})")).ok());
     CHECK_FALSE(parse_road_network(std::string_view(R"({"format":"other","version":1})")).ok());
     CHECK_FALSE(parse_road_network(std::string_view(
-                    R"({"format":"victus.roads","version":1,"nodes":[{"position":[0,0,0]}],"roads":[{"a":0,"b":3}]})"))
+                    R"({"format":"gamut.roads","version":1,"nodes":[{"position":[0,0,0]}],"roads":[{"a":0,"b":3}]})"))
                     .ok());
 }
 
@@ -720,7 +720,7 @@ TEST_CASE("traffic: road shapes round-trip through .vroads and are validated (AD
     CHECK(back.value().roads[0].shape.empty());
     CHECK_FALSE(road_network_to_json(net)["roads"][0].find("shape"));
 
-    auto bad = parse_road_network(std::string_view(R"({"format":"victus.roads","version":1,"nodes":[{"position":[0,0,0]},{"position":[50,0,0]}],
+    auto bad = parse_road_network(std::string_view(R"({"format":"gamut.roads","version":1,"nodes":[{"position":[0,0,0]},{"position":[50,0,0]}],
         "roads":[{"a":0,"b":1,"shape":[[10,0]]}]})"));
     CHECK_FALSE(bad.ok());
     // A hairpin tighter than the road is wide is refused.

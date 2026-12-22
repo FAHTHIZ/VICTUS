@@ -3,17 +3,17 @@
 // a baked corrective makes linear blend skinning reproduce dual quaternion skinning at its key
 // pose, blends in on the way there, and is absent at rest.
 #include "doctest.h"
-#include "victus/assets/correctives.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <chrono>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 using math::Quat;
 using math::Vec3;
 

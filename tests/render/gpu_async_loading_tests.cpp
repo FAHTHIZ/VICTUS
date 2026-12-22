@@ -4,15 +4,15 @@
 // wrong) while loading, and failures are cached until evicted.
 #include "../assets/gltf_writer.hpp"
 #include "gpu_fixture.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -24,11 +24,11 @@ struct AsyncProject {
 
 AsyncProject make_project() {
     AsyncProject p;
-    p.root = sfs::temp_directory_path() / ("victus_vault_" + Uuid::generate().to_string().substr(0, 8));
+    p.root = sfs::temp_directory_path() / ("gamut_vault_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(p.root / "assets" / "textures");
     sfs::create_directories(p.root / "assets" / "models");
     REQUIRE(render::save_png(p.root / "assets" / "textures" / "wall.png", render::make_checker(8, 1, 0xff0000ffu, 0xff0000ffu)).ok());
-    sfs::copy_file(fs::Path(VICTUS_SOURCE_DIR) / "tests" / "fixtures" / "robot.gltf",
+    sfs::copy_file(fs::Path(GAMUT_SOURCE_DIR) / "tests" / "fixtures" / "robot.gltf",
                    p.root / "assets" / "models" / "robot.gltf");
     auto db = assets::AssetDatabase::open(p.root);
     REQUIRE(db.ok());
@@ -41,7 +41,7 @@ AsyncProject make_project() {
 } // namespace
 
 TEST_CASE("gpu async loading: textures and models stream in under the upload budget") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     jobs::JobSystem js(2); // declared before the cache: the loader waits on it when destroyed
     runtime::GpuAssetCache cache(*gpu().ctx, p.db.get());
@@ -100,7 +100,7 @@ TEST_CASE("gpu async loading: textures and models stream in under the upload bud
 }
 
 TEST_CASE("gpu async loading: failures are cached, sprites wait, synchronous mode is unchanged") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     jobs::JobSystem js(1);
     runtime::GpuAssetCache cache(*gpu().ctx, p.db.get());
@@ -140,7 +140,7 @@ TEST_CASE("gpu async loading: failures are cached, sprites wait, synchronous mod
 }
 
 TEST_CASE("gpu residency: over the budget, idle assets are evicted least recently used first") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     // Two more 8x8 textures: each uploads 8x8 + 4x4 + 2x2 + 1x1 RGBA8 mips (or one compressed chain).
     for (const char* name : {"b.png", "c.png"})
@@ -228,7 +228,7 @@ std::uint32_t gpu_width(runtime::GpuAssetCache& cache, const Uuid& id) {
 } // namespace
 
 TEST_CASE("gpu mip streaming: texture levels follow the on-screen footprint and the budget") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     const Uuid big = add_texture(p, "big.png", 256);
     runtime::GpuAssetCache cache(*gpu().ctx, p.db.get());
@@ -293,7 +293,7 @@ TEST_CASE("gpu mip streaming: texture levels follow the on-screen footprint and 
 }
 
 TEST_CASE("gpu texture size cap: large textures start at the first level that fits (ADR-0463)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     const Uuid big = add_texture(p, "capped.png", 256);
     const Uuid small = add_texture(p, "uncapped.png", 32);
@@ -320,7 +320,7 @@ TEST_CASE("gpu texture size cap: large textures start at the first level that fi
 }
 
 TEST_CASE("gpu mip streaming: extraction measures material and decal footprints (sync and async)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     const Uuid big = add_texture(p, "big.png", 256);
     assets::MaterialAsset m;
@@ -373,7 +373,7 @@ TEST_CASE("gpu mip streaming: extraction measures material and decal footprints 
 }
 
 TEST_CASE("gpu mip streaming: textures embedded in glTF models follow their mesh footprints") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     AsyncProject p = make_project();
     REQUIRE(render::save_png(p.root / "assets" / "models" / "albedo.png", render::make_checker(256, 8, 0xff0000ffu, 0xff00ff00u)).ok());
     test::GltfFixture fx;

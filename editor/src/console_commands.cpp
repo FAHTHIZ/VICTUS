@@ -2,11 +2,11 @@
 // Console variables and commands in the Studio (audit C6, ADR-0512): the Console's input line
 // runs `name`, `name value` and commands such as `play` or `stats` against a per-Studio
 // cvar::Registry whose variables mirror Studio settings (quality, interface size, time scale...).
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -118,15 +118,15 @@ void Editor::sync_console_vars() {
 
 Result<std::string> Editor::run_console_line(std::string_view line) {
     sync_console_vars();
-    VICTUS_LOG_INFO("console", "> {}", line);
+    GAMUT_LOG_INFO("console", "> {}", line);
     auto out = cvars_.execute(line);
     if (!out) {
-        VICTUS_LOG_WARN("console", "{}", out.error().message);
+        GAMUT_LOG_WARN("console", "{}", out.error().message);
         return out;
     }
     for (std::size_t start = 0; start < out.value().size();) {
         const std::size_t end = std::min(out.value().find('\n', start), out.value().size());
-        VICTUS_LOG_INFO("console", "{}", std::string_view(out.value()).substr(start, end - start));
+        GAMUT_LOG_INFO("console", "{}", std::string_view(out.value()).substr(start, end - start));
         start = end + 1;
     }
     if (console_history_.empty() || console_history_.back() != line) console_history_.emplace_back(line);
@@ -162,7 +162,7 @@ void Editor::draw_console_command_line() {
             if (names.size() > 1 && common.size() == text.size()) {
                 std::string all;
                 for (const auto& n : names) all += (all.empty() ? "" : "  ") + n;
-                VICTUS_LOG_INFO("console", "{}", all);
+                GAMUT_LOG_INFO("console", "{}", all);
             }
         } else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
             auto& hist = ed->console_history_;
@@ -186,4 +186,4 @@ void Editor::draw_console_command_line() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

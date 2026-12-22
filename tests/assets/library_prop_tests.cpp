@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// First-party VICTUS Library prop pack (ADR-0280, library/props): every catalogued prop imports
+// First-party Gamut Library prop pack (ADR-0280, library/props): every catalogued prop imports
 // cleanly with textured PBR materials, its triangle count matches the catalogue, and every
 // listed interaction clip exists, animates named pivot nodes and samples to finite poses.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cmath>
 #include <set>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
-fs::Path library_dir() { return fs::Path(VICTUS_SOURCE_DIR) / "library"; }
+fs::Path library_dir() { return fs::Path(GAMUT_SOURCE_DIR) / "library"; }
 } // namespace
 
 TEST_CASE("library props: catalogued props import with textured materials and working clips") {
@@ -30,7 +30,7 @@ TEST_CASE("library props: catalogued props import with textured materials and wo
     for (const auto& a : (*cat)["assets"].as_array()) {
         if (a["type"].as_string() != "model") continue;
         const std::string id = a["id"].as_string();
-        if (id.rfind("victus_prop_", 0) != 0) continue;
+        if (id.rfind("gamut_prop_", 0) != 0) continue;
         INFO(id);
         ++props;
         categories.insert(a["category"].as_string());

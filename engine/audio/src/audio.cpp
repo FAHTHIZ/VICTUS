@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/audio/audio.hpp"
-#include "victus/audio/microphone.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/audio/microphone.hpp"
 
 #include "acoustics.hpp"
 #include "reverb.hpp"
 #include "binaural.hpp"
 #include "voice_fx.hpp"
-#include "victus/gameplay/queries.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/gameplay/queries.hpp"
+#include "gamut/gameplay/water.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <miniaudio.h>
 
@@ -27,7 +27,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace victus::audio {
+namespace gamut::audio {
 
 namespace {
 constexpr std::array<std::string_view, kBusCount> kBusNames{"Master", "Music", "Sfx", "Ui", "Ambient", "Voice"};
@@ -612,7 +612,7 @@ struct AudioEngine::Impl {
             ++load_errors;
             const std::string key(clip);
             if (failed.insert(key).second)
-                VICTUS_LOG_WARN("audio", "cannot open clip '{}': {}", key, ma_result_description(r));
+                GAMUT_LOG_WARN("audio", "cannot open clip '{}': {}", key, ma_result_description(r));
             return make_error(ErrorCode::IoError, "cannot open audio clip '" + key + "': " + ma_result_description(r));
         }
         loaded.insert(std::string(clip));
@@ -1160,7 +1160,7 @@ Result<std::unique_ptr<AudioEngine>> AudioEngine::create(const EngineOptions& op
     if (!options.null_device) {
         r = ma_engine_init(&cfg, &impl->engine);
         if (r == MA_SUCCESS) impl->device = true;
-        else VICTUS_LOG_WARN("audio", "no audio output device ({}); mixing without output", ma_result_description(r));
+        else GAMUT_LOG_WARN("audio", "no audio output device ({}); mixing without output", ma_result_description(r));
     }
     if (r != MA_SUCCESS) {
         cfg.noDevice = MA_TRUE;
@@ -1560,7 +1560,7 @@ gameplay::SystemOptions audio_update_options() {
 }
 
 bool audio_disabled_by_env() noexcept {
-    const char* v = std::getenv("VICTUS_NO_AUDIO");
+    const char* v = std::getenv("GAMUT_NO_AUDIO");
     return v && *v && std::strcmp(v, "0") != 0;
 }
 
@@ -1669,4 +1669,4 @@ Result<MonoClip> decode_clip_mono(std::span<const std::uint8_t> bytes, std::uint
     return out;
 }
 
-} // namespace victus::audio
+} // namespace gamut::audio

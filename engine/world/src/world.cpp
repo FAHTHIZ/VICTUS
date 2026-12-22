@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/world/world.hpp"
+#include "gamut/world/world.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -14,7 +14,7 @@
 #include <optional>
 #include <unordered_set>
 
-namespace victus::world {
+namespace gamut::world {
 
 using json::Value;
 
@@ -39,12 +39,12 @@ float distance_to(const math::Aabb& b, math::Vec3 p) noexcept {
 // --- Descriptor -------------------------------------------------------------------------------
 
 const migration::Format& world_format() {
-    static const migration::Format format("victus.world", kWorldFormatVersion);
+    static const migration::Format format("gamut.world", kWorldFormatVersion);
     return format;
 }
 
 Result<WorldDesc> parse_world(const Value& source) {
-    if (source["format"].as_string_or("") != "victus.world") return bad("not a victus.world document");
+    if (source["format"].as_string_or("") != "gamut.world") return bad("not a gamut.world document");
     Value doc = source;
     if (auto report = world_format().upgrade(doc); !report) return std::move(report).error();
     WorldDesc w;
@@ -79,7 +79,7 @@ Result<WorldDesc> parse_world(const Value& source) {
 
 Value world_to_json(const WorldDesc& w) {
     Value v = Value::object();
-    v.set("format", "victus.world");
+    v.set("format", "gamut.world");
     v.set("version", kWorldFormatVersion);
     v.set("name", w.name);
     v.set("load_radius", w.load_radius);
@@ -180,7 +180,7 @@ Result<Value> read_cell(const fs::Path& path) {
     if (!text) return std::move(text).error();
     auto doc = json::parse(*text);
     if (!doc) return std::move(doc).error();
-    if ((*doc)["format"].as_string_or("") != "victus.scene") return bad(path.string() + " is not a victus.scene document");
+    if ((*doc)["format"].as_string_or("") != "gamut.scene") return bad(path.string() + " is not a gamut.scene document");
     if (!(*doc)["entities"].is_array()) return bad(path.string() + ": entities must be an array");
     return doc;
 }
@@ -266,7 +266,7 @@ void WorldStreamer::start_load(Cell& cell) {
     }
     jobs_->submit(
         [job] {
-            VICTUS_PROFILE_SCOPE("WorldStreamer::read_cell");
+            GAMUT_PROFILE_SCOPE("WorldStreamer::read_cell");
             if (!job->cancelled.load(std::memory_order_acquire)) job->result.emplace(read_cell(job->path));
             job->done.store(true, std::memory_order_release);
         },
@@ -283,7 +283,7 @@ void WorldStreamer::collect(Cell& cell) {
     if (!*job->result) {
         cell.state = CellState::Failed;
         cell.error = std::move(*job->result).error();
-        VICTUS_LOG_ERROR("world", "cell {} ({}): {}", cell.desc->name, cell.desc->scene, cell.error.message);
+        GAMUT_LOG_ERROR("world", "cell {} ({}): {}", cell.desc->name, cell.desc->scene, cell.error.message);
         return;
     }
     cell.doc = std::move(*job->result).value();
@@ -294,13 +294,13 @@ void WorldStreamer::collect(Cell& cell) {
 }
 
 void WorldStreamer::activate(scene::Scene& scene, Cell& cell) {
-    VICTUS_PROFILE_SCOPE("WorldStreamer::activate");
+    GAMUT_PROFILE_SCOPE("WorldStreamer::activate");
     std::vector<scene::Entity> created;
     if (auto st = scene.load_additive(cell.doc, &created); !st.ok()) {
         cell.state = CellState::Failed;
         cell.error = st.error();
         cell.doc = Value();
-        VICTUS_LOG_ERROR("world", "cell {}: {}", cell.desc->name, cell.error.message);
+        GAMUT_LOG_ERROR("world", "cell {}: {}", cell.desc->name, cell.error.message);
         return;
     }
     cell.roots.clear();
@@ -361,7 +361,7 @@ WorldStreamer* streamer_of(scene::Scene& scene) {
 
 Value WorldStreamer::snapshot(const scene::Scene& scene, const Cell& cell) const {
     Value doc = Value::object();
-    doc.set("format", "victus.scene");
+    doc.set("format", "gamut.scene");
     doc.set("version", scene::kSceneFormatVersion);
     doc.set("name", cell.desc->name);
     Value entities = Value::array();
@@ -382,7 +382,7 @@ Value WorldStreamer::snapshot(const scene::Scene& scene, const Cell& cell) const
 }
 
 void WorldStreamer::deactivate(scene::Scene& scene, Cell& cell) {
-    VICTUS_PROFILE_SCOPE("WorldStreamer::deactivate");
+    GAMUT_PROFILE_SCOPE("WorldStreamer::deactivate");
     cell.saved = snapshot(scene, cell);
     for (const Uuid& id : cell.roots)
         if (const scene::Entity e = scene.find(id); !e.is_null()) scene.destroy(e);
@@ -394,7 +394,7 @@ void WorldStreamer::deactivate(scene::Scene& scene, Cell& cell) {
 }
 
 void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource> sources) {
-    VICTUS_PROFILE_SCOPE("WorldStreamer::update");
+    GAMUT_PROFILE_SCOPE("WorldStreamer::update");
     ++totals_.updates;
     struct Want {
         Cell* cell;
@@ -496,7 +496,7 @@ void WorldStreamer::update(scene::Scene& scene, std::span<const StreamingSource>
         if (!all && ++cell.waited <= settings_.max_wait_updates) continue;
         if (!all) {
             ++totals_.dependency_timeouts;
-            VICTUS_LOG_WARN("world", "cell {}: assets still loading after {} updates; activating anyway", cell.desc->name,
+            GAMUT_LOG_WARN("world", "cell {}: assets still loading after {} updates; activating anyway", cell.desc->name,
                             settings_.max_wait_updates);
         }
         float nearest = std::numeric_limits<float>::infinity();
@@ -570,14 +570,14 @@ Value WorldStreamer::save_state(const scene::Scene& scene) const {
         else if (c.saved) cells.set(d.id.to_string(), *c.saved);
     }
     Value v = Value::object();
-    v.set("format", "victus.world_state");
+    v.set("format", "gamut.world_state");
     v.set("version", 1);
     v.set("cells", std::move(cells));
     return v;
 }
 
 Status WorldStreamer::load_state(const Value& state) {
-    if (state["format"].as_string_or("") != "victus.world_state") return bad("not a victus.world_state document");
+    if (state["format"].as_string_or("") != "gamut.world_state") return bad("not a gamut.world_state document");
     const Value& cells = state["cells"];
     if (!cells.is_object()) return bad("world state: cells must be an object");
     for (const auto& [key, doc] : cells.as_object()) {
@@ -585,13 +585,13 @@ Status WorldStreamer::load_state(const Value& state) {
         if (!Uuid::parse(key, id)) return bad("world state: invalid cell id " + key);
         const auto it = cells_.find(id);
         if (it == cells_.end()) {
-            VICTUS_LOG_WARN("world", "saved state for unknown cell {} ignored", key);
+            GAMUT_LOG_WARN("world", "saved state for unknown cell {} ignored", key);
             continue;
         }
         if (it->second.state == CellState::Active || it->second.state == CellState::Waiting)
             return make_error(ErrorCode::AlreadyExists, "world state: cell " + it->second.desc->name + " is already loaded");
-        if (doc["format"].as_string_or("") != "victus.scene" || !doc["entities"].is_array())
-            return bad("world state: cell " + key + " is not a victus.scene document");
+        if (doc["format"].as_string_or("") != "gamut.scene" || !doc["entities"].is_array())
+            return bad("world state: cell " + key + " is not a gamut.scene document");
         it->second.saved = doc;
     }
     return {};
@@ -684,7 +684,7 @@ Result<Partition> partition_scene(const scene::Scene& scene, const PartitionSett
         d.bounds.min = {static_cast<float>(key.first) * settings.cell_size, b.min_y - half, static_cast<float>(key.second) * settings.cell_size};
         d.bounds.max = {d.bounds.min.x + settings.cell_size, b.max_y + half, d.bounds.min.z + settings.cell_size};
         Value doc = Value::object();
-        doc.set("format", "victus.scene");
+        doc.set("format", "gamut.scene");
         doc.set("version", scene::kSceneFormatVersion);
         doc.set("name", d.name);
         doc.set("entities", std::move(b.entities));
@@ -694,4 +694,4 @@ Result<Partition> partition_scene(const scene::Scene& scene, const PartitionSett
     return out;
 }
 
-} // namespace victus::world
+} // namespace gamut::world

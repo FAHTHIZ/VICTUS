@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #if defined(__ANDROID__)
 #include <android/log.h>
@@ -10,7 +10,7 @@
 #include <ctime>
 #include <thread>
 
-namespace victus::log {
+namespace gamut::log {
 
 const char* to_string(Level level) noexcept {
     switch (level) {
@@ -56,7 +56,7 @@ std::string format_line(const Record& r) {
 
 void ConsoleSink::write(const Record& record) {
 #if defined(__ANDROID__)
-    // stdout/stderr go nowhere on Android; the console is logcat (`adb logcat -s VICTUS`).
+    // stdout/stderr go nowhere on Android; the console is logcat (`adb logcat -s Gamut`).
     int prio = ANDROID_LOG_INFO;
     switch (record.level) {
     case Level::Trace: prio = ANDROID_LOG_VERBOSE; break;
@@ -66,7 +66,7 @@ void ConsoleSink::write(const Record& record) {
     case Level::Fatal: prio = ANDROID_LOG_FATAL; break;
     default: break;
     }
-    __android_log_write(prio, "VICTUS", format_line(record).c_str());
+    __android_log_write(prio, "Gamut", format_line(record).c_str());
     return;
 #endif
     std::FILE* out = record.level >= Level::Error ? stderr : stdout;
@@ -186,4 +186,4 @@ Logger& logger() {
     return instance;
 }
 
-} // namespace victus::log
+} // namespace gamut::log

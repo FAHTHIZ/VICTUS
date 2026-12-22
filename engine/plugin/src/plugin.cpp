@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/plugin/plugin.hpp"
+#include "gamut/plugin/plugin.hpp"
 
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -18,18 +18,18 @@
 #include <dlfcn.h>
 #endif
 
-using namespace victus;
+using namespace gamut;
 
 // Host-side definitions of the opaque C handles.
-struct VictusScene {
+struct GamutScene {
     scene::Scene* scene;
 };
-struct VictusCallResult {
+struct GamutCallResult {
     std::string json{"null"};
     std::string error;
     bool failed{false};
 };
-struct VictusHost {
+struct GamutHost {
     plugin::PluginManager::Impl* impl{nullptr};
     std::size_t status{0}; // index into Impl::statuses
     std::string name;
@@ -37,10 +37,10 @@ struct VictusHost {
     std::string error; // set_error during entry/init
     // The table handed to the entry point; plugins keep the pointer, so it lives here (heap,
     // address-stable) for as long as the plugin is loaded.
-    VictusHostApi api{};
+    GamutHostApi api{};
 };
 
-namespace victus::plugin {
+namespace gamut::plugin {
 namespace {
 
 constexpr std::string_view kCategory = "plugin";
@@ -114,13 +114,13 @@ bool valid_member_name(std::string_view s) {
 }
 
 // Entity <-> C handle. Null (index ~0, generation 0) maps to 0; live handles are never 0.
-VictusEntity to_handle(scene::Entity e) noexcept { return e.bits() ^ 0xFFFFFFFFull; }
-scene::Entity from_handle(VictusEntity h) noexcept {
+GamutEntity to_handle(scene::Entity e) noexcept { return e.bits() ^ 0xFFFFFFFFull; }
+scene::Entity from_handle(GamutEntity h) noexcept {
     const std::uint64_t bits = h ^ 0xFFFFFFFFull;
     return scene::Entity{static_cast<std::uint32_t>(bits & 0xFFFFFFFFull), static_cast<std::uint32_t>(bits >> 32)};
 }
 
-scene::Transform* live_transform(VictusScene* s, VictusEntity h) {
+scene::Transform* live_transform(GamutScene* s, GamutEntity h) {
     if (!s || !s->scene) return nullptr;
     const scene::Entity e = from_handle(h);
     if (!s->scene->world().alive(e)) return nullptr;
@@ -129,9 +129,9 @@ scene::Transform* live_transform(VictusScene* s, VictusEntity h) {
 
 log::Level to_level(int level) {
     switch (level) {
-    case VICTUS_LOG_DEBUG: return log::Level::Debug;
-    case VICTUS_LOG_WARN: return log::Level::Warn;
-    case VICTUS_LOG_ERROR: return log::Level::Error;
+    case GAMUT_LOG_DEBUG: return log::Level::Debug;
+    case GAMUT_LOG_WARN: return log::Level::Warn;
+    case GAMUT_LOG_ERROR: return log::Level::Error;
     default: return log::Level::Info;
     }
 }
@@ -382,26 +382,26 @@ struct PluginManager::Impl {
     struct SystemEntry {
         std::string name; // full "plugin.<plugin>.<name>"
         gameplay::Phase phase{gameplay::Phase::Update};
-        VictusSystemFn fn{nullptr};
+        GamutSystemFn fn{nullptr};
         void* user{nullptr};
         std::size_t owner{0}; // status index
         bool active{true};
     };
     struct FunctionEntry {
-        VictusFunctionFn fn{nullptr};
+        GamutFunctionFn fn{nullptr};
         void* user{nullptr};
         std::size_t owner{0};
     };
     struct CommandEntry {
         Command info;
-        VictusCommandFn fn{nullptr};
+        GamutCommandFn fn{nullptr};
         void* user{nullptr};
         std::size_t owner{0};
     };
     struct Live {
-        std::unique_ptr<VictusHost> host;
+        std::unique_ptr<GamutHost> host;
         std::unique_ptr<Library> library;
-        VictusPluginDesc desc{};
+        GamutPluginDesc desc{};
         bool initialized{false};
     };
 
@@ -416,71 +416,71 @@ struct PluginManager::Impl {
     bool loaded{false};
 
     // Interface tables (static: they hold only function pointers).
-    static const VictusLogV1 kLog;
-    static const VictusSystemsV1 kSystems;
-    static const VictusSceneV1 kScene;
-    static const VictusFunctionsV1 kFunctions;
-    static const VictusEditorV1 kEditor;
+    static const GamutLogV1 kLog;
+    static const GamutSystemsV1 kSystems;
+    static const GamutSceneV1 kScene;
+    static const GamutFunctionsV1 kFunctions;
+    static const GamutEditorV1 kEditor;
 
-    static const void* get_interface(VictusHost* host, const char* name) {
+    static const void* get_interface(GamutHost* host, const char* name) {
         if (!host || !name) return nullptr;
         const std::string_view n(name);
-        if (n == VICTUS_LOG_INTERFACE_1) return &kLog;
-        if (n == VICTUS_SYSTEMS_INTERFACE_1) return &kSystems;
-        if (n == VICTUS_SCENE_INTERFACE_1) return &kScene;
-        if (n == VICTUS_FUNCTIONS_INTERFACE_1) return &kFunctions;
-        if (n == VICTUS_EDITOR_INTERFACE_1 && host->impl && host->impl->options.target == "editor") return &kEditor;
+        if (n == GAMUT_LOG_INTERFACE_1) return &kLog;
+        if (n == GAMUT_SYSTEMS_INTERFACE_1) return &kSystems;
+        if (n == GAMUT_SCENE_INTERFACE_1) return &kScene;
+        if (n == GAMUT_FUNCTIONS_INTERFACE_1) return &kFunctions;
+        if (n == GAMUT_EDITOR_INTERFACE_1 && host->impl && host->impl->options.target == "editor") return &kEditor;
         return nullptr;
     }
-    static void set_host_error(VictusHost* host, const char* message) {
+    static void set_host_error(GamutHost* host, const char* message) {
         if (host && message) host->error = message;
     }
 
-    static void log_write(VictusHost* host, int level, const char* message) {
+    static void log_write(GamutHost* host, int level, const char* message) {
         if (!host || !message) return;
         log::logger().write(to_level(level), "plugin." + host->name, message);
     }
 
-    static int add_system(VictusHost* host, const char* name, int phase, VictusSystemFn fn, void* user) {
-        if (!host || !host->initializing || !name || !fn || !valid_member_name(name) || phase < VICTUS_PHASE_PRE_UPDATE ||
-            phase > VICTUS_PHASE_POST_UPDATE)
-            return VICTUS_PLUGIN_ERROR;
+    static int add_system(GamutHost* host, const char* name, int phase, GamutSystemFn fn, void* user) {
+        if (!host || !host->initializing || !name || !fn || !valid_member_name(name) || phase < GAMUT_PHASE_PRE_UPDATE ||
+            phase > GAMUT_PHASE_POST_UPDATE)
+            return GAMUT_PLUGIN_ERROR;
         Impl& impl = *host->impl;
         auto entry = std::make_shared<SystemEntry>();
         entry->name = std::format("plugin.{}.{}", host->name, name);
         for (const auto& s : impl.systems)
-            if (s->name == entry->name) return VICTUS_PLUGIN_ERROR;
+            if (s->name == entry->name) return GAMUT_PLUGIN_ERROR;
         entry->phase = static_cast<gameplay::Phase>(phase);
         entry->fn = fn;
         entry->user = user;
         entry->owner = host->status;
         impl.statuses[host->status].systems.push_back(entry->name);
         impl.systems.push_back(std::move(entry));
-        return VICTUS_PLUGIN_OK;
+        return GAMUT_PLUGIN_OK;
     }
 
-    static int register_function(VictusHost* host, const char* name, VictusFunctionFn fn, void* user) {
-        if (!host || !host->initializing || !name || !fn || !valid_member_name(name)) return VICTUS_PLUGIN_ERROR;
+    static int register_function(GamutHost* host, const char* name, GamutFunctionFn fn, void* user) {
+        if (!host || !host->initializing || !name || !fn || !valid_member_name(name)) return GAMUT_PLUGIN_ERROR;
         Impl& impl = *host->impl;
         std::string full = std::format("{}.{}", host->name, name);
-        if (impl.functions.contains(full)) return VICTUS_PLUGIN_ERROR;
+        if (impl.functions.contains(full)) return GAMUT_PLUGIN_ERROR;
         impl.statuses[host->status].functions.push_back(full);
         impl.functions.emplace(std::move(full), FunctionEntry{fn, user, host->status});
-        return VICTUS_PLUGIN_OK;
+        return GAMUT_PLUGIN_OK;
     }
-    static int add_command(VictusHost* host, const char* name, const char* label, VictusCommandFn fn, void* user) {
-        if (!host || !host->initializing || !name || !fn || !valid_member_name(name)) return VICTUS_PLUGIN_ERROR;
+    static int add_command(GamutHost* host, const char* name, const char* label, GamutCommandFn fn, void* user) {
+        if (!host || !host->initializing || !name || !fn || !valid_member_name(name)) return GAMUT_PLUGIN_ERROR;
         Impl& impl = *host->impl;
         std::string id = std::format("{}.{}", host->name, name);
         for (const auto& c : impl.commands)
-            if (c.info.id == id) return VICTUS_PLUGIN_ERROR;
+            if (c.info.id == id) return GAMUT_PLUGIN_ERROR;
         std::string text = label && *label ? std::string(label) : std::string(name);
         if (text.size() > 128) text.resize(128);
         impl.statuses[host->status].commands.push_back(id);
         impl.commands.push_back({{std::move(id), std::move(text), host->name}, fn, user, host->status});
-        return VICTUS_PLUGIN_OK;
+        return GAMUT_PLUGIN_OK;
     }
-    static void editor_notify(VictusHost* host, const char* message, int is_error) {
+    static void editor_notify(GamutHost* host, const char* message, int is_error) {
         if (!host || !message) return;
         Impl& impl = *host->impl;
         log::logger().write(is_error ? log::Level::Error : log::Level::Info, "plugin." + host->name, message);
@@ -489,37 +489,37 @@ struct PluginManager::Impl {
     Status run_command(std::string_view id, scene::Scene& scene) {
         const auto it = std::find_if(commands.begin(), commands.end(), [&](const CommandEntry& c) { return c.info.id == id; });
         if (it == commands.end()) return make_error(ErrorCode::NotFound, std::format("no plugin command '{}'", id));
-        VictusHost* host = nullptr;
+        GamutHost* host = nullptr;
         for (auto& l : live)
             if (l.host->status == it->owner) host = l.host.get();
         if (!host) return make_error(ErrorCode::InvalidArgument, std::format("plugin '{}' is not loaded", it->info.plugin));
         host->error.clear();
-        VictusScene vs{&scene};
-        if (it->fn(it->user, &vs) != VICTUS_PLUGIN_OK)
+        GamutScene vs{&scene};
+        if (it->fn(it->user, &vs) != GAMUT_PLUGIN_OK)
             return make_error(ErrorCode::Unknown,
                               std::format("{} failed{}", it->info.label, host->error.empty() ? std::string() : ": " + host->error));
         return {};
     }
-    static void set_result(VictusCallResult* result, const char* json_text) {
+    static void set_result(GamutCallResult* result, const char* json_text) {
         if (result && json_text) result->json = json_text;
     }
-    static void set_call_error(VictusCallResult* result, const char* message) {
+    static void set_call_error(GamutCallResult* result, const char* message) {
         if (!result) return;
         result->failed = true;
         result->error = message ? message : "error";
     }
-    static int call_from_plugin(VictusHost* host, const char* full_name, const char* args, char* buffer, std::size_t cap,
+    static int call_from_plugin(GamutHost* host, const char* full_name, const char* args, char* buffer, std::size_t cap,
                                 std::size_t* out_len) {
-        if (!host || !full_name) return VICTUS_PLUGIN_ERROR;
+        if (!host || !full_name) return GAMUT_PLUGIN_ERROR;
         auto r = host->impl->invoke(full_name, args ? args : "null");
-        if (!r) return VICTUS_PLUGIN_ERROR;
+        if (!r) return GAMUT_PLUGIN_ERROR;
         if (out_len) *out_len = r->size();
         if (buffer && cap > 0) {
             const std::size_t n = std::min(cap - 1, r->size());
             std::memcpy(buffer, r->data(), n);
             buffer[n] = '\0';
         }
-        return VICTUS_PLUGIN_OK;
+        return GAMUT_PLUGIN_OK;
     }
 
     Result<std::string> invoke(std::string_view full_name, std::string_view args) {
@@ -527,10 +527,10 @@ struct PluginManager::Impl {
         if (it == functions.end())
             return make_error(ErrorCode::NotFound, std::format("no plugin function '{}'", full_name));
         if (!json::parse(args, {.max_depth = 64})) return make_error(ErrorCode::InvalidArgument, "arguments are not valid JSON");
-        VictusCallResult result;
+        GamutCallResult result;
         const std::string args_text(args);
         const int rc = it->second.fn(it->second.user, args_text.c_str(), &result);
-        if (rc != VICTUS_PLUGIN_OK || result.failed)
+        if (rc != GAMUT_PLUGIN_OK || result.failed)
             return make_error(ErrorCode::Unknown,
                               std::format("{} failed: {}", full_name, result.error.empty() ? "error" : result.error));
         if (!json::parse(result.json, {.max_depth = 64}))
@@ -551,7 +551,7 @@ struct PluginManager::Impl {
         PluginStatus& st = statuses[index];
         st.state = state;
         st.error = std::move(why);
-        VICTUS_LOG_ERROR(kCategory, "plugin '{}' {}: {}", st.name, to_string(state), st.error);
+        GAMUT_LOG_ERROR(kCategory, "plugin '{}' {}: {}", st.name, to_string(state), st.error);
     }
 
     void load_one(const Manifest& m, std::size_t index) {
@@ -586,34 +586,34 @@ struct PluginManager::Impl {
             return;
         }
         // dlsym/GetProcAddress return object pointers; POSIX and Windows guarantee the conversion.
-        static_assert(sizeof(VictusPluginEntryFn) == sizeof(sym));
+        static_assert(sizeof(GamutPluginEntryFn) == sizeof(sym));
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        auto entry = reinterpret_cast<VictusPluginEntryFn>(sym);
-        l.host = std::make_unique<VictusHost>();
+        auto entry = reinterpret_cast<GamutPluginEntryFn>(sym);
+        l.host = std::make_unique<GamutHost>();
         l.host->impl = this;
         l.host->status = index;
         l.host->name = m.name;
-        l.host->api = {sizeof(VictusHostApi), VICTUS_PLUGIN_API_MAJOR, VICTUS_PLUGIN_API_MINOR, l.host.get(),
+        l.host->api = {sizeof(GamutHostApi), GAMUT_PLUGIN_API_MAJOR, GAMUT_PLUGIN_API_MINOR, l.host.get(),
                  &Impl::get_interface, &Impl::set_host_error};
-        if (entry(&l.host->api, &l.desc) != VICTUS_PLUGIN_OK) {
+        if (entry(&l.host->api, &l.desc) != GAMUT_PLUGIN_OK) {
             fail(index, State::Failed,
                  "entry point failed" + (l.host->error.empty() ? std::string() : ": " + l.host->error));
             return;
         }
-        if (l.desc.struct_size < sizeof(VictusPluginDesc)) {
+        if (l.desc.struct_size < sizeof(GamutPluginDesc)) {
             fail(index, State::Failed, "plugin descriptor is too small (built against an unknown SDK)");
             return;
         }
         if (!api_compatible({l.desc.api_major, l.desc.api_minor, 0}, host_api_version())) {
             fail(index, State::Failed,
                  std::format("built against plugin API {}.{}, host provides {}.{}", l.desc.api_major, l.desc.api_minor,
-                             VICTUS_PLUGIN_API_MAJOR, VICTUS_PLUGIN_API_MINOR));
+                             GAMUT_PLUGIN_API_MAJOR, GAMUT_PLUGIN_API_MINOR));
             return;
         }
         l.host->initializing = true;
-        const int rc = l.desc.init ? l.desc.init(l.desc.user) : VICTUS_PLUGIN_OK;
+        const int rc = l.desc.init ? l.desc.init(l.desc.user) : GAMUT_PLUGIN_OK;
         l.host->initializing = false;
-        if (rc != VICTUS_PLUGIN_OK) {
+        if (rc != GAMUT_PLUGIN_OK) {
             drop_registrations(index);
             fail(index, State::Failed, "init failed" + (l.host->error.empty() ? std::string() : ": " + l.host->error));
             return;
@@ -621,14 +621,14 @@ struct PluginManager::Impl {
         l.initialized = true;
         st.state = State::Loaded;
         st.error.clear();
-        VICTUS_LOG_INFO(kCategory, "loaded plugin '{}' {} ({} systems, {} functions, {} commands)", st.name,
+        GAMUT_LOG_INFO(kCategory, "loaded plugin '{}' {} ({} systems, {} functions, {} commands)", st.name,
                         to_string(st.version), st.systems.size(), st.functions.size(), st.commands.size());
         live.push_back(std::move(l));
     }
 
     void load_all(std::vector<Manifest> manifests) {
         if (loaded) {
-            VICTUS_LOG_WARN(kCategory, "plugins already loaded; ignoring a second load");
+            GAMUT_LOG_WARN(kCategory, "plugins already loaded; ignoring a second load");
             return;
         }
         loaded = true;
@@ -661,13 +661,13 @@ struct PluginManager::Impl {
 
     void attach(gameplay::Simulation& sim) {
         if (attached && attached != &sim)
-            VICTUS_LOG_WARN(kCategory, "plugin systems attached to a second simulation");
+            GAMUT_LOG_WARN(kCategory, "plugin systems attached to a second simulation");
         attached = &sim;
         for (; attached_count < systems.size(); ++attached_count) {
             std::shared_ptr<SystemEntry> s = systems[attached_count];
             sim.add_system(s->name, s->phase, [s](scene::Scene& scene, const gameplay::FrameTime& t) {
                 if (!s->active) return; // plugin shut down; its code may be unloaded
-                VictusScene vs{&scene};
+                GamutScene vs{&scene};
                 s->fn(s->user, &vs, t.dt);
             });
         }
@@ -687,34 +687,34 @@ struct PluginManager::Impl {
     }
 };
 
-const VictusLogV1 PluginManager::Impl::kLog{sizeof(VictusLogV1), &Impl::log_write};
-const VictusSystemsV1 PluginManager::Impl::kSystems{sizeof(VictusSystemsV1), &Impl::add_system};
-const VictusFunctionsV1 PluginManager::Impl::kFunctions{sizeof(VictusFunctionsV1), &Impl::register_function,
+const GamutLogV1 PluginManager::Impl::kLog{sizeof(GamutLogV1), &Impl::log_write};
+const GamutSystemsV1 PluginManager::Impl::kSystems{sizeof(GamutSystemsV1), &Impl::add_system};
+const GamutFunctionsV1 PluginManager::Impl::kFunctions{sizeof(GamutFunctionsV1), &Impl::register_function,
                                                         &Impl::set_result, &Impl::set_call_error,
                                                         &Impl::call_from_plugin};
-const VictusEditorV1 PluginManager::Impl::kEditor{sizeof(VictusEditorV1), &Impl::add_command, &Impl::editor_notify};
+const GamutEditorV1 PluginManager::Impl::kEditor{sizeof(GamutEditorV1), &Impl::add_command, &Impl::editor_notify};
 
 namespace {
-VictusEntity scene_find(VictusScene* s, const char* name) {
-    if (!s || !s->scene || !name) return VICTUS_NULL_ENTITY;
+GamutEntity scene_find(GamutScene* s, const char* name) {
+    if (!s || !s->scene || !name) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->find_by_name(name));
 }
-VictusEntity scene_create(VictusScene* s, const char* name, VictusEntity parent) {
-    if (!s || !s->scene) return VICTUS_NULL_ENTITY;
-    scene::Entity p = parent == VICTUS_NULL_ENTITY ? scene::kNullEntity : from_handle(parent);
-    if (!p.is_null() && !s->scene->world().alive(p)) return VICTUS_NULL_ENTITY;
+GamutEntity scene_create(GamutScene* s, const char* name, GamutEntity parent) {
+    if (!s || !s->scene) return GAMUT_NULL_ENTITY;
+    scene::Entity p = parent == GAMUT_NULL_ENTITY ? scene::kNullEntity : from_handle(parent);
+    if (!p.is_null() && !s->scene->world().alive(p)) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->create(name ? name : "Entity", p));
 }
-void scene_destroy(VictusScene* s, VictusEntity e) {
-    if (!s || !s->scene || e == VICTUS_NULL_ENTITY) return;
+void scene_destroy(GamutScene* s, GamutEntity e) {
+    if (!s || !s->scene || e == GAMUT_NULL_ENTITY) return;
     const scene::Entity ent = from_handle(e);
     if (s->scene->world().alive(ent)) s->scene->destroy(ent);
 }
-int scene_alive(VictusScene* s, VictusEntity e) {
-    return s && s->scene && e != VICTUS_NULL_ENTITY && s->scene->world().alive(from_handle(e)) ? 1 : 0;
+int scene_alive(GamutScene* s, GamutEntity e) {
+    return s && s->scene && e != GAMUT_NULL_ENTITY && s->scene->world().alive(from_handle(e)) ? 1 : 0;
 }
-std::size_t scene_count(VictusScene* s) { return s && s->scene ? s->scene->world().alive_count() : 0; }
-std::size_t scene_name(VictusScene* s, VictusEntity e, char* buffer, std::size_t cap) {
+std::size_t scene_count(GamutScene* s) { return s && s->scene ? s->scene->world().alive_count() : 0; }
+std::size_t scene_name(GamutScene* s, GamutEntity e, char* buffer, std::size_t cap) {
     if (buffer && cap > 0) buffer[0] = '\0';
     if (!scene_alive(s, e)) return 0;
     const auto* n = s->scene->world().get<scene::Name>(from_handle(e));
@@ -727,54 +727,54 @@ std::size_t scene_name(VictusScene* s, VictusEntity e, char* buffer, std::size_t
     return n->value.size();
 }
 int get_vec3(const math::Vec3& v, float* out) {
-    if (!out) return VICTUS_PLUGIN_ERROR;
+    if (!out) return GAMUT_PLUGIN_ERROR;
     out[0] = v.x;
     out[1] = v.y;
     out[2] = v.z;
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-int get_position(VictusScene* s, VictusEntity e, float out[3]) {
+int get_position(GamutScene* s, GamutEntity e, float out[3]) {
     auto* t = live_transform(s, e);
-    return t ? get_vec3(t->position, out) : VICTUS_PLUGIN_ERROR;
+    return t ? get_vec3(t->position, out) : GAMUT_PLUGIN_ERROR;
 }
-int set_position(VictusScene* s, VictusEntity e, const float v[3]) {
+int set_position(GamutScene* s, GamutEntity e, const float v[3]) {
     auto* t = live_transform(s, e);
-    if (!t || !v) return VICTUS_PLUGIN_ERROR;
+    if (!t || !v) return GAMUT_PLUGIN_ERROR;
     t->position = {v[0], v[1], v[2]};
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-int get_rotation(VictusScene* s, VictusEntity e, float out[4]) {
+int get_rotation(GamutScene* s, GamutEntity e, float out[4]) {
     auto* t = live_transform(s, e);
-    if (!t || !out) return VICTUS_PLUGIN_ERROR;
+    if (!t || !out) return GAMUT_PLUGIN_ERROR;
     out[0] = t->rotation.x;
     out[1] = t->rotation.y;
     out[2] = t->rotation.z;
     out[3] = t->rotation.w;
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-int set_rotation(VictusScene* s, VictusEntity e, const float q[4]) {
+int set_rotation(GamutScene* s, GamutEntity e, const float q[4]) {
     auto* t = live_transform(s, e);
-    if (!t || !q) return VICTUS_PLUGIN_ERROR;
+    if (!t || !q) return GAMUT_PLUGIN_ERROR;
     t->rotation = math::Quat{q[0], q[1], q[2], q[3]};
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-int get_scale(VictusScene* s, VictusEntity e, float out[3]) {
+int get_scale(GamutScene* s, GamutEntity e, float out[3]) {
     auto* t = live_transform(s, e);
-    return t ? get_vec3(t->scale, out) : VICTUS_PLUGIN_ERROR;
+    return t ? get_vec3(t->scale, out) : GAMUT_PLUGIN_ERROR;
 }
-int set_scale(VictusScene* s, VictusEntity e, const float v[3]) {
+int set_scale(GamutScene* s, GamutEntity e, const float v[3]) {
     auto* t = live_transform(s, e);
-    if (!t || !v) return VICTUS_PLUGIN_ERROR;
+    if (!t || !v) return GAMUT_PLUGIN_ERROR;
     t->scale = {v[0], v[1], v[2]};
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-VictusEntity scene_parent(VictusScene* s, VictusEntity e) {
-    if (!scene_alive(s, e)) return VICTUS_NULL_ENTITY;
+GamutEntity scene_parent(GamutScene* s, GamutEntity e) {
+    if (!scene_alive(s, e)) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->parent(from_handle(e)));
 }
 } // namespace
 
-const VictusSceneV1 PluginManager::Impl::kScene{sizeof(VictusSceneV1), &scene_find,   &scene_create, &scene_destroy,
+const GamutSceneV1 PluginManager::Impl::kScene{sizeof(GamutSceneV1), &scene_find,   &scene_create, &scene_destroy,
                                                 &scene_alive,          &scene_count,  &scene_name,   &get_position,
                                                 &set_position,         &get_rotation, &set_rotation, &get_scale,
                                                 &set_scale,            &scene_parent};
@@ -787,7 +787,7 @@ PluginManager::~PluginManager() { shutdown(); }
 void PluginManager::load_directory(const fs::Path& plugins_dir) {
     std::vector<DiscoveryIssue> issues;
     auto manifests = discover(plugins_dir, &issues);
-    for (const auto& i : issues) VICTUS_LOG_WARN(kCategory, "{}: {}", i.path.string(), i.message);
+    for (const auto& i : issues) GAMUT_LOG_WARN(kCategory, "{}: {}", i.path.string(), i.message);
     impl_->load_all(std::move(manifests));
 }
 void PluginManager::load(std::vector<Manifest> manifests) { impl_->load_all(std::move(manifests)); }
@@ -817,4 +817,4 @@ std::size_t PluginManager::loaded_count() const noexcept {
                                                   [](const PluginStatus& s) { return s.state == State::Loaded; }));
 }
 
-} // namespace victus::plugin
+} // namespace gamut::plugin

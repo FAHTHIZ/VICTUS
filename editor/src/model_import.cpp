@@ -1,10 +1,10 @@
 // Model import settings in Studio (ADR-0499): the .meta fields a developer changes for nearly every
 // imported model (unit scale, LODs, texture compression, lights and cameras), applied with a
 // re-import that swaps the result into the open scene like a change on disk.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/assets/skeleton.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
@@ -15,7 +15,7 @@
 #include <optional>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 
@@ -147,7 +147,7 @@ Status Editor::set_model_import_settings(const Uuid& model, const assets::ModelI
     // would read them, and what the .meta holds is what was imported.
     const json::Value next = assets::ModelImportSettings::from_json(settings.to_json()).to_json();
     if (next == previous) return {};
-    VICTUS_TRY_STATUS(db_->set_settings(model, next));
+    GAMUT_TRY_STATUS(db_->set_settings(model, next));
     if (cache_) cache_->wait_loads(); // no background decode may read the cooked file meanwhile
     std::vector<std::string> messages;
     auto imported = db_->import(model, &messages);
@@ -173,7 +173,7 @@ Status Editor::queue_model_import_settings(const Uuid& model, const assets::Mode
     const json::Value current = rec->settings;
     const json::Value next = assets::ModelImportSettings::from_json(settings.to_json()).to_json();
     if (next == current) return {};
-    VICTUS_TRY_STATUS(db_->set_settings(model, next));
+    GAMUT_TRY_STATUS(db_->set_settings(model, next));
     // A change queued while an earlier one is still pending keeps the oldest settings to go back to:
     // those are what the cooked model on disk was built with.
     PendingModelSettings& pending = pending_model_settings_.try_emplace(model, PendingModelSettings{current, path, false}).first->second;
@@ -603,4 +603,4 @@ void Editor::draw_model_import_settings() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

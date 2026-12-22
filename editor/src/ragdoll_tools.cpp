@@ -2,13 +2,13 @@
 // The Inspector's ragdoll card (A.R.C., ADR-0091): turns a character such as Orion or
 // Nova into a ragdoll in one undoable step (physics::make_humanoid_ragdoll), switches how the body
 // behaves with four plain-language buttons and removes the ragdoll again.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/assets/instantiate.hpp"
-#include "victus/particles/effects.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/assets/instantiate.hpp"
+#include "gamut/particles/effects.hpp"
 
 #include <imgui.h>
 
@@ -19,7 +19,7 @@
 #include <fstream>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -331,4 +331,4 @@ void Editor::draw_ragdoll_section(Entity e) {
     ImGui::Spacing();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

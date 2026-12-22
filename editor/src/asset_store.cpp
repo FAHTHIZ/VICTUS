@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Studio Asset Store window (ADR-0174). See victus/editor/asset_store.hpp.
-#include "victus/editor/asset_store.hpp"
+// Studio Asset Store window (ADR-0174). See gamut/editor/asset_store.hpp.
+#include "gamut/editor/asset_store.hpp"
 
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/render/gpu_context.hpp"
-#include "victus/render/image.hpp"
-#include "victus/ui/style.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/ui/style.hpp"
+#include "gamut/ui/ui.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 namespace tok = ui::tokens;
@@ -207,12 +207,12 @@ void AssetStore::save_settings() const {
     for (const auto& [k, val] : api_keys_)
         if (!val.empty()) keys.set(k, val);
     json::Value v = json::Value::object();
-    v.set("victus_asset_store", 1);
+    v.set("gamut_asset_store", 1);
     v.set("api_keys", std::move(keys));
     std::error_code ec;
     sfs::create_directories(settings_path_.parent_path(), ec);
     if (auto st = fs::write_text_atomic(settings_path_, json::stringify(v, true)); !st) {
-        VICTUS_LOG_WARN("editor", "asset store: cannot save settings: {}", st.error().message);
+        GAMUT_LOG_WARN("editor", "asset store: cannot save settings: {}", st.error().message);
         return;
     }
     // The file holds account tokens: readable by the user only.
@@ -961,4 +961,4 @@ void Editor::draw_asset_store() {
     asset_store().draw(*this, &show_asset_store_);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

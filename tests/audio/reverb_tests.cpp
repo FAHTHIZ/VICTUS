@@ -11,7 +11,7 @@
 #include <numeric>
 #include <vector>
 
-using victus::audio::detail::Reverb;
+using gamut::audio::detail::Reverb;
 
 namespace {
 
@@ -52,7 +52,7 @@ double echo_density(const std::vector<float>& x, std::size_t at) {
     return static_cast<double>(outside) / static_cast<double>(b - a) / 0.3173;
 }
 
-// The reverb VICTUS had before ADR-0273: four parallel feedback delays (miniaudio's ma_delay,
+// The reverb Gamut had before ADR-0273: four parallel feedback delays (miniaudio's ma_delay,
 // output = delayed sample) at Freeverb comb lengths, averaged. Kept here as the comparison point.
 std::vector<float> four_comb_response(float decay, float seconds) {
     constexpr double tuning[4] = {1557, 1617, 1491, 1422};

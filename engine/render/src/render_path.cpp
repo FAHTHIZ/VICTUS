@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/render_path.hpp"
+#include "gamut/render/render_path.hpp"
 
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <format>
 
-namespace victus::render {
+namespace gamut::render {
 
 std::string_view path_state_name(PathState s) noexcept {
     switch (s) {
@@ -428,4 +428,4 @@ RenderPathReport describe_render_path(const RenderSettings& settings, const Rend
     return r;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

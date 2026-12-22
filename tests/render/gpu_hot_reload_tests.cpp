@@ -2,15 +2,15 @@
 // Asset hot reload: changed textures are re-imported and swapped in the GPU cache, broken saves
 // keep the previous version, and files that cannot be swapped are reported.
 #include "gpu_fixture.hpp"
-#include "victus/render/image.hpp"
-#include "victus/runtime/hot_reload.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/runtime/hot_reload.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -43,8 +43,8 @@ bool contains(const std::vector<std::string>& v, std::string_view s) {
 } // namespace
 
 TEST_CASE("hot reload: textures swap in place, broken saves keep the old version") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    const sfs::path project = sfs::temp_directory_path() / ("victus_hot_" + Uuid::generate().to_string().substr(0, 8));
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    const sfs::path project = sfs::temp_directory_path() / ("gamut_hot_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets" / "textures");
     sfs::create_directories(project / "assets" / "scripts");
     sfs::create_directories(project / "assets" / "scenes");

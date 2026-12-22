@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 #include "groom_rendering.hpp"
-#include "victus/render/skinning.hpp"
-#include "victus/animation/body_shape.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/render/reflection_capture.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/runtime/scene_lightmap.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/particles/particles.hpp"
+#include "gamut/render/skinning.hpp"
+#include "gamut/animation/body_shape.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/render/reflection_capture.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/runtime/scene_lightmap.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/particles/particles.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/runtime/builtin_fonts.hpp"
-#include "victus/text/text.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/runtime/builtin_fonts.hpp"
+#include "gamut/text/text.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/gameplay/water.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,10 +32,10 @@
 #include <cfloat>
 #include <limits>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 
-using namespace victus::scene;
+using namespace gamut::scene;
 
 GpuAssetCache::~GpuAssetCache() { clear(); }
 
@@ -104,12 +104,12 @@ Result<const GpuAssetCache::WorldText*> GpuAssetCache::world_text(std::string_vi
                             custom->add(std::move(face).value());
                             for (const auto& f : stack->faces()) custom->add(f);
                         } else {
-                            VICTUS_LOG_WARN("runtime", "TextRender font '{}': {}", font, face.error().message);
+                            GAMUT_LOG_WARN("runtime", "TextRender font '{}': {}", font, face.error().message);
                         }
                     }
                 }
             }
-            if (custom->empty()) VICTUS_LOG_WARN("runtime", "TextRender font '{}' could not be loaded; using the built-in font", font);
+            if (custom->empty()) GAMUT_LOG_WARN("runtime", "TextRender font '{}' could not be loaded; using the built-in font", font);
             fit = world_font_custom_.emplace(std::move(fkey), std::move(custom)).first;
         }
         if (!fit->second->empty()) use = fit->second.get();
@@ -291,7 +291,7 @@ const GpuAssetCache::CrowdClip* GpuAssetCache::crowd_clip(const Uuid& model_id, 
     c.model = &model;
     const auto fail = [&](std::string_view why) -> const CrowdClip* {
         c.failed = true;
-        VICTUS_LOG_WARN("runtime", "crowd: model {} skin {} clip '{}': {}", model_id.to_string(), skin, clip, why);
+        GAMUT_LOG_WARN("runtime", "crowd: model {} skin {} clip '{}': {}", model_id.to_string(), skin, clip, why);
         return nullptr;
     };
     const assets::CookedModel& cpu = model.cpu;
@@ -319,7 +319,7 @@ const GpuAssetCache::CrowdClip* GpuAssetCache::crowd_clip(const Uuid& model_id, 
             clips = std::span<const animation::Clip>(&a, 1);
             break;
         }
-    if (!clip.empty() && clips.empty()) VICTUS_LOG_WARN("runtime", "crowd: model {} has no clip '{}'; drawing the bind pose", model_id.to_string(), clip);
+    if (!clip.empty() && clips.empty()) GAMUT_LOG_WARN("runtime", "crowd: model {} has no clip '{}'; drawing the bind pose", model_id.to_string(), clip);
     animation::CrowdBakeInput in;
     in.nodes = model.skeleton;
     in.clips = clips;
@@ -369,7 +369,7 @@ const GpuAssetCache::CookieImage* GpuAssetCache::cookie(const Uuid& texture) {
     if (!db_) return nullptr;
     auto img = load_cookie_image(*db_, texture);
     if (!img) {
-        VICTUS_LOG_WARN("runtime", "light cookie {}: {}", texture.to_string(), img.error().message);
+        GAMUT_LOG_WARN("runtime", "light cookie {}: {}", texture.to_string(), img.error().message);
         return nullptr;
     }
     CookieImage c;
@@ -626,7 +626,7 @@ void GpuAssetCache::replace_texture(const Uuid& uuid, const assets::CookedTextur
     std::optional<assets::TextureCodec> codec;
     auto tex = upload_cooked_texture(*ctx_, cooked, allow_compressed_, &codec, level);
     if (!tex) {
-        VICTUS_LOG_WARN("assets", "mip streaming: re-upload of {} failed: {}", uuid.to_string(), tex.error().message);
+        GAMUT_LOG_WARN("assets", "mip streaming: re-upload of {} failed: {}", uuid.to_string(), tex.error().message);
         return; // the old levels stay
     }
     const rhi::TextureHandle old = *handle;
@@ -663,7 +663,7 @@ void GpuAssetCache::restream(const Uuid& uuid, std::uint32_t level) {
     const auto ref = embedded_->find(uuid);
     auto cooked = ref ? db_->load_model_texture(ref->model, ref->index, variant_filter()) : db_->load_texture(uuid);
     if (!cooked) {
-        VICTUS_LOG_WARN("assets", "mip streaming: reload of {} failed: {}", uuid.to_string(), cooked.error().message);
+        GAMUT_LOG_WARN("assets", "mip streaming: reload of {} failed: {}", uuid.to_string(), cooked.error().message);
         return;
     }
     replace_texture(uuid, *cooked, level);
@@ -860,7 +860,7 @@ void GpuAssetCache::prefetch(const Uuid& uuid, assets::LoadType type, assets::Lo
 }
 
 std::uint32_t GpuAssetCache::pump() {
-    VICTUS_PROFILE_SCOPE("GpuAssetCache::pump");
+    GAMUT_PROFILE_SCOPE("GpuAssetCache::pump");
     ++residency_stats_.frame;
     // Eviction first: this frame's references have not touched anything yet, so "idle" means
     // unused during the last min_idle_frames frames, and new uploads below are never candidates.
@@ -898,7 +898,7 @@ std::uint32_t GpuAssetCache::pump() {
         }
         if (!st.ok()) {
             ++async_stats_.failed;
-            VICTUS_LOG_ERROR("assets", "upload of {} failed: {}", c.uuid.to_string(), st.error().message);
+            GAMUT_LOG_ERROR("assets", "upload of {} failed: {}", c.uuid.to_string(), st.error().message);
             continue;
         }
         ++async_stats_.uploaded;
@@ -958,7 +958,7 @@ Result<const render::EnvironmentMap*> GpuAssetCache::environment(const Uuid& uui
         const render::ExtractedSun sun = render::extract_sun(hdr);
         environment_suns_[uuid] = sun;
         if (sun.found) {
-            VICTUS_LOG_INFO("runtime", "environment map {}: removed the sky's sun ({} texels, irradiance {:.2f} {:.2f} {:.2f}); the scene's directional light replaces it",
+            GAMUT_LOG_INFO("runtime", "environment map {}: removed the sky's sun ({} texels, irradiance {:.2f} {:.2f} {:.2f}); the scene's directional light replaces it",
                             cooked->name, sun.texels, sun.irradiance.x, sun.irradiance.y, sun.irradiance.z);
             return render::EnvironmentMap::create(*ctx_, hdr, render::SphericalHarmonics9::project(hdr), env_bake_);
         }
@@ -968,7 +968,7 @@ Result<const render::EnvironmentMap*> GpuAssetCache::environment(const Uuid& uui
     };
     auto env = build();
     if (!env) {
-        VICTUS_LOG_ERROR("runtime", "environment map {}: {}", uuid.to_string(), env.error().message);
+        GAMUT_LOG_ERROR("runtime", "environment map {}: {}", uuid.to_string(), env.error().message);
         environment_errors_.emplace(uuid, env.error());
         return std::move(env).error();
     }
@@ -984,7 +984,7 @@ render::ExtractedSun GpuAssetCache::environment_sun(const Uuid& uuid) const {
 
 Result<const render::EnvironmentMap*> GpuAssetCache::atmosphere(const render::AtmosphereSettings& s) {
     if (atmosphere_ && atmosphere_key_.same_as(s)) return static_cast<const render::EnvironmentMap*>(atmosphere_.get());
-    VICTUS_PROFILE_SCOPE("GpuAssetCache::atmosphere");
+    GAMUT_PROFILE_SCOPE("GpuAssetCache::atmosphere");
     // Bake settings scale the cube; the sky itself is smooth, so a 64-128 px cube is plenty.
     render::EnvironmentBakeSettings bake = env_bake_;
     bake.cube_size = std::min(bake.cube_size, 128u);
@@ -1084,14 +1084,14 @@ Result<render::Material> GpuAssetCache::material(const Uuid& uuid) {
                         if (ref.is_nil()) continue;
                         const assets::AssetRecord* rec = db_->find(ref);
                         if (!rec || rec->kind != assets::AssetKind::Texture) {
-                            VICTUS_LOG_WARN("assets", "material {}: shader texture '{}' {} is missing", uuid.to_string(), t.name,
+                            GAMUT_LOG_WARN("assets", "material {}: shader texture '{}' {} is missing", uuid.to_string(), t.name,
                                             ref.to_string());
                             continue;
                         }
                         used.push_back(ref);
                         if (auto tex = texture(ref); tex) out = *tex;
                         else if (tex.error().code != ErrorCode::Pending)
-                            VICTUS_LOG_WARN("assets", "material {}: {}", uuid.to_string(), tex.error().message);
+                            GAMUT_LOG_WARN("assets", "material {}: {}", uuid.to_string(), tex.error().message);
                     }
                 }
             }
@@ -1109,18 +1109,18 @@ Result<render::Material> GpuAssetCache::material(const Uuid& uuid) {
             used.push_back(*refs[i]);
             const assets::AssetRecord* rec = db_->find(*refs[i]);
             if (!rec || rec->kind != assets::AssetKind::Texture) {
-                VICTUS_LOG_WARN("assets", "material {}: {} texture {} is missing", uuid.to_string(),
+                GAMUT_LOG_WARN("assets", "material {}: {} texture {} is missing", uuid.to_string(),
                                 assets::kMaterialTextureSlotNames[i], refs[i]->to_string());
                 continue;
             }
             if (auto t = texture(*refs[i]); t) *slots[i] = *t;
             else if (t.error().code != ErrorCode::Pending) // pump() rebuilds materials once it arrives
-                VICTUS_LOG_WARN("assets", "material {}: {}", uuid.to_string(), t.error().message);
+                GAMUT_LOG_WARN("assets", "material {}: {}", uuid.to_string(), t.error().message);
         }
         return m;
     };
     auto result = build();
-    if (!result) VICTUS_LOG_WARN("assets", "{}", result.error().message);
+    if (!result) GAMUT_LOG_WARN("assets", "{}", result.error().message);
     return materials_.emplace(uuid, std::move(result)).first->second;
 }
 
@@ -1147,7 +1147,7 @@ void GpuAssetCache::install_shader(const Uuid& uuid, const std::string& path, co
         return objects->fragment;
     };
     auto result = build();
-    if (!result) VICTUS_LOG_ERROR("assets", "{}", result.error().message);
+    if (!result) GAMUT_LOG_ERROR("assets", "{}", result.error().message);
     shaders_.insert_or_assign(uuid, std::move(result));
 }
 
@@ -1179,12 +1179,12 @@ Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
         const assets::AssetRecord* rec = db_->find(uuid);
         if (!rec || rec->kind != assets::AssetKind::Shader) {
             auto e = make_error(ErrorCode::NotFound, "surface shader " + uuid.to_string() + " is missing");
-            VICTUS_LOG_ERROR("assets", "{}", e.message);
+            GAMUT_LOG_ERROR("assets", "{}", e.message);
             return shaders_.emplace(uuid, std::move(e)).first->second;
         }
         auto code = load_surface_shader_code(*db_, uuid);
         if (!code) {
-            VICTUS_LOG_ERROR("assets", "{}", code.error().message);
+            GAMUT_LOG_ERROR("assets", "{}", code.error().message);
             return shaders_.emplace(uuid, std::move(code).error()).first->second;
         }
         auto p = std::make_shared<PendingShader>();
@@ -1194,7 +1194,7 @@ Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
         pending_shaders_.emplace(uuid, p);
         jobs_->submit(
             [p, backend] {
-                VICTUS_PROFILE_SCOPE("compile surface shader");
+                GAMUT_PROFILE_SCOPE("compile surface shader");
                 p->program = compile_surface_program(p->code, p->path, backend);
                 p->done.store(true, std::memory_order_release);
             },
@@ -1206,13 +1206,13 @@ Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
     const assets::AssetRecord* rec = db_->find(uuid);
     if (!rec || rec->kind != assets::AssetKind::Shader) {
         auto e = make_error(ErrorCode::NotFound, "surface shader " + uuid.to_string() + " is missing");
-        VICTUS_LOG_ERROR("assets", "{}", e.message);
+        GAMUT_LOG_ERROR("assets", "{}", e.message);
         return shaders_.emplace(uuid, std::move(e)).first->second;
     }
     const std::string path = rec->path; // records may move on refresh
     auto code = load_surface_shader_code(*db_, uuid);
     if (!code) {
-        VICTUS_LOG_ERROR("assets", "{}", code.error().message);
+        GAMUT_LOG_ERROR("assets", "{}", code.error().message);
         return shaders_.emplace(uuid, std::move(code).error()).first->second;
     }
     install_shader(uuid, path, *code, compile_surface_program(*code, path, ctx_->device().capabilities().backend));
@@ -1222,7 +1222,7 @@ Result<rhi::ShaderHandle> GpuAssetCache::surface_shader(const Uuid& uuid) {
 Result<rhi::ShaderHandle> GpuAssetCache::terrain_shader() {
     if (!terrain_shader_) {
         terrain_shader_ = create_surface_fragment(ctx_->device(), terrain::terrain_surface_code(), "terrain");
-        if (!*terrain_shader_) VICTUS_LOG_ERROR("assets", "built-in terrain shader: {}", terrain_shader_->error().message);
+        if (!*terrain_shader_) GAMUT_LOG_ERROR("assets", "built-in terrain shader: {}", terrain_shader_->error().message);
     }
     return *terrain_shader_;
 }
@@ -1230,7 +1230,7 @@ Result<rhi::ShaderHandle> GpuAssetCache::terrain_shader() {
 Result<rhi::ShaderHandle> GpuAssetCache::eye_shader() {
     if (!eye_shader_) {
         eye_shader_ = create_surface_fragment(ctx_->device(), eye_surface_code(), "eye");
-        if (!*eye_shader_) VICTUS_LOG_ERROR("assets", "built-in eye shader: {}", eye_shader_->error().message);
+        if (!*eye_shader_) GAMUT_LOG_ERROR("assets", "built-in eye shader: {}", eye_shader_->error().message);
     }
     return *eye_shader_;
 }
@@ -1285,7 +1285,7 @@ Result<const GpuModel*> GpuAssetCache::model(const Uuid& uuid) {
 }
 
 Result<const GpuModel*> GpuAssetCache::add_model(const Uuid& uuid, assets::CookedModel model) {
-    VICTUS_PROFILE_SCOPE("GpuAssetCache::add_model");
+    GAMUT_PROFILE_SCOPE("GpuAssetCache::add_model");
     evict(uuid);
     const std::size_t bytes = assets::upload_bytes(model);
     auto gpu = std::make_unique<GpuModel>();
@@ -1423,7 +1423,7 @@ const render::GpuMesh* GpuAssetCache::procedural(const scene::ProceduralMesh& me
     const render::MeshData data = procedural_mesh_data(mesh); // shared with lightmap baking
     auto g = ctx_->create_mesh(data, "procedural");
     if (!g) {
-        VICTUS_LOG_ERROR("runtime", "procedural mesh {}: {}", mesh.id, g.error().message);
+        GAMUT_LOG_ERROR("runtime", "procedural mesh {}: {}", mesh.id, g.error().message);
         entry.failed = true;
         return nullptr;
     }
@@ -1475,13 +1475,13 @@ const render::GpuMesh* GpuAssetCache::morphed(std::uint64_t key, const Uuid& mod
     for (const render::Vertex3D& v : morph_scratch_) bounds.expand(v.position);
     if (e.gpu.valid()) {
         if (auto st = ctx_->update_vertex_variant(e.gpu, morph_scratch_); !st) {
-            VICTUS_LOG_ERROR("runtime", "morph upload: {}", st.error().message);
+            GAMUT_LOG_ERROR("runtime", "morph upload: {}", st.error().message);
             return nullptr;
         }
     } else {
         auto g = ctx_->create_vertex_variant(model.meshes[mesh], morph_scratch_, "morphed");
         if (!g) {
-            VICTUS_LOG_ERROR("runtime", "morph upload: {}", g.error().message);
+            GAMUT_LOG_ERROR("runtime", "morph upload: {}", g.error().message);
             morphed_.erase(it);
             return nullptr;
         }
@@ -1522,7 +1522,7 @@ const render::GpuMesh* GpuAssetCache::primitive(std::string_view name) {
     if (data.indices.empty()) return nullptr;
     auto g = ctx_->create_mesh(data, key);
     if (!g) {
-        VICTUS_LOG_ERROR("runtime", "primitive '{}': {}", key, g.error().message);
+        GAMUT_LOG_ERROR("runtime", "primitive '{}': {}", key, g.error().message);
         return nullptr;
     }
     return &primitives_.emplace(key, *g).first->second;
@@ -1533,35 +1533,35 @@ rhi::TextureHandle GpuAssetCache::lightmap(std::string_view path) {
     if (const auto it = lightmaps_.find(key); it != lightmaps_.end()) return it->second.texture;
     LightmapEntry& entry = lightmaps_[key]; // cached even when it fails, so a bad file is read once
     if (!db_) {
-        VICTUS_LOG_ERROR("runtime", "lightmap '{}': no asset database to resolve it", key);
+        GAMUT_LOG_ERROR("runtime", "lightmap '{}': no asset database to resolve it", key);
         return {};
     }
     // Scene data names the file: keep it inside the project (no absolute paths, no "..").
     const fs::Path rel(key);
     if (rel.is_absolute() || rel.has_root_name() || std::any_of(rel.begin(), rel.end(), [](const fs::Path& c) { return c == ".."; })) {
-        VICTUS_LOG_ERROR("runtime", "lightmap '{}': must be a project-relative path", key);
+        GAMUT_LOG_ERROR("runtime", "lightmap '{}': must be a project-relative path", key);
         return {};
     }
     auto bytes = fs::read_binary(db_->project_root() / key, 1ull << 30);
     if (!bytes) {
-        VICTUS_LOG_WARN("runtime", "lightmap '{}': {} (bake lighting to create it)", key, bytes.error().message);
+        GAMUT_LOG_WARN("runtime", "lightmap '{}': {} (bake lighting to create it)", key, bytes.error().message);
         return {};
     }
     auto file = render::decode_lightmap_file(*bytes);
     if (!file) {
-        VICTUS_LOG_ERROR("runtime", "lightmap '{}': {}", key, file.error().message);
+        GAMUT_LOG_ERROR("runtime", "lightmap '{}': {}", key, file.error().message);
         return {};
     }
     auto tex = ctx_->create_lightmap_texture(file->atlas, key);
     if (!tex) {
-        VICTUS_LOG_ERROR("runtime", "lightmap '{}': {}", key, tex.error().message);
+        GAMUT_LOG_ERROR("runtime", "lightmap '{}': {}", key, tex.error().message);
         return {};
     }
     entry.texture = *tex;
     if (!file->direction.empty()) {
         auto dir = ctx_->create_lightmap_direction_texture(file->direction, key + "#direction");
         if (dir) entry.direction = *dir;
-        else VICTUS_LOG_WARN("runtime", "lightmap '{}': {} (normal maps will not shade baked light)", key, dir.error().message);
+        else GAMUT_LOG_WARN("runtime", "lightmap '{}': {} (normal maps will not shade baked light)", key, dir.error().message);
     }
     entry.shadowmask_direction = file->shadowmask_direction;
     if (!file->probes.empty()) {
@@ -1580,9 +1580,9 @@ rhi::TextureHandle GpuAssetCache::lightmap(std::string_view path) {
                     (*vol)->set_probe_sun(i, file->probes.sun[i]);
             }
             if (const Status st = (*vol)->upload(); st.ok()) entry.probes = std::move(*vol);
-            else VICTUS_LOG_WARN("runtime", "lightmap '{}' probes: {}", key, st.error().message);
+            else GAMUT_LOG_WARN("runtime", "lightmap '{}' probes: {}", key, st.error().message);
         } else {
-            VICTUS_LOG_WARN("runtime", "lightmap '{}': {} (dynamic objects keep sky ambient)", key,
+            GAMUT_LOG_WARN("runtime", "lightmap '{}': {} (dynamic objects keep sky ambient)", key,
                             vol ? std::string("probe grid rejected") : vol.error().message);
         }
     }
@@ -1615,17 +1615,17 @@ GpuAssetCache::LightmappedMesh GpuAssetCache::lightmapped_mesh(std::string_view 
     if (!inserted) return it->second ? *it->second : LightmappedMesh{};
     const auto e = std::find_if(lm.entries.begin(), lm.entries.end(), [&](const render::LightmapFileEntry& x) { return x.entity == id; });
     if (e == lm.entries.end()) {
-        VICTUS_LOG_WARN("runtime", "lightmap '{}' has no bake for entity {}: bake lighting again", path, id.to_string());
+        GAMUT_LOG_WARN("runtime", "lightmap '{}' has no bake for entity {}: bake lighting again", path, id.to_string());
         return {};
     }
     auto data = static_mesh_data(scene, entity, db_);
     if (!data) {
-        VICTUS_LOG_WARN("runtime", "lightmap '{}', entity {}: {}", path, id.to_string(), data.error().message);
+        GAMUT_LOG_WARN("runtime", "lightmap '{}', entity {}: {}", path, id.to_string(), data.error().message);
         return {};
     }
     const auto* wt = scene.world().get<scene::WorldTransform>(entity);
     if (!wt || scene_lightmap_fingerprint(*data, wt->matrix) != e->mesh_fingerprint) {
-        VICTUS_LOG_WARN("runtime", "lightmap '{}': entity {} moved or its mesh changed since it was baked; bake lighting again", path,
+        GAMUT_LOG_WARN("runtime", "lightmap '{}': entity {} moved or its mesh changed since it was baked; bake lighting again", path,
                         id.to_string());
         return {};
     }
@@ -1648,7 +1648,7 @@ GpuAssetCache::LightmappedMesh GpuAssetCache::lightmapped_mesh(std::string_view 
     }
     auto g = ctx_->create_lightmapped_mesh(*data, e->unwrap, "lightmapped");
     if (!g) {
-        VICTUS_LOG_ERROR("runtime", "lightmap '{}', entity {}: {}", path, id.to_string(), g.error().message);
+        GAMUT_LOG_ERROR("runtime", "lightmap '{}', entity {}: {}", path, id.to_string(), g.error().message);
         return {};
     }
     auto sh = std::make_unique<LightmapEntry::Shared>();
@@ -1850,7 +1850,7 @@ void apply_reflection_probes(Scene& scene, GpuAssetCache& assets, render::SceneR
             --budget;
             auto r = assets.probe_renderer();
             if (!r) {
-                VICTUS_LOG_ERROR("runtime", "reflection probe renderer: {}", r.error().message);
+                GAMUT_LOG_ERROR("runtime", "reflection probe renderer: {}", r.error().message);
                 continue;
             }
             assets.set_capturing_probes(true);
@@ -1860,14 +1860,14 @@ void apply_reflection_probes(Scene& scene, GpuAssetCache& assets, render::SceneR
                                                 });
             assets.set_capturing_probes(false);
             if (!img) {
-                VICTUS_LOG_ERROR("runtime", "reflection probe capture: {}", img.error().message);
+                GAMUT_LOG_ERROR("runtime", "reflection probe capture: {}", img.error().message);
                 continue;
             }
             render::EnvironmentBakeSettings bake = assets.environment_bake();
             bake.cube_size = res;
             auto map = render::EnvironmentMap::create(assets.context(), *img, bake);
             if (!map) {
-                VICTUS_LOG_ERROR("runtime", "reflection probe bake: {}", map.error().message);
+                GAMUT_LOG_ERROR("runtime", "reflection probe bake: {}", map.error().message);
                 continue;
             }
             entry.map = std::move(*map);
@@ -1935,7 +1935,7 @@ void apply_irradiance_volumes(Scene& scene, GpuAssetCache& assets, render::Scene
                 entry.refresher.reset();
                 auto vol = render::IrradianceVolume::create(assets.context(), grid);
                 if (!vol) {
-                    VICTUS_LOG_ERROR("runtime", "irradiance volume: {}", vol.error().message);
+                    GAMUT_LOG_ERROR("runtime", "irradiance volume: {}", vol.error().message);
                     entry.pending.reset();
                     return;
                 }
@@ -1944,7 +1944,7 @@ void apply_irradiance_volumes(Scene& scene, GpuAssetCache& assets, render::Scene
             if (entry.pending && budget > 0) {
                 auto r = assets.probe_renderer();
                 if (!r) {
-                    VICTUS_LOG_ERROR("runtime", "irradiance probe renderer: {}", r.error().message);
+                    GAMUT_LOG_ERROR("runtime", "irradiance probe renderer: {}", r.error().message);
                 } else {
                     render::IrradianceBakeSettings bs;
                     bs.face_size = res;
@@ -1963,7 +1963,7 @@ void apply_irradiance_volumes(Scene& scene, GpuAssetCache& assets, render::Scene
                     budget -= std::min(budget, done);
                     stats.irradiance_probes_baked += done;
                     if (!st.ok()) {
-                        VICTUS_LOG_ERROR("runtime", "irradiance bake: {}", st.error().message);
+                        GAMUT_LOG_ERROR("runtime", "irradiance bake: {}", st.error().message);
                         entry.pending.reset();
                     } else if (entry.baker.done()) {
                         entry.active = std::move(entry.pending);
@@ -1989,7 +1989,7 @@ void apply_irradiance_volumes(Scene& scene, GpuAssetCache& assets, render::Scene
                     const auto done = static_cast<std::uint32_t>(entry.refresher.probes_refreshed() - before);
                     budget -= std::min(budget, done);
                     stats.irradiance_probes_refreshed += done;
-                    if (!st.ok()) VICTUS_LOG_ERROR("runtime", "irradiance refresh: {}", st.error().message);
+                    if (!st.ok()) GAMUT_LOG_ERROR("runtime", "irradiance refresh: {}", st.error().message);
                 }
             }
             // While nothing has finished yet, the partially baked first pass already helps.
@@ -2066,7 +2066,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
         }
         if (renderer.cookie_version(c->key) != c->version) {
             if (auto st = renderer.set_cookie(c->key, c->image, c->version); !st.ok())
-                VICTUS_LOG_WARN("runtime", "light cookie {}: {}", texture.to_string(), st.error().message);
+                GAMUT_LOG_WARN("runtime", "light cookie {}: {}", texture.to_string(), st.error().message);
         }
         if (!renderer.has_cookie(c->key)) return 0;
         ++stats.light_cookies;
@@ -2196,7 +2196,7 @@ ExtractStats extract_scene(Scene& scene, GpuAssetCache& assets, render::SceneRen
                     sun.color = {sun.color.r * t.x, sun.color.g * t.y, sun.color.b * t.z, sun.color.a};
                 }
             } else {
-                VICTUS_LOG_ERROR("runtime", "physical sky: {}", map.error().message);
+                GAMUT_LOG_ERROR("runtime", "physical sky: {}", map.error().message);
             }
         }
     });
@@ -3324,4 +3324,4 @@ std::uint32_t extract_sprites(Scene& scene, GpuAssetCache& assets, render::Sprit
     return count;
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

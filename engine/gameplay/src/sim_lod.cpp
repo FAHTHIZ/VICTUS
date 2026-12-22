@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/sim_lod.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
 
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <mutex>
 #include <vector>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 namespace {
 
@@ -74,7 +74,7 @@ std::uint8_t simulation_lod_tier(const SimulationLodSettings& s, float distance,
 }
 
 void update_simulation_lod(scene::Scene& scene, const FrameTime& t) {
-    VICTUS_PROFILE_SCOPE("simlod.assign");
+    GAMUT_PROFILE_SCOPE("simlod.assign");
     auto& w = scene.world();
     if (w.count<SimulationLodComponent>() == 0) return;
     if (game_paused(scene)) return;
@@ -132,4 +132,4 @@ LodTick simulation_lod_tick(scene::Scene& scene, scene::Entity e, float frame_dt
     return simulation_lod_tick(scene.world().get<SimulationLodComponent>(e), frame_dt);
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

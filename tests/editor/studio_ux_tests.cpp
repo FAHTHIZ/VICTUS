@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Studio UX: design tokens (WCAG contrast), typography, and the workspace chrome (toolbar,
+// Gamut Studio UX: design tokens (WCAG contrast), typography, and the workspace chrome (toolbar,
 // status bar, console counts) driven headlessly on the GPU.
 #include "../render/gpu_fixture.hpp"
 #include "../assets/skinned_model.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/animation/controller_edit.hpp"
-#include "victus/core/log.hpp"
-#include "victus/editor/demo_script.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/core/json.hpp"
-#include "victus/render/image.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/runtime/scene_lightmap.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/ui/style.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/controller_edit.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/editor/demo_script.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/runtime/scene_lightmap.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/ui/style.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -37,10 +37,10 @@
 #include <format>
 #include <functional>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
-namespace tk = victus::ui::tokens;
+namespace tk = gamut::ui::tokens;
 
 namespace {
 
@@ -53,7 +53,7 @@ struct Studio {
     bool init(const sfs::path& samples_dir = {}, bool previous_crash = false,
               const std::function<void(editor::EditorOptions&)>& tweak = {}) {
         auto& ctx = *gpu().ctx;
-        dir = sfs::temp_directory_path() / ("victus_ux_" + Uuid::generate().to_string().substr(0, 8));
+        dir = sfs::temp_directory_path() / ("gamut_ux_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(dir);
         auto u = ui::UiContext::create(ctx, rhi::Format::RGBA8_UNORM, nullptr, nullptr);
         if (!u) return false;
@@ -108,7 +108,7 @@ TEST_CASE("studio tokens: text and accents meet WCAG contrast on every surface")
 }
 
 TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -138,9 +138,9 @@ TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
     // Console counts follow the log and the Clear action.
     h.ed->clear_console();
     CHECK(h.ed->console_counts().errors == 0);
-    VICTUS_LOG_WARN("ux_test", "a warning");
-    VICTUS_LOG_ERROR("ux_test", "an error");
-    VICTUS_LOG_ERROR("ux_test", "another error");
+    GAMUT_LOG_WARN("ux_test", "a warning");
+    GAMUT_LOG_ERROR("ux_test", "an error");
+    GAMUT_LOG_ERROR("ux_test", "another error");
     auto c = h.ed->console_counts();
     CHECK(c.errors == 2);
     CHECK(c.warnings == 1);
@@ -159,7 +159,7 @@ TEST_CASE("studio: Inter typography, toolbar and status bar, console counts") {
 }
 
 TEST_CASE("studio texture preview: View > Texture Preview samples the shipped textures and is saved (ADR-0501)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path proj = h.dir / "Preview";
@@ -225,7 +225,7 @@ TEST_CASE("studio redraw: the main loop sleeps when nothing changes (ADR-0503)")
 }
 
 TEST_CASE("studio redraw: continuous work is detected and the mode is saved (ADR-0503)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     CHECK(h.ed->redraw_mode() == editor::RedrawMode::WhenNeeded);
@@ -251,7 +251,7 @@ TEST_CASE("studio redraw: continuous work is detected and the mode is saved (ADR
 }
 
 TEST_CASE("studio scripts: New Script, Open in Code Editor and error jumps (ADR-0504)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path proj = h.dir / "Code";
@@ -300,7 +300,7 @@ TEST_CASE("studio scripts: New Script, Open in Code Editor and error jumps (ADR-
     CHECK(sfs::equivalent(launched[0][3], proj / "assets/gameplay/door.luau"));
     CHECK_FALSE(h.ed->open_in_code_editor("nope.luau").ok());
     CHECK_FALSE(h.ed->open_in_code_editor("../../etc/passwd").ok());
-    CHECK(h.ed->resolve_project_file("victus.project") == (proj / "victus.project").lexically_normal());
+    CHECK(h.ed->resolve_project_file("gamut.project") == (proj / "gamut.project").lexically_normal());
 
     // A Console line or a compile error opens at its line.
     CHECK(h.ed->open_source_location("[script] gameplay/door.luau:12: attempt to call a nil value"));
@@ -329,7 +329,7 @@ TEST_CASE("studio scripts: New Script, Open in Code Editor and error jumps (ADR-
 }
 
 TEST_CASE("studio launcher: an unpacked release finds its samples beside bin/") {
-    const sfs::path root = sfs::temp_directory_path() / "victus_samples_lookup";
+    const sfs::path root = sfs::temp_directory_path() / "gamut_samples_lookup";
     std::error_code ec;
     sfs::remove_all(root, ec);
     sfs::create_directories(root / "bin");
@@ -337,17 +337,17 @@ TEST_CASE("studio launcher: an unpacked release finds its samples beside bin/") 
     // Nothing beside the executable: the source tree the build came from is used.
     CHECK(editor::find_samples_dir(root / "bin", "", root / "src_samples") == root / "src_samples");
     CHECK(editor::find_samples_dir(root / "bin", "", {}).empty());
-    // Release layout: <root>/bin/victus_editor and <root>/samples.
+    // Release layout: <root>/bin/gamut_editor and <root>/samples.
     sfs::create_directories(root / "samples");
     CHECK(editor::find_samples_dir(root / "bin", "", root / "src_samples") == root / "samples");
-    // VICTUS_SAMPLES_DIR wins, and a missing folder there gives no samples rather than a guess.
+    // GAMUT_SAMPLES_DIR wins, and a missing folder there gives no samples rather than a guess.
     CHECK(editor::find_samples_dir(root / "bin", (root / "src_samples").string(), {}) == root / "src_samples");
     CHECK(editor::find_samples_dir(root / "bin", (root / "missing").string(), {}).empty());
     sfs::remove_all(root, ec);
 }
 
 TEST_CASE("studio launcher: new-project validation explains every problem in plain words") {
-    const sfs::path root = sfs::temp_directory_path() / ("victus_np_" + Uuid::generate().to_string().substr(0, 8));
+    const sfs::path root = sfs::temp_directory_path() / ("gamut_np_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(root / "Busy");
     { std::ofstream(root / "Busy" / "notes.txt") << "x"; }
     sfs::create_directories(root / "Empty");
@@ -376,9 +376,9 @@ TEST_CASE("studio launcher: new-project validation explains every problem in pla
 }
 
 TEST_CASE("studio launcher: pages, samples list and opening a sample copy") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const sfs::path samples =
-        sfs::temp_directory_path() / ("victus_samples_" + Uuid::generate().to_string().substr(0, 8));
+        sfs::temp_directory_path() / ("gamut_samples_" + Uuid::generate().to_string().substr(0, 8));
     REQUIRE(project::Project::create(samples / "zeta_demo", "Zeta Demo", "2d").ok());
     REQUIRE(project::Project::create(samples / "alpha_demo", "Alpha Demo", "2d").ok());
     {
@@ -386,8 +386,8 @@ TEST_CASE("studio launcher: pages, samples list and opening a sample copy") {
             << "# Alpha Demo\n\nA tiny test sample.\nIt has two lines.\n\n## Controls\nNone.\n";
     }
     sfs::create_directories(samples / "not_a_project");
-    sfs::create_directories(samples / "alpha_demo" / ".victus" / "cache");
-    { std::ofstream(samples / "alpha_demo" / ".victus" / "cache" / "stale.bin") << "x"; }
+    sfs::create_directories(samples / "alpha_demo" / ".gamut" / "cache");
+    { std::ofstream(samples / "alpha_demo" / ".gamut" / "cache" / "stale.bin") << "x"; }
 
     Studio s;
     REQUIRE(s.init(samples));
@@ -412,7 +412,7 @@ TEST_CASE("studio launcher: pages, samples list and opening a sample copy") {
     REQUIRE(s.ed->has_project());
     CHECK(s.ed->project()->root().string() == (projects / "alpha_demo").string());
     CHECK(sfs::exists(projects / "alpha_demo" / "README.md"));
-    CHECK_FALSE(sfs::exists(projects / "alpha_demo" / ".victus" / "cache" / "stale.bin")); // caches are not copied
+    CHECK_FALSE(sfs::exists(projects / "alpha_demo" / ".gamut" / "cache" / "stale.bin")); // caches are not copied
     s.frames(2);
     s.ed->close_project();
     // A second copy never overwrites the first one.
@@ -422,7 +422,7 @@ TEST_CASE("studio launcher: pages, samples list and opening a sample copy") {
     CHECK_FALSE(s.ed->open_sample_copy(samples / "not_a_project", projects).ok());
     // The original sample is untouched.
     CHECK(project::Project::is_project_dir(samples / "alpha_demo"));
-    CHECK(sfs::exists(samples / "alpha_demo" / ".victus" / "cache" / "stale.bin"));
+    CHECK(sfs::exists(samples / "alpha_demo" / ".gamut" / "cache" / "stale.bin"));
 
     // With recent projects the launcher opens on Recent (unless a page was picked).
     editor::EditorOptions o;
@@ -438,7 +438,7 @@ TEST_CASE("studio launcher: pages, samples list and opening a sample copy") {
 }
 
 TEST_CASE("studio workspace: every panel reopens from the Window menu, layout presets dock them") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Proj", "Proj", "3d").ok());
@@ -530,7 +530,7 @@ TEST_CASE("studio workspace: every panel reopens from the Window menu, layout pr
 }
 
 TEST_CASE("studio problems: project checks run in the background and jump to the problem") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -605,7 +605,7 @@ TEST_CASE("studio problems: project checks run in the background and jump to the
 }
 
 TEST_CASE("studio export: Export Game builds a runnable folder off the UI thread") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -662,7 +662,7 @@ TEST_CASE("studio export: Export Game builds a runnable folder off the UI thread
 }
 
 TEST_CASE("studio diagnostics: Report a Problem bundles crash reports, logs and Studio facts") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init({}, true));
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -675,12 +675,12 @@ TEST_CASE("studio diagnostics: Report a Problem bundles crash reports, logs and 
     const sfs::path diag = h.dir / "diagnostics";
     CHECK(h.ed->diagnostics_dir() == diag);
     CHECK(h.ed->default_bundle_path().extension() == ".zip");
-    CHECK(h.ed->default_bundle_path().filename().string().starts_with("victus-diagnostics-"));
+    CHECK(h.ed->default_bundle_path().filename().string().starts_with("gamut-diagnostics-"));
     sfs::create_directories(diag / "crashes");
     sfs::create_directories(diag / "logs");
-    { std::ofstream(diag / "crashes" / "crash-1700000000-42-victus_editor.txt") << "reason: SIGSEGV\n"; }
+    { std::ofstream(diag / "crashes" / "crash-1700000000-42-gamut_editor.txt") << "reason: SIGSEGV\n"; }
     {
-        std::ofstream(diag / "logs" / "victus_editor-1700000000-42.log")
+        std::ofstream(diag / "logs" / "gamut_editor-1700000000-42.log")
             << "[info] opened " << (h.dir / "Bug Game").string() << "\n";
     }
 
@@ -727,11 +727,11 @@ TEST_CASE("studio diagnostics: Report a Problem bundles crash reports, logs and 
     // About renders.
     h.ed->open_about_dialog();
     h.frames(2);
-    CHECK(ImGui::FindWindowByName("About VICTUS Studio") != nullptr);
+    CHECK(ImGui::FindWindowByName("About Gamut Studio") != nullptr);
 }
 
 TEST_CASE("studio hierarchy: deep trees start collapsed, search keeps parents, selection is revealed") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -777,7 +777,7 @@ TEST_CASE("studio hierarchy: deep trees start collapsed, search keeps parents, s
 }
 
 TEST_CASE("studio inspector: Add Component lists plain names by category and adds in one undo step") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -837,7 +837,7 @@ TEST_CASE("studio inspector: Add Component lists plain names by category and add
 }
 
 TEST_CASE("studio inspector: particle colour gradients and size curves draw and save (ADR-0209)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -871,7 +871,7 @@ TEST_CASE("studio inspector: particle colour gradients and size curves draw and 
 }
 
 TEST_CASE("studio console: severity toggles, search, merged repeats and copy text") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -883,11 +883,11 @@ TEST_CASE("studio console: severity toggles, search, merged repeats and copy tex
     // Other systems may log at any time; every line here carries "zq" and the checks search for it.
     h.ed->set_console_filter("zq");
 
-    VICTUS_LOG_INFO("zqgame", "coin collected");
-    VICTUS_LOG_INFO("zqgame", "coin collected");
-    VICTUS_LOG_INFO("zqgame", "coin collected");
-    VICTUS_LOG_WARN("zqaudio", "sound missing: jump.wav");
-    VICTUS_LOG_ERROR("zqgame", "player.luau:12: attempt to index nil");
+    GAMUT_LOG_INFO("zqgame", "coin collected");
+    GAMUT_LOG_INFO("zqgame", "coin collected");
+    GAMUT_LOG_INFO("zqgame", "coin collected");
+    GAMUT_LOG_WARN("zqaudio", "sound missing: jump.wav");
+    GAMUT_LOG_ERROR("zqgame", "player.luau:12: attempt to index nil");
     h.frames(2);
     CHECK(h.ed->console_rows() == 3); // the three repeats are one row
     const std::string all = h.ed->console_text();
@@ -921,7 +921,7 @@ TEST_CASE("studio console: severity toggles, search, merged repeats and copy tex
 }
 
 TEST_CASE("studio assets: search, type and folder filters, plain type names, empty states") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -1001,7 +1001,7 @@ TEST_CASE("studio assets: search, type and folder filters, plain type names, emp
 }
 
 TEST_CASE("studio import: dropped files are copied into the right folders and imported") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -1081,7 +1081,7 @@ TEST_CASE("studio import: dropped files are copied into the right folders and im
 }
 
 TEST_CASE("studio guide: interface size, Getting Started steps, help search, undo history") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     CHECK(h.ed->ui_scale() == doctest::Approx(1.0f));
@@ -1191,7 +1191,7 @@ TEST_CASE("studio guide: interface size, Getting Started steps, help search, und
 }
 
 TEST_CASE("studio guide: in a 2D scene the steps make a sprite with 2D physics") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Guide2D", "Guide2D", "2d").ok());
@@ -1209,7 +1209,7 @@ TEST_CASE("studio guide: in a 2D scene the steps make a sprite with 2D physics")
 }
 
 TEST_CASE("studio roles: Make it a Player, Enemy, Coin or Goal in one undoable click") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Roles", "Roles", "3d").ok());
@@ -1263,7 +1263,7 @@ TEST_CASE("studio roles: Make it a Player, Enemy, Coin or Goal in one undoable c
     CHECK(h.ed->make_role(door, editor::Role::Door));
     CHECK(w.get<script::TriggerComponent>(door)->required_item == "Key");
     CHECK(w.get<physics::ColliderComponent>(door));
-    // An animated prop (a VICTUS Library door) becomes a Press-E door that swings open (ADR-0288).
+    // An animated prop (a Gamut Library door) becomes a Press-E door that swings open (ADR-0288).
     const scene::Entity gate = h.ed->create_entity(editor::Primitive::Cube);
     const scene::Entity gate_mesh = h.ed->active_scene().create("Gate Mesh", gate);
     w.add<animation::AnimatorComponent>(gate_mesh);
@@ -1317,7 +1317,7 @@ TEST_CASE("studio roles: Make it a Player, Enemy, Coin or Goal in one undoable c
 }
 
 TEST_CASE("studio lessons: a first 2D game built step by step, played to the goal and saved") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Lesson", "Lesson", "2d").ok());
@@ -1399,7 +1399,7 @@ TEST_CASE("studio lessons: a first 2D game built step by step, played to the goa
 }
 
 TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and the Ragdoll Lab") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Rag", "Rag", "3d").ok());
@@ -1498,7 +1498,7 @@ TEST_CASE("studio ragdolls: Make Ragdoll on Orion, behaviour buttons, undo, and 
 }
 
 TEST_CASE("studio skeleton: Orion's skeleton card, dual quaternion skinning with undo, and a bone added as a migration") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Rig", "Rig", "3d").ok());
@@ -1566,7 +1566,7 @@ TEST_CASE("studio skeleton: Orion's skeleton card, dual quaternion skinning with
 }
 
 TEST_CASE("studio skeleton: bone and weight overlays follow the pose, pose editing undoes, and a socket is saved as a migration") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Pose", "Pose", "3d").ok());
@@ -1670,7 +1670,7 @@ TEST_CASE("studio skeleton: bone and weight overlays follow the pose, pose editi
 }
 
 TEST_CASE("studio skeleton: a twist corrective is baked into Orion's import settings and refused when unsafe") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Correct", "Correct", "3d").ok());
@@ -1715,7 +1715,7 @@ TEST_CASE("studio skeleton: a twist corrective is baked into Orion's import sett
 }
 
 TEST_CASE("studio feet: Add Foot Placement on Orion, undo, foot locking, and the IK overlay in play") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Feet", "Feet", "3d").ok());
@@ -1768,7 +1768,7 @@ TEST_CASE("studio feet: Add Foot Placement on Orion, undo, foot locking, and the
 }
 
 TEST_CASE("studio IK rig: Add IK Rig on Orion, undo, live posing by moving a target, Keep Pose (ADR-0487)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "IkRig", "IkRig", "3d").ok());
@@ -1854,7 +1854,7 @@ TEST_CASE("studio IK rig: Add IK Rig on Orion, undo, live posing by moving a tar
 }
 
 TEST_CASE("studio physics layers: the project collision matrix applies in Play (ADR-0505)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Layers", "Layers", "3d").ok());
@@ -1897,7 +1897,7 @@ TEST_CASE("studio physics layers: the project collision matrix applies in Play (
 }
 
 TEST_CASE("studio vehicle: Make Vehicle on a cube, undo removes the wheels, and the car simulates in play") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Cars", "Cars", "3d").ok());
@@ -1945,7 +1945,7 @@ TEST_CASE("studio vehicle: Make Vehicle on a cube, undo removes the wheels, and 
 }
 
 TEST_CASE("studio safe mode: unfinished openings switch it on, it skips project content and restarts normally") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init({}, false, [](editor::EditorOptions& o) { o.startup_frames = 4; }));
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -1965,9 +1965,9 @@ TEST_CASE("studio safe mode: unfinished openings switch it on, it skips project 
     // Two openings that never finished (crashed, hung or killed) and an autosave they left behind.
     h.ed->close_project();
     REQUIRE(fs::write_text_atomic(editor::startup_marker_path(root), "{\"unfinished\": 2}").ok());
-    const sfs::path autosave = root / ".victus" / "autosave" / "untitled.vscene";
+    const sfs::path autosave = root / ".gamut" / "autosave" / "untitled.vscene";
     sfs::create_directories(autosave.parent_path());
-    REQUIRE(fs::write_text_atomic(autosave, R"({"format":"victus.scene","version":1,"entities":[]})").ok());
+    REQUIRE(fs::write_text_atomic(autosave, R"({"format":"gamut.scene","version":1,"entities":[]})").ok());
     REQUIRE(h.ed->open_project(root).ok());
     CHECK(h.ed->safe_mode());
     CHECK(h.ed->safe_mode_reason().find("last 2 attempts") != std::string::npos);
@@ -2017,7 +2017,7 @@ TEST_CASE("studio safe mode: unfinished openings switch it on, it skips project 
 }
 
 TEST_CASE("studio safe mode: --safe-mode covers every project; safe_mode_after 0 never switches it on") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     {
         Studio h;
         REQUIRE(h.init({}, false, [](editor::EditorOptions& o) { o.safe_mode = true; }));
@@ -2040,7 +2040,7 @@ TEST_CASE("studio safe mode: --safe-mode covers every project; safe_mode_after 0
 }
 
 TEST_CASE("studio: the Script Debugger stops play mode at a breakpoint, inspects, steps and stops") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path root = h.dir / "Dbg";
@@ -2050,7 +2050,7 @@ TEST_CASE("studio: the Script Debugger stops play mode at a breakpoint, inspects
     // Line 14 is `self.speed = vector.magnitude(self.entity.velocity)` in Crate:update.
     REQUIRE(h.ed->toggle_breakpoint(script, 14));
     REQUIRE(h.ed->breakpoints().count(script) == 1);
-    auto saved = fs::read_text(root / ".victus" / "breakpoints.json");
+    auto saved = fs::read_text(root / ".gamut" / "breakpoints.json");
     REQUIRE(saved);
     CHECK(saved->find("scripts/crate.luau") != std::string::npos);
     CHECK(h.ed->toggle_breakpoint(script, 99)); // a second line adds a breakpoint
@@ -2133,7 +2133,7 @@ TEST_CASE("studio: the Script Debugger stops play mode at a breakpoint, inspects
 }
 
 TEST_CASE("studio: graph functions, comment frames and node breakpoints with pin values while paused") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path root = h.dir / "GraphDbg";
@@ -2293,7 +2293,7 @@ TEST_CASE("studio: graph functions, comment frames and node breakpoints with pin
 }
 
 TEST_CASE("studio workspace: open panels and the layout preset are remembered between sessions") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Remember", "Remember", "2d").ok());
@@ -2334,7 +2334,7 @@ TEST_CASE("studio workspace: open panels and the layout preset are remembered be
 }
 
 TEST_CASE("studio workspace: named layouts keep panels and docking and survive restarts") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Named", "Named", "2d").ok());
@@ -2373,7 +2373,7 @@ TEST_CASE("studio workspace: named layouts keep panels and docking and survive r
 }
 
 TEST_CASE("studio behaviour guides: patrol and platform routes, chase ranges and jump arcs show for the selection") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Guides", "Guides", "2d").ok());
@@ -2403,7 +2403,7 @@ TEST_CASE("studio behaviour guides: patrol and platform routes, chase ranges and
 }
 
 TEST_CASE("studio inspector: inventories, timers and attributes are shown and items can be added") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Inv", "Inv", "2d").ok());
@@ -2426,7 +2426,7 @@ TEST_CASE("studio inspector: inventories, timers and attributes are shown and it
 }
 
 TEST_CASE("studio bake lighting: Assets > Bake Lighting bakes off the UI thread and is one undo step") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -2487,7 +2487,7 @@ TEST_CASE("studio bake lighting: Assets > Bake Lighting bakes off the UI thread 
 }
 
 TEST_CASE("studio asset references: find users, rename keeps the scene working, delete warns first") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -2689,7 +2689,7 @@ TEST_CASE("behaviour tree document: structural edits keep pre-order, undo restor
     CHECK(doc.nodes()[0].type == NodeType::Repeat);
 
     // Save, load back and compare through the runtime parser.
-    const sfs::path file = sfs::temp_directory_path() / ("victus_bt_" + Uuid::generate().to_string().substr(0, 8) + ".vbt");
+    const sfs::path file = sfs::temp_directory_path() / ("gamut_bt_" + Uuid::generate().to_string().substr(0, 8) + ".vbt");
     REQUIRE(doc.save_as(file, "ai/test.vbt").ok());
     CHECK_FALSE(doc.dirty());
     auto loaded = editor::BehaviorTreeDocument::load(file, "ai/test.vbt");
@@ -2727,7 +2727,7 @@ TEST_CASE("behaviour tree document: structural edits keep pre-order, undo restor
 }
 
 TEST_CASE("studio behaviour tree editor: open from Assets, edit, save, and live statuses during Play") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -2876,7 +2876,7 @@ TEST_CASE("behaviour tree document: reparent moves subtrees, refuses loops and f
 }
 
 TEST_CASE("studio behaviour tree editor: dragging a node on the canvas reparents it") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -2951,7 +2951,7 @@ TEST_CASE("studio behaviour tree editor: dragging a node on the canvas reparents
 }
 
 TEST_CASE("studio import queue: reimport runs in the background, the panel lists results, cancel and retry") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -3015,9 +3015,9 @@ TEST_CASE("studio import queue: reimport runs in the background, the panel lists
     h.frames(1);
 }
 
-#ifdef VICTUS_TEST_PLUGIN_OK
+#ifdef GAMUT_TEST_PLUGIN_OK
 TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads player copies") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -3025,10 +3025,10 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
     REQUIRE(h.ed->create_project(root, "Plugin Game", "3d").ok());
     CHECK(h.ed->plugin_manifests().empty());
 
-    // A plugin folder like `victus plugins new` makes, holding the test library.
+    // A plugin folder like `gamut plugins new` makes, holding the test library.
     const sfs::path pdir = root / "plugins" / "tools";
     sfs::create_directories(pdir / "bin");
-    const sfs::path lib(VICTUS_TEST_PLUGIN_OK);
+    const sfs::path lib(GAMUT_TEST_PLUGIN_OK);
     sfs::copy_file(lib, pdir / "bin" / lib.filename());
     std::ofstream(pdir / "tools.vplugin") << std::format(
         R"({{"name":"tools","version":"1.0.0","api":"1.1","libraries":{{"{}":"bin/{}"}}}})", plugin::platform_key(),
@@ -3094,7 +3094,7 @@ TEST_CASE("studio plugins: editor plugins add undoable commands; Play loads play
 #endif
 
 TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resize, anchors, undo") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -3366,7 +3366,7 @@ TEST_CASE("studio UI editor: add elements, preview sizes, drag to move and resiz
 }
 
 TEST_CASE("studio area light: create from the command palette, edit in the Inspector, draw its outline, undo") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -3401,7 +3401,7 @@ TEST_CASE("studio area light: create from the command palette, edit in the Inspe
 }
 
 TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and Switch cases (ADR-0360)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path root = h.dir / "GraphCanvas";
@@ -3427,7 +3427,7 @@ TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and
     // Copy + paste keeps the internal link and gets fresh ids; one undo removes the paste.
     ed.graph_select({start, log});
     const std::string clip = ed.graph_copy_selection();
-    CHECK(clip.find("victus_graph_clipboard") != std::string::npos);
+    CHECK(clip.find("gamut_graph_clipboard") != std::string::npos);
     const std::size_t nodes_before = ed.editing_graph().nodes.size(), links_before = ed.editing_graph().links.size();
     const auto pasted = ed.graph_paste(clip, 400, 400);
     REQUIRE(pasted.size() == 2);
@@ -3450,7 +3450,7 @@ TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and
     const auto b = ed.graph_add_node("math.add", 160, 200);
     const auto c = ed.graph_add_node("math.add", 220, 900);
     ed.graph_select({a, b, c});
-    REQUIRE(ed.graph_align_selection(victus::editor::Editor::GraphAlign::Left));
+    REQUIRE(ed.graph_align_selection(gamut::editor::Editor::GraphAlign::Left));
     CHECK(ed.editing_graph().node(b)->x == doctest::Approx(100));
     CHECK(ed.editing_graph().node(c)->x == doctest::Approx(100));
     REQUIRE(ed.graph_distribute_selection(false));
@@ -3528,7 +3528,7 @@ TEST_CASE("studio: graph canvas selection, clipboard, align, reroute, search and
 }
 
 TEST_CASE("studio: Collapse to Function moves nodes into a function and keeps the program (ADR-0365)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path root = h.dir / "Collapse";
@@ -3592,7 +3592,7 @@ TEST_CASE("studio: Collapse to Function moves nodes into a function and keeps th
 }
 
 TEST_CASE("studio: graph find matches titles, values and comments in reading order") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     const sfs::path root = h.dir / "Find";
@@ -3634,8 +3634,8 @@ TEST_CASE("studio: graph find matches titles, values and comments in reading ord
 }
 
 TEST_CASE("demo timelines parse actions and reject mistakes by line (ADR-0396)") {
-    using victus::editor::DemoAction;
-    auto ok = victus::editor::parse_demo_script(
+    using gamut::editor::DemoAction;
+    auto ok = gamut::editor::parse_demo_script(
         "# tour\n0 lesson 2d\n1.5 step   # floor\n\n20 play\n21 key D down\n22.5 key D up\n23 tap Space\n24 select Main Camera\n"
         "25 notify Well done!\n30 stop\n31 save\n32 quit\n");
     REQUIRE(ok.ok());
@@ -3654,20 +3654,20 @@ TEST_CASE("demo timelines parse actions and reject mistakes by line (ADR-0396)")
     CHECK(a[7].arg == "Well done!");
     CHECK(a[10].kind == DemoAction::Kind::Quit);
     for (const char* bad : {"x step\n", "1 step\n0 play\n", "1 dance\n", "1 lesson 4d\n", "1 key D sideways\n", "1 play now\n", "1 select\n"}) {
-        auto r = victus::editor::parse_demo_script(bad);
+        auto r = gamut::editor::parse_demo_script(bad);
         CHECK_FALSE(r.ok());
         if (!r.ok()) CHECK(r.error().message.starts_with("demo line"));
     }
-    CHECK(victus::editor::parse_demo_script("1 step\n0 play\n").error().message.starts_with("demo line 2"));
+    CHECK(gamut::editor::parse_demo_script("1 step\n0 play\n").error().message.starts_with("demo line 2"));
 }
 
 TEST_CASE("demo pointer aims at the control each action presses (ADR-0400)") {
-    using victus::editor::DemoAction;
-    auto ok = victus::editor::parse_demo_script("0 lesson 3d\n1 step\n2 play\n3 key W down\n4 key W up\n5 stop\n6 pointer off\n7 save\n8 quit\n");
+    using gamut::editor::DemoAction;
+    auto ok = gamut::editor::parse_demo_script("0 lesson 3d\n1 step\n2 play\n3 key W down\n4 key W up\n5 stop\n6 pointer off\n7 save\n8 quit\n");
     REQUIRE(ok.ok());
     CHECK(ok.value()[6].kind == DemoAction::Kind::Pointer);
     CHECK_FALSE(ok.value()[6].down);
-    const victus::editor::DemoDirector d(ok.value());
+    const gamut::editor::DemoDirector d(ok.value());
     CHECK(d.target(0).empty());
     CHECK(d.target(1) == "lesson.step");
     CHECK(d.target(2) == "toolbar.play");
@@ -3675,13 +3675,13 @@ TEST_CASE("demo pointer aims at the control each action presses (ADR-0400)") {
     CHECK(d.target(4).empty());
     CHECK(d.target(5) == "toolbar.stop");
     CHECK(d.target(7) == "toolbar.save");
-    CHECK_FALSE(victus::editor::parse_demo_script("1 pointer maybe\n").ok());
+    CHECK_FALSE(gamut::editor::parse_demo_script("1 pointer maybe\n").ok());
 }
 
 TEST_CASE("demo authoring verbs parse, aim at real controls and reject mistakes (ADR-0490)") {
-    using victus::editor::DemoAction;
+    using gamut::editor::DemoAction;
     using K = DemoAction::Kind;
-    auto ok = victus::editor::parse_demo_script(
+    auto ok = gamut::editor::parse_demo_script(
         "0 scene 2d My Level\n1 create sprite Ground\n2 move 0 -3.5 0\n3 scale 2 1 1\n4 rotate 0 0 15\n"
         "5 add Collider2D\n6 set Sprite {\"size\": [18, 1]}\n7 role Player\n8 import art/player.png\n"
         "9 camera 0 0 0 12\n10 camera 0 1 0 14 35 -25\n11 panel assets\n12 chapter Part 1 | The ground\n"
@@ -3701,7 +3701,7 @@ TEST_CASE("demo authoring verbs parse, aim at real controls and reject mistakes 
     CHECK(a[6].arg2 == "{\"size\": [18, 1]}");
     CHECK(a[10].nums.size() == 6);
     CHECK(a[12].arg == "Part 1 | The ground");
-    const victus::editor::DemoDirector d(a);
+    const gamut::editor::DemoDirector d(a);
     CHECK(d.target(1) == "hierarchy.add");
     CHECK(d.label(1) == "Add > Sprite");
     CHECK(d.target(2) == "card.Transform");
@@ -3716,26 +3716,26 @@ TEST_CASE("demo authoring verbs parse, aim at real controls and reject mistakes 
     CHECK(d.target(18) == "entity.Ground");
     for (const char* bad : {"1 create dragon\n", "1 move 1 2\n", "1 scale a b c\n", "1 set Sprite [1]\n", "1 set Sprite\n",
                             "1 role Wizard\n", "1 camera 1 2\n", "1 panel nowhere\n", "1 scene 4d X\n", "1 import\n"}) {
-        auto r = victus::editor::parse_demo_script(bad);
+        auto r = gamut::editor::parse_demo_script(bad);
         CHECK_FALSE(r.ok());
         if (!r.ok()) CHECK(r.error().message.starts_with("demo line"));
     }
 }
 
 TEST_CASE("demo authoring verbs build a playable level from an empty project (ADR-0490)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
     REQUIRE(h.ed->create_project(h.dir / "Empty", "Empty", "empty2d").ok());
     h.frames(2);
-    auto ok = victus::editor::parse_demo_script(
+    auto ok = gamut::editor::parse_demo_script(
         "0 scene 2d Level One\n0.1 create sprite Ground\n0.2 move 0 -3.5 0\n0.3 set Sprite {\"size\": [18, 1], \"tint\": [0.3, 0.6, 0.3, 1]}\n"
         "0.4 add RigidBody2D\n0.5 set RigidBody2D {\"type\": \"static\"}\n0.6 set Collider2D {\"size\": [18, 1]}\n"
         "0.7 create sprite\n0.8 move -6 -2 0\n0.9 role Player\n1.0 create sprite\n1.1 move 6 -2.2 0\n1.2 role Goal\n"
         "1.3 chapter Done | it works\n1.4 caption Hello\n1.5 camera 0 -1 0 12\n");
     REQUIRE(ok.ok());
-    victus::editor::DemoDirector d(std::move(ok).value());
+    gamut::editor::DemoDirector d(std::move(ok).value());
     for (int f = 0; f <= 240; ++f) { // 4 s: the camera glide that starts at 1.5 s has settled
         d.update(*h.ed, static_cast<float>(f) / 60.0f);
         h.frames(1);
@@ -3745,21 +3745,21 @@ TEST_CASE("demo authoring verbs build a playable level from an empty project (AD
     CHECK(s.name == "Level One");
     const auto ground = s.find_by_name("Ground");
     REQUIRE_FALSE(ground.is_null());
-    CHECK(s.world().get<victus::scene::Transform>(ground)->position.y == doctest::Approx(-3.5f));
-    CHECK(s.world().get<victus::scene::SpriteComponent>(ground)->size.x == doctest::Approx(18.0f));
-    CHECK(s.world().has<victus::physics::Collider2DComponent>(ground));
-    CHECK(s.world().count<victus::script::PlatformerMovementComponent>() == 1);
-    CHECK(s.world().count<victus::script::GoalComponent>() == 1);
+    CHECK(s.world().get<gamut::scene::Transform>(ground)->position.y == doctest::Approx(-3.5f));
+    CHECK(s.world().get<gamut::scene::SpriteComponent>(ground)->size.x == doctest::Approx(18.0f));
+    CHECK(s.world().has<gamut::physics::Collider2DComponent>(ground));
+    CHECK(s.world().count<gamut::script::PlatformerMovementComponent>() == 1);
+    CHECK(s.world().count<gamut::script::GoalComponent>() == 1);
     CHECK(h.ed->camera().view_height == doctest::Approx(12.0f));
     CHECK(std::filesystem::exists(h.dir / "Empty" / "scenes" / "level_one.vscene"));
 }
 
 TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR-0401)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
-    using victus::editor::Lesson;
+    using gamut::editor::Lesson;
     REQUIRE(h.ed->start_lesson_project(Lesson::First3D, h.dir).ok());
     CHECK(h.ed->has_project());
     CHECK(h.ed->lesson() == Lesson::First3D);
@@ -3775,22 +3775,22 @@ TEST_CASE("start screen: a guided lesson makes its own project in one click (ADR
 }
 
 TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR-0414)") {
-    using victus::editor::DemoAction;
-    auto ok = victus::editor::parse_demo_script("1 export open\n2 export run\n3 export close\n");
+    using gamut::editor::DemoAction;
+    auto ok = gamut::editor::parse_demo_script("1 export open\n2 export run\n3 export close\n");
     REQUIRE(ok.ok());
     CHECK(ok.value()[0].kind == DemoAction::Kind::Export);
     CHECK(ok.value()[1].arg == "run");
-    const victus::editor::DemoDirector d(ok.value());
+    const gamut::editor::DemoDirector d(ok.value());
     CHECK(d.target(0) == "toolbar.export");
     CHECK(d.target(1) == "export.run");
     CHECK(d.target(2) == "export.close");
-    CHECK_FALSE(victus::editor::parse_demo_script("1 export now\n").ok());
+    CHECK_FALSE(gamut::editor::parse_demo_script("1 export now\n").ok());
 
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
-    REQUIRE(h.ed->start_lesson_project(victus::editor::Lesson::First2D, h.dir).ok());
+    REQUIRE(h.ed->start_lesson_project(gamut::editor::Lesson::First2D, h.dir).ok());
     REQUIRE(h.ed->save_scene().ok());
     h.ed->open_export_dialog();
     h.frames(3);
@@ -3808,9 +3808,9 @@ TEST_CASE("demo timelines open the Export dialog, press Export and close it (ADR
 }
 
 TEST_CASE("start screen: sample.json gives samples a beginner summary, tags and order (ADR-0405)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const sfs::path samples =
-        sfs::temp_directory_path() / ("victus_samples_" + Uuid::generate().to_string().substr(0, 8));
+        sfs::temp_directory_path() / ("gamut_samples_" + Uuid::generate().to_string().substr(0, 8));
     REQUIRE(project::Project::create(samples / "a_dev", "Alpha Checks", "2d").ok());
     REQUIRE(project::Project::create(samples / "b_game", "Beta Game", "2d").ok());
     REQUIRE(project::Project::create(samples / "c_game", "Gamma Game", "2d").ok());
@@ -3835,7 +3835,7 @@ TEST_CASE("start screen: sample.json gives samples a beginner summary, tags and 
 }
 
 TEST_CASE("studio: Drop to Floor rests the selection on the surface below, as one undo step") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Drop", "Drop", "3d").ok());
@@ -3886,7 +3886,7 @@ TEST_CASE("studio: Drop to Floor rests the selection on the surface below, as on
 }
 
 TEST_CASE("studio: camera bookmarks store and recall the view per scene and persist") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     CHECK_FALSE(h.ed->store_camera_bookmark(1)); // no project
@@ -3918,8 +3918,8 @@ TEST_CASE("studio: camera bookmarks store and recall the view per scene and pers
     REQUIRE(h.ed->recall_camera_bookmark(7));
     CHECK(cam.distance == doctest::Approx(30.0f));
 
-    // Kept on disk in the project's .victus folder.
-    CHECK(sfs::exists(h.dir / "Marks" / ".victus" / "camera_bookmarks.json"));
+    // Kept on disk in the project's .gamut folder.
+    CHECK(sfs::exists(h.dir / "Marks" / ".gamut" / "camera_bookmarks.json"));
     // Another scene has its own slots.
     h.ed->new_scene();
     CHECK(h.ed->camera_bookmark_slots().empty());
@@ -3941,7 +3941,7 @@ TEST_CASE("studio startup: a failed start explains itself in plain language") {
 }
 
 TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse invalid saves, save reloads the preview (ADR-0488)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "CtrlEdit", "CtrlEdit", "3d").ok());
@@ -4028,7 +4028,7 @@ TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse inval
 }
 
 TEST_CASE("studio controller editor: the Events section adds, moves and deletes clip markers and saves them (ADR-0579)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "CtrlEvents", "CtrlEvents", "3d").ok());
@@ -4087,7 +4087,7 @@ TEST_CASE("studio controller editor: the Events section adds, moves and deletes 
 }
 
 TEST_CASE("studio controller editor: layers, the bone-mask picker and layer states (ADR-0489)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "CtrlLayers", "CtrlLayers", "3d").ok());
@@ -4162,7 +4162,7 @@ TEST_CASE("studio controller editor: layers, the bone-mask picker and layer stat
 }
 
 TEST_CASE("studio controller graph: drag states, link them with the mouse, positions save (ADR-0492)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "CtrlGraph", "CtrlGraph", "3d").ok());
@@ -4285,13 +4285,13 @@ TEST_CASE("studio controller graph: drag states, link them with the mouse, posit
 }
 
 TEST_CASE("studio model import settings: scale, LODs and compression re-import the model in place (ADR-0499)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
     REQUIRE(h.ed->create_project(h.dir / "Models", "Models", "3d").ok());
     h.frames(2);
-    const sfs::path fbx = sfs::path(VICTUS_SOURCE_DIR) / "tests" / "data" / "fbx" / "maya_cube_7500_ascii.fbx";
+    const sfs::path fbx = sfs::path(GAMUT_SOURCE_DIR) / "tests" / "data" / "fbx" / "maya_cube_7500_ascii.fbx";
     const auto r = h.ed->import_files({fbx});
     REQUIRE(r.added.size() == 1);
     REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
@@ -4408,7 +4408,7 @@ TEST_CASE("studio model import clip list: file clips, problems and split (ADR-05
 }
 
 TEST_CASE("studio model import clip list: the dialog applies a split and rename (ADR-0574)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -4457,7 +4457,7 @@ TEST_CASE("studio model import clip list: the dialog applies a split and rename 
 }
 
 TEST_CASE("studio model import settings: re-import on the background queue, with failures rolled back (ADR-0575)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -4538,7 +4538,7 @@ TEST_CASE("studio model import settings: changes apply to several models, each k
     CHECK(target.clips[0].name == "Wave");
     CHECK(Editor::copy_changed_model_settings(original, original, target) == 0);
 
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -4583,7 +4583,7 @@ TEST_CASE("studio model import settings: changes apply to several models, each k
 }
 
 TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to updated instances (ADR-0577)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -4668,7 +4668,7 @@ TEST_CASE("studio prefab mode: open a prefab on its own, save it, and go back to
 }
 
 TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene (audit E2)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "HideLock", "HideLock", "3d").ok());
@@ -4715,8 +4715,8 @@ TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene 
     (void)ed.box_select({0, 0}, size, size);
     for (const Uuid& id : ed.selection()) CHECK(id != s.uuid(cube));
 
-    // Stored per user in .victus, never in the scene; the scene is no dirtier than the edit made it.
-    const auto file = h.dir / "HideLock" / ".victus" / "scene_visibility.json";
+    // Stored per user in .gamut, never in the scene; the scene is no dirtier than the edit made it.
+    const auto file = h.dir / "HideLock" / ".gamut" / "scene_visibility.json";
     REQUIRE(sfs::exists(file));
     CHECK(fs::read_text(file).value_or("").find(s.uuid(cube).to_string()) != std::string::npos);
     ed.unlock_all_editor_locked();
@@ -4735,7 +4735,7 @@ TEST_CASE("studio: editor-only hide and lock change the viewport, not the scene 
 }
 
 TEST_CASE("studio: Preferences window changes and remembers every Studio setting (audit S2)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Prefs", "Prefs", "3d").ok());
@@ -4808,7 +4808,7 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
     CHECK(c.y == doctest::Approx(0.0f));
     CHECK(c.z == doctest::Approx(-4.0f));
 
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Grid", "Grid", "3d").ok());
@@ -4864,7 +4864,7 @@ TEST_CASE("studio: grid size, spacing and snap steps are settings that persist (
 }
 
 TEST_CASE("studio: Hierarchy search finds objects by component type (audit E6)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "TypeSearch", "TypeSearch", "3d").ok());
@@ -4930,7 +4930,7 @@ TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit
     CHECK(f.h == doctest::Approx(360.0f));
     CHECK(f.y == doctest::Approx(60.0f));
 
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Sizes", "Sizes", "3d").ok());
@@ -4972,7 +4972,7 @@ TEST_CASE("studio: game view sizes letterbox or render a fixed resolution (audit
 }
 
 TEST_CASE("studio: Console command line runs commands and changes console variables (audit C6)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Cvars", "Cvars", "3d").ok());
@@ -5028,7 +5028,7 @@ TEST_CASE("studio: Console command line runs commands and changes console variab
 TEST_CASE("studio assets panel: multi-selection with bulk move, delete and import settings (ADR-0589)") {
     using editor::Editor;
     using Sel = Editor::AssetSelect;
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -5129,7 +5129,7 @@ TEST_CASE("assets panel query: l: terms and text (ADR-0591)") {
 
 TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR-0591)") {
     using Sel = editor::Editor::AssetSelect;
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;
     REQUIRE(h.init());
     ImGui::SetCurrentContext(h.ui->imgui());
@@ -5184,7 +5184,7 @@ TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR
     CHECK(h.ed->asset_filter() == "l:enemy");
     CHECK(h.ed->asset_kind_filter() == assets::AssetKind::Script);
     CHECK(h.ed->asset_rows() == 2);
-    CHECK(sfs::exists(root / ".victus" / "asset_searches.json"));
+    CHECK(sfs::exists(root / ".gamut" / "asset_searches.json"));
     CHECK_FALSE(h.ed->apply_saved_asset_search("Nope"));
     REQUIRE(h.ed->delete_saved_asset_search("Enemies").ok());
     CHECK(h.ed->saved_asset_searches().empty());

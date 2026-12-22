@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Built-in project templates. Each produces a scene that runs immediately (Play) with the
 // built-in behaviours, so a new project shows motion, lighting and a camera on first launch.
-#include "victus/animation/animation.hpp"
-#include "victus/groom/component.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/render/image.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/procgen/city.hpp"
-#include "victus/procgen/tree.hpp"
-#include "victus/traffic/traffic.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/world/world.hpp"
-#include "victus/net/net.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/project/starter_materials.hpp"
-#include "victus/project/project.hpp"
-#include "victus/core/log.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/groom/component.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/procgen/tree.hpp"
+#include "gamut/traffic/traffic.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/world/world.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/project/starter_materials.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
 #include "sprite_art.hpp"
 
 #include <algorithm>
@@ -35,7 +35,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::project {
+namespace gamut::project {
 
 using namespace scene;
 using gameplay::OscillatorComponent;
@@ -201,7 +201,7 @@ std::string ground_texture() {
 
 std::string asset_meta(const char* uuid, const char* importer) {
     json::Value m = json::Value::object();
-    m.set("victus_meta", 1);
+    m.set("gamut_meta", 1);
     m.set("uuid", uuid);
     m.set("importer", importer);
     return json::stringify(m, true) + "\n";
@@ -222,7 +222,7 @@ constexpr const char* kEnergyShaderUuid = "5c0a7e11-7f1b-4c2e-9a3d-c4a7e5b0f004"
 constexpr const char* kEnergyMaterialPath = "assets/materials/energy_cube.vmat";
 constexpr const char* kEnergyMaterialUuid = "5c0a7e11-7f1b-4c2e-9a3d-c4a7e5b0f005";
 constexpr const char* kEnergyShader = R"(// Energy surface shader (used by materials/energy_cube.vmat).
-// Runs per pixel before lighting. See the Surface/SurfaceInput fields in the VICTUS docs:
+// Runs per pixel before lighting. See the Surface/SurfaceInput fields in the Gamut docs:
 //   i.uv, i.mesh_uv, i.world_position, i.view_dir, i.vertex_normal, i.time, i.params[0..3]
 //   s.base_color, s.alpha, s.normal, s.metallic, s.roughness, s.emissive, s.occlusion, s.unlit
 // Material parameters: params[0] = glow colour (rgb) + band density (w),
@@ -305,7 +305,7 @@ std::string energy_material() {
 
 std::string crate_prefab_meta() {
     json::Value m = json::Value::object();
-    m.set("victus_meta", 1);
+    m.set("gamut_meta", 1);
     m.set("uuid", kCratePrefabUuid);
     m.set("importer", "");
     return json::stringify(m, true) + "\n";
@@ -453,7 +453,7 @@ Entity hud(Scene& s, std::string_view controls, math::Vec2 panel_size, bool save
     return canvas;
 }
 
-// Starter characters (victus/project/characters.hpp). Projects with a character get both
+// Starter characters (gamut/project/characters.hpp). Projects with a character get both
 // starter characters and the shared controller, so swapping one for the other is a reference change.
 void add_character_files(std::vector<TemplateFile>& files, const TemplateOptions& options) {
     if (options.character == kNoCharacter) return;
@@ -486,7 +486,7 @@ void character_visual(Scene& s, Entity parent, const std::string& character, flo
             s.world().get<Transform>(*robot)->scale = {k, k, k};
             return;
         }
-        VICTUS_LOG_ERROR("project", "starter character {}: {}", c->id, robot.error().message);
+        GAMUT_LOG_ERROR("project", "starter character {}: {}", c->id, robot.error().message);
     }
     const Entity body = add(s, "Body", {0, height * 0.5f, 0}, parent);
     s.world().get<Transform>(body)->scale = {height * 0.36f, height * 0.5f, height * 0.36f};
@@ -510,7 +510,7 @@ void build_3d(Scene& s, const TemplateOptions& options) {
     }
     const Entity ground = add(s, "Ground", {0, 0, 0});
     s.world().get<Transform>(ground)->scale = {20, 1, 20};
-    // Static scenery is marked Static Lighting: `victus new` and Studio bake it (ADR-0134).
+    // Static scenery is marked Static Lighting: `gamut new` and Studio bake it (ADR-0134).
     {
         // CC0 paving (ADR-0197); assets/materials/ground.vmat stays as the UV-tiling example.
         auto& gm = mesh(s, ground, "plane", {0.92f, 0.9f, 0.88f, 1}, 0.0f, 0.9f);
@@ -833,7 +833,7 @@ void build_multiplayer(Scene& s, const TemplateOptions& options) {
     }
 
     // The player template: every client that joins a server gets its own copy (spawned around the
-    // template's position). Offline (editor Play, `victus run`) it is simply the player.
+    // template's position). Offline (editor Play, `gamut run`) it is simply the player.
     const Entity player = add(s, "Player", {0, 0, 2.0f});
     attach(s, player, "scripts/net_player.luau");
     s.world().add<net::NetworkIdentityComponent>(player).player_template = true;
@@ -1266,7 +1266,7 @@ constexpr const char* kPlayer3d = R"lua(-- Walks the character with the "move_x"
 -- with "jump" (Space, gamepad A). The entity has a
 -- CharacterController (it slides along walls, climbs steps and pushes physics bodies); the
 -- child "Robot" (an Orion or Nova starter character) faces the direction of travel; its animation
--- controller (assets/anim/characters/victus_locomotion.vanim) blends Idle/Walk/Run from the
+-- controller (assets/anim/characters/gamut_locomotion.vanim) blends Idle/Walk/Run from the
 -- "speed" parameter, plays Jump, Fall and Land from the "jump" trigger and "grounded", and
 -- Interact from the "interact" trigger. Its child "Dust" particle emitter puffs on jumps and
 -- landings.
@@ -1762,7 +1762,7 @@ function Player:update(dt)
     local speed = dt > 0 and vector.magnitude(d) / dt or 0
     if self.robot then
         if speed > 0.3 then self.robot.rotation = vector.create(0, math.deg(math.atan2(d.x, d.z)), 0) end
-        self.robot:set_anim_param("speed", speed) -- assets/anim/characters/victus_locomotion.vanim blends Idle/Walk/Run
+        self.robot:set_anim_param("speed", speed) -- assets/anim/characters/gamut_locomotion.vanim blends Idle/Walk/Run
     end
     local color = e:get_net("color")
     if self.badge and color and color ~= self.color then
@@ -1881,7 +1881,7 @@ function Board:update(dt)
             line = string.format("Server   %d players", st.clients)
         end
     else
-        line = "Offline   (host with: victus_player --host or victus serve)"
+        line = "Offline   (host with: gamut_player --host or gamut serve)"
     end
     if self.status then self.status:set_text(line) end
     local rows = {}
@@ -2860,7 +2860,7 @@ void build_bodycam(Scene& s) {
         auto& rec = ui_text(s, ui_rect(s, canvas, "REC", {1, 0}, {1, 0}, {-36, 28}, {220, 40}), "REC", 28, true);
         rec.color = {1.0f, 0.15f, 0.12f, 1};
         rec.align = gameui::TextAlign::Right;
-        auto& unit = ui_text(s, ui_rect(s, canvas, "Unit", {0, 0}, {0, 0}, {36, 28}, {520, 40}), "VICTUS PD  UNIT 23  BODY 3", 24, true);
+        auto& unit = ui_text(s, ui_rect(s, canvas, "Unit", {0, 0}, {0, 0}, {36, 28}, {520, 40}), "Gamut PD  UNIT 23  BODY 3", 24, true);
         unit.align = gameui::TextAlign::Left;
         auto& stamp = ui_text(s, ui_rect(s, canvas, "Timestamp", {0, 0}, {0, 0}, {36, 64}, {520, 36}), "2026-12-18  T02:14:07Z", 22, false);
         stamp.align = gameui::TextAlign::Left;
@@ -2897,7 +2897,7 @@ const std::vector<TemplateInfo>& templates() {
         {"simulation", "Simulation",
          "576 entities animated by native systems, with a scripted orbiting camera: a starting point for simulation work."},
         {"multiplayer", "Multiplayer Arena",
-         "A networked coin-collecting arena: host it with `victus serve` and join with `victus run --connect` (or play it offline). Each client gets its own predicted Orion character from the player template, coins and scores are replicated server state, and the HUD shows the session status and scoreboard.", true},
+         "A networked coin-collecting arena: host it with `gamut serve` and join with `gamut run --connect` (or play it offline). Each client gets its own predicted Orion character from the player template, coins and scores are replicated server state, and the HUD shows the session status and scoreboard.", true},
     };
     return list;
 }
@@ -3049,4 +3049,4 @@ Status build_template_scene(std::string_view id, Scene& s, const TemplateOptions
     return {};
 }
 
-} // namespace victus::project
+} // namespace gamut::project

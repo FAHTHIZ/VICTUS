@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // FBX (binary and ASCII, 6.x/7.x) and Wavefront OBJ import through ufbx (ADR-0173). The scene is
-// converted by ufbx to VICTUS space (Y up, -Z forward, metres) with pivots, geometric transforms
+// converted by ufbx to Gamut space (Y up, -Z forward, metres) with pivots, geometric transforms
 // and inherit modes folded into plain TRS nodes, then mapped onto the same CookedModel the glTF
 // importer produces: meshes split per material, materials, textures, nodes, skins, morph
 // targets, baked animation clips, lights and cameras.
-#include "victus/assets/importers.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/assets/skeleton.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/assets/skeleton.hpp"
 
 #include "ufbx.h"
 
@@ -20,7 +20,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 constexpr std::uint64_t kMaxFbxBytes = 1ull << 31;
@@ -298,7 +298,7 @@ private:
         if (m->features.roughness_as_glossiness.enabled) roughness = 1.0f - roughness;
         out.roughness = std::clamp(roughness, 0.0f, 1.0f);
         out.base_color_texture = texture(map_texture(pbr.base_color), true, "baseColor", out.alpha_cutoff);
-        // VICTUS samples roughness (G) and metallic (B) from one texture: use a shared one.
+        // Gamut samples roughness (G) and metallic (B) from one texture: use a shared one.
         const ufbx_texture* rough = map_texture(pbr.roughness);
         const ufbx_texture* metal = map_texture(pbr.metalness);
         if (rough && (rough == metal || !metal)) out.metallic_roughness_texture = texture(rough, false, "metallicRoughness");
@@ -353,7 +353,7 @@ private:
         return index;
     }
 
-    // Maya/Max keep vertices without any weight rigidly on the mesh node; VICTUS would bind them
+    // Maya/Max keep vertices without any weight rigidly on the mesh node; Gamut would bind them
     // to joint 0, so the mesh node itself becomes an extra joint (identity inverse bind).
     void rigid_joint(const ufbx_skin_deformer& sk, std::uint32_t mesh_node) {
         if (rigid_joint_.contains(&sk)) return;
@@ -447,7 +447,7 @@ private:
             warn(mesh_name + ": more than 256 blend shapes; extra ones dropped");
             channels.resize(render::kMaxMorphTargets);
         }
-        const bool flip_v = true; // FBX/OBJ uv origin is bottom-left, VICTUS (glTF) top-left
+        const bool flip_v = true; // FBX/OBJ uv origin is bottom-left, Gamut (glTF) top-left
         std::vector<std::uint32_t> tri(mesh.max_face_triangles * 3);
         for (std::size_t pi = 0; pi < mesh.material_parts.count; ++pi) {
             const ufbx_mesh_part& part = mesh.material_parts.data[pi];
@@ -767,4 +767,4 @@ Result<CookedModel> import_fbx_memory(std::span<const std::uint8_t> bytes, std::
     return model;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

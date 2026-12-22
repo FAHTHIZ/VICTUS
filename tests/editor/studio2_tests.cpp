@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Studio 2 (ADR-0450..0455): workspace bar, experience levels, the redesigned Inspector and
+// Gamut Studio 2 (ADR-0450..0455): workspace bar, experience levels, the redesigned Inspector and
 // the Place, Systems, Environment, Audio Mixer, World and Character Creator panels.
 #include "../render/gpu_fixture.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -13,8 +13,8 @@
 
 #include <filesystem>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -27,7 +27,7 @@ struct Studio2 {
 
     bool init() {
         auto& ctx = *gpu().ctx;
-        dir = sfs::temp_directory_path() / ("victus_s2_" + Uuid::generate().to_string().substr(0, 8));
+        dir = sfs::temp_directory_path() / ("gamut_s2_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(dir);
         auto u = ui::UiContext::create(ctx, rhi::Format::RGBA8_UNORM, nullptr, nullptr);
         if (!u) return false;
@@ -71,7 +71,7 @@ constexpr editor::Panel kNewPanels[] = {editor::Panel::Place,      editor::Panel
 } // namespace
 
 TEST_CASE("studio 2: the workspace bar, every new panel and every experience level draw") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio2 h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Proj", "Proj", "3d").ok());
@@ -106,7 +106,7 @@ TEST_CASE("studio 2: the workspace bar, every new panel and every experience lev
 }
 
 TEST_CASE("studio 2: the Environment panel edits the scene's Environment and the Inspector filter narrows components") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio2 h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Proj", "Proj", "3d").ok());
@@ -136,8 +136,8 @@ TEST_CASE("studio 2: the Environment panel edits the scene's Environment and the
     CHECK(Studio2::active(editor::panel_title(editor::Panel::Environment)));
 }
 
-TEST_CASE("studio2: the Audio Mixer saves its mix to victus.project and keeps it across Play") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+TEST_CASE("studio2: the Audio Mixer saves its mix to gamut.project and keeps it across Play") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio2 h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "MixProj", "MixProj", "3d").ok());

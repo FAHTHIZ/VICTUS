@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Window > Profiler (ADR-0061): frame-time graph and percentiles, per-scope CPU timings (systems,
 // scripts, render passes, GPU waits), memory and GPU resource counters, pause and trace recording.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/memory.hpp"
-#include "victus/render/gpu_context.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/script/script.hpp"
-#include "victus/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/memory.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -17,7 +17,7 @@
 #include <chrono>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 
@@ -94,7 +94,7 @@ const memory::MemorySnapshot& Editor::take_memory_snapshot(std::string label) {
 
 Result<std::filesystem::path> Editor::save_memory_snapshot(std::size_t index) {
     if (index >= memory_snapshots_.size()) return make_error(ErrorCode::InvalidArgument, "no such memory snapshot");
-    const std::filesystem::path dir = project_ ? project_->root() / ".victus" / "profiles" : std::filesystem::temp_directory_path();
+    const std::filesystem::path dir = project_ ? project_->root() / ".gamut" / "profiles" : std::filesystem::temp_directory_path();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
@@ -114,7 +114,7 @@ void Editor::update_profiler() {
     frame_profiler_->frame();
     auto zones = frame_profiler_->take_recording();
     if (zones.empty()) return;
-    const std::filesystem::path dir = project_ ? project_->root() / ".victus" / "profiles" : std::filesystem::temp_directory_path();
+    const std::filesystem::path dir = project_ ? project_->root() / ".gamut" / "profiles" : std::filesystem::temp_directory_path();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
@@ -213,7 +213,7 @@ void Editor::draw_profiler() {
             ImGui::SameLine();
             ImGui::TextDisabled("(unavailable)");
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("GPU timestamps need SDL 3.6 (build with VICTUS_SDL_PREVIEW=ON) and a Vulkan, Metal or D3D12 device.");
+                ImGui::SetTooltip("GPU timestamps need SDL 3.6 (build with GAMUT_SDL_PREVIEW=ON) and a Vulkan, Metal or D3D12 device.");
         } else if (r.gpu_frames > 0) {
             ImGui::Text("GPU %.2f ms mean, %.2f p95, %.2f max over %zu frames", r.gpu_mean_ms, r.gpu_p95_ms, r.gpu_max_ms, r.gpu_frames);
             if (ImGui::BeginTable("##gpupasses", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
@@ -372,4 +372,4 @@ void Editor::draw_memory_snapshots() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

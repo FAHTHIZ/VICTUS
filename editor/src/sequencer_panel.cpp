@@ -2,11 +2,11 @@
 // Sequencer panel (Window > Sequencer, docs/SEQUENCER.md): edits one .vseq timeline with its own
 // undo history, previews it on a SequencePlayer entity of the edit scene by scrubbing or playing,
 // records transform keys from the scene and saves the file.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -20,7 +20,7 @@
 #include <map>
 #include <type_traits>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 using sequencer::Interp;
@@ -32,7 +32,7 @@ namespace sfs = std::filesystem;
 
 namespace {
 
-constexpr const char* kAssetPayload = "VICTUS_ASSET"; // matches the asset browser's drag source
+constexpr const char* kAssetPayload = "GAMUT_ASSET"; // matches the asset browser's drag source
 constexpr std::size_t kSequenceUndoLimit = 128;
 constexpr float kSameTime = 1e-4f;
 
@@ -224,7 +224,7 @@ Result<std::string> Editor::create_sequence(std::string_view relative_path, floa
     Sequence seq;
     seq.duration = std::isfinite(duration) && duration > 0 ? duration : 5.0f;
     const std::string text = json::stringify(seq.to_json());
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean, text));
     written_sequences_[*clean] = fnv1a64(text);
     (void)db_->refresh();
     if (!db_->find_path(*clean))
@@ -309,7 +309,7 @@ Status Editor::save_sequence() {
     const fs::Path path = db_->assets_dir() / seq_path_;
     std::error_code ec;
     sfs::create_directories(path.parent_path(), ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(path, text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(path, text));
     written_sequences_[seq_path_] = fnv1a64(text);
     seq_dirty_ = false;
     if (play_sequencer_) play_sequencer_->reload(seq_path_); // a running play session picks it up now
@@ -1248,7 +1248,7 @@ void Editor::draw_sequencer() {
     if (ImGui::Button(video_exporting() ? "Exporting Video..." : "Export Video...")) show_video_export_ = true;
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Record the saved scene from its start to a video with sound (victus run --video, needs ffmpeg)");
+        ImGui::SetTooltip("Record the saved scene from its start to a video with sound (gamut run --video, needs ffmpeg)");
     draw_video_export_popup();
     ImGui::SameLine();
     ImGui::TextDisabled("|");
@@ -2196,4 +2196,4 @@ void Editor::draw_sequence_curves(float height) {
     ImGui::EndChild();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

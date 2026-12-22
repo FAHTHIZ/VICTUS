@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Help > Create Diagnostics Bundle (player::create_diagnostics_bundle, the same as
-// `victus diagnose`), the "closed unexpectedly last time" card and Help > About.
-#include "victus/editor/editor.hpp"
+// `gamut diagnose`), the "closed unexpectedly last time" card and Help > About.
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/core/crash.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/crash.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -16,7 +16,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 namespace sfs = std::filesystem;
@@ -24,7 +24,7 @@ namespace sfs = std::filesystem;
 namespace {
 
 constexpr const char* kBundlePopup = "Create Diagnostics Bundle";
-constexpr const char* kAboutPopup = "About VICTUS Studio";
+constexpr const char* kAboutPopup = "About Gamut Studio";
 
 std::string human_size(std::uint64_t bytes) {
     if (bytes >= 1024ull * 1024ull) return std::format("{:.1f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
@@ -64,7 +64,7 @@ fs::Path Editor::diagnostics_dir() const {
 
 fs::Path Editor::default_bundle_path() const {
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    const std::string name = std::format("victus-diagnostics-{:%Y%m%d-%H%M%S}.zip", now);
+    const std::string name = std::format("gamut-diagnostics-{:%Y%m%d-%H%M%S}.zip", now);
     const fs::Path home = home_dir();
     std::error_code ec;
     if (!home.empty() && sfs::is_directory(home / "Desktop", ec)) return home / "Desktop" / name;
@@ -93,7 +93,7 @@ Status Editor::start_diagnostics_bundle(const fs::Path& output, bool keep_paths)
     player::BundleOptions o;
     o.output = output;
     o.diagnostics_dir = diagnostics_dir();
-    o.requested_by = "VICTUS Studio";
+    o.requested_by = "Gamut Studio";
     o.redact_paths = !keep_paths;
     if (project_) {
         o.project = project_->root();
@@ -107,7 +107,7 @@ Status Editor::start_diagnostics_bundle(const fs::Path& output, bool keep_paths)
                                   "BC textures: {}\nASTC textures: {}\nanisotropy: {}\n",
                                   rhi::to_string(caps.backend), caps.driver_name, caps.max_texture_size, caps.max_msaa,
                                   caps.compute, caps.bc_compression, caps.astc_compression, caps.anisotropy);
-    std::string studio = std::format("VICTUS Studio {} ({}, {})\nlayout: {}\nplay state: {}\n", build::version(),
+    std::string studio = std::format("Gamut Studio {} ({}, {})\nlayout: {}\nplay state: {}\n", build::version(),
                                      build::git_revision(), build::build_type(), layout_name(layout_),
                                      play_state_ == PlayState::Editing  ? "editing"
                                      : play_state_ == PlayState::Paused ? "paused"
@@ -246,7 +246,7 @@ void Editor::draw_crash_notice() {
         kit::icon(kit::Icon::Warning, tk::kWarning);
         ImGui::SameLine();
         ImGui::PushFont(kit::bold_font(), 0);
-        ImGui::TextUnformatted("VICTUS Studio closed unexpectedly last time");
+        ImGui::TextUnformatted("Gamut Studio closed unexpectedly last time");
         ImGui::PopFont();
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(tk::kTextMuted,
@@ -274,7 +274,7 @@ void Editor::draw_about_dialog() {
     centre_next_popup(460.0f);
     if (!ImGui::BeginPopupModal(kAboutPopup, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::PushFont(kit::bold_font(), ImGui::GetStyle().FontSizeBase * tk::kTypeTitle);
-    ImGui::TextColored(tk::kAccent, "VICTUS");
+    ImGui::TextColored(tk::kAccent, "Gamut");
     ImGui::PopFont();
     ImGui::Text("Studio %s", build::version());
     ImGui::TextColored(tk::kTextMuted, "Build %s, %s, %s %s", build::git_revision(), build::build_type(),
@@ -289,7 +289,7 @@ void Editor::draw_about_dialog() {
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     if (ImGui::SmallButton("Copy version info") && platform_)
-        platform_->set_clipboard(std::format("VICTUS Studio {} ({}, {}, {} {}, {})", build::version(),
+        platform_->set_clipboard(std::format("Gamut Studio {} ({}, {}, {} {}, {})", build::version(),
                                              build::git_revision(), build::build_type(), build::platform(),
                                              build::architecture(), graphics));
     ImGui::SameLine();
@@ -297,4 +297,4 @@ void Editor::draw_about_dialog() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

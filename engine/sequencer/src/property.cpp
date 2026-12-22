@@ -2,13 +2,13 @@
 // Property tracks (ADR-0190): reading and writing component fields as up to four floats. Built-in
 // components (Camera, Light, MeshRenderer, Sprite) are listed by hand; every reflected component
 // (scene::Schema) is covered through its field table.
-#include "victus/scene/reflect.hpp"
-#include "victus/sequencer/sequencer.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/sequencer/sequencer.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::sequencer {
+namespace gamut::sequencer {
 
 namespace {
 
@@ -158,4 +158,4 @@ bool write_property(scene::Scene& s, Entity e, std::string_view component, std::
     return true;
 }
 
-} // namespace victus::sequencer
+} // namespace gamut::sequencer

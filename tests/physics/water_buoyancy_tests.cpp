@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Water buoyancy (ADR-0095): Jolt submerged-volume buoyancy against Gerstner water volumes,
 // physical fluid density, currents, enter/exit events and the per-body water contact.
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/water.hpp"
-#include "victus/physics/physics.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/water.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <doctest.h>
 
@@ -13,8 +13,8 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

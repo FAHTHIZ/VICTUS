@@ -5,15 +5,15 @@
 // variables, script messages, despawn on disconnect, snapshot budgets and malformed traffic,
 // (Slice 23) delta snapshots against acknowledged baselines and (Slice 26) encrypted,
 // authenticated sessions.
-#include "victus/net/net.hpp"
-#include "victus/net/wire.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/net/wire.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
 
 #include <doctest.h>
 
@@ -30,8 +30,8 @@
 #include <thread>
 #include <tuple>
 
-using namespace victus;
-using namespace victus::net;
+using namespace gamut;
+using namespace gamut::net;
 using scene::Scene;
 using scene::Transform;
 
@@ -98,7 +98,7 @@ return F
 
 fs::Path script_dir() {
     static const fs::Path dir = [] {
-        const fs::Path d = std::filesystem::temp_directory_path() / "victus_net_tests";
+        const fs::Path d = std::filesystem::temp_directory_path() / "gamut_net_tests";
         std::filesystem::create_directories(d / "scripts");
         auto put = [&](const char* name, const char* text) {
             std::ofstream(d / "scripts" / name, std::ios::binary) << text;
@@ -311,7 +311,7 @@ private:
 };
 
 std::size_t fuzz_frames() {
-    const char* v = std::getenv("VICTUS_FUZZ_ITERATIONS"); // NOLINT(concurrency-mt-unsafe)
+    const char* v = std::getenv("GAMUT_FUZZ_ITERATIONS"); // NOLINT(concurrency-mt-unsafe)
     return v != nullptr && *v != '\0' ? static_cast<std::size_t>(std::strtoull(v, nullptr, 10)) : 300;
 }
 
@@ -2641,7 +2641,7 @@ TEST_CASE("interest: a per-client bandwidth cap holds, and nearby entities updat
 }
 
 TEST_CASE("interest soak: 100 clients over a 200 m world stay within budget and converge (ADR-0506)") {
-    const char* env = std::getenv("VICTUS_NET_SOAK_SECONDS"); // NOLINT(concurrency-mt-unsafe)
+    const char* env = std::getenv("GAMUT_NET_SOAK_SECONDS"); // NOLINT(concurrency-mt-unsafe)
     const int seconds = env != nullptr && *env != '\0' ? std::max(3, std::atoi(env)) : 6;
     constexpr int kClients = 100;
     constexpr float kRadius = 30.0f;

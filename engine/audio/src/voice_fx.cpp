@@ -5,7 +5,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 namespace {
 
 constexpr double kQ = 0.70710678118654752; // Butterworth
@@ -118,4 +118,4 @@ void VoiceFx::process(const float* in, float* out, std::uint32_t frames, std::ui
     }
 }
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

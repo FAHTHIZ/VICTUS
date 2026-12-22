@@ -2,10 +2,10 @@
 // GPU block compression in the cooker (Slice 49): BC1/BC3/BC7 and ASTC 4x4/6x6 encode and decode
 // within quality bounds, cooked files carry the variants, and import settings select them.
 #include "doctest.h"
-#include "victus/assets/database.hpp"
-#include "victus/assets/export_profile.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/texture_compression.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/export_profile.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/texture_compression.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -13,8 +13,8 @@
 #include <optional>
 #include <string>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -187,7 +187,7 @@ TEST_CASE("texture compression: cooked files carry variants and reject truncatio
 }
 
 TEST_CASE("texture compression: import settings drive the cooker and the cache key") {
-    TempDir project("victus_texcomp");
+    TempDir project("gamut_texcomp");
     const fs::Path tex = project.path / "assets" / "albedo.png";
     std::filesystem::create_directories(tex.parent_path());
     auto png = render::encode_png(test_image(64, 64));
@@ -320,9 +320,9 @@ struct ScopedEnv {
 } // namespace
 
 TEST_CASE("shared cooked cache: identical sources cook once across projects (ADR-0180)") {
-    TempDir cache("victus_ddc");
-    TempDir a("victus_ddc_a"), b("victus_ddc_b");
-    ScopedEnv dir("VICTUS_SHARED_CACHE", cache.path.string());
+    TempDir cache("gamut_ddc");
+    TempDir a("gamut_ddc_a"), b("gamut_ddc_b");
+    ScopedEnv dir("GAMUT_SHARED_CACHE", cache.path.string());
     CHECK(shared_cooked_cache_dir() == cache.path);
     auto png = render::encode_png(test_image(512, 512));
     REQUIRE(png.ok());
@@ -372,7 +372,7 @@ TEST_CASE("shared cooked cache: identical sources cook once across projects (ADR
 
     // A zero size limit trims everything, including the entry just stored.
     {
-        ScopedEnv limit("VICTUS_SHARED_CACHE_MB", "0");
+        ScopedEnv limit("GAMUT_SHARED_CACHE_MB", "0");
         settings.set("compression", "bc1");
         REQUIRE(db.set_settings(idb, settings).ok());
         CHECK(db.import_all().imported == 1);
@@ -380,7 +380,7 @@ TEST_CASE("shared cooked cache: identical sources cook once across projects (ADR
         CHECK(db.load_texture(idb).ok());
     }
     {
-        ScopedEnv off("VICTUS_SHARED_CACHE", "off");
+        ScopedEnv off("GAMUT_SHARED_CACHE", "off");
         CHECK(shared_cooked_cache_dir().empty());
     }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Character validation (docs/CHARACTERS.md#validating-a-character): checks that an imported model
-// can replace a VICTUS starter character without script, controller or template changes.
-#include "victus/project/characters.hpp"
+// can replace a Gamut starter character without script, controller or template changes.
+#include "gamut/project/characters.hpp"
 
-#include "victus/assets/cooked.hpp"
+#include "gamut/assets/cooked.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace victus::project {
+namespace gamut::project {
 
 namespace {
 
@@ -134,7 +134,7 @@ CharacterReport validate_character(const assets::CookedModel& m, const Character
     }
     if (o.expect_joint_count && skin.joints.size() != o.expect_joint_count)
         add(r, Sev::Warning, "joints",
-            std::format("{} joints; the VICTUS skeleton has {} (extra or missing finger, twist, jaw or eye joints)",
+            std::format("{} joints; the Gamut skeleton has {} (extra or missing finger, twist, jaw or eye joints)",
                         skin.joints.size(), o.expect_joint_count));
 
     // Sockets: attachment points equipment and scripts look up by name.
@@ -215,4 +215,4 @@ CharacterReport validate_character(const assets::CookedModel& m, const Character
     return r;
 }
 
-} // namespace victus::project
+} // namespace gamut::project

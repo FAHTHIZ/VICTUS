@@ -1,10 +1,10 @@
-# VICTUS agent instructions
+# Gamut agent instructions
 
 ## Immediate adoption-focused mission
 
 **If `AGENT_MISSION.md` exists, read it in full before doing any other work.** It is a one-time instruction for the current agent session. After reading and understanding it, delete `AGENT_MISSION.md` in your first implementation commit, then continue the mission. Do not stop after deleting the note.
 
-The durable priority is adoption, not feature count: continuously identify and close the highest-impact gaps that prevent serious developers from building complete, complex and visually demanding games with VICTUS. Inspect the actual engine and workflows, implement integrated vertical slices, validate them with meaningful tests and real hardware where required, update limitations honestly, and commit/push focused work to `main`. Reassess and repeat; do not wait for another user prompt after finishing one task. Never overstate maturity or claim production readiness without evidence.
+The durable priority is adoption, not feature count: continuously identify and close the highest-impact gaps that prevent serious developers from building complete, complex and visually demanding games with Gamut. Inspect the actual engine and workflows, implement integrated vertical slices, validate them with meaningful tests and real hardware where required, update limitations honestly, and commit/push focused work to `main`. Reassess and repeat; do not wait for another user prompt after finishing one task. Never overstate maturity or claim production readiness without evidence.
 
 ## Mandatory strategic context
 
@@ -18,7 +18,7 @@ Before substantial engine work, read:
 - [Roadmap](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 
-The ownership/research programme applies to the whole engine, not only MIMIC. The current inventory includes all 34 `engine/*` modules plus VICTUS Studio, platform adapters, tools, build/release infrastructure, tests, benchmarks, sample projects and shipped assets. Re-check the live repository tree rather than relying on a stale list.
+The ownership/research programme applies to the whole engine, not only MIMIC. The current inventory includes all 34 `engine/*` modules plus Gamut Studio, platform adapters, tools, build/release infrastructure, tests, benchmarks, sample projects and shipped assets. Re-check the live repository tree rather than relying on a stale list.
 
 ## Current strategic task: engine-wide research and ownership audit
 
@@ -26,18 +26,18 @@ Carry out the research programme in `docs/ENGINE_OWNERSHIP_AND_RESEARCH.md`. Do 
 
 The first deliverable is a sourced, dated component inventory and ownership matrix. Inspect implementation, public API, tests, benchmarks, data formats, serialization, Studio integration, script bindings, platform support and dependency versions. Compare current best-in-class systems using primary documentation, source code, release notes and relevant technical papers. Use model output to generate hypotheses and challenge designs, not as sole evidence. Validate claims with code, tests, prototypes, benchmarks or hardware captures.
 
-For each component, decide whether VICTUS should own the implementation, own an abstraction and retain a proven backend, extend upstream, or deliberately keep the dependency. Explain the decision and its maintenance/security/licensing cost. Do not assume that replacing every external library is safer or better.
+For each component, decide whether Gamut should own the implementation, own an abstraction and retain a proven backend, extend upstream, or deliberately keep the dependency. Explain the decision and its maintenance/security/licensing cost. Do not assume that replacing every external library is safer or better.
 
 ## MIMIC / MakeHuman direction
 
 MakeHuman currently provides CC0 assets and data used by the human generator. The upstream MakeHuman application code is AGPL-3.0 and is not included; see the exact entries in `docs/THIRD_PARTY_AND_LICENSES.md`. Do not describe the existing CC0 asset use as a licence violation.
 
-The strategic opportunity is to evolve MIMIC into a VICTUS-owned digital-human system: original base mesh/topology, phenotype and parameter model, morph/deformation data, rig and weights, facial system, materials, hair/groom integration, clothing/attachments, LODs and a first-party Studio workbench. Research this properly before committing to a design. Keep MakeHuman import compatibility as an optional transition/interchange path while a first-party vertical slice is developed and validated. Do not make MakeHuman modifier names, topology or data layout the permanent internal contract.
+The strategic opportunity is to evolve MIMIC into a Gamut-owned digital-human system: original base mesh/topology, phenotype and parameter model, morph/deformation data, rig and weights, facial system, materials, hair/groom integration, clothing/attachments, LODs and a first-party Studio workbench. Research this properly before committing to a design. Keep MakeHuman import compatibility as an optional transition/interchange path while a first-party vertical slice is developed and validated. Do not make MakeHuman modifier names, topology or data layout the permanent internal contract.
 
 ## Engineering guardrails
 
 - No wholesale rewrites or simultaneous replacement of foundational dependencies.
-- Do not copy proprietary source, assets or undocumented internals from other engines. Learn from public research and observable behavior; implement original VICTUS code.
+- Do not copy proprietary source, assets or undocumented internals from other engines. Learn from public research and observable behavior; implement original Gamut code.
 - Never create homegrown cryptography or security-sensitive protocols for the sake of ownership.
 - Preserve project, asset, save, plugin and export compatibility with versioned migrations.
 - Keep dependencies pinned, hash-verified, licensed and documented. Maintain adapters around replaceable third-party implementations.

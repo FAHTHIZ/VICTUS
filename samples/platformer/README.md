@@ -1,19 +1,19 @@
-# Ruin Runner (VICTUS sample)
+# Ruin Runner (Gamut sample)
 
 A side-view 2D platformer built only from engine features. Run and jump through three levels of
 grassy ruins: hop over spikes and gaps, stomp the beetles, use the wooden planks you can jump up
 through, raise checkpoint flags and reach the golden banner at the end of each level.
 
 ```sh
-victus run samples/platformer                 # play (A/D / arrows / left stick run, Space / W / A button jump, S drops, R restarts the level)
-victus_editor samples/platformer              # open it in the editor
-victus simulate samples/platformer --scene scenes/autoplay.vscene --frames 6000 --seed 1 --save final.vscene
+gamut run samples/platformer                 # play (A/D / arrows / left stick run, Space / W / A button jump, S drops, R restarts the level)
+gamut_editor samples/platformer              # open it in the editor
+gamut simulate samples/platformer --scene scenes/autoplay.vscene --frames 6000 --seed 1 --save final.vscene
 ```
 
 `scenes/autoplay.vscene` is the same game with the hero's `autopilot` property on: it runs right
 and jumps when its probes into the "Ground" and "Decor" tilemaps find a wall, a gap, spikes or a
-beetle ahead. The `victus_sample_platformer` CTest runs it headless and checks that all three
-levels are cleared; `victus_perf_budgets` checks its per-frame counters.
+beetle ahead. The `gamut_sample_platformer` CTest runs it headless and checks that all three
+levels are cleared; `gamut_perf_budgets` checks its per-frame counters.
 
 ## Levels
 
@@ -32,7 +32,7 @@ restart the game to try an edited map. Keep jumps within reach: the hero clears 
 | Script modules (`require`) | `assets/scripts/levels.luau` |
 | Pixel-art texture (`"filter": "nearest"`) cut into sprites with `uv`, sprite frame animation by UV swap | `assets/textures/ruin_tiles.png(.meta)` |
 | Entities spawned from scripts (`scene.spawn`, `entity:set("Sprite", ...)`) | coins and beetles |
-| Game UI (canvas, panels, text), input actions with gamepad bindings, audio | `HUD`, `victus.project` |
+| Game UI (canvas, panels, text), input actions with gamepad bindings, audio | `HUD`, `gamut.project` |
 
 ## Art
 

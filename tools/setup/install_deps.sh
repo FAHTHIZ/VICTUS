@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Installs the system packages needed to build and test VICTUS from source.
+# Installs the system packages needed to build and test Gamut from source.
 # Everything else (SDL3, Luau, Jolt, Box2D, ...) is fetched and hash-checked by CMake.
 #
 #   tools/setup/install_deps.sh            # install build + test packages

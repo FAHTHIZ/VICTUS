@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Expression (ADR-0364) and the face channels it shares with Eyes and LipSync (ADR-0363).
-#include "victus/animation/animation.hpp"
-#include "victus/animation/expression.hpp"
-#include "victus/animation/eyes.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/expression.hpp"
+#include "gamut/animation/eyes.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <cmath>
 #include <vector>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

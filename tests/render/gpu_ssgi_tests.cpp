@@ -3,14 +3,14 @@
 // TAA-resolved colour along cosine-weighted rays, so a white floor beside a glowing red wall turns
 // red near it, which probe and sky ambient alone cannot do.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <optional>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -36,7 +36,7 @@ std::optional<PathState> feature_state(const SceneRenderer& r, std::string_view 
 } // namespace
 
 TEST_CASE("gpu ssgi: a glowing red wall bleeds onto a white floor only with screen-space GI (ADR-0564)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -137,7 +137,7 @@ TEST_CASE("gpu ssgi: a glowing red wall bleeds onto a white floor only with scre
 }
 
 TEST_CASE("gpu ssgi: Medium has no TAA, so screen-space GI stays off and says why (ADR-0564)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

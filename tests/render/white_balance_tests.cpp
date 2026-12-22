@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/white_balance.hpp"
+#include "gamut/render/white_balance.hpp"
 
 #include <array>
 #include <cmath>
 
-using namespace victus::render;
+using namespace gamut::render;
 
 namespace {
 using V3 = std::array<float, 3>;

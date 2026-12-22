@@ -3,7 +3,7 @@
 
     blender -b --factory-startup -P tools/library/blender_preview.py -- PACK.glb OUT.png CLIP@U ...
 
-Imports the pack once per listed clip, poses each copy of the VICTUS Puppet at fraction U of that
+Imports the pack once per listed clip, poses each copy of the Gamut Puppet at fraction U of that
 clip, lines them up on a studio floor and renders with Cycles (CPU, denoised) at 640x400.
 """
 import math
@@ -58,7 +58,7 @@ for i, (clip, u) in enumerate(shots):
             o.animation_data.action = None
             for tr in list(o.animation_data.nla_tracks):
                 o.animation_data.nla_tracks.remove(tr)
-    arm["victus_frame"] = frame
+    arm["gamut_frame"] = frame
     # Bake this armature's pose now: evaluate at the frame, then drop the action.
     scene.frame_set(int(frame), subframe=frame - int(frame))
     bpy.context.view_layer.update()

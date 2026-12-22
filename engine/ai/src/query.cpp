@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Environment queries (ADR-0460). See query.hpp.
-#include "victus/ai/query.hpp"
+#include "gamut/ai/query.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
 
-namespace victus::ai {
+namespace gamut::ai {
 
 namespace {
 
@@ -295,4 +295,4 @@ QueryResult run_query(const EnvQuery& q, const QueryWorld& world) {
     return res;
 }
 
-} // namespace victus::ai
+} // namespace gamut::ai

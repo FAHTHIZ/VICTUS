@@ -1,7 +1,7 @@
 WEBVTT
 
 00:00:00.000 --> 00:00:04.268
-Welcome to VICTUS. In this course we start from a completely empty
+Welcome to Gamut. In this course we start from a completely empty
 
 00:00:04.268 --> 00:00:08.537
 2D project, with nothing in it but a camera and a light,
@@ -19,7 +19,7 @@ spring, a moving platform, a checkpoint and a goal flag.
 No template. Every click you see is made in the real Studio.
 
 00:00:23.720 --> 00:00:27.506
-This is VICTUS Studio, with a project made from the Empty 2D
+This is Gamut Studio, with a project made from the Empty 2D
 
 00:00:27.506 --> 00:00:31.291
 template. On the left, the Hierarchy lists every object in the scene.
@@ -40,7 +40,7 @@ The camera is orthographic: it looks straight at the scene with no
 perspective, and shows ten metres from bottom to top.
 
 00:00:47.664 --> 00:00:51.449
-In VICTUS, one unit is one metre, in 2D as well as
+In Gamut, one unit is one metre, in 2D as well as
 
 00:00:51.449 --> 00:00:52.080
 in 3D.
@@ -181,7 +181,7 @@ floaty, and air control lets you steer while jumping.
 Now one click does the rest.
 
 00:03:28.705 --> 00:03:32.916
-Make it a, Player. VICTUS adds Platformer Movement for running and jumping,
+Make it a, Player. Gamut adds Platformer Movement for running and jumping,
 
 00:03:32.916 --> 00:03:37.127
 and Health. It makes the camera follow the player, and it adds
@@ -472,7 +472,7 @@ tiny script.
 To share it, press Export.
 
 00:08:50.473 --> 00:08:54.776
-VICTUS packs the scenes, art and sounds into one file, and writes
+Gamut packs the scenes, art and sounds into one file, and writes
 
 00:08:54.776 --> 00:08:58.720
 a standalone game you can send to anyone, no Studio needed.

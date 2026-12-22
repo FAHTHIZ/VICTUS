@@ -6,10 +6,10 @@
 # slowly the frames are drawn.
 set -euo pipefail
 demo=$1 out=$2 template=${3:-2d} w=${4:-1280} h=${5:-720}
-editor=${VICTUS_EDITOR:-build/rel/bin/victus_editor}
+editor=${GAMUT_EDITOR:-build/rel/bin/gamut_editor}
 # Files the timeline's `import` and `code` verbs read (ADR-0490); default: the demo's folder.
 extra=()
-if [[ -n ${VICTUS_DEMO_ASSETS:-} ]]; then extra=(--demo-assets "$VICTUS_DEMO_ASSETS"); fi
+if [[ -n ${GAMUT_DEMO_ASSETS:-} ]]; then extra=(--demo-assets "$GAMUT_DEMO_ASSETS"); fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work/xdg}

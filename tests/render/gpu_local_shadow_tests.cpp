@@ -2,15 +2,15 @@
 // Local light shadows (Slice 56, ADR-0052): spot and point lights cast perspective shadows from
 // one atlas, lit areas are unchanged, and the tile budget favours lights covering more of the view.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <string>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 192, H = 128;
@@ -73,7 +73,7 @@ Shot shoot(SceneRenderer& r, const Scene& sc, const RenderSettings& s, Lights&& 
 } // namespace
 
 TEST_CASE("gpu local shadows: spot and point lights shadow the floor under a cube") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -150,7 +150,7 @@ TEST_CASE("gpu local shadows: spot and point lights shadow the floor under a cub
 }
 
 TEST_CASE("gpu local shadows: the tile budget goes to the lights that cover the most of the view") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -203,7 +203,7 @@ TEST_CASE("gpu local shadows: the tile budget goes to the lights that cover the 
 // render() keeps its draw lists and batches between frames (SceneRenderer::FrameScratch). A frame after
 // frames with fewer (or no) local shadow views must not see stale casters or batches from earlier frames.
 TEST_CASE("gpu local shadows: frames reuse their lists without stale entries") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

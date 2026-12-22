@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/sprite.hpp"
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/sprite.hpp"
+#include "gamut/animation/animation.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using json::Value;
 using scene::Entity;
@@ -104,7 +104,7 @@ const SpriteClip* SpriteSheet::find(std::string_view clip) const noexcept {
 }
 
 Result<SpriteSheet> parse_sprite_sheet(const Value& doc) {
-    if (!doc.is_object() || doc["format"].as_string_or("") != "victus.spritesheet") return bad("not a victus.spritesheet document");
+    if (!doc.is_object() || doc["format"].as_string_or("") != "gamut.spritesheet") return bad("not a gamut.spritesheet document");
     const std::int64_t version = doc["version"].as_int(0);
     if (version < 1 || version > kSpriteSheetVersion)
         return make_error(ErrorCode::VersionMismatch, std::format("sprite sheet: unsupported version {}", version));
@@ -223,7 +223,7 @@ Result<SpriteSheet> parse_sprite_sheet(const Value& doc) {
 
 Value to_json(const SpriteSheet& s) {
     Value v = Value::object();
-    v.set("format", "victus.spritesheet");
+    v.set("format", "gamut.spritesheet");
     // Grid sheets stay version 1 so older builds keep reading them.
     v.set("version", s.packed() ? kSpriteSheetVersion : std::int64_t{1});
     v.set("texture", s.texture.is_nil() ? Value{} : Value(s.texture.to_string()));
@@ -310,4 +310,4 @@ std::uint32_t clip_frame_at(const SpriteClip& clip, float time) noexcept {
     return static_cast<std::uint32_t>(i);
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

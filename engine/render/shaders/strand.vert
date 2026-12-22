@@ -1,6 +1,6 @@
 #version 450
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC Groom strands (ADR-0369): the built-in vertex stage of render::strand_vertex_stage().
+// Gamut MIMIC Groom strands (ADR-0369): the built-in vertex stage of render::strand_vertex_stage().
 // Strands are drawn as skinned instances of a small "strand chunk" mesh (make_strand_chunk_mesh):
 // each vertex names a strand of the chunk, a point along it and a side, and the joint palette
 // (storage buffer, slot 0) holds the points instead of matrices. Per strand: `points` vec4s
@@ -17,7 +17,7 @@
 // share of the pixels with a per-frame dither that TAA resolves, so sub-pixel hair converges to its
 // true density instead of aliasing or thickening.
 //
-// Variants (compile_shaders.py, VICTUS_STRAND_VARIANTS): strand.vert (forward), #shadow (shadow
+// Variants (compile_shaders.py, GAMUT_STRAND_VARIANTS): strand.vert (forward), #shadow (shadow
 // maps; also the depth pre-pass, which strands skip because their fragment discards) and #motion
 // (object motion vectors: this frame's points and last frame's, from the previous palette base in
 // in_normal1.w). gl_Position is computed by the same expressions in every variant.
@@ -29,7 +29,7 @@
 //                hair shading model's layered shadow lookup turns it into transmittance)
 //   params[0].w  coverage floor (0..1): without TAA to resolve the dither, 1 draws widened
 //                strands solid (stable, slightly thicker hair) instead of as noise (ADR-0371)
-// VICTUS_STRAND_VARIANTS
+// GAMUT_STRAND_VARIANTS
 layout(location = 0) in vec3 in_pos; // x strand in the chunk, y point along it, z side (-1 or +1)
 layout(location = 2) in vec2 in_uv;  // x points per strand, y 0 at the root .. 1 at the tip
 layout(location = 4) in vec4 in_model0;
@@ -43,12 +43,12 @@ layout(location = 3) in vec4 in_prev_row0; // previous model matrix, affine rows
 layout(location = 14) in vec4 in_prev_row1;
 layout(location = 15) in vec4 in_prev_row2;
 #endif
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00 has no storage buffers: the RHI mirrors the palette into an RGBA32UI texture
 // (1024 texels of 16 bytes per row), one texel per strand point.
 layout(set = 0, binding = 15) uniform highp usampler2D vx_storage0;
 vec4 strand_vec4(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }
-#elif defined(VICTUS_MSL)
+#elif defined(GAMUT_MSL)
 // Metal (SDL_GPU): storage buffers follow the two uniform buffers, so the palette is buffer(2).
 layout(std430, set = 0, binding = 2) readonly buffer Joints { mat4 joints[]; } palette;
 vec4 strand_vec4(uint t) { return palette.joints[t >> 2u][int(t & 3u)]; }

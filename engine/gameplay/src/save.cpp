@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/save.hpp"
+#include "gamut/gameplay/save.hpp"
 
-#include "victus/core/compress.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
+#include "gamut/core/compress.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,10 +11,10 @@
 #include <optional>
 #include <system_error>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 namespace {
 
-constexpr std::string_view kFormat = "victus.save";
+constexpr std::string_view kFormat = "gamut.save";
 constexpr std::uint64_t kMaxSaveBytes = 256ull << 20;
 
 // The bytes stored for a document (ADR-0275): one zstd frame once the JSON is at least
@@ -78,7 +78,7 @@ Result<SaveFile> parse_save_document(std::string_view text) {
     }
     auto doc = json::parse(text);
     if (!doc) return bad(doc.error().message);
-    if (!doc->is_object() || (*doc)["format"].as_string_or("") != kFormat) return bad("not a VICTUS save file");
+    if (!doc->is_object() || (*doc)["format"].as_string_or("") != kFormat) return bad("not a Gamut save file");
     const auto version = (*doc)["version"].as_int(0);
     if (version < 1) return bad("missing save format version");
     if (version > kSaveFormatVersion)
@@ -244,4 +244,4 @@ std::filesystem::path default_save_directory(std::string_view game_name) {
     return fs::user_data_dir() / "saves" / safe;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

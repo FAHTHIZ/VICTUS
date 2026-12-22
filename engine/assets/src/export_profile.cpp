@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/export_profile.hpp"
+#include "gamut/assets/export_profile.hpp"
 
 #include <algorithm>
 #include <format>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 Result<TextureExportProfile> texture_export_profile(std::string_view target) {
     TextureExportProfile p;
@@ -78,7 +78,7 @@ Status apply_texture_profile(CookedTexture& t, const TextureExportProfile& p, Te
 }
 
 Status apply_texture_profile(CookedModel& m, const TextureExportProfile& p, TextureProfileStats* stats) {
-    for (auto& t : m.textures) VICTUS_TRY_STATUS(apply_texture_profile(t, p, stats, true));
+    for (auto& t : m.textures) GAMUT_TRY_STATUS(apply_texture_profile(t, p, stats, true));
     return {};
 }
 
@@ -90,16 +90,16 @@ Result<std::vector<std::uint8_t>> apply_texture_profile(std::span<const std::uin
     if (header->kind == AssetKind::Texture) {
         auto t = deserialize_texture(bytes);
         if (!t) return std::move(t).error();
-        VICTUS_TRY_STATUS(apply_texture_profile(*t, p, stats, compressible));
+        GAMUT_TRY_STATUS(apply_texture_profile(*t, p, stats, compressible));
         return serialize(*header, *t);
     }
     if (header->kind == AssetKind::Model) {
         auto m = deserialize_model(bytes);
         if (!m) return std::move(m).error();
-        VICTUS_TRY_STATUS(apply_texture_profile(*m, p, stats));
+        GAMUT_TRY_STATUS(apply_texture_profile(*m, p, stats));
         return serialize(*header, *m);
     }
     return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

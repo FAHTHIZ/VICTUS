@@ -1,33 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-// Project validation (`victus check`, the editor's Problems panel). Moved from tools/cli so the
-// messages, order and counts stay exactly what `victus check` has always printed.
-#include "victus/player/validate.hpp"
-#include "victus/plugin/plugin.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/animation/retarget.hpp"
-#include "victus/animation/sprite.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/gameplay/dialogue.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/project/project.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/script/script.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/world/world.hpp"
+// Project validation (`gamut check`, the editor's Problems panel). Moved from tools/cli so the
+// messages, order and counts stay exactly what `gamut check` has always printed.
+#include "gamut/player/validate.hpp"
+#include "gamut/plugin/plugin.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/retarget.hpp"
+#include "gamut/animation/sprite.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/gameplay/dialogue.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/world/world.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <format>
 #include <set>
 
-namespace victus::player {
+namespace gamut::player {
 
 std::string_view to_string(Severity s) noexcept { return s == Severity::Error ? "error" : "warning"; }
 
@@ -109,11 +109,11 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
     for (const auto& msg : proj.settings().input.validate(
              [](std::string_view k) { return platform::key_from_name(k) != platform::Key::Unknown; }))
         sink.error(Category::Project, std::string(project::kProjectFileName), std::string(project::kProjectFileName) + ": " + msg,
-                   "Fix the input action in Project Settings or victus.project; key names are listed in docs/USER_GUIDE.md.");
+                   "Fix the input action in Project Settings or gamut.project; key names are listed in docs/USER_GUIDE.md.");
     if (const Status api = script::check_api_requirement(proj.settings().script_api); !api)
         sink.error(Category::Project, std::string(project::kProjectFileName),
                    std::string(project::kProjectFileName) + ": " + api.error().message,
-                   "Open the project with a VICTUS build that provides this script API, or port the scripts and "
+                   "Open the project with a Gamut build that provides this script API, or port the scripts and "
                    "update \"script_api\" (docs/SCRIPT_API.md).");
 
     // Localization keys used by scripts and UiText (ADR-0301), checked against the tables at the end.
@@ -578,7 +578,7 @@ Result<ValidationReport> validate_project(const project::Project& proj) {
             auto desc = world::load_world_file(*wpath);
             if (!desc) {
                 sink.error(Category::Scene, c.world, c.world + ": " + desc.error().message,
-                           "Re-run `victus world` or fix the world descriptor.");
+                           "Re-run `gamut world` or fix the world descriptor.");
                 return;
             }
             for (const world::CellDesc& cell : desc->cells)
@@ -668,4 +668,4 @@ Result<ValidationReport> validate_project(const fs::Path& project_path) {
     return validate_project(*proj);
 }
 
-} // namespace victus::player
+} // namespace gamut::player

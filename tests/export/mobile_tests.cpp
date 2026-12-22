@@ -2,16 +2,16 @@
 // Android support that runs on the host: installing the bundled game pack (absolute paths stand in
 // for APK assets, both go through SDL file IO) and the background/foreground lifecycle gate.
 #include "doctest.h"
-#include "victus/core/pack.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/player/export.hpp"
-#include "victus/player/mobile.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/player/export.hpp"
+#include "gamut/player/mobile.hpp"
 
 #include <filesystem>
 #include <fstream>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 struct TempDir {
@@ -28,7 +28,7 @@ struct TempDir {
 
 void write_pack(const fs::Path& path, const std::string& text, std::size_t big = 0) {
     pack::PackWriter w;
-    REQUIRE(w.add_text("victus.project", text).ok());
+    REQUIRE(w.add_text("gamut.project", text).ok());
     if (big) REQUIRE(w.add("big.bin", std::vector<std::uint8_t>(big, 0x5a)).ok());
     pack::WriteOptions o;
     o.compress = false; // keep the pack larger than one copy chunk
@@ -39,7 +39,7 @@ std::filesystem::file_time_type mtime(const fs::Path& p) { return std::filesyste
 } // namespace
 
 TEST_CASE("mobile: the bundled pack is installed once and reinstalled when it changes") {
-    TempDir d("victus_mobile_install");
+    TempDir d("gamut_mobile_install");
     const fs::Path bundled = d.path / "apk" / "game.vpak";
     std::filesystem::create_directories(bundled.parent_path());
     // Larger than one 1 MiB copy chunk so the streaming path is exercised.
@@ -72,7 +72,7 @@ TEST_CASE("mobile: the bundled pack is installed once and reinstalled when it ch
     CHECK(updated->copied);
     auto reopened = pack::Pack::open(installed);
     REQUIRE(reopened.ok());
-    auto text = (*reopened)->read("victus.project");
+    auto text = (*reopened)->read("gamut.project");
     REQUIRE(text.ok());
     CHECK(std::string(text->begin(), text->end()) == "{\"v\":2}");
 
@@ -85,7 +85,7 @@ TEST_CASE("mobile: the bundled pack is installed once and reinstalled when it ch
 }
 
 TEST_CASE("mobile: missing or foreign bundled files are rejected without writing") {
-    TempDir d("victus_mobile_reject");
+    TempDir d("gamut_mobile_reject");
     const fs::Path dest = d.path / "data";
     CHECK_FALSE(player::install_bundled_pack((d.path / "nope.vpak").string(), dest).ok());
     const fs::Path junk = d.path / "junk.vpak";
@@ -96,7 +96,7 @@ TEST_CASE("mobile: missing or foreign bundled files are rejected without writing
 }
 
 TEST_CASE("mobile: bundled prefix reads report the full size") {
-    TempDir d("victus_mobile_prefix");
+    TempDir d("gamut_mobile_prefix");
     const fs::Path f = d.path / "a.bin";
     { std::ofstream(f, std::ios::binary) << "0123456789"; }
     std::uint64_t size = 0;

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/assert.hpp"
-#include "victus/core/crash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/result.hpp"
+#include "gamut/core/assert.hpp"
+#include "gamut/core/crash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/result.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
-namespace victus {
+namespace gamut {
 
 const char* to_string(ErrorCode code) noexcept {
     switch (code) {
@@ -38,10 +38,10 @@ void assertion_failed(const char* expr, const char* message, const char* file, i
         log::logger().flush();
     } catch (...) {
     }
-    std::fprintf(stderr, "VICTUS assertion failed: %s (%s) at %s:%d\n", expr, message, file, line);
+    std::fprintf(stderr, "Gamut assertion failed: %s (%s) at %s:%d\n", expr, message, file, line);
     std::abort();
 }
 
-void install_crash_handlers(const char* diagnostics_dir) { crash::install_handlers(fs::Path(diagnostics_dir), "victus"); }
+void install_crash_handlers(const char* diagnostics_dir) { crash::install_handlers(fs::Path(diagnostics_dir), "gamut"); }
 
-} // namespace victus
+} // namespace gamut

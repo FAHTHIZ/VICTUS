@@ -6,11 +6,11 @@
 
 #include <numeric>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 TEST_CASE("gpu rhi: 3D textures upload and read back every slice") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = gpu().ctx->device();
     rhi::TextureDesc desc;
     desc.name = "volume_test";
@@ -49,7 +49,7 @@ TEST_CASE("gpu rhi: 3D textures upload and read back every slice") {
 }
 
 TEST_CASE("gpu rhi: 2D uploads still round-trip") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = gpu().ctx->device();
     rhi::TextureDesc desc;
     desc.name = "array_test";

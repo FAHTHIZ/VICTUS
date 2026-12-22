@@ -4,15 +4,15 @@
 // rejection, thread-count independence and the .vlightmap file format.
 #include <algorithm>
 #include "doctest.h"
-#include "victus/core/jobs.hpp"
-#include "victus/render/lightmap.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/lightmap.hpp"
 
 #include <cmath>
 #include <optional>
 #include <vector>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 using math::Vec2;
 using math::Vec3;
 

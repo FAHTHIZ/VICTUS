@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/platform/platform.hpp"
+#include "gamut/platform/platform.hpp"
 
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-namespace victus::platform {
+namespace gamut::platform {
 
 namespace {
 // Wakes a thread blocked in Platform::wait_for_event (a dialog finished on another thread).
@@ -199,7 +199,7 @@ Result<std::unique_ptr<Platform>> Platform::create(const PlatformDesc& desc) {
     if (desc.gamepad && desc.video) flags |= SDL_INIT_GAMEPAD;
     if (!SDL_Init(flags)) return make_error(ErrorCode::DeviceError, std::format("SDL_Init failed: {}", SDL_GetError()));
     auto p = std::unique_ptr<Platform>(new Platform(desc));
-    VICTUS_LOG_INFO("platform", "initialized (video={}, driver={})", desc.video, p->video_driver());
+    GAMUT_LOG_INFO("platform", "initialized (video={}, driver={})", desc.video, p->video_driver());
     return p;
 }
 
@@ -241,7 +241,7 @@ std::string Platform::external_data_dir() {
 }
 
 bool Platform::show_error_box(const std::string& title, const std::string& message) {
-    if (const char* off = SDL_getenv("VICTUS_NO_DIALOGS"); off && *off && std::string_view(off) != "0") return false;
+    if (const char* off = SDL_getenv("GAMUT_NO_DIALOGS"); off && *off && std::string_view(off) != "0") return false;
     for (const char* driver : {SDL_GetCurrentVideoDriver(), static_cast<const char*>(SDL_getenv("SDL_VIDEO_DRIVER"))})
         if (driver && (std::string_view(driver) == "offscreen" || std::string_view(driver) == "dummy")) return false;
     return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), nullptr);
@@ -388,7 +388,7 @@ void Platform::handle_gamepad_added(std::uint32_t id) {
             const char* n = SDL_GetGamepadName(g);
             s.name = n ? n : "Gamepad";
             gamepads_.push_back(g);
-            VICTUS_LOG_INFO("input", "gamepad {} connected: {}", i, s.name);
+            GAMUT_LOG_INFO("input", "gamepad {} connected: {}", i, s.name);
             return;
         }
     }
@@ -532,7 +532,7 @@ std::vector<Event> Platform::poll_events() {
                 GamepadState& s = input_.gamepad_mut(i);
                 if (s.connected && s.id == e.gdevice.which) {
                     s.connected = false;
-                    VICTUS_LOG_INFO("input", "gamepad {} disconnected", i);
+                    GAMUT_LOG_INFO("input", "gamepad {} disconnected", i);
                 }
             }
             break;
@@ -576,4 +576,4 @@ std::vector<Event> Platform::poll_events() {
     return out;
 }
 
-} // namespace victus::platform
+} // namespace gamut::platform

@@ -6,7 +6,7 @@
  "assets": "tools/website/demos/assets",
  "segments": [
   {
-   "text": "Welcome to VICTUS. In this course we start from a completely empty 2D project, with nothing in it but a camera and a light, and we build a complete platformer level. A player who runs and double jumps, coins, a slime, spikes, a spring, a moving platform, a checkpoint and a goal flag. No template. Every click you see is made in the real Studio.",
+   "text": "Welcome to Gamut. In this course we start from a completely empty 2D project, with nothing in it but a camera and a light, and we build a complete platformer level. A player who runs and double jumps, coins, a slime, spikes, a spring, a moving platform, a checkpoint and a goal flag. No template. Every click you see is made in the real Studio.",
    "actions": [
     [
      0,
@@ -15,7 +15,7 @@
    ]
   },
   {
-   "text": "This is VICTUS Studio, with a project made from the Empty 2D template. On the left, the Hierarchy lists every object in the scene. Right now there is only the Main Camera and a Sun. In the middle is the viewport. On the right, the Inspector shows the components of whatever you select.",
+   "text": "This is Gamut Studio, with a project made from the Empty 2D template. On the left, the Hierarchy lists every object in the scene. Right now there is only the Main Camera and a Sun. In the middle is the viewport. On the right, the Inspector shows the components of whatever you select.",
    "actions": [
     [
      1,
@@ -32,7 +32,7 @@
    ]
   },
   {
-   "text": "The camera is orthographic: it looks straight at the scene with no perspective, and shows ten metres from bottom to top. In VICTUS, one unit is one metre, in 2D as well as in 3D.",
+   "text": "The camera is orthographic: it looks straight at the scene with no perspective, and shows ten metres from bottom to top. In Gamut, one unit is one metre, in 2D as well as in 3D.",
    "actions": [
     [
      1,
@@ -316,7 +316,7 @@
    ]
   },
   {
-   "text": "Now one click does the rest. Make it a, Player. VICTUS adds Platformer Movement for running and jumping, and Health. It makes the camera follow the player, and it adds Game Rules, which keeps the score, lives and timer, and draws them on screen.",
+   "text": "Now one click does the rest. Make it a, Player. Gamut adds Platformer Movement for running and jumping, and Health. It makes the camera follow the player, and it adds Game Rules, which keeps the score, lives and timer, and draws them on screen.",
    "actions": [
     [
      2,
@@ -1079,7 +1079,7 @@
    ]
   },
   {
-   "text": "To share it, press Export. VICTUS packs the scenes, art and sounds into one file, and writes a standalone game you can send to anyone, no Studio needed.",
+   "text": "To share it, press Export. Gamut packs the scenes, art and sounds into one file, and writes a standalone game you can send to anyone, no Studio needed.",
    "actions": [
     [
      1,

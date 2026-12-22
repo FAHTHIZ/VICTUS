@@ -3,16 +3,16 @@
 // turning an object together with the camera (and the sun) reproduces the same image, while
 // world-space triplanar slides the texture over it. Covers the base colour and the normal map.
 #include "gpu_fixture.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 96;
@@ -71,7 +71,7 @@ double mean_abs_diff(const std::vector<std::uint8_t>& a, const std::vector<std::
 } // namespace
 
 TEST_CASE("gpu: object-space triplanar textures and normal maps move with the object (ADR-0246)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto cube = ctx.create_mesh(make_cube({0.5f, 0.5f, 0.5f}), "triplanar_cube").value();
     auto checker = ctx.create_texture(make_checker(256, 8, 0xff2020e0u, 0xff20d020u)).value();

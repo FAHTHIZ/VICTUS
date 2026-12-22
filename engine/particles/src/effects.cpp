@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ready-made particle effects (ADR-0348). Values were tuned by rendering each preset headless
-// (victus run --screenshot) against reference footage-style looks: additive HDR cores for fire and
+// (gamut run --screenshot) against reference footage-style looks: additive HDR cores for fire and
 // sparks so they bloom, lit alpha layers for smoke, dust and mist so they take the scene's light.
-#include "victus/particles/effects.hpp"
+#include "gamut/particles/effects.hpp"
 
-#include "victus/particles/particles.hpp"
+#include "gamut/particles/particles.hpp"
 
 #include <algorithm>
 #include <array>
 
-namespace victus::particles {
+namespace gamut::particles {
 
 using math::Color;
 using math::Vec2;
@@ -829,4 +829,4 @@ Result<Entity> create_effect(Scene& scene, std::string_view id, Entity parent, V
     return root;
 }
 
-} // namespace victus::particles
+} // namespace gamut::particles

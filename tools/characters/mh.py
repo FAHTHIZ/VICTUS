@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reader for the MakeHuman CC0 assets vendored in third_party/makehuman (docs/CHARACTERS.md, ADR-0179).
 
-The VICTUS starter characters start from the MakeHuman hm08 base mesh: an anatomically modelled,
+The Gamut starter characters start from the MakeHuman hm08 base mesh: an anatomically modelled,
 all-quad human (13 380 body vertices, edge loops around eyes, mouth and joints) with a UV layout,
 eye/teeth/tongue/eyelash helper geometry, macro shape targets (gender, age, muscle, weight,
 ethnicity), a 163-bone reference rig with symmetric skin weights and 59 facial pose units. These
@@ -9,7 +9,7 @@ assets were released by the MakeHuman project under CC0 1.0 (third_party/makehum
 only the data is used, none of MakeHuman's AGPL code.
 
 Everything here works in MakeHuman space: decimetres, Y up, +Z forward, character left on +X.
-fit.py converts to VICTUS authoring space.
+fit.py converts to Gamut authoring space.
 """
 from __future__ import annotations
 

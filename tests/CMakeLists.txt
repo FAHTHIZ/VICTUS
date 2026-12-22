@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-add_library(victus_doctest_main STATIC doctest_main.cpp)
-target_include_directories(victus_doctest_main PUBLIC ${PROJECT_SOURCE_DIR}/third_party/doctest)
-target_compile_features(victus_doctest_main PUBLIC cxx_std_20)
+add_library(gamut_doctest_main STATIC doctest_main.cpp)
+target_include_directories(gamut_doctest_main PUBLIC ${PROJECT_SOURCE_DIR}/third_party/doctest)
+target_compile_features(gamut_doctest_main PUBLIC cxx_std_20)
 
-victus_add_test(victus_core_tests
+gamut_add_test(gamut_core_tests
     SOURCES
         core/cli_tests.cpp
         core/cvar_tests.cpp
@@ -23,24 +23,24 @@ victus_add_test(victus_core_tests
         core/process_tests.cpp
         core/profiler_tests.cpp
         core/zip_tests.cpp
-    DEPS VICTUS::Core
+    DEPS GAMUT::Core
     LABELS core)
 
-if(VICTUS_WITH_GRAPHICS)
-victus_add_test(victus_platform_tests
+if(GAMUT_WITH_GRAPHICS)
+gamut_add_test(gamut_platform_tests
     SOURCES
         platform/input_state_tests.cpp
-    DEPS VICTUS::Platform
+    DEPS GAMUT::Platform
     LABELS platform)
 endif()
 
-victus_add_test(victus_ecs_tests
+gamut_add_test(gamut_ecs_tests
     SOURCES
         ecs/world_tests.cpp
-    DEPS VICTUS::Ecs
+    DEPS GAMUT::Ecs
     LABELS ecs)
 
-victus_add_test(victus_scene_tests
+gamut_add_test(gamut_scene_tests
     SOURCES
         scene/merge_tests.cpp
         scene/migration_tests.cpp
@@ -48,17 +48,17 @@ victus_add_test(victus_scene_tests
         scene/prefab_removed_tests.cpp scene/prefab_element_tests.cpp
         scene/prefab_tests.cpp
         scene/scene_tests.cpp
-    DEPS VICTUS::Scene
+    DEPS GAMUT::Scene
     LABELS scene)
 
 # The node-graph document model alone: formats, pin rules, damaged files. No Luau, no GPU.
-victus_add_test(victus_graph_tests
+gamut_add_test(gamut_graph_tests
     SOURCES
         graph/graph_format_tests.cpp
-    DEPS VICTUS::Graph
+    DEPS GAMUT::Graph
     LABELS graph)
 
-victus_add_test(victus_script_tests
+gamut_add_test(gamut_script_tests
     SOURCES
         script/script_tests.cpp
         script/api_tests.cpp
@@ -74,19 +74,19 @@ victus_add_test(victus_script_tests
         script/localization_tests.cpp
         script/cvar_script_tests.cpp
         script/behaviour_tests.cpp
-    DEPS VICTUS::Script VICTUS::Animation VICTUS::Tilemap
+    DEPS GAMUT::Script GAMUT::Animation GAMUT::Tilemap
     LABELS script)
-target_compile_definitions(victus_script_tests PRIVATE VICTUS_SCRIPT_API_DIR="${PROJECT_SOURCE_DIR}/engine/script/api")
+target_compile_definitions(gamut_script_tests PRIVATE GAMUT_SCRIPT_API_DIR="${PROJECT_SOURCE_DIR}/engine/script/api")
 
-if(VICTUS_WITH_GRAPHICS)
-victus_add_test(victus_project_tests
+if(GAMUT_WITH_GRAPHICS)
+gamut_add_test(gamut_project_tests
     SOURCES
         project/project_tests.cpp
         project/vcs_tests.cpp
-    DEPS VICTUS::Project VICTUS::Assets
+    DEPS GAMUT::Project GAMUT::Assets
     LABELS project)
 
-victus_add_test(victus_asset_tests
+gamut_add_test(gamut_asset_tests
     SOURCES
         assets/asset_tests.cpp
         assets/reference_tests.cpp
@@ -113,22 +113,22 @@ victus_add_test(victus_asset_tests
         assets/human_model_tests.cpp
         assets/gltf_extension_tests.cpp
         assets/sprite_atlas_tests.cpp
-    DEPS VICTUS::Assets VICTUS::Project victus_meshoptimizer
+    DEPS GAMUT::Assets GAMUT::Project gamut_meshoptimizer
     LABELS assets)
-target_compile_definitions(victus_asset_tests PRIVATE VICTUS_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
-    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-    VICTUS_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
+target_compile_definitions(gamut_asset_tests PRIVATE GAMUT_FBX_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/fbx"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
 
-victus_add_test(victus_robustness_tests
+gamut_add_test(gamut_robustness_tests
     SOURCES
         robustness/parser_fuzz_tests.cpp
-    DEPS VICTUS::Project VICTUS::Assets VICTUS::Net VICTUS::Terrain VICTUS::Sequencer VICTUS::Ai
-         VICTUS::Tilemap VICTUS::Animation VICTUS::Gameplay VICTUS::Graph VICTUS::Render VICTUS::Audio
+    DEPS GAMUT::Project GAMUT::Assets GAMUT::Net GAMUT::Terrain GAMUT::Sequencer GAMUT::Ai
+         GAMUT::Tilemap GAMUT::Animation GAMUT::Gameplay GAMUT::Graph GAMUT::Render GAMUT::Audio
     LABELS robustness)
-target_compile_definitions(victus_robustness_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-    VICTUS_MINIAUDIO_DATA_DIR="${VICTUS_MINIAUDIO_DIR}/data")
+target_compile_definitions(gamut_robustness_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    GAMUT_MINIAUDIO_DATA_DIR="${GAMUT_MINIAUDIO_DIR}/data")
 
-victus_add_test(victus_render_tests
+gamut_add_test(gamut_render_tests
     SOURCES
         render/render_graph_tests.cpp
         render/image_mesh_tests.cpp
@@ -145,11 +145,11 @@ victus_add_test(victus_render_tests
         render/skinning_tests.cpp
         render/planar_reflection_tests.cpp
         render/white_balance_tests.cpp
-    DEPS VICTUS::Render VICTUS::Shadercompiler
+    DEPS GAMUT::Render GAMUT::Shadercompiler
     LABELS render)
-target_compile_definitions(victus_render_tests PRIVATE VICTUS_SHADER_SOURCE_DIR="${PROJECT_SOURCE_DIR}/engine/render/shaders")
+target_compile_definitions(gamut_render_tests PRIVATE GAMUT_SHADER_SOURCE_DIR="${PROJECT_SOURCE_DIR}/engine/render/shaders")
 
-victus_add_test(victus_gpu_tests
+gamut_add_test(gamut_gpu_tests
     SOURCES
         render/gpu_fixture.cpp
         render/gpu_render_tests.cpp
@@ -230,13 +230,13 @@ victus_add_test(victus_gpu_tests
         render/gpu_corrective_tests.cpp
         render/gpu_expression_tests.cpp
         render/gpu_eye_shading_tests.cpp
-    DEPS VICTUS::Runtime VICTUS::Platform VICTUS::Ui VICTUS::Procgen VICTUS::Project
+    DEPS GAMUT::Runtime GAMUT::Platform GAMUT::Ui GAMUT::Procgen GAMUT::Project
     LABELS gpu)
-target_compile_definitions(victus_gpu_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
-    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(gamut_gpu_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-if(TARGET VICTUS::EditorCore)
-victus_add_test(victus_editor_tests
+if(TARGET GAMUT::EditorCore)
+gamut_add_test(gamut_editor_tests
     SOURCES
         render/gpu_fixture.cpp
         editor/editor_tests.cpp
@@ -246,33 +246,33 @@ victus_add_test(victus_editor_tests
         editor/asset_store_tests.cpp
         editor/code_editor_tests.cpp
         editor/shortcut_tests.cpp
-    DEPS VICTUS::EditorCore VICTUS::Platform victus_stb
+    DEPS GAMUT::EditorCore GAMUT::Platform gamut_stb
     NO_TEST)
-target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
-    VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output"
+    GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # One process per source-file group, so the two long groups run in parallel under ctest -j2 and each
 # starts from a fresh device. Before the RHI bounded headless submits in flight (ADR-0249), one
 # process running every editor case reached Linux's default vm.max_map_count on lavapipe and
 # crashed inside the driver; the split also keeps a margin below that limit.
-add_test(NAME victus_editor_tests COMMAND victus_editor_tests "-sf=*editor_tests.cpp")
-add_test(NAME victus_studio_tests COMMAND victus_editor_tests "-sf=*studio_ux_tests.cpp,*studio2_tests.cpp")
-add_test(NAME victus_editor_tools_tests COMMAND victus_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp")
-set_tests_properties(victus_editor_tests victus_studio_tests victus_editor_tools_tests PROPERTIES LABELS "editor;gpu")
+add_test(NAME gamut_editor_tests COMMAND gamut_editor_tests "-sf=*editor_tests.cpp")
+add_test(NAME gamut_studio_tests COMMAND gamut_editor_tests "-sf=*studio_ux_tests.cpp,*studio2_tests.cpp")
+add_test(NAME gamut_editor_tools_tests COMMAND gamut_editor_tests "-sf=*gizmo_tests.cpp,*asset_store_tests.cpp,*code_editor_tests.cpp")
+set_tests_properties(gamut_editor_tests gamut_studio_tests gamut_editor_tools_tests PROPERTIES LABELS "editor;gpu")
 endif()
 endif()
 
-if(VICTUS_WITH_GRAPHICS AND VICTUS_BUILD_TOOLS)
-victus_add_test(victus_library_tests
+if(GAMUT_WITH_GRAPHICS AND GAMUT_BUILD_TOOLS)
+gamut_add_test(gamut_library_tests
     SOURCES
         library/library_tests.cpp
         library/install_tests.cpp
-    DEPS VICTUS::Library victus_stb
+    DEPS GAMUT::Library gamut_stb
     LABELS library)
-target_compile_definitions(victus_library_tests PRIVATE VICTUS_LIBRARY_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/library")
+target_compile_definitions(gamut_library_tests PRIVATE GAMUT_LIBRARY_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/library")
 endif()
 
-if(VICTUS_WITH_GRAPHICS)
-victus_add_test(victus_export_tests
+if(GAMUT_WITH_GRAPHICS)
+gamut_add_test(gamut_export_tests
     SOURCES
         export/bake_lighting_tests.cpp
         export/diagnostics_tests.cpp
@@ -280,146 +280,146 @@ victus_add_test(victus_export_tests
         export/migrate_tests.cpp
         export/mobile_tests.cpp
         export/validate_tests.cpp
-    DEPS VICTUS::Player
+    DEPS GAMUT::Player
     LABELS export)
 
 # The CLI, player and editor targets exist only when tools are built.
-if(VICTUS_BUILD_TOOLS)
-add_test(NAME victus_cli_smoke
+if(GAMUT_BUILD_TOOLS)
+add_test(NAME gamut_cli_smoke
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
-        -DVICTUS_PLAYER=$<TARGET_FILE:victus_player_app>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
+        -DGAMUT_PLAYER=$<TARGET_FILE:gamut_player_app>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_smoke
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_smoke.cmake)
-set_tests_properties(victus_cli_smoke PROPERTIES LABELS "cli;gpu")
+set_tests_properties(gamut_cli_smoke PROPERTIES LABELS "cli;gpu")
 
-# `victus bake-lighting` on a fresh 3D template (ADR-0125); runs it on every tier with a GPU.
-add_test(NAME victus_cli_bake_lighting
+# `gamut bake-lighting` on a fresh 3D template (ADR-0125); runs it on every tier with a GPU.
+add_test(NAME gamut_cli_bake_lighting
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_bake_lighting
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/bake_lighting.cmake)
-set_tests_properties(victus_cli_bake_lighting PROPERTIES LABELS "cli;gpu")
+set_tests_properties(gamut_cli_bake_lighting PROPERTIES LABELS "cli;gpu")
 
 # Crash handlers end to end (real SIGSEGV / std::terminate in a child process) and
-# `victus diagnose` bundling the reports (ADR-0072). No GPU needed.
-add_test(NAME victus_cli_diagnostics
+# `gamut diagnose` bundling the reports (ADR-0072). No GPU needed.
+add_test(NAME gamut_cli_diagnostics
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_diagnostics
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/diagnostics_smoke.cmake)
-set_tests_properties(victus_cli_diagnostics PROPERTIES LABELS "cli")
+set_tests_properties(gamut_cli_diagnostics PROPERTIES LABELS "cli")
 
-# `victus sprites pack|import` (ADR-0496) on checked-in fixtures. No GPU needed.
-add_test(NAME victus_cli_sprites
+# `gamut sprites pack|import` (ADR-0496) on checked-in fixtures. No GPU needed.
+add_test(NAME gamut_cli_sprites
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DDATA=${CMAKE_CURRENT_SOURCE_DIR}/data/sprites
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_sprites
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/sprites_smoke.cmake)
-set_tests_properties(victus_cli_sprites PROPERTIES LABELS "cli")
+set_tests_properties(gamut_cli_sprites PROPERTIES LABELS "cli")
 
-# `victus merge` and `victus merge install` (ADR-0578), including a real `git merge` through the
+# `gamut merge` and `gamut merge install` (ADR-0578), including a real `git merge` through the
 # driver when git is installed. No GPU needed.
-add_test(NAME victus_cli_merge
+add_test(NAME gamut_cli_merge
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_merge
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/merge_smoke.cmake)
-set_tests_properties(victus_cli_merge PROPERTIES LABELS "cli")
+set_tests_properties(gamut_cli_merge PROPERTIES LABELS "cli")
 
-# `victus skeleton` on the embedded Orion (ADR-0206): bone list, layout hash and the LBS/DQS
+# `gamut skeleton` on the embedded Orion (ADR-0206): bone list, layout hash and the LBS/DQS
 # deformation check. No GPU needed.
-add_test(NAME victus_cli_skeleton COMMAND victus_cli skeleton orion --deformation)
-set_tests_properties(victus_cli_skeleton PROPERTIES LABELS "cli"
+add_test(NAME gamut_cli_skeleton COMMAND gamut_cli skeleton orion --deformation)
+set_tests_properties(gamut_cli_skeleton PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "orion: [0-9]+ bones, 60 joints, 8 sockets.*Hand\\.R  \\[hand\\] joint 12.*collapsed triangles LBS [0-9]+, DQS [0-9]+")
 
 # Baking a forearm twist corrective on Orion (ADR-0220): LBS with the corrective collapses no
 # triangles beyond what dual-quaternion skinning (its target) collapses at 150 degrees.
-add_test(NAME victus_cli_skeleton_corrective COMMAND victus_cli skeleton orion --corrective LowerArm.R:y:150)
-set_tests_properties(victus_cli_skeleton_corrective PROPERTIES LABELS "cli"
+add_test(NAME gamut_cli_skeleton_corrective COMMAND gamut_cli skeleton orion --corrective LowerArm.R:y:150)
+set_tests_properties(gamut_cli_skeleton_corrective PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "corrective Corrective\\.LowerArm\\.R\\.150 \\(3 shapes\\).*LBS [1-9][0-9]*, LBS\\+corrective [0-9]+, DQS [0-9]+ \\(corrective matches DQS\\)")
 
-add_test(NAME victus_cli_skeleton_quadruped COMMAND victus_cli skeleton quadruped --deformation)
-set_tests_properties(victus_cli_skeleton_quadruped PROPERTIES LABELS "cli"
+add_test(NAME gamut_cli_skeleton_quadruped COMMAND gamut_cli skeleton quadruped --deformation)
+set_tests_properties(gamut_cli_skeleton_quadruped PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "quadruped: [0-9]+ bones, 38 joints, 2 sockets.*Tail7  \\[tail\\].*collapsed triangles LBS [0-9]+, DQS [0-9]+")
 
 # Script debugging over the Debug Adapter Protocol end to end (ADR-0099). No GPU needed.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    add_test(NAME victus_cli_debug_adapter
+    add_test(NAME gamut_cli_debug_adapter
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli/dap_smoke.py
-            $<TARGET_FILE:victus_cli> ${CMAKE_BINARY_DIR}/test_output/cli_debug_adapter)
-    set_tests_properties(victus_cli_debug_adapter PROPERTIES LABELS "cli" TIMEOUT 300)
+            $<TARGET_FILE:gamut_cli> ${CMAKE_BINARY_DIR}/test_output/cli_debug_adapter)
+    set_tests_properties(gamut_cli_debug_adapter PROPERTIES LABELS "cli" TIMEOUT 300)
 endif()
 
 # Native plugins end to end (ADR-0078): scaffold, build, check, load, Luau call, export.
-add_test(NAME victus_cli_plugins
+add_test(NAME gamut_cli_plugins
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DC_COMPILER=${CMAKE_C_COMPILER}
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_plugins
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/plugins_smoke.cmake)
-set_tests_properties(victus_cli_plugins PROPERTIES LABELS "cli" TIMEOUT 300)
+set_tests_properties(gamut_cli_plugins PROPERTIES LABELS "cli" TIMEOUT 300)
 
 # Fixed-step determinism of a full sample (headless; no GPU needed).
-add_test(NAME victus_cli_determinism
+add_test(NAME gamut_cli_determinism
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_determinism
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/determinism.cmake)
-set_tests_properties(victus_cli_determinism PROPERTIES LABELS "cli" TIMEOUT 300)
+set_tests_properties(gamut_cli_determinism PROPERTIES LABELS "cli" TIMEOUT 300)
 
 # Perceptual capture/compare harness and render determinism (ADR-0102; skipped without a GPU).
-add_test(NAME victus_cli_render_compare
+add_test(NAME gamut_cli_render_compare
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_render_compare
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/render_compare.cmake)
-set_tests_properties(victus_cli_render_compare PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "VICTUS_COMPARE_SKIPPED"
+set_tests_properties(gamut_cli_render_compare PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "GAMUT_COMPARE_SKIPPED"
     TIMEOUT 600)
 
 # Perceptual reference scenes vs committed software-renderer goldens (ADR-0104; skipped without a GPU).
-add_test(NAME victus_reference_scenes
+add_test(NAME gamut_reference_scenes
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_BINARY_DIR}/test_output/reference_scenes
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/reference_scenes.cmake)
-set_tests_properties(victus_reference_scenes PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "VICTUS_REFERENCE_SKIPPED"
+set_tests_properties(gamut_reference_scenes PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "GAMUT_REFERENCE_SKIPPED"
     TIMEOUT 600)
 
 # Device loss: the player recreates the device and keeps running (ADR-0157); with recovery off
 # it and the editor exit cleanly with a clear message when GPU operations keep failing
-# (injected with VICTUS_GPU_FAIL); the editor autosaves unsaved edits first.
-add_test(NAME victus_device_loss
+# (injected with GAMUT_GPU_FAIL); the editor autosaves unsaved edits first.
+add_test(NAME gamut_device_loss
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
-        -DVICTUS_PLAYER=$<TARGET_FILE:victus_player_app>
-        -DVICTUS_EDITOR=$<TARGET_FILE:victus_editor>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
+        -DGAMUT_PLAYER=$<TARGET_FILE:gamut_player_app>
+        -DGAMUT_EDITOR=$<TARGET_FILE:gamut_editor>
         -DWORK=${CMAKE_BINARY_DIR}/test_output/device_loss
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/device_loss.cmake)
-set_tests_properties(victus_device_loss PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "VICTUS_DEVICE_LOSS_SKIPPED"
+set_tests_properties(gamut_device_loss PROPERTIES LABELS "cli;gpu" SKIP_REGULAR_EXPRESSION "GAMUT_DEVICE_LOSS_SKIPPED"
     TIMEOUT 300)
 
 # Performance regression gate: deterministic per-frame counters of every template and sample
 # against tests/perf/budgets.json (skipped without a GPU; see docs/PERFORMANCE_STRATEGY.md).
-add_test(NAME victus_perf_budgets
+add_test(NAME gamut_perf_budgets
     COMMAND ${CMAKE_COMMAND}
-        -DVICTUS_CLI=$<TARGET_FILE:victus_cli>
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DBUDGETS=${CMAKE_CURRENT_SOURCE_DIR}/perf/budgets.json
         -DWORK=${CMAKE_BINARY_DIR}/test_output/perf_budgets
         -P ${CMAKE_CURRENT_SOURCE_DIR}/perf/perf_budgets.cmake)
 # RUN_SERIAL: frame-time ceilings are measured on the CPU (lavapipe renders there), so the gate must
 # not share the machine with other tests under ctest -j (ADR-0249).
-set_tests_properties(victus_perf_budgets PROPERTIES LABELS "perf;gpu" SKIP_REGULAR_EXPRESSION "VICTUS_PERF_SKIPPED"
+set_tests_properties(gamut_perf_budgets PROPERTIES LABELS "perf;gpu" SKIP_REGULAR_EXPRESSION "GAMUT_PERF_SKIPPED"
     TIMEOUT 900 RUN_SERIAL TRUE)
-endif() # VICTUS_BUILD_TOOLS
+endif() # GAMUT_BUILD_TOOLS
 endif()
 
-victus_add_test(victus_physics_tests
+gamut_add_test(gamut_physics_tests
     SOURCES
         physics/physics_tests.cpp
         physics/character_joint_tests.cpp
@@ -432,171 +432,171 @@ victus_add_test(victus_physics_tests
         physics/vehicle_tests.cpp
         physics/cloth_tests.cpp
         physics/physics_budget_tests.cpp
-    DEPS VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Physics GAMUT::Core
     LABELS physics)
 
-victus_add_test(victus_tilemap_tests
+gamut_add_test(gamut_tilemap_tests
     SOURCES
         tilemap/tilemap_tests.cpp
-    DEPS VICTUS::Tilemap VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Tilemap GAMUT::Physics GAMUT::Core
     LABELS tilemap)
 
-victus_add_test(victus_world_tests
+gamut_add_test(gamut_world_tests
     SOURCES
         world/world_tests.cpp
-    DEPS VICTUS::World VICTUS::Core
+    DEPS GAMUT::World GAMUT::Core
     LABELS world)
 
-victus_add_test(victus_compute_tests
+gamut_add_test(gamut_compute_tests
     SOURCES
         compute/compute_tests.cpp
-    DEPS VICTUS::Compute VICTUS::Core
+    DEPS GAMUT::Compute GAMUT::Core
     LABELS compute)
-target_compile_definitions(victus_compute_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(gamut_compute_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-victus_add_test(victus_terrain_tests
+gamut_add_test(gamut_terrain_tests
     SOURCES
         terrain/terrain_tests.cpp
         terrain/heightmap_io_tests.cpp
-    DEPS VICTUS::Terrain VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Terrain GAMUT::Physics GAMUT::Core
     LABELS terrain)
 
-victus_add_test(victus_audio_tests
+gamut_add_test(gamut_audio_tests
     SOURCES
         audio/audio_tests.cpp audio/acoustics_tests.cpp audio/reverb_tests.cpp audio/voice_fx_tests.cpp audio/binaural_tests.cpp audio/microphone_tests.cpp audio/mix_tests.cpp
-    DEPS VICTUS::Audio VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Audio GAMUT::Physics GAMUT::Core
     LABELS audio)
-target_compile_definitions(victus_audio_tests PRIVATE VICTUS_MINIAUDIO_DATA_DIR="${VICTUS_MINIAUDIO_DIR}/data")
+target_compile_definitions(gamut_audio_tests PRIVATE GAMUT_MINIAUDIO_DATA_DIR="${GAMUT_MINIAUDIO_DIR}/data")
 
 # The animation suite runs headless; only foot placement drives the physics ground probe through
 # runtime, so it joins the suite in graphical builds (ADR-0320).
-set(_victus_anim_extra_sources)
-set(_victus_anim_extra_deps)
+set(_gamut_anim_extra_sources)
+set(_gamut_anim_extra_deps)
 # The clip pipeline tests read the shipped GLBs with cgltf (the graphical build already has it).
-if(NOT TARGET victus_cgltf)
-    add_library(victus_cgltf STATIC ${PROJECT_SOURCE_DIR}/engine/assets/src/cgltf_impl.c)
-    target_include_directories(victus_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
+if(NOT TARGET gamut_cgltf)
+    add_library(gamut_cgltf STATIC ${PROJECT_SOURCE_DIR}/engine/assets/src/cgltf_impl.c)
+    target_include_directories(gamut_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
 endif()
-if(VICTUS_WITH_GRAPHICS)
-    set(_victus_anim_extra_sources animation/foot_placement_tests.cpp)
-    set(_victus_anim_extra_deps VICTUS::Runtime VICTUS::Physics)
+if(GAMUT_WITH_GRAPHICS)
+    set(_gamut_anim_extra_sources animation/foot_placement_tests.cpp)
+    set(_gamut_anim_extra_deps GAMUT::Runtime GAMUT::Physics)
 endif()
-victus_add_test(victus_animation_tests
+gamut_add_test(gamut_animation_tests
     SOURCES animation/animation_tests.cpp animation/sprite_animation_tests.cpp animation/sprite_atlas_tests.cpp animation/controller_tests.cpp animation/ik_tests.cpp animation/layer_tests.cpp animation/retarget_tests.cpp animation/morph_tests.cpp animation/crowd_tests.cpp
-        animation/spring_tests.cpp animation/clip_pipeline_tests.cpp animation/event_tests.cpp animation/lipsync_tests.cpp animation/eyes_tests.cpp animation/expression_tests.cpp animation/motion_matching_tests.cpp ${_victus_anim_extra_sources}
-    DEPS VICTUS::Animation VICTUS::Core victus_cgltf ${_victus_anim_extra_deps}
+        animation/spring_tests.cpp animation/clip_pipeline_tests.cpp animation/event_tests.cpp animation/lipsync_tests.cpp animation/eyes_tests.cpp animation/expression_tests.cpp animation/motion_matching_tests.cpp ${_gamut_anim_extra_sources}
+    DEPS GAMUT::Animation GAMUT::Core gamut_cgltf ${_gamut_anim_extra_deps}
     LABELS animation)
-target_compile_definitions(victus_animation_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(gamut_animation_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-victus_add_test(victus_human_tests
+gamut_add_test(gamut_human_tests
     SOURCES human/human_tests.cpp human/rig_tests.cpp
-    DEPS VICTUS::Human
+    DEPS GAMUT::Human
     LABELS human)
-target_compile_definitions(victus_human_tests PRIVATE VICTUS_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
+target_compile_definitions(gamut_human_tests PRIVATE GAMUT_MAKEHUMAN_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
 
-victus_add_test(victus_groom_tests
+gamut_add_test(gamut_groom_tests
     SOURCES groom/groom_tests.cpp groom/groom_sim_tests.cpp groom/groom_component_tests.cpp
-    DEPS VICTUS::Groom VICTUS::Scene VICTUS::Core
+    DEPS GAMUT::Groom GAMUT::Scene GAMUT::Core
     LABELS groom)
 
-victus_add_test(victus_gameui_tests
+gamut_add_test(gamut_gameui_tests
     SOURCES gameui/gameui_tests.cpp gameui/localization_exchange_tests.cpp
-    DEPS VICTUS::Gameui VICTUS::Core
+    DEPS GAMUT::Gameui GAMUT::Core
     LABELS gameui)
 
-victus_add_test(victus_text_tests
+gamut_add_test(gamut_text_tests
     SOURCES text/text_tests.cpp
-    DEPS VICTUS::Text VICTUS::Core
+    DEPS GAMUT::Text GAMUT::Core
     LABELS text)
-target_compile_definitions(victus_text_tests PRIVATE VICTUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(gamut_text_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 # The physics particle collider (ADR-0306) lives in runtime: graphical builds only.
-set(_victus_particles_extra_sources)
-set(_victus_particles_extra_deps)
-if(VICTUS_WITH_GRAPHICS)
-    set(_victus_particles_extra_sources particles/particle_physics_tests.cpp)
-    set(_victus_particles_extra_deps VICTUS::Runtime VICTUS::Physics)
+set(_gamut_particles_extra_sources)
+set(_gamut_particles_extra_deps)
+if(GAMUT_WITH_GRAPHICS)
+    set(_gamut_particles_extra_sources particles/particle_physics_tests.cpp)
+    set(_gamut_particles_extra_deps GAMUT::Runtime GAMUT::Physics)
 endif()
-victus_add_test(victus_particles_tests
-    SOURCES particles/particles_tests.cpp ${_victus_particles_extra_sources}
-    DEPS VICTUS::Particles VICTUS::Core ${_victus_particles_extra_deps}
+gamut_add_test(gamut_particles_tests
+    SOURCES particles/particles_tests.cpp ${_gamut_particles_extra_sources}
+    DEPS GAMUT::Particles GAMUT::Core ${_gamut_particles_extra_deps}
     LABELS particles)
 
-victus_add_test(victus_navigation_tests
+gamut_add_test(gamut_navigation_tests
     SOURCES navigation/navigation_tests.cpp navigation/grid2d_tests.cpp
-    DEPS VICTUS::Navigation VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Navigation GAMUT::Physics GAMUT::Core
     LABELS navigation)
 
-victus_add_test(victus_ai_tests
+gamut_add_test(gamut_ai_tests
     SOURCES ai/ai_tests.cpp
-    DEPS VICTUS::Ai VICTUS::Navigation VICTUS::Physics VICTUS::Core
+    DEPS GAMUT::Ai GAMUT::Navigation GAMUT::Physics GAMUT::Core
     LABELS ai)
 
-victus_add_test(victus_net_tests
+gamut_add_test(gamut_net_tests
     SOURCES net/net_tests.cpp net/noise_vector_tests.cpp
-    DEPS VICTUS::Net VICTUS::Script VICTUS::Physics victus_noise_c
+    DEPS GAMUT::Net GAMUT::Script GAMUT::Physics gamut_noise_c
     LABELS net)
 
-victus_add_test(victus_sequencer_tests
+gamut_add_test(gamut_sequencer_tests
     SOURCES sequencer/sequencer_tests.cpp
-    DEPS VICTUS::Sequencer VICTUS::Animation VICTUS::Audio VICTUS::Core
+    DEPS GAMUT::Sequencer GAMUT::Animation GAMUT::Audio GAMUT::Core
     LABELS sequencer)
 
 # Release tooling (tools/release/release.py, tools/crash/symbolize.py): version/changelog checks,
 # packaging with split debug symbols (Linux only part), build-id-checked symbol lookup.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    add_test(NAME victus_release_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py)
-    set_tests_properties(victus_release_tools PROPERTIES LABELS "tools")
+    add_test(NAME gamut_release_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release_tests.py)
+    set_tests_properties(gamut_release_tools PROPERTIES LABELS "tools")
     # Documentation drift (GAP-42): module map, ADR numbering, ADR citations in CHANGELOG.md.
-    add_test(NAME victus_docs_lint COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py ${PROJECT_SOURCE_DIR})
-    set_tests_properties(victus_docs_lint PROPERTIES LABELS "tools")
+    add_test(NAME gamut_docs_lint COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/lint/check_docs.py ${PROJECT_SOURCE_DIR})
+    set_tests_properties(gamut_docs_lint PROPERTIES LABELS "tools")
 endif()
 
 # Native plugin SDK (ADR-0078): one C source built as several plugin libraries.
 foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY)
     string(TOLOWER ${mode} mode_lower)
-    add_library(victus_test_plugin_${mode_lower} MODULE plugin/test_plugin.c)
-    target_link_libraries(victus_test_plugin_${mode_lower} PRIVATE VICTUS::PluginSdk)
-    target_compile_definitions(victus_test_plugin_${mode_lower} PRIVATE TEST_PLUGIN_MODE=MODE_${mode})
-    set_target_properties(victus_test_plugin_${mode_lower} PROPERTIES C_VISIBILITY_PRESET hidden PREFIX "")
+    add_library(gamut_test_plugin_${mode_lower} MODULE plugin/test_plugin.c)
+    target_link_libraries(gamut_test_plugin_${mode_lower} PRIVATE GAMUT::PluginSdk)
+    target_compile_definitions(gamut_test_plugin_${mode_lower} PRIVATE TEST_PLUGIN_MODE=MODE_${mode})
+    set_target_properties(gamut_test_plugin_${mode_lower} PROPERTIES C_VISIBILITY_PRESET hidden PREFIX "")
 endforeach()
-victus_add_test(victus_plugin_tests
+gamut_add_test(gamut_plugin_tests
     SOURCES
         plugin/plugin_tests.cpp
-    DEPS VICTUS::Plugin
+    DEPS GAMUT::Plugin
     LABELS plugin)
 foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY)
     string(TOLOWER ${mode} mode_lower)
-    add_dependencies(victus_plugin_tests victus_test_plugin_${mode_lower})
-    target_compile_definitions(victus_plugin_tests PRIVATE
-        VICTUS_TEST_PLUGIN_${mode}="$<TARGET_FILE:victus_test_plugin_${mode_lower}>")
+    add_dependencies(gamut_plugin_tests gamut_test_plugin_${mode_lower})
+    target_compile_definitions(gamut_plugin_tests PRIVATE
+        GAMUT_TEST_PLUGIN_${mode}="$<TARGET_FILE:gamut_test_plugin_${mode_lower}>")
 endforeach()
-if(TARGET victus_editor_tests)
+if(TARGET gamut_editor_tests)
     # Studio plugin loading (ADR-0192) runs the same test library inside the editor.
-    add_dependencies(victus_editor_tests victus_test_plugin_ok)
-    target_compile_definitions(victus_editor_tests PRIVATE VICTUS_TEST_PLUGIN_OK="$<TARGET_FILE:victus_test_plugin_ok>")
+    add_dependencies(gamut_editor_tests gamut_test_plugin_ok)
+    target_compile_definitions(gamut_editor_tests PRIVATE GAMUT_TEST_PLUGIN_OK="$<TARGET_FILE:gamut_test_plugin_ok>")
 endif()
 
-victus_add_test(victus_gameplay_tests
+gamut_add_test(gamut_gameplay_tests
     SOURCES gameplay/schedule_tests.cpp gameplay/dialogue_tests.cpp gameplay/post_volume_tests.cpp
     gameplay/line_renderer_tests.cpp
-    DEPS VICTUS::Gameplay VICTUS::Core
+    DEPS GAMUT::Gameplay GAMUT::Core
     LABELS gameplay)
 
-victus_add_test(victus_traffic_tests
+gamut_add_test(gamut_traffic_tests
     SOURCES traffic/traffic_tests.cpp
-    DEPS VICTUS::Traffic VICTUS::Scene VICTUS::Core
+    DEPS GAMUT::Traffic GAMUT::Scene GAMUT::Core
     LABELS traffic)
 
-victus_add_test(victus_procgen_tests
+gamut_add_test(gamut_procgen_tests
     SOURCES procgen/city_tests.cpp procgen/tree_tests.cpp
-    DEPS VICTUS::Procgen VICTUS::Traffic VICTUS::Animation VICTUS::Physics VICTUS::Scene VICTUS::Core
+    DEPS GAMUT::Procgen GAMUT::Traffic GAMUT::Animation GAMUT::Physics GAMUT::Scene GAMUT::Core
     LABELS procgen)
 
 # Golden images must not depend on the fonts installed on the test machine (ADR-0498).
-foreach(_victus_fixed_fonts victus_gpu_tests victus_editor_tests victus_studio_tests victus_editor_tools_tests)
-    if(TEST ${_victus_fixed_fonts})
-        set_property(TEST ${_victus_fixed_fonts} APPEND PROPERTY ENVIRONMENT VICTUS_SYSTEM_FONTS=0)
+foreach(_gamut_fixed_fonts gamut_gpu_tests gamut_editor_tests gamut_studio_tests gamut_editor_tools_tests)
+    if(TEST ${_gamut_fixed_fonts})
+        set_property(TEST ${_gamut_fixed_fonts} APPEND PROPERTY ENVIRONMENT GAMUT_SYSTEM_FONTS=0)
     endif()
 endforeach()

@@ -5,16 +5,16 @@
 // the camera moves), that wetness darkens rough dielectrics but leaves smooth metal alone, the
 // render-path report, and the Environment component mapping.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -107,7 +107,7 @@ void nothing(SceneRenderer&) {}
 } // namespace
 
 TEST_CASE("gpu weather: rain and snow are drawn around the camera and scale with intensity and tier") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -160,7 +160,7 @@ TEST_CASE("gpu weather: rain and snow are drawn around the camera and scale with
 }
 
 TEST_CASE("gpu weather: drops behind nearer geometry are hidden") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -195,7 +195,7 @@ TEST_CASE("gpu weather: drops behind nearer geometry are hidden") {
 }
 
 TEST_CASE("gpu weather: drops are deterministic in time and fixed in the world") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -227,7 +227,7 @@ TEST_CASE("gpu weather: drops are deterministic in time and fixed in the world")
 }
 
 TEST_CASE("gpu weather: wet surfaces darken rough dielectrics and leave smooth metal") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -270,7 +270,7 @@ TEST_CASE("gpu weather: wet surfaces darken rough dielectrics and leave smooth m
 }
 
 TEST_CASE("gpu weather: a roof stops drops and keeps the ground beneath it dry") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -349,7 +349,7 @@ Environment puddle_env(PrecipitationType type = PrecipitationType::None) {
 } // namespace
 
 TEST_CASE("gpu weather: puddles collect on flat ground and rain ripples them") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -426,7 +426,7 @@ TEST_CASE("gpu weather: puddles collect on flat ground and rain ripples them") {
 }
 
 TEST_CASE("gpu weather: rain splashes where drops land") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

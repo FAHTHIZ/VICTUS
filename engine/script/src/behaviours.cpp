@@ -6,12 +6,12 @@
 // the entities it works on and re-reads component pointers after any structural change.
 #include "script_internal.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -19,7 +19,7 @@
 #include <format>
 #include <mutex>
 
-namespace victus::script {
+namespace gamut::script {
 
 using math::Vec2;
 using math::Vec3;
@@ -2808,7 +2808,7 @@ const animation::VoiceEnvelope* lip_sync_voice(ScriptHost::Impl& h, Entity e, co
 
 void behaviours_fixed_update(ScriptHost::Impl& h, Scene& s, float dt) {
     if (!any_behaviour(s)) return;
-    VICTUS_PROFILE_SCOPE("behaviours.fixed_update");
+    GAMUT_PROFILE_SCOPE("behaviours.fixed_update");
     ensure_start_snapshot(h, s);
     physics::PhysicsWorld* pw = physics::world_of(s);
     ensure_controllers(s);
@@ -2878,7 +2878,7 @@ void behaviours_pause(ScriptHost::Impl& h, Scene& s) {
 void behaviours_update(ScriptHost::Impl& h, Scene& s, float dt) {
     if (s.world().count<FirstPersonMovementComponent>() == 0) gameplay::set_mouse_capture_by_behaviours(s, false);
     if (!any_behaviour(s)) return;
-    VICTUS_PROFILE_SCOPE("behaviours.update");
+    GAMUT_PROFILE_SCOPE("behaviours.update");
     ensure_start_snapshot(h, s);
     physics::PhysicsWorld* pw = physics::world_of(s);
     const Entity saved = h.current;
@@ -2974,4 +2974,4 @@ bool behaviours_heal(Scene& s, Entity target, float amount, Entity source) {
 
 } // namespace detail
 
-} // namespace victus::script
+} // namespace gamut::script

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behaviours (ADR-0120): no-code gameplay components played headlessly with real physics.
-#include "victus/animation/animation.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/graph/graph.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/graph/graph.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -20,20 +20,20 @@
 #include <memory>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using math::Vec2;
 using math::Vec3;
 using scene::Entity;
 using scene::Scene;
 using scene::Transform;
-using namespace victus::script;
+using namespace gamut::script;
 
 namespace {
 
 struct Project {
     std::filesystem::path root;
     Project() {
-        root = std::filesystem::temp_directory_path() / ("victus_behaviours_" + Uuid::generate().to_string().substr(0, 8));
+        root = std::filesystem::temp_directory_path() / ("gamut_behaviours_" + Uuid::generate().to_string().substr(0, 8));
         std::filesystem::create_directories(root / "assets" / "prefabs");
         std::filesystem::create_directories(root / "scenes");
     }
@@ -1036,7 +1036,7 @@ TEST_CASE("behaviours: a press-to-use trigger with | lines is a conversation") {
 }
 
 TEST_CASE("behaviours: Game Rules keeps the best score between sessions") {
-    const auto saves = std::filesystem::temp_directory_path() / "victus_best_score_test";
+    const auto saves = std::filesystem::temp_directory_path() / "gamut_best_score_test";
     std::filesystem::remove_all(saves);
     const auto play = [&](float score, std::vector<std::string>& events) {
         Game g(false, saves);

@@ -3,8 +3,8 @@
 // humanoid IK rig (hand and foot targets with knee/elbow poles, a head look-at); selecting a
 // target poses the character live in the viewport without changing the saved bones, and Keep Pose
 // writes the solved pose as one undo step.
-#include "victus/editor/editor.hpp"
-#include "victus/editor/undo.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/editor/undo.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -218,4 +218,4 @@ void Editor::draw_ik_rig_section(Entity e) {
     ImGui::Spacing();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

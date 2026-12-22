@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Baked lighting (ADR-0122): xatlas unwrap, texel rasterisation, a SAH BVH and a CPU path tracer
 // that bakes irradiance / pi into a lightmap atlas, then dilation and an edge-aware denoise.
-#include "victus/render/lightmap.hpp"
+#include "gamut/render/lightmap.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/render/irradiance_volume.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/irradiance_volume.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <xatlas.h>
 
@@ -18,7 +18,7 @@
 #include <memory>
 #include <unordered_map>
 
-namespace victus::render {
+namespace gamut::render {
 
 using math::Vec2;
 using math::Vec3;
@@ -836,7 +836,7 @@ ShelfResult shelf_pack(const std::vector<std::array<std::uint32_t, 2>>& rects) {
 } // namespace
 
 Result<LightmapLayout> unwrap_lightmaps(const LightmapScene& scene, const LightmapSettings& settings) {
-    VICTUS_PROFILE_SCOPE("unwrap_lightmaps");
+    GAMUT_PROFILE_SCOPE("unwrap_lightmaps");
     if (!(settings.texels_per_unit > 0.0f) || !std::isfinite(settings.texels_per_unit))
         return make_error(ErrorCode::InvalidArgument, "lightmap texels_per_unit must be positive");
     if (settings.max_atlas_size < 16 || settings.max_atlas_size > 8192)
@@ -1162,7 +1162,7 @@ std::array<Vec3, 9> bake_probe(const Tracer& tracer, Vec3 p, std::uint32_t sampl
 
 Result<LightmapProbes> bake_probes_with(const Tracer& tracer, const LightmapScene& scene, const LightmapSettings& settings,
                                         jobs::JobSystem* jobs, LightmapBakeStats* stats) {
-    VICTUS_PROFILE_SCOPE("bake_light_probes");
+    GAMUT_PROFILE_SCOPE("bake_light_probes");
     const auto t0 = std::chrono::steady_clock::now();
     auto grid = probe_grid(scene, settings);
     if (!grid) return std::move(grid).error();
@@ -1249,7 +1249,7 @@ Result<LightmapProbes> bake_light_probes(const LightmapScene& scene, const Light
 }
 
 Result<LightmapBake> bake_lightmaps(const LightmapScene& scene, const LightmapSettings& settings, jobs::JobSystem* jobs) {
-    VICTUS_PROFILE_SCOPE("bake_lightmaps");
+    GAMUT_PROFILE_SCOPE("bake_lightmaps");
     LightmapBake bake;
     auto t0 = std::chrono::steady_clock::now();
     auto layout = unwrap_lightmaps(scene, settings);
@@ -1760,7 +1760,7 @@ Result<LightmapFile> decode_lightmap_file(std::span<const std::uint8_t> bytes) {
     Reader r(bytes);
     char magic[8];
     if (!r.bytes(magic, 8) || std::memcmp(magic, kMagic, 8) != 0)
-        return make_error(ErrorCode::ParseError, "not a VICTUS lightmap file");
+        return make_error(ErrorCode::ParseError, "not a Gamut lightmap file");
     std::uint32_t version = 0, w = 0, h = 0, count = 0;
     if (!r.u32(version) || !r.u32(w) || !r.u32(h) || !r.u32(count)) return make_error(ErrorCode::ParseError, "truncated lightmap header");
     if (version < 1 || version > kLightmapFileVersion)
@@ -1865,4 +1865,4 @@ Result<LightmapFile> decode_lightmap_file(std::span<const std::uint8_t> bytes) {
     return file;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

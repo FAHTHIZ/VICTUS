@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/platform/platform.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include "doctest.h"
 
-using namespace victus;
+using namespace gamut;
 using platform::InputState;
 using platform::Key;
 using platform::MouseButton;
@@ -69,8 +69,8 @@ TEST_CASE("input state: unmapped keys never register") {
 
 TEST_CASE("external_data_dir is the Android external files folder, empty on desktop") {
 #if defined(__ANDROID__)
-    CHECK_FALSE(victus::platform::Platform::external_data_dir().empty());
+    CHECK_FALSE(gamut::platform::Platform::external_data_dir().empty());
 #else
-    CHECK(victus::platform::Platform::external_data_dir().empty());
+    CHECK(gamut::platform::Platform::external_data_dir().empty());
 #endif
 }

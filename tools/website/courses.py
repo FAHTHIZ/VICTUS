@@ -48,7 +48,7 @@ def build(tutorial, code, note, shot, B, BLOB):
     # ------------------------------------------------------------ Studio 2
     p, n = neighbours(0)
     tutorial(COURSES[0][0], 'Course: Studio 2, end to end',
-             'A complete tour of VICTUS Studio 2: experience levels, workspaces, the Place panel, the Systems catalogue, Environment looks, the Audio Mixer, World streaming and the Character Creator.',
+             'A complete tour of Gamut Studio 2: experience levels, workspaces, the Place panel, the Systems catalogue, Environment looks, the Audio Mixer, World streaming and the Character Creator.',
              'Studio 2 puts every engine system one click away without burying beginners. This course walks through each part once, so the five game courses after it can say "open Environment" and you know where to look.',
              ['45 minutes', 'Every user', 'No code'], [
         ('levels', 'Pick how much the Studio shows', '''<p>At the right end of the workspace bar (the row of tabs under the toolbar) is a three-way switch:</p>''' +
@@ -57,7 +57,7 @@ def build(tutorial, code, note, shot, B, BLOB):
              ['<strong>Creator</strong>', 'Everyday work', 'The full Inspector, the Place panel and every workspace. Expert-only fields stay folded.'],
              ['<strong>Expert</strong>', 'Power users', 'Every engine setting and statistic: render internals, physics layers, network replication, profiler counters, raw component JSON.'],
          ]) + '<p>The switch never changes your project, only what is drawn, so switch freely. The choice is remembered per computer.</p>' +
-         shot(B, 's2_build', 'VICTUS Studio 2 Build workspace with the Player selected', 'The Build workspace in Creator level: Hierarchy, viewport, Inspector and Place.') +
+         shot(B, 's2_build', 'Gamut Studio 2 Build workspace with the Player selected', 'The Build workspace in Creator level: Hierarchy, viewport, Inspector and Place.') +
          note('tip', 'Search beats menus', f'<p>Whatever the level, {kbd("Ctrl", "Shift", "P")} opens the command palette: type any action, panel, component or effect name and press Enter.</p>')),
         ('workspaces', 'Workspaces: one tab per job', '<p>Each tab of the workspace bar opens a layout made for one kind of work. Your own panel arrangement inside a workspace is kept.</p>' +
          table(['Tab', 'Opens', 'Use it to'], [
@@ -70,7 +70,7 @@ def build(tutorial, code, note, shot, B, BLOB):
              ['<strong>Audio</strong>', 'Audio Mixer', 'Buses, ducking, reverb and every sound source in the scene.'],
              ['<strong>UI</strong>', 'UI Editor', 'HUDs, menus and buttons.'],
              ['<strong>Debug</strong>', 'Profiler, Systems, Network, AI Debugger', 'Find what is slow or wrong while the game runs.'],
-         ]) + shot(B, 's2_world', 'VICTUS Studio 2 World workspace', 'The World workspace: a large viewport with the world tools beside it.')),
+         ]) + shot(B, 's2_world', 'Gamut Studio 2 World workspace', 'The World workspace: a large viewport with the world tools beside it.')),
         ('place', 'The Place panel', '''<p><strong>Place</strong> is a searchable shelf of everything you can put in a scene. Click a tile to add it in front of the camera, already set up. Groups:</p>''' +
          table(['Group', 'Tiles'], [
              ['Shapes', 'Empty, Cube, Sphere, Plane, Cylinder'],
@@ -92,10 +92,10 @@ def build(tutorial, code, note, shot, B, BLOB):
          ul('how many objects in the open scene use each one,',
             '<strong>Open tool</strong>, which opens that system\'s editor panel,',
             '<strong>Add to selected...</strong>, which adds the system\'s components to the selected object.') +
-         '<p>It is the quickest way to answer "can VICTUS do X, and where is it?"</p>'
-         + shot(B, 's2_debug', 'VICTUS Studio 2 Debug workspace with Profiler and Systems', 'The Debug workspace: Profiler and Systems side by side.')),
+         '<p>It is the quickest way to answer "can Gamut do X, and where is it?"</p>'
+         + shot(B, 's2_debug', 'Gamut Studio 2 Debug workspace with Profiler and Systems', 'The Debug workspace: Profiler and Systems side by side.')),
         ('environment', 'Environment: sky, light and weather in one click', '''<p>Open the <strong>Art</strong> workspace. The <strong>Environment</strong> panel starts with eight <em>looks</em>: Clear Day, Golden Hour, Overcast, Night, Foggy, Rain, Snow and Neutral Studio. Click one and the sun, sky, fog, ambient light, exposure and post-processing all change together, as one undo step.</p>''' +
-         shot(B, 's2_art', 'VICTUS Studio 2 Art workspace with the Environment looks', 'The Art workspace: the eight Environment looks above the Sky and Ambient Light section.') +
+         shot(B, 's2_art', 'Gamut Studio 2 Art workspace with the Environment looks', 'The Art workspace: the eight Environment looks above the Sky and Ambient Light section.') +
          ul('A <strong>Quality</strong> switch (Low, Medium, High, Ultra) sets shadows, reflections and effects for the whole scene.',
             'Below it, the settings are in sections: Sun and Sky, Fog, Clouds, Lens Effects, Colour and Exposure, Ambient Occlusion, Reflections and more. They are the scene\'s Environment component, so scripts can read them too.',
             '<strong>Bake Lighting</strong> bakes lightmaps and light probes for static objects.',
@@ -105,9 +105,9 @@ def build(tutorial, code, note, shot, B, BLOB):
             'Open the <strong>Audio</strong> workspace. Each bus (Master, Music, SFX, Voice, Ambient, UI) is a strip with a volume fader, mute, low-pass and reverb send.',
             '<strong>Ducking</strong> lowers one bus while another plays: duck Music under Voice so dialogue is always heard.',
             'The sources list shows every Audio Source in the scene; click one to select it.',
-            '<strong>Save to Project</strong> keeps the mix in <code>victus.project</code>: the game starts with it and restores its effects after every scene change. Unsaved changes are marked, and <strong>Revert</strong> goes back to the saved mix.',
+            '<strong>Save to Project</strong> keeps the mix in <code>gamut.project</code>: the game starts with it and restores its effects after every scene change. Unsaved changes are marked, and <strong>Revert</strong> goes back to the saved mix.',
             '<strong>Copy as Luau</strong> copies the mixer settings as <code>audio.set_volume</code>, <code>audio.set_ducking</code> and <code>audio.set_reverb_send</code> lines, ready to paste into a script (a pause menu that lowers music, for example).',
-        ) + shot(B, 's2_audio', 'VICTUS Studio 2 Audio Mixer with six bus strips', 'The Audio Mixer: one strip per bus, wrapping to fit the panel.')),
+        ) + shot(B, 's2_audio', 'Gamut Studio 2 Audio Mixer with six bus strips', 'The Audio Mixer: one strip per bus, wrapping to fit the panel.')),
         ('world', 'World: big levels that stream', ul(
             'Open the <strong>World</strong> workspace. The World panel shows a map of the scene from above, with its objects as dots.',
             '<strong>Create World</strong> (after saving, with Play stopped) splits the scene into a grid of cells saved as their own files. In the game, only cells near a <strong>Streaming Source</strong> (usually on the player) are loaded.',
@@ -118,7 +118,7 @@ def build(tutorial, code, note, shot, B, BLOB):
             'Phenotype sliders: Gender, Age, Muscle, Weight, Height, Proportions and Ancestry (African, Asian, Caucasian). Presets: Average, Athletic Man, Athletic Woman, Heavy, Elder, Teen, Child.',
             'Detail sliders for face and body come from the bundled MakeHuman modifiers. <strong>Randomize</strong> rolls a new person; <strong>Reset details</strong> keeps the phenotype.',
             '<strong>Save</strong> writes <code>assets/characters/&lt;name&gt;.mhm</code> (it opens in MakeHuman and MPFB2 too) and imports it as a rigged character. <strong>Save &amp; Place</strong> also puts it in the scene.',
-        ) + shot(B, 's2_characters', 'VICTUS Studio 2 Character Creator', 'The Character Creator: presets, Body sliders, Ancestry and Face and Detail.') + note('', 'Honest limits', f'<p>The creator edits proportions with modifiers; it does not sculpt. Clothes and hair come from your own assets. See <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>')),
+        ) + shot(B, 's2_characters', 'Gamut Studio 2 Character Creator', 'The Character Creator: presets, Body sliders, Ancestry and Face and Detail.') + note('', 'Honest limits', f'<p>The creator edits proportions with modifiers; it does not sculpt. Clothes and hair come from your own assets. See <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>')),
         ('coding', paths3, '<p>Every course shows the same feature three ways. Use whichever you like; they mix freely in one game.</p>' +
          ways('Click <strong>Make it a...</strong> or add a Behaviour, set fields in the Inspector.',
               '<strong>Assets › New Visual Script</strong>, then wire nodes (On Died → Add Score). The graph becomes Luau when you save, so it runs just as fast.',
@@ -129,7 +129,7 @@ def build(tutorial, code, note, shot, B, BLOB):
     # ------------------------------------------------------------ 2D arcade
     p, n = neighbours(1)
     tutorial(COURSES[1][0], 'Course: Star Rush, a 2D arcade shooter',
-             'A long VICTUS course: build a complete 2D arcade shooter with waves of enemies, bullets, score, lives, power-ups, a boss, effects, sound and a title screen, with Behaviours, visual scripts and Luau.',
+             'A long Gamut course: build a complete 2D arcade shooter with waves of enemies, bullets, score, lives, power-ups, a boss, effects, sound and a title screen, with Behaviours, visual scripts and Luau.',
              'A ship at the bottom of the screen, waves of enemies from the top, a boss at the end. You build it with no code first, then score kills with a visual script and write the power-up and the boss in Luau.',
              ['About 3 hours', '2D', 'No code, then visual script and Luau', '14 chapters'], [
         ('plan', 'What you will build', '<p>Star Rush is a vertical shooter. You move with WASD or a stick, fire with the mouse, Space or the right trigger, and survive waves until the boss appears.</p>' +
@@ -149,7 +149,7 @@ def build(tutorial, code, note, shot, B, BLOB):
             'In <strong>Getting Started</strong>, press <strong>2D platformer</strong>. You get a clean 2D scene with a camera. Skip the lesson steps; you are building your own game.',
             'Save it as <code>scenes/star_rush.vscene</code> (<strong>File › Save Scene As...</strong>) and choose <strong>Set As Startup Scene</strong> from its right-click menu in Assets.',
             'Pick <strong>Creator</strong> in the workspace bar and stay on <strong>Build</strong>.',
-        ) + note('', 'From a terminal', '<p><code>victus new StarRush --template nocode</code></p>')),
+        ) + note('', 'From a terminal', '<p><code>gamut new StarRush --template nocode</code></p>')),
         ('ship', 'The ship', ol(
             '<strong>Place › Gameplay › Player</strong>. Rename it <code>Ship</code> (double-click in the Hierarchy). Keep its <strong>Player</strong> tag.',
             'In the Inspector, remove <strong>Platformer Movement</strong> (card menu › Remove) and <strong>Camera Follow</strong>: an arcade camera stays still.',
@@ -272,7 +272,7 @@ return Director''') + note('', 'Events from other objects', '<p>Behaviour events
         ('polish', 'Polish and ship', ol(
             '<strong>Art</strong> workspace › Environment › Lens Effects: a little bloom makes bullets glow.',
             'Open the <strong>Debug</strong> workspace while playing: the Profiler shows frame time; Systems shows how many objects each system runs.',
-            'Run <code>victus check StarRush</code> often: it finds missing prefabs and broken references. The status bar\'s Problems count shows the same in the Studio.',
+            'Run <code>gamut check StarRush</code> often: it finds missing prefabs and broken references. The status bar\'s Problems count shows the same in the Studio.',
             '<strong>File › Export Game...</strong> writes a folder anyone can run. See <a href="ship-your-game.html">Ship your game</a>.',
         )),
     ], prev=p, nxt=n)
@@ -280,7 +280,7 @@ return Director''') + note('', 'Events from other objects', '<p>Behaviour events
     # ------------------------------------------------------------ top-down 2D
     p, n = neighbours(2)
     tutorial(COURSES[2][0], 'Course: Echo Dungeon, a top-down 2D adventure',
-             'A long VICTUS course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.',
+             'A long Gamut course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.',
              'A Zelda-like dungeon seen from above: paint rooms with tiles, light them with torches, lock doors behind keys, talk to a ghost, outrun bats and save your progress.',
              ['About 3 hours', 'Top-down 2D', 'No code, then visual script and Luau', '13 chapters'], [
         ('plan', 'What you will build', table(['Part of the game', 'Engine feature'], [
@@ -375,7 +375,7 @@ return Save''')),
         )),
         ('ship', 'Test and ship', ul(
             'Play through every room. The Problems count in the status bar must be zero.',
-            '<code>victus check EchoDungeon</code>, then <strong>File › Export Game...</strong>.',
+            '<code>gamut check EchoDungeon</code>, then <strong>File › Export Game...</strong>.',
             'Want gamepad players? Every action already has pad bindings; check them in <strong>Edit › Input Actions...</strong>.',
         )),
     ], prev=p, nxt=n)
@@ -383,7 +383,7 @@ return Save''')),
     # ------------------------------------------------------------ hybrid
     p, n = neighbours(3)
     tutorial(COURSES[3][0], 'Course: Lantern Valley, a hybrid 2.5D world',
-             'A long VICTUS course: flat sprite characters exploring a lit 3D world with sculpted terrain, water, trees, weather, baked lighting, day and night and a cutscene.',
+             'A long Gamut course: flat sprite characters exploring a lit 3D world with sculpted terrain, water, trees, weather, baked lighting, day and night and a cutscene.',
              'The HD-2D look, taken all the way: a pixel-art hero walks across a sculpted 3D valley with a lake, a forest and a village, under a sky that changes from day to rain to night.',
              ['About 3 hours', 'Hybrid 2D + 3D', 'No code, then visual script and Luau', '12 chapters'], [
         ('plan', 'What you will build', table(['Part of the game', 'Engine feature'], [
@@ -473,7 +473,7 @@ return Sky''') + note('', 'Changing the look too', '<p>For night, switch the Env
     # ------------------------------------------------------------ FPS
     p, n = neighbours(4)
     tutorial(COURSES[4][0], 'Course: Blackout, a first-person game',
-             'A long VICTUS course: a first-person game with a flashlight and batteries, scare zones, a monster driven by a behaviour tree with sight and hearing, shooting, volumetric fog, acoustics and a cutscene.',
+             'A long Gamut course: a first-person game with a flashlight and batteries, scare zones, a monster driven by a behaviour tree with sight and hearing, shooting, volumetric fog, acoustics and a cutscene.',
              'Night, fog, a dead flashlight and something in the woods. You build a first-person survival game that uses the engine\'s AI, acoustics, rendering and physics, then turn it into a shooter with one component.',
              ['About 4 hours', '3D first person', 'No code, visual script, behaviour tree and Luau', '14 chapters'], [
         ('plan', 'What you will build', table(['Part of the game', 'Engine feature'], [
@@ -490,7 +490,7 @@ return Sky''') + note('', 'Changing the look too', '<p>For night, switch the Env
         ('project', 'Start the project', ol(
             'New Project › <strong>3D</strong> › <strong>Horror</strong> (or <strong>First Person</strong>), named <code>Blackout</code>. The Horror template is a finished short game; play it first.',
             '<strong>File › New Scene</strong>, save as <code>scenes/woods.vscene</code>.',
-        ) + note('', 'From a terminal', '<p><code>victus new Blackout --template horror</code>. Other first-person starts: <code>firstperson</code> and <code>bodycam</code>.</p>')),
+        ) + note('', 'From a terminal', '<p><code>gamut new Blackout --template horror</code>. Other first-person starts: <code>firstperson</code> and <code>bodycam</code>.</p>')),
         ('ground', 'Ground and night', ol(
             '<strong>Place › World › Terrain</strong>, sculpt a clearing ringed by hills. Scatter trees thick around the edge.',
             '<strong>Art</strong> workspace › Environment › <strong>Night</strong>, then open <strong>Fog</strong> and raise volumetric density a little.',
@@ -568,14 +568,14 @@ return Gun''')),
         )),
         ('ship', 'Ship it', ul(
             'Test with a gamepad: look is on the right stick, flashlight on the top face button.',
-            '<code>victus check Blackout</code>, then <strong>File › Export Game...</strong>.',
+            '<code>gamut check Blackout</code>, then <strong>File › Export Game...</strong>.',
         )),
     ], prev=p, nxt=n)
 
     # ------------------------------------------------------------ third person
     p, n = neighbours(5)
     tutorial(COURSES[5][0], 'Course: Neon District, a third-person city',
-             'A long VICTUS course: a third-person game with your own human from the Character Creator, an animation state machine, IK, a drivable car, city traffic, ragdolls, a streamed city, multiplayer and save games.',
+             'A long Gamut course: a third-person game with your own human from the Character Creator, an animation state machine, IK, a drivable car, city traffic, ragdolls, a streamed city, multiplayer and save games.',
              'The biggest course: create a human with sliders, animate them through a city at night, steal a car, weave through traffic and get knocked into a ragdoll. Then stream the city and add a second player.',
              ['About 5 hours', '3D third person', 'Every way of working', '15 chapters'], [
         ('plan', 'What you will build', table(['Part of the game', 'Engine feature'], [
@@ -606,7 +606,7 @@ return Gun''')),
             'Play. Kai slides without animating; the next chapter fixes that.',
         )),
         ('anim', 'Animation state machine', ol(
-            '<strong>Animate</strong> workspace. Give Kai an Animator with <code>assets/anim/characters/victus_locomotion.vanim</code> (the starter controller): Idle/Walk/Run blend from <code>speed</code>, Jump, Fall, Land and Interact.',
+            '<strong>Animate</strong> workspace. Give Kai an Animator with <code>assets/anim/characters/gamut_locomotion.vanim</code> (the starter controller): Idle/Walk/Run blend from <code>speed</code>, Jump, Fall, Land and Interact.',
             'Movement behaviours set <code>speed</code> and <code>grounded</code> for you. In the Animation panel, watch the state change live while playing.',
             'Retarget: the starter clips play on any humanoid rig, including Creator characters.',
             '<strong>IK and Foot Placement</strong> (Animation panel menu): feet land on stairs and slopes.',
@@ -697,7 +697,7 @@ end''') + '<p>Quick save (<kbd>F5</kbd>) stores every object and calls <code>sav
         )),
         ('ship', 'Ship the district', ul(
             'Profile at night in the rain with 30 cars: the Profiler and Systems panels show physics, traffic and render costs.',
-            '<code>victus check NeonDistrict</code> and <strong>File › Export Game...</strong>. Streamed cells are packed with the game.',
+            '<code>gamut check NeonDistrict</code> and <strong>File › Export Game...</strong>. Streamed cells are packed with the game.',
             f'Read <a href="{BLOB}docs/CHARACTERS.md">Characters</a>, <a href="{BLOB}docs/ANIMATION.md">Animation</a> and <a href="{BLOB}docs/AI.md">AI</a> for every field used here.',
         )),
     ], prev=p, nxt=n)

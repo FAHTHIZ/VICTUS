@@ -3,15 +3,15 @@
 // into a scene → scene saved to disk and reloaded → extracted and rendered on the GPU.
 #include "../assets/gltf_writer.hpp"
 #include "gpu_fixture.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 math::Vec2 to_screen(const render::Camera3D& cam, float aspect, math::Vec3 p, float w, float h) {
@@ -22,11 +22,11 @@ math::Vec2 to_screen(const render::Camera3D& cam, float aspect, math::Vec3 p, fl
 } // namespace
 
 TEST_CASE("gpu: glTF asset → scene file → rendered frame") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
 
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_e2e_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_e2e_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "assets" / "models");
     test::GltfFixture fx;
     // Solid white albedo so the quad colour is the material factor (0.8, 0.2, 0.1).

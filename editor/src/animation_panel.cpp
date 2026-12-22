@@ -3,7 +3,7 @@
 // current state, cross-fade, clip weights and parameter controls. During play it shows and drives
 // the live session; while editing, Preview runs the controller on the selected character in place
 // and restores its transforms when the preview ends (never saved, autosaved or played).
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
 #include <imgui.h>
 
@@ -11,7 +11,7 @@
 #include <format>
 #include <utility>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -333,4 +333,4 @@ void Editor::draw_animation_inspect(Entity e) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

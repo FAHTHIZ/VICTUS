@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio 2 shell (ADR-0450, ADR-0451): workspace tabs and the experience level under the
 // toolbar, the Inspector header card, and the undo helpers the new panels share.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "studio_internal.hpp"
 #include "widgets.hpp"
 
-#include "victus/render/scene_renderer.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -17,7 +17,7 @@
 #include <format>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -226,4 +226,4 @@ bool Editor::edit_schema_fields(Entity e, const ComponentSchema& schema, bool (*
     return changed;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

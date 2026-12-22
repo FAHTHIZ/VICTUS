@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Inverse kinematics (ADR-0073): solver properties and the IKConstraint scene component.
-#include "victus/animation/animation.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <vector>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

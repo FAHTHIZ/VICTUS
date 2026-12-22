@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Audio tests run the real miniaudio mixer without an output device and inspect the mixed frames.
 #include "doctest.h"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -13,13 +13,13 @@
 #include <numbers>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 namespace sfs = std::filesystem;
 
 namespace {
 
 sfs::path temp_dir(const char* name) {
-    const auto d = sfs::temp_directory_path() / (std::string("victus_audio_") + name);
+    const auto d = sfs::temp_directory_path() / (std::string("gamut_audio_") + name);
     std::error_code ec;
     sfs::remove_all(d, ec);
     sfs::create_directories(d);
@@ -224,7 +224,7 @@ TEST_CASE("audio: one-shots play, are reaped and capped; bad clips are reported"
 }
 
 TEST_CASE("audio: Ogg Vorbis (streamed) and FLAC clips decode") {
-    auto a = make_engine(VICTUS_MINIAUDIO_DATA_DIR);
+    auto a = make_engine(GAMUT_MINIAUDIO_DATA_DIR);
     scene::Scene s;
     const auto ogg = add_source(s, "48000-stereo.ogg", false);
     s.world().get<audio::AudioSourceComponent>(ogg)->stream = true;
@@ -316,7 +316,7 @@ TEST_CASE("audio: inspect_clip decodes from memory and rejects bad data") {
     CHECK(wav->sample_rate == 22050);
     CHECK(wav->frames == 4800);
     for (const char* name : {"48000-stereo.ogg", "16-44100-stereo.flac"}) {
-        std::ifstream in(sfs::path(VICTUS_MINIAUDIO_DATA_DIR) / name, std::ios::binary);
+        std::ifstream in(sfs::path(GAMUT_MINIAUDIO_DATA_DIR) / name, std::ios::binary);
         const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         REQUIRE_FALSE(bytes.empty());
         auto info = audio::inspect_clip(bytes);

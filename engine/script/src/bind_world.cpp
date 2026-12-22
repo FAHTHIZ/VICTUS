@@ -2,7 +2,7 @@
 // Script bindings: terrain.*, nav.*, ai.*, sequencer.* and the matching entity methods.
 #include "script_internal.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- terrain (terrain.*; read-only queries over resolved Terrain entities) ----
@@ -912,4 +912,4 @@ int traffic_route_time(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

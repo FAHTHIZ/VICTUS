@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "bench_harness.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/cli.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/memory.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/cli.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/memory.hpp"
+#include "gamut/core/profiler.hpp"
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -13,9 +13,9 @@
 #include <fstream>
 #include <thread>
 
-namespace victus::bench {
+namespace gamut::bench {
 Options parse_options(int argc, char** argv) {
-    cli::Parser p(argv[0], "VICTUS benchmark runner");
+    cli::Parser p(argv[0], "Gamut benchmark runner");
     p.option("warmup", "warm-up repetitions", "3").option("reps", "measured repetitions", "15")
         .option("json", "write machine-readable results to this path").option("filter", "only run cases containing this text");
     if (auto s = p.parse(argc, argv); !s.ok()) {
@@ -47,7 +47,7 @@ Options parse_options(int argc, char** argv) {
 
 json::Value machine_metadata() {
     json::Value m = json::Value::object();
-    m.set("victus_version", build::version());
+    m.set("gamut_version", build::version());
     m.set("git_revision", build::git_revision());
     m.set("platform", build::platform());
     m.set("architecture", build::architecture());
@@ -105,7 +105,7 @@ int Harness::finish() {
     }
     if (options_.output_path.empty()) return 0;
     json::Value root = json::Value::object();
-    root.set("schema", "victus.bench.v1");
+    root.set("schema", "gamut.bench.v1");
     root.set("machine", machine_metadata());
     json::Value cfg = json::Value::object();
     cfg.set("warmup", options_.warmup);
@@ -133,4 +133,4 @@ int Harness::finish() {
     std::printf("results written to %s\n", options_.output_path.c_str());
     return 0;
 }
-} // namespace victus::bench
+} // namespace gamut::bench

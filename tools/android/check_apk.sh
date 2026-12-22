@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Checks a VICTUS Android APK without a device: required entries, the exported SDL_main entry
+# Checks a Gamut Android APK without a device: required entries, the exported SDL_main entry
 # point, 16 KB ELF segment alignment and 16 KB zip alignment of the uncompressed native libraries.
 # Usage: tools/android/check_apk.sh app-debug.apk   (needs ANDROID_HOME; NDK r29 and Build Tools 36)
 set -euo pipefail

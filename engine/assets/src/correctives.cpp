@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Corrective shapes driven by joint angles (ADR-0220). See correctives.hpp.
-#include "victus/assets/correctives.hpp"
+#include "gamut/assets/correctives.hpp"
 
-#include "victus/assets/skeleton.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 namespace {
 
@@ -210,4 +210,4 @@ Result<std::vector<CorrectiveReport>> apply_import_correctives(CookedModel& mode
     return out;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

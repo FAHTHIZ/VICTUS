@@ -34,17 +34,17 @@ layout(set = 3, binding = 0) uniform Params {
     mat4 cascade_vp[4];
 } u;
 // SPIR-V: after the three samplers in set 2; MSL: after the one uniform buffer.
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00: the RHI mirrors the storage buffer into an RGBA32UI texture (1024 texels per row).
 layout(set = 2, binding = 20) uniform highp usampler2D vx_storage0;
 vec4 vx_texel0(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }
 #define FOG_GRID(i) vx_texel0(i)
-#elif defined(VICTUS_MSL)
+#elif defined(GAMUT_MSL)
 layout(std430, set = 2, binding = 1) readonly buffer FogGrid { vec4 fog_grid[]; };
 #else
 layout(std430, set = 2, binding = 3) readonly buffer FogGrid { vec4 fog_grid[]; };
 #endif
-#if !defined(VICTUS_ESSL)
+#if !defined(GAMUT_ESSL)
 #define FOG_GRID(i) fog_grid[i]
 #endif
 // Volumetric fog in front of a transparent fragment (ADR-0119): the integrated froxel grid
@@ -83,9 +83,9 @@ vec4 volumetric_fog(vec2 uv, float view_depth, vec4 grid) {
 }
 
 layout(location = 0) out vec4 out_color;
-// VICTUS_REACTIVE_VARIANT: the "#reactive" build also writes the TAA reactive mask (ADR-0143), an
+// GAMUT_REACTIVE_VARIANT: the "#reactive" build also writes the TAA reactive mask (ADR-0143), an
 // R8 second target blended like the colour: how much the resolve should trust this frame here.
-#ifdef VICTUS_REACTIVE
+#ifdef GAMUT_REACTIVE
 layout(location = 1) out vec4 out_reactive;
 #endif
 
@@ -158,7 +158,7 @@ void main() {
     vec4 vf = volumetric_fog(gl_FragCoord.xy * u.screen.xy, v_distance, u.volumetric);
     c.rgb = u.screen.w > 0.5 ? c.rgb * vf.a : c.rgb * vf.a + vf.rgb;
     out_color = c;
-#ifdef VICTUS_REACTIVE
+#ifdef GAMUT_REACTIVE
     // Alpha: coverage accumulated with the same "over" blend. Additive: light added on top, blended
     // additively, so faint glows stay mostly history-resolved and bright ones trust this frame.
     if (u.screen.w > 0.5) out_reactive = vec4(vec3(c.a * min(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * 4.0, 1.0)), 1.0);

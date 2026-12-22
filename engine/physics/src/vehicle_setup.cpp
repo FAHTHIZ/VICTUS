@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // physics::make_vehicle (ADR-0166): one call that turns a box or an imported car model into a
 // drivable VehicleComponent with VehicleWheel children.
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <string>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 namespace {
 
@@ -83,4 +83,4 @@ std::size_t make_vehicle(scene::Scene& scene, Entity chassis) {
     return 4;
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

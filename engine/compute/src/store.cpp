@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Persistent job store: one directory per job (ADR-0508).
-#include "victus/compute/compute.hpp"
+#include "gamut/compute/compute.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <format>
 #include <mutex>
 
-namespace victus::compute {
+namespace gamut::compute {
 namespace {
 std::int64_t now_unix() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -134,4 +134,4 @@ Status JobStore::remove(std::string_view id) {
     return {};
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

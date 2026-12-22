@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Image-based lighting: an HDR environment baked on the GPU lights geometry and fills the sky.
 #include "gpu_fixture.hpp"
-#include "victus/render/environment_map.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/environment_map.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 96;
@@ -58,7 +58,7 @@ std::vector<std::uint8_t> draw(const Environment& env, float roughness) {
 } // namespace
 
 TEST_CASE("gpu: baked environment map lights the sphere and draws the sky") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto map = EnvironmentMap::create(*gpu().ctx, split_env(), EnvironmentBakeSettings::low());
     REQUIRE(map.ok());
     CHECK((*map)->size() == 128);
@@ -96,18 +96,18 @@ TEST_CASE("gpu: baked environment map lights the sphere and draws the sky") {
     CHECK(channel(rim, 0) > channel(rim, 2));
 }
 
-#include "victus/assets/database.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <filesystem>
 
 TEST_CASE("gpu: Environment component resolves an .hdr asset into image-based lighting") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     namespace sfs = std::filesystem;
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
-    const fs::Path project = sfs::temp_directory_path() / ("victus_ibl_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = sfs::temp_directory_path() / ("gamut_ibl_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets");
     auto hdr = encode_hdr(split_env());
     REQUIRE(hdr.ok());
@@ -169,7 +169,7 @@ TEST_CASE("gpu: Environment component resolves an .hdr asset into image-based li
 }
 
 TEST_CASE("gpu: physical sky follows the sun and re-bakes only when it moves") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     runtime::GpuAssetCache cache(ctx, nullptr);

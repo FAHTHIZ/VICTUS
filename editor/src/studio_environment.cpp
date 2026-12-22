@@ -3,10 +3,10 @@
 // scene in one place, with one-click looks (presets), the render quality tier, Bake Lighting and
 // the scene's lighting volumes. Every value is the scene's Environment component, so the panel
 // and the Inspector always agree and scenes stay compatible.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <imgui.h>
 
@@ -15,7 +15,7 @@
 #include <string>
 #include <string_view>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 using Env = gameplay::EnvironmentComponent;
@@ -321,4 +321,4 @@ void Editor::draw_environment_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/ecs/world.hpp"
+#include "gamut/ecs/world.hpp"
 
 #include "doctest.h"
 
@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
-using namespace victus::ecs;
+using namespace gamut;
+using namespace gamut::ecs;
 
 namespace {
 struct Position {

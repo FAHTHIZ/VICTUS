@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Client/server sessions: handshake, input, spawn/despawn, snapshots, variables, messages.
-#include "victus/net/net.hpp"
+#include "gamut/net/net.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/net/wire.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/net/wire.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +20,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace victus::net {
+namespace gamut::net {
 
 using scene::Scene;
 using scene::Transform;
@@ -336,7 +336,7 @@ Result<Entity> instantiate(Scene& scene, const Template& t, std::string_view nam
         ev = std::move(out);
         first = false;
     }
-    VICTUS_TRY_STATUS(scene.restore_subtree(snaps));
+    GAMUT_TRY_STATUS(scene.restore_subtree(snaps));
     const Entity root = scene.find([&] {
         Uuid u;
         (void)Uuid::parse(snaps[0]["uuid"].as_string_or(""), u);
@@ -641,9 +641,9 @@ struct NetServer::Impl {
     void violation(Client& c, const char* what) {
         ++rejected;
         ++c.violations;
-        VICTUS_LOG_WARN("net", "client {} ({}): {}", c.id, c.name, what);
+        GAMUT_LOG_WARN("net", "client {} ({}): {}", c.id, c.name, what);
         if (c.violations > options.max_violations) {
-            VICTUS_LOG_WARN("net", "kicking client {} after {} violations", c.id, c.violations);
+            GAMUT_LOG_WARN("net", "kicking client {} after {} violations", c.id, c.violations);
             ByteWriter w;
             w.u8(kServerGoodbye);
             w.str("too many invalid messages");
@@ -664,7 +664,7 @@ struct NetServer::Impl {
     }
 
     void release_held(const Held& h) {
-        VICTUS_LOG_INFO("net", "client {} '{}' did not come back", h.id, h.name);
+        GAMUT_LOG_INFO("net", "client {} '{}' did not come back", h.id, h.name);
         inbox.push_back({h.id, "client_left", json::Value(static_cast<double>(h.id))});
         for (auto& [nid, t] : tracked)
             if (t.owner == h.id && scene->world().alive(t.e)) scene->destroy(t.e);
@@ -706,7 +706,7 @@ struct NetServer::Impl {
             const Template& tpl = templates[i];
             auto e = instantiate(*scene, tpl, name);
             if (!e) {
-                VICTUS_LOG_ERROR("net", "cannot spawn the host's player: {}", e.error().message);
+                GAMUT_LOG_ERROR("net", "cannot spawn the host's player: {}", e.error().message);
                 continue;
             }
             if (auto* tr = scene->world().get<Transform>(*e)) tr->position = tpl.position;
@@ -766,7 +766,7 @@ struct NetServer::Impl {
         for (auto& [name, state] : out) {
             auto bytes = encode_json(state);
             if (bytes.size() > kMaxComponentBytes) {
-                VICTUS_LOG_WARN("net", "component {} of net id {} is larger than {} bytes; not replicated", *name, id, kMaxComponentBytes);
+                GAMUT_LOG_WARN("net", "component {} of net id {} is larger than {} bytes; not replicated", *name, id, kMaxComponentBytes);
                 continue;
             }
             encoded.emplace_back(name, std::move(bytes));
@@ -796,7 +796,7 @@ struct NetServer::Impl {
             const Template& tpl = templates[i];
             auto e = instantiate(*scene, tpl, c.name);
             if (!e) {
-                VICTUS_LOG_ERROR("net", "cannot spawn player: {}", e.error().message);
+                GAMUT_LOG_ERROR("net", "cannot spawn player: {}", e.error().message);
                 continue;
             }
             // Spread players on a ring around the template position.
@@ -852,7 +852,7 @@ struct NetServer::Impl {
         write_roster(rw);
         broadcast(Channel::Reliable, rw);
         inbox.push_back({kServerId, "level_changed", json::Value(level)});
-        VICTUS_LOG_INFO("net", "travelled to {} ({} clients)", level, clients.size());
+        GAMUT_LOG_INFO("net", "travelled to {} ({} clients)", level, clients.size());
         return {};
     }
 
@@ -920,14 +920,14 @@ struct NetServer::Impl {
             w.u8(kReject);
             w.str(why);
             send(c, Channel::Reliable, w);
-            VICTUS_LOG_INFO("net", "rejected connection: {}", why);
+            GAMUT_LOG_INFO("net", "rejected connection: {}", why);
             ++rejected;
             const PeerId peer = c.peer;
             transport->disconnect(peer);
             clients.erase(peer); // `c` is gone: callers return right after
         };
         if (c.welcomed) return violation(c, "duplicate hello");
-        if (!r.done() || magic != kMagic) return reject("not a VICTUS client");
+        if (!r.done() || magic != kMagic) return reject("not a Gamut client");
         if (version != kProtocolVersion)
             return reject("protocol version " + std::to_string(version) + " != server " + std::to_string(kProtocolVersion));
         if (game != options.game_id) return reject("different game or scene (server runs '" + options.game_id + "')");
@@ -991,7 +991,7 @@ struct NetServer::Impl {
             write_roster(rw);
             broadcast(Channel::Reliable, rw);
             inbox.push_back({c.id, "client_rejoined", json::Value(static_cast<double>(c.id))});
-            VICTUS_LOG_INFO("net", "client {} '{}' reconnected", c.id, c.name);
+            GAMUT_LOG_INFO("net", "client {} '{}' reconnected", c.id, c.name);
             return;
         }
         spawn_players(c); // new, or back after a level travel took its old character
@@ -1000,14 +1000,14 @@ struct NetServer::Impl {
             write_roster(rw);
             broadcast(Channel::Reliable, rw);
             inbox.push_back({c.id, "client_rejoined", json::Value(static_cast<double>(c.id))});
-            VICTUS_LOG_INFO("net", "client {} '{}' reconnected into {}", c.id, c.name, level);
+            GAMUT_LOG_INFO("net", "client {} '{}' reconnected into {}", c.id, c.name, level);
             return;
         }
         ByteWriter rw;
         write_roster(rw);
         broadcast(Channel::Reliable, rw);
         inbox.push_back({c.id, "client_joined", json::Value(static_cast<double>(c.id))});
-        VICTUS_LOG_INFO("net", "client {} '{}' joined ({} connected)", c.id, c.name, active + 1);
+        GAMUT_LOG_INFO("net", "client {} '{}' joined ({} connected)", c.id, c.name, active + 1);
     }
 
     void handle_input(Client& c, ByteReader& r) {
@@ -1067,12 +1067,12 @@ struct NetServer::Impl {
         if (it == clients.end()) return;
         Client& c = it->second;
         if (c.welcomed && !on_purpose && c.token && options.reconnect_grace > 0) {
-            VICTUS_LOG_INFO("net", "client {} '{}' lost its connection; holding its character for {} s", c.id, c.name,
+            GAMUT_LOG_INFO("net", "client {} '{}' lost its connection; holding its character for {} s", c.id, c.name,
                             options.reconnect_grace);
             held.push_back({c.id, c.name, c.token, c.player, now + options.reconnect_grace});
             inbox.push_back({c.id, "client_dropped", json::Value(static_cast<double>(c.id))});
         } else if (c.welcomed) {
-            VICTUS_LOG_INFO("net", "client {} '{}' left", c.id, c.name);
+            GAMUT_LOG_INFO("net", "client {} '{}' left", c.id, c.name);
             inbox.push_back({c.id, "client_left", json::Value(static_cast<double>(c.id))});
             // Its player entities go away (despawns are broadcast in replicate()).
             for (auto& [id, t] : tracked)
@@ -1247,7 +1247,7 @@ struct NetServer::Impl {
     }
 
     void receive(Scene& s, double t) {
-        VICTUS_PROFILE_SCOPE("net.server.receive");
+        GAMUT_PROFILE_SCOPE("net.server.receive");
         now = t;
         if (!begun || scene != &s) begin(s);
         events = std::move(pending);
@@ -1266,7 +1266,7 @@ struct NetServer::Impl {
     }
 
     void replicate(Scene& s, double t, float dt) {
-        VICTUS_PROFILE_SCOPE("net.server.replicate");
+        GAMUT_PROFILE_SCOPE("net.server.replicate");
         now = t;
         if (!begun || scene != &s) begin(s);
         auto& w = s.world();
@@ -1767,7 +1767,7 @@ struct NetClient::Impl {
         if (state == State::Failed) return;
         state = State::Failed;
         status = std::move(why);
-        VICTUS_LOG_WARN("net", "{}", status);
+        GAMUT_LOG_WARN("net", "{}", status);
     }
 
     // An established connection was lost: try to rejoin (and keep the world as it is) while the
@@ -1778,7 +1778,7 @@ struct NetClient::Impl {
         if (!was_established || token == 0 || options.reconnect_window <= 0) return fail(std::move(why));
         if (!rejoining) {
             rejoin_deadline = now + options.reconnect_window;
-            VICTUS_LOG_WARN("net", "{}; reconnecting", why);
+            GAMUT_LOG_WARN("net", "{}; reconnecting", why);
         }
         rejoining = true;
         state = State::Reconnecting;
@@ -1862,13 +1862,13 @@ struct NetClient::Impl {
         if (kind == kSceneEntity) {
             e = scene->find(uuid);
             if (e.is_null()) {
-                VICTUS_LOG_WARN("net", "server entity {} ('{}') is not in the local scene", uuid.to_string(), name);
+                GAMUT_LOG_WARN("net", "server entity {} ('{}') is not in the local scene", uuid.to_string(), name);
                 return;
             }
         } else if (kind == kPlayer) {
             const Template* t = find_template(uuid);
             if (!t) {
-                VICTUS_LOG_WARN("net", "unknown player template {}", uuid.to_string());
+                GAMUT_LOG_WARN("net", "unknown player template {}", uuid.to_string());
                 return;
             }
             auto made = instantiate(*scene, *t, name);
@@ -1960,11 +1960,11 @@ struct NetClient::Impl {
             if (Status st = options.on_travel(level, params ? *params : json::Value{}); !st.ok())
                 return fail("cannot load level " + level + ": " + st.error().message);
         } else {
-            VICTUS_LOG_WARN("net", "server travelled to {}, but this client has no on_travel handler", level);
+            GAMUT_LOG_WARN("net", "server travelled to {}, but this client has no on_travel handler", level);
         }
         begin(*scene); // the level's player templates and input routing
         inbox.push_back({kServerId, "level_changed", json::Value(level)});
-        VICTUS_LOG_INFO("net", "travelled to {}", level);
+        GAMUT_LOG_INFO("net", "travelled to {}", level);
     }
 
     void handle_components(ByteReader& r) {
@@ -1989,7 +1989,7 @@ struct NetClient::Impl {
             if (!v) continue;
             ++it->second.component_updates;
             if (Status st = gameplay::apply_replicated(*scene, it->second.e, name, *v); !st.ok())
-                VICTUS_LOG_WARN("net", "replicated component {}: {}", name, st.error().message);
+                GAMUT_LOG_WARN("net", "replicated component {}: {}", name, st.error().message);
         }
     }
 
@@ -2205,7 +2205,7 @@ struct NetClient::Impl {
                 token = new_token;
                 state = State::Connected;
                 status = "connected as client " + std::to_string(id) + (reconnects ? " (reconnected)" : "");
-                VICTUS_LOG_INFO("net", "{}", status);
+                GAMUT_LOG_INFO("net", "{}", status);
                 break;
             }
             case kReject: fail("rejected by server: " + r.str(512)); break;
@@ -2236,7 +2236,7 @@ struct NetClient::Impl {
     }
 
     void receive(Scene& s, double t, const gameplay::InputSource* input) {
-        VICTUS_PROFILE_SCOPE("net.client.receive");
+        GAMUT_PROFILE_SCOPE("net.client.receive");
         now = t;
         if (!begun || scene != &s) begin(s);
         events.clear();
@@ -2277,7 +2277,7 @@ struct NetClient::Impl {
     }
 
     void replicate(Scene& s, double t, float dt) {
-        VICTUS_PROFILE_SCOPE("net.client.replicate");
+        GAMUT_PROFILE_SCOPE("net.client.replicate");
         now = t;
         if (!begun || scene != &s) begin(s);
         auto& w = s.world();
@@ -2481,4 +2481,4 @@ std::vector<ReplicationInfo> NetClient::replication() const {
     return out;
 }
 
-} // namespace victus::net
+} // namespace gamut::net

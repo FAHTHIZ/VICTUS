@@ -3,21 +3,21 @@
 // math widens to the widest input, diagnostics catch broken graphs, and a material using a graph
 // renders through the surface shader path and hot reloads.
 #include "gpu_fixture.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <chrono>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using graph::GraphDomain;
 using graph::ScriptGraph;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -104,7 +104,7 @@ TEST_CASE("material graphs: generic types, constants on the output and unused no
     CHECK(c.source.find("s.roughness = 0.25;") != std::string::npos);
     CHECK(c.source.find("s.unlit = true;") != std::string::npos);
     CHECK(c.source.find("s.base_color") == std::string::npos); // unlinked, no constant: material value kept
-    CHECK(c.source.find("victus_mg_noise") == std::string::npos); // the unused noise node adds nothing
+    CHECK(c.source.find("gamut_mg_noise") == std::string::npos); // the unused noise node adds nothing
     bool warned = false;
     for (const auto& d : c.diagnostics) warned |= d.node == unused && d.severity == graph::GraphDiagnostic::Severity::Warning;
     CHECK(warned);
@@ -155,8 +155,8 @@ TEST_CASE("material graphs: diagnostics") {
 }
 
 TEST_CASE("gpu: a material graph shades a mesh and hot reloads") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    const fs::Path project = sfs::temp_directory_path() / ("victus_matgraph_" + Uuid::generate().to_string().substr(0, 8));
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    const fs::Path project = sfs::temp_directory_path() / ("gamut_matgraph_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets" / "shaders");
     auto opened = assets::AssetDatabase::open(project);
     REQUIRE(opened.ok());

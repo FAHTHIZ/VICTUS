@@ -10,7 +10,7 @@ import unittest
 
 TOOL = Path(sys.argv[1])
 BASE = {
-    'schema': 'victus.bench.v1',
+    'schema': 'gamut.bench.v1',
     'machine': {
         'platform': 'test',
         'architecture': 'test',

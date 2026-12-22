@@ -4,17 +4,17 @@
 // precision is known to break under control: a mirror-smooth highlight (GGX overflow at
 // roughness 0), very dark and very bright materials, and grazing angles.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 TEST_CASE("gpu fp16: half-precision BRDF matches FP32 without blown highlights") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     SceneRendererOptions half_opts;

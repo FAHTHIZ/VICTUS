@@ -3,7 +3,7 @@
 #include <cmath>
 #include "script_internal.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 // ---- procedural meshes ---------------------------------------------------------------------------
 
@@ -526,4 +526,4 @@ int entity_set_uv_offset(lua_State* L) {
     return 0;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

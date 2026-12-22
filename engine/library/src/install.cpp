@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/library/install.hpp"
+#include "gamut/library/install.hpp"
 
-#include "victus/assets/importers.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/zip.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/zip.hpp"
 
 #include "provider_util.hpp"
 
@@ -20,7 +20,7 @@
 #include <map>
 #include <set>
 
-namespace victus::library {
+namespace gamut::library {
 
 namespace sfs = std::filesystem;
 using detail::lower;
@@ -198,14 +198,14 @@ std::string licence_text(const LibraryAsset& a) {
     t += std::format("Attribution required: {}\n", a.licence.attribution_required ? "yes" : "no");
     t += std::format("\nCredit line:\n  {}\n", a.attribution());
     if (!a.licence.notes.empty()) t += std::format("\nNotes:\n  {}\n", a.licence.notes);
-    t += "\nInstalled by the VICTUS Studio Asset Store. provenance.json in this folder records the exact\n"
+    t += "\nInstalled by the Gamut Studio Asset Store. provenance.json in this folder records the exact\n"
          "files and download URLs. Keep this file with the asset.\n";
     return t;
 }
 
 Status write_records(const StagedInstall& s) {
     json::Value p = json::Value::object();
-    p.set("victus_library", kProvenanceVersion);
+    p.set("gamut_library", kProvenanceVersion);
     p.set("asset", s.asset.to_json());
     p.set("variant", s.variant);
     p.set("installed_at", now_iso8601());
@@ -216,7 +216,7 @@ Status write_records(const StagedInstall& s) {
     for (const auto& u : s.source_urls) urls.push(u);
     p.set("source_urls", std::move(urls));
     p.set("primary", s.primary);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(s.staging / std::string(kProvenanceFile), json::stringify(p, true)));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(s.staging / std::string(kProvenanceFile), json::stringify(p, true)));
     return fs::write_text_atomic(s.staging / "LICENSE.txt", licence_text(s.asset));
 }
 
@@ -240,7 +240,7 @@ Status extract(const std::vector<zip::Entry>& entries, const fs::Path& dest, std
         if (!path) return path.error();
         std::error_code ec;
         sfs::create_directories(path->parent_path(), ec);
-        VICTUS_TRY_STATUS(fs::write_atomic(path.value(), e.data));
+        GAMUT_TRY_STATUS(fs::write_atomic(path.value(), e.data));
         files.push_back(rel.value());
     }
     return {};
@@ -256,7 +256,7 @@ Result<std::vector<zip::Entry>> read_archive(const fs::Path& archive, const Inst
     return zip::read(bytes.value(), ro);
 }
 
-fs::Path staging_root(const fs::Path& project_root) { return project_root / ".victus" / "library_staging"; }
+fs::Path staging_root(const fs::Path& project_root) { return project_root / ".gamut" / "library_staging"; }
 
 Result<StagedInstall> begin(const LibraryAsset& asset, const fs::Path& project_root, const InstallOptions& o) {
     if (!asset.licence.installable())
@@ -304,7 +304,7 @@ Status finish_material(StagedInstall& s) {
         auto png = flip_normal_green(s.staging / m.normal);
         if (!png) return png.error();
         const std::string out = path_with_extension(m.normal, "_gl.png");
-        VICTUS_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
+        GAMUT_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
         forget(s, m.normal);
         s.files.push_back(out);
         m.normal = out;
@@ -314,7 +314,7 @@ Status finish_material(StagedInstall& s) {
         auto png = merge_opacity(s.staging / m.base_color, s.staging / m.opacity);
         if (!png) return png.error();
         const std::string out = path_with_extension(m.base_color, "_rgba.png");
-        VICTUS_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
+        GAMUT_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
         forget(s, m.base_color);
         forget(s, m.opacity);
         s.files.push_back(out);
@@ -328,7 +328,7 @@ Status finish_material(StagedInstall& s) {
         auto png = pack_orm(at(m.occlusion), at(m.roughness), at(m.metallic));
         if (!png) return png.error();
         const std::string out = slugify(s.asset.id) + "_orm.png";
-        VICTUS_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
+        GAMUT_TRY_STATUS(fs::write_atomic(s.staging / out, png.value()));
         for (const std::string* r : {&m.occlusion, &m.roughness, &m.metallic})
             if (!r->empty()) forget(s, *r);
         s.files.push_back(out);
@@ -462,7 +462,7 @@ Result<StagedInstall> stage_archive(const LibraryAsset& asset, const fs::Path& a
     }
     if (s.files.empty()) {
         discard(s);
-        return make_error(ErrorCode::NotFound, "the archive has no models, textures or sounds VICTUS can import");
+        return make_error(ErrorCode::NotFound, "the archive has no models, textures or sounds Gamut can import");
     }
     std::sort(s.files.begin(), s.files.end());
     for (const auto& f : s.files) {
@@ -534,7 +534,7 @@ Result<InstallResult> commit(StagedInstall s, assets::AssetDatabase& db) {
         t.compression = "auto";
         t.alpha_coverage_cutoff = coverage;
         if (Status st = db.set_settings(r->uuid, t.to_json()); !st)
-            VICTUS_LOG_WARN("library", "cannot set import settings of {}: {}", rel, st.error().message);
+            GAMUT_LOG_WARN("library", "cannot set import settings of {}: {}", rel, st.error().message);
     };
     for (const auto& f : s.files) result.files.push_back(s.folder + "/" + f);
     result.primary = s.folder + "/" + s.primary;
@@ -576,7 +576,7 @@ Result<InstallResult> commit(StagedInstall s, assets::AssetDatabase& db) {
     }
     if (const auto* r = db.find_path(result.primary)) result.primary_uuid = r->uuid;
     if (Status st = write_credits(db.project_root()); !st)
-        VICTUS_LOG_WARN("library", "cannot update CREDITS.md: {}", st.error().message);
+        GAMUT_LOG_WARN("library", "cannot update CREDITS.md: {}", st.error().message);
     return result;
 }
 
@@ -647,7 +647,7 @@ Status write_credits(const fs::Path& project_root) {
     std::map<std::string, std::vector<const InstalledAsset*>> by_provider;
     for (const auto& ia : installed) by_provider[ia.asset.provider].push_back(&ia);
     std::string md = "# Asset credits\n\n"
-                     "Third-party assets installed from the VICTUS Studio Asset Store. Generated from the\n"
+                     "Third-party assets installed from the Gamut Studio Asset Store. Generated from the\n"
                      "`provenance.json` records under `assets/library/`; exports ship this file next to the game.\n"
                      "Entries marked **attribution required** must stay credited wherever the game is distributed.\n";
     for (const auto& [provider, list] : by_provider) {
@@ -675,4 +675,4 @@ Status uninstall(assets::AssetDatabase& db, std::string_view folder) {
     return write_credits(db.project_root());
 }
 
-} // namespace victus::library
+} // namespace gamut::library

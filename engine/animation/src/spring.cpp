@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/spring.hpp"
+#include "gamut/animation/spring.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 
@@ -152,4 +152,4 @@ float Inertializer::max_rotation_offset() const noexcept {
     return m;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

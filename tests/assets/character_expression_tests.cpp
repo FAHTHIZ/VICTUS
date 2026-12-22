@@ -6,12 +6,12 @@
 // skeleton LOD has eased the detail joints out.
 #include "doctest.h"
 
-#include "victus/animation/animation.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -20,8 +20,8 @@
 #include <memory>
 #include <string>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 using math::Quat;
 using math::Vec3;
 

@@ -8,7 +8,7 @@ timestamps seek the player, the full transcript, and the free starter pack the c
 import html, json, pathlib, re
 
 DEMOS = pathlib.Path(__file__).resolve().parent / 'demos'
-PACK = 'assets/downloads/victus-starter-pack.zip'
+PACK = 'assets/downloads/gamut-starter-pack.zip'
 
 # (name, page, short label, title, summary, level chips)
 VIDEOS = [
@@ -24,7 +24,7 @@ VIDEOS = [
      ['Beginner', 'No template', 'No code']),
     ('course-3d', 'learn/video-3d.html', '3D game',
      'Make a 3D game from an empty project',
-     'An animated hero imported from the VICTUS Library, top-down movement with a following camera, Library props with colliders, '
+     'An animated hero imported from the Gamut Library, top-down movement with a following camera, Library props with colliders, '
      'spinning crystals, a lava hazard, a rolling enemy, a lift up to a terrace, and a treasure chest goal.',
      ['Beginner', 'No template', 'No code']),
 ]
@@ -94,7 +94,7 @@ def build(head, foot, root, blob, repo):
             pager += f'<a class="next" href="{base}{nxt[1]}"><span>Next course</span>{html.escape(nxt[3])}</a>'
         pager += '</nav>'
         others = ''.join(f'<a href="{base}{p}"{" aria-current=\"page\"" if p == page else ""}>{html.escape(l)}</a>' for _, p, l, *_ in videos)
-        body = head(title + ' · VICTUS video course', summary, base, page) + f'''
+        body = head(title + ' · Gamut video course', summary, base, page) + f'''
 <div class="wrap vcourse">
   <header class="vhead">
     <div class="eyebrow">Video course {i + 1} of {len(videos)}</div>
@@ -106,7 +106,7 @@ def build(head, foot, root, blob, repo):
     <figure class="video"><div class="frame"><video id="course-video" controls preload="metadata" playsinline width="1280" height="720" poster="{v}.jpg" aria-label="{html.escape(title)}, narrated">
       <source src="{v}.mp4" type="video/mp4"><track kind="captions" src="{v}.vtt" srclang="en" label="English" default>
       <a href="{v}.mp4">Download the video</a></video></div>
-      <figcaption>Recorded in the real VICTUS Studio from an empty project: every click, value and play-through is the engine running, not an edit. Captions are on; press C to toggle them in most browsers.</figcaption>
+      <figcaption>Recorded in the real Gamut Studio from an empty project: every click, value and play-through is the engine running, not an edit. Captions are on; press C to toggle them in most browsers.</figcaption>
     </figure>
     <aside class="chapters" aria-label="Chapters">
       <h2>Chapters</h2>
@@ -119,7 +119,7 @@ def build(head, foot, root, blob, repo):
     <div>
       <h2>Follow along</h2>
       <ol class="follow">
-        <li>Build VICTUS Studio from source: <a href="{base}learn/install.html">Install VICTUS</a>.</li>
+        <li>Build Gamut Studio from source: <a href="{base}learn/install.html">Install Gamut</a>.</li>
         <li>Download the <a href="{base}{PACK}">starter pack</a> and unzip it anywhere.</li>
         <li>In the Studio, <strong>New Project</strong>, choose <strong>{'Empty 2D' if name == 'course-2d' else 'Empty 3D'}</strong>, and create it.</li>
         <li>Pause the video at each chapter and do the same steps. Every value shown in the Inspector is also spoken.</li>
@@ -143,13 +143,13 @@ def build(head, foot, root, blob, repo):
     grid = ''.join(f'''<a class="vcard" href="{base}{page}"><div class="thumb"><img src="{base}assets/video/{name}.jpg" width="1280" height="720" alt="" loading="lazy" decoding="async"><span class="dur">{mins} min</span></div>
 <div class="body"><span class="tag">Course {k + 1}</span><h3>{html.escape(title)}</h3><p>{html.escape(summary)}</p><span class="go">{nch} chapters · Watch</span></div></a>'''
                    for k, (name, page, label, title, summary, chips, mins, nch) in enumerate(cards))
-    index = head('Video courses · VICTUS', 'Narrated video courses that build a complete 2D, 2.5D and 3D game in VICTUS Studio from an empty project.', base, 'learn/videos.html') + f'''
+    index = head('Video courses · Gamut', 'Narrated video courses that build a complete 2D, 2.5D and 3D game in Gamut Studio from an empty project.', base, 'learn/videos.html') + f'''
 <div class="wrap vindex">
   <header class="vhead">
     <div class="eyebrow">Video courses</div>
     <h1>Watch a whole game being made</h1>
     <p class="lede">{_count(len(videos))} that start{'s' if len(videos) == 1 else ''} from an empty project, with no template and nothing prepared off screen. Every course ends with a game you can play from start to finish.</p>
-    <div class="actions"><a class="btn btn-primary" href="{base}{PACK}" download>Download the starter pack</a><a class="btn btn-ghost" href="{base}learn/install.html">Install VICTUS first</a></div>
+    <div class="actions"><a class="btn btn-primary" href="{base}{PACK}" download>Download the starter pack</a><a class="btn btn-ghost" href="{base}learn/install.html">Install Gamut first</a></div>
   </header>
   <div class="vcards">{grid}</div>
   <p class="fineprint">How these are made: a timeline of Studio actions (<a href="{blob}tools/website/demos">tools/website/demos</a>) drives the real editor on a fixed 60 fps clock while it records, and the narration is laid over it. Re-run <code>tools/website/build_video.py</code> and you get the same video from the same engine.</p>

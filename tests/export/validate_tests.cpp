@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Project validation library (victus/player/validate.hpp), the code behind `victus check` and the
+// Project validation library (gamut/player/validate.hpp), the code behind `gamut check` and the
 // editor's Problems panel: structured diagnostics with severity, category, path, entity and fix.
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 #include "doctest.h"
-#include "victus/core/json.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/script/script.hpp"
-#include "victus/player/validate.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/player/validate.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -42,7 +42,7 @@ const player::Diagnostic* find(const player::ValidationReport& r, std::string_vi
 } // namespace
 
 TEST_CASE("validate: clean templates have no diagnostics") {
-    TempDir tmp("victus_validate_clean");
+    TempDir tmp("gamut_validate_clean");
     for (const char* t : {"2d", "3d", "nocode", "nocode3d", "hybrid", "simulation"}) {
         CAPTURE(t);
         const fs::Path dir = tmp.path / t;
@@ -60,7 +60,7 @@ TEST_CASE("validate: clean templates have no diagnostics") {
 }
 
 TEST_CASE("validate: broken content becomes structured diagnostics") {
-    TempDir tmp("victus_validate_broken");
+    TempDir tmp("gamut_validate_broken");
     const fs::Path dir = tmp.path / "game";
     auto created = project::Project::create(dir, "Broken", "2d");
     REQUIRE(created.ok());
@@ -145,24 +145,24 @@ TEST_CASE("validate: broken content becomes structured diagnostics") {
 }
 
 TEST_CASE("validate: projects that cannot be opened are an error, not a report") {
-    TempDir tmp("victus_validate_none");
+    TempDir tmp("gamut_validate_none");
     CHECK_FALSE(player::validate_project(tmp.path).ok());
     // Input actions are validated when the project opens, so a bad key name fails the open.
     const fs::Path dir = tmp.path / "game";
     REQUIRE(project::Project::create(dir, "Keys", "2d").ok());
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     const auto at = text->find("\"Pad.South\"");
     REQUIRE(at != std::string::npos);
     text->replace(at, 11, "\"Pad.Soth\"");
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", *text).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", *text).ok());
     auto r = player::validate_project(dir);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().message.find("Pad.Soth") != std::string::npos);
 }
 
 TEST_CASE("validate: convex and mesh colliders need geometry") {
-    TempDir tmp("victus_validate_mesh_colliders");
+    TempDir tmp("gamut_validate_mesh_colliders");
     const fs::Path dir = tmp.path / "game";
     auto created = project::Project::create(dir, "Colliders", "3d");
     REQUIRE(created.ok());
@@ -224,7 +224,7 @@ TEST_CASE("validate: convex and mesh colliders need geometry") {
 }
 
 TEST_CASE("validate: joints need bodies on both ends, one of them dynamic") {
-    TempDir tmp("victus_validate_joints");
+    TempDir tmp("gamut_validate_joints");
     const fs::Path dir = tmp.path / "game";
     auto created = project::Project::create(dir, "Joints", "3d");
     REQUIRE(created.ok());
@@ -270,7 +270,7 @@ TEST_CASE("validate: joints need bodies on both ends, one of them dynamic") {
 }
 
 TEST_CASE("validate: light cookies must be textures on spot, point or directional lights (ADR-0195, ADR-0201)") {
-    TempDir tmp("victus_validate_cookies");
+    TempDir tmp("gamut_validate_cookies");
     const fs::Path dir = tmp.path / "game";
     auto created = project::Project::create(dir, "Cookies", "3d");
     REQUIRE(created.ok());
@@ -306,7 +306,7 @@ TEST_CASE("validate: light cookies must be textures on spot, point or directiona
 }
 
 TEST_CASE("validate: nested prefabs and variants report missing and cyclic references (ADR-0270)") {
-    TempDir tmp("victus_validate_nested");
+    TempDir tmp("gamut_validate_nested");
     const fs::Path dir = tmp.path / "game";
     REQUIRE(project::Project::create(dir, "Nested", "2d").ok());
     const fs::Path pdir = dir / "assets" / "prefabs";
@@ -390,7 +390,7 @@ TEST_CASE("validate: nested prefabs and variants report missing and cyclic refer
 }
 
 TEST_CASE("validate: localization keys must be in the default locale, other locales should translate them (ADR-0301)") {
-    TempDir tmp("victus_validate_loc");
+    TempDir tmp("gamut_validate_loc");
     const fs::Path dir = tmp.path / "game";
     auto created = project::Project::create(dir, "Loc", "3d");
     REQUIRE(created.ok());

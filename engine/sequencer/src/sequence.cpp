@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sequence documents: parsing, validation, serialization and channel sampling.
-#include "victus/audio/audio.hpp"
-#include "victus/sequencer/sequencer.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/sequencer/sequencer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace victus::sequencer {
+namespace gamut::sequencer {
 
 namespace {
 
@@ -650,4 +650,4 @@ std::optional<math::Quat> sample(const std::vector<Key<math::Quat>>& keys, float
     return a.value;
 }
 
-} // namespace victus::sequencer
+} // namespace gamut::sequencer

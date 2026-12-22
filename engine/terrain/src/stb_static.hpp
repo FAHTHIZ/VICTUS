@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Private, file-local copies of stb_image (decode) and stb_image_write's zlib compressor for
 // heightmap import and export. Everything is `static`, so these do not clash with the engine's
-// shared stb implementation in victus_render. Treated as a system header: third-party warnings
+// shared stb implementation in gamut_render. Treated as a system header: third-party warnings
 // are not ours to fix.
 #pragma once
 #if defined(__GNUC__) || defined(__clang__)

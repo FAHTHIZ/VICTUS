@@ -9,9 +9,9 @@
 ## Verification
 
 - [ ] `cmake --preset dev && cmake --build --preset dev && ctest --preset dev` passes with `-Werror`.
-- [ ] GPU changes: `victus_gpu_tests` pass on Vulkan (lavapipe) and on GLES (`VICTUS_GPU_DRIVER=gles`).
+- [ ] GPU changes: `gamut_gpu_tests` pass on Vulkan (lavapipe) and on GLES (`GAMUT_GPU_DRIVER=gles`).
 - [ ] Shader changes: `python3 tools/shaders/compile_shaders.py --check` is clean.
-- [ ] Dependency changes: `python3 tools/deps/victus_deps.py check` is clean and docs/THIRD_PARTY_AND_LICENSES.md is updated.
+- [ ] Dependency changes: `python3 tools/deps/gamut_deps.py check` is clean and docs/THIRD_PARTY_AND_LICENSES.md is updated.
 - [ ] Added or updated focused tests, including error and fallback paths.
 - [ ] docs/STATUS.md, ROADMAP.md and CHANGELOG.md updated where behaviour changed; an ADR for architectural changes.
 

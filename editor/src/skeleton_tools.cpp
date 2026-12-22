@@ -4,9 +4,9 @@
 // or dual quaternion, one undo step), a deformation check that measures both methods under a
 // twisted, bent limb, and bone creation written as a versioned skeleton migration next to the
 // model, so the source file and every existing joint, socket and clip stay untouched.
-#include "victus/editor/editor.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/render/skinning.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -14,7 +14,7 @@
 #include <format>
 #include <unordered_map>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace tk = ui::tokens;
@@ -532,4 +532,4 @@ void Editor::draw_skeleton_section(Entity e) {
     ImGui::Spacing();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

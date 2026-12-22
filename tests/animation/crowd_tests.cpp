@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Crowd animation (ADR-0200, GAP-10): baked skin palettes match per-frame pose evaluation,
 // frame lookup wraps and clamps, bad inputs are refused, agents advance and serialize.
-#include "victus/animation/crowd.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/crowd.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Mat4;
 using math::Quat;
 using math::Vec3;

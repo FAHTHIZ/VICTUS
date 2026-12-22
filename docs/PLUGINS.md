@@ -1,6 +1,6 @@
 # Native plugins
 
-VICTUS loads native plugins: shared libraries (`.so`, `.dll`, `.dylib`) that add per-frame
+Gamut loads native plugins: shared libraries (`.so`, `.dll`, `.dylib`) that add per-frame
 systems and functions to a game without rebuilding the engine. Luau scripts call plugin
 functions with `plugins.call`. The design and its reasons are in ADR-0078
 (docs/TECHNOLOGY_DECISIONS.md).
@@ -12,12 +12,12 @@ a modding system for untrusted content; see "Limitations" below.
 ## Quick start
 
 ```sh
-victus plugins MyGame --new hello                   # plugins/hello with a C template
+gamut plugins MyGame --new hello                   # plugins/hello with a C template
 cmake -S MyGame/plugins/hello -B MyGame/plugins/hello/build
 cmake --build MyGame/plugins/hello/build --config Release
-victus plugins MyGame                               # hello 0.1.0 ready
-victus plugins MyGame --load                        # loads it: system plugin.hello.spin, function hello.greet
-victus check MyGame                                 # manifest, dependency and library checks
+gamut plugins MyGame                               # hello 0.1.0 ready
+gamut plugins MyGame --load                        # loads it: system plugin.hello.spin, function hello.greet
+gamut check MyGame                                 # manifest, dependency and library checks
 ```
 
 In any script:
@@ -28,8 +28,8 @@ if plugins.has("hello.greet") then
 end
 ```
 
-`victus run`, `victus simulate`, `victus serve` and the exported player all load
-`<project>/plugins` before the first frame. `victus export` copies each plugin's manifest and the
+`gamut run`, `gamut simulate`, `gamut serve` and the exported player all load
+`<project>/plugins` before the first frame. `gamut export` copies each plugin's manifest and the
 library for the export platform to `game/plugins/`, next to `game.vpak` (shared libraries cannot
 be loaded from inside an archive), and lists them under `"plugins"` in `export.json`.
 
@@ -37,13 +37,13 @@ be loaded from inside an archive), and lists them under `"plugins"` in `export.j
 
 ```
 MyGame/
-  victus.project
+  gamut.project
   plugins/
     hello/
       hello.vplugin          manifest (required)
       bin/hello.so           built library (path set in the manifest)
       src/hello.c            sources (only the manifest and library are needed at run time)
-      include/victus/plugin/victus_plugin.h   the SDK header, copied by --new
+      include/gamut/plugin/gamut_plugin.h   the SDK header, copied by --new
       CMakeLists.txt
 ```
 
@@ -58,7 +58,7 @@ Each plugin lives in `plugins/<name>/`, and its manifest is `<name>.vplugin`. Th
   "version": "1.2.0",
   "api": "1.0",
   "description": "Erosion and scatter helpers.",
-  "entry": "victus_plugin_entry",
+  "entry": "gamut_plugin_entry",
   "libraries": {
     "linux": "bin/terrain_tools.so",
     "windows": "bin/terrain_tools.dll",
@@ -77,7 +77,7 @@ Each plugin lives in `plugins/<name>/`, and its manifest is `<name>.vplugin`. Th
 | `version` | yes | `major.minor.patch` (missing parts are 0; pre-release suffixes are rejected) |
 | `api` | yes | The plugin API version the plugin needs. The engine loads it only when the major matches and the minor is not newer than the engine's |
 | `description` | no | Shown by tools |
-| `entry` | no | Exported entry function, default `victus_plugin_entry` |
+| `entry` | no | Exported entry function, default `gamut_plugin_entry` |
 | `libraries` | no | Library path per platform key, relative to the plugin directory; absolute paths and `..` are rejected |
 | `dependencies` | no | Plugin name to minimum version (`"1.1"` or `">=1.1"`); dependencies initialize first |
 | `targets` | no | Which hosts load it: `"player"` (run, simulate, serve, exported games) and/or `"editor"`; default both |
@@ -96,7 +96,7 @@ Each plugin lives in `plugins/<name>/`, and its manifest is `<name>.vplugin`. Th
 6. At exit, plugins shut down in reverse init order and their libraries are unloaded. Systems a
    plugin added stop running first.
 
-`victus plugins <project> --load` prints each plugin's state (`loaded`, `failed`, `rejected`,
+`gamut plugins <project> --load` prints each plugin's state (`loaded`, `failed`, `rejected`,
 `skipped`, `disabled`) with the reason, for example:
 
 ```
@@ -107,41 +107,41 @@ future                   1.0.0      rejected: needs plugin API 1.4, host provide
 
 ## Writing a plugin (C ABI)
 
-Plugins include only `victus/plugin/victus_plugin.h`, a C header with no engine code to link.
+Plugins include only `gamut/plugin/gamut_plugin.h`, a C header with no engine code to link.
 They can be written in C, C++ (with `extern "C"` entry points), Rust, Zig or any language that
 can export a C function. The engine never passes C++ types across the boundary.
 
 ```c
-#include "victus/plugin/victus_plugin.h"
+#include "gamut/plugin/gamut_plugin.h"
 
-static const VictusHostApi* host;
-static const VictusSystemsV1* systems;
-static const VictusSceneV1* scene_api;
+static const GamutHostApi* host;
+static const GamutSystemsV1* systems;
+static const GamutSceneV1* scene_api;
 
-static void bob(void* user, VictusScene* scene, float dt) {
-    VictusEntity e = scene_api->find_by_name(scene, "Buoy");
+static void bob(void* user, GamutScene* scene, float dt) {
+    GamutEntity e = scene_api->find_by_name(scene, "Buoy");
     float p[3];
-    if (e && scene_api->get_position(scene, e, p) == VICTUS_PLUGIN_OK) {
+    if (e && scene_api->get_position(scene, e, p) == GAMUT_PLUGIN_OK) {
         p[1] += dt;
         scene_api->set_position(scene, e, p);
     }
 }
 
 static int init(void* user) {
-    return systems->add_system(host->host, "bob", VICTUS_PHASE_UPDATE, bob, 0);
+    return systems->add_system(host->host, "bob", GAMUT_PHASE_UPDATE, bob, 0);
 }
 
-VICTUS_PLUGIN_EXPORT int victus_plugin_entry(const VictusHostApi* h, VictusPluginDesc* out) {
-    if (h->api_major != VICTUS_PLUGIN_API_MAJOR) return VICTUS_PLUGIN_ERROR;
+GAMUT_PLUGIN_EXPORT int gamut_plugin_entry(const GamutHostApi* h, GamutPluginDesc* out) {
+    if (h->api_major != GAMUT_PLUGIN_API_MAJOR) return GAMUT_PLUGIN_ERROR;
     host = h;
-    systems = h->get_interface(h->host, VICTUS_SYSTEMS_INTERFACE_1);
-    scene_api = h->get_interface(h->host, VICTUS_SCENE_INTERFACE_1);
-    if (!systems || !scene_api) return VICTUS_PLUGIN_ERROR;
+    systems = h->get_interface(h->host, GAMUT_SYSTEMS_INTERFACE_1);
+    scene_api = h->get_interface(h->host, GAMUT_SCENE_INTERFACE_1);
+    if (!systems || !scene_api) return GAMUT_PLUGIN_ERROR;
     out->struct_size = sizeof *out;
-    out->api_major = VICTUS_PLUGIN_API_MAJOR;
-    out->api_minor = VICTUS_PLUGIN_API_MINOR;
+    out->api_major = GAMUT_PLUGIN_API_MAJOR;
+    out->api_minor = GAMUT_PLUGIN_API_MINOR;
     out->init = init;
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
 ```
 
@@ -149,11 +149,11 @@ VICTUS_PLUGIN_EXPORT int victus_plugin_entry(const VictusHostApi* h, VictusPlugi
 
 | Name | Functions |
 |---|---|
-| `victus.log.1` | `write(host, level, message)`: engine log under `plugin.<name>` |
-| `victus.systems.1` | `add_system(host, name, phase, fn, user)`: a per-frame system `plugin.<plugin>.<name>` in PreUpdate, FixedUpdate, Update or PostUpdate; only during `init` |
-| `victus.scene.1` | `find_by_name`, `create`, `destroy`, `alive`, `entity_count`, `get_name`, `get/set_position`, `get/set_rotation` (quaternion xyzw), `get/set_scale`, `parent`; valid inside a system callback |
-| `victus.editor.1` (API 1.1, editor host only) | `add_command(host, name, label, fn, user)` (only during `init`) adds a Studio command `<plugin>.<name>` shown in the Plugins menu, the Plugins panel and the command palette as `label`; `fn(user, scene)` edits the open scene and returns `VICTUS_PLUGIN_OK` or an error after `host->set_error`. `notify(host, message, is_error)` shows a Studio notification and logs it |
-| `victus.functions.1` | `register_function(host, name, fn, user)` (only during `init`) as `<plugin>.<name>`; inside a function, `set_result(result, json)` and `set_error(result, message)`; `call(host, full_name, args_json, buffer, cap, out_len)` to call another plugin's function |
+| `gamut.log.1` | `write(host, level, message)`: engine log under `plugin.<name>` |
+| `gamut.systems.1` | `add_system(host, name, phase, fn, user)`: a per-frame system `plugin.<plugin>.<name>` in PreUpdate, FixedUpdate, Update or PostUpdate; only during `init` |
+| `gamut.scene.1` | `find_by_name`, `create`, `destroy`, `alive`, `entity_count`, `get_name`, `get/set_position`, `get/set_rotation` (quaternion xyzw), `get/set_scale`, `parent`; valid inside a system callback |
+| `gamut.editor.1` (API 1.1, editor host only) | `add_command(host, name, label, fn, user)` (only during `init`) adds a Studio command `<plugin>.<name>` shown in the Plugins menu, the Plugins panel and the command palette as `label`; `fn(user, scene)` edits the open scene and returns `GAMUT_PLUGIN_OK` or an error after `host->set_error`. `notify(host, message, is_error)` shows a Studio notification and logs it |
+| `gamut.functions.1` | `register_function(host, name, fn, user)` (only during `init`) as `<plugin>.<name>`; inside a function, `set_result(result, json)` and `set_error(result, message)`; `call(host, full_name, args_json, buffer, cap, out_len)` to call another plugin's function |
 
 Plugin functions take and return JSON text, so Luau tables, strings, numbers, booleans and nil
 cross without shared types. The engine checks that arguments and results are valid JSON.
@@ -163,34 +163,34 @@ reason in diagnostics.
 
 ### Rules
 
-- Everything runs on the simulation thread. Strings and the `VictusScene*` passed to a callback
+- Everything runs on the simulation thread. Strings and the `GamutScene*` passed to a callback
   are valid only during that call.
 - Do not throw C++ exceptions or `longjmp` out of a callback.
 - Entity handles are 64-bit values with a generation; `0` is never a live entity. A destroyed
   entity's handle stays dead even if its slot is reused.
-- Keep the `VictusHostApi*` pointer; it stays valid until `shutdown` returns.
+- Keep the `GamutHostApi*` pointer; it stays valid until `shutdown` returns.
 
 ## Plugins in the Studio
 
 When a project opens (not in safe mode), the Studio reads every manifest under `plugins/` and
 loads the ones whose `targets` include `"editor"` in an editor host. Only editor hosts serve
-`victus.editor.1`, so the same library can check `get_interface(..., VICTUS_EDITOR_INTERFACE_1)`
+`gamut.editor.1`, so the same library can check `get_interface(..., GAMUT_EDITOR_INTERFACE_1)`
 and add commands only when it runs inside the Studio:
 
 ```c
-static const VictusEditorV1* editor; /* NULL in the player */
+static const GamutEditorV1* editor; /* NULL in the player */
 
-static int add_marker(void* user, VictusScene* scene) {
-    VictusEntity e = scene_api->create(scene, "Marker", 0);
+static int add_marker(void* user, GamutScene* scene) {
+    GamutEntity e = scene_api->create(scene, "Marker", 0);
     editor->notify(host->host, "added a marker", 0);
-    return e ? VICTUS_PLUGIN_OK : VICTUS_PLUGIN_ERROR;
+    return e ? GAMUT_PLUGIN_OK : GAMUT_PLUGIN_ERROR;
 }
 
 static int init(void* user) {
     if (editor) editor->add_command(host->host, "add_marker", "Add Marker", add_marker, 0);
-    return VICTUS_PLUGIN_OK;
+    return GAMUT_PLUGIN_OK;
 }
-/* in victus_plugin_entry: editor = h->get_interface(h->host, VICTUS_EDITOR_INTERFACE_1); */
+/* in gamut_plugin_entry: editor = h->get_interface(h->host, GAMUT_EDITOR_INTERFACE_1); */
 ```
 
 - Running a command records the whole scene before and after and adds one undo step
@@ -200,10 +200,10 @@ static int init(void* user) {
   its Studio state and its state in the last Play session, the reason for any failure, what it
   registered, an Enabled checkbox (rewrites `enabled` in the manifest and reloads), a Run button
   per command, the CMake build command for plugins whose library is not built yet, and a
-  New Plugin field that writes the same template as `victus plugins --new`.
+  New Plugin field that writes the same template as `gamut plugins --new`.
 - **Reload** rescans `plugins/` and reloads the editor plugins, picking up rebuilt libraries.
   **Unload** releases them; on Windows a loaded `.dll` is locked, so unload before rebuilding.
-- **Play** unloads the editor plugins and loads the `"player"` plugins fresh, like `victus run`:
+- **Play** unloads the editor plugins and loads the `"player"` plugins fresh, like `gamut run`:
   their systems tick, `plugins.call` reaches their functions, and failures appear as
   notifications. **Stop** unloads them and reloads the editor plugins, so each Play starts from
   a clean `init`.
@@ -211,11 +211,11 @@ static int init(void* user) {
 
 ## Compatibility promise
 
-- `VICTUS_PLUGIN_API_MAJOR` changes only for a breaking change. A plugin built for API 1.x loads
+- `GAMUT_PLUGIN_API_MAJOR` changes only for a breaking change. A plugin built for API 1.x loads
   on any engine offering 1.y with y >= x.
-- A minor version only adds interfaces. A published interface (for example `victus.scene.1`)
+- A minor version only adds interfaces. A published interface (for example `gamut.scene.1`)
   never changes layout or behaviour. New or changed functions ship as a new name
-  (`victus.scene.2`) and the old name keeps working.
+  (`gamut.scene.2`) and the old name keeps working.
 - Every struct starts with `struct_size`, so the engine can tell which fields a plugin knows.
 - The engine checks both the manifest's `api` (before loading the library) and the version the
   library reports it was built against (after loading).
@@ -231,5 +231,5 @@ static int init(void* user) {
   inspectors or viewport drawing.
 - No custom components, renderer hooks, asset importers or physics callbacks through the C ABI
   yet; plugins change transforms, create and destroy entities, log, and serve functions.
-- `victus export` copies libraries for the host platform only and does not sign them.
+- `gamut export` copies libraries for the host platform only and does not sign them.
 - Android: the library must be packaged into the APK by the app build; this path is untested.

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "bench_harness.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/math.hpp"
-#include "victus/core/memory.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/math.hpp"
+#include "gamut/core/memory.hpp"
 
 #include <atomic>
 #include <cstdlib>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 int main(int argc, char** argv) {
     bench::Harness h(bench::parse_options(argc, argv));

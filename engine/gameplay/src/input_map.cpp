@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/input_map.hpp"
+#include "gamut/gameplay/input_map.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 namespace {
 
@@ -279,4 +279,4 @@ std::optional<InputBinding> capture_binding(const InputSource& in, const std::ve
     return std::nullopt;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

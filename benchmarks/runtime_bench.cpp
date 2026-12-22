@@ -6,18 +6,18 @@
 // outside the timed parts, so lavapipe's software rendering does not enter the numbers.
 #include "bench_harness.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 int main(int argc, char** argv) {
     bench::Harness h(bench::parse_options(argc, argv));

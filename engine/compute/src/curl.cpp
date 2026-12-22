@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// HttpTransport over the system curl (ADR-0508). Same approach as victus::library's client:
+// HttpTransport over the system curl (ADR-0508). Same approach as gamut::library's client:
 // headers (which may carry credentials) go through a private 0600 --config file, never argv.
-#include "victus/compute/compute.hpp"
-#include "victus/core/process.hpp"
+#include "gamut/compute/compute.hpp"
+#include "gamut/core/process.hpp"
 
 #include <cstdio>
 #include <filesystem>
 #include <format>
 #include <random>
 
-namespace victus::compute {
+namespace gamut::compute {
 namespace {
 fs::Path temp_file(std::string_view tag) {
     std::random_device rd;
     std::error_code ec;
     fs::Path dir = std::filesystem::temp_directory_path(ec);
-    return dir / std::format("victus-compute-{}-{:08x}{:08x}", tag, rd(), rd());
+    return dir / std::format("gamut-compute-{}-{:08x}{:08x}", tag, rd(), rd());
 }
 void remove_quietly(const fs::Path& p) {
     std::error_code ec;
@@ -88,7 +88,7 @@ private:
         process::LaunchOptions lo;
         lo.args = {curl.value(), "--silent", "--show-error", "--location", "--fail-with-body", "--proto", "=https", "--proto-redir", "=https",
                    "--max-redirs", "8", "--connect-timeout", "20", "--max-time", std::to_string(std::max(5, r.timeout_seconds)),
-                   "--max-filesize", std::to_string(r.max_bytes), "--user-agent", "VICTUS-compute/1", "--stderr", err.string(),
+                   "--max-filesize", std::to_string(r.max_bytes), "--user-agent", "Gamut-compute/1", "--stderr", err.string(),
                    "--output", part.string()};
         if (!cfg_text.empty()) {
             lo.args.push_back("--config");
@@ -141,4 +141,4 @@ private:
 
 std::unique_ptr<HttpTransport> make_curl_transport() { return std::make_unique<CurlTransport>(); }
 
-} // namespace victus::compute
+} // namespace gamut::compute

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// victus::compute (ADR-0508): hashing, job identity, the persistent store, the scheduler against
+// gamut::compute (ADR-0508): hashing, job identity, the persistent store, the scheduler against
 // fake providers, the local provider's built-in workloads, image QA and the Kaggle provider
 // against a fake HTTPS transport. No network access.
-#include "victus/compute/compute.hpp"
-#include "victus/compute/image_qa.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/process.hpp"
+#include "gamut/compute/compute.hpp"
+#include "gamut/compute/image_qa.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/process.hpp"
 
 #include <doctest.h>
 
@@ -17,8 +17,8 @@
 #include <random>
 #include <thread>
 
-using namespace victus;
-using namespace victus::compute;
+using namespace gamut;
+using namespace gamut::compute;
 
 namespace {
 struct TempDir {
@@ -26,7 +26,7 @@ struct TempDir {
     TempDir() {
         static int n = 0;
         path = std::filesystem::temp_directory_path() /
-               ("victus_compute_" + std::to_string(std::random_device{}()) + "_" + std::to_string(++n));
+               ("gamut_compute_" + std::to_string(std::random_device{}()) + "_" + std::to_string(++n));
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
@@ -155,10 +155,10 @@ Job wait_local(Scheduler& sched, const std::string& id, std::int64_t now) {
 TEST_CASE("compute: BLAKE2b-256 matches Python hashlib.blake2b(digest_size=32)") {
     CHECK(blake2b_hex(std::string_view{}) == "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8");
     CHECK(blake2b_hex(std::string_view{"abc"}) == "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319");
-    CHECK(blake2b_hex(std::string_view{"victus"}) == "04bf887f9ffb89379109dba3f3a0932f25257bf306a5bb998b8a267fb1738855");
+    CHECK(blake2b_hex(std::string_view{"gamut"}) == "04bf887f9ffb89379109dba3f3a0932f25257bf306a5bb998b8a267fb1738855");
     TempDir t;
-    const auto p = write_file(t.path / "a.txt", "victus");
-    CHECK(hash_file(p).value() == blake2b_hex(std::string_view{"victus"}));
+    const auto p = write_file(t.path / "a.txt", "gamut");
+    CHECK(hash_file(p).value() == blake2b_hex(std::string_view{"gamut"}));
     CHECK_FALSE(hash_file(t.path / "missing"));
 }
 
@@ -601,13 +601,13 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
     SUBCASE("the kernel embeds the job, inputs and worker, and no local paths") {
         auto src = kaggle.kernel_source(*job, store);
         REQUIRE(src);
-        CHECK(src->find("VICTUS_EMBEDDED = True") != std::string::npos);
+        CHECK(src->find("GAMUT_EMBEDDED = True") != std::string::npos);
         CHECK(src->find("\"tex.png\": \"" + base64_encode(std::span<const std::uint8_t>(
                                                   reinterpret_cast<const std::uint8_t*>("png bytes"), 9))) != std::string::npos);
         CHECK(src->find("def run_embedded") != std::string::npos);
-        CHECK(src->ends_with("run_embedded(VICTUS_JOB_B64, VICTUS_INPUTS_B64)\n"));
+        CHECK(src->ends_with("run_embedded(GAMUT_JOB_B64, GAMUT_INPUTS_B64)\n"));
         CHECK(src->find(t.path.string()) == std::string::npos);
-        const auto b64_start = src->find("VICTUS_JOB_B64 = \"") + 18;
+        const auto b64_start = src->find("GAMUT_JOB_B64 = \"") + 18;
         std::vector<std::uint8_t> manifest;
         REQUIRE(base64_decode(src->substr(b64_start, src->find('"', b64_start) - b64_start), manifest));
         const std::string m(manifest.begin(), manifest.end());
@@ -616,15 +616,15 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
         CHECK(worker_source().find("PROTOCOL = 1") != std::string_view::npos);
     }
     SUBCASE("submit pushes a private GPU script with a session time limit") {
-        http.replies["SaveKernel"] = R"({"ref":"/code/tester/victus-job-x","versionNumber":1})";
+        http.replies["SaveKernel"] = R"({"ref":"/code/tester/gamut-job-x","versionNumber":1})";
         auto ref = kaggle.submit(*job, store);
         REQUIRE(ref);
-        CHECK(*ref == "victus-job-" + job->id);
+        CHECK(*ref == "gamut-job-" + job->id);
         const auto& [method, body] = http.posts.back();
         CHECK(method == "SaveKernel");
         auto v = json::parse(body);
         REQUIRE(v);
-        CHECK((*v)["slug"].as_string_or("") == "tester/victus-job-" + job->id);
+        CHECK((*v)["slug"].as_string_or("") == "tester/gamut-job-" + job->id);
         CHECK((*v)["isPrivate"].as_bool());
         CHECK((*v)["enableGpu"].as_bool());
         CHECK((*v)["enableInternet"].as_bool());
@@ -647,7 +647,7 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
     }
     SUBCASE("status mapping") {
         Job j = *job;
-        j.remote_ref = "victus-job-" + j.id;
+        j.remote_ref = "gamut-job-" + j.id;
         http.replies["GetKernelSessionStatus"] = R"({"status":"RUNNING"})";
         CHECK(kaggle.poll(j, store)->state == JobState::Running);
         http.replies["GetKernelSessionStatus"] = R"({"status":"COMPLETE"})";
@@ -663,7 +663,7 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
     }
     SUBCASE("fetch downloads flat output files and keeps the session log") {
         Job j = *job;
-        j.remote_ref = "victus-job-" + j.id;
+        j.remote_ref = "gamut-job-" + j.id;
         http.replies["ListKernelSessionOutput"] =
             R"({"files":[{"fileName":"result.json","url":"https://storage.example/r"},{"fileName":"tex_x4.png","url":"https://storage.example/t"},{"fileName":"../evil","url":"https://storage.example/e"}],"log":"[{\"data\":\"hi\"}]"})";
         REQUIRE(kaggle.fetch(j, store));
@@ -676,7 +676,7 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
         set_env("KAGGLE_API_TOKEN", "test-token-value");
         (void)kaggle.capabilities(true);
         CHECK(http.saw_auth);
-        http.replies["SaveKernel"] = R"({"ref":"/code/tester/victus-job-x","versionNumber":1})";
+        http.replies["SaveKernel"] = R"({"ref":"/code/tester/gamut-job-x","versionNumber":1})";
         REQUIRE(kaggle.submit(*job, store));
         for (const auto& [method, body] : http.posts) CHECK(body.find("test-token-value") == std::string::npos);
         for (const auto& e : std::filesystem::recursive_directory_iterator(t.path / "jobs"))
@@ -686,7 +686,7 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
     unset_env("KAGGLE_CONFIG_DIR");
 }
 
-TEST_CASE("compute: the Python worker runs the probe workload locally" * doctest::skip(std::getenv("VICTUS_SKIP_PYTHON") != nullptr)) {
+TEST_CASE("compute: the Python worker runs the probe workload locally" * doctest::skip(std::getenv("GAMUT_SKIP_PYTHON") != nullptr)) {
     auto py = process::find_executable("python3");
 #ifdef _WIN32
     py = make_error(ErrorCode::NotFound, "python3 on Windows CI may be the Store stub");
@@ -706,7 +706,7 @@ TEST_CASE("compute: the Python worker runs the probe workload locally" * doctest
     std::filesystem::create_directories(jd / "inputs");
     std::filesystem::copy_file(store.inputs_dir(job->id) / "note.txt", jd / "inputs" / "note.txt");
     REQUIRE(fs::write_text_atomic(jd / "job.json", json::stringify(to_json(*job))));
-    const fs::Path worker = fs::Path(VICTUS_SOURCE_DIR) / "tools/compute/worker/victus_worker.py";
+    const fs::Path worker = fs::Path(GAMUT_SOURCE_DIR) / "tools/compute/worker/gamut_worker.py";
     process::LaunchOptions lo;
     lo.args = {py.value(), worker.string(), jd.string(), store.outputs_dir(job->id).string()};
     lo.discard_stderr = true;
@@ -753,7 +753,7 @@ TEST_CASE("compute: the command line runs a local job end to end") {
     const std::string store = (t.path / "store").string();
     std::ostringstream out, err;
     CHECK(run_cli({}, out, err) == 2);
-    CHECK(err.str().find("usage: victus-compute") != std::string::npos);
+    CHECK(err.str().find("usage: gamut-compute") != std::string::npos);
     out.str(""), err.str("");
     CHECK(run_cli({"--store", store, "--local-only", "providers"}, out, err) == 0);
     CHECK(out.str().find("local    available") != std::string::npos);

@@ -9,7 +9,7 @@
 #include <format>
 #include <mutex>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -167,4 +167,4 @@ private:
 
 std::unique_ptr<Provider> make_polyhaven() { return std::make_unique<PolyHaven>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

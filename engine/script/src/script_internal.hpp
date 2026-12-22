@@ -2,31 +2,31 @@
 // Internal to engine/script: the ScriptHost implementation state and the helpers the binding
 // translation units share. Not installed; include only from engine/script/src.
 #pragma once
-#include "victus/core/log.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/net/net.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/script/script.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/graph/graph.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/graph/graph.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/gameplay/dialogue.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/world/world.hpp"
-#include "victus/traffic/traffic.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/dialogue.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/world/world.hpp"
+#include "gamut/traffic/traffic.hpp"
 
 #include <lua.h>
 #include <luacode.h>
@@ -43,7 +43,7 @@
 #include <optional>
 #include <unordered_map>
 
-namespace victus::script {
+namespace gamut::script {
 
 
 using json::Value;
@@ -161,7 +161,7 @@ struct ScriptHost::Impl {
 
     HostOptions options;
     lua_State* L{nullptr};
-    // Globals present after luaL_openlibs and before open_victus_libs: the standard Luau
+    // Globals present after luaL_openlibs and before open_gamut_libs: the standard Luau
     // libraries, which are not part of the versioned script API (api.hpp).
     std::vector<std::string> builtin_globals;
     std::size_t heap{0};
@@ -298,12 +298,12 @@ struct ScriptHost::Impl {
             localization = options.assets_root.empty()
                                ? std::make_shared<gameui::Localization>(options.default_locale)
                                : gameui::Localization::load(options.assets_root, options.default_locale);
-            for (const auto& e : localization->errors()) VICTUS_LOG_WARN("script", "{}", e);
+            for (const auto& e : localization->errors()) GAMUT_LOG_WARN("script", "{}", e);
             if (options.start_locale == gameui::kPseudoLocale && !localization->add_pseudo_locale())
-                VICTUS_LOG_WARN("script", "pseudo-localization: the project has no string tables to translate");
+                GAMUT_LOG_WARN("script", "pseudo-localization: the project has no string tables to translate");
             if (!options.start_locale.empty() && localization->locale() != options.start_locale &&
                 !localization->set_locale(options.start_locale))
-                VICTUS_LOG_WARN("script", "locale '{}' has no string table (assets/localization/{}.vstrings); using '{}'",
+                GAMUT_LOG_WARN("script", "locale '{}' has no string table (assets/localization/{}.vstrings); using '{}'",
                                 options.start_locale, options.start_locale, localization->locale());
         }
         return *localization;
@@ -367,7 +367,7 @@ struct ScriptHost::Impl {
                     break;
                 }
         ++counters.errors;
-        VICTUS_LOG_ERROR("script", "{}", message);
+        GAMUT_LOG_ERROR("script", "{}", message);
         if (recent_errors.size() >= kMaxRecentErrors) recent_errors.erase(recent_errors.begin());
         recent_errors.push_back(std::move(message));
     }
@@ -546,7 +546,7 @@ struct ScriptHost::Impl {
         lua_pop(L, 1); // instance
         if (!ok) {
             in.faulted = true;
-            VICTUS_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
+            GAMUT_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
         }
         return ok;
     }
@@ -569,7 +569,7 @@ struct ScriptHost::Impl {
         lua_pop(L, 1); // instance
         if (!ok) {
             in.faulted = true;
-            VICTUS_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
+            GAMUT_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
         }
         return ok;
     }
@@ -594,7 +594,7 @@ struct AssetLoadPause {
     AssetLoadPause(lua_State* L, const char* name) : what(name), pause(host_of(L).budget) {}
     ~AssetLoadPause() {
         const double spent = pause.elapsed();
-        if (spent > 0.05) VICTUS_LOG_INFO("script", "entity:{}() spent {:.0f} ms resolving assets (not charged to the script budget)", what, spent * 1000.0);
+        if (spent > 0.05) GAMUT_LOG_INFO("script", "entity:{}() spent {:.0f} ms resolving assets (not charged to the script budget)", what, spent * 1000.0);
     }
     AssetLoadPause(const AssetLoadPause&) = delete;
     AssetLoadPause& operator=(const AssetLoadPause&) = delete;
@@ -602,7 +602,7 @@ struct AssetLoadPause {
 scene::Scene& scene_of(lua_State* L);
 void* lua_alloc(void* ud, void* ptr, std::size_t osize, std::size_t nsize);
 void interrupt(lua_State* L, int gc);
-// Pushes a native function for scripts (wrapped with a timer when VICTUS_SCRIPT_SLOW_CALLS is set).
+// Pushes a native function for scripts (wrapped with a timer when GAMUT_SCRIPT_SLOW_CALLS is set).
 void push_native(lua_State* L, lua_CFunction fn, const char* name);
 void push_json(lua_State* L, const Value& v, int depth = 0, bool refs = false);
 Value to_json(lua_State* L, int idx, int depth = 0, bool refs = false);
@@ -1028,7 +1028,7 @@ int plugins_call(lua_State* L);
 int plugins_has(lua_State* L);
 
 // script.cpp
-void open_victus_libs(lua_State* L);
+void open_gamut_libs(lua_State* L);
 
 
 template <void (physics::PhysicsWorld::*Fn)(Entity, math::Vec3)>
@@ -1041,4 +1041,4 @@ int entity_physics_apply(lua_State* L) {
 
 } // namespace detail
 
-} // namespace victus::script
+} // namespace gamut::script

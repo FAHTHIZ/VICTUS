@@ -3,17 +3,17 @@
 // whose vertex() animates geometry over time reprojects under TAA like a moving object, writes
 // the same depth in the pre-pass as in the main pass, and costs nothing while the clock is paused.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/surface_shader.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/surface_shader.hpp"
 
 #include <cmath>
 #include <string>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 96;
@@ -121,7 +121,7 @@ TEST_CASE("surface shaders: discard detection ignores comments and longer identi
 }
 
 TEST_CASE("gpu vertex functions: animated vertices get object motion vectors under TAA") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto bar = ctx.create_mesh(make_cube({0.06f, 0.8f, 0.005f}), "vx_motion_bar").value();
@@ -206,7 +206,7 @@ TEST_CASE("gpu vertex functions: animated vertices get object motion vectors und
 }
 
 TEST_CASE("gpu vertex functions: max_vertex_offset keeps displaced geometry from being culled (ADR-0245)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto bar = ctx.create_mesh(make_cube({0.3f, 0.8f, 0.3f}), "vx_bounds_bar").value();

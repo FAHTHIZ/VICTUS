@@ -1,4 +1,4 @@
-# Robot Arena (VICTUS sample)
+# Robot Arena (Gamut sample)
 
 A third-person 3D arena fight built only from engine features. Hostile robots walk out of the
 four corner gates in five growing waves (3, 4, 5, 6 and 7 robots) and chase you over the
@@ -6,14 +6,14 @@ navmesh. Swing at them to break them apart, pick up the green health orbs some o
 clear every wave before your health runs out.
 
 ```sh
-victus run samples/arena                 # play
-victus_editor samples/arena              # open it in the editor
-victus simulate samples/arena --scene scenes/autoplay.vscene --frames 12000 --seed 1 --save final.vscene
+gamut run samples/arena                 # play
+gamut_editor samples/arena              # open it in the editor
+gamut simulate samples/arena --scene scenes/autoplay.vscene --frames 12000 --seed 1 --save final.vscene
 ```
 
 `scenes/autoplay.vscene` is the same game with the player's `autopilot` property on: it walks
 navmesh paths (`nav.find_path`) to the nearest robot, or to a health orb when hurt, and swings
-when a robot is in reach. The `victus_sample_arena` CTest runs it headless and checks that the
+when a robot is in reach. The `gamut_sample_arena` CTest runs it headless and checks that the
 final scene shows "Arena cleared!" and "Wave 5 / 5" (seed 1 clears it in about 70 s of game
 time, 8500 points).
 
@@ -45,7 +45,7 @@ time, 8500 points).
 | Positional audio (`audio.play`) | `assets/audio/impact.wav` |
 | Game UI: status bar, wave banner, controls panel, save toast | `HUD`, `assets/scripts/hud.luau` |
 | Checkpoints: every script's `save_state`/`load_state`, entity references stored by id | F5 / F9 |
-| Input actions with keyboard, mouse and gamepad bindings | `victus.project` |
+| Input actions with keyboard, mouse and gamepad bindings | `gamut.project` |
 | Seeded `math.random` for reproducible runs | `--seed` |
 
 ## How it is built
@@ -55,8 +55,8 @@ prefabs, scenes, project file, the copied template art) comes from `tools/genera
 which takes a fresh 3D template project and rebuilds the sample deterministically:
 
 ```sh
-victus new /tmp/arena_template --template 3d
-victus check /tmp/arena_template              # writes the template's .meta files
+gamut new /tmp/arena_template --template 3d
+gamut check /tmp/arena_template              # writes the template's .meta files
 python3 samples/arena/tools/generate_arena.py /tmp/arena_template samples/arena
 ```
 

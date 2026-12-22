@@ -3,9 +3,9 @@
 // documented model (makehumancommunity.org "Technical notes on MakeHuman"; MPFB2's macro.json):
 // each macro slider is split into weights over its breakpoints and the universal and race targets
 // are weighted by the product of their axes.
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
-#include "victus/core/json.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace victus::human {
+namespace gamut::human {
 using math::Vec2;
 using math::Vec3;
 
@@ -287,7 +287,7 @@ Result<HumanSpec> parse_mhm(std::string_view text) {
             spec.name = std::string(n == 3 ? trim(line.substr(4)) : f[1]);
             return true;
         }
-        if (f[0] == "skinComplexion") { // VICTUS extension (ADR-0584); MakeHuman skips unknown lines
+        if (f[0] == "skinComplexion") { // Gamut extension (ADR-0584); MakeHuman skips unknown lines
             float v = 0;
             if (n != 3 || !parse_float(f[2], v)) {
                 error = "line " + std::to_string(no) + ": expected 'skinComplexion <field> <value>'";
@@ -329,7 +329,7 @@ Result<HumanSpec> parse_mhm(std::string_view text) {
 }
 
 std::string write_mhm(const HumanSpec& spec) {
-    std::string out = "# Written by VICTUS MIMIC (ADR-0423)\nversion v1.1.1\n";
+    std::string out = "# Written by Gamut MIMIC (ADR-0423)\nversion v1.1.1\n";
     if (!spec.name.empty()) out += "name " + spec.name + "\n";
     char buf[160];
     const auto line = [&](std::string_view name, float v) {
@@ -513,7 +513,7 @@ std::string write_obj(const BaseMesh& mesh, std::span<const Vec3> positions, std
     const std::vector<std::uint32_t> faces = mesh.faces_in(group);
     std::vector<std::uint32_t> verts = face_vertices(mesh, faces);
     std::vector<std::int64_t> remap(mesh.positions.size(), -1), uv_remap(mesh.uvs.size(), -1);
-    std::string out = "# VICTUS MIMIC human (ADR-0423), MakeHuman hm08 topology\n";
+    std::string out = "# Gamut MIMIC human (ADR-0423), MakeHuman hm08 topology\n";
     char buf[128];
     std::int64_t n = 0;
     for (std::uint32_t v : verts) {
@@ -577,4 +577,4 @@ Result<std::vector<FaceUnit>> read_face_units(const fs::Path& dir) {
     return out;
 }
 
-} // namespace victus::human
+} // namespace gamut::human

@@ -3,12 +3,12 @@
 // the Getting Started checklist (steps complete from real editor actions and each has a
 // "Do it for me" button), built-in Help topics with search, the Undo History list and the
 // Project Settings window. Preferences live in studio_preferences.json beside the recent list.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/platform/platform.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -19,7 +19,7 @@
 #include <cmath>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -217,7 +217,7 @@ constexpr std::array<const char*, static_cast<std::size_t>(GuideStep::Count)> kS
     "Change any value in the Inspector, or press Add Component and pick one, e.g. Rigid Body.",
     "Press the green Play button (Ctrl+P), click the viewport, try the controls, then press Stop.",
     "Press Ctrl+S or the disk button in the toolbar.",
-    "File > Export Game builds a folder anyone can run without VICTUS.",
+    "File > Export Game builds a folder anyone can run without Gamut.",
     "Behaviours make things act without code. Select an object, press Add Component > Behaviours and pick one, "
     "e.g. Patrol to make it walk back and forth.",
 };
@@ -418,7 +418,7 @@ void Editor::save_preferences() const {
     }
     doc.set("workspace", std::move(ws));
     if (auto st = fs::write_text_atomic(preferences_file(), json::stringify(doc) + "\n"); !st.ok())
-        VICTUS_LOG_WARN("editor", "could not save Studio preferences: {}", st.error().message);
+        GAMUT_LOG_WARN("editor", "could not save Studio preferences: {}", st.error().message);
 }
 
 void Editor::set_ui_scale(float scale) {
@@ -767,7 +767,7 @@ void Editor::draw_help() {
     }
     ImGui::Dummy(ImVec2(0, tk::kSpace5));
     ImGui::Separator();
-    ImGui::TextColored(tk::kTextMuted, "More: docs/USER_GUIDE.md in the VICTUS folder covers every system in depth.");
+    ImGui::TextColored(tk::kTextMuted, "More: docs/USER_GUIDE.md in the Gamut folder covers every system in depth.");
     ImGui::EndChild();
     ImGui::End();
 }
@@ -908,7 +908,7 @@ void Editor::draw_project_settings() {
     kit::heading("Controls");
     if (kit::icon_text_button("Edit keys and buttons...", kit::Icon::Gear)) show_panel(Panel::InputActions);
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
-    ImGui::TextColored(tk::kTextMuted, "Changes are saved to victus.project right away.");
+    ImGui::TextColored(tk::kTextMuted, "Changes are saved to gamut.project right away.");
     if (changed) {
         if (s.name.empty()) s.name = "Untitled";
         if (auto st = project_->save(); !st.ok()) notify("could not save project settings: " + st.error().message, true);
@@ -951,7 +951,7 @@ const char* Editor::continuous_frame_reason() const {
 bool Editor::wants_continuous_frames() const { return continuous_frame_reason() != nullptr; }
 
 bool Editor::draw_network_settings(project::ProjectSettings& s) {
-    // Replication settings (ADR-0506), used by Play as host, `victus serve` and exported hosts.
+    // Replication settings (ADR-0506), used by Play as host, `gamut serve` and exported hosts.
     bool changed = false;
     auto& n = s.network;
     const float label_w = ImGui::GetFontSize() * 9.0f;
@@ -1059,4 +1059,4 @@ bool Editor::draw_physics_layer_settings(project::ProjectSettings& s) {
     return changed;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

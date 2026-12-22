@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/ui/style.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/ui/style.hpp"
+#include "gamut/ui/ui.hpp"
 
-namespace victus::ui {
+namespace gamut::ui {
 
-void apply_victus_theme(ImGuiStyle& style) {
+void apply_gamut_theme(ImGuiStyle& style) {
     using namespace tokens;
     ImGui::StyleColorsDark(&style);
     style.WindowRounding = kRadius;
@@ -92,4 +92,4 @@ void apply_victus_theme(ImGuiStyle& style) {
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.55f);
 }
 
-} // namespace victus::ui
+} // namespace gamut::ui

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Regression capture tests (Slice 24): input sampling and replay edges, the .vcapture format
 // (change-only frames, validation), state digests and seeded script randomness.
-#include "victus/gameplay/capture.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/script.hpp"
 
 #include <doctest.h>
 
@@ -11,7 +11,7 @@
 #include <filesystem>
 #include <fstream>
 
-using namespace victus;
+using namespace gamut;
 using gameplay::Capture;
 using gameplay::InputState;
 
@@ -72,7 +72,7 @@ TEST_CASE("capture: file format round-trips change-only frames and rejects bad f
     CHECK(p->digests[0].frame == 6);
     CHECK(p->digests[0].value == "0123456789abcdef");
 
-    const auto dir = std::filesystem::temp_directory_path() / "victus_capture_tests";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_capture_tests";
     std::filesystem::create_directories(dir);
     REQUIRE(c.save(dir / "a.vcapture").ok());
     auto loaded = Capture::load(dir / "a.vcapture");
@@ -80,11 +80,11 @@ TEST_CASE("capture: file format round-trips change-only frames and rejects bad f
     CHECK(loaded->frames == c.frames);
 
     CHECK_FALSE(Capture::parse("{}").ok());
-    CHECK_FALSE(Capture::parse(R"({"format":"victus.capture","version":99,"frames":[]})").ok());
-    CHECK_FALSE(Capture::parse(R"({"format":"victus.capture","version":1,"frames":[{"+":["Nope"]}]})").ok());
-    CHECK_FALSE(Capture::parse(R"({"format":"victus.capture","version":1,"frames":[{"dt":-1}]})").ok());
-    CHECK_FALSE(Capture::parse(R"({"format":"victus.capture","version":1,"seed":"xyz","frames":[]})").ok());
-    CHECK(Capture::parse(R"({"format":"victus.capture","version":1,"seed":"1","frames":[]})").ok());
+    CHECK_FALSE(Capture::parse(R"({"format":"gamut.capture","version":99,"frames":[]})").ok());
+    CHECK_FALSE(Capture::parse(R"({"format":"gamut.capture","version":1,"frames":[{"+":["Nope"]}]})").ok());
+    CHECK_FALSE(Capture::parse(R"({"format":"gamut.capture","version":1,"frames":[{"dt":-1}]})").ok());
+    CHECK_FALSE(Capture::parse(R"({"format":"gamut.capture","version":1,"seed":"xyz","frames":[]})").ok());
+    CHECK(Capture::parse(R"({"format":"gamut.capture","version":1,"seed":"1","frames":[]})").ok());
 }
 
 TEST_CASE("capture: state digests ignore creation order but see names and movement") {
@@ -176,7 +176,7 @@ TEST_CASE("capture: divergence reports name changed, missing and extra entities"
 }
 
 TEST_CASE("capture: a script random seed repeats math.random") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_capture_seed";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_capture_seed";
     std::filesystem::create_directories(dir / "scripts");
     std::ofstream(dir / "scripts" / "roll.luau") << R"lua(
 local R = {}
@@ -200,7 +200,7 @@ return R
 }
 
 TEST_CASE("capture: state probes add script fields and physics velocities to digests") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_capture_probes";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_capture_probes";
     std::filesystem::create_directories(dir / "scripts");
     // `score` never moves anything: only the script probe can see it diverge.
     std::ofstream(dir / "scripts" / "keeper.luau") << R"lua(

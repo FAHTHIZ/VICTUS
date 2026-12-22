@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/world_streaming.hpp"
+#include "gamut/runtime/world_streaming.hpp"
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 namespace {
 // Calls fn(uuid, type) for each GPU asset `id` stands for; false when it is not one.
@@ -38,4 +38,4 @@ world::Dependencies world_dependencies(GpuAssetCache& cache) {
     return d;
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

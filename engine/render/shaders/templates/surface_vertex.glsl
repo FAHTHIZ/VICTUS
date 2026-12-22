@@ -46,7 +46,7 @@ layout(location = 13) in vec4 in_color; // RGBA8: sRGB rgb, linear alpha
 #ifdef VX_SKINNED
 layout(location = 11) in uvec4 in_joints;
 layout(location = 12) in vec4 in_weights;
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 layout(set = 0, binding = 15) uniform highp usampler2D vx_storage0;
 vec4 joint_column(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }
 mat4 joint_matrix(uint i) {
@@ -64,7 +64,7 @@ layout(std430, set = 0, binding = VX_CUSTOM_TEXTURES) readonly buffer Joints { m
 // method: affine LBS matrices have column 3 w = 1; dual quaternion entries (render/skinning.hpp)
 // store real, dual and scale in columns 0-2 and w = -1. The branch is uniform per draw.
 // Kept identical in every skinned stage (invariant depth between passes).
-mat4 victus_skin(uint base, uvec4 j, vec4 w) {
+mat4 gamut_skin(uint base, uvec4 j, vec4 w) {
     mat4 m0 = JOINT(base + j.x);
     mat4 m1 = JOINT(base + j.y);
     mat4 m2 = JOINT(base + j.z);
@@ -140,12 +140,12 @@ struct Vertex {
     vec2 uv;
     vec4 color;
 };
-#define VICTUS_VERTEX_STAGE 1
-// VICTUS_VERTEX_CODE
+#define GAMUT_VERTEX_STAGE 1
+// GAMUT_VERTEX_CODE
 
 // The displaced world position (and, through `v`, the rest of the vertex) of one evaluation.
 // Every variant positions vertices through this function, so the arithmetic is shared.
-Vertex victus_run_vertex(mat4 model, mat3 normal_matrix, vec4 local, vec3 local_normal, vec4 color, float time) {
+Vertex gamut_run_vertex(mat4 model, mat3 normal_matrix, vec4 local, vec3 local_normal, vec4 color, float time) {
     VertexInput vi;
     vi.position = local.xyz;
     vi.normal = local_normal;
@@ -171,13 +171,13 @@ void main() {
     vec3 local_normal = in_normal;
 #ifdef VX_SKINNED
     uint base = uint(in_normal0.w + 0.5);
-    mat4 skin = victus_skin(base, in_joints, in_weights);
+    mat4 skin = gamut_skin(base, in_joints, in_weights);
     local = skin * local;
     local_normal = mat3(skin) * local_normal;
 #endif
     vec3 c = in_color.rgb;
     vec4 color = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)), in_color.a);
-    Vertex v = victus_run_vertex(model, normal_matrix, local, local_normal, color, vx_material.time.x);
+    Vertex v = gamut_run_vertex(model, normal_matrix, local, local_normal, color, vx_material.time.x);
     gl_Position = frame.view_proj * vec4(v.world_position, 1.0);
 #if defined(VX_MOTION)
 #ifdef VX_RETAINED
@@ -194,11 +194,11 @@ void main() {
     vec4 prev_local = vec4(in_pos, 1.0);
     vec3 prev_local_normal = in_normal;
 #ifdef VX_SKINNED
-    mat4 prev_skin = victus_skin(uint(in_normal1.w + 0.5), in_joints, in_weights);
+    mat4 prev_skin = gamut_skin(uint(in_normal1.w + 0.5), in_joints, in_weights);
     prev_local = prev_skin * prev_local;
     prev_local_normal = mat3(prev_skin) * prev_local_normal;
 #endif
-    Vertex pv = victus_run_vertex(prev_model, prev_normal_matrix, prev_local, prev_local_normal, color, vx_material.time.z);
+    Vertex pv = gamut_run_vertex(prev_model, prev_normal_matrix, prev_local, prev_local_normal, color, vx_material.time.z);
     v_current = frame.prev_view_proj * vec4(v.world_position, 1.0);
     v_previous = frame.prev_view_proj * vec4(pv.world_position, 1.0);
 #elif defined(VX_SHADOW)

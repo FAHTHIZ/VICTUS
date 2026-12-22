@@ -1,0 +1,53 @@
+{
+  "name": "gamut-debug",
+  "displayName": "Gamut Script Debugger",
+  "description": "Breakpoints, stepping and inspection for Gamut Luau scripts through `gamut debug-adapter`.",
+  "version": "0.1.0",
+  "publisher": "gamut",
+  "license": "Apache-2.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebugResolve:gamut", "onDebugDynamicConfigurations:gamut"],
+  "contributes": {
+    "breakpoints": [{ "language": "luau" }, { "language": "lua" }],
+    "configuration": {
+      "title": "Gamut",
+      "properties": {
+        "gamut.executable": {
+          "type": "string",
+          "default": "gamut",
+          "description": "Path of the `gamut` command-line tool (looked up on PATH by default)."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "gamut",
+        "label": "Gamut Scripts",
+        "languages": ["luau", "lua"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["project"],
+            "properties": {
+              "project": { "type": "string", "description": "Project folder (contains project.vproj).", "default": "${workspaceFolder}" },
+              "scene": { "type": "string", "description": "Project-relative scene; default: the startup scene." },
+              "frames": { "type": "number", "description": "Stop after this many 1/60 s frames (0: run until stopped).", "default": 0 },
+              "stopOnEntry": { "type": "boolean", "description": "Pause at the first script line.", "default": false },
+              "saves": { "type": "string", "description": "Save games folder for the save API." }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "type": "gamut", "request": "launch", "name": "Debug Gamut scripts", "project": "${workspaceFolder}" }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "GAMUT: Debug scripts",
+            "body": { "type": "gamut", "request": "launch", "name": "Debug Gamut scripts", "project": "^\"\\${workspaceFolder}\"" }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,13 +2,13 @@
 // Clustered light assignment is conservative (every light that reaches a point is in that
 // point's cluster) while still culling most lights from most clusters.
 #include "doctest.h"
-#include "victus/render/light_clusters.hpp"
+#include "gamut/render/light_clusters.hpp"
 
 #include <cmath>
 #include <random>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 using math::Vec3;
 using math::Vec4;
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/render_graph.hpp"
+#include "gamut/render/render_graph.hpp"
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 rhi::TextureDesc color_desc(std::uint32_t w = 64, std::uint32_t h = 64) {

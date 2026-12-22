@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/pack.hpp"
+#include "gamut/core/pack.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/os_random.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/os_random.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <monocypher-ed25519.h>
 #include <monocypher.h>
@@ -16,13 +16,13 @@
 #include <fstream>
 #include <thread>
 
-namespace victus::pack {
+namespace gamut::pack {
 namespace {
 
 constexpr char kMagic[4] = {'V', 'P', 'A', 'K'};
 constexpr char kSigMagic[4] = {'V', 'S', 'I', 'G'};
-constexpr std::string_view kSigContext = "VICTUS-VPAK-SIG-1";
-constexpr std::string_view kKeyFileTag = "victus-signing-key-1";
+constexpr std::string_view kSigContext = "Gamut-VPAK-SIG-1";
+constexpr std::string_view kKeyFileTag = "gamut-signing-key-1";
 constexpr std::size_t kHeaderSizeV1 = 40;
 constexpr std::size_t kHeaderSizeV2 = 64;
 constexpr std::size_t kSignatureSize = 4 + 4 + 32 + 64;
@@ -199,7 +199,7 @@ Result<SigningKey> load_signing_key(const fs::Path& path) {
     std::string_view t = *text;
     const auto nl = t.find('\n');
     if (nl == std::string_view::npos || t.substr(0, nl) != kKeyFileTag)
-        return make_error(ErrorCode::ParseError, std::format("'{}' is not a VICTUS signing key", path.string()));
+        return make_error(ErrorCode::ParseError, std::format("'{}' is not a Gamut signing key", path.string()));
     std::string_view hex = t.substr(nl + 1);
     while (!hex.empty() && (hex.back() == '\n' || hex.back() == '\r' || hex.back() == ' ')) hex.remove_suffix(1);
     auto seed = parse_hex<32>(hex);
@@ -441,7 +441,7 @@ const EntryInfo* Pack::find(std::string_view path) const {
 bool Pack::contains(std::string_view path) const { return find(path) != nullptr; }
 
 Result<std::vector<std::uint8_t>> Pack::read(std::string_view path, std::uint64_t max_bytes) const {
-    VICTUS_PROFILE_SCOPE("pack.read");
+    GAMUT_PROFILE_SCOPE("pack.read");
     const EntryInfo* e = find(path);
     if (!e) return make_error(ErrorCode::NotFound, std::format("'{}' not in pack '{}'", path, path_.string()));
     if (e->size > max_bytes)
@@ -454,7 +454,7 @@ Result<std::vector<std::uint8_t>> Pack::read(std::string_view path, std::uint64_
             return make_error(ErrorCode::IoError, std::format("short read of '{}' from pack '{}'", path, path_.string()));
     }
     const bool intact = [&] {
-        VICTUS_PROFILE_SCOPE("pack.verify");
+        GAMUT_PROFILE_SCOPE("pack.verify");
         return version_ == 1 ? fnv1a64(std::span<const std::uint8_t>(data)) == e->hash : blake2b256(data) == e->digest;
     }();
     if (!intact) return make_error(ErrorCode::ParseError, std::format("'{}' in pack '{}' failed its checksum", path, path_.string()));
@@ -469,7 +469,7 @@ Result<std::vector<std::uint8_t>> Pack::read(std::string_view path, std::uint64_
     if (ZSTD_findFrameCompressedSize(data.data(), data.size()) != data.size()) return bad("trailing bytes after the compressed frame");
     thread_local std::unique_ptr<ZSTD_DCtx, ZstdDctxDeleter> dctx(ZSTD_createDCtx());
     if (!dctx) return make_error(ErrorCode::OutOfMemory, "cannot create a zstd decoder");
-    VICTUS_PROFILE_SCOPE("pack.decompress");
+    GAMUT_PROFILE_SCOPE("pack.decompress");
     std::vector<std::uint8_t> raw(static_cast<std::size_t>(e->size));
     const std::size_t n = ZSTD_decompressDCtx(dctx.get(), raw.data(), raw.size(), data.data(), data.size());
     if (ZSTD_isError(n)) return bad(std::format("decompression failed: {}", ZSTD_getErrorName(n)));
@@ -487,4 +487,4 @@ std::vector<std::string> Pack::list(std::string_view prefix) const {
     return out;
 }
 
-} // namespace victus::pack
+} // namespace gamut::pack

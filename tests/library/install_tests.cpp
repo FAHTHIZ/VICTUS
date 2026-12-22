@@ -4,18 +4,18 @@
 // CREDITS.md and uninstall, all offline against canned downloads.
 #include "doctest.h"
 #include "fixtures.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/library/install.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/library/install.hpp"
 
 #include "stb_image.h"
 
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::library;
+using namespace gamut;
+using namespace gamut::library;
 using library::test::FixtureHttp;
 using library::test::png;
 using library::test::TempProject;
@@ -56,14 +56,14 @@ std::string read(const fs::Path& p) { return fs::read_text(p).value_or(std::stri
 
 bool staging_empty(const fs::Path& root) {
     std::error_code ec;
-    const fs::Path s = root / ".victus" / "library_staging";
+    const fs::Path s = root / ".gamut" / "library_staging";
     return !sfs::exists(s, ec) || sfs::is_empty(s, ec);
 }
 
 } // namespace
 
 TEST_CASE("install: a model lands in assets/library with licence records and credits") {
-    TempProject proj("victus_lib_model");
+    TempProject proj("gamut_lib_model");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;
@@ -111,7 +111,7 @@ TEST_CASE("install: a model lands in assets/library with licence records and cre
 }
 
 TEST_CASE("install: licences that forbid commercial use or modification are refused before any download") {
-    TempProject proj("victus_lib_licence");
+    TempProject proj("gamut_lib_licence");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;
@@ -126,7 +126,7 @@ TEST_CASE("install: licences that forbid commercial use or modification are refu
 }
 
 TEST_CASE("install: unsafe paths, plain HTTP and checksum mismatches leave nothing behind") {
-    TempProject proj("victus_lib_safety");
+    TempProject proj("gamut_lib_safety");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;
@@ -153,7 +153,7 @@ TEST_CASE("install: unsafe paths, plain HTTP and checksum mismatches leave nothi
 }
 
 TEST_CASE("install: cancelled and failed downloads never appear in the project") {
-    TempProject proj("victus_lib_cancel");
+    TempProject proj("gamut_lib_cancel");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;
@@ -184,10 +184,10 @@ TEST_CASE("install: cancelled and failed downloads never appear in the project")
 }
 
 TEST_CASE("install: texture sets become a .vmat with a packed ORM and linear data textures") {
-    TempProject proj("victus_lib_material");
+    TempProject proj("gamut_lib_material");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
-    // An ambientCG-style zip: separate maps, a DirectX normal, an opacity map and files VICTUS skips.
+    // An ambientCG-style zip: separate maps, a DirectX normal, an opacity map and files Gamut skips.
     zip::Writer w;
     REQUIRE(w.add("Grate01_1K-JPG_Color.png", png(4, 4, 3, 200), 0).ok());
     REQUIRE(w.add("Grate01_1K-JPG_NormalDX.png", png(4, 4, 3, 100), 0).ok());
@@ -277,7 +277,7 @@ TEST_CASE("install: texture sets become a .vmat with a packed ORM and linear dat
 }
 
 TEST_CASE("install: a pre-packed ORM (Poly Haven 'arm') is used as-is") {
-    TempProject proj("victus_lib_arm");
+    TempProject proj("gamut_lib_arm");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;
@@ -302,7 +302,7 @@ TEST_CASE("install: a pre-packed ORM (Poly Haven 'arm') is used as-is") {
 }
 
 TEST_CASE("install: downloaded Kenney packs import one model format plus textures and sounds") {
-    TempProject proj("victus_lib_pack");
+    TempProject proj("gamut_lib_pack");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     LibraryAsset a;
@@ -313,7 +313,7 @@ TEST_CASE("install: downloaded Kenney packs import one model format plus texture
     a.author = "Kenney";
     a.page_url = "https://kenney.nl/assets/nature-kit";
     a.licence = licence_cc0();
-    auto r = import_archive(a, fs::Path(VICTUS_LIBRARY_DATA_DIR) / "kenney_pack.zip", **db);
+    auto r = import_archive(a, fs::Path(GAMUT_LIBRARY_DATA_DIR) / "kenney_pack.zip", **db);
     REQUIRE_MESSAGE(r.ok(), r.error().message);
     const fs::Path dir = proj.root / "assets" / "library" / "kenney" / "nature-kit";
     CHECK(sfs::exists(dir / "Models" / "GLB format" / "tree.glb"));
@@ -327,7 +327,7 @@ TEST_CASE("install: downloaded Kenney packs import one model format plus texture
 }
 
 TEST_CASE("install: stage() touches nothing under assets/ until commit()") {
-    TempProject proj("victus_lib_stage");
+    TempProject proj("gamut_lib_stage");
     auto db = assets::AssetDatabase::open(proj.root);
     REQUIRE(db.ok());
     FixtureHttp http;

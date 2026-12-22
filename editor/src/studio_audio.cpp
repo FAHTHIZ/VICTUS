@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Audio Mixer panel (ADR-0455): one channel strip per engine bus (volume, mute, low-pass, reverb
 // send, sidechain ducking), the shared reverb, voice statistics and every sound source in the
-// scene grouped by bus with preview. "Save to Project" keeps the mix in victus.project, where the
+// scene grouped by bus with preview. "Save to Project" keeps the mix in gamut.project, where the
 // game applies it at start and on every scene change (ADR-0458); "Copy as Luau" turns it into
 // script lines instead.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/audio/audio.hpp"
+#include "gamut/audio/audio.hpp"
 
 #include <imgui.h>
 
@@ -17,7 +17,7 @@
 #include <format>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -41,7 +41,7 @@ void Editor::draw_audio_mixer() {
         ImGui::End();
         return;
     }
-    // Saved mix: compare the live mixer with victus.project each frame (six buses, cheap).
+    // Saved mix: compare the live mixer with gamut.project each frame (six buses, cheap).
     {
         const json::Value live = audio::mix_to_json(audio::capture_mix(*a));
         const json::Value saved = audio::mix_to_json(project_audio_mix());
@@ -50,7 +50,7 @@ void Editor::draw_audio_mixer() {
         ImGui::BeginDisabled(!dirty || playing || !project_);
         if (kit::icon_text_button("Save to Project", kit::Icon::Save)) {
             if (auto r = save_audio_mix_to_project(); !r.ok()) notify("audio mix: " + r.error().message, true);
-            else notify("Audio mix saved to victus.project");
+            else notify("Audio mix saved to gamut.project");
         }
         kit::tooltip("The game starts with this mix and restores its effects on every scene change");
         ImGui::SameLine();
@@ -160,7 +160,7 @@ void Editor::draw_audio_mixer() {
     if (ac.underwater > 0.01f) ImGui::TextDisabled("Under water (%.0f%%)", ac.underwater * 100.0f);
 
     if (kit::icon_text_button("Copy as Luau", kit::Icon::Script)) {
-        std::string code = "-- Mixer settings from VICTUS Studio\n";
+        std::string code = "-- Mixer settings from Gamut Studio\n";
         for (std::size_t i = 0; i < audio::kBusCount; ++i) {
             const auto bus = static_cast<audio::Bus>(i);
             const std::string n(audio::bus_name(bus));
@@ -217,4 +217,4 @@ void Editor::draw_audio_mixer() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

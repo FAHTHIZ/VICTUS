@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Checks that this machine can build and test VICTUS, and explains what is missing.
+"""Checks that this machine can build and test Gamut, and explains what is missing.
 
   tools/setup/check_env.py
 

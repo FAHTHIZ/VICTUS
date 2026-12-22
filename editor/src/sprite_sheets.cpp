@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sprite sheets in the editor: creating .vsheet assets from textures, packing atlases and
 // importing Aseprite/TexturePacker JSON (ADR-0496), and assigning sheets to entities.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
 #include "editor_client.hpp"
 
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/animation.hpp"
 
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -52,7 +52,7 @@ Result<Uuid> Editor::create_sprite_sheet(const Uuid& texture, std::uint32_t colu
     sheet.clips.push_back(std::move(clip));
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / *clean, sheet));
+    GAMUT_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / *clean, sheet));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
     if (!rec) return make_error(ErrorCode::IoError, "sprite sheet was written but not registered: " + *clean);
@@ -120,13 +120,13 @@ Result<Uuid> Editor::pack_sprite_atlas(std::span<const Uuid> textures, std::stri
     if (!packed) return std::move(packed).error();
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(render::save_png(db_->assets_dir() / *clean, packed->image));
+    GAMUT_TRY_STATUS(render::save_png(db_->assets_dir() / *clean, packed->image));
     (void)db_->refresh();
     const assets::AssetRecord* tex = db_->find_path(*clean);
     if (!tex) return make_error(ErrorCode::IoError, "atlas image was written but not registered: " + *clean);
     packed->sheet.texture = tex->uuid;
     for (std::size_t i = 0; i < packed->sheet.frames.size() && i < textures.size(); ++i) packed->sheet.frames[i].source = textures[i];
-    VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, packed->sheet));
+    GAMUT_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, packed->sheet));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(sheet_rel);
     if (!rec) return make_error(ErrorCode::IoError, "sprite sheet was written but not registered: " + sheet_rel);
@@ -176,8 +176,8 @@ Status Editor::repack_sprite_atlas(const Uuid& sheet_id) {
     }
     sheet->width = packed->sheet.width;
     sheet->height = packed->sheet.height;
-    VICTUS_TRY_STATUS(render::save_png(atlas_path, packed->image));
-    VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, *sheet));
+    GAMUT_TRY_STATUS(render::save_png(atlas_path, packed->image));
+    GAMUT_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / sheet_rel, *sheet));
     (void)db_->refresh();
     notify(std::format("Re-packed {} ({} frames, {}x{})", sheet_rel, sheet->frames.size(), sheet->width, sheet->height));
     return {};
@@ -231,7 +231,7 @@ Result<Uuid> Editor::import_sprite_atlas(const Uuid& texture, std::string_view j
     const std::string base = (dir.empty() ? std::string() : dir + "/") + stem_of(t->path);
     std::string rel = base + ext;
     for (int i = 2; sfs::exists(db_->assets_dir() / rel); ++i) rel = std::format("{}_{}{}", base, i, ext);
-    VICTUS_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / rel, *sheet));
+    GAMUT_TRY_STATUS(animation::save_sprite_sheet_file(db_->assets_dir() / rel, *sheet));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(rel);
     if (!rec) return make_error(ErrorCode::IoError, "sprite sheet was written but not registered: " + rel);
@@ -248,7 +248,7 @@ Status Editor::set_texture_import_settings(const Uuid& texture, const assets::Te
     if (!t || t->kind != assets::AssetKind::Texture)
         return make_error(ErrorCode::NotFound, "texture asset " + texture.to_string() + " not found");
     const std::string path = t->path; // records move when the database changes
-    VICTUS_TRY_STATUS(db_->set_settings(texture, settings.to_json()));
+    GAMUT_TRY_STATUS(db_->set_settings(texture, settings.to_json()));
     std::vector<std::string> messages;
     auto imported = db_->import(texture, &messages);
     for (const auto& m : messages) notify(m, !imported);
@@ -288,4 +288,4 @@ bool Editor::assign_sprite_sheet(Entity e, const Uuid& sheet) {
     return true;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

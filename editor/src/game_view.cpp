@@ -2,7 +2,7 @@
 // Game view sizes (audit E8, ADR-0511): while playing, the viewport can letterbox to an aspect
 // ratio or render a fixed resolution scaled to fit, so a phone-portrait or 4K layout can be
 // checked without exporting. Edit mode always fills the panel.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -11,7 +11,7 @@
 #include <cmath>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 GameViewFit fit_game_view(const GameViewSize& size, float avail_w, float avail_h) noexcept {
     GameViewFit f;
@@ -79,4 +79,4 @@ void Editor::draw_game_view_size_picker(float x, float y) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

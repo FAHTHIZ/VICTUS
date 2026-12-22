@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Lag compensation (ADR-0271): ray tests against the hit volumes of networked entities, either at
 // their current poses or rewound by the server to the time a client was looking at.
-#include "victus/net/net.hpp"
+#include "gamut/net/net.hpp"
 
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::net {
+namespace gamut::net {
 
 using math::Mat4;
 using math::Vec3;
@@ -212,4 +212,4 @@ std::optional<HitboxHit> rewind_raycast(Scene& scene, const RewindQuery& query) 
     return hit;
 }
 
-} // namespace victus::net
+} // namespace gamut::net

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Dialogue screenplay format and runner (ADR-0350).
-#include "victus/gameplay/dialogue.hpp"
+#include "gamut/gameplay/dialogue.hpp"
 
 #include <doctest.h>
 
@@ -10,8 +10,8 @@
 #include <ostream> // doctest prints std::string_view through operator<< (MSVC needs the full stream)
 #include <string>
 
-using namespace victus;
-using namespace victus::gameplay;
+using namespace gamut;
+using namespace gamut::gameplay;
 
 namespace {
 

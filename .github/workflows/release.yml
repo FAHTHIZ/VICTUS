@@ -1,4 +1,4 @@
-name: VICTUS release
+name: Gamut release
 # Builds, tests and packages a tagged release (docs/RELEASE_PROCESS.md). Pushing a tag vX.Y.Z
 # creates a DRAFT GitHub release with per-platform archives, separate debug-symbol archives, an
 # SBOM and SHA256SUMS.txt; the owner reviews and publishes it. workflow_dispatch runs the same
@@ -46,8 +46,8 @@ jobs:
         run: python3 tools/shaders/compile_shaders.py --check
       - name: Dependency pins and advisories
         run: |
-          python3 tools/deps/victus_deps.py check
-          python3 tools/deps/victus_deps.py osv
+          python3 tools/deps/gamut_deps.py check
+          python3 tools/deps/gamut_deps.py osv
 
   build:
     needs: check
@@ -75,8 +75,8 @@ jobs:
         shell: bash
         run: |
           gen=(); if [ "$RUNNER_OS" = "Linux" ]; then gen=(-G Ninja); fi
-          cmake -S . -B build "${gen[@]}" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVICTUS_BUILD_TESTS=ON \
-            -DVICTUS_WARNINGS_AS_ERRORS=ON -DVICTUS_BUILD_BENCHMARKS=OFF
+          cmake -S . -B build "${gen[@]}" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGAMUT_BUILD_TESTS=ON \
+            -DGAMUT_WARNINGS_AS_ERRORS=ON -DGAMUT_BUILD_BENCHMARKS=OFF
       - name: Build
         shell: bash
         run: |
@@ -87,7 +87,7 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then export VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then export GAMUT_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
           ctest --test-dir build -C RelWithDebInfo --output-on-failure --parallel 2
       - name: Package with separate symbols
         shell: bash
@@ -99,10 +99,10 @@ jobs:
         shell: bash
         run: |
           v="${{ needs.check.outputs.version }}"; p=${{ matrix.platform }}
-          dir="dist/victus-$v-$p/bin"
-          "$dir/victus" version
-          "$dir/victus" new dist/smoke --template 2d
-          "$dir/victus" check dist/smoke
+          dir="dist/gamut-$v-$p/bin"
+          "$dir/gamut" version
+          "$dir/gamut" new dist/smoke --template 2d
+          "$dir/gamut" check dist/smoke
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
@@ -127,10 +127,10 @@ jobs:
           merge-multiple: true
       - name: SBOM and checksums
         run: |
-          python3 tools/deps/victus_deps.py sbom --out dist/victus-${{ needs.check.outputs.version }}-sbom.cdx.json
+          python3 tools/deps/gamut_deps.py sbom --out dist/gamut-${{ needs.check.outputs.version }}-sbom.cdx.json
           cat dist/SHA256SUMS-*.txt > dist/SHA256SUMS.txt
           rm dist/SHA256SUMS-*.txt
-          (cd dist && sha256sum victus-*-sbom.cdx.json >> SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          (cd dist && sha256sum gamut-*-sbom.cdx.json >> SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - name: Draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,4 +138,4 @@ jobs:
           v="${{ needs.check.outputs.version }}"
           python3 tools/release/release.py notes "$v" > notes.md
           pre=(); case "$v" in *-*) pre=(--prerelease);; esac
-          gh release create "$TAG" dist/* --draft "${pre[@]}" --title "VICTUS $v" --notes-file notes.md --verify-tag
+          gh release create "$TAG" dist/* --draft "${pre[@]}" --title "Gamut $v" --notes-file notes.md --verify-tag

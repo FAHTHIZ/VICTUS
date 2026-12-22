@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // 2D grid navigation (ADR-0440): walkability from static 2D colliders and tilemap shapes, A*
 // with line-of-sight smoothing, rebuilds on change and NavAgent2D movement.
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <doctest.h>
 
@@ -10,8 +10,8 @@
 #include <cmath>
 #include <vector>
 
-using namespace victus;
-using namespace victus::navigation;
+using namespace gamut;
+using namespace gamut::navigation;
 using physics::Collider2DComponent;
 using scene::Scene;
 using scene::Transform;

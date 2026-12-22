@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Eyes (ADR-0362): blink schedule, saccade models, gaze with convergence, head follow, lids
 // and handing the face back.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/eyes.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/eyes.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -12,8 +12,8 @@
 #include <cmath>
 #include <vector>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

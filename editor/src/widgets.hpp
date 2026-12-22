@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Studio widget kit: vector icons drawn with ImDrawList (crisp at any scale, no icon
+// Gamut Studio widget kit: vector icons drawn with ImDrawList (crisp at any scale, no icon
 // font or texture), plus a few composite widgets that every panel shares so the Studio looks
-// and behaves the same everywhere. Colours come from victus/ui/style.hpp only.
+// and behaves the same everywhere. Colours come from gamut/ui/style.hpp only.
 #pragma once
 
-#include "victus/assets/cooked.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
 #include <string>
 #include <string_view>
 
-namespace victus::editor::kit {
+namespace gamut::editor::kit {
 
 enum class Icon {
     Play,
@@ -193,4 +193,4 @@ bool tile(const char* id, Icon icon, std::string_view title, std::string_view ca
 /// A coloured dot plus text, e.g. maturity "Stable" / "Preview".
 void status_dot(std::string_view text, ImVec4 color);
 
-} // namespace victus::editor::kit
+} // namespace gamut::editor::kit

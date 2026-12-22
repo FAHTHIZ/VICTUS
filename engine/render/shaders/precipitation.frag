@@ -20,17 +20,17 @@ layout(set = 3, binding = 0) uniform Params {
     vec4 volumetric; // volumetric fog grid (ADR-0119): xyz froxels, w far (0 off)
 } u;
 // SPIR-V: after the two samplers in set 2; MSL: after the one uniform buffer.
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00: the RHI mirrors the storage buffer into an RGBA32UI texture (1024 texels per row).
 layout(set = 2, binding = 20) uniform highp usampler2D vx_storage0;
 vec4 vx_texel0(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }
 #define FOG_GRID(i) vx_texel0(i)
-#elif defined(VICTUS_MSL)
+#elif defined(GAMUT_MSL)
 layout(std430, set = 2, binding = 1) readonly buffer FogGrid { vec4 fog_grid[]; };
 #else
 layout(std430, set = 2, binding = 2) readonly buffer FogGrid { vec4 fog_grid[]; };
 #endif
-#if !defined(VICTUS_ESSL)
+#if !defined(GAMUT_ESSL)
 #define FOG_GRID(i) fog_grid[i]
 #endif
 // Volumetric fog in front of a transparent fragment (ADR-0119): the integrated froxel grid
@@ -84,9 +84,9 @@ float distance_fog(float view_depth) {
 }
 
 layout(location = 0) out vec4 out_color;
-// VICTUS_REACTIVE_VARIANT: the "#reactive" build also writes the TAA reactive mask (ADR-0143), an
+// GAMUT_REACTIVE_VARIANT: the "#reactive" build also writes the TAA reactive mask (ADR-0143), an
 // R8 second target blended like the colour: how much the resolve should trust this frame here.
-#ifdef VICTUS_REACTIVE
+#ifdef GAMUT_REACTIVE
 layout(location = 1) out vec4 out_reactive;
 #endif
 void main() {
@@ -114,7 +114,7 @@ void main() {
     vec3 rgb = mix(v_color.rgb, u.fog_color.rgb, distance_fog(v_distance));
     vec4 vf = volumetric_fog(gl_FragCoord.xy * u.screen.xy, v_distance, u.volumetric); // ADR-0119
     out_color = vec4(rgb * vf.a + vf.rgb, a);
-#ifdef VICTUS_REACTIVE
+#ifdef GAMUT_REACTIVE
     out_reactive = vec4(1.0, 1.0, 1.0, a); // fast thin streaks: trust this frame where they cover
 #endif
 }

@@ -3,13 +3,13 @@
 // sun while the diffuse body dims slightly (the light the coat reflects no longer reaches it);
 // with clearcoat = 0 the image is exactly the plain metallic-roughness result.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 128;
@@ -39,7 +39,7 @@ struct Shot {
 } // namespace
 
 TEST_CASE("gpu clear coat: a glossy layer adds a sharp highlight over a rough base (ADR-0203)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -97,7 +97,7 @@ TEST_CASE("gpu clear coat: a glossy layer adds a sharp highlight over a rough ba
 // ADR-0248: rectangle area lights shade the clear coat and sheen layers too. Before, a coated or
 // sheen material under an area light rendered exactly like the plain one.
 TEST_CASE("gpu clear coat and sheen: rectangle area lights shade both layers (ADR-0248)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

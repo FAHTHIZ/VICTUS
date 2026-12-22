@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Packed sprite atlases (ADR-0496): .vsheet version 2, Aseprite/TexturePacker JSON import and
 // the skyline rectangle packer.
-#include "victus/animation/animation.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
 #include <random>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 
 namespace {
 
@@ -59,7 +59,7 @@ constexpr std::string_view kTexturePacker = R"({"frames": {
 } // namespace
 
 TEST_CASE("sprite atlas: packed .vsheet frames parse, map to uvs and round-trip") {
-    const auto doc = parse(R"({"format":"victus.spritesheet","version":2,"texture":null,"width":64,"height":32,
+    const auto doc = parse(R"({"format":"gamut.spritesheet","version":2,"texture":null,"width":64,"height":32,
         "pixels_per_unit":16,
         "frames":[{"name":"a","x":0,"y":0,"w":16,"h":32},{"name":"b","x":16,"y":8,"w":32,"h":24,"pivot":[0.5,0]}],
         "clips":{"both":{"frames":["a","b",0],"fps":4},"range":{"from":"a","to":"b"}}})");
@@ -111,16 +111,16 @@ TEST_CASE("sprite atlas: packed .vsheet errors name the problem") {
         REQUIRE_FALSE(s.ok());
         return s.error().message;
     };
-    CHECK(err(R"({"format":"victus.spritesheet","version":1,"width":8,"height":8,"frames":[{"x":0,"y":0,"w":8,"h":8}]})").find("version 2") !=
+    CHECK(err(R"({"format":"gamut.spritesheet","version":1,"width":8,"height":8,"frames":[{"x":0,"y":0,"w":8,"h":8}]})").find("version 2") !=
           std::string::npos);
-    CHECK(err(R"({"format":"victus.spritesheet","version":2,"frames":[{"x":0,"y":0,"w":8,"h":8}]})").find("width") != std::string::npos);
-    CHECK(err(R"({"format":"victus.spritesheet","version":2,"width":8,"height":8,"frames":[{"x":4,"y":0,"w":8,"h":8}]})")
+    CHECK(err(R"({"format":"gamut.spritesheet","version":2,"frames":[{"x":0,"y":0,"w":8,"h":8}]})").find("width") != std::string::npos);
+    CHECK(err(R"({"format":"gamut.spritesheet","version":2,"width":8,"height":8,"frames":[{"x":4,"y":0,"w":8,"h":8}]})")
               .find("outside") != std::string::npos);
-    CHECK(err(R"({"format":"victus.spritesheet","version":2,"width":8,"height":8,"frames":[{"name":"a","x":0,"y":0,"w":4,"h":4},{"name":"a","x":4,"y":0,"w":4,"h":4}]})")
+    CHECK(err(R"({"format":"gamut.spritesheet","version":2,"width":8,"height":8,"frames":[{"name":"a","x":0,"y":0,"w":4,"h":4},{"name":"a","x":4,"y":0,"w":4,"h":4}]})")
               .find("twice") != std::string::npos);
-    CHECK(err(R"({"format":"victus.spritesheet","version":2,"width":8,"height":8,"frames":[{"x":0,"y":0,"w":4,"h":4}],"clips":{"c":{"frames":["nope"]}}})")
+    CHECK(err(R"({"format":"gamut.spritesheet","version":2,"width":8,"height":8,"frames":[{"x":0,"y":0,"w":4,"h":4}],"clips":{"c":{"frames":["nope"]}}})")
               .find("frame name") != std::string::npos);
-    CHECK(err(R"({"format":"victus.spritesheet","version":3,"columns":1,"rows":1})").find("version") != std::string::npos);
+    CHECK(err(R"({"format":"gamut.spritesheet","version":3,"columns":1,"rows":1})").find("version") != std::string::npos);
 }
 
 TEST_CASE("sprite atlas: Aseprite JSON import keeps rects, tags, directions and durations") {

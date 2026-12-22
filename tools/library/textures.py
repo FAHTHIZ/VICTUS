@@ -1,4 +1,4 @@
-"""Procedural, tileable PBR texture sets for the VICTUS Library props (ADR-0280).
+"""Procedural, tileable PBR texture sets for the Gamut Library props (ADR-0280).
 
 Every set is generated from a fixed seed with numpy, so a rebuild is reproducible:
 

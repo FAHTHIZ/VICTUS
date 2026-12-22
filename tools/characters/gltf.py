@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic glTF 2.0 binary (GLB) writer for the VICTUS character pipeline (ADR-0179).
+"""Deterministic glTF 2.0 binary (GLB) writer for the Gamut character pipeline (ADR-0179).
 
 Supports what the characters need and nothing else: node trees, skins, skinned triangle meshes
 with several primitives (one per material), explicit normals/tangents/UVs, sparse morph targets,
@@ -21,7 +21,7 @@ TYPES = {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}
 
 class Writer:
     def __init__(self):
-        self.j = {"asset": {"version": "2.0", "generator": "VICTUS character pipeline (tools/characters)"},
+        self.j = {"asset": {"version": "2.0", "generator": "Gamut character pipeline (tools/characters)"},
                   "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "materials": [],
                   "textures": [], "images": [], "samplers": [], "skins": [], "animations": [],
                   "accessors": [], "bufferViews": [], "buffers": []}
@@ -227,7 +227,7 @@ def quat_from_matrix(R):
 
 
 def to_gl(p):
-    """VICTUS authoring (Z up, -Y forward) -> glTF (Y up, +Z forward)."""
+    """Gamut authoring (Z up, -Y forward) -> glTF (Y up, +Z forward)."""
     p = np.asarray(p, float)
     return np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)
 

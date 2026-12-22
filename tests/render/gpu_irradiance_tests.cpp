@@ -2,18 +2,18 @@
 // Irradiance volumes (ADR-0056): probe grid layout and interpolation on the CPU, baking from scene
 // captures (direct light and extra bounces), and lit surfaces taking diffuse light from the volume.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/render/irradiance_bake.hpp"
-#include "victus/render/irradiance_volume.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/render/irradiance_bake.hpp"
+#include "gamut/render/irradiance_volume.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 SphericalHarmonics9 constant_sh(math::Vec3 radiance) {
@@ -56,7 +56,7 @@ TEST_CASE("irradiance grid: probe positions, counts and sanitizing") {
 }
 
 TEST_CASE("gpu: irradiance volume interpolates valid probes and falls back elsewhere") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     IrradianceGrid g;
     g.bounds = {{0, 0, 0}, {2, 2, 2}};
     g.counts = {2, 2, 2};
@@ -133,7 +133,7 @@ IrradianceGrid room_grid() {
 } // namespace
 
 TEST_CASE("gpu: baked probes see the glowing floor below and later passes add a bounce") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -175,7 +175,7 @@ TEST_CASE("gpu: baked probes see the glowing floor below and later passes add a 
 }
 
 TEST_CASE("gpu: lit surfaces inside the volume take diffuse light from its probes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -247,7 +247,7 @@ TEST_CASE("gpu: lit surfaces inside the volume take diffuse light from its probe
 }
 
 TEST_CASE("gpu: IrradianceVolume components bake progressively and rebake on change") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     runtime::GpuAssetCache cache(ctx, nullptr);
@@ -326,7 +326,7 @@ TEST_CASE("gpu: IrradianceVolume components bake progressively and rebake on cha
 }
 
 TEST_CASE("gpu: dynamic refresh follows a lighting change and stays bounded with feedback") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -368,7 +368,7 @@ TEST_CASE("gpu: dynamic refresh follows a lighting change and stays bounded with
 }
 
 TEST_CASE("gpu: dynamic IrradianceVolume components follow emissive changes on High only") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     runtime::GpuAssetCache cache(ctx, nullptr);

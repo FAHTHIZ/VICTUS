@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC Groom (ADR-0367): guides, render strands, LOD, regions and .vgroom.
-#include "victus/groom/groom.hpp"
+// Gamut MIMIC Groom (ADR-0367): guides, render strands, LOD, regions and .vgroom.
+#include "gamut/groom/groom.hpp"
 
 #include <doctest.h>
 
 #include <chrono>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::groom;
+using namespace gamut;
+using namespace gamut::groom;
 using math::Quat;
 using math::Vec3;
 using math::Vec4;
@@ -276,8 +276,8 @@ TEST_CASE("groom: invalid input is reported") {
     g.layers[0] = *hair;
     g.layers[0].guides[2].points[1].x = NAN;
     CHECK_FALSE(validate(g).ok());
-    CHECK_FALSE(from_json(json::parse("{\"format\":\"victus.groom\",\"version\":2,\"layers\":[]}").value()).ok());
-    CHECK_FALSE(from_json(json::parse("{\"format\":\"victus.groom\",\"version\":1,\"layers\":[{\"name\":\"x\",\"region\":\"fur\"}]}").value()).ok());
+    CHECK_FALSE(from_json(json::parse("{\"format\":\"gamut.groom\",\"version\":2,\"layers\":[]}").value()).ok());
+    CHECK_FALSE(from_json(json::parse("{\"format\":\"gamut.groom\",\"version\":1,\"layers\":[{\"name\":\"x\",\"region\":\"fur\"}]}").value()).ok());
 }
 
 TEST_CASE("groom: deforming a full scalp stays within a frame budget") {

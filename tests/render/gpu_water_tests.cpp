@@ -3,20 +3,20 @@
 // absorption, depth occlusion, frustum culling, the underwater view and the Water component
 // through runtime extraction.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/water.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/water.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <memory>
 #include <optional>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -102,7 +102,7 @@ int red_minus_blue(std::uint32_t c) { return static_cast<int>(channel(c, 0)) - s
 } // namespace
 
 TEST_CASE("gpu water: refracts and tints the floor below, clarity controls absorption") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -129,7 +129,7 @@ TEST_CASE("gpu water: refracts and tints the floor below, clarity controls absor
 }
 
 TEST_CASE("gpu water: occluded by geometry in front, culled outside the frustum, visible from below") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -181,7 +181,7 @@ TEST_CASE("gpu water: occluded by geometry in front, culled outside the frustum,
 }
 
 TEST_CASE("gpu water: Water components render through runtime extraction") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     auto sr = SceneRenderer::create(ctx);
@@ -229,7 +229,7 @@ TEST_CASE("gpu water: Water components render through runtime extraction") {
 }
 
 TEST_CASE("gpu water: screen-space reflections mirror objects above the surface (ADR-0196)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -309,7 +309,7 @@ TEST_CASE("gpu water: screen-space reflections mirror objects above the surface 
 }
 
 TEST_CASE("gpu water: planar reflections mirror objects off screen and clip what is under water (ADR-0260)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -422,7 +422,7 @@ TEST_CASE("gpu water: planar reflections mirror objects off screen and clip what
 }
 
 TEST_CASE("gpu water: render layers keep a mesh out of the main view or out of reflections (ADR-0282)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -508,7 +508,7 @@ TEST_CASE("gpu water: render layers keep a mesh out of the main view or out of r
 }
 
 TEST_CASE("gpu water: FFT ocean displaces the grid from the uploaded tile and reuses it (ADR-0261)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -582,7 +582,7 @@ TEST_CASE("gpu water: FFT ocean displaces the grid from the uploaded tile and re
 }
 
 TEST_CASE("gpu water: spectrum Water components render their ocean through runtime extraction (ADR-0261)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     auto sr = SceneRenderer::create(ctx);
@@ -687,7 +687,7 @@ int count_dominant(const Shot& s, int ch, int min_value = 60) {
 } // namespace
 
 TEST_CASE("gpu mirror: reflects what is behind the camera, honours render layers and falls back (ADR-0282)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -754,7 +754,7 @@ TEST_CASE("gpu mirror: reflects what is behind the camera, honours render layers
 }
 
 TEST_CASE("gpu mirror: many submitted mirrors draw the nearest ones in view (ADR-0282)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -788,7 +788,7 @@ TEST_CASE("gpu mirror: many submitted mirrors draw the nearest ones in view (ADR
 }
 
 TEST_CASE("gpu mirror: local lights outside the main view light the reflection (ADR-0282)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -823,7 +823,7 @@ TEST_CASE("gpu mirror: local lights outside the main view light the reflection (
 }
 
 TEST_CASE("gpu mirror: Mirror components render through runtime extraction (ADR-0282)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     auto sr = SceneRenderer::create(ctx);
@@ -872,7 +872,7 @@ TEST_CASE("gpu mirror: Mirror components render through runtime extraction (ADR-
 }
 
 TEST_CASE("gpu peripheral visibility: hidden when looked at, dithered in towards the edge of view (ADR-0284)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

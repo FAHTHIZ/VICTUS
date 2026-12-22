@@ -3,15 +3,15 @@
 // in the base colour, normals, roughness and metallic views (exposure, tone mapping and bloom are
 // bypassed), and lighting only lights a red surface as grey.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 #include <string>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 96, H = 64;
@@ -23,7 +23,7 @@ int srgb8(float linear) {
 } // namespace
 
 TEST_CASE("gpu debug views: base colour, normals, roughness, metallic and lighting only (ADR-0567)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

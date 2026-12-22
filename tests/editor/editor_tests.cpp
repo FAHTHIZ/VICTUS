@@ -3,29 +3,29 @@
 // GPU (projects from templates, viewport rendering, picking, create/delete/duplicate/reparent
 // with undo, play mode isolation, save and reopen).
 #include "../render/gpu_fixture.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/core/process.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/editor/undo.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/core/process.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/editor/undo.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/scene/prefab.hpp"
 
-#include "victus/render/image.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/net/net.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/project/starter_materials.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/graph/material_graph.hpp"
-#include "victus/script/script.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/particles/effects.hpp"
-#include "victus/particles/particles.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/project/starter_materials.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/graph/material_graph.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/particles/effects.hpp"
+#include "gamut/particles/particles.hpp"
 #include <limits>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -38,16 +38,16 @@
 #include <filesystem>
 #include <set>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 namespace sfs = std::filesystem;
 
 namespace {
 sfs::path temp_dir(const char* tag) {
-    return sfs::temp_directory_path() / (std::string("victus_ed_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
+    return sfs::temp_directory_path() / (std::string("gamut_ed_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
 }
 } // namespace
 
@@ -179,7 +179,7 @@ int diff(std::uint32_t a, std::uint32_t b) {
 } // namespace
 
 TEST_CASE("editor: 3D project workflow end to end") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     h.frames(2); // launcher
@@ -307,7 +307,7 @@ TEST_CASE("editor: 3D project workflow end to end") {
     const auto caps = h.ed->captures();
     REQUIRE(caps.size() == 1);
     CHECK(caps[0] == h.ed->last_capture());
-    CHECK(caps[0].parent_path() == h.dir / "Game" / ".victus" / "captures");
+    CHECK(caps[0].parent_path() == h.dir / "Game" / ".gamut" / "captures");
     {
         auto cap = gameplay::Capture::load(caps[0]);
         REQUIRE(cap);
@@ -369,7 +369,7 @@ TEST_CASE("editor: 3D project workflow end to end") {
 }
 
 TEST_CASE("editor: 2D and simulation templates render in their modes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Platformer", "Platformer", "2d").ok());
@@ -402,7 +402,7 @@ TEST_CASE("editor: 2D and simulation templates render in their modes") {
 }
 
 TEST_CASE("editor: rendering quality selector applies, persists and reopens") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Quality", "Quality", "3d").ok());
@@ -430,7 +430,7 @@ TEST_CASE("editor: rendering quality selector applies, persists and reopens") {
 }
 
 TEST_CASE("editor: overdraw view toggles the viewport debug view without touching the project") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Overdraw", "Overdraw", "3d").ok());
@@ -453,7 +453,7 @@ TEST_CASE("editor: overdraw view toggles the viewport debug view without touchin
 }
 
 TEST_CASE("editor: input actions panel edits, captures bindings and saves the project") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     CHECK(h.ed->input_map() == nullptr);
@@ -472,7 +472,7 @@ TEST_CASE("editor: input actions panel edits, captures bindings and saves the pr
     CHECK_FALSE(h.ed->set_input_map(dup).ok());
     CHECK(*h.ed->input_map() == gameplay::default_input_map());
 
-    // Listen: the next key goes to the action and is saved to victus.project.
+    // Listen: the next key goes to the action and is saved to gamut.project.
     gameplay::ManualInput in;
     h.ed->begin_binding_capture("jump");
     CHECK(h.ed->capturing_binding());
@@ -518,7 +518,7 @@ TEST_CASE("editor: input actions panel edits, captures bindings and saves the pr
 }
 
 TEST_CASE("editor: assets changed on disk are hot-reloaded without a manual reimport") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Hot", "Hot", "3d").ok());
@@ -552,7 +552,7 @@ TEST_CASE("editor: assets changed on disk are hot-reloaded without a manual reim
 }
 
 TEST_CASE("editor: prefabs are created, instantiated, overridden, applied, reverted and hot-reloaded") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Pfb", "Pfb", "3d").ok());
@@ -678,7 +678,7 @@ TEST_CASE("editor: prefabs are created, instantiated, overridden, applied, rever
 }
 
 TEST_CASE("editor: deleting a prefab part keeps it deleted through updates, undo and Restore (ADR-0478)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Del", "Del", "3d").ok());
@@ -734,7 +734,7 @@ TEST_CASE("editor: deleting a prefab part keeps it deleted through updates, undo
 }
 
 TEST_CASE("editor: nested prefabs and variants stay linked, apply/revert at each level, cycles are refused") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Nest", "Nest", "3d").ok());
@@ -941,7 +941,7 @@ struct JoiningPlayer {
 } // namespace
 
 TEST_CASE("editor: play as host, a player joins over UDP and the Network window inspects replication") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Arena", "Arena", "multiplayer").ok());
@@ -1073,7 +1073,7 @@ TEST_CASE("editor: play as host, a player joins over UDP and the Network window 
 }
 
 TEST_CASE("editor: in-editor clients join the hosted session and the view switches which player is driven") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Arena", "Arena", "multiplayer").ok());
@@ -1181,7 +1181,7 @@ TEST_CASE("editor: in-editor clients join the hosted session and the view switch
 }
 
 TEST_CASE("editor: materials are created from a selection, edited, assigned with undo and hot-reloaded") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Mat", "Mat", "3d").ok());
@@ -1453,7 +1453,7 @@ TEST_CASE("editor: materials are created from a selection, edited, assigned with
 }
 
 TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "MatUndo", "MatUndo", "3d").ok());
@@ -1566,7 +1566,7 @@ TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13
 }
 
 TEST_CASE("editor: tile sets are created from textures and painted in the viewport with undo per stroke") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Tiles", "Tiles", "2d").ok());
@@ -1749,7 +1749,7 @@ float gizmo_length(editor::Editor& ed, math::Vec3 p) {
 } // namespace
 
 TEST_CASE("editor: transform gizmo moves, rotates and scales the selection with undo, snapping and cancel") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Gizmo", "Gizmo", "3d").ok());
@@ -1898,7 +1898,7 @@ TEST_CASE("editor: transform gizmo moves, rotates and scales the selection with 
 }
 
 TEST_CASE("editor: transform gizmo works in 2D scenes on the XY plane") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Gizmo2D", "Gizmo2D", "2d").ok());
@@ -1965,14 +1965,14 @@ TEST_CASE("editor: thumbnail camera frames the whole box") {
 }
 
 TEST_CASE("editor: asset thumbnails render models, materials and prefabs and refresh on change") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Thumbs", "Thumbs", "3d").ok());
     editor::Editor& ed = *h.ed;
     REQUIRE(ed.thumbnails() != nullptr);
     auto& db = *ed.assets();
-    const auto* robot = db.find_path("models/characters/victus_orion.glb");
+    const auto* robot = db.find_path("models/characters/gamut_orion.glb");
     const auto* ground = db.find_path("materials/ground.vmat");
     const auto* energy = db.find_path("materials/energy_cube.vmat");
     const auto* crate = db.find_path("prefabs/crate.vprefab");
@@ -2075,7 +2075,7 @@ TEST_CASE("editor: asset thumbnails render models, materials and prefabs and ref
 }
 
 TEST_CASE("editor: assets panel draws list and grid views with thumbnails") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "ThumbsUi", "ThumbsUi", "3d").ok());
@@ -2093,7 +2093,7 @@ TEST_CASE("editor: assets panel draws list and grid views with thumbnails") {
 }
 
 TEST_CASE("editor: visual script graphs are created, edited with undo, saved and run in play mode") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Graphs", "Graphs", "3d").ok());
@@ -2232,7 +2232,7 @@ TEST_CASE("editor: visual script graphs are created, edited with undo, saved and
 }
 
 TEST_CASE("editor: graph debugging highlights running nodes and the failing node while playing") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "GraphDebug", "GraphDebug", "3d").ok());
@@ -2290,7 +2290,7 @@ TEST_CASE("editor: graph debugging highlights running nodes and the failing node
 }
 
 TEST_CASE("editor: profiler window reports frame percentiles, scopes and records a trace") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Prof", "Prof", "3d").ok());
@@ -2323,7 +2323,7 @@ TEST_CASE("editor: profiler window reports frame percentiles, scopes and records
     CHECK_FALSE(h.ed->recording_profile_trace());
     const auto trace = h.ed->last_profile_trace();
     REQUIRE_FALSE(trace.empty());
-    CHECK(trace.parent_path() == h.ed->project()->root() / ".victus" / "profiles");
+    CHECK(trace.parent_path() == h.ed->project()->root() / ".gamut" / "profiles");
     auto text = fs::read_text(trace);
     REQUIRE(text);
     auto parsed = json::parse(*text);
@@ -2334,7 +2334,7 @@ TEST_CASE("editor: profiler window reports frame percentiles, scopes and records
 }
 
 TEST_CASE("editor: profiler memory snapshots list assets, compare captures and save JSON (ADR-0565)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Mem", "Mem", "3d").ok());
@@ -2362,7 +2362,7 @@ TEST_CASE("editor: profiler memory snapshots list assets, compare captures and s
 
     auto saved = h.ed->save_memory_snapshot(1);
     REQUIRE(saved);
-    CHECK(saved->parent_path() == h.ed->project()->root() / ".victus" / "profiles");
+    CHECK(saved->parent_path() == h.ed->project()->root() / ".gamut" / "profiles");
     auto text = fs::read_text(*saved);
     REQUIRE(text);
     auto parsed = json::parse(*text);
@@ -2392,7 +2392,7 @@ TEST_CASE("editor: fuzzy matching ranks word starts and contiguous runs") {
 }
 
 TEST_CASE("editor: command palette finds and runs actions, scenes, assets and entities") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Cmds", "Cmds", "3d").ok());
@@ -2446,7 +2446,7 @@ TEST_CASE("editor: command palette finds and runs actions, scenes, assets and en
 }
 
 TEST_CASE("editor: a fatal error (GPU device lost) autosaves unsaved edits for recovery") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Fatal", "Fatal", "3d").ok());
@@ -2474,7 +2474,7 @@ TEST_CASE("editor: a fatal error (GPU device lost) autosaves unsaved edits for r
 }
 
 TEST_CASE("editor: File > Previous Versions lists earlier saves and restores one") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Versions", "Versions", "3d").ok());
@@ -2515,8 +2515,8 @@ TEST_CASE("editor: File > Previous Versions lists earlier saves and restores one
     CHECK(h.ed->scene_versions_open());
 }
 
-TEST_CASE("editor: Previous Versions restores prefabs and victus.project (ADR-0461)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+TEST_CASE("editor: Previous Versions restores prefabs and gamut.project (ADR-0461)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "MoreVersions", "MoreVersions", "3d").ok());
@@ -2529,15 +2529,15 @@ TEST_CASE("editor: Previous Versions restores prefabs and victus.project (ADR-04
     REQUIRE(h.ed->project()->save().ok());
     h.ed->project()->settings().name = "Renamed Twice";
     REQUIRE(h.ed->project()->save().ok());
-    const auto pv = h.ed->file_versions("victus.project");
+    const auto pv = h.ed->file_versions("gamut.project");
     REQUIRE(pv.size() >= 2);
     CHECK(pv[0].valid);
     CHECK(pv[0].entities == 0);
-    REQUIRE(h.ed->restore_file_version("victus.project", 1).ok());
+    REQUIRE(h.ed->restore_file_version("gamut.project", 1).ok());
     CHECK(h.ed->project()->settings().name == "Renamed Once");
-    REQUIRE(h.ed->restore_file_version("victus.project", 1).ok()); // undo the restore
+    REQUIRE(h.ed->restore_file_version("gamut.project", 1).ok()); // undo the restore
     CHECK(h.ed->project()->settings().name == "Renamed Twice");
-    CHECK_FALSE(h.ed->restore_file_version("victus.project", 9).ok());
+    CHECK_FALSE(h.ed->restore_file_version("gamut.project", 9).ok());
     CHECK_FALSE(h.ed->restore_file_version("textures/nope.png", 1).ok());
 
     // A prefab saved twice: restoring version 1 updates its instance in the scene.
@@ -2557,7 +2557,7 @@ TEST_CASE("editor: Previous Versions restores prefabs and victus.project (ADR-04
     CHECK(prefab_versions[0].entities >= 1);
     const auto files = h.ed->versioned_files();
     CHECK(std::any_of(files.begin(), files.end(), [](const editor::VersionedFile& f) { return f.path == "prefabs/crate.vprefab"; }));
-    CHECK(std::any_of(files.begin(), files.end(), [](const editor::VersionedFile& f) { return f.path == "victus.project"; }));
+    CHECK(std::any_of(files.begin(), files.end(), [](const editor::VersionedFile& f) { return f.path == "gamut.project"; }));
     CHECK(files.front().path == h.ed->scene_path());
     // Unsaved scene edits block a prefab restore (it rewrites instances).
     (void)h.ed->create_entity(editor::Primitive::Sphere);
@@ -2580,7 +2580,7 @@ TEST_CASE("editor: Previous Versions restores prefabs and victus.project (ADR-04
 }
 
 TEST_CASE("editor: unsaved edits are autosaved and recovered after a crash") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Auto", "Auto", "3d").ok());
@@ -2588,7 +2588,7 @@ TEST_CASE("editor: unsaved edits are autosaved and recovered after a crash") {
     h.frames(1);
     const std::string scene = h.ed->scene_path();
     const auto copy = h.ed->autosave_path(scene);
-    CHECK(copy.parent_path() == h.ed->project()->root() / ".victus" / "autosave");
+    CHECK(copy.parent_path() == h.ed->project()->root() / ".gamut" / "autosave");
     const std::size_t base = saved_entities(h.ed->edit_scene());
     CHECK_FALSE(h.ed->recovery_available());
 
@@ -2678,7 +2678,7 @@ TEST_CASE("editor: merge_edit applies only the fields changed on the primary") {
 }
 
 TEST_CASE("editor: range, box and multi-entity editing of the selection") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Multi", "Multi", "3d").ok());
@@ -2735,7 +2735,7 @@ TEST_CASE("editor: range, box and multi-entity editing of the selection") {
 }
 
 TEST_CASE("editor: material graphs are created, edited on the canvas and shade the open material") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "MatGraph", "MatGraph", "3d").ok());
@@ -2815,7 +2815,7 @@ TEST_CASE("editor: material graphs are created, edited on the canvas and shade t
 }
 
 TEST_CASE("editor: terrain is created as an asset and entity, collides in play mode and undoes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Land", "Land", "3d").ok());
@@ -2857,7 +2857,7 @@ TEST_CASE("editor: terrain is created as an asset and entity, collides in play m
 }
 
 TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are written on save") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Sculpt", "Sculpt", "3d").ok());
@@ -2989,7 +2989,7 @@ TEST_CASE("editor: terrain strokes sculpt and paint, undo and redo, and are writ
 }
 
 TEST_CASE("editor: play sessions run behaviour trees and expose them to the AI debugger") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Brains", "Brains", "3d").ok());
@@ -3030,7 +3030,7 @@ TEST_CASE("editor: play sessions run behaviour trees and expose them to the AI d
 }
 
 TEST_CASE("editor: the Animation window previews and drives animation controllers") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Anim", "Anim", "3d").ok());
@@ -3057,7 +3057,7 @@ TEST_CASE("editor: the Animation window previews and drives animation controller
     CHECK(ed.animation_preview_target() == robot);
     auto lines = ed.animation_debug_lines(robot);
     REQUIRE_FALSE(lines.empty());
-    CHECK(lines[0] == "controller anim/characters/victus_locomotion.vanim state Locomotion time 0.00");
+    CHECK(lines[0] == "controller anim/characters/gamut_locomotion.vanim state Locomotion time 0.00");
     CHECK(std::find(lines.begin(), lines.end(), "weight Idle 1.00") != lines.end());
     CHECK(std::find(lines.begin(), lines.end(), "param speed float = 0.00") != lines.end());
     REQUIRE(ed.set_animation_parameter(robot, "speed", 5.0f));
@@ -3128,7 +3128,7 @@ TEST_CASE("editor: the Animation window previews and drives animation controller
 }
 
 TEST_CASE("editor: the sequencer panel edits, previews, records and saves sequences") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Cine", "Cine", "3d").ok());
@@ -3276,8 +3276,8 @@ TEST_CASE("editor: the sequencer panel edits, previews, records and saves sequen
     CHECK(door_pos() == math::Vec3{1, 0, 0});
 }
 
-TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+TEST_CASE("editor: Sequencer Export Video runs gamut run --video (ADR-0462)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Clip", "Clip", "3d").ok());
@@ -3289,11 +3289,11 @@ TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
     REQUIRE(path.ok());
     REQUIRE(ed.open_sequence(*path).ok());
 
-    auto cmd = ed.video_export_command(Opts{.output = "build/videos/intro.mp4", .fps = 30, .cli = "victus-cli"});
+    auto cmd = ed.video_export_command(Opts{.output = "build/videos/intro.mp4", .fps = 30, .cli = "gamut-cli"});
     REQUIRE(cmd.ok());
     const std::vector<std::string>& a = *cmd;
     REQUIRE(a.size() >= 11);
-    CHECK(a[0] == "victus-cli");
+    CHECK(a[0] == "gamut-cli");
     CHECK(a[1] == "run");
     CHECK(a[3] == "--scene");
     CHECK(a[4] == ed.scene_path());
@@ -3326,8 +3326,8 @@ TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
         }
         ed.poll_video_export();
     };
-    // A stand-in for the victus CLI that writes the file it is given, as a recording would.
-    const fs::Path fake = h.dir / "fake_victus.sh";
+    // A stand-in for the gamut CLI that writes the file it is given, as a recording would.
+    const fs::Path fake = h.dir / "fake_gamut.sh";
     {
         std::ofstream f(fake);
         f << "#!/bin/sh\necho \"recording $6 frames\"\nprintf 'video' > \"$8\"\necho done\n";
@@ -3342,7 +3342,7 @@ TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
     CHECK(ed.video_export_status().starts_with("Exported "));
     CHECK(std::filesystem::exists(ed.project()->root() / "build" / "videos" / "intro.mp4"));
     // A recorder that fails (e.g. no ffmpeg) is reported with its last line.
-    const fs::Path bad = h.dir / "bad_victus.sh";
+    const fs::Path bad = h.dir / "bad_gamut.sh";
     {
         std::ofstream f(bad);
         f << "#!/bin/sh\necho 'error: ffmpeg was not found'\nexit 1\n";
@@ -3361,7 +3361,7 @@ TEST_CASE("editor: Sequencer Export Video runs victus run --video (ADR-0462)") {
 }
 
 TEST_CASE("editor: sequencer multi-key and box selection (ADR-0464)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "MultiKey", "MultiKey", "3d").ok());
@@ -3436,7 +3436,7 @@ TEST_CASE("editor: sequencer multi-key and box selection (ADR-0464)") {
 }
 
 TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "KeyClipboard", "KeyClipboard", "3d").ok());
@@ -3534,7 +3534,7 @@ TEST_CASE("editor: sequencer copy, paste and scale of a key selection (ADR-0480)
 }
 
 TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Curves", "Curves", "3d").ok());
@@ -3691,7 +3691,7 @@ TEST_CASE("editor: the sequencer curve editor edits tangents and property tracks
 }
 
 TEST_CASE("editor: New Scene keeps the HDR sky its sun is calibrated for, or a default sun without it (ADR-0242)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     const auto count_env = [](scene::Scene& s, gameplay::EnvironmentComponent* out) {
@@ -3745,7 +3745,7 @@ TEST_CASE("editor: New Scene keeps the HDR sky its sun is calibrated for, or a d
 }
 
 TEST_CASE("editor: particle effects preview in edit mode without touching the scene (ADR-0484)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "EffectPreview", "EffectPreview", "3d").ok());
@@ -3883,7 +3883,7 @@ TEST_CASE("editor: particle effects preview in edit mode without touching the sc
 }
 
 TEST_CASE("editor: effect preview scrubs deterministically to any time (ADR-0485)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "EffectScrub", "EffectScrub", "3d").ok());
@@ -3930,7 +3930,7 @@ TEST_CASE("editor: effect preview scrubs deterministically to any time (ADR-0485
 }
 
 TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Step", "Step", "3d").ok());
@@ -3983,7 +3983,7 @@ TEST_CASE("editor: Play > Step Frame and Time Scale (audit E9)") {
 }
 
 TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Lang", "Lang", "3d").ok());
@@ -4024,7 +4024,7 @@ TEST_CASE("editor: Play > Language and pseudo-localization (ADR-0561, audit S4)"
 }
 
 TEST_CASE("editor: String Tables export a CSV sheet and import translations as one undo step (ADR-0566)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Sheet", "Sheet", "3d").ok());
@@ -4075,7 +4075,7 @@ TEST_CASE("editor: String Tables export a CSV sheet and import translations as o
 }
 
 TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, audit S3)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Strings", "Strings", "3d").ok());
@@ -4157,7 +4157,7 @@ TEST_CASE("editor: String Tables window edits translations with undo (ADR-0562, 
 }
 
 TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Clip", "Clip", "3d").ok());
@@ -4182,7 +4182,7 @@ TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
     CHECK(ed.component_clipboard_type() == "Light");
     CHECK(ed.can_paste_component(b, "Light"));
     CHECK_FALSE(ed.can_paste_component(b, "Transform"));
-    CHECK(std::string(ImGui::GetClipboardText()).find("\"victus_component\":\"Light\"") != std::string::npos);
+    CHECK(std::string(ImGui::GetClipboardText()).find("\"gamut_component\":\"Light\"") != std::string::npos);
 
     const auto undo_before = ed.undo_stack().size();
     REQUIRE(ed.paste_component(b).ok());
@@ -4229,7 +4229,7 @@ TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
 }
 
 TEST_CASE("editor: terrain heightmap import and export round trip with undo (audit T1)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Heights", "Heights", "3d").ok());
@@ -4297,7 +4297,7 @@ TEST_CASE("editor: terrain heightmap import and export round trip with undo (aud
 }
 
 TEST_CASE("editor: Hair panel grows hair on a character's head, edits it in undo steps and reports its cost (ADR-0568)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Hair", "Hair", "3d").ok());
@@ -4370,7 +4370,7 @@ TEST_CASE("editor: Hair panel grows hair on a character's head, edits it in undo
 }
 
 TEST_CASE("editor: Face panel sets emotions, previews reactions and lines live, and the preview leaves no trace (ADR-0569)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Face", "Face", "3d").ok());
@@ -4439,7 +4439,7 @@ TEST_CASE("editor: Face panel sets emotions, previews reactions and lines live, 
 }
 
 TEST_CASE("editor: Navigation panel makes ground walkable, tunes the agent size in undo steps and tests paths (ADR-0570)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Nav", "Nav", "3d").ok());
@@ -4515,7 +4515,7 @@ TEST_CASE("editor: Navigation panel makes ground walkable, tunes the agent size 
 }
 
 TEST_CASE("editor: Physics panel makes objects physical in one undo step and explains what will not behave (ADR-0571)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Phys", "Phys", "3d").ok());
@@ -4585,7 +4585,7 @@ TEST_CASE("editor: Physics panel makes objects physical in one undo step and exp
 }
 
 TEST_CASE("editor: Gameplay panel edits game rules, tags and attributes in undo steps and round-trips definitions (ADR-0573)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Gp", "Gp", "3d").ok());
@@ -4655,7 +4655,7 @@ TEST_CASE("editor: Gameplay panel edits game rules, tags and attributes in undo 
 }
 
 TEST_CASE("editor: Version Control panel starts git, summarises scene changes, commits, pulls and discards (ADR-0580, audit V1)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     if (!process::find_executable("git")) {
         MESSAGE("git not on PATH; skipped");
         return;
@@ -4684,7 +4684,7 @@ TEST_CASE("editor: Version Control panel starts git, summarises scene changes, c
     git(root, {"config", "user.name", "Studio Test"});
     git(root, {"config", "user.email", "studio@example.invalid"});
     git(root, {"config", "commit.gpgsign", "false"});
-    CHECK(git(root, {"config", "merge.victus.driver"}).find("merge %O %A %B") != std::string::npos);
+    CHECK(git(root, {"config", "merge.gamut.driver"}).find("merge %O %A %B") != std::string::npos);
     REQUIRE(ed.vcs_refresh().ok());
     CHECK_FALSE(ed.vcs()->files.empty());
     h.frames(2); // draws the file list
@@ -4763,7 +4763,7 @@ TEST_CASE("editor: Version Control panel starts git, summarises scene changes, c
 }
 
 TEST_CASE("editor: Frame Debugger lists the viewport's render passes and captures a pass's colour target (ADR-0581, audit D2)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     auto& ed = *h.ed;
@@ -4820,7 +4820,7 @@ TEST_CASE("editor: Frame Debugger lists the viewport's render passes and capture
 }
 
 TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked and persist (ADR-0582, audit E3)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     auto& ed = *h.ed;
@@ -4896,7 +4896,7 @@ TEST_CASE("editor: keyboard shortcuts can be rebound, recorded, conflict-checked
 }
 
 TEST_CASE("editor: Play > Play From Here starts with the player at the camera target (audit E9)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "FromHere", "FromHere", "3d").ok());

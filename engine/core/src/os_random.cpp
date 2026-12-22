@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/os_random.hpp"
+#include "gamut/core/os_random.hpp"
 
 #include <cerrno>
 
@@ -18,7 +18,7 @@
 #    include <sys/random.h>
 #endif
 
-namespace victus {
+namespace gamut {
 
 Status os_random_bytes(std::span<std::uint8_t> out) {
 #if defined(_WIN32)
@@ -40,4 +40,4 @@ Status os_random_bytes(std::span<std::uint8_t> out) {
     return {};
 }
 
-} // namespace victus
+} // namespace gamut

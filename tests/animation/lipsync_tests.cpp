@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Lip sync (ADR-0349): text to phonemes, timing, voice analysis and alignment, coarticulation,
 // and the LipSync component writing ARKit and viseme_* blend shapes over the animated face.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/lipsync.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/lipsync.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <numbers>
 #include <string>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using scene::Entity;
 using scene::Scene;
 

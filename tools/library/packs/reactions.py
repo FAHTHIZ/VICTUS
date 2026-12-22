@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS Library pack: Hit Reactions and Collisions (ADR-0279).
+"""Gamut Library pack: Hit Reactions and Collisions (ADR-0279).
 
 Reactions are generated from the physics of the hit rather than hand-keyed one by one: an
 impulse direction (where the hit comes from), a body region (head, chest, gut, legs) and a

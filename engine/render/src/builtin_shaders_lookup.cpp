@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/builtin_shaders.hpp"
+#include "gamut/render/builtin_shaders.hpp"
 
 #include <format>
 
-namespace victus::render {
+namespace gamut::render {
 
 const BuiltinShader* find_builtin_shader(std::string_view name) noexcept {
     for (const auto& s : builtin_shaders())
@@ -50,4 +50,4 @@ Result<rhi::ComputePipelineHandle> create_builtin_compute_pipeline(rhi::Device& 
     return device.create_compute_pipeline(d);
 }
 
-} // namespace victus::render
+} // namespace gamut::render

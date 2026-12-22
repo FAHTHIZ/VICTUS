@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline preview renderer for the Vix GLB (ADR-0341): numpy only, no GPU, no Blender.
 
-    python3 tools/library/vix_preview.py library/characters/victus_vix.glb out.png [CLIP@SECONDS]
+    python3 tools/library/vix_preview.py library/characters/gamut_vix.glb out.png [CLIP@SECONDS]
 
 It reads the GLB back (so the previews show what the file really contains), poses it with the
 glTF animation samplers, and rasterises it with a z-buffer: GGX specular with a clearcoat layer,
 a studio environment, a shadow map from the key light, emissive glow with bloom and an ACES-style
 tone curve, rendered at twice the size and downsampled. It is a preview tool, not the engine's
-renderer: lighting is close to, but not the same as, VICTUS Studio's.
+renderer: lighting is close to, but not the same as, Gamut Studio's.
 """
 from __future__ import annotations
 

@@ -1,56 +1,60 @@
 # Brand
 
-This page describes the VICTUS name, mark, colours and how to use them. All brand files are plain SVG with no fonts, scripts or external images, and are licensed with the repository (Apache-2.0). They live in [`assets/brand/`](../assets/brand/).
+This page describes the Gamut name, mark, colours and how to use them. All brand files are plain SVG with no fonts, scripts or external images, and are licensed with the repository (Apache-2.0). They live in [`assets/brand/`](../assets/brand/).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/victus-logo-dark.svg">
-    <img src="../assets/brand/victus-logo-light.svg" alt="VICTUS logo" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/gamut-logo-dark.svg">
+    <img src="../assets/brand/gamut-logo-light.svg" alt="Gamut logo" width="420">
   </picture>
 </p>
 
 ## The mark
 
-The mark is a V made of two different kinds of shape. The left arm is four flat, pixel-like steps; the right arm is a solid slab with visible depth. Flat 2D and solid 3D meet at the bottom of one letter, the way 2D and 3D share one runtime in the engine.
+The mark is an abstract, faceted glass hexagonal cube with a luminous amber core. Six amber ribbons fold over each other around a dark central cavity, and the cube's glass facets catch the light around them. It contains no letters, initials or glyphs: the mark is a signature, not a letter. The approved reference is the owner-supplied logo sheet, committed as [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png). That sheet is a presentation board; the production files below are the vector masters rebuilt from it.
 
-The four steps also stand for the four ways to build a game in VICTUS, from the first step to the last: Behaviours, visual scripting, Luau, and C++ with native plugins. Each step leads to the next without leaving the same V.
+Every mark file is generated from one geometry in [`tools/brand/gamut_mark.py`](../tools/brand/gamut_mark.py), on a 200 x 200 grid centred at (100, 100):
 
-The mark is drawn on a 51 x 39 unit grid:
+- Outer glass hexagon, circumradius 96; inner glass edge, circumradius 74. The band between them is cut into twelve triangular facets.
+- Amber ribbons between circumradius 58 and the cavity at 30. Each ribbon's inner edge is rotated 22 degrees ahead of its outer edge, which gives the interwoven fold.
+- The cavity is the dark hexagon at the centre.
 
-- Each step is 12 units wide and 9 units tall, and each step moves 4 units to the right.
-- The slab is 12 units wide, mirrors the overall slope of the steps, and meets the last step at the bottom centre.
-- The depth faces are offset by 3 units down and to the right.
-
-Do not redraw, rotate, skew, outline or add effects to the mark, and do not change the number of steps.
+Do not alter, recolour, rotate or add effects to the mark, and do not place it inside other shapes or containers except the provided app icons. Edit the script, not the SVGs, then run `python3 tools/brand/gamut_mark.py --png`.
 
 ## Files
 
 | File | Use |
 |---|---|
-| [`victus-logo-light.svg`](../assets/brand/victus-logo-light.svg) | Mark and wordmark for light backgrounds |
-| [`victus-logo-dark.svg`](../assets/brand/victus-logo-dark.svg) | Mark and wordmark for dark backgrounds |
-| [`victus-mark.svg`](../assets/brand/victus-mark.svg) | The mark on its own, transparent background |
-| [`victus-mark-mono.svg`](../assets/brand/victus-mark-mono.svg) | Single-colour mark (uses `currentColor`), for print, stamps and one-colour UI |
-| [`victus-icon.svg`](../assets/brand/victus-icon.svg) | App icon: the mark on an ink rounded square |
-| [`victus-avatar.svg`](../assets/brand/victus-avatar.svg) | Full-bleed square for avatars that get cropped to a circle (GitHub, social accounts) |
+| [`gamut-logo-light.svg`](../assets/brand/gamut-logo-light.svg) | Mark and wordmark for light backgrounds |
+| [`gamut-logo-dark.svg`](../assets/brand/gamut-logo-dark.svg) | Mark and wordmark for dark backgrounds |
+| [`gamut-mark.svg`](../assets/brand/gamut-mark.svg) | The mark on its own, transparent background |
+| [`gamut-mark-flat.svg`](../assets/brand/gamut-mark-flat.svg) | The mark without the glow filter, for renderers that do not support SVG filters and for small sizes |
+| [`gamut-mark-mono.svg`](../assets/brand/gamut-mark-mono.svg) | Single-colour mark (uses `currentColor`), for print, stamps and one-colour UI |
+| [`gamut-mark-mono-light.svg`](../assets/brand/gamut-mark-mono-light.svg), [`gamut-mark-mono-dark.svg`](../assets/brand/gamut-mark-mono-dark.svg) | Mono light (paper) and mono dark (ink) variants |
+| [`gamut-mark-amber-solid.svg`](../assets/brand/gamut-mark-amber-solid.svg) | Amber solid variant |
+| [`gamut-mark-outline.svg`](../assets/brand/gamut-mark-outline.svg) | Outline variant |
+| [`gamut-wordmark.svg`](../assets/brand/gamut-wordmark.svg) | The GAMUT wordmark on its own (uses `currentColor`) |
+| [`gamut-icon-light.svg`](../assets/brand/gamut-icon-light.svg) | App icon on a white rounded square |
+| [`gamut-icon.svg`](../assets/brand/gamut-icon.svg) | App icon: the mark on an ink rounded square |
+| [`gamut-avatar.svg`](../assets/brand/gamut-avatar.svg) | Full-bleed square for avatars that get cropped to a circle (GitHub, social accounts) |
 | [`favicon.svg`](../assets/brand/favicon.svg), [`favicon.ico`](../assets/brand/favicon.ico) | Browser tab icon; the mark is cropped tighter so the steps survive at 16 px |
 | [`social-preview.svg`](../assets/brand/social-preview.svg), [`social-preview.png`](../assets/brand/social-preview.png) | 1280 x 640 repository social preview. Its text uses system sans fonts, so ship the PNG |
-| [`victus-logo-stacked-light.svg`](../assets/brand/victus-logo-stacked-light.svg), [`victus-logo-stacked-dark.svg`](../assets/brand/victus-logo-stacked-dark.svg) | Stacked logo: the mark centred over the wordmark, for square spaces (stickers, title cards, booth panels) |
-| [`victus-vix-lockup-light.svg`](../assets/brand/victus-vix-lockup-light.svg), [`victus-vix-lockup-dark.svg`](../assets/brand/victus-vix-lockup-dark.svg) | Vix beside the logo, separated by a rule. The only approved way to show Vix and the logo together |
+| [`gamut-logo-stacked-light.svg`](../assets/brand/gamut-logo-stacked-light.svg), [`gamut-logo-stacked-dark.svg`](../assets/brand/gamut-logo-stacked-dark.svg) | Stacked logo: the mark centred over the wordmark, for square spaces (stickers, title cards, booth panels) |
+| [`gamut-vix-lockup-light.svg`](../assets/brand/gamut-vix-lockup-light.svg), [`gamut-vix-lockup-dark.svg`](../assets/brand/gamut-vix-lockup-dark.svg) | Vix beside the logo, separated by a rule. The only approved way to show Vix and the logo together |
 | [`readme-hero.svg`](../assets/brand/readme-hero.svg) | README banner (1280 x 420): logo, one line of copy and Vix waving, on an ink panel so it reads in GitHub light and dark themes |
-| [`studio-splash.svg`](../assets/brand/studio-splash.svg) | VICTUS Studio splash (1280 x 720): logo, STUDIO, Vix building and a four-step loading bar. Studio does not show a splash yet; this is the artwork for it |
+| [`studio-splash.svg`](../assets/brand/studio-splash.svg) | Gamut Studio splash (1280 x 720): logo, STUDIO, Vix building and a four-step loading bar. Studio does not show a splash yet; this is the artwork for it |
 | [`vix/`](../assets/brand/vix/) | Vix, the mascot: views, poses, small variant, character sheet and do/don't panel (see below) |
 | [`png/`](../assets/brand/png/) | Rendered PNGs: icon at 1024, 512 and 192 px, avatar at 512 px, Apple touch icon at 180 px, both logos, both stacked logos, both Vix lockups, the README hero, the Studio splash, Vix at 512 px, the small Vix at 64 px, the character sheet and the do/don't panel |
 
-The same files are used by the website (`website/assets/img/victus-mark.svg`, `website/assets/img/favicon.svg`, `website/assets/img/og.jpg`) and by the Studio start screen (`editor/data/brand/victus_mark.png`, embedded at build time). When the mark changes, re-render those copies from `assets/brand/`:
+The same files are used by the website (`website/assets/img/gamut-mark.svg`, `website/assets/img/favicon.svg`, `website/assets/img/og.jpg`) and by the Studio start screen (`editor/data/brand/gamut_mark.png`, embedded at build time). When the mark changes, re-render those copies from `assets/brand/`:
 
 ```bash
 rsvg-convert -w 1280 -h 640 assets/brand/social-preview.svg -o assets/brand/social-preview.png
-rsvg-convert -w 1024 assets/brand/victus-icon.svg -o assets/brand/png/victus-icon-1024.png
-cp assets/brand/victus-mark.svg assets/brand/favicon.svg website/assets/img/
+rsvg-convert -w 1024 assets/brand/gamut-icon.svg -o assets/brand/png/gamut-icon-1024.png
+cp assets/brand/gamut-mark.svg assets/brand/favicon.svg website/assets/img/
 ```
 
-`editor/data/brand/victus_mark.png` is the mark rendered 150 px wide and centred on a transparent 160 x 160 canvas.
+`editor/data/brand/gamut_mark.png` is the mark rendered 150 px wide and centred on a transparent 160 x 160 canvas.
 
 Vix, the lockups, the splash and the README hero are generated by two scripts, so the character stays consistent across every file. Edit the scripts, not the SVGs, then re-render and copy Vix to the docs and the website:
 
@@ -63,29 +67,23 @@ cp assets/brand/vix/vix.svg website/assets/img/vix.svg
 
 `sheets.py --png` uses `rsvg-convert` (package `librsvg2-bin`) when it is installed and the `cairosvg` Python package otherwise; both give the same result for these files, which use no fonts or filters.
 
-## Logo review
-
-The mark was reviewed against the marks of the engines people compare VICTUS with (Unreal, Unity, Godot) and kept as it is. What those marks share is a single, simple shape that still works in one colour, at favicon size and stamped on a splash screen. The VICTUS mark already does all three: it is one letter, the mono version works in any single colour, and the favicon keeps the four steps readable at 16 px. It also has something to say (2D steps and a 3D slab in one V; four ways to build), which most engine marks do not. Changing the construction would cost recognition for no clear gain, so the 51 x 39 grid above is unchanged.
-
-What the identity was missing were the layouts around the mark: a stacked logo for square spaces, a mascot lockup, a splash screen for Studio and a README banner. Those are now in the files table above.
-
 ## Lockups
 
-- Horizontal logo (`victus-logo-*.svg`): the default, wherever there is width.
-- Stacked logo (`victus-logo-stacked-*.svg`): the mark centred over the wordmark, one step (9 units) apart. Use it where the space is square or taller than it is wide.
-- Vix lockup (`victus-vix-lockup-*.svg`): Vix on the left, a thin slate rule, then the horizontal logo. Vix and the mark never touch or overlap, and Vix never replaces the mark next to the wordmark.
+- Horizontal logo (`gamut-logo-*.svg`): the default, wherever there is width.
+- Stacked logo (`gamut-logo-stacked-*.svg`): the mark centred over the wordmark. Use it where the space is square or taller than it is wide.
+- Vix lockup (`gamut-vix-lockup-*.svg`): Vix on the left, a thin slate rule, then the horizontal logo. Vix and the mark never touch or overlap, and Vix never replaces the mark next to the wordmark.
 - The clear space and minimum sizes below apply to every lockup.
 
 ## Wordmark
 
-Write the name as VICTUS, in capitals, in running text and in the wordmark. The engine's editor is VICTUS Studio. Where the name stands alone in a title, a store listing or a search result, write VICTUS Engine, because "Victus" on its own is also a line of HP gaming laptops; [Naming](NAMING.md) has the full study of the name and the alternatives that were considered.
+Write the name as Gamut in running text. The engine's editor is Gamut Studio.
 
-The wordmark is drawn as paths, not set in a font. Its letters share one stroke width and cut their corners at 45 degrees, echoing the steps in the mark. Use the provided files rather than typing the name in another typeface next to the mark.
+The wordmark is drawn as paths, not set in a font. Its letters share one stroke width and cut their corners at 45 degrees, echoing the facets of the mark. Use GAMUT in capitals in the wordmark, headers and titles, and Gamut in running text. Use the provided files rather than typing the name in another typeface next to the mark.
 
 ## Clear space and size
 
-- Keep clear space around the logo equal to the height of one step (9 units on the mark's grid, about a quarter of the mark's height) on every side.
-- Smallest sizes: the full logo at 96 px wide, the mark at 16 px tall, the app icon at 16 px.
+- Keep clear space around the mark equal to a quarter of its height on every side; never place text or objects in that area.
+- Smallest sizes: the mark at 16 px (minimum), 24 px recommended, 32 px or larger ideal; the full logo at 96 px wide.
 - Below 24 px use `favicon.svg` or the app icon rather than the bare mark.
 - Use the light logo on light backgrounds and the dark logo on dark ones. On photographs or busy backgrounds, use the app icon or place the logo on a solid ink panel.
 
@@ -93,22 +91,22 @@ The wordmark is drawn as paths, not set in a font. Its letters share one stroke 
 
 | Role | Name | Hex |
 |---|---|---|
-| Primary, the mark and accents | VICTUS orange | `#F57A2E` |
-| Depth face of the mark | Ember | `#9A3412` |
-| Bottom face of the mark | Deep ember | `#7C2D12` |
-| Dark backgrounds, app icon | Ink | `#131417` |
-| Raised surfaces on dark | Graphite | `#1C1E22` |
+| Primary, the core and accents | Gamut amber | `#F7A33A` |
+| Highlight face of the core | Light amber | `#FFC766` |
+| Shadow faces of the core | Deep amber | `#D9661A` |
+| Dark backgrounds, app icon | Ink | `#0A0B0D` |
+| Raised surfaces on dark | Graphite | `#1A1C20` |
+| Glass, borders | Slate glass | `#2B2D33` |
 | Wordmark on light | Ink text | `#16181D` |
 | Wordmark on dark, light backgrounds | Paper | `#F4F1EC` |
-| Secondary text on dark | Slate | `#A3A9B5` |
 
-VICTUS orange is the same accent Studio uses (`kAccent` in `engine/ui/include/victus/ui/style.hpp`), and Ink matches Studio's darkest surface, so the editor, the website and the logo read as one product. White text on VICTUS orange is low contrast; for orange buttons or badges with white text use Ember (`#C2410C` or darker), or use Ink text on orange.
+Gamut amber is the accent Studio uses (`kAccent` in `engine/ui/include/gamut/ui/style.hpp`), and Ink matches Studio's darkest surface, so the editor, the website and the logo read as one product. White text on Gamut amber is low contrast; use Ink text on amber.
 
 ## Vix, the mascot
 
-<p align="center"><img src="../assets/brand/vix/vix.svg" alt="Vix, the VICTUS mascot" width="200" /></p>
+<p align="center"><img src="../assets/brand/vix/vix.svg" alt="Vix, the Gamut mascot" width="200" /></p>
 
-Vix is a small scout drone and the VICTUS mascot. Its two fins are the two arms of the mark: four flat pixel steps on one side and the solid slab with its ember depth face on the other, so Vix always wears the V. Its body is a paper-white shell that narrows to a point, with an ink visor, one eye, a small antenna, four chest lights and a thruster plume. The name is short for the V in VICTUS and sounds like the fox (vixen) the fins resemble.
+Vix is a small scout drone and the Gamut mascot. Its two fins are the two arms of the mark: four flat pixel steps on one side and the solid slab with its ember depth face on the other, so Vix always wears the V. Its body is a paper-white shell that narrows to a point, with an ink visor, one eye, a small antenna, four chest lights and a thruster plume. The name is short for the V in Gamut and sounds like the fox (vixen) the fins resemble.
 
 Vix is a character, not the logo. Use Vix for illustrations, lessons, onboarding, empty states, error pages, release notes and merchandise. Use the mark wherever the product itself is identified: app icons, headers, favicons, social previews, the Studio start screen.
 
@@ -134,13 +132,13 @@ All Vix files are 512 x 512 (the sheets are larger), drawn by `tools/brand/vix.p
 
 ### Colours
 
-Vix now uses the brand palette. It used to be cyan and violet, from before the current identity; that made it look like a different product next to the orange mark. The fins are VICTUS orange with an Ember depth face, the shell is Paper shaded to a warm grey, and the outline and visor are Ink.
+Vix now uses the brand palette. It used to be cyan and violet, from before the current identity; that made it look like a different product next to the orange mark. The fins are Gamut orange with an Ember depth face, the shell is Paper shaded to a warm grey, and the outline and visor are Ink.
 
 One colour is Vix's own: Signal cyan (`#5FE0F2`, with a near-white core `#E9FCFF`), used only for the eye, its glow, a tear and a few confetti pixels. A cool eye on a warm body reads as alive at a glance and keeps the eye the focus of every expression; it is the one thing kept from the original Vix. Do not use Signal cyan anywhere else in the identity.
 
 | Part | Colour |
 |---|---|
-| Fins, chest lights, antenna tip, plume | VICTUS orange `#F57A2E`, Ember `#9A3412` for the slab's depth face |
+| Fins, chest lights, antenna tip, plume | Gamut orange `#F57A2E`, Ember `#9A3412` for the slab's depth face |
 | Shell and hands | Paper `#F4F1EC` shading through `#E4DDD2` to `#C9BFB0` |
 | Outline, visor | Ink `#131417` |
 | Antenna stem core, wrench | Slate `#A3A9B5` (so they still read on Ink backgrounds) |
@@ -181,14 +179,14 @@ Don't:
 
 ### 3D Vix
 
-<p align="center"><img src="../library/characters/victus_vix.png" alt="Vix rendered in 3D, hovering on its thruster" width="320" /></p>
+<p align="center"><img src="../library/characters/gamut_vix.png" alt="Vix rendered in 3D, hovering on its thruster" width="320" /></p>
 
-Vix also ships as an animated 3D character in the VICTUS Library (CC0, like every library asset): [`library/characters/victus_vix.glb`](../library/characters/victus_vix.glb), listed in the Studio Asset Store under Characters as "Vix (VICTUS Mascot)". It is built from the same drawing as the 2D Vix, so the two stay in step: the shell is the 2D outline turned on a lathe, and the fins are the mark's polygons extruded, with the slab's depth face in Ember on its sides. Clips, sizes and rebuild commands are in the [library README](../library/README.md#characters) (ADR-0341).
+Vix also ships as an animated 3D character in the Gamut Library (CC0, like every library asset): [`library/characters/gamut_vix.glb`](../library/characters/gamut_vix.glb), listed in the Studio Asset Store under Characters as "Vix (Gamut Mascot)". It is built from the same drawing as the 2D Vix, so the two stay in step: the shell is the 2D outline turned on a lathe, and the fins are the mark's polygons extruded, with the slab's depth face in Ember on its sides. Clips, sizes and rebuild commands are in the [library README](../library/README.md#characters) (ADR-0341).
 
 The node tree, with every moving part on its own node so clips animate it without a skin:
 
 ```
-Vix                      root, ground-contact pivot, faces +Z, clip metadata in extras.victus
+Vix                      root, ground-contact pivot, faces +Z, clip metadata in extras.gamut
   Body                   shell and visor
     Eye                  emissive pill, scaled for blinks and squints
     Fin_Steps, Fin_Slab  the two arms of the mark, pivoted at their feet
@@ -206,8 +204,8 @@ Materials use the palette above. The 3D shell is glossy plastic with a clearcoat
 | `Vix_Shell` (shell, hands) | Paper `#F4F1EC` | Roughness 0.32, clearcoat 0.6 |
 | `Vix_Visor` | Ink `#131417` | Roughness 0.08, full clearcoat |
 | `Vix_Eye` | Signal `#5FE0F2` | Emissive, strength 6 |
-| `Vix_Fin`, `Vix_Fin_Depth` | VICTUS orange `#F57A2E`, Ember `#9A3412` | Roughness 0.38 with a light clearcoat; 0.45 |
-| `Vix_Light`, `Vix_Tip` | VICTUS orange | Emissive, strength 3 and 1.5 |
+| `Vix_Fin`, `Vix_Fin_Depth` | Gamut orange `#F57A2E`, Ember `#9A3412` | Roughness 0.38 with a light clearcoat; 0.45 |
+| `Vix_Light`, `Vix_Tip` | Gamut orange | Emissive, strength 3 and 1.5 |
 | `Vix_Graphite` (cuffs, antenna stem) | Graphite `#1C1E22` | Metallic 0.7, roughness 0.32 |
 | `Vix_Plume` | Flame gradient, orange to near white | Emissive texture, strength 5 |
 
@@ -215,5 +213,5 @@ The ten clips map to the 2D expressions: `Idle_Hover` (front view), `Happy_Bounc
 
 The [Hello Vix sample](../samples/hello_vix/README.md) is the shortest way to see it move: one scene with an animation controller that loops `Idle_Hover` and plays `Wave` and `Celebrate` on a key press (ADR-0342).
 
-<p align="center"><img src="../library/characters/victus_vix_clips.png" alt="One frame from each of the ten Vix clips" width="900" /></p>
+<p align="center"><img src="../library/characters/gamut_vix_clips.png" alt="One frame from each of the ten Vix clips" width="900" /></p>
 

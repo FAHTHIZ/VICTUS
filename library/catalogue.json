@@ -1,12 +1,12 @@
 {
- "format": "victus-library",
+ "format": "gamut-library",
  "version": 1,
- "name": "VICTUS Library",
- "description": "First-party CC0 assets built by the VICTUS asset pipelines (tools/library), including animation packs, props and vegetation starter models.",
+ "name": "Gamut Library",
+ "description": "First-party CC0 assets built by the Gamut asset pipelines (tools/library), including animation packs, props and vegetation starter models.",
  "assets": [
   {
-   "id": "victus_anim_combat",
-   "name": "VICTUS Animations: Combat",
+   "id": "gamut_anim_combat",
+   "name": "Gamut Animations: Combat",
    "type": "animation",
    "category": "Animation",
    "description": "Unarmed guard, punches, elbows, knees and kicks, blocks and parries, dodges and rolls in four directions, one-handed sword with a three-hit combo, sword and shield, bow, rifle and pistol actions, grenade throw, taunt and six deaths. Strikes list their contact frame.",
@@ -23,17 +23,17 @@
     "death",
     "dodge"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "animations/victus_anim_combat.glb",
+     "path": "animations/gamut_anim_combat.glb",
      "bytes": 1871184,
      "md5": "57594637c7defdd02f2ac8dd4433991f",
      "sha256": "979c07608383da44627b853d804b7a01c45fb555eabc3e823f648f8c45eecace"
     }
    ],
-   "preview": "animations/victus_anim_combat.png",
+   "preview": "animations/gamut_anim_combat.png",
    "clips": [
     "Guard_Idle",
     "Punch_Jab",
@@ -99,8 +99,8 @@
    "triangles": 11104
   },
   {
-   "id": "victus_anim_emotes",
-   "name": "VICTUS Animations: Emotes & Social",
+   "id": "gamut_anim_emotes",
+   "name": "Gamut Animations: Emotes & Social",
    "type": "animation",
    "category": "Animation",
    "description": "Greetings, gestures and conversation, emotions with facial expressions (cheer, laugh, cry, anger, fear, surprise, thinking), nine looping dances at 120 BPM, fitness loops and everyday idles such as kneeling, sitting on the ground and arms crossed.",
@@ -115,17 +115,17 @@
     "wave",
     "cheer"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "animations/victus_anim_emotes.glb",
+     "path": "animations/gamut_anim_emotes.glb",
      "bytes": 1910544,
      "md5": "5ac22c60dac8e5b7b27a0d2b55540007",
      "sha256": "3bd380d64e4b71bd59a0522c5ede560e5e466d099c58deec15c5721dd3d8eabe"
     }
    ],
-   "preview": "animations/victus_anim_emotes.png",
+   "preview": "animations/gamut_anim_emotes.png",
    "clips": [
     "Wave",
     "Wave_Both_Big",
@@ -180,8 +180,8 @@
    "triangles": 11104
   },
   {
-   "id": "victus_anim_interaction",
-   "name": "VICTUS Animations: Doors and Interaction",
+   "id": "gamut_anim_interaction",
+   "name": "Gamut Animations: Doors and Interaction",
    "type": "animation",
    "category": "Animation",
    "description": "Doors (push, pull, close, kick, bash, locked, knock, peek, sliding, double, key, keypad, card), levers, buttons at three heights, valves, cranks, chests, drawers, cabinets, pick up and put down at three heights, throws, carrying, pushing and pulling heavy objects, ladders, sitting, terminals, eating, drinking and more. Hands are IK-pinned to the props they touch.",
@@ -196,17 +196,17 @@
     "lever",
     "button"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "animations/victus_anim_interaction.glb",
+     "path": "animations/gamut_anim_interaction.glb",
      "bytes": 2504984,
      "md5": "0e7bd949f54406616f494d47afc9f736",
      "sha256": "b3f3aa0ae499cfa1178cb2cc10f83d2adee0fe0d088e21f3d660b685d4a758d9"
     }
    ],
-   "preview": "animations/victus_anim_interaction.png",
+   "preview": "animations/gamut_anim_interaction.png",
    "clips": [
     "Door_Push_Open_R",
     "Door_Pull_Open_R",
@@ -276,8 +276,8 @@
    "triangles": 11104
   },
   {
-   "id": "victus_anim_locomotion",
-   "name": "VICTUS Animations: Locomotion",
+   "id": "gamut_anim_locomotion",
+   "name": "Gamut Animations: Locomotion",
    "type": "animation",
    "category": "Animation",
    "description": "Styled walks (casual, brisk, tired, injured, sneak, swagger, old, zombie, drunk, happy, sad, carry, phone), eight-way walks, jogs, runs and sprint, stairs, turns, jumps and landings, crouch, prone crawl, swimming, ledge hang, shimmy and climb, vault and slide. Cycles are in place with root-motion metadata.",
@@ -294,17 +294,17 @@
     "crawl",
     "turn"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "animations/victus_anim_locomotion.glb",
+     "path": "animations/gamut_anim_locomotion.glb",
      "bytes": 1712832,
      "md5": "183d7ddfad61afaf84c5be7b71244f06",
      "sha256": "97085791d07dcaeb46aa219f57831ac9386838a0ef0372c7554cd1c889aae3c6"
     }
    ],
-   "preview": "animations/victus_anim_locomotion.png",
+   "preview": "animations/gamut_anim_locomotion.png",
    "clips": [
     "Walk_Casual",
     "Walk_Brisk",
@@ -369,8 +369,8 @@
    "triangles": 11104
   },
   {
-   "id": "victus_anim_reactions",
-   "name": "VICTUS Animations: Hit Reactions and Collisions",
+   "id": "gamut_anim_reactions",
+   "name": "Gamut Animations: Hit Reactions and Collisions",
    "type": "animation",
    "category": "Animation",
    "description": "48 directional hit reactions (head, chest, gut and legs from four directions at three strengths, with recovery steps on heavy hits), knockbacks, staggers, knockdowns with get-ups, crowd shoulder bumps, wall impacts, trips, slips, explosions, vehicle hits, electrocution, stuns and fire panic.",
@@ -384,17 +384,17 @@
     "stagger",
     "explosion"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "animations/victus_anim_reactions.glb",
+     "path": "animations/gamut_anim_reactions.glb",
      "bytes": 3237112,
      "md5": "9a9dee11a76919eb61ddfda02793fcd9",
      "sha256": "409e12357690ea2f22d85d5c9c3f2dd881e5b41ad2181bac6a4cfa8aa735bb1f"
     }
    ],
-   "preview": "animations/victus_anim_reactions.png",
+   "preview": "animations/gamut_anim_reactions.png",
    "clips": [
     "Hit_Head_Front_Light",
     "Hit_Head_Front_Medium",
@@ -480,7 +480,7 @@
    "triangles": 11104
   },
   {
-   "id": "victus_prop_barrel_explosive",
+   "id": "gamut_prop_barrel_explosive",
    "name": "Explosive Barrel",
    "type": "model",
    "category": "Containers",
@@ -493,17 +493,17 @@
     "metal",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_barrel_explosive.glb",
+     "path": "props/gamut_prop_barrel_explosive.glb",
      "bytes": 383192,
      "md5": "a3b20dd13e2d5ef9809c97b7b51bb07c",
      "sha256": "13c9163fcb6164c3f9e8822f85c02ef90f434267ebb963b087d10910015cf1c4"
     }
    ],
-   "preview": "props/victus_prop_barrel_explosive.png",
+   "preview": "props/gamut_prop_barrel_explosive.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 7952,
@@ -521,7 +521,7 @@
    ]
   },
   {
-   "id": "victus_prop_barrel_oil",
+   "id": "gamut_prop_barrel_oil",
    "name": "Steel Oil Drum",
    "type": "model",
    "category": "Containers",
@@ -534,17 +534,17 @@
     "industrial",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_barrel_oil.glb",
+     "path": "props/gamut_prop_barrel_oil.glb",
      "bytes": 346412,
      "md5": "9dfd611adb51bdc673f2f823466568b4",
      "sha256": "8b4e5438bb1114007bd1de5d7558154eb4caa84bae7926d0074e82c7216fe4ff"
     }
    ],
-   "preview": "props/victus_prop_barrel_oil.png",
+   "preview": "props/gamut_prop_barrel_oil.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 7024,
@@ -560,7 +560,7 @@
    ]
   },
   {
-   "id": "victus_prop_barrel_wood",
+   "id": "gamut_prop_barrel_wood",
    "name": "Oak Barrel",
    "type": "model",
    "category": "Containers",
@@ -572,17 +572,17 @@
     "tavern",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_barrel_wood.glb",
+     "path": "props/gamut_prop_barrel_wood.glb",
      "bytes": 533472,
      "md5": "922aaa176fe213bade10567d1c99b11d",
      "sha256": "7a065a23f3c8705a2c8f034708b75e7966750c28216063d24be52261360607dc"
     }
    ],
-   "preview": "props/victus_prop_barrel_wood.png",
+   "preview": "props/gamut_prop_barrel_wood.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 6548,
@@ -599,7 +599,7 @@
    ]
   },
   {
-   "id": "victus_prop_bench_park",
+   "id": "gamut_prop_bench_park",
    "name": "Park Bench",
    "type": "model",
    "category": "Furniture",
@@ -613,17 +613,17 @@
     "wood",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_bench_park.glb",
+     "path": "props/gamut_prop_bench_park.glb",
      "bytes": 418660,
      "md5": "219dcf6bd7974de409de553b7fdd6b2f",
      "sha256": "f4f2a8a375c791ab5a48ff713424330aa61fbbe935e4cc5f79dbcc51e352e56d"
     }
    ],
-   "preview": "props/victus_prop_bench_park.png",
+   "preview": "props/gamut_prop_bench_park.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 3764,
@@ -643,7 +643,7 @@
    ]
   },
   {
-   "id": "victus_prop_bookshelf",
+   "id": "gamut_prop_bookshelf",
    "name": "Library Bookshelf",
    "type": "model",
    "category": "Furniture",
@@ -657,17 +657,17 @@
     "library",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_bookshelf.glb",
+     "path": "props/gamut_prop_bookshelf.glb",
      "bytes": 1059112,
      "md5": "f37a829c62833eb641fa9792113ca474",
      "sha256": "62848635fb0c87fa0db0b46595d4a62d8b91758cba348796db7e52b082f6374a"
     }
    ],
-   "preview": "props/victus_prop_bookshelf.png",
+   "preview": "props/gamut_prop_bookshelf.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 13388,
@@ -689,7 +689,7 @@
    ]
   },
   {
-   "id": "victus_prop_button_panel",
+   "id": "gamut_prop_button_panel",
    "name": "Emergency Button Panel",
    "type": "model",
    "category": "Interactive",
@@ -702,17 +702,17 @@
     "industrial",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_button_panel.glb",
+     "path": "props/gamut_prop_button_panel.glb",
      "bytes": 302284,
      "md5": "dda921edb7ed7e1426f2f516ce4e3152",
      "sha256": "955dd6106fb8ccfccc66791421e05273028f7da8bfa62f9ab8b974a512e72a83"
     }
    ],
-   "preview": "props/victus_prop_button_panel.png",
+   "preview": "props/gamut_prop_button_panel.png",
    "clips": [
     "Press",
     "Press_Hold"
@@ -741,7 +741,7 @@
    "seconds": 1.35
   },
   {
-   "id": "victus_prop_car_pickup",
+   "id": "gamut_prop_car_pickup",
    "name": "Pickup Truck",
    "type": "model",
    "category": "Vehicles",
@@ -755,17 +755,17 @@
     "offroad",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_car_pickup.glb",
+     "path": "props/gamut_prop_car_pickup.glb",
      "bytes": 1186040,
      "md5": "5f1eb1009dd70a932222d9b2563df622",
      "sha256": "e4e058b18ffb61fc5da6508d2213625dc13b5a37baa607a2158fc31e8111ae74"
     }
    ],
-   "preview": "props/victus_prop_car_pickup.png",
+   "preview": "props/gamut_prop_car_pickup.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 28437,
@@ -794,7 +794,7 @@
    ]
   },
   {
-   "id": "victus_prop_car_police",
+   "id": "gamut_prop_car_police",
    "name": "Police Cruiser",
    "type": "model",
    "category": "Vehicles",
@@ -809,17 +809,17 @@
     "city",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_car_police.glb",
+     "path": "props/gamut_prop_car_police.glb",
      "bytes": 1120488,
      "md5": "471d3c9e871c3d30887c1a2112b0c5d3",
      "sha256": "dad79f6893fd23655d5af82f28c00d267db0bef3a4ab066f8348cde032576e65"
     }
    ],
-   "preview": "props/victus_prop_car_police.png",
+   "preview": "props/gamut_prop_car_police.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 26971,
@@ -850,7 +850,7 @@
    ]
   },
   {
-   "id": "victus_prop_car_sedan",
+   "id": "gamut_prop_car_sedan",
    "name": "Sedan",
    "type": "model",
    "category": "Vehicles",
@@ -864,17 +864,17 @@
     "traffic",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_car_sedan.glb",
+     "path": "props/gamut_prop_car_sedan.glb",
      "bytes": 1045180,
      "md5": "84ba51d2d352a3e88802a416e3bf8162",
      "sha256": "e87de74f9ba268779a908d54c5a836f0a9d1438445526d3e6acdf997929d8db9"
     }
    ],
-   "preview": "props/victus_prop_car_sedan.png",
+   "preview": "props/gamut_prop_car_sedan.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 24811,
@@ -903,7 +903,7 @@
    ]
   },
   {
-   "id": "victus_prop_car_sports",
+   "id": "gamut_prop_car_sports",
    "name": "Sports Coupe",
    "type": "model",
    "category": "Vehicles",
@@ -917,17 +917,17 @@
     "racing",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_car_sports.glb",
+     "path": "props/gamut_prop_car_sports.glb",
      "bytes": 1164804,
      "md5": "e6b5e56348267f4e69c2a624a124ca33",
      "sha256": "a4c9e500e3d768a388a5b2b48168c3f1dda16ddcd2167a73c2472e88bc243710"
     }
    ],
-   "preview": "props/victus_prop_car_sports.png",
+   "preview": "props/gamut_prop_car_sports.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 27800,
@@ -957,7 +957,7 @@
    ]
   },
   {
-   "id": "victus_prop_car_suv",
+   "id": "gamut_prop_car_suv",
    "name": "SUV",
    "type": "model",
    "category": "Vehicles",
@@ -971,17 +971,17 @@
     "family",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_car_suv.glb",
+     "path": "props/gamut_prop_car_suv.glb",
      "bytes": 1054452,
      "md5": "7c0b0a0f6373e24180151e2a12ec9e36",
      "sha256": "fe69dd8799eb1dd02451e6202807828b840ddf25b5d9900badb410d1d1c8327a"
     }
    ],
-   "preview": "props/victus_prop_car_suv.png",
+   "preview": "props/gamut_prop_car_suv.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 24762,
@@ -1010,7 +1010,7 @@
    ]
   },
   {
-   "id": "victus_prop_chair_wood",
+   "id": "gamut_prop_chair_wood",
    "name": "Spindle-Back Chair",
    "type": "model",
    "category": "Furniture",
@@ -1023,17 +1023,17 @@
     "kitchen",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_chair_wood.glb",
+     "path": "props/gamut_prop_chair_wood.glb",
      "bytes": 206936,
      "md5": "9b7db136a30c2797596580470b10d88a",
      "sha256": "88f47e094e16f5d6963038c18392511c563488b777e7acc4ee87918a96c36703"
     }
    ],
-   "preview": "props/victus_prop_chair_wood.png",
+   "preview": "props/gamut_prop_chair_wood.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 3864,
@@ -1051,7 +1051,7 @@
    ]
   },
   {
-   "id": "victus_prop_chest_treasure",
+   "id": "gamut_prop_chest_treasure",
    "name": "Treasure Chest",
    "type": "model",
    "category": "Containers",
@@ -1064,17 +1064,17 @@
     "loot",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_chest_treasure.glb",
+     "path": "props/gamut_prop_chest_treasure.glb",
      "bytes": 695088,
      "md5": "daca284a0b45640b8b2dbac76a896934",
      "sha256": "520e9e3d17ef8fcb4f9cd25439bd23ac3f0be5370abcac36e91ccbd51fa06bbf"
     }
    ],
-   "preview": "props/victus_prop_chest_treasure.png",
+   "preview": "props/gamut_prop_chest_treasure.png",
    "clips": [
     "Close",
     "Locked_Rattle",
@@ -1101,7 +1101,7 @@
    "seconds": 2.8
   },
   {
-   "id": "victus_prop_crate_military",
+   "id": "gamut_prop_crate_military",
    "name": "Military Supply Crate",
    "type": "model",
    "category": "Containers",
@@ -1114,17 +1114,17 @@
     "loot",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_crate_military.glb",
+     "path": "props/gamut_prop_crate_military.glb",
      "bytes": 548548,
      "md5": "bf18eed5ddc61f938514546ee019f772",
      "sha256": "2b5e137994c39a0119b67736ced323bdc058d9df05124248847c722c1fd8715b"
     }
    ],
-   "preview": "props/victus_prop_crate_military.png",
+   "preview": "props/gamut_prop_crate_military.png",
    "clips": [
     "Close",
     "Open"
@@ -1151,7 +1151,7 @@
    "seconds": 2.5
   },
   {
-   "id": "victus_prop_crate_wood",
+   "id": "gamut_prop_crate_wood",
    "name": "Wooden Crate",
    "type": "model",
    "category": "Containers",
@@ -1163,17 +1163,17 @@
     "cargo",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_crate_wood.glb",
+     "path": "props/gamut_prop_crate_wood.glb",
      "bytes": 479908,
      "md5": "18ed9ec77e1e32b659582aefb7a05fb0",
      "sha256": "d8ddbb173d05faaa02dd308572570671b9e1e4e716746f325f2a54e07ab2bdc8"
     }
    ],
-   "preview": "props/victus_prop_crate_wood.png",
+   "preview": "props/gamut_prop_crate_wood.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 7252,
@@ -1189,7 +1189,7 @@
    ]
   },
   {
-   "id": "victus_prop_door_double_wood",
+   "id": "gamut_prop_door_double_wood",
    "name": "Double Wooden Doors",
    "type": "model",
    "category": "Doors",
@@ -1202,17 +1202,17 @@
     "hinged",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_double_wood.glb",
+     "path": "props/gamut_prop_door_double_wood.glb",
      "bytes": 795988,
      "md5": "b9133b0c908d72935221dff78de2cf0a",
      "sha256": "cb44772c891fea6288f77b50a8538b136d003f37ae1a12331792efb1c4b8960c"
     }
    ],
-   "preview": "props/victus_prop_door_double_wood.png",
+   "preview": "props/gamut_prop_door_double_wood.png",
    "clips": [
     "Close",
     "Close_Left",
@@ -1244,7 +1244,7 @@
    "seconds": 6.75
   },
   {
-   "id": "victus_prop_door_elevator",
+   "id": "gamut_prop_door_elevator",
    "name": "Elevator Doors",
    "type": "model",
    "category": "Doors",
@@ -1257,17 +1257,17 @@
     "metal",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_elevator.glb",
+     "path": "props/gamut_prop_door_elevator.glb",
      "bytes": 541488,
      "md5": "ba1841139492885e78388ab9ed001d68",
      "sha256": "b0d05ac5f9a0fca4ea888e3dfabc101782779fa79e8bce60b4d8684a2fa50da3"
     }
    ],
-   "preview": "props/victus_prop_door_elevator.png",
+   "preview": "props/gamut_prop_door_elevator.png",
    "clips": [
     "Call",
     "Close",
@@ -1297,7 +1297,7 @@
    "seconds": 3.35
   },
   {
-   "id": "victus_prop_door_garage_sectional",
+   "id": "gamut_prop_door_garage_sectional",
    "name": "Sectional Garage Door",
    "type": "model",
    "category": "Doors",
@@ -1309,17 +1309,17 @@
     "metal",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_garage_sectional.glb",
+     "path": "props/gamut_prop_door_garage_sectional.glb",
      "bytes": 866244,
      "md5": "7ce63b4eca9fa9c0484bffeb11473e09",
      "sha256": "2151182151d13d2d83435a439baee0ae6cca245255bc450210462d7e29a3ac7e"
     }
    ],
-   "preview": "props/victus_prop_door_garage_sectional.png",
+   "preview": "props/gamut_prop_door_garage_sectional.png",
    "clips": [
     "Close",
     "Open"
@@ -1346,7 +1346,7 @@
    "seconds": 6.4
   },
   {
-   "id": "victus_prop_door_metal_security",
+   "id": "gamut_prop_door_metal_security",
    "name": "Steel Security Door",
    "type": "model",
    "category": "Doors",
@@ -1359,17 +1359,17 @@
     "animated",
     "push bar"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_metal_security.glb",
+     "path": "props/gamut_prop_door_metal_security.glb",
      "bytes": 711060,
      "md5": "3cbdbf66d8ad8c2a948fccf90c60a68e",
      "sha256": "f665256e7bd53e47dbefb41090d062adf9cc79634cbbceb6511deec0be52a677"
     }
    ],
-   "preview": "props/victus_prop_door_metal_security.png",
+   "preview": "props/gamut_prop_door_metal_security.png",
    "clips": [
     "Close",
     "Handle_Press",
@@ -1401,7 +1401,7 @@
    "seconds": 4.65
   },
   {
-   "id": "victus_prop_door_sliding_glass",
+   "id": "gamut_prop_door_sliding_glass",
    "name": "Sliding Glass Door",
    "type": "model",
    "category": "Doors",
@@ -1413,17 +1413,17 @@
     "modern",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_sliding_glass.glb",
+     "path": "props/gamut_prop_door_sliding_glass.glb",
      "bytes": 241100,
      "md5": "cb1f25940256dbce093cc2065f69c213",
      "sha256": "ffcecb3051931cc572149f099054049feeff4d1f75519de3570f490a7130e68e"
     }
    ],
-   "preview": "props/victus_prop_door_sliding_glass.png",
+   "preview": "props/gamut_prop_door_sliding_glass.png",
    "clips": [
     "Close",
     "Open"
@@ -1449,7 +1449,7 @@
    "seconds": 2.4
   },
   {
-   "id": "victus_prop_door_vault",
+   "id": "gamut_prop_door_vault",
    "name": "Bank Vault Door",
    "type": "model",
    "category": "Doors",
@@ -1463,17 +1463,17 @@
     "metal",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_vault.glb",
+     "path": "props/gamut_prop_door_vault.glb",
      "bytes": 785872,
      "md5": "82204b7a772335870c696958987bae2b",
      "sha256": "6e00ded13ddc6358f391deb7f405f90dd5ce60a1becbaedbe7f42b2712ab3c78"
     }
    ],
-   "preview": "props/victus_prop_door_vault.png",
+   "preview": "props/gamut_prop_door_vault.png",
    "clips": [
     "Close",
     "Open",
@@ -1500,7 +1500,7 @@
    "seconds": 11.5
   },
   {
-   "id": "victus_prop_door_wood_panel",
+   "id": "gamut_prop_door_wood_panel",
    "name": "Wooden Panel Door",
    "type": "model",
    "category": "Doors",
@@ -1512,17 +1512,17 @@
     "hinged",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_door_wood_panel.glb",
+     "path": "props/gamut_prop_door_wood_panel.glb",
      "bytes": 815016,
      "md5": "c7ede44b138ad89ce4493c39a713bed1",
      "sha256": "a5988c84e7016af01d92fe18907b12ac8c12532f52821ec9a331855f58bec449"
     }
    ],
-   "preview": "props/victus_prop_door_wood_panel.png",
+   "preview": "props/gamut_prop_door_wood_panel.png",
    "clips": [
     "Close",
     "Handle_Press",
@@ -1553,7 +1553,7 @@
    "seconds": 4.65
   },
   {
-   "id": "victus_prop_dresser_drawers",
+   "id": "gamut_prop_dresser_drawers",
    "name": "Oak Chest of Drawers",
    "type": "model",
    "category": "Furniture",
@@ -1566,17 +1566,17 @@
     "bedroom",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_dresser_drawers.glb",
+     "path": "props/gamut_prop_dresser_drawers.glb",
      "bytes": 386496,
      "md5": "afce4a1c63e4e88e94d39dd95c9ff17a",
      "sha256": "5d969fd6846819efe9dae3dfe714194404292c41c9ba4fe3bc942348e9ea293f"
     }
    ],
-   "preview": "props/victus_prop_dresser_drawers.png",
+   "preview": "props/gamut_prop_dresser_drawers.png",
    "clips": [
     "Close_Drawer_1",
     "Close_Drawer_2",
@@ -1606,7 +1606,7 @@
    "seconds": 3.75
   },
   {
-   "id": "victus_prop_gate_iron",
+   "id": "gamut_prop_gate_iron",
    "name": "Wrought Iron Gate",
    "type": "model",
    "category": "Doors",
@@ -1619,17 +1619,17 @@
     "stone",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_gate_iron.glb",
+     "path": "props/gamut_prop_gate_iron.glb",
      "bytes": 671972,
      "md5": "d2f9f9eb97eae9c01cf9fa71a1877a98",
      "sha256": "f3d611c4026e50ec8bf6447715a8f5423e66dc7ede84ced064452d94a65f3484"
     }
    ],
-   "preview": "props/victus_prop_gate_iron.png",
+   "preview": "props/gamut_prop_gate_iron.png",
    "clips": [
     "Close",
     "Latch",
@@ -1653,7 +1653,7 @@
    "seconds": 4.15
   },
   {
-   "id": "victus_prop_lever_wall",
+   "id": "gamut_prop_lever_wall",
    "name": "Wall Lever",
    "type": "model",
    "category": "Interactive",
@@ -1665,17 +1665,17 @@
     "wall",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_lever_wall.glb",
+     "path": "props/gamut_prop_lever_wall.glb",
      "bytes": 385564,
      "md5": "df9ef3637a9c7aa5ec4bbe1626e60d10",
      "sha256": "5d2e8c4d284edc2144f43f73581a80931a84c106172e85b71efc43f1e8705f74"
     }
    ],
-   "preview": "props/victus_prop_lever_wall.png",
+   "preview": "props/gamut_prop_lever_wall.png",
    "clips": [
     "Pull_Down",
     "Push_Up"
@@ -1705,7 +1705,7 @@
    "seconds": 1.65
   },
   {
-   "id": "victus_prop_locker_bank",
+   "id": "gamut_prop_locker_bank",
    "name": "Steel Locker Bank",
    "type": "model",
    "category": "Containers",
@@ -1718,17 +1718,17 @@
     "gym",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_locker_bank.glb",
+     "path": "props/gamut_prop_locker_bank.glb",
      "bytes": 467620,
      "md5": "315d35eeca5057685051011f7b5a8fac",
      "sha256": "7c09492f0091e83f519e64ebb0107901aa24a6f4f632cd27cd7410c000a8d076"
     }
    ],
-   "preview": "props/victus_prop_locker_bank.png",
+   "preview": "props/gamut_prop_locker_bank.png",
    "clips": [
     "Close_1",
     "Close_2",
@@ -1761,7 +1761,7 @@
    "seconds": 6.55
   },
   {
-   "id": "victus_prop_rock_boulder",
+   "id": "gamut_prop_rock_boulder",
    "name": "Granite Boulder",
    "type": "model",
    "category": "Nature",
@@ -1774,17 +1774,17 @@
     "granite",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_rock_boulder.glb",
+     "path": "props/gamut_prop_rock_boulder.glb",
      "bytes": 325932,
      "md5": "77cb173c4915f903feffa2d6f0ced10d",
      "sha256": "f4e3974b3e08102ab7885def44e3c17da784f05383a8f13ce3b8190f8d797ce5"
     }
    ],
-   "preview": "props/victus_prop_rock_boulder.png",
+   "preview": "props/gamut_prop_rock_boulder.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 5120,
@@ -1799,7 +1799,7 @@
    ]
   },
   {
-   "id": "victus_prop_rock_mossy",
+   "id": "gamut_prop_rock_mossy",
    "name": "Mossy Rock",
    "type": "model",
    "category": "Nature",
@@ -1812,17 +1812,17 @@
     "nature",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_rock_mossy.glb",
+     "path": "props/gamut_prop_rock_mossy.glb",
      "bytes": 324084,
      "md5": "1e693d695c28cf78d9781e4d3b2ac025",
      "sha256": "6701f7d367a54d20247d754b2193a3c9ab64215b6ae1fe4c98a8e367ccc2662e"
     }
    ],
-   "preview": "props/victus_prop_rock_mossy.png",
+   "preview": "props/gamut_prop_rock_mossy.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 5120,
@@ -1837,7 +1837,7 @@
    ]
   },
   {
-   "id": "victus_prop_rock_sandstone",
+   "id": "gamut_prop_rock_sandstone",
    "name": "Sandstone Outcrop",
    "type": "model",
    "category": "Nature",
@@ -1851,17 +1851,17 @@
     "nature",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_rock_sandstone.glb",
+     "path": "props/gamut_prop_rock_sandstone.glb",
      "bytes": 334060,
      "md5": "60d086704bbf6b86328174afc5625bcb",
      "sha256": "f7f7b1f28ff6ea27722b996811554b2d6c7c839fed025d5f1d2e7e724153662e"
     }
    ],
-   "preview": "props/victus_prop_rock_sandstone.png",
+   "preview": "props/gamut_prop_rock_sandstone.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 5120,
@@ -1876,7 +1876,7 @@
    ]
   },
   {
-   "id": "victus_prop_rock_small_set",
+   "id": "gamut_prop_rock_small_set",
    "name": "Small Rocks",
    "type": "model",
    "category": "Nature",
@@ -1889,17 +1889,17 @@
     "nature",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_rock_small_set.glb",
+     "path": "props/gamut_prop_rock_small_set.glb",
      "bytes": 1115004,
      "md5": "6633d76fa86583fcdee6756462f63bec",
      "sha256": "39984251504f6111a17071f6f36f2d63a074baa4acd41d6210f48ab97a69ef44"
     }
    ],
-   "preview": "props/victus_prop_rock_small_set.png",
+   "preview": "props/gamut_prop_rock_small_set.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 25600,
@@ -1915,7 +1915,7 @@
    ]
   },
   {
-   "id": "victus_prop_table_wood",
+   "id": "gamut_prop_table_wood",
    "name": "Farmhouse Table",
    "type": "model",
    "category": "Furniture",
@@ -1928,17 +1928,17 @@
     "tavern",
     "static"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_table_wood.glb",
+     "path": "props/gamut_prop_table_wood.glb",
      "bytes": 334744,
      "md5": "c59d507474ab05e99964f05eac4a8953",
      "sha256": "d9ed9671a3ddf4a63d2539fb7cf279e165a837b990408ef226efbe04e4e01753"
     }
    ],
-   "preview": "props/victus_prop_table_wood.png",
+   "preview": "props/gamut_prop_table_wood.png",
    "clips": [],
    "clipCount": 0,
    "triangles": 4932,
@@ -1954,7 +1954,7 @@
    ]
   },
   {
-   "id": "victus_prop_trapdoor_wood",
+   "id": "gamut_prop_trapdoor_wood",
    "name": "Wooden Trapdoor",
    "type": "model",
    "category": "Doors",
@@ -1967,17 +1967,17 @@
     "iron",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_trapdoor_wood.glb",
+     "path": "props/gamut_prop_trapdoor_wood.glb",
      "bytes": 754292,
      "md5": "a4cc456090f9a6d8ea7ae02e10d5490c",
      "sha256": "20ab888f0e21d79d2bd01ac91a8188f5a7f625dc8114b4759fade0797a22e708"
     }
    ],
-   "preview": "props/victus_prop_trapdoor_wood.png",
+   "preview": "props/gamut_prop_trapdoor_wood.png",
    "clips": [
     "Close",
     "Open",
@@ -2003,7 +2003,7 @@
    "seconds": 3.6
   },
   {
-   "id": "victus_prop_valve_wheel",
+   "id": "gamut_prop_valve_wheel",
    "name": "Pipe Valve",
    "type": "model",
    "category": "Interactive",
@@ -2016,17 +2016,17 @@
     "steam",
     "animated"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "props/victus_prop_valve_wheel.glb",
+     "path": "props/gamut_prop_valve_wheel.glb",
      "bytes": 555424,
      "md5": "c5c3752a83a58b8f8b0e72b1e6f564b1",
      "sha256": "d51f3da1682fec7f77b1909ca7f9d2506226618dec79a8ca542675f3d85259e9"
     }
    ],
-   "preview": "props/victus_prop_valve_wheel.png",
+   "preview": "props/gamut_prop_valve_wheel.png",
    "clips": [
     "Turn_Close",
     "Turn_Loop",
@@ -2052,7 +2052,7 @@
    "seconds": 6.0
   },
   {
-   "id": "victus_veg_grass_tuft",
+   "id": "gamut_veg_grass_tuft",
    "name": "Grass Tuft (Starter)",
    "type": "model",
    "category": "Vegetation",
@@ -2064,7 +2064,7 @@
     "ground-cover",
     "starter"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
@@ -2080,7 +2080,7 @@
    ]
   },
   {
-   "id": "victus_veg_fern_starter",
+   "id": "gamut_veg_fern_starter",
    "name": "Fern (Starter)",
    "type": "model",
    "category": "Vegetation",
@@ -2092,7 +2092,7 @@
     "understory",
     "starter"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
@@ -2108,7 +2108,7 @@
    ]
   },
   {
-   "id": "victus_veg_sapling_starter",
+   "id": "gamut_veg_sapling_starter",
    "name": "Broadleaf Sapling (Starter)",
    "type": "model",
    "category": "Vegetation",
@@ -2120,7 +2120,7 @@
     "tree",
     "starter"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
@@ -2136,33 +2136,33 @@
    ]
   },
   {
-   "id": "victus_vix",
-   "name": "Vix (VICTUS Mascot)",
+   "id": "gamut_vix",
+   "name": "Vix (Gamut Mascot)",
    "type": "model",
    "category": "Characters",
-   "description": "Vix, the VICTUS mascot, as a low-poly animated 3D character matching the brand character sheet: Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the VICTUS mark as fins, antenna, floating hands, four chest build lights and a thruster flame. Node animation (no skin) on Body, Eye, Fin_Steps, Fin_Slab, Antenna, Hand_L/R, Light_1-4 and Plume. Clips: Idle_Hover, Happy_Bounce, Wave, Thinking, Celebrate, Sad_Droop, Error_Shake, Fly_Forward, Turn_Left, Turn_Right.",
+   "description": "Vix, the Gamut mascot, as a low-poly animated 3D character matching the brand character sheet: Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the Gamut mark as fins, antenna, floating hands, four chest build lights and a thruster flame. Node animation (no skin) on Body, Eye, Fin_Steps, Fin_Slab, Antenna, Hand_L/R, Light_1-4 and Plume. Clips: Idle_Hover, Happy_Bounce, Wave, Thinking, Celebrate, Sad_Droop, Error_Shake, Fly_Forward, Turn_Left, Turn_Right.",
    "tags": [
     "vix",
     "mascot",
     "robot",
     "character",
-    "victus",
+    "gamut",
     "brand",
     "animated",
     "hover",
     "cute"
    ],
-   "author": "VICTUS",
+   "author": "Gamut",
    "licence": "CC0-1.0",
    "files": [
     {
-     "path": "characters/victus_vix.glb",
+     "path": "characters/gamut_vix.glb",
      "bytes": 613232,
      "md5": "c53a9ceddc7590eb08e9b502086278a7",
      "sha256": "c7d2dbc857dfc8f723c334cc80c483da684f2811104b8fe794a4b4864b805da2"
     }
    ],
-   "preview": "characters/victus_vix.png",
+   "preview": "characters/gamut_vix.png",
    "clips": [
     "Idle_Hover",
     "Happy_Bounce",

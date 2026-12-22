@@ -2,7 +2,7 @@
 """Writes the HTML pages of website/ (python3 tools/website/build_pages.py).
 
 Edit the lessons here, run it, and commit both this file and the pages it writes. Screenshots
-live in website/assets/img and come from the Studio itself (victus_editor --screenshot).
+live in website/assets/img and come from the Studio itself (gamut_editor --screenshot).
 """
 import pathlib, html, sys
 
@@ -54,7 +54,7 @@ def head(title, desc, base, current):
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="{base}index.html"><img src="{base}assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <a class="brand" href="{base}index.html"><img src="{base}assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main">{''.join(nav)}</nav>
   </div>
@@ -67,7 +67,7 @@ def foot(base):
     return f'''</main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
     <nav aria-label="Footer">
       <a href="{base}learn/install.html">Install</a>
       <a href="{base}docs/index.html">Documentation</a>
@@ -141,7 +141,7 @@ def tutorial(path, title, desc, lede, chips, steps, prev=None, nxt=None):
         pager += f'<a class="next" href="{base}{nxt[0]}"><span>Next</span>{nxt[1]}</a>'
     pager += '</nav>'
     chips_html = ''.join(f'<span class="chip">{c}</span>' for c in chips)
-    page = head(title + ' · VICTUS', desc, base, path) + f'''
+    page = head(title + ' · Gamut', desc, base, path) + f'''
 <div class="wrap doc">
   <aside class="toc" aria-label="On this page">
     <h4>On this page</h4>
@@ -150,7 +150,7 @@ def tutorial(path, title, desc, lede, chips, steps, prev=None, nxt=None):
   </aside>
   <article class="article">
     <header>
-      <div class="eyebrow">Learn VICTUS</div>
+      <div class="eyebrow">Learn Gamut</div>
       <h1>{html.escape(title)}</h1>
       <p>{lede}</p>
       <div class="meta">{chips_html}</div>
@@ -168,8 +168,8 @@ def tutorial(path, title, desc, lede, chips, steps, prev=None, nxt=None):
 B = '../'
 
 # ---------------------------------------------------------------- install
-tutorial('learn/install.html', 'Install VICTUS', 'Build VICTUS Studio from source on Windows, macOS or Linux, step by step.',
-         'VICTUS is built from its source code with CMake. It takes one download, one command to install the tools, and one build. After that, everything happens in VICTUS Studio.',
+tutorial('learn/install.html', 'Install Gamut', 'Build Gamut Studio from source on Windows, macOS or Linux, step by step.',
+         'Gamut is built from its source code with CMake. It takes one download, one command to install the tools, and one build. After that, everything happens in Gamut Studio.',
          ['About 45 minutes the first time', 'Windows, macOS, Linux', 'No account needed'], [
     ('needs', 'Check what you need', '''
 <p>Any recent 64-bit computer works. Rendering needs a graphics driver with Vulkan (Windows, Linux) or Metal (macOS).</p>
@@ -180,7 +180,7 @@ tutorial('learn/install.html', 'Install VICTUS', 'Build VICTUS Studio from sourc
 <tr><td>Linux (Ubuntu 24.04+, Debian, Fedora)</td><td>Nothing yet. The setup script below installs the compiler, CMake, Ninja and the libraries SDL3 needs.</td></tr>
 </table></div>
 <p>The first build needs about 5.5 GB of free disk space. Later builds only recompile what changed.</p>'''),
-    ('get', 'Get the code', '<p>Open a terminal (on Windows, the <strong>Developer PowerShell for VS 2022</strong>) and download VICTUS:</p>' + code('''
+    ('get', 'Get the code', '<p>Open a terminal (on Windows, the <strong>Developer PowerShell for VS 2022</strong>) and download GAMUT:</p>' + code('''
 git clone https://github.com/FAHTHIZ/VICTUS.git
 cd VICTUS''') + note('tip', 'No Git?', f'<p>On the <a href="{REPO}">GitHub page</a>, press <strong>Code › Download ZIP</strong> and unzip it. Then open a terminal in that folder.</p>')),
     ('tools', 'Install the tools', '<p>On Linux and macOS, one script installs everything, then a checker confirms it worked:</p>' + code('''
@@ -188,16 +188,16 @@ tools/setup/install_deps.sh        # Linux and macOS
 python3 tools/setup/check_env.py   # lists anything still missing''') +
      '<p>On Windows, skip the script: Visual Studio is the toolchain. Run <code>python tools/setup/check_env.py</code> to check it.</p>' +
      note('', 'Good to know', '<p>The engine\'s libraries (SDL3, Jolt, Box2D, Luau, miniaudio and the rest) are downloaded by CMake on the first build from pinned, checksum-verified archives. You do not install them yourself.</p>')),
-    ('build', 'Build VICTUS', '<p>This builds the engine, the Studio, the player and the command-line tool:</p>' + code('''
+    ('build', 'Build Gamut', '<p>This builds the engine, the Studio, the player and the command-line tool:</p>' + code('''
 cmake --preset release
 cmake --build --preset release''') +
      '<p>The programs end up in <code>build/release/bin</code>. The first build takes a while: roughly 40 minutes on a two-core laptop, much less on a desktop.</p>' +
      note('tip', 'Building for development?', '<p>Use the <code>dev</code> preset instead (<code>cmake --preset dev</code>, then <code>cmake --build --preset dev</code> and <code>ctest --preset dev</code>). It is a debug build that also runs the tests.</p>')),
-    ('open', 'Open VICTUS Studio', '<p>Start the Studio:</p>' + code('''
-build/release/bin/victus_editor        # Linux and macOS
-build\\release\\bin\\victus_editor.exe    # Windows''') +
+    ('open', 'Open Gamut Studio', '<p>Start the Studio:</p>' + code('''
+build/release/bin/gamut_editor        # Linux and macOS
+build\\release\\bin\\gamut_editor.exe    # Windows''') +
      '<p>You see the start screen. The <strong>New Project</strong> page shows a picture of every template; the filters above it narrow them to 2D, 3D, Hybrid or No code.</p>' +
-     shot(B, 'launcher', 'The VICTUS Studio start screen with template cards and a details panel on the right', 'The start screen. Pick a template, name the project, press Create Project.') +
+     shot(B, 'launcher', 'The Gamut Studio start screen with template cards and a details panel on the right', 'The start screen. Pick a template, name the project, press Create Project.') +
      note('studio', 'Text too small?', '<p>Use <strong>Interface size</strong> at the bottom left of the start screen, or <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd> anywhere in the Studio.</p>')),
     ('trouble', 'If something goes wrong', f'''
 <div class="table-scroll"><table>
@@ -210,10 +210,10 @@ build\\release\\bin\\victus_editor.exe    # Windows''') +
 ], nxt=('learn/studio-tour.html', 'A tour of the Studio'))
 
 # ---------------------------------------------------------------- studio tour
-tutorial('learn/studio-tour.html', 'A tour of the Studio', 'The parts of VICTUS Studio and what each one is for.',
+tutorial('learn/studio-tour.html', 'A tour of the Studio', 'The parts of Gamut Studio and what each one is for.',
          'Five areas, each with one job. Learn where they are once and every lesson after this is just clicking in the right place.',
          ['5 minutes', 'No code'], [
-    ('screen', 'The screen at a glance', shot(B, 'studio_2d', 'VICTUS Studio with the Hierarchy on the left, the viewport in the middle, the Inspector on the right and the Assets panel at the bottom', 'The No-Code Platformer, open in the Studio with the Player selected.') + '''
+    ('screen', 'The screen at a glance', shot(B, 'studio_2d', 'Gamut Studio with the Hierarchy on the left, the viewport in the middle, the Inspector on the right and the Assets panel at the bottom', 'The No-Code Platformer, open in the Studio with the Player selected.') + '''
 <div class="table-scroll"><table>
 <tr><th>Area</th><th>Where</th><th>What it is for</th></tr>
 <tr><td><strong>Hierarchy</strong></td><td>Top left</td><td>Every object in the scene. Click one to select it; <strong>+ Add</strong> creates a new one.</td></tr>
@@ -236,19 +236,19 @@ tutorial('learn/studio-tour.html', 'A tour of the Studio', 'The parts of VICTUS 
 <li><strong>Edit › Undo History</strong> lists every change; click one to go back to it.</li>
 <li>The status bar at the bottom says whether the scene is saved and how many problems the project has. Click a count to see them.</li>
 </ul>'''),
-], prev=('learn/install.html', 'Install VICTUS'), nxt=('learn/first-2d-game.html', 'Your first 2D game'))
+], prev=('learn/install.html', 'Install Gamut'), nxt=('learn/first-2d-game.html', 'Your first 2D game'))
 
 # ---------------------------------------------------------------- 2D
-tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer in VICTUS Studio without writing code: a template, then a game from an empty scene.',
+tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer in Gamut Studio without writing code: a template, then a game from an empty scene.',
          'Two ways in. First open a finished platformer and change it. Then build one from an empty scene with the Studio\'s lesson, which checks each step for you.',
          ['15 minutes', '2D', 'No code', 'Video'], [
-    ('watch', 'Watch it first', video(B, 'first-2d-game', 'Video: building a 2D platformer from an empty scene in VICTUS Studio, narrated',
-          'A minute and a half, narrated, with captions: the Studio builds the lesson below step by step, plays it and wins. Recorded straight from VICTUS Studio.')),
+    ('watch', 'Watch it first', video(B, 'first-2d-game', 'Video: building a 2D platformer from an empty scene in Gamut Studio, narrated',
+          'A minute and a half, narrated, with captions: the Studio builds the lesson below step by step, plays it and wins. Recorded straight from Gamut Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>2D</strong> filter.</li>
 <li>Pick <strong>No-Code Platformer</strong>.</li>
 <li>Type a name, such as <code>MyPlatformer</code>, and press <strong>Create Project</strong>.</li>
-</ol>''' + note('', 'From a terminal', '<p><code>victus new MyPlatformer --template nocode</code> makes the same project; <code>victus_editor MyPlatformer</code> opens it.</p>')),
+</ol>''' + note('', 'From a terminal', '<p><code>gamut new MyPlatformer --template nocode</code> makes the same project; <code>gamut_editor MyPlatformer</code> opens it.</p>')),
     ('play', 'Press Play', '''<p>The level is already a whole game. Press <strong>Play</strong>, click the viewport, then press <kbd>Space</kbd> to start.</p>
 <ul class="do"><li><kbd>A</kbd> <kbd>D</kbd> or the arrow keys run.</li><li><kbd>Space</kbd> jumps; press it again in the air to double jump.</li><li>Land on slimes to stomp them, collect coins, reach the flag.</li></ul>
 <p>Press <strong>Stop</strong> when you are done.</p>'''),
@@ -279,16 +279,16 @@ tutorial('learn/first-2d-game.html', 'Your first 2D game', 'Make a 2D platformer
 ], prev=('learn/studio-tour.html', 'A tour of the Studio'), nxt=('learn/first-3d-game.html', 'Your first 3D game'))
 
 # ---------------------------------------------------------------- 3D
-tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure in VICTUS Studio without writing code: an animated robot, islands, coins, enemies and a goal.',
+tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure in Gamut Studio without writing code: an animated robot, islands, coins, enemies and a goal.',
          'The same ideas as 2D, one dimension up. Open a finished 3D adventure, look around it, then build your own with the 3D lesson.',
          ['20 minutes', '3D', 'No code', 'Video'], [
-    ('watch', 'Watch it first', video(B, 'first-3d-game', 'Video: building a 3D game from an empty scene in VICTUS Studio, narrated',
-          'Under a minute and a half, narrated, with captions: the Studio builds the 3D lesson below step by step, walks the player to the goal and wins. Recorded straight from VICTUS Studio.')),
+    ('watch', 'Watch it first', video(B, 'first-3d-game', 'Video: building a 3D game from an empty scene in Gamut Studio, narrated',
+          'Under a minute and a half, narrated, with captions: the Studio builds the 3D lesson below step by step, walks the player to the goal and wins. Recorded straight from Gamut Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>3D</strong> filter.</li>
 <li>Pick <strong>No-Code 3D Adventure</strong>, name it and press <strong>Create Project</strong>.</li>
 </ol>''' + shot(B, 'studio_3d', 'The No-Code 3D Adventure open in the Studio, showing the animated robot on a grassy island above lava', 'Robot Islands: an animated robot on grassy islands over lava.') +
-     note('', 'From a terminal', '<p><code>victus new MyAdventure --template nocode3d</code></p>')),
+     note('', 'From a terminal', '<p><code>gamut new MyAdventure --template nocode3d</code></p>')),
     ('camera', 'Look around', '''<ul class="do">
 <li>Hold the <strong>right mouse button</strong> in the viewport and move the mouse to look around.</li>
 <li>While holding it, <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move and <kbd>Q</kbd> <kbd>E</kbd> go down and up. Hold <kbd>Shift</kbd> to go faster.</li>
@@ -313,18 +313,18 @@ tutorial('learn/first-3d-game.html', 'Your first 3D game', 'Make a 3D adventure 
 ], prev=('learn/first-2d-game.html', 'Your first 2D game'), nxt=('learn/hybrid-game.html', 'A hybrid 2.5D game'))
 
 # ---------------------------------------------------------------- hybrid
-tutorial('learn/hybrid-game.html', 'A hybrid 2.5D game', 'Make a hybrid 2.5D game in VICTUS: flat 2D characters on lit 3D islands with real shadows, the HD-2D look.',
-         'Hybrid means 2D characters in a 3D world. The sprites are lit by the scene\'s sun and cast real shadows on the ground. It is the look made famous by HD-2D games, and in VICTUS it needs no code.',
+tutorial('learn/hybrid-game.html', 'A hybrid 2.5D game', 'Make a hybrid 2.5D game in GAMUT: flat 2D characters on lit 3D islands with real shadows, the HD-2D look.',
+         'Hybrid means 2D characters in a 3D world. The sprites are lit by the scene\'s sun and cast real shadows on the ground. It is the look made famous by HD-2D games, and in Gamut it needs no code.',
          ['15 minutes', 'Hybrid 2D + 3D', 'No code', 'Video'], [
-    ('watch', 'Watch it first', video(B, 'hybrid-game', 'Video: a tour of the Hybrid 2.5D template in VICTUS Studio, narrated: sprite settings, then a run to the flag',
-          'About a minute, narrated, with captions: what makes the template hybrid, the sprite settings that matter in 3D, and a run from the start to the flag. Recorded straight from VICTUS Studio.')),
+    ('watch', 'Watch it first', video(B, 'hybrid-game', 'Video: a tour of the Hybrid 2.5D template in Gamut Studio, narrated: sprite settings, then a run to the flag',
+          'About a minute, narrated, with captions: what makes the template hybrid, the sprite settings that matter in 3D, and a run from the start to the flag. Recorded straight from Gamut Studio.')),
     ('create', 'Create the project', '''<ol class="do">
 <li>On the start screen, press <strong>New Project</strong> and the <strong>Hybrid</strong> filter.</li>
 <li>Pick <strong>Hybrid 2.5D</strong>, name it and press <strong>Create Project</strong>.</li>
 </ol>''' + shot(B, 'launcher_hybrid', 'The New Project page filtered to Hybrid, with the Hybrid 2.5D template selected and its details on the right', 'The Hybrid filter. The panel on the right says what the template plays like.') +
-     note('', 'From a terminal', '<p><code>victus new MyHybrid --template hybrid</code></p>')),
+     note('', 'From a terminal', '<p><code>gamut new MyHybrid --template hybrid</code></p>')),
     ('look', 'What makes it hybrid', shot(B, 'studio_hybrid', 'The Hybrid 2.5D template in the Studio: a flat sprite player standing on a 3D grass island and casting a shadow', 'The player is a picture on a card. The sun lights it and its shadow falls on the 3D grass.') + '''
-<p>The scene is a normal 3D scene: islands, trees, water and a sun. The player, slimes and coins are <strong>Sprites</strong>, the same component a 2D game uses. When a sprite sits in a 3D scene, VICTUS draws it as a card standing in the world.</p>'''),
+<p>The scene is a normal 3D scene: islands, trees, water and a sun. The player, slimes and coins are <strong>Sprites</strong>, the same component a 2D game uses. When a sprite sits in a 3D scene, Gamut draws it as a card standing in the world.</p>'''),
     ('settings', 'The sprite settings', '<div class="two">' + crop(B, 'inspector_hybrid', 'The Player\'s Sprite settings in the Inspector, with the In 3D scenes section', None, 335, 800) + '''<div>
 <p>Select <strong>Player</strong> and open <strong>In 3D scenes</strong> under its Sprite:</p>
 <ul class="do">
@@ -343,7 +343,7 @@ tutorial('learn/hybrid-game.html', 'A hybrid 2.5D game', 'Make a hybrid 2.5D gam
 ], prev=('learn/first-3d-game.html', 'Your first 3D game'), nxt=('learn/ship-your-game.html', 'Ship your game'))
 
 # ---------------------------------------------------------------- ship
-tutorial('learn/ship-your-game.html', 'Ship your game', 'Export a VICTUS game as a standalone folder that runs without VICTUS installed.',
+tutorial('learn/ship-your-game.html', 'Ship your game', 'Export a Gamut game as a standalone folder that runs without Gamut installed.',
          'One menu item turns your project into a folder you can zip and send to anyone. They start the game; they never see the Studio.',
          ['5 minutes', 'Windows, macOS, Linux'], [
     ('export', 'Export from the Studio', '''<ol class="do">
@@ -355,10 +355,10 @@ tutorial('learn/ship-your-game.html', 'Ship your game', 'Export a VICTUS game as
     ('share', 'Share it', '''<p>When it finishes, the dialog shows how many files were written and where. Share the <strong>whole folder</strong>: zip it and send it. Players run the program inside.</p>
 <p>The export runs on the kind of computer you built it on: export on Windows for Windows players, on macOS for Mac players.</p>'''),
     ('cli', 'Export from a terminal', code('''
-victus check MyGame                                  # find problems first
-victus export MyGame --out MyGame-export
+gamut check MyGame                                  # find problems first
+gamut export MyGame --out MyGame-export
 ./MyGame-export/MyGame                               # run it''') + f'''
-<p>The game's files are packed into <code>game/game.vpak</code> and compressed. To stop anyone swapping in other files, sign the pack: <code>victus pack keygen --out mygame.key</code> once, then export with <code>--sign-key mygame.key</code>. Keep the key private.</p>
+<p>The game's files are packed into <code>game/game.vpak</code> and compressed. To stop anyone swapping in other files, sign the pack: <code>gamut pack keygen --out mygame.key</code> once, then export with <code>--sign-key mygame.key</code>. Keep the key private.</p>
 <p>Android packaging is described in <a href="{BLOB}docs/ANDROID.md">Android</a>.</p>'''),
     ('credits', 'Credits and licences', f'''<p>Assets installed from the Asset Store are listed in <code>CREDITS.md</code> at the top of your project, and export copies it next to the game. Credits marked <em>attribution required</em> must appear in your game. See <a href="{BLOB}docs/THIRD_PARTY_AND_LICENSES.md">third-party licences</a> for the engine's own.</p>'''),
 ], prev=('learn/hybrid-game.html', 'A hybrid 2.5D game'), nxt=(courses.COURSES[0][0], courses.COURSES[0][2]))
@@ -385,7 +385,7 @@ types = [
 cards = ''.join(f'''<a class="type" href="{p}"><img src="assets/img/{img}.webp" width="960" height="540" alt="{html.escape(alt)}" loading="lazy" decoding="async">
 <div class="body"><span class="tag">{tag}</span><h3>{h}</h3><p>{d}</p><span class="go">Start the lesson</span></div></a>''' for p, img, tag, h, d, alt in types)
 path = ''.join(f'<li><a href="{p}">{t}</a><p>{d}</p></li>' for p, t, d in [
-    ('learn/install.html', 'Install VICTUS', 'Get the code and build the Studio.'),
+    ('learn/install.html', 'Install Gamut', 'Get the code and build the Studio.'),
     ('learn/videos.html', 'Watch a course', 'A whole game, built from an empty project.'),
     ('learn/studio-tour.html', 'Tour the Studio', 'Five areas, each with one job.'),
     ('learn/first-2d-game.html', 'Make a 2D game', 'A platformer in seven steps.'),
@@ -399,20 +399,20 @@ facts = ''.join(f'<div><h3>{h}</h3><p>{d}</p></div>' for h, d in [
     ('Code when you want it', 'Luau scripts with hot reload and a debugger, node-based visual scripting, or C++ and native plugins.'),
     ('Real rendering', 'Clustered PBR, cascaded shadows, baked lightmaps, volumetric fog and clouds, water, particles, on Vulkan and Metal through SDL_GPU, with an OpenGL ES 3 fallback.'),
     ('Physics, AI, animation', 'Jolt and Box2D, navmeshes and behaviour trees, state machines, IK, retargeting and blend shapes.'),
-    ('One-click export', 'File › Export Game writes a folder that runs without VICTUS. Compressed and optionally signed packs.'),
+    ('One-click export', 'File › Export Game writes a folder that runs without Gamut. Compressed and optionally signed packs.'),
 ])
-home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step lessons for VICTUS Studio, with real screenshots: install, then make a 2D, 3D or hybrid 2.5D game without code, then ship it.', base, 'index.html') + f'''
+home = head('Gamut · Learn to make 2D, 3D and hybrid games', 'Step-by-step lessons for Gamut Studio, with real screenshots: install, then make a 2D, 3D or hybrid 2.5D game without code, then ship it.', base, 'index.html') + f'''
 <section class="hero">
   <div class="wrap">
     <div>
       <div class="eyebrow">Open-source game engine</div>
       <h1>Make a game <em>today</em>. 2D, 3D, or both.</h1>
-      <p class="lede">VICTUS Studio walks you from an empty scene to a game your friends can play. Watch a whole game being built from nothing, or follow the lessons one checked step at a time. No code needed to start.</p>
+      <p class="lede">Gamut Studio walks you from an empty scene to a game your friends can play. Watch a whole game being built from nothing, or follow the lessons one checked step at a time. No code needed to start.</p>
       <div class="actions">
         <a class="btn btn-primary" href="learn/videos.html">Watch the video courses</a>
         <a class="btn btn-ghost" href="learn/install.html">Start the first lesson</a>
       </div>
-      <ul class="stats" aria-label="VICTUS in numbers">
+      <ul class="stats" aria-label="Gamut in numbers">
         <li><strong>12</strong> project templates</li>
         <li><strong>18</strong> one-click roles</li>
         <li><strong>20+</strong> Behaviours</li>
@@ -420,11 +420,11 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
       </ul>
     </div>
     <div class="hero-shot">
-      <div class="frame"><div class="bar"><span></span><span></span><span></span></div><video class="hero-video" controls preload="none" playsinline width="1280" height="720" poster="assets/video/course-2d.jpg" aria-label="Video course: a 2D platformer built in VICTUS Studio from an empty project">
+      <div class="frame"><div class="bar"><span></span><span></span><span></span></div><video class="hero-video" controls preload="none" playsinline width="1280" height="720" poster="assets/video/course-2d.jpg" aria-label="Video course: a 2D platformer built in Gamut Studio from an empty project">
         <source src="assets/video/course-2d.mp4" type="video/mp4"><track kind="captions" src="assets/video/course-2d.vtt" srclang="en" label="English">
         <a href="learn/video-2d.html">Watch the 2D course</a></video></div>
       <p class="hero-cap">A 2D platformer, built from an empty project in 9 minutes. <a href="learn/video-2d.html">Chapters and transcript</a></p>
-      <img class="vix" src="assets/img/vix.svg" alt="Vix, the VICTUS mascot drone" width="150" height="150">
+      <img class="vix" src="assets/img/vix.svg" alt="Vix, the Gamut mascot drone" width="150" height="150">
     </div>
   </div>
 </section>
@@ -432,7 +432,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
 <section class="band" id="pick">
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">Pick your game</div><h2>Three kinds of game, one Studio</h2>
-    <p>Each written lesson starts from a template that already plays, then builds the same game from nothing. The video courses start from an empty project. Every screenshot and video on this site is a real capture from VICTUS, not a mock-up.</p></div>
+    <p>Each written lesson starts from a template that already plays, then builds the same game from nothing. The video courses start from an empty project. Every screenshot and video on this site is a real capture from Gamut, not a mock-up.</p></div>
     <div class="types">{cards}</div>
   </div>
 </section>
@@ -463,7 +463,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
     <div>
       <div class="eyebrow">Meet Vix</div>
       <h2>The mascot, ready to drop into a scene</h2>
-      <p>Vix is the VICTUS mascot, a small scout drone whose fins are the two arms of the logo. It ships in the VICTUS Library as an animated 3D character, free to use under CC0: hover, bounce, wave, think, celebrate, droop, shake, fly and turn, ten clips in all.</p>
+      <p>Vix is the Gamut mascot, a small scout drone whose fins are the two arms of the logo. It ships in the Gamut Library as an animated 3D character, free to use under CC0: hover, bounce, wave, think, celebrate, droop, shake, fly and turn, ten clips in all.</p>
       <p>The Hello Vix sample puts it on a stage with a camera and a light: Vix hovers, and pressing 1 or 2 makes it wave or celebrate through an animation controller.</p>
       <a class="btn btn-ghost" href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/hello_vix/README.md">Open the Hello Vix sample</a>
     </div>
@@ -478,7 +478,7 @@ home = head('VICTUS · Learn to make 2D, 3D and hybrid games', 'Step-by-step les
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">What you get</div><h2>Easy to start, deep when you need it</h2></div>
     <div class="facts">{facts}</div>
-    <p style="margin-top: var(--space-8); color: var(--muted); font-size: var(--text-sm)">VICTUS is in active development and there is no prebuilt download yet: you build it from source, which the first lesson walks through. What works and what does not is listed in <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>
+    <p style="margin-top: var(--space-8); color: var(--muted); font-size: var(--text-sm)">Gamut is in active development and there is no prebuilt download yet: you build it from source, which the first lesson walks through. What works and what does not is listed in <a href="{BLOB}docs/KNOWN_LIMITATIONS.md">Known limitations</a>.</p>
   </div>
 </section>
 ''' + foot(base)

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Heightmap import and export (Studio gap audit T1): 16-bit PNG and raw round trips,
 // resampling, row flipping, height remapping and malformed-input rejection.
-#include "victus/core/fs.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/terrain/terrain.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::terrain;
+using namespace gamut;
+using namespace gamut::terrain;
 
 namespace {
 Heightfield ramp(std::uint32_t res) {
@@ -87,7 +87,7 @@ TEST_CASE("heightmap: 16-bit PNG and raw round trips are lossless to one 16-bit 
 }
 
 TEST_CASE("heightmap: files by extension, atomic export, import into a terrain") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_heightmap_io";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_heightmap_io";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     const auto hf = ramp(129);

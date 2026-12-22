@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 
 class Reverb {
 public:
@@ -70,4 +70,4 @@ private:
     std::atomic<float> decay_{0.7f}, damping_{0.25f}, width_{1.0f}, early_{0.35f};
 };
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

@@ -2,11 +2,11 @@
 // Timeline sequencer tests (Slice 75): sequence parsing/validation/serialization, channel
 // sampling, target resolution, playback (events, loops, reverse, seek, pause, stop), camera cuts,
 // animation and audio tracks, loading, hot reload and simulation integration.
-#include "victus/animation/animation.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/sequencer/sequencer.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/sequencer/sequencer.hpp"
 
 #include <doctest.h>
 
@@ -16,8 +16,8 @@
 #include <map>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::sequencer;
+using namespace gamut;
+using namespace gamut::sequencer;
 using scene::Scene;
 using scene::Transform;
 
@@ -398,7 +398,7 @@ TEST_CASE("sequencer: animation tracks play clips and seeks restore the active c
 }
 
 TEST_CASE("sequencer: audio tracks play one-shots on the bound audio engine") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_sequencer_audio";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_sequencer_audio";
     std::filesystem::create_directories(dir);
     std::vector<float> samples(4800, 0.25f);
     REQUIRE(audio::write_wav(dir / "beep.wav", samples.data(), samples.size(), 1, 48000).ok());
@@ -500,7 +500,7 @@ TEST_CASE("sequencer: SequencePlayer components load through the loader, report 
 }
 
 TEST_CASE("sequencer: runs inside a Simulation and reads files with directory_loader") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_sequencer_loader";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_sequencer_loader";
     std::filesystem::create_directories(dir / "seq");
     REQUIRE(fs::write_text_atomic(dir / "seq" / "door.vseq", kDoor).ok());
     SequencerSystem sys(directory_loader(dir));

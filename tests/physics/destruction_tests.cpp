@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Destruction stage 1 (ADR-0093): deterministic Voronoi fracture, impulse-triggered breaking on the
 // real Jolt backend, structural support of static walls, the debris budget and save/load.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <set>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

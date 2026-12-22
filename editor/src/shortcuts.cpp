@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/shortcuts.hpp"
+#include "gamut/editor/shortcuts.hpp"
 
 #include <algorithm>
 #include <cctype>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 constexpr ShortcutInfo kShortcuts[] = {
@@ -192,4 +192,4 @@ void ShortcutMap::from_json(const json::Value& v) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

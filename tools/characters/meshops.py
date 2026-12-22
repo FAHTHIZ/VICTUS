@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Mesh operations for the VICTUS character pipeline (docs/CHARACTERS.md, ADR-0179). Pure NumPy/SciPy.
+"""Mesh operations for the Gamut character pipeline (docs/CHARACTERS.md, ADR-0179). Pure NumPy/SciPy.
 
 * `Quads`: a quad mesh with face-varying UVs (position index and UV index per corner), the form
   the MakeHuman topology arrives in.

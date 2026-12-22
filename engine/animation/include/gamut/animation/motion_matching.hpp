@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// Motion matching (ADR-0366): the character picks its next animation frame from a database of
+// clips instead of an authored state machine.
+//
+// Put a `MotionMatching` component on an Animator entity. Its clips (by default the locomotion
+// clips: Idle*, Walk*, Run*, Sprint*) are sampled into a pose database at 30 frames per second.
+// Each frame stores a feature vector in the character's own frame: both feet's positions and
+// velocities, the hips velocity, and where the character will be (and face) 1/3, 2/3 and 1 second
+// later. Every `search_interval` the system builds the same vector for "now" from the pose on
+// screen and a predicted trajectory (a critically damped spring from the current velocity toward
+// the desired one, Holden "Spring-It-On") and jumps to the closest frame. Switches are
+// inertialized (ADR-0262), so there is no cross-fade cost and no pop.
+//
+// Desired motion comes from how the entity actually moves (`follow_movement`, any mover: a
+// CharacterController, a nav agent, a script), or from `desired_velocity` set by a script
+// (entity:set_desired_velocity). Clips may be in place: their implied speed comes from the
+// planted foot, so the starter characters' in-place locomotion works unchanged; `speed_warp`
+// adapts the playback rate to the actual speed within a small range to keep feet from sliding.
+//
+// Like Unreal's Pose Search, and unlike a state machine, adding clips adds behaviour without
+// wiring: starts, stops, plants and strafes are chosen when they fit. While enabled it replaces
+// the Animator's clip or controller; face layers (Expression, Eyes, lip sync), hand poses, body
+// shape, IK, foot placement and spring bones run on top as usual.
+//
+// Optimisation: features are normalised once per database; search is a brute-force scan pruned
+// by two levels of bounding boxes (16 and 64 frames, Holden 2020), and only runs at the search
+// interval or when a one-shot clip ends. Databases are shared by every character with the same
+// model and clip list.
+#pragma once
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/math.hpp"
+#include "gamut/scene/scene.hpp"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace gamut::animation {
+
+class AnimationSystem;
+
+struct MotionMatchingComponent {
+    bool enabled{true};
+    std::string clips;             // comma-separated clip names; empty = Idle*, Walk*, Run*, Sprint*
+    bool follow_movement{true};    // desired velocity from the entity's own movement
+    math::Vec3 desired_velocity;   // world m/s, used when follow_movement is off
+    bool face_movement{true};      // predict the character turning to face where it goes
+    float search_interval{0.1f};   // seconds between searches
+    float transition{0.25f};       // inertialized switch duration (seconds)
+    float trajectory_halflife{0.2f}; // responsiveness of the predicted trajectory (seconds)
+    float pose_weight{1.0f};       // feet and hips features
+    float trajectory_weight{1.5f}; // future positions and facing
+    float switch_cost{0.05f};      // a new frame must be this much better than continuing
+    bool speed_warp{true};         // adapt the playback rate to the actual speed (0.8..1.25)
+};
+
+// Feature layout (all in the character's frame, x right, y up, z forward).
+inline constexpr std::size_t kMotionFeatureCount = 27;
+inline constexpr std::array<float, 3> kMotionTrajectoryTimes{1.0f / 3.0f, 2.0f / 3.0f, 1.0f};
+
+struct MotionDatabaseSettings {
+    std::vector<std::string> clips; // empty = the locomotion clips by name
+    std::string left_foot{"Foot.L"}, right_foot{"Foot.R"}, hips{"Hips"};
+    float sample_rate{30.0f};
+    float pose_weight{1.0f}, trajectory_weight{1.5f};
+};
+
+class MotionDatabase {
+public:
+    struct Range {
+        std::int32_t clip{-1}; // AnimationSet clip index
+        std::uint32_t first{0}, count{0};
+        bool loop{false};
+        float speed{0}; // mean implied root speed (m/s)
+        float step{0};  // seconds between frames
+        float duration{0};
+    };
+    struct Match {
+        std::int32_t frame{-1};
+        float cost{0};
+    };
+
+    // Builds a database from `set`. Fails when the feet or hips are missing or no clip matches.
+    [[nodiscard]] static Result<std::shared_ptr<const MotionDatabase>> build(const AnimationSet& set,
+                                                                           const MotionDatabaseSettings& settings);
+
+    [[nodiscard]] std::size_t frames() const noexcept { return frame_range_.size(); }
+    [[nodiscard]] std::span<const Range> ranges() const noexcept { return ranges_; }
+    [[nodiscard]] const Range& range_of(std::size_t frame) const noexcept { return ranges_[frame_range_[frame]]; }
+    [[nodiscard]] float time_of(std::size_t frame) const noexcept;
+    // Frame index nearest to `time` in clip `clip` (-1 when the clip is not in the database).
+    [[nodiscard]] std::int32_t frame_at(std::int32_t clip, float time) const noexcept;
+    // Normalised features of a frame.
+    [[nodiscard]] std::span<const float> features(std::size_t frame) const noexcept {
+        return {features_.data() + frame * kMotionFeatureCount, kMotionFeatureCount};
+    }
+    // Raw (unnormalised) features of a frame, for tests and tooling.
+    [[nodiscard]] std::array<float, kMotionFeatureCount> raw_features(std::size_t frame) const noexcept;
+    // Normalises a raw feature vector in place (same weights as the database).
+    void normalize(std::span<float> raw) const noexcept;
+    // Closest searchable frame to a normalised query (pruned scan). `exclude_*` is a frame range
+    // [begin, end) that is skipped (the clip already playing near the current time).
+    [[nodiscard]] Match search(std::span<const float> query, std::int32_t exclude_begin = -1,
+                               std::int32_t exclude_end = -1) const noexcept;
+    // Same result by a plain scan (reference for tests and benchmarks).
+    [[nodiscard]] Match search_brute(std::span<const float> query, std::int32_t exclude_begin = -1,
+                                     std::int32_t exclude_end = -1) const noexcept;
+    [[nodiscard]] float cost(std::span<const float> query, std::size_t frame) const noexcept;
+    [[nodiscard]] float frame_time() const noexcept { return frame_dt_; }
+    [[nodiscard]] std::span<const std::uint8_t> animated_nodes() const noexcept { return animated_; }
+
+private:
+    std::vector<Range> ranges_;
+    std::vector<std::uint32_t> frame_range_;
+    std::vector<float> features_; // normalised, frames * kMotionFeatureCount
+    std::vector<std::uint8_t> searchable_;
+    std::array<float, kMotionFeatureCount> mean_{}, scale_{};
+    std::vector<float> small_min_, small_max_, large_min_, large_max_;
+    std::vector<std::uint8_t> animated_; // node -> some database clip animates it
+    float frame_dt_{1.0f / 30.0f};
+};
+
+// Raw query features for a pose frame of `db` combined with a predicted trajectory (positions and
+// facing directions in the character frame, xz used).
+[[nodiscard]] std::array<float, kMotionFeatureCount> motion_query(const MotionDatabase& db, std::size_t pose_frame,
+                                                                  std::span<const math::Vec3, 3> positions,
+                                                                  std::span<const math::Vec3, 3> directions);
+
+// Predicts the trajectory of a character moving at `velocity` toward `desired` (both in the
+// character frame) with a critically damped spring of `halflife`; `facing_yaw_rate`-free: the
+// future facing turns toward the desired direction when `face_movement` (else stays forward).
+void predict_trajectory(math::Vec3 velocity, math::Vec3 desired, float halflife, bool face_movement,
+                        std::span<math::Vec3, 3> positions, std::span<math::Vec3, 3> directions);
+
+void register_motion_matching_components();
+[[nodiscard]] std::vector<std::string> default_motion_clips(const AnimationSet& set);
+
+} // namespace gamut::animation

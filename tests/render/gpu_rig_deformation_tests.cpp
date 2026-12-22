@@ -5,19 +5,19 @@
 // the same pose skinned on the CPU and drawn as a static mesh. Importers accepting a skeleton
 // prove nothing; these images are what a player sees.
 #include "gpu_fixture.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <chrono>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -159,7 +159,7 @@ const assets::CookedModel& orion() {
 } // namespace
 
 TEST_CASE("gpu rig deformation: the quadruped creature matches the CPU reference in clips and extreme poses") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const auto m = assets::make_reference_rig(assets::ReferenceRig::Quadruped);
     const math::Vec3 eye{1.0f, 0.75f, 0.95f}, at{0, 0.45f, 0};
     verify(m, assets::pose_world(m, &m.animations[0], 0.3f), eye, at, "rig_quadruped_walk");
@@ -173,7 +173,7 @@ TEST_CASE("gpu rig deformation: the quadruped creature matches the CPU reference
 }
 
 TEST_CASE("gpu rig deformation: the mech stays rigid and matches the CPU reference") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const auto m = assets::make_reference_rig(assets::ReferenceRig::Mech);
     const RigResult r = verify(m, assets::pose_world(m, &m.animations[0], 0.7f), {2.0f, 1.5f, 2.4f}, {0, 0.75f, 0.4f}, "rig_mech_work");
     // Rigid parts: LBS and DQS give the same image (single-influence vertices).
@@ -181,7 +181,7 @@ TEST_CASE("gpu rig deformation: the mech stays rigid and matches the CPU referen
 }
 
 TEST_CASE("gpu rig deformation: Orion under extreme poses and the complex humanoid match the CPU reference") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const assets::CookedModel& o = orion();
     const std::pair<std::uint32_t, math::Quat> pose[4] = {
         {node_of(o, "LowerArm.R"), math::Quat::axis_angle({0, 1, 0}, 2.6f) * math::Quat::axis_angle({1, 0, 0}, 2.4f)},

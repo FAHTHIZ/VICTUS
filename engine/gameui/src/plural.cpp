@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/plural.hpp"
+#include "gamut/gameui/plural.hpp"
 
 #include <array>
 #include <cmath>
 #include <initializer_list>
 
-namespace victus::gameui {
+namespace gamut::gameui {
 
 namespace {
 
@@ -414,4 +414,4 @@ PluralCategory plural_category(std::string_view locale, double n, PluralType typ
     return type == PluralType::Ordinal ? ordinal_category(locale, n) : plural_category(locale, n);
 }
 
-} // namespace victus::gameui
+} // namespace gamut::gameui

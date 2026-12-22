@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// MIMIC humans as cooked models (ADR-0425): generated bodies are full VICTUS characters.
+// MIMIC humans as cooked models (ADR-0425): generated bodies are full Gamut characters.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/human_model.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/project/characters.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/human_model.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/project/characters.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,10 +15,10 @@
 #include <optional>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
-const fs::Path kDir{VICTUS_MAKEHUMAN_DIR};
+const fs::Path kDir{GAMUT_MAKEHUMAN_DIR};
 
 const assets::CookedModel& orion() {
     static std::optional<assets::CookedModel> m;
@@ -195,7 +195,7 @@ TEST_CASE("human model: glTF export round trip and bad proxies") {
 }
 
 TEST_CASE("human model: an .mhm file in a root cooks into a rigged model (ADR-0431)") {
-    const fs::Path root = std::filesystem::temp_directory_path() / "victus_mhm_project";
+    const fs::Path root = std::filesystem::temp_directory_path() / "gamut_mhm_project";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "assets" / "characters");
     {
@@ -204,7 +204,7 @@ TEST_CASE("human model: an .mhm file in a root cooks into a rigged model (ADR-04
              "modifier macrodetails-height/Height 0.700000\nskinMaterial skins/default.mhmat\n";
     }
     CHECK(assets::kind_for_extension(".mhm") == assets::AssetKind::Model);
-    // The data is found from VICTUS_MAKEHUMAN_DIR, else data/makehuman beside bin/, else the source tree.
+    // The data is found from GAMUT_MAKEHUMAN_DIR, else data/makehuman beside bin/, else the source tree.
     CHECK(assets::find_makehuman_dir({}, kDir.string(), {}) == kDir);
     CHECK(assets::find_makehuman_dir({}, (root / "nope").string(), kDir).empty());
     CHECK(assets::find_makehuman_dir(root / "bin", "", kDir) == kDir);

@@ -3,15 +3,15 @@
 // against last frame's TAA-resolved colour and linear depth history, or without TAA against the
 // history capture pass (ADR-0250).
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <optional>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -37,7 +37,7 @@ std::optional<PathState> feature_state(const SceneRenderer& r, std::string_view 
 } // namespace
 
 TEST_CASE("gpu opaque ssr: a glossy floor mirrors a glowing pillar from the TAA history") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -155,7 +155,7 @@ TEST_CASE("gpu opaque ssr: a glossy floor mirrors a glowing pillar from the TAA 
 }
 
 TEST_CASE("gpu opaque ssr: capture mode has no history, so it does not trace (ADR-0250)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -194,7 +194,7 @@ TEST_CASE("gpu opaque ssr: glossy walls reflect facades seen at a grazing angle 
     // A street: a glossy black wall on the left mirrors a glowing facade on the right that runs
     // away from the camera. Its depth changes quickly from pixel to pixel, so many reflected rays
     // land far behind the stored surface; they reflect the first such surface instead of nothing.
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     if (dev.capabilities().backend == rhi::Backend::GLES) return; // no opaque SSR on GLES

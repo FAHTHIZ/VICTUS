@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sprite sheets (.vsheet) and SpriteAnimator playback (Slice 39).
-#include "victus/animation/animation.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using scene::Entity;
 using scene::Scene;
 using scene::SpriteComponent;
@@ -38,7 +38,7 @@ std::shared_ptr<SpriteSheet> walk_sheet(const Uuid& texture) {
 
 TEST_CASE("sprite sheet: parse, ranges and round trip") {
     const Uuid tex = Uuid::generate();
-    auto sheet = parse_text(R"({"format":"victus.spritesheet","version":1,"texture":")" + tex.to_string() +
+    auto sheet = parse_text(R"({"format":"gamut.spritesheet","version":1,"texture":")" + tex.to_string() +
                             R"(","columns":4,"rows":2,"clips":{"idle":{"frames":[0,1,2,1],"fps":6},
                                "run":{"from":4,"to":7,"fps":12},"back":{"from":3,"to":1,"loop":false}}})");
     REQUIRE(sheet.ok());
@@ -68,7 +68,7 @@ TEST_CASE("sprite sheet: parse, ranges and round trip") {
     CHECK(again->find("run")->frames == run->frames);
     CHECK(again->find("back")->loop == false);
 
-    const auto path = std::filesystem::temp_directory_path() / ("victus_sheet_" + Uuid::generate().to_string() + ".vsheet");
+    const auto path = std::filesystem::temp_directory_path() / ("gamut_sheet_" + Uuid::generate().to_string() + ".vsheet");
     REQUIRE(save_sprite_sheet_file(path, *sheet).ok());
     auto loaded = load_sprite_sheet_file(path);
     std::filesystem::remove(path);
@@ -84,13 +84,13 @@ TEST_CASE("sprite sheet: validation errors name the problem") {
         INFO(msg);
         CHECK(msg.find(needle) != std::string::npos);
     };
-    bad(R"({"format":"other","version":1,"columns":1,"rows":1})", "victus.spritesheet");
-    bad(R"({"format":"victus.spritesheet","version":9,"columns":1,"rows":1})", "version");
-    bad(R"({"format":"victus.spritesheet","version":1,"columns":0,"rows":1})", "columns");
-    bad(R"({"format":"victus.spritesheet","version":1,"columns":1000,"rows":1000})", "frames");
-    bad(R"({"format":"victus.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[0,2]}}})", "a");
-    bad(R"({"format":"victus.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[]}}})", "a");
-    bad(R"({"format":"victus.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[0],"fps":0}}})", "fps");
+    bad(R"({"format":"other","version":1,"columns":1,"rows":1})", "gamut.spritesheet");
+    bad(R"({"format":"gamut.spritesheet","version":9,"columns":1,"rows":1})", "version");
+    bad(R"({"format":"gamut.spritesheet","version":1,"columns":0,"rows":1})", "columns");
+    bad(R"({"format":"gamut.spritesheet","version":1,"columns":1000,"rows":1000})", "frames");
+    bad(R"({"format":"gamut.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[0,2]}}})", "a");
+    bad(R"({"format":"gamut.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[]}}})", "a");
+    bad(R"({"format":"gamut.spritesheet","version":1,"columns":2,"rows":1,"clips":{"a":{"frames":[0],"fps":0}}})", "fps");
 }
 
 TEST_CASE("sprite sheet: frame uv and clip timing") {

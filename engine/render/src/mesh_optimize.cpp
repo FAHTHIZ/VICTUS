@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mesh optimisation and LOD generation on top of meshoptimizer (ADR-0049).
-#include "victus/render/mesh.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <meshoptimizer.h>
 
@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <numeric>
 
-namespace victus::render {
+namespace gamut::render {
 
 namespace {
 constexpr std::size_t kStride = sizeof(Vertex3D);
@@ -239,4 +239,4 @@ std::uint32_t generate_lods(MeshData& mesh, const LodSettings& settings) {
     return static_cast<std::uint32_t>(mesh.lods.size());
 }
 
-} // namespace victus::render
+} // namespace gamut::render

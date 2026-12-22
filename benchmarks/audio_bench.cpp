@@ -4,18 +4,18 @@
 // through the real miniaudio node graph without an output device.
 #include "bench_harness.hpp"
 
-#include "victus/audio/audio.hpp"
+#include "gamut/audio/audio.hpp"
 
 #include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 int main(int argc, char** argv) {
     bench::Harness h(bench::parse_options(argc, argv));
-    const auto dir = std::filesystem::temp_directory_path() / "victus_audio_bench";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_audio_bench";
     std::filesystem::create_directories(dir);
     std::vector<float> tone(48000);
     for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = 0.2f * std::sin(static_cast<float>(i) * 0.0576f);

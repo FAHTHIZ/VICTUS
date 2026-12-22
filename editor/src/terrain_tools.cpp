@@ -2,11 +2,11 @@
 // Terrain authoring (ADR-0063): creating terrain assets and entities, sculpt and paint brushes
 // (one undo entry per stroke holding the changed samples before and after), whole-terrain
 // generate / auto paint, and writing edited heightfields back on save.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/terrain/terrain.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <imgui.h>
 
@@ -17,7 +17,7 @@
 #include <format>
 #include <numbers>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -44,7 +44,7 @@ Result<Entity> Editor::create_terrain(std::string_view relative_path, std::uint3
     terrain::auto_paint(*hf, comp.size);
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(terrain::save_file(db_->assets_dir() / *clean, *hf));
+    GAMUT_TRY_STATUS(terrain::save_file(db_->assets_dir() / *clean, *hf));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
     if (!rec) return make_error(ErrorCode::IoError, "terrain was written but not registered: " + *clean);
@@ -277,7 +277,7 @@ Status Editor::save_terrains() {
             it = dirty_terrains_.erase(it); // the asset is gone: nothing to write
             continue;
         }
-        VICTUS_TRY_STATUS(terrain::save_file(db_->assets_dir() / rec->path, *data));
+        GAMUT_TRY_STATUS(terrain::save_file(db_->assets_dir() / rec->path, *data));
         it = dirty_terrains_.erase(it);
     }
     return {};
@@ -449,4 +449,4 @@ void Editor::draw_terrain_tools() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

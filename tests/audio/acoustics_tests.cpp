@@ -4,18 +4,18 @@
 // device against a real Jolt world bound to the scene.
 #include "doctest.h"
 #include "../../engine/audio/src/acoustics.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/gameplay/queries.hpp"
-#include "victus/gameplay/water.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/gameplay/queries.hpp"
+#include "gamut/gameplay/water.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <cmath>
 #include <filesystem>
 #include <numbers>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 namespace sfs = std::filesystem;
 using audio::AcousticPreset;
 
@@ -24,7 +24,7 @@ namespace {
 constexpr float kDt = 1.0f / 60.0f;
 
 sfs::path temp_dir(const char* name) {
-    const auto d = sfs::temp_directory_path() / (std::string("victus_acoustics_") + name);
+    const auto d = sfs::temp_directory_path() / (std::string("gamut_acoustics_") + name);
     std::error_code ec;
     sfs::remove_all(d, ec);
     sfs::create_directories(d);

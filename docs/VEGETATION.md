@@ -1,4 +1,4 @@
-# VICTUS Vegetation and environment system
+# Gamut Vegetation and environment system
 
 **Status: existing runtime scatter plus committed starter assets; the full species renderer and authoring workflow remain planned.** See [the production specification](VEGETATION_PRODUCTION_SPEC.md) for the complete asset, authoring, rendering, biome, wind, quality and validation requirements.
 
@@ -6,7 +6,7 @@
 
 The engine already has terrain splat layers, deterministic terrain-aware foliage scatter, chunk-local retained instance groups, LOD selection and culling. The starter library now adds three original CC0 OBJ blockout meshes (grass, fern, sapling), three SVG 2D card sources and a separate machine-readable catalogue under `library/vegetation/`.
 
-The three OBJ starter models are now published in the first-party VICTUS Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models, and are not yet connected to species-based runtime rendering. The SVG cards remain source artwork pending raster/texture import support. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.
+The three OBJ starter models are now published in the first-party Gamut Asset Store catalogue and can be installed into a project through the existing OBJ model-import path. They remain intentionally simple blockout geometry, not final high-definition models, and are not yet connected to species-based runtime rendering. The SVG cards remain source artwork pending raster/texture import support. No runtime wind, 2D/3D transitions, species brush workflow, biome authoring or per-instance fade is claimed as implemented.
 
 ## Architecture direction
 

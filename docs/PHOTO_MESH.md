@@ -1,12 +1,12 @@
 # Photo to mesh
 
-`victus photo` turns one picture into a textured, closed 3D model (ADR-0264). It runs offline, with no machine learning and no network.
+`gamut photo` turns one picture into a textured, closed 3D model (ADR-0264). It runs offline, with no machine learning and no network.
 
 ```sh
-victus photo hero.png --out hero.glb --width 1.8 --mask-png hero_mask.png --depth-png hero_depth.png
+gamut photo hero.png --out hero.glb --width 1.8 --mask-png hero_mask.png --depth-png hero_depth.png
 ```
 
-The result is a binary glTF with the photo and a normal map embedded. It imports into a VICTUS project like any other model and opens in Blender, Godot, Unity or Unreal.
+The result is a binary glTF with the photo and a normal map embedded. It imports into a Gamut project like any other model and opens in Blender, Godot, Unity or Unreal.
 
 ## What you get
 
@@ -59,13 +59,13 @@ Check `--mask-png` before adjusting anything else.
 ## C++
 
 ```cpp
-#include "victus/assets/photo_mesh.hpp"
+#include "gamut/assets/photo_mesh.hpp"
 
-auto photo = victus::render::load_image("hero.png");
-victus::assets::PhotoMeshSettings settings;
+auto photo = gamut::render::load_image("hero.png");
+gamut::assets::PhotoMeshSettings settings;
 settings.width = 1.8f;
-auto result = victus::assets::photo_to_mesh(*photo, settings);
-if (result) (void)victus::assets::save_textured_glb(result->model, "hero.glb");
+auto result = gamut::assets::photo_to_mesh(*photo, settings);
+if (result) (void)gamut::assets::save_textured_glb(result->model, "hero.glb");
 ```
 
 `photo_to_mesh` returns a `CookedModel`, so it can also go straight into a scene through the same path as imported models. `photo_subject_mask` and `inflate_silhouette` are exposed for tools that want only one stage.

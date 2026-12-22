@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio asset references (ADR-0175): "Find References", reference-safe Rename/Move and Delete
-// with the impact shown first. The index itself lives in victus/assets/references.hpp.
-#include "victus/editor/editor.hpp"
-#include "victus/ui/style.hpp"
+// with the impact shown first. The index itself lives in gamut/assets/references.hpp.
+#include "gamut/editor/editor.hpp"
+#include "gamut/ui/style.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -15,7 +15,7 @@
 #include <format>
 #include <functional>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tok = ui::tokens;
 
@@ -50,7 +50,7 @@ Result<assets::RenameReport> Editor::rename_asset(const Uuid& asset, std::string
     // Path references are rewritten on disk; the open scene is saved first and reloaded after,
     // so its in-memory copy never writes the old path back.
     const bool reload = !scene_path_.empty();
-    if (reload && dirty()) VICTUS_TRY_STATUS(save_scene());
+    if (reload && dirty()) GAMUT_TRY_STATUS(save_scene());
     auto r = assets::rename_asset(*db_, asset, new_relative);
     if (!r) return r;
     if (reload && std::find(r->rewritten.begin(), r->rewritten.end(), scene_path_) != r->rewritten.end()) {
@@ -70,7 +70,7 @@ Result<assets::FolderRenameReport> Editor::rename_asset_folder(std::string from,
     if (!db_ || !project_) return make_error(ErrorCode::InvalidArgument, "no project is open");
     if (play_state_ != PlayState::Editing) return make_error(ErrorCode::InvalidArgument, "stop play mode before moving folders");
     const bool reload = !scene_path_.empty();
-    if (reload && dirty()) VICTUS_TRY_STATUS(save_scene());
+    if (reload && dirty()) GAMUT_TRY_STATUS(save_scene());
     auto r = assets::rename_folder(*db_, from, to);
     if (!r) return r;
     if (reload && std::find(r->rewritten.begin(), r->rewritten.end(), scene_path_) != r->rewritten.end()) {
@@ -133,7 +133,7 @@ Status Editor::restore_trashed(std::string_view id) {
     std::string path;
     for (const auto& e : assets::list_trash(*db_))
         if (e.id == id) path = e.original_path;
-    VICTUS_TRY_STATUS(assets::restore_from_trash(*db_, id));
+    GAMUT_TRY_STATUS(assets::restore_from_trash(*db_, id));
     cache_->clear();
     if (thumbnails_) thumbnails_->clear();
     if (asset_store_) asset_store_->invalidate_installed();
@@ -145,7 +145,7 @@ Status Editor::restore_trashed(std::string_view id) {
 
 Status Editor::purge_trashed(std::string_view id) {
     if (!db_) return make_error(ErrorCode::InvalidArgument, "no project is open");
-    VICTUS_TRY_STATUS(assets::purge_trash(*db_, id));
+    GAMUT_TRY_STATUS(assets::purge_trash(*db_, id));
     notify(id.empty() ? std::string("Emptied the Trash") : std::string("Deleted for good"));
     return {};
 }
@@ -176,7 +176,7 @@ void Editor::draw_trash() {
     if (entries.empty()) {
         kit::empty_state(kit::Icon::Folder, "The Trash is empty",
                          "Assets you delete land here, with their IDs, so you can bring them back. The Trash lives in "
-                         "this project's .victus folder on this computer.");
+                         "this project's .gamut folder on this computer.");
         ImGui::End();
         return;
     }
@@ -538,4 +538,4 @@ void Editor::draw_asset_dialogs() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

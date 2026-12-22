@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Line renderer ribbons (ADR-0421): points, space, loop, width and colour along the length.
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cfloat>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::gameplay;
+using namespace gamut;
+using namespace gamut::gameplay;
 
 namespace {
 math::Aabb empty_box() { return {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}}; }

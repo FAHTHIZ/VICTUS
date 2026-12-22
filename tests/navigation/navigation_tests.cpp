@@ -2,9 +2,9 @@
 // Navigation tests (Slice 16): navmesh generation from static colliders (Recast), path/nearest/
 // raycast queries (Detour) and crowd agents, including CharacterController agents driven through
 // the physics character mover.
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -13,8 +13,8 @@
 #include <cmath>
 #include <thread>
 
-using namespace victus;
-using namespace victus::navigation;
+using namespace gamut;
+using namespace gamut::navigation;
 using physics::ColliderComponent;
 using scene::Scene;
 using scene::Transform;

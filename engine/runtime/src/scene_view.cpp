@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/scene_view.hpp"
+#include "gamut/runtime/scene_view.hpp"
 
 #include <cmath>
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 using namespace scene;
 
@@ -62,7 +62,7 @@ Result<std::unique_ptr<SceneView>> SceneView::create(render::GpuContext& ctx, rh
 Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, GpuAssetCache& assets,
                                          rhi::TextureHandle target, std::uint32_t width, std::uint32_t height,
                                          const SceneViewOptions& options) {
-    VICTUS_PROFILE_SCOPE("runtime.scene_view");
+    GAMUT_PROFILE_SCOPE("runtime.scene_view");
     SceneViewStats stats;
     stats.mode = options.mode.value_or(scene_view_mode(scene));
     if (width == 0 || height == 0) return stats;
@@ -74,8 +74,8 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         sprites_->begin(cam.view_projection(static_cast<float>(width), static_cast<float>(height)));
         stats.sprites = extract_sprites(scene, assets, *sprites_);
         if (options.overlay_2d) options.overlay_2d(*sprites_);
-        VICTUS_TRY_STATUS(sprites_->prepare(cmd));
-        VICTUS_TRY_STATUS(sprites_->render_lights(cmd, width, height));
+        GAMUT_TRY_STATUS(sprites_->prepare(cmd));
+        GAMUT_TRY_STATUS(sprites_->render_lights(cmd, width, height));
         stats.lights_2d = sprites_->stats().lights;
         stats.shadowed_lights_2d = sprites_->stats().shadowed_lights;
         stats.lighting_2d = sprites_->stats().lighting;
@@ -89,7 +89,7 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         auto pass = cmd.begin_render_pass(rp);
         sprites_->render(pass, cmd);
         pass.end();
-        VICTUS_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
+        GAMUT_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
         return stats;
     }
     if (!options.draw_world) {
@@ -105,14 +105,14 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
         pass.end();
         renderer_->reset_history();    // the first frame back has no valid temporal history
         renderer_->reset_adaptation(); // and its exposure starts from the scene, not from black
-        VICTUS_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
+        GAMUT_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
         return stats;
     }
     stats.extract = extract_scene(scene, assets, *renderer_, options.settings, options.camera_3d);
     if (options.overlay_3d) options.overlay_3d(*renderer_);
-    VICTUS_TRY_STATUS(renderer_->render(cmd, target, width, height, format_));
+    GAMUT_TRY_STATUS(renderer_->render(cmd, target, width, height, format_));
     stats.scene = renderer_->stats();
-    VICTUS_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
+    GAMUT_TRY_STATUS(render_ui(cmd, scene, assets, target, width, height, options, stats));
     return stats;
 }
 
@@ -130,4 +130,4 @@ Status SceneView::render_ui(rhi::CommandBuffer& cmd, Scene& scene, GpuAssetCache
     return {};
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

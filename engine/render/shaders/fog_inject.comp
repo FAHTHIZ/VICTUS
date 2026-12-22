@@ -12,7 +12,7 @@ struct LocalLight { vec4 position_range; vec4 color_intensity; vec4 direction_co
 
 layout(set = 0, binding = 0) uniform sampler2DShadow u_shadow;
 layout(set = 0, binding = 1) uniform sampler2DShadow u_local_shadow;
-#ifdef VICTUS_MSL
+#ifdef GAMUT_MSL
 layout(std430, set = 0, binding = 1) readonly buffer Lights { LocalLight local_lights[]; };
 layout(std430, set = 0, binding = 2) readonly buffer Clusters { uint cluster_data[]; };
 layout(std430, set = 0, binding = 3) readonly buffer History { vec4 history[]; };

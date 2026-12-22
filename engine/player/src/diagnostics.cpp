@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Diagnostics bundles (ADR-0072). See victus/player/diagnostics.hpp.
-#include "victus/player/diagnostics.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/crash.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/player/validate.hpp"
-#include "victus/project/project.hpp"
+// Diagnostics bundles (ADR-0072). See gamut/player/diagnostics.hpp.
+#include "gamut/player/diagnostics.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/crash.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/player/validate.hpp"
+#include "gamut/project/project.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -28,7 +28,7 @@
 #include <unistd.h>
 #endif
 
-namespace victus::player {
+namespace gamut::player {
 
 namespace {
 
@@ -79,7 +79,7 @@ Result<std::string> read_tail(const fs::Path& path, std::size_t max) {
     if (text.size() <= max) return text;
     std::size_t start = text.size() - max;
     if (const auto nl = text.find('\n', start); nl != std::string::npos && nl + 1 < text.size()) start = nl + 1;
-    return "[victus diagnose: first " + std::to_string(start) + " of " + std::to_string(size) + " bytes omitted]\n" + text.substr(start);
+    return "[gamut diagnose: first " + std::to_string(start) + " of " + std::to_string(size) + " bytes omitted]\n" + text.substr(start);
 }
 
 std::vector<fs::Path> newest_files(const fs::Path& dir, std::string_view ext, std::size_t max) {
@@ -208,7 +208,7 @@ Result<BundleResult> create_diagnostics_bundle(const BundleOptions& o) {
     if (proj && o.include_project_settings) {
         auto text = fs::read_text(proj->file());
         if (text)
-            if (auto st = add("project/victus.project", *text, "project_settings"); !st) return std::move(st).error();
+            if (auto st = add("project/gamut.project", *text, "project_settings"); !st) return std::move(st).error();
     }
     if (proj && o.include_validation) {
         auto report = validate_project(*proj);
@@ -251,9 +251,9 @@ Result<BundleResult> create_diagnostics_bundle(const BundleOptions& o) {
 
     // README and manifest last, so they describe exactly what is in the archive.
     std::string readme =
-        "VICTUS diagnostics bundle\n"
+        "Gamut diagnostics bundle\n"
         "=========================\n\n"
-        "Made by " + o.requested_by + " with VICTUS " + build::version() + " (" + build::git_revision() + ").\n"
+        "Made by " + o.requested_by + " with Gamut " + build::version() + " (" + build::git_revision() + ").\n"
         "Nothing was uploaded. Review the files before attaching this bundle to a bug report.\n\n"
         "Contents:\n";
     for (const std::string& f : result.files) readme += "  " + f + "\n";
@@ -263,7 +263,7 @@ Result<BundleResult> create_diagnostics_bundle(const BundleOptions& o) {
                              : "  Paths were NOT redacted (redaction turned off).\n";
     readme += "  The host name, hardware serials and network addresses are never collected.\n";
     readme += "  Scenes, scripts and assets are never included; project files: " +
-              std::string(proj && o.include_project_settings ? "victus.project only" : "none") + ".\n";
+              std::string(proj && o.include_project_settings ? "gamut.project only" : "none") + ".\n";
     readme += std::string("  Sections left out: ") + (o.include_system ? "" : "system ") + (o.include_crash_reports ? "" : "crash-reports ") +
               (o.include_logs ? "" : "logs ") + (o.include_project_settings ? "" : "project-settings ") +
               (o.include_validation ? "" : "validation ") + "\n";
@@ -271,7 +271,7 @@ Result<BundleResult> create_diagnostics_bundle(const BundleOptions& o) {
     result.files.push_back("README.txt");
 
     json::Value m = json::Value::object();
-    m.set("victus_diagnostics", 1);
+    m.set("gamut_diagnostics", 1);
     m.set("created_unix", now);
     m.set("requested_by", o.requested_by);
     json::Value eng = json::Value::object();
@@ -306,4 +306,4 @@ Result<BundleResult> create_diagnostics_bundle(const BundleOptions& o) {
     return result;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

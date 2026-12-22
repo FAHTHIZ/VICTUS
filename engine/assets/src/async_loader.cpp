@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/async_loader.hpp"
+#include "gamut/assets/async_loader.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <optional>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 std::size_t upload_bytes(const CookedTexture& texture) noexcept {
     std::size_t bytes = 0;
@@ -108,7 +108,7 @@ void AsyncLoader::start(const Key& key, Slot& slot) {
     // The job holds its own reference: a slot forgotten mid-decode cannot free it under the worker.
     jobs_->submit(
         [job, fetch = &fetch_] {
-            VICTUS_PROFILE_SCOPE("AsyncLoader::fetch");
+            GAMUT_PROFILE_SCOPE("AsyncLoader::fetch");
             job->result.emplace((*fetch)(job->uuid, job->type));
             job->done.store(true, std::memory_order_release);
         },
@@ -198,4 +198,4 @@ LoaderStats AsyncLoader::stats() const {
     return s;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

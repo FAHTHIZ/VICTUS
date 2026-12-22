@@ -3,9 +3,9 @@
 // variables (r.quality, game.time_scale) and declares its own tunables (g.enemy_speed) that
 // `+set` on the player command line and the console then reach.
 #include "script_internal.hpp"
-#include "victus/core/cvar.hpp"
+#include "gamut/core/cvar.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 namespace {
 
 cvar::Registry& registry_of(lua_State* L) {
@@ -151,4 +151,4 @@ int cvar_list(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

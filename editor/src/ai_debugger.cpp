@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // AI Debugger window (View > AI Debug, play sessions): the selected entity's behaviour tree with
 // the status of each node on the last tick, its blackboard and what its perception notices.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
 #include <imgui.h>
 
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -87,4 +87,4 @@ void Editor::draw_ai_debugger() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

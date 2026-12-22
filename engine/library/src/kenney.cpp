@@ -4,14 +4,14 @@
 // projects, credit appreciated but not required.
 //
 // Kenney's downloads are served through short-lived links behind the site's optional donation
-// dialog, so VICTUS does not download packs itself. The store browses the public catalogue
+// dialog, so Gamut does not download packs itself. The store browses the public catalogue
 // (https://kenney.nl/assets?search=...), opens the pack page in the user's browser, and imports
 // the ZIP the user downloaded with import_archive(), recording the same licence provenance.
 #include "provider_util.hpp"
 
 #include <format>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -111,4 +111,4 @@ private:
 
 std::unique_ptr<Provider> make_kenney() { return std::make_unique<Kenney>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

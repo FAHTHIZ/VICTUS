@@ -3,7 +3,7 @@
 // and the skin stream aligned while improving vertex cache reuse; generate_lods builds coarser
 // levels with honest, increasing error bounds.
 #include "doctest.h"
-#include "victus/render/mesh.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,8 +12,8 @@
 #include <set>
 #include <tuple>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 

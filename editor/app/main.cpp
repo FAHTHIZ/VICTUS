@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Editor executable.
-//   victus_editor [project-folder]
-//   victus_editor --new <folder> [--template 3d|2d|empty|empty2d|hybrid|nocode|nocode3d|horror|firstperson|bodycam|simulation|multiplayer] [--name "My Game"]
+// Gamut Editor executable.
+//   gamut_editor [project-folder]
+//   gamut_editor --new <folder> [--template 3d|2d|empty|empty2d|hybrid|nocode|nocode3d|horror|firstperson|bodycam|simulation|multiplayer] [--name "My Game"]
 // Automation (CI, screenshots, docs):
 //   --frames N        exit after N frames
 //   --screenshot PNG  write the final frame
@@ -13,18 +13,18 @@
 //   --select NAME     select an entity by name after opening
 //   --data-dir DIR    use DIR instead of the user data directory (recent list, layout)
 //   --safe-mode       open projects in safe mode (ADR-0101)
-//   --demo FILE       play a timeline of Studio actions (ADR-0396, victus/editor/demo_script.hpp)
+//   --demo FILE       play a timeline of Studio actions (ADR-0396, gamut/editor/demo_script.hpp)
 //   --record PATH     write every shown frame as raw RGBA8 to PATH (a file or a fifo read by ffmpeg)
-#include "victus/core/build_info.hpp"
-#include "victus/core/cli.hpp"
-#include "victus/core/crash.hpp"
-#include "victus/player/player.hpp"
-#include "victus/core/log.hpp"
-#include "victus/editor/demo_script.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/render/image.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/cli.hpp"
+#include "gamut/core/crash.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/editor/demo_script.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/render/image.hpp"
 
 #include <imgui.h>
 
@@ -35,13 +35,13 @@
 #include <filesystem>
 #include <memory>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 bool g_interactive = false; // no --frames: a person started the Studio and should see why it stopped
 
 int fail(const char* what, const Error& e) {
-    std::fprintf(stderr, "victus_editor: %s: %s\n", what, e.message.c_str());
+    std::fprintf(stderr, "gamut_editor: %s: %s\n", what, e.message.c_str());
     return 1;
 }
 
@@ -49,7 +49,7 @@ int fail(const char* what, const Error& e) {
 // file manager has no visible stderr.
 int fail_startup(const char* stage, const Error& e) {
     const int code = fail(stage, e);
-    if (g_interactive) (void)platform::Platform::show_error_box("VICTUS Studio", editor::startup_error_text(stage, e));
+    if (g_interactive) (void)platform::Platform::show_error_box("Gamut Studio", editor::startup_error_text(stage, e));
     return code;
 }
 
@@ -58,15 +58,15 @@ int fail_startup(const char* stage, const Error& e) {
 int device_lost(editor::Editor& ed, const rhi::Device& dev) {
     const std::string reason = dev.lost_reason();
     const std::string saved = ed.save_for_fatal_error(reason);
-    std::fprintf(stderr, "victus_editor: %s; %s\n", reason.c_str(), saved.c_str());
-    (void)platform::Platform::show_error_box("VICTUS Editor", reason + "\n\n" + saved + ".");
+    std::fprintf(stderr, "gamut_editor: %s; %s\n", reason.c_str(), saved.c_str());
+    (void)platform::Platform::show_error_box("Gamut Editor", reason + "\n\n" + saved + ".");
     return 3;
 }
 } // namespace
 
 int main(int argc, char** argv) {
     platform::Platform::attach_parent_console(); // GUI subsystem on Windows (ADR-0433)
-    cli::Parser args("victus_editor", "VICTUS Editor");
+    cli::Parser args("gamut_editor", "Gamut Editor");
     args.positional("project", "project folder to open")
         .option("new", "create a project in this folder, then open it")
         .option("template", "template for --new (3d, 2d, empty, empty2d, hybrid, nocode, nocode3d, horror, firstperson, bodycam, simulation, multiplayer)", "3d")
@@ -115,31 +115,31 @@ int main(int argc, char** argv) {
     std::error_code ec;
     std::filesystem::create_directories(data_dir, ec);
     // Crash reports and a session log (ADR-0072). --data-dir keeps them beside the other data so
-    // automated runs never touch the user's folder; VICTUS_DIAGNOSTICS_DIR overrides both.
+    // automated runs never touch the user's folder; GAMUT_DIAGNOSTICS_DIR overrides both.
     crash::Options crash_options;
-    crash_options.app = "victus_editor";
-    if (const char* env = std::getenv("VICTUS_DIAGNOSTICS_DIR"); !(env && *env) && args.has("data-dir"))
+    crash_options.app = "gamut_editor";
+    if (const char* env = std::getenv("GAMUT_DIAGNOSTICS_DIR"); !(env && *env) && args.has("data-dir"))
         crash_options.directory = data_dir / "diagnostics";
     auto crash_session = crash::Session::start(crash_options);
     if (!crash_session)
-        std::fprintf(stderr, "victus_editor: warning: crash reporting is off: %s\n", crash_session.error().message.c_str());
+        std::fprintf(stderr, "gamut_editor: warning: crash reporting is off: %s\n", crash_session.error().message.c_str());
 
     auto plat = platform::Platform::create({});
     if (!plat) return fail_startup("platform", plat.error());
     platform::WindowDesc wd;
-    wd.title = "VICTUS Editor";
+    wd.title = "Gamut Editor";
     wd.width = static_cast<int>(args.get_number("width", 1600));
     wd.height = static_cast<int>(args.get_number("height", 900));
     wd.maximized = max_frames == 0;
     auto window = plat.value()->create_window(wd);
     if (!window) return fail_startup("window", window.error());
     if (auto st = player::apply_window_icon(*window.value(), player::default_icon_png()); !st)
-        VICTUS_LOG_WARN("editor", "window icon: {}", st.error().message);
+        GAMUT_LOG_WARN("editor", "window icon: {}", st.error().message);
     auto device = rhi::Device::create({});
     if (!device) return fail_startup("gpu", device.error());
     auto& dev = *device.value();
     if (auto st = dev.attach_window(*window.value()); !st) return fail_startup("swapchain", st.error());
-    VICTUS_LOG_INFO("editor", "VICTUS Editor {} on {} ({})", build::version(), dev.capabilities().driver_name,
+    GAMUT_LOG_INFO("editor", "Gamut Editor {} on {} ({})", build::version(), dev.capabilities().driver_name,
                     plat.value()->video_driver());
     auto gpu = render::GpuContext::create(dev);
     if (!gpu) return fail_startup("renderer", gpu.error());
@@ -161,10 +161,10 @@ int main(int argc, char** argv) {
     }
     {
         // Release archives put samples/ beside bin/, so an unpacked download finds them with no setup.
-        const char* env = std::getenv("VICTUS_SAMPLES_DIR");
+        const char* env = std::getenv("GAMUT_SAMPLES_DIR");
         fs::Path source_samples;
-#ifdef VICTUS_SOURCE_SAMPLES_DIR
-        source_samples = VICTUS_SOURCE_SAMPLES_DIR;
+#ifdef GAMUT_SOURCE_SAMPLES_DIR
+        source_samples = GAMUT_SOURCE_SAMPLES_DIR;
 #endif
         eo.samples_dir = editor::find_samples_dir(fs::executable_dir(), env ? env : "", source_samples);
     }
@@ -229,11 +229,11 @@ int main(int argc, char** argv) {
         else if (tool == "scale")
             g.mode = editor::gizmo::Mode::Scale;
         else
-            std::fprintf(stderr, "victus_editor: unknown tool '%s' (move, rotate, scale)\n", tool.c_str());
+            std::fprintf(stderr, "gamut_editor: unknown tool '%s' (move, rotate, scale)\n", tool.c_str());
     }
     if (args.has("lesson")) {
         const std::string l = args.get("lesson");
-        if (l != "2d" && l != "3d") std::fprintf(stderr, "victus_editor: unknown lesson '%s' (2d, 3d)\n", l.c_str());
+        if (l != "2d" && l != "3d") std::fprintf(stderr, "gamut_editor: unknown lesson '%s' (2d, 3d)\n", l.c_str());
         else if (ed.start_lesson(l == "2d" ? editor::Lesson::First2D : editor::Lesson::First3D))
             for (int i = 0, n = static_cast<int>(args.get_number("lesson-steps", 0)); i < n && i < 5; ++i) ed.run_lesson_step();
     }
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
             const auto e = ed.selection().empty() ? scene::kNullEntity : ed.edit_scene().find(ed.selection().back());
             if (!ed.begin_animation_preview(e))
                 std::fprintf(stderr,
-                             "victus_editor: --show animation-preview needs --select <entity with an Animator>\n");
+                             "gamut_editor: --show animation-preview needs --select <entity with an Animator>\n");
         } else if (args.get("show") == "command-palette")
             ed.open_command_palette();
         else if (args.get("show") == "material-editor") {
@@ -305,14 +305,14 @@ int main(int argc, char** argv) {
             if (mr && !mr->material_asset.is_nil())
                 ed.open_material_editor(mr->material_asset);
             else
-                std::fprintf(stderr, "victus_editor: --show material-editor needs --select <entity with a material>\n");
+                std::fprintf(stderr, "gamut_editor: --show material-editor needs --select <entity with a material>\n");
         } else
-            std::fprintf(stderr, "victus_editor: unknown window '%s' for --show\n", args.get("show").c_str());
+            std::fprintf(stderr, "gamut_editor: unknown window '%s' for --show\n", args.get("show").c_str());
     }
     if (args.has("graph") && ed.has_project()) {
         const auto* rec = ed.assets() ? ed.assets()->find_path(args.get("graph")) : nullptr;
         if (!rec)
-            std::fprintf(stderr, "victus_editor: no asset '%s' for --graph\n", args.get("graph").c_str());
+            std::fprintf(stderr, "gamut_editor: no asset '%s' for --graph\n", args.get("graph").c_str());
         else if (auto st = ed.open_graph_editor(rec->uuid); !st.ok())
             return fail("graph", st.error());
     }
@@ -396,7 +396,7 @@ int main(int argc, char** argv) {
         auto cmd = dev.begin_commands();
         std::uint32_t sw = 0, sh = 0;
         rhi::TextureHandle swap = cmd.acquire_swapchain(*window.value(), sw, sh);
-        if (auto st = ed.render(cmd); !st.ok()) VICTUS_LOG_ERROR("editor", "viewport: {}", st.error().message);
+        if (auto st = ed.render(cmd); !st.ok()) GAMUT_LOG_ERROR("editor", "viewport: {}", st.error().message);
         if (!swap) {
             // Minimised: still finish the UI frame so ImGui state stays consistent.
             (void)ui.value()->prepare(cmd);
@@ -423,7 +423,7 @@ int main(int argc, char** argv) {
             frame = t.value();
         }
         if (auto st = ui.value()->render_to(cmd, frame, true, {0.06f, 0.06f, 0.07f, 1}); !st.ok())
-            VICTUS_LOG_ERROR("editor", "ui: {}", st.error().message);
+            GAMUT_LOG_ERROR("editor", "ui: {}", st.error().message);
         cmd.blit(frame, swap);
         if (last_frame || record)
             cmd.submit_and_wait();
@@ -496,14 +496,14 @@ int main(int argc, char** argv) {
                     if (auto st = render::save_png(path, img); !st)
                         exit_code = fail("screenshot", st.error());
                     else
-                        VICTUS_LOG_INFO("editor", "wrote {}", path);
+                        GAMUT_LOG_INFO("editor", "wrote {}", path);
                 }
             }
             break;
         }
     }
     ed.set_frame_pump({});
-    VICTUS_LOG_INFO("editor", "redraw: {} idle waits ({})", idle_waits, editor::redraw_mode_name(ed.redraw_mode()));
+    GAMUT_LOG_INFO("editor", "redraw: {} idle waits ({})", idle_waits, editor::redraw_mode_name(ed.redraw_mode()));
     if (record) std::fclose(record);
     if (demo) ed.set_game_input_override(nullptr);
     dev.wait_idle();

@@ -1,8 +1,8 @@
 # Luau script reference
 
-Every global, library function, `Entity` and `Bridge` member and engine callback that VICTUS adds to Luau, with its arguments and results. This page covers script API **1.2** (`victus script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
+Every global, library function, `Entity` and `Bridge` member and engine callback that Gamut adds to Luau, with its arguments and results. This page covers script API **1.2** (`gamut script-api` prints the API of your build, version included). Versioning rules, autocomplete in VS Code and the frozen snapshots are in [Script API versioning](SCRIPT_API.md); worked examples are in the [User guide](USER_GUIDE.md#scripting).
 
-`tools/lint/check_docs.py` (CTest `victus_docs_lint`) fails when a symbol of the newest snapshot in `engine/script/api/` is missing here or when this page names one that does not exist, so the list stays complete. Argument and result details come from the bindings in `engine/script/src/`; they are not machine-checked, so report anything that disagrees with the engine.
+`tools/lint/check_docs.py` (CTest `gamut_docs_lint`) fails when a symbol of the newest snapshot in `engine/script/api/` is missing here or when this page names one that does not exist, so the list stays complete. Argument and result details come from the bindings in `engine/script/src/`; they are not machine-checked, so report anything that disagrees with the engine.
 
 Notation: `name?` is optional, `= value` is the default, `T?` means "T or nil", and `a | b` lists alternatives. A result written `ok, error` is `true` on success or `nil` (sometimes `false`) plus a message. Vectors are Luau `vector` values (`vector.create(x, y, z)`); rotations are Euler angles in degrees. 2D calls read the x and y of a vector.
 

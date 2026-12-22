@@ -3,17 +3,17 @@
 // persistent GPU buffer. The image must match the per-frame submit_instances path, nothing is
 // re-uploaded per frame, off-screen clusters are culled and ids are generation-checked.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cstdlib>
 #include <limits>
 #include <vector>
 
-using namespace victus;
-using namespace victus::render;
-using victus::math::Mat4;
-using victus::math::Vec3;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::math::Mat4;
+using gamut::math::Vec3;
+using gamut::test::gpu;
 
 namespace {
 
@@ -65,7 +65,7 @@ std::vector<Mat4> grid(int side, float spacing) {
 } // namespace
 
 TEST_CASE("gpu instance group: same image as per-frame instances, no per-frame upload") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -121,7 +121,7 @@ TEST_CASE("gpu instance group: same image as per-frame instances, no per-frame u
 }
 
 TEST_CASE("gpu instance group: clusters outside the view are culled") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -149,7 +149,7 @@ TEST_CASE("gpu instance group: clusters outside the view are culled") {
 }
 
 TEST_CASE("gpu instance group: ids, validation and destruction") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -200,7 +200,7 @@ TEST_CASE("gpu instance group: ids, validation and destruction") {
 TEST_CASE("gpu instance groups: retained static draws promote, leave on change and match per-frame submits") {
     // ADR-0230: an opaque keyed submit_static unchanged for static_promote_frames joins a
     // retained group of its mesh, material and cell; a changed or missing object leaves it.
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto cube = ctx.create_mesh(make_cube({0.4f, 0.4f, 0.4f}), "retained_static_cube").value();
@@ -280,7 +280,7 @@ TEST_CASE("gpu instance groups: retained static draws promote, leave on change a
 TEST_CASE("gpu instance groups: retained static keys sharing low bits stay distinct objects") {
     // The record lookup has a direct-mapped hint indexed by the key's low bits; keys that share
     // them (here: differing only above bit 40) must still resolve to their own records.
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto cube = ctx.create_mesh(make_cube({0.4f, 0.4f, 0.4f}), "retained_hint_cube").value();
@@ -324,7 +324,7 @@ TEST_CASE("gpu instance groups: retained static keys sharing low bits stay disti
 }
 
 TEST_CASE("gpu instance group: clusters dissolve over the fade distance instead of popping (ADR-0407)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

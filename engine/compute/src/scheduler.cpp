@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Job scheduler (ADR-0508).
-#include "victus/compute/compute.hpp"
+#include "gamut/compute/compute.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <mutex>
 #include <thread>
 
-namespace victus::compute {
+namespace gamut::compute {
 
 namespace {
 std::int64_t wall_now() {
@@ -282,4 +282,4 @@ Result<Job> Scheduler::wait(std::string_view id, std::int64_t timeout_s, std::in
     }
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

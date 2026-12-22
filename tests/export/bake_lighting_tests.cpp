@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Project lighting bakes (victus/player/bake_lighting.hpp, ADR-0134): what counts as static for
+// Project lighting bakes (gamut/player/bake_lighting.hpp, ADR-0134): what counts as static for
 // lighting, and 3D templates that ship baked.
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/player/bake_lighting.hpp"
-#include "victus/project/project.hpp"
-#include "victus/render/lightmap.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/player/bake_lighting.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/render/lightmap.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/script.hpp"
 
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -75,7 +75,7 @@ TEST_CASE("bake lighting: only meshes nothing can move are static for lighting")
 
 TEST_CASE("bake lighting: 3D templates mark their scenery static and bake it on creation") {
     project::register_components();
-    TempDir tmp("victus_template_bake");
+    TempDir tmp("gamut_template_bake");
     for (const char* id : {"3d", "nocode3d", "multiplayer"}) {
         CAPTURE(id);
         // Every Static Lighting renderer in a template really is static.

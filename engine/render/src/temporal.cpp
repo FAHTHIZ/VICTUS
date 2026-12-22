@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/temporal.hpp"
+#include "gamut/render/temporal.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 
 float halton(std::uint32_t index, std::uint32_t base) noexcept {
     float f = 1.0f, r = 0.0f;
@@ -87,4 +87,4 @@ float DynamicResolution::update(float frame_ms) noexcept {
     return scale_;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

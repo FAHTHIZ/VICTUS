@@ -2,16 +2,16 @@
 // Retargeting (ADR-0075): bone-name mapping, rest-orientation correction, root translation
 // scaling across differently proportioned and differently oriented rigs, and Animator
 // clip_source integration.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/retarget.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/retarget.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/process.hpp"
+#include "gamut/core/process.hpp"
 
-using namespace victus;
+using namespace gamut;
 
 #if !defined(_WIN32)
 // POSIX-only for now: these use /bin/sh and cat. The Windows implementation compiles in CI but is
@@ -87,7 +87,7 @@ TEST_CASE("process: exit codes, partial output and missing programs") {
     CHECK(r.error().message.find("no newline") != std::string::npos);
     CHECK(c.wait(5000) == 3);
 
-    auto missing = process::ChildProcess::spawn({{"victus-definitely-not-a-program"}});
+    auto missing = process::ChildProcess::spawn({{"gamut-definitely-not-a-program"}});
     CHECK_FALSE(missing);
     CHECK_FALSE(process::ChildProcess::spawn({}));
     CHECK(process::find_executable("sh"));

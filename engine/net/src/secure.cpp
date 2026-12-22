@@ -2,10 +2,10 @@
 // Encrypted, authenticated sessions over any Transport (ADR-0028, ADR-0467).
 //
 // The handshake is Noise_NX_25519_ChaChaPoly_BLAKE2b (Noise Protocol Framework rev 34) run by
-// noise-c, the reference implementation; VICTUS does not define its own key agreement:
+// noise-c, the reference implementation; Gamut does not define its own key agreement:
 //   C -> S  0xA1 "VSEC" version  noise message 1 (-> e)
 //   S -> C  0xA2                 noise message 2 (<- e, ee, s, es), empty payload
-// The prologue "VICTUS-SECURE-2" binds the version. After message 2 the client knows the server
+// The prologue "Gamut-SECURE-2" binds the version. After message 2 the client knows the server
 // holds the static key it presented (and refuses it if it is not the pinned one); Split gives
 // one CipherState per direction.
 //
@@ -19,10 +19,10 @@
 //   explicit nonce (Noise spec section 11.4) checked against a 64-packet replay window.
 // Then: C -> S data{auth, client unreliable key, password}
 //       S -> C data{accept, server unreliable key} | data{reject, reason} + disconnect
-#include "victus/net/net.hpp"
+#include "gamut/net/net.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/os_random.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/os_random.hpp"
 
 #include <monocypher.h>
 #include <noise/protocol.h>
@@ -38,7 +38,7 @@
 #    include <sys/stat.h>
 #endif
 
-namespace victus::net {
+namespace gamut::net {
 
 Status random_bytes(std::span<std::uint8_t> out) { return os_random_bytes(out); }
 
@@ -116,7 +116,7 @@ constexpr std::uint8_t kServerHello = 0xA2;
 constexpr std::uint8_t kData = 0xA3;
 constexpr std::uint8_t kVersion = 2; // 1 was the pre-Noise handshake (ADR-0028)
 constexpr char kProtocol[] = "Noise_NX_25519_ChaChaPoly_BLAKE2b";
-constexpr char kPrologue[] = "VICTUS-SECURE-2";
+constexpr char kPrologue[] = "Gamut-SECURE-2";
 constexpr std::size_t kHelloPrefix = 1 + 4 + 1;
 constexpr std::size_t kNoiseMessage1 = 32;           // e
 constexpr std::size_t kNoiseMessage2 = 32 + 48 + 16; // e, encrypted s, empty payload tag
@@ -202,7 +202,7 @@ public:
             Peer& p = it->second;
             if (p.state != State::Open && p.started >= 0 && now - p.started > o_.handshake_timeout) {
                 const PeerId id = it->first;
-                VICTUS_LOG_WARN("net", "secure handshake with peer {} timed out", id);
+                GAMUT_LOG_WARN("net", "secure handshake with peer {} timed out", id);
                 const bool client = !o_.server_secret;
                 p.wipe();
                 it = peers_.erase(it);
@@ -274,7 +274,7 @@ private:
 
     void seal(PeerId id, Peer& p, Channel ch, std::uint8_t kind, std::span<const std::uint8_t> data) {
         if (data.size() > max_payload()) {
-            VICTUS_LOG_WARN("net", "dropping {}-byte packet (limit {})", data.size(), max_payload());
+            GAMUT_LOG_WARN("net", "dropping {}-byte packet (limit {})", data.size(), max_payload());
             return;
         }
         NoiseCipherState* cs = ch == Channel::Reliable ? p.send_r.get() : p.send_u.get();
@@ -294,7 +294,7 @@ private:
         const int err = noise_cipherstate_encrypt_with_ad(cs, ad, sizeof ad, &buf);
         if (err != NOISE_ERROR_NONE) {
             crypto_wipe(pkt.data(), pkt.size());
-            VICTUS_LOG_ERROR("net", "{}", noise_error("secure session cannot encrypt", err));
+            GAMUT_LOG_ERROR("net", "{}", noise_error("secure session cannot encrypt", err));
             return;
         }
         ++p.send_counter[c];
@@ -379,14 +379,14 @@ private:
     }
 
     void end_client(PeerId id, Peer& p, std::string reason, std::vector<TransportEvent>& out) {
-        VICTUS_LOG_WARN("net", "secure session: {}", reason);
+        GAMUT_LOG_WARN("net", "secure session: {}", reason);
         p.wipe();
         peers_.erase(id);
         inner_->disconnect(id);
         out.push_back({TransportEvent::Type::Disconnected, id, Channel::Reliable, {}, std::move(reason)});
     }
     void end_server(PeerId id, Peer& p, std::string_view why) {
-        VICTUS_LOG_WARN("net", "secure session with peer {} refused: {}", id, why);
+        GAMUT_LOG_WARN("net", "secure session with peer {} refused: {}", id, why);
         p.wipe();
         peers_.erase(id);
         inner_->disconnect(id);
@@ -460,7 +460,7 @@ private:
         }
         case State::AwaitServer: {
             if (ev.channel != Channel::Reliable || d.size() != 1 + kNoiseMessage2 || d[0] != kServerHello)
-                return end_client(id, p, "the server does not use encryption (or is not a VICTUS server)", out);
+                return end_client(id, p, "the server does not use encryption (or is not a Gamut server)", out);
             NoiseBuffer in;
             noise_buffer_set_input(in, const_cast<std::uint8_t*>(d.data() + 1), kNoiseMessage2);
             if (noise_handshakestate_read_message(p.hs.get(), &in, nullptr) != NOISE_ERROR_NONE)
@@ -490,7 +490,7 @@ private:
         if (!open(p, ev.channel, d, plain)) {
             ++p.rejected;
             if (p.rejected == 1 || p.rejected % 100 == 0)
-                VICTUS_LOG_WARN("net", "discarded {} forged, corrupted or replayed packet(s) from peer {}", p.rejected, id);
+                GAMUT_LOG_WARN("net", "discarded {} forged, corrupted or replayed packet(s) from peer {}", p.rejected, id);
             return;
         }
         const std::uint8_t kind = plain[0];
@@ -555,14 +555,14 @@ std::unique_ptr<Transport> with_encryption(std::unique_ptr<Transport> inner, Sec
     return std::make_unique<SecureTransport>(std::move(inner), std::move(options));
 }
 
-} // namespace victus::net
+} // namespace gamut::net
 
-// noise-c draws ephemeral keys through these hooks; VICTUS supplies its OS generator
+// noise-c draws ephemeral keys through these hooks; Gamut supplies its OS generator
 // (getrandom / arc4random / BCryptGenRandom) instead of noise-c's rand_os.c. A secure session
 // cannot continue without randomness, so a failure aborts.
 extern "C" void noise_rand_bytes(void* bytes, std::size_t size) {
-    if (!victus::os_random_bytes(std::span<std::uint8_t>(static_cast<std::uint8_t*>(bytes), size))) {
-        VICTUS_LOG_ERROR("net", "the operating system random number generator failed");
+    if (!gamut::os_random_bytes(std::span<std::uint8_t>(static_cast<std::uint8_t*>(bytes), size))) {
+        GAMUT_LOG_ERROR("net", "the operating system random number generator failed");
         std::abort();
     }
 }

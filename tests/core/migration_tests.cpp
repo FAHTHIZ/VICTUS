@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Versioned document migration (ADR-0100).
 #include "doctest.h"
-#include "victus/core/migration.hpp"
+#include "gamut/core/migration.hpp"
 
-using namespace victus;
+using namespace gamut;
 using json::Value;
 
 namespace {
@@ -75,7 +75,7 @@ TEST_CASE("migration: newer, missing and invalid versions are refused; failures 
     auto r = f.upgrade(newer);
     REQUIRE_FALSE(r);
     CHECK(r.error().code == ErrorCode::VersionMismatch);
-    CHECK(r.error().message.find("newer VICTUS") != std::string::npos);
+    CHECK(r.error().message.find("newer Gamut") != std::string::npos);
     for (const Value& bad : {Value(Value::object()), [] {
              Value d = doc_v(1);
              d.set("version", 1.5);

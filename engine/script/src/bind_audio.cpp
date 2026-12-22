@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: audio.* and entity audio methods.
 #include "script_internal.hpp"
-#include "victus/audio/microphone.hpp"
+#include "gamut/audio/microphone.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- audio ----
@@ -357,4 +357,4 @@ int audio_microphone(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

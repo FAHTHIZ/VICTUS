@@ -4,14 +4,14 @@
 // agents walking to random destinations with local avoidance.
 #include "bench_harness.hpp"
 
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <cstdlib>
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

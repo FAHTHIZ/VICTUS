@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // CPU skinning reference, dual quaternion encoding, weight tools and deformation metrics
 // (skinning.hpp, ADR-0205).
-#include "victus/render/skinning.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 
 using math::Mat4;
 using math::Quat;
@@ -402,4 +402,4 @@ float local_volume_ratio(const MeshData& mesh, std::span<const Vertex3D> deforme
     return std::fabs(v0) > 1e-18 ? static_cast<float>(v1 / v0) : 1.0f;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

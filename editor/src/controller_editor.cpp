@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Animation controller editor (ADR-0488): the Animation window's Edit tab. It edits a copy of the
-// selected Animator's .vanim through victus/animation/controller_edit.hpp (states, blend spaces,
+// selected Animator's .vanim through gamut/animation/controller_edit.hpp (states, blend spaces,
 // transitions and their conditions, parameters), keeps its own undo history of controller
 // snapshots, shows why the controller would not load, and on Save writes the file and reloads it
 // in the edit preview and the play session. Layers and bone masks are edited too (ADR-0489), and
 // a node graph shows and arranges the states (ADR-0492), and the selected state's clips get an
 // Events section that adds, moves, renames and deletes clip markers (ADR-0579); twists stay file
 // edits.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/animation/controller_edit.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/controller_edit.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -24,7 +24,7 @@
 #include <format>
 #include <functional>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -157,16 +157,16 @@ Result<std::string> Editor::create_controller(Entity e, std::string_view relativ
     Controller c;
     c.name = *clean;
     const auto* a = s.world().get<animation::AnimatorComponent>(e);
-    VICTUS_TRY_STATUS(as_status(animation::add_state(c, "Idle", a->clip)));
-    VICTUS_TRY_STATUS(animation::validate(c));
+    GAMUT_TRY_STATUS(as_status(animation::add_state(c, "Idle", a->clip)));
+    GAMUT_TRY_STATUS(animation::validate(c));
     std::error_code ec;
     sfs::create_directories(file.parent_path(), ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(file, json::stringify(c.to_json(), true) + "\n"));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(file, json::stringify(c.to_json(), true) + "\n"));
     (void)db_->refresh();
     auto before = capture(s, {s.uuid(e)});
     s.world().get<animation::AnimatorComponent>(e)->controller = *clean;
     record_edit("Create animation controller", std::move(before));
-    VICTUS_TRY_STATUS(open_controller(*clean));
+    GAMUT_TRY_STATUS(open_controller(*clean));
     notify("Created animation controller " + *clean);
     return *clean;
 }
@@ -217,7 +217,7 @@ Status Editor::save_controller() {
     if (const std::string problem = controller_problem(); !problem.empty())
         return make_error(ErrorCode::InvalidArgument, "not saved, the controller would not load: " + problem);
     const sfs::path file = db_->assets_dir() / ctrl_doc_->path;
-    VICTUS_TRY_STATUS(fs::write_text_atomic(file, json::stringify(ctrl_doc_->c.to_json(), true) + "\n"));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(file, json::stringify(ctrl_doc_->c.to_json(), true) + "\n"));
     ctrl_doc_->dirty = false;
     if (play_animation_) play_animation_->reload_controllers();
     if (anim_backup_) {
@@ -1212,4 +1212,4 @@ void Editor::draw_controller_layer(Entity e, const Controller& whole, std::int32
     ImGui::PopID();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

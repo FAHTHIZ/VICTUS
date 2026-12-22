@@ -1,9 +1,9 @@
 # Android
 
-VICTUS games run on Android arm64 phones and tablets (Android 9 / API 28 and newer; Vulkan 1.1, or OpenGL ES 3.0 without it).
+Gamut games run on Android arm64 phones and tablets (Android 9 / API 28 and newer; Vulkan 1.1, or OpenGL ES 3.0 without it).
 The Android app is a thin shell: SDL's `SDLActivity` owns the window, input, audio and lifecycle,
 and the whole engine plus the player run natively from `libmain.so`. The game itself is the same
-`game.vpak` that `victus export` produces for desktop.
+`game.vpak` that `gamut export` produces for desktop.
 
 ## Requirements
 
@@ -20,11 +20,11 @@ and the whole engine plus the player run natively from `libmain.so`. The game it
 ```sh
 # 1. Export the game on the desktop (any template or project). --target android ships the
 #    textures as ASTC only, at up to 1024 px (ADR-0149); packs are typically 5-8x smaller.
-victus export path/to/project --out out/mygame --name mygame --pack-only --target android
+gamut export path/to/project --out out/mygame --name mygame --pack-only --target android
 
-# 2. Build the APK (debug-signed). victus.game accepts the export folder or its game/ subfolder.
-gradle -p platforms/android assembleDebug -Pvictus.game=$PWD/out/mygame \
-    -Pvictus.applicationId=com.example.mygame -Pvictus.appName="My Game"
+# 2. Build the APK (debug-signed). gamut.game accepts the export folder or its game/ subfolder.
+gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/out/mygame \
+    -Pgamut.applicationId=com.example.mygame -Pgamut.appName="My Game"
 
 # 3. Install on a device with USB debugging enabled.
 adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
@@ -34,13 +34,13 @@ Gradle properties:
 
 | Property | Default | Meaning |
 | --- | --- | --- |
-| `victus.game` | (required) | exported game folder containing `game.vpak` |
-| `victus.applicationId` | `dev.victus.game` | Android package name |
-| `victus.appName` | `VICTUS Game` | launcher label |
-| `victus.versionCode` / `victus.versionName` | `1` / `0.1.0` | store version |
-| `victus.orientation` | `sensorLandscape` | activity `screenOrientation`; `VictusActivity` keeps it when SDL creates the window (ADR-0150), so a phone with rotation locked upright still starts in landscape. `unspecified` hands the choice back to SDL |
-| `victus.sdlSource` | (download) | local SDL 3 source tree to take the Java glue from |
-| `victus.nativeBuildType` | `RelWithDebInfo` | CMake build type of debug APKs; `Release` skips debug info (smaller, faster build) |
+| `gamut.game` | (required) | exported game folder containing `game.vpak` |
+| `gamut.applicationId` | `dev.gamut.game` | Android package name |
+| `gamut.appName` | `Gamut Game` | launcher label |
+| `gamut.versionCode` / `gamut.versionName` | `1` / `0.1.0` | store version |
+| `gamut.orientation` | `sensorLandscape` | activity `screenOrientation`; `GamutActivity` keeps it when SDL creates the window (ADR-0150), so a phone with rotation locked upright still starts in landscape. `unspecified` hands the choice back to SDL |
+| `gamut.sdlSource` | (download) | local SDL 3 source tree to take the Java glue from |
+| `gamut.nativeBuildType` | `RelWithDebInfo` | CMake build type of debug APKs; `Release` skips debug info (smaller, faster build) |
 
 Release builds (`assembleRelease`) need your own signing config; add it to
 `platforms/android/app/build.gradle` or an init script. Debug APKs still compile the engine
@@ -50,14 +50,14 @@ with optimizations (`RelWithDebInfo`), because an unoptimized renderer is unusab
 
 - `platforms/android` is the Gradle project. `app/build.gradle` builds the repository root
   `CMakeLists.txt` with the NDK (targets `main` and `SDL3-shared`, `arm64-v8a`, `c++_shared`).
-- SDL's Java glue (`org.libsdl.app`) is not committed. The `victusSdlJava` task reads the SDL URL
-  and SHA-256 that `cmake/VictusDependencies.cmake` pins, downloads that release once, verifies
+- SDL's Java glue (`org.libsdl.app`) is not committed. The `gamutSdlJava` task reads the SDL URL
+  and SHA-256 that `cmake/GamutDependencies.cmake` pins, downloads that release once, verifies
   the hash and extracts `android-project/app/src/main/java`.
-- `dev.victus.player.VictusActivity` extends `SDLActivity` and loads `libSDL3.so`, then
+- `dev.gamut.player.GamutActivity` extends `SDLActivity` and loads `libSDL3.so`, then
   `libmain.so`. SDL is a shared library on Android because its JNI entry points must stay
   exported; elsewhere it is linked statically.
-- `apps/android/main.cpp` defines `main`, which `victus/platform/main.hpp` renames to the
-  exported `SDL_main`. It installs the bundled pack and calls `victus::player::run`.
+- `apps/android/main.cpp` defines `main`, which `gamut/platform/main.hpp` renames to the
+  exported `SDL_main`. It installs the bundled pack and calls `gamut::player::run`.
 - APK assets are not files, but packs are opened by path. On first launch, and whenever the
   bundled pack changes (an app update), `player::install_bundled_pack` streams
   `assets/game.vpak` to the app's internal storage in 1 MiB chunks. It writes to a `.tmp` file
@@ -70,7 +70,7 @@ with optimizations (`RelWithDebInfo`), because an unoptimized renderer is unusab
 ## Runtime behaviour on phones
 
 - **Quality.** The player uses `rendering.mobile_quality` (default `medium`) and
-  `rendering.mobile_target_fps` (default 30, dynamic resolution) from `victus.project` instead
+  `rendering.mobile_target_fps` (default 30, dynamic resolution) from `gamut.project` instead
   of the desktop `quality` / `target_fps`. `0` turns the frame-rate target off.
 - **Lifecycle.** When the app goes to the background (`AppWillEnterBackground`) the player stops
   rendering, mutes the master bus and pauses the simulation. Networked sessions keep simulating
@@ -82,7 +82,7 @@ with optimizations (`RelWithDebInfo`), because an unoptimized renderer is unusab
   plus the finger id.
 - **Graphics.** The player first asks SDL_GPU for a Vulkan 1.1 device. The RHI relaxes optional
   Vulkan features that mobile drivers often lack. If no Vulkan device can be created, it falls
-  back to the VICTUS OpenGL ES 3.0 backend (ADR-0144) and creates its window with OpenGL. GLES has
+  back to the Gamut OpenGL ES 3.0 backend (ADR-0144) and creates its window with OpenGL. GLES has
   no compute shaders, so GPU particles, GPU occlusion culling and volumetric fog are off there and
   `quality = "auto"` caps the tier at Medium. The manifest declares Vulkan optional and
   `glEsVersion` 0x30000 as required. If both backends fail, the app shows an error dialog
@@ -93,7 +93,7 @@ with optimizations (`RelWithDebInfo`), because an unoptimized renderer is unusab
 - **Textures.** ASTC is the mobile texture format (SDL_GPU exposes no ETC2). Cook textures with
   `"compression": "auto"` (BC7 + ASTC 4x4) or `"small"` (BC1 + ASTC 6x6). The runtime uploads the
   first variant the GPU samples and falls back to RGBA8.
-- **Logs.** Engine log lines go to logcat (`adb logcat -s VICTUS`).
+- **Logs.** Engine log lines go to logcat (`adb logcat -s Gamut`).
 - **16 KB pages.** Native libraries are linked with `max-page-size=16384` and packaged
   uncompressed, as Android 15+ devices with 16 KB page kernels require.
 
