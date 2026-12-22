@@ -13,6 +13,10 @@
 namespace gamut::compute {
 
 namespace {
+constexpr std::int64_t kMaxFetchFailures = 6; // download retries of a finished remote session
+}
+
+namespace {
 std::int64_t wall_now() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -177,12 +181,20 @@ std::size_t Scheduler::tick(std::int64_t now) {
         ++changed;
         if (pr->state == JobState::Succeeded) {
             Status st = p->fetch(j, store_);
+            const bool fetched = st.ok();
             if (st) st = ingest_result(j, store_);
             if (st) {
                 j.state = JobState::Succeeded;
                 j.error.clear();
                 j.finished_unix = now;
                 store_.append_log(j.id, std::format("succeeded on {} with {} output(s)", j.provider, j.outputs.size()));
+            } else if (!fetched && j.provider != "local" && j.metrics["fetch_failures"].as_int() + 1 < kMaxFetchFailures) {
+                // The remote session finished; only the download failed (network, proxy). Keep
+                // the job running and fetch again next tick instead of paying for a new session.
+                j.metrics.set("fetch_failures", j.metrics["fetch_failures"].as_int() + 1);
+                j.error = "fetching results failed: " + st.error().message;
+                store_.append_log(j.id, j.error + " (will fetch again)");
+                ++busy[j.provider];
             } else if (is_recoverable(st.error().code) && j.spec.idempotent && j.attempts < j.spec.max_attempts) {
                 requeue(j, "fetching results failed: " + st.error().message, true);
             } else {

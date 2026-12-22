@@ -392,7 +392,12 @@ def _tail(path, n=200):
 
 
 def _setup_nvidia_vulkan(ctx, log):
-    """Installs the NVIDIA Vulkan ICD for the running kernel driver; returns the ICD JSON path or None."""
+    """Installs the NVIDIA Vulkan ICD for the running kernel driver; returns the library dir or None.
+
+    Mirrors the procedure that ran the renderer on a T4 (docs/REMOTE_COMPUTE.md): every driver
+    library gets its .so.0 name, the ICD is registered system-wide under its versioned file name,
+    the Mesa ICDs are removed so nothing falls back to lavapipe, and /usr/local/nvidia/lib64 (the
+    container's kernel-matched libraries) is on the library path."""
     ver = sh("nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1")
     if not re.fullmatch(r"[0-9]+(\.[0-9]+)+", ver or ""):
         ctx.log("no NVIDIA driver version (%r)" % ver)
@@ -407,18 +412,25 @@ def _setup_nvidia_vulkan(ctx, log):
     if _run_logged(ctx, "cd %s && sh nv.run -x --target ex >/dev/null" % root, log, 600)[0] != 0:
         return None
     ex = os.path.join(root, "ex")
+    suffix = ".so." + ver
     for name in os.listdir(ex):
-        if name.startswith(NV_LIBS) and ".so." in name:
+        if name.startswith(NV_LIBS) and name.endswith(suffix):
             shutil.copy2(os.path.join(ex, name), os.path.join(lib, name))
-            base = name.split(".so.")[0] + ".so.0" if name.startswith(("libGLX_nvidia", "libEGL_nvidia")) else None
-            if base and not os.path.exists(os.path.join(lib, base)):
-                os.symlink(name, os.path.join(lib, base))
-    icd = os.path.join(root, "nvidia_icd.json")
+            link = os.path.join(lib, name[: -len(ver)] + "0")
+            if not os.path.exists(link):
+                os.symlink(name, link)
+    icd_dir = "/etc/vulkan/icd.d"
+    os.makedirs(icd_dir, exist_ok=True)
+    icd = os.path.join(icd_dir, "nvidia_icd.json")
     with open(icd, "w", encoding="utf-8") as f:
-        json.dump({"file_format_version": "1.0.1",
-                   "ICD": {"library_path": os.path.join(lib, "libGLX_nvidia.so.0"), "api_version": "1.3"}}, f)
+        json.dump({"file_format_version": "1.0.0",
+                   "ICD": {"library_path": os.path.join(lib, "libGLX_nvidia" + suffix), "api_version": "1.4.0"}}, f)
+    for d in ("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"):
+        for name in os.listdir(d) if os.path.isdir(d) else []:
+            if any(k in name for k in ("lvp", "mesa", "radeon", "intel", "nouveau", "virtio", "asahi", "freedreno", "panfrost", "broadcom", "powervr")):
+                os.remove(os.path.join(d, name))  # NVIDIA only: never a software rasteriser
     ctx.metrics["nvidia_driver"] = ver
-    return icd
+    return lib
 
 
 def workload_engine_test(ctx):
@@ -452,21 +464,20 @@ def workload_engine_test(ctx):
              "&& git checkout -q FETCH_HEAD" % (src, src, src, repo, commit), log, 900)
     if rc != 0:
         raise RuntimeError("could not fetch %s at %s (see engine_test.log)" % (repo, commit))
-    icd = _setup_nvidia_vulkan(ctx, log)
-    m["vulkan_icd"] = bool(icd)
-    if not icd:
+    nvlib = _setup_nvidia_vulkan(ctx, log)
+    m["vulkan_icd"] = bool(nvlib)
+    if not nvlib:
         raise RuntimeError("NVIDIA Vulkan driver setup failed (see engine_test.log); not running on a CPU fallback")
     env = dict(os.environ)
-    env["LD_LIBRARY_PATH"] = "/tmp/nv/lib:" + env.get("LD_LIBRARY_PATH", "")
-    env["VK_ICD_FILENAMES"] = icd
-    env["VK_DRIVER_FILES"] = icd
+    env["LD_LIBRARY_PATH"] = nvlib + ":/usr/local/nvidia/lib64:" + env.get("LD_LIBRARY_PATH", "")
+    os.environ["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH"]
     env["DISPLAY"] = ":99"
     env["GAMUT_HEADLESS_GPU"] = "1"
     subprocess.Popen("Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp", shell=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2)
-    vk = sh("VK_ICD_FILENAMES=%s VK_DRIVER_FILES=%s LD_LIBRARY_PATH=/tmp/nv/lib vulkaninfo --summary 2>&1 | "
-            "grep -E 'deviceName|driverVersion|apiVersion' | head -6" % (icd, icd), timeout=60)
+    _run_logged(ctx, "vulkaninfo --summary", log, 120, env=env)
+    vk = sh("vulkaninfo --summary 2>&1 | grep -E 'deviceName|driverVersion|apiVersion|ERROR' | head -8", timeout=60)
     m["vulkaninfo"] = vk
     if "Tesla" not in vk and "NVIDIA" not in vk:
         raise RuntimeError("Vulkan does not see the NVIDIA GPU: %s" % vk)

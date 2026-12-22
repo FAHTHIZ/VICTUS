@@ -205,6 +205,10 @@ Every body is the embedded template deformed through its skin weights, so it kee
 
 Every body also carries seven pose presets as clips (ADR-0603): `Pose_APose` (the rest pose), `Pose_TPose`, `Pose_Relaxed`, `Pose_Contrapposto`, `Pose_Stride`, `Pose_Squat` and `Pose_Reach`. Each pose is a few rotations about axes of the rest pose (Y up, +Z forward), so it fits every body. The hips are then moved so the lowest foot joint stays at floor height and the feet stay where they stood. `gamut body --pose squat --out squat.glb` also writes the pose into the joint nodes, so viewers that do not play animations show it (the bind pose stays the rest pose). `--no-poses` leaves the clips out. In Studio, the Character Creator's Pose card picks the pose that is shown. From C++, `anatomy::pose(skeleton, "stride")` returns the local joint transforms.
 
+### Live preview
+
+The Character Creator's Preview card, at the top of the panel, shows the body being edited in 3D. It is rendered with the engine's own renderer into a 384×512 image, with a key light and shadows, the scene's environment and a floor disc. Drag the image to orbit and use the mouse wheel to zoom. Front, Side, Back and 3/4 jump to fixed views, and Clay shows the body in neutral grey instead of the chosen skin. The preview follows the sliders, presets and the shown pose. It renders again only when something changes, so an idle panel costs nothing. The pose is applied by CPU skinning (`anatomy::skin(body, pose)`, linear blend, about 0.5 ms per body). `gamut_editor <project> --show character-creator` opens Studio with the panel shown.
+
 ## Choosing a character
 
 - CLI: `gamut new MyGame --template 3d --character mannequin_f` (`mannequin_m`, `mannequin_f` or

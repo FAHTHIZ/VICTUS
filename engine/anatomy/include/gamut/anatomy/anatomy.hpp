@@ -137,6 +137,9 @@ struct Pose {
     std::vector<math::Vec3> world_position;
 };
 [[nodiscard]] std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id);
+// The body's vertices and normals in `pose` (linear blend skinning on the CPU; about a
+// millisecond for the template). `positions`/`normals` are resized to the vertex count.
+void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);
 
 // glTF 2.0 binary with one skinned primitive, the joint hierarchy (node names match the
 // starter layout), inverse bind matrices and a single PBR material. `clips_from` may hold a

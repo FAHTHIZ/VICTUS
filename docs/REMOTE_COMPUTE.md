@@ -138,6 +138,15 @@ records each change. Once a session seen queued starts running, the scheduler st
 `queue_seconds`, and `--max-runtime` counts from then, so queue time is never mistaken for run time. A session that was
 never seen queued is timed from submission.
 
+## Downloads behind a proxy
+
+Kaggle output files are served from pre-signed `www.kaggleusercontent.com` URLs that need no credentials. If the
+process that runs `gamut-compute` has `HTTPS_PROXY` set to a proxy that only allows the Kaggle API host, downloads fail
+with `CONNECT tunnel failed, response 403`. Exempt the file host with `NO_PROXY=.kaggleusercontent.com,kaggleusercontent.com`
+(curl honours it). A failed download never starts a new session: the job stays `running`, `metrics.fetch_failures`
+counts the attempts and the next `tick` fetches again. After six failed downloads the job is retried, if attempts
+remain, and otherwise fails.
+
 ## Vulkan rendering on Kaggle
 
 Live, 2026-12-21 (MARY notebook `mary-gpu-stills` v9): the full Vulkan renderer ran on a Kaggle T4 and wrote eight

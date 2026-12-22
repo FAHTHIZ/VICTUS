@@ -87,6 +87,7 @@ struct FakeRemote final : Provider {
     int lost_sessions{0};            // the next N polls report a dead session (recoverable)
     bool fatal{false};               // polls report a non-recoverable failure
     bool never_finish{false};
+    int failing_fetches{0}; // fetch() fails this many times (download problems), then works
     std::string phase{"RUNNING"}; // remote status reported while never_finish
     std::vector<std::string> submitted, cancelled;
     std::map<std::string, int> polls;
@@ -127,6 +128,10 @@ struct FakeRemote final : Provider {
         return {};
     }
     Status fetch(const Job& job, const JobStore& store) override {
+        if (failing_fetches > 0) {
+            --failing_fetches;
+            return make_error(ErrorCode::IoError, "CONNECT tunnel failed, response 403");
+        }
         write_fake_result(job, store);
         return {};
     }
@@ -438,6 +443,21 @@ TEST_CASE("compute: scheduler routing, limits, retries and cancellation with a f
         sched.tick(3801);
         CHECK(store.load(j->id)->state == JobState::Failed);
         CHECK(store.read_log(j->id).find("queued") != std::string::npos);
+    }
+    SUBCASE("a failed download fetches again without a new session") {
+        remote->failing_fetches = 2;
+        auto j = sched.submit(gpu_spec("download"));
+        REQUIRE(j);
+        sched.tick(1000);
+        sched.tick(1001);
+        Job f = *store.load(j->id);
+        CHECK(f.state == JobState::Running);
+        CHECK(f.error.find("403") != std::string::npos);
+        sched.tick(1002);
+        sched.tick(1003);
+        f = *store.load(j->id);
+        CHECK(f.state == JobState::Succeeded);
+        CHECK(remote->submitted.size() == 1); // never resubmitted
     }
     SUBCASE("cancel stops a running remote job") {
         remote->never_finish = true;

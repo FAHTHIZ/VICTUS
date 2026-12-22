@@ -277,3 +277,22 @@ TEST_CASE("Anatomy: the GLB carries one clip per pose and can show a pose in its
     const json::Value squat = read(write_glb(body, "P", {}, {0.6f, 0.6f, 0.6f}, false, "squat"));
     CHECK(squat["nodes"][2]["translation"][1].as_float() < 0.6f * doc["nodes"][2]["translation"][1].as_float());
 }
+
+TEST_CASE("Anatomy: CPU skinning reproduces the rest pose and stands posed bodies on the floor") {
+    const Body body = generate({});
+    std::vector<Vec3> pos, nrm;
+    skin(body, *pose(body.joints, "a_pose"), pos, nrm);
+    REQUIRE(pos.size() == body.positions.size());
+    float err = 0;
+    for (std::size_t v = 0; v < pos.size(); ++v) err = std::max(err, math::length(pos[v] - body.positions[v]));
+    CHECK(err < 1e-4f);
+    const auto t0 = std::chrono::steady_clock::now();
+    skin(body, *pose(body.joints, "squat"), pos, nrm);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    MESSAGE("squat skin: " << ms << " ms");
+    float lo = 1e9f, hi = -1e9f;
+    for (const Vec3& p : pos) lo = std::min(lo, p.y), hi = std::max(hi, p.y);
+    CHECK(std::abs(lo - ymin(body)) < 0.03f); // soles stay on the floor
+    CHECK(hi < 0.7f * ymax(body));           // the squat is well below standing height
+    for (const Vec3& n : nrm) CHECK(std::abs(math::length(n) - 1.0f) < 1e-3f);
+}

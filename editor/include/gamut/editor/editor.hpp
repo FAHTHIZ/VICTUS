@@ -2336,6 +2336,13 @@ private:
     std::unique_ptr<assets::AssetDatabase> db_;
     std::unique_ptr<runtime::GpuAssetCache> cache_;
     std::unique_ptr<ThumbnailCache> thumbnails_; // destroyed before cache_ (borrows its textures)
+    // Character Creator's live preview (studio_character.cpp): a private scene, view and target.
+    struct CharacterPreview;
+    struct CharacterPreviewDeleter {
+        void operator()(CharacterPreview* p) const noexcept;
+    };
+    std::unique_ptr<CharacterPreview, CharacterPreviewDeleter> character_preview_; // before cache_ and thumbnails_
+    [[nodiscard]] Status render_character_preview(rhi::CommandBuffer& cmd);
     bool asset_grid_{false};
     std::string asset_search_, asset_folder_;
     std::optional<assets::AssetKind> asset_kind_filter_;
