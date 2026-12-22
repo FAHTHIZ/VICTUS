@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pose presets (ADR-0603). Each pose is a short list of rotations about axes of the rest pose's
+// world frame (Y up, +Z forward, +X the character's left), applied at a joint and inherited by
+// its children, so a pose reads like a sculptor's instructions ("raise the left upper arm 50
+// degrees about Z") and works on every body the generator makes. Afterwards the hips are moved
+// vertically so the lowest foot joint is back at its rest height: squats sit, they do not sink.
+#include "gamut/anatomy/anatomy.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace gamut::anatomy {
+
+namespace {
+
+using math::Quat;
+using math::Vec3;
+
+struct Turn {
+    std::string_view joint;
+    Vec3 axis;
+    float degrees;
+};
+
+struct PoseDef {
+    PoseInfo info;
+    std::initializer_list<Turn> turns;
+};
+
+constexpr Vec3 X{1, 0, 0}, Y{0, 1, 0}, Z{0, 0, 1};
+
+// Rest is the A-pose: upper arms about 50 degrees below horizontal.
+const PoseDef kPoses[] = {
+    {{"a_pose", "A-pose", "The rest pose the body is built in"}, {}},
+    {{"t_pose", "T-pose", "Arms level with the shoulders"},
+     {{"UpperArm.L", Z, 50}, {"UpperArm.R", Z, -50}}},
+    {{"relaxed", "Relaxed", "Arms down, elbows soft, weight even"},
+     {{"UpperArm.L", Z, -32}, {"UpperArm.R", Z, 32}, {"LowerArm.L", X, -14}, {"LowerArm.R", X, -14},
+      {"Hand.L", Z, -6}, {"Hand.R", Z, 6}}},
+    {{"contrapposto", "Contrapposto", "Weight on the right leg, hips and shoulders counter-tilted"},
+     {{"Hips", Z, 4}, {"Spine", Z, -3}, {"Chest", Z, -3}, {"Neck", Z, 2}, {"Head", Z, 3},
+      {"UpperLeg.R", Z, -4}, {"UpperLeg.L", Z, -4}, {"UpperLeg.L", X, -10}, {"LowerLeg.L", X, 18}, {"Foot.L", X, -6},
+      {"UpperArm.L", Z, -34}, {"UpperArm.R", Z, 30}, {"LowerArm.L", X, -10}, {"LowerArm.R", X, -24}}},
+    {{"stride", "Stride", "Mid-step: left leg forward, arms swinging opposite"},
+     {{"Hips", Y, -6}, {"Chest", Y, 10}, {"UpperLeg.L", X, -26}, {"LowerLeg.L", X, 12}, {"Foot.L", X, 10},
+      {"UpperLeg.R", X, 18}, {"LowerLeg.R", X, 26}, {"Foot.R", X, -12},
+      {"UpperArm.L", Z, -36}, {"UpperArm.L", X, 22}, {"UpperArm.R", Z, 36}, {"UpperArm.R", X, -24},
+      {"LowerArm.L", X, -12}, {"LowerArm.R", X, -30}}},
+    {{"squat", "Squat", "Deep squat, heels down, arms forward for balance"},
+     {{"Spine", X, 22}, {"Chest", X, 10}, {"Head", X, -20},
+      {"UpperLeg.L", X, -100}, {"UpperLeg.R", X, -100}, {"UpperLeg.L", Y, -10}, {"UpperLeg.R", Y, 10},
+      {"LowerLeg.L", X, 115}, {"LowerLeg.R", X, 115}, {"Foot.L", X, -15}, {"Foot.R", X, -15},
+      {"UpperArm.L", Z, -38}, {"UpperArm.R", Z, 38}, {"UpperArm.L", X, -75}, {"UpperArm.R", X, -75}}},
+    {{"reach", "Reach", "Right arm stretched overhead, body leaning into it"},
+     {{"Spine", Z, 4}, {"Chest", Z, 6}, {"Head", X, -12}, {"UpperArm.R", Z, -138}, {"UpperArm.R", X, -8},
+      {"UpperArm.L", Z, -30}, {"LowerArm.L", X, -12}}},
+};
+
+int find_joint(std::span<const Joint> rest, std::string_view name) {
+    for (std::size_t i = 0; i < rest.size(); ++i)
+        if (rest[i].name == name) return int(i);
+    return -1;
+}
+
+Quat normalized(Quat q) {
+    const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return n > 0 ? Quat{q.x / n, q.y / n, q.z / n, q.w / n} : Quat{};
+}
+
+} // namespace
+
+std::span<const PoseInfo> poses() noexcept {
+    static const auto list = [] {
+        std::vector<PoseInfo> v;
+        for (const PoseDef& p : kPoses) v.push_back(p.info);
+        return v;
+    }();
+    return list;
+}
+
+std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id) {
+    const PoseDef* def = nullptr;
+    for (const PoseDef& p : kPoses)
+        if (p.info.id == id) def = &p;
+    if (!def) return std::nullopt;
+    const std::size_t n = rest.size();
+    // Per-joint delta in rest world space (later turns of the same joint apply after earlier ones).
+    std::vector<Quat> delta(n);
+    for (const Turn& t : def->turns) {
+        const int j = find_joint(rest, t.joint);
+        if (j < 0) continue;
+        delta[std::size_t(j)] = Quat::axis_angle(t.axis, t.degrees * 3.14159265f / 180.0f) * delta[std::size_t(j)];
+    }
+    Pose out;
+    out.name = std::string(def->info.label);
+    out.rotation.resize(n);
+    out.translation.resize(n);
+    for (std::size_t j = 0; j < n; ++j) {
+        // local' = W_parent^-1 * D * W_joint: the joint turns by D in the parent's rest frame.
+        const Quat wp = rest[j].parent >= 0 ? rest[std::size_t(rest[j].parent)].world_rotation : Quat{};
+        out.rotation[j] = normalized(wp.conjugate() * delta[j] * rest[j].world_rotation);
+        out.translation[j] = rest[j].translation;
+    }
+    // Forward kinematics, then ground the feet. Joints are stored parents first.
+    std::vector<Quat> wr(n);
+    std::vector<Vec3> wt(n);
+    const auto fk = [&] {
+        for (std::size_t j = 0; j < n; ++j) {
+            const int p = rest[j].parent;
+            if (p < 0) {
+                wr[j] = out.rotation[j];
+                wt[j] = out.translation[j];
+            } else {
+                wr[j] = wr[std::size_t(p)] * out.rotation[j];
+                wt[j] = wt[std::size_t(p)] + wr[std::size_t(p)].rotate(out.translation[j]);
+            }
+        }
+    };
+    fk();
+    // Feet anchor: the lowest foot joint returns to its rest height and the mid-point of the two
+    // ankles to its rest ground position, so a squat sits back over its feet.
+    float rest_low = 1e9f, posed_low = 1e9f;
+    Vec3 rest_mid{}, posed_mid{};
+    int ankles = 0;
+    for (std::size_t j = 0; j < n; ++j) {
+        const bool foot = rest[j].name.starts_with("Foot.");
+        if (foot || rest[j].name.starts_with("Toe.")) {
+            rest_low = std::min(rest_low, rest[j].world_position.y);
+            posed_low = std::min(posed_low, wt[j].y);
+        }
+        if (foot) {
+            rest_mid = rest_mid + rest[j].world_position;
+            posed_mid = posed_mid + wt[j];
+            ++ankles;
+        }
+    }
+    if (rest_low < 1e8f && ankles > 0) {
+        const Vec3 shift{(rest_mid.x - posed_mid.x) / float(ankles), rest_low - posed_low, (rest_mid.z - posed_mid.z) / float(ankles)};
+        for (std::size_t j = 0; j < n; ++j)
+            if (rest[j].parent < 0) out.translation[j] = out.translation[j] + shift;
+    }
+    fk();
+    out.world_position = std::move(wt);
+    return out;
+}
+
+} // namespace gamut::anatomy

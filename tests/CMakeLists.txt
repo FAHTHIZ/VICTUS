@@ -344,7 +344,7 @@ set_tests_properties(gamut_cli_skeleton_corrective PROPERTIES LABELS "cli"
 # (sockets, clips) and reports its tape measurements.
 add_test(NAME gamut_cli_body COMMAND gamut_cli body --preset heroic --set waist=0.2 --out ${CMAKE_BINARY_DIR}/test_output/heroic.glb --measure -)
 set_tests_properties(gamut_cli_body PROPERTIES LABELS "cli"
-    PASS_REGULAR_EXPRESSION "measurement,cm.*waist,[0-9]+.*heroic\\.glb: 60 joints, [0-9]+ triangles, 41 clips, 1\\.900 m tall")
+    PASS_REGULAR_EXPRESSION "measurement,cm.*waist,[0-9]+.*heroic\\.glb: 60 joints, [0-9]+ triangles, 48 clips, 1\\.900 m tall")
 
 add_test(NAME gamut_cli_skeleton_quadruped COMMAND gamut_cli skeleton quadruped --deformation)
 set_tests_properties(gamut_cli_skeleton_quadruped PROPERTIES LABELS "cli"

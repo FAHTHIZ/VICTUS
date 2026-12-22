@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -122,12 +123,31 @@ struct Body {
 // Self-checks a body: watertight edge use, finite data, weight sums, joint bounds.
 [[nodiscard]] std::vector<std::string> validate(const Body& body);
 
+// Pose presets (ADR-0603): A-pose (rest), T-pose, Relaxed, Contrapposto, Stride, Squat, Reach.
+struct PoseInfo {
+    std::string_view id, label, description;
+};
+[[nodiscard]] std::span<const PoseInfo> poses() noexcept;
+// Local joint transforms of a pose for a rest skeleton (same order as `rest`); the root is moved
+// vertically so the lowest foot joint stays at its rest height. nullopt for an unknown id.
+struct Pose {
+    std::string name;                     // display label ("Contrapposto")
+    std::vector<math::Quat> rotation;     // local
+    std::vector<math::Vec3> translation;  // local
+    std::vector<math::Vec3> world_position;
+};
+[[nodiscard]] std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id);
+
 // glTF 2.0 binary with one skinned primitive, the joint hierarchy (node names match the
 // starter layout), inverse bind matrices and a single PBR material. `clips_from` may hold a
 // starter character GLB whose animations are copied across (they target joints by name).
+// `pose_clips` adds one single-key clip per pose preset ("Pose_TPose", ...); `display_pose`
+// writes that pose into the joint nodes, so viewers without animation show it (the bind pose
+// stays the rest pose).
 [[nodiscard]] std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name,
                                                   std::span<const std::uint8_t> clips_from = {},
-                                                  math::Vec3 base_color = {0.62f, 0.60f, 0.58f});
+                                                  math::Vec3 base_color = {0.62f, 0.60f, 0.58f},
+                                                  bool pose_clips = true, std::string_view display_pose = {});
 
 // Tape measurements in centimetres (circumferences are convex-hull perimeters of a slice).
 struct Measurements {
