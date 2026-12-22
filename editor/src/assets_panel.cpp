@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Assets panel helpers: plain type names, search / type / folder filters and the folder list.
 #include "gamut/editor/editor.hpp"
+#include "import_presets_ui.hpp"
+#include "gamut/assets/import_presets.hpp"
+#include "gamut/assets/importers.hpp"
 #include "widgets.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -212,6 +215,43 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
             if (!empty && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("Only empty folders can be deleted. Move or delete the assets inside first.");
             if (ImGui::MenuItem("Copy Path") && platform_) platform_->set_clipboard(folder);
+            if (project_ && db_ && !db_->packaged() && ImGui::BeginMenu("Import Defaults")) {
+                // ADR-0605: new assets in this folder and below take the chosen preset.
+                std::string message;
+                const std::string changed = import_presets_ui::folder_defaults_menu(project_->root(), folder, message);
+                if (!changed.empty()) notify(std::format("New {} in {} use its default preset", changed == "gltf" ? "models" : "textures", folder));
+                if (!message.empty()) notify(message.substr(1), true);
+                ImGui::Separator();
+                if (ImGui::MenuItem("Apply Defaults to Assets Here")) {
+                    // Collect first: re-importing changes the record list.
+                    std::vector<std::pair<Uuid, json::Value>> todo;
+                    const std::string prefix = folder + "/";
+                    for (const auto& r : db_->records()) {
+                        if (!r.path.starts_with(prefix) || (r.importer != "texture" && r.importer != "gltf")) continue;
+                        const auto d = assets::folder_default_for(project_->root(), r.path, r.importer);
+                        const auto preset = d ? assets::find_import_preset(project_->root(), d->preset) : std::nullopt;
+                        if (!preset || preset->importer != r.importer) continue;
+                        json::Value next = assets::merge_settings(r.settings, preset->settings);
+                        if (!(next == r.settings)) todo.emplace_back(r.uuid, std::move(next));
+                    }
+                    std::size_t failed = 0;
+                    for (const auto& [id, next] : todo) {
+                        const auto* r = db_->find(id);
+                        if (!r) continue;
+                        const Status st = r->importer == "texture"
+                                              ? set_texture_import_settings(id, assets::TextureImportSettings::from_json(next))
+                                              : queue_model_import_settings(id, assets::ModelImportSettings::from_json(next));
+                        failed += !st.ok();
+                    }
+                    notify(todo.empty() ? std::format("Every asset in {} already matches its default preset", folder)
+                                        : std::format("Re-importing {} asset{} in {}{}", todo.size(), todo.size() == 1 ? "" : "s", folder,
+                                                      failed ? std::format(" ({} failed)", failed) : std::string()),
+                           failed > 0);
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Re-imports the textures and models already in this folder and below with the default preset each one would get if it were new");
+                ImGui::EndMenu();
+            }
             ImGui::EndPopup();
         }
         if (ImGui::IsItemHovered() && !folder.empty())

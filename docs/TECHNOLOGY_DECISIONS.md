@@ -6576,3 +6576,17 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - `gamut ci <project>` (`--provider`, `--engine-repo`, `--engine-ref`, `--frames`, `--artifact`, `--no-export`, `--force`, `--print`) and a Version Control panel button (GitHub, defaults) write it.
 
 **Consequences:** The first run compiles the engine (tens of minutes); cached runs are much faster. Only Linux exports are built; Windows, macOS and Android lanes, GPU screenshot tests and publishing to stores are left to the team. When release binaries exist, the recipe should download them instead of building.
+
+### ADR-0605: Import presets and per-folder import defaults
+
+**Status:** Accepted (2026-12-22). Audit E11.
+
+**Context:** Texture and model import settings lived only in each asset's `.meta`. A 2D game with hundreds of sprites had to set the nearest filter and turn off mipmaps one texture at a time, and every new character model needed its scale and LOD settings typed again. Unity has Presets and folder-based Preset Manager rules; Godot has import defaults per importer.
+
+**Decision:**
+- A preset is `<project>/import_presets/<slug>.json` (`version`, `name`, `importer` texture or gltf, `settings`). It is outside `assets/` so it is never imported or packed, and it is committed with the project. Saving keeps only the keys that differ from the importer's defaults, and model presets drop `clips`, `skeleton_migrations` and `correctives`, which belong to one file. Applying a preset sets its keys over the asset's settings.
+- A folder default is `assets/<folder>/.importdefaults.json` (`{"version":1,"presets":{"texture":"Pixel Art"}}`); the dot keeps it out of the asset scan. When the database meets a source with no `.meta`, the nearest folder (its own, then each parent up to `assets/`) naming a preset for its importer decides its starting settings, applied over the usual defaults, so sRGB detection from names like `_n` still happens. Missing presets are ignored. Existing assets are never changed implicitly.
+- Studio: a Preset row (apply, Save as Preset) in the texture and model Import Settings dialogs; folder context menu Import Defaults with Default for New Textures / Models and Apply Defaults to Assets Here, which re-imports matching assets through the existing import-settings paths (undo is the previous settings via Import Settings).
+- Engine API in `gamut/assets/import_presets.hpp`: `save_import_preset`, `list_import_presets`, `find_import_preset`, `delete_import_preset`, `set_folder_import_default`, `folder_default_for`, `settings_with_folder_default`, `settings_diff`, `merge_settings`.
+
+**Consequences:** Presets cover the texture and model importers only (audio has no settings yet). Renaming a preset does not update the folders that name it; they then fall back to defaults. There is no preset editor beyond saving from an asset; the JSON is small and hand-editable.

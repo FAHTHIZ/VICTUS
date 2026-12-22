@@ -65,6 +65,7 @@ add_library(gamut_editor_core STATIC
     src/diagnostics_dialog.cpp
     src/console.cpp
     src/assets_panel.cpp
+    src/import_presets_ui.cpp
     src/import_files.cpp
     src/import_queue_panel.cpp
     src/plugins_panel.cpp

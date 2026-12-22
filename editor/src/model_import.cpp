@@ -2,6 +2,7 @@
 // imported model (unit scale, LODs, texture compression, lights and cameras), applied with a
 // re-import that swaps the result into the open scene like a change on disk.
 #include "gamut/editor/editor.hpp"
+#include "import_presets_ui.hpp"
 
 #include "gamut/assets/skeleton.hpp"
 #include "gamut/ui/style.hpp"
@@ -409,6 +410,19 @@ void Editor::draw_model_import_settings() {
         return;
     }
     ImGui::TextUnformatted(rec->path.c_str());
+    if (project_) {
+        // Saved presets (ADR-0605). Clips, skeleton migrations and correctives stay per model.
+        static std::string preset_message;
+        json::Value js = import_model_edit_.to_json();
+        if (import_presets_ui::preset_row(project_->root(), "gltf", js, preset_message)) {
+            auto next = assets::ModelImportSettings::from_json(js);
+            next.clips = import_model_edit_.clips;
+            next.skeleton_migrations = import_model_edit_.skeleton_migrations;
+            next.correctives = import_model_edit_.correctives;
+            import_model_edit_ = std::move(next);
+        }
+        ImGui::Separator();
+    }
     if (!import_model_summary_) {
         if (auto s = model_import_summary(import_model_); s) import_model_summary_ = *s;
         else import_model_summary_ = ModelImportSummary{};

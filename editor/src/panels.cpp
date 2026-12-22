@@ -2,6 +2,7 @@
 // Editor UI: launcher, dockspace workspace and panels (Dear ImGui).
 #include "gamut/gameui/localization.hpp"
 #include "gamut/editor/editor.hpp"
+#include "import_presets_ui.hpp"
 #include "widgets.hpp"
 #include "studio_internal.hpp"
 
@@ -3034,6 +3035,14 @@ void Editor::draw_assets() {
     if (ImGui::BeginPopupModal("Texture Import Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         const auto* tex = db_ ? db_->find(import_texture_) : nullptr;
         ImGui::Text("%s", tex ? tex->path.c_str() : "?");
+        if (project_) {
+            // Saved presets (ADR-0605): apply one, or save these settings for other textures.
+            static std::string preset_message;
+            json::Value js = import_edit_.to_json();
+            if (import_presets_ui::preset_row(project_->root(), "texture", js, preset_message))
+                import_edit_ = assets::TextureImportSettings::from_json(js);
+            ImGui::Separator();
+        }
         int filter = import_edit_.nearest ? 1 : 0;
         const char* filters[] = {"Linear (smooth)", "Nearest (pixel art)"};
         if (ImGui::Combo("Filter", &filter, filters, 2)) import_edit_.nearest = filter == 1;
