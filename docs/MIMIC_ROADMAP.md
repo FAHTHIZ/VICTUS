@@ -173,6 +173,31 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       never through the lips or cheeks at rest (penetration test).
 - [ ] Tear line / caruncle strip geometry and lashes (cards) attached to lids, following blinks.
 
+Design notes from the M3 survey (2026-12-22):
+- **The eye openings.** MHR's skin is one closed piece, skinned only to `Head` around the eyes.
+  Each eye opening is filled by a flat cover: 31 triangles bridging the upper and lower lid
+  margins, a disc with a 33-vertex simple rim and no interior vertices. A triangle flood from
+  the front-most triangle at the eye joint, crossing only edges longer than 1 mm with
+  |dy| > 0.8|dx|, selects exactly that disc on both sides. The topology is shared by every body,
+  so the selection is computed once, on the mean body.
+- **Eyeball size.** On the mean body the rim is 13.9 to 17.1 mm from the eye joint, and no skin
+  vertex is within 13.9 mm. The opening is about 27 by 8 mm and stays similar across seeds. A
+  sclera of about 12 mm radius centred on the eye joint, with a cornea cap (radius about 7.8 mm,
+  apex about 13.3 mm in front of the centre), fits behind the lids. It reaches about where the
+  old cover was.
+- **The plan.**
+  1. Remove the cover discs.
+  2. Close each rim with a socket: a ring tucked onto the eyeball just behind the lid margin,
+     a second ring further back, and a cap, all skinned like the rim and following its
+     expression offsets. The mesh stays watertight.
+  3. Add the sclera, iris and cornea as separate `Body` parts, skinned fully to `Eye.L`/`Eye.R`.
+  4. Add a lid conformance pass that keeps every rest and expression position outside the eye
+     surface.
+  5. Have `write_glb` write one primitive and material per part.
+- **The mouth.** A slice at x = 0 shows closed lips with a small fold and no cavity, so the
+  teeth, gums and tongue need a mouth bag behind the lip line, opened the same way. The `Jaw`
+  joint exists.
+
 ### M4. Facial rig and expressions
 - [ ] All 72 MHR FACS shapes available; full ARKit 52 set (including eyeLook via eye joints plus
       lid-follow shapes, and tongueOut) mapped from them; documented mapping table.
@@ -266,3 +291,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   symmetric body, and left − right measures 3.00 cm for 3 cm sliders. Added the
   `tools/anatomy/review` dump and renderer, with seam welding, and this handoff section. 36 anatomy
   cases and 11 CLI body CTests are clean.
+- 2026-12-22: Finger review. All 30 finger joints (three per finger, both hands) curl the hand
+  mesh into a fist cleanly at 80°, on the mean body and on a body with large hands and full
+  fingers, with no collapse at the knuckles. The M3 eye survey is recorded under M3.
