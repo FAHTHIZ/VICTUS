@@ -4,6 +4,7 @@
 #include "gamut/core/json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -104,9 +105,25 @@ int copy_accessor(const SourceGlb& src, std::int64_t index, Writer& w, Fn&& rewr
 
 } // namespace
 
+std::string pose_clip_name(std::string_view id) {
+    std::string out = "Pose_";
+    bool up = true;
+    for (const char c : id) {
+        if (c == '_') {
+            up = true;
+            continue;
+        }
+        out.push_back(up ? char(std::toupper(static_cast<unsigned char>(c))) : c);
+        up = false;
+    }
+    return out;
+}
+
 std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std::span<const std::uint8_t> clips_from,
-                                    math::Vec3 base_color) {
+                                    math::Vec3 base_color, bool pose_clips, std::string_view display_pose) {
     Writer w;
+    std::optional<Pose> shown;
+    if (!display_pose.empty()) shown = pose(body.joints, display_pose);
     const std::size_t nv = body.positions.size();
     const std::string base(name.empty() ? std::string_view("Human") : name);
 
@@ -189,8 +206,10 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         const Joint& J = body.joints[j];
         Value n = Value::object();
         n.set("name", J.name);
-        n.set("translation", vec({J.translation.x, J.translation.y, J.translation.z}));
-        n.set("rotation", vec({J.rotation.x, J.rotation.y, J.rotation.z, J.rotation.w}));
+        const math::Vec3 t = shown ? shown->translation[j] : J.translation;
+        const math::Quat q = shown ? shown->rotation[j] : J.rotation;
+        n.set("translation", vec({t.x, t.y, t.z}));
+        n.set("rotation", vec({q.x, q.y, q.z, q.w}));
         Value ch = Value::array();
         for (std::size_t c = 0; c < body.joints.size(); ++c)
             if (body.joints[c].parent == int(j)) ch.push(std::uint64_t(2 + c));
@@ -264,6 +283,51 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
                 channels.push(std::move(ch));
             }
             if (!channels.size()) continue;
+            out.set("samplers", std::move(samplers));
+            out.set("channels", std::move(channels));
+            animations.push(std::move(out));
+        }
+    }
+
+    // Pose presets as two-key constant clips (every joint's rotation, the root's translation).
+    if (pose_clips) {
+        const float times[2] = {0.0f, 1.0f};
+        const int tv = w.view(times, sizeof times);
+        const int ti = w.accessor(tv, 5126, 2, "SCALAR");
+        w.accessors.as_array().back().set("min", vec({0.0}));
+        w.accessors.as_array().back().set("max", vec({1.0}));
+        for (const PoseInfo& info : poses()) {
+            const std::optional<Pose> P = pose(body.joints, info.id);
+            if (!P) continue;
+            Value samplers = Value::array(), channels = Value::array();
+            const auto channel = [&](const void* data, std::size_t bytes, const char* type, std::size_t node, const char* path) {
+                const int ov = w.view(data, bytes);
+                const int oa = w.accessor(ov, 5126, 2, type);
+                Value smp = Value::object();
+                smp.set("input", ti);
+                smp.set("output", oa);
+                smp.set("interpolation", "LINEAR");
+                samplers.push(std::move(smp));
+                Value ch = Value::object();
+                ch.set("sampler", std::uint64_t(samplers.size() - 1));
+                Value tg = Value::object();
+                tg.set("node", std::uint64_t(node));
+                tg.set("path", path);
+                ch.set("target", std::move(tg));
+                channels.push(std::move(ch));
+            };
+            for (std::size_t j = 0; j < body.joints.size(); ++j) {
+                const math::Quat q = P->rotation[j];
+                const float r[8] = {q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w};
+                channel(r, sizeof r, "VEC4", 2 + j, "rotation");
+                if (body.joints[j].parent < 0) {
+                    const math::Vec3 t = P->translation[j];
+                    const float tr[6] = {t.x, t.y, t.z, t.x, t.y, t.z};
+                    channel(tr, sizeof tr, "VEC3", 2 + j, "translation");
+                }
+            }
+            Value out = Value::object();
+            out.set("name", pose_clip_name(info.id));
             out.set("samplers", std::move(samplers));
             out.set("channels", std::move(channels));
             animations.push(std::move(out));

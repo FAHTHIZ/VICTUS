@@ -54,6 +54,7 @@ struct CreatorState {
     std::vector<std::string> files; // existing characters/*.gbody in the project
     bool files_scanned{false};
     bool auto_update{false};
+    int pose{0}; // index into anatomy::poses(); shown in the saved file's joint nodes
     std::string last_saved; // asset path of the last save (for auto-update)
     // Cached preview statistics, refreshed when the parameters change.
     std::optional<anatomy::BodyParams> measured_for;
@@ -238,6 +239,25 @@ void Editor::draw_character_creator() {
         kit::end_props();
     }
 
+    // Pose: every saved character carries all presets as Pose_* clips; this one is also written
+    // into the joint nodes so the file shows it in any viewer.
+    if (kit::component_card("Pose", kit::Icon::Entity, tk::kAccent, nullptr, {}, false)) {
+        const auto list = anatomy::poses();
+        s.pose = std::clamp(s.pose, 0, int(list.size()) - 1);
+        kit::begin_props();
+        const std::string current(list[std::size_t(s.pose)].label);
+        if (ImGui::BeginCombo(kit::prop("Shown pose"), current.c_str())) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const std::string label(list[i].label);
+                if (ImGui::Selectable(label.c_str(), int(i) == s.pose)) s.pose = int(i), committed = true;
+                if (ImGui::IsItemHovered()) kit::tooltip(std::string(list[i].description).c_str());
+            }
+            ImGui::EndCombo();
+        }
+        kit::end_props();
+        ImGui::TextDisabled("Clips Pose_APose ... Pose_Reach are added to every saved character.");
+    }
+
     // Measurements: regenerate when the parameters change (a body takes a few milliseconds).
     if (!s.measured_for || !(*s.measured_for == p)) {
         const anatomy::Body body = anatomy::generate(p);
@@ -289,7 +309,8 @@ void Editor::draw_character_creator() {
         std::span<const std::uint8_t> clips;
         if (const project::StarterCharacter* c = project::find_starter_character(p.sex >= 0.5f ? "mannequin_m" : "mannequin_f"))
             clips = project::starter_character_glb(*c);
-        const auto glb = anatomy::write_glb(body, safe_name(s.name), clips, s.color);
+        const auto glb = anatomy::write_glb(body, safe_name(s.name), clips, s.color, true,
+                                             anatomy::poses()[std::size_t(std::clamp(s.pose, 0, int(anatomy::poses().size()) - 1))].id);
         if (auto st = fs::write_text_atomic(db_->assets_dir() / (base + ".gbody"), anatomy::write_params(p)); !st.ok()) {
             notify("Save body: " + st.error().message, true);
             return;

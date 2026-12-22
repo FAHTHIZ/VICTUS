@@ -214,3 +214,66 @@ TEST_CASE("Anatomy: tape measurements are plausible and follow the sliders") {
     CHECK(csv.find("\nwaist,") != std::string::npos);
     CHECK(std::count(csv.begin(), csv.end(), '\n') == int(m.rows().size()) + 1);
 }
+
+TEST_CASE("Anatomy: pose presets keep the feet planted and move the limbs they name") {
+    for (const BodyParams& params : {BodyParams{}, find_preset("average_female")->params, find_preset("heavy")->params}) {
+        const std::vector<Joint> rest = skeleton(params);
+        const auto index = [&](std::string_view n) {
+            for (std::size_t i = 0; i < rest.size(); ++i)
+                if (rest[i].name == n) return i;
+            FAIL("missing joint");
+            return std::size_t(0);
+        };
+        const float foot_rest = std::min(rest[index("Foot.L")].world_position.y, rest[index("Toe.L")].world_position.y);
+        REQUIRE(poses().size() == 7);
+        CHECK_FALSE(pose(rest, "moonwalk"));
+        for (const PoseInfo& info : poses()) {
+            CAPTURE(info.id);
+            const auto P = pose(rest, info.id);
+            REQUIRE(P);
+            REQUIRE(P->rotation.size() == rest.size());
+            float low = 1e9f;
+            for (std::size_t j = 0; j < rest.size(); ++j) {
+                const auto& q = P->rotation[j];
+                CHECK(std::abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1.0f) < 1e-4f);
+                if (rest[j].name.starts_with("Foot.") || rest[j].name.starts_with("Toe.")) low = std::min(low, P->world_position[j].y);
+            }
+            CHECK(std::abs(low - std::min(foot_rest, std::min(rest[index("Foot.R")].world_position.y, rest[index("Toe.R")].world_position.y))) < 1e-3f);
+        }
+        const auto at = [&](std::string_view id, std::string_view j) { return pose(rest, id)->world_position[index(j)]; };
+        // A-pose is the rest pose.
+        CHECK(std::abs(at("a_pose", "Hand.L").y - rest[index("Hand.L")].world_position.y) < 1e-4f);
+        // T-pose: hands level with the shoulders, symmetric.
+        CHECK(std::abs(at("t_pose", "Hand.L").y - rest[index("UpperArm.L")].world_position.y) < 0.03f);
+        CHECK(std::abs(at("t_pose", "Hand.L").x + at("t_pose", "Hand.R").x) < 1e-3f);
+        // Relaxed: hands below the hips' height band and close to the thighs.
+        CHECK(at("relaxed", "Hand.L").y < rest[index("Hand.L")].world_position.y);
+        // Stride: left foot ahead, right foot behind, hips lower than standing.
+        CHECK(at("stride", "Foot.L").z > rest[index("Foot.L")].world_position.z + 0.15f);
+        CHECK(at("stride", "Foot.R").z < rest[index("Foot.R")].world_position.z - 0.15f);
+        CHECK(at("stride", "Hips").y < rest[index("Hips")].world_position.y);
+        // Squat: hips drop below half their standing height and sit behind the feet.
+        CHECK(at("squat", "Hips").y < 0.5f * rest[index("Hips")].world_position.y);
+        CHECK(at("squat", "Hips").z < at("squat", "Foot.L").z);
+        // Reach: right hand above the head.
+        CHECK(at("reach", "Hand.R").y > at("reach", "Head").y + 0.15f);
+    }
+}
+
+TEST_CASE("Anatomy: the GLB carries one clip per pose and can show a pose in its nodes") {
+    const Body body = generate({});
+    const auto read = [](const std::vector<std::uint8_t>& glb) {
+        std::uint32_t jl = 0;
+        std::memcpy(&jl, glb.data() + 12, 4);
+        return json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl)).value();
+    };
+    const json::Value doc = read(write_glb(body, "P"));
+    std::vector<std::string> names;
+    for (std::size_t a = 0; a < doc["animations"].size(); ++a) names.push_back(doc["animations"][a]["name"].as_string_or(""));
+    for (const char* n : {"Pose_APose", "Pose_TPose", "Pose_Relaxed", "Pose_Contrapposto", "Pose_Stride", "Pose_Squat", "Pose_Reach"})
+        CHECK(std::find(names.begin(), names.end(), n) != names.end());
+    CHECK_FALSE(read(write_glb(body, "P", {}, {0.6f, 0.6f, 0.6f}, false)).find("animations"));
+    // Shown pose: the Hips node moves down for a squat; the inverse bind matrices are unchanged.
+    const json::Value squat = read(write_glb(body, "P", {}, {0.6f, 0.6f, 0.6f}, false, "squat"));
+    CHECK(squat["nodes"][2]["translation"][1].as_float() < 0.6f * doc["nodes"][2]["translation"][1].as_float());
+}

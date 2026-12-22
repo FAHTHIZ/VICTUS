@@ -133,7 +133,7 @@ constexpr const char* kUsage =
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
     "  character-check <model|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
-    "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--list]  Gamut Anatomy body (ADR-0600)\n"
+    "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--pose P] [--list]  Gamut Anatomy body (ADR-0600)\n"
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
     "  skeleton <model|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
@@ -457,13 +457,18 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("height", "height in centimetres")
         .option("color", "skin base colour as r,g,b in 0..1", "0.80,0.66,0.56")
         .option("measure", "also write tape measurements (cm) as CSV to this file ('-' = stdout)")
-        .flag("list", "print the presets and sliders, then exit")
-        .flag("no-clips", "do not copy the starter clip library");
+        .option("pose", "show this pose in the file's joint nodes (see --list; the bind pose stays the rest pose)")
+        .flag("list", "print the presets, poses and sliders, then exit")
+        .flag("no-clips", "do not copy the starter clip library")
+        .flag("no-poses", "do not add the Pose_* clips");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
     if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
     if (p.has("list")) {
         std::printf("presets:\n");
         for (const auto& pr : anatomy::presets()) std::printf("  %-18s %s\n", std::string(pr.id).c_str(), std::string(pr.label).c_str());
+        std::printf("poses:\n");
+        for (const auto& po : anatomy::poses())
+            std::printf("  %-18s %-14s %s\n", std::string(po.id).c_str(), std::string(po.label).c_str(), std::string(po.description).c_str());
         std::printf("sliders:\n");
         for (const auto& i : anatomy::parameters())
             std::printf("  %-14s %-7s %-22s %g .. %g (default %g)\n", std::string(i.id).c_str(), std::string(i.group).c_str(),
@@ -496,6 +501,11 @@ int cmd_body(const std::vector<std::string>& a) {
         for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
         params = r.params;
     }
+    if (p.has("pose")) {
+        bool known = false;
+        for (const auto& po : anatomy::poses()) known |= po.id == p.get("pose");
+        if (!known) return error(std::format("unknown pose '{}' (see gamut body --list)", p.get("pose")));
+    }
     if (p.has("sex")) params.sex = std::stof(p.get("sex"));
     if (p.has("height")) params.height_cm = std::stof(p.get("height"));
     const anatomy::Body body = anatomy::generate(params);
@@ -512,7 +522,8 @@ int cmd_body(const std::vector<std::string>& a) {
     std::span<const std::uint8_t> clips;
     if (!p.has("no-clips"))
         clips = project::starter_character_glb(*project::find_starter_character(params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
-    const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color);
+    const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
+    const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color, !p.has("no-poses"), shown_pose);
     const std::string_view bytes(reinterpret_cast<const char*>(glb.data()), glb.size());
     if (auto st = fs::write_safely(fs::Path(p.get("out")), bytes); !st) return error(st.error().message);
     // Round-trip through the importer and the starter-character checks.

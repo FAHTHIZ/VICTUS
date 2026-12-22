@@ -6549,3 +6549,17 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - Studio: a Counters section in the Profiler, between CPU Scopes and GPU Passes, lists each counter with its current value, mean, min and max, and its kind in a tooltip.
 
 **Consequences:** Counters cost a lock and a map lookup per write, fine for tens of writes per frame; hot loops should count locally and publish once. Counters are not replicated to other processes and are not drawn as graphs yet.
+
+### ADR-0603: Anatomy pose presets
+
+**Status:** Accepted (2026-12-22). Extends ADR-0600 and ADR-0601.
+
+**Context:** Humanoit's creator lets the user view a body in several poses, which shows the proportions much better than the rest pose alone. Gamut Anatomy bodies only had the rest A-pose and the starter locomotion clips.
+
+**Decision:**
+- `anatomy::poses()` lists seven presets: A-pose (rest), T-pose, Relaxed, Contrapposto, Stride, Squat and Reach. Each one is a short list of turns (joint, axis in the rest pose's world frame, degrees). A turn is applied at its joint and inherited by the joint's children, as local' = W_parent⁻¹ · D · W_joint, so the same pose works on every body.
+- After forward kinematics the root moves: the lowest Foot/Toe joint goes back to its rest height and the ankles' midpoint goes back to its rest ground position. A squat sits back over its heels instead of sinking through the floor.
+- `write_glb` adds a two-key constant clip for each pose (`Pose_<Id>`: every joint's rotation, plus the root's translation). It can also write one pose into the joint nodes (`display_pose`), leaving the inverse bind matrices at the rest pose. Exposed as `gamut body --pose`, `--no-poses` and the Character Creator's Pose card.
+
+**Consequences:** About 61 small channels per pose add roughly 30 KB per character. The poses are joint-space only: there is no IK, so hands do not touch the body and contacts are not solved. Twist joints are not turned.
+
