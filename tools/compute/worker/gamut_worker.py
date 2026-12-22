@@ -458,8 +458,10 @@ def workload_engine_test(ctx):
     m["gpus"] = sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>&1")
 
     apt = ("DEBIAN_FRONTEND=noninteractive apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "
-           "ninja-build xvfb libvulkan1 vulkan-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev "
-           "libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev "
+           # The set CI's LINUX_DEPS installs (SDL refuses to configure without XTest, XFixes, ...).
+           "ninja-build xvfb libvulkan1 vulkan-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev "
+           "libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols "
+           "libegl1-mesa-dev libdecor-0-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev "
            "libudev-dev libdbus-1-dev libglvnd0 libgl1 libegl1 libgles2 xauth >/dev/null")
     m["apt_seconds"] = _run_logged(ctx, apt, log, 1200)[1]
     _run_logged(ctx, "%s -m pip install -q 'cmake>=3.28'" % sys.executable, log, 600)
