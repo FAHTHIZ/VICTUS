@@ -31,7 +31,7 @@ The owner stored it in the Perplexity credential vault as "Kaggle API (username 
 List your credentials, take that entry's `custom-cred:<uuid>@www.kaggle.com` handle and wrap the CLI, with no
 KAGGLE_* variables set (the proxy injects the auth header; the provider omits it when no token is present):
 
-    env -u KAGGLE_API_TOKEN -u KAGGLE_KEY pplx credentials run "<handle>" -- gamut-compute providers --refresh
+    env -u KAGGLE_API_TOKEN -u KAGGLE_KEY pplx credentials run "<handle>" -- env NO_PROXY=.kaggleusercontent.com,kaggleusercontent.com gamut-compute providers --refresh
 
 Before submitting, add a row to the ledger below and push it, so that no job is submitted twice. Kaggle allows 2
 concurrent sessions and they are shared with the owner's notebooks.
@@ -40,4 +40,4 @@ concurrent sessions and they are shared with the owner's notebooks.
 
 | Job | Owner | Workload | Provider / GPU | Status | Submitted (UTC) | Notes |
 |---|---|---|---|---|---|---|
-| 25652169796d556b5a4a77d5 | characters-anatomy | engine.test @ d46ab59c (gamut_gpu_tests, gamut_editor_tests) | kaggle, NvidiaTeslaT4 requested; quota 22.9 h left | running | 2026-12-22T11:43Z | baseline: both suites hit the 600 s timeout on the 2-core software GPU |
+| 25652169796d556b5a4a77d5 | characters-anatomy | engine.test @ d46ab59c (gamut_gpu_tests, gamut_editor_tests) | kaggle, NvidiaTeslaT4 requested; quota 22.9 h left | failed | 2026-12-22T11:43Z | failed after 50 s in the worker: "Vulkan does not see the NVIDIA GPU" (ICD setup; fixed in the worker). Results could not be downloaded through the credentials proxy (kaggleusercontent.com, CONNECT 403); fixed with NO_PROXY and download retry. Baseline: both suites hit the 600 s timeout on the 2-core software GPU |

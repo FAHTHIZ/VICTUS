@@ -144,4 +144,36 @@ std::optional<Pose> pose(std::span<const Joint> rest, std::string_view id) {
     return out;
 }
 
+void skin(const Body& body, const Pose& P, std::vector<Vec3>& positions, std::vector<Vec3>& normals) {
+    const std::size_t nj = body.joints.size(), nv = body.positions.size();
+    // Per joint: posed world rotation * rest world rotation^-1, and the matching translation.
+    struct Xf {
+        Quat q;
+        Vec3 t;
+    };
+    std::vector<Quat> wr(nj);
+    std::vector<Xf> xf(nj);
+    for (std::size_t j = 0; j < nj; ++j) {
+        const int p = body.joints[j].parent;
+        wr[j] = p < 0 ? P.rotation[j] : wr[std::size_t(p)] * P.rotation[j];
+        const Quat d = normalized(wr[j] * body.joints[j].world_rotation.conjugate());
+        xf[j] = {d, P.world_position[j] - d.rotate(body.joints[j].world_position)};
+    }
+    positions.resize(nv);
+    normals.resize(nv);
+    for (std::size_t v = 0; v < nv; ++v) {
+        Vec3 pos{}, nrm{};
+        for (int k = 0; k < 4; ++k) {
+            const float w = body.skin_weights[v][std::size_t(k)];
+            if (w <= 0.0f) continue;
+            const Xf& x = xf[body.skin_joints[v][std::size_t(k)]];
+            pos = pos + (x.q.rotate(body.positions[v]) + x.t) * w;
+            nrm = nrm + x.q.rotate(body.normals[v]) * w;
+        }
+        positions[v] = pos;
+        const float l = math::length(nrm);
+        normals[v] = l > 1e-8f ? nrm * (1.0f / l) : body.normals[v];
+    }
+}
+
 } // namespace gamut::anatomy
