@@ -2589,6 +2589,146 @@ TEST_CASE("interest: far entities' variables and components wait for relevancy, 
     CHECK(s.server->client_diagnostics()[0].state_catchups == 3);
 }
 
+namespace {
+
+// A player template relevant within `player_radius` and one marker 500 m out, relevant within 20 m.
+fs::Path scoped_file(float player_radius) {
+    register_all();
+    const fs::Path f = script_dir() / "scoped_existence.vscene";
+    Scene s;
+    const Entity player = s.create("Player");
+    auto& pi = s.world().add<NetworkIdentityComponent>(player);
+    pi.player_template = true;
+    pi.relevancy_radius = player_radius;
+    const Entity m = s.create("Far Marker");
+    s.world().get<Transform>(m)->position = {500, 1, 0};
+    s.world().add<NetworkIdentityComponent>(m).relevancy_radius = 20.0f;
+    s.update_transforms();
+    REQUIRE(s.save_file(f).ok());
+    return f;
+}
+
+int player_copies(Scene& sc, std::string_view name) {
+    int n = 0;
+    sc.world().each<NetworkIdentityComponent>([&](Entity e, NetworkIdentityComponent&) {
+        if (const auto* nm = sc.world().get<scene::Name>(e); nm && nm->value == name) ++n;
+    });
+    return n;
+}
+
+} // namespace
+
+TEST_CASE("interest: scoped existence hides far characters until they are relevant (ADR-0703)") {
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    so.scoped_existence = true;
+    so.existence_hysteresis = 0.2f;
+    Session s(scoped_file(30.0f), so);
+    NetClient& a = s.add_client("alice");
+    s.step(20);
+    REQUIRE(a.connected());
+    Scene& srv = s.server_peer.scene;
+    const Entity pa = s.server_player(1);
+    REQUIRE(pa != scene::kNullEntity);
+    srv.world().get<Transform>(pa)->position = {0, 1, 0};
+    // A variable on the far marker before bob joins: bob's join must not carry it.
+    const Entity marker = s.server_peer.find("Far Marker");
+    REQUIRE(set_var(srv, marker, "loot", json::Value(7.0)).ok());
+    NetClient& b = s.add_client("bob");
+    s.step(5);
+    REQUIRE(b.connected());
+    const Entity pb = s.server_player(2);
+    REQUIRE(pb != scene::kNullEntity);
+    srv.world().get<Transform>(pb)->position = {200, 1, 0}; // far from alice
+    s.step(30);
+    Peer& ca = *s.peers[0];
+    Peer& cb = *s.peers[1];
+    // Each knows only its own character.
+    CHECK(player_copies(ca.scene, "alice") == 1);
+    CHECK(player_copies(ca.scene, "bob") == 0);
+    CHECK(player_copies(cb.scene, "bob") == 1);
+    CHECK(player_copies(cb.scene, "alice") == 0);
+    auto cd = s.server->client_diagnostics();
+    REQUIRE(cd.size() == 2);
+    CHECK(cd[0].hidden_players == 1);
+    CHECK(cd[1].hidden_players == 1);
+    // The roster still lists bob, without an entity.
+    const auto roster = a.clients();
+    REQUIRE(roster.size() == 2);
+    CHECK(roster[1].player.is_null());
+    // The far level entity is bound but its state waited.
+    const Entity marker_b = cb.find("Far Marker");
+    REQUIRE(marker_b != scene::kNullEntity);
+    CHECK(get_var(cb.scene, marker_b, "loot").is_null());
+
+    // Bob walks up to alice: both spawn on each other with their state, and the roster fills in.
+    REQUIRE(set_var(srv, pb, "hp", json::Value(42.0)).ok());
+    s.step(5);
+    srv.world().get<Transform>(pb)->position = {10, 1, 0};
+    s.step(20);
+    REQUIRE(player_copies(ca.scene, "bob") == 1);
+    CHECK(player_copies(cb.scene, "alice") == 1);
+    const Entity bob_on_a = ca.find("bob");
+    CHECK(get_var(ca.scene, bob_on_a, "hp").as_number() == doctest::Approx(42.0));
+    CHECK(horizontal(ca.position(bob_on_a), {10, 1, 0}) < 0.05f);
+    CHECK(a.clients()[1].player == bob_on_a);
+    cd = s.server->client_diagnostics();
+    CHECK(cd[0].hidden_players == 0);
+    CHECK(cd[0].scoped_spawns == 1);
+
+    // Inside the hysteresis band (30..36 m) bob stays; beyond it he is culled, then comes back.
+    srv.world().get<Transform>(pb)->position = {33, 1, 0};
+    s.step(15);
+    CHECK(player_copies(ca.scene, "bob") == 1);
+    srv.world().get<Transform>(pb)->position = {40, 1, 0};
+    s.step(15);
+    CHECK(player_copies(ca.scene, "bob") == 0);
+    CHECK(a.clients()[1].player.is_null());
+    CHECK(s.server->client_diagnostics()[0].scoped_despawns == 2); // bob also started next to alice
+    // Moving him while hidden, then back: he reappears where he is, and keeps updating.
+    REQUIRE(set_var(srv, pb, "hp", json::Value(5.0)).ok());
+    srv.world().get<Transform>(pb)->position = {80, 1, 0};
+    s.step(10);
+    srv.world().get<Transform>(pb)->position = {-12, 1, 3};
+    s.step(20);
+    REQUIRE(player_copies(ca.scene, "bob") == 1);
+    const Entity again = ca.find("bob");
+    CHECK(get_var(ca.scene, again, "hp").as_number() == doctest::Approx(5.0));
+    CHECK(horizontal(ca.position(again), {-12, 1, 3}) < 0.05f);
+    srv.world().get<Transform>(pb)->position = {-6, 1, 6};
+    s.step(30);
+    CHECK(horizontal(ca.position(again), {-6, 1, 6}) < 0.05f);
+    CHECK(a.diagnostics().snapshots_received > 0);
+
+    // Bob reaches the far marker: its state catches up on him.
+    srv.world().get<Transform>(pb)->position = {500, 1, 5};
+    s.step(20);
+    CHECK(get_var(cb.scene, marker_b, "loot").as_number() == doctest::Approx(7.0));
+    CHECK(player_copies(ca.scene, "bob") == 0);
+
+    // A hidden character leaving the game despawns only where it was known; nothing breaks.
+    b.disconnect(0);
+    s.step(20);
+    CHECK(s.server->client_diagnostics().size() == 1);
+    CHECK(s.server->client_diagnostics()[0].hidden_players == 0);
+    CHECK(player_copies(ca.scene, "bob") == 0);
+}
+
+TEST_CASE("interest: without scoped existence every client knows every character (ADR-0703 default)") {
+    ServerOptions so;
+    so.spawn_spacing = 0;
+    Session s(scoped_file(30.0f), so);
+    NetClient& a = s.add_client("alice");
+    NetClient& b = s.add_client("bob");
+    s.step(20);
+    REQUIRE(a.connected());
+    REQUIRE(b.connected());
+    s.server_peer.scene.world().get<Transform>(s.server_player(2))->position = {200, 1, 0};
+    s.step(20);
+    CHECK(player_copies(s.peers[0]->scene, "bob") == 1);
+    CHECK(s.server->client_diagnostics()[0].hidden_players == 0);
+}
+
 TEST_CASE("interest: a per-client bandwidth cap holds, and nearby entities update more often (ADR-0506)") {
     ServerOptions so;
     so.spawn_spacing = 0;

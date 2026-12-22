@@ -41,7 +41,7 @@ namespace gamut::net {
 using scene::Entity;
 
 // 2: gamepad state in input frames; 3: delta snapshots against acknowledged baselines
-inline constexpr std::uint32_t kProtocolVersion = 5; // 4: reconnect tokens; 5: view time in input (ADR-0271)
+inline constexpr std::uint32_t kProtocolVersion = 6; // 4: reconnect tokens; 5: view time in input (ADR-0271); 6: kCull (ADR-0703)
 inline constexpr std::uint16_t kDefaultPort = 27960;
 inline constexpr std::uint16_t kServerId = 0;      // sender id of messages from the server
 inline constexpr std::uint16_t kAllClients = 0xFFFF;
@@ -274,6 +274,10 @@ struct ClientDiagnostics {
     std::uint32_t entities_deferred{0}; // of those, left out of the last snapshot by the budget
     std::uint64_t snapshots_throttled{0}; // snapshots skipped because its bandwidth was used up
     std::uint64_t state_catchups{0};  // variable/component states sent when an entity became relevant
+    // Relevancy-scoped existence (ServerOptions::scoped_existence, ADR-0703).
+    std::uint32_t hidden_players{0};  // other players' characters it does not know exist right now
+    std::uint64_t scoped_spawns{0};   // characters spawned on it on entering relevancy
+    std::uint64_t scoped_despawns{0}; // and despawned on leaving it
 };
 
 // Lag compensation (ADR-0271): which past moment a shot is tested against.
@@ -391,6 +395,20 @@ struct ServerOptions {
     // uniform grid on the ground plane so each client's snapshot only visits nearby cells.
     // 0 = the median relevancy radius of the replicated entities, at least 1 m.
     float interest_cell{0.0f};
+    // Relevancy-scoped existence (ADR-0703). Off: every client is told about every networked
+    // entity (its spawn, and on join its full state) and relevancy only throttles updates. On:
+    // - player characters with a relevancy radius exist on a client only while its own player is
+    //   within the radius (plus `existence_hysteresis` before they leave): they spawn on it with
+    //   their full state on entering and despawn on leaving, so a far character is not even
+    //   known to exist (bandwidth, and no wallhack-style leak of positions or names). The owner
+    //   always has its own; rosters list hidden characters with no entity.
+    // - level entities with a radius exist on every client (they come from the level file), but
+    //   joining sends only the variables/components of relevant ones; the rest catch up when
+    //   they become relevant, as with changes made while out of range.
+    bool scoped_existence{false};
+    // Extra fraction of the radius a scoped character must move beyond before it despawns, so
+    // walking along the edge does not spawn and despawn it every tick.
+    float existence_hysteresis{0.1f};
     std::uint32_t input_buffer{4};    // max queued input frames per client before catch-up
     float message_rate{60.0f};        // reliable client messages per second allowed (burst = rate)
     std::uint32_t max_violations{20}; // malformed payloads before a client is kicked

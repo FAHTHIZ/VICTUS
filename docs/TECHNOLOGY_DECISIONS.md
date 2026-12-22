@@ -6708,3 +6708,17 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - It stays opt-in until the cut runs on the GPU with view culling and has been measured on physical GPUs: today each such draw costs a linear CPU scan per frame.
 
 **Evidence (local, GCC 15 Release):** `tests/assets/mesh_lod_asset_tests.cpp` "virtual geometry is cooked with static meshes on request": off by default, the threshold is honoured, the imported hierarchy is valid and survives a cooked round trip byte for byte, every truncation is rejected, a hierarchy that no longer matches its mesh is rejected, the skeleton-only reader still loads, and the settings round-trip through JSON without writing defaults. All 134 asset test cases pass.
+
+### ADR-0703: Relevancy-scoped existence for networked characters
+
+**Status:** Accepted (2026-12-22). Extends ADR-0506 and ADR-0594.
+
+**Context:** Interest management limited updates, not existence: every client was told about every character (spawn, despawn, full state on join) however far away it was. That costs join bandwidth and leaks every player's name and position to every client (a wallhack needs no more than the spawn message).
+
+**Decision:**
+- `ServerOptions::scoped_existence` (off by default, so existing games keep their behaviour). When on, player characters with a relevancy radius exist on a client only while its own character is within the radius; they spawn with their full variables and components on entering and leave on a new reliable message `kCull` (protocol version 6) once beyond the radius times `1 + existence_hysteresis` (0.1). The owner always has its own; a client without a character sees no scoped character with a radius; rosters list hidden characters with no entity and fill in on spawn. Destroying a character despawns it only where it was known.
+- Level entities exist on every client because they come from the level file, so they are not culled; with the option on, joining binds them but sends the state of only the relevant ones, and the rest catch up through the ADR-0506 path. Catch-up over many waiting entities visits only the grid-relevant ones.
+- A culled id can come back, which plain despawns never allowed, so delta baselines must not disagree: `kCull` carries the newest snapshot sequence sent, the server drops all stored baselines for that client (its next snapshots are full until it acknowledges a new one), and the client removes the id from older views and ignores it in late snapshots up to that sequence.
+- Characters only: they are the entities that are instantiated per session. Runtime-spawned non-player entities (none exist in the protocol today) would need the same treatment.
+
+**Evidence (local, GCC 15 Release, in-memory transport):** `tests/net/net_tests.cpp` "interest: scoped existence hides far characters until they are relevant": two clients 200 m apart do not know each other exist, the roster has no entity for the hidden one, a far level entity's variable does not travel on join; walking up spawns both with current position and variables; the hysteresis band keeps a character; leaving culls it; moving while hidden then returning respawns it at its live position and snapshots keep decoding; a far entity's state catches up on arrival; a hidden character's owner leaving is clean. A second case checks the default still tells everyone. All 46 net cases pass. Not tested over real sockets or under OS-level impairment.
