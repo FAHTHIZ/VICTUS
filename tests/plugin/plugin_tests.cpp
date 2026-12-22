@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
+#include "gamut/core/jobs.hpp"
 #include "gamut/core/log.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 #include "gamut/plugin/plugin.hpp"
 #include "gamut/scene/scene.hpp"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -266,7 +270,7 @@ TEST_CASE("plugin: failures are isolated per plugin with readable reasons") {
     CHECK_FALSE(pm.has_function("crashy.greet"));
     CHECK(state("needs_crashy") == pl::State::Skipped);
     CHECK(state("newer") == pl::State::Failed);
-    CHECK(error("newer").find("built against plugin API 1.2") != std::string::npos);
+    CHECK(error("newer").find("built against plugin API 1.3") != std::string::npos);
     CHECK(state("noentry") == pl::State::Failed);
     CHECK(error("noentry") == "library does not export 'gamut_plugin_entry'");
     CHECK(state("future_api") == pl::State::Rejected);
@@ -444,4 +448,52 @@ TEST_CASE("plugin: shadow copies let a loaded library be rebuilt and reloaded") 
         CHECK(third.call("alpha.greet", "null").value() == "\"hello\"");
     }
     CHECK(shadow_files() == 0);
+}
+
+// ---- gamut.systems.2: scheduling options and parallel batches (ADR-0708) ---------------------
+
+TEST_CASE("plugin: systems.2 systems join parallel batches, keep order and intervals, and cannot make structural changes") {
+    PluginDir dir("parallel");
+    dir.add("parallel", GAMUT_TEST_PLUGIN_PARALLEL, "", "1.2");
+    LogCapture logs;
+    scene::Scene s;
+    const scene::Entity spinner = s.create("Spinner");
+    jobs::JobSystem pool(2);
+    gameplay::Simulation sim;
+    sim.jobs = &pool;
+    // A host system with disjoint access, so the plugin's parallel system can share its batch.
+    std::atomic<int> host_runs{0};
+    gameplay::SystemOptions host_opts;
+    host_opts.parallel = true;
+    host_opts.reads = {"Audio"};
+    sim.add_system("host.audio_reader", gameplay::Phase::Update,
+                   [&](scene::Scene&, const gameplay::FrameTime&) { ++host_runs; }, host_opts);
+    pl::PluginManager pm;
+    pm.load_directory(dir.root);
+    const auto* st = pm.status("parallel");
+    REQUIRE(st);
+    REQUIRE_MESSAGE(st->state == pl::State::Loaded, st->error);
+    CHECK(st->systems == std::vector<std::string>{"plugin.parallel.spin", "plugin.parallel.slow", "plugin.parallel.after_spin",
+                                                  "plugin.parallel.plain", "plugin.parallel.mover"});
+    pm.attach(sim);
+
+    const auto batches = sim.schedule_batches(gameplay::Phase::Update);
+    bool shared = false;
+    for (const auto& b : batches)
+        if (std::find(b.begin(), b.end(), "plugin.parallel.spin") != b.end())
+            shared = std::find(b.begin(), b.end(), "host.audio_reader") != b.end();
+    CHECK(shared);
+    const auto order = sim.schedule(gameplay::Phase::Update);
+    const auto at = [&](std::string_view n) { return std::find(order.begin(), order.end(), n) - order.begin(); };
+    CHECK(at("plugin.parallel.after_spin") > at("plugin.parallel.spin"));
+
+    for (int i = 0; i < 4; ++i) sim.tick(s, 0.1f);
+    CHECK(s.world().get<scene::Transform>(spinner)->position.y == doctest::Approx(0.4f));
+    CHECK(s.find_by_name("NotAllowed").is_null()); // create refused inside the parallel system
+    CHECK(host_runs.load() == 4);
+    CHECK(sim.parallel_batches() >= 4);
+    const auto report = pm.call("parallel.parallel_report", "null");
+    REQUIRE(report);
+    CHECK(*report == R"({"spin":4,"refused":4,"slow":6,"slow_dt":0.8000,"after_ok":1})");
+    CHECK_FALSE(logs.lines("scene.create called from a parallel plugin system; ignored (structural changes must run in a serial system)").empty());
 }

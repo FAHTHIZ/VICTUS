@@ -145,12 +145,13 @@ GAMUT_PLUGIN_EXPORT int gamut_plugin_entry(const GamutHostApi* h, GamutPluginDes
 }
 ```
 
-### Interfaces (API 1.1)
+### Interfaces (API 1.2)
 
 | Name | Functions |
 |---|---|
 | `gamut.log.1` | `write(host, level, message)`: engine log under `plugin.<name>` |
 | `gamut.systems.1` | `add_system(host, name, phase, fn, user)`: a per-frame system `plugin.<plugin>.<name>` in PreUpdate, FixedUpdate, Update or PostUpdate; only during `init` |
+| `gamut.systems.2` (API 1.2) | `add_system(host, name, phase, fn, user, options)` with `GamutSystemOptions` (ADR-0708): `after`/`before` (comma-separated full system names), `interval`/`offset`, and `parallel` with `reads`/`writes` keys (component names such as `Transform`, or any shared key; `*` = everything) under the engine's parallel-batch rules (ADR-0305). A parallel system may run on a worker thread beside non-conflicting systems: it must be thread-safe, touch only what it declares, and make no structural change (`gamut.scene.1` `create` returns `GAMUT_NULL_ENTITY` and `destroy` does nothing inside it, with an error in the log). Set the manifest's `"api"` to `"1.2"` when you use it |
 | `gamut.scene.1` | `find_by_name`, `create`, `destroy`, `alive`, `entity_count`, `get_name`, `get/set_position`, `get/set_rotation` (quaternion xyzw), `get/set_scale`, `parent`; valid inside a system callback |
 | `gamut.editor.1` (API 1.1, editor host only) | `add_command(host, name, label, fn, user)` (only during `init`) adds a Studio command `<plugin>.<name>` shown in the Plugins menu, the Plugins panel and the command palette as `label`; `fn(user, scene)` edits the open scene and returns `GAMUT_PLUGIN_OK` or an error after `host->set_error`. `notify(host, message, is_error)` shows a Studio notification and logs it |
 | `gamut.functions.1` | `register_function(host, name, fn, user)` (only during `init`) as `<plugin>.<name>`; inside a function, `set_result(result, json)` and `set_error(result, message)`; `call(host, full_name, args_json, buffer, cap, out_len)` to call another plugin's function |

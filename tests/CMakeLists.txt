@@ -615,7 +615,7 @@ if(Python3_Interpreter_FOUND)
 endif()
 
 # Native plugin SDK (ADR-0078): one C source built as several plugin libraries.
-foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY)
+foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY PARALLEL)
     string(TOLOWER ${mode} mode_lower)
     add_library(gamut_test_plugin_${mode_lower} MODULE plugin/test_plugin.c)
     target_link_libraries(gamut_test_plugin_${mode_lower} PRIVATE GAMUT::PluginSdk)
@@ -627,7 +627,7 @@ gamut_add_test(gamut_plugin_tests
         plugin/plugin_tests.cpp
     DEPS GAMUT::Plugin
     LABELS plugin)
-foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY)
+foreach(mode IN ITEMS OK FAIL_INIT NEWER_API NO_ENTRY PARALLEL)
     string(TOLOWER ${mode} mode_lower)
     add_dependencies(gamut_plugin_tests gamut_test_plugin_${mode_lower})
     target_compile_definitions(gamut_plugin_tests PRIVATE

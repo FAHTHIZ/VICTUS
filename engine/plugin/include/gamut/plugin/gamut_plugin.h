@@ -33,7 +33,7 @@ extern "C" {
 #endif
 
 #define GAMUT_PLUGIN_API_MAJOR 1
-#define GAMUT_PLUGIN_API_MINOR 1
+#define GAMUT_PLUGIN_API_MINOR 2
 
 #if defined(_WIN32)
 #define GAMUT_PLUGIN_EXPORT __declspec(dllexport)
@@ -103,6 +103,33 @@ typedef struct GamutSystemsV1 {
      * Returns GAMUT_PLUGIN_OK, or GAMUT_PLUGIN_ERROR for a bad phase/name or a call after init. */
     int (*add_system)(GamutHost* host, const char* name, int phase, GamutSystemFn fn, void* user);
 } GamutSystemsV1;
+
+/* ---- "gamut.systems.2" (API 1.2) ------------------------------------------------------- */
+/* Systems with scheduling options: ordering, intervals and parallel batches (ADR-0708, the
+ * engine's ADR-0305 rules). Lists are comma-separated, spaces ignored; NULL or "" means none. */
+#define GAMUT_SYSTEMS_INTERFACE_2 "gamut.systems.2"
+typedef struct GamutSystemOptions {
+    uint32_t struct_size; /* sizeof(GamutSystemOptions) */
+    /* 1: the system may run on a worker thread beside other parallel systems of its phase
+     * whose access does not conflict. It must then be thread-safe, touch only what `reads` and
+     * `writes` name (component names such as "Transform", or any shared key; "*" = all), and
+     * make no structural change: gamut.scene.1 create/destroy fail inside it (create returns
+     * GAMUT_NULL_ENTITY). Getters and the transform setters are fine. */
+    int parallel;
+    const char* reads;  /* e.g. "Transform,Name" */
+    const char* writes; /* e.g. "Transform" */
+    const char* after;  /* full system names, e.g. "plugin.other.tick,rotator" */
+    const char* before;
+    uint32_t interval; /* run every Nth pass of the phase with the summed dt; 0 or 1 = every */
+    uint32_t offset;   /* 0..interval-1, staggers systems sharing an interval */
+} GamutSystemOptions;
+typedef struct GamutSystemsV2 {
+    uint32_t struct_size;
+    /* As gamut.systems.1 add_system, with options (NULL = the defaults: serial, every pass).
+     * Returns GAMUT_PLUGIN_ERROR also for a bad option (offset >= interval, too-small struct). */
+    int (*add_system)(GamutHost* host, const char* name, int phase, GamutSystemFn fn, void* user,
+                      const GamutSystemOptions* options);
+} GamutSystemsV2;
 
 /* ---- "gamut.scene.1" ------------------------------------------------------------------ */
 #define GAMUT_SCENE_INTERFACE_1 "gamut.scene.1"

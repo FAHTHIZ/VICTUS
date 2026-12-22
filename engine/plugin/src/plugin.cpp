@@ -46,6 +46,8 @@ namespace gamut::plugin {
 namespace {
 
 constexpr std::string_view kCategory = "plugin";
+// Set while a plugin system declared parallel runs on this thread (ADR-0708).
+thread_local bool t_in_parallel_system = false;
 
 // ---- dynamic libraries ------------------------------------------------------------------
 
@@ -395,6 +397,7 @@ struct PluginManager::Impl {
         void* user{nullptr};
         std::size_t owner{0}; // status index
         bool active{true};
+        gameplay::SystemOptions options; // gamut.systems.2 (ADR-0708)
     };
     struct FunctionEntry {
         GamutFunctionFn fn{nullptr};
@@ -427,6 +430,7 @@ struct PluginManager::Impl {
     // Interface tables (static: they hold only function pointers).
     static const GamutLogV1 kLog;
     static const GamutSystemsV1 kSystems;
+    static const GamutSystemsV2 kSystems2;
     static const GamutSceneV1 kScene;
     static const GamutFunctionsV1 kFunctions;
     static const GamutEditorV1 kEditor;
@@ -436,6 +440,7 @@ struct PluginManager::Impl {
         const std::string_view n(name);
         if (n == GAMUT_LOG_INTERFACE_1) return &kLog;
         if (n == GAMUT_SYSTEMS_INTERFACE_1) return &kSystems;
+        if (n == GAMUT_SYSTEMS_INTERFACE_2) return &kSystems2;
         if (n == GAMUT_SCENE_INTERFACE_1) return &kScene;
         if (n == GAMUT_FUNCTIONS_INTERFACE_1) return &kFunctions;
         if (n == GAMUT_EDITOR_INTERFACE_1 && host->impl && host->impl->options.target == "editor") return &kEditor;
@@ -450,6 +455,39 @@ struct PluginManager::Impl {
         log::logger().write(to_level(level), "plugin." + host->name, message);
     }
 
+    static std::vector<std::string> split_list(const char* text) {
+        std::vector<std::string> out;
+        if (!text) return out;
+        std::string cur;
+        for (const char* p = text;; ++p) {
+            if (*p == ',' || *p == '\0') {
+                if (!cur.empty()) out.push_back(std::move(cur));
+                cur.clear();
+                if (*p == '\0') break;
+            } else if (*p != ' ' && *p != '\t') {
+                cur.push_back(*p);
+            }
+        }
+        return out;
+    }
+    static int add_system_v2(GamutHost* host, const char* name, int phase, GamutSystemFn fn, void* user,
+                             const GamutSystemOptions* o) {
+        gameplay::SystemOptions opts;
+        if (o) {
+            if (o->struct_size < sizeof(GamutSystemOptions)) return GAMUT_PLUGIN_ERROR;
+            opts.parallel = o->parallel != 0;
+            opts.reads = split_list(o->reads);
+            opts.writes = split_list(o->writes);
+            opts.after = split_list(o->after);
+            opts.before = split_list(o->before);
+            opts.interval = o->interval == 0 ? 1 : o->interval;
+            opts.offset = o->offset;
+            if (opts.offset >= opts.interval) return GAMUT_PLUGIN_ERROR;
+        }
+        if (add_system(host, name, phase, fn, user) != GAMUT_PLUGIN_OK) return GAMUT_PLUGIN_ERROR;
+        host->impl->systems.back()->options = std::move(opts);
+        return GAMUT_PLUGIN_OK;
+    }
     static int add_system(GamutHost* host, const char* name, int phase, GamutSystemFn fn, void* user) {
         if (!host || !host->initializing || !name || !fn || !valid_member_name(name) || phase < GAMUT_PHASE_PRE_UPDATE ||
             phase > GAMUT_PHASE_POST_UPDATE)
@@ -689,11 +727,17 @@ struct PluginManager::Impl {
         attached = &sim;
         for (; attached_count < systems.size(); ++attached_count) {
             std::shared_ptr<SystemEntry> s = systems[attached_count];
-            sim.add_system(s->name, s->phase, [s](scene::Scene& scene, const gameplay::FrameTime& t) {
-                if (!s->active) return; // plugin shut down; its code may be unloaded
-                GamutScene vs{&scene};
-                s->fn(s->user, &vs, t.dt);
-            });
+            sim.add_system(
+                s->name, s->phase,
+                [s](scene::Scene& scene, const gameplay::FrameTime& t) {
+                    if (!s->active) return; // plugin shut down; its code may be unloaded
+                    GamutScene vs{&scene};
+                    const bool outer = t_in_parallel_system;
+                    t_in_parallel_system = s->options.parallel;
+                    s->fn(s->user, &vs, t.dt);
+                    t_in_parallel_system = outer;
+                },
+                s->options);
         }
     }
 
@@ -713,6 +757,7 @@ struct PluginManager::Impl {
 
 const GamutLogV1 PluginManager::Impl::kLog{sizeof(GamutLogV1), &Impl::log_write};
 const GamutSystemsV1 PluginManager::Impl::kSystems{sizeof(GamutSystemsV1), &Impl::add_system};
+const GamutSystemsV2 PluginManager::Impl::kSystems2{sizeof(GamutSystemsV2), &Impl::add_system_v2};
 const GamutFunctionsV1 PluginManager::Impl::kFunctions{sizeof(GamutFunctionsV1), &Impl::register_function,
                                                         &Impl::set_result, &Impl::set_call_error,
                                                         &Impl::call_from_plugin};
@@ -723,14 +768,20 @@ GamutEntity scene_find(GamutScene* s, const char* name) {
     if (!s || !s->scene || !name) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->find_by_name(name));
 }
+// Structural changes are refused inside a parallel plugin system (ADR-0708).
+bool refuse_structural(const char* what) {
+    if (!t_in_parallel_system) return false;
+    GAMUT_LOG_ERROR(kCategory, "scene.{} called from a parallel plugin system; ignored (structural changes must run in a serial system)", what);
+    return true;
+}
 GamutEntity scene_create(GamutScene* s, const char* name, GamutEntity parent) {
-    if (!s || !s->scene) return GAMUT_NULL_ENTITY;
+    if (!s || !s->scene || refuse_structural("create")) return GAMUT_NULL_ENTITY;
     scene::Entity p = parent == GAMUT_NULL_ENTITY ? scene::kNullEntity : from_handle(parent);
     if (!p.is_null() && !s->scene->world().alive(p)) return GAMUT_NULL_ENTITY;
     return to_handle(s->scene->create(name ? name : "Entity", p));
 }
 void scene_destroy(GamutScene* s, GamutEntity e) {
-    if (!s || !s->scene || e == GAMUT_NULL_ENTITY) return;
+    if (!s || !s->scene || e == GAMUT_NULL_ENTITY || refuse_structural("destroy")) return;
     const scene::Entity ent = from_handle(e);
     if (s->scene->world().alive(ent)) s->scene->destroy(ent);
 }
