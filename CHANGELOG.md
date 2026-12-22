@@ -6,6 +6,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+### Added
+- `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
+
 ### Fixed
 - Gamut Anatomy bodies no longer show a see-through gap under the chin. The template's seam between the jaw's underside and the top of the neck is closed when the template loads, with triangles between existing vertices, so vertex count, UVs and skin weights are unchanged (ear-clipped, never reusing a surface edge; the cap takes no part in vertex normals, so the jaw keeps its shading). The surface goes from 52 open edges to 4.
 - `gamut-compute submit --help` (and `-h`/`--help` anywhere) prints the usage instead of queueing a job for a workload named "--help", and a flag in the workload position is a usage error. `engine.test` also accepts an abbreviated commit SHA (a shallow fetch works only with the full one).

@@ -134,7 +134,7 @@ constexpr const char* kUsage =
     "  library providers|search|install|import-zip|list|remove|credits ...  Asset Store: CC0/CC BY content into a project\n"
     "  diagnose [project] --out FILE.zip [--no-logs] [--keep-paths] ...  bundle crash reports, logs and checks\n"
     "  character-check <model|mannequin_m|mannequin_f> [--json] [--any-joints] check a model can stand in for a starter character\n"
-    "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--pose P] [--list]  Gamut Anatomy body (ADR-0600)\n"
+    "  body [params.txt] --out BODY.glb [--preset P] [--set id=v,...] [--sex S] [--height CM] [--pose P] [--expression E] [--list]  Gamut Anatomy body (ADR-0600)\n"
     "  human [file.mhm] --out MODEL.gltf [--height M] [--gender G] [--no-eyes] [--no-clips]  MIMIC human from MakeHuman sliders (ADR-0425)\n"
     "  skeleton <model|mannequin_m|mannequin_f|quadruped|mech> [--migration F]... [--json]  bones, roles, weights; apply/check skeleton migrations\n"
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
@@ -461,7 +461,9 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("color", "skin base colour as r,g,b in 0..1", "0.80,0.66,0.56")
         .option("measure", "also write tape measurements (cm) as CSV to this file ('-' = stdout)")
         .option("pose", "show this pose in the file's joint nodes (see --list; the bind pose stays the rest pose)")
-        .flag("list", "print the presets, poses and sliders, then exit")
+        .option("expression", "default face expression: a preset (see --list) or shape=weight,... (ARKit names)")
+        .flag("no-face", "do not add the expression blend shapes")
+        .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
     if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
@@ -472,6 +474,12 @@ int cmd_body(const std::vector<std::string>& a) {
         std::printf("poses:\n");
         for (const auto& po : anatomy::poses())
             std::printf("  %-18s %-14s %s\n", std::string(po.id).c_str(), std::string(po.label).c_str(), std::string(po.description).c_str());
+        std::printf("expressions:\n");
+        for (const auto& e : anatomy::expression_presets())
+            std::printf("  %-18s %s\n", std::string(e.id).c_str(), std::string(e.label).c_str());
+        std::string shapes;
+        for (const auto n : anatomy::expression_names()) shapes += (shapes.empty() ? "" : " ") + std::string(n);
+        std::printf("expression shapes (for --expression name=weight):\n  %s\n", shapes.c_str());
         std::printf("sliders:\n");
         for (const auto& i : anatomy::parameters())
             std::printf("  %-14s %-7s %-22s %g .. %g (default %g)\n", std::string(i.id).c_str(), std::string(i.group).c_str(),
@@ -509,6 +517,36 @@ int cmd_body(const std::vector<std::string>& a) {
         for (const auto& po : anatomy::poses()) known |= po.id == p.get("pose");
         if (!known) return error(std::format("unknown pose '{}' (see gamut body --list)", p.get("pose")));
     }
+    std::vector<float> face_weights;
+    if (p.has("expression")) {
+        if (p.has("no-face")) return error("--expression needs the blend shapes (drop --no-face)");
+        const std::string ex = p.get("expression");
+        if (ex.find('=') == std::string::npos) {
+            bool known = false;
+            for (const auto& e : anatomy::expression_presets()) known |= e.id == ex;
+            if (!known) return error(std::format("unknown expression '{}' (see gamut body --list)", ex));
+            face_weights = anatomy::expression_weights(ex);
+        } else {
+            const auto names = anatomy::expression_names();
+            face_weights.assign(names.size(), 0.0f);
+            for (std::size_t at = 0; at <= ex.size();) {
+                const std::size_t end = std::min(ex.find(',', at), ex.size());
+                const std::string item = ex.substr(at, end - at);
+                at = end + 1;
+                if (item.empty()) continue;
+                const std::size_t eq = item.find('=');
+                const std::string key = item.substr(0, eq);
+                const auto it = std::ranges::find(names, std::string_view(key));
+                if (eq == std::string::npos || it == names.end())
+                    return error(std::format("unknown expression shape '{}' (see gamut body --list)", key));
+                char* stop = nullptr;
+                const float v = std::strtof(item.c_str() + eq + 1, &stop);
+                if (stop == item.c_str() + eq + 1 || *stop != 0 || !(v >= 0.0f && v <= 1.0f))
+                    return error(std::format("expression weight for '{}' must be 0..1", key));
+                face_weights[std::size_t(it - names.begin())] = v;
+            }
+        }
+    }
     if (p.has("sex")) params.sex = std::stof(p.get("sex"));
     if (p.has("height")) params.height_cm = std::stof(p.get("height"));
     const anatomy::Body body = anatomy::generate(params);
@@ -526,7 +564,8 @@ int cmd_body(const std::vector<std::string>& a) {
     if (!p.has("no-clips"))
         clips = project::starter_character_glb(*project::find_starter_character(params.sex >= 0.5f ? "mannequin_m" : "mannequin_f"));
     const std::string shown_pose = p.has("pose") ? p.get("pose") : std::string{};
-    const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color, !p.has("no-poses"), shown_pose);
+    const std::vector<std::uint8_t> glb = anatomy::write_glb(body, p.get("name"), clips, color, !p.has("no-poses"), shown_pose,
+                                                                 !p.has("no-face"), face_weights);
     const std::string_view bytes(reinterpret_cast<const char*>(glb.data()), glb.size());
     if (auto st = fs::write_safely(fs::Path(p.get("out")), bytes); !st) return error(st.error().message);
     // Round-trip through the importer and the starter-character checks.

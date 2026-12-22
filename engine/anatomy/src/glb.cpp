@@ -121,7 +121,7 @@ std::string pose_clip_name(std::string_view id) {
 
 std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std::span<const std::uint8_t> clips_from,
                                     math::Vec3 base_color, bool pose_clips, std::string_view display_pose,
-                                    bool face_shapes) {
+                                    bool face_shapes, std::span<const float> face_weights) {
     Writer w;
     std::optional<Pose> shown;
     if (!display_pose.empty()) shown = pose(body.joints, display_pose);
@@ -391,14 +391,15 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
             w.accessors.push(std::move(a));
             return int(w.accessors.size() - 1);
         };
-        for (const Expression& e : shapes) {
+        for (std::size_t k = 0; k < shapes.size(); ++k) {
+            const Expression& e = shapes[k];
             if (e.indices.empty()) continue;
             Value t = Value::object();
             t.set("POSITION", sparse(e.indices, e.position_deltas, true));
             if (e.normal_deltas.size() == e.indices.size()) t.set("NORMAL", sparse(e.indices, e.normal_deltas, false));
             targets.push(std::move(t));
             target_names.push(std::string(e.name));
-            target_weights.push(0.0);
+            target_weights.push(double(k < face_weights.size() ? std::clamp(face_weights[k], 0.0f, 1.0f) : 0.0f));
         }
         if (targets.size()) prim.set("targets", std::move(targets));
     }
