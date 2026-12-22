@@ -2,6 +2,7 @@
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameplay/framework.hpp"
 #include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/gameplay/water.hpp"
 
 #include "gamut/core/jobs.hpp"
@@ -411,6 +412,7 @@ void register_components() {
     register_framework_components();
     register_water_components();
     register_simulation_lod_components();
+    register_spline_components();
     auto& r = scene::SerializerRegistry::instance();
     r.add<RotatorComponent>(
         "Rotator",
@@ -736,6 +738,10 @@ void add_builtin_systems(Simulation& sim) {
             tr.position = o.origin + o.amplitude * k;
         });
     }, parallel_access({"SimulationLodComponent"}, {"OscillatorComponent", "Transform"}));
+    // After the other movers: followers read their spline's (and parents') world matrices.
+    sim.add_system("builtin.spline_follow", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
+        update_spline_followers(s, static_cast<float>(t.dt));
+    });
 }
 
 } // namespace gamut::gameplay

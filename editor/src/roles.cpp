@@ -8,6 +8,7 @@
 
 #include "gamut/animation/animation.hpp"
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/runtime/scene_view.hpp"
 #include "gamut/script/behaviours.hpp"
 #include "gamut/ui/style.hpp"
@@ -462,6 +463,28 @@ std::vector<physics::DebugLine> Editor::behaviour_guides(Entity e, bool flat) {
     if (const auto* ch = w.get<script::ChaseComponent>(e)) {
         if (ch->detect_radius > 0) circle(p, ch->detect_radius, {1.0f, 0.4f, 0.3f, 0.9f});
         if (ch->lose_radius > ch->detect_radius) circle(p, ch->lose_radius, {1.0f, 0.4f, 0.3f, 0.35f});
+    }
+    // Splines (ADR-0596): the curve, a cross at each control point and a tick showing which way
+    // it runs; a follower shows the spline it rides.
+    const auto spline_guide = [&](Entity se, bool points) {
+        const auto* sc = w.get<gameplay::SplineComponent>(se);
+        if (!sc) return;
+        const math::Mat4 sm = s.world_matrix(se);
+        const gameplay::SplinePath sp = gameplay::build_spline_path(*sc, sm, 16);
+        const math::Color curve{0.95f, 0.75f, 0.2f, 1};
+        for (std::size_t i = 1; i < sp.points.size(); ++i) out.push_back({sp.points[i - 1], sp.points[i], curve});
+        if (!points) return;
+        for (const math::Vec3& c : sc->points)
+            if (std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z)) cross(sm.transform_point(c), 0.12f);
+        if (!sp.empty()) {
+            const gameplay::SplineSample st = gameplay::sample_spline(sp, 0);
+            out.push_back({st.position, st.position + st.tangent * 0.6f, path});
+        }
+    };
+    if (w.has<gameplay::SplineComponent>(e)) spline_guide(e, true);
+    if (const auto* sf = w.get<gameplay::SplineFollowerComponent>(e); sf && !sf->spline.is_nil()) {
+        const Entity se = s.find(sf->spline);
+        if (!se.is_null() && se != e) spline_guide(se, false);
     }
     return out;
 }

@@ -580,7 +580,7 @@ endif()
 
 gamut_add_test(gamut_gameplay_tests
     SOURCES gameplay/schedule_tests.cpp gameplay/dialogue_tests.cpp gameplay/post_volume_tests.cpp
-    gameplay/line_renderer_tests.cpp
+    gameplay/line_renderer_tests.cpp gameplay/spline_tests.cpp
     DEPS GAMUT::Gameplay GAMUT::Core
     LABELS gameplay)
 

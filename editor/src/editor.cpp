@@ -17,6 +17,7 @@
 #include "gamut/procgen/city.hpp"
 #include "gamut/project/starter_materials.hpp"
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/traffic/traffic.hpp"
 
 #include <algorithm>
@@ -1214,6 +1215,16 @@ math::Aabb Editor::entity_bounds(Entity e, bool* has_mesh) {
         const float h = std::max({lr->width_start, lr->width_end, 0.01f}) * 0.5f;
         local = {box.min - math::Vec3{h, h, h}, box.max + math::Vec3{h, h, h}};
         mesh = true;
+    } else if (const auto* sp = s.world().get<gameplay::SplineComponent>(e); sp && !sp->points.empty()) {
+        // The control points' box (the curve stays close to it), for picking and framing.
+        math::Aabb box{{0, 0, 0}, {0, 0, 0}};
+        bool any = false;
+        for (const math::Vec3& p : sp->points) {
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+            box = any ? math::Aabb{math::min(box.min, p), math::max(box.max, p)} : math::Aabb{p, p};
+            any = true;
+        }
+        local = {box.min - math::Vec3{0.25f, 0.25f, 0.25f}, box.max + math::Vec3{0.25f, 0.25f, 0.25f}};
     } else if (const auto* fv = s.world().get<gameplay::FogVolumeComponent>(e)) {
         local = {fv->size * -0.5f, fv->size * 0.5f}; // the fog box (outlined when selected)
     } else if (const auto* pv = s.world().get<gameplay::PostProcessVolumeComponent>(e); pv && !pv->global) {

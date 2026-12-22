@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0596: Spline and SplineFollower components
+
+**Status:** Accepted (2026-12-22). Closes the component part of audit T5.
+
+**Context:** Gamut had no general curve. Roads came from `.vroads` files, patrols moved between two points and moving platforms along one offset. Unity (Splines package), Unreal (Spline component) and Godot (Path3D with PathFollow3D) all ship a curve plus a follower, and road, river, fence and rail tools all build on one.
+
+**Decision:**
+- `SplineComponent` ("Spline"): control points in entity space, `closed`, `type` (Catmull-Rom or Linear) and an `up` reference. Catmull-Rom is centripetal (alpha 0.5, Barry-Goldman evaluation): it passes through every point, has no cusps or self-intersections within a segment and needs no handles. Open ends are extended by reflecting the second point through the first. Duplicate and non-finite points are dropped.
+- `build_spline_path` flattens the curve in world space (24 samples per segment by default, Linear uses its corners) with cumulative lengths and central-difference tangents. `sample_spline` (by distance, wrapping on closed paths and clamping on open ones), `closest_on_spline` and `spline_rotation` (-Z along the tangent, +Y towards up) work on it.
+- `SplineFollowerComponent` ("SplineFollower"): spline entity reference, speed, distance, mode (Clamp, Loop, PingPong), `playing`, `align` and an offset in the curve's frame. The `builtin.spline_follow` Update system runs after the other built-in movers, builds each spline's path once per frame, honours simulation LOD and pause, and writes local transforms through the parent's world matrix.
+- Studio: Add Component descriptions, framing bounds, and the curve with control-point crosses and a direction tick in the selection overlay.
+
+**Consequences:**
+- Lengths are those of the polyline: a 32-point circle of radius 10 m measures within 0.2 % of 2 pi r in the tests.
+- The path is rebuilt each frame for every spline with a follower; scenes with very long splines and many followers on separate splines pay that each frame. A cached path keyed by the component's contents would remove it.
+- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, meshes extruded or instanced along a spline, and Luau bindings.
 ### ADR-0595: Decorrelated noise for the screen-space marches
 
 **Status:** Accepted (2026-12-22). Amends ADR-0199 (opaque SSR) and ADR-0564 (SSGI) in `pbr.frag`.
