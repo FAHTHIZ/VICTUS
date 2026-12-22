@@ -171,10 +171,10 @@
 <td>Procedural profiles, not captured performance; needs ARKit-named shapes; head pose needs Eyes; no Studio pose editor or authored expression tracks yet</td>
 </tr>
 <tr>
-<td>Gamut Anatomy (ADR-0600, ADR-0601)</td>
+<td>Gamut Anatomy (ADR-0600, ADR-0601, ADR-0603, ADR-0606)</td>
 <td>Usable</td>
-<td><code>engine/anatomy</code>: 33 body sliders and ten presets deform one embedded 24k-triangle template through its skin weights (about 4 ms per body, plus about 5 ms for measurements); 60-joint skeleton, eight sockets, the starter clips, tape measurements and CSV. Not yet: face shapes and expressions (no ARKit morphs, so the Face, Eyes-blink and lip-sync layers have nothing to drive on these bodies or on the mannequins), age, hair, clothing, LODs.</td>
-<td></td>
+<td><code>engine/anatomy</code>: 42 sliders (33 body, 9 face) and ten presets deform one embedded 24k-triangle template through its skin weights (about 4.6 ms per body, plus about 5 ms for measurements); 60-joint skeleton, eight sockets, the starter clips, seven pose presets, tape measurements and CSV; a sculpted face and 43 ARKit-named expression shapes saved as sparse morph targets (about 11 ms, 400 KB); the importer generates LODs as for any model; live 3D preview in the Character Creator</td>
+<td>The face is smooth and stylised (about 7 mm between face vertices): no eyeballs, lids, mouth opening, teeth or tongue, so the eye-look shapes and tongueOut are missing, blinks fill the socket and jawOpen does not part the lips. Not yet: age, hair on the body's own scalp, clothing.</td>
 </tr>
 <tr>
 <td>Human generator (ADR-0423, ADR-0425, ADR-0427, ADR-0428, ADR-0431, ADR-0584)</td>
