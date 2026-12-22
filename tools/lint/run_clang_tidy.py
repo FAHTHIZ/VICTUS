@@ -38,6 +38,7 @@ HOST_PROXIES = {
     "apps/android/main.cpp": ["apps/player/main.cpp", "engine/platform/src/platform.cpp"],  # Gradle/NDK build only
     # MIMIC review helper built by hand (tools/anatomy/review/README.md), same includes as the anatomy module.
     "tools/anatomy/review/mimic_dump.cpp": ["engine/anatomy/src/mimic.cpp"],
+    "tools/anatomy/review/mimic_look.cpp": ["engine/anatomy/src/mimic.cpp"],
 }
 
 
