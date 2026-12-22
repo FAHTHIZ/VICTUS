@@ -87,6 +87,7 @@ struct FakeRemote final : Provider {
     int lost_sessions{0};            // the next N polls report a dead session (recoverable)
     bool fatal{false};               // polls report a non-recoverable failure
     bool never_finish{false};
+    std::string phase{"RUNNING"}; // remote status reported while never_finish
     std::vector<std::string> submitted, cancelled;
     std::map<std::string, int> polls;
 
@@ -118,7 +119,7 @@ struct FakeRemote final : Provider {
             return PollResult{JobState::Failed, "session died", true};
         }
         if (fatal) return PollResult{JobState::Failed, "bad kernel", false};
-        if (never_finish) return PollResult{JobState::Running, "RUNNING", false};
+        if (never_finish) return PollResult{JobState::Running, phase, false};
         return PollResult{JobState::Succeeded, {}, false};
     }
     Status cancel(const Job& job) override {
@@ -412,6 +413,31 @@ TEST_CASE("compute: scheduler routing, limits, retries and cancellation with a f
         sched.tick(1701);
         CHECK(store.load(j->id)->state == JobState::Failed);
         CHECK(remote->cancelled.size() == 1);
+    }
+    SUBCASE("queue time does not count against the run time and is recorded") {
+        remote->never_finish = true;
+        remote->phase = "QUEUED";
+        auto s = gpu_spec("queued");
+        s.requirements.max_runtime_s = 100;
+        s.max_attempts = 1;
+        auto j = sched.submit(s);
+        REQUIRE(j);
+        sched.tick(1000);
+        sched.tick(3000); // 2000 s in Kaggle's queue: far past the limit, still fine
+        Job q = *store.load(j->id);
+        CHECK(q.state == JobState::Running);
+        CHECK(q.metrics["remote_status"].as_string_or("") == "queued");
+        remote->phase = "RUNNING";
+        sched.tick(3100);
+        q = *store.load(j->id);
+        CHECK(q.metrics["remote_status"].as_string_or("") == "running");
+        CHECK(q.metrics["remote_running_unix"].as_int() == 3100);
+        CHECK(q.metrics["queue_seconds"].as_int() == 3100 - q.started_unix);
+        sched.tick(3700);
+        CHECK(store.load(j->id)->state == JobState::Running);
+        sched.tick(3801);
+        CHECK(store.load(j->id)->state == JobState::Failed);
+        CHECK(store.read_log(j->id).find("queued") != std::string::npos);
     }
     SUBCASE("cancel stops a running remote job") {
         remote->never_finish = true;

@@ -130,6 +130,14 @@ same `gamut_worker.py` through `execute_code`, download outputs, then `delete_ru
   fail with `CONNECT tunnel failed, response 407`. The job is unaffected; run `wait`/`tick` again in a fresh session
   (polling in short sessions is what was used here).
 
+## Queue time
+
+Kaggle GPU sessions can wait in Kaggle's queue for a long time (more than 40 minutes was observed for a T4 on
+2026-12-22). `gamut-compute status` shows the remote phase as `metrics.remote_status` (`queued`, then `running`) and the log
+records each change. Once a session seen queued starts running, the scheduler stores `remote_running_unix` and
+`queue_seconds`, and `--max-runtime` counts from then, so queue time is never mistaken for run time. A session that was
+never seen queued is timed from submission.
+
 ## Vulkan rendering on Kaggle
 
 Live, 2026-12-21 (MARY notebook `mary-gpu-stills` v9): the full Vulkan renderer ran on a Kaggle T4 and wrote eight
