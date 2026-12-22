@@ -58,7 +58,7 @@
 </tr>
 <tr>
 <td>Windows 10/11 x64</td>
-<td>Visual Studio 2022 (17.8 or newer) with &quot;Desktop development with C++&quot;, CMake 3.24+ (bundled with VS), Python 3.10+, Git. A Vulkan-capable GPU driver to render (D3D12 is not supported yet).</td>
+<td>Visual Studio 2022 (17.8 or newer) with &quot;Desktop development with C++&quot;, CMake 3.24+ (bundled with VS), Python 3.10+, Git. A Vulkan-capable GPU driver to render. Direct3D 12 is opt-in (<code>GAMUT_GPU_DRIVER=direct3d12</code>), runs only the precompiled built-in shaders and has not run on a physical GPU (see <a href="platform-support.html">Platform support</a>).</td>
 </tr>
 <tr>
 <td>macOS 14+ (Apple Silicon)</td>
@@ -117,7 +117,7 @@ ctest<span class="w"> </span>--test-dir<span class="w"> </span>build/headless<sp
 <p>Run one suite or one case: <code>./build/dev/bin/gamut_physics_tests -tc=&quot;*character*&quot;</code> (doctest filters), or by label: <code>ctest --preset dev -L editor</code>.</p>
 <h2 id="3-create-and-run-a-project">3. Create and run a project</h2>
 <div class="code"><pre><code><span class="nv">B</span><span class="o">=</span>build/dev/bin
-<span class="nv">$B</span>/gamut<span class="w"> </span>templates<span class="w">                          </span><span class="c1"># 3d, 2d, hybrid, nocode, nocode3d, simulation, multiplayer</span>
+<span class="nv">$B</span>/gamut<span class="w"> </span>templates<span class="w">                          </span><span class="c1"># empty2d, empty, nocode, nocode3d, hybrid, firstperson, horror, bodycam, 2d, 3d, simulation, multiplayer</span>
 <span class="nv">$B</span>/gamut<span class="w"> </span>new<span class="w"> </span>MyGame<span class="w"> </span>--template<span class="w"> </span>3d<span class="w">           </span><span class="c1"># MyGame/gamut.project, scenes/, assets/</span>
 <span class="nv">$B</span>/gamut<span class="w"> </span>run<span class="w"> </span>MyGame<span class="w">                         </span><span class="c1"># play it in a window</span>
 <span class="nv">$B</span>/gamut<span class="w"> </span>check<span class="w"> </span>MyGame<span class="w">                       </span><span class="c1"># validate scenes, scripts, shaders, trees, sequences</span>
@@ -185,7 +185,7 @@ python3<span class="w"> </span>tools/lint/run_clang_tidy.py<span class="w"> </sp
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

@@ -44,7 +44,7 @@
     
 <p>Every Gamut rendering result so far comes from Mesa's software renderers (lavapipe, llvmpipe) or the virtualised Apple GPU on CI (<a href="known-limitations.html">KNOWN_LIMITATIONS.md</a>, <a href="platform-support.html">PLATFORM_SUPPORT.md</a>). This page explains how to turn a machine with a real GPU into evidence, so that results are repeatable and nobody has to guess what was measured (ADR-0459).</p>
 <h2 id="one-command-on-a-linux-gpu-machine">One command on a Linux GPU machine</h2>
-<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/FAHTHIZ/gamut<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>Gamut
+<div class="code"><pre><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/FAHTHIZ/gamut<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>gamut
 tools/hardware/run_validation.sh
 </code></pre></div>
 <p>The script installs the build packages (the same list CI uses, plus <code>vulkan-tools</code> and <code>mesa-utils</code>), builds Release with tests and benchmarks, and writes <code>build/hardware-results/&lt;UTC time&gt;-&lt;revision&gt;/</code> and a <code>.tar.gz</code> of it. Inside:</p>
@@ -99,7 +99,7 @@ tools/hardware/run_validation.sh
 <ul>
 <li>Windows and macOS: the script is Linux only. On Windows, the CI steps in <code>.github/workflows/ci.yml</code> can be followed by hand.</li>
 <li>Android devices: use the APK from CI on a device lab (for example Samsung Remote Test Lab or Firebase Test Lab); there is no automated device run yet.</li>
-<li>Frame-time captures beyond the benchmark executables: GPU timestamps per render-graph pass are not exported to the results folder.</li>
+<li>Frame-time captures beyond the benchmark executables: per-pass GPU timings exist in SDL 3.6 preview builds (<code>gamut run --profile</code>, ADR-0500) but the validation script does not build with <code>GAMUT_SDL_PREVIEW=ON</code> or export them to the results folder yet.</li>
 </ul>
 
     <nav class="pager" aria-label="Next and previous"><a href="diagnostics.html"><span>Previous</span>Diagnostics</a><a class="next" href="release-process.html"><span>Next</span>Release process</a></nav>
@@ -109,7 +109,7 @@ tools/hardware/run_validation.sh
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

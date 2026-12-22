@@ -194,7 +194,7 @@ const std::unordered_map<std::string_view, std::string_view>& dictionary() {
         {"sure", "SH UH R"}, {"the", "DH AH"}, {"their", "DH EH R"}, {"there", "DH EH R"}, {"they", "DH EY"},
         {"they're", "DH EH R"}, {"though", "DH OW"}, {"thought", "TH AO T"}, {"through", "TH R UW"},
         {"to", "T UW"}, {"today", "T AH D EY"}, {"two", "T UW"}, {"very", "V EH R IY"}, {"gamut", "V IH K T AH S"},
-        {"vix", "V IH K S"}, {"want", "W AA N T"}, {"was", "W AA Z"}, {"wasn't", "W AA Z AH N T"},
+        {"want", "W AA N T"}, {"was", "W AA Z"}, {"wasn't", "W AA Z AH N T"},
         {"water", "W AO T ER"}, {"we're", "W IY R"}, {"were", "W ER"}, {"what", "W AH T"}, {"what's", "W AH T S"},
         {"where", "W EH R"}, {"who", "HH UW"}, {"whose", "HH UW Z"}, {"woman", "W UH M AH N"},
         {"women", "W IH M AH N"}, {"won't", "W OW N T"}, {"word", "W ER D"}, {"work", "W ER K"},

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build the Vix character sheet, do/don't panel, logo lockups, Studio splash and README hero.
+"""Build the README hero, the Studio splash and the game splash around the exact Gamut mark.
 
-All output is plain SVG with no fonts: labels use the small stroke alphabet below, drawn as paths,
-with the same 45-degree corners as the wordmark. Run from the repository root after vix.py:
+The layouts follow the "Application examples" on the owner's logo sheet
+(docs/branding/GAMUT-LOGO-SHEET.png): Engine About Screen (mark, GAMUT, REAL-TIME 3D ENGINE),
+Studio Splash (mark over GAMUT STUDIO) and Game Splash (mark over MADE WITH GAMUT). The mark is
+the exact artwork cut from the sheet (tools/brand/identity_mark.py), never redrawn. Labels use
+the small stroke alphabet below, drawn as paths, so the SVGs need no fonts.
 
-    python3 tools/brand/sheets.py
+    python3 tools/brand/identity_mark.py && python3 tools/brand/sheets.py --png
 """
 from __future__ import annotations
 
@@ -13,8 +16,17 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import vix  # noqa: E402
-from vix import (EMBER, DEEP_EMBER, GRAPHITE, INK, ORANGE, PAPER, SIGNAL, SLATE, f)  # noqa: E402
+import gamut_mark as gm  # noqa: E402  (the exact mark and the wordmark live there)
+
+# Palette from the logo sheet.
+INK = gm.INK            # #0A0B0D
+INK_2 = gm.INK_2        # #1A1C20
+INK_3 = gm.INK_3        # #2B2D33
+AMBER = gm.AMBER        # #F7A33A
+AMBER_LIGHT = gm.AMBER_LIGHT
+PAPER = gm.PAPER
+SLATE = "#A3A9B5"
+f = gm.f
 
 # Stroke alphabet on a 4 x 6 grid (y down). Each glyph is a list of polylines.
 O_ = [(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)]
@@ -98,36 +110,18 @@ def label(s: str, x: float, y: float, size: float, colour: str, anchor: str = "s
             f'stroke-linecap="round" stroke-linejoin="round"/>')
 
 
-def nested(inner: str, x: float, y: float, size: float, uid: str, box: int = 512) -> str:
-    return (f'<svg x="{f(x)}" y="{f(y)}" width="{f(size)}" height="{f(size)}" viewBox="0 0 {box} {box}">'
-            f'{vix.defs(uid)}{inner}</svg>')
+def mark(x: float, y: float, size: float) -> str:
+    """The exact Gamut mark, size x size, top-left at (x, y)."""
+    return gm.place(gm.mark_body(), x, y, size)
 
 
-import gamut_mark as gm  # noqa: E402  (the identity mark and wordmark live there)
-
-WORDMARK = gm.WORDMARK
-WORD_W, WORD_H = gm.WORDMARK_W, gm.WORDMARK_H
-INK_TEXT = "#16181D"
-_uid = [0]
+def wordmark(x: float, y: float, height: float, colour: str) -> str:
+    s = height / gm.WORDMARK_H
+    return f'<g fill="{colour}" transform="translate({f(x)} {f(y)}) scale({f(s)})">{gm.WORDMARK}</g>'
 
 
-def mark(x: float, y: float, s: float) -> str:
-    """The Gamut mark filling the height of the old 51 x 39 mark box at scale s."""
-    _uid[0] += 1
-    size = 39 * s
-    return gm.place(gm.mark_body(f"sm{_uid[0]}"), x + (51 * s - size) / 2, y, size)
-
-
-def wordmark(x: float, y: float, s: float, colour: str) -> str:
-    return f'<g fill="{colour}" transform="translate({f(x)} {f(y)}) scale({f(s)})">{WORDMARK}</g>'
-
-
-def logo(x: float, y: float, h: float, colour: str) -> str:
-    """Horizontal logo exactly as in gamut-logo-*.svg: mark h tall, wordmark 0.44 h tall."""
-    _uid[0] += 1
-    ws = 0.4375 * h / WORD_H
-    return (gm.place(gm.mark_body(f"lo{_uid[0]}"), x, y, h)
-            + wordmark(x + 1.3125 * h, y + 0.28125 * h, ws, colour))
+def wordmark_width(height: float) -> float:
+    return gm.WORDMARK_W * height / gm.WORDMARK_H
 
 
 def svg(w: float, h: float, body: str, title: str, desc: str) -> str:
@@ -135,207 +129,58 @@ def svg(w: float, h: float, body: str, title: str, desc: str) -> str:
             f'role="img" aria-label="{desc}">\n  <title>{title}</title>\n  {body}\n</svg>\n')
 
 
-# --- character sheet -----------------------------------------------------------------------------
-
-def character_sheet() -> str:
-    W, H = 1800, 1360
-    b = [f'<rect width="{W}" height="{H}" fill="{PAPER}"/>']
-    # header
-    b.append(mark(64, 52, 1.7))
-    b.append(label("VIX", 170, 54, 48, INK_TEXT, weight=0.18))
-    b.append(label("THE Gamut MASCOT - CHARACTER SHEET", 172, 120, 18, SLATE_DARK))
-    b.append(label("FINS = THE TWO ARMS OF THE V", W - 64, 62, 18, INK_TEXT, "end"))
-    b.append(label("4 STEPS (2D) + 1 SOLID SLAB (3D)", W - 64, 96, 18, SLATE_DARK, "end"))
-    b.append(f'<path d="M64 160 H{W - 64}" stroke="{INK}" stroke-opacity="0.15" stroke-width="2"/>')
-    # row 1: turnaround + small
-    y1, cs = 190, 400
-    views = [("FRONT", vix.front("neutral", "a")), ("THREE-QUARTER", vix.three_quarter("b")), ("SIDE", vix.side("c"))]
-    for i, (name, inner) in enumerate(views):
-        x = 64 + i * 420
-        b.append(f'<rect x="{x}" y="{y1}" width="{cs}" height="{cs + 50}" rx="18" fill="#FFFFFF" fill-opacity="0.6"/>')
-        b.append(nested(inner, x, y1 + 6, cs, "abc"[i]))
-        b.append(label(name, x + cs / 2, y1 + cs + 14, 20, INK_TEXT, "middle"))
-    # small sizes
-    x = 64 + 3 * 420
-    w = W - 64 - x
-    b.append(f'<rect x="{x}" y="{y1}" width="{w}" height="{cs + 50}" rx="18" fill="{INK}"/>')
-    small = vix.small("s")
-    sx = x + 28
-    for sz in (64, 48, 32, 24, 16):
-        b.append(nested(small, sx, y1 + 150 - sz / 2, sz, f"s{sz}"))
-        b.append(label(str(sz), sx + sz / 2, y1 + 200, 14, SLATE, "middle"))
-        sx += sz + 22
-    b.append(label("SMALL VARIANT", x + w / 2, y1 + 40, 20, PAPER, "middle"))
-    b.append(label("16 TO 64 PX", x + w / 2, y1 + 72, 14, SLATE, "middle"))
-    for j, line in enumerate(["NO ANTENNA, HANDS,", "PLUME OR LIGHTS.", "HEAVIER OUTLINE,", "FLAT FILLS."]):
-        b.append(label(line, x + w / 2, y1 + 262 + j * 30, 14, SLATE, "middle"))
-    b.append(label("VIX-SMALL.SVG", x + w / 2, y1 + cs + 14, 14, ORANGE, "middle"))
-    # row 2: expressions
-    y2, ps = 690, 270
-    poses = ["happy", "thinking", "building", "sad", "error", "celebrating"]
-    gap = (W - 128 - 6 * ps) / 5
-    for i, pose in enumerate(poses):
-        x = 64 + i * (ps + gap)
-        b.append(f'<rect x="{f(x)}" y="{y2}" width="{ps}" height="{ps + 44}" rx="16" fill="#FFFFFF" fill-opacity="0.6"/>')
-        b.append(nested(vix.front(pose, f"p{i}"), x, y2 + 4, ps, f"p{i}"))
-        b.append(label(pose, x + ps / 2, y2 + ps + 10, 18, INK_TEXT, "middle"))
-    # row 3: palette + construction notes
-    y3 = 1050
-    b.append(label("PALETTE", 64, y3, 18, INK_TEXT))
-    sw = [(ORANGE, "ORANGE", "#F57A2E", "FINS, LIGHTS"), (EMBER, "EMBER", "#9A3412", "SLAB DEPTH"),
-          (PAPER, "PAPER", "#F4F1EC", "SHELL, HANDS"), ("#C9BFB0", "SHELL SHADE", "#C9BFB0", "SHELL SHADOW"),
-          (INK, "INK", "#131417", "OUTLINE, VISOR"), (SIGNAL, "SIGNAL", "#5FE0F2", "EYE ONLY")]
-    for i, (c, n, hx, use) in enumerate(sw):
-        x = 64 + i * 190
-        b.append(f'<rect x="{x}" y="{y3 + 36}" width="170" height="90" rx="12" fill="{c}" stroke="{INK}" stroke-width="3"/>')
-        b.append(label(n, x, y3 + 142, 14, INK_TEXT))
-        b.append(label(hx, x, y3 + 166, 14, SLATE_DARK))
-        b.append(label(use, x, y3 + 190, 12, SLATE_DARK))
-    nx = 64 + 6 * 190 + 40
-    b.append(label("RULES OF THUMB", nx, y3, 18, INK_TEXT))
-    notes = ["ONE EYE. NO MOUTH: THE EYE AND THE", "FINS CARRY EVERY EMOTION.",
-             "OUTLINE IS INK, 7 PX AT 512 PX.", "HANDS FLOAT, THEY NEVER ATTACH.",
-             "4 CHEST LIGHTS = 4 WAYS TO BUILD.", "VIX ILLUSTRATES, THE MARK IDENTIFIES."]
-    for j, line in enumerate(notes):
-        b.append(label(line, nx, y3 + 40 + j * 34, 15, SLATE_DARK))
-    return svg(W, H, "\n  ".join(b), "Vix character sheet",
-               "Vix character sheet: front, three-quarter and side views, small sizes, six expressions and the palette")
-
-
-SLATE_DARK = "#4A4F59"
-
-
-# --- do / don't ----------------------------------------------------------------------------------
-
-def dos_donts() -> str:
-    W, H = 1800, 880
-    b = [f'<rect width="{W}" height="{H}" fill="{PAPER}"/>']
-    b.append(label("VIX: DO AND DON'T", 64, 48, 30, INK_TEXT, weight=0.17))
-    cell = 260
-    gap = (W - 128 - 6 * cell) / 5
-
-    def tile(i: int, row: int, inner: str, uid: str, cap1: str, cap2: str, ok: bool, bg: str = "#FFFFFF") -> None:
-        x = 64 + i * (cell + gap)
-        y = 130 + row * 370
-        b.append(f'<rect x="{f(x)}" y="{y}" width="{cell}" height="{cell}" rx="16" fill="{bg}"/>')
-        b.append(inner if inner.startswith("<g") and "nested" in uid else nested(inner, x + 10, y + 10, cell - 20, uid))
-        tag = ORANGE if ok else "#B42318"
-        if ok:
-            b.append(f'<path d="M{f(x + 18)} {y + 30} l10 10 l20 -22" fill="none" stroke="{tag}" stroke-width="7" '
-                     f'stroke-linecap="round" stroke-linejoin="round"/>')
-        else:
-            b.append(f'<path d="M{f(x + 20)} {y + 14} l22 22 M{f(x + 42)} {y + 14} l-22 22" fill="none" stroke="{tag}" '
-                     f'stroke-width="7" stroke-linecap="round"/>')
-        b.append(label(cap1, x, y + cell + 18, 15, INK_TEXT))
-        b.append(label(cap2, x, y + cell + 44, 13, SLATE_DARK))
-
-    b.append(label("DO", 64, 100, 18, ORANGE))
-    tile(0, 0, vix.front("neutral", "d0"), "d0", "USE ON PAPER", "OR WHITE", True)
-    tile(1, 0, vix.front("happy", "d1"), "d1", "USE ON INK", "OUTLINE STAYS INK", True, bg=GRAPHITE)
-    tile(2, 0, vix.front("building", "d2"), "d2", "TELL A STORY", "LESSONS, EMPTY STATES", True)
-    tile(3, 0, vix.small("d3"), "d3", "GO SMALL", "USE VIX-SMALL BELOW 64", True)
-    # mark next to Vix, separated
-    x = 64 + 4 * (cell + gap)
-    b.append(f'<rect x="{f(x)}" y="130" width="{cell}" height="{cell}" rx="16" fill="#FFFFFF"/>')
-    b.append(nested(vix.front("neutral", "d4"), x + 6, 150, 150, "d4"))
-    b.append(logo(x + 26, 320, 30, INK_TEXT))
-    b.append(f'<path d="M{f(x + 18)} 160 l10 10 l20 -22" fill="none" stroke="{ORANGE}" stroke-width="7" '
-             f'stroke-linecap="round" stroke-linejoin="round"/>')
-    b.append(label("PAIR WITH THE LOGO", x, 130 + cell + 18, 15, INK_TEXT))
-    b.append(label("SEPARATE, NOT FUSED", x, 130 + cell + 44, 13, SLATE_DARK))
-    tile(5, 0, vix.front("celebrating", "d5"), "d5", "KEEP SPACE", "CONFETTI IS PIXELS", True)
-
-    b.append(label("DON'T", 64, 470, 18, "#B42318"))
-    blue = vix.front("neutral", "e0").replace(f'fill="{ORANGE}"', 'fill="#3B82F6"').replace(f'fill="{EMBER}"', 'fill="#1E3A8A"')
-    tile(0, 1, blue, "e0", "RECOLOUR THE FINS", "THEY ARE THE MARK", False)
-    real_eye = vix.eye
-    vix.eye = lambda kind, **kw: (  # type: ignore[assignment]
-        f'<rect x="200" y="206" width="30" height="46" rx="15" fill="{vix.SIGNAL_CORE}"/>'
-        f'<rect x="282" y="206" width="30" height="46" rx="15" fill="{vix.SIGNAL_CORE}"/>'
-        f'<path d="M226 300 q30 24 60 0" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>')
-    two = vix.front("neutral", "e1")
-    vix.eye = real_eye
-    tile(1, 1, two, "e1", "ADD EYES OR A MOUTH", "ONE EYE, ALWAYS", False)
-    squash = f'<g transform="translate(0 110) scale(1 0.62)">{vix.front("neutral", "e2")}</g>'
-    tile(2, 1, squash, "e2", "STRETCH OR SQUASH", "SCALE EVENLY", False)
-    flat = vix.front("neutral", "e3").replace(f'stroke="{INK}"', 'stroke="none"')
-    tile(3, 1, flat, "e3", "DROP THE OUTLINE", "IT VANISHES ON INK", False, bg=GRAPHITE)
-    # Vix in place of the mark
-    x = 64 + 4 * (cell + gap)
-    b.append(f'<rect x="{f(x)}" y="500" width="{cell}" height="{cell}" rx="16" fill="#FFFFFF"/>')
-    b.append(nested(vix.small("e4"), x + 16, 590, 64, "e4"))
-    b.append(wordmark(x + 86, 608, 1.3, INK_TEXT))
-    b.append(f'<path d="M{f(x + 20)} 514 l22 22 M{f(x + 42)} 514 l-22 22" fill="none" stroke="#B42318" '
-             f'stroke-width="7" stroke-linecap="round"/>')
-    b.append(label("REPLACE THE MARK", x, 500 + cell + 18, 15, INK_TEXT))
-    b.append(label("APP ICONS USE THE V", x, 500 + cell + 44, 13, SLATE_DARK))
-    busy = (f'<rect width="512" height="512" fill="#7C3AED"/><path d="M0 512 L512 0 V512 Z" fill="#F59E0B"/>'
-            f'{vix.front("sad", "e5")}')
-    tile(5, 1, busy, "e5", "BUSY BACKGROUNDS", "USE A SOLID PANEL", False)
-    return svg(W, H, "\n  ".join(b), "Vix do and don't", "Examples of correct and incorrect use of Vix")
-
-
-# --- lockups, splash, hero -----------------------------------------------------------------------
-
-def stacked(dark: bool) -> str:
-    # Mark centred over the wordmark, one step (9 units) apart; units of the mark grid.
-    s = 1.12
-    mw, mh = 51 * s, 39 * s
-    W = WORD_W + 18
-    H = 9 + mh + 9 + WORD_H + 9
-    col = PAPER if dark else INK_TEXT
-    body = mark((W - mw) / 2 + 1.5 * s, 9, s) + wordmark(9, 9 + mh + 9, 1, col)
-    return svg(W, H, body, "Gamut", "Gamut stacked logo").replace(
-        f'width="{f(W)}" height="{f(H)}"', f'width="{f(W * 3)}" height="{f(H * 3)}"')
-
-
-def vix_lockup(dark: bool) -> str:
-    W, H = 1200, 400
-    col = PAPER if dark else INK_TEXT
-    b = [nested(vix.front("happy", "L"), 30, 20, 360, "L"),
-         f'<path d="M420 110 V290" stroke="{SLATE}" stroke-opacity="0.5" stroke-width="3"/>',
-         logo(470, 140, 120, col)]
-    return svg(W, H, "\n  ".join(b), "Gamut with Vix", "Vix, the Gamut mascot, beside the Gamut logo")
+def readme_hero() -> str:
+    """README banner, the sheet's Engine About Screen: the mark large, GAMUT, REAL-TIME 3D ENGINE."""
+    W, H = 1280, 520
+    b = [f'<rect width="{W}" height="{H}" rx="24" fill="{INK}"/>',
+         f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="23" fill="none" stroke="{INK_3}" stroke-width="2"/>']
+    b.append(mark(70, 60, 400))
+    x = 520
+    b.append(wordmark(x, 150, 96, PAPER))
+    b.append(label("REAL-TIME 3D ENGINE", x + 4, 272, 30, AMBER, weight=0.17))
+    b.append(f'<rect x="{x + 4}" y="330" width="{f(wordmark_width(96) - 4)}" height="2" fill="{INK_3}"/>')
+    b.append(label("MAKE A WHOLE GAME, 2D OR 3D, WITHOUT CODE.", x + 4, 362, 17, PAPER))
+    b.append(label("THEN GROW INTO LUAU AND C++ ON THE SAME ENGINE.", x + 4, 394, 17, SLATE))
+    return svg(W, H, "\n  ".join(b), "Gamut", "The Gamut identity mark beside the GAMUT wordmark, real-time 3D engine")
 
 
 def splash() -> str:
+    """Gamut Studio splash, the sheet's Studio Splash: the mark centred over GAMUT STUDIO."""
     W, H = 1280, 720
     b = [f'<rect width="{W}" height="{H}" fill="{INK}"/>']
-    # faint pixel-step pattern down the left
-    for i in range(10):
-        b.append(f'<rect x="{-40 + i * 44}" y="{i * 66}" width="132" height="99" fill="{GRAPHITE}"/>')
-    b.append(nested(vix.front("building", "S"), 790, 150, 420, "S"))
-    b.append(logo(120, 250, 110, PAPER))
-    b.append(label("STUDIO", 120 + 1.3125 * 110, 380, 34, ORANGE, weight=0.17))
-    b.append(label("ONE ENGINE, FROM NO-CODE TO NATIVE C++", 122, 470, 18, SLATE))
-    # loading bar made of four steps
-    for i in range(4):
-        fill = ORANGE if i < 3 else GRAPHITE
-        b.append(f'<rect x="{122 + i * 64}" y="{560 - i * 0}" width="56" height="12" rx="2" fill="{fill}"/>')
-    b.append(label("OPEN-SOURCE, APACHE-2.0", W - 64, H - 54, 14, SLATE, "end"))
-    return svg(W, H, "\n  ".join(b), "Gamut Studio", "Gamut Studio splash screen with Vix building")
+    size = 300
+    b.append(mark((W - size) / 2, 110, size))
+    wh = 54
+    ww = wordmark_width(wh)
+    gap = 26
+    sw = text_width("STUDIO", 46)
+    x0 = (W - (ww + gap + sw)) / 2
+    b.append(wordmark(x0, 460, wh, PAPER))
+    b.append(label("STUDIO", x0 + ww + gap, 464, 46, AMBER, weight=0.19))
+    for i in range(4):  # loading bar in four steps (behaviours, visual scripting, Luau, C++)
+        fill = AMBER if i < 3 else INK_3
+        b.append(f'<rect x="{f(W / 2 - 128 + i * 64)}" y="576" width="56" height="8" rx="2" fill="{fill}"/>')
+    b.append(label("OPEN-SOURCE, APACHE-2.0", W - 48, H - 44, 13, SLATE, "end"))
+    return svg(W, H, "\n  ".join(b), "Gamut Studio", "Gamut Studio splash screen: the Gamut mark over GAMUT STUDIO")
 
 
-def readme_hero() -> str:
-    W, H = 1280, 420
-    b = [f'<rect width="{W}" height="{H}" rx="24" fill="{INK}"/>']
-    for i in range(7):
-        b.append(f'<rect x="{830 + i * 52}" y="{-30 + i * 72}" width="156" height="110" fill="{GRAPHITE}"/>')
-    b.append(logo(80, 96, 120, PAPER))
-    b.append(label("MAKE A WHOLE GAME, 2D OR 3D, WITHOUT WRITING CODE.", 84, 262, 18, PAPER))
-    b.append(label("THEN GROW INTO LUAU AND C++ ON THE SAME ENGINE.", 84, 298, 18, SLATE))
-    b.append(nested(vix.front("happy", "H"), 900, 20, 380, "H"))
-    return svg(W, H, "\n  ".join(b), "Gamut", "Gamut logo with Vix the mascot waving")
+def game_splash() -> str:
+    """Startup card for exported games, the sheet's Game Splash: the mark over MADE WITH GAMUT."""
+    W, H = 1280, 720
+    b = [f'<rect width="{W}" height="{H}" fill="{INK}"/>']
+    size = 260
+    b.append(mark((W - size) / 2, 170, size))
+    b.append(label("MADE WITH", W / 2, 470, 20, SLATE, "middle"))
+    wh = 40
+    b.append(wordmark((W - wordmark_width(wh)) / 2, 506, wh, PAPER))
+    return svg(W, H, "\n  ".join(b), "Made with Gamut", "Made with Gamut: the Gamut mark over the wordmark")
 
 
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
     brand = root / "assets/brand"
-    (brand / "vix/vix-character-sheet.svg").write_text(character_sheet(), encoding="utf-8")
-    (brand / "vix/vix-dos-and-donts.svg").write_text(dos_donts(), encoding="utf-8")
-    (brand / "gamut-vix-lockup-light.svg").write_text(vix_lockup(False), encoding="utf-8")
-    (brand / "gamut-vix-lockup-dark.svg").write_text(vix_lockup(True), encoding="utf-8")
     (brand / "studio-splash.svg").write_text(splash(), encoding="utf-8")
+    (brand / "game-splash.svg").write_text(game_splash(), encoding="utf-8")
     (brand / "readme-hero.svg").write_text(readme_hero(), encoding="utf-8")
     if "--png" in sys.argv:
         render(root)
@@ -343,13 +188,8 @@ def main() -> None:
 
 # PNG renders committed next to the SVGs (width in px). Uses rsvg-convert when present, else cairosvg.
 RENDERS = [
-    ("assets/brand/vix/vix.svg", "assets/brand/png/vix-512.png", 512),
-    ("assets/brand/vix/vix-small.svg", "assets/brand/png/vix-small-64.png", 64),
-    ("assets/brand/vix/vix-character-sheet.svg", "assets/brand/png/vix-character-sheet.png", 1800),
-    ("assets/brand/vix/vix-dos-and-donts.svg", "assets/brand/png/vix-dos-and-donts.png", 1800),
-    ("assets/brand/gamut-vix-lockup-light.svg", "assets/brand/png/gamut-vix-lockup-light.png", 1200),
-    ("assets/brand/gamut-vix-lockup-dark.svg", "assets/brand/png/gamut-vix-lockup-dark.png", 1200),
     ("assets/brand/studio-splash.svg", "assets/brand/png/studio-splash.png", 1280),
+    ("assets/brand/game-splash.svg", "assets/brand/png/game-splash.png", 1280),
     ("assets/brand/readme-hero.svg", "assets/brand/png/readme-hero.png", 1280),
 ]
 

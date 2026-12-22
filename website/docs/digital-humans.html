@@ -91,7 +91,7 @@
 <li>Ensure eye movement and eyelid animation remain coherent with facial expressions, dialogue, emotion, and animation LOD.</li>
 </ul>
 <h3 id="4-expressive-facial-performance-and-reactions">4. Expressive facial performance and reactions</h3>
-<p>Progress: the <code>Expression</code> component (ADR-0364, <a href="animation.html#expression">ANIMATION.md</a>) adds 17 FACS-based emotion profiles over brows, eyes, cheeks, nose, mouth, head pose and gaze, weighted mixes, asymmetry, breathing-linked idle motion and micro expressions, and reactions (nod, shake, brow flash, think, hesitate, wince, laugh, gasp, listen). Expression, Eyes and lip sync share one face-channel resolver with a fixed order (ADR-0363), and lip sync keeps part of the emotion's mouth. Conversations drive it from line emotions. Open: authored pose libraries and expression tracks, Studio preview and animation-event control.</p>
+<p>Progress: the <code>Expression</code> component (ADR-0364, <a href="animation.html#expression">ANIMATION.md</a>) adds 17 FACS-based emotion profiles over brows, eyes, cheeks, nose, mouth, head pose and gaze, weighted mixes, asymmetry, breathing-linked idle motion and micro expressions, and reactions (nod, shake, brow flash, think, hesitate, wince, laugh, gasp, listen). Expression, Eyes and lip sync share one face-channel resolver with a fixed order (ADR-0363), and lip sync keeps part of the emotion's mouth. Conversations drive it from line emotions. Studio: the Face panel (ADR-0569) sets emotions and mixes, plays reactions and lines and previews the face live while editing; strand hair has the Hair panel (ADR-0568). Open: authored pose libraries and expression tracks and animation-event control.</p>
 <ul>
 <li>Build an expression layer that can combine authored poses, animation clips, morph targets, procedural controls, and gameplay-driven signals.</li>
 <li>Support subtle idle motion and micro-behaviours: small gaze shifts, blinks, asymmetry, breathing-linked facial movement, listening responses, and restrained expression changes.</li>
@@ -166,7 +166,7 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

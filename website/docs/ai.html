@@ -111,6 +111,11 @@ debugger. Children go in <code>children</code> (composites) or <code>child</code
 <td>Runs children in order; succeeds on the first success</td>
 </tr>
 <tr>
+<td><code>utility</code></td>
+<td><code>momentum</code> (default 0.1), <code>seconds</code> (re-score interval, 0 = every tick)</td>
+<td>Scores every child from its <code>utility</code> block and runs the best first; if it fails the next best runs (see Utility selectors)</td>
+</tr>
+<tr>
 <td><code>parallel</code></td>
 <td><code>threshold</code> (successes needed, 0 = all)</td>
 <td>Ticks all children every tick; remaining children are aborted when it finishes</td>
@@ -284,22 +289,82 @@ runs if the script defines it. The script host installs this through
 <span class="kr">return</span><span class="w"> </span><span class="nv">Guard</span>
 </code></pre></div>
 <p>The 3D template's <code>Sentry</code> (<code>assets/ai/sentry.vbt</code> + <code>scripts/sentry.luau</code>) sweeps while nothing
-is in sight and tracks the player once its <code>Perception</code> sees it, using two script tasks.</p>
+is in sight and tracks the player once its <code>Perception</code> sees it, using two script tasks under a
+utility selector: tracking scores higher the closer the target is, sweeping is a 0.2 fallback.</p>
+<h2 id="utility-selectors-adr-0494">Utility selectors (ADR-0494)</h2>
+<p>A <code>utility</code> composite chooses between options by score instead of by order, in the style of
+the Infinite Axis Utility System (Dave Mark, GDC 2013 and 2015) and the utility selectors in
+Unreal's StateTree. Each child may carry a <code>utility</code> block:</p>
+<div class="code"><pre><code><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"utility"</span><span class="p">,</span><span class="w"> </span><span class="nt">"momentum"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.15</span><span class="p">,</span><span class="w"> </span><span class="nt">"seconds"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.25</span><span class="p">,</span><span class="w"> </span><span class="nt">"children"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"action"</span><span class="p">,</span><span class="w"> </span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"heal"</span><span class="p">,</span><span class="w"> </span><span class="nt">"utility"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"considerations"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"health"</span><span class="p">,</span><span class="w"> </span><span class="nt">"min"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"max"</span><span class="p">:</span><span class="w"> </span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="nt">"curve"</span><span class="p">:</span><span class="w"> </span><span class="s2">"power"</span><span class="p">,</span><span class="w"> </span><span class="nt">"exponent"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"invert"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}]}},</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"action"</span><span class="p">,</span><span class="w"> </span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"attack"</span><span class="p">,</span><span class="w"> </span><span class="nt">"utility"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"considerations"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"target"</span><span class="p">,</span><span class="w"> </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="s2">"distance"</span><span class="p">,</span><span class="w"> </span><span class="nt">"min"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"max"</span><span class="p">:</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="nt">"curve"</span><span class="p">:</span><span class="w"> </span><span class="s2">"logistic"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"steepness"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">"midpoint"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="nt">"invert"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ammo"</span><span class="p">,</span><span class="w"> </span><span class="nt">"min"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"max"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span><span class="p">}]}},</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"action"</span><span class="p">,</span><span class="w"> </span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"wander"</span><span class="p">,</span><span class="w"> </span><span class="nt">"utility"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1</span><span class="p">}}]}</span>
+</code></pre></div>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Consideration field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>Blackboard key the input comes from</td>
+</tr>
+<tr>
+<td><code>input</code></td>
+<td><code>value</code> (a number or bool; default) or <code>distance</code> (metres from the entity to the position or entity in <code>key</code>)</td>
+</tr>
+<tr>
+<td><code>min</code>, <code>max</code></td>
+<td>Input mapped to 0 and 1 (clamped); <code>max &lt; min</code> counts down</td>
+</tr>
+<tr>
+<td><code>curve</code></td>
+<td><code>linear</code>, <code>power</code> (<code>exponent</code>), <code>logistic</code> (<code>steepness</code>, <code>midpoint</code>) or <code>step</code> (<code>midpoint</code>)</td>
+</tr>
+<tr>
+<td><code>invert</code></td>
+<td>Use 1 - y, so high inputs give low scores</td>
+</tr>
+</tbody>
+</table></div>
+<p>A child's score is <code>weight</code> (default 1) times the product of its considerations. Each factor is
+compensated by (1 - 1/n) of its shortfall, so options with more considerations are not punished
+for the count alone. A missing input (no key, a destroyed entity) makes the score 0, and children
+that score 0 are never run; children without considerations score their weight, which makes a
+cheap always-available fallback.</p>
+<p>Each tick (or every <code>seconds</code> while a child runs) the children are re-scored. The running child's
+score is multiplied by <code>1 + momentum</code> when ranking, so near-equal options do not flip every tick.
+When a different child wins, the old one is aborted before the new one starts. If the chosen
+child fails the next best runs in the same tick; the composite fails when every child with a
+positive score has failed. The AI debugger and the Behaviour Tree Editor show each child's live
+score (<code>NodeDebug::score</code>).</p>
+<p>In Studio, add a <strong>Utility Selector</strong> from the Composite group. Selecting one of its children
+shows a Utility score section: weight, considerations with input, key, range, curve and a plot of
+the response curve. The 3D template's sentry uses one.</p>
 <h2 id="hot-reload">Hot reload</h2>
 <p>Saving a <code>.vbt</code> while a game runs (<code>gamut run</code>, editor play) reports it in
 <code>HotReloadReport::behavior_trees</code>; the player and editor call <code>AiSystem::reload(path)</code>, which
 drops the cached tree and restarts every entity using it (blackboards are kept).</p>
 <h2 id="limits">Limits</h2>
-<p>No visual tree editor yet, no EQS-style queries, no team/faction relationships beyond bit masks.</p>
+<p>No team/faction relationships beyond bit masks. Utility considerations read blackboard numbers and
+distances only (no direct reads of components, angles or time-since inputs; scripts write such
+values to the blackboard), and curves are the four built-in shapes (no custom curve points).</p>
 
     <nav class="pager" aria-label="Next and previous"><a href="dialogue.html"><span>Previous</span>Dialogue</a><a class="next" href="characters.html"><span>Next</span>Characters</a></nav>
   </article>
-  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#components">Components</a></li><li class="h3"><a href="#simulation-lod-adr-0165">Simulation LOD (ADR-0165)</a></li><li class="h2"><a href="#tree-files-vbt">Tree files (.vbt)</a></li><li class="h2"><a href="#environment-queries">Environment queries</a></li><li class="h2"><a href="#perception">Perception</a></li><li class="h2"><a href="#editing-trees-in-studio">Editing trees in Studio</a></li><li class="h2"><a href="#debugging">Debugging</a></li><li class="h2"><a href="#scripting">Scripting</a></li><li class="h2"><a href="#hot-reload">Hot reload</a></li><li class="h2"><a href="#limits">Limits</a></li></ol></aside>
+  <aside class="toc docs-toc" aria-label="On this page"><h4>On this page</h4><ol><li class="h2"><a href="#components">Components</a></li><li class="h3"><a href="#simulation-lod-adr-0165">Simulation LOD (ADR-0165)</a></li><li class="h2"><a href="#tree-files-vbt">Tree files (.vbt)</a></li><li class="h2"><a href="#environment-queries">Environment queries</a></li><li class="h2"><a href="#perception">Perception</a></li><li class="h2"><a href="#editing-trees-in-studio">Editing trees in Studio</a></li><li class="h2"><a href="#debugging">Debugging</a></li><li class="h2"><a href="#scripting">Scripting</a></li><li class="h2"><a href="#utility-selectors-adr-0494">Utility selectors (ADR-0494)</a></li><li class="h2"><a href="#hot-reload">Hot reload</a></li><li class="h2"><a href="#limits">Limits</a></li></ol></aside>
 </div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

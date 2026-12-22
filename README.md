@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://fahthiz.github.io/gamut/">
-    <img src="assets/brand/readme-hero.svg" alt="Gamut, with Vix the mascot waving" width="880">
+    <img src="assets/brand/png/readme-hero.png" alt="Gamut: the Gamut identity mark beside the GAMUT wordmark, real-time 3D engine" width="880">
   </a>
 </p>
 
@@ -108,7 +108,6 @@ Each command is `gamut new MyGame --template ...`. The sample games in [`samples
 - [Ruin Runner](samples/platformer/README.md): a three-level 2D platformer.
 - [Robot Arena](samples/arena/README.md): five waves of androids that chase you over the navmesh.
 - [Dungeon Crawler](samples/dungeon_crawler/README.md): generated tilemap floors, gems and slimes.
-- [Hello Vix](samples/hello_vix/README.md): one scene with the animated mascot; press 1 or 2 to play its Wave and Celebrate clips.
 - [Reference scenes](samples/reference_scenes/README.md): deterministic scenes for perceptual rendering checks.
 
 <table>
@@ -178,9 +177,7 @@ All documents are also browsable on the [website's documentation pages](https://
 
 Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build, test and commit conventions, and [SUPPORT.md](SUPPORT.md) for where to ask questions. Please report security issues privately as described in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-The name, logo, colours and Vix the mascot are described in [Brand](docs/BRAND.md); the study of the name is in [Naming](docs/NAMING.md). Vix is also an animated 3D character in the [Gamut Library](library/README.md#characters) (CC0, ten clips), used by the Hello Vix sample.
-
-<p align="center"><img src="library/characters/gamut_vix_clips.png" alt="One frame from each of 3D Vix's ten animation clips" width="800"></p>
+The name, the identity mark and the colours are described in [Brand](docs/BRAND.md). The mark is the sole identity of Gamut; its master is the owner's logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](docs/branding/GAMUT-LOGO-SHEET.png).
 
 ## License
 

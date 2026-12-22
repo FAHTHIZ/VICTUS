@@ -66,7 +66,7 @@ DOCS = [
     ('Project', [
         ('ROADMAP.md', 'Roadmap', 'What comes next'),
         ('CONTRIBUTING.md', 'Contributing', 'Build, test and commit conventions'),
-        ('docs/BRAND.md', 'Brand', 'Name, logo, colours and Vix'),
+        ('docs/BRAND.md', 'Brand', 'Name, identity mark and colours'),
         ('docs/NAMING.md', 'Naming', 'The study behind the name'),
     ]),
 ]

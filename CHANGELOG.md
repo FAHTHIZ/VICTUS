@@ -7,6 +7,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 ## [Unreleased]
 
 ### Changed
+- Brand: Gamut has no mascot. Vix is removed everywhere: the 2D character files and generator (`assets/brand/vix/`, `tools/brand/vix.py`), the Vix lockups, the 3D library character (`library/characters/gamut_vix.glb`, its catalogue entry and `tools/library/vix_model.py`), the Hello Vix sample and its CTest, the website's "Meet Vix" section and every doc mention. The README hero, the Studio splash and a new game splash (`assets/brand/game-splash.svg`, "Made with Gamut") follow the logo sheet's application examples and show the exact identity mark. docs/NAMING.md, a study of the old name, is replaced by a short page on the Gamut name.
 - Brand identity: the Gamut identity mark is now the owner's exact artwork, cut pixel for pixel from the full-resolution logo sheet (`docs/branding/GAMUT-LOGO-SHEET.png`, 1536 x 1024) by `tools/brand/identity_mark.py`, replacing the procedurally redrawn approximation. The files the sheet lists are in `assets/brand/identity/` (`gamut_identitymark_1024.png/.webp/.svg`, `_transparent.png`, `_whitebg.png`, mono, amber solid, outline and app-icon variants). Logos, app icons, favicons, the Studio start screen, the player window icon, the Windows `.ico`, the README hero, the Studio splash and the website use it. The repository social preview and website `og.jpg`, which still showed the old V mark and wordmark, now show the Gamut mark and wordmark.
 
 ### Added

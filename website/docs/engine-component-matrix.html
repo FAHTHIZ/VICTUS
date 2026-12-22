@@ -265,7 +265,7 @@
 <li><strong>Vulkan on Windows CI without D3D12:</strong> <a href="https://github.com/pal1000/mesa-dist-win/releases">mesa-dist-win 26.3.2</a> (2026-12-18, MIT) ships lavapipe (<code>vulkan_lvp.dll</code> + <code>lvp_icd.x86_64.json</code>). Pointing <code>VK_DRIVER_FILES</code> at it would let the existing Vulkan GPU tests run on Windows today, independent of DXIL work (<a href="https://vulkan.org/user/pages/09.events/vulkanised-2025/T5-Lucas-Fryzek-Igalia.pdf">Vulkanised 2025 lavapipe talk</a>). This is the cheapest way to run Windows rendering code in CI.</li>
 <li><strong>SDL bump:</strong> <a href="https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22">SDL 3.4.22</a> (2026-12-01) fixes an 8x8 swapchain for minimised windows with the GPU API on Windows, Vulkan framebuffer lookup on resolve textures (Gamut uses MSAA resolve), and Windows IME issues. It is a patch release and low risk.</li>
 <li><strong>Other gaps:</strong> device loss is inferred from 30 consecutive failures, not from an API event. There are no GPU timestamp queries (SDL_GPU 3.4 exposes none, so per-pass GPU timing is impossible without a native backend). fp16 is requested through a Vulkan 1.2 features struct workaround. The in-flight frame bound is 3 (ADR-0249). Lavapipe needs a raised <code>vm.max_map_count</code>.</li>
-<li><strong>Docs inconsistency (user-facing trust issue):</strong> <code>README.md:87</code>, <code>website/index.html:100</code>, <code>tools/website/build_pages.py:425</code>, <code>CITATION.cff:12</code> and <code>CHANGELOG.md:218,275</code> claim D3D12 rendering, but ADR-0003, <code>docs/PLATFORM_SUPPORT.md</code> and <code>docs/GETTING_STARTED.md</code> (&quot;D3D12 is not supported yet&quot;) say otherwise.</li>
+<li><strong>Docs inconsistency (user-facing trust issue):</strong> <code>README.md:87</code>, <code>website/index.html:100</code>, <code>tools/website/build_pages.py:425</code>, <code>CITATION.cff:12</code> and <code>CHANGELOG.md:218,275</code> claim D3D12 rendering, but ADR-0003, <code>docs/PLATFORM_SUPPORT.md</code> and <code>docs/GETTING_STARTED.md</code> (&quot;D3D12 is not supported yet&quot;) say otherwise. Resolved 2026-12-21: README, the website home page and Getting started now describe Direct3D 12 as opt-in and limited to the built-in shaders (CHANGELOG history left as written).</li>
 <li><strong>Ownership:</strong> own the RHI interface and keep SDL_GPU as the backend. Writing native D3D12/Vulkan/Metal backends would mean ~3× maintenance and is unjustified while SDL_GPU covers the feature set. Licence cost: Zlib, none.</li>
 <li><strong>Milestones:</strong>
 <ul>
@@ -1393,7 +1393,7 @@
 </tr>
 <tr>
 <td>samples</td>
-<td>arena, dungeon_crawler, hello_vix, platformer, reference_scenes, render_showcase</td>
+<td>arena, dungeon_crawler, platformer, reference_scenes, render_showcase</td>
 <td><code>samples/CMakeLists.txt</code> + <code>run_sample_test.cmake</code>; reference scenes with lavapipe goldens</td>
 <td>CC0 ambientCG textures</td>
 <td>Usable in source tree</td>
@@ -1735,7 +1735,7 @@
 <h4 id="2-make-the-shipped-editor-find-its-samples-p0-s">2. Make the shipped editor find its samples (P0, S)</h4>
 <ul>
 <li><strong>Change:</strong> in <code>editor/app/main.cpp:146-150</code>, before falling back to <code>GAMUT_SOURCE_SAMPLES_DIR</code>, check <code>fs::executable_dir()/../samples</code>, which matches the archive layout written by <code>tools/release/release.py:209-217</code>. Then remove the &quot;set GAMUT_SAMPLES_DIR&quot; note from <code>release.py</code> and the KNOWN_LIMITATIONS &quot;Studio samples page&quot; bullet. Optionally move the resolution into a testable function <code>editor::resolve_samples_dir(exe_dir, env, source_dir)</code>.</li>
-<li><strong>Verify:</strong> a new case in <code>tests/editor/studio_ux_tests.cpp</code> creates a temp <code>bin/</code> and <code>samples/hello_vix/sample.json</code>, and asserts the launcher's sample list is non-empty. Extend the release.yml &quot;Packaged CLI runs&quot; step with <code>gamut_editor --page samples</code> under Xvfb or offscreen with a <code>--frames</code> exit [U: check that flag exists] and assert the log lists the samples.</li>
+<li><strong>Verify:</strong> a new case in <code>tests/editor/studio_ux_tests.cpp</code> creates a temp <code>bin/</code> and <code>samples/platformer/sample.json</code>, and asserts the launcher's sample list is non-empty. Extend the release.yml &quot;Packaged CLI runs&quot; step with <code>gamut_editor --page samples</code> under Xvfb or offscreen with a <code>--frames</code> exit [U: check that flag exists] and assert the log lists the samples.</li>
 </ul>
 <h4 id="3-show-a-readable-error-dialog-when-studio-cannot-start-and-ship-gui-subsystem-binaries-p0-s">3. Show a readable error dialog when Studio cannot start, and ship GUI-subsystem binaries (P0, S)</h4>
 <ul>
@@ -1991,7 +1991,7 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>
