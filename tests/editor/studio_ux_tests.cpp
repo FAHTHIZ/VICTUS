@@ -5024,3 +5024,89 @@ TEST_CASE("studio: Console command line runs commands and changes console variab
     CHECK(text.find("r.quality = low") != std::string::npos);
     CHECK(ed.run_console_line("clear").ok());
 }
+
+TEST_CASE("studio assets panel: multi-selection with bulk move, delete and import settings (ADR-0589)") {
+    using editor::Editor;
+    using Sel = Editor::AssetSelect;
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Multi", "Multi", "3d").ok());
+    const sfs::path root = h.ed->project()->root();
+    sfs::create_directories(root / "assets" / "scripts");
+    for (const char* n : {"a", "b", "c", "d"}) std::ofstream(root / "assets" / "scripts" / (std::string(n) + ".luau")) << "return {}\n";
+    REQUIRE(h.ed->reimport_assets().ok());
+    std::vector<Uuid> s;
+    for (const char* n : {"a", "b", "c", "d"}) {
+        const auto* rec = h.ed->assets()->find_path(std::string("scripts/") + n + ".luau");
+        REQUIRE(rec);
+        s.push_back(rec->uuid);
+    }
+    const std::vector<Uuid> rows = s; // the order the panel shows
+
+    // A plain click selects one; Ctrl toggles; Shift selects a range from the last click.
+    h.ed->select_asset(s[0], Sel::Replace);
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[0]});
+    h.ed->select_asset(s[2], Sel::Toggle);
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[0], s[2]});
+    CHECK(h.ed->focused_asset() == s[2]);
+    CHECK(h.ed->asset_selected(s[0]));
+    CHECK_FALSE(h.ed->asset_selected(s[1]));
+    h.ed->select_asset(s[0], Sel::Toggle); // off again; focus stays on a selected asset
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[2]});
+    h.ed->select_asset(s[0], Sel::Replace);
+    h.ed->select_asset(s[2], Sel::Range, rows);
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[0], s[1], s[2]});
+    h.ed->select_asset(s[1], Sel::Range, rows); // a new Shift+click replaces the previous range
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[0], s[1]});
+    h.ed->select_asset(s[3], Sel::Toggle);      // Ctrl+click keeps the range
+    CHECK(h.ed->selected_assets().size() == 3);
+    h.ed->focus_asset(s[2]); // setting only the focus collapses the selection to it
+    CHECK(h.ed->selected_assets() == std::vector<Uuid>{s[2]});
+    h.ed->select_all_assets(rows);
+    CHECK(h.ed->selected_assets().size() == 4);
+    h.frames(2); // the panel draws the selection
+
+    // Bulk move keeps the group selected and their IDs.
+    std::vector<std::string> errors;
+    const std::vector<Uuid> two = {s[0], s[1]};
+    h.ed->select_asset(s[0], Sel::Replace);
+    h.ed->select_asset(s[1], Sel::Toggle);
+    CHECK(h.ed->move_assets_to_folder(two, "logic", &errors) == 2);
+    CHECK(errors.empty());
+    CHECK(h.ed->assets()->find(s[0])->path == "logic/a.luau");
+    CHECK(h.ed->assets()->find(s[1])->path == "logic/b.luau");
+    CHECK(h.ed->selected_assets().size() == 2);
+
+    // One confirmation for several; deleting them all clears the selection.
+    h.ed->begin_delete_assets(two);
+    CHECK(h.ed->pending_asset_deletes().size() == 2);
+    h.frames(2); // the Delete Assets dialog draws
+    CHECK(h.ed->delete_assets(two, &errors) == 2);
+    CHECK(errors.empty());
+    CHECK(h.ed->assets()->find(s[0]) == nullptr);
+    CHECK(h.ed->selected_assets().empty());
+    h.frames(2); // the dialog closes itself once its assets are gone
+    CHECK(h.ed->pending_asset_deletes().empty());
+    CHECK(h.ed->trash_entries().size() == 2);
+    h.ed->begin_delete_assets(std::vector<Uuid>{s[2]}); // a single asset uses the one-asset dialog
+    CHECK(h.ed->pending_asset_deletes().empty());
+
+    // Import Settings for the selected models: the focused one opens, the others are ticked.
+    const sfs::path ga = h.dir / "col_a.gltf", gb = h.dir / "col_b.gltf";
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), ga).ok());
+    REQUIRE(assets::export_gltf(test::make_skinned_column(), gb).ok());
+    const auto imported = h.ed->import_files({ga, gb});
+    REQUIRE(imported.added.size() == 2);
+    REQUIRE(h.ed->wait_for_imports(std::chrono::minutes(2)));
+    const Uuid ma = h.ed->assets()->find_path(imported.added[0])->uuid;
+    const Uuid mb = h.ed->assets()->find_path(imported.added[1])->uuid;
+    h.ed->select_asset(s[3], Sel::Replace);
+    CHECK_FALSE(h.ed->open_model_import_settings_for_selection()); // no model selected
+    h.ed->select_asset(ma, Sel::Toggle);
+    h.ed->select_asset(mb, Sel::Toggle);
+    REQUIRE(h.ed->open_model_import_settings_for_selection());
+    CHECK(h.ed->model_import_also() == std::vector<Uuid>{ma});
+    h.frames(2);
+}

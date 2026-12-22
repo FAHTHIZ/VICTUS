@@ -184,7 +184,14 @@ void Editor::draw_asset_folders(const std::vector<std::string>& folders) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kAssetPayload)) {
                 Uuid id;
                 std::memcpy(&id, p->Data, sizeof(Uuid));
-                if (auto st = move_asset_to_folder(id, folder); !st.ok()) notify(st.error().message, true);
+                // Dragging one of several selected assets moves all of them (ADR-0589).
+                if (const auto sel = selected_assets(); sel.size() > 1 && asset_selected(id)) {
+                    std::vector<std::string> errors;
+                    (void)move_assets_to_folder(sel, folder, &errors);
+                    if (!errors.empty()) notify(std::format("{} of {} assets were not moved: {}", errors.size(), sel.size(), errors.front()), true);
+                } else if (auto st = move_asset_to_folder(id, folder); !st.ok()) {
+                    notify(st.error().message, true);
+                }
             }
             ImGui::EndDragDropTarget();
         }
