@@ -5,6 +5,8 @@
 #include "gamut/particles/effects.hpp"
 #include "gamut/script/behaviours.hpp"
 
+#include <cmath>
+#include <optional>
 #include <algorithm>
 #include <string_view>
 
@@ -430,6 +432,66 @@ int log_error(lua_State* L) {
     return 0;
 }
 
+// ---- profiler (ADR-0602) ----
+namespace {
+std::string_view counter_name(lua_State* L, int idx) {
+    std::size_t len = 0;
+    const char* s = luaL_checklstring(L, idx, &len);
+    if (len == 0 || len > 64) luaL_error(L, "profiler: names are 1 to 64 characters");
+    return {s, len};
+}
+void track_counter(lua_State* L, std::string_view name) {
+    auto& h = host_of(L);
+    if (h.profiler_counters.size() < profiler::kMaxCounters) h.profiler_counters.emplace(name);
+}
+} // namespace
+
+// profiler.set(name, value): a counter that keeps its value until set again.
+int profiler_set(lua_State* L) {
+    const std::string_view name = counter_name(L, 1);
+    const double v = luaL_checknumber(L, 2);
+    if (!std::isfinite(v)) luaL_error(L, "profiler.set: value must be finite");
+    lua_pushboolean(L, profiler::counter_set(name, v));
+    if (lua_toboolean(L, -1)) track_counter(L, name);
+    return 1;
+}
+
+// profiler.add(name, delta = 1): a per-frame counter summed over the frame and reset each frame.
+int profiler_add(lua_State* L) {
+    const std::string_view name = counter_name(L, 1);
+    const double v = luaL_optnumber(L, 2, 1.0);
+    if (!std::isfinite(v)) luaL_error(L, "profiler.add: delta must be finite");
+    lua_pushboolean(L, profiler::counter_add(name, v));
+    if (lua_toboolean(L, -1)) track_counter(L, name);
+    return 1;
+}
+
+int profiler_get(lua_State* L) {
+    const auto v = profiler::counter_get(counter_name(L, 1));
+    if (v) lua_pushnumber(L, *v);
+    else lua_pushnil(L);
+    return 1;
+}
+
+// profiler.scope(name, fn, ...) -> fn's results: times fn as a Profiler zone "script:<name>".
+// At most 128 zone names per host; further names run untimed.
+int profiler_scope(lua_State* L) {
+    const std::string_view name = counter_name(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    auto& h = host_of(L);
+    const std::string zone = "script:" + std::string(name);
+    const bool timed = h.profiler_zones.contains(zone) || h.profiler_zones.size() < 128;
+    if (timed) h.profiler_zones.insert(zone);
+    const int base = lua_gettop(L);
+    lua_pushvalue(L, 2);
+    for (int i = 3; i <= base; ++i) lua_pushvalue(L, i);
+    {
+        std::optional<profiler::ScopedZone> z;
+        if (timed) z.emplace(profiler::intern(zone));
+        lua_call(L, base - 2, LUA_MULTRET);
+    }
+    return lua_gettop(L) - base;
+}
 
 // Visual script tracing (ADR-0060): `__vg_trace_for(graph)` returns `function(node)` counting runs.
 int graph_trace_hit(lua_State* L) {

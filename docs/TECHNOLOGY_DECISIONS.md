@@ -6535,3 +6535,17 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 **Consequences:**
 - Shaping a body, measuring it and placing it is all in-engine, with no external data.
 - Bodies carry no face shapes. The Face, blink and lip-sync tests that assumed the retired Orion/Nova visor morphs were removed, and the skeleton-LOD and template tests now expect morph-free mannequins.
+
+### ADR-0602: Custom profiler counters from game code and scripts
+
+**Status:** Accepted (2026-12-22). Audit D7. Extends the frame profiler (Profiler panel, `--profile` reports).
+
+**Context:** The Profiler measured frame time, CPU scopes, GPU passes and memory, but a game had no way to show its own numbers (enemies alive, path requests per frame, pooled bullets). Godot has custom performance monitors and Unreal has stat counters; Gamut scripts could only print to the Console.
+
+**Decision:**
+- `gamut::profiler` gains a process-wide, mutex-protected counter table: `counter_set(name, value)` (a value counter, kept until set again) and `counter_add(name, delta)` (a per-frame counter, summed and reset to 0 at the end of every frame), plus `counter_get`, `counter_remove`, `counters_clear` and `counters_snapshot`. Names are 1 to 128 characters, values must be finite, and at most 256 counters exist (`kMaxCounters`); writes past the limit return false. The last write decides a counter's kind.
+- `FrameProfiler::frame()` samples every counter once per frame into the same rolling window as frame times, then resets per-frame counters. `FrameReport::custom` has the name, kind, mean, min, max and last value of each; `report_json` writes them as `custom_counters`. Counters that are removed leave the report on the next frame.
+- Luau `profiler` library: `set`, `add`, `get` (names up to 64 characters) and `scope(name, fn, ...)`, which times `fn` as the CPU scope `script:<name>` and returns its results. Scope names are interned for the life of the process, so a host times at most 128 distinct names. The script host removes the counters its scripts made when it is destroyed, so stopping Play leaves none behind.
+- Studio: a Counters section in the Profiler, between CPU Scopes and GPU Passes, lists each counter with its current value, mean, min and max, and its kind in a tooltip.
+
+**Consequences:** Counters cost a lock and a map lookup per write, fine for tens of writes per frame; hot loops should count locally and publish once. Counters are not replicated to other processes and are not drawn as graphs yet.

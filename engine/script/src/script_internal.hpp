@@ -19,6 +19,7 @@
 #include "gamut/core/hash.hpp"
 #include "gamut/core/log.hpp"
 #include "gamut/core/profiler.hpp"
+#include <unordered_set>
 #include "gamut/gameplay/capture.hpp"
 #include "gamut/gameplay/dialogue.hpp"
 #include "gamut/audio/audio.hpp"
@@ -339,8 +340,14 @@ struct ScriptHost::Impl {
     // Scene resources that point at this host (capture probes) check it is still alive.
     std::shared_ptr<char> alive = std::make_shared<char>();
 
+    // Profiler counters and zone names this host's scripts created (ADR-0602); the counters are
+    // removed when the host goes, so a stopped Play session leaves none behind.
+    std::unordered_set<std::string> profiler_counters;
+    std::unordered_set<std::string> profiler_zones;
+
     ~Impl() {
         if (L) lua_close(L);
+        for (const std::string& c : profiler_counters) profiler::counter_remove(c);
     }
 
     // Compiled visual script graphs by module path (runtime errors name the failing node).
@@ -698,6 +705,10 @@ int time_now(lua_State* L);
 int time_frame(lua_State* L);
 int time_fixed_delta(lua_State* L);
 int log_info(lua_State* L);
+int profiler_set(lua_State* L);
+int profiler_add(lua_State* L);
+int profiler_get(lua_State* L);
+int profiler_scope(lua_State* L);
 int log_warn(lua_State* L);
 int log_error(lua_State* L);
 int graph_trace_for(lua_State* L);

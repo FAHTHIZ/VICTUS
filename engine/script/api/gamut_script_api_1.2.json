@@ -154,6 +154,12 @@
       "call": "function",
       "has": "function"
     },
+    "profiler": {
+      "add": "function",
+      "get": "function",
+      "scope": "function",
+      "set": "function"
+    },
     "require": "function",
     "save": {
       "available": "function",
