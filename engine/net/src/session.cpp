@@ -48,6 +48,7 @@ enum Msg : std::uint8_t {
     kRoster = 18,
     kComponents = 19, // varuint net_id, varuint n, n x (str component, str json; null = removed)
     kTravel = 20,     // u32 level seq, str level, str params json (ADR-0259)
+    kCull = 21,       // varuint net_id, u32 newest snapshot seq sent: left relevancy (ADR-0703)
 };
 constexpr std::size_t kMaxLevelBytes = 512;
 constexpr std::size_t kMaxTravelParamsBytes = 16 * 1024;
@@ -581,6 +582,9 @@ struct NetServer::Impl {
         math::Vec3 i_view{};
         bool i_viewer{false};
         std::vector<std::uint32_t> i_relevant;
+        // Relevancy-scoped existence (ADR-0703): player characters spawned on this client.
+        std::unordered_set<std::uint32_t> known;
+        std::uint64_t scoped_spawns{0}, scoped_despawns{0};
     };
     std::map<PeerId, Client> clients;
     // Interest grid (ADR-0594): entities with a relevancy radius bucketed in a uniform xz hash
@@ -731,6 +735,89 @@ struct NetServer::Impl {
     void broadcast(Channel ch, const ByteWriter& w) {
         for (const auto& [peer, c] : clients)
             if (c.welcomed) send(c, ch, w);
+    }
+    // Relevancy-scoped existence (ADR-0703). Whether `t`'s existence depends on the client.
+    [[nodiscard]] bool scoped(const Tracked& t) const { return options.scoped_existence && t.kind == kPlayer; }
+    // Whether client `c` has been told `t` exists (always, unless it is scoped).
+    [[nodiscard]] bool knows(const Client& c, std::uint32_t id, const Tracked& t) const {
+        return !scoped(t) || c.known.count(id) != 0;
+    }
+    // Whether scoped `t` should exist on `c` now, from live transforms: its owner always has it;
+    // one without a radius or transform exists everywhere; otherwise while `c`'s player is within
+    // the radius (stretched by the hysteresis while it is already known). A client without a
+    // character sees no scoped entity with a radius.
+    [[nodiscard]] bool should_know(const Client& c, const Tracked& t, bool known) const {
+        if (t.owner == c.id) return true;
+        const auto& w = scene->world();
+        if (!w.alive(t.e)) return false;
+        const auto* ni = w.get<NetworkIdentityComponent>(t.e);
+        const Transform* xf = w.get<Transform>(t.e);
+        if (!ni || !xf || !(ni->relevancy_radius > 0)) return true;
+        const Transform* v = w.alive(c.player) ? w.get<Transform>(c.player) : nullptr;
+        if (!v) return false;
+        const float r = ni->relevancy_radius * (known ? 1.0f + std::max(0.0f, options.existence_hysteresis) : 1.0f);
+        return math::length(xf->position - v->position) <= r;
+    }
+    // Spawn of `id` and its full state, to one client.
+    void spawn_to(Client& c, std::uint32_t id, Tracked& t) {
+        ByteWriter sw;
+        write_spawn(sw, id, t);
+        send(c, Channel::Reliable, sw);
+        if (const auto* st = scene->world().get<NetState>(t.e); st && st->vars.size()) {
+            ByteWriter vw;
+            write_vars(vw, id, st->vars);
+            send(c, Channel::Reliable, vw);
+        }
+        ByteWriter cw;
+        if (write_components(cw, id, t, true)) send(c, Channel::Reliable, cw);
+        c.stale_vars.erase(id);
+        c.stale_components.erase(id);
+        if (scoped(t)) c.known.insert(id);
+    }
+    // Announces a newly tracked entity: to everyone, or (scoped) to the clients it is relevant to.
+    void announce(std::uint32_t id) {
+        Tracked& t = tracked[id];
+        ByteWriter sw;
+        write_spawn(sw, id, t);
+        for (auto& [peer, c] : clients) {
+            if (!c.welcomed) continue;
+            if (scoped(t)) {
+                if (should_know(c, t, false)) spawn_to(c, id, t);
+                continue;
+            }
+            send(c, Channel::Reliable, sw);
+        }
+    }
+    // Spawns scoped characters on clients they became relevant to and culls those that left.
+    void update_existence() {
+        if (!options.scoped_existence) return;
+        for (auto& [peer, c] : clients) {
+            if (!c.welcomed) continue;
+            for (auto& [id, t] : tracked) {
+                if (!scoped(t) || !scene->world().alive(t.e)) continue;
+                const bool known = c.known.count(id) != 0;
+                const bool want = should_know(c, t, known);
+                if (want && !known) {
+                    spawn_to(c, id, t);
+                    ++c.scoped_spawns;
+                } else if (!want && known) {
+                    ByteWriter w;
+                    w.u8(kCull);
+                    w.varuint(id);
+                    w.u32(c.snapshot_seq);
+                    send(c, Channel::Reliable, w);
+                    c.known.erase(id);
+                    c.sent.erase(id);
+                    c.stale_vars.erase(id);
+                    c.stale_components.erase(id);
+                    t.relevant_to.erase(c.id);
+                    // The id may come back: no snapshot up to now may serve as a delta baseline,
+                    // since one the client decodes late could still carry it (ADR-0703).
+                    c.views.clear();
+                    ++c.scoped_despawns;
+                }
+            }
+        }
     }
     void violation(Client& c, const char* what) {
         ++rejected;
@@ -899,10 +986,7 @@ struct NetServer::Impl {
                 tr->position = tpl.position + math::Vec3{std::sin(a), 0, std::cos(a)} * options.spawn_spacing;
             }
             if (i == 0) c.player = *e;
-            const std::uint32_t id = track(*e, kPlayer, tpl.uuid, c.id, c.name);
-            ByteWriter sw;
-            write_spawn(sw, id, tracked[id]);
-            broadcast(Channel::Reliable, sw);
+            announce(track(*e, kPlayer, tpl.uuid, c.id, c.name));
         }
     }
 
@@ -926,6 +1010,7 @@ struct NetServer::Impl {
         for (auto& [peer, c] : clients) {
             c.player = {};
             c.sent.clear();
+            c.known.clear(); // the travel message clears the client's networked entities
         }
         ++level_seq;
         level = std::string(lvl);
@@ -934,11 +1019,9 @@ struct NetServer::Impl {
         write_travel(tw);
         broadcast(Channel::Reliable, tw);
         begin(s); // the level's player templates and input routing; the host's new character
-        for (auto& [id, t] : tracked) {
-            ByteWriter sw;
-            write_spawn(sw, id, t);
-            broadcast(Channel::Reliable, sw);
-        }
+        std::vector<std::uint32_t> ids;
+        for (const auto& [id, t] : tracked) ids.push_back(id);
+        for (const std::uint32_t id : ids) announce(id);
         scan_new();
         for (auto& [peer, c] : clients)
             if (c.welcomed) spawn_players(c);
@@ -996,10 +1079,7 @@ struct NetServer::Impl {
         });
         for (const Entity e : fresh) {
             const auto* nm = w.get<scene::Name>(e);
-            const std::uint32_t id = track(e, kSceneEntity, scene->uuid(e), kServerId, nm ? nm->value : std::string());
-            ByteWriter sw;
-            write_spawn(sw, id, tracked[id]);
-            broadcast(Channel::Reliable, sw);
+            announce(track(e, kSceneEntity, scene->uuid(e), kServerId, nm ? nm->value : std::string()));
         }
     }
 
@@ -1069,16 +1149,24 @@ struct NetServer::Impl {
         // Existing world state, then this client's player (announced to everyone).
         for (auto& [id, t] : tracked) {
             if (!scene->world().alive(t.e)) continue;
-            ByteWriter sw;
-            write_spawn(sw, id, t);
-            send(c, Channel::Reliable, sw);
-            if (const auto* st = scene->world().get<NetState>(t.e); st && st->vars.size()) {
-                ByteWriter vw;
-                write_vars(vw, id, st->vars);
-                send(c, Channel::Reliable, vw);
+            if (scoped(t)) { // characters: only those relevant to it (ADR-0703)
+                if (should_know(c, t, false)) spawn_to(c, id, t);
+                continue;
             }
-            ByteWriter cw;
-            if (write_components(cw, id, t, true)) send(c, Channel::Reliable, cw);
+            const auto* ni = options.scoped_existence ? scene->world().get<NetworkIdentityComponent>(t.e) : nullptr;
+            if (ni && ni->relevancy_radius > 0 && scene->world().get<Transform>(t.e)) {
+                // A level entity with a radius: bound now, its state follows once relevant.
+                ByteWriter sw;
+                write_spawn(sw, id, t);
+                send(c, Channel::Reliable, sw);
+                if (const auto* st = scene->world().get<NetState>(t.e); st && st->vars.size()) {
+                    auto& keys = c.stale_vars[id];
+                    for (const auto& [k, v] : st->vars.as_object()) keys.insert(k);
+                }
+                if (!options.replicated_components.empty()) c.stale_components.insert(id);
+                continue;
+            }
+            spawn_to(c, id, t);
         }
         if (rejoin && scene->world().alive(c.player)) {
             ByteWriter rw;
@@ -1373,8 +1461,10 @@ struct NetServer::Impl {
             ByteWriter dw;
             dw.u8(kDespawn);
             dw.varuint(it->first);
-            broadcast(Channel::Reliable, dw);
+            const bool was_scoped = scoped(it->second);
             for (auto& [peer, c] : clients) {
+                // Scoped characters despawn only where they were spawned (ADR-0703).
+                if (c.welcomed && (!was_scoped || c.known.erase(it->first))) send(c, Channel::Reliable, dw);
                 c.sent.erase(it->first);
                 c.stale_vars.erase(it->first);
                 c.stale_components.erase(it->first);
@@ -1383,6 +1473,7 @@ struct NetServer::Impl {
         }
         scan_new();
         refresh_interest();
+        update_existence();
         // Variable changes (reliable, only changed keys; null = removed).
         for (auto& [id, tr] : tracked) {
             const auto* st = w.get<NetState>(tr.e);
@@ -1399,7 +1490,7 @@ struct NetServer::Impl {
             write_vars(vw, id, diff);
             std::uint64_t receivers = 0;
             for (auto& [peer, c] : clients) {
-                if (!c.welcomed) continue;
+                if (!c.welcomed || !knows(c, id, tr)) continue; // spawned later with its full state
                 if (!relevant(c, tr)) { // remembered and sent when it becomes relevant (ADR-0506)
                     auto& keys = c.stale_vars[id];
                     for (const auto& [k, v] : diff.as_object()) keys.insert(k);
@@ -1423,7 +1514,7 @@ struct NetServer::Impl {
                 if (!n) continue;
                 std::uint64_t receivers = 0;
                 for (auto& [peer, c] : clients) {
-                    if (!c.welcomed) continue;
+                    if (!c.welcomed || !knows(c, id, tr)) continue;
                     if (!relevant(c, tr)) {
                         c.stale_components.insert(id);
                         continue;
@@ -1439,10 +1530,18 @@ struct NetServer::Impl {
         for (auto& [peer, c] : clients) {
             if (!c.welcomed || (c.stale_vars.empty() && c.stale_components.empty())) continue;
             std::vector<std::uint32_t> ids;
-            for (const auto& [id, keys] : c.stale_vars) ids.push_back(id);
-            ids.insert(ids.end(), c.stale_components.begin(), c.stale_components.end());
-            std::sort(ids.begin(), ids.end());
-            ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            if (c.stale_vars.size() + c.stale_components.size() > 256) {
+                // Many entities wait (a scoped join, ADR-0703): visit only those relevant now.
+                interest_query(c, ids);
+                ids.erase(std::remove_if(ids.begin(), ids.end(), [&](std::uint32_t id) {
+                    return !c.stale_vars.count(id) && !c.stale_components.count(id);
+                }), ids.end());
+            } else {
+                for (const auto& [id, keys] : c.stale_vars) ids.push_back(id);
+                ids.insert(ids.end(), c.stale_components.begin(), c.stale_components.end());
+                std::sort(ids.begin(), ids.end());
+                ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            }
             for (const std::uint32_t id : ids) {
                 auto it = tracked.find(id);
                 if (it == tracked.end()) {
@@ -1495,7 +1594,7 @@ struct NetServer::Impl {
             interest_query(c, ids_scratch);
             for (const std::uint32_t id : ids_scratch) {
                 auto& tr = tracked.find(id)->second;
-                if (!tr.i_xf || !tr.i_replicate) continue;
+                if (!tr.i_xf || !tr.i_replicate || !knows(c, id, tr)) continue;
                 const auto* xf = w.get<Transform>(tr.e);
                 if (!xf) continue;
                 tr.relevant_to.insert(c.id);
@@ -1772,6 +1871,11 @@ std::vector<ClientDiagnostics> NetServer::client_diagnostics() const {
         d.relevant_entities = c.relevant_count;
         d.entities_deferred = c.deferred_count;
         d.snapshots_throttled = c.throttled;
+        d.scoped_spawns = c.scoped_spawns;
+        d.scoped_despawns = c.scoped_despawns;
+        if (m.options.scoped_existence)
+            for (const auto& [id, t] : m.tracked)
+                if (t.kind == kPlayer && t.owner != c.id && !c.known.count(id)) ++d.hidden_players;
         d.state_catchups = c.catchups;
         out.push_back(std::move(d));
     }
@@ -1854,6 +1958,9 @@ struct NetClient::Impl {
     std::uint32_t snapshot_ack{0};                     // newest decoded snapshot (sent with input)
     std::uint32_t last_snapshot_bytes{0};
     std::vector<ClientInfo> roster;
+    // Characters culled by relevancy (ADR-0703): net id -> newest snapshot sent before the cull.
+    // Snapshots up to it that arrive late must not bring the id back into a baseline.
+    std::unordered_map<std::uint32_t, std::uint32_t> culled_at;
     std::uint32_t level_seq{0}, level_changes{0}; // level travel (ADR-0259)
     std::string level;
     bool synced{false};
@@ -2009,7 +2116,26 @@ struct NetClient::Impl {
                 }
                 rm.samples.push_back({static_cast<double>(last_snapshot_tick) * kTickDt, position_of(*known), rotation_of(*known)});
             }
+        if (kind == kPlayer) // a character that was hidden when the roster came (ADR-0703)
+            for (auto& c : roster)
+                if (c.id == owner && c.player.is_null()) c.player = e;
         entities[net_id] = std::move(rm);
+    }
+
+    // A character left this client's relevancy (ADR-0703): like a despawn, but its id comes back.
+    void handle_cull(ByteReader& r) {
+        const auto net_id = static_cast<std::uint32_t>(r.varuint());
+        const std::uint32_t seq = r.u32();
+        if (!r.done() || net_id == 0) return;
+        culled_at[net_id] = seq;
+        for (auto& [s, v] : views)
+            if (s <= seq) v.erase(std::remove_if(v.begin(), v.end(), [&](const auto& e) { return e.first == net_id; }), v.end());
+        const auto it = entities.find(net_id);
+        if (it == entities.end() || it->second.local) return; // never our own
+        for (auto& c : roster)
+            if (c.player == it->second.e) c.player = {};
+        if (scene->world().alive(it->second.e)) scene->destroy(it->second.e);
+        entities.erase(it);
     }
 
     void handle_despawn(ByteReader& r) {
@@ -2020,6 +2146,8 @@ struct NetClient::Impl {
             v.erase(std::remove_if(v.begin(), v.end(), [&](const auto& e) { return e.first == net_id; }), v.end());
         const auto it = entities.find(net_id);
         if (it == entities.end()) return;
+        for (auto& c : roster)
+            if (c.player == it->second.e) c.player = {};
         if (scene->world().alive(it->second.e)) scene->destroy(it->second.e);
         if (it->second.e == local_player) local_player = {};
         entities.erase(it);
@@ -2182,6 +2310,8 @@ struct NetClient::Impl {
                     st.p[k] = static_cast<std::int32_t>(std::clamp<std::int64_t>(st.p[k] + unzigzag(r.varuint()), INT32_MIN, INT32_MAX));
             if (head & kHasRotation)
                 for (auto& c : st.q) c = static_cast<std::uint16_t>(std::clamp<std::int64_t>(c + unzigzag(r.varuint()), 0, 65535));
+            if (!culled_at.empty())
+                if (const auto ct = culled_at.find(eid); ct != culled_at.end() && snap_seq <= ct->second) continue; // late
             put_state(view, eid, st);
             list.push_back({eid, position_of(st), rotation_of(st), entry_at - r.remaining()});
         }
@@ -2190,6 +2320,8 @@ struct NetClient::Impl {
         delta_snapshots += baseline_seq != 0;
         if (snap_seq > snapshot_ack) {
             snapshot_ack = snap_seq;
+            for (auto it = culled_at.begin(); it != culled_at.end();) // older snapshots are not kept
+                it = it->second < snapshot_ack ? culled_at.erase(it) : std::next(it);
             views.emplace_back(snap_seq, std::move(view));
             while (views.size() > kClientViews) views.pop_front();
         }
@@ -2316,6 +2448,7 @@ struct NetClient::Impl {
             case kServerGoodbye: fail("server closed the connection: " + r.str(512)); break;
             case kSpawn: handle_spawn(r); break;
             case kDespawn: handle_despawn(r); break;
+            case kCull: handle_cull(r); break;
             case kVars: handle_vars(r); break;
             case kComponents: handle_components(r); break;
             case kTravel: handle_travel(r); break;
