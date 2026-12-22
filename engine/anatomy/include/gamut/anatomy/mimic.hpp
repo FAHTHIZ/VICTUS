@@ -225,6 +225,7 @@ struct SkinLook {
 struct BakeOptions {
     std::uint32_t skin_size{2048}; // skin maps (square, power of two, 256..8192)
     std::uint32_t eye_size{512};
+    std::uint32_t mouth_size{512}; // teeth, gum and tongue maps (80 mm across)
 };
 // Adds textures to `body` (replacing any) and binds them to the skin, eye and mouth parts.
 // Returns false (and leaves the body unchanged) if the body is not a MIMIC body with eyes.

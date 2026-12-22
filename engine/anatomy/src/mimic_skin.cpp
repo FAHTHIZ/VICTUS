@@ -510,13 +510,76 @@ std::vector<std::uint8_t> bake_eye(const SkinLook& look, std::uint32_t size, flo
     return px;
 }
 
+// Mouth maps in the dental parts' planar UVs (head-local mm: x = (u - 0.5) * 80 lateral, y =
+// (0.5 - v) * 80 up from the occlusal plane). Teeth: enamel with a yellower cervical third, a
+// greyer translucent incisal edge, faint perikymata and per-tooth shade drift; the back teeth are
+// darker (a cheap stand-in for mouth occlusion). Gums: stippled attached gingiva near the teeth,
+// redder mucosa beyond. Tongue: papillae and a darker midline groove.
+struct MouthMaps {
+    std::vector<std::uint8_t> teeth, gum, gum_n, tongue, tongue_n, cavity;
+};
+MouthMaps bake_mouth(const SkinLook& look, std::uint32_t size) {
+    MouthMaps m;
+    const std::size_t texels = std::size_t(size) * size;
+    for (auto* v : {&m.teeth, &m.gum, &m.gum_n, &m.tongue, &m.tongue_n, &m.cavity}) v->assign(texels * 4, 255);
+    const Noise n(look.seed ^ 0x70074ull);
+    const float mm_per_texel = 80.0f / float(size);
+    const auto height_normal = [&](std::vector<std::uint8_t>& out, std::size_t i, float hx, float hy, float k) {
+        const Vec3 t = math::normalize(Vec3{-k * hx, -k * hy, 1.0f});
+        out[i * 4 + 0] = to_unorm8(0.5f + 0.5f * t.x), out[i * 4 + 1] = to_unorm8(0.5f + 0.5f * t.y), out[i * 4 + 2] = to_unorm8(0.5f + 0.5f * t.z);
+    };
+    const auto put = [](std::vector<std::uint8_t>& out, std::size_t i, Vec3 c) {
+        out[i * 4 + 0] = to_srgb8(c.x), out[i * 4 + 1] = to_srgb8(c.y), out[i * 4 + 2] = to_srgb8(c.z);
+    };
+    const auto stipple = [&](float x, float y) { return smooth(0.1f, 0.6f, n(x * 1.4f, y * 1.4f, 3.3f)); };
+    const auto papillae = [&](float x, float y) { return smooth(0.2f, 0.7f, n(x * 1.1f, y * 1.1f, 7.7f)); };
+    for (std::uint32_t py = 0; py < size; ++py)
+        for (std::uint32_t px = 0; px < size; ++px) {
+            const std::size_t i = std::size_t(py) * size + px;
+            const float x = ((float(px) + 0.5f) / float(size) - 0.5f) * 80.0f, y = (0.5f - (float(py) + 0.5f) / float(size)) * 80.0f;
+            const float ay = std::abs(y), ax = std::abs(x);
+            const float back = smooth(8.0f, 26.0f, ax); // premolars and molars sit further back
+            // Teeth.
+            Vec3 enamel{0.62f, 0.56f, 0.45f};
+            const float shade = n(x * 0.12f, 0.5f, 1.5f); // per-tooth drift (teeth are ~7-10 mm wide)
+            enamel = mul(enamel, Vec3{1.0f + 0.03f * shade, 1.0f + 0.02f * shade, 1.0f - 0.04f * shade});
+            enamel = lerp(enamel, Vec3{0.55f, 0.45f, 0.30f}, 0.55f * smooth(4.0f, 10.0f, ay)); // cervical
+            enamel = lerp(enamel, Vec3{0.42f, 0.45f, 0.48f}, 0.45f * smooth(1.6f, 0.2f, ay) * smooth(14.0f, 6.0f, ax)); // incisal
+            enamel = enamel * (1.0f + 0.025f * n(x * 0.4f, y * 3.0f, 9.1f));                   // perikymata
+            enamel = enamel * (1.0f - 0.55f * back);
+            put(m.teeth, i, enamel);
+            // Gums.
+            const float st = stipple(x, y);
+            Vec3 gum = lerp(Vec3{0.62f, 0.27f, 0.28f}, Vec3{0.52f, 0.14f, 0.16f}, smooth(11.0f, 16.0f, ay));
+            gum = gum * (1.0f - 0.08f * st) * (1.0f - 0.45f * back);
+            put(m.gum, i, gum);
+            const float e = mm_per_texel;
+            height_normal(m.gum_n, i, (stipple(x + e, y) - stipple(x - e, y)) * 0.5f, (stipple(x, y + e) - stipple(x, y - e)) * 0.5f, 0.6f);
+            // Tongue.
+            const float pa = papillae(x, y);
+            const float groove = std::exp(-x * x / 2.5f);
+            Vec3 tongue = Vec3{0.44f, 0.15f, 0.16f} * (1.0f + 0.12f * pa) * (1.0f - 0.25f * groove);
+            tongue = tongue * (1.0f - 0.5f * smooth(10.0f, 22.0f, ax));
+            put(m.tongue, i, tongue);
+            // Cavity (its own UVs: v = depth from the lips): moist inner lip, then darker toward
+            // the throat, where little light reaches.
+            const float depth = (float(py) + 0.5f) / float(size);
+            Vec3 cav = lerp(Vec3{0.50f, 0.17f, 0.17f}, Vec3{0.30f, 0.06f, 0.07f}, smooth(0.08f, 0.35f, depth));
+            cav = cav * lerp(1.0f, 0.12f, smooth(0.3f, 0.9f, depth)) * (1.0f + 0.06f * n(float(px) * 0.05f, depth * 6.0f, 2.2f));
+            put(m.cavity, i, cav);
+            height_normal(m.tongue_n, i, (papillae(x + e, y) - papillae(x - e, y)) * 0.5f,
+                          (papillae(x, y + e) - papillae(x, y - e)) * 0.5f, 0.8f);
+        }
+    return m;
+}
+
 bool valid_size(std::uint32_t s) noexcept { return s >= 64 && s <= 8192 && (s & (s - 1)) == 0; }
 
 } // namespace
 
 bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options) {
     if (body.model != Model::Mimic || body.parts.empty() || body.uvs.size() != body.positions.size() ||
-        body.normals.size() != body.positions.size() || !valid_size(options.skin_size) || !valid_size(options.eye_size))
+        body.normals.size() != body.positions.size() || !valid_size(options.skin_size) || !valid_size(options.eye_size) || !valid_size(options.mouth_size))
         return false;
     Landmarks L;
     if (!find_landmarks(body, L)) return false;
@@ -533,8 +596,20 @@ bool bake_materials(Body& body, const SkinLook& look, const BakeOptions& options
     // 0.5; the limbus sits at 0.49 r and the pupil at 0.33 of that (see eye_rig()).
     const float limbus_uv = 0.49f * 0.5f, pupil_uv = 0.33f * limbus_uv;
     const int eye = add("EyeColor", options.eye_size, bake_eye(look, options.eye_size, limbus_uv, pupil_uv));
+    MouthMaps mouth = bake_mouth(look, options.mouth_size);
+    const std::uint32_t ms = options.mouth_size;
+    const int teeth = add("TeethColor", ms, std::move(mouth.teeth));
+    const int gum = add("GumColor", ms, std::move(mouth.gum));
+    const int gum_n = add("GumNormal", ms, std::move(mouth.gum_n));
+    const int tongue = add("TongueColor", ms, std::move(mouth.tongue));
+    const int tongue_n = add("TongueNormal", ms, std::move(mouth.tongue_n));
+    const int cavity = add("MouthCavityColor", ms, std::move(mouth.cavity));
     for (BodyPart& p : body.parts) {
         p.base_color_texture = p.normal_texture = p.orm_texture = -1;
+        if (p.name == "mouth_bag") p.base_color_texture = cavity, p.base_color = {1, 1, 1, 1};
+        if (p.name == "teeth_upper" || p.name == "teeth_lower") p.base_color_texture = teeth, p.base_color = {1, 1, 1, 1};
+        if (p.name == "gum_upper" || p.name == "gum_lower") p.base_color_texture = gum, p.normal_texture = gum_n, p.base_color = {1, 1, 1, 1};
+        if (p.name == "tongue") p.base_color_texture = tongue, p.normal_texture = tongue_n, p.base_color = {1, 1, 1, 1};
         if (&p == &body.parts[0]) {
             p.base_color_texture = color, p.normal_texture = normal, p.orm_texture = orm;
             p.base_color = {1, 1, 1, 1};
