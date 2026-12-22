@@ -110,11 +110,11 @@ const std::array<std::vector<Lash>, 2>& layout() {
                     const float a = l.at;
                     float len;
                     if (arc == 0) {
-                        len = 0.0060f + 0.0045f * std::sin(3.14159f * std::pow(a, 0.75f));
+                        len = 0.0050f + 0.0038f * std::sin(3.14159f * std::pow(a, 0.75f));
                         l.lift = 0.22f + clump_lift + 0.08f * (frand(s) - 0.5f);
                         l.curl = 0.80f + 0.2f * (frand(s) - 0.5f);
                     } else {
-                        len = 0.0030f + 0.0030f * std::sin(3.14159f * a);
+                        len = 0.0022f + 0.0022f * std::sin(3.14159f * a);
                         l.lift = 0.25f + clump_lift + 0.1f * (frand(s) - 0.5f);
                         l.curl = 0.35f + 0.15f * (frand(s) - 0.5f);
                     }
