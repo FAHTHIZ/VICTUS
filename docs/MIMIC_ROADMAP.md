@@ -1,0 +1,161 @@
+# Gamut MIMIC production roadmap
+
+Status: active (started 2026-12-22). Owner session: **mimic-pipeline** (Perplexity Computer task
+`07dc124e-4b00-474c-adbb-ae2b0b777cde`). The owner assigned this session exclusive scope over the MIMIC
+digital-human pipeline: anatomy, body generation, facial geometry, eyes, eyelids, teeth, mouth,
+expressions, skinning, animation integration, hair grooming, character materials, the Character
+Creator, export/import, optimisation and MIMIC tooling. See [Coordination](#coordination).
+
+This document is the plan of record. Every milestone has measurable acceptance criteria. A milestone
+is ticked only when its criteria pass on the stated evidence (test name, benchmark, render or hardware
+run). Nothing here claims production readiness until the [release gate](#release-gate) passes.
+
+## 1. Audit (2026-12-22, commit 3dcb51ab)
+
+What exists and works (verified by building `gamut_anatomy_tests`: 13 cases, 80,156 assertions pass):
+
+| Area | State | Evidence |
+|---|---|---|
+| `engine/anatomy` (ADR-0600..0606) | Works. Parametric body made from a 13.5k-vertex mannequin template (MakeHuman-fitted proportions) deformed through its skin weights; 43 sliders, 10 presets, 7 pose presets, sculpted face fields, 43 ARKit-named expression shapes, measurements, GLB writer | `tests/anatomy/anatomy_tests.cpp` |
+| Starter skeleton contract | Works. 60 joints, the original 21 first, 8 sockets, 41 clips, `project::validate_character` | `docs/CHARACTERS.md`, `gamut_asset_tests` |
+| `engine/human` (ADR-0423) | Works as a MakeHuman interchange importer (CC0 targets in `third_party/makehuman`) | `tests/human` |
+| `engine/groom` (ADR-0367..0369) | Foundation: guide strands, interpolation, simulation, strand renderer | `tests/groom` |
+| Eyes / Expression / lip sync (ADR-0362..0364) | Runtime behaviour works on ARKit channels | `docs/ANIMATION.md` |
+| Character Creator (Studio) | Works with live 3D preview | `editor/src/*creator*` |
+| Remote compute | Kaggle provider works; Vulkan on Kaggle still being fixed by the coordinator session | `docs/REMOTE_COMPUTE.md` |
+
+The main fidelity gaps relative to Humanoit and MetaHuman:
+
+1. **Base anatomy.** The template is a smooth mannequin shell: no eyeballs, no eyelid aperture, no
+   mouth cavity, teeth or tongue; the face is a set of smooth fields. A blink fills the socket and
+   `jawOpen` cannot part the lips (documented in `anatomy.hpp`).
+2. **Identity space.** The sliders are hand-tuned bone scales and girth bells, not a statistical shape
+   space. Faces cannot vary like real people.
+3. **Facial rig.** There are no face joints; the expressions are procedural offsets on a closed mouth.
+4. **Materials.** One flat PBR material; no skin maps, eye, teeth or tongue shading profiles.
+5. **Hair.** The groom system exists but is not bound to generated bodies (brows, lashes, scalp).
+
+## 2. Research findings that drive the design
+
+- **Humanoit** (MIT code, `azakhary/humanoit` at `ab8ca9c`). Its character meshes and face rig are
+  Epic MetaHuman data under the Unreal Engine EULA, which users download themselves. Its body uses Meta's
+  **Momentum Human Rig** (Apache-2.0). Only Humanoit's original code and the three Soft Porcelain maps
+  are MIT. Gamut may port algorithms from its MIT code with attribution; it must not take its
+  MetaHuman-derived data.
+- **MetaHuman** (Epic). Since UE 5.6 (June 2025) the Unreal Engine EULA lets a licensee use their own
+  MetaHuman characters in any engine, including commercially ([Unreal Engine, State of Unreal 2025](https://www.unrealengine.com/news/all-the-big-news-and-announcements-from-the-state-of-unreal-2025)).
+  That grant is to the user, not to Gamut: an Apache-2.0 repository cannot bundle or relicense
+  MetaHuman meshes, DNA, textures or data derived from them. Gamut therefore (a) matches MetaHuman's
+  capabilities (identity blending, FACS rig, LODs, groom, eye and skin shading) with original or
+  permissively licensed work, and (b) may offer an optional importer for MetaHuman exports that users
+  bring themselves (M8), with the files kept out of Git, builds and installers.
+- **Momentum Human Rig (MHR)** (Meta, Apache-2.0, `facebookresearch/MHR` release v1.2.2). An
+  anatomically built full-body model: 127 joints, 7 LODs (73,639 to 595 vertices), 45 identity
+  components (20 body, 20 head, 5 hands) learned from a consented dataset, 72 artist-sculpted FACS
+  expression shapes, non-linear pose correctives, a watertight surface with a mouth cavity and
+  sculpted lids, and UVs. Verified locally: LOD1 has 18,439 vertices, 36,874 triangles, one connected
+  component, zero boundary or non-manifold edges, at most 4 influences per vertex. Apache-2.0 is
+  compatible with Gamut's licence (attribution plus a notice of modifications).
+- **MakeHuman** (CC0 assets) remains an import/export path (ADR-0423) and the mannequin source.
+
+## 3. Architecture decision (ADR-0610)
+
+Add a second, statistically grounded human model, **MIMIC Human**, beside the existing mannequin
+generator. Do not rewrite or remove ADR-0600..0606.
+
+- `tools/anatomy/bake_mimic.py` downloads the pinned, hash-checked MHR release, poses it into the starter
+  A-pose with MHR's own skinning, remaps its 127-joint skin onto the 60-joint starter layout, builds a
+  joint regressor, quantises the identity and expression shapes and writes one Gamut-format binary
+  (`engine/anatomy/data/mimic_lod*.bin`). The runtime never parses MHR files, so MHR's layout is not
+  Gamut's internal contract and another source can replace it.
+- `gamut/anatomy/mimic.hpp` evaluates that binary into the existing `anatomy::Body`, so `write_glb`,
+  `pose`, `skin`, `measure`, `validate`, the CLI and the Character Creator work unchanged.
+- Eyes, teeth, gums, tongue, lashes, brows and the tear line are **original Gamut geometry**, generated
+  procedurally and fitted per body to its eye joints and mouth landmarks.
+
+## 4. Milestones and acceptance criteria
+
+Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
+
+### M1. MIMIC Human base model
+- [ ] Bake tool reproducible: two runs give byte-identical output; source zips verified by SHA-256.
+- [ ] Runtime loads the embedded model in < 50 ms and generates a body in < 10 ms (Release, 2-core CI box).
+- [ ] Neutral body matches MHR's reference forward model posed to the A-pose to < 0.5 mm max error.
+- [ ] Output passes `anatomy::validate` and `project::validate_character` with 0 errors and 0 warnings
+      other than the documented triangle count.
+- [ ] The 41 starter clips play on it: over every clip frame, no vertex moves > 25 cm from its
+      rest-relative position under MHR-vs-starter weight remap (no exploded vertices), and sockets stay
+      within 5 mm of the surface.
+- [ ] `gamut body --model mimic` writes a GLB that imports with zero importer warnings.
+
+### M2. Identity controls
+- [ ] Semantic sliders (height, sex, weight, muscle, plus regional body and face sliders) derived from
+      the identity space by measurement regression; each moves its own measurement by its documented
+      amount while others change < 15 % of that.
+- [ ] Raw component sliders (Body 1-20, Head 1-20, Hands 1-5) exposed under Advanced.
+- [ ] 10+ presets; random-but-plausible "Generate" with seed (identity coefficients within ±2.5 σ).
+- [ ] Text format (`.gbody`) round-trips every MIMIC parameter; old files still load.
+
+### M3. Eyes, mouth interior, teeth, tongue
+- [ ] Eyeballs (sclera, iris, pupil, cornea bulge) on the eye joints; lid aperture opened in the skin;
+      no lid-eyeball gap > 1 mm and no penetration at blink and at ±30° gaze (automated distance test).
+- [ ] Upper and lower dentition and gums skinned to Head / Jaw; tongue on Jaw; visible at `jawOpen`,
+      never through the lips or cheeks at rest (penetration test).
+- [ ] Tear line / caruncle strip geometry and lashes (cards) attached to lids, following blinks.
+
+### M4. Facial rig and expressions
+- [ ] All 72 MHR FACS shapes available; full ARKit 52 set (including eyeLook via eye joints plus
+      lid-follow shapes, and tongueOut) mapped from them; documented mapping table.
+- [ ] Face rig contract documented (names, ranges, neutral, axes); `Expression`, `Eyes` and lip sync
+      drive the MIMIC face in the existing face-channel resolver with no code changes outside MIMIC.
+- [ ] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU.
+
+### M5. Materials
+- [ ] Skin material profile with procedurally generated base colour (tone, melanin/haemoglobin
+      variation, lips, cheeks), normal (pores) and roughness maps in the MHR UV layout.
+- [ ] Eye (cornea/iris/sclera), teeth, gum, tongue and lash material profiles exported in glTF
+      (with KHR extensions where the importer supports them).
+
+### M6. Pose correctives
+- [ ] MHR's sparse pose-corrective network evaluated on CPU; elbow/knee/shoulder volume loss
+      measurably reduced versus plain LBS (cross-section area test at 120° flexion).
+
+### M7. LODs
+- [ ] At least three baked LODs; shared skeleton and expression names; LOD switch error documented.
+
+### M8. Character Creator and export
+- [ ] Creator: model switch (Mannequin / MIMIC Human), identity sliders, face, eyes, teeth, skin tone,
+      expression preview; live preview uses the engine renderer.
+- [ ] Export GLB with morph targets, eye/teeth/tongue meshes and materials; re-import passes validation.
+
+### M9. Hair and groom
+- [ ] Brows and lashes as groom regions generated on the MIMIC face; scalp groom presets bind to the
+      MIMIC scalp; groom follows identity changes.
+
+### M10. GPU validation on Kaggle
+- [ ] MIMIC regression scene rendered on a Kaggle T4 through `gamut-compute` with hashes and timings;
+      CPU fallback reported separately.
+
+## Release gate
+
+All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Release, the Kaggle render
+(M10) archived, `docs/KNOWN_LIMITATIONS.md` and `docs/THIRD_PARTY_AND_LICENSES.md` updated.
+
+## Coordination
+
+- Session **mimic-pipeline** owns `engine/anatomy`, `engine/human`, `engine/groom`, `tools/anatomy`,
+  `tools/characters`, MIMIC tests, the Character Creator panel and MIMIC docs from 2026-12-22T14:34Z.
+- Session **characters-anatomy** (task `cfa6d102`) previously worked in `engine/anatomy` and the
+  Creator, and coordinates Kaggle jobs. Its existing work is preserved. It should keep the Kaggle
+  coordinator role and send anatomy or Creator change requests through this section (append below)
+  instead of editing these files, so that the two sessions do not overwrite each other.
+- Changes this session needs in shared systems (renderer, assets importer, editor shell, scripting) are
+  listed here as interface requests and are not made silently.
+
+### Interface requests
+
+_None yet._
+
+### Progress log
+
+- 2026-12-22: audit, research and this roadmap.
