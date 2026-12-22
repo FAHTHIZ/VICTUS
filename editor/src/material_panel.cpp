@@ -4,14 +4,14 @@
 // Material files are project assets, not scene data: their edits are saved to disk directly and are
 // not part of scene undo (like prefab files). The Material Editor keeps its own undo history of
 // saved states instead (audit E13, ADR-0514).
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include "editor_client.hpp"
 
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <imgui.h>
 
@@ -22,13 +22,13 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
 
 namespace {
-constexpr const char* kAssetPayload = "VICTUS_ASSET"; // matches the asset browser's drag source
+constexpr const char* kAssetPayload = "GAMUT_ASSET"; // matches the asset browser's drag source
 
 std::string clean_base(std::string_view name, std::string_view fallback) {
     std::string base(name);
@@ -53,7 +53,7 @@ Result<Uuid> Editor::create_material(std::string_view relative_path, const asset
     if (sfs::exists(db_->assets_dir() / *clean)) return make_error(ErrorCode::AlreadyExists, *clean + " already exists");
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(assets::save_material_file(db_->assets_dir() / *clean, material));
+    GAMUT_TRY_STATUS(assets::save_material_file(db_->assets_dir() / *clean, material));
     if (auto text = fs::read_text(db_->assets_dir() / *clean); text) written_materials_[*clean] = fnv1a64(*text);
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -68,7 +68,7 @@ Status Editor::save_material(const Uuid& asset, const assets::MaterialAsset& mat
     if (!rec || rec->kind != assets::AssetKind::Material)
         return make_error(ErrorCode::NotFound, "material asset " + asset.to_string() + " not found");
     const fs::Path path = db_->source_path(*rec);
-    VICTUS_TRY_STATUS(assets::save_material_file(path, material));
+    GAMUT_TRY_STATUS(assets::save_material_file(path, material));
     if (auto text = fs::read_text(path); text) written_materials_[rec->path] = fnv1a64(*text);
     if (cache_) cache_->evict_materials();
     if (thumbnails_) {
@@ -115,7 +115,7 @@ Result<Uuid> Editor::create_surface_shader(std::string_view relative_path) {
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
     const std::string_view text = runtime::surface_shader_template();
-    VICTUS_TRY_STATUS(fs::write_atomic(db_->assets_dir() / *clean,
+    GAMUT_TRY_STATUS(fs::write_atomic(db_->assets_dir() / *clean,
                                        std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size())));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -152,7 +152,7 @@ Status Editor::commit_material_edit() {
     material_dirty_ = false;
     if (material_editing_.is_nil()) return make_error(ErrorCode::InvalidArgument, "no material open");
     if (material_edit_ == material_saved_) return {}; // e.g. a slider released where it started
-    VICTUS_TRY_STATUS(save_material(material_editing_, material_edit_));
+    GAMUT_TRY_STATUS(save_material(material_editing_, material_edit_));
     material_undo_.push_back(material_saved_);
     if (material_undo_.size() > kMaterialUndoLimit) material_undo_.erase(material_undo_.begin());
     material_redo_.clear();
@@ -675,4 +675,4 @@ void Editor::new_material_for_selection() {
     open_material_editor(*id);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

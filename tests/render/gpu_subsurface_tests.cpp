@@ -3,11 +3,11 @@
 // colour when thin and stays dark when thick; lit from the side, the wrapped diffuse carries
 // light past the terminator; black subsurface is exactly the plain image at any thickness.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 128;
@@ -29,7 +29,7 @@ struct Shot {
 } // namespace
 
 TEST_CASE("gpu subsurface: thin parts transmit back light and the terminator softens (ADR-0233)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -92,7 +92,7 @@ TEST_CASE("gpu subsurface: thin parts transmit back light and the terminator sof
 // 0.5 m sphere the same material keeps a nearly hard terminator, where the default profile's
 // fixed grey wrap softens every size the same.
 TEST_CASE("gpu subsurface: the skin profile wraps red past the terminator on curved skin only (ADR-0587)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

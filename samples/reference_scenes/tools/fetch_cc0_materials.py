@@ -44,7 +44,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for asset, name in MATERIALS.items():
         url = f"https://ambientcg.com/get?file={asset}_1K-JPG.zip"
-        req = urllib.request.Request(url, headers={"User-Agent": "victus-reference-scenes/1"})  # the CDN rejects urllib's default
+        req = urllib.request.Request(url, headers={"User-Agent": "gamut-reference-scenes/1"})  # the CDN rejects urllib's default
         with urllib.request.urlopen(req) as r:
             z = zipfile.ZipFile(io.BytesIO(r.read()))
         files = {n: z.read(n) for n in z.namelist()}

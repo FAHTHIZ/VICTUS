@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/database.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/assets/human_model.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/assets/human_model.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -18,7 +18,7 @@
 #include <unordered_map>
 #include <mutex>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 namespace {
 
@@ -121,7 +121,7 @@ fs::Path shared_entry(const fs::Path& dir, const AssetRecord& r, std::uint64_t k
 }
 
 std::uint64_t shared_cache_limit() {
-    if (const char* e = std::getenv("VICTUS_SHARED_CACHE_MB"); e && *e) {
+    if (const char* e = std::getenv("GAMUT_SHARED_CACHE_MB"); e && *e) {
         char* end = nullptr;
         const unsigned long long mb = std::strtoull(e, &end, 10);
         if (end && *end == '\0') return static_cast<std::uint64_t>(mb) << 20;
@@ -180,20 +180,20 @@ void trim_shared_cache(const fs::Path& dir) {
 } // namespace
 
 fs::Path shared_cooked_cache_dir() {
-    if (const char* e = std::getenv("VICTUS_SHARED_CACHE")) {
+    if (const char* e = std::getenv("GAMUT_SHARED_CACHE")) {
         const std::string_view v(e);
         if (v == "off" || v == "0" || v == "none") return {};
         if (!v.empty()) return fs::Path(v);
     }
 #if defined(_WIN32)
-    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) return fs::Path(local) / "VICTUS" / "Cache" / "cooked";
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) return fs::Path(local) / "Gamut" / "Cache" / "cooked";
 #elif defined(__APPLE__)
-    if (const char* home = std::getenv("HOME"); home && *home) return fs::Path(home) / "Library" / "Caches" / "VICTUS" / "cooked";
+    if (const char* home = std::getenv("HOME"); home && *home) return fs::Path(home) / "Library" / "Caches" / "Gamut" / "cooked";
 #elif defined(__ANDROID__)
     return {};
 #else
-    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return fs::Path(xdg) / "victus" / "cooked";
-    if (const char* home = std::getenv("HOME"); home && *home) return fs::Path(home) / ".cache" / "victus" / "cooked";
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return fs::Path(xdg) / "gamut" / "cooked";
+    if (const char* home = std::getenv("HOME"); home && *home) return fs::Path(home) / ".cache" / "gamut" / "cooked";
 #endif
     return {};
 }
@@ -249,7 +249,7 @@ Result<std::unique_ptr<AssetDatabase>> AssetDatabase::open(const fs::Path& proje
     std::filesystem::create_directories(db->cache_dir(), ec);
     if (ec) return make_error(ErrorCode::IoError, std::format("cannot create {}: {}", db->cache_dir().string(), ec.message()));
     RefreshReport r = db->refresh();
-    for (const auto& e : r.errors) VICTUS_LOG_WARN("assets", "{}", e);
+    for (const auto& e : r.errors) GAMUT_LOG_WARN("assets", "{}", e);
     if (report) *report = std::move(r);
     return db;
 }
@@ -261,7 +261,7 @@ Result<std::unique_ptr<AssetDatabase>> AssetDatabase::open_packaged(const fs::Pa
     if (!text) return make_error(ErrorCode::NotFound, std::format("not an exported game (no asset index): {}", text.error().message));
     auto doc = json::parse(*text);
     if (!doc) return std::move(doc).error();
-    if ((*doc)["victus_asset_index"].as_int(0) != 1 || !(*doc)["assets"].is_array())
+    if ((*doc)["gamut_asset_index"].as_int(0) != 1 || !(*doc)["assets"].is_array())
         return make_error(ErrorCode::VersionMismatch, "unsupported asset index version");
     for (const json::Value& a : (*doc)["assets"].as_array()) {
         AssetRecord r;
@@ -323,7 +323,7 @@ json::Value AssetDatabase::index_json() const {
         assets.push(std::move(a));
     }
     json::Value doc = json::Value::object();
-    doc.set("victus_asset_index", 1);
+    doc.set("gamut_asset_index", 1);
     doc.set("assets", std::move(assets));
     return doc;
 }
@@ -336,7 +336,7 @@ fs::Path AssetDatabase::skeleton_path(const Uuid& uuid) const { return cache_dir
 namespace {
 std::string meta_text(const AssetRecord& r, int version) {
     json::Value meta = json::Value::object();
-    meta.set("victus_meta", version);
+    meta.set("gamut_meta", version);
     meta.set("uuid", r.uuid.to_string());
     meta.set("importer", r.importer);
     meta.set("settings", r.settings);
@@ -403,7 +403,7 @@ RefreshReport AssetDatabase::refresh() {
         }
         if (write) {
             // A new sidecar is created exclusively: another database open on the same project
-            // (Studio's background project check, `victus check`, a second editor) may be giving
+            // (Studio's background project check, `gamut check`, a second editor) may be giving
             // the same file its identity right now, and the first writer must win everywhere.
             auto created = create_meta(r);
             if (!created) {
@@ -616,7 +616,7 @@ Result<CookedTexture> AssetDatabase::load_texture(const Uuid& uuid) {
         // Keep using the last good import (e.g. a source saved half-way while hot reloading).
         std::error_code ec;
         if (packaged_ || !std::filesystem::is_regular_file(cooked_path(uuid), ec)) return std::move(imported).error();
-        VICTUS_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
+        GAMUT_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
     }
     auto path = load_path(*rec);
     if (!path) return std::move(path).error();
@@ -626,7 +626,7 @@ Result<CookedTexture> AssetDatabase::load_texture(const Uuid& uuid) {
 }
 
 Result<CookedModel> AssetDatabase::load_model(const Uuid& uuid, const VariantFilter& keep) {
-    VICTUS_PROFILE_SCOPE("assets.load_model");
+    GAMUT_PROFILE_SCOPE("assets.load_model");
     const AssetRecord* rec = find(uuid);
     if (!rec || rec->importer != "gltf") return make_error(ErrorCode::NotFound, "no model asset " + uuid.to_string());
     auto imported = import(uuid);
@@ -634,7 +634,7 @@ Result<CookedModel> AssetDatabase::load_model(const Uuid& uuid, const VariantFil
         // Keep using the last good import (e.g. a source saved half-way while hot reloading).
         std::error_code ec;
         if (packaged_ || !std::filesystem::is_regular_file(cooked_path(uuid), ec)) return std::move(imported).error();
-        VICTUS_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
+        GAMUT_LOG_WARN("assets", "{}; using the previous import", imported.error().message);
     }
     auto path = load_path(*rec);
     if (!path) return std::move(path).error();
@@ -740,9 +740,9 @@ animation::SetProvider animation_provider(AssetDatabase& db) {
     };
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets
 
-namespace victus::assets {
+namespace gamut::assets {
 
 Result<MaterialAsset> AssetDatabase::load_material(const Uuid& uuid) const {
     const AssetRecord* rec = find(uuid);
@@ -837,7 +837,7 @@ terrain::TerrainProvider terrain_provider(AssetDatabase& db) {
     return [&db](const Uuid& uuid) -> std::shared_ptr<terrain::Heightfield> {
         auto hf = db.load_terrain(uuid);
         if (!hf) {
-            VICTUS_LOG_WARN("assets", "{}", hf.error().message);
+            GAMUT_LOG_WARN("assets", "{}", hf.error().message);
             return nullptr;
         }
         return std::make_shared<terrain::Heightfield>(std::move(*hf));
@@ -850,7 +850,7 @@ std::shared_ptr<const physics::CollisionMesh> collision_mesh(const render::MeshD
     for (const render::Vertex3D& v : mesh.vertices) positions.push_back(v.position);
     auto made = physics::make_collision_mesh(std::move(positions), mesh.indices);
     if (!made) {
-        VICTUS_LOG_WARN("assets", "collision mesh: {}", made.error().message);
+        GAMUT_LOG_WARN("assets", "collision mesh: {}", made.error().message);
         return nullptr;
     }
     return *made;
@@ -882,16 +882,16 @@ physics::CollisionMeshProvider collision_mesh_provider(AssetDatabase& db) {
     return [&db](const physics::CollisionMeshSource& src) -> std::shared_ptr<const physics::CollisionMesh> {
         if (src.model.is_nil()) {
             auto mesh = primitive_collision_mesh(src.primitive);
-            if (!mesh) VICTUS_LOG_WARN("assets", "collision mesh: unknown primitive '{}'", src.primitive);
+            if (!mesh) GAMUT_LOG_WARN("assets", "collision mesh: unknown primitive '{}'", src.primitive);
             return mesh;
         }
         auto model = db.load_model_geometry(src.model);
         if (!model) {
-            VICTUS_LOG_WARN("assets", "collision mesh: {}", model.error().message);
+            GAMUT_LOG_WARN("assets", "collision mesh: {}", model.error().message);
             return nullptr;
         }
         if (src.mesh_index >= model->meshes.size()) {
-            VICTUS_LOG_WARN("assets", "collision mesh: model {} has {} meshes, mesh_index {} is out of range",
+            GAMUT_LOG_WARN("assets", "collision mesh: model {} has {} meshes, mesh_index {} is out of range",
                             src.model.to_string(), model->meshes.size(), src.mesh_index);
             return nullptr;
         }
@@ -903,7 +903,7 @@ tilemap::TilesetProvider tileset_provider(AssetDatabase& db) {
     return [&db](const Uuid& uuid) -> std::shared_ptr<const tilemap::Tileset> {
         auto tileset = db.load_tileset(uuid);
         if (!tileset) {
-            VICTUS_LOG_WARN("assets", "{}", tileset.error().message);
+            GAMUT_LOG_WARN("assets", "{}", tileset.error().message);
             return nullptr;
         }
         return std::make_shared<tilemap::Tileset>(std::move(*tileset));
@@ -914,11 +914,11 @@ animation::SheetProvider sprite_sheet_provider(AssetDatabase& db) {
     return [&db](const Uuid& uuid) -> std::shared_ptr<const animation::SpriteSheet> {
         auto sheet = db.load_sprite_sheet(uuid);
         if (!sheet) {
-            VICTUS_LOG_WARN("assets", "{}", sheet.error().message);
+            GAMUT_LOG_WARN("assets", "{}", sheet.error().message);
             return nullptr;
         }
         return std::make_shared<animation::SpriteSheet>(std::move(*sheet));
     };
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

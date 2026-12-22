@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Compile VICTUS built-in GLSL shaders into an embedded C++ shader library.
+"""Compile Gamut built-in GLSL shaders into an embedded C++ shader library.
 
 For every *.vert / *.frag / *.comp in engine/render/shaders this produces:
   * SPIR-V (glslangValidator -V)            -> Vulkan
-  * MSL 2.1 (spirv-cross --msl, compiled with -DVICTUS_MSL=1) -> Metal
+  * MSL 2.1 (spirv-cross --msl, compiled with -DGAMUT_MSL=1) -> Metal
   * resource counts (spirv-cross --reflect)  -> SDL_GPU shader create info
-  * GLSL ES 3.00 (spirv-cross --es from a compile with -DVICTUS_ESSL=1, graphics shaders only)
+  * GLSL ES 3.00 (spirv-cross --es from a compile with -DGAMUT_ESSL=1, graphics shaders only)
     -> OpenGL ES backend (ADR-0144), or an empty string when the shader needs more than ES 3.00
     (validated with glslangValidator)
   * DXIL (spirv-cross --hlsl --shader-model 60, then dxc with its validator; ADR-0466)
@@ -41,17 +41,17 @@ def sources():
     return sorted(p for p in SRC.iterdir() if p.suffix in STAGES)
 
 
-# Shaders that contain this marker are also compiled with VICTUS_FP16 defined, as
+# Shaders that contain this marker are also compiled with GAMUT_FP16 defined, as
 # "<name>#fp16" (explicit half-precision variant for GPUs with shaderFloat16, ADR-0137).
-FP16_MARKER = "VICTUS_FP16_VARIANT"
-# Shaders that contain this marker are also compiled with VICTUS_REACTIVE defined, as
+FP16_MARKER = "GAMUT_FP16_VARIANT"
+# Shaders that contain this marker are also compiled with GAMUT_REACTIVE defined, as
 # "<name>#reactive": transparent passes that also write the TAA reactive mask as a second colour
 # target (ADR-0143).
-REACTIVE_MARKER = "VICTUS_REACTIVE_VARIANT"
+REACTIVE_MARKER = "GAMUT_REACTIVE_VARIANT"
 # Shaders that contain this marker are also compiled as "<name>#shadow" (VX_SHADOW) and
 # "<name>#motion" (VX_MOTION): built-in vertex stages with shadow and motion-vector variants
 # (groom strands, ADR-0369).
-STRAND_MARKER = "VICTUS_STRAND_VARIANTS"
+STRAND_MARKER = "GAMUT_STRAND_VARIANTS"
 
 
 class Unit:
@@ -65,9 +65,9 @@ def units():
         out.append(Unit(p, p.name, []))
         text = p.read_text()
         if FP16_MARKER in text:
-            out.append(Unit(p, p.name + "#fp16", ["VICTUS_FP16=1"]))
+            out.append(Unit(p, p.name + "#fp16", ["GAMUT_FP16=1"]))
         if REACTIVE_MARKER in text:
-            out.append(Unit(p, p.name + "#reactive", ["VICTUS_REACTIVE=1"]))
+            out.append(Unit(p, p.name + "#reactive", ["GAMUT_REACTIVE=1"]))
         if STRAND_MARKER in text:
             out.append(Unit(p, p.name + "#shadow", ["VX_SHADOW=1"]))
             out.append(Unit(p, p.name + "#motion", ["VX_MOTION=1"]))
@@ -96,10 +96,10 @@ def compile_one(unit, tmp):
     stem = unit.name.replace("#", "_")
     spv = tmp / (stem + ".spv")
     run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", *defs, str(path), "-o", str(spv)])
-    # MSL is generated from a second compile with VICTUS_MSL defined so shaders can pick
+    # MSL is generated from a second compile with GAMUT_MSL defined so shaders can pick
     # Metal-specific binding numbers (SDL_GPU orders Metal buffers as uniforms, then storage).
     spv_msl = tmp / (stem + ".msl.spv")
-    run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", "-DVICTUS_MSL=1", *defs, str(path), "-o",
+    run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", "-DGAMUT_MSL=1", *defs, str(path), "-o",
          str(spv_msl)])
     msl = run(["spirv-cross", str(spv_msl), "--msl", "--msl-version", "20100", "--msl-decoration-binding"])
     refl = json.loads(run(["spirv-cross", str(spv), "--reflect"]))
@@ -127,14 +127,14 @@ ESSL_REV = 4
 
 
 def essl_for(unit, tmp):
-    """(text, reason): GLSL ES for a graphics unit, compiled from source with VICTUS_ESSL=1."""
+    """(text, reason): GLSL ES for a graphics unit, compiled from source with GAMUT_ESSL=1."""
     stage = STAGES[unit.suffix]
     if stage == "Compute":
         return None, None
     stem = unit.name.replace("#", "_")
     spv = tmp / (stem + ".essl.spv")
     defs = [f"-D{d}" for d in unit.defines]
-    run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", "-DVICTUS_ESSL=1", *defs, str(unit.path),
+    run(["glslangValidator", "-V", "--quiet", "--target-env", "vulkan1.0", "-DGAMUT_ESSL=1", *defs, str(unit.path),
          "-o", str(spv)])
     return essl_from_spirv(spv, stage, tmp, stem)
 
@@ -148,7 +148,7 @@ DXC_VERSION = "1.10.2611"
 
 def dxc_path():
     import os
-    return os.environ.get("VICTUS_DXC") or shutil.which("dxc")
+    return os.environ.get("GAMUT_DXC") or shutil.which("dxc")
 
 
 def dxil_for(unit, tmp):
@@ -229,7 +229,7 @@ def essl_from_spirv(spv, stage, tmp, stem):
     prefix = ESSL_PREFIX[stage]
     header = []
     for t in refl.get("textures", []):
-        # ES 3.00 has no storage buffers: under VICTUS_ESSL shaders read storage slot N through a
+        # ES 3.00 has no storage buffers: under GAMUT_ESSL shaders read storage slot N through a
         # "highp usampler2D vx_storage<N>" that the RHI fills with the buffer's bytes.
         m = re.fullmatch(r"vx_storage(\d+)(_\w*)?", t["name"])
         # GLSL ES uniforms with one name are one uniform across the program, so a vertex and a
@@ -259,7 +259,7 @@ def essl_from_spirv(spv, stage, tmp, stem):
 
 
 # A generated GLSL ES declaration: the optional revision line, then "" or raw-string chunks.
-ESSL_DECL = re.compile(r'\n(?:// essl rev=\d+\n)?const char k_essl_\d+\[\] =(?: "";|\n(?:R"VICTUSMSL\(.*?\)VICTUSMSL"\n?)+;)',
+ESSL_DECL = re.compile(r'\n(?:// essl rev=\d+\n)?const char k_essl_\d+\[\] =(?: "";|\n(?:R"GAMUTMSL\(.*?\)GAMUTMSL"\n?)+;)',
                        re.S)
 
 
@@ -278,7 +278,7 @@ def c_bytes(data):
 def c_string(text):
     # Raw string literal chunks keep MSVC under its string-literal length limit.
     chunks = [text[i:i + 12000] for i in range(0, len(text), 12000)] or [""]
-    return "\n".join(f'R"VICTUSMSL({c})VICTUSMSL"' for c in chunks)
+    return "\n".join(f'R"GAMUTMSL({c})GAMUTMSL"' for c in chunks)
 
 
 def previous_outputs():
@@ -320,7 +320,7 @@ def generate(recompile_all=False):
                   or f"// dxil rev={DXIL_REV}\n" not in previous[s.name][1]]
     if dxil_stale:
         if not dxc_path():
-            sys.exit("dxc not found: run tools/shaders/fetch_dxc.py and set VICTUS_DXC (or put dxc on PATH)")
+            sys.exit("dxc not found: run tools/shaders/fetch_dxc.py and set GAMUT_DXC (or put dxc on PATH)")
         ver = subprocess.run([dxc_path(), "--version"], capture_output=True, text=True).stdout
         if DXC_VERSION not in ver:
             print(f"warning: dxc is not {DXC_VERSION} ({ver.strip()}); DXIL may differ from the committed output")
@@ -387,9 +387,9 @@ def generate(recompile_all=False):
     text = "\n".join([
         "// SPDX-License-Identifier: Apache-2.0",
         "// GENERATED by tools/shaders/compile_shaders.py from engine/render/shaders. Do not edit.",
-        '#include "victus/render/builtin_shaders.hpp"',
+        '#include "gamut/render/builtin_shaders.hpp"',
         "",
-        "namespace victus::render {",
+        "namespace gamut::render {",
         "namespace {",
         *body,
         "const BuiltinShader k_shaders[] = {",
@@ -398,7 +398,7 @@ def generate(recompile_all=False):
         "} // namespace",
         "",
         "std::span<const BuiltinShader> builtin_shaders() noexcept { return k_shaders; }",
-        "} // namespace victus::render",
+        "} // namespace gamut::render",
         "",
     ])
     OUT_CPP.write_text(text, newline="\n")

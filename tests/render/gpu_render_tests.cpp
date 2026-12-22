@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/sprite_batch.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/sprite_batch.hpp"
 
 #include <cstdlib>
 #include <cstring>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 TEST_CASE("gpu: clear and readback") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = *gpu().device;
     auto target = test::make_target(32, 16);
     auto cmd = dev.begin_commands();
@@ -35,7 +35,7 @@ TEST_CASE("gpu: clear and readback") {
 }
 
 TEST_CASE("gpu: sprite batch draws sorted, batched sprites") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     const std::uint32_t W = 128, H = 96;
@@ -93,7 +93,7 @@ TEST_CASE("gpu: sprite batch draws sorted, batched sprites") {
 }
 
 TEST_CASE("gpu: sprite batch shows sRGB textures at their authored colours") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     const std::uint32_t W = 96, H = 32;
@@ -157,7 +157,7 @@ TEST_CASE("gpu: sprite batch shows sRGB textures at their authored colours") {
 }
 
 TEST_CASE("gpu: 3D PBR scene with shadows, sky and culling") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     const std::uint32_t W = 256, H = 160;
@@ -237,7 +237,7 @@ TEST_CASE("gpu: 3D PBR scene with shadows, sky and culling") {
 }
 
 TEST_CASE("gpu: update_mesh rewrites in place while the data fits and regrows when it does not") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto made = ctx.create_mesh(make_cube(), "dyn");
@@ -287,7 +287,7 @@ TEST_CASE("gpu: update_mesh rewrites in place while the data fits and regrows wh
 TEST_CASE("gpu: the device asks only for features Mali-G52-class phones have") {
     // SDL refuses a Vulkan device outright when a requested optional feature is missing; Mali-G52
     // drivers (e.g. Infinix Hot 10S) lack depthClamp and shaderClipDistance, so neither is requested.
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const auto& caps = gpu().ctx->device().capabilities();
     CHECK_FALSE(caps.depth_clamp);
 }

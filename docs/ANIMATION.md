@@ -4,7 +4,7 @@ An animation controller is a state machine that decides which clips an `Animator
 
 Point an `Animator` at a controller with its `controller` field (a path relative to `assets/`, for example `anim/player.vanim`). The controller names clips; they resolve against the Animator's model when it plays, so one controller can drive every model with clips of those names. While a controller is set, the Animator's `clip` field shows the current state, and writing a state name to it (or calling `play`) enters that state.
 
-The 3D and Multiplayer templates ship a complete example, `assets/anim/characters/victus_locomotion.vanim`, shared by both starter characters, Orion and Nova ([CHARACTERS.md](CHARACTERS.md)): a `Locomotion` blend of Idle/Walk/Run by `speed`, a one-shot `Jump` that hands over to a looping `Fall` while `grounded` is false, a `Land` one-shot on touch-down and an `Interact` one-shot from the `interact` trigger. The characters carry 41 clips in all (strafes, sprint, starts and stops, turns, crouch, actions, grip poses and five facial clips; the full list is in [CHARACTERS.md](CHARACTERS.md)), so a project's own controller can use more than the template's seven.
+The 3D and Multiplayer templates ship a complete example, `assets/anim/characters/gamut_locomotion.vanim`, shared by both starter characters, Orion and Nova ([CHARACTERS.md](CHARACTERS.md)): a `Locomotion` blend of Idle/Walk/Run by `speed`, a one-shot `Jump` that hands over to a looping `Fall` while `grounded` is false, a `Land` one-shot on touch-down and an `Interact` one-shot from the `interact` trigger. The characters carry 41 clips in all (strafes, sprint, starts and stops, turns, crouch, actions, grip poses and five facial clips; the full list is in [CHARACTERS.md](CHARACTERS.md)), so a project's own controller can use more than the template's seven.
 
 ## File format
 
@@ -147,11 +147,11 @@ Each event is `{name, clip, state, layer, weight, time}`. `state` and `layer` ar
 
 ## Errors
 
-`victus check` and `victus export` parse every `.vanim` and fail on the first problem in each, naming its element (`transitions[2].conditions[0]: unknown parameter "speeed"`). `victus check` also warns when a controller names a clip the Animator's model lacks, or takes root motion from a node it lacks. At run time a controller that fails to load is logged once and the Animator falls back to playing its `clip` directly; a missing clip is logged once and contributes the rest pose.
+`gamut check` and `gamut export` parse every `.vanim` and fail on the first problem in each, naming its element (`transitions[2].conditions[0]: unknown parameter "speeed"`). `gamut check` also warns when a controller names a clip the Animator's model lacks, or takes root motion from a node it lacks. At run time a controller that fails to load is logged once and the Animator falls back to playing its `clip` directly; a missing clip is logged once and contributes the rest pose.
 
 ## Runtime API
 
-C++ (`victus/animation/animation.hpp`): `AnimationSystem::set_parameter`, `set_trigger`, `reset_trigger`, `parameter`, `controller_status` (state, previous state, fade progress, parameter values, current clip weights), `play` (enters a state by name), `status` (`controlled`, `state`, `normalized_time`), `add_controller`, `reload_controllers` `update_entity(scene, entity, dt)` (advances one Animator only; the editor preview uses it) and `root_motion(scene, entity)` (`RootMotion{active, position, yaw, applied}` of the latest update). `ControllerStatus` lists `root_motion_states` and the resolved `root_node`. Hosts give `AnimationSettings::controllers` a loader; `animation::directory_loader(assets_root)` reads from the project's assets folder.
+C++ (`gamut/animation/animation.hpp`): `AnimationSystem::set_parameter`, `set_trigger`, `reset_trigger`, `parameter`, `controller_status` (state, previous state, fade progress, parameter values, current clip weights), `play` (enters a state by name), `status` (`controlled`, `state`, `normalized_time`), `add_controller`, `reload_controllers` `update_entity(scene, entity, dt)` (advances one Animator only; the editor preview uses it) and `root_motion(scene, entity)` (`RootMotion{active, position, yaw, applied}` of the latest update). `ControllerStatus` lists `root_motion_states` and the resolved `root_node`. Hosts give `AnimationSettings::controllers` a loader; `animation::directory_loader(assets_root)` reads from the project's assets folder.
 
 Luau (on an entity with an `Animator`; all return `false`/`nil` until the animation system has run on the scene and the controller loaded):
 
@@ -223,7 +223,7 @@ An inertial transition (`"blend": "inertial"`, ADR-0262) samples only the destin
 | `sync` | `true`: the layer's looping states take the base layer's normalized time instead of their own (ADR-0160), so a limp or carry upper-body cycle stays in step with locomotion at any speed. One-shot states keep their own clock |
 | `default_state`, `states`, `transitions` | As at the top level. A layer state with no `clip` or blend space is empty: the layer has no influence while it is there, and fades out of and into it blend with the base pose |
 
-Layers cannot declare parameters, nested layers, `root_node` or root-motion states; errors name the element (`layers[0].transitions[1]: unknown state "Shot"`). A trigger consumed by any layer's transition is consumed for all. Nodes outside the mask, and nodes the layer's clips do not animate, keep the pose from the layers below. `victus check` checks layer clips like the base layer's. Unknown mask node names are logged once and ignored. The Studio Animation window's Layers section shows each layer's state, a weight slider and its mask with the weight of every listed bone.
+Layers cannot declare parameters, nested layers, `root_node` or root-motion states; errors name the element (`layers[0].transitions[1]: unknown state "Shot"`). A trigger consumed by any layer's transition is consumed for all. Nodes outside the mask, and nodes the layer's clips do not animate, keep the pose from the layers below. `gamut check` checks layer clips like the base layer's. Unknown mask node names are logged once and ignored. The Studio Animation window's Layers section shows each layer's state, a weight slider and its mask with the weight of every listed bone.
 
 Luau: `entity:set_anim_layer_weight(name, weight)` → `true` when the layer exists, `entity:anim_layer_weight(name)` → number or `nil`, and `entity:anim_controller().layers` → `{{name, blend, weight, effective_weight, state, previous_state, normalized_time, blend_progress}}`. Visual scripts: Set Anim Layer Weight. C++: `AnimationSystem::set_layer_weight`, `layer_weight`, `ControllerStatus::layers`.
 
@@ -288,11 +288,11 @@ result with the original. Rules:
   refused; a clip that animates the node is reported because it overrides the new rest transform.
 - The 21 core starter joints are protected by passing them as `protected_bones`; `force` overrides.
 
-A `SkeletonMigration` is a versioned JSON list of edits (`"format": "victus.skeleton_migration"`)
+A `SkeletonMigration` is a versioned JSON list of edits (`"format": "gamut.skeleton_migration"`)
 that names the layout hash it applies to and refuses any other skeleton:
 
 ```json
-{ "format": "victus.skeleton_migration", "profile": "VictusHumanoid", "from_version": 1, "to_version": 2,
+{ "format": "gamut.skeleton_migration", "profile": "GamutHumanoid", "from_version": 1, "to_version": 2,
   "requires_layout": "9f3c...", "edits": [
     { "op": "add", "bone": "ForeArmRoll.R", "parent": "LowerArm.R", "translation": [0, 0.12, 0],
       "weights_from": "LowerArm.R", "weight_share": 0.5, "weight_start": 0.2, "weight_end": 1 },
@@ -317,12 +317,12 @@ Using migrations:
   (one undo step each) and Reset pose restores every bone. For a socket, IK target or helper,
   "Save transform to model" writes its scene transform as a `move` edit in the next `.vrig`;
   moving a deforming joint is refused because it would change the bind pose.
-- CLI: `victus skeleton <model|orion|nova> [--migration a.vrig,b.vrig] [--deformation] [--json]`
+- CLI: `gamut skeleton <model|orion|nova> [--migration a.vrig,b.vrig] [--deformation] [--json]`
   prints the bone tree, applies migrations and reports compatibility (exit 1 when broken).
 
 ## Reference rigs
 
-`assets/reference_rigs.hpp` (ADR-0207) builds test rigs in code: `make_reference_rig(ReferenceRig::Quadruped)` (a 38-joint creature with a seven-joint tail, jaw, ears, four legs and a jiggle belly; clips Walk, Sit, Shake) and `ReferenceRig::Mech` (a 13-joint loader whose parts are each rigid on one joint; clips Work, Spin). `complex_humanoid_extension()` returns the 19 bone edits that turn Orion or Nova into a more complex humanoid without changing existing deformation. `victus skeleton quadruped --deformation` inspects them like any model.
+`assets/reference_rigs.hpp` (ADR-0207) builds test rigs in code: `make_reference_rig(ReferenceRig::Quadruped)` (a 38-joint creature with a seven-joint tail, jaw, ears, four legs and a jiggle belly; clips Walk, Sit, Shake) and `ReferenceRig::Mech` (a 13-joint loader whose parts are each rigid on one joint; clips Work, Spin). `complex_humanoid_extension()` returns the 19 bone edits that turn Orion or Nova into a more complex humanoid without changing existing deformation. `gamut skeleton quadruped --deformation` inspects them like any model.
 
 They are what the deformation tests run on. `gpu_rig_deformation_tests` draws each pose GPU-skinned with linear and dual quaternion palettes and compares the image with the same pose skinned on the CPU and drawn as a static mesh; on Vulkan and GLES the images match pixel for pixel. Measured on them:
 
@@ -387,9 +387,9 @@ Set an Animator's `clip_source` to another model to play that model's clips on t
 
 Bones are matched by name: exact names first, then names compared without a namespace prefix (`mixamorig:`, `Armature|`), case, underscores, dots, dashes or spaces, so `mixamorig:Left_Arm` drives `LeftArm`. For every matched bone the clip's change of world-space rotation from the rest pose is applied to the target bone's own rest, so rigs whose bones point along different axes, or that sit under an extra rotated `Armature` node, still move the same way. Only the root bone (the first matched bone whose source moves) is translated, with its travel scaled by the ratio of the two rigs' root heights; every other bone keeps the target's own lengths. Bones with no match keep their rest pose.
 
-The [VICTUS Library](../library/README.md) (ADR-0279) ships 302 CC0 clips on the VICTUS humanoid skeleton in five GLB packs (interaction and doors, reactions, combat, locomotion, emotes); install one from the Asset Store and use it as a `clip_source`.
+The [Gamut Library](../library/README.md) (ADR-0279) ships 302 CC0 clips on the Gamut humanoid skeleton in five GLB packs (interaction and doors, reactions, combat, locomotion, emotes); install one from the Asset Store and use it as a `clip_source`.
 
-Rest poses should be similar (both T-pose or both A-pose); there is no automatic pose correction, no IK for foot contact (add an `IKConstraint`) and no bone-map editor yet. `victus check` warns when no bone of the clip source matches the model. C++: `victus/animation/retarget.hpp` (`map_bones`, `retarget_clip`, `retarget_set`, `RetargetOptions::bone_map` for explicit mappings).
+Rest poses should be similar (both T-pose or both A-pose); there is no automatic pose correction, no IK for foot contact (add an `IKConstraint`) and no bone-map editor yet. `gamut check` warns when no bone of the clip source matches the model. C++: `gamut/animation/retarget.hpp` (`map_bones`, `retarget_clip`, `retarget_set`, `RetargetOptions::bone_map` for explicit mappings).
 
 ## Morph targets
 
@@ -453,7 +453,7 @@ A corrective is a morph target whose weight follows one joint's angle (ADR-0220)
 - Without `morph`, the shapes are baked: `steps` (1 to 8) shapes named `Corrective.<joint>.<degrees>` are keyed evenly from `start_degrees` to `degrees`, each making LBS match `target` (`dual_quaternion`) exactly at its key, and they cross-fade in between.
 - With `morph`, an existing shape key (for example one sculpted in Blender) is driven from 0 at `start_degrees` to 1 at `degrees`.
 
-The renderer evaluates the drivers from the posed skeleton every frame and adds them to the mesh's morph weights, so animation, IK and Studio poses all trigger them. Studio: select the character, pick a joint in the Skeleton card and use Corrective shape > Bake corrective. CLI: `victus skeleton orion --corrective LowerArm.R:y:150` bakes on a copy and prints the collapsed triangles with LBS, LBS plus corrective and DQS. Morphing runs on the CPU over the whole mesh while a weight changes (see ADR-0220 for the measured cost).
+The renderer evaluates the drivers from the posed skeleton every frame and adds them to the mesh's morph weights, so animation, IK and Studio poses all trigger them. Studio: select the character, pick a joint in the Skeleton card and use Corrective shape > Bake corrective. CLI: `gamut skeleton orion --corrective LowerArm.R:y:150` bakes on a copy and prints the collapsed triangles with LBS, LBS plus corrective and DQS. Morphing runs on the CPU over the whole mesh while a weight changes (see ADR-0220 for the measured cost).
 
 ## Skeleton LOD
 
@@ -499,12 +499,12 @@ a fist in a cutscene, or pose hands in the editor without authoring finger clips
 | `thumb`, `index`, `middle`, `ring`, `pinky` | custom curl per finger: 0 straight, 1 fully closed (up to 1.25) |
 | `spread` | custom knuckle spread: -1 together, 0 rest, 1 fanned out |
 
-It works on any rig whose finger joints are named `Thumb1.L` ... `Pinky3.R` (the VICTUS humanoid,
+It works on any rig whose finger joints are named `Thumb1.L` ... `Pinky3.R` (the Gamut humanoid,
 so Orion, Nova and both mannequins). The bend axes come from the rest pose: fingers curl toward the
 palm about the axis across each bone and spread about the palm normal, so presets look the same on
 every character. The pose is applied inside the Animator after the controller, layers and twist
 drivers and before skeleton LOD and IK. In C++, `animation::build_hand_rig` and
-`animation::apply_hand_shape` (`victus/animation/hand_pose.hpp`) pose a hand in any `NodePose`
+`animation::apply_hand_shape` (`gamut/animation/hand_pose.hpp`) pose a hand in any `NodePose`
 buffer, for tools and procedural animation.
 
 Scripts drive it directly; each call adds a HandPose to the entity's Animator (or the first one below
@@ -542,7 +542,7 @@ Lengths move the joints (after the controller, layers, twist drivers and hand po
 skeleton LOD and IK, so every clip, IK target and hand pose still fits). Girth is a skin-only scale
 per joint that the renderer applies in the skinning palette: it is not inherited, so a thicker
 thigh does not inflate the foot and a sword in `Socket.Hand.R` keeps its size. It works on any rig
-with the VICTUS humanoid joint names. A neutral or disabled shape costs nothing.
+with the Gamut humanoid joint names. A neutral or disabled shape costs nothing.
 
 ```lua
 self.entity:set_body("heroic")
@@ -553,7 +553,7 @@ local b = self.entity:body()                                               -- { 
 ```
 
 In C++, `animation::build_body_rig` and `animation::apply_body_shape`
-(`victus/animation/body_shape.hpp`) reshape any `NodePose` buffer and return the skin scales.
+(`gamut/animation/body_shape.hpp`) reshape any `NodePose` buffer and return the skin scales.
 
 ## Eyes
 
@@ -663,6 +663,6 @@ Disabling the component hands the character back to its clip or controller.
 
 ## Editor
 
-Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `victus_editor <project> --select <entity> --show animation-preview` opens it from the command line.
+Window > Animation opens the Animation window for the selected entity's Animator. It shows the controller path, the states (the current one highlighted with its normalized time; click one to enter it), the previous state and fade progress during a cross-fade, the current clip weights as bars (missing clips flagged) and a control per parameter: float sliders spanning the blend thresholds, int drags, bool checkboxes and trigger buttons. Preview runs the controller on the edit scene through `AnimationSystem::update_entity`; Pause and Restart control it, End Preview restores the Animator and the skeleton transforms. A preview is ended (and restored) before saving, autosave skips while one runs, and play mode, scene switches and closing the project end it. Root-motion states are tagged `[root motion]`, and the window shows the root node and how far it moves per frame. Controller edits hot reload into the preview. `gamut_editor <project> --select <entity> --show animation-preview` opens it from the command line.
 
-The window's Edit tab (ADR-0488) edits the controller itself: states, blend spaces and their points, transitions with fade, exit time and conditions, and parameters. It uses the operations in `victus/animation/controller_edit.hpp`, which keep names and indices consistent on rename and delete and refuse edits that would make the controller invalid. Edits have their own undo history. Save refuses a controller that would not load, writes the file, and reloads it in the preview and the play session. `--show animation-edit` opens the tab.
+The window's Edit tab (ADR-0488) edits the controller itself: states, blend spaces and their points, transitions with fade, exit time and conditions, and parameters. It uses the operations in `gamut/animation/controller_edit.hpp`, which keep names and indices consistent on rename and delete and refuse edits that would make the controller invalid. Edits have their own undo history. Save refuses a controller that would not load, writes the file, and reloads it in the preview and the play session. `--show animation-edit` opens the tab.

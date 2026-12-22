@@ -1,5 +1,5 @@
 # Weekly workflow-action updates, grouped to keep the PR count low. C++ dependencies are pinned by hash in
-# cmake/VictusDependencies.cmake and updated deliberately with tools/deps/victus_deps.py (see CONTRIBUTING.md).
+# cmake/GamutDependencies.cmake and updated deliberately with tools/deps/gamut_deps.py (see CONTRIBUTING.md).
 # The cooldown holds new releases back for a few days so compromised versions are usually pulled first.
 version: 2
 updates:

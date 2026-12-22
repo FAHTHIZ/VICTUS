@@ -4,13 +4,13 @@
 // (three elements per item, items are elements), stacked by UiLayout columns.
 #include "bench_harness.hpp"
 
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
 
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

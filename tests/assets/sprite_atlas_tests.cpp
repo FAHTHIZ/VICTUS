@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Building packed sprite atlases from loose images (ADR-0496).
-#include "victus/assets/sprite_atlas.hpp"
+#include "gamut/assets/sprite_atlas.hpp"
 
 #include <doctest.h>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

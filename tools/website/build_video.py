@@ -80,7 +80,7 @@ def main():
     silent = stem.with_name(stem.name + "_silent.mp4")
     env = dict(os.environ)
     if "assets" in spec:  # the folder `import` reads from (ADR-0490), relative to the repository
-        env["VICTUS_DEMO_ASSETS"] = str((repo / spec["assets"]).resolve())
+        env["GAMUT_DEMO_ASSETS"] = str((repo / spec["assets"]).resolve())
     size = [str(spec.get("width", 1280)), str(spec.get("height", 720))]
     subprocess.run([str(repo / "tools/website/record_demo.sh"), str(demo), str(silent), spec.get("template", "2d")] + size,
                    check=True, env=env)

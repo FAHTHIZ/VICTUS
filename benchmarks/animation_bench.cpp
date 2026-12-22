@@ -12,20 +12,20 @@
 // reference for the vertex shader's work).
 #include "bench_harness.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <cmath>
 #include <memory>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using math::Quat;
 
 namespace {

@@ -3,15 +3,15 @@
 // validation, glTF export -> import round trip, importer details and the database provider.
 #include "doctest.h"
 #include "skinned_model.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -111,7 +111,7 @@ TEST_CASE("assets: cooked model v2 keeps skins and animations and rejects bad re
 }
 
 TEST_CASE("assets: glTF export -> import round trip with skins and animations") {
-    TempDir dir("victus_skin_rt");
+    TempDir dir("gamut_skin_rt");
     const CookedModel model = test::make_skinned_column();
     const fs::Path file = dir.path / "column.gltf";
     REQUIRE(export_gltf(model, file).ok());
@@ -145,7 +145,7 @@ TEST_CASE("assets: glTF export -> import round trip with skins and animations") 
 }
 
 TEST_CASE("assets: importer rejects dangling joints and renders over-indexed skins unskinned") {
-    TempDir dir("victus_skin_bad");
+    TempDir dir("gamut_skin_bad");
     auto text = export_gltf_json(test::make_skinned_column());
     REQUIRE(text.ok());
     auto with_joints = [&](std::initializer_list<int> joints) {
@@ -175,7 +175,7 @@ TEST_CASE("assets: importer rejects dangling joints and renders over-indexed ski
 }
 
 TEST_CASE("assets: database animation provider serves imported clips") {
-    TempDir dir("victus_skin_db");
+    TempDir dir("gamut_skin_db");
     std::filesystem::create_directories(dir.path / "assets" / "models");
     REQUIRE(export_gltf(test::make_skinned_column(), dir.path / "assets" / "models" / "column.gltf").ok());
     auto db = AssetDatabase::open(dir.path);
@@ -242,7 +242,7 @@ TEST_CASE("assets: the clip list renames, splits and skips clips on import (ADR-
 }
 
 TEST_CASE("assets: the database re-imports a model with its clip list (ADR-0574)") {
-    TempDir dir("victus_clip_db");
+    TempDir dir("gamut_clip_db");
     std::filesystem::create_directories(dir.path / "assets" / "models");
     REQUIRE(export_gltf(test::make_skinned_column(), dir.path / "assets" / "models" / "column.gltf").ok());
     auto db = AssetDatabase::open(dir.path);

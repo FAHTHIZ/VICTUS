@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- physics ----
@@ -502,4 +502,4 @@ int entity_set_wind(lua_State* L) {
     return 0;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

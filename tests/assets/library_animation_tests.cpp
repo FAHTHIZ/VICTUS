@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// First-party VICTUS Library animation packs (ADR-0279, library/animations): every pack imports
-// cleanly, carries the VictusHumanoid skeleton and its clip metadata, and every clip retargets
+// First-party Gamut Library animation packs (ADR-0279, library/animations): every pack imports
+// cleanly, carries the GamutHumanoid skeleton and its clip metadata, and every clip retargets
 // onto the Orion starter character by bone name (ADR-0075) with finite, grounded poses.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/animation/retarget.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/project/characters.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/retarget.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/project/characters.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <set>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
 const char* kPacks[] = {"interaction", "reactions", "combat", "locomotion", "emotes"};
 
-fs::Path library_dir() { return fs::Path(VICTUS_SOURCE_DIR) / "library"; }
+fs::Path library_dir() { return fs::Path(GAMUT_SOURCE_DIR) / "library"; }
 
 // World positions of every node of `set` in `pose`.
 std::vector<math::Vec3> world_positions(const animation::AnimationSet& set, const std::vector<animation::NodePose>& pose) {
@@ -62,12 +62,12 @@ TEST_CASE("library animations: packs import, share the humanoid skeleton and ret
     std::set<std::string> names;
     for (const char* pack : kPacks) {
         INFO(pack);
-        const auto path = library_dir() / (std::string("animations/victus_anim_") + pack + ".glb");
+        const auto path = library_dir() / (std::string("animations/gamut_anim_") + pack + ".glb");
         assets::ImportResult result;
         auto model = assets::import_gltf(path, {}, library_dir(), &result);
         REQUIRE(model.ok());
         for (const auto& w : result.warnings) MESSAGE(w);
-        CHECK(model->meshes.size() == 3); // VICTUS Puppet: shell, joints, accent
+        CHECK(model->meshes.size() == 3); // Gamut Puppet: shell, joints, accent
         const auto source = assets::make_animation_set(*model);
         CHECK(source.clips.size() >= 40);
         total += source.clips.size();
@@ -75,7 +75,7 @@ TEST_CASE("library animations: packs import, share the humanoid skeleton and ret
         animation::RetargetReport report;
         auto merged = animation::retarget_set(source, target, {}, &report);
         REQUIRE(merged);
-        CHECK(report.mapped_bones >= 60); // every VictusHumanoid joint maps by name
+        CHECK(report.mapped_bones >= 60); // every GamutHumanoid joint maps by name
         for (const auto& clip : source.clips) {
             INFO(clip.name);
             CHECK(names.insert(clip.name).second); // clip names unique across the library

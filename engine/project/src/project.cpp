@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/project/project.hpp"
-#include "victus/project/vcs.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/project/vcs.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/script/api.hpp"
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/script/api.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,13 +13,13 @@
 #include <filesystem>
 #include <system_error>
 
-namespace victus::project {
+namespace gamut::project {
 
 using json::Value;
 namespace sfs = std::filesystem;
 
 const migration::Format& project_format() {
-    static const migration::Format format("victus.project", kProjectFormatVersion);
+    static const migration::Format format("gamut.project", kProjectFormatVersion);
     return format;
 }
 
@@ -28,7 +28,7 @@ Status bad(std::string message) { return make_error(ErrorCode::ParseError, std::
 
 Value settings_to_json(const ProjectSettings& s) {
     Value v = s.extra.is_object() ? s.extra : Value::object();
-    v.set("format", "victus.project");
+    v.set("format", "gamut.project");
     v.set("version", kProjectFormatVersion);
     v.set("name", s.name);
     v.set("startup_scene", s.startup_scene);
@@ -157,7 +157,7 @@ Status validate_physics_layer_name(const ProjectSettings& s, int layer, std::str
 namespace {
 
 Status settings_from_json(const Value& source, ProjectSettings& s) {
-    if (source["format"].as_string_or("") != "victus.project") return bad("not a victus.project file");
+    if (source["format"].as_string_or("") != "gamut.project") return bad("not a gamut.project file");
     Value v = source;
     if (auto report = project_format().upgrade(v); !report) return std::move(report).error();
     s.name = v["name"].as_string_or("Untitled");
@@ -304,12 +304,12 @@ std::string path_to_utf8(const fs::Path& p) {
 }
 
 constexpr std::string_view kGitIgnore =
-    "# VICTUS: derived data, safe to delete\n/.victus/\n/build/\n# previous save generations and damaged copies\n.*.vbak*\n.*.damaged\n.*.tmp*\n";
+    "# GAMUT: derived data, safe to delete\n/.gamut/\n/build/\n# previous save generations and damaged copies\n.*.vbak*\n.*.damaged\n.*.tmp*\n";
 
 // VS Code with luau-lsp (ADR-0434): the engine API as a definition file, the settings that load it
 // and the extension recommendation. Existing settings files are left alone.
 constexpr std::string_view kVsCodeSettings = R"({
-    "luau-lsp.types.definitionFiles": ["victus.d.luau"],
+    "luau-lsp.types.definitionFiles": ["gamut.d.luau"],
     "luau-lsp.types.roblox": false,
     "luau-lsp.platform.type": "standard",
     "luau-lsp.sourcemap.enabled": false,
@@ -323,11 +323,11 @@ constexpr std::string_view kVsCodeExtensions = R"({
 
 std::string readme(std::string_view name, std::string_view template_name) {
     return std::string("# ") + std::string(name) +
-           "\n\nCreated with VICTUS from the " + std::string(template_name) +
-           " template.\n\n- `victus.project` - project settings\n- `assets/` - source assets (each with a `.meta` file; "
+           "\n\nCreated with Gamut from the " + std::string(template_name) +
+           " template.\n\n- `gamut.project` - project settings\n- `assets/` - source assets (each with a `.meta` file; "
            "commit both)\n- `assets/scripts/` - Luau gameplay scripts, hot reloaded while playing in the editor\n"
-           "- `scenes/` - scenes (`.vscene`, JSON)\n- `.victus/` - import cache and development save games, safe to delete\n\n"
-           "Open the folder in the VICTUS editor, or run `victus run <this folder>`.\n";
+           "- `scenes/` - scenes (`.vscene`, JSON)\n- `.gamut/` - import cache and development save games, safe to delete\n\n"
+           "Open the folder in the Gamut editor, or run `gamut run <this folder>`.\n";
 }
 } // namespace
 
@@ -360,23 +360,23 @@ Result<Project> Project::create(const fs::Path& directory, std::string_view name
 
     register_components();
     scene::Scene starter;
-    VICTUS_TRY_STATUS(build_template_scene(template_id, starter, options));
+    GAMUT_TRY_STATUS(build_template_scene(template_id, starter, options));
     for (const TemplateFile& f : template_files(template_id, options)) {
         auto path = p.resolve(f.path);
         if (!path) return std::move(path).error();
         sfs::create_directories(path->parent_path(), ec);
         if (ec) return make_error(ErrorCode::IoError, "cannot create " + path->parent_path().string() + ": " + ec.message());
-        VICTUS_TRY_STATUS(fs::write_text_atomic(*path, f.content));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(*path, f.content));
     }
     starter.name = "Main";
     auto scene_path = p.resolve(p.settings_.startup_scene);
     if (!scene_path) return std::move(scene_path).error();
-    VICTUS_TRY_STATUS(starter.save_file(*scene_path));
-    VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / ".gitignore", kGitIgnore));
+    GAMUT_TRY_STATUS(starter.save_file(*scene_path));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(p.root_ / ".gitignore", kGitIgnore));
     if (auto attributes = ensure_gitattributes(p.root_); !attributes) return std::move(attributes).error(); // ADR-0578
-    VICTUS_TRY_STATUS(fs::write_text_atomic(p.root_ / "README.md", readme(name, it->display_name)));
-    VICTUS_TRY_STATUS(write_script_editor_support(p.root_));
-    VICTUS_TRY_STATUS(p.save());
+    GAMUT_TRY_STATUS(fs::write_text_atomic(p.root_ / "README.md", readme(name, it->display_name)));
+    GAMUT_TRY_STATUS(write_script_editor_support(p.root_));
+    GAMUT_TRY_STATUS(p.save());
     return p;
 }
 
@@ -385,14 +385,14 @@ Status write_script_editor_support(const fs::Path& root) {
     if (!api) return std::move(api).error();
     auto defs = script::luau_definitions(*api);
     if (!defs) return std::move(defs).error();
-    VICTUS_TRY_STATUS(fs::write_text_atomic(root / std::string(kLuauDefinitionsFile), *defs));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(root / std::string(kLuauDefinitionsFile), *defs));
     std::error_code ec;
     sfs::create_directories(root / ".vscode", ec);
     if (ec) return make_error(ErrorCode::IoError, "cannot create .vscode: " + ec.message());
     if (!sfs::exists(root / ".vscode" / "settings.json", ec))
-        VICTUS_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "settings.json", kVsCodeSettings));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "settings.json", kVsCodeSettings));
     if (!sfs::exists(root / ".vscode" / "extensions.json", ec))
-        VICTUS_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "extensions.json", kVsCodeExtensions));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(root / ".vscode" / "extensions.json", kVsCodeExtensions));
     return {};
 }
 
@@ -400,21 +400,21 @@ Result<Project> Project::open(const fs::Path& path) {
     std::error_code ec;
     fs::Path root = path;
     if (path.filename() == kProjectFileName && fs::exists(path)) root = path.parent_path();
-    if (!is_project_dir(root)) return make_error(ErrorCode::NotFound, "no victus.project in " + root.string());
-    auto text = fs::read_with_recovery(root / kProjectFileName, json::document_validator("victus.project"),
+    if (!is_project_dir(root)) return make_error(ErrorCode::NotFound, "no gamut.project in " + root.string());
+    auto text = fs::read_with_recovery(root / kProjectFileName, json::document_validator("gamut.project"),
                                        fs::kDefaultHistory, 1u << 20);
     if (!text) return std::move(text).error();
     auto doc = json::parse(text->bytes);
-    if (!doc) return make_error(ErrorCode::ParseError, "victus.project: " + doc.error().message);
+    if (!doc) return make_error(ErrorCode::ParseError, "gamut.project: " + doc.error().message);
     Project p;
     p.root_ = sfs::absolute(root, ec).lexically_normal();
-    VICTUS_TRY_STATUS(settings_from_json(*doc, p.settings_));
+    GAMUT_TRY_STATUS(settings_from_json(*doc, p.settings_));
     return p;
 }
 
 Status Project::save() const {
     return fs::write_safely(file(), json::stringify(settings_to_json(settings_)) + "\n",
-                            {.validate = json::document_validator("victus.project")});
+                            {.validate = json::document_validator("gamut.project")});
 }
 
 Result<fs::Path> Project::resolve(std::string_view rel) const { return fs::resolve_under(root_, rel); }
@@ -515,7 +515,7 @@ Result<process::LaunchOptions> bridge_launch(const Project& project, std::string
     const Value* bridges = project.settings().extra.find("bridges");
     const Value* entry = bridges && bridges->is_object() ? bridges->find(name) : nullptr;
     if (!entry || !entry->is_object())
-        return make_error(ErrorCode::NotFound, std::format("the project has no bridge named '{}' (\"bridges\" in victus.project)", name));
+        return make_error(ErrorCode::NotFound, std::format("the project has no bridge named '{}' (\"bridges\" in gamut.project)", name));
     const Value* command = entry->find("command");
     if (!command || !command->is_array() || command->as_array().empty())
         return make_error(ErrorCode::InvalidArgument, std::format("bridge '{}': \"command\" must be a non-empty array of strings", name));
@@ -542,4 +542,4 @@ Result<process::LaunchOptions> bridge_launch(const Project& project, std::string
     return o;
 }
 
-} // namespace victus::project
+} // namespace gamut::project

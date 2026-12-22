@@ -1,9 +1,9 @@
-#include "victus/core/engine_clock.hpp"
+#include "gamut/core/engine_clock.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace victus::core {
+namespace gamut::core {
 EngineClock::EngineClock(const double fixed_step_seconds, const std::uint32_t max_steps_per_advance)
     : fixed_step_seconds_(fixed_step_seconds), max_steps_per_advance_(max_steps_per_advance) {
     if (!std::isfinite(fixed_step_seconds_) || fixed_step_seconds_ <= 0.0)
@@ -34,4 +34,4 @@ ClockAdvance EngineClock::advance(const Clock::time_point now) noexcept {
     }
     return {steps, accumulator_seconds_ / fixed_step_seconds_, dropped};
 }
-} // namespace victus::core
+} // namespace gamut::core

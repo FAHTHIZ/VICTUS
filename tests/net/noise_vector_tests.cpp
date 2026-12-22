@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The noise-c build VICTUS ships (cmake victus_fetch_noise_c: reference backends, portable p448,
-// VICTUS's random hook) reproduces the published Noise test vector for the exact protocol the
+// The noise-c build Gamut ships (cmake gamut_fetch_noise_c: reference backends, portable p448,
+// Gamut's random hook) reproduces the published Noise test vector for the exact protocol the
 // secure transport uses, Noise_NX_25519_ChaChaPoly_BLAKE2b (cacophony vectors, ADR-0467). A wrong
 // backend, a miscompiled primitive or a changed pin fails here on every platform CI builds.
 #include "doctest.h"

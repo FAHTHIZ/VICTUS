@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// File > Export Game: packages the project into a folder that runs without VICTUS
-// (player::export_game, the same as `victus export`), on a worker thread.
-#include "victus/editor/editor.hpp"
+// File > Export Game: packages the project into a folder that runs without Gamut
+// (player::export_game, the same as `gamut export`), on a worker thread.
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/ui/style.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -13,7 +13,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 namespace sfs = std::filesystem;
@@ -128,7 +128,7 @@ void Editor::draw_export_dialog() {
     constexpr const char* kHostOs = "Linux computers";
     constexpr const char* kStart = "players run the program inside";
 #endif
-    ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on %s without VICTUS installed: share "
+    ImGui::TextColored(tk::kTextMuted, "Builds a folder with your game in it. It runs on %s without Gamut installed: share "
                                        "the whole folder (zip it first), then %s. For other systems, export on that system.",
                        kHostOs, kStart);
     ImGui::PopTextWrapPos();
@@ -246,4 +246,4 @@ void Editor::draw_export_dialog() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

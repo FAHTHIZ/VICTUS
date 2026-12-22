@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// SDL_GPU implementation of the VICTUS RHI.
-#include "victus/rhi/rhi.hpp"
+// SDL_GPU implementation of the Gamut RHI.
+#include "gamut/rhi/rhi.hpp"
 
 #include "rhi_gles.hpp"
 #include "rhi_slotmap.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/platform/platform.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <SDL3/SDL.h>
 
 // GPU pass timestamps arrived with SDL 3.6 (preview 3.5.2, ADR-0500).
 #if SDL_VERSION_ATLEAST(3, 5, 2)
-#define VICTUS_SDL_GPU_TIMESTAMPS 1
+#define GAMUT_SDL_GPU_TIMESTAMPS 1
 #else
-#define VICTUS_SDL_GPU_TIMESTAMPS 0
+#define GAMUT_SDL_GPU_TIMESTAMPS 0
 #endif
 
 #include <algorithm>
@@ -25,7 +25,7 @@
 #include <deque>
 #include <format>
 
-namespace victus::rhi {
+namespace gamut::rhi {
 
 const char* to_string(Backend b) noexcept {
     switch (b) {
@@ -281,7 +281,7 @@ struct Device::Impl {
     std::uint32_t upload_size{0};
     SDL_GPUShaderFormat formats{0};
     std::vector<SDL_Window*> windows;
-    // Headless swapchain (VICTUS_HEADLESS_GPU=1): GPU hosts whose driver cannot present to a
+    // Headless swapchain (GAMUT_HEADLESS_GPU=1): GPU hosts whose driver cannot present to a
     // window surface (cloud T4s without nvidia-modeset) render into an internal colour target
     // per window instead; presentation is a no-op and captures read the player frame as usual.
     struct HeadlessTarget {
@@ -371,7 +371,7 @@ struct Device::Impl {
             return b;
         }
         constexpr Uint32 size = kMaxTimedPassesPerCommandBuffer * 16;
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
         SDL_GPUBufferCreateInfo bi{};
         bi.usage = SDL_GPU_BUFFERUSAGE_QUERY;
         bi.size = size;
@@ -382,7 +382,7 @@ struct Device::Impl {
         SDL_GPUTransferBufferCreateInfo ti{SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, size, 0};
         SDL_GPUTransferBuffer* t = q ? SDL_CreateGPUTransferBuffer(dev, &ti) : nullptr;
         if (!q || !t) {
-            VICTUS_LOG_WARN("rhi", "GPU timing disabled: query buffer creation failed ({})", SDL_GetError());
+            GAMUT_LOG_WARN("rhi", "GPU timing disabled: query buffer creation failed ({})", SDL_GetError());
             if (q) SDL_ReleaseGPUBuffer(dev, q);
             timing = false;
             return nullptr;
@@ -400,7 +400,7 @@ namespace {
 
 bool wants_gles(const DeviceDesc& desc) {
     if (desc.preferred_driver == "gles") return true;
-    const char* env = SDL_getenv("VICTUS_GPU_DRIVER");
+    const char* env = SDL_getenv("GAMUT_GPU_DRIVER");
     return desc.preferred_driver.empty() && env && std::string_view(env) == "gles";
 }
 
@@ -427,22 +427,22 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         auto fallback = create(gles);
         if (!fallback)
             return make_error(ErrorCode::DeviceError, std::format("{}; OpenGL ES fallback failed: {}", device.error().message, fallback.error().message));
-        VICTUS_LOG_WARN("rhi", "{}; running on OpenGL ES 3.0 without compute", device.error().message);
+        GAMUT_LOG_WARN("rhi", "{}; running on OpenGL ES 3.0 without compute", device.error().message);
         return fallback;
     }
     // DXIL (ADR-0466) is offered only when Direct3D 12 is asked for (preferred_driver or the
-    // SDL_GPU_DRIVER hint) or, with VICTUS_GPU_D3D12_FALLBACK=1, when no Vulkan/Metal device exists: SDL tries D3D12 before Vulkan,
+    // SDL_GPU_DRIVER hint) or, with GAMUT_GPU_D3D12_FALLBACK=1, when no Vulkan/Metal device exists: SDL tries D3D12 before Vulkan,
     // so offering DXIL unconditionally would silently move every Windows user off the
     // validated Vulkan path.
-    // VICTUS_GPU_DRIVER names the SDL_GPU driver ("vulkan", "direct3d12", "metal") like it
+    // GAMUT_GPU_DRIVER names the SDL_GPU driver ("vulkan", "direct3d12", "metal") like it
     // already selects "gles" above.
     std::string driver_name = desc.preferred_driver;
-    if (const char* env = SDL_getenv("VICTUS_GPU_DRIVER"); driver_name.empty() && env && *env) driver_name = env;
+    if (const char* env = SDL_getenv("GAMUT_GPU_DRIVER"); driver_name.empty() && env && *env) driver_name = env;
     const char* driver_hint = SDL_getenv("SDL_GPU_DRIVER");
     const bool want_d3d12 = driver_name == "direct3d12" || (driver_name.empty() && driver_hint && std::string_view(driver_hint) == "direct3d12");
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
     bool dxil = want_d3d12;
-    // Optional Vulkan features are relaxed for Android coverage. VICTUS shaders never write
+    // Optional Vulkan features are relaxed for Android coverage. Gamut shaders never write
     // gl_ClipDistance or draw indirect with a first instance, and no pipeline uses depth clamping by
     // default, so those are always off: Mali-G52-class drivers lack depthClamp and shaderClipDistance,
     // and SDL refuses such devices outright while the features are requested. Anisotropic filtering
@@ -490,7 +490,7 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         SDL_DestroyProperties(props);
         return d;
     };
-    const char* no_fp16 = SDL_getenv("VICTUS_NO_FP16");
+    const char* no_fp16 = SDL_getenv("GAMUT_NO_FP16");
     bool fp16 = desc.shader_float16 && !(no_fp16 && *no_fp16 && std::string_view(no_fp16) != "0");
 #ifndef SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER
     fp16 = false; // SDL older than 3.4: no way to enable optional Vulkan features
@@ -506,10 +506,10 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
         anisotropy = false;
         dev = try_create(false, false);
         // Last resort: a Windows machine without a Vulkan driver can still run on D3D12, but only
-        // when VICTUS_GPU_D3D12_FALLBACK=1. D3D12 has not passed the GPU suite yet (the first
+        // when GAMUT_GPU_D3D12_FALLBACK=1. D3D12 has not passed the GPU suite yet (the first
         // WARP runs crashed in the first draw test), so an implicit fallback turned a clean "no GPU
         // device" error into a crash (ADR-0483).
-        const char* d3d12_fallback = SDL_getenv("VICTUS_GPU_D3D12_FALLBACK");
+        const char* d3d12_fallback = SDL_getenv("GAMUT_GPU_D3D12_FALLBACK");
         const bool allow_fallback = d3d12_fallback && *d3d12_fallback && std::string_view(d3d12_fallback) != "0";
         if (!dev && !dxil && allow_fallback && driver_name.empty() && !(driver_hint && *driver_hint)) {
             dxil = true;
@@ -519,10 +519,10 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
                 anisotropy = false;
                 dev = try_create(false, false);
             }
-            if (dev) VICTUS_LOG_WARN("rhi", "no Vulkan/Metal device ({}); using {}", first, SDL_GetGPUDeviceDriver(dev));
+            if (dev) GAMUT_LOG_WARN("rhi", "no Vulkan/Metal device ({}); using {}", first, SDL_GetGPUDeviceDriver(dev));
         }
         if (!dev) return make_error(ErrorCode::DeviceError, std::format("no compatible GPU device: {}", first));
-        if (!anisotropy) VICTUS_LOG_WARN("rhi", "GPU device created without anisotropic filtering ({})", first);
+        if (!anisotropy) GAMUT_LOG_WARN("rhi", "GPU device created without anisotropic filtering ({})", first);
     }
     if (dxil) formats |= SDL_GPU_SHADERFORMAT_DXIL;
 
@@ -554,16 +554,16 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
     const char* name = SDL_GetStringProperty(info, SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr);
     const char* drv = SDL_GetStringProperty(info, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, nullptr);
     if (name) caps.driver_name = std::format("{} ({}{}{})", driver, name, drv ? ", " : "", drv ? drv : "");
-    VICTUS_LOG_INFO("rhi", "GPU device: {} msaa<={} bc={} astc={} fp16={}", caps.driver_name, caps.max_msaa, caps.bc_compression,
+    GAMUT_LOG_INFO("rhi", "GPU device: {} msaa<={} bc={} astc={} fp16={}", caps.driver_name, caps.max_msaa, caps.bc_compression,
                     caps.astc_compression, caps.shader_float16);
     device->impl_->timed_passes = &device->stats_.gpu_timed_passes;
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
     device->impl_->ns_per_tick = SDL_GetGPUTimestampFrequency(dev);
 #endif
-    if (const char* t = SDL_getenv("VICTUS_GPU_TIMING"); t && *t && std::string_view(t) != "0") {
-        if (!device->set_gpu_timing(true)) VICTUS_LOG_WARN("rhi", "VICTUS_GPU_TIMING ignored: this build or device has no GPU timestamps");
+    if (const char* t = SDL_getenv("GAMUT_GPU_TIMING"); t && *t && std::string_view(t) != "0") {
+        if (!device->set_gpu_timing(true)) GAMUT_LOG_WARN("rhi", "GAMUT_GPU_TIMING ignored: this build or device has no GPU timestamps");
     }
-    if (const char* fail = desc.env_fault_injection ? SDL_getenv("VICTUS_GPU_FAIL") : nullptr; fail && *fail) {
+    if (const char* fail = desc.env_fault_injection ? SDL_getenv("GAMUT_GPU_FAIL") : nullptr; fail && *fail) {
         // Fault injection for device-loss tests: <commandbuffer|swapchain|submit>[@frames].
         const std::string_view spec(fail);
         const auto at = spec.find('@');
@@ -574,8 +574,8 @@ Result<std::unique_ptr<Device>> Device::create(const DeviceDesc& desc) {
                                                      : GpuFailure::None;
         std::uint64_t after = 0;
         if (at != std::string_view::npos) after = std::strtoull(std::string(spec.substr(at + 1)).c_str(), nullptr, 10);
-        if (k == GpuFailure::None) VICTUS_LOG_WARN("rhi", "VICTUS_GPU_FAIL='{}' ignored (commandbuffer|swapchain|submit[@frames])", spec);
-        else VICTUS_LOG_WARN("rhi", "fault injection: {} fails from frame {}", to_string(k), after);
+        if (k == GpuFailure::None) GAMUT_LOG_WARN("rhi", "GAMUT_GPU_FAIL='{}' ignored (commandbuffer|swapchain|submit[@frames])", spec);
+        else GAMUT_LOG_WARN("rhi", "fault injection: {} fails from frame {}", to_string(k), after);
         device->inject_failure(k, after);
     }
     return device;
@@ -614,8 +614,8 @@ Status Device::attach_window(platform::Window& window, PresentMode mode) {
     if (auto* gl = impl_->gl.get()) return gl->attach_window(window, mode);
     auto* dev = static_cast<SDL_GPUDevice*>(device_);
     auto* w = static_cast<SDL_Window*>(window.native());
-    if (const char* hv = SDL_getenv("VICTUS_HEADLESS_GPU"); hv && *hv && *hv != '0') {
-        if (!impl_->headless) VICTUS_LOG_INFO("rhi", "headless swapchain: rendering without presenting (VICTUS_HEADLESS_GPU)");
+    if (const char* hv = SDL_getenv("GAMUT_HEADLESS_GPU"); hv && *hv && *hv != '0') {
+        if (!impl_->headless) GAMUT_LOG_INFO("rhi", "headless swapchain: rendering without presenting (GAMUT_HEADLESS_GPU)");
         impl_->headless = true;
         for (auto& t : impl_->headless_targets)
             if (t.window == w) return {};
@@ -984,10 +984,10 @@ void Device::record_failure(GpuFailure kind, const char* error) {
     health_.last_failure = kind;
     health_.last_error = error ? error : "";
     // Log the first failure of a run and the moment it becomes a lost device, not every frame.
-    if (n == 1) VICTUS_LOG_ERROR("rhi", "{} failed: {}", to_string(kind), health_.last_error);
+    if (n == 1) GAMUT_LOG_ERROR("rhi", "{} failed: {}", to_string(kind), health_.last_error);
     if (n >= kDeviceLostAfterFailures && !health_.lost) {
         health_.lost = true;
-        VICTUS_LOG_ERROR("rhi", "{}", lost_reason());
+        GAMUT_LOG_ERROR("rhi", "{}", lost_reason());
     }
 }
 
@@ -1048,7 +1048,7 @@ bool CommandBuffer::next_timestamp(void* info) {
         device_->stats_.gpu_untimed_passes++;
         return false;
     }
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
     const auto at = static_cast<Uint32>(b->labels.size() * 16);
     *static_cast<SDL_GPUTimestampInfo*>(info) = {b->query, at, at + 8};
     b->labels.push_back(label_.empty() ? std::string("pass") : label_);
@@ -1160,7 +1160,7 @@ Result<std::vector<std::uint8_t>> Device::read_buffer(BufferHandle h, std::uint3
 
 CommandBuffer::~CommandBuffer() {
     if (cmd_) {
-        VICTUS_LOG_WARN("rhi", "command buffer destroyed without submit; submitting to avoid a leak");
+        GAMUT_LOG_WARN("rhi", "command buffer destroyed without submit; submitting to avoid a leak");
         submit();
     }
 }
@@ -1179,7 +1179,7 @@ void CommandBuffer::upload_buffer(BufferHandle buffer, std::uint32_t offset, std
     auto& impl = *device_->impl_;
     auto* entry = impl.buffers.get(buffer);
     if (!entry || offset + data.size() > entry->size) {
-        VICTUS_LOG_ERROR("rhi", "upload_buffer out of range or invalid handle");
+        GAMUT_LOG_ERROR("rhi", "upload_buffer out of range or invalid handle");
         return;
     }
     auto* dev = static_cast<SDL_GPUDevice*>(device_->device_);
@@ -1208,19 +1208,19 @@ void CommandBuffer::upload_texture(TextureHandle texture, std::span<const std::u
     auto& impl = *device_->impl_;
     auto* entry = impl.textures.get(texture);
     if (!entry) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture: invalid handle");
+        GAMUT_LOG_ERROR("rhi", "upload_texture: invalid handle");
         return;
     }
     const TextureDesc& desc = entry->desc;
     if (mip >= std::max(1u, desc.mip_levels)) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': mip {} out of range", desc.name, mip);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': mip {} out of range", desc.name, mip);
         return;
     }
     // 3D textures take the whole volume of the mip (x fastest, then y, then z) and have no layers.
     const bool volume = desc.type == TextureType::Tex3D;
     const std::uint32_t layers = desc.type == TextureType::Cube ? 6u : volume ? 1u : std::max(1u, desc.depth_or_layers);
     if (layer >= layers) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': layer {} out of range", desc.name, layer);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': layer {} out of range", desc.name, layer);
         return;
     }
     const std::uint32_t w = std::max(1u, desc.width >> mip), h = std::max(1u, desc.height >> mip);
@@ -1229,7 +1229,7 @@ void CommandBuffer::upload_texture(TextureHandle texture, std::span<const std::u
     // checked by their uploaders.
     if (const std::uint32_t bpp = bytes_per_pixel(desc.format);
         bpp > 0 && pixels.size() < static_cast<std::size_t>(w) * h * d * bpp) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': {} bytes for a {}x{}x{} region", desc.name, pixels.size(), w, h, d);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': {} bytes for a {}x{}x{} region", desc.name, pixels.size(), w, h, d);
         return;
     }
     auto* dev = static_cast<SDL_GPUDevice*>(device_->device_);
@@ -1238,12 +1238,12 @@ void CommandBuffer::upload_texture(TextureHandle texture, std::span<const std::u
     SDL_GPUTransferBufferCreateInfo ti{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size, 0};
     SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev, &ti);
     if (!tb) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': {}", desc.name, SDL_GetError());
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': {}", desc.name, SDL_GetError());
         return;
     }
     void* mapped = SDL_MapGPUTransferBuffer(dev, tb, false);
     if (!mapped) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': map failed: {}", desc.name, SDL_GetError());
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': map failed: {}", desc.name, SDL_GetError());
         SDL_ReleaseGPUTransferBuffer(dev, tb);
         return;
     }
@@ -1275,7 +1275,7 @@ void CommandBuffer::generate_mipmaps(TextureHandle texture) {
 TextureHandle CommandBuffer::acquire_swapchain(platform::Window& window, std::uint32_t& width, std::uint32_t& height) {
     SDL_GPUTexture* tex = nullptr;
     width = height = 0;
-    VICTUS_PROFILE_SCOPE("gpu.acquire_swapchain"); // waits while the GPU is behind (GPU-bound frames)
+    GAMUT_PROFILE_SCOPE("gpu.acquire_swapchain"); // waits while the GPU is behind (GPU-bound frames)
     if (!cmd_) return {}; // command buffer acquisition already failed (and was recorded)
     if (device_->injected(GpuFailure::Swapchain)) {
         device_->record_failure(GpuFailure::Swapchain, "injected failure");
@@ -1335,7 +1335,7 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
         const auto& c = desc.colors[i];
         auto* e = impl.textures.get(c.texture);
         if (!e) {
-            VICTUS_LOG_ERROR("rhi", "render pass color attachment {} invalid", i);
+            GAMUT_LOG_ERROR("rhi", "render pass color attachment {} invalid", i);
             return RenderPass(device_, nullptr);
         }
         colors[i].texture = e->tex;
@@ -1349,7 +1349,7 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
             colors[i].store_op = c.store == StoreOp::Store ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_RESOLVE;
         }
     }
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
     SDL_GPUDepthStencilTargetInfo2 depth{};
     SDL_GPUDepthStencilTargetInfo2* depth_ptr = nullptr;
 #else
@@ -1365,7 +1365,7 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         depth_ptr = &depth;
     }
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
     SDL_GPUTimestampInfo ts{};
     SDL_GPURenderPassInfo info{};
     info.color_target_infos = colors;
@@ -1376,13 +1376,13 @@ RenderPass CommandBuffer::begin_render_pass(const RenderPassDesc& desc) {
 #else
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(static_cast<SDL_GPUCommandBuffer*>(cmd_), colors, count, depth_ptr);
 #endif
-    if (!pass) VICTUS_LOG_ERROR("rhi", "begin render pass failed: {}", SDL_GetError());
+    if (!pass) GAMUT_LOG_ERROR("rhi", "begin render pass failed: {}", SDL_GetError());
     return RenderPass(device_, pass);
 }
 
 ComputePass CommandBuffer::begin_compute_pass(std::span<const BufferHandle> readwrite_buffers) {
     if (device_->impl_->gl) {
-        VICTUS_LOG_ERROR("rhi", "begin compute pass: GLES has no compute");
+        GAMUT_LOG_ERROR("rhi", "begin compute pass: GLES has no compute");
         return ComputePass(device_, nullptr);
     }
     auto& impl = *device_->impl_;
@@ -1391,13 +1391,13 @@ ComputePass CommandBuffer::begin_compute_pass(std::span<const BufferHandle> read
     for (Uint32 i = 0; i < count; ++i) {
         auto* e = impl.buffers.get(readwrite_buffers[i]);
         if (!e) {
-            VICTUS_LOG_ERROR("rhi", "compute pass read-write buffer {} invalid", i);
+            GAMUT_LOG_ERROR("rhi", "compute pass read-write buffer {} invalid", i);
             return ComputePass(device_, nullptr);
         }
         bindings[i].buffer = e->buf;
         bindings[i].cycle = false;
     }
-#if VICTUS_SDL_GPU_TIMESTAMPS
+#if GAMUT_SDL_GPU_TIMESTAMPS
     SDL_GPUTimestampInfo ts{};
     SDL_GPUComputePassInfo info{};
     info.readwrite_storage_buffer_bindings = count ? bindings.data() : nullptr;
@@ -1408,7 +1408,7 @@ ComputePass CommandBuffer::begin_compute_pass(std::span<const BufferHandle> read
     SDL_GPUComputePass* pass =
         SDL_BeginGPUComputePass(static_cast<SDL_GPUCommandBuffer*>(cmd_), nullptr, 0, count ? bindings.data() : nullptr, count);
 #endif
-    if (!pass) VICTUS_LOG_ERROR("rhi", "begin compute pass failed: {}", SDL_GetError());
+    if (!pass) GAMUT_LOG_ERROR("rhi", "begin compute pass failed: {}", SDL_GetError());
     return ComputePass(device_, pass);
 }
 
@@ -1482,7 +1482,7 @@ void CommandBuffer::submit() {
 
 void CommandBuffer::submit_and_wait() {
     if (!cmd_) return;
-    VICTUS_PROFILE_SCOPE("gpu.submit_and_wait");
+    GAMUT_PROFILE_SCOPE("gpu.submit_and_wait");
     if (auto* gl = device_->impl_->gl.get()) {
         gl->submit(true);
         if (device_->injected(GpuFailure::Submit)) device_->record_failure(GpuFailure::Submit, "injected failure");
@@ -1552,7 +1552,7 @@ void RenderPass::bind_texture(ShaderStage stage, std::uint32_t slot, TextureHand
     auto* t = device_->impl_->textures.get(texture);
     auto* s = device_->impl_->samplers.get(sampler);
     if (!t || !s) {
-        VICTUS_LOG_ERROR("rhi", "bind_texture: invalid texture or sampler handle (slot {})", slot);
+        GAMUT_LOG_ERROR("rhi", "bind_texture: invalid texture or sampler handle (slot {})", slot);
         return;
     }
     SDL_GPUTextureSamplerBinding b{t->tex, *s};
@@ -1628,4 +1628,4 @@ void ComputePass::end() {
     pass_ = nullptr;
 }
 
-} // namespace victus::rhi
+} // namespace gamut::rhi

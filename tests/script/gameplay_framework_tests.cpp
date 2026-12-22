@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gameplay framework (ADR-0094): tags, events, timers, attributes/effects, abilities, inventory.
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
 
 #include "doctest.h"
 
@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
-using namespace victus::gameplay;
+using namespace gamut;
+using namespace gamut::gameplay;
 using scene::Entity;
 using scene::Scene;
 

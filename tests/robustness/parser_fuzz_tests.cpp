@@ -9,37 +9,37 @@
 // sanitizer lanes run this binary under ASan + UBSan.
 //
 // Environment:
-//   VICTUS_FUZZ_ITERATIONS  mutations per target (default 300)
-//   VICTUS_FUZZ_SEED        extra seed mixed into every target's generator (default 0)
-//   VICTUS_FUZZ_TRACE=1     write every input to <temp>/victus_fuzz_failures/last-<target>.bin
+//   GAMUT_FUZZ_ITERATIONS  mutations per target (default 300)
+//   GAMUT_FUZZ_SEED        extra seed mixed into every target's generator (default 0)
+//   GAMUT_FUZZ_TRACE=1     write every input to <temp>/gamut_fuzz_failures/last-<target>.bin
 //                           before running it (to recover the input behind a crash)
-// A failing input is written to <temp>/victus_fuzz_failures/<target>-<iteration>.bin.
-#include "victus/gameui/localization.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/animation/controller.hpp"
-#include "victus/animation/sprite.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/compress.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/gameplay/input_map.hpp"
-#include "victus/gameplay/save.hpp"
-#include "victus/graph/graph.hpp"
-#include "victus/graph/material_graph.hpp"
-#include "victus/net/net.hpp"
-#include "victus/project/project.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/mesh.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/tilemap/tilemap.hpp"
+// A failing input is written to <temp>/gamut_fuzz_failures/<target>-<iteration>.bin.
+#include "gamut/gameui/localization.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/animation/controller.hpp"
+#include "gamut/animation/sprite.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/compress.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/input_map.hpp"
+#include "gamut/gameplay/save.hpp"
+#include "gamut/graph/graph.hpp"
+#include "gamut/graph/material_graph.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/mesh.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/tilemap/tilemap.hpp"
 
 #include <doctest.h>
 
@@ -55,7 +55,7 @@
 #include <vector>
 
 namespace stdfs = std::filesystem;
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -80,10 +80,10 @@ std::uint64_t env_u64(const char* name, std::uint64_t fallback) {
     return std::strtoull(v, nullptr, 10);
 }
 
-std::size_t iterations() { return static_cast<std::size_t>(env_u64("VICTUS_FUZZ_ITERATIONS", 300)); }
+std::size_t iterations() { return static_cast<std::size_t>(env_u64("GAMUT_FUZZ_ITERATIONS", 300)); }
 
 Rng rng_for(std::string_view target) {
-    return Rng{fnv1a64(target) ^ (env_u64("VICTUS_FUZZ_SEED", 0) * 0x2545F4914F6CDD1Dull)};
+    return Rng{fnv1a64(target) ^ (env_u64("GAMUT_FUZZ_SEED", 0) * 0x2545F4914F6CDD1Dull)};
 }
 
 Bytes to_bytes(std::string_view s) { return Bytes(s.begin(), s.end()); }
@@ -99,12 +99,12 @@ void write_file(const stdfs::path& p, const Bytes& b) {
 }
 
 stdfs::path work_dir() {
-    stdfs::path dir = stdfs::temp_directory_path() / "victus_fuzz_work";
+    stdfs::path dir = stdfs::temp_directory_path() / "gamut_fuzz_work";
     stdfs::create_directories(dir);
     return dir;
 }
 
-stdfs::path source_path(std::string_view relative) { return stdfs::path(VICTUS_SOURCE_DIR) / std::string(relative); }
+stdfs::path source_path(std::string_view relative) { return stdfs::path(GAMUT_SOURCE_DIR) / std::string(relative); }
 
 // ---- mutators -----------------------------------------------------------------------------
 
@@ -274,7 +274,7 @@ struct Outcome {
 };
 
 void record_failure(std::string_view target, std::size_t i, const Bytes& input, const std::string& why) {
-    const stdfs::path dir = stdfs::temp_directory_path() / "victus_fuzz_failures";
+    const stdfs::path dir = stdfs::temp_directory_path() / "gamut_fuzz_failures";
     stdfs::create_directories(dir);
     const stdfs::path file = dir / (std::string(target) + "-" + std::to_string(i) + ".bin");
     write_file(file, input);
@@ -282,9 +282,9 @@ void record_failure(std::string_view target, std::size_t i, const Bytes& input, 
 }
 
 void trace(std::string_view target, const Bytes& input) {
-    static const bool enabled = env_u64("VICTUS_FUZZ_TRACE", 0) != 0;
+    static const bool enabled = env_u64("GAMUT_FUZZ_TRACE", 0) != 0;
     if (!enabled) return;
-    const stdfs::path dir = stdfs::temp_directory_path() / "victus_fuzz_failures";
+    const stdfs::path dir = stdfs::temp_directory_path() / "gamut_fuzz_failures";
     stdfs::create_directories(dir);
     write_file(dir / ("last-" + std::string(target) + ".bin"), input);
 }
@@ -487,7 +487,7 @@ TEST_CASE("fuzz: materials, tilesets and sprite sheets") {
     fuzz_bytes("tileset", texts(tilesets), via_text(tileset));
 
     const std::vector<json::Value> sheets = {parse_or_fail(
-        R"({"format":"victus.spritesheet","version":1,"texture":"00000000-0000-4000-8000-000000000001",)"
+        R"({"format":"gamut.spritesheet","version":1,"texture":"00000000-0000-4000-8000-000000000001",)"
         R"("columns":4,"rows":2,"clips":{"idle":{"frames":[0,1,2,1],"fps":6},"run":{"frames":[4,5,6,7],"fps":12}}})")};
     fuzz_json("spritesheet", sheets, [](const json::Value& doc, bool& ok) {
         auto s = animation::parse_sprite_sheet(doc);
@@ -796,7 +796,7 @@ TEST_CASE("fuzz: audio clip decoding") {
         Bytes b = read_file(source_path(sample));
         if (!b.empty()) seeds.push_back(std::move(b));
     }
-    const stdfs::path data = VICTUS_MINIAUDIO_DATA_DIR;
+    const stdfs::path data = GAMUT_MINIAUDIO_DATA_DIR;
     for (const auto& [name, keep] : {std::pair{"48000-stereo.ogg", 24u * 1024u}, std::pair{"16-44100-stereo.flac", 48u * 1024u}}) {
         Bytes b = read_file(data / name);
         if (b.empty()) continue;

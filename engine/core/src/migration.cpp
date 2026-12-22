@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/migration.hpp"
+#include "gamut/core/migration.hpp"
 
-#include "victus/core/assert.hpp"
+#include "gamut/core/assert.hpp"
 
 #include <algorithm>
 #include <format>
 
-namespace victus::migration {
+namespace gamut::migration {
 
 Format::Format(std::string name, std::uint32_t current, std::vector<Step> steps)
     : name_(std::move(name)), current_(current), steps_(std::move(steps)) {
     std::sort(steps_.begin(), steps_.end(), [](const Step& a, const Step& b) { return a.from < b.from; });
     valid_ = current_ >= 1 && steps_.size() == current_ - 1;
     for (std::size_t i = 0; valid_ && i < steps_.size(); ++i) valid_ = steps_[i].from == i + 1 && steps_[i].apply;
-    VICTUS_ASSERT(valid_, "migration::Format needs exactly one step per version from 1 to current - 1");
+    GAMUT_ASSERT(valid_, "migration::Format needs exactly one step per version from 1 to current - 1");
 }
 
 Result<std::uint32_t> Format::version_of(const json::Value& doc) const {
@@ -24,7 +24,7 @@ Result<std::uint32_t> Format::version_of(const json::Value& doc) const {
         return make_error(ErrorCode::ParseError, std::format("{} document has an invalid version {}", name_, v->as_number()));
     if (version > static_cast<std::int64_t>(current_))
         return make_error(ErrorCode::VersionMismatch,
-                          std::format("{} version {} was written by a newer VICTUS; this build reads versions 1 to {}", name_, version, current_));
+                          std::format("{} version {} was written by a newer Gamut; this build reads versions 1 to {}", name_, version, current_));
     return static_cast<std::uint32_t>(version);
 }
 
@@ -56,4 +56,4 @@ std::uint32_t component_version(const json::Value& component) noexcept {
     return n < 1 ? 1u : static_cast<std::uint32_t>(std::min<std::int64_t>(n, 0xFFFFFFFF));
 }
 
-} // namespace victus::migration
+} // namespace gamut::migration

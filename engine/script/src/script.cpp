@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // ScriptHost: Luau VM lifetime, script instances, per-frame dispatch and the registration of the
-// whole Lua API (open_victus_libs). The bindings themselves live in bind_*.cpp and script_lua.cpp.
+// whole Lua API (open_gamut_libs). The bindings themselves live in bind_*.cpp and script_lua.cpp.
 #include "script_internal.hpp"
 
-#include "victus/script/api.hpp"
+#include "gamut/script/api.hpp"
 
-#include "victus/gameplay/framework.hpp"
+#include "gamut/gameplay/framework.hpp"
 
-namespace victus::script {
+namespace gamut::script {
 
 namespace detail {
 
 
-void open_victus_libs(lua_State* L) {
+void open_gamut_libs(lua_State* L) {
     // Entity metatable.
     lua_newtable(L); // metatable
     lua_newtable(L); // methods
@@ -492,7 +492,7 @@ Result<std::unique_ptr<ScriptHost>> ScriptHost::create(HostOptions options) {
         if (lua_type(L, -2) == LUA_TSTRING) impl->builtin_globals.emplace_back(lua_tostring(L, -2));
         lua_pop(L, 1);
     }
-    open_victus_libs(L);
+    open_gamut_libs(L);
     if (const std::uint64_t seed = impl->options.random_seed) {
         // math.randomseed takes a 32-bit integer; fold the 64-bit seed into it.
         lua_getglobal(L, "math");
@@ -538,7 +538,7 @@ ai::NodeStatus run_script_task(ScriptHost::Impl& h, ai::ActionContext& c) {
     if (!h.pcall(nargs, 1, std::format("{}:{}", in.path, c.aborted ? "on_task_abort" : name))) {
         lua_pop(L, 1); // instance
         in.faulted = true;
-        VICTUS_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
+        GAMUT_LOG_WARN("script", "{} disabled until it is reloaded", in.path);
         return ai::NodeStatus::Failure;
     }
     ai::NodeStatus r = ai::NodeStatus::Success;
@@ -576,7 +576,7 @@ void ScriptHost::pre_update(scene::Scene& scene, const gameplay::InputSource* in
 }
 
 void ScriptHost::update(scene::Scene& scene, const gameplay::FrameTime& time, const gameplay::InputSource* input) {
-    VICTUS_PROFILE_SCOPE("script.update");
+    GAMUT_PROFILE_SCOPE("script.update");
     Impl& h = *impl_;
     bind_host(scene, h);
     bind_ai_tasks(scene, h);
@@ -913,7 +913,7 @@ std::string ScriptHost::locale() const { return impl_->loc().locale(); }
 
 void ScriptHost::fixed_update(scene::Scene& scene, const gameplay::FrameTime& time,
                               const gameplay::InputSource* input) {
-    VICTUS_PROFILE_SCOPE("script.fixed_update");
+    GAMUT_PROFILE_SCOPE("script.fixed_update");
     Impl& h = *impl_;
     bind_host(scene, h);
     h.scene = &scene;
@@ -981,7 +981,7 @@ std::size_t ScriptHost::reload_changed() {
         if (!h.load_module(m)) continue; // keeps the previous version running
         ++reloaded;
         ++h.counters.reloads;
-        VICTUS_LOG_INFO("script", "reloaded {}", path);
+        GAMUT_LOG_INFO("script", "reloaded {}", path);
         for (auto& [key, in] : h.instances) {
             if (in.path != path) continue;
             lua_getref(h.L, in.ref);
@@ -1196,4 +1196,4 @@ std::vector<std::string> localization_references(std::string_view source) {
     return out;
 }
 
-} // namespace victus::script
+} // namespace gamut::script

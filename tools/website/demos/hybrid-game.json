@@ -1,12 +1,12 @@
 {
-  "title": "A hybrid 2.5D game in VICTUS",
+  "title": "A hybrid 2.5D game in Gamut",
   "template": "hybrid",
   "voice": "charon",
   "poster": 43.5,
   "segments": [
-    {"text": "This is the Hybrid 2.5D template in VICTUS. Flat, hand-drawn characters, standing in a lit 3D world. No code anywhere.",
+    {"text": "This is the Hybrid 2.5D template in Gamut. Flat, hand-drawn characters, standing in a lit 3D world. No code anywhere.",
      "actions": [[1.0, "select Player"]]},
-    {"text": "The player is a Sprite, the same component a 2D game uses. In a 3D scene, VICTUS draws it as a card that turns toward the camera. The sun lights it, and its shadow falls on the grass in the character's own shape.",
+    {"text": "The player is a Sprite, the same component a 2D game uses. In a 3D scene, Gamut draws it as a card that turns toward the camera. The sun lights it, and its shadow falls on the grass in the character's own shape.",
      "actions": []},
     {"text": "In the Inspector, In 3D scenes sets how the card faces the camera, whether it casts a shadow, and where transparent pixels are cut out.",
      "actions": []},

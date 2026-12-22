@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/math.hpp"
+#include "gamut/core/math.hpp"
 
-namespace victus::math {
+namespace gamut::math {
 
 Quat Quat::euler(float pitch, float yaw, float roll) noexcept {
     return normalize(axis_angle({0, 1, 0}, yaw) * axis_angle({1, 0, 0}, pitch) * axis_angle({0, 0, 1}, roll));
@@ -165,4 +165,4 @@ Color Color::srgb(std::uint32_t rgb, float alpha) noexcept {
 float srgb_to_linear(float c) noexcept { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 float linear_to_srgb(float c) noexcept { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
 
-} // namespace victus::math
+} // namespace gamut::math

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Groom components drawn as strands (ADR-0370). Private to the runtime module.
 #pragma once
-#include "victus/core/hash.hpp"
-#include "victus/groom/component.hpp"
-#include "victus/groom/simulation.hpp"
-#include "victus/render/gpu_context.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/groom/component.hpp"
+#include "gamut/groom/simulation.hpp"
+#include "gamut/render/gpu_context.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -12,18 +12,18 @@
 #include <unordered_map>
 #include <vector>
 
-namespace victus::render {
+namespace gamut::render {
 class SceneRenderer;
 struct Camera3D;
 }
-namespace victus::scene {
+namespace gamut::scene {
 class Scene;
 }
-namespace victus::jobs {
+namespace gamut::jobs {
 class JobSystem;
 }
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 struct ExtractStats;
 
@@ -58,4 +58,4 @@ private:
     std::uint64_t calls_{0};
 };
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

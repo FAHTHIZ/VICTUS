@@ -6,12 +6,12 @@
 // billboards for rendering.
 #include "bench_harness.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/particles/particles.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/particles/particles.hpp"
 
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

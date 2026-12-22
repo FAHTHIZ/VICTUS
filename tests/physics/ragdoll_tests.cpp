@@ -2,8 +2,8 @@
 // Articulated ragdoll tests (A.R.C. stage 1, ADR-0091): a 16-bone humanoid built from scene
 // entities, simulated with the real Jolt backend through the gameplay phases (FixedUpdate step,
 // PostUpdate pose write-back) at 60 Hz.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <map>
 #include <string>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 using Mode = RagdollComponent::Mode;

@@ -3,12 +3,12 @@
 // so other panels (Environment, World, Audio Mixer) edit components exactly the same way.
 #pragma once
 
-#include "victus/assets/database.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 #include "widgets.hpp"
 
-namespace victus::editor {
+namespace gamut::editor {
 
 /// Draws the editor widgets for one reflected field (the Inspector's field editor). Returns true
 /// when the value changed. Honours kit::begin_props() label-left rows.
@@ -17,4 +17,4 @@ bool edit_reflected_field(const scene::FieldInfo& field, void* component, assets
 /// The icon and tint the Hierarchy shows for an entity.
 kit::Icon studio_entity_icon(scene::Scene& scene, scene::Entity e, ImVec4& tint);
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/texture_compression.hpp"
+#include "gamut/assets/texture_compression.hpp"
 
 #include "astcenc.h"
 #include "bc7decomp.h"
@@ -14,7 +14,7 @@
 #include <mutex>
 #include <thread>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 const char* to_string(TextureCodec codec) noexcept {
     switch (codec) {
@@ -253,4 +253,4 @@ Result<CompressedMips> compress_mips(std::span<const render::Image> mips, Textur
     return out;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

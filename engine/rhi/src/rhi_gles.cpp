@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// OpenGL ES 3.0 backend of the VICTUS RHI (ADR-0144). See rhi_gles.hpp for the conventions.
+// OpenGL ES 3.0 backend of the Gamut RHI (ADR-0144). See rhi_gles.hpp for the conventions.
 #include "rhi_gles.hpp"
 
 #include "rhi_slotmap.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/platform/platform.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -16,7 +16,7 @@
 #include <format>
 #include <string_view>
 
-namespace victus::rhi {
+namespace gamut::rhi {
 
 namespace {
 
@@ -88,7 +88,7 @@ constexpr GLenum GL_FUNC_ADD = 0x8006, GL_ZERO = 0, GL_ONE = 1, GL_SRC_ALPHA = 0
 constexpr GLenum GL_TRIANGLES = 0x0004, GL_TRIANGLE_STRIP = 0x0005, GL_LINES = 0x0001, GL_LINE_STRIP = 0x0003, GL_POINTS = 0x0000;
 constexpr GLenum GL_PACK_ALIGNMENT = 0x0D05, GL_UNPACK_ALIGNMENT = 0x0CF5;
 
-#define VICTUS_GL_FUNCS(X)                                                                                                  \
+#define GAMUT_GL_FUNCS(X)                                                                                                  \
     X(const GLubyte*, GetString, (GLenum))                                                                                  \
     X(const GLubyte*, GetStringi, (GLenum, GLuint))                                                                         \
     X(void, GetIntegerv, (GLenum, GLint*))                                                                                  \
@@ -181,29 +181,29 @@ constexpr GLenum GL_PACK_ALIGNMENT = 0x0D05, GL_UNPACK_ALIGNMENT = 0x0CF5;
     X(void, Flush, ())
 
 // ES 3.2 / OES_draw_buffers_indexed: per-target blend state. Optional.
-#define VICTUS_GL_OPTIONAL_FUNCS(X)                                                                                         \
+#define GAMUT_GL_OPTIONAL_FUNCS(X)                                                                                         \
     X(void, Enablei, (GLenum, GLuint))                                                                                      \
     X(void, Disablei, (GLenum, GLuint))                                                                                     \
     X(void, BlendFuncSeparatei, (GLuint, GLenum, GLenum, GLenum, GLenum))
 
 struct Gl {
-#define VICTUS_GL_DECLARE(ret, name, args) ret(SDLCALL* name) args = nullptr;
-    VICTUS_GL_FUNCS(VICTUS_GL_DECLARE)
-    VICTUS_GL_OPTIONAL_FUNCS(VICTUS_GL_DECLARE)
-#undef VICTUS_GL_DECLARE
+#define GAMUT_GL_DECLARE(ret, name, args) ret(SDLCALL* name) args = nullptr;
+    GAMUT_GL_FUNCS(GAMUT_GL_DECLARE)
+    GAMUT_GL_OPTIONAL_FUNCS(GAMUT_GL_DECLARE)
+#undef GAMUT_GL_DECLARE
 
     // Returns the first missing required entry point, or nullptr.
     const char* load() {
-#define VICTUS_GL_LOAD(ret, name, args)                                                                                     \
+#define GAMUT_GL_LOAD(ret, name, args)                                                                                     \
     name = reinterpret_cast<ret(SDLCALL*) args>(SDL_GL_GetProcAddress("gl" #name));                                        \
     if (!name) return "gl" #name;
-        VICTUS_GL_FUNCS(VICTUS_GL_LOAD)
-#undef VICTUS_GL_LOAD
-#define VICTUS_GL_LOAD_OPTIONAL(ret, name, args)                                                                            \
+        GAMUT_GL_FUNCS(GAMUT_GL_LOAD)
+#undef GAMUT_GL_LOAD
+#define GAMUT_GL_LOAD_OPTIONAL(ret, name, args)                                                                            \
     name = reinterpret_cast<ret(SDLCALL*) args>(SDL_GL_GetProcAddress("gl" #name));                                        \
     if (!name) name = reinterpret_cast<ret(SDLCALL*) args>(SDL_GL_GetProcAddress("gl" #name "OES"));
-        VICTUS_GL_OPTIONAL_FUNCS(VICTUS_GL_LOAD_OPTIONAL)
-#undef VICTUS_GL_LOAD_OPTIONAL
+        GAMUT_GL_OPTIONAL_FUNCS(GAMUT_GL_LOAD_OPTIONAL)
+#undef GAMUT_GL_LOAD_OPTIONAL
         return nullptr;
     }
 };
@@ -497,7 +497,7 @@ Result<std::unique_ptr<GlesBackend>> GlesBackend::create(Device& device, const D
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     if (desc.debug) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
     auto b = std::unique_ptr<GlesBackend>(new GlesBackend(device));
-    SDL_Window* w = SDL_CreateWindow("victus-gles", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    SDL_Window* w = SDL_CreateWindow("gamut-gles", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     if (!w) return make_error(ErrorCode::DeviceError, std::format("GLES context window: {}", SDL_GetError()));
     b->window_ = w;
     SDL_GLContext ctx = SDL_GL_CreateContext(w);
@@ -530,7 +530,7 @@ Result<std::unique_ptr<GlesBackend>> GlesBackend::create(Device& device, const D
     const GLint left = std::max(0, units - static_cast<GLint>(s.fragment_units));
     s.vertex_units = static_cast<std::uint32_t>(std::clamp<GLint>(std::min(vert_units, left), 0, kMaxUnitsPerStage));
     if (s.vertex_units < kMinUnitsPerStage)
-        VICTUS_LOG_WARN("rhi", "GLES: {} combined texture units; vertex-stage samplers above slot {} are unavailable", units,
+        GAMUT_LOG_WARN("rhi", "GLES: {} combined texture units; vertex-stage samplers above slot {} are unavailable", units,
                         static_cast<int>(s.vertex_units) - 1);
     gl.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &s.ubo_align);
     s.ubo_align = std::max<GLint>(s.ubo_align, 16);
@@ -562,7 +562,7 @@ Result<std::unique_ptr<GlesBackend>> GlesBackend::create(Device& device, const D
     caps.max_texture_size = static_cast<std::uint32_t>(max_tex);
     caps.max_msaa = max_samples >= 8 ? 8 : max_samples >= 4 ? 4 : max_samples >= 2 ? 2 : 1;
     if (!s.half_targets) caps.max_msaa = std::min<std::uint32_t>(caps.max_msaa, 4);
-    VICTUS_LOG_INFO("rhi", "GPU device: {} msaa<={} bc={} astc={} float_targets={} indexed_blend={}", caps.driver_name,
+    GAMUT_LOG_INFO("rhi", "GPU device: {} msaa<={} bc={} astc={} float_targets={} indexed_blend={}", caps.driver_name,
                     caps.max_msaa, caps.bc_compression, caps.astc_compression, s.float_targets, s.indexed_blend);
     return b;
 }
@@ -853,7 +853,7 @@ Result<PipelineHandle> GlesBackend::create_pipeline(const PipelineDesc& desc) {
         gl.UseProgram(0);
     }
     if (const GLenum err = gl.GetError(); err != GL_NO_ERROR)
-        VICTUS_LOG_WARN("rhi", "pipeline '{}': GL error 0x{:x} while binding resources", desc.name, err);
+        GAMUT_LOG_WARN("rhi", "pipeline '{}': GL error 0x{:x} while binding resources", desc.name, err);
     auto h = s_->pipelines.insert<PipelineHandle>(std::move(p));
     device_.stats_.live_pipelines = s_->pipelines.live;
     return h;
@@ -1044,7 +1044,7 @@ void GlesBackend::upload_buffer(BufferHandle buffer, std::uint32_t offset, std::
     make_current();
     auto* e = s_->buffers.get(buffer);
     if (!e || offset + data.size() > e->size) {
-        VICTUS_LOG_ERROR("rhi", "upload_buffer out of range or invalid handle");
+        GAMUT_LOG_ERROR("rhi", "upload_buffer out of range or invalid handle");
         return;
     }
     auto& gl = s_->gl;
@@ -1076,24 +1076,24 @@ void GlesBackend::upload_texture(TextureHandle texture, std::span<const std::uin
     make_current();
     auto* e = s_->textures.get(texture);
     if (!e || !e->tex) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture: invalid handle");
+        GAMUT_LOG_ERROR("rhi", "upload_texture: invalid handle");
         return;
     }
     const TextureDesc& d = e->desc;
     if (mip >= d.mip_levels) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': mip {} out of range", d.name, mip);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': mip {} out of range", d.name, mip);
         return;
     }
     const bool volume = d.type == TextureType::Tex3D;
     const std::uint32_t layers = d.type == TextureType::Cube ? 6u : volume ? 1u : std::max(1u, d.depth_or_layers);
     if (layer >= layers) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': layer {} out of range", d.name, layer);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': layer {} out of range", d.name, layer);
         return;
     }
     const std::uint32_t w = std::max(1u, d.width >> mip), h = std::max(1u, d.height >> mip);
     const std::uint32_t depth = volume ? std::max(1u, std::max(1u, d.depth_or_layers) >> mip) : 1u;
     if (const std::uint32_t bpp = bytes_per_pixel(d.format); bpp > 0 && pixels.size() < std::size_t{w} * h * depth * bpp) {
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': {} bytes for a {}x{}x{} region", d.name, pixels.size(), w, h, depth);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': {} bytes for a {}x{}x{} region", d.name, pixels.size(), w, h, depth);
         return;
     }
     if (pixels.empty()) return;
@@ -1114,7 +1114,7 @@ void GlesBackend::upload_texture(TextureHandle texture, std::span<const std::uin
         else gl.TexSubImage3D(e->target, gm, 0, 0, z, gw, gh, gd, g.format, g.type, pixels.data());
     }
     if (const GLenum err = gl.GetError(); err != GL_NO_ERROR)
-        VICTUS_LOG_ERROR("rhi", "upload_texture '{}': GL error 0x{:x}", d.name, err);
+        GAMUT_LOG_ERROR("rhi", "upload_texture '{}': GL error 0x{:x}", d.name, err);
     device_.stats_.uploads++;
     device_.stats_.upload_bytes += pixels.size();
 }
@@ -1174,7 +1174,7 @@ bool GlesBackend::begin_render_pass(const RenderPassDesc& desc) {
         const auto& c = desc.colors[i];
         auto* e = s.textures.get(c.texture);
         if (!e) {
-            VICTUS_LOG_ERROR("rhi", "render pass color attachment {} invalid", i);
+            GAMUT_LOG_ERROR("rhi", "render pass color attachment {} invalid", i);
             gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             return false;
         }
@@ -1205,7 +1205,7 @@ bool GlesBackend::begin_render_pass(const RenderPassDesc& desc) {
     }
     gl.DrawBuffers(static_cast<GLsizei>(count), draw_buffers.data());
     if (gl.CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        VICTUS_LOG_ERROR("rhi", "GLES render pass framebuffer incomplete");
+        GAMUT_LOG_ERROR("rhi", "GLES render pass framebuffer incomplete");
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         return false;
     }
@@ -1425,7 +1425,7 @@ void GlesBackend::bind_texture(ShaderStage stage, std::uint32_t slot, TextureHan
     auto* t = s_->textures.get(texture);
     auto* smp = s_->samplers.get(sampler);
     if (!t || !smp || !t->tex) {
-        VICTUS_LOG_ERROR("rhi", "bind_texture: invalid texture or sampler handle (slot {})", slot);
+        GAMUT_LOG_ERROR("rhi", "bind_texture: invalid texture or sampler handle (slot {})", slot);
         return;
     }
     auto& gl = s_->gl;
@@ -1440,7 +1440,7 @@ void GlesBackend::bind_storage_buffer(ShaderStage stage, std::uint32_t slot, Buf
     auto* b = s_->buffers.get(buffer);
     auto* p = s_->pipelines.get(s_->pipeline);
     if (!b || !b->data_tex || !p) {
-        VICTUS_LOG_ERROR("rhi", "bind_storage_buffer: needs a bound pipeline and a BufferUsageStorageRead buffer (slot {})", slot);
+        GAMUT_LOG_ERROR("rhi", "bind_storage_buffer: needs a bound pipeline and a BufferUsageStorageRead buffer (slot {})", slot);
         return;
     }
     auto& gl = s_->gl;
@@ -1541,4 +1541,4 @@ void GlesBackend::draw_indexed_indirect(BufferHandle buffer, std::uint32_t offse
     device_.stats_.indirect_draws += draw_count;
 }
 
-} // namespace victus::rhi
+} // namespace gamut::rhi

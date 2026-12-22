@@ -4,9 +4,9 @@
 // and one-shots: a source at the right ear is louder and earlier on the right.
 #include "doctest.h"
 #include "../../engine/audio/src/binaural.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,8 +14,8 @@
 #include <numbers>
 #include <vector>
 
-using victus::audio::detail::Binaural;
-using victus::audio::detail::BinauralParams;
+using gamut::audio::detail::Binaural;
+using gamut::audio::detail::BinauralParams;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -46,7 +46,7 @@ std::size_t onset(const std::vector<float>& x, int ch, float level) {
 } // namespace
 
 TEST_CASE("binaural: Woodworth time difference and head-shadow angles") {
-    using namespace victus::audio::detail;
+    using namespace gamut::audio::detail;
     CHECK(woodworth_itd(0.0) == 0.0);
     const double side = woodworth_itd(std::numbers::pi / 2);
     MESSAGE("ITD at 90 degrees: " << side * 1e6 << " us");
@@ -150,16 +150,16 @@ TEST_CASE("binaural: ahead is centred, movement is smooth, odd channel counts ar
 
 namespace {
 
-std::unique_ptr<victus::audio::AudioEngine> engine_at(const sfs::path& root) {
-    victus::audio::EngineOptions o;
+std::unique_ptr<gamut::audio::AudioEngine> engine_at(const sfs::path& root) {
+    gamut::audio::EngineOptions o;
     o.assets_root = root;
     o.null_device = true;
-    auto a = victus::audio::AudioEngine::create(o);
+    auto a = gamut::audio::AudioEngine::create(o);
     REQUIRE(a.ok());
     return std::move(a).value();
 }
 
-std::vector<float> render(victus::audio::AudioEngine& a, std::size_t frames) {
+std::vector<float> render(gamut::audio::AudioEngine& a, std::size_t frames) {
     std::vector<float> buf(frames * 2);
     REQUIRE(a.render(buf.data(), frames) == frames);
     return buf;
@@ -168,8 +168,8 @@ std::vector<float> render(victus::audio::AudioEngine& a, std::size_t frames) {
 } // namespace
 
 TEST_CASE("binaural: entity sources and one-shots go through the head model in the mixer") {
-    using namespace victus;
-    const auto dir = sfs::temp_directory_path() / "victus_audio_binaural";
+    using namespace gamut;
+    const auto dir = sfs::temp_directory_path() / "gamut_audio_binaural";
     std::error_code ec;
     sfs::remove_all(dir, ec);
     sfs::create_directories(dir);

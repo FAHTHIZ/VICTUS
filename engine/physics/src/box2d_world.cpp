@@ -2,9 +2,9 @@
 // 2D physics backend on Box2D 3.2.0 (MIT). Box2D types never leave this file.
 #include "internal.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <box2d/box2d.h>
 
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace victus::physics::detail {
+namespace gamut::physics::detail {
 
 namespace {
 
@@ -89,7 +89,7 @@ public:
     ~Box2DWorld() override { b2DestroyWorld(world_); }
 
     void sync(scene::Scene& scene, float dt) override {
-        VICTUS_PROFILE_SCOPE("physics.sync2d");
+        GAMUT_PROFILE_SCOPE("physics.sync2d");
         ++generation_;
         scene.world().each<Collider2DComponent>([&](Entity e, Collider2DComponent& col) {
             if (scene.world().get<CharacterController2DComponent>(e)) return; // the character owns its shape
@@ -167,14 +167,14 @@ public:
         sync(scene, dt);
         update_characters(scene, dt);
         {
-            VICTUS_PROFILE_SCOPE("physics.step2d");
+            GAMUT_PROFILE_SCOPE("physics.step2d");
             const auto t0 = std::chrono::steady_clock::now();
             if (!bodies_.empty() || !chars_.empty()) b2World_Step(world_, dt, std::max(1, settings_.substeps_2d));
             pool_.counters.clear();
             last_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             ++steps_;
         }
-        VICTUS_PROFILE_SCOPE("physics.writeback2d");
+        GAMUT_PROFILE_SCOPE("physics.writeback2d");
         for (auto& [key, b] : bodies_) {
             if (b.type != b2_dynamicBody || !b2Body_IsAwake(b.body)) continue;
             const Entity e{static_cast<std::uint32_t>(key), static_cast<std::uint32_t>(key >> 32)};
@@ -485,7 +485,7 @@ private:
                 break;
             }
             if (col.shape == Collider2DComponent::Shape::Chain && warned_.insert(e.bits()).second)
-                VICTUS_LOG_WARN("physics", "entity {}: a chain Collider2D on a {} has no mass or sensor; filling its outline "
+                GAMUT_LOG_WARN("physics", "entity {}: a chain Collider2D on a {} has no mass or sensor; filling its outline "
                                            "as a polygon", e.index, col.is_trigger ? "trigger" : "dynamic body");
             create_polygon(e, sd, pts, out);
             break;
@@ -518,7 +518,7 @@ private:
         auto pieces = decompose_polygon(pts, B2_MAX_POLYGON_VERTICES);
         if (!pieces) {
             if (warned_.insert(e.bits()).second)
-                VICTUS_LOG_WARN("physics", "entity {}: Collider2D {}; no body created", e.index, pieces.error().message);
+                GAMUT_LOG_WARN("physics", "entity {}: Collider2D {}; no body created", e.index, pieces.error().message);
             return;
         }
         for (const auto& piece : *pieces) {
@@ -530,10 +530,10 @@ private:
             out.shapes.push_back(b2CreatePolygonShape(out.body, &sd, &poly));
         }
         if (out.shapes.empty() && warned_.insert(e.bits()).second)
-            VICTUS_LOG_WARN("physics", "entity {}: Collider2D polygon is too small to collide; no body created", e.index);
+            GAMUT_LOG_WARN("physics", "entity {}: Collider2D polygon is too small to collide; no body created", e.index);
     }
 
-    // Box2D chains collide on the right of their direction. VICTUS faces open chains to the left of
+    // Box2D chains collide on the right of their direction. Gamut faces open chains to the left of
     // the authored direction (local "up" for ground drawn left to right, kept under mirroring) and
     // loops outward, or inward with `inside`.
     void create_chain(Entity e, const Collider2DComponent& col, const b2ShapeDef& sd, std::vector<math::Vec2> pts,
@@ -554,7 +554,7 @@ private:
         const std::size_t need = col.loop ? 3 : 2;
         if (v.size() < need || self_intersects(pts, col.loop)) {
             if (warned_.insert(e.bits()).second)
-                VICTUS_LOG_WARN("physics", "entity {}: Collider2D chain needs at least {} distinct points that do not cross; "
+                GAMUT_LOG_WARN("physics", "entity {}: Collider2D chain needs at least {} distinct points that do not cross; "
                                            "no body created", e.index, need);
             return;
         }
@@ -1004,7 +1004,7 @@ private:
     // same velocity model as the 3D CharacterController so both feel alike.
     void update_characters(scene::Scene& scene, float dt) {
         if (chars_.empty() || dt <= 0) return;
-        VICTUS_PROFILE_SCOPE("physics.characters2d");
+        GAMUT_PROFILE_SCOPE("physics.characters2d");
         const b2Vec2 world_gravity = b2World_GetGravity(world_);
         MoverPlanes planes;
         for (auto& [key, c] : chars_) {
@@ -1375,4 +1375,4 @@ std::unique_ptr<World2D> World2D::create(const PhysicsSettings& settings) {
     return std::make_unique<Box2DWorld>(settings);
 }
 
-} // namespace victus::physics::detail
+} // namespace gamut::physics::detail

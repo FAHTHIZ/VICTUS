@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/localization.hpp"
+#include "gamut/gameui/localization.hpp"
 
-#include "victus/core/json.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <span>
 #include <cmath>
 #include <format>
 
-namespace victus::gameui {
+namespace gamut::gameui {
 
 namespace {
 
@@ -23,7 +23,7 @@ Status flatten(const json::Value& node, const std::string& prefix, std::size_t d
         if (value.is_string()) {
             out.set(std::move(full), value.as_string());
         } else if (value.is_object()) {
-            VICTUS_TRY_STATUS(flatten(value, full, depth + 1, out));
+            GAMUT_TRY_STATUS(flatten(value, full, depth + 1, out));
         } else {
             return make_error(ErrorCode::ParseError, std::format("'{}' must be a string or an object of strings", full));
         }
@@ -48,7 +48,7 @@ Result<StringTable> StringTable::parse(std::string_view text) {
     }
     const json::Value* strings = doc->find("strings");
     if (!strings || !strings->is_object()) return make_error(ErrorCode::ParseError, "a string table needs a 'strings' object");
-    VICTUS_TRY_STATUS(flatten(*strings, {}, 0, t));
+    GAMUT_TRY_STATUS(flatten(*strings, {}, 0, t));
     return t;
 }
 
@@ -409,4 +409,4 @@ Localization* localization_of(scene::Scene& scene) {
     return b ? b->loc.get() : nullptr;
 }
 
-} // namespace victus::gameui
+} // namespace gamut::gameui

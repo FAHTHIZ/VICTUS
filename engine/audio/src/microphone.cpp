@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Opt-in microphone capture and voice activity detection (ADR-0393).
-#include "victus/audio/microphone.hpp"
+#include "gamut/audio/microphone.hpp"
 
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <miniaudio.h>
 
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace victus::audio {
+namespace gamut::audio {
 
 namespace {
 constexpr float kFrameSeconds = 0.010f;
@@ -160,7 +160,7 @@ Status Microphone::start(const MicrophoneOptions& options) {
         std::lock_guard lock(m_);
         device_on_ = true;
     }
-    VICTUS_LOG_INFO("audio", "microphone on ({} Hz); audio is analysed and discarded", dev_->device.sampleRate);
+    GAMUT_LOG_INFO("audio", "microphone on ({} Hz); audio is analysed and discarded", dev_->device.sampleRate);
     return {};
 }
 
@@ -168,7 +168,7 @@ void Microphone::stop() {
     if (dev_) {
         if (dev_->ok) ma_device_uninit(&dev_->device); // stops the callback before returning
         dev_.reset();
-        VICTUS_LOG_INFO("audio", "microphone off");
+        GAMUT_LOG_INFO("audio", "microphone off");
     }
     std::lock_guard lock(m_);
     device_on_ = false;
@@ -197,4 +197,4 @@ void Microphone::configure(const VoiceDetectorSettings& s) {
     vad_ = VoiceDetector(s);
 }
 
-} // namespace victus::audio
+} // namespace gamut::audio

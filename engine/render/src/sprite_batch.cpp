@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/sprite_batch.hpp"
+#include "gamut/render/sprite_batch.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numeric>
 
-namespace victus::render {
+namespace gamut::render {
 using namespace math;
 
 Mat4 Camera2D::view_projection(float w, float h) const noexcept {
@@ -108,7 +108,7 @@ Result<std::unique_ptr<SpriteBatch>> SpriteBatch::create(GpuContext& ctx, rhi::F
     auto spipe = ctx.device().create_pipeline(sp);
     if (!spipe) return std::move(spipe).error();
     b->shadow_pipeline_ = spipe.value();
-    VICTUS_TRY_STATUS(b->ensure_capacity(1024));
+    GAMUT_TRY_STATUS(b->ensure_capacity(1024));
     return b;
 }
 
@@ -407,9 +407,9 @@ void SpriteBatch::build_shadows() {
 Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, std::uint32_t height) {
     lights_ready_ = false;
     if (!lighting_ || width == 0 || height == 0) return {};
-    VICTUS_PROFILE_SCOPE("SpriteBatch::render_lights");
+    GAMUT_PROFILE_SCOPE("SpriteBatch::render_lights");
     auto& d = ctx_.device();
-    VICTUS_TRY_STATUS(ensure_target(light_target_, rhi::Format::RGBA16_FLOAT, "light2d_target", width, height));
+    GAMUT_TRY_STATUS(ensure_target(light_target_, rhi::Format::RGBA16_FLOAT, "light2d_target", width, height));
     light_w_ = width;
     light_h_ = height;
     const float inv_w = 1.0f / static_cast<float>(width), inv_h = 1.0f / static_cast<float>(height);
@@ -418,7 +418,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
     // it, so a flat sprite on top of a normal-mapped one hides the normals beneath.
     const bool normals = has_normal_maps_;
     if (normals) {
-        VICTUS_TRY_STATUS(ensure_target(normal_target_, rhi::Format::RGBA8_UNORM, "light2d_normals", width, height));
+        GAMUT_TRY_STATUS(ensure_target(normal_target_, rhi::Format::RGBA8_UNORM, "light2d_normals", width, height));
         rhi::RenderPassDesc np;
         rhi::ColorAttachment nc;
         nc.texture = normal_target_;
@@ -457,7 +457,7 @@ Status SpriteBatch::render_lights(rhi::CommandBuffer& cmd, std::uint32_t width, 
             shadow_capacity_ = cap;
         }
         cmd.upload_buffer(shadow_buffer_, 0, {reinterpret_cast<const std::uint8_t*>(shadow_vertices_.data()), bytes});
-        VICTUS_TRY_STATUS(ensure_target(shadow_target_, rhi::Format::RGBA8_UNORM, "light2d_shadow", width, height));
+        GAMUT_TRY_STATUS(ensure_target(shadow_target_, rhi::Format::RGBA8_UNORM, "light2d_shadow", width, height));
     }
 
     const rhi::TextureHandle normal_tex = normals ? normal_target_ : ctx_.white();
@@ -588,13 +588,13 @@ void SpriteBatch::draw_line(Vec2 a, Vec2 b, float thickness, Color color, std::i
 }
 
 Status SpriteBatch::prepare(rhi::CommandBuffer& cmd) {
-    VICTUS_PROFILE_SCOPE("SpriteBatch::prepare");
+    GAMUT_PROFILE_SCOPE("SpriteBatch::prepare");
     const auto count = static_cast<std::uint32_t>(sprites_.size());
     stats_.sprites = count;
     batches_.clear();
     has_normal_maps_ = false;
     if (count == 0) return {};
-    VICTUS_TRY_STATUS(ensure_capacity(count));
+    GAMUT_TRY_STATUS(ensure_capacity(count));
     const rhi::TextureHandle white = ctx_.white();
     // Sort by packed keys (layer, additive, lit, texture | normal map, nearest, submission index):
     // the same order as a stable sort on those fields, without indirect compares. Texture slot
@@ -659,7 +659,7 @@ Status SpriteBatch::prepare(rhi::CommandBuffer& cmd) {
 
 void SpriteBatch::render(rhi::RenderPass& pass, rhi::CommandBuffer& cmd) {
     if (batches_.empty()) return;
-    VICTUS_PROFILE_SCOPE("SpriteBatch::render");
+    GAMUT_PROFILE_SCOPE("SpriteBatch::render");
     const bool use_light = lighting_ && lights_ready_ && light_target_;
     rhi::PipelineHandle bound{};
     int pushed_encode = -1;
@@ -693,4 +693,4 @@ void SpriteBatch::render(rhi::RenderPass& pass, rhi::CommandBuffer& cmd) {
     }
 }
 
-} // namespace victus::render
+} // namespace gamut::render

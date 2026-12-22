@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // One-step humanoid IK rig (ADR-0487): TwoBone constraints with target and pole entities on the
 // hands and feet, a LookAt on the head, all targets under an "IK Rig" child of the character.
-#include "victus/animation/ik.hpp"
+#include "gamut/animation/ik.hpp"
 #include "ik_internal.hpp"
 
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <string>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 using scene::Entity;
@@ -200,4 +200,4 @@ std::size_t remove_ik_rig(Scene& scene, Entity root) {
     return removed;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

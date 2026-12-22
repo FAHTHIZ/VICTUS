@@ -2,18 +2,18 @@
 // Import Queue panel and the per-frame hand-off of background imports (ADR-0189): finished
 // items evict their stale GPU copies, thumbnails and collider meshes on the main thread, failures
 // are reported, and a batch summary is posted when the queue goes idle.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -191,4 +191,4 @@ void Editor::draw_import_queue() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

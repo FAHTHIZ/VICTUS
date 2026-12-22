@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The `loc` script API and keyed UiText through the script host (string tables on disk).
-#include "victus/core/hash.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -14,7 +14,7 @@
 #include <optional>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using scene::Entity;
 using scene::Scene;
 
@@ -23,7 +23,7 @@ namespace {
 struct LocDir {
     std::filesystem::path path;
     LocDir() {
-        path = std::filesystem::temp_directory_path() / ("victus_loc_" + Uuid::generate().to_string().substr(0, 8));
+        path = std::filesystem::temp_directory_path() / ("gamut_loc_" + Uuid::generate().to_string().substr(0, 8));
         std::filesystem::create_directories(path / "localization");
     }
     ~LocDir() {

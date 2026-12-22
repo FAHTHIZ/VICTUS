@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS MIMIC Groom guide simulation (ADR-0368).
-#include "victus/core/jobs.hpp"
-#include "victus/groom/simulation.hpp"
+// Gamut MIMIC Groom guide simulation (ADR-0368).
+#include "gamut/core/jobs.hpp"
+#include "gamut/groom/simulation.hpp"
 
 #include <doctest.h>
 
 #include <chrono>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::groom;
+using namespace gamut;
+using namespace gamut::groom;
 using math::Quat;
 using math::Vec3;
 

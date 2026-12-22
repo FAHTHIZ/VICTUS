@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/ik.hpp"
+#include "gamut/animation/ik.hpp"
 #include "ik_internal.hpp"
 
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <numbers>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 using scene::Entity;
@@ -475,4 +475,4 @@ void set_ik_output_rotation(Scene& scene, Entity end, Entity joint, Quat local) 
 }
 } // namespace detail
 
-} // namespace victus::animation
+} // namespace gamut::animation

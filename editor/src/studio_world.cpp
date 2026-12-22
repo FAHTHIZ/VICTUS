@@ -2,13 +2,13 @@
 // World panel (ADR-0455): a top-down map of the open scene with its streaming grid, the large-
 // world tools (partition into streamed cells, the world the scene streams, streaming sources) and
 // the procedural world systems (cities, traffic, trees, water, terrain). Partitioning uses
-// world::partition_scene, the same code as `victus world`, so Studio and CLI worlds are identical.
-#include "victus/editor/editor.hpp"
+// world::partition_scene, the same code as `gamut world`, so Studio and CLI worlds are identical.
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/world/world.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/world/world.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -289,4 +289,4 @@ void Editor::draw_world_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Texture baking for the VICTUS character pipeline (docs/CHARACTERS.md, ADR-0179).
+"""Texture baking for the Gamut character pipeline (docs/CHARACTERS.md, ADR-0179).
 
 `rasterize` maps every texel of a UV layout to the surface point it covers (triangle id and
 barycentrics), so material maps are authored as functions of the 3D surface (position, normal,

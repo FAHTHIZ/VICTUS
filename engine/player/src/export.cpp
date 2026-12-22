@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/export.hpp"
-#include "victus/player/bundle.hpp"
-#include "victus/render/image.hpp"
-#include "victus/player/player.hpp"
-#include "victus/plugin/plugin.hpp"
-#include "victus/animation/sprite.hpp"
+#include "gamut/player/export.hpp"
+#include "gamut/player/bundle.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/plugin/plugin.hpp"
+#include "gamut/animation/sprite.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/assets/export_profile.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/gameplay/dialogue.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/project/project.hpp"
-#include "victus/terrain/terrain.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/script/script.hpp"
-#include "victus/world/world.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/export_profile.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/gameplay/dialogue.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/world/world.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -33,7 +33,7 @@
 #include <optional>
 #include <set>
 
-namespace victus::player {
+namespace gamut::player {
 namespace {
 
 namespace sfs = std::filesystem;
@@ -45,9 +45,9 @@ std::string entity_label(const scene::Scene& s, scene::Entity e) {
 
 fs::Path default_player() {
 #if defined(_WIN32)
-    return fs::executable_dir() / "victus_player.exe";
+    return fs::executable_dir() / "gamut_player.exe";
 #else
-    return fs::executable_dir() / "victus_player";
+    return fs::executable_dir() / "gamut_player";
 #endif
 }
 
@@ -144,7 +144,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
 
     // Textures of linear-filtered materials are 3D surfaces: they may be block-compressed at
     // export (ADR-0435). Sprites, UI and pixel-art (nearest-filtered) textures stay exact. The
-    // same pass previews shipped textures in Studio (ADR-0501); both share .victus/export_cache.
+    // same pass previews shipped textures in Studio (ADR-0501); both share .gamut/export_cache.
     auto shipping = assets::ShippedTextures::create(**db, resolve_export_target(o.target, o.include_player), o.compress_textures);
     if (!shipping) return std::move(shipping).error();
     const assets::TextureExportProfile* profile = &(*shipping)->profile();
@@ -152,7 +152,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     assets::TextureProfileStats profile_stats;
     pack::PackWriter pw;
     std::vector<std::string> errors;
-    VICTUS_TRY_STATUS(pw.add_file("victus.project", proj->file()));
+    GAMUT_TRY_STATUS(pw.add_file("gamut.project", proj->file()));
     // The window icon (ADR-0433) verbatim, beside any cooked copy the asset pass adds.
     if (const std::string& icon = proj->settings().window_icon; !icon.empty()) {
         if (auto st = pw.add_file(std::string(kPackedWindowIcon), proj->root() / icon); !st)
@@ -179,7 +179,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             }
             bytes = std::vector<std::uint8_t>{};
             report.cooked_bytes_out += shipped->size();
-            if (auto st = pw.add(std::format(".victus/cache/{}.vcooked", r.uuid.to_string()), *shipped); !st) {
+            if (auto st = pw.add(std::format(".gamut/cache/{}.vcooked", r.uuid.to_string()), *shipped); !st) {
                 errors.push_back(std::format("{}: {}", r.path, st.error().message));
                 continue;
             }
@@ -190,7 +190,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
                     errors.push_back(std::format("{}: skeleton: {}", r.path, sidecar.error().message));
                     continue;
                 }
-                if (auto st = pw.add(std::format(".victus/cache/{}.vskel", r.uuid.to_string()), *sidecar); !st) {
+                if (auto st = pw.add(std::format(".gamut/cache/{}.vskel", r.uuid.to_string()), *sidecar); !st) {
                     errors.push_back(std::format("{}: {}", r.path, st.error().message));
                     continue;
                 }
@@ -220,7 +220,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         }
         if (auto st = pw.add_file("assets/" + r.path, src); !st) errors.push_back(std::format("{}: {}", r.path, st.error().message));
     }
-    VICTUS_TRY_STATUS(pw.add_text(".victus/assets.index.json", json::stringify((*db)->index_json(), false)));
+    GAMUT_TRY_STATUS(pw.add_text(".gamut/assets.index.json", json::stringify((*db)->index_json(), false)));
 
     // Prefabs: every prefab must load, with its nested prefabs and variant base (ADR-0270, all
     // packed above as ordinary assets); its scripts must exist.
@@ -453,7 +453,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             for (const world::CellDesc& cell : desc->cells)
                 if (std::find(scenes.begin(), scenes.end(), cell.scene) == scenes.end()) scenes.push_back(cell.scene);
         });
-        if (!rel.starts_with("assets/")) VICTUS_TRY_STATUS(pw.add_file(rel, *path));
+        if (!rel.starts_with("assets/")) GAMUT_TRY_STATUS(pw.add_file(rel, *path));
     }
     if (!errors.empty()) {
         std::string msg = std::format("export failed with {} problem(s):", errors.size());
@@ -479,7 +479,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         report.signer = pack::to_hex(verify.trusted_keys.back());
     }
     pack::WriteStats ws;
-    VICTUS_TRY_STATUS(pw.write(report.pack, wo, &ws));
+    GAMUT_TRY_STATUS(pw.write(report.pack, wo, &ws));
     report.files = pw.size();
     report.payload_bytes = pw.payload_bytes();
     report.compressed_entries = ws.compressed_entries;
@@ -538,7 +538,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     std::optional<render::Image> icon;
     if (const std::string& rel = proj->settings().window_icon; !rel.empty() && o.include_player) {
         if (auto img = render::load_image(proj->root() / rel)) icon = std::move(img).value();
-        else report.warnings.push_back(std::format("window.icon {}: {}; the executable keeps the VICTUS icon", rel, img.error().message));
+        else report.warnings.push_back(std::format("window.icon {}: {}; the executable keeps the Gamut icon", rel, img.error().message));
     }
 #if defined(_WIN32)
     // Explorer, shortcuts and the taskbar show the executable's icon resource (ADR-0438).
@@ -549,7 +549,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     }
 #endif
     if (!bundle_dir.empty()) {
-        // Icon and Info.plist (ADR-0437): the project's window.icon, else the VICTUS icon.
+        // Icon and Info.plist (ADR-0437): the project's window.icon, else the Gamut icon.
         if (!icon) {
             auto img = render::decode_image(default_icon_png());
             if (!img) return std::move(img).error();
@@ -557,13 +557,13 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         }
         auto icns = make_icns(*icon);
         if (!icns) return std::move(icns).error();
-        VICTUS_TRY_STATUS(fs::write_atomic(res / (exe_base + ".icns"), *icns));
-        VICTUS_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "Info.plist",
+        GAMUT_TRY_STATUS(fs::write_atomic(res / (exe_base + ".icns"), *icns));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "Info.plist",
                                                 macos_info_plist(proj->settings().name, exe_base, bundle_identifier(proj->settings().name),
                                                                  exe_base + ".icns", build::version())));
-        VICTUS_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "PkgInfo", "APPL????"));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(bundle_dir / "Contents" / "PkgInfo", "APPL????"));
     }
-    VICTUS_TRY_STATUS(fs::write_text_atomic(res / "THIRD_PARTY_NOTICES.txt", third_party_notices()));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(res / "THIRD_PARTY_NOTICES.txt", third_party_notices()));
     // Asset Store installs keep their attributions in CREDITS.md (ADR-0174); CC BY content
     // must stay credited wherever the game ships, so the file travels with every export.
     if (const fs::Path credits = proj->root() / "CREDITS.md"; sfs::is_regular_file(credits)) {
@@ -583,7 +583,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
         files.push(std::move(f));
     }
     json::Value manifest = json::Value::object();
-    manifest.set("victus_export", 1);
+    manifest.set("gamut_export", 1);
     manifest.set("name", proj->settings().name);
     manifest.set("startup_scene", proj->settings().startup_scene);
     manifest.set("engine_version", build::version());
@@ -604,7 +604,7 @@ Result<ExportReport> export_game(const ExportOptions& o) {
     manifest.set("textures_compressed", static_cast<double>(profile_stats.textures_compressed + profile_stats.textures_cached));
     manifest.set("files", std::move(files));
     manifest.set("plugins", std::move(plugin_names));
-    VICTUS_TRY_STATUS(fs::write_text_atomic(res / "export.json", json::stringify(manifest, true) + "\n"));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(res / "export.json", json::stringify(manifest, true) + "\n"));
     if (appimage) {
         render::Image img;
         if (icon) img = *icon;
@@ -614,12 +614,12 @@ Result<ExportReport> export_game(const ExportOptions& o) {
             img = std::move(def).value();
         }
         const fs::Path image = out / (exe_base + ".AppImage");
-        VICTUS_TRY_STATUS(build_appimage(appimage_tool, app_dir, exe_base, proj->settings().name, img, image));
+        GAMUT_TRY_STATUS(build_appimage(appimage_tool, app_dir, exe_base, proj->settings().name, img, image));
         sfs::remove_all(app_dir, ec);
         report.bundle = image;
         report.executable = image;
     }
-    VICTUS_LOG_INFO("export", "exported '{}' to {} ({} files, {} bytes)", proj->settings().name, out.string(), report.files,
+    GAMUT_LOG_INFO("export", "exported '{}' to {} ({} files, {} bytes)", proj->settings().name, out.string(), report.files,
                     report.pack_bytes);
     return report;
 }
@@ -659,4 +659,4 @@ Result<pack::OpenOptions> pack_open_options(const fs::Path& game_dir, std::strin
     return po;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

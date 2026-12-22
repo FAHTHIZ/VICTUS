@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // GPU pass timings from SDL 3.6 timestamp queries (ADR-0500). With the stable SDL pin (3.4) or
 // on OpenGL ES, timing is unsupported and every call is a harmless no-op; with
-// VICTUS_SDL_PREVIEW=ON on a device with a timestamp period, each labelled pass reports a time.
+// GAMUT_SDL_PREVIEW=ON on a device with a timestamp period, each labelled pass reports a time.
 #include "gpu_fixture.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <algorithm>
 #include <set>
 #include <cstdlib>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 std::unique_ptr<rhi::Device> timing_device() {
@@ -45,7 +45,7 @@ void record_frame(rhi::Device& dev, rhi::TextureHandle target, bool compute, boo
 } // namespace
 
 TEST_CASE("rhi gpu timing: labelled passes report GPU times when timestamps are available (ADR-0500)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto dev = timing_device();
     const bool gles = dev->capabilities().driver_name.starts_with("gles");
     rhi::TextureDesc td;
@@ -56,14 +56,14 @@ TEST_CASE("rhi gpu timing: labelled passes report GPU times when timestamps are 
     REQUIRE(tex.ok());
 
     if (!dev->gpu_timing_supported()) {
-        MESSAGE("GPU timing unsupported here (" << dev->capabilities().driver_name << "; needs VICTUS_SDL_PREVIEW=ON)");
+        MESSAGE("GPU timing unsupported here (" << dev->capabilities().driver_name << "; needs GAMUT_SDL_PREVIEW=ON)");
         CHECK_FALSE(dev->set_gpu_timing(true));
         CHECK_FALSE(dev->gpu_timing());
         record_frame(*dev, tex.value(), false, true);
         CHECK(dev->take_gpu_timings().empty());
         CHECK(dev->stats().gpu_timed_passes == 0);
         // The SDL 3.6 lane sets this so a build or driver regression cannot silently skip.
-        if (std::getenv("VICTUS_REQUIRE_GPU_TIMING")) FAIL("VICTUS_REQUIRE_GPU_TIMING set but timing is unsupported");
+        if (std::getenv("GAMUT_REQUIRE_GPU_TIMING")) FAIL("GAMUT_REQUIRE_GPU_TIMING set but timing is unsupported");
         dev->destroy(tex.value());
         return;
     }
@@ -124,12 +124,12 @@ TEST_CASE("rhi gpu timing: labelled passes report GPU times when timestamps are 
 }
 
 TEST_CASE("rhi gpu timing: a scene frame reports a GPU time per executed render-graph pass (ADR-0500)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *test::gpu().ctx;
     auto& dev = ctx.device();
     if (!dev.gpu_timing_supported()) {
         MESSAGE("GPU timing unsupported here; scene timing not exercised");
-        if (std::getenv("VICTUS_REQUIRE_GPU_TIMING")) FAIL("VICTUS_REQUIRE_GPU_TIMING set but timing is unsupported");
+        if (std::getenv("GAMUT_REQUIRE_GPU_TIMING")) FAIL("GAMUT_REQUIRE_GPU_TIMING set but timing is unsupported");
         return;
     }
     struct Off {

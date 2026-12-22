@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Keyboard shortcuts in Studio (ADR-0582, audit E3): key lookup for the shortcut map, chord
 // recording and the Keyboard Shortcuts section of Edit > Preferences.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -13,7 +13,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -170,4 +170,4 @@ void Editor::draw_shortcut_preferences() {
     ImGui::TextColored(tk::kTextMuted, "Camera bookmarks (Ctrl+0..9, Ctrl+Shift+0..9) and panel-specific keys are fixed.");
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

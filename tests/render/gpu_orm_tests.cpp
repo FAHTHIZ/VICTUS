@@ -3,14 +3,14 @@
 // light by material.occlusion_strength (glTF's occlusionTexture packed as in "ORM" textures),
 // and leaves direct light alone.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 TEST_CASE("gpu orm: metallic-roughness red channel occludes ambient light only (ADR-0139)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

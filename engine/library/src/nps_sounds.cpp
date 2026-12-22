@@ -3,14 +3,14 @@
 // field recordings of wildlife, weather, water and human-made sounds from national parks.
 // Works produced by NPS staff are U.S. federal government works and in the public domain
 // (17 U.S.C. 105; https://www.nps.gov/aboutus/disclaimer.htm). Each sound page states its
-// "Credit / Author"; VICTUS only installs a recording when that credit is the NPS itself, and
+// "Credit / Author"; Gamut only installs a recording when that credit is the NPS itself, and
 // treats any other credit as third-party content whose rights must be checked by hand.
 #include "provider_util.hpp"
 
 #include <format>
 #include <mutex>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -112,7 +112,7 @@ public:
             a.author = "U.S. National Park Service";
             a.page_url = std::string(kSite) + std::string(href);
             a.licence = licence_public_domain_us_gov();
-            a.licence.notes = "U.S. government work. VICTUS checks the page's credit line on install and refuses recordings "
+            a.licence.notes = "U.S. government work. Gamut checks the page's credit line on install and refuses recordings "
                               "credited to anyone other than the NPS.";
             a.variants = {{"mp3", "MP3", 0}};
             bool dup = false;
@@ -148,4 +148,4 @@ private:
 
 std::unique_ptr<Provider> make_nps_sounds() { return std::make_unique<NpsSounds>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

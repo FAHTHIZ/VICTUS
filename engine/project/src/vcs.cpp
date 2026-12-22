@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/project/vcs.hpp"
+#include "gamut/project/vcs.hpp"
 
-#include "victus/core/process.hpp"
+#include "gamut/core/process.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -9,15 +9,15 @@
 #include <optional>
 #include <sstream>
 
-namespace victus::project {
+namespace gamut::project {
 namespace {
 
-constexpr std::string_view kBegin = "# >>> VICTUS merge (victus merge install) >>>";
-constexpr std::string_view kEnd = "# <<< VICTUS merge <<<";
+constexpr std::string_view kBegin = "# >>> Gamut merge (gamut merge install) >>>";
+constexpr std::string_view kEnd = "# <<< Gamut merge <<<";
 
 constexpr std::string_view kPatterns =
     "*.vscene\n*.vprefab\n*.vmat\n*.vmatgraph\n*.vanim\n*.vbt\n*.vdlg\n*.vgraph\n*.vseq\n*.vsheet\n"
-    "*.vtileset\n*.vstrings\n*.meta\nvictus.project\n";
+    "*.vtileset\n*.vstrings\n*.meta\ngamut.project\n";
 
 // Exit code and first output line, or nullopt without git (install_merge_driver).
 std::optional<std::pair<int, std::string>> git_first_line(const fs::Path& cwd, const std::vector<std::string>& args) {
@@ -103,10 +103,10 @@ std::string_view merge_attribute_patterns_text() noexcept { return kPatterns; }
 
 std::string gitattributes_block() {
     std::string s(kBegin);
-    s += "\n# Scenes, prefabs and other VICTUS JSON assets merge object by object, not line by line.\n"
-         "# Takes effect after `victus merge install` registers the driver in this clone.\n";
+    s += "\n# Scenes, prefabs and other Gamut JSON assets merge object by object, not line by line.\n"
+         "# Takes effect after `gamut merge install` registers the driver in this clone.\n";
     std::istringstream lines{std::string(kPatterns)};
-    for (std::string line; std::getline(lines, line);) s += line + " merge=victus\n";
+    for (std::string line; std::getline(lines, line);) s += line + " merge=gamut\n";
     s += kEnd;
     s += "\n";
     return s;
@@ -125,7 +125,7 @@ Result<bool> ensure_gitattributes(const fs::Path& root) {
         if (!text.empty()) text += '\n';
     }
     text += gitattributes_block();
-    VICTUS_TRY_STATUS(fs::write_text_atomic(path, text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(path, text));
     return true;
 }
 
@@ -140,19 +140,19 @@ Result<MergeDriverInstall> install_merge_driver(const fs::Path& root, const fs::
     r.attributes_changed = *changed;
     const auto inside = git_first_line(root, {"rev-parse", "--is-inside-work-tree"});
     if (!inside) {
-        r.message = "git was not found on PATH; .gitattributes is ready, run `victus merge install` again once git is installed";
+        r.message = "git was not found on PATH; .gitattributes is ready, run `gamut merge install` again once git is installed";
         return r;
     }
     if (inside->first != 0 || inside->second != "true") {
-        r.message = "not inside a git repository; .gitattributes is ready, run `victus merge install` again after `git init`";
+        r.message = "not inside a git repository; .gitattributes is ready, run `gamut merge install` again after `git init`";
         return r;
     }
-    const auto name = git_first_line(root, {"config", "merge.victus.name", "VICTUS scene and asset merge"});
-    const auto driver = git_first_line(root, {"config", "merge.victus.driver", merge_driver_command(executable)});
+    const auto name = git_first_line(root, {"config", "merge.gamut.name", "Gamut scene and asset merge"});
+    const auto driver = git_first_line(root, {"config", "merge.gamut.driver", merge_driver_command(executable)});
     if (!name || !driver || name->first != 0 || driver->first != 0)
         return make_error(ErrorCode::IoError, "git config failed in " + root.string());
     r.git_configured = true;
-    r.message = "registered the VICTUS merge driver in this clone's git config";
+    r.message = "registered the Gamut merge driver in this clone's git config";
     return r;
 }
 
@@ -320,7 +320,7 @@ Result<std::string> vcs_pull(const fs::Path& root, int timeout_ms) {
     if (!r->ok()) {
         if (out.find("Not possible to fast-forward") != std::string::npos || out.find("diverg") != std::string::npos)
             return make_error(ErrorCode::Unsupported, "your branch and the remote both have new commits; merge them with `git pull --no-rebase` "
-                                                      "(scenes merge through the VICTUS driver) and review any conflicts");
+                                                      "(scenes merge through the Gamut driver) and review any conflicts");
         return make_error(ErrorCode::IoError, out.empty() ? std::string("git pull failed") : out);
     }
     return out;
@@ -361,4 +361,4 @@ Status vcs_discard(const fs::Path& root, const std::vector<std::string>& paths) 
     return {};
 }
 
-} // namespace victus::project
+} // namespace gamut::project

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/hash.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <mutex>
 #include <random>
 
-namespace victus {
+namespace gamut {
 
 std::uint64_t fnv1a64(std::span<const std::uint8_t> bytes, std::uint64_t seed) noexcept {
     std::uint64_t h = seed;
@@ -107,4 +107,4 @@ Uuid Uuid::generate() {
     return u;
 }
 
-} // namespace victus
+} // namespace gamut

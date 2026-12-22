@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/reflection_capture.hpp"
+#include "gamut/render/reflection_capture.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 namespace {
 struct FaceBasis {
     math::Vec3 forward, up;
@@ -78,7 +78,7 @@ ImageF faces_to_equirect(const std::array<ImageF, 6>& faces, std::uint32_t width
 
 Result<ImageF> capture_equirect(GpuContext& ctx, SceneRenderer& renderer, math::Vec3 position, std::uint32_t face_size,
                                 const CaptureFill& fill, float z_near, float z_far) {
-    VICTUS_PROFILE_SCOPE("capture_equirect");
+    GAMUT_PROFILE_SCOPE("capture_equirect");
     auto& dev = ctx.device();
     const std::uint32_t size = std::clamp(face_size, 16u, 1024u);
     rhi::TextureDesc td;
@@ -127,4 +127,4 @@ Result<ImageF> capture_equirect(GpuContext& ctx, SceneRenderer& renderer, math::
     return faces_to_equirect(faces, size * 4);
 }
 
-} // namespace victus::render
+} // namespace gamut::render

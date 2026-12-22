@@ -4,14 +4,14 @@
 // particles keep their authored colour. Checked in the renderer and through runtime extraction for
 // CPU and GPU-simulated emitters.
 #include "gpu_fixture.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -63,7 +63,7 @@ std::uint32_t red(const std::vector<std::uint8_t>& px, std::uint32_t x) { return
 } // namespace
 
 TEST_CASE("gpu lit particles: the sun lights them with wrap, its cascaded shadow darkens them, unlit stay authored") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -115,7 +115,7 @@ TEST_CASE("gpu lit particles: the sun lights them with wrap, its cascaded shadow
 }
 
 TEST_CASE("gpu lit particles: sky and ground ambient light them without a sun") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -140,7 +140,7 @@ TEST_CASE("gpu lit particles: sky and ground ambient light them without a sun") 
 }
 
 TEST_CASE("gpu lit particles: the emitter's lit flag reaches CPU and GPU emitters through runtime extraction") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     particles::register_components();

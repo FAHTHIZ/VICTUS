@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // AiSystem: perception, behaviour tree execution and registration.
-#include "victus/ai/ai.hpp"
-#include "victus/gameplay/sim_lod.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@
 #include <numbers>
 #include <unordered_set>
 
-namespace victus::ai {
+namespace gamut::ai {
 
 using scene::Scene;
 
@@ -186,7 +186,7 @@ struct AiSystem::Impl {
         else if (auto text = loader(path); !text) c.error = path + ": " + text.error().message;
         else if (auto tree = BehaviorTree::parse(*text, path); !tree) c.error = path + ": " + tree.error().message;
         else c.tree = *tree;
-        if (!c.error.empty()) VICTUS_LOG_WARN("ai", "{}", c.error);
+        if (!c.error.empty()) GAMUT_LOG_WARN("ai", "{}", c.error);
         return cache.emplace(path, std::move(c)).first->second;
     }
 
@@ -346,13 +346,13 @@ struct AiSystem::Impl {
             if (it != actions.end() && it->second) r = it->second(ctx);
             else if (fallback) r = fallback(ctx);
             if (r == NodeStatus::Idle && (it == actions.end() || !it->second)) {
-                if (warned_actions.insert(n.action).second) VICTUS_LOG_WARN("ai", "unknown action \"{}\"", n.action);
+                if (warned_actions.insert(n.action).second) GAMUT_LOG_WARN("ai", "unknown action \"{}\"", n.action);
             }
             return r == NodeStatus::Idle ? NodeStatus::Failure : r;
         }
         case NodeType::Succeed: return NodeStatus::Success;
         case NodeType::Fail: return NodeStatus::Failure;
-        case NodeType::Log: VICTUS_LOG_INFO("ai", "{}", n.action); return NodeStatus::Success;
+        case NodeType::Log: GAMUT_LOG_INFO("ai", "{}", n.action); return NodeStatus::Success;
         }
         return NodeStatus::Failure;
     }
@@ -934,4 +934,4 @@ void add_ai_systems(gameplay::Simulation& sim, AiSystem& ai) {
     });
 }
 
-} // namespace victus::ai
+} // namespace gamut::ai

@@ -2,19 +2,19 @@
 // Tilemaps end to end: a .vtileset asset resolves through the database, painted cells are drawn
 // by the sprite batch, and editing the tile set hot-reloads it (Slice 42).
 #include "gpu_fixture.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/tilemap/tilemap.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/tilemap/tilemap.hpp"
 
 #include <chrono>
 #include <filesystem>
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -25,7 +25,7 @@ void write_text(const sfs::path& file, std::string_view text, int bump_seconds) 
 }
 
 std::string tileset_json(const Uuid& tex, std::string_view collision) {
-    return R"({"format":"victus.tileset","version":1,"texture":")" + tex.to_string() +
+    return R"({"format":"gamut.tileset","version":1,"texture":")" + tex.to_string() +
            R"(","columns":2,"rows":1,"collision":")" + std::string(collision) + R"("})";
 }
 
@@ -63,8 +63,8 @@ Frame draw(scene::Scene& s, runtime::GpuAssetCache& cache, const char* name) {
 } // namespace
 
 TEST_CASE("gpu: tilemap cells draw their tiles and the tile set hot-reloads") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    const sfs::path project = sfs::temp_directory_path() / ("victus_tilemap_" + Uuid::generate().to_string().substr(0, 8));
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    const sfs::path project = sfs::temp_directory_path() / ("gamut_tilemap_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets" / "tiles");
     // 16x8 tile texture: tile 0 red, tile 1 green.
     render::Image img{.width = 16, .height = 8, .pixels = {}};

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include "internal.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/gameplay/queries.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/queries.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numbers>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 namespace detail {
 
@@ -166,7 +166,7 @@ void PhysicsWorld::sync(scene::Scene& scene, float dt) {
 }
 
 void PhysicsWorld::step(scene::Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("physics.step");
+    GAMUT_PROFILE_SCOPE("physics.step");
     impl_->scratch.clear();
     detail::restore_fragments(scene, impl_->destruction, impl_->meshes);
     impl_->w3->step(scene, dt, impl_->scratch);
@@ -222,18 +222,18 @@ std::vector<Entity> PhysicsWorld::overlap_box_2d(math::Vec2 c, math::Vec2 h, flo
 
 bool PhysicsWorld::has_body(Entity e) const { return impl_->w3->has_body(e) || impl_->w2->has_body(e); }
 
-#define VICTUS_PHYS_DISPATCH(call) (impl_->w2->has_body(e) ? impl_->w2->call : impl_->w3->call)
+#define GAMUT_PHYS_DISPATCH(call) (impl_->w2->has_body(e) ? impl_->w2->call : impl_->w3->call)
 
-math::Vec3 PhysicsWorld::linear_velocity(Entity e) const { return VICTUS_PHYS_DISPATCH(linear_velocity(e)); }
-void PhysicsWorld::set_linear_velocity(Entity e, math::Vec3 v) { VICTUS_PHYS_DISPATCH(set_linear_velocity(e, v)); }
-math::Vec3 PhysicsWorld::angular_velocity(Entity e) const { return VICTUS_PHYS_DISPATCH(angular_velocity(e)); }
-void PhysicsWorld::set_angular_velocity(Entity e, math::Vec3 v) { VICTUS_PHYS_DISPATCH(set_angular_velocity(e, v)); }
-void PhysicsWorld::add_force(Entity e, math::Vec3 f) { VICTUS_PHYS_DISPATCH(add_force(e, f)); }
-void PhysicsWorld::add_impulse(Entity e, math::Vec3 i) { VICTUS_PHYS_DISPATCH(add_impulse(e, i)); }
-void PhysicsWorld::add_torque(Entity e, math::Vec3 t) { VICTUS_PHYS_DISPATCH(add_torque(e, t)); }
-void PhysicsWorld::add_angular_impulse(Entity e, math::Vec3 i) { VICTUS_PHYS_DISPATCH(add_angular_impulse(e, i)); }
+math::Vec3 PhysicsWorld::linear_velocity(Entity e) const { return GAMUT_PHYS_DISPATCH(linear_velocity(e)); }
+void PhysicsWorld::set_linear_velocity(Entity e, math::Vec3 v) { GAMUT_PHYS_DISPATCH(set_linear_velocity(e, v)); }
+math::Vec3 PhysicsWorld::angular_velocity(Entity e) const { return GAMUT_PHYS_DISPATCH(angular_velocity(e)); }
+void PhysicsWorld::set_angular_velocity(Entity e, math::Vec3 v) { GAMUT_PHYS_DISPATCH(set_angular_velocity(e, v)); }
+void PhysicsWorld::add_force(Entity e, math::Vec3 f) { GAMUT_PHYS_DISPATCH(add_force(e, f)); }
+void PhysicsWorld::add_impulse(Entity e, math::Vec3 i) { GAMUT_PHYS_DISPATCH(add_impulse(e, i)); }
+void PhysicsWorld::add_torque(Entity e, math::Vec3 t) { GAMUT_PHYS_DISPATCH(add_torque(e, t)); }
+void PhysicsWorld::add_angular_impulse(Entity e, math::Vec3 i) { GAMUT_PHYS_DISPATCH(add_angular_impulse(e, i)); }
 
-#undef VICTUS_PHYS_DISPATCH
+#undef GAMUT_PHYS_DISPATCH
 
 void PhysicsWorld::move_character(Entity e, math::Vec3 v) {
     if (impl_->w2->has_character(e)) impl_->w2->move_character(e, v);
@@ -263,7 +263,7 @@ RagdollGetUp PhysicsWorld::begin_ragdoll_get_up(scene::Scene& scene, Entity root
     return impl_->w3->begin_get_up(scene, root, blend_seconds);
 }
 void PhysicsWorld::update_ragdoll_poses(scene::Scene& scene) {
-    VICTUS_PROFILE_SCOPE("physics.ragdoll_pose");
+    GAMUT_PROFILE_SCOPE("physics.ragdoll_pose");
     impl_->w3->write_ragdolls(scene);
 }
 
@@ -664,4 +664,4 @@ void collider_lines(scene::Scene& scene, std::vector<DebugLine>& out, Entity onl
     });
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/device_class.hpp"
+#include "gamut/render/device_class.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <optional>
 #include <string_view>
 
-namespace victus::render {
+namespace gamut::render {
 namespace {
 
 std::string lower(std::string_view s) {
@@ -165,4 +165,4 @@ ResidencyPolicy residency_policy(const DeviceProfile& device, QualityTier tier) 
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

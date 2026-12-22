@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Material graphs: node library and the compiler to surface-shader GLSL (ADR-0062).
-#include "victus/graph/material_graph.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <map>
 #include <set>
 
-namespace victus::graph {
+namespace gamut::graph {
 
 using json::Value;
 
@@ -26,19 +26,19 @@ Value arr(std::initializer_list<double> v) {
 Value expr(std::string_view e) { return Value("=" + std::string(e)); }
 
 // Helper functions emitted once before the surface function when a node needs them.
-constexpr std::string_view kNoiseHelpers = R"(float victus_mg_hash(vec2 p) {
+constexpr std::string_view kNoiseHelpers = R"(float gamut_mg_hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }
-float victus_mg_noise(vec2 p) {
+float gamut_mg_noise(vec2 p) {
     vec2 c = floor(p);
     vec2 f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = victus_mg_hash(c);
-    float b = victus_mg_hash(c + vec2(1.0, 0.0));
-    float d = victus_mg_hash(c + vec2(0.0, 1.0));
-    float e = victus_mg_hash(c + vec2(1.0, 1.0));
+    float a = gamut_mg_hash(c);
+    float b = gamut_mg_hash(c + vec2(1.0, 0.0));
+    float d = gamut_mg_hash(c + vec2(0.0, 1.0));
+    float e = gamut_mg_hash(c + vec2(1.0, 1.0));
     return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 )";
@@ -171,7 +171,7 @@ std::vector<NodeDesc> build_library() {
     node("mat.panner", "UV", "Panner", {pin("uv", T::Vec2, expr("i.uv")), pin("speed", T::Vec2, arr({0.1, 0}))}, {pin("uv", T::Vec2)},
          {"({uv} + {speed} * i.time)"}, "Scrolls texture coordinates over time.");
     node("mat.noise", "Effects", "Value Noise", {pin("uv", T::Vec2, expr("i.uv")), pin("scale", T::Number, Value(8.0))},
-         {pin("value", T::Number)}, {"victus_mg_noise({uv} * {scale})"}, "Smooth 0..1 noise.");
+         {pin("value", T::Number)}, {"gamut_mg_noise({uv} * {scale})"}, "Smooth 0..1 noise.");
     node("mat.checker", "Effects", "Checker", {pin("uv", T::Vec2, expr("i.uv")), pin("scale", T::Number, Value(8.0))},
          {pin("value", T::Number)}, {"mod(floor({uv}.x * {scale}) + floor({uv}.y * {scale}), 2.0)"}, "Alternating 0/1 squares.");
     node("mat.fresnel", "Effects", "Fresnel", {pin("normal", T::Vector, expr("s.normal")), pin("power", T::Number, Value(3.0))},
@@ -449,7 +449,7 @@ private:
         for (const auto& [id, d] : descs_)
             if (!emitted_.contains(id)) warn(id, "not connected to the Surface Output; it has no effect");
 
-        text_ = std::format("// Generated from {} by the VICTUS material graph compiler (ADR-0062). Do not edit.\n",
+        text_ = std::format("// Generated from {} by the Gamut material graph compiler (ADR-0062). Do not edit.\n",
                             name_.empty() ? std::string("a material graph") : name_);
         for (std::string_view h : helpers_) text_ += h;
         text_ += "void surface(SurfaceInput i, inout Surface s) {\n";
@@ -517,4 +517,4 @@ ScriptGraph starter_material_graph() {
     return g;
 }
 
-} // namespace victus::graph
+} // namespace gamut::graph

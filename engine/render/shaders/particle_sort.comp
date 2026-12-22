@@ -17,7 +17,7 @@ struct Instance {
     vec4 params;
 };
 
-#ifdef VICTUS_MSL
+#ifdef GAMUT_MSL
 layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instances[]; };
 layout(std430, set = 1, binding = 2) buffer Pairs { uvec2 pairs[]; };
 layout(std430, set = 1, binding = 3) buffer Sorted { Instance sorted[]; };

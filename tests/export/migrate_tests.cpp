@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// `victus migrate` library (victus/player/migrate.hpp): scan a project for files written by an older
-// VICTUS, and with write=true save them in the current format keeping the originals (ADR-0100).
+// `gamut migrate` library (gamut/player/migrate.hpp): scan a project for files written by an older
+// Gamut, and with write=true save them in the current format keeping the originals (ADR-0100).
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/player/migrate.hpp"
-#include "victus/project/project.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/player/migrate.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 using json::Value;
 
 namespace {
@@ -42,7 +42,7 @@ void register_beacon() {
 }
 
 std::string old_scene(const char* component_version_json) {
-    return std::string(R"({"format":"victus.scene","version":1,"name":"Old","entities":[{"uuid":"6f1c2a4e-0000-4000-8000-0000000000aa","name":"B","components":{"MigrateTestBeacon":{"range":3)") +
+    return std::string(R"({"format":"gamut.scene","version":1,"name":"Old","entities":[{"uuid":"6f1c2a4e-0000-4000-8000-0000000000aa","name":"B","components":{"MigrateTestBeacon":{"range":3)") +
            component_version_json + "}}}]}";
 }
 
@@ -62,7 +62,7 @@ struct TempDir {
 
 TEST_CASE("migrate: a fresh project needs nothing; old files are reported, then written with originals kept") {
     register_beacon();
-    TempDir tmp("victus_migrate");
+    TempDir tmp("gamut_migrate");
     const fs::Path dir = tmp.path / "game";
     REQUIRE(project::Project::create(dir, "Migrate", "3d").ok());
 
@@ -73,9 +73,9 @@ TEST_CASE("migrate: a fresh project needs nothing; old files are reported, then 
 
     const std::string original = old_scene("");
     REQUIRE(fs::write_text_atomic(dir / "scenes" / "old.vscene", original).ok());
-    REQUIRE(fs::write_text_atomic(dir / "scenes" / "future.vscene", R"({"format":"victus.scene","version":99,"entities":[]})").ok());
-    std::filesystem::create_directories(dir / ".victus");
-    REQUIRE(fs::write_text_atomic(dir / ".victus" / "ignored.vscene", "{ not json").ok());
+    REQUIRE(fs::write_text_atomic(dir / "scenes" / "future.vscene", R"({"format":"gamut.scene","version":99,"entities":[]})").ok());
+    std::filesystem::create_directories(dir / ".gamut");
+    REQUIRE(fs::write_text_atomic(dir / ".gamut" / "ignored.vscene", "{ not json").ok());
 
     auto report = player::migrate_project(dir, false);
     REQUIRE(report);
@@ -88,7 +88,7 @@ TEST_CASE("migrate: a fresh project needs nothing; old files are reported, then 
     CHECK(old_it->notes[0] == "MigrateTestBeacon 1 -> 2: range doubles");
     const auto future_it = std::find_if(report->entries.begin(), report->entries.end(), [](const auto& e) { return e.file == "scenes/future.vscene"; });
     REQUIRE(future_it != report->entries.end());
-    CHECK(future_it->error.find("newer VICTUS") != std::string::npos);
+    CHECK(future_it->error.find("newer Gamut") != std::string::npos);
     CHECK(fs::read_text(dir / "scenes" / "old.vscene").value() == original); // report only: untouched
 
     std::filesystem::remove(dir / "scenes" / "future.vscene");

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/jobs.hpp"
+#include "gamut/core/jobs.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-using namespace victus::jobs;
+using namespace gamut::jobs;
 
 TEST_CASE("jobs: submit and wait on counter") {
     JobSystem js(4);

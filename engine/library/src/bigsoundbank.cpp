@@ -11,7 +11,7 @@
 
 #include <format>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -112,4 +112,4 @@ private:
 
 std::unique_ptr<Provider> make_bigsoundbank() { return std::make_unique<BigSoundBank>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

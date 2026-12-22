@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Procedural trees (ADR-0243): meshes and the TreeComponent scene build.
-#include "victus/procgen/tree.hpp"
+#include "gamut/procgen/tree.hpp"
 
-#include "victus/procgen/city.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/procgen/city.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
 #include <algorithm>
 
-using namespace victus;
-using namespace victus::procgen;
+using namespace gamut;
+using namespace gamut::procgen;
 using math::Vec3;
 
 namespace {

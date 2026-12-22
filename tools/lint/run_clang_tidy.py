@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Run clang-tidy (profile: .clang-tidy) over VICTUS-owned sources.
+"""Run clang-tidy (profile: .clang-tidy) over Gamut-owned sources.
 
 Usage:
   tools/lint/run_clang_tidy.py [-p BUILD_DIR] [-j N] [--clang-tidy EXE] [--changed-since REF] [--require-complete] [PATH_FILTER...]
 
-BUILD_DIR must contain compile_commands.json (every VICTUS CMake configure writes one). Only
+BUILD_DIR must contain compile_commands.json (every Gamut CMake configure writes one). Only
 translation units under engine/, editor/, tools/ and apps/ are analysed; fetched and vendored
 third-party code, generated shader blobs and tests are skipped. PATH_FILTER restricts the run to
 files whose repository-relative path contains one of the strings. Exit status is non-zero when any

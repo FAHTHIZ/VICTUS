@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // World streaming (6h, ADR-0090): descriptors, partitioning, cell streaming with hysteresis,
 // async loads and cancellation, dependency gating, cell state persistence and save games.
-#include "victus/core/jobs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/world/world.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/world/world.hpp"
 
 #include <doctest.h>
 
@@ -15,8 +15,8 @@
 #include <thread>
 #include <set>
 
-using namespace victus;
-using namespace victus::world;
+using namespace gamut;
+using namespace gamut::world;
 using scene::Entity;
 using scene::Scene;
 using scene::Transform;
@@ -100,12 +100,12 @@ TEST_CASE("world descriptor round-trips and validates") {
     json::Value dup = world_to_json(twice);
     CHECK_FALSE(parse_world(dup).ok());
     json::Value bad_format = world_to_json(w);
-    bad_format.set("format", "victus.scene");
+    bad_format.set("format", "gamut.scene");
     CHECK_FALSE(parse_world(bad_format).ok());
     w.cells[0].bounds.min = {100, 0, 0};
     CHECK_FALSE(parse_world(world_to_json(w)).ok());
 
-    TempDir dir("victus_world_desc");
+    TempDir dir("gamut_world_desc");
     w.cells[0].bounds.min = {0, 0, 0};
     REQUIRE(save_world_file(w, dir.path / "a.vworld").ok());
     auto loaded = load_world_file(dir.path / "a.vworld");
@@ -142,7 +142,7 @@ TEST_CASE("Scene::load_additive adds entities, parents into the scene and rolls 
 
 TEST_CASE("streamer loads near cells, unloads with hysteresis and loads nearest first") {
     register_components();
-    LineWorld w("victus_world_stream", 4);
+    LineWorld w("gamut_world_stream", 4);
     Scene s;
     s.create("persistent");
     WorldStreamer st(w.desc, w.dir.path);
@@ -188,7 +188,7 @@ TEST_CASE("streamer loads near cells, unloads with hysteresis and loads nearest 
 
 TEST_CASE("streamer keeps the state of unloaded cells and saves it") {
     register_components();
-    LineWorld w("victus_world_state", 2);
+    LineWorld w("gamut_world_state", 2);
     Scene s;
     WorldStreamer st(w.desc, w.dir.path);
     st.update(s, at(50));
@@ -222,7 +222,7 @@ TEST_CASE("streamer keeps the state of unloaded cells and saves it") {
 
 TEST_CASE("streamer waits for cell dependencies and times out") {
     register_components();
-    LineWorld w("victus_world_deps", 1);
+    LineWorld w("gamut_world_deps", 1);
     // Give the prop a mesh asset reference the fake cache tracks.
     const Uuid mesh = Uuid::generate();
     {
@@ -261,7 +261,7 @@ TEST_CASE("streamer waits for cell dependencies and times out") {
 
 TEST_CASE("streamer reads cells on jobs and cancels loads no source wants") {
     register_components();
-    LineWorld w("victus_world_async", 3);
+    LineWorld w("gamut_world_async", 3);
     jobs::JobSystem js(2);
     Scene s;
     WorldStreamer st(w.desc, w.dir.path, &js);
@@ -292,7 +292,7 @@ TEST_CASE("streamer stays consistent under teleports, fast movement and memory p
     // the memory pressure flaps while cells read on jobs. After every update a cell is either
     // wholly in the scene (Active) or not at all, nothing is duplicated, and edits survive.
     register_components();
-    LineWorld w("victus_world_stress", 8);
+    LineWorld w("gamut_world_stress", 8);
     jobs::JobSystem js(2);
     Scene s;
     WorldStreamer st(w.desc, w.dir.path, &js);
@@ -350,7 +350,7 @@ TEST_CASE("streamer stays consistent under teleports, fast movement and memory p
 
 TEST_CASE("streamer reports missing cells as failed") {
     register_components();
-    LineWorld w("victus_world_missing", 2);
+    LineWorld w("gamut_world_missing", 2);
     std::filesystem::remove(w.dir.path / w.desc.cells[1].scene);
     Scene s;
     WorldStreamer st(w.desc, w.dir.path);
@@ -399,7 +399,7 @@ TEST_CASE("partition_scene splits root subtrees into grid cells") {
     CHECK(persistent.world().get<WorldStreamingComponent>(marker)->world == "worlds/test.vworld");
 
     // Streaming the partition back reproduces the original content.
-    TempDir dir("victus_world_partition");
+    TempDir dir("gamut_world_partition");
     for (const auto& [rel, doc] : part->cells) {
         std::filesystem::create_directories((dir.path / rel).parent_path());
         REQUIRE(fs::write_text_atomic(dir.path / rel, json::stringify(doc)).ok());
@@ -434,7 +434,7 @@ TEST_CASE("gather_sources uses streaming source entities, else the fallback") {
 
 TEST_CASE("streamer prefetches the cells ahead of a moving source, after the cells it needs now (ADR-0302)") {
     register_components();
-    LineWorld w("victus_world_prefetch", 4);
+    LineWorld w("gamut_world_prefetch", 4);
     const auto& cells = w.desc.cells;
     const auto moving = [](float x, float vx) { return std::vector<StreamingSource>{StreamingSource{{x, 0, 0}, 1.0f, {vx, 0, 0}}}; };
 
@@ -482,7 +482,7 @@ TEST_CASE("streamer prefetches the cells ahead of a moving source, after the cel
 
 TEST_CASE("streamer keeps fewer cells under memory pressure but never the one a source is in (ADR-0302)") {
     register_components();
-    LineWorld w("victus_world_pressure", 4);
+    LineWorld w("gamut_world_pressure", 4);
     const auto& cells = w.desc.cells;
     Scene s;
     WorldStreamer st(w.desc, w.dir.path);
@@ -560,7 +560,7 @@ TEST_CASE("gather_sources estimates source velocity between calls (ADR-0302)") {
 
 TEST_CASE("streamer unloads cells that leave in the same update in the world's cell order") {
     register_components();
-    LineWorld w("victus_world_unload_order", 8, 10.0f);
+    LineWorld w("gamut_world_unload_order", 8, 10.0f);
     w.desc.load_radius = 200.0f;
     w.desc.unload_margin = 0.0f;
     std::reverse(w.desc.cells.begin(), w.desc.cells.end()); // world order differs from layout and ids

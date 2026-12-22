@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/body_shape.hpp"
+#include "gamut/animation/body_shape.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <string>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using math::Mat4;
 using math::Vec3;
@@ -381,4 +381,4 @@ void register_body_shape_components() {
     });
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

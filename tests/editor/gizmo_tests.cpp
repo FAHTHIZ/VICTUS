@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Transform gizmo math: projection, hit testing, drag solving and snapping (no GPU needed).
-#include "victus/editor/gizmo.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/sprite_batch.hpp"
+#include "gamut/editor/gizmo.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/sprite_batch.hpp"
 
 #include "doctest.h"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::editor;
+using namespace gamut;
+using namespace gamut::editor;
 using math::Vec2;
 using math::Vec3;
 

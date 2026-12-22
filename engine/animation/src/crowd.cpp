@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/crowd.hpp"
+#include "gamut/animation/crowd.hpp"
 
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <mutex>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using namespace math;
 
@@ -136,4 +136,4 @@ CrowdStats update_crowd(ecs::World& world, float dt) {
     return st;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

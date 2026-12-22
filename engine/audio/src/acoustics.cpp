@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 
-namespace victus::audio {
+namespace gamut::audio {
 
 namespace {
 // Energy transmission per band (400 Hz, 2.5 kHz, 15 kHz) from Steam Audio's IPL_MATERIAL presets
@@ -78,4 +78,4 @@ float smoothing(float dt, float tau) noexcept {
 }
 
 } // namespace detail
-} // namespace victus::audio
+} // namespace gamut::audio

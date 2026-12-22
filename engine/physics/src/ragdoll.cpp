@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 namespace detail {
 
@@ -222,4 +222,4 @@ std::size_t make_humanoid_ragdoll(scene::Scene& scene, Entity root) {
     return chosen.size();
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS Library pack: Emotes & Social (ADR-0279).
+"""Gamut Library pack: Emotes & Social (ADR-0279).
 
 Gestures, emotions, dances, fitness and everyday idles, with facial blend-shape channels where the
-expression carries the read (mapped to the VICTUS face rig's ARKit-style names; channels are
+expression carries the read (mapped to the Gamut face rig's ARKit-style names; channels are
 dropped on characters without those targets).
 """
 from __future__ import annotations

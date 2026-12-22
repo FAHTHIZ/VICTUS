@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Character controller and joint tests (Slice 11). All scenarios are simulated with the real Jolt
 // backend at 60 Hz; tolerances account for Jolt's character padding and solver softness.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <algorithm>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

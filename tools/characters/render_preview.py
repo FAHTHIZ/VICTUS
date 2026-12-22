@@ -4,7 +4,7 @@ them: each GLB is imported into Blender, lit by a dark studio (key, two rim ligh
 and a graphite backdrop, like the ORION & NOVA design sheet) and rendered from several views.
 
 Usage (the bpy environment of docs/CHARACTERS.md):
-  python tools/characters/render_preview.py --glb engine/project/data/characters/victus_orion.glb
+  python tools/characters/render_preview.py --glb engine/project/data/characters/gamut_orion.glb
          --out /tmp/orion [--views front,side,back,three,head] [--samples 48] [--res 720]
   python tools/characters/render_preview.py --sheet docs/images/characters/blender_render_bodies.jpg
          --glb orion.glb --glb nova.glb      (one row of front / three-quarter / side / back views)
@@ -234,7 +234,7 @@ def import_glb(path, x=0.0, suit=False, turn=0.0, pose=None, helmet="auto"):
     if suit:
         strip_to_suit(new)
     skin_subsurface(new)
-    if os.environ.get("VICTUS_CLAY"):  # geometry review: one untextured grey for every surface
+    if os.environ.get("GAMUT_CLAY"):  # geometry review: one untextured grey for every surface
         clay = bpy.data.materials.new("Clay")
         clay.use_nodes = True
         bsdf = clay.node_tree.nodes["Principled BSDF"]

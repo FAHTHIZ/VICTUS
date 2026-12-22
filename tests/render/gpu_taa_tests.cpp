@@ -2,19 +2,19 @@
 // Temporal anti-aliasing: a static scene converges to anti-aliased edges without drifting,
 // history follows camera motion without ghosting, and history state is tracked per frame.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/temporal.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/temporal.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 96, H = 96;
@@ -168,7 +168,7 @@ TEST_CASE("render settings: TAA is on at High/Ultra and its blend is clamped") {
 }
 
 TEST_CASE("gpu: taa converges to anti-aliased edges without shifting a static image") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene plain = make_scene(false);
     const auto aliased = frame(plain, 0.0f);
     Scene taa = make_scene(true);
@@ -193,7 +193,7 @@ TEST_CASE("gpu: taa converges to anti-aliased edges without shifting a static im
 }
 
 TEST_CASE("gpu: taa reprojects history under camera motion without ghosting") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene sc = make_scene(true);
     for (int i = 0; i < 16; ++i) (void)frame(sc, 0.0f);
     // The camera moves right, so the cube moves left by about a third of the view.
@@ -216,7 +216,7 @@ TEST_CASE("gpu: taa reprojects history under camera motion without ghosting") {
 }
 
 TEST_CASE("gpu: taa history state, reset and capture mode") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene sc = make_scene(true);
     (void)frame(sc, 0.0f);
     CHECK(sc.renderer->stats().taa);
@@ -259,7 +259,7 @@ TEST_CASE("temporal upscaling jitter period grows with the upscale ratio") {
 }
 
 TEST_CASE("gpu: temporal upscaling reconstructs closer to native resolution than bilinear") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene native = make_scene(true, 1.0f);
     Scene bilinear = make_scene(true, 0.5f, false);
     Scene upscaled = make_scene(true, 0.5f, true);
@@ -290,7 +290,7 @@ TEST_CASE("gpu: temporal upscaling reconstructs closer to native resolution than
 }
 
 TEST_CASE("gpu: temporal upscaling biases texture mips by the upscale ratio (ADR-0141)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene half = make_scene(true, 0.5f, true);
     Scene native = make_scene(true, 1.0f);
     Scene bilinear = make_scene(true, 0.5f, false);
@@ -317,7 +317,7 @@ TEST_CASE("gpu: temporal upscaling biases texture mips by the upscale ratio (ADR
 }
 
 TEST_CASE("gpu: temporal upscaling follows camera motion without ghosting") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene sc = make_scene(true, 0.5f);
     for (int i = 0; i < 32; ++i) (void)frame(sc, 0.0f);
     const auto moved = frame(sc, 1.5f);
@@ -434,7 +434,7 @@ std::vector<bool> disoccluded_mask() {
 } // namespace
 
 TEST_CASE("gpu: taa depth disocclusion stops occluder-coloured ghosts (ADR-0147)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto stripe = ctx.create_mesh(make_cube({0.1f, 8, 0.05f}), "stripe");
     auto box = ctx.create_mesh(make_cube({0.5f, 0.5f, 0.1f}), "occluder");
@@ -547,7 +547,7 @@ double linear255(int v) {
 } // namespace
 
 TEST_CASE("gpu: taa keeps sub-pixel wires (ADR-0148)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto bar = ctx.create_mesh(make_cube({0.5f, 0.5f, 0.5f}), "wire");
     REQUIRE(bar.ok());

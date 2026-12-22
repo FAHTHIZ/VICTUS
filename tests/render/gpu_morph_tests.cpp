@@ -2,15 +2,15 @@
 // Morph targets on the GPU path (ADR-0076): model meshes with targets are morphed on the CPU into
 // per-entity vertex copies, re-uploaded only when the weights change, and released when unused.
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/render/mesh.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/render/mesh.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 
@@ -68,7 +68,7 @@ Frame draw(Scene& s, runtime::GpuAssetCache& cache) {
 } // namespace
 
 TEST_CASE("gpu: morph targets move model meshes and their copies follow the weights") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Scene s;
     const Entity cam = s.create("Camera");
     s.world().get<Transform>(cam)->position = {0, 8, 0};

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/groom/component.hpp"
+#include "gamut/groom/component.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 
-namespace victus::groom {
+namespace gamut::groom {
 
 void register_components() {
     static std::once_flag once;
@@ -51,7 +51,7 @@ std::vector<Region> parse_regions(std::string_view list) {
         if (const auto r = parse_region(item)) {
             if (std::find(out.begin(), out.end(), *r) == out.end()) out.push_back(*r);
         } else {
-            VICTUS_LOG_WARN("groom", "unknown groom region '{}'", item);
+            GAMUT_LOG_WARN("groom", "unknown groom region '{}'", item);
         }
     }
     return out;
@@ -83,7 +83,7 @@ Groom build_component_groom(const GroomComponent& c) {
         head.mask = region_mask(head, r, sphere);
         auto layer = grow_layer(head, r, st, c.seed * 977u + index++, std::string(region_name(r)));
         if (!layer) {
-            VICTUS_LOG_WARN("groom", "groom region {}: {}", region_name(r), layer.error().message);
+            GAMUT_LOG_WARN("groom", "groom region {}: {}", region_name(r), layer.error().message);
             continue;
         }
         if (layer->strands.empty()) continue;
@@ -103,4 +103,4 @@ Lod select_lod(float pixels, float quality, std::uint32_t full_segments) {
     return lod;
 }
 
-} // namespace victus::groom
+} // namespace gamut::groom

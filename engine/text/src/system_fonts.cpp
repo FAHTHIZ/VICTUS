@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Fallback to fonts installed on the device (ADR-0498).
-#include "victus/text/text.hpp"
+#include "gamut/text/text.hpp"
 
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <hb-ot.h>
 #include <hb.h>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace victus::text {
+namespace gamut::text {
 
 namespace {
 
@@ -142,7 +142,7 @@ struct SystemFonts::Impl {
             faces.push_back(std::move(f));
         }
         stats.files = files.size();
-        VICTUS_LOG_DEBUG("text", "system fonts: {} files in {} folders", files.size(), dirs.size());
+        GAMUT_LOG_DEBUG("text", "system fonts: {} files in {} folders", files.size(), dirs.size());
     }
 
     // Reads coverage of faces[i] (and appends the other faces of a collection the first time).
@@ -198,18 +198,18 @@ struct SystemFonts::Impl {
         std::size_t loaded = 0;
         for (const Face& o : faces) loaded += o.font ? 1 : 0;
         if (loaded >= options.max_loaded_faces) {
-            VICTUS_LOG_WARN("text", "system fonts: {} faces already loaded; not loading '{}'", loaded, f.path);
+            GAMUT_LOG_WARN("text", "system fonts: {} faces already loaded; not loading '{}'", loaded, f.path);
             return nullptr;
         }
         auto font = Font::create_from_file(f.path, f.index);
         if (!font) {
-            VICTUS_LOG_WARN("text", "system font '{}': {}", f.path, font.error().message);
+            GAMUT_LOG_WARN("text", "system font '{}': {}", f.path, font.error().message);
             f.usable = false;
             return nullptr;
         }
         f.font = std::move(font).value();
         ++stats.loaded;
-        VICTUS_LOG_INFO("text", "system font fallback: {}", f.font->name());
+        GAMUT_LOG_INFO("text", "system font fallback: {}", f.font->name());
         return f.font;
     }
 
@@ -273,7 +273,7 @@ std::vector<std::string> SystemFonts::default_directories() {
 #else
     const char sep = ':';
 #endif
-    if (const char* list = env("VICTUS_SYSTEM_FONT_DIRS")) {
+    if (const char* list = env("GAMUT_SYSTEM_FONT_DIRS")) {
         std::string s(list);
         std::size_t b = 0;
         while (b <= s.size()) {
@@ -306,9 +306,9 @@ std::vector<std::string> SystemFonts::default_directories() {
 }
 
 std::shared_ptr<SystemFonts> SystemFonts::shared() {
-    if (const char* v = env("VICTUS_SYSTEM_FONTS"); v && std::string_view(v) == "0") return nullptr;
+    if (const char* v = env("GAMUT_SYSTEM_FONTS"); v && std::string_view(v) == "0") return nullptr;
     static const std::shared_ptr<SystemFonts> instance = std::make_shared<SystemFonts>();
     return instance;
 }
 
-} // namespace victus::text
+} // namespace gamut::text

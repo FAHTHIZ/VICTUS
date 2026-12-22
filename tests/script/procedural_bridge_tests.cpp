@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Procedural meshes from scripts (entity:set_mesh_data), json.encode/decode and bridges to helper
 // processes speaking JSON lines (bridge.open).
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
 #include <cstring>
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 using scene::Entity;
 using scene::Scene;
 
@@ -88,7 +88,7 @@ TEST_CASE("scene: publish_mesh validates, bounds and smooth normals") {
 }
 
 TEST_CASE("script: set_mesh_data builds procedural meshes from packed bytes and tables") {
-    TempDir d("victus_script_procmesh");
+    TempDir d("gamut_script_procmesh");
     script::register_components();
     std::vector<std::uint8_t> vb;
     pack_vertex(vb, 0, 0, 0, 0, 127, 0, 255, 0, 0, 255);
@@ -169,7 +169,7 @@ return M
 }
 
 TEST_CASE("script: json.encode and json.decode") {
-    TempDir d("victus_script_json");
+    TempDir d("gamut_script_json");
     auto host = make_host(d);
     auto r = host->eval(R"lua(
 local t = json.decode('{"a": [1, 2, 3, 4], "b": {"c": "x"}, "n": null}')
@@ -185,7 +185,7 @@ return s
 }
 
 TEST_CASE("script: bridges are unavailable without a launcher") {
-    TempDir d("victus_script_nobridge");
+    TempDir d("gamut_script_nobridge");
     auto host = make_host(d);
     auto r = host->eval(R"lua(
 local b, err = bridge.open("sim")
@@ -197,7 +197,7 @@ return true
 
 #if !defined(_WIN32)
 TEST_CASE("script: bridge requests and replies over JSON lines (POSIX cat echo)") {
-    TempDir d("victus_script_bridge");
+    TempDir d("gamut_script_bridge");
     script::HostOptions o;
     int launches = 0;
     o.bridge_launcher = [&launches](std::string_view name) -> Result<process::LaunchOptions> {
@@ -237,7 +237,7 @@ return true
 }
 
 TEST_CASE("script: a bridge that exits reports it") {
-    TempDir d("victus_script_bridge_exit");
+    TempDir d("gamut_script_bridge_exit");
     script::HostOptions o;
     o.bridge_launcher = [](std::string_view) -> Result<process::LaunchOptions> {
         process::LaunchOptions lo;
@@ -257,7 +257,7 @@ return true
 #endif
 
 TEST_CASE("script: require shares library modules between scripts") {
-    TempDir d("victus_script_require");
+    TempDir d("gamut_script_require");
     script::register_components();
     d.write("scripts/lib/counter.luau", R"lua(
 local C = {count = 0}
@@ -294,7 +294,7 @@ return M
 }
 
 TEST_CASE("script: input.mouse_wheel reports this frame's notches") {
-    TempDir d("victus_script_wheel");
+    TempDir d("gamut_script_wheel");
     script::register_components();
     d.write("scripts/zoom.luau", R"lua(
 local M = {}
@@ -318,7 +318,7 @@ return M
 }
 
 TEST_CASE("script: input.touch reports fingers in touch order") {
-    TempDir d("victus_script_touch");
+    TempDir d("gamut_script_touch");
     script::register_components();
     d.write("scripts/touch.luau", R"lua(
 local M = {}

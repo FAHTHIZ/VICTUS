@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "widgets.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/runtime/builtin_fonts.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/runtime/builtin_fonts.hpp"
 
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -17,7 +17,7 @@
 #include <span>
 #include <string>
 
-namespace victus::editor::kit {
+namespace gamut::editor::kit {
 
 namespace tk = ui::tokens;
 
@@ -620,11 +620,11 @@ bool install_fonts() {
                           add_font(bf::inter_bold_cyrillic(), kBold, true) &&
                           add_font(bf::inter_bold_greek(), kBold, true);
     if (!body || !bold) {
-        VICTUS_LOG_WARN("editor", "Inter fonts failed to load; using the built-in font");
+        GAMUT_LOG_WARN("editor", "Inter fonts failed to load; using the built-in font");
         return false;
     }
     if (!body_ext || !bold_ext)
-        VICTUS_LOG_WARN("editor", "extended glyph sets failed to load; only Latin-1 text renders");
+        GAMUT_LOG_WARN("editor", "extended glyph sets failed to load; only Latin-1 text renders");
     ImGui::GetIO().FontDefault = body;
     return true;
 }
@@ -849,4 +849,4 @@ bool color_edit(const char* label, float* rgba, bool alpha) {
     return changed;
 }
 
-} // namespace victus::editor::kit
+} // namespace gamut::editor::kit

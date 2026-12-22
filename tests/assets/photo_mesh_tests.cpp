@@ -2,15 +2,15 @@
 // Photo to mesh (ADR-0264): masks, Poisson inflation, watertight output, pixel-exact front
 // colours and the textured .glb round trip through the glTF importer.
 #include "doctest.h"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/photo_mesh.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/photo_mesh.hpp"
 
 #include <cmath>
 #include <map>
 #include <utility>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 

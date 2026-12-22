@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/gameplay/water.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <mutex>
 #include <cmath>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 using json::Value;
 
@@ -347,7 +347,7 @@ void Simulation::show_interpolated(scene::Scene& scene) {
 }
 
 void Simulation::tick(scene::Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("simulation.tick");
+    GAMUT_PROFILE_SCOPE("simulation.tick");
     dt = std::clamp(dt, 0.0f, max_frame_dt);
     if (!shown_.empty()) restore_interpolated(scene);
     if (!interpolate) moving_.clear();
@@ -703,7 +703,7 @@ void add_builtin_systems(Simulation& sim) {
     sim.add_system("gameplay.attributes", Phase::FixedUpdate,
                    [](scene::Scene& s, const FrameTime& t) { update_attributes(s, static_cast<float>(t.dt)); });
     sim.add_system("builtin.rotator", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
-        VICTUS_PROFILE_SCOPE("gameplay.rotator");
+        GAMUT_PROFILE_SCOPE("gameplay.rotator");
         auto& w = s.world();
         w.each<RotatorComponent, scene::Transform>([&](scene::Entity e, const RotatorComponent& r, scene::Transform& tr) {
             if (math::length(r.axis) <= 0) return;
@@ -723,7 +723,7 @@ void add_builtin_systems(Simulation& sim) {
         });
     }, parallel_access({}, {"MaterialOverridesComponent"}));
     sim.add_system("builtin.oscillator", Phase::Update, [](scene::Scene& s, const FrameTime& t) {
-        VICTUS_PROFILE_SCOPE("gameplay.oscillator");
+        GAMUT_PROFILE_SCOPE("gameplay.oscillator");
         const double now = t.time + t.dt;
         auto& w = s.world();
         w.each<OscillatorComponent, scene::Transform>([&](scene::Entity e, OscillatorComponent& o, scene::Transform& tr) {
@@ -738,4 +738,4 @@ void add_builtin_systems(Simulation& sim) {
     }, parallel_access({"SimulationLodComponent"}, {"OscillatorComponent", "Transform"}));
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

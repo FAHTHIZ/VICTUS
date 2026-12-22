@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Versioned script API (ADR-0155): version rules, the live description, the frozen snapshots and
 // hosts refusing scripts written for an incompatible API. Also the CPU-time call budget.
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/script/api.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/script/api.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -14,7 +14,7 @@
 #include <set>
 #include <thread>
 
-using namespace victus;
+using namespace gamut;
 using script::ApiVersion;
 
 namespace {
@@ -22,7 +22,7 @@ namespace {
 json::Value snapshot(std::string_view version, std::initializer_list<const char*> scene_fns,
                      std::initializer_list<std::pair<const char*, const char*>> props = {{"position", "rw"}}) {
     json::Value doc = json::Value::object();
-    doc.set("format", "victus.script_api");
+    doc.set("format", "gamut.script_api");
     doc.set("version", std::string(version));
     json::Value scene = json::Value::object();
     for (const char* f : scene_fns) scene.set(f, "function");
@@ -54,7 +54,7 @@ TEST_CASE("script api: versions parse and compare") {
     for (const char* bad : {"", ".", "1.", ".1", "0", "0.1", "01", "1.02", "1.2.3", "a", "1.x", "-1", "1 .0"})
         CHECK_MESSAGE(!script::parse_api_version(bad).ok(), bad);
     CHECK(script::to_string({3, 4}) == "3.4");
-    CHECK(script::snapshot_file_name({1, 2}) == "victus_script_api_1.2.json");
+    CHECK(script::snapshot_file_name({1, 2}) == "gamut_script_api_1.2.json");
 
     CHECK(script::api_compatible({1, 0}, {1, 0}));
     CHECK(script::api_compatible({1, 0}, {1, 3}));
@@ -100,7 +100,7 @@ TEST_CASE("script api: compatibility rules between snapshots") {
     CHECK_FALSE(script::api_symbols(junk).ok());
 }
 
-TEST_CASE("script api: the live description covers the VICTUS bindings only") {
+TEST_CASE("script api: the live description covers the Gamut bindings only") {
     auto api = script::describe_api();
     REQUIRE(api.ok());
     CHECK(script::snapshot_version(*api).value() == script::kScriptApiVersion);
@@ -120,19 +120,19 @@ TEST_CASE("script api: the live description covers the VICTUS bindings only") {
 TEST_CASE("script api: the bindings match the frozen snapshots") {
     auto api = script::describe_api();
     REQUIRE(api.ok());
-    const auto st = script::check_snapshot_folder(VICTUS_SCRIPT_API_DIR, *api);
+    const auto st = script::check_snapshot_folder(GAMUT_SCRIPT_API_DIR, *api);
     CHECK_MESSAGE(st.ok(), (st.ok() ? std::string() : st.error().message));
 }
 
 TEST_CASE("script api: snapshot folder errors name the fix") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_script_api_folder_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_script_api_folder_test";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     auto api = script::describe_api();
     REQUIRE(api.ok());
     auto missing = script::check_snapshot_folder(dir, *api);
     REQUIRE_FALSE(missing.ok());
-    CHECK(missing.error().message.find("victus script-api --write") != std::string::npos);
+    CHECK(missing.error().message.find("gamut script-api --write") != std::string::npos);
 
     // A frozen snapshot that lacks a binding: the error lists it and the version it needs.
     json::Value frozen = *api;
@@ -148,7 +148,7 @@ TEST_CASE("script api: snapshot folder errors name the fix") {
           std::string::npos);
 
     // A misnamed snapshot is rejected.
-    REQUIRE(fs::write_text_atomic(dir / "victus_script_api_9.9.json", json::stringify(*api)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut_script_api_9.9.json", json::stringify(*api)).ok());
     CHECK_FALSE(script::check_snapshot_folder(dir, *api).ok());
     std::filesystem::remove_all(dir);
 }

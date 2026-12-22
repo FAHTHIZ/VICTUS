@@ -2,9 +2,9 @@
 // Gerstner water volumes (ADR-0095). Formulas follow Tessendorf ("Simulating Ocean Water") and
 // GPU Gems ch. 1: P = (x + sum Q A Dx cos t, sum A sin t, z + sum Q A Dz cos t), t = k D.x - w t.
 // engine/render/shaders/water.vert and water.frag evaluate exactly the same sums.
-#include "victus/gameplay/water.hpp"
+#include "gamut/gameplay/water.hpp"
 
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 #include <numbers>
 #include <unordered_map>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 namespace {
 
@@ -223,4 +223,4 @@ void register_water_components() {
     });
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

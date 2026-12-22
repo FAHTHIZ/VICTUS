@@ -4,17 +4,17 @@
 // quaternion skinning, rigidity of hard-surface parts, and the CPU cost of posing and skinning.
 // The GPU side (gpu_rig_deformation_tests) renders the same poses in the runtime renderer.
 #include "doctest.h"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <string>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 using math::Quat;
 using math::Vec3;
 

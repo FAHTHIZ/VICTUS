@@ -2,12 +2,12 @@
 // Editor network tooling: Window > Network (play-mode session settings, the hosted session's
 // state, joined clients, bandwidth and a per-entity replication table) and the inspector's
 // Network section for networked entities in play mode.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include "editor_client.hpp"
 
-#include "victus/platform/platform.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -17,7 +17,7 @@
 #include <cstdio>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -99,7 +99,7 @@ void Editor::draw_network() {
         if (ImGui::Button("Play as Host")) play_host();
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::TextDisabled("Others join with victus run <project> --connect <ip>:%u", static_cast<unsigned>(net_settings_.port));
+        ImGui::TextDisabled("Others join with gamut run <project> --connect <ip>:%u", static_cast<unsigned>(net_settings_.port));
     }
 
     if (!play_server_) {
@@ -317,4 +317,4 @@ void Editor::draw_network_section(Entity e) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

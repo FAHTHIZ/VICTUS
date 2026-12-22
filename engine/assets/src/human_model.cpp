@@ -3,9 +3,9 @@
 // the starter characters (tools/characters/build_characters.py): a "Rig" root holding the body
 // mesh node, Socket.Root and the 60-joint Humanoid skeleton, so validate_character, the shared
 // controller and the clip library treat a generated human like Orion or Nova.
-#include "victus/assets/human_model.hpp"
+#include "gamut/assets/human_model.hpp"
 
-#include "victus/render/mesh.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 using math::Quat;
 using math::Vec3;
@@ -154,10 +154,10 @@ fs::Path find_makehuman_dir(const fs::Path& exe_dir, std::string_view env, const
 }
 
 fs::Path default_makehuman_dir() {
-    const char* env = std::getenv("VICTUS_MAKEHUMAN_DIR");
+    const char* env = std::getenv("GAMUT_MAKEHUMAN_DIR");
     fs::Path source;
-#ifdef VICTUS_MAKEHUMAN_SOURCE_DIR
-    source = VICTUS_MAKEHUMAN_SOURCE_DIR;
+#ifdef GAMUT_MAKEHUMAN_SOURCE_DIR
+    source = GAMUT_MAKEHUMAN_SOURCE_DIR;
 #endif
     return find_makehuman_dir(fs::executable_dir(), env ? env : "", source);
 }
@@ -165,7 +165,7 @@ fs::Path default_makehuman_dir() {
 Result<CookedModel> import_mhm(const fs::Path& mhm, const fs::Path& makehuman_dir) {
     if (makehuman_dir.empty())
         return make_error(ErrorCode::NotFound, "the MakeHuman character data is not installed (data/makehuman beside the "
-                                               "Studio's bin folder, or set VICTUS_MAKEHUMAN_DIR)");
+                                               "Studio's bin folder, or set GAMUT_MAKEHUMAN_DIR)");
     auto text = fs::read_text(mhm, 4u << 20);
     if (!text) return std::move(text).error();
     auto spec = human::parse_mhm(text.value());
@@ -442,4 +442,4 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
     return model;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

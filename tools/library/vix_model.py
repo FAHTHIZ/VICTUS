@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Vix, the VICTUS mascot, as a 3D animated model for the VICTUS Library (ADR-0341).
+"""Vix, the Gamut mascot, as a 3D animated model for the Gamut Library (ADR-0341).
 
-    python3 tools/library/vix_model.py              # writes library/characters/victus_vix.glb,
+    python3 tools/library/vix_model.py              # writes library/characters/gamut_vix.glb,
                                                     # its previews and the catalogue entry
     python3 tools/library/vix_model.py --check      # fail if a rebuild differs from the committed GLB
     python3 tools/library/vix_model.py --validate   # structural checks of the committed GLB only
@@ -16,11 +16,11 @@ no Blender, no external files, and the bytes depend only on this script.
 
 Node tree (glTF: Y up, +Z forward, +X is Vix's left):
 
-    Vix                       root on the ground, carries extras.victus
+    Vix                       root on the ground, carries extras.gamut
       Body                    shell and visor; hovers 0.49 m up
         Eye                   emissive Signal-cyan eye; pivot inside the head, so rotating it
                               slides the eye across the visor and scaling Y blinks
-        Fin_Steps, Fin_Slab   the two arms of the VICTUS mark, pivots at their feet
+        Fin_Steps, Fin_Slab   the two arms of the Gamut mark, pivots at their feet
         Antenna > Antenna_Tip
         Hand_L, Hand_R        floating mittens (Socket_Hand_R holds tools)
         Light_1 .. Light_4    the four chest build lights
@@ -47,13 +47,13 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "characters"))
 
 import gltf  # noqa: E402
 
-ASSET_ID = "victus_vix"
-REL_GLB = "characters/victus_vix.glb"
-REL_PREVIEW = "characters/victus_vix.png"
-REL_SHEET = "characters/victus_vix_clips.png"
+ASSET_ID = "gamut_vix"
+REL_GLB = "characters/gamut_vix.glb"
+REL_PREVIEW = "characters/gamut_vix.png"
+REL_SHEET = "characters/gamut_vix_clips.png"
 LIB = os.path.join(ROOT, "library")
 # The Hello Vix sample ships its own copy (projects only load assets from their assets/ folder).
-SAMPLE_GLB = os.path.join(ROOT, "samples", "hello_vix", "assets", "models", "victus_vix.glb")
+SAMPLE_GLB = os.path.join(ROOT, "samples", "hello_vix", "assets", "models", "gamut_vix.glb")
 FPS = 30
 PIPELINE_VERSION = 1
 
@@ -324,7 +324,7 @@ def tube(points, radius, nv=16):
     return np.array(P), np.array(N), np.array(T)
 
 
-# ---- fins: the VICTUS mark extruded -------------------------------------------------------
+# ---- fins: the Gamut mark extruded -------------------------------------------------------
 MARK_STEPS = [(0, 0), (12, 0), (12, 9), (16, 9), (16, 18), (20, 18), (20, 27), (24, 27), (24, 36), (12, 36),
               (12, 27), (8, 27), (8, 18), (4, 18), (4, 9), (0, 9)]
 MARK_SLAB = [(36, 0), (48, 0), (36, 36), (24, 36)]
@@ -849,8 +849,8 @@ def flame_gradient():
 def build():
     parts, rest = build_parts()
     w = gltf.Writer()
-    w.j["asset"]["generator"] = "VICTUS Library Vix pipeline (tools/library/vix_model.py)"
-    w.j["asset"]["copyright"] = "CC0-1.0, VICTUS"
+    w.j["asset"]["generator"] = "Gamut Library Vix pipeline (tools/library/vix_model.py)"
+    w.j["asset"]["copyright"] = "CC0-1.0, Gamut"
     w.used_ext.update({"KHR_materials_emissive_strength", "KHR_materials_clearcoat"})
     flame_tex = w.texture(w.image("Vix_Flame_Gradient", flame_gradient(), "image/png"))
     mats = {
@@ -914,10 +914,10 @@ def build():
     lo, hi = allp.min(0), allp.max(0)
     size = [round(float(hi[0] - lo[0]), 3), round(float(hi[2] - lo[2]), 3), round(float(hi[1] - lo[1]), 3)]
     extras = {"kind": "character", "category": "Characters", "pipeline": "tools/library/vix_model.py",
-              "pipelineVersion": PIPELINE_VERSION, "fps": FPS, "licence": "CC0-1.0", "author": "VICTUS",
+              "pipelineVersion": PIPELINE_VERSION, "fps": FPS, "licence": "CC0-1.0", "author": "Gamut",
               "clips": meta, "sockets": ["Socket_Hand_R", "Socket_Head"],
               "source": "assets/brand/vix/vix-character-sheet.svg", "triangles": int(tris)}
-    w.j["nodes"][nodes["Vix"]]["extras"] = {"victus": json.dumps(extras)}
+    w.j["nodes"][nodes["Vix"]]["extras"] = {"gamut": json.dumps(extras)}
     data = w.tobytes()
     return data, {"triangles": int(tris), "materials": sorted(mats), "clips": meta, "size": size}
 
@@ -990,11 +990,11 @@ def validate(data):
             if p["material"] >= len(j["materials"]):
                 bad.append(f"{m['name']}: material index out of range")
     root = next(n for n in j["nodes"] if n["name"] == "Vix")
-    meta = json.loads(root["extras"]["victus"])
+    meta = json.loads(root["extras"]["gamut"])
     clip_meta = {c["name"]: c for c in meta["clips"]}
     anims = {a["name"]: a for a in j["animations"]}
     if set(clip_meta) != set(anims):
-        bad.append("extras.victus.clips and the glTF animations differ")
+        bad.append("extras.gamut.clips and the glTF animations differ")
     for name, a in anims.items():
         targets = set()
         for ch in a["channels"]:
@@ -1053,8 +1053,8 @@ def validate_khronos(path):
 
 
 # ---- catalogue ----------------------------------------------------------------------------
-DESCRIPTION = ("Vix, the VICTUS mascot, as a low-poly animated 3D character matching the brand character sheet: "
-               "Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the VICTUS mark as fins, "
+DESCRIPTION = ("Vix, the Gamut mascot, as a low-poly animated 3D character matching the brand character sheet: "
+               "Paper shell, Ink visor with an emissive Signal-cyan eye, the two arms of the Gamut mark as fins, "
                "antenna, floating hands, four chest build lights and a thruster flame. Node animation (no skin) "
                "on Body, Eye, Fin_Steps, Fin_Slab, Antenna, Hand_L/R, Light_1-4 and Plume. "
                "Clips: Idle_Hover, Happy_Bounce, Wave, Thinking, Celebrate, Sad_Droop, Error_Shake, Fly_Forward, "
@@ -1064,10 +1064,10 @@ DESCRIPTION = ("Vix, the VICTUS mascot, as a low-poly animated 3D character matc
 def catalogue_entry(data, info):
     clips = info["clips"]
     return {
-        "id": ASSET_ID, "name": "Vix (VICTUS Mascot)", "type": "model", "category": "Characters",
+        "id": ASSET_ID, "name": "Vix (Gamut Mascot)", "type": "model", "category": "Characters",
         "description": DESCRIPTION,
-        "tags": ["vix", "mascot", "robot", "character", "victus", "brand", "animated", "hover", "cute"],
-        "author": "VICTUS", "licence": "CC0-1.0",
+        "tags": ["vix", "mascot", "robot", "character", "gamut", "brand", "animated", "hover", "cute"],
+        "author": "Gamut", "licence": "CC0-1.0",
         "files": [{"path": REL_GLB, "bytes": len(data), "md5": hashlib.md5(data).hexdigest(),
                    "sha256": hashlib.sha256(data).hexdigest()}],
         "preview": REL_PREVIEW,
@@ -1091,7 +1091,7 @@ def main(argv=None):
             data = fh.read()
         bad = validate(data)
         if not os.path.exists(SAMPLE_GLB) or open(SAMPLE_GLB, "rb").read() != data:
-            bad.append("samples/hello_vix/assets/models/victus_vix.glb differs from the library GLB "
+            bad.append("samples/hello_vix/assets/models/gamut_vix.glb differs from the library GLB "
                        "(run tools/library/vix_model.py)")
         issues = validate_khronos(path)
         if issues is not None:

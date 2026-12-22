@@ -2,7 +2,7 @@
 // Script bindings: save.* (profiles, checkpoints, migrations) and scene loading (scene.load/reload/find_id).
 #include "script_internal.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- save games ----------------------------------------------------------------------------------
@@ -225,7 +225,7 @@ int save_checkpoint(lua_State* L) {
         lua_pop(L, 1); // instance
     }
     Value data = Value::object();
-    data.set("victus_checkpoint", 1);
+    data.set("gamut_checkpoint", 1);
     Value scene_doc = s.save();
     stamp_body_velocities(s, scene_doc);
     data.set("scene", std::move(scene_doc));
@@ -244,7 +244,7 @@ Result<Value> read_checkpoint(ScriptHost::Impl& h, scene::Scene& s, std::string_
     if (!store) return make_error(ErrorCode::Unsupported, kNoSaves);
     auto file = store->read(slot, false);
     if (!file) return std::move(file).error();
-    if (file->data["victus_checkpoint"].as_int(0) != 1 || !file->data["scene"].is_object())
+    if (file->data["gamut_checkpoint"].as_int(0) != 1 || !file->data["scene"].is_object())
         return make_error(ErrorCode::InvalidArgument, std::format("save slot '{}' is not a checkpoint", slot));
     // Validate the scene before the live one is replaced.
     scene::Scene probe;
@@ -316,7 +316,7 @@ Status apply_scene(ScriptHost::Impl& h, scene::Scene& s, ScriptHost::Impl::Scene
     h.current_scene = std::move(req.path);
     h.scene_params = std::move(req.params);
     ++h.counters.scene_loads;
-    VICTUS_LOG_INFO("script", "scene changed to {}", h.current_scene);
+    GAMUT_LOG_INFO("script", "scene changed to {}", h.current_scene);
     if (h.options.on_scene_loaded) h.options.on_scene_loaded(s, h.current_scene);
     return {};
 }
@@ -393,4 +393,4 @@ Status apply_checkpoint(ScriptHost::Impl& h, scene::Scene& s, const Value& data)
     return {};
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

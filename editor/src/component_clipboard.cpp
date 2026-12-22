@@ -2,13 +2,13 @@
 // Copy, paste and reset component values in the Inspector (Studio gap audit E4). Values travel
 // as the component's scene JSON, so every serialized component works, including plugin and
 // schema-driven ones, and an edit is one undo step.
-#include "victus/editor/editor.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/scene/prefab.hpp"
 #include <imgui.h>
 #include <memory>
 #include <new>
 
-namespace victus::editor {
+namespace gamut::editor {
 using scene::Entity;
 using scene::Scene;
 
@@ -56,7 +56,7 @@ bool Editor::copy_component(Entity e, std::string_view type) {
         // Also as text, so values can be pasted into a bug report or another Studio. Compact, so
         // it stays one line in chat and issue trackers.
         json::Value doc = json::Value::object();
-        doc.set("victus_component", json::Value(ser->name));
+        doc.set("gamut_component", json::Value(ser->name));
         doc.set("data", component_clipboard_);
         ImGui::SetClipboardText(json::stringify(doc, false).c_str());
     }
@@ -129,4 +129,4 @@ void Editor::run_pending_component_ops() {
     pending_component_ops_.clear();
     for (auto& op : ops) op();
 }
-} // namespace victus::editor
+} // namespace gamut::editor

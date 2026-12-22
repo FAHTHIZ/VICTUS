@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Animation clip sampling, blending and Animator playback tests (Slice 12).
-#include "victus/animation/animation.hpp"
-#include "victus/animation/controller.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/controller.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

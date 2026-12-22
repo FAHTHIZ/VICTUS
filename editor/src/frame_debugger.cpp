@@ -2,11 +2,11 @@
 // Frame Debugger panel (ADR-0581): the viewport's last render graph as a list of passes in
 // execution order with the textures each one reads and writes, GPU times where the device has
 // timestamps, and a copy of any pass's colour target taken right after that pass ran.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/runtime/scene_view.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -15,7 +15,7 @@
 #include <format>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -197,4 +197,4 @@ void Editor::draw_frame_debugger() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

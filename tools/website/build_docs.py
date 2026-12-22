@@ -26,12 +26,12 @@ RAW = 'https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/'
 # (group, [(source, title, summary)]). Very large logs (decision records, changelog) stay on GitHub.
 DOCS = [
     ('Start here', [
-        ('README.md', 'Overview', 'What VICTUS is, quickstart, templates and status'),
+        ('README.md', 'Overview', 'What Gamut is, quickstart, templates and status'),
         ('docs/GETTING_STARTED.md', 'Getting started', 'Build, test, create, run and export'),
         ('docs/USER_GUIDE.md', 'User guide', 'Every Studio feature and Behaviour, in plain words'),
         ('docs/KNOWN_LIMITATIONS.md', 'Known limitations', 'The maturity of every subsystem, honestly'),
         ('docs/PLATFORM_SUPPORT.md', 'Platform support', 'What has been built and run where'),
-        ('docs/FIRST_HOUR_COMPARISON.md', 'The first hour', 'The first hour in VICTUS next to other engines'),
+        ('docs/FIRST_HOUR_COMPARISON.md', 'The first hour', 'The first hour in Gamut next to other engines'),
     ]),
     ('Make games', [
         ('docs/SCRIPT_API.md', 'Script API', 'The versioned Luau API and its rules'),
@@ -45,19 +45,19 @@ DOCS = [
         ('docs/VEGETATION.md', 'Vegetation', 'Procedural trees and foliage'),
         ('docs/PHOTO_MESH.md', 'Photo to mesh', 'A 3D model from one photo'),
         ('docs/PLUGINS.md', 'Plugins', 'Native plugins with a versioned C ABI'),
-        ('library/README.md', 'VICTUS Library', 'First-party CC0 characters, props and animations'),
+        ('library/README.md', 'Gamut Library', 'First-party CC0 characters, props and animations'),
     ]),
     ('Ship', [
         ('docs/ANDROID.md', 'Android', 'Packaging the player for phones'),
         ('docs/DIAGNOSTICS.md', 'Diagnostics', 'Crash reports and problem bundles'),
         ('docs/HARDWARE_VALIDATION.md', 'Hardware validation', 'How results on real devices are recorded'),
-        ('docs/RELEASE_PROCESS.md', 'Release process', 'How VICTUS itself is released'),
+        ('docs/RELEASE_PROCESS.md', 'Release process', 'How Gamut itself is released'),
     ]),
     ('How it works', [
         ('docs/ARCHITECTURE.md', 'Architecture', 'Modules and how they fit together'),
         ('docs/PERFORMANCE_STRATEGY.md', 'Performance', 'Budgets and how they are measured'),
         ('docs/VISIBILITY_AND_RESIDENCY.md', 'Visibility and residency', 'Culling, streaming and memory'),
-        ('docs/ENGINE_OWNERSHIP_AND_RESEARCH.md', 'Engine ownership', 'Which parts VICTUS owns, and why'),
+        ('docs/ENGINE_OWNERSHIP_AND_RESEARCH.md', 'Engine ownership', 'Which parts Gamut owns, and why'),
         ('docs/ENGINE_COMPONENT_MATRIX.md', 'Component matrix', 'Every engine component and its status'),
         ('docs/STUDIO_REDESIGN.md', 'Studio design', 'How the Studio is laid out'),
         ('docs/COLLABORATION.md', 'Collaboration', 'Plans for multi-user editing'),
@@ -180,7 +180,7 @@ def build(head, foot, site_root: pathlib.Path, blob: str):
             pager += f'<a class="next" href="{slug_of(nxt[0])}.html"><span>Next</span>{html.escape(nxt[1])}</a>'
         pager += '</nav>'
         slug = slug_of(src)
-        page = head(f'{title} · VICTUS documentation', summary, '../', 'docs/index.html') + f'''
+        page = head(f'{title} · Gamut documentation', summary, '../', 'docs/index.html') + f'''
 <div class="wrap docs-layout" data-current="{slug}">
   <aside class="docs-side" aria-label="Documentation">
     <label class="dsearch"><span class="sr">Search the documentation</span><input type="search" placeholder="Search the docs" data-search="search.json" autocomplete="off"></label>
@@ -212,7 +212,7 @@ def build(head, foot, site_root: pathlib.Path, blob: str):
         for g, items in DOCS)
     groups += '<h2 class="group-title">On GitHub</h2><div class="doc-list">' + ''.join(
         f'<a href="{blob}{s}">{html.escape(t)}<span>{html.escape(d)}</span></a>' for s, t, d in EXTERNAL) + '</div>'
-    (out_dir / 'index.html').write_text(head('Documentation · VICTUS', 'Every VICTUS document, searchable, grouped by what you want to do.', '../', 'docs/index.html') + f'''
+    (out_dir / 'index.html').write_text(head('Documentation · Gamut', 'Every Gamut document, searchable, grouped by what you want to do.', '../', 'docs/index.html') + f'''
 <div class="wrap" style="padding-block: var(--space-12) var(--space-20)">
   <div class="section-head"><div class="eyebrow">Reference</div><h1>Documentation</h1>
   <p>Every guide and reference from the repository, rendered here and rebuilt with the site, so it matches the code on <code>main</code>.</p>

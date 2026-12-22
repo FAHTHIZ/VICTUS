@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus::render;
+using namespace gamut::render;
 
 TEST_CASE("quality tiers: names round-trip and presets scale monotonically") {
     const QualityTier tiers[] = {QualityTier::Low, QualityTier::Medium, QualityTier::High, QualityTier::Ultra};

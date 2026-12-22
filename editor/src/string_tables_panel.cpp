@@ -3,12 +3,12 @@
 // side by side, with missing translations marked. Edits rewrite the files at once through
 // gameui::set_table_string (layout kept), so hot reload carries them into Play, and each edit is
 // one step of the window's own undo history.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -18,7 +18,7 @@
 #include <format>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -79,7 +79,7 @@ Status Editor::write_string_tables(StringTableEdit edit) {
         if (!f.after) continue;
         std::error_code ec;
         std::filesystem::create_directories(f.path.parent_path(), ec);
-        VICTUS_TRY_STATUS(fs::write_text_atomic(f.path, *f.after));
+        GAMUT_TRY_STATUS(fs::write_text_atomic(f.path, *f.after));
     }
     string_undo_.push_back(std::move(edit));
     string_redo_.clear();
@@ -110,7 +110,7 @@ Status Editor::add_string_key(std::string_view key, std::string_view text) {
         return make_error(ErrorCode::AlreadyExists, std::format("'{}' is already a key", key));
     const std::string def = project_->settings().default_locale;
     if (std::ranges::find(string_columns_, def, &StringTableColumn::locale) == string_columns_.end())
-        VICTUS_TRY_STATUS(add_language(def, {}));
+        GAMUT_TRY_STATUS(add_language(def, {}));
     return set_translation(def, key, std::string(text));
 }
 
@@ -153,7 +153,7 @@ Result<fs::Path> Editor::export_string_sheet(const fs::Path& path) {
     }
     const fs::Path out = path.empty() ? project_->root() / "localization.csv" : path;
     const gameui::StringsSheet sheet = gameui::sheet_from_tables(cols);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(out, gameui::write_strings_csv(sheet)));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(out, gameui::write_strings_csv(sheet)));
     notify(std::format("String Tables: {} keys x {} languages exported to {}", sheet.keys.size(), sheet.locales.size(), out.string()));
     return out;
 }
@@ -181,7 +181,7 @@ Result<gameui::SheetImport> Editor::import_string_sheet(const fs::Path& path) {
         f.after = std::move(*next);
         edit.files.push_back(std::move(f));
     }
-    if (!edit.files.empty()) VICTUS_TRY_STATUS(write_string_tables(std::move(edit)));
+    if (!edit.files.empty()) GAMUT_TRY_STATUS(write_string_tables(std::move(edit)));
     notify(std::format("String Tables: imported {} - {} added, {} changed, {} unchanged", path.filename().string(), total.added,
                        total.changed, total.unchanged));
     return total;
@@ -446,4 +446,4 @@ void Editor::draw_string_tables() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

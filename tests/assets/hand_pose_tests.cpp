@@ -2,16 +2,16 @@
 // Hand poses (animation/hand_pose.hpp) on the starter characters: the derived curl axes agree
 // with the authored clips, fists close toward the palm, spread fans the fingers, both hands mirror.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/animation/hand_pose.hpp"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/project/characters.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/hand_pose.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/project/characters.hpp"
 
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 using math::Vec3;
 
 namespace {

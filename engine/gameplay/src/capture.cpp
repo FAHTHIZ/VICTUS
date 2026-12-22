@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameplay/capture.hpp"
+#include "gamut/gameplay/capture.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -12,7 +12,7 @@
 #include <map>
 #include <mutex>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 const std::vector<std::string_view>& key_names() {
     static const std::vector<std::string_view> names = {
@@ -284,7 +284,7 @@ void Capture::finish(const scene::Scene& s) {
 
 namespace {
 
-constexpr std::string_view kFormat = "victus.capture";
+constexpr std::string_view kFormat = "gamut.capture";
 
 json::Value vec2(math::Vec2 v) {
     json::Value a = json::Value::array();
@@ -373,7 +373,7 @@ Result<Capture> Capture::parse(std::string_view text) {
     limits.max_bytes = 512ull << 20;
     auto doc = json::parse(text, limits);
     if (!doc) return bad(doc.error().message);
-    if (doc->find("format") == nullptr || (*doc)["format"].as_string_or("") != kFormat) return bad("not a VICTUS capture");
+    if (doc->find("format") == nullptr || (*doc)["format"].as_string_or("") != kFormat) return bad("not a Gamut capture");
     const auto version = (*doc)["version"].as_int(0);
     if (version < 1 || version > static_cast<std::int64_t>(kCaptureFormatVersion))
         return bad(std::format("format version {} is not supported (this build reads up to {})", version, kCaptureFormatVersion));
@@ -466,4 +466,4 @@ bool CaptureReplay::end_tick(const scene::Scene& scene) {
     return false;
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

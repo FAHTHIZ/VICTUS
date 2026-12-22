@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editor safe mode (ADR-0101). Every project opening is recorded in
-// <project>/.victus/editor_startup.json and the record is removed once the Studio has run
+// <project>/.gamut/editor_startup.json and the record is removed once the Studio has run
 // EditorOptions::startup_frames frames, closed the project or quit. A record left behind means an
 // opening crashed, hung or was killed; after safe_mode_after of them in a row the project opens in
 // safe mode, which skips everything that runs project content automatically (like Godot's
 // recovery mode). Safe mode is explained in a card with Restart Normally.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
@@ -19,12 +19,12 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 namespace tk = ui::tokens;
 
-fs::Path startup_marker_path(const fs::Path& project_root) { return project_root / ".victus" / "editor_startup.json"; }
+fs::Path startup_marker_path(const fs::Path& project_root) { return project_root / ".gamut" / "editor_startup.json"; }
 
 std::uint32_t unfinished_startups(const fs::Path& project_root) {
     auto text = fs::read_text(startup_marker_path(project_root), 64u << 10);
@@ -55,7 +55,7 @@ void Editor::begin_startup(const fs::Path& root) {
     marker.set("unfinished", static_cast<std::int64_t>(previous) + 1);
     marker.set("editor", std::string(build::version()));
     if (auto st = fs::write_text_atomic(startup_marker_, json::stringify(marker, true) + "\n"); !st) {
-        VICTUS_LOG_WARN("editor", "cannot record the project opening ({}); crash detection is off for it", st.error().message);
+        GAMUT_LOG_WARN("editor", "cannot record the project opening ({}); crash detection is off for it", st.error().message);
         startup_marker_.clear();
     }
     startup_frames_left_ = std::max<std::uint32_t>(options_.startup_frames, 1);
@@ -68,7 +68,7 @@ void Editor::begin_startup(const fs::Path& root) {
         safe_mode_reason_ = std::format("the last {} attempts to open this project did not finish (a crash, hang or forced quit).", previous);
     }
     safe_request_ = false;
-    if (safe_mode_) VICTUS_LOG_WARN("editor", "safe mode: {}", safe_mode_reason_);
+    if (safe_mode_) GAMUT_LOG_WARN("editor", "safe mode: {}", safe_mode_reason_);
 }
 
 void Editor::finish_startup() {
@@ -146,4 +146,4 @@ void Editor::draw_safe_mode_card() {
     ImGui::PopStyleVar(2);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

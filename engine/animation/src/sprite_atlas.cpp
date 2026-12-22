@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Packed sprite atlases (ADR-0496): importing the JSON that Aseprite and TexturePacker write, and
 // a skyline rectangle packer for building atlases from loose images.
-#include "victus/animation/sprite.hpp"
+#include "gamut/animation/sprite.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <format>
 #include <numeric>
 
-namespace victus::animation {
+namespace gamut::animation {
 
 using json::Value;
 
@@ -320,4 +320,4 @@ Result<PackResult> pack_rectangles(std::span<const std::pair<std::uint32_t, std:
     return make_error(ErrorCode::LimitExceeded, std::format("pack: {} images do not fit a {}x{} atlas", sizes.size(), max_size, max_size));
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

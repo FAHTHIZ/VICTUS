@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Job manifests, content hashing and job IDs (ADR-0508).
-#include "victus/compute/compute.hpp"
+#include "gamut/compute/compute.hpp"
 
 #include <monocypher.h>
 
@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::compute {
+namespace gamut::compute {
 namespace {
 std::string to_hex(const std::uint8_t* d, std::size_t n) {
     static constexpr char kHex[] = "0123456789abcdef";
@@ -234,4 +234,4 @@ bool can_run(const Capabilities& caps, const JobSpec& spec, std::string* why) {
     return true;
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Foot placement and foot locking (ADR-0163) on a procedural biped over analytic ground, and
 // through the physics ground probe on real colliders.
-#include "victus/animation/animation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -12,8 +12,8 @@
 #include <functional>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

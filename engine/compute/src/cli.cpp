@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Command-line front end shared by `victus-compute` and `victus compute` (ADR-0508).
-#include "victus/compute/compute.hpp"
+// Command-line front end shared by `gamut-compute` and `gamut compute` (ADR-0508).
+#include "gamut/compute/compute.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -10,12 +10,12 @@
 #include <thread>
 #include <vector>
 
-namespace victus::compute {
+namespace gamut::compute {
 
 namespace {
 void usage_text(std::ostream& err) {
     err << (
-        "usage: victus-compute [--store DIR] [--local-only] [--direct-downloads] <command> ...\n"
+        "usage: gamut-compute [--store DIR] [--local-only] [--direct-downloads] <command> ...\n"
         "  providers [--refresh]          providers, GPUs, concurrency limits and GPU quota\n"
         "  submit <workload> [--input FILE]... [--param KEY=VALUE]... [--gpu] [--internet]\n"
         "         [--provider NAME] [--priority N] [--max-runtime S] [--attempts N] [--label TEXT]\n"
@@ -27,10 +27,10 @@ void usage_text(std::ostream& err) {
 }
 
 fs::Path default_store() {
-    if (const char* d = std::getenv("VICTUS_COMPUTE_STORE")) return d;
-    if (const char* h = std::getenv("HOME")) return fs::Path(h) / ".victus" / "compute";
-    if (const char* h = std::getenv("USERPROFILE")) return fs::Path(h) / ".victus" / "compute";
-    return "victus-compute";
+    if (const char* d = std::getenv("GAMUT_COMPUTE_STORE")) return d;
+    if (const char* h = std::getenv("HOME")) return fs::Path(h) / ".gamut" / "compute";
+    if (const char* h = std::getenv("USERPROFILE")) return fs::Path(h) / ".gamut" / "compute";
+    return "gamut-compute";
 }
 
 void print_job(std::ostream& out, const Job& j) {
@@ -106,7 +106,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
             else if (!v) return usage_text(err), 2;
             else if (f == "--input") {
                 if (auto st = add_input(spec, *v); !st) {
-                    err << "victus-compute: " << st.error().message << "\n";
+                    err << "gamut-compute: " << st.error().message << "\n";
                     return 1;
                 }
                 ++i;
@@ -126,7 +126,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
         }
         auto job = sched.submit(spec);
         if (!job) {
-            err << "victus-compute: " << job.error().message << "\n";
+            err << "gamut-compute: " << job.error().message << "\n";
             return 1;
         }
         out << job->id << "\n";
@@ -152,7 +152,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
     const std::string id = *rest(0);
     if (cmd == "status") {
         auto j = store.load(id);
-        if (!j) return err << "victus-compute: " << j.error().message << "\n", 1;
+        if (!j) return err << "gamut-compute: " << j.error().message << "\n", 1;
         print_detail(out, *j, store);
         return 0;
     }
@@ -162,7 +162,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
     }
     if (cmd == "cancel") {
         auto st = sched.cancel(id);
-        if (!st) return err << "victus-compute: " << st.error().message << "\n", 1;
+        if (!st) return err << "gamut-compute: " << st.error().message << "\n", 1;
         return 0;
     }
     if (cmd == "script") {
@@ -170,7 +170,7 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
         if (!j || !http) return 1;
         KaggleProvider k(*http);
         auto src = k.kernel_source(*j, store);
-        if (!src) return err << "victus-compute: " << src.error().message << "\n", 1;
+        if (!src) return err << "gamut-compute: " << src.error().message << "\n", 1;
         out << *src;
         return 0;
     }
@@ -181,11 +181,11 @@ int run_cli(const std::vector<std::string>& a, std::ostream& out, std::ostream& 
             else if (a[k] == "--poll") poll = std::atoll(a[k + 1].c_str());
         }
         auto done = sched.wait(id, timeout, poll, [&out](const Job& j) { print_job(out, j); });
-        if (!done) return err << "victus-compute: " << done.error().message << "\n", 1;
+        if (!done) return err << "gamut-compute: " << done.error().message << "\n", 1;
         print_detail(out, *done, store);
         return is_finished(done->state) ? (done->state == JobState::Succeeded ? 0 : 1) : 3;
     }
     return usage_text(err), 2;
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

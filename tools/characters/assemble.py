@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Character assembly: turns a fitted body (fit.py) into the renderable parts of a VICTUS
+"""Character assembly: turns a fitted body (fit.py) into the renderable parts of a Gamut
 character (docs/CHARACTERS.md, ADR-0179).
 
 Parts (one glTF primitive per material):

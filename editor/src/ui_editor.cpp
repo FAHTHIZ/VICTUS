@@ -6,12 +6,12 @@
 // sliders, toggles, text fields, progress bars, layout groups and scroll views. Every edit is one
 // scene undo step. The rectangle math lives in gameui (local_rect / set_local_rect / set_anchors)
 // so it is tested headlessly.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/editor/undo.hpp"
-#include "victus/ui/style.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/editor/undo.hpp"
+#include "gamut/ui/style.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 
@@ -23,7 +23,7 @@
 #include <span>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using gameui::Rect;
 using scene::Entity;
@@ -593,7 +593,7 @@ Status Editor::ensure_ui_texture(std::uint32_t w, std::uint32_t h) {
 
 Status Editor::render_ui_editor(rhi::CommandBuffer& cmd) {
     if (!show_ui_editor_ || !ui_visible_ || !scene_ || !cache_) return {};
-    VICTUS_PROFILE_SCOPE("editor.ui_editor");
+    GAMUT_PROFILE_SCOPE("editor.ui_editor");
     Scene& s = active_scene();
     const Entity canvas = ui_editor_canvas();
     if (canvas.is_null()) {
@@ -603,7 +603,7 @@ Status Editor::render_ui_editor(rhi::CommandBuffer& cmd) {
     const math::Vec2 size = ui_preview_size();
     const auto W = static_cast<std::uint32_t>(std::clamp(std::lround(size.x), 16L, 4096L));
     const auto H = static_cast<std::uint32_t>(std::clamp(std::lround(size.y), 16L, 4096L));
-    VICTUS_TRY_STATUS(ensure_ui_texture(W, H));
+    GAMUT_TRY_STATUS(ensure_ui_texture(W, H));
     if (!ui_renderer_) {
         auto r = runtime::GameUiRenderer::create(gpu_, rhi::Format::RGBA8_UNORM);
         if (!r) return std::move(r).error();
@@ -1158,4 +1158,4 @@ void Editor::draw_ui_editor() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

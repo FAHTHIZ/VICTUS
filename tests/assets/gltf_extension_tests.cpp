@@ -3,7 +3,7 @@
 // views and KHR_texture_transform. Fixtures are built here with meshoptimizer's own encoder so
 // no third-party sample files are needed.
 #include "gltf_writer.hpp"
-#include "victus/assets/importers.hpp"
+#include "gamut/assets/importers.hpp"
 
 #include "doctest.h"
 #include <meshoptimizer.h>
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

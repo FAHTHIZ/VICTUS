@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/image.hpp"
-#include "victus/render/mesh.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 TEST_CASE("png encode/decode round trip is lossless") {
     Image img = make_checker(16, 4, 0xFF0000FFu, 0x80FF8000u);

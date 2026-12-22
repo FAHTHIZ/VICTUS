@@ -4,13 +4,13 @@
 // the resolution and box-filtered down): MSAA must cut the edge error, and alpha to coverage
 // must cut the cut-out error further than MSAA alone (MSAA does not touch a discard edge).
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -57,7 +57,7 @@ double error(const std::vector<float>& ref, const std::vector<float>& img) {
 } // namespace
 
 TEST_CASE("gpu msaa: 4x MSAA and alpha to coverage approach a supersampled reference") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     if (!dev.supports_samples(rhi::Format::RGBA16_FLOAT, 4) && !dev.supports_samples(rhi::Format::R11G11B10_FLOAT, 4)) {

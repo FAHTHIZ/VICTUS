@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Mannequin assembly: turns a fitted body (fit.py) into the VICTUS Frame mannequin, the look of the
+"""Mannequin assembly: turns a fitted body (fit.py) into the Gamut Frame mannequin, the look of the
 Orion and Nova starter characters (docs/CHARACTERS.md, ADR-0198).
 
 A mannequin instead of a realistic human: nothing on it depends on skin, hair or eye shading the
@@ -528,7 +528,7 @@ def assemble(body: fit.Body):
         sq, src, lab, dist = plates.shell(q, nrm_body, sel, pl)
         pieces.append((sq, W[src], 0, lab, pl.name, pl.tone, pl.trim, dist))
         # Suit faces well inside a plate never show: drop them from the Frame.
-        if not os.environ.get("VICTUS_KEEP_SUIT"):
+        if not os.environ.get("GAMUT_KEEP_SUIT"):
             hidden[sel[pl.g(c[sel]) < -0.022]] = True
     for pname, planes, seg in plate_regions(J):
         if not pname.startswith("Hand."):

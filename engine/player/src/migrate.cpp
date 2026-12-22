@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/migrate.hpp"
+#include "gamut/player/migrate.hpp"
 
-#include "victus/project/project.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/world/world.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/world/world.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-namespace victus::player {
+namespace gamut::player {
 
 std::size_t MigrationScan::pending() const noexcept {
     return static_cast<std::size_t>(std::count_if(entries.begin(), entries.end(), [](const MigrationEntry& e) {
@@ -135,4 +135,4 @@ Result<MigrationScan> migrate_project(const fs::Path& project_dir, bool write) {
     return scan;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

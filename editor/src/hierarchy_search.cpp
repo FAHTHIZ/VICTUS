@@ -2,17 +2,17 @@
 // Hierarchy search terms (audit E6): words match the entity's name; "t:Light" (or "type:")
 // matches entities that have a component whose name contains "Light". All terms must match,
 // in any order and ignoring case: "t:light t:script door" finds scripted lights named *door*.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <string>
 #include <string_view>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -88,4 +88,4 @@ bool Editor::hierarchy_entity_matches(Entity e) const {
     return true;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

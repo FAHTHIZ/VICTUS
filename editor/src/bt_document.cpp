@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behaviour Tree Editor model (ADR-0176). See bt_document.hpp.
-#include "victus/editor/bt_document.hpp"
+#include "gamut/editor/bt_document.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <format>
 #include <functional>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using ai::Node;
 using ai::NodeArity;
@@ -436,4 +436,4 @@ std::string BehaviorTreeDocument::validate() const {
     return {};
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

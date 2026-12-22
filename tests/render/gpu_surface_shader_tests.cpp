@@ -3,21 +3,21 @@
 // compiled at load time and changes what reaches the screen, per-material parameters and time
 // reach the shader, broken shaders fall back to built-in PBR, and hot reload recompiles them.
 #include "gpu_fixture.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/render/image.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/runtime/surface_shader.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/runtime/surface_shader.hpp"
 
 #include <chrono>
 #include <thread>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -31,7 +31,7 @@ struct ShaderScene {
     int bump{0};
 
     ShaderScene() {
-        project = sfs::temp_directory_path() / ("victus_shader_" + Uuid::generate().to_string().substr(0, 8));
+        project = sfs::temp_directory_path() / ("gamut_shader_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(project / "assets" / "shaders");
         auto opened = assets::AssetDatabase::open(project);
         REQUIRE(opened.ok());
@@ -109,14 +109,14 @@ TEST_CASE("surface shader assets: material references, JSON and validation") {
     REQUIRE(back.ok());
     CHECK(*back == m);
     CHECK(m.to_json()["shader_params"].size() == 3); // trailing zero vectors are not written
-    auto shortp = json::parse(R"({"victus_material": 1, "shader_params": [[2], [1, 2]]})");
+    auto shortp = json::parse(R"({"gamut_material": 1, "shader_params": [[2], [1, 2]]})");
     REQUIRE(shortp.ok());
     auto sp = assets::MaterialAsset::from_json(*shortp);
     REQUIRE(sp.ok());
     CHECK(sp->shader_params[0] == math::Vec4{2, 0, 0, 0});
     CHECK(sp->shader_params[1] == math::Vec4{1, 2, 0, 0});
-    for (const char* bad : {R"({"victus_material": 1, "shader": 5})", R"({"victus_material": 1, "shader_params": [[1],[1],[1],[1],[1]]})",
-                            R"({"victus_material": 1, "shader_params": [["x"]]})", R"({"victus_material": 1, "shader_params": [[1,2,3,4,5]]})"}) {
+    for (const char* bad : {R"({"gamut_material": 1, "shader": 5})", R"({"gamut_material": 1, "shader_params": [[1],[1],[1],[1],[1]]})",
+                            R"({"gamut_material": 1, "shader_params": [["x"]]})", R"({"gamut_material": 1, "shader_params": [[1,2,3,4,5]]})"}) {
         auto doc = json::parse(bad);
         REQUIRE(doc.ok());
         CHECK_FALSE(assets::MaterialAsset::from_json(*doc).ok());
@@ -135,7 +135,7 @@ TEST_CASE("surface shader assets: material references, JSON and validation") {
 }
 
 TEST_CASE("gpu: surface shaders recolour meshes, read params and time, fall back and hot reload") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     ShaderScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
 
@@ -181,7 +181,7 @@ TEST_CASE("gpu: surface shaders recolour meshes, read params and time, fall back
 // ADR-0469: with asynchronous loading on, the compile runs on a worker job. The first frames draw
 // built-in PBR, pump() creates the shaders when the job finishes and the material picks them up.
 TEST_CASE("gpu: surface shaders compile on worker jobs with asynchronous loading") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     ShaderScene s;
     jobs::JobSystem jobs(2);
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
@@ -267,7 +267,7 @@ double mean_red(const std::vector<std::uint8_t>& px) {
 } // namespace
 
 TEST_CASE("gpu: surface shader vertex functions move geometry in the main and shadow passes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = gpu().ctx->device();
     // Code checks first: function detection ignores comments and prototypes.
     CHECK(render::surface_code_has_function("void vertex(VertexInput i, inout Vertex v) { }", "vertex"));
@@ -370,7 +370,7 @@ TEST_CASE("gpu: surface shader vertex functions move geometry in the main and sh
 }
 
 TEST_CASE("gpu: surface shader named parameters and textures reach both stages") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = gpu().ctx->device();
     // Declarations: slots in order, hints, defaults; comments are ignored.
     const auto d = render::parse_surface_declarations("uniform float wind : hint_range(0, 2, 0.5) = 0.5;\n"

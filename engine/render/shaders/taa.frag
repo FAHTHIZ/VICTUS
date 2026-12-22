@@ -34,7 +34,7 @@ vec3 hdr_quantize(vec3 c, float frame) {
     vec3 n = vec3(fract(52.9829189 * fract(dot(p, k))), fract(52.9829189 * fract(dot(p + vec2(17.0, 59.0), k))),
                   fract(52.9829189 * fract(dot(p + vec2(83.0, 31.0), k))));
     c = clamp(c, vec3(0.0), vec3(64512.0));
-#ifdef VICTUS_ESSL
+#ifdef GAMUT_ESSL
     // GLSL ES 3.00 has no frexp/ldexp: the exponent comes from the float bits, and the scales are
     // exact powers of two built from bits, so the products are exact as with ldexp.
     ivec3 e = ((floatBitsToInt(max(c, vec3(1e-30))) >> 23) & 0xff) - 126;

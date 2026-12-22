@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The VICTUS basic mannequins, Mannequin M and Mannequin F (docs/CHARACTERS.md#basic-mannequins).
+"""The Gamut basic mannequins, Mannequin M and Mannequin F (docs/CHARACTERS.md#basic-mannequins).
 
 Low-cost stand-ins in the spirit of Unreal's Manny and Quinn: one skinned primitive, one material,
 no subdivision, a smooth featureless head and segmented joints, on the same 60-joint skeleton and
@@ -50,11 +50,11 @@ class Look:
 SPECS = {
     "mannequin_m": fit.Spec("mannequin_m", "MannequinM",
                             mh.Macro(gender=1.0, muscle=0.62, weight=0.50, african=1 / 3, asian=1 / 3, caucasian=1 / 3),
-                            skull_top=1.80, profile="VictusHumanoid.MannequinM", head_scale=0.92, leg_scale=1.02,
+                            skull_top=1.80, profile="GamutHumanoid.MannequinM", head_scale=0.92, leg_scale=1.02,
                             neck_scale=0.92),
     "mannequin_f": fit.Spec("mannequin_f", "MannequinF",
                             mh.Macro(gender=0.0, muscle=0.55, weight=0.40, african=1 / 3, asian=1 / 3, caucasian=1 / 3),
-                            skull_top=1.70, profile="VictusHumanoid.MannequinF", head_scale=0.92, leg_scale=1.04,
+                            skull_top=1.70, profile="GamutHumanoid.MannequinF", head_scale=0.92, leg_scale=1.04,
                             neck_scale=0.90),
 }
 DISPLAY = {"mannequin_m": "Mannequin M", "mannequin_f": "Mannequin F"}
@@ -219,7 +219,7 @@ def build_one(key, out_dir, size_scale, ao):
 
     sk = bc.Skeleton(body)
     L = _Landmarks(body)
-    path = os.path.join(out_dir, f"victus_{key}.glb")
+    path = os.path.join(out_dir, f"gamut_{key}.glb")
     data, clips = export(spec, sk, L, r, W, tex, path)
     bc.log(f"{spec.name}: {path} {len(data) / 1e6:.2f} MB, {len(r.tri)} triangles, {len(sk.names)} joints, "
            f"{len(clips)} clips, {time.time() - t0:.0f}s")
@@ -317,10 +317,10 @@ def export(spec, sk, L, r, W, tex, out_path):
         clip_meta.append({"name": cname, "seconds": seconds, "loop": bool(loop),
                           "layer": "Face" if cname in anim.FACE_ONLY else "Full"})
 
-    extras = {"victus": {
+    extras = {"gamut": {
         "kind": "character", "pipeline": "tools/characters/basic.py", "pipelineVersion": PIPELINE_VERSION,
         "character": spec.key, "displayName": DISPLAY[spec.key], "profile": spec.profile,
-        "skeleton": "VictusHumanoid", "coreJoints": 21, "joints": len(sk.names),
+        "skeleton": "GamutHumanoid", "coreJoints": 21, "joints": len(sk.names),
         "height": float(r.pos[:, 2].max()), "skullTop": top, "look": "basic",
         "materials": ["Shell"], "blendShapes": [], "equipment": [], "clips": clip_meta,
         "sockets": ["Socket.Root", "Socket.Head", "Socket.Face", "Socket.Back", "Socket.Hand.L", "Socket.Hand.R",

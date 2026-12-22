@@ -4,19 +4,19 @@
 // motion (from the joint palettes) matches the same motion applied through the model matrix.
 #include "../assets/skinned_model.hpp"
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <string>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 96;
@@ -101,7 +101,7 @@ void comb(SceneRenderer& r, const GpuMesh& bar, float offset, bool tracked) {
 } // namespace
 
 TEST_CASE("gpu motion vectors: a moving object keeps a sharp TAA history") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto bar = ctx.create_mesh(make_cube({0.06f, 0.8f, 0.005f}), "motion_bar").value();
     constexpr int kFrames = 14;
@@ -170,7 +170,7 @@ TEST_CASE("gpu motion vectors: a moving object keeps a sharp TAA history") {
 }
 
 TEST_CASE("gpu motion vectors: skinned motion matches the same motion through the model matrix") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     const assets::CookedModel model = test::make_skinned_column();
     auto mesh = ctx.create_mesh(model.meshes[0].data, "motion_skin_column").value();
@@ -228,7 +228,7 @@ TEST_CASE("render settings: motion vectors default on") {
 
 
 TEST_CASE("gpu motion vectors: scene entities are tracked by entity id") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     auto r = SceneRenderer::create(ctx).value();

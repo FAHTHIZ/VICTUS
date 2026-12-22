@@ -2,15 +2,15 @@
 // Lessons: build a whole small game step by step inside the Studio. Each step watches the scene
 // (or the running game) and ticks itself off when what it asks for is there, however the user
 // made it: by hand, with Add Component, with "Make it a..." or with the step's own button.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -19,7 +19,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -374,4 +374,4 @@ void Editor::draw_lesson_picker() {
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

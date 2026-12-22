@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Visual scripting graphs: node library, deterministic serialization, validation and the
 // compiler to Luau (ADR-0058).
-#include "victus/graph/graph.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/graph/graph.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -15,7 +15,7 @@
 #include <tuple>
 #include <unordered_map>
 
-namespace victus::graph {
+namespace gamut::graph {
 
 using json::Value;
 
@@ -1024,7 +1024,7 @@ void ScriptGraph::disconnect_input(std::uint32_t id, std::string_view pin_name) 
 
 json::Value graph_to_json(const ScriptGraph& g) {
     Value doc = Value::object();
-    doc.set("format", "victus.graph");
+    doc.set("format", "gamut.graph");
     doc.set("version", g.required_version());
     if (g.domain == GraphDomain::Material) doc.set("domain", "material");
     std::uint32_t next = g.next_id;
@@ -1132,8 +1132,8 @@ json::Value graph_to_json(const ScriptGraph& g) {
 }
 
 Result<ScriptGraph> graph_from_json(const json::Value& doc) {
-    if (!doc.is_object() || doc["format"].as_string_or("") != "victus.graph")
-        return make_error(ErrorCode::ParseError, "not a visual script graph (format must be \"victus.graph\")");
+    if (!doc.is_object() || doc["format"].as_string_or("") != "gamut.graph")
+        return make_error(ErrorCode::ParseError, "not a visual script graph (format must be \"gamut.graph\")");
     const auto version = doc["version"].as_int(0);
     if (version < 1 || version > ScriptGraph::kVersion)
         return make_error(ErrorCode::VersionMismatch, std::format("unsupported graph version {}", version));
@@ -1953,7 +1953,7 @@ private:
     }
 
     void emit_module() {
-        line(std::format("-- Generated from {} by VICTUS visual scripting. Edit the graph, not this file.",
+        line(std::format("-- Generated from {} by Gamut visual scripting. Edit the graph, not this file.",
                          opt_.source_name.empty() ? std::string("a graph") : opt_.source_name));
         // Hosts that debug graphs provide __vg_trace_for(graph) returning the per-graph recorder.
         if (opt_.trace)
@@ -2035,4 +2035,4 @@ std::string annotate_graph_error(std::string_view message, const CompiledGraph& 
     return std::string(message);
 }
 
-} // namespace victus::graph
+} // namespace gamut::graph

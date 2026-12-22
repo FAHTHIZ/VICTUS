@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/shipped_textures.hpp"
+#include "gamut/assets/shipped_textures.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/hash.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <format>
 #include <system_error>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 Result<std::shared_ptr<ShippedTextures>> ShippedTextures::create(const AssetDatabase& db, std::string_view target, bool compress) {
     auto profile = texture_export_profile(target);
@@ -27,7 +27,7 @@ Result<std::shared_ptr<ShippedTextures>> ShippedTextures::create(const AssetData
                                    p.rgba8_max_size, p.compress_min_size, build::version());
     for (const TextureCodec c : p.compress_codecs) desc += std::string("|") + to_string(c);
     s->profile_key_ = fnv1a64(desc);
-    s->cache_dir_ = db.project_root() / ".victus" / "export_cache";
+    s->cache_dir_ = db.project_root() / ".gamut" / "export_cache";
     s->rescan(db);
     return s;
 }
@@ -148,4 +148,4 @@ ShippedTextures::Stats ShippedTextures::stats() const {
     return stats_;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/surface_shader.hpp"
+#include "gamut/runtime/surface_shader.hpp"
 
-#include "victus/render/builtin_shaders.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/render/builtin_shaders.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <format>
 #include <string>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 namespace {
 // A shader with only a vertex function keeps the built-in surface (an empty surface function).
@@ -60,7 +60,7 @@ Result<shadercompiler::CompiledShader> compile_surface(std::string_view code_in,
     auto compiled = shadercompiler::compile_glsl(render::surface_shader_source(code), shadercompiler::Stage::Fragment, options,
                                                  diagnostics);
     if (!compiled) return compiled;
-    // A vertex function is validated here too (victus check / export), in its static variant.
+    // A vertex function is validated here too (gamut check / export), in its static variant.
     if (render::surface_code_has_function(code, "vertex"))
         if (auto v = compile_vertex(code, name, render::SurfaceVertexVariant::Static, false, false, diagnostics); !v)
             return std::move(v).error();
@@ -202,7 +202,7 @@ Result<std::string> load_surface_shader_code(const assets::AssetDatabase& db, co
 }
 
 std::string_view surface_shader_template() noexcept {
-    return R"(// VICTUS surface shader. Runs per pixel before lighting; change any field of `s`.
+    return R"(// Gamut surface shader. Runs per pixel before lighting; change any field of `s`.
 //
 // SurfaceInput i:  uv, mesh_uv, world_position, view_dir, vertex_normal, time (seconds),
 //                  params[4] (vec4 values set per material in the Material Editor)
@@ -239,4 +239,4 @@ void surface(SurfaceInput i, inout Surface s) {
 )";
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

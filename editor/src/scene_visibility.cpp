@@ -2,30 +2,30 @@
 // Editor-only hide and lock (audit E2): eye and lock toggles in the Hierarchy that affect only
 // Studio, never the game. Hidden entities (and their children) are not drawn in the edit-mode
 // viewport and cannot be picked; locked ones cannot be picked or box-selected in the viewport
-// but stay selectable in the Hierarchy. Kept per scene in the project's .victus folder (local to
+// but stay selectable in the Hierarchy. Kept per scene in the project's .gamut folder (local to
 // this computer, like camera bookmarks), so they never reach scenes, exports or version control.
-#include "victus/editor/editor.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/water.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 using namespace scene;
 namespace {
 
-fs::Path visibility_file(const project::Project& p) { return p.root() / ".victus" / "scene_visibility.json"; }
+fs::Path visibility_file(const project::Project& p) { return p.root() / ".gamut" / "scene_visibility.json"; }
 
 json::Value read_root(const project::Project& p) {
     if (auto text = fs::read_text(visibility_file(p)))
         if (auto doc = json::parse(*text); doc && doc->is_object()) return std::move(doc).value();
     json::Value root = json::Value::object();
-    root.set("format", "victus.scene_visibility");
+    root.set("format", "gamut.scene_visibility");
     root.set("version", 1);
     return root;
 }
@@ -192,4 +192,4 @@ void Editor::hide_editor_hidden(HiddenDrawables& out) {
         if (const Entity e = s.find(id); !e.is_null()) visit(visit, e);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

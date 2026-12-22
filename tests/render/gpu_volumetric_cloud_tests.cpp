@@ -5,17 +5,17 @@
 // density and sun light behave monotonically, that wind moves the shapes deterministically with
 // the renderer time, quality gating, and the Environment component mapping.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <cmath>
 #include <format>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -106,7 +106,7 @@ void nothing(SceneRenderer&) {}
 } // namespace
 
 TEST_CASE("gpu volumetric clouds: the layer appears where view rays cross it and only there") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -138,7 +138,7 @@ TEST_CASE("gpu volumetric clouds: the layer appears where view rays cross it and
 }
 
 TEST_CASE("gpu volumetric clouds: coverage, density and the sun change the clouds monotonically") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -173,7 +173,7 @@ TEST_CASE("gpu volumetric clouds: coverage, density and the sun change the cloud
 }
 
 TEST_CASE("gpu volumetric clouds: geometry in front of the layer is kept, ground behind it is covered") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -204,7 +204,7 @@ TEST_CASE("gpu volumetric clouds: geometry in front of the layer is kept, ground
 }
 
 TEST_CASE("gpu volumetric clouds: wind drifts the shapes with the renderer time, deterministically") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -219,7 +219,7 @@ TEST_CASE("gpu volumetric clouds: wind drifts the shapes with the renderer time,
 }
 
 TEST_CASE("gpu volumetric clouds: quality gating and capture mode") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -268,7 +268,7 @@ TEST_CASE("gpu volumetric clouds: Environment component mapping") {
 }
 
 TEST_CASE("gpu volumetric clouds: cloud shadows shade the sun light on the ground and drift with the wind (ADR-0112)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

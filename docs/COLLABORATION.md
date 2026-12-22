@@ -1,12 +1,12 @@
-# VICTUS Studio Collaboration
+# Gamut Studio Collaboration
 
 **Status: design proposal.** This document defines the intended real-time authoring experience and an implementation sequence. It does not claim that live collaboration is implemented.
 
 ## Product goal
 
-Multiple developers should be able to open the same VICTUS project and work in Studio at the same time. Scene, script, material and supported asset changes should appear for teammates without manual export/import cycles. Each person should see who is present, what they are editing and whether their changes have been accepted.
+Multiple developers should be able to open the same Gamut project and work in Studio at the same time. Scene, script, material and supported asset changes should appear for teammates without manual export/import cycles. Each person should see who is present, what they are editing and whether their changes have been accepted.
 
-This is collaboration on the authored project, not multiplayer gameplay. Existing `victus::net` gameplay replication remains a separate system.
+This is collaboration on the authored project, not multiplayer gameplay. Existing `gamut::net` gameplay replication remains a separate system.
 
 ## User experience
 
@@ -57,7 +57,7 @@ Binary assets should use immutable content hashes, chunked/resumable transfer an
 
 ### Transport and security
 
-Evaluate reuse of the existing `victus::net::Transport` for authenticated, encrypted reliable delivery, but keep gameplay replication messages and authoring operations separate. Collaboration requires project membership, role checks, session expiry, protocol negotiation, payload limits, rate limits and safe handling of untrusted project data. A connected editor must never gain arbitrary filesystem or command execution authority through the collaboration channel.
+Evaluate reuse of the existing `gamut::net::Transport` for authenticated, encrypted reliable delivery, but keep gameplay replication messages and authoring operations separate. Collaboration requires project membership, role checks, session expiry, protocol negotiation, payload limits, rate limits and safe handling of untrusted project data. A connected editor must never gain arbitrary filesystem or command execution authority through the collaboration channel.
 
 The server/session authority validates every durable operation. Client-side UI permissions are convenience only, not a security boundary.
 

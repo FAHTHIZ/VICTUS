@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Compare two victus.bench.v1 captures from the same device.
+"""Compare two gamut.bench.v1 captures from the same device.
 Exit 0: reported; 1: a timing crossed the optional limit; 2: incomparable.
 Control GPU, driver, thermals and background load separately. Repeat any regression.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 def load(path):
     report = json.loads(path.read_text(encoding='utf-8'))
-    if report['schema'] != 'victus.bench.v1':
+    if report['schema'] != 'gamut.bench.v1':
         raise ValueError('unsupported benchmark schema')
     machine = report['machine']
     keys = ('platform', 'architecture', 'compiler', 'build_type', 'hardware_threads', 'allocation_tracking')

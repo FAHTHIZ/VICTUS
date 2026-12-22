@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/audio/mix.hpp"
+#include "gamut/audio/mix.hpp"
 
 #include <cctype>
 #include <cmath>
 #include <string>
 
-namespace victus::audio {
+namespace gamut::audio {
 namespace {
 
 using json::Value;
@@ -133,4 +133,4 @@ Result<Mix> mix_from_json(const Value& v) {
     return m;
 }
 
-} // namespace victus::audio
+} // namespace gamut::audio

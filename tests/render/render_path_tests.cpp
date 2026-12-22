@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/render_path.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/render_path.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <limits>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 RenderPathFacts full_frame() {

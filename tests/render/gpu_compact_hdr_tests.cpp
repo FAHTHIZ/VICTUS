@@ -3,17 +3,17 @@
 // must look the same as RGBA16_FLOAT at every tier, including after many TAA frames, while
 // using less render-target memory.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 TEST_CASE("gpu compact hdr: R11G11B10 scene colour matches RGBA16F at every tier, with less memory") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     if (!dev.supports_format(rhi::Format::R11G11B10_FLOAT,

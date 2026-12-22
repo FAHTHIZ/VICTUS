@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Studio Asset Store window (ADR-0174): search, thumbnails, licence-checked installs into
+// Gamut Studio Asset Store window (ADR-0174): search, thumbnails, licence-checked installs into
 // the open project, the "In this project" list and removal - driven headlessly with an offline
 // HTTP fixture and a fake provider (no network in CI).
 #include "../library/fixtures.hpp"
 #include "../render/gpu_fixture.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/editor/asset_store.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/library/install.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/editor/asset_store.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/library/install.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 
@@ -17,8 +17,8 @@
 #include <filesystem>
 #include <mutex>
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 using namespace std::chrono_literals;
 
@@ -91,7 +91,7 @@ struct Harness {
 
     bool init() {
         auto& ctx = *gpu().ctx;
-        dir = sfs::temp_directory_path() / ("victus_store_" + Uuid::generate().to_string().substr(0, 8));
+        dir = sfs::temp_directory_path() / ("gamut_store_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(dir);
         auto u = ui::UiContext::create(ctx, rhi::Format::RGBA8_UNORM, nullptr, nullptr);
         if (!u) return false;
@@ -141,7 +141,7 @@ struct Harness {
 } // namespace
 
 TEST_CASE("asset store: search, previews, licence-checked install, list and remove") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     REQUIRE(h.ed->create_project(h.dir / "Store Game", "Store Game", "3d").ok());
@@ -225,7 +225,7 @@ TEST_CASE("asset store: search, previews, licence-checked install, list and remo
 }
 
 TEST_CASE("asset store: account tokens are saved privately and installs need a project") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;
     REQUIRE(h.init());
     auto& store = h.ed->asset_store();

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Visual scripting graphs (ADR-0058): node library, deterministic serialization, validation,
 // compilation to Luau and running compiled graphs in the ScriptHost.
-#include "victus/ai/ai.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/graph/graph.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/graph.hpp" // deprecated forwarding header, kept for source compatibility
-#include "victus/script/script.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/graph/graph.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/graph.hpp" // deprecated forwarding header, kept for source compatibility
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -23,9 +23,9 @@
 #include <pthread.h>
 #endif
 
-using namespace victus;
-using namespace victus::script;
-using namespace victus::graph;
+using namespace gamut;
+using namespace gamut::script;
+using namespace gamut::graph;
 using scene::Entity;
 using scene::Scene;
 
@@ -34,7 +34,7 @@ namespace {
 struct GraphDir {
     std::filesystem::path path;
     GraphDir() {
-        path = std::filesystem::temp_directory_path() / ("victus_graph_" + Uuid::generate().to_string().substr(0, 8));
+        path = std::filesystem::temp_directory_path() / ("gamut_graph_" + Uuid::generate().to_string().substr(0, 8));
         std::filesystem::create_directories(path / "scripts");
     }
     ~GraphDir() {
@@ -104,9 +104,9 @@ ScriptGraph mover_graph() {
 
 } // namespace
 
-// The graph model moved from victus::script to victus::graph; the old names must keep compiling.
-static_assert(std::is_same_v<victus::script::ScriptGraph, victus::graph::ScriptGraph>);
-static_assert(std::is_same_v<victus::script::CompiledGraph, victus::graph::CompiledGraph>);
+// The graph model moved from gamut::script to gamut::graph; the old names must keep compiling.
+static_assert(std::is_same_v<gamut::script::ScriptGraph, gamut::graph::ScriptGraph>);
+static_assert(std::is_same_v<gamut::script::CompiledGraph, gamut::graph::CompiledGraph>);
 
 TEST_CASE("graph: every library node compiles to valid Luau") {
     std::set<std::string> types;
@@ -189,8 +189,8 @@ TEST_CASE("graph: serialization is deterministic and round-trips") {
     CHECK(parsed->variable("count")->exposed == false);
     // Wrong documents are rejected.
     CHECK_FALSE(parse_graph("{\"format\":\"other\"}").ok());
-    CHECK_FALSE(parse_graph("{\"format\":\"victus.graph\",\"version\":99}").ok());
-    CHECK_FALSE(parse_graph("{\"format\":\"victus.graph\",\"version\":1,\"nodes\":[{\"type\":\"x\"}]}").ok());
+    CHECK_FALSE(parse_graph("{\"format\":\"gamut.graph\",\"version\":99}").ok());
+    CHECK_FALSE(parse_graph("{\"format\":\"gamut.graph\",\"version\":1,\"nodes\":[{\"type\":\"x\"}]}").ok());
     CHECK_FALSE(parse_graph("not json").ok());
 }
 
@@ -1293,7 +1293,7 @@ TEST_CASE("graph: large graphs validate, compile, load and run within budget") {
     };
     const Timing small = best(250);  // 751 nodes
     const Timing large = best(1000); // 3001 nodes
-    if (std::getenv("VICTUS_GRAPH_SCALE")) { // optional: a 12001-node graph
+    if (std::getenv("GAMUT_GRAPH_SCALE")) { // optional: a 12001-node graph
         const Timing h = measure(4000);
         MESSAGE("12001 nodes: validate " << h.validate << " ms, compile " << h.compile << " ms, save+load " << h.round_trip << " ms");
     }

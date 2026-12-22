@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tile sets (.vtileset), Tilemap editing, autotiling, collision merging and physics (Slice 42).
-#include "victus/core/json.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/tilemap/tilemap.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/tilemap/tilemap.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <filesystem>
 #include <format>
 
-using namespace victus;
-using namespace victus::tilemap;
+using namespace gamut;
+using namespace gamut::tilemap;
 using scene::Entity;
 using scene::Scene;
 using scene::Transform;
@@ -59,7 +59,7 @@ Entity make_map(Scene& scene, const Uuid& tileset) {
 
 TEST_CASE("tile set: parse, validation and round trip") {
     const Uuid tex = Uuid::generate();
-    auto t = parse_text(std::format(R"({{"format":"victus.tileset","version":1,"texture":"{}","columns":8,"rows":4,
+    auto t = parse_text(std::format(R"({{"format":"gamut.tileset","version":1,"texture":"{}","columns":8,"rows":4,
         "collision":"solid","tiles":{{"9":{{"collision":"one_way"}},"31":{{"collision":"none"}}}},
         "terrains":{{"grass":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,-1]}}}})",
                                     tex.to_string()));
@@ -87,21 +87,21 @@ TEST_CASE("tile set: parse, validation and round trip") {
     CHECK(again->terrains[0].tiles == t->terrains[0].tiles);
 
     const auto fails = [](std::string_view text) { return !parse_text(text).ok(); };
-    CHECK(fails(R"({"format":"victus.sheet","version":1,"columns":1,"rows":1})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":2,"columns":1,"rows":1})"));
-    CHECK(parse_text(R"({"format":"victus.tileset","version":2,"columns":1,"rows":1})").error().code == ErrorCode::VersionMismatch);
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":0,"rows":1})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":1.5,"rows":1})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":300,"rows":300})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"collision":"lava"})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"tiles":{"2":{"collision":"solid"}}})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"tiles":{"x":{}}})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"terrains":{"a":[0,1]}})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"terrains":{"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9]}})"));
-    CHECK(fails(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1,"texture":"nope"})"));
-    CHECK(parse_text(R"({"format":"victus.tileset","version":1,"columns":2,"rows":1})").ok());
+    CHECK(fails(R"({"format":"gamut.sheet","version":1,"columns":1,"rows":1})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":2,"columns":1,"rows":1})"));
+    CHECK(parse_text(R"({"format":"gamut.tileset","version":2,"columns":1,"rows":1})").error().code == ErrorCode::VersionMismatch);
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":0,"rows":1})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":1.5,"rows":1})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":300,"rows":300})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"collision":"lava"})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"tiles":{"2":{"collision":"solid"}}})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"tiles":{"x":{}}})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"terrains":{"a":[0,1]}})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"terrains":{"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9]}})"));
+    CHECK(fails(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1,"texture":"nope"})"));
+    CHECK(parse_text(R"({"format":"gamut.tileset","version":1,"columns":2,"rows":1})").ok());
 
-    const auto dir = std::filesystem::temp_directory_path() / "victus_tileset_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_tileset_test";
     std::filesystem::create_directories(dir);
     REQUIRE(save_tileset_file(dir / "a.vtileset", *t).ok());
     auto loaded = load_tileset_file(dir / "a.vtileset");

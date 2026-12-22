@@ -7,12 +7,12 @@
 // user resumes, and finally begins a new UI frame so the interrupted frame can finish. While
 // stopped, Editor::frame() does not advance play mode or touch the assets, and every panel except
 // this one is read-only, so nothing can change the scene under the stopped script.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -22,7 +22,7 @@
 #include <functional>
 #include <system_error>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using script::StepAction;
@@ -43,7 +43,7 @@ const char* stop_reason_text(script::StopReason r) noexcept {
     return "";
 }
 
-fs::Path breakpoints_file(const project::Project& p) { return p.root() / ".victus" / "breakpoints.json"; }
+fs::Path breakpoints_file(const project::Project& p) { return p.root() / ".gamut" / "breakpoints.json"; }
 
 std::vector<std::string> split_lines(const std::string& text) {
     std::vector<std::string> lines;
@@ -140,7 +140,7 @@ void Editor::save_breakpoints() const {
             list.push(std::move(v));
         }
     json::Value root = json::Value::object();
-    root.set("format", "victus.breakpoints");
+    root.set("format", "gamut.breakpoints");
     root.set("version", 1);
     root.set("break_on_error", break_on_error_);
     root.set("breakpoints", std::move(list));
@@ -154,7 +154,7 @@ void Editor::save_breakpoints() const {
 void Editor::apply_debugger_to_play() {
     if (!play_scripts_) return;
     play_scripts_->set_debug_handler([this](script::DebugStop& stop) { return on_debug_stop(stop); },
-                                     [](std::string_view text) { VICTUS_LOG_INFO("script", "{}", text); });
+                                     [](std::string_view text) { GAMUT_LOG_INFO("script", "{}", text); });
     play_scripts_->set_break_on_error(break_on_error_);
     for (const auto& [path, bps] : breakpoints_)
         (void)play_scripts_->set_breakpoints(path, bps);
@@ -465,4 +465,4 @@ void Editor::draw_script_debugger() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,5 +1,5 @@
 {
-  "_comment": "Read by tools/deps/victus_deps.py. Fetched pins live in cmake/VictusDependencies.cmake; this file adds their verified SPDX licenses, the vendored third_party/ sources and reviewed OSV advisories.",
+  "_comment": "Read by tools/deps/gamut_deps.py. Fetched pins live in cmake/GamutDependencies.cmake; this file adds their verified SPDX licenses, the vendored third_party/ sources and reviewed OSV advisories.",
   "fetched_licenses": {
     "SDL3": "Zlib",
     "luau": "MIT",
@@ -102,7 +102,7 @@
         "imgui.cpp",
         "imgui.h",
         "LICENSE.txt",
-        "VICTUS_VENDOR.md"
+        "GAMUT_VENDOR.md"
       ]
     },
     {
@@ -132,7 +132,7 @@
       "files": [
         "OFL-Bengali.txt",
         "OFL-Arabic.txt",
-        "VICTUS_VENDOR.md",
+        "GAMUT_VENDOR.md",
         "NotoSansBengali-Medium.ttf",
         "NotoSansBengali-Bold.ttf",
         "NotoSansArabic-Medium.ttf",
@@ -143,7 +143,7 @@
   "osv_ignore": {
     "CVE-2026-75148": "cgltf <= 1.15 accessor bounds overflow; mitigated by validate_accessors() in engine/assets/src/importers.cpp (commit 0a6be3c)",
     "CVE-2026-32845": "cgltf <= 1.15 sparse bounds overflow; mitigated by validate_accessors() in engine/assets/src/importers.cpp (commit 0a6be3c)",
-    "CVE-2026-112019": "cgltf <= 1.15 sparse stride read; VICTUS unpacks sparse accessors itself (importers.cpp, commit 0a6be3c)",
+    "CVE-2026-112019": "cgltf <= 1.15 sparse stride read; Gamut unpacks sparse accessors itself (importers.cpp, commit 0a6be3c)",
     "CVE-2026-112018": "cgltf <= 1.15 sparse index write; sparse indices checked against the accessor count before unpacking (importers.cpp, commit 0a6be3c)"
   }
 }

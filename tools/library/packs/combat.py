@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS Library pack: Combat (ADR-0279).
+"""Gamut Library pack: Combat (ADR-0279).
 
 Unarmed strikes and kicks from a guard stance, blocks, dodges and rolls, one-handed sword,
 sword and shield, bow, rifle and pistol actions, throws and deaths. Strikes have a wind-up,

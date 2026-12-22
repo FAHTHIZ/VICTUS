@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""End-to-end check of `victus debug-adapter` (ADR-0099): drives the Debug Adapter Protocol over
-stdio like an editor would. Usage: dap_smoke.py <victus executable> <work folder>"""
+"""End-to-end check of `gamut debug-adapter` (ADR-0099): drives the Debug Adapter Protocol over
+stdio like an editor would. Usage: dap_smoke.py <gamut executable> <work folder>"""
 import json
 import os
 import shutil
@@ -66,7 +66,7 @@ def check(cond, what):
         sys.exit("FAILED: " + what + "\n" + "\n".join(log[-20:]))
 
 
-r = response(send("initialize", {"adapterID": "victus", "linesStartAt1": True}))
+r = response(send("initialize", {"adapterID": "gamut", "linesStartAt1": True}))
 check(r["success"] and r["body"]["supportsLogPoints"], "initialize capabilities")
 r = response(send("launch", {"project": "missing-folder"}))
 check(not r["success"], "launch of a missing project fails")

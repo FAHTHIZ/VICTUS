@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // CPU side of image-based lighting: HDR image I/O, half floats, equirect mapping and SH9.
 #include "doctest.h"
-#include "victus/render/environment_map.hpp"
+#include "gamut/render/environment_map.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 ImageF make_env(std::uint32_t w, std::uint32_t h, math::Vec3 top, math::Vec3 bottom) {

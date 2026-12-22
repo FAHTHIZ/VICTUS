@@ -1,5 +1,5 @@
 // Energy surface shader (used by materials/energy_cube.vmat).
-// Runs per pixel before lighting. See the Surface/SurfaceInput fields in the VICTUS docs:
+// Runs per pixel before lighting. See the Surface/SurfaceInput fields in the Gamut docs:
 //   i.uv, i.mesh_uv, i.world_position, i.view_dir, i.vertex_normal, i.time, i.params[0..3]
 //   s.base_color, s.alpha, s.normal, s.metallic, s.roughness, s.emissive, s.occlusion, s.unlit
 // Material parameters: params[0] = glow colour (rgb) + band density (w),

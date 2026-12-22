@@ -28,7 +28,7 @@ struct Instance {
 };
 
 layout(set = 0, binding = 0) uniform sampler2D u_depth;
-#ifdef VICTUS_MSL
+#ifdef GAMUT_MSL
 layout(std430, set = 0, binding = 1) readonly buffer Spawns { Particle spawns[]; };
 layout(std430, set = 1, binding = 2) buffer State { Particle state[]; };
 layout(std430, set = 1, binding = 3) buffer Instances { Instance instances[]; };

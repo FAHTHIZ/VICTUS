@@ -3,21 +3,21 @@
 // hazard, checkpoint, goal, moving platform, key, door, sign, switch, jump pad, talker, first-person player,
 // flashlight, flickering light, battery or scare by adding the Behaviours that role needs (ADR-0120), plus the scene
 // pieces it depends on (Game Rules, a camera that follows the player). One undo step.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 
 #include <array>
 #include <cmath>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -42,7 +42,7 @@ constexpr std::array<RoleInfo, 18> kRoles = {{
      "Travels back and forth; whoever stands on it rides along. Set how far in Moving Platform > Offset."},
     {Role::Key, "Key", "Key", "The player picks it up and carries it; a Door needs one to open."},
     {Role::Door, "Door", "Door",
-     "A solid door that opens when the player touches it carrying a Key. An animated door (such as a VICTUS Library "
+     "A solid door that opens when the player touches it carrying a Key. An animated door (such as a Gamut Library "
      "door) instead opens and closes when the player presses E next to it."},
     {Role::Sign, "Sign", "Sign", "Shows a message while the player stands next to it. Edit the text in Trigger > Message."},
     {Role::Switch, "Switch", "Switch",
@@ -199,7 +199,7 @@ bool Editor::make_role(Entity e, Role role) {
         break;
     case Role::Door:
         if (!w.has<script::TriggerComponent>(e)) {
-            // An animated door (a VICTUS Library prop has Open and Close clips) swings open and shut
+            // An animated door (a Gamut Library prop has Open and Close clips) swings open and shut
             // with E (ADR-0288); anything else is a key door that disappears when unlocked.
             bool animated = false;
             std::vector<Entity> stack{e};
@@ -487,4 +487,4 @@ void Editor::draw_roles(Entity) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

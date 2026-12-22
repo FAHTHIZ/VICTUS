@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <thread>
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("profiler: zones are captured only while capturing, nested depth recorded") {
-    { VICTUS_PROFILE_SCOPE("before"); }
+    { GAMUT_PROFILE_SCOPE("before"); }
     profiler::begin_capture();
     {
-        VICTUS_PROFILE_SCOPE("outer");
-        { VICTUS_PROFILE_SCOPE("inner"); }
+        GAMUT_PROFILE_SCOPE("outer");
+        { GAMUT_PROFILE_SCOPE("inner"); }
     }
     std::thread t([] {
         profiler::set_thread_name("test-worker");
-        VICTUS_PROFILE_SCOPE("thread");
+        GAMUT_PROFILE_SCOPE("thread");
     });
     t.join();
     const auto zones = profiler::end_capture();
@@ -32,7 +32,7 @@ TEST_CASE("profiler: zones are captured only while capturing, nested depth recor
     CHECK(zones[1].end_ns <= zones[0].end_ns);
     CHECK(zones[2].thread != zones[0].thread);
 
-    const auto path = std::filesystem::temp_directory_path() / "victus_trace_test.json";
+    const auto path = std::filesystem::temp_directory_path() / "gamut_trace_test.json";
     REQUIRE(profiler::write_chrome_trace(path, zones).ok());
     auto doc = json::parse(*fs::read_text(path));
     REQUIRE(doc.ok());
@@ -77,12 +77,12 @@ TEST_CASE("profiler: frame profiler aggregates frame times and per-scope totals"
     CHECK(fp.frames_profiled() == 0);
     for (int i = 0; i < 6; ++i) {
         {
-            VICTUS_PROFILE_SCOPE("work");
+            GAMUT_PROFILE_SCOPE("work");
             busy_ms(2.0);
-            { VICTUS_PROFILE_SCOPE("work"); } // nested same name: counted once
+            { GAMUT_PROFILE_SCOPE("work"); } // nested same name: counted once
         }
         for (int k = 0; k < 3; ++k) {
-            VICTUS_PROFILE_SCOPE("small");
+            GAMUT_PROFILE_SCOPE("small");
         }
         fp.frame();
     }
@@ -102,7 +102,7 @@ TEST_CASE("profiler: frame profiler aggregates frame times and per-scope totals"
     CHECK(r.scopes[1].calls_per_frame == doctest::Approx(3.0));
 
     fp.set_paused(true);
-    { VICTUS_PROFILE_SCOPE("work"); }
+    { GAMUT_PROFILE_SCOPE("work"); }
     fp.frame();
     CHECK(fp.frames_profiled() == 6);
     fp.set_paused(false);
@@ -117,11 +117,11 @@ TEST_CASE("profiler: frame profiler records the zones of the next frames for a t
     fp.record(2);
     CHECK(fp.recording());
     CHECK(fp.take_recording().empty());
-    { VICTUS_PROFILE_SCOPE("a"); }
+    { GAMUT_PROFILE_SCOPE("a"); }
     fp.frame();
-    { VICTUS_PROFILE_SCOPE("b"); }
+    { GAMUT_PROFILE_SCOPE("b"); }
     fp.frame();
-    { VICTUS_PROFILE_SCOPE("c"); } // after the recording window
+    { GAMUT_PROFILE_SCOPE("c"); } // after the recording window
     fp.frame();
     CHECK_FALSE(fp.recording());
     auto zones = fp.take_recording();
@@ -131,7 +131,7 @@ TEST_CASE("profiler: frame profiler records the zones of the next frames for a t
     CHECK(fp.take_recording().empty());
 
     fp.record(100);
-    { VICTUS_PROFILE_SCOPE("d"); }
+    { GAMUT_PROFILE_SCOPE("d"); }
     fp.frame();
     fp.stop_recording();
     zones = fp.take_recording();
@@ -164,7 +164,7 @@ TEST_CASE("profiler: scopes first seen late are averaged over the whole window")
     profiler::FrameProfiler fp(50);
     fp.frame();
     for (int i = 0; i < 3; ++i) fp.frame();
-    { VICTUS_PROFILE_SCOPE("late"); }
+    { GAMUT_PROFILE_SCOPE("late"); }
     fp.frame();
     const auto r = fp.report();
     REQUIRE(r.frames == 4);

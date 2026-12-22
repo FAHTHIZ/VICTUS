@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS Library pack: Doors and Interaction (ADR-0279).
+"""Gamut Library pack: Doors and Interaction (ADR-0279).
 
 Handles, levers, buttons, valves, containers, carrying, ladders, seats and terminals. Hands that
 touch something are IK-pinned to it, so a handle stays where it is while the body moves; the
-heights match the VICTUS Library props (door handle 1.0 m, buttons 0.9 / 1.2 / 1.6 m, table
+heights match the Gamut Library props (door handle 1.0 m, buttons 0.9 / 1.2 / 1.6 m, table
 0.75 m, lever 1.1 m, ladder rungs every 0.3 m).
 """
 from __future__ import annotations

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The `cvar` script API (ADR-0513): reading, setting, declaring and listing console variables.
-#include "victus/core/cvar.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/cvar.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 

@@ -3,7 +3,7 @@
 """Build the Vix mascot SVGs (character, poses, views, small icon).
 
 Every file is plain SVG: no fonts, no scripts, no external images. Vix's fins are the two arms of
-the VICTUS mark (four pixel steps on the left, the solid slab with its depth face on the right),
+the Gamut mark (four pixel steps on the left, the solid slab with its depth face on the right),
 so the character always "wears the V". Run from the repository root:
 
     python3 tools/brand/vix.py            # writes assets/brand/vix/*.svg
@@ -304,7 +304,7 @@ def small(uid: str = "s") -> str:
 
 
 POSES = {
-    "neutral": "Vix, the VICTUS mascot: a small hovering scout drone whose two fins are the arms of the VICTUS V",
+    "neutral": "Vix, the Gamut mascot: a small hovering scout drone whose two fins are the arms of the Gamut V",
     "happy": "Vix happy: eye closed in a smile, hands up",
     "thinking": "Vix thinking: eye glancing up, antenna bent, hand under its chin, thought bubbles",
     "building": "Vix building: focused eye, turning a bolt on an orange block with a wrench",
@@ -320,7 +320,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     for pose, desc in POSES.items():
         name = "vix.svg" if pose == "neutral" else f"vix-{pose}.svg"
-        title = "Vix, the VICTUS mascot" if pose == "neutral" else f"Vix, {pose}"
+        title = "Vix, the Gamut mascot" if pose == "neutral" else f"Vix, {pose}"
         (out / name).write_text(wrap(front(pose), title, desc), encoding="utf-8")
     (out / "vix-three-quarter.svg").write_text(
         wrap(three_quarter(), "Vix, three-quarter view", "Vix turned a quarter to the right"), encoding="utf-8")

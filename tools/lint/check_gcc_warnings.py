@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Syntax-check VICTUS sources with GCC's warnings as errors, from a Clang compile database.
+"""Syntax-check Gamut sources with GCC's warnings as errors, from a Clang compile database.
 
 Usage:
   tools/lint/check_gcc_warnings.py [-p BUILD_DIR] [-j N] [--gcc EXE] [--changed-since REF] [PATH_FILTER...]
 
-CI builds Linux with GCC and -Werror (VICTUS_WARNINGS_AS_ERRORS), and GCC warns about things Clang
+CI builds Linux with GCC and -Werror (GAMUT_WARNINGS_AS_ERRORS), and GCC warns about things Clang
 does not (-Wshadow=local above all). A Clang-only machine would only learn about those from a red
 CI run. This reruns each translation unit's compile command with g++ -fsyntax-only and the GCC
-flags of cmake/VictusTargets.cmake (-Wall -Wextra -Wpedantic -Wshadow=local -Werror). That is fast,
+flags of cmake/GamutTargets.cmake (-Wall -Wextra -Wpedantic -Wshadow=local -Werror). That is fast,
 because nothing is code-generated or linked. --changed-since limits the run to .cpp files changed
 since a git ref; PATH_FILTER keeps files whose path contains one of the strings. The exit status
 is non-zero when any file fails. Uses only the Python standard library.

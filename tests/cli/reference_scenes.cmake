@@ -4,14 +4,14 @@
 # goldens (lavapipe/llvmpipe) with FLIP + worst tile + temporal error. Also checks the
 # rendering-path report shows each scene's key features running, and records low-vs-ultra
 # metrics without gating on them.
-#   VICTUS_UPDATE_GOLDENS=1 ctest -R victus_reference_scenes   # rewrite the goldens
-foreach(v VICTUS_CLI SOURCE_DIR WORK)
+#   GAMUT_UPDATE_GOLDENS=1 ctest -R gamut_reference_scenes   # rewrite the goldens
+foreach(v GAMUT_CLI SOURCE_DIR WORK)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "reference_scenes.cmake: -D${v}= is required")
     endif()
 endforeach()
-if(NOT "$ENV{VICTUS_REQUIRE_GPU}" STREQUAL "1" OR "$ENV{VICTUS_NO_GPU}" STREQUAL "1")
-    message(STATUS "VICTUS_REFERENCE_SKIPPED: needs VICTUS_REQUIRE_GPU=1")
+if(NOT "$ENV{GAMUT_REQUIRE_GPU}" STREQUAL "1" OR "$ENV{GAMUT_NO_GPU}" STREQUAL "1")
+    message(STATUS "GAMUT_REFERENCE_SKIPPED: needs GAMUT_REQUIRE_GPU=1")
     return()
 endif()
 set(project "${SOURCE_DIR}/samples/reference_scenes")
@@ -20,18 +20,18 @@ set(golden "${project}/golden/lavapipe_ultra_320x180")
 # limits are tight enough to catch local regressions, measured on these scenes: exterior with
 # bloom off gives mean FLIP 0.025 / worst tile 0.043, interior with spot shadows off gives worst
 # tile 0.019 / tile SSIM 0.966 (low quality: mean 0.12 / 0.21). A different rasteriser (another
-# Mesa or a hardware GPU) can exceed them; regenerate with VICTUS_UPDATE_GOLDENS=1 for that device.
+# Mesa or a hardware GPU) can exceed them; regenerate with GAMUT_UPDATE_GOLDENS=1 for that device.
 set(limits --max-flip 0.005 --max-tile-flip 0.01 --min-tile-ssim 0.99 --max-temporal 0.005)
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
 function(capture scene quality out_dir)
-    execute_process(COMMAND "${VICTUS_CLI}" run "${project}" --scene scenes/${scene}.vscene --frames 30
+    execute_process(COMMAND "${GAMUT_CLI}" run "${project}" --scene scenes/${scene}.vscene --frames 30
                             --capture-dir "${out_dir}" --capture-every 15 --quality ${quality} --width 320 --height 180
                             --render-report "${out_dir}.path.json" ${ARGN}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0 OR NOT out MATCHES "captured 2 frames")
-        message(FATAL_ERROR "victus run ${scene} (${quality}) failed (${rc}):\n${out}\n${err}")
+        message(FATAL_ERROR "gamut run ${scene} (${quality}) failed (${rc}):\n${out}\n${err}")
     endif()
 endfunction()
 
@@ -57,14 +57,14 @@ set(summary "")
 set(drifted "")
 foreach(scene exterior interior effects photoreal)
     capture(${scene} ultra "${WORK}/${scene}")
-    if("$ENV{VICTUS_UPDATE_GOLDENS}" STREQUAL "1")
+    if("$ENV{GAMUT_UPDATE_GOLDENS}" STREQUAL "1")
         file(MAKE_DIRECTORY "${golden}/${scene}")
         file(GLOB frames "${WORK}/${scene}/*.png")
         file(COPY ${frames} DESTINATION "${golden}/${scene}")
         message(STATUS "updated goldens in ${golden}/${scene}")
         continue()
     endif()
-    execute_process(COMMAND "${VICTUS_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}" ${limits}
+    execute_process(COMMAND "${GAMUT_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}" ${limits}
                             --json "${WORK}/${scene}.compare.json" --heatmap "${WORK}/${scene}_heat.png"
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
@@ -90,7 +90,7 @@ foreach(scene exterior interior effects photoreal)
     file(READ "${WORK}/${scene}_fp16.path.json" fp16_json)
     feature_state("${fp16_json}" shading_precision st)
     if(st STREQUAL "reduced")
-        execute_process(COMMAND "${VICTUS_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}_fp16" ${limits}
+        execute_process(COMMAND "${GAMUT_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}_fp16" ${limits}
                                 --json "${WORK}/${scene}_fp16.compare.json" --heatmap "${WORK}/${scene}_fp16_heat.png"
                         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
         if(NOT rc EQUAL 0)
@@ -109,7 +109,7 @@ foreach(scene exterior interior effects photoreal)
         capture(${scene} ultra "${WORK}/${scene}_up50" --render-scale 0.5)
         capture(${scene} ultra "${WORK}/${scene}_bil50" --render-scale 0.5 --taa off)
         foreach(v up50 bil50)
-            execute_process(COMMAND "${VICTUS_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}_${v}"
+            execute_process(COMMAND "${GAMUT_CLI}" compare "${golden}/${scene}" "${WORK}/${scene}_${v}"
                                     --json "${WORK}/${scene}_${v}.compare.json"
                             RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
             file(READ "${WORK}/${scene}_${v}.compare.json" report)
@@ -136,7 +136,7 @@ foreach(scene exterior interior effects photoreal)
     endif()
     # Low vs ultra: recorded for the log, not gated (it measures what the low tier gives up).
     capture(${scene} low "${WORK}/${scene}_low")
-    execute_process(COMMAND "${VICTUS_CLI}" compare "${WORK}/${scene}" "${WORK}/${scene}_low"
+    execute_process(COMMAND "${GAMUT_CLI}" compare "${WORK}/${scene}" "${WORK}/${scene}_low"
                             --json "${WORK}/${scene}_low.compare.json"
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     file(READ "${WORK}/${scene}_low.compare.json" report)

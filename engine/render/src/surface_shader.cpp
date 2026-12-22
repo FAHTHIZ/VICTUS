@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <format>
 #include <regex>
 
-namespace victus::render {
+namespace gamut::render {
 namespace detail {
 std::string_view pbr_source() noexcept;
 std::string_view surface_vertex_source_text() noexcept;
@@ -165,7 +165,7 @@ std::string_view pbr_fragment_source() noexcept { return detail::pbr_source(); }
 
 std::string surface_shader_source(std::string_view surface_code) {
     const std::string_view base = detail::pbr_source();
-    constexpr std::string_view marker = "// VICTUS_SURFACE_CODE";
+    constexpr std::string_view marker = "// GAMUT_SURFACE_CODE";
     const auto at = base.find(marker);
     if (at == std::string_view::npos) return std::string(base); // cannot happen with the shipped pbr.frag
     const auto line_end = base.find('\n', at);
@@ -181,7 +181,7 @@ std::string surface_shader_source(std::string_view surface_code) {
     // Custom textures take bindings 12.. of set 2; the storage buffers move after them.
     out += std::format("#define VX_CUSTOM_TEXTURES {}\n#line 2\n", textures);
     out.append(base.substr(version_end, at - version_end));
-    out += "#define VICTUS_SURFACE_SHADER 1\n#define VICTUS_FRAGMENT_STAGE 1\n#line 1\n";
+    out += "#define GAMUT_SURFACE_SHADER 1\n#define GAMUT_FRAGMENT_STAGE 1\n#line 1\n";
     out.append(code);
     if (!code.empty() && code.back() != '\n') out += '\n';
     out += std::format("#line {}\n", next_line);
@@ -209,7 +209,7 @@ SurfaceDeclarations parse_surface_declarations(std::string_view code) {
         if (!std::regex_match(line, m, declaration_regex())) continue;
         const auto no = static_cast<std::uint32_t>(i + 1);
         const std::string type = m[1].str(), name = m[2].str(), hint = m[3].str(), hint_args = m[4].str(), value = m[5].str();
-        if (name.starts_with("gl_") || name.starts_with("u_") || name.starts_with("vx_") || name == "material" || name.starts_with("VICTUS")) {
+        if (name.starts_with("gl_") || name.starts_with("u_") || name.starts_with("vx_") || name == "material" || name.starts_with("Gamut")) {
             fail(no, std::format("'{}' is a reserved name", name));
             continue;
         }
@@ -300,7 +300,7 @@ std::string surface_vertex_source(std::string_view surface_code, SurfaceVertexVa
     if (variant == V::Motion || variant == V::MotionSkinned || variant == V::MotionRetained) defines += "#define VX_MOTION 1\n";
     if (variant == V::MotionRetained) defines += "#define VX_RETAINED 1\n";
     const auto version_end = base.find('\n') + 1; // "#version 450"
-    constexpr std::string_view marker = "// VICTUS_VERTEX_CODE";
+    constexpr std::string_view marker = "// GAMUT_VERTEX_CODE";
     const auto at = base.find(marker);
     const auto line_end = base.find('\n', at);
     const std::size_t resume = line_end == std::string_view::npos ? base.size() : line_end + 1;
@@ -324,4 +324,4 @@ std::string surface_vertex_source(std::string_view surface_code, SurfaceVertexVa
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

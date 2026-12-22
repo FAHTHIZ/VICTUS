@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Keyframed motion authoring for the VICTUS Library animation packs (ADR-0279).
+"""Keyframed motion authoring for the Gamut Library animation packs (ADR-0279).
 
 tools/characters/anim.py describes clips as hand-written samplers. That is fine for 41 cyclic
 gaits and poses, but the library has hundreds of one-shot actions (doors, hit reactions, combat,
@@ -18,7 +18,7 @@ emotes), and those read best as key poses with timing. This module adds:
   anim.Pose parameterisation (thigh, spread, knee / pitch, out, elbow), so a knee or elbow only
   ever bends about its hinge and blends with keyed values by an IK weight.
 
-All coordinates are VICTUS authoring axes: Z up, -Y forward, +X the character's left, metres,
+All coordinates are Gamut authoring axes: Z up, -Y forward, +X the character's left, metres,
 origin on the ground under the rest hips.
 """
 from __future__ import annotations

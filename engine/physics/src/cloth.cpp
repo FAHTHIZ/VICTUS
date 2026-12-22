@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 namespace detail {
 
@@ -111,4 +111,4 @@ std::shared_ptr<const scene::ProceduralMesh> cloth_rest_mesh(const ClothComponen
     return detail::cloth_mesh(grid, grid.rest, cloth.double_sided, normals);
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

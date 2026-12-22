@@ -2,14 +2,14 @@
 // The Inspector's "Feet on the ground" card (ADR-0163): one undoable step adds foot placement
 // and foot locking to a humanoid (animation::make_humanoid_foot_placement); a toggle for foot
 // locking and removal. Shown under the ragdoll card for characters with a hips/pelvis bone.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
 
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -115,4 +115,4 @@ void Editor::draw_foot_section(Entity e) {
     ImGui::Spacing();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

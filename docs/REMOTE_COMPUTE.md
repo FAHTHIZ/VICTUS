@@ -1,6 +1,6 @@
 # Remote compute (ADR-0508)
 
-`victus::compute` (engine/compute) runs expensive, self-contained jobs on whatever compute is available: this
+`gamut::compute` (engine/compute) runs expensive, self-contained jobs on whatever compute is available: this
 machine, or a remote GPU provider. Kaggle (2× Tesla T4) is the first remote provider; Google Colab is designed
 for but **not yet usable** (see "Colab" below). The engine never depends on a remote provider: every workload
 that has a remote implementation also has a local one, and the normal editor/build workflow does not touch this
@@ -34,23 +34,23 @@ AI upscaling is only allowed for colour textures (`--param kind=color`). Normal,
 refused: super-resolution invents plausible detail, which for data maps is wrong material information. The original
 input is never modified; results are new files in the job's `outputs/`.
 
-Model weights are pinned by URL and BLAKE2b-256 in `tools/compute/worker/victus_worker.py` (`MODELS`); a mismatch
+Model weights are pinned by URL and BLAKE2b-256 in `tools/compute/worker/gamut_worker.py` (`MODELS`); a mismatch
 fails the job. Real-ESRGAN code and weights are BSD-3-Clause (Xintao Wang et al.).
 
 ## Command line
 
-`victus-compute` is built with the headless tools (no graphics needed); the main CLI runs the same commands as
-`victus compute ...` (one shared implementation, `compute::run_cli`):
+`gamut-compute` is built with the headless tools (no graphics needed); the main CLI runs the same commands as
+`gamut compute ...` (one shared implementation, `compute::run_cli`):
 
 ```
-victus-compute providers --refresh                 # GPUs, concurrency, quota
-victus-compute submit probe --gpu --provider kaggle --max-runtime 600 --wait 1800
-victus-compute submit texture.upscale --gpu --internet --input brick_albedo.png \
+gamut-compute providers --refresh                 # GPUs, concurrency, quota
+gamut-compute submit probe --gpu --provider kaggle --max-runtime 600 --wait 1800
+gamut-compute submit texture.upscale --gpu --internet --input brick_albedo.png \
     --param model="realesrgan-x4plus" --param scale=4 --wait 3600
-victus-compute list | status <id> | log <id> | wait <id> | tick | script <id>
+gamut-compute list | status <id> | log <id> | wait <id> | tick | script <id>
 ```
 
-Options: `--store DIR` (default `~/.victus/compute`, or `VICTUS_COMPUTE_STORE`), `--local-only` (never contact a
+Options: `--store DIR` (default `~/.gamut/compute`, or `GAMUT_COMPUTE_STORE`), `--local-only` (never contact a
 remote provider), `--direct-downloads` (fetch signed output URLs without the HTTP proxy). `script <id>` prints the
 exact kernel source that would be uploaded, so it can be reviewed before anything runs remotely.
 
@@ -61,13 +61,13 @@ exact kernel source that would be uploaded, so it can be reviewed before anythin
    `$KAGGLE_CONFIG_DIR/access_token`); `KAGGLE_USERNAME` + `KAGGLE_KEY`; `~/.kaggle/kaggle.json`. Tokens are read at
    request time and sent only as an HTTP header through a private temporary curl config file — never on the command
    line, in job manifests, logs or kernel metadata.
-3. `victus-compute providers --refresh` must show `kaggle available`.
+3. `gamut-compute providers --refresh` must show `kaggle available`.
 
-How it runs: each job becomes a private Kaggle script kernel `victus-job-<id>` containing the worker plus the
+How it runs: each job becomes a private Kaggle script kernel `gamut-job-<id>` containing the worker plus the
 job manifest and inputs embedded inline (up to 24 MB). The kernel runs on `NvidiaTeslaT4` with a session timeout of
 `max(max_runtime, 300)` seconds, which bounds GPU cost even if the editor is closed. Outputs are listed with
 `ListKernelSessionOutput`, downloaded and hash-verified. The free tier allows 30 GPU hours per week and two
-concurrent GPU sessions per account, shared with the user's own notebooks; VICTUS never cancels kernels it did
+concurrent GPU sessions per account, shared with the user's own notebooks; Gamut never cancels kernels it did
 not create.
 
 Kaggle's API has no "cancel session" call, so `cancel` on a running Kaggle job returns `Unsupported` and the job
@@ -88,17 +88,17 @@ Two official routes exist, neither usable unattended:
 - **`google-colab-cli`** (pip, 0.8.1 tested): a copy-paste OAuth code flow; its default tunnel needs no Cloud project.
 
 Both need a one-time interactive Google sign-in by the account owner. That consent cannot be automated, and
-VICTUS will not handle Google passwords. Until it is given, Colab is **blocked**: no provider is registered and
+Gamut will not handle Google passwords. Until it is given, Colab is **blocked**: no provider is registered and
 nothing has been verified live. A Colab provider would implement the same `Provider` interface: `create_runtime`
 (free T4 only, after `get_subscription` confirms no paid tier is used), upload with the runtime proxy, run the
-same `victus_worker.py` through `execute_code`, download outputs, then `delete_runtime`.
+same `gamut_worker.py` through `execute_code`, download outputs, then `delete_runtime`.
 
 ## Adding a provider
 
 1. Implement `compute::Provider` (`capabilities`, `submit`, `poll`, `cancel`, `fetch`). Map busy/quota responses to
    `ErrorCode::Pending` and transient network failures to `NetworkError` so the scheduler retries them.
 2. Report honest capabilities: unknown values stay unknown (e.g. `vulkan` is `std::nullopt` until a probe ran).
-3. Reuse `tools/compute/worker/victus_worker.py` (protocol 1: `run(job_dir, out_dir)` writes outputs plus
+3. Reuse `tools/compute/worker/gamut_worker.py` (protocol 1: `run(job_dir, out_dir)` writes outputs plus
    `result.json` with BLAKE2b hashes) so results are identical across providers.
 4. Read credentials at request time from the provider's own config; never write them to the store.
 5. Add fake-transport tests next to the Kaggle ones in `tests/compute/compute_tests.cpp`.
@@ -113,7 +113,7 @@ same `victus_worker.py` through `execute_code`, download outputs, then `delete_r
   frame to 1280×720 in 13.3 s, consistency SSIM 0.958 (accepted); realesr-general-x4v3 on a 64×64 synthetic
   pattern took 0.10 s (SSIM 0.927); x4plus on the same synthetic stripes scored SSIM 0.792 and was **rejected** by the
   guard, as intended. Model files matched the pinned hashes and upstream SHA-256.
-- Live, 2026-12-20: `victus-compute providers --refresh` authenticated against Kaggle and reported 2× Tesla T4
+- Live, 2026-12-20: `gamut-compute providers --refresh` authenticated against Kaggle and reported 2× Tesla T4
   (15,360 MB each), two concurrent sessions and 29.4 GPU hours left this week. A GPU `probe` submission was
   correctly held in the queue while both GPU slots were in use by the account's own notebooks.
 - Live GPU `probe`, 2026-12-20 (job `f0837910…`): succeeded on Kaggle. 2× Tesla T4 (driver 580.178, compute 7.5,
@@ -143,23 +143,23 @@ GPU occlusion culling). What it takes:
    remove the Mesa ICDs so nothing falls back to lavapipe. `vulkaninfo` then lists both T4s (Vulkan 1.4.312).
 2. **An X display** for SDL's window: Xorg with the NVIDIA DDX (`nvidia_drv.so`, `libglxserver_nvidia`, `BusID`,
    `AllowEmptyInitialConfiguration`, `Virtual 1920 1080`) starts; Xvfb also works for the window itself.
-3. **`VICTUS_HEADLESS_GPU=1`.** Presentation does not work there: `vkGetPhysicalDeviceSurfacePresentModesKHR` fails
+3. **`GAMUT_HEADLESS_GPU=1`.** Presentation does not work there: `vkGetPhysicalDeviceSurfacePresentModesKHR` fails
    with `VK_ERROR_UNKNOWN` on both Xvfb and the NVIDIA Xorg (no `/dev/nvidia-modeset`; creating the node with `mknod`
    does not help), and NVIDIA has no `VK_EXT_headless_surface`, so `SDL_VIDEO_DRIVER=offscreen` fails too. With the
    variable set, `Device::attach_window` does not claim the window, `CommandBuffer::acquire_swapchain` returns an
    internal RGBA8 colour target of the window's pixel size, and presenting is a no-op. Screenshots, `--capture` and
    video read the player frame as before, so every capture path works.
 4. **A binary for the container's glibc.** Release tarballs built against a newer glibc than Kaggle's Ubuntu 24.04
-   need a bundled loader (`patchelf --set-interpreter`); building `victus_cli` and `victus_player_app` in the
+   need a bundled loader (`patchelf --set-interpreter`); building `gamut_cli` and `gamut_player_app` in the
    session instead (Release, tests, samples and benchmarks off) takes about 15 minutes on its 4 CPUs.
 
-Wall time for the eight stills, including the build, the driver download and `victus import` of MARY: about 45
+Wall time for the eight stills, including the build, the driver download and `gamut import` of MARY: about 45
 minutes of one T4 session.
 
 ## Limitations
 
-- Vulkan rendering on Kaggle needs the steps above (driver user-space libraries, an X display, `VICTUS_HEADLESS_GPU=1`);
-  it is not a `victus-compute` workload yet. Presentation itself (swapchain, present modes, vsync) cannot be tested there.
+- Vulkan rendering on Kaggle needs the steps above (driver user-space libraries, an X display, `GAMUT_HEADLESS_GPU=1`);
+  it is not a `gamut-compute` workload yet. Presentation itself (swapchain, present modes, vsync) cannot be tested there.
 - Each Kaggle job carries roughly 20-30 minutes of queue and start-up overhead.
 - T4 timings are desktop datacenter numbers and are not a substitute for mobile-device profiling.
 - Inline inputs are limited to 24 MB per job (Kaggle datasets for larger inputs are not implemented).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Cloth tests (ADR-0205): Jolt soft-body sheets driven through PhysicsWorld::step at 60 Hz.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -9,8 +9,8 @@
 #include <cmath>
 #include <limits>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

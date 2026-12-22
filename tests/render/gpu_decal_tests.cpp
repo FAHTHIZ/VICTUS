@@ -4,15 +4,15 @@
 // frustum culling, sort order, blended geometry drawn over decals, and the Decal component
 // through runtime extraction.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -99,7 +99,7 @@ TEST_CASE("decal blend names round trip") {
 }
 
 TEST_CASE("gpu decals: multiply, alpha and additive decals change only the surface inside the box") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -171,7 +171,7 @@ TEST_CASE("gpu decals: multiply, alpha and additive decals change only the surfa
 }
 
 TEST_CASE("gpu decals: angle fade, camera inside the box, culling, sort order and blended geometry") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -264,7 +264,7 @@ TEST_CASE("gpu decals: angle fade, camera inside the box, culling, sort order an
 }
 
 TEST_CASE("gpu decals: Decal components render through runtime extraction") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     auto sr = SceneRenderer::create(ctx);

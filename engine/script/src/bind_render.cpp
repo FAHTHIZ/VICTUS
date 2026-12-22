@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: In-game UI (ui.*), materials, colours, sprites, tilemaps, animation and particle entity methods.
 #include "script_internal.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/animation/hand_pose.hpp"
-#include "victus/animation/body_shape.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/animation/hand_pose.hpp"
+#include "gamut/animation/body_shape.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- In-game UI ---------------------------------------------------------------------------------
@@ -1597,4 +1597,4 @@ int entity_particles(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

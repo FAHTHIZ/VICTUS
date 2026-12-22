@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/compress.hpp"
+#include "gamut/core/compress.hpp"
 
 #include <zstd.h>
 
 #include <algorithm>
 #include <format>
 
-namespace victus {
+namespace gamut {
 
 bool is_zstd_frame(std::span<const std::uint8_t> b) noexcept {
     return b.size() >= 4 && b[0] == 0x28 && b[1] == 0xB5 && b[2] == 0x2F && b[3] == 0xFD;
@@ -42,4 +42,4 @@ Result<std::string> zstd_decompress(std::span<const std::uint8_t> frame, std::ui
     return out;
 }
 
-} // namespace victus
+} // namespace gamut

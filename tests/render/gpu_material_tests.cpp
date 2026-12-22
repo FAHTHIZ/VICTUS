@@ -3,20 +3,20 @@
 // GPU asset cache, tiling changes what reaches the screen, broken/missing materials degrade to the
 // component's own look, and hot reload picks up edited material files.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/image.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -30,7 +30,7 @@ struct MaterialScene {
     Entity plane;
 
     MaterialScene() {
-        project = sfs::temp_directory_path() / ("victus_mat_" + Uuid::generate().to_string().substr(0, 8));
+        project = sfs::temp_directory_path() / ("gamut_mat_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(project / "assets" / "materials");
         // 2x2 red/green checker (cells of 8 px): one cell per quadrant of UV space.
         auto png = render::encode_png(render::make_checker(16, 2, kRed, kGreen));
@@ -118,7 +118,7 @@ TEST_CASE("material asset: JSON round trip, defaults and strict types") {
     REQUIRE(back.ok());
     CHECK(*back == m);
 
-    auto minimal = json::parse(R"({"victus_material": 1, "roughness": 0.9})");
+    auto minimal = json::parse(R"({"gamut_material": 1, "roughness": 0.9})");
     REQUIRE(minimal.ok());
     auto mm = assets::MaterialAsset::from_json(*minimal);
     REQUIRE(mm.ok());
@@ -126,14 +126,14 @@ TEST_CASE("material asset: JSON round trip, defaults and strict types") {
     CHECK(mm->uv_scale == math::Vec2{1, 1});
     CHECK(mm->base_color_texture.is_nil());
 
-    for (const char* bad : {R"({"roughness": 0.5})", R"({"victus_material": 1, "metallic": "shiny"})",
-                            R"({"victus_material": 1, "uv_scale": [1]})", R"({"victus_material": 1, "filter": "cubic"})",
-                            R"({"victus_material": 1, "normal_texture": "not-a-uuid"})"}) {
+    for (const char* bad : {R"({"roughness": 0.5})", R"({"gamut_material": 1, "metallic": "shiny"})",
+                            R"({"gamut_material": 1, "uv_scale": [1]})", R"({"gamut_material": 1, "filter": "cubic"})",
+                            R"({"gamut_material": 1, "normal_texture": "not-a-uuid"})"}) {
         auto doc = json::parse(bad);
         REQUIRE(doc.ok());
         CHECK_FALSE(assets::MaterialAsset::from_json(*doc).ok());
     }
-    auto future = json::parse(R"({"victus_material": 99})");
+    auto future = json::parse(R"({"gamut_material": 99})");
     REQUIRE(future.ok());
     auto fm = assets::MaterialAsset::from_json(*future);
     REQUIRE_FALSE(fm.ok());
@@ -142,7 +142,7 @@ TEST_CASE("material asset: JSON round trip, defaults and strict types") {
 }
 
 TEST_CASE("gpu: material assets texture meshes, tile, degrade and hot reload") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     MaterialScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
 
@@ -188,7 +188,7 @@ TEST_CASE("gpu: material assets texture meshes, tile, degrade and hot reload") {
 }
 
 TEST_CASE("gpu: triplanar materials tile per metre whatever the object's scale (ADR-0197)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     MaterialScene s;
     int bump = 0;
     const auto count = [&](float tiling, bool triplanar, float scale) {
@@ -217,7 +217,7 @@ TEST_CASE("gpu: triplanar materials tile per metre whatever the object's scale (
 }
 
 TEST_CASE("gpu: anti-tiling varies the albedo across repeats and is off by default (ADR-0240)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     MaterialScene s;
     int bump = 0;
     constexpr std::uint32_t W = 160, H = 96;
@@ -318,7 +318,7 @@ int red_or_green(std::uint32_t p) {
 } // namespace
 
 TEST_CASE("gpu: MaterialOverrides offset, scroll and emissive adjust one entity's material") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     MaterialScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
@@ -393,7 +393,7 @@ TEST_CASE("gpu: MaterialOverrides offset, scroll and emissive adjust one entity'
 }
 
 TEST_CASE("gpu: material instances draw with inherited textures and their own overrides") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     MaterialScene s;
     runtime::GpuAssetCache cache(*gpu().ctx, s.db.get());
     const int base = transitions(s, cache);

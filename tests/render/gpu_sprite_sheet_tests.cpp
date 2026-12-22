@@ -2,20 +2,20 @@
 // Sprite sheets end to end: a .vsheet asset animates a Sprite, the batch draws the current cell,
 // and editing the sheet hot-reloads its clips (Slice 39).
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/render/image.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/hot_reload.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/runtime/scene_view.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/hot_reload.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_view.hpp"
 
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -26,7 +26,7 @@ void write_text(const sfs::path& file, std::string_view text, int bump_seconds) 
 }
 
 std::string sheet_json(const Uuid& tex, std::string_view frames) {
-    return R"({"format":"victus.spritesheet","version":1,"texture":")" + tex.to_string() +
+    return R"({"format":"gamut.spritesheet","version":1,"texture":")" + tex.to_string() +
            R"(","columns":2,"rows":1,"clips":{"blink":{"frames":)" + std::string(frames) + R"(,"fps":1}}})";
 }
 
@@ -59,8 +59,8 @@ std::uint32_t draw_centre(scene::Scene& s, runtime::GpuAssetCache& cache, const 
 } // namespace
 
 TEST_CASE("gpu: sprite sheet frames animate a sprite and hot-reload") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    const sfs::path project = sfs::temp_directory_path() / ("victus_sheet_" + Uuid::generate().to_string().substr(0, 8));
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    const sfs::path project = sfs::temp_directory_path() / ("gamut_sheet_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets" / "sprites");
     // 16x8 sheet: left cell red, right cell green.
     render::Image img{.width = 16, .height = 8, .pixels = {}};
@@ -125,7 +125,7 @@ TEST_CASE("gpu: sprite sheet frames animate a sprite and hot-reload") {
 }
 
 TEST_CASE("gpu: nearest texture filter keeps pixel art crisp") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     // 2x1 texture: red | green, magnified to 64 px wide.
@@ -188,7 +188,7 @@ TEST_CASE("gpu: nearest texture filter keeps pixel art crisp") {
     dev.destroy(*tex);
 
     // The asset cache reads "filter": "nearest" from a texture's import settings.
-    const sfs::path project = sfs::temp_directory_path() / ("victus_filter_" + Uuid::generate().to_string().substr(0, 8));
+    const sfs::path project = sfs::temp_directory_path() / ("gamut_filter_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(project / "assets");
     REQUIRE(render::save_png(project / "assets" / "pixel.png", img).ok());
     auto db = assets::AssetDatabase::open(project);

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tilemaps in the editor: creating .vtileset assets, the tile palette and viewport painting.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/tilemap/tilemap.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/tilemap/tilemap.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 
@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -49,7 +49,7 @@ Result<Uuid> Editor::create_tileset(const Uuid& texture, std::uint32_t columns, 
     ts.default_collision = collision;
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(tilemap::save_tileset_file(db_->assets_dir() / *clean, ts));
+    GAMUT_TRY_STATUS(tilemap::save_tileset_file(db_->assets_dir() / *clean, ts));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
     if (!rec) return make_error(ErrorCode::IoError, "tile set was written but not registered: " + *clean);
@@ -369,4 +369,4 @@ void Editor::draw_tile_palette() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

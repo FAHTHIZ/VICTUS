@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Command palette (Ctrl+Shift+P or F1): fuzzy search over menu actions, window toggles, scenes,
 // assets and entities of the edited scene.
-#include "victus/gameui/localization.hpp"
-#include "victus/editor/editor.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/project/project.hpp"
-#include "victus/particles/effects.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/particles/effects.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -15,7 +15,7 @@
 #include <cctype>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -96,7 +96,7 @@ std::vector<EditorCommand> Editor::commands() {
         if (auto st = start_lighting_bake(); !st.ok()) notify("Bake Lighting: " + st.error().message, true);
     });
     add("Help: Report a Problem (Diagnostics Bundle)...", {}, !creating_bundle(), [this] { open_diagnostics_dialog(); });
-    add("Help: About VICTUS Studio", {}, true, [this] { open_about_dialog(); });
+    add("Help: About Gamut Studio", {}, true, [this] { open_about_dialog(); });
     add("File: Close Project", {}, editing && project_.has_value(), [this] { close_project(); });
     if (project_ && editing)
         for (const std::string& s : project_->scenes())
@@ -407,4 +407,4 @@ void Editor::draw_command_palette() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

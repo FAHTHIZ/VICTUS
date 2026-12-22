@@ -1,6 +1,6 @@
 // Edit > Preferences (audit S2, ADR-0510): every per-user Studio setting in one window. Each change
 // is saved to studio_preferences.json right away through the same setters the menus use.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -9,7 +9,7 @@
 #include <format>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 namespace tk = ui::tokens;
 
 void Editor::open_preferences() {
@@ -91,7 +91,7 @@ void Editor::draw_preferences() {
 
     ImGui::Dummy(ImVec2(0, tk::kSpace3));
     kit::heading("Saving");
-    row("Autosave every", "Unsaved scene edits are copied to .victus/autosave this often; 0 turns it off");
+    row("Autosave every", "Unsaved scene edits are copied to .gamut/autosave this often; 0 turns it off");
     int seconds = static_cast<int>(std::lround(autosave_seconds_));
     if (ImGui::SliderInt("##autosave", &seconds, 0, 600, seconds == 0 ? "off" : "%d s")) set_autosave_preference(static_cast<float>(seconds));
 
@@ -111,4 +111,4 @@ void Editor::draw_preferences() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

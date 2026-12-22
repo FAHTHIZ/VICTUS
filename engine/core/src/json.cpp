@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/json.hpp"
-#include "victus/core/charconv.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/charconv.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <format>
 #include <iterator>
 
-namespace victus::json {
+namespace gamut::json {
 
 namespace {
 const std::string kEmptyString;
@@ -207,7 +207,7 @@ private:
                 break;
         }
         double d = 0.0;
-        const auto res = victus::from_chars_double(text_.data() + start, text_.data() + pos_, d);
+        const auto res = gamut::from_chars_double(text_.data() + start, text_.data() + pos_, d);
         if (res.ec != std::errc() || res.ptr != text_.data() + pos_ || !std::isfinite(d)) {
             pos_ = start;
             set_error("invalid number");
@@ -529,4 +529,4 @@ std::function<Status(std::string_view)> document_validator(std::string format) {
     };
 }
 
-} // namespace victus::json
+} // namespace gamut::json

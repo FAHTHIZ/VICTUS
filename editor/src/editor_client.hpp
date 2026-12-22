@@ -2,22 +2,22 @@
 // Internal: an in-editor client of a hosted play session (see editor_clients.cpp).
 #pragma once
 
-#include "victus/animation/animation.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/net/net.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/net/net.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/script.hpp"
 
 #include <memory>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 struct EditorClient {
     std::string name;
@@ -34,4 +34,4 @@ struct EditorClient {
     std::unique_ptr<net::NetClient> client;
 };
 
-} // namespace victus::editor
+} // namespace gamut::editor

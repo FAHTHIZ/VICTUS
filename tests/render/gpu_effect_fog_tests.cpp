@@ -3,12 +3,12 @@
 // with distance exactly like lit surfaces, additive billboards are dimmed by the same amount, the
 // fog follows the range along the pixel's ray (not just the view depth), and rain is tinted.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -79,7 +79,7 @@ auto billboard(float dist, ParticleBlend blend, math::Vec3 side = {}) {
 } // namespace
 
 TEST_CASE("gpu effect fog: alpha particles fade to the fog colour, additive ones dim") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -124,7 +124,7 @@ TEST_CASE("gpu effect fog: alpha particles fade to the fog colour, additive ones
 }
 
 TEST_CASE("gpu effect fog: rain is tinted by distance fog") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -11,7 +11,7 @@
 #include <numeric>
 #include <unordered_set>
 
-namespace victus::profiler {
+namespace gamut::profiler {
 
 namespace {
 struct ThreadBuffer {
@@ -391,4 +391,4 @@ std::string report_json(const FrameReport& report) {
     return json::stringify(root, true) + "\n";
 }
 
-} // namespace victus::profiler
+} // namespace gamut::profiler

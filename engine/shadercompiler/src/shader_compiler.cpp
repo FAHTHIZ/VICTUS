@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/shadercompiler/shader_compiler.hpp"
+#include "gamut/shadercompiler/shader_compiler.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
 
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace victus::shadercompiler {
+namespace gamut::shadercompiler {
 namespace {
 
 void ensure_initialized() {
@@ -104,7 +104,7 @@ ResourceCounts count(const spirv_cross::Compiler& c) {
 // SDL_GPU binds Metal buffers as uniform buffers first, then storage buffers
 // ([[buffer(uniforms + i)]]), but SPIR-V numbers storage buffers after the textures of their
 // set. Renumber them so the MSL matches SDL's layout; textures already line up (sampled, then
-// storage). The offline generator gets the same result from VICTUS_MSL bindings in the sources.
+// storage). The offline generator gets the same result from GAMUT_MSL bindings in the sources.
 void remap_metal_storage_buffers(spirv_cross::CompilerMSL& msl) {
     const auto res = msl.get_shader_resources();
     std::vector<std::pair<std::uint32_t, spirv_cross::ID>> buffers;
@@ -115,7 +115,7 @@ void remap_metal_storage_buffers(spirv_cross::CompilerMSL& msl) {
         msl.set_decoration(buffers[i].second, spv::DecorationBinding, uniforms + static_cast<std::uint32_t>(i));
 }
 
-// GLSL ES 3.00 from SPIR-V compiled with VICTUS_ESSL=1, with the conventions of
+// GLSL ES 3.00 from SPIR-V compiled with GAMUT_ESSL=1, with the conventions of
 // tools/shaders/compile_shaders.py (essl_from_spirv) that the GLES backend parses.
 std::string essl_from_spirv(const std::vector<std::uint32_t>& words, Stage stage) {
     spirv_cross::CompilerGLSL glsl(words);
@@ -123,7 +123,7 @@ std::string essl_from_spirv(const std::vector<std::uint32_t>& words, Stage stage
     if (!res.storage_buffers.empty() || !res.storage_images.empty() || !res.separate_images.empty() ||
         !res.separate_samplers.empty())
         throw std::runtime_error("GLSL ES 3.00 has no storage buffers, storage images or separate samplers "
-                                 "(read buffers through a vx_storage<N> usampler2D under VICTUS_ESSL)");
+                                 "(read buffers through a vx_storage<N> usampler2D under GAMUT_ESSL)");
     spirv_cross::CompilerGLSL::Options o;
     o.es = true;
     o.version = 300;
@@ -231,7 +231,7 @@ Result<CompiledShader> compile_uncached(std::string_view source, Stage stage, co
         return fail("MSL translation failed");
     }
     if (options.want_essl && stage != Stage::Compute) {
-        const std::vector<std::uint32_t> es_words = to_spirv("#define VICTUS_ESSL 1\n");
+        const std::vector<std::uint32_t> es_words = to_spirv("#define GAMUT_ESSL 1\n");
         if (es_words.empty()) return fail(what);
         try {
             out.glsl_es = essl_from_spirv(es_words, stage);
@@ -256,20 +256,20 @@ bool g_cache_trimmed = false;
 std::filesystem::path g_cache_dir;
 
 std::filesystem::path default_cache_dir() {
-    if (const char* e = std::getenv("VICTUS_SHADER_CACHE")) {
+    if (const char* e = std::getenv("GAMUT_SHADER_CACHE")) {
         const std::string_view v(e);
         if (v == "off" || v == "0" || v == "none") return {};
         if (!v.empty()) return std::filesystem::path(v);
     }
 #if defined(_WIN32)
-    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) return std::filesystem::path(local) / "VICTUS" / "Cache" / "shaders";
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) return std::filesystem::path(local) / "Gamut" / "Cache" / "shaders";
 #elif defined(__APPLE__)
-    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / "Library" / "Caches" / "VICTUS" / "shaders";
+    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / "Library" / "Caches" / "Gamut" / "shaders";
 #elif defined(__ANDROID__)
     return {};
 #else
-    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return std::filesystem::path(xdg) / "victus" / "shaders";
-    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".cache" / "victus" / "shaders";
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return std::filesystem::path(xdg) / "gamut" / "shaders";
+    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".cache" / "gamut" / "shaders";
 #endif
     return {};
 }
@@ -322,7 +322,7 @@ struct Key {
 Key cache_key(std::string_view source, Stage stage, const CompileOptions& o) {
     Key k;
     std::string& m = k.material;
-    m = std::format("victus-shader-cache {}\n{}\n{}\nstage {}\nmsl {}\nessl {}\nname {}\n", kCacheFormat, build::version(), build::git_revision(),
+    m = std::format("gamut-shader-cache {}\n{}\n{}\nstage {}\nmsl {}\nessl {}\nname {}\n", kCacheFormat, build::version(), build::git_revision(),
                     static_cast<int>(stage), o.want_msl ? 1 : 0, o.want_essl ? 1 : 0, o.name);
     for (const auto& [n, v] : o.defines) m += std::format("define {}={}\n", n, v);
     m += std::format("source {}\n", source.size());
@@ -422,7 +422,7 @@ Result<CompiledShader> compile_glsl(std::string_view source, Stage stage, const 
                 return cached;
             }
             g_rejected.fetch_add(1, std::memory_order_relaxed);
-            VICTUS_LOG_WARN("render", "shader cache: discarding damaged entry {}", file.string());
+            GAMUT_LOG_WARN("render", "shader cache: discarding damaged entry {}", file.string());
             std::filesystem::remove(file, ec);
         }
     }
@@ -466,4 +466,4 @@ Result<ResourceCounts> reflect(const std::vector<std::uint8_t>& spirv) {
     }
 }
 
-} // namespace victus::shadercompiler
+} // namespace gamut::shadercompiler

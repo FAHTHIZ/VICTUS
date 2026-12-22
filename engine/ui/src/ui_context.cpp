@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/ui/ui.hpp"
+#include "gamut/ui/ui.hpp"
 
-#include "victus/core/assert.hpp"
-#include "victus/core/log.hpp"
-#include "victus/platform/platform.hpp"
+#include "gamut/core/assert.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <SDL3/SDL.h>
 #include <imgui_impl_sdl3.h>
@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace victus::ui {
+namespace gamut::ui {
 
 static_assert(sizeof(ImDrawIdx) == 2, "UI renderer binds 16-bit indices");
 static_assert(sizeof(ImDrawVert) == 20, "UI renderer vertex layout");
@@ -36,7 +36,7 @@ Result<std::unique_ptr<UiContext>> UiContext::create(render::GpuContext& gpu, rh
     ui->context_ = ImGui::CreateContext();
     ImGui::SetCurrentContext(ui->context_);
     ImGuiIO& io = ImGui::GetIO();
-    io.BackendRendererName = "victus_rhi";
+    io.BackendRendererName = "gamut_rhi";
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     if (options.docking) io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -45,7 +45,7 @@ Result<std::unique_ptr<UiContext>> UiContext::create(render::GpuContext& gpu, rh
 
     const float scale = window ? std::max(window->display_scale(), 1.0f) : 1.0f;
     ImGuiStyle& style = ImGui::GetStyle();
-    if (options.victus_theme) apply_victus_theme(style);
+    if (options.gamut_theme) apply_gamut_theme(style);
     else ImGui::StyleColorsDark(&style);
     style.ScaleAllSizes(scale);
     style.FontSizeBase = options.font_size;
@@ -173,7 +173,7 @@ void UiContext::handle_texture(ImTextureData& tex, rhi::CommandBuffer& cmd) {
         desc.usage = rhi::TextureUsageSampled;
         auto created = d.create_texture(desc);
         if (!created) {
-            VICTUS_LOG_ERROR("ui", "UI texture creation failed: {}", created.error().message);
+            GAMUT_LOG_ERROR("ui", "UI texture creation failed: {}", created.error().message);
             return;
         }
         tex.SetTexID(texture_id(created.value()));
@@ -246,7 +246,7 @@ Status UiContext::prepare(rhi::CommandBuffer& cmd) {
     stats_.indices = static_cast<std::uint32_t>(indices_.size());
     if (indices_.size() % 2) indices_.push_back(0); // 4-byte aligned upload size
     if (!vertices_.empty()) {
-        VICTUS_TRY_STATUS(ensure_buffers(static_cast<std::uint32_t>(vertices_.size()),
+        GAMUT_TRY_STATUS(ensure_buffers(static_cast<std::uint32_t>(vertices_.size()),
                                          static_cast<std::uint32_t>(indices_.size())));
         cmd.upload_buffer(vertex_buffer_, 0,
                           std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(vertices_.data()),
@@ -260,7 +260,7 @@ Status UiContext::prepare(rhi::CommandBuffer& cmd) {
 }
 
 void UiContext::render(rhi::RenderPass& pass, rhi::CommandBuffer& cmd) {
-    VICTUS_ASSERT(prepared_, "UiContext::prepare must run before render");
+    GAMUT_ASSERT(prepared_, "UiContext::prepare must run before render");
     ImGui::SetCurrentContext(context_);
     ImDrawData* dd = ImGui::GetDrawData();
     const float fb_w = dd->DisplaySize.x * dd->FramebufferScale.x;
@@ -319,7 +319,7 @@ void UiContext::render(rhi::RenderPass& pass, rhi::CommandBuffer& cmd) {
 }
 
 Status UiContext::render_to(rhi::CommandBuffer& cmd, rhi::TextureHandle target, bool clear, math::Color clear_color) {
-    VICTUS_TRY_STATUS(prepare(cmd));
+    GAMUT_TRY_STATUS(prepare(cmd));
     rhi::RenderPassDesc rp;
     rhi::ColorAttachment color;
     color.texture = target;
@@ -333,4 +333,4 @@ Status UiContext::render_to(rhi::CommandBuffer& cmd, rhi::TextureHandle target, 
     return {};
 }
 
-} // namespace victus::ui
+} // namespace gamut::ui

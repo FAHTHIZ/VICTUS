@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/scene_lightmap.hpp"
+#include "gamut/runtime/scene_lightmap.hpp"
 
-#include "victus/render/environment_map.hpp"
+#include "gamut/render/environment_map.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/environment_map.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/environment_map.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 namespace {
 
@@ -359,4 +359,4 @@ std::string default_lightmap_path(std::string_view scene_path) {
     return s + std::string(kLightmapExtension);
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

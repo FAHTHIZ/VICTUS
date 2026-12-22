@@ -2,14 +2,14 @@
 // Nested prefabs and prefab variants (ADR-0270): links kept through prefab files, overrides at
 // each level, cycles, missing prefabs, deleted inner entities and renamed components.
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <filesystem>
 #include <unordered_map>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 using math::Vec3;
 
@@ -100,7 +100,7 @@ TEST_CASE("prefab nested: instances inside a prefab stay linked and keep their o
     CHECK(fr["components"]["PrefabInstance"]["overrides"][0]["component"].as_string() == "Light");
 
     // Round trip through a file.
-    const auto dir = std::filesystem::temp_directory_path() / ("victus_nested_" + Uuid::generate().to_string().substr(0, 8));
+    const auto dir = std::filesystem::temp_directory_path() / ("gamut_nested_" + Uuid::generate().to_string().substr(0, 8));
     REQUIRE(save_prefab_file(car, dir / "car.vprefab").ok());
     auto loaded = load_prefab_file(dir / "car.vprefab");
     REQUIRE(loaded);

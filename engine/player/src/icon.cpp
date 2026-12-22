@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Window icons (ADR-0433): the embedded VICTUS icon and a project's `window.icon`.
-#include "victus/core/log.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/player/player.hpp"
-#include "victus/render/image.hpp"
+// Window icons (ADR-0433): the embedded Gamut icon and a project's `window.icon`.
+#include "gamut/core/log.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/render/image.hpp"
 
 #include <algorithm>
 #include <array>
 #include <format>
 
-namespace victus::player {
+namespace gamut::player {
 
 namespace {
-constexpr std::array<std::uint8_t, 3286> kVictusIconPng{
-#include "victus_icon_png.inc"
+constexpr std::array<std::uint8_t, 3286> kGamutIconPng{
+#include "gamut_icon_png.inc"
 };
 constexpr std::uint32_t kMaxIconSize = 256;
 
@@ -46,7 +46,7 @@ render::Image shrink(const render::Image& src) {
 }
 } // namespace
 
-std::span<const std::uint8_t> default_icon_png() noexcept { return kVictusIconPng; }
+std::span<const std::uint8_t> default_icon_png() noexcept { return kGamutIconPng; }
 
 Status apply_window_icon(platform::Window& window, std::span<const std::uint8_t> encoded) {
     auto img = render::decode_image(encoded);
@@ -66,9 +66,9 @@ void apply_project_icon(platform::Window& window, const fs::Path& project_root, 
             if (!bytes) continue;
             if (auto st = apply_window_icon(window, *bytes); st) return;
         }
-        VICTUS_LOG_WARN("player", "window.icon '{}' could not be read or decoded; using the VICTUS icon", icon);
+        GAMUT_LOG_WARN("player", "window.icon '{}' could not be read or decoded; using the Gamut icon", icon);
     }
     (void)apply_window_icon(window, default_icon_png());
 }
 
-} // namespace victus::player
+} // namespace gamut::player

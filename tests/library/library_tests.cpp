@@ -3,14 +3,14 @@
 // page format, against canned responses (no network).
 #include "doctest.h"
 #include "fixtures.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/library/install.hpp"
-#include "victus/library/library.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/library/install.hpp"
+#include "gamut/library/library.hpp"
 
 #include <algorithm>
 
-using namespace victus;
-using namespace victus::library;
+using namespace gamut;
+using namespace gamut::library;
 using library::test::FixtureHttp;
 
 namespace {
@@ -56,7 +56,7 @@ TEST_CASE("library: helpers") {
     CHECK_FALSE(is_safe_https_url("https://user:pw@example.com/x"));
     CHECK_FALSE(is_safe_https_url("https://exa mple.com/x"));
     CHECK_FALSE(is_safe_https_url("file:///etc/passwd"));
-    CHECK(user_agent().starts_with("VICTUS-Studio/"));
+    CHECK(user_agent().starts_with("Gamut-Studio/"));
 }
 
 TEST_CASE("library: md5 matches RFC 1321 test vectors") {
@@ -68,7 +68,7 @@ TEST_CASE("library: md5 matches RFC 1321 test vectors") {
 }
 
 TEST_CASE("library: zip reader inflates deflated packs and skips directories") {
-    auto data = fs::read_binary(fs::Path(VICTUS_LIBRARY_DATA_DIR) / "kenney_pack.zip");
+    auto data = fs::read_binary(fs::Path(GAMUT_LIBRARY_DATA_DIR) / "kenney_pack.zip");
     REQUIRE(data.ok());
     // Core alone rejects compressed entries...
     CHECK_FALSE(zip::read(data.value()).ok());
@@ -92,7 +92,7 @@ TEST_CASE("library: zip reader inflates deflated packs and skips directories") {
 TEST_CASE("library: every provider declares a licence-safe identity") {
     const auto all = make_all_providers();
     CHECK(all.size() == 8);
-    CHECK(all.front()->info().id == "victus"); // first-party library listed first
+    CHECK(all.front()->info().id == "gamut"); // first-party library listed first
     for (const auto& p : all) {
         CHECK_FALSE(p->info().id.empty());
         CHECK_FALSE(p->info().credit.empty());
@@ -166,7 +166,7 @@ TEST_CASE("library: ambientCG search reads download variants") {
     CHECK(page->total == 41);
     CHECK(page->has_more);
     const LibraryAsset& a = page->assets[0];
-    CHECK(a.variants.size() == 2); // USDZ is not a texture set VICTUS uses
+    CHECK(a.variants.size() == 2); // USDZ is not a texture set Gamut uses
     CHECK(a.category == "Bricks");
     auto plan = acg->plan(http, a, "1K-JPG");
     REQUIRE(plan.ok());
@@ -337,14 +337,14 @@ TEST_CASE("library: assets round-trip through JSON (provenance records)") {
 TEST_CASE("library: first-party vegetation OBJ assets are searchable and installable") {
     FixtureHttp http;
     const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
-    http.responses[base + "catalogue.json"] = R"j({"format":"victus-library","version":1,"assets":[
-        {"id":"victus_veg_grass_tuft","name":"Grass Tuft (Starter)","type":"model","category":"Vegetation",
-         "description":"CC0 grass starter mesh.","tags":["vegetation","foliage","grass"],"author":"VICTUS","licence":"CC0-1.0",
+    http.responses[base + "catalogue.json"] = R"j({"format":"gamut-library","version":1,"assets":[
+        {"id":"gamut_veg_grass_tuft","name":"Grass Tuft (Starter)","type":"model","category":"Vegetation",
+         "description":"CC0 grass starter mesh.","tags":["vegetation","foliage","grass"],"author":"Gamut","licence":"CC0-1.0",
          "files":[{"path":"vegetation/models/grass_tuft.obj","bytes":240}],"triangles":5},
-        {"id":"victus_veg_fern_starter","name":"Fern (Starter)","type":"model","category":"Vegetation",
-         "description":"CC0 fern starter mesh.","tags":["vegetation","foliage","fern"],"author":"VICTUS","licence":"CC0-1.0",
+        {"id":"gamut_veg_fern_starter","name":"Fern (Starter)","type":"model","category":"Vegetation",
+         "description":"CC0 fern starter mesh.","tags":["vegetation","foliage","fern"],"author":"Gamut","licence":"CC0-1.0",
          "files":[{"path":"vegetation/models/fern_starter.obj","bytes":300}],"triangles":12}]})j";
-    auto v = provider("victus");
+    auto v = provider("gamut");
     SearchQuery q;
     q.text = "grass";
     q.type = static_cast<int>(AssetType::Model);
@@ -352,7 +352,7 @@ TEST_CASE("library: first-party vegetation OBJ assets are searchable and install
     REQUIRE(page.ok());
     REQUIRE(page->assets.size() == 1);
     const LibraryAsset& grass = page->assets[0];
-    CHECK(grass.id == "victus_veg_grass_tuft");
+    CHECK(grass.id == "gamut_veg_grass_tuft");
     CHECK(grass.category == "Vegetation");
     CHECK(grass.licence.installable());
     REQUIRE(grass.variants.size() == 1);
@@ -367,19 +367,19 @@ TEST_CASE("library: first-party vegetation OBJ assets are searchable and install
     CHECK(plan->primary == "grass_tuft.obj");
 }
 
-TEST_CASE("library: VICTUS first-party catalogue search and plan") {
+TEST_CASE("library: Gamut first-party catalogue search and plan") {
     FixtureHttp http;
     const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
-    http.responses[base + "catalogue.json"] = R"({"format": "victus-library", "version": 1, "assets": [
-        {"id": "victus_anim_interaction", "name": "VICTUS Animations: Interaction", "type": "animation", "category": "Animation",
-         "description": "Doors and levers.", "tags": ["door", "interaction"], "author": "VICTUS", "licence": "CC0-1.0",
-         "files": [{"path": "animations/victus_anim_interaction.glb", "bytes": 1000, "md5": "abc"}],
-         "preview": "animations/victus_anim_interaction.png", "clips": ["Door_Push_Open_R", "Lever_Pull_Down"], "clipCount": 2, "seconds": 3.5},
-        {"id": "victus_anim_emotes", "name": "VICTUS Animations: Emotes", "type": "animation", "category": "Animation",
-         "description": "Waves.", "tags": ["emote"], "licence": "CC0-1.0", "files": [{"path": "animations/victus_anim_emotes.glb", "bytes": 5}],
+    http.responses[base + "catalogue.json"] = R"({"format": "gamut-library", "version": 1, "assets": [
+        {"id": "gamut_anim_interaction", "name": "Gamut Animations: Interaction", "type": "animation", "category": "Animation",
+         "description": "Doors and levers.", "tags": ["door", "interaction"], "author": "Gamut", "licence": "CC0-1.0",
+         "files": [{"path": "animations/gamut_anim_interaction.glb", "bytes": 1000, "md5": "abc"}],
+         "preview": "animations/gamut_anim_interaction.png", "clips": ["Door_Push_Open_R", "Lever_Pull_Down"], "clipCount": 2, "seconds": 3.5},
+        {"id": "gamut_anim_emotes", "name": "Gamut Animations: Emotes", "type": "animation", "category": "Animation",
+         "description": "Waves.", "tags": ["emote"], "licence": "CC0-1.0", "files": [{"path": "animations/gamut_anim_emotes.glb", "bytes": 5}],
          "clips": ["Wave"]},
         {"id": "bad", "name": "Unlicensed", "type": "model", "licence": "", "files": [{"path": "x.glb"}]}]})";
-    auto v = provider("victus");
+    auto v = provider("gamut");
     REQUIRE(v);
     SearchQuery q;
     q.text = "lever"; // clip names are searchable
@@ -389,14 +389,14 @@ TEST_CASE("library: VICTUS first-party catalogue search and plan") {
     const LibraryAsset& a = page.value().assets[0];
     CHECK(a.type == AssetType::Animation);
     CHECK(a.licence.id == "CC0-1.0");
-    CHECK(a.thumbnail_url == base + "animations/victus_anim_interaction.png");
+    CHECK(a.thumbnail_url == base + "animations/gamut_anim_interaction.png");
     auto plan = v->plan(http, a, "");
     REQUIRE(plan.ok());
     REQUIRE(plan.value().files.size() == 1);
-    CHECK(plan.value().files[0].url == base + "animations/victus_anim_interaction.glb");
-    CHECK(plan.value().files[0].relative == "victus_anim_interaction.glb");
+    CHECK(plan.value().files[0].url == base + "animations/gamut_anim_interaction.glb");
+    CHECK(plan.value().files[0].relative == "gamut_anim_interaction.glb");
     CHECK(plan.value().files[0].md5 == "abc");
-    CHECK(plan.value().primary == "victus_anim_interaction.glb");
+    CHECK(plan.value().primary == "gamut_anim_interaction.glb");
     q.text.clear();
     q.type = static_cast<int>(AssetType::Animation);
     auto anims = v->search(http, q);

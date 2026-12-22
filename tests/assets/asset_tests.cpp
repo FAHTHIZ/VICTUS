@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
 #include "gltf_writer.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/render/environment_map.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/render/environment_map.hpp"
 
 #include <cmath>
 #include <thread>
 #include <filesystem>
 #include <format>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -118,7 +118,7 @@ TEST_CASE("assets: cooked texture/model round trip and corruption rejection") {
 }
 
 TEST_CASE("assets: glTF import from .gltf (external buffer+image), data URIs and .glb") {
-    TempDir dir("victus_gltf");
+    TempDir dir("gamut_gltf");
     test::GltfFixture fx;
     write_bytes(dir.path / "quad.bin", fx.bin);
     write_bytes(dir.path / "tex" / "albedo.png", png(32, 0xff0000ff, 0xff00ff00));
@@ -160,7 +160,7 @@ TEST_CASE("assets: glTF import from .gltf (external buffer+image), data URIs and
 }
 
 TEST_CASE("assets: alpha-tested textures get coverage-preserving mips") {
-    TempDir dir("victus_alpha_coverage");
+    TempDir dir("gamut_alpha_coverage");
     render::Image speckles;
     speckles.width = speckles.height = 64;
     speckles.pixels.assign(64 * 64 * 4, 255);
@@ -229,7 +229,7 @@ TEST_CASE("assets: alpha-tested textures get coverage-preserving mips") {
 }
 
 TEST_CASE("assets: glTF importer rejects escapes, missing files and garbage") {
-    TempDir dir("victus_gltf_bad");
+    TempDir dir("gamut_gltf_bad");
     test::GltfFixture fx;
     write_bytes(dir.path / "outside.bin", fx.bin);
     fx.set_buffer_uri("../outside.bin");
@@ -256,7 +256,7 @@ TEST_CASE("assets: glTF importer rejects escapes, missing files and garbage") {
 }
 
 TEST_CASE("assets: database metas, stable UUIDs, incremental cooking and dependency tracking") {
-    TempDir project("victus_project");
+    TempDir project("gamut_project");
     const fs::Path assets = project.path / "assets";
     write_bytes(assets / "textures" / "wall.png", png(16, 0xff112233, 0xff445566));
     write_bytes(assets / "textures" / "wall_n.png", png(16, 0xffff8080, 0xff8080ff));
@@ -361,8 +361,8 @@ TEST_CASE("assets: database metas, stable UUIDs, incremental cooking and depende
 
 TEST_CASE("assets: material emissive accepts 3 or 4 numbers") {
     // Regression (ASan, parser fuzzing): a 4-element emissive array overflowed a 3-float buffer.
-    for (const char* text : {R"({"victus_material": 1, "emissive": [0.5, 0.25, 1]})",
-                             R"({"victus_material": 1, "emissive": [0.5, 0.25, 1, 7]})"}) {
+    for (const char* text : {R"({"gamut_material": 1, "emissive": [0.5, 0.25, 1]})",
+                             R"({"gamut_material": 1, "emissive": [0.5, 0.25, 1, 7]})"}) {
         auto doc = json::parse(text);
         REQUIRE(doc.ok());
         auto m = MaterialAsset::from_json(*doc);
@@ -372,14 +372,14 @@ TEST_CASE("assets: material emissive accepts 3 or 4 numbers") {
         CHECK(m->emissive.b == doctest::Approx(1.0f));
         CHECK(m->emissive.a == doctest::Approx(1.0f));
     }
-    auto bad = json::parse(R"({"victus_material": 1, "emissive": [1, 2, 3, 4, 5]})");
+    auto bad = json::parse(R"({"gamut_material": 1, "emissive": [1, 2, 3, 4, 5]})");
     REQUIRE(bad.ok());
     CHECK_FALSE(MaterialAsset::from_json(*bad).ok());
 }
 
 TEST_CASE("assets: material instances inherit, override, round trip and reject broken chains") {
     // JSON: an instance records exactly the keys it sets and writes only those back.
-    auto doc = json::parse(R"({"victus_material": 1, "parent": "5c0a7e11-7f1b-4c2e-9a3d-c4a7e5b0f003",
+    auto doc = json::parse(R"({"gamut_material": 1, "parent": "5c0a7e11-7f1b-4c2e-9a3d-c4a7e5b0f003",
                                "base_color": [0, 0, 1, 1], "base_color_texture": null})");
     REQUIRE(doc.ok());
     auto inst = MaterialAsset::from_json(*doc);
@@ -387,17 +387,17 @@ TEST_CASE("assets: material instances inherit, override, round trip and reject b
     CHECK(inst->is_instance());
     CHECK(inst->overrides == (field_bit(MaterialField::BaseColor) | field_bit(MaterialField::BaseColorTexture)));
     const json::Value written = inst->to_json();
-    CHECK(written.size() == 4); // victus_material, parent, base_color, base_color_texture
+    CHECK(written.size() == 4); // gamut_material, parent, base_color, base_color_texture
     CHECK(written.find("roughness") == nullptr);
     auto back = MaterialAsset::from_json(written);
     REQUIRE(back.ok());
     CHECK(*back == *inst);
-    auto plain = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1})"));
+    auto plain = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1})"));
     REQUIRE(plain.ok());
     CHECK(plain->overrides == kAllMaterialFields); // standalone materials own every field
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "parent": 3})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "parent": 3})")).ok());
 
-    TempDir project("victus_matinst");
+    TempDir project("gamut_matinst");
     const fs::Path dir = project.path / "assets";
     std::filesystem::create_directories(dir);
     auto opened = AssetDatabase::open(project.path);
@@ -475,7 +475,7 @@ TEST_CASE("assets: material instances inherit, override, round trip and reject b
 }
 
 TEST_CASE("material blend and coverage fields round trip and inherit") {
-    auto doc = json::parse(R"({"victus_material": 1, "blend": "alpha", "vertex_alpha": "coverage_mask", "coverage_response": 0.25})");
+    auto doc = json::parse(R"({"gamut_material": 1, "blend": "alpha", "vertex_alpha": "coverage_mask", "coverage_response": 0.25})");
     REQUIRE(doc.ok());
     auto m = MaterialAsset::from_json(*doc);
     REQUIRE(m.ok());
@@ -493,18 +493,18 @@ TEST_CASE("material blend and coverage fields round trip and inherit") {
     const MaterialAsset merged = apply_instance(parent, child);
     CHECK(merged.blend == MaterialBlendMode::Additive); // inherited
     CHECK(merged.coverage_response == doctest::Approx(0.25f));
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "blend": "glass"})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "blend": "glass"})")).ok());
 }
 
 TEST_CASE("material responsive flag round trips, clamps, inherits and is omitted at its default (ADR-0187)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "blend": "alpha", "responsive": 0.75})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "blend": "alpha", "responsive": 0.75})"));
     REQUIRE(m.ok());
     CHECK(m->responsive == doctest::Approx(0.75f));
     auto back = MaterialAsset::from_json(m->to_json());
     REQUIRE(back.ok());
     CHECK(back->responsive == doctest::Approx(0.75f));
     CHECK(MaterialAsset{}.to_json().find("responsive") == nullptr);
-    auto high = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "responsive": 4})"));
+    auto high = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "responsive": 4})"));
     REQUIRE(high.ok());
     CHECK(high->responsive == doctest::Approx(1.0f));
     MaterialAsset parent;
@@ -519,7 +519,7 @@ TEST_CASE("material responsive flag round trips, clamps, inherits and is omitted
 }
 
 TEST_CASE("material triplanar mapping round trips, clamps, inherits and is omitted at its default (ADR-0197)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "triplanar": true, "triplanar_sharpness": 8})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "triplanar": true, "triplanar_sharpness": 8})"));
     REQUIRE(m.ok());
     CHECK(m->triplanar);
     CHECK(m->triplanar_sharpness == doctest::Approx(8.0f));
@@ -529,10 +529,10 @@ TEST_CASE("material triplanar mapping round trips, clamps, inherits and is omitt
     CHECK(back->triplanar_sharpness == doctest::Approx(8.0f));
     CHECK(MaterialAsset{}.to_json().find("triplanar") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("triplanar_sharpness") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "triplanar": true, "triplanar_sharpness": 1000})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "triplanar": true, "triplanar_sharpness": 1000})"));
     REQUIRE(wild.ok());
     CHECK(wild->triplanar_sharpness == doctest::Approx(64.0f));
-    auto low = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "triplanar_sharpness": 0})"));
+    auto low = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "triplanar_sharpness": 0})"));
     REQUIRE(low.ok());
     CHECK(low->triplanar_sharpness == doctest::Approx(1.0f));
     MaterialAsset parent;
@@ -547,7 +547,7 @@ TEST_CASE("material triplanar mapping round trips, clamps, inherits and is omitt
 }
 
 TEST_CASE("material clear coat round trips, clamps, inherits and is omitted at its default (ADR-0203)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "clearcoat": 0.8, "clearcoat_roughness": 0.1})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "clearcoat": 0.8, "clearcoat_roughness": 0.1})"));
     REQUIRE(m.ok());
     CHECK(m->clearcoat == doctest::Approx(0.8f));
     CHECK(m->clearcoat_roughness == doctest::Approx(0.1f));
@@ -557,7 +557,7 @@ TEST_CASE("material clear coat round trips, clamps, inherits and is omitted at i
     CHECK(back->clearcoat_roughness == doctest::Approx(0.1f));
     CHECK(MaterialAsset{}.to_json().find("clearcoat") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("clearcoat_roughness") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "clearcoat": 7, "clearcoat_roughness": -2})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "clearcoat": 7, "clearcoat_roughness": -2})"));
     REQUIRE(wild.ok());
     CHECK(wild->clearcoat == doctest::Approx(1.0f));
     CHECK(wild->clearcoat_roughness == doctest::Approx(0.0f));
@@ -573,7 +573,7 @@ TEST_CASE("material clear coat round trips, clamps, inherits and is omitted at i
 }
 
 TEST_CASE("material sheen round trips, clamps, inherits and is omitted at its default (ADR-0231)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "sheen_color": [0.9, 0.4, 0.2], "sheen_roughness": 0.6})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "sheen_color": [0.9, 0.4, 0.2], "sheen_roughness": 0.6})"));
     REQUIRE(m.ok());
     CHECK(m->sheen_color.x == doctest::Approx(0.9f));
     CHECK(m->sheen_color.z == doctest::Approx(0.2f));
@@ -584,13 +584,13 @@ TEST_CASE("material sheen round trips, clamps, inherits and is omitted at its de
     CHECK(back->sheen_roughness == doctest::Approx(0.6f));
     CHECK(MaterialAsset{}.to_json().find("sheen_color") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("sheen_roughness") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "sheen_color": [3, -1, 0.5], "sheen_roughness": 9})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "sheen_color": [3, -1, 0.5], "sheen_roughness": 9})"));
     REQUIRE(wild.ok());
     CHECK(wild->sheen_color.x == doctest::Approx(1.0f));
     CHECK(wild->sheen_color.y == doctest::Approx(0.0f));
     CHECK(wild->sheen_roughness == doctest::Approx(1.0f));
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "sheen_color": [1, 1]})")).ok());
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "sheen_color": "red"})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "sheen_color": [1, 1]})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "sheen_color": "red"})")).ok());
     MaterialAsset parent;
     parent.sheen_color = {0.5f, 0.5f, 0.5f};
     MaterialAsset child;
@@ -603,7 +603,7 @@ TEST_CASE("material sheen round trips, clamps, inherits and is omitted at its de
 }
 
 TEST_CASE("assets: glTF KHR_materials_sheen factors import and survive the cooked format (ADR-0231)") {
-    TempDir dir("victus_gltf_sheen");
+    TempDir dir("gamut_gltf_sheen");
     test::GltfFixture fx;
     json::Value mat = fx.doc["materials"][0];
     json::Value sheen = json::Value::object();
@@ -633,7 +633,7 @@ TEST_CASE("assets: glTF KHR_materials_sheen factors import and survive the cooke
 }
 
 TEST_CASE("material anisotropy round trips, clamps, wraps, inherits and is omitted at its default (ADR-0232)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anisotropy": 0.7, "anisotropy_rotation": 1.25})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anisotropy": 0.7, "anisotropy_rotation": 1.25})"));
     REQUIRE(m.ok());
     CHECK(m->anisotropy == doctest::Approx(0.7f));
     CHECK(m->anisotropy_rotation == doctest::Approx(1.25f));
@@ -643,11 +643,11 @@ TEST_CASE("material anisotropy round trips, clamps, wraps, inherits and is omitt
     CHECK(back->anisotropy_rotation == doctest::Approx(1.25f));
     CHECK(MaterialAsset{}.to_json().find("anisotropy") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("anisotropy_rotation") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anisotropy": 4, "anisotropy_rotation": 7.0})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anisotropy": 4, "anisotropy_rotation": 7.0})"));
     REQUIRE(wild.ok());
     CHECK(wild->anisotropy == doctest::Approx(1.0f));
     CHECK(wild->anisotropy_rotation == doctest::Approx(7.0f - 6.2831853f)); // wrapped to one turn
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anisotropy": "brushed"})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anisotropy": "brushed"})")).ok());
     MaterialAsset parent;
     parent.anisotropy = 0.5f;
     MaterialAsset child;
@@ -660,7 +660,7 @@ TEST_CASE("material anisotropy round trips, clamps, wraps, inherits and is omitt
 }
 
 TEST_CASE("assets: glTF KHR_materials_anisotropy factors import and survive the cooked format (ADR-0232)") {
-    TempDir dir("victus_gltf_aniso");
+    TempDir dir("gamut_gltf_aniso");
     test::GltfFixture fx;
     json::Value mat = fx.doc["materials"][0];
     json::Value an = json::Value::object();
@@ -688,17 +688,17 @@ TEST_CASE("assets: glTF KHR_materials_anisotropy factors import and survive the 
 }
 
 TEST_CASE("material anti-tiling round trips, clamps, inherits and is omitted at its default (ADR-0240)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anti_tiling": 0.75})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anti_tiling": 0.75})"));
     REQUIRE(m.ok());
     CHECK(m->anti_tiling == doctest::Approx(0.75f));
     auto back = MaterialAsset::from_json(m->to_json());
     REQUIRE(back.ok());
     CHECK(back->anti_tiling == doctest::Approx(0.75f));
     CHECK(MaterialAsset{}.to_json().find("anti_tiling") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anti_tiling": 7})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anti_tiling": 7})"));
     REQUIRE(wild.ok());
     CHECK(wild->anti_tiling == doctest::Approx(1.0f));
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "anti_tiling": "yes"})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "anti_tiling": "yes"})")).ok());
     MaterialAsset parent;
     parent.anti_tiling = 0.5f;
     MaterialAsset child;
@@ -711,14 +711,14 @@ TEST_CASE("material anti-tiling round trips, clamps, inherits and is omitted at 
 }
 
 TEST_CASE("material object-space triplanar round trips, inherits and is omitted when off (ADR-0246)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "triplanar": true, "triplanar_object": true})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "triplanar": true, "triplanar_object": true})"));
     REQUIRE(m.ok());
     CHECK(m->triplanar_object);
     auto back = MaterialAsset::from_json(m->to_json());
     REQUIRE(back.ok());
     CHECK(back->triplanar_object);
     CHECK(MaterialAsset{}.to_json().find("triplanar_object") == nullptr);
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "triplanar_object": 3})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "triplanar_object": 3})")).ok());
     MaterialAsset parent;
     parent.triplanar_object = true;
     MaterialAsset child;
@@ -730,20 +730,20 @@ TEST_CASE("material object-space triplanar round trips, inherits and is omitted 
 }
 
 TEST_CASE("material max vertex offset round trips, clamps, inherits and is omitted at its default (ADR-0245)") {
-    auto m = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "max_vertex_offset": 0.4})"));
+    auto m = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "max_vertex_offset": 0.4})"));
     REQUIRE(m.ok());
     CHECK(m->max_vertex_offset == doctest::Approx(0.4f));
     auto back = MaterialAsset::from_json(m->to_json());
     REQUIRE(back.ok());
     CHECK(back->max_vertex_offset == doctest::Approx(0.4f));
     CHECK(MaterialAsset{}.to_json().find("max_vertex_offset") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "max_vertex_offset": 1e6})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "max_vertex_offset": 1e6})"));
     REQUIRE(wild.ok());
     CHECK(wild->max_vertex_offset == doctest::Approx(100.0f));
-    auto negative = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "max_vertex_offset": -2})"));
+    auto negative = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "max_vertex_offset": -2})"));
     REQUIRE(negative.ok());
     CHECK(negative->max_vertex_offset == 0.0f);
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "max_vertex_offset": "far"})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "max_vertex_offset": "far"})")).ok());
     MaterialAsset parent;
     parent.max_vertex_offset = 2.0f;
     MaterialAsset child;
@@ -758,7 +758,7 @@ TEST_CASE("material max vertex offset round trips, clamps, inherits and is omitt
 
 TEST_CASE("material subsurface round trips, clamps, inherits and is omitted at its default (ADR-0233)") {
     auto m = MaterialAsset::from_json(
-        *json::parse(R"({"victus_material": 1, "subsurface_color": [1.0, 0.3, 0.2], "subsurface_thickness": 0.2})"));
+        *json::parse(R"({"gamut_material": 1, "subsurface_color": [1.0, 0.3, 0.2], "subsurface_thickness": 0.2})"));
     REQUIRE(m.ok());
     CHECK(m->subsurface_color.y == doctest::Approx(0.3f));
     CHECK(m->subsurface_thickness == doctest::Approx(0.2f));
@@ -769,12 +769,12 @@ TEST_CASE("material subsurface round trips, clamps, inherits and is omitted at i
     CHECK(MaterialAsset{}.to_json().find("subsurface_color") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("subsurface_thickness") == nullptr);
     auto wild = MaterialAsset::from_json(
-        *json::parse(R"({"victus_material": 1, "subsurface_color": [2, -1, 0.5], "subsurface_thickness": -3})"));
+        *json::parse(R"({"gamut_material": 1, "subsurface_color": [2, -1, 0.5], "subsurface_thickness": -3})"));
     REQUIRE(wild.ok());
     CHECK(wild->subsurface_color.x == doctest::Approx(1.0f));
     CHECK(wild->subsurface_color.y == doctest::Approx(0.0f));
     CHECK(wild->subsurface_thickness == doctest::Approx(0.0f));
-    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "subsurface_color": [1, 1]})")).ok());
+    CHECK_FALSE(MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "subsurface_color": [1, 1]})")).ok());
     MaterialAsset parent;
     parent.subsurface_color = {0.5f, 0.2f, 0.1f};
     MaterialAsset child;
@@ -787,7 +787,7 @@ TEST_CASE("material subsurface round trips, clamps, inherits and is omitted at i
 }
 
 TEST_CASE("assets: glTF KHR_materials_diffuse_transmission maps onto subsurface and survives cooking (ADR-0233)") {
-    TempDir dir("victus_gltf_sss");
+    TempDir dir("gamut_gltf_sss");
     test::GltfFixture fx;
     json::Value mat = fx.doc["materials"][0];
     json::Value dt = json::Value::object();
@@ -817,7 +817,7 @@ TEST_CASE("assets: glTF KHR_materials_diffuse_transmission maps onto subsurface 
 }
 
 TEST_CASE("assets: HDR textures cook to half floats with SH irradiance and an LDR preview") {
-    TempDir dir("victus_hdr_cook");
+    TempDir dir("gamut_hdr_cook");
     render::ImageF env;
     env.width = 64;
     env.height = 32;
@@ -896,7 +896,7 @@ void append_bytes(std::vector<std::uint8_t>& bin, const void* p, std::size_t n) 
 // the importer's own checked validation, and valid sparse accessors over strided views must read
 // tightly packed sparse values.
 TEST_CASE("assets: glTF importer hardening against crafted accessors (cgltf advisories)") {
-    TempDir dir("victus_gltf_crafted");
+    TempDir dir("gamut_gltf_crafted");
     auto import_doc = [&](const test::GltfFixture& fx, const char* name) {
         test::GltfFixture copy = fx;
         write_text(dir.path / name, copy.gltf_with_data_uri());
@@ -990,7 +990,7 @@ TEST_CASE("assets: collision meshes come from primitives and cooked models") {
     CHECK_FALSE(primitive_collision_mesh("teapot"));
     CHECK(primitive_collision_mesh("cube") == primitive_collision_mesh("cube")); // shared
 
-    TempDir project("victus_collision");
+    TempDir project("gamut_collision");
     test::GltfFixture fx;
     write_bytes(project.path / "assets" / "models" / "quad.bin", fx.bin);
     fx.set_buffer_uri("quad.bin");
@@ -1059,7 +1059,7 @@ void set_orm(test::GltfFixture& fx, const std::vector<std::string>& uris, int mr
 } // namespace
 
 TEST_CASE("assets: glTF occlusion lands in the red channel of the metallic-roughness texture (ADR-0139)") {
-    TempDir dir("victus_gltf_orm");
+    TempDir dir("gamut_gltf_orm");
     write_bytes(dir.path / "orm.png", solid_png(8, 8, 60, 128, 32));
     write_bytes(dir.path / "mr.png", solid_png(8, 8, 255, 128, 32));
     write_bytes(dir.path / "ao.png", solid_png(8, 8, 64, 64, 64));
@@ -1124,7 +1124,7 @@ TEST_CASE("assets: material occlusion_strength round trips and is omitted at its
     auto back = MaterialAsset::from_json(m.to_json());
     REQUIRE(back.ok());
     CHECK(back->occlusion_strength == doctest::Approx(0.8f));
-    auto doc = json::parse(R"({"victus_material": 1, "occlusion_strength": 3})");
+    auto doc = json::parse(R"({"gamut_material": 1, "occlusion_strength": 3})");
     REQUIRE(doc.ok());
     auto clamped = MaterialAsset::from_json(*doc);
     REQUIRE(clamped.ok());
@@ -1134,7 +1134,7 @@ TEST_CASE("assets: material occlusion_strength round trips and is omitted at its
 TEST_CASE("assets: databases refreshing the same project at once agree on new identities") {
     // Studio's background project check opens its own database while the editor imports; both
     // used to give a new file different UUIDs and the last .meta written won on disk only.
-    TempDir dir("victus_meta_race");
+    TempDir dir("gamut_meta_race");
     for (int round = 0; round < 8; ++round) {
         auto a = AssetDatabase::open(dir.path);
         auto b = AssetDatabase::open(dir.path);
@@ -1162,7 +1162,7 @@ TEST_CASE("assets: databases refreshing the same project at once agree on new id
 
 TEST_CASE("material skin subsurface profile round trips, clamps, inherits and cooks (ADR-0587)") {
     auto m = MaterialAsset::from_json(*json::parse(
-        R"({"victus_material": 1, "subsurface_color": [1, 0.3, 0.2], "subsurface_skin": true, "subsurface_radius": 2.5})"));
+        R"({"gamut_material": 1, "subsurface_color": [1, 0.3, 0.2], "subsurface_skin": true, "subsurface_radius": 2.5})"));
     REQUIRE(m.ok());
     CHECK(m->subsurface_skin);
     CHECK(m->subsurface_radius == doctest::Approx(2.5f));
@@ -1172,7 +1172,7 @@ TEST_CASE("material skin subsurface profile round trips, clamps, inherits and co
     CHECK(back->subsurface_radius == doctest::Approx(2.5f));
     CHECK(MaterialAsset{}.to_json().find("subsurface_skin") == nullptr);
     CHECK(MaterialAsset{}.to_json().find("subsurface_radius") == nullptr);
-    auto wild = MaterialAsset::from_json(*json::parse(R"({"victus_material": 1, "subsurface_radius": 100})"));
+    auto wild = MaterialAsset::from_json(*json::parse(R"({"gamut_material": 1, "subsurface_radius": 100})"));
     REQUIRE(wild.ok());
     CHECK(wild->subsurface_radius == doctest::Approx(4.0f));
     MaterialAsset parent;
@@ -1212,7 +1212,7 @@ TEST_CASE("assets: labels are normalised, saved in the .meta and kept out of the
     for (int i = 0; i < 20; ++i) many.push_back(std::format("l{:02}", i));
     CHECK(normalize_asset_labels(many).size() == kMaxAssetLabels);
 
-    TempDir project("victus_labels");
+    TempDir project("gamut_labels");
     const fs::Path assets = project.path / "assets";
     write_text(assets / "scripts" / "enemy.luau", "return {}\n");
     write_bytes(assets / "textures" / "wall.png", png(8, 0xff0000ff, 0xffffffff));
@@ -1237,7 +1237,7 @@ TEST_CASE("assets: labels are normalised, saved in the .meta and kept out of the
 
     // Reopened (as after a git pull): labels come from the .meta; bad entries there are dropped.
     write_text(assets / "scripts" / "enemy.luau.meta",
-               std::format("{{\"victus_meta\": 1, \"uuid\": \"{}\", \"importer\": \"\", \"settings\": {{}}, "
+               std::format("{{\"gamut_meta\": 1, \"uuid\": \"{}\", \"importer\": \"\", \"settings\": {{}}, "
                            "\"labels\": [\"enemy\", 3, \"has space ok\", \"no/slash\"]}}\n",
                            script.to_string()));
     auto again = AssetDatabase::open(project.path);

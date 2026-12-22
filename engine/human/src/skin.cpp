@@ -7,13 +7,13 @@
 // Laser Center, https://omlc.org/spectra/hemoglobin/summary.html (Gratzer and Kollias data).
 // CIE 1931 colour matching: the multi-lobe analytic fit of Wyman, Sloan and Shirley (JCGT 2013).
 // Melanin absorption: the eumelanin and pheomelanin power laws of Donner and Jensen (2006).
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace victus::human {
+namespace gamut::human {
 namespace {
 
 constexpr std::size_t kBands = 31;
@@ -143,4 +143,4 @@ math::Vec3 apply_complexion(math::Vec3 base, const SkinComplexion& c) noexcept {
     return {ok(base.x * g.x), ok(base.y * g.y), ok(base.z * g.z)};
 }
 
-} // namespace victus::human
+} // namespace gamut::human

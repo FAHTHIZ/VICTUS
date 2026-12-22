@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Multi-selection: viewport box select, hierarchy range select and multi-entity inspector edits
 // (a change made on the primary selection is applied to every selected entity, field by field).
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/scene/prefab.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <algorithm>
 #include <unordered_set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -157,4 +157,4 @@ void Editor::apply_multi_edit(Entity primary, const json::Value& before) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

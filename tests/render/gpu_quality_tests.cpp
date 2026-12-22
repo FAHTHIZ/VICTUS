@@ -2,19 +2,19 @@
 // Pixel-probe tests for the scalable rendering features: quality tiers, cascaded shadows,
 // SSAO, bloom, auto exposure, tonemappers, FXAA and render scale.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/white_balance.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/white_balance.hpp"
 
 #include <algorithm>
 #include <set>
 #include <cstdlib>
 #include <functional>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 
@@ -98,7 +98,7 @@ bool has_pass(const Frame& f, std::string_view name) {
 } // namespace
 
 TEST_CASE("gpu quality: tiers schedule the expected passes") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -141,7 +141,7 @@ TEST_CASE("gpu quality: tiers schedule the expected passes") {
 }
 
 TEST_CASE("gpu quality: cascaded shadows reach distant casters") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -184,7 +184,7 @@ TEST_CASE("gpu quality: cascaded shadows reach distant casters") {
 }
 
 TEST_CASE("gpu quality: fast soft shadows widen the penumbra with four taps") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -231,7 +231,7 @@ TEST_CASE("gpu quality: fast soft shadows widen the penumbra with four taps") {
 }
 
 TEST_CASE("gpu quality: alpha-tested casters cut holes into their shadow (ADR-0067)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -293,7 +293,7 @@ TEST_CASE("gpu quality: alpha-tested casters cut holes into their shadow (ADR-00
 }
 
 TEST_CASE("gpu quality: SSAO darkens creases but not open ground") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -324,7 +324,7 @@ TEST_CASE("gpu quality: SSAO darkens creases but not open ground") {
 }
 
 TEST_CASE("gpu quality: sun contact shadows catch small occluders the shadow map misses") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -365,7 +365,7 @@ TEST_CASE("gpu quality: sun contact shadows catch small occluders the shadow map
 }
 
 TEST_CASE("gpu quality: bloom spreads bright emissive light") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -397,7 +397,7 @@ TEST_CASE("gpu quality: bloom spreads bright emissive light") {
 }
 
 TEST_CASE("gpu quality: auto exposure normalises scene brightness and adapts over time") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -447,7 +447,7 @@ TEST_CASE("gpu quality: auto exposure normalises scene brightness and adapts ove
 }
 
 TEST_CASE("gpu quality: tonemappers and grading") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -500,7 +500,7 @@ TEST_CASE("gpu quality: tonemappers and grading") {
 }
 
 TEST_CASE("gpu quality: white balance (ADR-0403)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -548,7 +548,7 @@ TEST_CASE("gpu quality: white balance (ADR-0403)") {
 }
 
 TEST_CASE("gpu quality: lens distortion, chromatic aberration and film grain (ADR-0146)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -614,7 +614,7 @@ TEST_CASE("gpu quality: lens distortion, chromatic aberration and film grain (AD
 }
 
 TEST_CASE("gpu quality: FXAA smooths aliased edges") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -665,7 +665,7 @@ TEST_CASE("gpu quality: FXAA smooths aliased edges") {
 }
 
 TEST_CASE("gpu quality: render scale upsamples a lower internal resolution") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -687,7 +687,7 @@ TEST_CASE("gpu quality: render scale upsamples a lower internal resolution") {
 }
 
 TEST_CASE("gpu quality: spatial upscale resamples sharper than bilinear without halos (ADR-0066)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto sr = SceneRenderer::create(*gpu().ctx);
     REQUIRE(sr.ok());
     Meshes m;
@@ -779,10 +779,10 @@ TEST_CASE("gpu quality: spatial upscale resamples sharper than bilinear without 
     CHECK(full_sharp.lum(96, 64) == doctest::Approx(face).epsilon(0.02));
 }
 
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 TEST_CASE("gpu quality: Environment component drives the scene look") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     gameplay::register_components();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
@@ -828,7 +828,7 @@ TEST_CASE("gpu quality: Environment component drives the scene look") {
 }
 
 TEST_CASE("gpu quality: compact HDR (R11G11B10F) matches RGBA16F within a few levels") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     SceneRendererOptions compact;
     compact.compact_hdr = true;

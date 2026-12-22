@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Animation controller (.vanim) tests: parsing/validation, blend-space weights, the state
 // machine (conditions, triggers, exit time, any-state, cross-fades) and the AnimationSystem API.
-#include "victus/animation/animation.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -10,8 +10,8 @@
 #include <map>
 #include <numeric>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Vec2;
 using scene::Entity;
 using scene::Scene;
@@ -634,7 +634,7 @@ TEST_CASE("twist drivers: a forearm twist joint shares the wrist roll, parent so
 }
 
 // ---- controller editing (ADR-0488) -------------------------------------------------------------
-#include "victus/animation/controller_edit.hpp"
+#include "gamut/animation/controller_edit.hpp"
 
 namespace {
 constexpr const char* kEditable = R"({

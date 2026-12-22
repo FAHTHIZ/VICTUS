@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/material.hpp"
+#include "gamut/assets/material.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <format>
 #include <string>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 using json::Value;
@@ -173,7 +173,7 @@ MaterialAsset apply_instance(const MaterialAsset& base, const MaterialAsset& ins
 
 json::Value MaterialAsset::to_json() const {
     Value v = Value::object();
-    v.set("victus_material", kMaterialVersion);
+    v.set("gamut_material", kMaterialVersion);
     v.set("base_color", floats({base_color.r, base_color.g, base_color.b, base_color.a}));
     v.set("base_color_texture", uuid_or_null(base_color_texture));
     v.set("metallic", num(metallic));
@@ -248,7 +248,7 @@ json::Value MaterialAsset::to_json() const {
     if (!is_instance()) return v;
     // Instances store only what they override.
     Value inst = Value::object();
-    inst.set("victus_material", kMaterialVersion);
+    inst.set("gamut_material", kMaterialVersion);
     inst.set("parent", parent.to_string());
     for (std::size_t i = 0; i < kMaterialFieldCount; ++i) {
         const auto f = static_cast<MaterialField>(i);
@@ -260,10 +260,10 @@ json::Value MaterialAsset::to_json() const {
 
 Result<MaterialAsset> MaterialAsset::from_json(const json::Value& v) {
     if (!v.is_object()) return make_error(ErrorCode::ParseError, "a material must be a JSON object");
-    const auto version = v["victus_material"].as_int(0);
+    const auto version = v["gamut_material"].as_int(0);
     if (version != kMaterialVersion)
         return make_error(version > kMaterialVersion ? ErrorCode::VersionMismatch : ErrorCode::ParseError,
-                          std::format("not a VICTUS material (victus_material = {}, expected {})", version, kMaterialVersion));
+                          std::format("not a Gamut material (gamut_material = {}, expected {})", version, kMaterialVersion));
     MaterialAsset m;
     Reader r{v, {}};
     float emissive[4] = {m.emissive.r, m.emissive.g, m.emissive.b, 1.0f}; // files may give 3 or 4 values
@@ -373,4 +373,4 @@ Status save_material_file(const fs::Path& path, const MaterialAsset& material) {
     return fs::write_text_atomic(path, json::stringify(material.to_json(), true) + "\n");
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

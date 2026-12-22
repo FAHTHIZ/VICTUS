@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PBR texture authoring for the VICTUS starter characters (docs/CHARACTERS.md, ADR-0179).
+"""PBR texture authoring for the Gamut starter characters (docs/CHARACTERS.md, ADR-0179).
 
 Every map is a function of the character's rest-pose surface, evaluated per texel through
 bake.rasterize, so details sit where the anatomy is (lips, nails, knuckles, the suit's seams)
@@ -238,7 +238,7 @@ def _thumb_dorsal(L, t):
 
 
 def suit_maps(tx, P, N, L: Landmarks, style, cuff, seed):
-    """The VICTUS undersuit: matte technical knit, smoother bonded panels on chest, shoulders,
+    """The Gamut undersuit: matte technical knit, smoother bonded panels on chest, shoulders,
     elbows and knees, taped seams with twin stitching and thin emissive piping."""
     n = len(P)
     J = L.J

@@ -2,7 +2,7 @@
 // Script bindings: bridge.* helper processes speaking JSON lines, and require().
 #include "script_internal.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 struct BridgeRef {
@@ -109,7 +109,7 @@ int bridge_open(lua_State* L) {
         lua_pushstring(L, std::format("bridge '{}': {}", name, child.error().message).c_str());
         return 2;
     }
-    VICTUS_LOG_INFO("script", "bridge '{}' started (pid {})", name, (*child)->pid());
+    GAMUT_LOG_INFO("script", "bridge '{}' started (pid {})", name, (*child)->pid());
     const int id = h.next_bridge++;
     auto& b = h.bridges[id];
     b.name = name;
@@ -255,4 +255,4 @@ int plugins_has(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

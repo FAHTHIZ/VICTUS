@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/hash.hpp"
-#include "victus/core/pack.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/pack.hpp"
 
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
 #include <string_view>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -41,9 +41,9 @@ void patch_byte(const fs::Path& p, std::uint64_t offset, std::uint8_t xor_mask) 
 } // namespace
 
 TEST_CASE("pack: write, open, read, list; output is reproducible") {
-    TempDir dir("victus_pack");
+    TempDir dir("gamut_pack");
     pack::PackWriter w;
-    REQUIRE(w.add_text("victus.project", "{\"name\":\"x\"}").ok());
+    REQUIRE(w.add_text("gamut.project", "{\"name\":\"x\"}").ok());
     REQUIRE(w.add_text("assets/scripts/a.luau", "return {}").ok());
     REQUIRE(w.add_text("assets\\audio\\b.wav", "RIFF").ok()); // backslashes normalized
     std::vector<std::uint8_t> big(100000);
@@ -76,7 +76,7 @@ TEST_CASE("pack: write, open, read, list; output is reproducible") {
 }
 
 TEST_CASE("pack: corruption is detected") {
-    TempDir dir("victus_pack_bad");
+    TempDir dir("gamut_pack_bad");
     pack::PackWriter w;
     REQUIRE(w.add_text("a.txt", "hello world").ok());
     REQUIRE(w.add_text("b.txt", "second").ok());
@@ -134,7 +134,7 @@ std::vector<std::uint8_t> noise(std::size_t n) {
 } // namespace
 
 TEST_CASE("pack v2: compressible entries are zstd frames, incompressible ones stay raw") {
-    TempDir dir("victus_pack_zstd");
+    TempDir dir("gamut_pack_zstd");
     const auto text = compressible(200000);
     const auto rnd = noise(50000);
     pack::PackWriter w;
@@ -181,7 +181,7 @@ TEST_CASE("pack v2: compressible entries are zstd frames, incompressible ones st
 }
 
 TEST_CASE("pack v2: a damaged zstd frame never decodes to wrong bytes") {
-    TempDir dir("victus_pack_zstd_bad");
+    TempDir dir("gamut_pack_zstd_bad");
     pack::PackWriter w;
     REQUIRE(w.add("scene.json", compressible(100000)).ok());
     const fs::Path good = dir.path / "good.vpak";
@@ -202,7 +202,7 @@ TEST_CASE("pack v2: a damaged zstd frame never decodes to wrong bytes") {
 }
 
 TEST_CASE("pack v2: Ed25519 signatures") {
-    TempDir dir("victus_pack_sig");
+    TempDir dir("gamut_pack_sig");
     auto key = pack::generate_signing_key();
     REQUIRE(key.ok());
     auto other = pack::generate_signing_key();
@@ -227,7 +227,7 @@ TEST_CASE("pack v2: Ed25519 signatures") {
     CHECK_FALSE(pack::public_key_from_hex("abc").ok());
 
     pack::PackWriter w;
-    REQUIRE(w.add_text("victus.project", "{\"name\":\"signed\"}").ok());
+    REQUIRE(w.add_text("gamut.project", "{\"name\":\"signed\"}").ok());
     REQUIRE(w.add("scene.json", compressible(30000)).ok());
     pack::WriteOptions o;
     o.signing_key = &*key;
@@ -294,7 +294,7 @@ TEST_CASE("pack v2: Ed25519 signatures") {
 }
 
 TEST_CASE("pack: version 1 archives are still read") {
-    TempDir dir("victus_pack_v1");
+    TempDir dir("gamut_pack_v1");
     // Hand-built v1 archive: 40-byte header, FNV-1a 64 checksums, stored entries.
     const std::string a = "hello v1", b = "{\"name\":\"old\"}";
     std::vector<std::uint8_t> file(40, 0);
@@ -315,7 +315,7 @@ TEST_CASE("pack: version 1 archives are still read") {
         put_u32(toc, 0);
     };
     entry("a.txt", off_a, a);
-    entry("victus.project", off_b, b);
+    entry("gamut.project", off_b, b);
     const std::uint64_t toc_off = file.size();
     file.insert(file.end(), toc.begin(), toc.end());
     std::vector<std::uint8_t> header;
@@ -335,7 +335,7 @@ TEST_CASE("pack: version 1 archives are still read") {
     REQUIRE(opened.ok());
     CHECK((*opened)->version() == 1);
     CHECK(as_text((*opened)->read("a.txt").value()) == a);
-    CHECK(as_text((*opened)->read("victus.project").value()) == b);
+    CHECK(as_text((*opened)->read("gamut.project").value()) == b);
     CHECK((*opened)->find("a.txt")->hash == fnv1a64(std::string_view(a)));
     // A v1 pack can never satisfy a signature requirement.
     pack::OpenOptions must;
@@ -347,14 +347,14 @@ TEST_CASE("pack: version 1 archives are still read") {
 }
 
 TEST_CASE("fs: mounted packs overlay a folder") {
-    TempDir dir("victus_mount");
+    TempDir dir("gamut_mount");
     const fs::Path game = dir.path / "game";
     std::filesystem::create_directories(game / "scenes");
     REQUIRE(fs::write_text_atomic(game / "loose.txt", "loose").ok());
     REQUIRE(fs::write_text_atomic(game / "shadowed.txt", "disk").ok());
     REQUIRE(fs::write_text_atomic(game / "scenes" / "disk.vscene", "{}").ok());
     pack::PackWriter w;
-    REQUIRE(w.add_text("victus.project", "{}").ok());
+    REQUIRE(w.add_text("gamut.project", "{}").ok());
     REQUIRE(w.add_text("shadowed.txt", "pack").ok());
     REQUIRE(w.add_text("scenes/main.vscene", "{\"a\":1}").ok());
     REQUIRE(w.add_text("assets/scripts/x.luau", "return {}").ok());
@@ -362,12 +362,12 @@ TEST_CASE("fs: mounted packs overlay a folder") {
     auto p = pack::Pack::open(dir.path / "game.vpak");
     REQUIRE(p.ok());
 
-    CHECK_FALSE(fs::exists(game / "victus.project"));
+    CHECK_FALSE(fs::exists(game / "gamut.project"));
     fs::mount(game, *p);
     CHECK(fs::is_mounted(game));
     CHECK(fs::is_mounted(game / "scenes" / ".."));
-    CHECK(fs::exists(game / "victus.project"));
-    CHECK(fs::is_virtual(game / "victus.project"));
+    CHECK(fs::exists(game / "gamut.project"));
+    CHECK(fs::is_virtual(game / "gamut.project"));
     CHECK_FALSE(fs::is_virtual(game / "loose.txt"));
     CHECK(fs::exists(game / "loose.txt"));
     CHECK_FALSE(fs::exists(game / "assets")); // directories are not files
@@ -387,6 +387,6 @@ TEST_CASE("fs: mounted packs overlay a folder") {
 
     fs::unmount(game);
     CHECK_FALSE(fs::is_mounted(game));
-    CHECK_FALSE(fs::exists(game / "victus.project"));
+    CHECK_FALSE(fs::exists(game / "gamut.project"));
     CHECK(fs::read_text(game / "shadowed.txt").value() == "disk");
 }

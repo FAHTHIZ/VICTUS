@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // The viewport transform tool: connects gizmo math (gizmo.cpp) to the selection, undo,
 // prefab overrides, the viewport pointer and its tool strip.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/scene/prefab.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <imgui.h>
 
 #include <algorithm>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -327,4 +327,4 @@ void Editor::draw_gizmo_toolbar(math::Vec2 origin, math::Vec2 size) {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

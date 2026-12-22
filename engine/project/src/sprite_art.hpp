@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::project::detail {
+namespace gamut::project::detail {
 
 struct SpriteArt {
     const char* name; // file stem under assets/textures/nocode/
@@ -20,4 +20,4 @@ struct SpriteArt {
 // The UUID of a sprite by name (nullptr when unknown).
 [[nodiscard]] const char* nocode_sprite_uuid(const char* name);
 
-} // namespace victus::project::detail
+} // namespace gamut::project::detail

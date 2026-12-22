@@ -10,7 +10,7 @@
 
 #include <format>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -127,4 +127,4 @@ private:
 
 std::unique_ptr<Provider> make_sketchfab() { return std::make_unique<Sketchfab>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

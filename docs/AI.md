@@ -1,6 +1,6 @@
 # Gameplay AI
 
-`engine/ai` (`VICTUS::Ai`, `victus/ai/ai.hpp`) provides behaviour trees, a per-entity blackboard
+`engine/ai` (`GAMUT::Ai`, `gamut/ai/ai.hpp`) provides behaviour trees, a per-entity blackboard
 and perception. The player, the CLI `simulate`/`run` commands, editor play sessions and in-editor
 clients all run an `AiSystem` after navigation.
 
@@ -191,7 +191,7 @@ the response curve. The 3D template's sentry uses one.
 
 ## Hot reload
 
-Saving a `.vbt` while a game runs (`victus run`, editor play) reports it in
+Saving a `.vbt` while a game runs (`gamut run`, editor play) reports it in
 `HotReloadReport::behavior_trees`; the player and editor call `AiSystem::reload(path)`, which
 drops the cached tree and restarts every entity using it (blackboards are kept).
 

@@ -2,13 +2,13 @@
 // ambientCG (https://ambientcg.com): CC0 PBR materials, decals and texture atlases through the
 // public v2 API (https://ambientcg.com/api/v2/full_json). Licence (docs.ambientcg.com/license,
 // checked 2026-11-21): CC0 1.0 for downloads and preview renders, no attribution required.
-// ambientCG HDRIs ship as OpenEXR only, which the VICTUS texture importer does not read, so
+// ambientCG HDRIs ship as OpenEXR only, which the Gamut texture importer does not read, so
 // they are not offered here (Poly Haven provides .hdr environments).
 #include "provider_util.hpp"
 
 #include <format>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -120,4 +120,4 @@ private:
 
 std::unique_ptr<Provider> make_ambientcg() { return std::make_unique<AmbientCg>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

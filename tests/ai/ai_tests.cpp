@@ -2,11 +2,11 @@
 // Gameplay AI tests (Slice 73): blackboard, behaviour tree parsing and execution semantics,
 // navigation-driven move_to, perception (sight cone, teams, occlusion, memory, hearing) and the
 // BehaviorTree component with a tree loader.
-#include "victus/ai/ai.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -15,8 +15,8 @@
 #include <map>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::ai;
+using namespace gamut;
+using namespace gamut::ai;
 using scene::Scene;
 using scene::Transform;
 

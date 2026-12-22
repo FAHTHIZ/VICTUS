@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // File > Previous Versions (ADR-0430, ADR-0461): the verified earlier saves of the open scene,
-// prefabs and victus.project that
+// prefabs and gamut.project that
 // fs::write_safely keeps beside it (".<name>.vbak<g>"), with Restore. Restoring goes through
 // fs::restore_generation, so the replaced save becomes version 1 and the restore can be undone the
 // same way.
-#include "victus/core/hash.hpp"
-#include "victus/core/json.hpp"
-#include "victus/project/project.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/editor/editor.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/ui/style.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -19,7 +19,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tok = ui::tokens;
 namespace sfs = std::filesystem;
@@ -58,14 +58,14 @@ struct VersionTarget {
 };
 
 const char* doc_format(VersionKind k) {
-    return k == VersionKind::Scene ? "victus.scene" : k == VersionKind::Prefab ? "victus.prefab" : "victus.project";
+    return k == VersionKind::Scene ? "gamut.scene" : k == VersionKind::Prefab ? "gamut.prefab" : "gamut.project";
 }
 
 Result<VersionTarget> version_target(const project::Project& project, std::string_view file) {
     if (file == project::kProjectFileName) return VersionTarget{VersionKind::Project, project.file()};
     const auto kind = assets::kind_for_extension(fs::Path(std::string(file)).extension().string());
     if (kind != assets::AssetKind::Scene && kind != assets::AssetKind::Prefab)
-        return make_error(ErrorCode::InvalidArgument, std::format("{} is not a scene, prefab or victus.project", file));
+        return make_error(ErrorCode::InvalidArgument, std::format("{} is not a scene, prefab or gamut.project", file));
     if (kind == assets::AssetKind::Prefab) {
         // Prefabs are named like asset records: relative to assets/.
         auto clean = fs::sanitize_relative(file);
@@ -115,7 +115,7 @@ std::vector<VersionedFile> Editor::versioned_files() const {
         if (n > 0) out.push_back({std::move(path), std::move(label), n});
     };
     if (!scene_path_.empty()) add(scene_path_, "Scene: " + scene_path_);
-    add(std::string(project::kProjectFileName), "Project settings (victus.project)");
+    add(std::string(project::kProjectFileName), "Project settings (gamut.project)");
     if (db_) {
         std::vector<std::string> prefabs;
         for (const assets::AssetRecord& r : db_->records())
@@ -149,7 +149,7 @@ Status Editor::restore_file_version(std::string_view file, std::uint32_t generat
             if (auto pf = scene::parse_prefab(*doc); !pf) st = std::move(pf).error();
         } else if (st.ok()) {
             // Project settings: open a copy in a scratch folder.
-            const fs::Path tmp = project_->root() / ".victus" / "version_probe";
+            const fs::Path tmp = project_->root() / ".gamut" / "version_probe";
             std::error_code ec;
             sfs::create_directories(tmp, ec);
             st = fs::write_text_atomic(tmp / project::kProjectFileName, *text);
@@ -161,11 +161,11 @@ Status Editor::restore_file_version(std::string_view file, std::uint32_t generat
             return make_error(ErrorCode::ParseError,
                               std::format("version {} of {} cannot be opened: {}", generation, file, st.error().message));
     }
-    VICTUS_TRY_STATUS(fs::restore_generation(target->path, generation, {.validate = json::document_validator(doc_format(target->kind))}));
+    GAMUT_TRY_STATUS(fs::restore_generation(target->path, generation, {.validate = json::document_validator(doc_format(target->kind))}));
     const std::string rel(file);
     switch (target->kind) {
     case VersionKind::Scene:
-        if (open_scene_file) VICTUS_TRY_STATUS(open_scene(rel));
+        if (open_scene_file) GAMUT_TRY_STATUS(open_scene(rel));
         break;
     case VersionKind::Prefab: {
         written_prefabs_[rel] = fnv1a64(*text); // our own write: the hot reloader skips it
@@ -261,4 +261,4 @@ void Editor::draw_scene_versions() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

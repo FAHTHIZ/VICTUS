@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Terrain editing (ADR-0063): sculpt and paint brushes, region snapshots and ray queries.
-#include "victus/terrain/terrain.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 
 namespace {
 
@@ -369,4 +369,4 @@ std::optional<TerrainSample> sample_at(scene::Scene& scene, float x, float z) {
     return std::nullopt;
 }
 
-} // namespace victus::terrain
+} // namespace gamut::terrain

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Motion matching (ADR-0366): pose database, pruned search, trajectory prediction and the
 // animator runtime on a synthetic in-place biped.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/motion_matching.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/motion_matching.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -12,8 +12,8 @@
 #include <random>
 #include <vector>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

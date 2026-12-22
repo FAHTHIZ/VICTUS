@@ -11,7 +11,7 @@
 
 #include <charconv>
 
-namespace victus::script {
+namespace gamut::script {
 
 namespace {
 
@@ -496,7 +496,7 @@ bool breakpoint_stops(Impl& h, lua_State* L, Impl::DebugBreakpoint& bp, std::str
     d.in_handler = false;
     ++d.stats.log_messages;
     if (d.output) d.output(out);
-    else VICTUS_LOG_INFO("script", "{}", out);
+    else GAMUT_LOG_INFO("script", "{}", out);
     return false;
 }
 
@@ -707,4 +707,4 @@ void ScriptHost::request_pause() { impl_->dbg.pause = true; }
 
 DebugStats ScriptHost::debug_stats() const { return impl_->dbg.stats; }
 
-} // namespace victus::script
+} // namespace gamut::script

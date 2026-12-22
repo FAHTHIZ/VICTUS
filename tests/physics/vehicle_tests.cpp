@@ -2,16 +2,16 @@
 // Wheeled vehicle tests (ADR-0166, GAP-24): a four-wheel car built from scene entities (chassis
 // RigidBody + Collider, VehicleWheel children), simulated with the real Jolt backend through the
 // gameplay phases at 60 Hz.
-#include "victus/physics/physics.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

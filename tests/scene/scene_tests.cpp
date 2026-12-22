@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <filesystem>
 #include <vector>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using math::Quat;
 using math::Vec3;
 
@@ -295,7 +295,7 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
     }
     CHECK(loaded.world().get<WorldTransform>(lcube) != nullptr);
 
-    const auto path = std::filesystem::temp_directory_path() / "victus_scene_test.vscene";
+    const auto path = std::filesystem::temp_directory_path() / "gamut_scene_test.vscene";
     REQUIRE(s.save_file(path).ok());
     Scene from_file;
     REQUIRE(from_file.load_file(path).ok());
@@ -305,7 +305,7 @@ TEST_CASE("scene: save/load round trip is lossless and stable") {
 }
 
 TEST_CASE("scene: saves keep a previous generation and a torn file loads from it") {
-    const auto dir = std::filesystem::temp_directory_path() / "victus_scene_history_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_scene_history_test";
     std::filesystem::remove_all(dir);
     const auto path = dir / "level.vscene";
     Scene a;
@@ -335,7 +335,7 @@ TEST_CASE("scene: saves keep a previous generation and a torn file loads from it
 
 TEST_CASE("scene: unknown components survive load/save; invalid files are rejected") {
     const char* text = R"({
-      "format": "victus.scene", "version": 1, "name": "x",
+      "format": "gamut.scene", "version": 1, "name": "x",
       "entities": [
         {"uuid": "5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11", "name": "child",
          "parent": "0f1e2d3c-4b5a-4968-8776-655443322110",
@@ -364,15 +364,15 @@ TEST_CASE("scene: unknown components survive load/save; invalid files are reject
         CHECK(t.size() == 0);
     };
     expect_fail(R"({"format":"other","version":1,"entities":[]})");
-    expect_fail(R"({"format":"victus.scene","version":99,"entities":[]})");
-    expect_fail(R"({"format":"victus.scene","version":1,"entities":[{"name":"no uuid"}]})");
-    expect_fail(R"({"format":"victus.scene","version":1,"entities":[
+    expect_fail(R"({"format":"gamut.scene","version":99,"entities":[]})");
+    expect_fail(R"({"format":"gamut.scene","version":1,"entities":[{"name":"no uuid"}]})");
+    expect_fail(R"({"format":"gamut.scene","version":1,"entities":[
         {"uuid":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11"},{"uuid":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11"}]})");
-    expect_fail(R"({"format":"victus.scene","version":1,"entities":[
+    expect_fail(R"({"format":"gamut.scene","version":1,"entities":[
         {"uuid":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11","parent":"0f1e2d3c-4b5a-4968-8776-655443322110"}]})");
-    expect_fail(R"({"format":"victus.scene","version":1,"entities":[
+    expect_fail(R"({"format":"gamut.scene","version":1,"entities":[
         {"uuid":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11","components":{"Transform":{"position":[1,"x",3]}}}]})");
-    expect_fail(R"({"format":"victus.scene","version":1,"entities":[
+    expect_fail(R"({"format":"gamut.scene","version":1,"entities":[
         {"uuid":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11","parent":"0f1e2d3c-4b5a-4968-8776-655443322110"},
         {"uuid":"0f1e2d3c-4b5a-4968-8776-655443322110","parent":"5b0c2a52-8d1e-4f7a-9a51-3c2b1d0e9f11"}]})");
 }

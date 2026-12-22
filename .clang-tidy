@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Static analysis profile for VICTUS-owned code (engine/, editor/, tools/, apps/). Run with
+# Static analysis profile for Gamut-owned code (engine/, editor/, tools/, apps/). Run with
 # tools/lint/run_clang_tidy.py; CI runs the same script on every push (job "clang-tidy").
 #
 # The set is deliberately high-signal: real bug classes (use-after-move, dangling handles,
@@ -47,7 +47,7 @@ Checks: >
 #  narrowing-conversions / implicit-widening: the compilers' -Wconversion family covers these with
 #    project-specific suppressions; duplicating them here is noise.
 #  branch-clone: switch statements over enums intentionally share bodies.
-#  exception-escape: VICTUS reports errors through Result<T>; std allocation failures terminate.
+#  exception-escape: Gamut reports errors through Result<T>; std allocation failures terminate.
 #  switch-missing-default-case: -Wswitch must see unhandled enumerators, a default would hide them.
 #  unchecked-optional-access: very slow on the large translation units and false-positive prone
 #    with Result<T>.
@@ -66,7 +66,7 @@ Checks: >
 #    setup loops (pipeline creation, editor commands) and no hot path; hot paths are measured
 #    by the benchmarks instead.
 # HeaderFilterRegex is anchored at a path separator so a checkout directory such as
-#   ~/VICTUS-engine/ does not make third_party/ headers match "engine/".
+#   ~/Gamut-engine/ does not make third_party/ headers match "engine/".
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(^|/)(engine|editor|tools|apps)/.*\.(hpp|h)$'
 FormatStyle: none

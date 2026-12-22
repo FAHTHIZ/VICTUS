@@ -1,6 +1,6 @@
 # Dialogue
 
-VICTUS conversations are written as screenplays in `.vdlg` text files (ADR-0350). The format is
+Gamut conversations are written as screenplays in `.vdlg` text files (ADR-0350). The format is
 close to Yarn Spinner and Ink, so a writer can type a whole scene without a node editor.
 
 ```text
@@ -107,17 +107,17 @@ Guard: Welcome, {name}. #id=gate.welcome
 ```
 
 - The screenplay is the source language: in the default locale (`default_locale` in
-  `victus.project`) lines are always shown as written, so editing a line needs no table change. In
+  `gamut.project`) lines are always shown as written, so editing a line needs no table change. In
   other locales a line whose key has no (or an empty) translation is shown as written too.
 - `{expr}` works inside translations, so word order can change per language.
 - A choice's `#id` may come before or after `-> target`. On choices only `#name` tags count, so a
   choice like `* Room #2` keeps its text.
 - Speaker names are translated through `speaker.<Name>` (for example `speaker.Guard`). The name in the
   screenplay still picks the speaking entity for lip sync and gaze.
-- `victus check` warns about ids that are missing from the default locale's table, and the usual
+- `gamut check` warns about ids that are missing from the default locale's table, and the usual
   per-locale check lists keys a language has not translated yet. Using one id on two different texts
   is a compile warning; `#id=` without a key is an error.
-- `victus strings <project>` lists the ids (and `speaker.<Name>` keys) missing from the default
+- `gamut strings <project>` lists the ids (and `speaker.<Name>` keys) missing from the default
   locale's table; `--write` adds them with the screenplay text, so `localization/en.vstrings` holds
   every line for translators and each other locale's check lists what is left to translate. It
   never changes an existing entry; `--no-speakers` skips speaker names.
@@ -128,8 +128,8 @@ Guard: Welcome, {name}. #id=gate.welcome
 ## Running a dialogue from C++
 
 ```cpp
-auto d = victus::gameplay::parse_dialogue(text);      // Result<Dialogue>, errors name the line
-victus::gameplay::DialogueRunner run(std::make_shared<const victus::gameplay::Dialogue>(*d));
+auto d = gamut::gameplay::parse_dialogue(text);      // Result<Dialogue>, errors name the line
+gamut::gameplay::DialogueRunner run(std::make_shared<const gamut::gameplay::Dialogue>(*d));
 run.start();
 while (run.active()) {
     if (run.state() == DialogueState::Line) { show(run.line()); run.advance(); }
@@ -168,7 +168,7 @@ let it walk during the conversation).
   `health`, `item.Key` (how many Keys the player carries) and `talked.Guard` (how many
   conversations with the object named Guard have finished).
 
-`victus check` and export compile every `.vdlg` file and point at the line of any mistake.
+`gamut check` and export compile every `.vdlg` file and point at the line of any mistake.
 
 ## Scripts and visual graphs
 

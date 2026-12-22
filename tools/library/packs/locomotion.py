@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS Library pack: Locomotion (ADR-0279).
+"""Gamut Library pack: Locomotion (ADR-0279).
 
 Every travelling cycle is in place (treadmill feet on IK, so stance feet never skate) and loops;
 the clip's `rootMotion` metadata gives the travel per cycle so gameplay moves the capsule. Styled

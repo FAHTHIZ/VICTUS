@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Asset references (ADR-0175): UUID and path references, rename/move with path rewrites,
 // delete, unreferenced assets and refusal cases.
-#include "victus/assets/references.hpp"
-#include "victus/core/fs.hpp"
+#include "gamut/assets/references.hpp"
+#include "gamut/core/fs.hpp"
 
 #include "doctest.h"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -17,7 +17,7 @@ namespace {
 struct Proj {
     fs::Path root;
     Proj() {
-        root = sfs::temp_directory_path() / ("victus_refs_" + Uuid::generate().to_string().substr(0, 8));
+        root = sfs::temp_directory_path() / ("gamut_refs_" + Uuid::generate().to_string().substr(0, 8));
         sfs::create_directories(root / "assets" / "audio");
         sfs::create_directories(root / "assets" / "textures");
         sfs::create_directories(root / "assets" / "models");
@@ -51,7 +51,7 @@ TEST_CASE("asset references: users by UUID and by path, dependencies, unreferenc
 
     // A material names the texture by UUID, a scene names the material by UUID and the sound by
     // path, a script names the sound by path with single quotes.
-    p.write("assets/materials/wall.vmat", "{\"victus_material\":1,\"base_color_texture\":\"" + brick.to_string() + "\"}");
+    p.write("assets/materials/wall.vmat", "{\"gamut_material\":1,\"base_color_texture\":\"" + brick.to_string() + "\"}");
     REQUIRE(d.refresh().errors.empty());
     const Uuid wall = d.find_path("materials/wall.vmat")->uuid;
     p.write("scenes/main.vscene", "{\"entities\":[{\"uuid\":\"" + Uuid::generate().to_string() + "\",\"material\":\"" + wall.to_string() +
@@ -123,7 +123,7 @@ TEST_CASE("asset trash: delete keeps the ID, restore brings references back, pur
     auto& d = **db;
     const Uuid brick = d.find_path("textures/brick.png")->uuid;
     const Uuid hit = d.find_path("audio/hit.wav")->uuid;
-    p.write("assets/materials/wall.vmat", "{\"victus_material\":1,\"base_color_texture\":\"" + brick.to_string() + "\"}");
+    p.write("assets/materials/wall.vmat", "{\"gamut_material\":1,\"base_color_texture\":\"" + brick.to_string() + "\"}");
     REQUIRE(d.refresh().errors.empty());
     CHECK(assets::list_trash(d).empty());
 

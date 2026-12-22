@@ -4,9 +4,9 @@
 // islands (connection graph + base anchors, after Chaos Destruction / NVIDIA Blast).
 #include "internal.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@
 #include <string>
 #include <unordered_set>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 using math::Vec3;
 
@@ -426,7 +426,7 @@ const DestructionState::Cached* DestructionState::fracture_of(scene::Scene& scen
     auto made = fracture_convex(pts, idx, {d->pieces, d->seed});
     if (!made) {
         if (warned.insert(id).second)
-            VICTUS_LOG_WARN("physics", "destructible '{}': {}", id.to_string(), made.error().message);
+            GAMUT_LOG_WARN("physics", "destructible '{}': {}", id.to_string(), made.error().message);
         cache.erase(id);
         return nullptr;
     }
@@ -569,7 +569,7 @@ void destruction_step(scene::Scene& scene, PhysicsWorld& world, DestructionState
         Vec3 v0{}, w0{};
         const bool just_broke = !d->broken;
         if (just_broke) {
-            VICTUS_PROFILE_SCOPE("physics.destruction.break");
+            GAMUT_PROFILE_SCOPE("physics.destruction.break");
             if (dynamic && world.has_body(e)) v0 = world.linear_velocity(e), w0 = world.angular_velocity(e);
             const float owner_mass = orb ? orb->mass : 0.0f;
             scene::MeshRendererComponent look;
@@ -689,4 +689,4 @@ void destruction_step(scene::Scene& scene, PhysicsWorld& world, DestructionState
 
 } // namespace detail
 
-} // namespace victus::physics
+} // namespace gamut::physics

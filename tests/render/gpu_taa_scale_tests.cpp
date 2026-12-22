@@ -3,14 +3,14 @@
 // own render scale and switch to TAAU once the scale (set directly or by dynamic resolution) falls
 // below RenderSettings::taa_below_scale, with hysteresis so the switch does not toggle every frame.
 #include "gpu_fixture.hpp"
-#include "victus/render/render_path.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/render_path.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 constexpr std::uint32_t W = 96, H = 64;
@@ -59,7 +59,7 @@ TEST_CASE("render settings: Low switches to TAAU below 0.65 render scale, other 
 }
 
 TEST_CASE("gpu: Low hands anti-aliasing to temporal upscaling at low render scales, with hysteresis (ADR-0188)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

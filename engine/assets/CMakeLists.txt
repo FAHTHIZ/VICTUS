@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-# cgltf is third-party C code: built without VICTUS warning flags.
-add_library(victus_cgltf STATIC src/cgltf_impl.c)
-target_include_directories(victus_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
-set_target_properties(victus_cgltf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# cgltf is third-party C code: built without Gamut warning flags.
+add_library(gamut_cgltf STATIC src/cgltf_impl.c)
+target_include_directories(gamut_cgltf PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cgltf)
+set_target_properties(gamut_cgltf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# ufbx (FBX/OBJ loader, ADR-0173) is third-party C code: built without VICTUS warning flags.
-add_library(victus_ufbx STATIC ${PROJECT_SOURCE_DIR}/third_party/ufbx/ufbx.c)
-target_include_directories(victus_ufbx SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/ufbx)
-set_target_properties(victus_ufbx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# ufbx (FBX/OBJ loader, ADR-0173) is third-party C code: built without Gamut warning flags.
+add_library(gamut_ufbx STATIC ${PROJECT_SOURCE_DIR}/third_party/ufbx/ufbx.c)
+target_include_directories(gamut_ufbx SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/ufbx)
+set_target_properties(gamut_ufbx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-victus_add_module(assets
+gamut_add_module(assets
     SOURCES
         src/async_loader.cpp
         src/cooked.cpp
@@ -33,8 +33,8 @@ victus_add_module(assets
         src/sprite_atlas.cpp
         src/photo_segment.cpp
         src/human_model.cpp
-    DEPS VICTUS::Render VICTUS::Animation VICTUS::Physics VICTUS::Tilemap VICTUS::Terrain VICTUS::Human
-    PRIVATE_DEPS victus_cgltf victus_ufbx victus_bc7enc victus_astcenc victus_meshoptimizer)
+    DEPS GAMUT::Render GAMUT::Animation GAMUT::Physics GAMUT::Tilemap GAMUT::Terrain GAMUT::Human
+    PRIVATE_DEPS gamut_cgltf gamut_ufbx gamut_bc7enc gamut_astcenc gamut_meshoptimizer)
 # Development builds find the vendored MakeHuman CC0 data for .mhm imports in the source tree;
 # release archives ship it as data/makehuman (ADR-0431).
-target_compile_definitions(victus_assets PRIVATE VICTUS_MAKEHUMAN_SOURCE_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")
+target_compile_definitions(gamut_assets PRIVATE GAMUT_MAKEHUMAN_SOURCE_DIR="${PROJECT_SOURCE_DIR}/third_party/makehuman")

@@ -5,17 +5,17 @@
 #include "../assets/skinned_model.hpp"
 #include "gpu_fixture.hpp"
 #include "skin_test_meshes.hpp"
-#include "victus/render/skinning.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/render/skinning.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <chrono>
 #include <cstdlib>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -83,7 +83,7 @@ Material column_material() {
 } // namespace
 
 TEST_CASE("gpu skinning: the mesh follows its joint palette in every pass") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -133,7 +133,7 @@ TEST_CASE("gpu skinning: the mesh follows its joint palette in every pass") {
 }
 
 TEST_CASE("gpu skinning: skinned instances with different poses share one batch") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -164,7 +164,7 @@ TEST_CASE("gpu skinning: skinned instances with different poses share one batch"
 }
 
 TEST_CASE("gpu skinning: animator-driven model renders posed through extract_scene") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     animation::register_components();
     runtime::GpuAssetCache cache(ctx, nullptr);
@@ -232,7 +232,7 @@ TEST_CASE("gpu skinning: animator-driven model renders posed through extract_sce
 }
 
 TEST_CASE("gpu skinning: crowd agents draw baked clips like animator-driven models (ADR-0200)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     animation::register_components();
     runtime::GpuAssetCache cache(ctx, nullptr);
@@ -318,7 +318,7 @@ TEST_CASE("gpu skinning: crowd agents draw baked clips like animator-driven mode
 }
 
 TEST_CASE("gpu skinning: crowd agents cost less CPU per frame than animator characters (ADR-0200)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     animation::register_components();
     runtime::GpuAssetCache cache(ctx, nullptr);
@@ -370,7 +370,7 @@ TEST_CASE("gpu skinning: crowd agents cost less CPU per frame than animator char
 // dual quaternions keep its width. The DQS draw must also match the CPU reference
 // (render::skin_vertices) drawn as a static mesh, so shader and CPU fallback agree.
 TEST_CASE("gpu skinning: dual quaternion palettes keep a twisted limb's width in the runtime renderer") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

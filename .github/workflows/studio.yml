@@ -1,8 +1,8 @@
 name: Studio screenshots
 # On demand only (Actions tab or `gh workflow run studio.yml`): builds the Studio in Release,
-# runs the Studio 2 tests and captures every workspace layout with `victus_editor --screenshot`.
+# runs the Studio 2 tests and captures every workspace layout with `gamut_editor --screenshot`.
 # The PNGs are uploaded as an artifact, for reviewing UI changes and refreshing the website
-# images (tools/website/screenshots.py). It does not replace VICTUS CI.
+# images (tools/website/screenshots.py). It does not replace Gamut CI.
 on:
   workflow_dispatch:
     inputs:
@@ -43,22 +43,22 @@ jobs:
             ccache-ubuntu-latest-Release-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_BUILD_TESTS=ON \
-            -DVICTUS_BUILD_BENCHMARKS=OFF -DVICTUS_BUILD_SAMPLES=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=ON \
+            -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build Studio
         run: |
           ccache -z
-          cmake --build build --parallel "$(nproc)" --target victus_editor victus_editor_tests
+          cmake --build build --parallel "$(nproc)" --target gamut_editor gamut_editor_tests
           ccache -s
       - name: Studio 2 tests
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          xvfb-run -a ./build/bin/victus_editor_tests "-sf=*studio2_tests.cpp"
+          xvfb-run -a ./build/bin/gamut_editor_tests "-sf=*studio2_tests.cpp"
       - name: Screenshots
         env:
           LAYOUTS: ${{ inputs.layouts }}
-        run: python3 tools/website/ci_shots.py --editor build/bin/victus_editor --out shots
+        run: python3 tools/website/ci_shots.py --editor build/bin/gamut_editor --out shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

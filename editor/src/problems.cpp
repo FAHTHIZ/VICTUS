@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Problems panel: the project validation `victus check` runs (player::validate_project), shown
+// Problems panel: the project validation `gamut check` runs (player::validate_project), shown
 // inside the Studio with filters and a way to jump to each problem.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/ui/style.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -15,7 +15,7 @@
 #include <format>
 #include <optional>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using player::Category;
@@ -197,7 +197,7 @@ void Editor::draw_problems() {
                               project_.has_value() && !running))
         check_project();
     kit::tooltip("Checks every scene, prefab, script, material, shader and asset on disk - the same checks "
-                 "as `victus check`. It also runs when the project opens and after each save.");
+                 "as `gamut check`. It also runs when the project opens and after each save.");
     std::size_t errors = 0, warnings = 0;
     if (problems_) {
         errors = problems_->errors();
@@ -319,4 +319,4 @@ void Editor::draw_problems() {
     if (go) (void)go_to_problem(*go);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

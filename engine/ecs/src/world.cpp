@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/ecs/world.hpp"
+#include "gamut/ecs/world.hpp"
 
 #include <cstring>
 
-namespace victus::ecs {
+namespace gamut::ecs {
 
 // ---- registry ------------------------------------------------------------------------------
 
@@ -13,18 +13,18 @@ ComponentRegistry& ComponentRegistry::instance() {
 }
 
 ComponentId ComponentRegistry::register_component(ComponentInfo info) {
-    VICTUS_VERIFY(info.size > 0 && info.construct && info.destroy && info.move_construct,
+    GAMUT_VERIFY(info.size > 0 && info.construct && info.destroy && info.move_construct,
                   "component info requires size and lifetime operations");
     std::lock_guard lock(mutex_);
     const auto id = static_cast<ComponentId>(infos_.size());
-    VICTUS_VERIFY(id < kMaxComponents, "too many component types (raise ecs::kMaxComponents)");
+    GAMUT_VERIFY(id < kMaxComponents, "too many component types (raise ecs::kMaxComponents)");
     infos_.push_back(std::make_unique<ComponentInfo>(std::move(info)));
     return id;
 }
 
 const ComponentInfo& ComponentRegistry::info(ComponentId id) const {
     std::lock_guard lock(mutex_);
-    VICTUS_VERIFY(id < infos_.size(), "unknown component id");
+    GAMUT_VERIFY(id < infos_.size(), "unknown component id");
     return *infos_[id];
 }
 
@@ -43,7 +43,7 @@ std::size_t ComponentRegistry::count() const {
 
 void ComponentRegistry::set_name(ComponentId id, std::string name) {
     std::lock_guard lock(mutex_);
-    VICTUS_VERIFY(id < infos_.size(), "unknown component id");
+    GAMUT_VERIFY(id < infos_.size(), "unknown component id");
     infos_[id]->name = std::move(name);
 }
 
@@ -201,7 +201,7 @@ const World::Record* World::record(Entity e) const noexcept {
 }
 
 Entity World::create() {
-    VICTUS_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
+    GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
     std::uint32_t index;
     if (!free_.empty()) {
         index = free_.back();
@@ -219,7 +219,7 @@ Entity World::create() {
 }
 
 void World::destroy(Entity e) {
-    VICTUS_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
+    GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
     if (!alive(e)) return;
     ++structural_version_;
     Record& rec = records_[e.index];
@@ -241,7 +241,7 @@ Entity World::entity_at(std::uint32_t index) const noexcept {
 }
 
 void World::clear() {
-    VICTUS_ASSERT(!iterating(), "structural change during iteration");
+    GAMUT_ASSERT(!iterating(), "structural change during iteration");
     ++structural_version_;
     for (auto& arch : archetypes_) arch->clear();
     free_.clear();
@@ -275,10 +275,10 @@ std::uint32_t World::move_entity(Entity e, Record& rec, Archetype* to) {
 }
 
 void* World::add_raw_uninitialized(Entity e, ComponentId id) {
-    VICTUS_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
-    VICTUS_VERIFY(alive(e), "add on a dead entity");
+    GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
+    GAMUT_VERIFY(alive(e), "add on a dead entity");
     Record& rec = records_[e.index];
-    VICTUS_ASSERT(rec.archetype->column_index(id) < 0, "component already present");
+    GAMUT_ASSERT(rec.archetype->column_index(id) < 0, "component already present");
     Archetype* to = with_component(rec.archetype, id);
     const std::uint32_t row = move_entity(e, rec, to);
     return to->column(to->column_index(id)).at(row);
@@ -292,7 +292,7 @@ void* World::add_raw(Entity e, ComponentId id) {
 }
 
 void World::remove_raw(Entity e, ComponentId id) {
-    VICTUS_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
+    GAMUT_ASSERT(!iterating(), "structural change during iteration; use World::commands()");
     if (!alive(e)) return;
     Record& rec = records_[e.index];
     if (rec.archetype->column_index(id) < 0) return;
@@ -320,7 +320,7 @@ const std::vector<ComponentId>& World::components_of(Entity e) const {
 }
 
 Entity World::clone(Entity src) {
-    VICTUS_VERIFY(alive(src), "clone of a dead entity");
+    GAMUT_VERIFY(alive(src), "clone of a dead entity");
     Signature sig;
     for (const ComponentId id : records_[src.index].archetype->ids()) {
         if (ComponentRegistry::instance().info(id).copy_construct) sig.set(id);
@@ -374,4 +374,4 @@ WorldStats World::stats() const noexcept {
     return s;
 }
 
-} // namespace victus::ecs
+} // namespace gamut::ecs

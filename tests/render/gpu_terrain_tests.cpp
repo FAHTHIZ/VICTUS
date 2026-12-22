@@ -3,17 +3,17 @@
 // follow the splat map and edits re-upload only the touched chunks.
 #include <limits>
 #include "gpu_fixture.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/terrain/terrain.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <chrono>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::scene;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::scene;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 96, H = 64;
@@ -53,7 +53,7 @@ Frame draw(Scene& s, runtime::GpuAssetCache& cache, const render::RenderSettings
 } // namespace
 
 TEST_CASE("gpu: terrain chunks draw with splat-blended layer tints") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     // Flat field: layer 0 (red) for x < 0, layer 1 (green) for x > 0.
     auto hf_r = terrain::make_flat(65, 0.0f);
     REQUIRE(hf_r.ok());
@@ -107,7 +107,7 @@ TEST_CASE("gpu: terrain chunks draw with splat-blended layer tints") {
 }
 
 TEST_CASE("gpu: foliage draws its mesh renderer on the painted layer within the draw distance") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     // Layer 1 painted on the right half only: blue cubes scatter there and nowhere else.
     auto hf_r = terrain::make_flat(65, 0.0f);
     REQUIRE(hf_r.ok());
@@ -266,7 +266,7 @@ TEST_CASE("gpu: foliage draws its mesh renderer on the painted layer within the 
 // at a grazing angle mix LOD levels between neighbouring chunks; at every FOV the LOD frame must
 // not open a crack where the LOD 0 frame shows ground (skirts hide level mismatches).
 TEST_CASE("gpu: terrain chunk seams stay closed across FOV zoom and mixed LODs") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto hf_r = terrain::make_flat(129, 0.0f);
     REQUIRE(hf_r.ok());
     auto hf = std::make_shared<terrain::Heightfield>(std::move(*hf_r));

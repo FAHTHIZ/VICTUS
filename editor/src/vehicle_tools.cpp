@@ -3,7 +3,7 @@
 // imported car (wheel nodes named like "Wheel FL") into a VehicleComponent with VehicleWheel
 // children (physics::make_vehicle), a toggle for keyboard/gamepad driving, and a live readout
 // of speed, gear, engine rpm and wheel contacts in play mode.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -14,7 +14,7 @@
 #include <format>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -129,4 +129,4 @@ void Editor::draw_vehicle_section(Entity e) {
     ImGui::Spacing();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

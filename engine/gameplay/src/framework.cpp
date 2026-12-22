@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gameplay framework primitives (ADR-0094).
-#include "victus/gameplay/framework.hpp"
+#include "gamut/gameplay/framework.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@
 #include <format>
 #include <mutex>
 
-namespace victus::gameplay {
+namespace gamut::gameplay {
 
 using json::Value;
 
@@ -169,7 +169,7 @@ EventBus& bus(scene::Scene& scene) {
 std::uint64_t emit_event(scene::Scene& scene, std::string_view name, json::Value payload, Entity sender, Entity target) {
     EventBus& b = bus(scene);
     if (b.events.size() >= kMaxQueuedEvents) {
-        if (!b.warned) VICTUS_LOG_WARN("gameplay", "event queue full ({} events); dropping the oldest", kMaxQueuedEvents);
+        if (!b.warned) GAMUT_LOG_WARN("gameplay", "event queue full ({} events); dropping the oldest", kMaxQueuedEvents);
         b.warned = true;
         b.events.erase(b.events.begin());
         b.ticks.erase(b.ticks.begin());
@@ -253,7 +253,7 @@ std::optional<float> timer_remaining(scene::Scene& scene, Entity e, std::string_
 }
 
 void update_timers(scene::Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("gameplay.timers");
+    GAMUT_PROFILE_SCOPE("gameplay.timers");
     std::vector<std::pair<Entity, std::string>> fired;
     scene.world().each<TimersComponent>([&](Entity e, TimersComponent& c) {
         for (std::size_t i = 0; i < c.timers.size();) {
@@ -417,7 +417,7 @@ AttributesComponent* attributes(scene::Scene& scene, Entity e, bool create) {
             c->definition_hash = h;
             auto parsed = parse_attributes(set->definition);
             if (!parsed) {
-                VICTUS_LOG_WARN("gameplay", "entity '{}': AttributeSet: {}", scene.uuid(e).to_string(), parsed.error().message);
+                GAMUT_LOG_WARN("gameplay", "entity '{}': AttributeSet: {}", scene.uuid(e).to_string(), parsed.error().message);
             } else {
                 for (Attribute& a : *parsed) {
                     if (Attribute* x = find_attr(*c, a.name)) {
@@ -591,7 +591,7 @@ const ActiveEffect* find_effect(scene::Scene& scene, Entity e, std::string_view 
 }
 
 void update_attributes(scene::Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("gameplay.attributes");
+    GAMUT_PROFILE_SCOPE("gameplay.attributes");
     std::vector<Entity> list;
     scene.world().each<AttributeSetComponent>([&](Entity e, AttributeSetComponent&) { list.push_back(e); });
     scene.world().each<AttributesComponent>([&](Entity e, AttributesComponent&) {
@@ -1012,4 +1012,4 @@ void register_framework_components() {
     });
 }
 
-} // namespace victus::gameplay
+} // namespace gamut::gameplay

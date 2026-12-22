@@ -2,15 +2,15 @@
 // V.A.U.L.T. stage 1 (ADR-0087): AsyncLoader deduplicates requests, dispatches by priority under
 // a decode limit, hands payloads out under a byte budget and keeps failures until forgotten.
 #include "doctest.h"
-#include "victus/assets/async_loader.hpp"
+#include "gamut/assets/async_loader.hpp"
 
 #include <atomic>
 #include <map>
 #include <mutex>
 #include <thread>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 // A texture payload of `bytes` RGBA8 bytes (one mip).

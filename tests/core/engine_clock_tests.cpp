@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/engine_clock.hpp"
+#include "gamut/core/engine_clock.hpp"
 
 #include <stdexcept>
 
-using victus::core::EngineClock;
+using gamut::core::EngineClock;
 using Clock = EngineClock::Clock;
 
 TEST_CASE("engine clock: first advance only initializes") {

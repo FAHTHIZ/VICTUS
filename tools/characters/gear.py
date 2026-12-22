@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Modular equipment for the VICTUS starter characters (docs/CHARACTERS.md#equipment, ADR-0185).
+"""Modular equipment for the Gamut starter characters (docs/CHARACTERS.md#equipment, ADR-0185).
 
 Boots, gloves and the belt are shells grown from the surface they cover (the suit over the feet
 and waist, the bare skin over the hands): the covered region is cut out along planes, every vertex

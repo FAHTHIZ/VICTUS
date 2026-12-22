@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Bringing outside files into a project: drag and drop onto the Studio window, or Assets > Import.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/log.hpp"
-#include "victus/platform/platform.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/platform/platform.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 
@@ -61,7 +61,7 @@ std::string unsupported_reason(const sfs::path& p) {
     if (ext == ".aiff" || ext == ".aif" || ext == ".m4a" || ext == ".aac" || ext == ".wma")
         return std::format("{}: save it as WAV, OGG, MP3 or FLAC first.", p.filename().string());
     if (ext.empty()) return std::format("{}: files without an extension cannot be imported.", p.filename().string());
-    return std::format("{}: VICTUS does not use {} files.", p.filename().string(), ext);
+    return std::format("{}: Gamut does not use {} files.", p.filename().string(), ext);
 }
 
 // A free name in `dir`: "robot.glb", then "robot 2.glb", "robot 3.glb"...
@@ -276,4 +276,4 @@ void Editor::open_import_dialog() {
     });
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

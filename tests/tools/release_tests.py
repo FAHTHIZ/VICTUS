@@ -47,15 +47,15 @@ CHANGELOG = """# Changelog
 def fake_root(tmp: Path, version: str = "0.3.0", changelog: str = CHANGELOG) -> Path:
     root = tmp / "src"
     root.mkdir()
-    (root / "CMakeLists.txt").write_text(f"cmake_minimum_required(VERSION 3.24)\nproject(VICTUS VERSION {version} LANGUAGES C CXX)\n")
+    (root / "CMakeLists.txt").write_text(f"cmake_minimum_required(VERSION 3.24)\nproject(Gamut VERSION {version} LANGUAGES C CXX)\n")
     (root / "CHANGELOG.md").write_text(changelog)
     (root / "LICENSE").write_text("license\n")
     (root / "README.md").write_text("readme\n")
     (root / "docs").mkdir()
     (root / "docs" / "USER_GUIDE.md").write_text("guide\n")
-    (root / "samples" / "arena" / ".victus").mkdir(parents=True)
-    (root / "samples" / "arena" / "victus.project").write_text("{}\n")
-    (root / "samples" / "arena" / ".victus" / "cache.bin").write_text("cache\n")
+    (root / "samples" / "arena" / ".gamut").mkdir(parents=True)
+    (root / "samples" / "arena" / "gamut.project").write_text("{}\n")
+    (root / "samples" / "arena" / ".gamut" / "cache.bin").write_text("cache\n")
     (root / "third_party" / "makehuman").mkdir(parents=True)
     (root / "third_party" / "makehuman" / "base.obj.gz").write_bytes(b"obj")
     (root / "third_party" / "makehuman" / "LICENSE.ASSETS.md").write_text("CC0\n")
@@ -64,7 +64,7 @@ def fake_root(tmp: Path, version: str = "0.3.0", changelog: str = CHANGELOG) -> 
 
 class VersionTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="victus_release_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="gamut_release_"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -114,7 +114,7 @@ class VersionTests(unittest.TestCase):
                      "needs a Linux C compiler and objcopy")
 class PackageTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="victus_package_"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="gamut_package_"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -132,19 +132,19 @@ class PackageTests(unittest.TestCase):
 
     def test_package_splits_symbols(self):
         root = fake_root(self.tmp)
-        build = self.build_fake(["victus", "victus_player"])
-        original_id = symbolize.elf_build_id(str(build / "bin" / "victus"))
+        build = self.build_fake(["gamut", "gamut_player"])
+        original_id = symbolize.elf_build_id(str(build / "bin" / "gamut"))
         self.assertTrue(original_id)
         out = self.tmp / "dist"
         out.mkdir()
-        with self.assertRaisesRegex(release.ReleaseError, "victus_editor not found"):
+        with self.assertRaisesRegex(release.ReleaseError, "gamut_editor not found"):
             release.package(build, "RelWithDebInfo", "0.3.0", "linux-x86_64", out, release.EXECUTABLES, True, root)
         made = release.package(build, "RelWithDebInfo", "0.3.0", "linux-x86_64", out, release.EXECUTABLES, False, root)
-        self.assertEqual([m.name for m in made], ["victus-0.3.0-linux-x86_64.tar.gz", "victus-0.3.0-linux-x86_64-symbols.tar.gz"])
+        self.assertEqual([m.name for m in made], ["gamut-0.3.0-linux-x86_64.tar.gz", "gamut-0.3.0-linux-x86_64-symbols.tar.gz"])
 
-        stage = out / "victus-0.3.0-linux-x86_64"
-        syms = out / "victus-0.3.0-linux-x86_64-symbols"
-        exe = stage / "bin" / "victus"
+        stage = out / "gamut-0.3.0-linux-x86_64"
+        syms = out / "gamut-0.3.0-linux-x86_64-symbols"
+        exe = stage / "bin" / "gamut"
         self.assertTrue(os.access(exe, os.X_OK))
         self.assertEqual(subprocess.run([str(exe)], capture_output=True, text=True).stdout, "42\n")  # still runs
         sections = subprocess.run(["objdump", "-h", str(exe)], capture_output=True, text=True).stdout if shutil.which("objdump") else ""
@@ -155,19 +155,19 @@ class PackageTests(unittest.TestCase):
         debug = syms / ".build-id" / original_id[:2] / (original_id[2:] + ".debug")
         self.assertTrue(debug.is_file())
         self.assertEqual(symbolize.elf_build_id(str(debug)), original_id)
-        self.assertFalse((syms / "victus.debug").exists())  # one copy only
-        self.assertIn(f"{original_id[2:]}.debug (victus)", (syms / "README.txt").read_text())
+        self.assertFalse((syms / "gamut.debug").exists())  # one copy only
+        self.assertIn(f"{original_id[2:]}.debug (gamut)", (syms / "README.txt").read_text())
 
         for f in ["LICENSE", "README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.txt", "docs/USER_GUIDE.md",
-                  "samples/arena/victus.project", "RELEASE_NOTES.md", "bin/victus_player",
+                  "samples/arena/gamut.project", "RELEASE_NOTES.md", "bin/gamut_player",
                   "data/makehuman/base.obj.gz", "data/makehuman/LICENSE.ASSETS.md"]:
             self.assertTrue((stage / f).is_file(), f)
-        self.assertFalse((stage / "samples" / "arena" / ".victus").exists())
+        self.assertFalse((stage / "samples" / "arena" / ".gamut").exists())
         self.assertIn("- crash reports", (stage / "RELEASE_NOTES.md").read_text())
 
         with tarfile.open(made[0]) as t:
             names = t.getnames()
-        self.assertIn("victus-0.3.0-linux-x86_64/bin/victus", names)
+        self.assertIn("gamut-0.3.0-linux-x86_64/bin/gamut", names)
         sums = (out / "SHA256SUMS.txt").read_text().splitlines()
         self.assertEqual(len(sums), 2)
         for line in sums:
@@ -176,12 +176,12 @@ class PackageTests(unittest.TestCase):
 
         # The symbolizer finds the split debug file by build-id and refuses a mismatched one.
         cache: dict = {}
-        found, _ = symbolize.find_symbols("/gone/victus", original_id, [str(syms)], cache)
+        found, _ = symbolize.find_symbols("/gone/gamut", original_id, [str(syms)], cache)
         self.assertEqual(found, str(debug))
         other = self.tmp / "other_symbols"
         other.mkdir()
-        shutil.copy2(debug, other / "victus.debug")  # right name, wrong build
-        found, why = symbolize.find_symbols("/gone/victus", "00" * 20, [str(other)], {})
+        shutil.copy2(debug, other / "gamut.debug")  # right name, wrong build
+        found, why = symbolize.find_symbols("/gone/gamut", "00" * 20, [str(other)], {})
         self.assertIsNone(found)
         self.assertIn("mismatch", why)
 

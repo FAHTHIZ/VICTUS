@@ -3,17 +3,17 @@
 // the analytic solution for a uniform medium, sun shadowing (light shafts), local light glow, fog
 // volumes, temporal reprojection, quality gating and the Environment / FogVolume components.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -105,7 +105,7 @@ DirectionalLight no_sun() {
 } // namespace
 
 TEST_CASE("gpu volumetric fog: a uniform medium matches the analytic in-scattering and transmittance") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -150,7 +150,7 @@ TEST_CASE("gpu volumetric fog: a uniform medium matches the analytic in-scatteri
 }
 
 TEST_CASE("gpu volumetric fog: height falloff thins the fog above its base height") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -166,7 +166,7 @@ TEST_CASE("gpu volumetric fog: height falloff thins the fog above its base heigh
 }
 
 TEST_CASE("gpu volumetric fog: sun light scatters only where the shadow map sees the sun") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -204,7 +204,7 @@ TEST_CASE("gpu volumetric fog: sun light scatters only where the shadow map sees
 }
 
 TEST_CASE("gpu volumetric fog: local lights glow through the fog") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -239,7 +239,7 @@ TEST_CASE("gpu volumetric fog: local lights glow through the fog") {
 }
 
 TEST_CASE("gpu volumetric fog: fog volumes add density inside their box") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -279,7 +279,7 @@ TEST_CASE("gpu volumetric fog: fog volumes add density inside their box") {
 }
 
 TEST_CASE("gpu volumetric fog: temporal reprojection converges to the unfiltered result") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -301,7 +301,7 @@ TEST_CASE("gpu volumetric fog: temporal reprojection converges to the unfiltered
 }
 
 TEST_CASE("gpu volumetric fog: Environment and FogVolume components through runtime extraction") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     auto sr = SceneRenderer::create(ctx);
@@ -361,7 +361,7 @@ TEST_CASE("gpu volumetric fog: Environment and FogVolume components through runt
 }
 
 TEST_CASE("gpu volumetric fog: blended surfaces and particles take the fog in front of them") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -413,7 +413,7 @@ TEST_CASE("gpu volumetric fog: blended surfaces and particles take the fog in fr
 }
 
 TEST_CASE("gpu volumetric fog: self-shadowing dims sun light under a dense fog layer (ADR-0186)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -467,7 +467,7 @@ TEST_CASE("gpu volumetric fog: self-shadowing dims sun light under a dense fog l
 }
 
 TEST_CASE("gpu volumetric fog: noise breaks the fog into drifting patches with the same mean (ADR-0186)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -524,7 +524,7 @@ TEST_CASE("gpu volumetric fog: noise breaks the fog into drifting patches with t
 }
 
 TEST_CASE("gpu volumetric fog: spot light cookies shape the light shafts (ADR-0195)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

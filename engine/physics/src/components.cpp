@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <mutex>
 
-namespace victus::physics {
+namespace gamut::physics {
 
 void register_components() {
     static std::once_flag once;
@@ -234,4 +234,4 @@ void register_components() {
     });
 }
 
-} // namespace victus::physics
+} // namespace gamut::physics

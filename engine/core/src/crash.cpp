@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Crash reports and diagnostic sessions (ADR-0072). See victus/core/crash.hpp.
-#include "victus/core/crash.hpp"
-#include "victus/core/assert.hpp"
-#include "victus/core/build_info.hpp"
-#include "victus/core/log.hpp"
+// Crash reports and diagnostic sessions (ADR-0072). See gamut/core/crash.hpp.
+#include "gamut/core/crash.hpp"
+#include "gamut/core/assert.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/log.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -36,16 +36,16 @@
 #include <dlfcn.h>
 #if (defined(__GLIBC__) || defined(__APPLE__)) && !defined(__ANDROID__)
 #include <execinfo.h>
-#define VICTUS_HAVE_EXECINFO 1
+#define GAMUT_HAVE_EXECINFO 1
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <elf.h>
 #include <link.h>
-#define VICTUS_HAVE_BUILD_ID 1
+#define GAMUT_HAVE_BUILD_ID 1
 #endif
 #endif
 
-namespace victus::crash {
+namespace gamut::crash {
 
 namespace {
 
@@ -58,7 +58,7 @@ constexpr std::size_t kCrumbLen = 256;
 constexpr int kMaxFrames = 64;
 
 char g_crash_dir[kPathMax] = {0};
-char g_app[64] = "victus";
+char g_app[64] = "gamut";
 char g_header[2048] = {0}; // version/build/platform lines, formatted at install
 std::time_t g_start = 0;
 std::atomic<bool> g_in_fatal{false};
@@ -69,7 +69,7 @@ char g_exe[kPathMax] = {0}; // absolute executable path (dladdr may report argv[
 char g_crumbs[kCrumbs][kCrumbLen];
 std::atomic<std::uint64_t> g_crumb_next{0};
 
-#if defined(VICTUS_HAVE_BUILD_ID)
+#if defined(GAMUT_HAVE_BUILD_ID)
 struct ModuleId {
     std::uintptr_t base;
     char id[41];
@@ -188,7 +188,7 @@ void put_frames(Out& o, void* const* frames, int count) {
                 o.put(info.dli_sname);
                 o.put(")");
             }
-#if defined(VICTUS_HAVE_BUILD_ID)
+#if defined(GAMUT_HAVE_BUILD_ID)
             for (std::size_t m = 0; m < g_module_count; ++m)
                 if (g_modules[m].base == reinterpret_cast<std::uintptr_t>(info.dli_fbase)) {
                     o.put(" [build-id ");
@@ -212,7 +212,7 @@ void put_crumbs(Out& o) {
 }
 
 int capture_frames(void** frames, int max) {
-#if defined(VICTUS_HAVE_EXECINFO)
+#if defined(GAMUT_HAVE_EXECINFO)
     return backtrace(frames, max);
 #elif defined(_WIN32)
     return static_cast<int>(CaptureStackBackTrace(0, static_cast<DWORD>(max), frames, nullptr));
@@ -239,7 +239,7 @@ bool write_fatal(const char* reason, std::uintptr_t fault_address, bool has_faul
     path.put(".txt");
 
     Out o{g_report, sizeof g_report};
-    o.put("VICTUS crash report\nformat: 1\nreason: ");
+    o.put("Gamut crash report\nformat: 1\nreason: ");
     o.put(reason);
     o.put("\n");
     if (has_fault_address) {
@@ -281,7 +281,7 @@ bool write_fatal(const char* reason, std::uintptr_t fault_address, bool has_faul
 
 void announce(const char* what, bool written) {
     Out o{g_report, sizeof g_report};
-    o.put("VICTUS fatal ");
+    o.put("Gamut fatal ");
     o.put(what);
     if (written) {
         o.put("; crash report written to ");
@@ -309,7 +309,7 @@ const char* signal_name(int sig) {
 }
 
 #if defined(_WIN32)
-extern "C" void victus_fatal_signal(int sig) {
+extern "C" void gamut_fatal_signal(int sig) {
     if (g_in_fatal.exchange(true)) std::_Exit(128 + sig);
     void* frames[kMaxFrames];
     const int n = capture_frames(frames, kMaxFrames);
@@ -374,7 +374,7 @@ const char* safe_cpp_exception_reason(const EXCEPTION_RECORD& r) {
 #endif
 }
 
-LONG WINAPI victus_unhandled_exception(EXCEPTION_POINTERS* ep) {
+LONG WINAPI gamut_unhandled_exception(EXCEPTION_POINTERS* ep) {
     if (g_in_fatal.exchange(true)) return EXCEPTION_EXECUTE_HANDLER;
     const DWORD code = ep && ep->ExceptionRecord ? ep->ExceptionRecord->ExceptionCode : 0;
     const char* cpp = code == kMsvcCppException ? safe_cpp_exception_reason(*ep->ExceptionRecord) : nullptr;
@@ -400,7 +400,7 @@ LONG WINAPI victus_unhandled_exception(EXCEPTION_POINTERS* ep) {
 #else
 alignas(16) char g_alt_stack[64 * 1024];
 
-extern "C" void victus_fatal_signal(int sig, siginfo_t* info, void*) {
+extern "C" void gamut_fatal_signal(int sig, siginfo_t* info, void*) {
     if (g_in_fatal.exchange(true)) {
         ::signal(sig, SIG_DFL);
         ::raise(sig);
@@ -417,7 +417,7 @@ extern "C" void victus_fatal_signal(int sig, siginfo_t* info, void*) {
 }
 #endif
 
-[[noreturn]] void victus_terminate() {
+[[noreturn]] void gamut_terminate() {
     std::string what = "std::terminate";
     if (auto ep = std::current_exception()) {
         try {
@@ -497,7 +497,7 @@ std::string safe_app(std::string_view app) {
     std::string out;
     for (char c : app)
         out.push_back((std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-') ? c : '_');
-    if (out.empty()) out = "victus";
+    if (out.empty()) out = "gamut";
     if (out.size() > 48) out.resize(48);
     return out;
 }
@@ -557,7 +557,7 @@ void prune(const fs::Path& dir, std::string_view prefix, std::string_view ext, s
 } // namespace
 
 fs::Path default_directory() {
-    if (const char* env = std::getenv("VICTUS_DIAGNOSTICS_DIR"); env && *env) return fs::Path(env);
+    if (const char* env = std::getenv("GAMUT_DIAGNOSTICS_DIR"); env && *env) return fs::Path(env);
     return fs::user_data_dir() / "diagnostics";
 }
 
@@ -570,15 +570,15 @@ void install_handlers(const fs::Path& directory, std::string_view app) {
     format_header();
     std::snprintf(g_exe, sizeof g_exe, "%s", fs::executable_path().string().c_str());
     if (!g_start) g_start = std::time(nullptr);
-#if defined(VICTUS_HAVE_BUILD_ID)
+#if defined(GAMUT_HAVE_BUILD_ID)
     g_module_count = 0;
     dl_iterate_phdr(collect_build_id, nullptr);
 #endif
     void* warm[2];
     (void)capture_frames(warm, 2); // loads the unwinder now, not inside a signal handler
 #if defined(_WIN32)
-    for (int sig : {SIGSEGV, SIGABRT, SIGFPE, SIGILL}) std::signal(sig, victus_fatal_signal);
-    SetUnhandledExceptionFilter(victus_unhandled_exception);
+    for (int sig : {SIGSEGV, SIGABRT, SIGFPE, SIGILL}) std::signal(sig, gamut_fatal_signal);
+    SetUnhandledExceptionFilter(gamut_unhandled_exception);
     // No "abort() has been called" dialog or Windows Error Reporting prompt: the report is ours.
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
@@ -588,13 +588,13 @@ void install_handlers(const fs::Path& directory, std::string_view app) {
     ss.ss_size = sizeof g_alt_stack;
     sigaltstack(&ss, nullptr);
     struct sigaction sa {};
-    sa.sa_sigaction = victus_fatal_signal;
+    sa.sa_sigaction = gamut_fatal_signal;
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
     sigemptyset(&sa.sa_mask);
     for (int sig : {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS}) sigaction(sig, &sa, nullptr);
 #endif
     g_in_fatal.store(false);
-    std::set_terminate(victus_terminate);
+    std::set_terminate(gamut_terminate);
 }
 
 Result<fs::Path> write_report(std::string_view reason) {
@@ -626,8 +626,8 @@ bool trigger(std::string_view kind) {
         return true;
     }
     if (kind == "abort") std::abort();
-    if (kind == "terminate") throw std::runtime_error("victus crash test");
-    if (kind == "assert") VICTUS_VERIFY(kind.empty(), "victus crash test");
+    if (kind == "terminate") throw std::runtime_error("gamut crash test");
+    if (kind == "assert") GAMUT_VERIFY(kind.empty(), "gamut crash test");
     return false;
 }
 
@@ -702,9 +702,9 @@ Result<std::unique_ptr<Session>> Session::start(Options options) {
         }
         prune(s->dir_ / "logs", app + "-", ".log", std::max<std::size_t>(options.keep_logs, 1));
     }
-    VICTUS_LOG_INFO("diagnostics", "{} {} ({}) on {} {}, {} build; diagnostics in {}", app, build::version(), build::git_revision(),
+    GAMUT_LOG_INFO("diagnostics", "{} {} ({}) on {} {}, {} build; diagnostics in {}", app, build::version(), build::git_revision(),
                     build::platform(), build::architecture(), build::build_type(), s->dir_.string());
-    if (s->previous_unclean_) VICTUS_LOG_WARN("diagnostics", "the previous {} session ended unexpectedly", app);
+    if (s->previous_unclean_) GAMUT_LOG_WARN("diagnostics", "the previous {} session ended unexpectedly", app);
     return s;
 }
 
@@ -715,4 +715,4 @@ Session::~Session() {
     if (crumbs_) log::logger().remove_sink(crumbs_);
 }
 
-} // namespace victus::crash
+} // namespace gamut::crash

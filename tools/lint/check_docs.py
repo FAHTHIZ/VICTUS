@@ -10,7 +10,7 @@
    duplicates (cite those with their topic).
 4. Every relative Markdown link in the top-level and docs/ Markdown files points at a file that exists.
 5. docs/SCRIPT_REFERENCE.md documents every symbol of the newest Luau API snapshot
-   (engine/script/api/victus_script_api_*.json) and names no symbol the snapshot lacks.
+   (engine/script/api/gamut_script_api_*.json) and names no symbol the snapshot lacks.
 
 Usage: check_docs.py [repo_root]. Exits 1 and lists every problem when a check fails.
 """
@@ -86,7 +86,7 @@ def api_version(path: Path) -> tuple[int, ...]:
 
 
 def check_script_reference(root: Path) -> list[str]:
-    snapshots = sorted((root / "engine/script/api").glob("victus_script_api_*.json"), key=api_version)
+    snapshots = sorted((root / "engine/script/api").glob("gamut_script_api_*.json"), key=api_version)
     reference = root / "docs/SCRIPT_REFERENCE.md"
     if not snapshots:
         return []

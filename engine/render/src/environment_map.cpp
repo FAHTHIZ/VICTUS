@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/environment_map.hpp"
+#include "gamut/render/environment_map.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -10,7 +10,7 @@
 #include <format>
 #include <vector>
 
-namespace victus::render {
+namespace gamut::render {
 using namespace math;
 
 namespace {
@@ -48,7 +48,7 @@ Vec2 equirect_uv(Vec3 d) noexcept {
 }
 
 SphericalHarmonics9 SphericalHarmonics9::project(const ImageF& img) {
-    VICTUS_PROFILE_SCOPE("SphericalHarmonics9::project");
+    GAMUT_PROFILE_SCOPE("SphericalHarmonics9::project");
     SphericalHarmonics9 out;
     if (img.empty() || img.width == 0 || img.height == 0) return out;
     // Projection is a smooth integral: a 256x128 version is exact to well below 8-bit precision.
@@ -77,7 +77,7 @@ SphericalHarmonics9 SphericalHarmonics9::project(const ImageF& img) {
 }
 
 ExtractedSun extract_sun(ImageF& img, float min_peak_ratio) {
-    VICTUS_PROFILE_SCOPE("extract_sun");
+    GAMUT_PROFILE_SCOPE("extract_sun");
     ExtractedSun out;
     const std::size_t n = std::size_t{img.width} * img.height;
     if (img.width == 0 || img.height == 0 || img.pixels.size() < n * 4) return out;
@@ -146,7 +146,7 @@ Result<std::unique_ptr<EnvironmentMap>> EnvironmentMap::create(GpuContext& ctx, 
 Result<std::unique_ptr<EnvironmentMap>> EnvironmentMap::create(GpuContext& ctx, const ImageF& equirect,
                                                                const SphericalHarmonics9& sh,
                                                                const EnvironmentBakeSettings& settings) {
-    VICTUS_PROFILE_SCOPE("EnvironmentMap::create");
+    GAMUT_PROFILE_SCOPE("EnvironmentMap::create");
     if (equirect.empty() || equirect.width == 0 || equirect.height == 0 ||
         equirect.pixels.size() < std::size_t{equirect.width} * equirect.height * 4)
         return make_error(ErrorCode::InvalidArgument, "environment map: empty or malformed equirect image");
@@ -262,7 +262,7 @@ Result<std::unique_ptr<EnvironmentMap>> EnvironmentMap::create(GpuContext& ctx, 
     dev.destroy(*eq);
     dev.destroy(*source);
     if (!status) return std::move(status).error();
-    VICTUS_LOG_INFO("render", "environment map baked: {}x{} equirect -> {}^2 cube, {} mips, {} samples", src.width, src.height,
+    GAMUT_LOG_INFO("render", "environment map baked: {}x{} equirect -> {}^2 cube, {} mips, {} samples", src.width, src.height,
                     size, mips, samples);
     return env;
 }
@@ -271,4 +271,4 @@ EnvironmentMap::~EnvironmentMap() {
     if (cube_) ctx_.device().destroy(cube_);
 }
 
-} // namespace victus::render
+} // namespace gamut::render

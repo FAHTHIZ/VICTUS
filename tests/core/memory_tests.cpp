@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/memory.hpp"
+#include "gamut/core/memory.hpp"
 
 #include <cstdint>
 #include <set>
 
-using namespace victus::memory;
+using namespace gamut::memory;
 
 TEST_CASE("arena: alignment, growth and reset") {
     LinearArena arena(1024);

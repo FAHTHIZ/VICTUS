@@ -1,10 +1,10 @@
 {
-  "title": "Your first 3D game in VICTUS",
+  "title": "Your first 3D game in Gamut",
   "template": "3d",
   "voice": "charon",
   "poster": 57.5,
   "segments": [
-    {"text": "Welcome back to VICTUS. This time we will build a small 3D adventure, from an empty scene, in about a minute and a half. Still no code.",
+    {"text": "Welcome back to Gamut. This time we will build a small 3D adventure, from an empty scene, in about a minute and a half. Still no code.",
      "actions": [[0, "lesson 3d"]]},
     {"text": "The Getting Started panel has the same seven steps as the 2D lesson. The orange button does each step for you, and every step ticks itself off the moment the Studio sees it done.",
      "actions": []},

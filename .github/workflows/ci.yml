@@ -1,4 +1,4 @@
-name: VICTUS CI
+name: Gamut CI
 on:
   push:
     branches: [main]
@@ -64,16 +64,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Pins, hashes and license table match cmake/VictusDependencies.cmake
-        run: python3 tools/deps/victus_deps.py check
+      - name: Pins, hashes and license table match cmake/GamutDependencies.cmake
+        run: python3 tools/deps/gamut_deps.py check
       - name: Known vulnerabilities (OSV)
-        run: python3 tools/deps/victus_deps.py osv
+        run: python3 tools/deps/gamut_deps.py osv
       - name: CycloneDX SBOM
-        run: python3 tools/deps/victus_deps.py sbom --out victus-sbom.cdx.json
+        run: python3 tools/deps/gamut_deps.py sbom --out gamut-sbom.cdx.json
       - uses: actions/upload-artifact@v4
         with:
           name: sbom
-          path: victus-sbom.cdx.json
+          path: gamut-sbom.cdx.json
 
   clang-tidy:
     runs-on: ubuntu-latest
@@ -85,7 +85,7 @@ jobs:
       - name: Configure (compile database only)
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DVICTUS_BUILD_BENCHMARKS=OFF -DVICTUS_BUILD_SAMPLES=OFF
+            -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF
         # No build step: every header the analysed sources include (SDL_revision.h, build info,
         # embedded fonts and notices) is generated at configure time.
       - name: clang-tidy
@@ -119,7 +119,7 @@ jobs:
         run: |
           launcher=()
           if [ "$RUNNER_OS" != "Windows" ]; then launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache); fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DVICTUS_BUILD_TESTS=ON -DVICTUS_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DGAMUT_BUILD_TESTS=ON -DGAMUT_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
       - name: Build
         shell: bash
         run: |
@@ -133,15 +133,15 @@ jobs:
         shell: bash
         run: |
           # Linux runners have Mesa lavapipe (software Vulkan): GPU tests must run there.
-          if [ "$RUNNER_OS" = "Linux" ]; then export VICTUS_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then export GAMUT_REQUIRE_GPU=1 SDL_VIDEO_DRIVER=offscreen; fi
           # Two test binaries at a time: the three GPU/Studio suites alone took 20 of the 27 serial
           # minutes on Linux Release. Frame-time gates stay RUN_SERIAL (tests/CMakeLists.txt).
           ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure --parallel 2
       - name: GPU backend report
         shell: bash
         run: |
-          exe=build/bin/victus_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/victus_gpu_tests
-          "$exe" | grep '\[victus\]' || true
+          exe=build/bin/gamut_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/gamut_gpu_tests
+          "$exe" | grep '\[gamut\]' || true
       - name: GPU tests on Direct3D 12 (WARP)
         if: runner.os == 'Windows'
         # ADR-0466: Windows runners have no GPU, but DXGI enumerates the WARP software adapter, so
@@ -151,8 +151,8 @@ jobs:
         timeout-minutes: 25
         shell: bash
         run: |
-          exe=build/bin/victus_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/victus_gpu_tests
-          VICTUS_GPU_DRIVER=direct3d12 VICTUS_REQUIRE_GPU=1 "$exe"
+          exe=build/bin/gamut_gpu_tests; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/gamut_gpu_tests
+          GAMUT_GPU_DRIVER=direct3d12 GAMUT_REQUIRE_GPU=1 "$exe"
       - name: GPU tests on Vulkan (Mesa lavapipe for Windows)
         if: runner.os == 'Windows'
         # Plan item 5: Windows runners have no Vulkan driver, so lavapipe from mesa-dist-win
@@ -172,26 +172,26 @@ jobs:
           7z x -y mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json > /dev/null
           7z e -y vulkanrt.zip VulkanRT-X64-1.4.335.0-Components/x64/vulkan-1.dll VulkanRT-X64-1.4.335.0-Components/x64/vulkaninfo.exe > /dev/null
           cd ../..
-          exe=build/bin/victus_gpu_tests.exe; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/victus_gpu_tests.exe
+          exe=build/bin/gamut_gpu_tests.exe; [ -f "$exe" ] || exe=build/bin/${{ matrix.build_type }}/gamut_gpu_tests.exe
           cp build/lavapipe/vulkan-1.dll "$(dirname "$exe")/"
           export VK_DRIVER_FILES="$(cygpath -w "$PWD/build/lavapipe/x64/lvp_icd.x86_64.json")"
           export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
           ./build/lavapipe/vulkaninfo.exe --summary || true
-          VICTUS_GPU_DRIVER=vulkan VICTUS_REQUIRE_GPU=1 "$exe"
+          GAMUT_GPU_DRIVER=vulkan GAMUT_REQUIRE_GPU=1 "$exe"
       - name: GPU tests on OpenGL ES
         if: runner.os == 'Linux'
         # ADR-0144: the whole GPU suite on the GLES backend (Mesa llvmpipe); compute tests skip.
-        run: VICTUS_REQUIRE_GPU=1 VICTUS_GPU_DRIVER=gles SDL_VIDEO_DRIVER=offscreen ./build/bin/victus_gpu_tests
+        run: GAMUT_REQUIRE_GPU=1 GAMUT_GPU_DRIVER=gles SDL_VIDEO_DRIVER=offscreen ./build/bin/gamut_gpu_tests
       - name: Windowed swapchain smoke test
         if: runner.os == 'Linux'
-        run: xvfb-run -a ./build/bin/victus_render_showcase --frames 20 --screenshot build/showcase.png --width 640 --height 360
+        run: xvfb-run -a ./build/bin/gamut_render_showcase --frames 20 --screenshot build/showcase.png --width 640 --height 360
       - name: Editor and player smoke test
         if: runner.os == 'Linux'
         run: |
-          ./build/bin/victus new build/smoke3d --template 3d
-          xvfb-run -a ./build/bin/victus_editor build/smoke3d --data-dir build/editor-data --frames 30 --width 1280 --height 720 --screenshot build/editor.png
-          xvfb-run -a ./build/bin/victus run build/smoke3d --frames 30 --screenshot build/player.png
-          VICTUS_GPU_DRIVER=gles xvfb-run -a ./build/bin/victus run build/smoke3d --frames 30 --screenshot build/player_gles.png
+          ./build/bin/gamut new build/smoke3d --template 3d
+          xvfb-run -a ./build/bin/gamut_editor build/smoke3d --data-dir build/editor-data --frames 30 --width 1280 --height 720 --screenshot build/editor.png
+          xvfb-run -a ./build/bin/gamut run build/smoke3d --frames 30 --screenshot build/player.png
+          GAMUT_GPU_DRIVER=gles xvfb-run -a ./build/bin/gamut run build/smoke3d --frames 30 --screenshot build/player_gles.png
       - name: Upload rendered images
         if: always()
         uses: actions/upload-artifact@v4
@@ -228,14 +228,14 @@ jobs:
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.14206865"
       - name: Host CLI (exports the game)
         run: |
-          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_BUILD_TESTS=OFF -DVICTUS_BUILD_SAMPLES=OFF -DVICTUS_BUILD_BENCHMARKS=OFF
-          cmake --build build-host --target victus_cli --parallel
+          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=OFF -DGAMUT_BUILD_SAMPLES=OFF -DGAMUT_BUILD_BENCHMARKS=OFF
+          cmake --build build-host --target gamut_cli --parallel
       - name: Export the 3D template
         run: |
-          build-host/bin/victus new build-host/android3d --template 3d --name "Android 3D"
-          build-host/bin/victus export build-host/android3d --out build-host/android3d-export --name android3d --target android
+          build-host/bin/gamut new build-host/android3d --template 3d --name "Android 3D"
+          build-host/bin/gamut export build-host/android3d --out build-host/android3d-export --name android3d --target android
       - name: Build the APK
-        run: gradle -p platforms/android assembleDebug -Pvictus.game=$PWD/build-host/android3d-export -Pvictus.appName="VICTUS 3D"
+        run: gradle -p platforms/android assembleDebug -Pgamut.game=$PWD/build-host/android3d-export -Pgamut.appName="Gamut 3D"
       - name: Check the APK
         run: tools/android/check_apk.sh platforms/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload the APK
@@ -271,32 +271,32 @@ jobs:
           restore-keys: ccache-sdl-preview-${{ matrix.os }}-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_SDL_PREVIEW=ON -DVICTUS_BUILD_TESTS=ON \
-            -DVICTUS_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_SDL_PREVIEW=ON -DGAMUT_BUILD_TESTS=ON \
+            -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           ccache -z
-          cmake --build build --parallel --target victus_gpu_tests victus
+          cmake --build build --parallel --target gamut_gpu_tests gamut
           ccache -s
       - name: GPU tests (SDL 3.6 preview)
         run: |
-          export VICTUS_SYSTEM_FONTS=0
+          export GAMUT_SYSTEM_FONTS=0
           if [ "$RUNNER_OS" = "Linux" ]; then
-            export VICTUS_REQUIRE_GPU=1 VICTUS_REQUIRE_GPU_TIMING=1 SDL_VIDEO_DRIVER=offscreen
-            ./build/bin/victus_gpu_tests
+            export GAMUT_REQUIRE_GPU=1 GAMUT_REQUIRE_GPU_TIMING=1 SDL_VIDEO_DRIVER=offscreen
+            ./build/bin/gamut_gpu_tests
           else
-            ./build/bin/victus_gpu_tests -tc="rhi gpu timing*" -s | grep -E "MESSAGE|test cases|Status" || true
-            ./build/bin/victus_gpu_tests -tc="rhi gpu timing*"
+            ./build/bin/gamut_gpu_tests -tc="rhi gpu timing*" -s | grep -E "MESSAGE|test cases|Status" || true
+            ./build/bin/gamut_gpu_tests -tc="rhi gpu timing*"
           fi
-      - name: Per-pass GPU times in victus run --profile
+      - name: Per-pass GPU times in gamut run --profile
         if: runner.os == 'Linux'
         run: |
-          SDL_VIDEO_DRIVER=offscreen VICTUS_SYSTEM_FONTS=0 ./build/bin/victus run samples/arena --frames 60 --width 640 \
+          SDL_VIDEO_DRIVER=offscreen GAMUT_SYSTEM_FONTS=0 ./build/bin/gamut run samples/arena --frames 60 --width 640 \
             --height 360 --quality medium --no-hot-reload --profile profile.json
           python3 -c "import json; g = json.load(open('profile.json'))['gpu']; assert g['frames'] > 0 and g['passes'], g; print({p['name']: round(p['mean_ms'], 3) for p in g['passes']})"
 
   headless:
-    # VICTUS_WITH_GRAPHICS=OFF must build the headless core (TECHNOLOGY_DECISIONS) on a machine
+    # GAMUT_WITH_GRAPHICS=OFF must build the headless core (TECHNOLOGY_DECISIONS) on a machine
     # with no X11, Wayland or audio headers: only a compiler and Ninja are installed here.
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -312,8 +312,8 @@ jobs:
           restore-keys: ccache-headless-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_WITH_GRAPHICS=OFF -DVICTUS_BUILD_TESTS=ON \
-            -DVICTUS_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_WITH_GRAPHICS=OFF -DGAMUT_BUILD_TESTS=ON \
+            -DGAMUT_WARNINGS_AS_ERRORS=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           ccache -z
@@ -342,7 +342,7 @@ jobs:
           restore-keys: ccache-sanitize-${{ matrix.sanitize == 'thread' && 'tsan' || 'asan-ubsan' }}-
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DVICTUS_SANITIZE=${{ matrix.sanitize }} -DVICTUS_BUILD_BENCHMARKS=OFF -DVICTUS_BUILD_SAMPLES=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGAMUT_SANITIZE=${{ matrix.sanitize }} -DGAMUT_BUILD_BENCHMARKS=OFF -DGAMUT_BUILD_SAMPLES=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
@@ -352,9 +352,9 @@ jobs:
       - name: Test
         run: |
           # The Mesa driver itself is not sanitizer-instrumented; GPU tests run in the main matrix.
-          export VICTUS_NO_GPU=1
+          export GAMUT_NO_GPU=1
           # UBSan only prints by default; make every report fail the test that triggered it.
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          # The parser fuzz suite (victus_robustness_tests) runs 1 000 mutations per target here.
-          if [ "${{ matrix.sanitize }}" = "address,undefined" ]; then export VICTUS_FUZZ_ITERATIONS=1000; fi
+          # The parser fuzz suite (gamut_robustness_tests) runs 1 000 mutations per target here.
+          if [ "${{ matrix.sanitize }}" = "address,undefined" ]; then export GAMUT_FUZZ_ITERATIONS=1000; fi
           ctest --test-dir build --output-on-failure --parallel 2

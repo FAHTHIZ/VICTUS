@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/instantiate.hpp"
+#include "gamut/assets/instantiate.hpp"
 
-#include "victus/animation/animation.hpp"
+#include "gamut/animation/animation.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <vector>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 using scene::Entity;
 using scene::MeshRendererComponent;
@@ -78,4 +78,4 @@ Entity instantiate_model(scene::Scene& scene, const Uuid& model_uuid, const Cook
     return root;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

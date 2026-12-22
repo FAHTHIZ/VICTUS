@@ -3,13 +3,13 @@
 // (submit_and_wait) and therefore depend on the driver (lavapipe numbers are software rendering).
 #include "bench_harness.hpp"
 
-#include "victus/platform/platform.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/skinning.hpp"
-#include "victus/render/sprite_batch.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/skinning.hpp"
+#include "gamut/render/sprite_batch.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -19,8 +19,8 @@
 #include <vector>
 #include <cstdlib>
 
-using namespace victus;
-using namespace victus::math;
+using namespace gamut;
+using namespace gamut::math;
 
 int main(int argc, char** argv) {
     bench::Harness h(bench::parse_options(argc, argv));

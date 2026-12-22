@@ -2,17 +2,17 @@
 // Clustered forward lighting on the GPU: hundreds of point lights light only their own
 // neighbourhood, spot cones light inside and not outside, and scenes author spot lights.
 #include "gpu_fixture.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 192, H = 128;
@@ -55,7 +55,7 @@ int lum(std::uint32_t px) { return channel(px, 0) + channel(px, 1) + channel(px,
 } // namespace
 
 TEST_CASE("gpu: hundreds of clustered point lights light their own neighbourhood") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -102,7 +102,7 @@ TEST_CASE("gpu: hundreds of clustered point lights light their own neighbourhood
 }
 
 TEST_CASE("gpu: spot lights light inside the cone only") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -139,9 +139,9 @@ TEST_CASE("gpu: spot lights light inside the cone only") {
 }
 
 TEST_CASE("gpu: scenes author spot lights through LightComponent") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_spot_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_spot_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "assets");
     auto db = assets::AssetDatabase::open(project);
     REQUIRE(db.ok());
@@ -188,7 +188,7 @@ TEST_CASE("gpu: scenes author spot lights through LightComponent") {
 }
 
 TEST_CASE("gpu: the sky background can differ from the ambient terms") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -215,7 +215,7 @@ TEST_CASE("gpu: the sky background can differ from the ambient terms") {
 }
 
 TEST_CASE("gpu: shadow-only draws cast a shadow but are not drawn") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -281,7 +281,7 @@ int highlight_pixels(const std::vector<std::uint8_t>& img) {
 } // namespace
 
 TEST_CASE("gpu: area lights are one-sided, shaped by their rectangle and match a point light from afar (ADR-0194)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -345,7 +345,7 @@ TEST_CASE("gpu: area lights are one-sided, shaped by their rectangle and match a
 }
 
 TEST_CASE("gpu: bulb radius and area lights widen glossy highlights") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -392,9 +392,9 @@ TEST_CASE("gpu: bulb radius and area lights widen glossy highlights") {
 }
 
 TEST_CASE("gpu: scenes author area lights through LightComponent; baked ones stay lit until a lightmap holds them") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
-    const fs::Path project = std::filesystem::temp_directory_path() / ("victus_area_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path project = std::filesystem::temp_directory_path() / ("gamut_area_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(project / "assets");
     auto db = assets::AssetDatabase::open(project);
     REQUIRE(db.ok());
@@ -468,7 +468,7 @@ Image quadrant_cookie() {
 } // namespace
 
 TEST_CASE("gpu: spot light cookies project their image through the cone (ADR-0195)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -554,7 +554,7 @@ TEST_CASE("gpu: spot light cookies project their image through the cone (ADR-019
 }
 
 TEST_CASE("gpu: point light cookies wrap their image around the bulb (ADR-0201)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -620,7 +620,7 @@ TEST_CASE("gpu: point light cookies wrap their image around the bulb (ADR-0201)"
 }
 
 TEST_CASE("gpu: directional light cookies tile across the world (ADR-0201)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -681,9 +681,9 @@ TEST_CASE("gpu: directional light cookies tile across the world (ADR-0201)") {
 }
 
 TEST_CASE("gpu: scenes author spot cookies through LightComponent texture assets (ADR-0195)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
-    const fs::Path root = std::filesystem::temp_directory_path() / ("victus_cookie_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path root = std::filesystem::temp_directory_path() / ("gamut_cookie_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(root / "assets");
     auto png = encode_png(quadrant_cookie());
     REQUIRE(png.ok());

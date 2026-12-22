@@ -1,10 +1,10 @@
 {
-  "title": "Ship your game with VICTUS",
+  "title": "Ship your game with Gamut",
   "template": "nocode",
   "voice": "charon",
   "poster": 0,
   "segments": [
-    {"text": "Your game works in the Studio. Now let us give it to other people, as a program they can start without installing VICTUS.",
+    {"text": "Your game works in the Studio. Now let us give it to other people, as a program they can start without installing Gamut.",
      "actions": []},
     {"text": "Press the Export Game button, next to Undo and Redo. You will also find it under File, Export Game.",
      "actions": [[0.8, "export open"]]},

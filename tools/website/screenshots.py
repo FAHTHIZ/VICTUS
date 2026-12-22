@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Retakes website screenshots of the Studio, so they follow the Studio when it changes.
 
-    VICTUS_EDITOR=build/rel/bin/victus_editor python3 tools/website/screenshots.py [NAME ...]
+    GAMUT_EDITOR=build/rel/bin/gamut_editor python3 tools/website/screenshots.py [NAME ...]
 
 Each shot opens a fresh project in a virtual display (xvfb-run), writes a PNG and converts it to
 website/assets/img/NAME.webp plus an 800 px wide NAME-800.webp. Needs xvfb-run and Pillow.
@@ -52,7 +52,7 @@ def shoot(name: str, editor: str) -> None:
 
 
 def main() -> int:
-    editor = os.environ.get('VICTUS_EDITOR', str(ROOT / 'build' / 'rel' / 'bin' / 'victus_editor'))
+    editor = os.environ.get('GAMUT_EDITOR', str(ROOT / 'build' / 'rel' / 'bin' / 'gamut_editor'))
     names = sys.argv[1:] or list(SHOTS)
     for n in names:
         if n not in SHOTS:

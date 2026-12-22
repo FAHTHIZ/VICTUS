@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-victus_add_module(navigation
+gamut_add_module(navigation
     SOURCES src/navigation.cpp src/grid2d.cpp src/avoidance2d.cpp
-    DEPS VICTUS::Scene VICTUS::Gameplay VICTUS::Physics
-    PRIVATE_DEPS victus_recast)
+    DEPS GAMUT::Scene GAMUT::Gameplay GAMUT::Physics
+    PRIVATE_DEPS gamut_recast)

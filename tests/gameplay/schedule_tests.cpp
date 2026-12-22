@@ -2,11 +2,11 @@
 // Simulation schedule (ADR-0165, GAP-09): system ordering constraints, cycle reporting, per-system
 // intervals with exact accumulated time, and simulation LOD tiers with hysteresis, staggering and
 // conserved per-entity time.
-#include "victus/core/jobs.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/scene/reflect.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/scene/reflect.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <doctest.h>
 
@@ -19,8 +19,8 @@
 #include <thread>
 #include <vector>
 
-using namespace victus;
-using namespace victus::gameplay;
+using namespace gamut;
+using namespace gamut::gameplay;
 using scene::Scene;
 
 namespace {

@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-// `victus export`: a project becomes a pack that the player's packaged mode can run without
+// `gamut export`: a project becomes a pack that the player's packaged mode can run without
 // sources, importers or loose files. These tests need no GPU: they check the pack contents,
 // packaged asset loading (cooked texture + model), scenes, scripts and audio read through the mount.
 #include "../assets/gltf_writer.hpp"
 #include "doctest.h"
-#include "victus/assets/database.hpp"
-#include "victus/assets/shipped_textures.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/pack.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/player/bundle.hpp"
-#include "victus/player/export.hpp"
-#include "victus/player/player.hpp"
-#include "victus/player/video.hpp"
-#include "victus/project/project.hpp"
-#include "victus/render/image.hpp"
-#include "victus/scene/scene.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/shipped_textures.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/pack.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/player/bundle.hpp"
+#include "gamut/player/export.hpp"
+#include "gamut/player/player.hpp"
+#include "gamut/player/video.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/scene/scene.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +33,7 @@
 #endif
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -91,7 +91,7 @@ TEST_CASE("export: executable names are file-system safe") {
 }
 
 TEST_CASE("export: pack contains cooked assets and runs in packaged mode") {
-    TempDir tmp("victus_export");
+    TempDir tmp("gamut_export");
     const fs::Path src = make_project(tmp.path);
     const fs::Path out = tmp.path / "out";
     REQUIRE(fs::write_text_atomic(src / "CREDITS.md", "# Asset credits\n\n- Rock by Someone (CC BY 4.0)\n").ok());
@@ -115,11 +115,11 @@ TEST_CASE("export: pack contains cooked assets and runs in packaged mode") {
 
     auto pk = pack::Pack::open(r->pack);
     REQUIRE(pk.ok());
-    CHECK((*pk)->contains("victus.project"));
+    CHECK((*pk)->contains("gamut.project"));
     CHECK((*pk)->contains("scenes/main.vscene"));
     CHECK((*pk)->contains("assets/scripts/platformer.luau"));
     CHECK((*pk)->contains("assets/audio/jump.wav"));
-    CHECK((*pk)->contains(".victus/assets.index.json"));
+    CHECK((*pk)->contains(".gamut/assets.index.json"));
     // Sources of cooked kinds, .meta sidecars and the import cache of the source project stay out.
     for (const auto& e : (*pk)->entries()) {
         CHECK_FALSE(e.path.ends_with(".png"));
@@ -167,7 +167,7 @@ TEST_CASE("export: pack contains cooked assets and runs in packaged mode") {
     const auto imported = (*db)->import_all();
     CHECK(imported.imported + imported.failed + imported.up_to_date == 0);
     CHECK_FALSE((*db)->set_settings(logo->uuid, json::Value::object()).ok());
-    CHECK_FALSE(std::filesystem::exists(game / ".victus")); // nothing written next to the pack
+    CHECK_FALSE(std::filesystem::exists(game / ".gamut")); // nothing written next to the pack
 
     project::register_components();
     scene::Scene scene;
@@ -211,7 +211,7 @@ TEST_CASE("export: pack contains cooked assets and runs in packaged mode") {
 }
 
 TEST_CASE("export: packs are compressed by default and can be signed (ADR-0154)") {
-    TempDir tmp("victus_export_sign");
+    TempDir tmp("gamut_export_sign");
     const fs::Path src = make_project(tmp.path);
     player::ExportOptions o;
     o.project = src;
@@ -290,7 +290,7 @@ TEST_CASE("export: the default target ships desktop textures with the desktop pl
 }
 
 TEST_CASE("export: the android target ships ASTC-only textures that still load and decode") {
-    TempDir tmp("victus_export_android");
+    TempDir tmp("gamut_export_android");
     const fs::Path src = make_project(tmp.path);
     {
         auto db = assets::AssetDatabase::open(src);
@@ -339,7 +339,7 @@ TEST_CASE("export: the android target ships ASTC-only textures that still load a
 }
 
 TEST_CASE("export: the no-code templates ship with every behaviour and asset they use") {
-    TempDir tmp("victus_export_nocode");
+    TempDir tmp("gamut_export_nocode");
     project::register_components();
     for (const char* id : {"nocode", "nocode3d"}) {
         CAPTURE(id);
@@ -401,7 +401,7 @@ TEST_CASE("export: the no-code templates ship with every behaviour and asset the
 }
 
 TEST_CASE("export: broken scripts and missing references fail the export") {
-    TempDir tmp("victus_export_bad");
+    TempDir tmp("gamut_export_bad");
     const fs::Path src = make_project(tmp.path);
     player::ExportOptions o;
     o.project = src;
@@ -433,7 +433,7 @@ TEST_CASE("export: broken scripts and missing references fail the export") {
 }
 
 TEST_CASE("export: materials ship verbatim and broken material references fail the export") {
-    TempDir tmp("victus_export_mat");
+    TempDir tmp("gamut_export_mat");
     const fs::Path src = make_project(tmp.path);
     player::ExportOptions o;
     o.project = src;
@@ -465,14 +465,14 @@ TEST_CASE("export: materials ship verbatim and broken material references fail t
     CHECK(r.error().message.find("Normal texture") != std::string::npos);
 
     // A malformed material file.
-    REQUIRE(fs::write_text_atomic(src / "assets" / "materials" / "tiles.vmat", "{\"victus_material\": 1, \"metallic\": \"x\"}").ok());
+    REQUIRE(fs::write_text_atomic(src / "assets" / "materials" / "tiles.vmat", "{\"gamut_material\": 1, \"metallic\": \"x\"}").ok());
     r = player::export_game(o);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().message.find("metallic") != std::string::npos);
 }
 
 TEST_CASE("export: the scene's baked lightmap ships with it; a missing bake is a warning") {
-    TempDir tmp("victus_export_lightmap");
+    TempDir tmp("gamut_export_lightmap");
     const fs::Path src = make_project(tmp.path);
     project::register_components();
     scene::Scene s;
@@ -503,13 +503,13 @@ TEST_CASE("export: the scene's baked lightmap ships with it; a missing bake is a
 }
 
 TEST_CASE("export: window.icon round-trips and ships verbatim in the pack (ADR-0433)") {
-    // The built-in VICTUS icon decodes.
+    // The built-in Gamut icon decodes.
     auto def = render::decode_image(player::default_icon_png());
     REQUIRE(def.ok());
     CHECK(def->width == 192);
     CHECK(def->height == 192);
 
-    TempDir tmp("victus_export_icon");
+    TempDir tmp("gamut_export_icon");
     const fs::Path src = make_project(tmp.path);
     {
         auto p = project::Project::open(src);
@@ -545,7 +545,7 @@ TEST_CASE("export: window.icon round-trips and ships verbatim in the pack (ADR-0
 }
 
 TEST_CASE("export: textures of linear 3D materials are block-compressed at export and cached (ADR-0435)") {
-    TempDir tmp("victus_export_texcomp");
+    TempDir tmp("gamut_export_texcomp");
     const fs::Path src = make_project(tmp.path);
     auto big = render::encode_png(render::make_checker(128, 8, 0xff2040c0u, 0xffc0a020u));
     REQUIRE(big.ok());
@@ -575,7 +575,7 @@ TEST_CASE("export: textures of linear 3D materials are block-compressed at expor
     auto pk = pack::Pack::open(r->pack);
     REQUIRE(pk.ok());
     const auto shipped = [&](const char* p) {
-        auto bytes = (*pk)->read(std::format(".victus/cache/{}.vcooked", uuid(p).to_string()));
+        auto bytes = (*pk)->read(std::format(".gamut/cache/{}.vcooked", uuid(p).to_string()));
         REQUIRE(bytes.ok());
         auto t = assets::deserialize_texture(*bytes);
         REQUIRE(t.ok());
@@ -596,7 +596,7 @@ TEST_CASE("export: textures of linear 3D materials are block-compressed at expor
     auto again = player::export_game(o);
     REQUIRE(again.ok());
     CHECK(again->textures_compressed == 1);
-    CHECK(std::filesystem::exists(src / ".victus" / "export_cache"));
+    CHECK(std::filesystem::exists(src / ".gamut" / "export_cache"));
     // Opting out ships the cooked cache's form.
     o.output = tmp.path / "out3";
     o.compress_textures = false;
@@ -606,7 +606,7 @@ TEST_CASE("export: textures of linear 3D materials are block-compressed at expor
 }
 
 TEST_CASE("export: the Studio texture preview and the export ship the same bytes from one cache (ADR-0501)") {
-    TempDir tmp("victus_export_preview");
+    TempDir tmp("gamut_export_preview");
     const fs::Path src = make_project(tmp.path);
     auto big = render::encode_png(render::make_checker(128, 8, 0xff2040c0u, 0xffc0a020u));
     REQUIRE(big.ok());
@@ -657,13 +657,13 @@ TEST_CASE("export: the Studio texture preview and the export ship the same bytes
     CHECK(r->textures_compressed == 1);
     auto pk = pack::Pack::open(r->pack);
     REQUIRE(pk.ok());
-    auto in_pack = (*pk)->read(std::format(".victus/cache/{}.vcooked", wall_id.to_string()));
+    auto in_pack = (*pk)->read(std::format(".gamut/cache/{}.vcooked", wall_id.to_string()));
     REQUIRE(in_pack.ok());
     CHECK(*in_pack == *preview_bytes);
 }
 
 TEST_CASE("project: rendering.preview_textures round-trips and rejects unknown targets (ADR-0501)") {
-    TempDir tmp("victus_preview_setting");
+    TempDir tmp("gamut_preview_setting");
     const fs::Path src = make_project(tmp.path);
     auto p = project::Project::open(src);
     REQUIRE(p.ok());
@@ -673,20 +673,20 @@ TEST_CASE("project: rendering.preview_textures round-trips and rejects unknown t
     auto again = project::Project::open(src);
     REQUIRE(again.ok());
     CHECK(again->settings().preview_textures == "android");
-    auto text = fs::read_text(src / "victus.project");
+    auto text = fs::read_text(src / "gamut.project");
     REQUIRE(text.ok());
     const auto at = text->find("\"android\"");
     REQUIRE(at != std::string::npos);
     std::string bad = *text;
     bad.replace(at, 9, "\"phone\"");
-    write_bytes(src / "victus.project", std::vector<std::uint8_t>(bad.begin(), bad.end()));
+    write_bytes(src / "gamut.project", std::vector<std::uint8_t>(bad.begin(), bad.end()));
     auto rejected = project::Project::open(src);
     REQUIRE_FALSE(rejected.ok());
     CHECK(rejected.error().message.find("preview_textures") != std::string::npos);
 }
 
 TEST_CASE("video: ffmpeg arguments follow the container (ADR-0436)") {
-    using victus::player::video_encode_args;
+    using gamut::player::video_encode_args;
     const auto has = [](const std::vector<std::string>& a, std::string_view s) { return std::ranges::find(a, s) != a.end(); };
     const auto mp4 = video_encode_args("ffmpeg", "out/clip.MP4", 641, 360, 30);
     CHECK(mp4.front() == "ffmpeg");
@@ -705,21 +705,21 @@ TEST_CASE("video: ffmpeg arguments follow the container (ADR-0436)") {
 }
 
 TEST_CASE("video: a recording needs a frame count and a frame rate dividing 60 (ADR-0436)") {
-    victus::player::PlayerOptions o;
+    gamut::player::PlayerOptions o;
     o.project = "does-not-matter";
     o.video = "clip.mp4";
-    auto r = victus::player::run(o);
+    auto r = gamut::player::run(o);
     REQUIRE_FALSE(r.ok());
-    CHECK(r.error().code == victus::ErrorCode::InvalidArgument);
+    CHECK(r.error().code == gamut::ErrorCode::InvalidArgument);
     o.max_frames = 10;
     o.video_fps = 7;
-    r = victus::player::run(o);
+    r = gamut::player::run(o);
     REQUIRE_FALSE(r.ok());
     CHECK(r.error().message.find("divide 60") != std::string::npos);
 }
 
 TEST_CASE("export: --bundle app writes a macOS application bundle the player finds its game in (ADR-0437)") {
-    TempDir tmp("victus_export_app");
+    TempDir tmp("gamut_export_app");
     const fs::Path src = make_project(tmp.path);
     REQUIRE(fs::write_text_atomic(src / "CREDITS.md", "# Asset credits\n").ok());
     const fs::Path fake_player = tmp.path / "fake_player";
@@ -761,9 +761,9 @@ TEST_CASE("export: --bundle app writes a macOS application bundle the player fin
 }
 
 TEST_CASE("export: bundle helpers (ADR-0437)") {
-    CHECK(player::bundle_identifier("My Game!") == "io.victus.game.my-game");
-    CHECK(player::bundle_identifier("***") == "io.victus.game.game");
-    const std::string plist = player::macos_info_plist("Tom & Jerry", "Tom_Jerry", "io.victus.game.tom-jerry", "Tom_Jerry.icns", "1.0");
+    CHECK(player::bundle_identifier("My Game!") == "io.gamut.game.my-game");
+    CHECK(player::bundle_identifier("***") == "io.gamut.game.game");
+    const std::string plist = player::macos_info_plist("Tom & Jerry", "Tom_Jerry", "io.gamut.game.tom-jerry", "Tom_Jerry.icns", "1.0");
     CHECK(plist.find("Tom &amp; Jerry") != std::string::npos);
     CHECK(plist.find("APPL") != std::string::npos);
     CHECK(player::resolve_export_bundle("none", true) == "none");
@@ -780,7 +780,7 @@ TEST_CASE("export: bundle helpers (ADR-0437)") {
     auto icns = player::make_icns(wide);
     REQUIRE(icns.ok());
     CHECK_FALSE(player::make_icns(render::Image{}).ok());
-    TempDir tmp("victus_bundle_folder");
+    TempDir tmp("gamut_bundle_folder");
     CHECK(player::default_game_folder(tmp.path) == tmp.path / "game");
 }
 
@@ -805,7 +805,7 @@ TEST_CASE("export: Windows icon files and executable icons (ADR-0438)") {
     CHECK_FALSE(player::set_windows_executable_icon("x.exe", junk).ok());
 #if defined(_WIN32)
     // Replace the icon of a copy of this test executable and read it back.
-    TempDir tmp("victus_exe_icon");
+    TempDir tmp("gamut_exe_icon");
     wchar_t self[MAX_PATH * 4]{};
     const DWORD n = GetModuleFileNameW(nullptr, self, MAX_PATH * 4);
     const fs::Path copy = tmp.path / "copy.exe";
@@ -837,7 +837,7 @@ TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR
     CHECK(entry.find("Exec=Space_Game\n") != std::string::npos);
     CHECK(entry.find("Categories=Game;\n") != std::string::npos);
 #if !defined(_WIN32)
-    TempDir tmp("victus_export_appimage");
+    TempDir tmp("gamut_export_appimage");
     const fs::Path src = make_project(tmp.path);
     const fs::Path fake_player = tmp.path / "fake_player";
     REQUIRE(fs::write_text_atomic(fake_player, "#!/bin/sh\n").ok());
@@ -845,7 +845,7 @@ TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR
     const fs::Path tool = tmp.path / "fake_appimagetool";
     REQUIRE(fs::write_text_atomic(tool, "#!/bin/sh\n[ \"$1\" = --no-appstream ] || exit 3\ncd \"$2\" && find . -type f | sort > \"$3\"\n").ok());
     std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
-    ::setenv("VICTUS_APPIMAGETOOL", tool.c_str(), 1);
+    ::setenv("GAMUT_APPIMAGETOOL", tool.c_str(), 1);
     player::ExportOptions o;
     o.project = src;
     o.output = tmp.path / "out";
@@ -853,7 +853,7 @@ TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR
     o.executable_name = "Space Game";
     o.bundle = "appimage";
     auto r = player::export_game(o);
-    ::unsetenv("VICTUS_APPIMAGETOOL");
+    ::unsetenv("GAMUT_APPIMAGETOOL");
     REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
     CHECK(r->executable == tmp.path / "out" / "Space_Game.AppImage");
     CHECK_FALSE(std::filesystem::exists(tmp.path / "out" / "Space_Game.AppDir")); // removed once packed
@@ -863,9 +863,9 @@ TEST_CASE("export: --bundle appimage builds an AppDir and runs appimagetool (ADR
                           "./usr/bin/game/game.vpak\n", "./usr/bin/export.json\n", "./usr/bin/THIRD_PARTY_NOTICES.txt\n"})
         CHECK_MESSAGE(listing->find(f) != std::string::npos, f);
     // Re-export over it; a missing tool fails before any work.
-    ::setenv("VICTUS_APPIMAGETOOL", tool.c_str(), 1);
+    ::setenv("GAMUT_APPIMAGETOOL", tool.c_str(), 1);
     CHECK(player::export_game(o).ok());
-    ::unsetenv("VICTUS_APPIMAGETOOL");
+    ::unsetenv("GAMUT_APPIMAGETOOL");
     const char* path = std::getenv("PATH");
     const std::string saved = path ? path : "";
     ::setenv("PATH", "/nonexistent", 1);

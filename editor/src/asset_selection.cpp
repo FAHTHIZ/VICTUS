@@ -2,8 +2,8 @@
 // Multi-selection in the Assets panel (ADR-0589): Ctrl/Cmd+click toggles, Shift+click selects a
 // range of the rows shown, Ctrl+A selects every row shown. Bulk actions: move by dropping on a
 // folder, delete with one confirmation, and Model Import Settings for every selected model.
-#include "victus/editor/editor.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/ui/style.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -12,7 +12,7 @@
 #include <format>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tok = ui::tokens;
 
@@ -245,4 +245,4 @@ void Editor::draw_delete_assets_dialog() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

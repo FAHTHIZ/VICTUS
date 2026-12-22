@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Sculpted armour plates for the VICTUS Frame mannequins (mannequin.py, docs/CHARACTERS.md, ADR-0223).
+"""Sculpted armour plates for the Gamut Frame mannequins (mannequin.py, docs/CHARACTERS.md, ADR-0223).
 
 A plate is an outline drawn on a 2D chart of the body and grown into a shell:
 

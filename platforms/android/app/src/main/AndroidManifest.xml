@@ -3,7 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="auto">
 
-    <!-- Rendering (ADR-0144): SDL_GPU on Vulkan 1.1 where the device ships it, otherwise the VICTUS
+    <!-- Rendering (ADR-0144): SDL_GPU on Vulkan 1.1 where the device ships it, otherwise the Gamut
          OpenGL ES 3.0 backend (no compute: GPU particles, occlusion culling and volumetric fog
          are turned off there). Vulkan is therefore optional and OpenGL ES 3.0
          is the floor, which every Android 4.3+ device reports. -->
@@ -16,12 +16,12 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
 
-    <!-- Multiplayer (victus net) and controller rumble. -->
+    <!-- Multiplayer (gamut net) and controller rumble. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:label="${victusAppName}"
+        android:label="${gamutAppName}"
         android:allowBackup="true"
         android:appCategory="game"
         android:isGame="true"
@@ -30,11 +30,11 @@
         android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true">
         <activity
-            android:name="dev.victus.player.VictusActivity"
-            android:label="${victusAppName}"
+            android:name="dev.gamut.player.GamutActivity"
+            android:label="${gamutAppName}"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"
-            android:screenOrientation="${victusOrientation}"
+            android:screenOrientation="${gamutOrientation}"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
             android:exported="true">

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Process-wide headless GPU for tests. Tests skip (with a message) when no device exists,
-// unless VICTUS_REQUIRE_GPU=1, in which case they fail so CI cannot silently skip coverage.
+// unless GAMUT_REQUIRE_GPU=1, in which case they fail so CI cannot silently skip coverage.
 #pragma once
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/render/gpu_context.hpp"
-#include "victus/rhi/rhi.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/rhi/rhi.hpp"
 
 #include <cstdlib>
 #include <memory>
 
-namespace victus::test {
+namespace gamut::test {
 
 struct Gpu {
     std::unique_ptr<platform::Platform> platform;
@@ -29,24 +29,24 @@ rhi::TextureHandle make_target(std::uint32_t w, std::uint32_t h, rhi::Format f =
 std::uint32_t pixel(const std::vector<std::uint8_t>& rgba, std::uint32_t w, std::uint32_t x, std::uint32_t y);
 inline std::uint8_t channel(std::uint32_t px, int c) { return static_cast<std::uint8_t>((px >> (c * 8)) & 0xff); }
 
-} // namespace victus::test
+} // namespace gamut::test
 
-#define VICTUS_REQUIRE_GPU_OR_SKIP()                                                                 \
+#define GAMUT_REQUIRE_GPU_OR_SKIP()                                                                 \
     do {                                                                                           \
-        if (!::victus::test::gpu().ctx) {                                                          \
-            if (::victus::test::gpu_required()) FAIL("GPU required but unavailable: " << ::victus::test::gpu().failure); \
-            MESSAGE("skipping GPU test: " << ::victus::test::gpu().failure);                       \
+        if (!::gamut::test::gpu().ctx) {                                                          \
+            if (::gamut::test::gpu_required()) FAIL("GPU required but unavailable: " << ::gamut::test::gpu().failure); \
+            MESSAGE("skipping GPU test: " << ::gamut::test::gpu().failure);                       \
             return;                                                                                \
         }                                                                                          \
     } while (0)
 
 // Tests of compute-shader features (GPU particles, occlusion culling, volumetric fog, compute
 // passes). A device without compute (OpenGL ES, ADR-0144) turns those features off, so the tests
-// skip there; VICTUS_GPU_DRIVER=gles runs the rest of the suite on GLES.
-#define VICTUS_REQUIRE_COMPUTE_OR_SKIP()                                                           \
+// skip there; GAMUT_GPU_DRIVER=gles runs the rest of the suite on GLES.
+#define GAMUT_REQUIRE_COMPUTE_OR_SKIP()                                                           \
     do {                                                                                           \
-        VICTUS_REQUIRE_GPU_OR_SKIP();                                                              \
-        if (!::victus::test::gpu().device->capabilities().compute) {                               \
+        GAMUT_REQUIRE_GPU_OR_SKIP();                                                              \
+        if (!::gamut::test::gpu().device->capabilities().compute) {                               \
             MESSAGE("skipping compute test: the device has no compute shaders");                   \
             return;                                                                                \
         }                                                                                          \

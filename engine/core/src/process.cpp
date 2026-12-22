@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/process.hpp"
+#include "gamut/core/process.hpp"
 
 #include <chrono>
 #include <cstring>
@@ -24,7 +24,7 @@
 extern char** environ;
 #endif
 
-namespace victus::process {
+namespace gamut::process {
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -561,4 +561,4 @@ void ChildProcess::kill() noexcept {
 
 #endif
 
-} // namespace victus::process
+} // namespace gamut::process

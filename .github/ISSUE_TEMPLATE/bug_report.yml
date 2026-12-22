@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible VICTUS engine, Studio, CLI or player problem
+description: Report a reproducible Gamut engine, Studio, CLI or player problem
 title: "[Bug]: "
 labels: ["bug", "needs-triage"]
 body:
@@ -16,28 +16,28 @@ body:
     id: actual
     attributes:
       label: What happened instead?
-      description: Include the error text, `victus check` output or the Problems panel entry if there is one.
+      description: Include the error text, `gamut check` output or the Problems panel entry if there is one.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce
-      placeholder: "1. victus new MyGame --template nocode\n2. Open it in Studio\n3. ..."
+      placeholder: "1. gamut new MyGame --template nocode\n2. Open it in Studio\n3. ..."
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Commit or version
-      description: "`victus version` prints it."
+      description: "`gamut version` prints it."
       placeholder: "a commit SHA or a release tag"
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
-      label: Which part of VICTUS?
+      label: Which part of Gamut?
       multiple: true
       options:
         - Studio (editor)
@@ -70,7 +70,7 @@ body:
     id: gpu
     attributes:
       label: GPU, driver and graphics backend
-      placeholder: "NVIDIA RTX 3060, 560.35, Vulkan (or VICTUS_GPU_DRIVER=gles)"
+      placeholder: "NVIDIA RTX 3060, 560.35, Vulkan (or GAMUT_GPU_DRIVER=gles)"
   - type: textarea
     id: logs
     attributes:

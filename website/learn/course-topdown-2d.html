@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Course: Echo Dungeon, a top-down 2D adventure · VICTUS</title>
-<meta name="description" content="A long VICTUS course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.">
+<title>Course: Echo Dungeon, a top-down 2D adventure · Gamut</title>
+<meta name="description" content="A long Gamut course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.">
 <meta name="theme-color" content="#05070d">
-<meta property="og:title" content="Course: Echo Dungeon, a top-down 2D adventure · VICTUS">
-<meta property="og:description" content="A long VICTUS course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.">
+<meta property="og:title" content="Course: Echo Dungeon, a top-down 2D adventure · Gamut">
+<meta property="og:description" content="A long Gamut course: build a top-down 2D adventure with tile maps, 2D lights, keys and doors, switches, dialogue, enemies that chase, checkpoints, save games and a boss room.">
 <meta property="og:image" content="../assets/img/og.jpg">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
@@ -21,7 +21,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img src="../assets/img/victus-mark.svg" alt="" width="34" height="34">VICTUS <small>Learn</small></a>
+    <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
   </div>
@@ -36,7 +36,7 @@
   </aside>
   <article class="article">
     <header>
-      <div class="eyebrow">Learn VICTUS</div>
+      <div class="eyebrow">Learn Gamut</div>
       <h1>Course: Echo Dungeon, a top-down 2D adventure</h1>
       <p>A Zelda-like dungeon seen from above: paint rooms with tiles, light them with torches, lock doors behind keys, talk to a ghost, outrun bats and save your progress.</p>
       <div class="meta"><span class="chip">About 3 hours</span><span class="chip">Top-down 2D</span><span class="chip">No code, then visual script and Luau</span><span class="chip">13 chapters</span></div>
@@ -58,14 +58,14 @@ function Save:on_event(name, payload, sender)
     end
 end
 
-return Save</code></pre></div></section><section class="step" id="boss"><h2><span class="n">11</span>The boss room</h2><ol class="do"><li>A large room behind the red door. At its entrance, an invisible sprite with a <strong>Trigger</strong>: action <em>Start</em>, target the boss.</li><li>The boss: Health <code>20</code>, Chase Speed <code>1.5</code>, an automatic Shooter aimed at the Player, and a Spawner of bats as a child.</li><li>Visual script on the boss: <em>On Damaged</em> → <em>Branch</em> (its <em>Health</em> below 10) → <em>Do Once</em> → <em>Set Color</em> red and <em>Emit Particles</em>: an angry second phase.</li><li><em>On Died</em> → <em>Win Game</em>.</li></ol></section><section class="step" id="hud"><h2><span class="n">12</span>HUD and menu</h2><ol class="do"><li>Game Rules already draws score, lives and the health bar. Set Title <code>Echo Dungeon</code>.</li><li>For your own HUD: <strong>UI</strong> workspace › UI Editor › <strong>New Canvas</strong>, add a Text <code>Keys: 0</code> and, in a graph on Hero, <em>On Collected</em> → <em>Set Text</em> on it.</li><li>A pause menu: Game Rules' Allow Pause shows "Paused" on <kbd>Esc</kbd>; for buttons, add a Canvas with <strong>Button</strong>s and use <em>On UI Click</em>.</li></ol></section><section class="step" id="ship"><h2><span class="n">13</span>Test and ship</h2><ul class="do"><li>Play through every room. The Problems count in the status bar must be zero.</li><li><code>victus check EchoDungeon</code>, then <strong>File › Export Game...</strong>.</li><li>Want gamepad players? Every action already has pad bindings; check them in <strong>Edit › Input Actions...</strong>.</li></ul></section>
+return Save</code></pre></div></section><section class="step" id="boss"><h2><span class="n">11</span>The boss room</h2><ol class="do"><li>A large room behind the red door. At its entrance, an invisible sprite with a <strong>Trigger</strong>: action <em>Start</em>, target the boss.</li><li>The boss: Health <code>20</code>, Chase Speed <code>1.5</code>, an automatic Shooter aimed at the Player, and a Spawner of bats as a child.</li><li>Visual script on the boss: <em>On Damaged</em> → <em>Branch</em> (its <em>Health</em> below 10) → <em>Do Once</em> → <em>Set Color</em> red and <em>Emit Particles</em>: an angry second phase.</li><li><em>On Died</em> → <em>Win Game</em>.</li></ol></section><section class="step" id="hud"><h2><span class="n">12</span>HUD and menu</h2><ol class="do"><li>Game Rules already draws score, lives and the health bar. Set Title <code>Echo Dungeon</code>.</li><li>For your own HUD: <strong>UI</strong> workspace › UI Editor › <strong>New Canvas</strong>, add a Text <code>Keys: 0</code> and, in a graph on Hero, <em>On Collected</em> → <em>Set Text</em> on it.</li><li>A pause menu: Game Rules' Allow Pause shows "Paused" on <kbd>Esc</kbd>; for buttons, add a Canvas with <strong>Button</strong>s and use <em>On UI Click</em>.</li></ol></section><section class="step" id="ship"><h2><span class="n">13</span>Test and ship</h2><ul class="do"><li>Play through every room. The Problems count in the status bar must be zero.</li><li><code>gamut check EchoDungeon</code>, then <strong>File › Export Game...</strong>.</li><li>Want gamepad players? Every action already has pad bindings; check them in <strong>Edit › Input Actions...</strong>.</li></ul></section>
     <nav class="pager" aria-label="Next and previous"><a href="../learn/course-arcade-2d.html"><span>Previous</span>Star Rush: a 2D arcade shooter</a><a class="next" href="../learn/course-hybrid.html"><span>Next</span>Lantern Valley: a hybrid 2.5D world</a></nav>
   </article>
 </div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>VICTUS is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from VICTUS Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

@@ -2,11 +2,11 @@
 // 3D physics backend on Jolt Physics 5.7.0 (MIT). Jolt types never leave this file.
 #include "internal.hpp"
 
-#include "victus/core/jobs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/water.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/water.hpp"
 
 #include <Jolt/Jolt.h>
 
@@ -64,7 +64,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace victus::physics::detail {
+namespace gamut::physics::detail {
 
 namespace {
 
@@ -79,12 +79,12 @@ void jolt_trace(const char* fmt, ...) {
     va_start(args, fmt);
     std::vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    VICTUS_LOG_DEBUG("physics", "jolt: {}", buf);
+    GAMUT_LOG_DEBUG("physics", "jolt: {}", buf);
 }
 
 #ifdef JPH_ENABLE_ASSERTS
 bool jolt_assert(const char* expr, const char* msg, const char* file, JPH::uint line) {
-    VICTUS_LOG_ERROR("physics", "jolt assert {}:{}: {} {}", file, line, expr, msg ? msg : "");
+    GAMUT_LOG_ERROR("physics", "jolt assert {}:{}: {} {}", file, line, expr, msg ? msg : "");
     return false; // do not break into the debugger
 }
 #endif
@@ -178,7 +178,7 @@ private:
 };
 
 // Disables collision between pairs of bodies joined by a Joint with collide_connected = false.
-// Every VICTUS body gets a unique group id; the pair set only changes in sync(), never while the
+// Every Gamut body gets a unique group id; the pair set only changes in sync(), never while the
 // solver runs, so the lookup needs no lock.
 class JointPairFilter final : public JPH::GroupFilter {
 public:
@@ -201,15 +201,15 @@ private:
     std::unordered_map<std::uint64_t, int> pairs_;
 };
 
-// ---- Jolt job system on the VICTUS work-stealing pool -------------------------------------------
+// ---- Jolt job system on the Gamut work-stealing pool -------------------------------------------
 
-class VictusJobs final : public JPH::JobSystemWithBarrier {
+class GamutJobs final : public JPH::JobSystemWithBarrier {
 public:
-    VictusJobs(jobs::JobSystem& jobs, JPH::uint max_jobs, JPH::uint max_barriers) : jobs_(jobs) {
+    GamutJobs(jobs::JobSystem& jobs, JPH::uint max_jobs, JPH::uint max_barriers) : jobs_(jobs) {
         JobSystemWithBarrier::Init(max_barriers);
         free_.Init(max_jobs, max_jobs);
     }
-    ~VictusJobs() override { jobs_.wait(in_flight_); }
+    ~GamutJobs() override { jobs_.wait(in_flight_); }
     int GetMaxConcurrency() const override { return static_cast<int>(jobs_.worker_count()) + 1; }
     JPH::JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& fn,
                              JPH::uint32 dependencies) override {
@@ -344,7 +344,7 @@ public:
         acquire_jolt();
         temp_ = std::make_unique<JPH::TempAllocatorImpl>(16u << 20);
         if (s.jobs)
-            jobs_ = std::make_unique<VictusJobs>(*s.jobs, JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers);
+            jobs_ = std::make_unique<GamutJobs>(*s.jobs, JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers);
         else
             jobs_ = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
         system_ = std::make_unique<JPH::PhysicsSystem>();
@@ -365,7 +365,7 @@ public:
     }
 
     void sync(scene::Scene& scene, float dt) override {
-        VICTUS_PROFILE_SCOPE("physics.sync3d");
+        GAMUT_PROFILE_SCOPE("physics.sync3d");
         ++generation_;
         auto& bi = system_->GetBodyInterface();
         std::size_t added = 0;
@@ -381,7 +381,7 @@ public:
                 mesh = meshes_ ? meshes_->resolve(scene, e, col) : nullptr;
                 if (!mesh) {
                     if (warned_mesh_.insert(e.bits()).second)
-                        VICTUS_LOG_WARN("physics", "entity {}: {} collider has no geometry (set mesh_asset, add a MeshRenderer "
+                        GAMUT_LOG_WARN("physics", "entity {}: {} collider has no geometry (set mesh_asset, add a MeshRenderer "
                                                    "with a model or primitive, or a procedural mesh); no body created",
                                         e.index, col.shape == ColliderComponent::Shape::Mesh ? "mesh" : "convex");
                     return; // a body built before (geometry removed) is destroyed below as unseen
@@ -447,18 +447,18 @@ public:
         apply_vehicle_inputs();
         drive_cloths(scene, dt);
         {
-            VICTUS_PROFILE_SCOPE("physics.step3d");
+            GAMUT_PROFILE_SCOPE("physics.step3d");
             const auto t0 = std::chrono::steady_clock::now();
             const JPH::EPhysicsUpdateError err =
                 system_->Update(dt, std::max(1, settings_.collision_steps), temp_.get(), jobs_.get());
             last_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             if (err != JPH::EPhysicsUpdateError::None && !warned_)
-                VICTUS_LOG_WARN("physics", "Jolt update reported error flags {} (raise max_body_pairs/max_contact_constraints)",
+                GAMUT_LOG_WARN("physics", "Jolt update reported error flags {} (raise max_body_pairs/max_contact_constraints)",
                                 static_cast<unsigned>(err)),
                     warned_ = true;
             ++steps_;
         }
-        VICTUS_PROFILE_SCOPE("physics.writeback3d");
+        GAMUT_PROFILE_SCOPE("physics.writeback3d");
         auto& bi = system_->GetBodyInterface();
         for (auto& [key, b] : bodies_) {
             if (b.motion != JPH::EMotionType::Dynamic || !bi.IsActive(b.id)) continue;
@@ -1140,7 +1140,7 @@ private:
         }
         if (!res.IsValid()) {
             failed = true;
-            VICTUS_LOG_WARN("physics", "cannot build a {} collision shape from {} vertices / {} triangles: {}",
+            GAMUT_LOG_WARN("physics", "cannot build a {} collision shape from {} vertices / {} triangles: {}",
                             triangles ? "mesh" : "convex", mesh->positions.size(), mesh->indices.size() / 3,
                             res.HasError() ? res.GetError().c_str() : "unknown error");
             return {};
@@ -1185,7 +1185,7 @@ private:
                 // Jolt triangle meshes have no volume (no mass properties) and do not collide
                 // with other meshes: dynamic bodies use the hull instead.
                 if (warned_dynamic_mesh_.insert(entry.mesh.get()).second)
-                    VICTUS_LOG_WARN("physics", "a dynamic body uses a mesh collider; simulating its convex hull instead");
+                    GAMUT_LOG_WARN("physics", "a dynamic body uses a mesh collider; simulating its convex hull instead");
                 triangles = false;
             }
             JPH::ShapeRefC base = mesh_shape(entry.mesh, triangles);
@@ -1246,7 +1246,7 @@ private:
         out.id = system_->GetBodyInterface().CreateAndAddBody(bcs, awake ? JPH::EActivation::Activate
                                                                           : JPH::EActivation::DontActivate);
         if (out.id.IsInvalid()) {
-            if (!warned_) VICTUS_LOG_WARN("physics", "body limit reached ({} bodies)", settings_.max_bodies);
+            if (!warned_) GAMUT_LOG_WARN("physics", "body limit reached ({} bodies)", settings_.max_bodies);
             warned_ = true;
             return false;
         }
@@ -1313,7 +1313,7 @@ private:
         }
         auto res = hs.Create();
         if (res.HasError()) {
-            VICTUS_LOG_WARN("physics", "height field: {}", res.GetError().c_str());
+            GAMUT_LOG_WARN("physics", "height field: {}", res.GetError().c_str());
             return false;
         }
         JPH::BodyCreationSettings bcs(res.Get(), to_jolt_r(pose.position), to_jolt(pose.rotation), JPH::EMotionType::Static,
@@ -1500,7 +1500,7 @@ private:
 
     void update_characters(float dt) {
         if (chars_.empty() || dt <= 0) return;
-        VICTUS_PROFILE_SCOPE("physics.characters");
+        GAMUT_PROFILE_SCOPE("physics.characters");
         for (auto& [key, c] : chars_) {
             JPH::CharacterVirtual& ch = *c.ch;
             const CharacterControllerComponent& comp = c.comp;
@@ -1705,7 +1705,7 @@ private:
                                                     JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), to_jolt(local_dir)), inner);
             const JPH::ShapeSettings::ShapeResult shape = rts.Create();
             if (shape.HasError()) {
-                VICTUS_LOG_WARN("physics", "ragdoll {}: bone {} shape failed: {}", root.index, b.entity.index,
+                GAMUT_LOG_WARN("physics", "ragdoll {}: bone {} shape failed: {}", root.index, b.entity.index,
                                 shape.GetError().c_str());
                 r.settings = nullptr;
                 return false;
@@ -1783,7 +1783,7 @@ private:
         r.group = next_group_++;
         r.ragdoll = r.settings->CreateRagdoll(r.group, encode(root), system_.get());
         if (!r.ragdoll) {
-            VICTUS_LOG_WARN("physics", "ragdoll {}: out of bodies (raise PhysicsSettings::max_bodies)", root.index);
+            GAMUT_LOG_WARN("physics", "ragdoll {}: out of bodies (raise PhysicsSettings::max_bodies)", root.index);
             r.settings = nullptr;
             return false;
         }
@@ -1848,7 +1848,7 @@ private:
             gather_bones(scene, e, -1, {}, bones, 0);
             if (bones.empty()) {
                 if (warned_ragdoll_.insert(e.bits()).second)
-                    VICTUS_LOG_WARN("physics", "entity {}: Ragdoll has no RagdollBone descendants; nothing simulated", e.index);
+                    GAMUT_LOG_WARN("physics", "entity {}: Ragdoll has no RagdollBone descendants; nothing simulated", e.index);
                 return;
             }
             auto it = ragdolls_.find(e.bits());
@@ -2047,13 +2047,13 @@ private:
                     wheels.push_back(c.bits());
                     comps.push_back(*w);
                     if (ecs.get<ColliderComponent>(c) && warned_vehicle_.insert(c.bits()).second)
-                        VICTUS_LOG_WARN("physics", "entity {}: a VehicleWheel should not have a Collider (the wheel is a "
+                        GAMUT_LOG_WARN("physics", "entity {}: a VehicleWheel should not have a Collider (the wheel is a "
                                                    "ray/cylinder cast; the collider becomes a separate body)", c.index);
                 }
             if (error.empty() && wheels.empty()) error = "has no child entities with VehicleWheel";
             if (!error.empty()) {
                 destroy_vehicle(v);
-                if (v.error != error) VICTUS_LOG_WARN("physics", "entity {}: vehicle {}; not simulated", e.index, error);
+                if (v.error != error) GAMUT_LOG_WARN("physics", "entity {}: vehicle {}; not simulated", e.index, error);
                 v.error = error;
                 return;
             }
@@ -2546,7 +2546,7 @@ private:
                 destroy_cloth(c);
                 c.comp = comp;
                 if (!cloth_grid(comp, c.grid)) {
-                    if (c.reason.empty()) VICTUS_LOG_WARN("physics", "entity {}: cloth size must be positive; not simulated", e.index);
+                    if (c.reason.empty()) GAMUT_LOG_WARN("physics", "entity {}: cloth size must be positive; not simulated", e.index);
                     c.reason = "size must be positive";
                     return;
                 }
@@ -2565,13 +2565,13 @@ private:
                 c.id = bi.CreateAndAddSoftBody(cs, JPH::EActivation::Activate);
                 if (c.id.IsInvalid()) {
                     c.reason = "too many bodies";
-                    VICTUS_LOG_WARN("physics", "entity {}: cloth could not be created (max_bodies reached)", e.index);
+                    GAMUT_LOG_WARN("physics", "entity {}: cloth could not be created (max_bodies reached)", e.index);
                     return;
                 }
                 c.pose = pose;
                 c.wrote = false;
                 if (!ecs.get<scene::MeshRendererComponent>(e) && warned_cloth_.insert(e.bits()).second)
-                    VICTUS_LOG_WARN("physics", "entity {}: cloth has no MeshRenderer, so it is simulated but not drawn", e.index);
+                    GAMUT_LOG_WARN("physics", "entity {}: cloth has no MeshRenderer, so it is simulated but not drawn", e.index);
                 return;
             }
             // Live-tunable fields.
@@ -2622,7 +2622,7 @@ private:
     // Before the solver: pinned particles follow the entity, wind pushes the faces.
     void drive_cloths(scene::Scene& scene, float dt) {
         if (cloths_.empty() || dt <= 0) return;
-        VICTUS_PROFILE_SCOPE("physics.cloth_drive");
+        GAMUT_PROFILE_SCOPE("physics.cloth_drive");
         auto& bi = system_->GetBodyInterface();
         const float time = static_cast<float>(steps_) * dt;
         for (auto& [key, c] : cloths_) {
@@ -2702,7 +2702,7 @@ private:
     // After the solver: the simulated surface becomes the entity's mesh (entity-local space).
     void write_cloths(scene::Scene& scene) {
         if (cloths_.empty()) return;
-        VICTUS_PROFILE_SCOPE("physics.cloth_write");
+        GAMUT_PROFILE_SCOPE("physics.cloth_write");
         auto& bi = system_->GetBodyInterface();
         for (auto& [key, c] : cloths_) {
             if (c.id.IsInvalid()) continue;
@@ -2827,4 +2827,4 @@ std::unique_ptr<World3D> World3D::create(const PhysicsSettings& settings, Collis
     return std::make_unique<JoltWorld>(settings, meshes);
 }
 
-} // namespace victus::physics::detail
+} // namespace gamut::physics::detail

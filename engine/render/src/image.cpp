@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
-#include "victus/core/math.hpp"
+#include "gamut/core/math.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include "stb_image.h"
 #include "stb_image_write.h"
 
-namespace victus::render {
+namespace gamut::render {
 
 std::uint32_t Image::pixel(std::uint32_t x, std::uint32_t y) const noexcept {
     const std::size_t i = (static_cast<std::size_t>(y) * width + x) * 4;
@@ -280,4 +280,4 @@ std::vector<std::uint8_t> to_rgba16f(const ImageF& image) {
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

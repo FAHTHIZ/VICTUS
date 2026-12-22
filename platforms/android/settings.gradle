@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS Android app: packages an exported game (game.vpak) with the engine's native player.
-// Build: gradle -p platforms/android assembleDebug -Pvictus.game=<exported game folder> (docs/ANDROID.md)
+// Gamut Android app: packages an exported game (game.vpak) with the engine's native player.
+// Build: gradle -p platforms/android assembleDebug -Pgamut.game=<exported game folder> (docs/ANDROID.md)
 pluginManagement {
     repositories {
         google()
@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'victus-android'
+rootProject.name = 'gamut-android'
 include ':app'

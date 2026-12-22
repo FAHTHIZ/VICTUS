@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut MIMIC Groom guide simulation (ADR-0368): position-based guide dynamics with
+// follow-the-leader length constraints, shape stiffness, gravity, wind, damping, sphere and
+// capsule collisions and root attachment. Render strands follow the guides (deform_strands).
+#pragma once
+#include "gamut/groom/groom.hpp"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace gamut::jobs {
+class JobSystem;
+}
+
+namespace gamut::groom {
+
+struct Capsule {
+    math::Vec3 a, b;
+    float radius{0};
+};
+
+// Where the groom is attached this frame (usually the head bone in world space).
+struct Attachment {
+    math::Vec3 position;
+    math::Quat rotation;
+    float scale{1.0f};
+};
+
+struct SimSettings {
+    math::Vec3 gravity{0, -9.81f, 0};
+    math::Vec3 wind{0, 0, 0};        // m/s
+    float wind_turbulence{0.35f};    // 0..1 gusting
+    float drag{2.0f};                // 1/s pull of the point velocity toward the wind
+    float damping{2.5f};             // 1/s velocity loss
+    float global_stiffness{0.02f};   // per substep pull toward the rest pose at the root (0..1)
+    float global_tip{0.25f};         // global stiffness at the tip as a fraction of the root's
+    float local_stiffness{0.3f};     // per substep pull of each segment toward its rest bend (0..1)
+    float length_damping{0.9f};      // DFTL velocity correction (0 = plain FTL, 1 = full)
+    float collision_margin{0.002f};  // metres kept between strands and colliders
+    float friction{0.3f};            // tangential velocity lost on contact (0..1)
+    float max_speed{10.0f};          // m/s clamp so a hitch cannot explode the groom
+    float teleport_distance{0.5f};   // a root jump larger than this resets to rest
+    std::uint32_t substeps{2};
+    std::uint32_t iterations{2};
+    bool kinematic{false};           // follow the rest pose exactly (cheap: lashes, brows, far LOD)
+};
+
+struct SimStats {
+    std::uint32_t guides{0}, points{0};
+    float max_stretch{0};   // worst |length / rest - 1| after the last step
+    float max_penetration{0}; // worst collider penetration after the last step (metres)
+    bool reset{false};      // the last step teleported back to rest
+};
+
+class GuideSim {
+public:
+    // Captures the rest pose of `layer` (in groom space) and places it at `at`.
+    void reset(const Layer& layer, const Attachment& at);
+    // Places every guide at its rest pose under `at`, with zero velocity.
+    void snap(const Attachment& at);
+
+    // Advances by `dt` seconds. Colliders are in world space. `jobs` (optional) runs guides in parallel.
+    void step(float dt, const Attachment& at, const SimSettings& settings, std::span<const Sphere> spheres = {},
+              std::span<const Capsule> capsules = {}, jobs::JobSystem* jobs = nullptr);
+
+    // World-space guide points, guide-major (feed to deform_strands).
+    [[nodiscard]] std::span<const math::Vec3> positions() const noexcept { return pos_; }
+    [[nodiscard]] std::uint32_t guide_count() const noexcept { return guides_; }
+    [[nodiscard]] std::uint32_t points_per_guide() const noexcept { return per_; }
+    [[nodiscard]] const SimStats& stats() const noexcept { return stats_; }
+    [[nodiscard]] bool empty() const noexcept { return guides_ == 0; }
+
+private:
+    void substep(float h, const Attachment& from, const Attachment& to, float t0, const SimSettings& s,
+                 std::span<const Sphere> spheres, std::span<const Capsule> capsules, std::size_t g0, std::size_t g1);
+
+    std::uint32_t guides_{0}, per_{0};
+    std::vector<math::Vec3> rest_;   // groom space
+    std::vector<float> rest_len_;    // per point (segment ending at the point), groom space
+    std::vector<float> phase_;       // per guide wind phase
+    std::vector<math::Vec3> pos_, prev_;
+    std::vector<math::Vec3> fix_;    // per point length correction scratch (DFTL)
+    Attachment at_{};
+    float time_{0};
+    bool has_at_{false};
+    SimStats stats_{};
+};
+
+} // namespace gamut::groom

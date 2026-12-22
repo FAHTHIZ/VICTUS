@@ -3,12 +3,12 @@
 // each, reading and writing the transform), plus a pure-VM arithmetic loop for reference.
 #include "bench_harness.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/script/script.hpp"
 
 #include <filesystem>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 constexpr const char* kMover = R"lua(
@@ -26,7 +26,7 @@ return M
 
 int main(int argc, char** argv) {
     bench::Harness h(bench::parse_options(argc, argv));
-    const auto dir = std::filesystem::temp_directory_path() / "victus_script_bench";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_script_bench";
     std::filesystem::create_directories(dir);
     if (!fs::write_text_atomic(dir / "mover.luau", kMover)) return 1;
     script::register_components();

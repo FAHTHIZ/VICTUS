@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// MakeHuman reference rig -> VICTUS Humanoid (ADR-0424). Golden joint positions come from the
+// MakeHuman reference rig -> Gamut Humanoid (ADR-0424). Golden joint positions come from the
 // Python character pipeline (tools/characters/fit.py) for the same body, which this port matches.
-#include "victus/human/human.hpp"
+#include "gamut/human/human.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <set>
 
-using namespace victus;
-using namespace victus::human;
+using namespace gamut;
+using namespace gamut::human;
 using math::Quat;
 using math::Vec3;
 
 namespace {
 
-const fs::Path kDir = VICTUS_MAKEHUMAN_DIR;
+const fs::Path kDir = GAMUT_MAKEHUMAN_DIR;
 
 struct Fixture {
     BaseMesh mesh;
@@ -97,7 +97,7 @@ TEST_CASE("human rig: pose_mesh turns subtrees about their head joints") {
     CHECK(math::length(f.rig.joint_position(bent, head.head) - f.rig.joint_position(f.man, head.head)) < 1e-4f);
 }
 
-TEST_CASE("human rig: rig_human builds the VICTUS Humanoid like the character pipeline") {
+TEST_CASE("human rig: rig_human builds the Gamut Humanoid like the character pipeline") {
     const Fixture& f = fx();
     const auto layout = humanoid_layout();
     REQUIRE(layout.size() == 60);

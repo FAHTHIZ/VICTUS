@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/irradiance_volume.hpp"
+#include "gamut/render/irradiance_volume.hpp"
 
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace victus::render {
+namespace gamut::render {
 using math::Vec3;
 
 IrradianceGrid IrradianceGrid::sanitized() const noexcept {
@@ -69,7 +69,7 @@ Result<std::unique_ptr<IrradianceVolume>> IrradianceVolume::create(GpuContext& c
     auto t = ctx.device().create_texture(d);
     if (!t) return std::move(t).error();
     v->texture_ = *t;
-    VICTUS_TRY_STATUS(v->upload());
+    GAMUT_TRY_STATUS(v->upload());
     return v;
 }
 
@@ -184,4 +184,4 @@ Status IrradianceVolume::upload() {
     return {};
 }
 
-} // namespace victus::render
+} // namespace gamut::render

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""VICTUS release helper (docs/RELEASE_PROCESS.md). Standard library only.
+"""Gamut release helper (docs/RELEASE_PROCESS.md). Standard library only.
 
   release.py check --tag v0.3.0            tag, CMake project VERSION and CHANGELOG agree
   release.py notes 0.3.0                   print that version's CHANGELOG section
@@ -9,8 +9,8 @@
                                            separate archive, write SHA256SUMS.txt
 
 Packaging produces, in --out:
-  victus-<version>-<platform>.tar.gz|zip          bin/ (stripped), samples/, data/makehuman/, LICENSE, notices, docs
-  victus-<version>-<platform>-symbols.tar.gz|zip  Linux: .build-id/aa/rest.debug
+  gamut-<version>-<platform>.tar.gz|zip          bin/ (stripped), samples/, data/makehuman/, LICENSE, notices, docs
+  gamut-<version>-<platform>-symbols.tar.gz|zip  Linux: .build-id/aa/rest.debug
                                                   macOS: <exe>.dSYM, Windows: <exe>.pdb
   SHA256SUMS.txt (appended, one line per archive)
 Symbols are what tools/crash/symbolize.py needs to name frames in crash reports.
@@ -29,7 +29,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXECUTABLES = ["victus", "victus_editor", "victus_player"]
+EXECUTABLES = ["gamut", "gamut_editor", "gamut_player"]
 DOCS = ["README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"]
 GUIDES = ["GETTING_STARTED.md", "USER_GUIDE.md", "DIAGNOSTICS.md", "KNOWN_LIMITATIONS.md", "PLATFORM_SUPPORT.md"]
 SAMPLES = ["arena", "dungeon_crawler", "hello_vix", "platformer"]
@@ -42,9 +42,9 @@ class ReleaseError(Exception):
 
 def cmake_version(root: Path = ROOT) -> str:
     text = (root / "CMakeLists.txt").read_text(encoding="utf-8")
-    m = re.search(r"project\(\s*VICTUS\s+VERSION\s+([0-9.]+)", text)
+    m = re.search(r"project\(\s*Gamut\s+VERSION\s+([0-9.]+)", text)
     if not m:
-        raise ReleaseError("CMakeLists.txt has no project(VICTUS VERSION x.y.z)")
+        raise ReleaseError("CMakeLists.txt has no project(Gamut VERSION x.y.z)")
     return m.group(1)
 
 
@@ -166,7 +166,7 @@ def sha256(path: Path) -> str:
 def package(build: Path, config: str, version: str, platform: str, out: Path, executables: list[str],
             require_all: bool, root: Path = ROOT) -> list[Path]:
     kind = "windows" if platform.startswith("windows") else "macos" if platform.startswith("macos") else "linux"
-    name = f"victus-{version}-{platform}"
+    name = f"gamut-{version}-{platform}"
     stage = out / name
     syms = out / (name + "-symbols")
     for d in (stage, syms):
@@ -208,8 +208,8 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
     for s in SAMPLES:
         if (root / "samples" / s).is_dir():
             shutil.copytree(root / "samples" / s, stage / "samples" / s,
-                            ignore=shutil.ignore_patterns(".victus", "*.vpak", "build"))
-    # MakeHuman CC0 character data for .mhm assets and `victus human` (ADR-0431).
+                            ignore=shutil.ignore_patterns(".gamut", "*.vpak", "build"))
+    # MakeHuman CC0 character data for .mhm assets and `gamut human` (ADR-0431).
     makehuman = root / "third_party" / "makehuman"
     if makehuman.is_dir():
         shutil.copytree(makehuman, stage / "data" / "makehuman")
@@ -219,12 +219,12 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
         _, notes = changelog_section(version, root)
     except ReleaseError:
         notes = "(no CHANGELOG section for this version)"
-    (stage / "RELEASE_NOTES.md").write_text(f"# VICTUS {version} ({platform})\n\n{notes}\n\n"
+    (stage / "RELEASE_NOTES.md").write_text(f"# Gamut {version} ({platform})\n\n{notes}\n\n"
                                             "Samples: the editor lists the samples folder on its Samples page (opening one makes a copy).\n"
                                             f"Debug symbols for crash reports: {name}-symbols archive "
                                             "(see docs/DIAGNOSTICS.md).\n", encoding="utf-8")
     (syms / "README.txt").write_text(
-        f"Debug symbols for VICTUS {version} ({platform}). Keep them for as long as this build is in use.\n"
+        f"Debug symbols for Gamut {version} ({platform}). Keep them for as long as this build is in use.\n"
         "Resolve a crash report: python3 tools/crash/symbolize.py crash.txt --symbols <this folder>\n"
         "Files: " + ", ".join(symbol_files) + "\n", encoding="utf-8")
 
@@ -237,7 +237,7 @@ def package(build: Path, config: str, version: str, platform: str, out: Path, ex
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="VICTUS release helper")
+    ap = argparse.ArgumentParser(description="Gamut release helper")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
     c.add_argument("--tag", required=True)
@@ -249,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", required=True)
     p.add_argument("--platform", required=True, help="e.g. linux-x86_64, windows-x86_64, macos-arm64")
     p.add_argument("--out", required=True, type=Path)
-    p.add_argument("--exe", action="append", help="executable to ship (default: victus, victus_editor, victus_player)")
+    p.add_argument("--exe", action="append", help="executable to ship (default: gamut, gamut_editor, gamut_player)")
     p.add_argument("--allow-missing", action="store_true", help="skip executables that were not built")
     args = ap.parse_args(argv)
     try:

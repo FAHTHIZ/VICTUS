@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Validate the first-party vegetation pack and its VICTUS Asset Store entries."""
+"""Validate the first-party vegetation pack and its Gamut Asset Store entries."""
 from __future__ import annotations
 
 import json
@@ -88,9 +88,9 @@ def main() -> int:
         store = json.loads(STORE_FILE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read catalogues: {exc}")
-    if pack.get("format") != "victus-vegetation-pack" or pack.get("version") != 1:
+    if pack.get("format") != "gamut-vegetation-pack" or pack.get("version") != 1:
         fail("unsupported vegetation catalogue format/version")
-    if store.get("format") != "victus-library":
+    if store.get("format") != "gamut-library":
         fail("first-party Asset Store catalogue has an unexpected format")
 
     seen: set[str] = set()

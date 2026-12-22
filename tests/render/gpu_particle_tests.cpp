@@ -3,21 +3,21 @@
 // geometry, back-to-front sorting, frustum culling, the 2D sprite path and the full
 // emitter -> runtime extraction -> renderer pipeline.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/gameui/localization.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/gameui/localization.hpp"
 
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -79,7 +79,7 @@ void submit(SceneRenderer& r, std::span<const ParticleInstance> ps, ParticleBlen
 } // namespace
 
 TEST_CASE("gpu particles: alpha billboards cover, additive billboards brighten") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -105,7 +105,7 @@ TEST_CASE("gpu particles: alpha billboards cover, additive billboards brighten")
 }
 
 TEST_CASE("gpu particles: hidden behind geometry, softly faded where they touch it") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -144,7 +144,7 @@ TEST_CASE("gpu particles: hidden behind geometry, softly faded where they touch 
 }
 
 TEST_CASE("gpu particles: alpha particles sort back to front; off-screen batches are culled") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -166,7 +166,7 @@ TEST_CASE("gpu particles: alpha particles sort back to front; off-screen batches
 }
 
 TEST_CASE("gpu particles: emitter components render through runtime extraction in 3D and 2D") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     particles::register_components();
@@ -238,7 +238,7 @@ TEST_CASE("gpu particles: emitter components render through runtime extraction i
 }
 
 TEST_CASE("gpu particles: velocity-stretched emitters draw streaks along their motion in 3D and 2D") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     particles::register_components();
@@ -333,7 +333,7 @@ TEST_CASE("gpu particles: velocity-stretched emitters draw streaks along their m
 }
 
 TEST_CASE("gpu particles: ribbon strips face the camera, follow their points and fade into geometry") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -411,7 +411,7 @@ TEST_CASE("gpu particles: ribbon strips face the camera, follow their points and
 }
 
 TEST_CASE("gpu particles: emitter trails render through runtime extraction in 3D and 2D") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     particles::register_components();
@@ -550,7 +550,7 @@ std::vector<particles::GpuParticle> read_state(SceneRenderer& r, std::uint64_t k
 } // namespace
 
 TEST_CASE("gpu particles: compute simulation matches the CPU reference kernel and draws") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -662,7 +662,7 @@ TEST_CASE("gpu particles: compute simulation matches the CPU reference kernel an
 }
 
 TEST_CASE("gpu particles: depth-buffer collision bounces particles off the floor; reset clears the GPU state") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto cube = ctx.create_mesh(make_cube(), "gpu_particle_floor").value();
@@ -738,7 +738,7 @@ TEST_CASE("gpu particles: depth-buffer collision bounces particles off the floor
 }
 
 TEST_CASE("gpu particles: alpha-blended GPU emitters are depth sorted on the GPU, additive ones are not") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -831,7 +831,7 @@ TEST_CASE("gpu particles: alpha-blended GPU emitters are depth sorted on the GPU
 }
 
 TEST_CASE("gpu particles: effect budgets keep the nearest particle batches, decals and water surfaces") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -901,7 +901,7 @@ TEST_CASE("gpu particles: effect budgets keep the nearest particle batches, deca
 }
 
 TEST_CASE("gpu particles: GPU trails record ring histories on the GPU and draw camera-facing ribbons") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -1083,7 +1083,7 @@ TEST_CASE("gpu particles: GPU trails record ring histories on the GPU and draw c
 }
 
 TEST_CASE("gpu particles: over-life colour gradient and size curve match the CPU reference (ADR-0209)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -1142,7 +1142,7 @@ TEST_CASE("gpu particles: over-life colour gradient and size curve match the CPU
 }
 
 TEST_CASE("gpu particles: speed and spin curves over life match the CPU reference kernel (ADR-0211)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -1230,7 +1230,7 @@ TEST_CASE("gpu particles: speed and spin curves over life match the CPU referenc
 }
 
 TEST_CASE("gpu particles: force fields and per-particle tints match the CPU reference (ADR-0346)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -1327,7 +1327,7 @@ TEST_CASE("gpu particles: force fields and per-particle tints match the CPU refe
 }
 
 TEST_CASE("gpu particles: the overdraw view counts GPU and CPU emitters through runtime extraction (ADR-0212)") {
-    VICTUS_REQUIRE_COMPUTE_OR_SKIP();
+    GAMUT_REQUIRE_COMPUTE_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     GpuFx fx;
@@ -1376,7 +1376,7 @@ TEST_CASE("gpu particles: the overdraw view counts GPU and CPU emitters through 
 }
 
 TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (ADR-0421)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameplay::register_components();
@@ -1443,7 +1443,7 @@ TEST_CASE("gpu particles: LineRenderer components draw a camera-facing ribbon (A
 }
 
 TEST_CASE("gpu particles: TextRender draws world-space text from a cached texture (ADR-0424)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameplay::register_components();
@@ -1520,7 +1520,7 @@ TEST_CASE("gpu particles: TextRender draws world-space text from a cached textur
 }
 
 TEST_CASE("gpu particles: TextRender shows translations and scales down very wide text (ADR-0426)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     gameplay::register_components();
     runtime::GpuAssetCache assets(ctx, nullptr);
@@ -1567,7 +1567,7 @@ TEST_CASE("gpu particles: TextRender shows translations and scales down very wid
 }
 
 TEST_CASE("gpu particles: blended flipbooks cross-fade into the next frame (ADR-0493)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);

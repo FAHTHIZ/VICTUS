@@ -5,19 +5,19 @@
 // the mask than without, frames without such effects are unchanged, and the path report says so.
 // Blended meshes opt in per material (Material::responsive, ADR-0187) and get the same benefit.
 #include "gpu_fixture.hpp"
-#include "victus/render/render_path.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/render_path.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <vector>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 constexpr std::uint32_t W = 128, H = 96;
@@ -160,7 +160,7 @@ TEST_CASE("render settings: the TAA reactive mask is on by default and its weigh
 }
 
 TEST_CASE("gpu: the TAA reactive mask reduces particle ghosting over a detailed background (ADR-0143)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Setup off = make(false), on = make(true), ref = make(false, 1.0f, false);
     const auto [img_off, trail_off] = sweep(off, ref);
     const auto [img_on, trail_on] = sweep(on, ref);
@@ -181,7 +181,7 @@ TEST_CASE("gpu: the TAA reactive mask reduces particle ghosting over a detailed 
 }
 
 TEST_CASE("gpu: the reactive mask also steers temporal upscaling (ADR-0143)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Setup off = make(false, 0.5f), on = make(true, 0.5f), ref = make(false, 1.0f, false);
     const auto [img_off, trail_off] = sweep(off, ref);
     const auto [img_on, trail_on] = sweep(on, ref);
@@ -196,7 +196,7 @@ TEST_CASE("gpu: the reactive mask also steers temporal upscaling (ADR-0143)") {
 }
 
 TEST_CASE("gpu: frames without particles, water or rain are unchanged by the reactive mask") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Setup off = make(false), on = make(true);
     std::vector<std::uint8_t> a, b;
     SceneStats st{};
@@ -221,7 +221,7 @@ TEST_CASE("gpu: frames without particles, water or rain are unchanged by the rea
 }
 
 TEST_CASE("gpu: responsive blended meshes write the reactive mask and ghost less (ADR-0187)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Setup plain = make(true), responsive = make(true), ref = make(false, 1.0f, false);
     const auto [img_plain, err_plain] = sweep(plain, ref, 0.0f);
     const auto [img_resp, err_resp] = sweep(responsive, ref, 1.0f);
@@ -245,7 +245,7 @@ TEST_CASE("gpu: responsive blended meshes write the reactive mask and ghost less
 }
 
 TEST_CASE("gpu: blended meshes at responsive 0 render exactly as without the reactive mask") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Setup off = make(false), on = make(true);
     std::vector<std::uint8_t> a, b;
     SceneStats st{};

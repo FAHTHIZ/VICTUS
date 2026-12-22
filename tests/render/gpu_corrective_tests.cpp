@@ -4,15 +4,15 @@
 // quaternion skinning at the twisted pose and like the plain model at rest. The driver weight is
 // computed from the scene's joint entities, so this is the path clips, IK and Studio poses take.
 #include "gpu_fixture.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/instantiate.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/runtime/scene_rendering.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/instantiate.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
 
-using namespace victus;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::gpu;
 
 namespace {
 
@@ -87,7 +87,7 @@ std::pair<std::size_t, std::size_t> diff(const std::vector<std::uint8_t>& a, con
 } // namespace
 
 TEST_CASE("gpu correctives: a baked forearm-twist corrective makes runtime LBS look like DQS when twisted and changes nothing at rest") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     animation::register_components();
     const assets::CookedModel plain = orion();
     assets::CookedModel fixed = plain;

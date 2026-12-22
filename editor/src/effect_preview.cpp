@@ -4,10 +4,10 @@
 // a replay loop for one-shot effects, like Unity's Particle Effect scene overlay and Godot's
 // emitting preview. The simulation state lives in the particles module's runtime component,
 // which is never serialized, so previews never reach saved scenes, autosaves or Play.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/particles/effects.hpp"
+#include "gamut/particles/effects.hpp"
 
 #include <imgui.h>
 
@@ -15,7 +15,7 @@
 #include <array>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -274,4 +274,4 @@ void Editor::draw_effect_preview_overlay(math::Vec2 origin, math::Vec2 size) {
     ImGui::PopStyleColor();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// VICTUS render showcase: windowed swapchain rendering of a PBR scene with shadows,
+// Gamut render showcase: windowed swapchain rendering of a PBR scene with shadows,
 // point lights and a 2D HUD overlay. Orbit with the mouse (LMB drag), zoom with the wheel,
 // Space pauses animation, Esc quits.
-//   victus_render_showcase [--frames N] [--screenshot out.png] [--width W] [--height H]
-#include "victus/core/cli.hpp"
-#include "victus/core/log.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/sprite_batch.hpp"
+//   gamut_render_showcase [--frames N] [--screenshot out.png] [--width W] [--height H]
+#include "gamut/core/cli.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/sprite_batch.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <deque>
 
-using namespace victus;
-using namespace victus::math;
+using namespace gamut;
+using namespace gamut::math;
 
 int main(int argc, char** argv) {
-    cli::Parser args("victus_render_showcase", "VICTUS rendering showcase");
+    cli::Parser args("gamut_render_showcase", "Gamut rendering showcase");
     args.option("frames", "exit after N frames (0 = run until closed)", "0")
         .option("screenshot", "write the last frame to this PNG path")
         .option("width", "window width", "1280")
@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
     auto plat = platform::Platform::create({});
     if (!plat) return std::fprintf(stderr, "platform: %s\n", plat.error().message.c_str()), 1;
     platform::WindowDesc wd;
-    wd.title = "VICTUS Render Showcase";
+    wd.title = "Gamut Render Showcase";
     wd.width = static_cast<int>(args.get_number("width", 1280));
     wd.height = static_cast<int>(args.get_number("height", 720));
     auto window = plat.value()->create_window(wd);
@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
     if (!device) return std::fprintf(stderr, "gpu: %s\n", device.error().message.c_str()), 1;
     auto& dev = *device.value();
     if (auto st = dev.attach_window(*window.value()); !st) return std::fprintf(stderr, "%s\n", st.error().message.c_str()), 1;
-    VICTUS_LOG_INFO("showcase", "GPU backend: {}", dev.capabilities().driver_name);
+    GAMUT_LOG_INFO("showcase", "GPU backend: {}", dev.capabilities().driver_name);
 
     auto ctx_r = render::GpuContext::create(dev);
     if (!ctx_r) return std::fprintf(stderr, "%s\n", ctx_r.error().message.c_str()), 1;
@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
             scene.submit(sphere, glow, Mat4::trs(p, {}, {0.25f, 0.25f, 0.25f}));
         }
         if (auto st = scene.render(cmd, frame, fw, fh, rhi::Format::RGBA8_UNORM); !st) {
-            VICTUS_LOG_ERROR("showcase", "render failed: {}", st.error().message);
+            GAMUT_LOG_ERROR("showcase", "render failed: {}", st.error().message);
             cmd.submit();
             break;
         }
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
             x += 2.0f;
         }
         hud.draw_line({10, 14 + 33.3f}, {270, 14 + 33.3f}, 1.0f, {1, 1, 1, 0.5f}, 2); // 16.7 ms line
-        if (auto st = hud.prepare(cmd); !st) VICTUS_LOG_ERROR("showcase", "{}", st.error().message);
+        if (auto st = hud.prepare(cmd); !st) GAMUT_LOG_ERROR("showcase", "{}", st.error().message);
         rhi::RenderPassDesc rp;
         rp.colors.push_back({frame, 0, 0, rhi::LoadOp::Load, rhi::StoreOp::Store, {}, {}});
         auto pass = cmd.begin_render_pass(rp);
@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
         if (last_frame) cmd.submit_and_wait();
         else cmd.submit();
         if (n % 120 == 0)
-            VICTUS_LOG_INFO("showcase", "frame {} {}x{} visible {} culled {} casters {} draws, {:.2f} ms", n, fw, fh,
+            GAMUT_LOG_INFO("showcase", "frame {} {}x{} visible {} culled {} casters {} draws, {:.2f} ms", n, fw, fh,
                             scene.stats().visible, scene.stats().culled, scene.stats().shadow_casters, dt * 1000.0f);
         if (last_frame) {
             if (std::string path = args.get("screenshot"); !path.empty()) {
@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
                 if (px) {
                     render::Image img{fw, fh, std::move(px).value()};
                     for (std::size_t i = 3; i < img.pixels.size(); i += 4) img.pixels[i] = 255;
-                    if (auto st = render::save_png(path, img); st) VICTUS_LOG_INFO("showcase", "wrote {}", path);
+                    if (auto st = render::save_png(path, img); st) GAMUT_LOG_INFO("showcase", "wrote {}", path);
                 }
             }
             break;

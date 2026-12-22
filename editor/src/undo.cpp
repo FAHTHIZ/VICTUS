@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/undo.hpp"
+#include "gamut/editor/undo.hpp"
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 Uuid uuid_of(const json::Value& v) {
@@ -87,8 +87,8 @@ void UndoStack::push(SceneCommand command) {
 Status UndoStack::undo(scene::Scene& scene) {
     if (!can_undo()) return {};
     const SceneCommand& c = commands_[position_ - 1];
-    VICTUS_TRY_STATUS(apply_states(scene, c.before));
-    if (c.external) VICTUS_TRY_STATUS(c.external(false));
+    GAMUT_TRY_STATUS(apply_states(scene, c.before));
+    if (c.external) GAMUT_TRY_STATUS(c.external(false));
     --position_;
     return {};
 }
@@ -96,8 +96,8 @@ Status UndoStack::undo(scene::Scene& scene) {
 Status UndoStack::redo(scene::Scene& scene) {
     if (!can_redo()) return {};
     const SceneCommand& c = commands_[position_];
-    VICTUS_TRY_STATUS(apply_states(scene, c.after));
-    if (c.external) VICTUS_TRY_STATUS(c.external(true));
+    GAMUT_TRY_STATUS(apply_states(scene, c.after));
+    if (c.external) GAMUT_TRY_STATUS(c.external(true));
     ++position_;
     return {};
 }
@@ -109,4 +109,4 @@ void UndoStack::clear() noexcept {
     saved_ = 0;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/library/http.hpp"
+#include "gamut/library/http.hpp"
 
-#include "victus/core/hash.hpp"
-#include "victus/core/process.hpp"
-#include "victus/library/library.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/process.hpp"
+#include "gamut/library/library.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -12,7 +12,7 @@
 #include <system_error>
 #include <thread>
 
-namespace victus::library {
+namespace gamut::library {
 
 bool is_safe_https_url(std::string_view url) noexcept {
     constexpr std::string_view scheme = "https://";
@@ -36,7 +36,7 @@ fs::Path temp_file(std::string_view tag) {
     std::error_code ec;
     fs::Path dir = std::filesystem::temp_directory_path(ec);
     if (ec) dir = fs::user_data_dir();
-    return dir / std::format("victus-http-{}-{:08x}{:08x}", tag, rd(), rd());
+    return dir / std::format("gamut-http-{}-{:08x}{:08x}", tag, rd(), rd());
 }
 
 void remove_quietly(const fs::Path& p) {
@@ -198,4 +198,4 @@ Status CachingHttpClient::download(const HttpRequest& request, const fs::Path& d
     return inner_.download(request, destination, progress, cancel);
 }
 
-} // namespace victus::library
+} // namespace gamut::library

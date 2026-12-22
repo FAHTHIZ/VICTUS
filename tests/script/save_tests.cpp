@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Save games: SaveStore files, backups, migrations; the Luau save API and scene checkpoints.
-#include "victus/core/compress.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/gameplay/save.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/compress.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/save.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/script.hpp"
 
 #include "doctest.h"
 
@@ -14,7 +14,7 @@
 #include <fstream>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using gameplay::SaveStore;
 using json::Value;
 using scene::Entity;
@@ -65,7 +65,7 @@ Entity scripted(Scene& s, const char* name, const char* path) {
 } // namespace
 
 TEST_CASE("save store: slots round trip, list newest first and validate names") {
-    TempDir d("victus_save_store");
+    TempDir d("gamut_save_store");
     SaveStore store(d.path / "saves", 2);
     CHECK_FALSE(store.exists("one"));
     CHECK(store.read("one").error().code == ErrorCode::NotFound);
@@ -98,7 +98,7 @@ TEST_CASE("save store: slots round trip, list newest first and validate names") 
 }
 
 TEST_CASE("save store: damaged files recover from the backup; newer formats are refused") {
-    TempDir d("victus_save_recover");
+    TempDir d("gamut_save_recover");
     SaveStore store(d.path / "saves");
     REQUIRE(store.write("slot", obj({{"level", 1}})).ok());
     REQUIRE(store.write("slot", obj({{"level", 2}})).ok()); // level 1 becomes the backup
@@ -142,7 +142,7 @@ TEST_CASE("save store: damaged files recover from the backup; newer formats are 
 }
 
 TEST_CASE("save store: large saves are zstd-compressed, old text saves still load, damage is detected") {
-    TempDir d("victus_save_compress");
+    TempDir d("gamut_save_compress");
     SaveStore store(d.path / "saves");
     // A checkpoint-like document: many similar entities, about 90 KB of JSON.
     Value entities = Value::array();
@@ -207,7 +207,7 @@ TEST_CASE("save store: large saves are zstd-compressed, old text saves still loa
 }
 
 TEST_CASE("save store: migrations upgrade old data in order; newer data is refused") {
-    TempDir d("victus_save_migrate");
+    TempDir d("gamut_save_migrate");
     {
         SaveStore v1(d.path / "saves", 1);
         REQUIRE(v1.write("slot", obj({{"hp", 10}})).ok());
@@ -244,7 +244,7 @@ TEST_CASE("save store: migrations upgrade old data in order; newer data is refus
 }
 
 TEST_CASE("script: save API writes, reads, lists, migrates and keeps entity references") {
-    TempDir d("victus_save_script");
+    TempDir d("gamut_save_script");
     script::register_components();
     {
         auto v1 = make_host(d, true, 1);
@@ -309,7 +309,7 @@ TEST_CASE("script: save API writes, reads, lists, migrates and keeps entity refe
 }
 
 TEST_CASE("script: checkpoints restore the scene and every script's state") {
-    TempDir d("victus_save_checkpoint");
+    TempDir d("gamut_save_checkpoint");
     script::register_components();
     // A counter that moves, spawns a marker at frame 3, saves at 5 and loads at 10.
     d.write("scripts/counter.luau", R"lua(
@@ -391,7 +391,7 @@ return C
 }
 
 TEST_CASE("script: restoring a checkpoint rebuilds physics bodies") {
-    TempDir d("victus_save_physics");
+    TempDir d("gamut_save_physics");
     script::register_components();
     d.write("scripts/noop.luau", "local M = {}\nreturn M\n");
     Scene s;
@@ -427,7 +427,7 @@ TEST_CASE("script: restoring a checkpoint rebuilds physics bodies") {
 }
 
 TEST_CASE("script: checkpoints keep rigid body velocities (3D and 2D)") {
-    TempDir d("victus_save_velocity");
+    TempDir d("gamut_save_velocity");
     script::register_components();
     d.write("scripts/noop.luau", "local M = {}\nreturn M\n");
     Scene s;
@@ -489,7 +489,7 @@ TEST_CASE("script: checkpoints keep rigid body velocities (3D and 2D)") {
 }
 
 TEST_CASE("script: checkpoints keep character controller velocities mid-jump (3D and 2D)") {
-    TempDir d("victus_save_character");
+    TempDir d("gamut_save_character");
     script::register_components();
     d.write("scripts/noop.luau", "local M = {}\nreturn M\n");
     Scene s;

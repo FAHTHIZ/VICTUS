@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Prefab overrides of single array elements (ADR-0482): detection, updates, revert, apply.
 #include "doctest.h"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <unordered_map>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 using math::Vec3;
 

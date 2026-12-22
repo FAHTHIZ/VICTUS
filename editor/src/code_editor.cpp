@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/code_editor.hpp"
+#include "gamut/editor/code_editor.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace {
 constexpr std::array<std::string_view, 12> kSourceExtensions{
@@ -165,7 +165,7 @@ std::string script_template(std::string_view name) {
     const std::string n(name);
     return std::format(R"lua(-- {0}: attach it to an entity (drag it onto the entity, or select the entity and
 -- double-click this script). Fields set here appear in the Inspector and can be changed per entity.
--- Callbacks and the scene API: docs/SCRIPTING.md and victus.d.luau (autocomplete in VS Code).
+-- Callbacks and the scene API: docs/SCRIPTING.md and gamut.d.luau (autocomplete in VS Code).
 local {0} = {{}}
 {0}.speed = 2
 
@@ -187,4 +187,4 @@ return {0}
                        n);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

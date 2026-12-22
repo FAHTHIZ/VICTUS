@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/jobs.hpp"
-#include "victus/gameplay/queries.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/gameplay/queries.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <algorithm>
 #include <cmath>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

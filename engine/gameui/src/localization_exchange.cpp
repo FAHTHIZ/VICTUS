@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/localization_exchange.hpp"
+#include "gamut/gameui/localization_exchange.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <set>
 #include <unordered_set>
 
-namespace victus::gameui {
+namespace gamut::gameui {
 
 namespace {
 
@@ -235,4 +235,4 @@ Result<std::string> apply_strings_sheet(std::string_view table_json, const Strin
     return set_table_strings(table_json, edits);
 }
 
-} // namespace victus::gameui
+} // namespace gamut::gameui

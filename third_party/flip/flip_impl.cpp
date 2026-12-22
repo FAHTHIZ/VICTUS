@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause AND Apache-2.0
 // Single translation unit hosting NVIDIA's FLIP.h (BSD-3-Clause, third_party/flip/LICENSE),
 // vendored from https://github.com/NVlabs/flip at d3ab02a4425eb167d8a4021b382a2bafc6e6c838.
-// Compiled without VICTUS warning flags; victus/render/image_compare.cpp calls these wrappers.
+// Compiled without Gamut warning flags; gamut/render/image_compare.cpp calls these wrappers.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wshadow"
@@ -19,7 +19,7 @@
 
 #include <vector>
 
-namespace victus_flip {
+namespace gamut_flip {
 
 // LDR-FLIP of two linear-RGB images in [0, 1] (3 floats per pixel), at the given pixels per degree.
 std::vector<float> ldr_error_map(const float* reference, const float* test, int width, int height, float ppd) {
@@ -49,4 +49,4 @@ void magma(float value, float rgb[3]) {
     rgb[2] = c.z;
 }
 
-} // namespace victus_flip
+} // namespace gamut_flip

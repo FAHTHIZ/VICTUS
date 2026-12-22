@@ -3,7 +3,7 @@
 // 2D bodies, colliders, triggers, joints, characters, vehicles and cloth; one-click physics for
 // the selection (a collider fitted to its mesh plus the right body); the live solver numbers
 // during Play; every moving body; and plain-language problems for objects that will not behave.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -318,4 +318,4 @@ void Editor::draw_physics_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

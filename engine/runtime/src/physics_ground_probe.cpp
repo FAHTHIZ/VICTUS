@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/physics_ground_probe.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
 
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 animation::GroundProbe physics_ground_probe(const physics::PhysicsWorld& world) {
     const physics::PhysicsWorld* w = &world;
@@ -29,4 +29,4 @@ particles::ParticleCollider physics_particle_collider(const physics::PhysicsWorl
     };
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

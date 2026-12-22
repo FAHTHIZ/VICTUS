@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Diagnostics bundles (victus/player/diagnostics.hpp): what `victus diagnose` and the editor's
+// Diagnostics bundles (gamut/player/diagnostics.hpp): what `gamut diagnose` and the editor's
 // "Create diagnostics bundle" write, its privacy defaults and its opt-outs.
 #include "doctest.h"
-#include "victus/core/json.hpp"
-#include "victus/core/zip.hpp"
-#include "victus/player/diagnostics.hpp"
-#include "victus/project/project.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/zip.hpp"
+#include "gamut/player/diagnostics.hpp"
+#include "gamut/project/project.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -13,7 +13,7 @@
 #include <fstream>
 #include <map>
 
-using namespace victus;
+using namespace gamut;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -69,7 +69,7 @@ TEST_CASE("diagnostics: redact replaces longest match first and respects word bo
     CHECK(n == 3);
     CHECK(player::redact("nothing here", rules, nullptr) == "nothing here");
 
-    const fs::Path project = sfs::temp_directory_path() / "victus_some_project";
+    const fs::Path project = sfs::temp_directory_path() / "gamut_some_project";
     const auto defaults = player::default_redactions(project);
     REQUIRE_FALSE(defaults.empty());
     CHECK(std::is_sorted(defaults.begin(), defaults.end(),
@@ -78,17 +78,17 @@ TEST_CASE("diagnostics: redact replaces longest match first and respects word bo
 }
 
 TEST_CASE("diagnostics: bundle has crash reports, logs, system, project and validation, redacted") {
-    TempDir tmp("victus_diag_bundle");
+    TempDir tmp("gamut_diag_bundle");
     const fs::Path diag = tmp.path / "diag";
     const fs::Path proj = tmp.path / "My Game";
     REQUIRE(project::Project::create(proj, "My Game", "2d").ok());
     const std::string h = home();
     for (int i = 0; i < 12; ++i)
-        write(diag / "crashes" / ("crash-" + std::to_string(1700000000 + i) + "-42-victus_player.txt"),
-              "VICTUS crash report\nformat: 1\nreason: SIGSEGV " + std::to_string(i) + "\nscript " + proj.string() +
-                  "/assets/scripts/player.lua\nconfig " + h + "/victus.cfg\n");
-    for (int i = 0; i < 4; ++i) write(diag / "logs" / ("victus_editor-" + std::to_string(1700000000 + i) + "-7.log"), "log " + std::to_string(i) + "\n");
-    write(diag / "logs" / "victus_editor-1700000003-7.log", std::string(300, 'a') + "\n" + std::string(300, 'b') + "\nlast line\n");
+        write(diag / "crashes" / ("crash-" + std::to_string(1700000000 + i) + "-42-gamut_player.txt"),
+              "Gamut crash report\nformat: 1\nreason: SIGSEGV " + std::to_string(i) + "\nscript " + proj.string() +
+                  "/assets/scripts/player.lua\nconfig " + h + "/gamut.cfg\n");
+    for (int i = 0; i < 4; ++i) write(diag / "logs" / ("gamut_editor-" + std::to_string(1700000000 + i) + "-7.log"), "log " + std::to_string(i) + "\n");
+    write(diag / "logs" / "gamut_editor-1700000003-7.log", std::string(300, 'a') + "\n" + std::string(300, 'b') + "\nlast line\n");
 
     player::BundleOptions o;
     o.output = tmp.path / "out" / "bundle.zip";
@@ -108,14 +108,14 @@ TEST_CASE("diagnostics: bundle has crash reports, logs, system, project and vali
 
     const auto files = unzip(o.output);
     CHECK(files.size() == r->files.size());
-    for (const char* f : {"README.txt", "manifest.json", "system.txt", "project/victus.project", "project/validation.txt",
-                          "project/validation.json", "extra/gpu.txt", "crashes/crash-1700000011-42-victus_player.txt"}) {
+    for (const char* f : {"README.txt", "manifest.json", "system.txt", "project/gamut.project", "project/validation.txt",
+                          "project/validation.json", "extra/gpu.txt", "crashes/crash-1700000011-42-gamut_player.txt"}) {
         CAPTURE(f);
         CHECK(files.count(f) == 1);
     }
-    CHECK(files.count("crashes/crash-1700000001-42-victus_player.txt") == 0); // the two oldest are left out
+    CHECK(files.count("crashes/crash-1700000001-42-gamut_player.txt") == 0); // the two oldest are left out
 
-    const std::string& crash = files.at("crashes/crash-1700000011-42-victus_player.txt");
+    const std::string& crash = files.at("crashes/crash-1700000011-42-gamut_player.txt");
     CHECK(crash.find("reason: SIGSEGV 11") != std::string::npos);
     CHECK(crash.find("<project>/assets/scripts/player.lua") != std::string::npos);
     for (const auto& [name, body] : files) {
@@ -126,7 +126,7 @@ TEST_CASE("diagnostics: bundle has crash reports, logs, system, project and vali
     // Long files keep their tail, cut at a line boundary.
     for (const auto& [name, body] : files)
         if (name.starts_with("logs/") && body.find("last line") != std::string::npos) {
-            CHECK(body.starts_with("[victus diagnose: first "));
+            CHECK(body.starts_with("[gamut diagnose: first "));
             CHECK(body.find(std::string(300, 'a')) == std::string::npos);
         }
     CHECK(files.at("system.txt").find("engine_version: ") != std::string::npos);
@@ -135,7 +135,7 @@ TEST_CASE("diagnostics: bundle has crash reports, logs, system, project and vali
 
     auto manifest = json::parse(files.at("manifest.json"));
     REQUIRE(manifest.ok());
-    CHECK((*manifest)["victus_diagnostics"].as_int() == 1);
+    CHECK((*manifest)["gamut_diagnostics"].as_int() == 1);
     CHECK((*manifest)["requested_by"].as_string() == "diagnostics test");
     CHECK((*manifest)["privacy"]["paths_redacted"].as_bool());
     CHECK_FALSE((*manifest)["privacy"]["uploaded"].as_bool(true));
@@ -143,10 +143,10 @@ TEST_CASE("diagnostics: bundle has crash reports, logs, system, project and vali
 }
 
 TEST_CASE("diagnostics: opt-outs leave sections out, keep-paths keeps paths") {
-    TempDir tmp("victus_diag_optout");
+    TempDir tmp("gamut_diag_optout");
     const fs::Path diag = tmp.path / "diag";
-    write(diag / "crashes" / "crash-1700000000-1-victus.txt", "reason: x\npath " + tmp.path.string() + "\n");
-    write(diag / "logs" / "victus-1700000000-1.log", "hello\n");
+    write(diag / "crashes" / "crash-1700000000-1-gamut.txt", "reason: x\npath " + tmp.path.string() + "\n");
+    write(diag / "logs" / "gamut-1700000000-1.log", "hello\n");
     player::BundleOptions o;
     o.output = tmp.path / "b.zip";
     o.diagnostics_dir = diag;
@@ -161,7 +161,7 @@ TEST_CASE("diagnostics: opt-outs leave sections out, keep-paths keeps paths") {
     const auto files = unzip(o.output);
     CHECK(files.count("system.txt") == 0);
     CHECK(std::none_of(files.begin(), files.end(), [](const auto& f) { return f.first.starts_with("logs/") || f.first.starts_with("project/"); }));
-    CHECK(files.at("crashes/crash-1700000000-1-victus.txt").find(tmp.path.string()) != std::string::npos);
+    CHECK(files.at("crashes/crash-1700000000-1-gamut.txt").find(tmp.path.string()) != std::string::npos);
     CHECK(files.at("README.txt").find("NOT redacted") != std::string::npos);
 
     o.include_crash_reports = false;
@@ -173,7 +173,7 @@ TEST_CASE("diagnostics: opt-outs leave sections out, keep-paths keeps paths") {
 }
 
 TEST_CASE("diagnostics: an unopenable project is reported inside the bundle") {
-    TempDir tmp("victus_diag_badproject");
+    TempDir tmp("gamut_diag_badproject");
     player::BundleOptions o;
     o.output = tmp.path / "b.zip";
     o.diagnostics_dir = tmp.path / "empty";

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // CPU particles against real physics colliders through runtime::physics_particle_collider (ADR-0306).
-#include "victus/particles/particles.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/runtime/physics_ground_probe.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/runtime/physics_ground_probe.hpp"
 
 #include <doctest.h>
 
 #include <algorithm>
 
-using namespace victus;
+using namespace gamut;
 using math::Vec3;
 using scene::Entity;
 using scene::Scene;

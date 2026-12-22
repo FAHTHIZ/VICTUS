@@ -2,9 +2,9 @@
 // Heightmap import and export (Studio gap audit T1): 16-bit and 8-bit grayscale PNG and raw
 // little-endian 16-bit (.r16/.raw), the formats World Machine, Gaea, Houdini, Unity and Unreal
 // exchange. Untrusted input: sizes are checked before decoding and every decoder error is reported.
-#include "victus/terrain/terrain.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/zip.hpp"
+#include "gamut/terrain/terrain.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/zip.hpp"
 #include "stb_static.hpp"
 #include <algorithm>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <format>
 #include <limits>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 namespace {
 Error bad(std::string message) { return make_error(ErrorCode::ParseError, "heightmap: " + std::move(message)); }
 
@@ -181,4 +181,4 @@ Status export_heightmap_file(const std::filesystem::path& path, const Heightfiel
     if (bytes.empty()) return make_error(ErrorCode::OutOfMemory, "heightmap: encoding failed");
     return fs::write_atomic(path, bytes);
 }
-} // namespace victus::terrain
+} // namespace gamut::terrain

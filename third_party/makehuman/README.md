@@ -1,6 +1,6 @@
 # MakeHuman assets (CC0 1.0)
 
-Source assets for the VICTUS character pipeline (`tools/characters`, docs/CHARACTERS.md,
+Source assets for the Gamut character pipeline (`tools/characters`, docs/CHARACTERS.md,
 ADR-0179). Only MakeHuman **assets** are vendored; no MakeHuman program code (AGPL-3.0) is
 included or used — the pipeline reads these files with its own Apache-2.0 loaders
 (`tools/characters/mh.py`) and the C++ human generator (`engine/human`, ADR-0423).
@@ -17,7 +17,7 @@ included or used — the pipeline reads these files with its own Apache-2.0 load
 |---|---|---|
 | `base.obj.gz` | `makehuman/data/3dobjs/base.obj` | hm08 base mesh (body, helper eyelash strips, teeth and tongue groups) |
 | `default.mhskel.gz` | `makehuman/data/rigs/default.mhskel` | 163-bone reference skeleton (joint positions from vertex groups) |
-| `default_weights.mhw.gz` | `makehuman/data/rigs/default_weights.mhw` | reference skin weights, collapsed onto the VICTUS 60-joint layout |
+| `default_weights.mhw.gz` | `makehuman/data/rigs/default_weights.mhw` | reference skin weights, collapsed onto the Gamut 60-joint layout |
 | `face-poseunits.bvh.gz`, `face-poseunits.json` | `makehuman/data/poseunits/` | facial pose units, baked into the 44 blend shapes |
 | `high-poly.obj.gz`, `high-poly.mhclo.gz` | `makehuman/data/eyes/high-poly/` | eyeball proxy and its fitting data |
 | `targets/*.target.gz` (1027 files) | `makehuman/data/targets/<group>/`, `macrodetails/height/`, `macrodetails/proportions/` | macro targets for every age (`universal-{male,female}-{baby,child,young,old}-{min,average,max}muscle-{min,average,max}weight`, `{african,asian,caucasian}-{male,female}-{baby,child,young,old}`), the height (`...-{min,max}height`), proportions (`...-{uncommon,ideal}proportions`) and breast (`female-...-{min,average,max}cup-{min,average,max}firmness`) macro targets (ADR-0428), and the detail targets of every modifier group except genitals |

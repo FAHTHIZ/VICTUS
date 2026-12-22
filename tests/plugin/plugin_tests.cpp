@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/log.hpp"
-#include "victus/plugin/plugin.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/plugin/plugin.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <filesystem>
 #include <format>
 #include <fstream>
 
-using namespace victus;
-namespace pl = victus::plugin;
+using namespace gamut;
+namespace pl = gamut::plugin;
 
 namespace {
 
@@ -18,7 +18,7 @@ namespace {
 struct PluginDir {
     fs::Path root;
     explicit PluginDir(std::string_view tag) {
-        root = std::filesystem::temp_directory_path() / std::format("victus_plugin_tests_{}", tag);
+        root = std::filesystem::temp_directory_path() / std::format("gamut_plugin_tests_{}", tag);
         std::filesystem::remove_all(root);
         std::filesystem::create_directories(root);
     }
@@ -97,7 +97,7 @@ TEST_CASE("plugin: manifests are validated") {
     REQUIRE(ok);
     CHECK(ok->name == "terrain_tools");
     CHECK(ok->version == pl::Version{1, 2, 3});
-    CHECK(ok->entry == "victus_plugin_entry");
+    CHECK(ok->entry == "gamut_plugin_entry");
     CHECK(ok->libraries.at("linux") == "bin/libtt.so");
     CHECK(ok->libraries.at("windows") == "bin/tt.dll");
     REQUIRE(ok->dependencies.size() == 1);
@@ -179,8 +179,8 @@ TEST_CASE("plugin: dependency resolution orders, rejects and detects cycles") {
 
 TEST_CASE("plugin: a native plugin loads, runs systems, serves functions and shuts down") {
     PluginDir dir("lifecycle");
-    dir.add("alpha", VICTUS_TEST_PLUGIN_OK);
-    dir.add("beta", VICTUS_TEST_PLUGIN_OK, R"(,"dependencies":{"alpha":"1.0"})");
+    dir.add("alpha", GAMUT_TEST_PLUGIN_OK);
+    dir.add("beta", GAMUT_TEST_PLUGIN_OK, R"(,"dependencies":{"alpha":"1.0"})");
     LogCapture logs;
     scene::Scene s;
     const scene::Entity mover = s.create("Mover");
@@ -232,14 +232,14 @@ TEST_CASE("plugin: a native plugin loads, runs systems, serves functions and shu
 
 TEST_CASE("plugin: failures are isolated per plugin with readable reasons") {
     PluginDir dir("failures");
-    dir.add("good", VICTUS_TEST_PLUGIN_OK);
-    dir.add("crashy", VICTUS_TEST_PLUGIN_FAIL_INIT);
-    dir.add("needs_crashy", VICTUS_TEST_PLUGIN_OK, R"(,"dependencies":{"crashy":"1.0"})");
-    dir.add("newer", VICTUS_TEST_PLUGIN_NEWER_API);
-    dir.add("noentry", VICTUS_TEST_PLUGIN_NO_ENTRY);
-    dir.add("future_api", VICTUS_TEST_PLUGIN_OK, "", "1.99");
-    dir.add("editor_only", VICTUS_TEST_PLUGIN_OK, R"(,"targets":["editor"])");
-    dir.add("off", VICTUS_TEST_PLUGIN_OK, R"(,"enabled":false)");
+    dir.add("good", GAMUT_TEST_PLUGIN_OK);
+    dir.add("crashy", GAMUT_TEST_PLUGIN_FAIL_INIT);
+    dir.add("needs_crashy", GAMUT_TEST_PLUGIN_OK, R"(,"dependencies":{"crashy":"1.0"})");
+    dir.add("newer", GAMUT_TEST_PLUGIN_NEWER_API);
+    dir.add("noentry", GAMUT_TEST_PLUGIN_NO_ENTRY);
+    dir.add("future_api", GAMUT_TEST_PLUGIN_OK, "", "1.99");
+    dir.add("editor_only", GAMUT_TEST_PLUGIN_OK, R"(,"targets":["editor"])");
+    dir.add("off", GAMUT_TEST_PLUGIN_OK, R"(,"enabled":false)");
     std::filesystem::create_directories(dir.root / "nolib");
     std::ofstream(dir.root / "nolib" / "nolib.vplugin")
         << R"({"name":"nolib","version":"1.0.0","api":"1.0","libraries":{"other_os":"x.so"}})";
@@ -267,7 +267,7 @@ TEST_CASE("plugin: failures are isolated per plugin with readable reasons") {
     CHECK(state("newer") == pl::State::Failed);
     CHECK(error("newer").find("built against plugin API 1.2") != std::string::npos);
     CHECK(state("noentry") == pl::State::Failed);
-    CHECK(error("noentry") == "library does not export 'victus_plugin_entry'");
+    CHECK(error("noentry") == "library does not export 'gamut_plugin_entry'");
     CHECK(state("future_api") == pl::State::Rejected);
     CHECK(state("editor_only") == pl::State::Disabled);
     CHECK(error("editor_only") == "not loaded by the player");
@@ -285,7 +285,7 @@ TEST_CASE("plugin: failures are isolated per plugin with readable reasons") {
 
 TEST_CASE("plugin: the editor target loads editor plugins and a missing directory is empty") {
     PluginDir dir("editor");
-    dir.add("editor_only", VICTUS_TEST_PLUGIN_OK, R"(,"targets":["editor"])");
+    dir.add("editor_only", GAMUT_TEST_PLUGIN_OK, R"(,"targets":["editor"])");
     pl::PluginManager editor({.target = "editor"});
     editor.load_directory(dir.root);
     CHECK(editor.loaded_count() == 1);
@@ -295,9 +295,9 @@ TEST_CASE("plugin: the editor target loads editor plugins and a missing director
     CHECK(none.statuses().empty());
 }
 
-TEST_CASE("plugin: editor hosts serve victus.editor.1 commands; players do not") {
+TEST_CASE("plugin: editor hosts serve gamut.editor.1 commands; players do not") {
     PluginDir dir("commands");
-    dir.add("tools", VICTUS_TEST_PLUGIN_OK);
+    dir.add("tools", GAMUT_TEST_PLUGIN_OK);
     std::vector<std::string> notes;
     pl::HostOptions options{.target = "editor"};
     options.notify = [&](std::string_view plugin, std::string_view message, bool error) {
@@ -332,7 +332,7 @@ TEST_CASE("plugin: editor hosts serve victus.editor.1 commands; players do not")
     // The same library in a player host gets no editor interface and registers no commands.
     pl::PluginManager player({.target = "player"});
     PluginDir pdir("commands_player");
-    pdir.add("tools", VICTUS_TEST_PLUGIN_OK);
+    pdir.add("tools", GAMUT_TEST_PLUGIN_OK);
     player.load_directory(pdir.root);
     REQUIRE(player.loaded_count() == 1);
     CHECK(player.commands().empty());
@@ -358,11 +358,11 @@ TEST_CASE("plugin: scaffold writes a buildable template and set_enabled edits on
     CHECK(parsed->enabled);
     auto c = fs::read_text(dir.root / "hello" / "src" / "hello.c");
     REQUIRE(c.ok());
-    CHECK(c->find("VICTUS_EDITOR_INTERFACE_1") != std::string::npos);
+    CHECK(c->find("GAMUT_EDITOR_INTERFACE_1") != std::string::npos);
     CHECK(c->find("add_spinner") != std::string::npos);
-    auto sdk = fs::read_text(dir.root / "hello" / "include" / "victus" / "plugin" / "victus_plugin.h");
+    auto sdk = fs::read_text(dir.root / "hello" / "include" / "gamut" / "plugin" / "gamut_plugin.h");
     REQUIRE(sdk.ok());
-    CHECK(sdk->find("VictusEditorV1") != std::string::npos);
+    CHECK(sdk->find("GamutEditorV1") != std::string::npos);
     REQUIRE(pl::set_enabled(m, false).ok());
     parsed = pl::read_manifest(m);
     REQUIRE(parsed.ok());

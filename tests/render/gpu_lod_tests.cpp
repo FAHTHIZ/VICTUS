@@ -2,15 +2,15 @@
 // Mesh LOD selection (Slice 54, ADR-0049): the renderer picks coarser levels as objects shrink on
 // screen, keeps the image within the pixel error budget, batches per level and honours force_lod.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <limits>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::gpu;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::gpu;
 
 namespace {
 
@@ -50,7 +50,7 @@ double mean_diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint
 } // namespace
 
 TEST_CASE("gpu lods: coarser levels at a distance, unchanged image, per-level batches") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -163,7 +163,7 @@ SceneStats view_stats(SceneRenderer& r, RenderSettings s, math::Vec3 eye, float 
 } // namespace
 
 TEST_CASE("gpu lods: selection follows field of view, viewport height and render scale") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -226,7 +226,7 @@ TEST_CASE("gpu lods: selection follows field of view, viewport height and render
 }
 
 TEST_CASE("gpu lods: casters outside the main view still shadow it (H3 off-screen contribution)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -285,7 +285,7 @@ TEST_CASE("gpu lods: casters outside the main view still shadow it (H3 off-scree
 }
 
 TEST_CASE("gpu lods: shadow_lod_bias draws coarser casters without changing the main view") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -349,7 +349,7 @@ TEST_CASE("gpu lods: shadow_lod_bias draws coarser casters without changing the 
 // its own levels from its own projection and resolution; neither inherits the other's choice, and
 // each frame's SceneStats report that view's cost so callers can add them to the frame budget.
 TEST_CASE("gpu lods: main and secondary views select levels independently") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -415,7 +415,7 @@ TEST_CASE("gpu lods: main and secondary views select levels independently") {
 }
 
 TEST_CASE("gpu lods: hysteresis keeps a level at a threshold without exceeding the budget") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());
@@ -493,7 +493,7 @@ TEST_CASE("gpu lods: hysteresis keeps a level at a threshold without exceeding t
 }
 
 TEST_CASE("gpu shadows: receiver culling skips casters whose shadow no cascade pixel can see, image unchanged") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -568,7 +568,7 @@ TEST_CASE("gpu shadows: receiver culling skips casters whose shadow no cascade p
 // cascade: the main view is unchanged, the wide cascades draw far fewer shadow triangles and the
 // shadows look the same.
 TEST_CASE("gpu shadows: per-cascade LOD cuts shadow triangles without changing the image") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     auto sr = SceneRenderer::create(ctx);
@@ -655,7 +655,7 @@ TEST_CASE("gpu shadows: per-cascade LOD cuts shadow triangles without changing t
 }
 
 TEST_CASE("gpu lods: cross-fade dissolves a level change over lod_fade_frames without holes, also for group clusters") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto sr = SceneRenderer::create(ctx);
     REQUIRE(sr.ok());

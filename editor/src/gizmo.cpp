@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/gizmo.hpp"
+#include "gamut/editor/gizmo.hpp"
 
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 
-namespace victus::editor::gizmo {
+namespace gamut::editor::gizmo {
 
 using math::Vec2;
 using math::Vec3;
@@ -534,4 +534,4 @@ std::string describe(Mode mode, const Delta& d) {
     return buf;
 }
 
-} // namespace victus::editor::gizmo
+} // namespace gamut::editor::gizmo

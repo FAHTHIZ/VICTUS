@@ -1,8 +1,8 @@
-# VICTUS Characters: the character pipeline, Orion, Nova and the mannequins
+# Gamut Characters: the character pipeline, Orion, Nova and the mannequins
 
-The 3D and multiplayer templates ship two VICTUS characters, **Orion** and **Nova**: Frame
+The 3D and multiplayer templates ship two Gamut characters, **Orion** and **Nova**: Frame
 mannequins - armoured sci-fi test dummies in the spirit of Unreal's Manny and Quinn - built by the
-VICTUS character pipeline (`tools/characters`, ADR-0198; helmeted redesign ADR-0204; the maintainer's design sheet with helmet and bare-head variants, ADR-0247) from the CC0 MakeHuman base mesh. They
+Gamut character pipeline (`tools/characters`, ADR-0198; helmeted redesign ADR-0204; the maintainer's design sheet with helmet and bare-head variants, ADR-0247) from the CC0 MakeHuman base mesh. They
 share one skeleton layout, one clip library, one animation controller and one set of gameplay
 scripts; swapping one for the other changes the look and proportions, not the behaviour. They
 replace the realistic human pilots of ADR-0179 (which replaced the signed-distance-field androids
@@ -12,9 +12,9 @@ sockets and clips are unchanged, so existing projects keep their references.
 | | Orion | Nova |
 |---|---|---|
 | Id (CLI / launcher) | `orion` (default) | `nova` |
-| Model | `assets/models/characters/victus_orion.glb` | `assets/models/characters/victus_nova.glb` |
+| Model | `assets/models/characters/gamut_orion.glb` | `assets/models/characters/gamut_nova.glb` |
 | Stable UUID (`.meta`) | `8e84eb12-63c8-4aed-aae2-517c038d3071` | `44037d0d-1627-44a8-a225-633971f196b2` |
-| Skeleton profile | `VictusHumanoid.Orion` | `VictusHumanoid.Nova` |
+| Skeleton profile | `GamutHumanoid.Orion` | `GamutHumanoid.Nova` |
 | Build | masculine, heroic athletic (MakeHuman macro: gender 1.0, muscle 0.92, weight 0.46) | feminine, slender (gender 0.0, muscle 0.62, weight 0.38) |
 | Design | Frame 01 | Frame 02 |
 | Look | near-black glossy armour over a black composite undersuit, dark steel hardware, a red-tinted visor with red slit eyes, a satin silver V on the chest | a curvy hourglass figure in pearl silver-white armour over a black undersuit (ADR-0252): black high collar and shoulder straps, a white bust plate with a black V and small "NOVA" lettering, a black corset to the crotch between narrow white hip bands, a black spine column and seat, white sleeves and gauntlets with black segmented forearm inserts, black knee frames around white kneecaps; bare head: porcelain skin, large dark eyes, soft full lips and a glossy black chin-length bob with a long fringe swept to her right |
@@ -33,7 +33,7 @@ Use them for blockouts, previs, crowds and low-end targets.
 
 | | Mannequin M | Mannequin F |
 |---|---|---|
-| Model | `assets/models/characters/victus_mannequin_m.glb` | `assets/models/characters/victus_mannequin_f.glb` |
+| Model | `assets/models/characters/gamut_mannequin_m.glb` | `assets/models/characters/gamut_mannequin_f.glb` |
 | Stable UUID | `d3c0dd7a-09e5-4bf7-b5e0-590c03cb3d60` | `8723dc0e-5bcb-4620-8d9e-f0d3866cbb23` |
 | Triangles | 24,436 | 24,408 |
 | GLB size | 2.83 MB | 2.86 MB |
@@ -156,10 +156,10 @@ Added: `Idle_Look`, `Idle_Shift`; strafes and backpedals `Walk_Back/Left/Right`,
 `Crouch_Enter/Exit`; actions `Pickup`, `Wave`, `Point`, `Aim`; hand poses `Grip_L`, `Grip_R`; and
 facial clips `Face_Blink`, `Face_Talk`, `Face_Smile`, `Face_Frown`, `Face_Surprise` (blend-shape
 and jaw/eye channels only, for an upper or face layer; on the mannequins they animate the face
-display, `jawOpen` following the jaw angle). The GLB's `extras.victus.clips` lists each
+display, `jawOpen` following the jaw angle). The GLB's `extras.gamut.clips` lists each
 clip with its length, loop flag and layer.
 
-`assets/anim/characters/victus_locomotion.vanim` drives both characters. Parameters: `speed`
+`assets/anim/characters/gamut_locomotion.vanim` drives both characters. Parameters: `speed`
 (m/s), `grounded` (default true), triggers `jump` and `interact`, and the int `expression` for the
 `Face` layer (ADR-0222).
 
@@ -181,7 +181,7 @@ through the [sockets](#sockets); `Socket.Back` sits behind the back plate, clear
 To hide armour in a script, untick Visible on `<Name>_Body[1]` (the Armor primitive) or call
 `set_visible(false)` on it.
 
-Measured on both characters (ADR-0222, `victus_asset_tests -tc="character equipment*"`): over
+Measured on both characters (ADR-0222, `gamut_asset_tests -tc="character equipment*"`): over
 369 poses of all 41 clips, the distance from each of the seven body sockets to the skinned surface
 that carries it changes by at most 2.3 mm (`Socket.Hip.L` in `Crouch_Walk_Left`), so worn and held
 props stay on the deforming armour; a prop attached with `attach_to_socket` follows its socket
@@ -213,10 +213,10 @@ deterministic for one environment. Stages:
 | Module | Stage |
 |---|---|
 | `mh.py` | MakeHuman loaders: base mesh (`hm08`), macro targets (gender, muscle, weight, ethnic mix), proxy fitting (`.mhclo`), the reference rig and weights, facial pose units (BVH) |
-| `fit.py` | shapes the body from the character's `Spec`, poses it into the A-pose, collapses the reference rig onto the 60-joint layout, converts to VICTUS space |
+| `fit.py` | shapes the body from the character's `Spec`, poses it into the A-pose, collapses the reference rig onto the 60-joint layout, converts to Gamut space |
 | `suit.py` | the undersuit's panel layout (outlines on the plate charts) and light lines |
 | `plates.py` | sculpted armour plates: outlines on front, back, side and limb charts grown into crowned shells |
-| `render_preview.py` | Cycles studio renders of the GLBs for review (`--views front,three,side,back,head,...`, `--suit` for the undersuit alone, `--pose squat|reach|Clip@seconds` stress poses, `VICTUS_CLAY=1` untextured geometry, `--lineup`) |
+| `render_preview.py` | Cycles studio renders of the GLBs for review (`--views front,three,side,back,head,...`, `--suit` for the undersuit alone, `--pose squat|reach|Clip@seconds` stress poses, `GAMUT_CLAY=1` untextured geometry, `--lineup`) |
 | `techdetail.py` | Nova's cybernetic surface detail (ADR-0253): body-following surface coordinates, a three-level greeble lattice (raised and sunk pieces, slots, bolts, silver specks, chamfers) for the black under-layer and graphite plates, and hexagonal micro-scales for the seat and corset |
 | `human.py`, `human_materials.py` | the bare heads (ADR-0247): the MakeHuman head fitted to the mannequin's neck, Nova's face sculpt, brows, lashes and eyes, the bob and crop as layered strand cards, and their per-texel skin, eye and hair-card maps |
 | `mannequin.py` | the Frame mannequin: smooths the body, builds the helmet from the convex hull of the head's blurred occupancy volume (`HullSurface`), grows the armour plates (`plate_regions`: planes plus a bone-segment radius per plate; `gear.shell` offsets them along the rest normal and rolls the cut edges under), boots, ear pods and back core, the visor and the face-display glyphs with their blend shapes, and repacks UV islands; `Style` holds each character's colours |
@@ -230,7 +230,7 @@ To make a new character, add a `Spec` (macro values) in `fit.py` and a `Style` (
 accent, metal, light and glass colours, plate and undersuit roughness) in `mannequin.py`, then
 build it. Plate layout changes go in `plates.layout`, undersuit panels in `suit.panels`. Review renders:
 `/tmp/bpyenv/bin/python tools/characters/render_preview.py --glb <glb> --views front,three,back` (add
-`--suit` for the undersuit alone; build with `VICTUS_KEEP_SUIT=1` to keep the undersuit faces under
+`--suit` for the undersuit alone; build with `GAMUT_KEEP_SUIT=1` to keep the undersuit faces under
 the plates for that review).
 
 The GLBs under `engine/project/data/characters` are embedded into the engine at build time
@@ -243,28 +243,28 @@ into new projects by the templates.
   quantised sparse morphs and byte weights, the skeleton layout's backward compatibility, the clip
   library's original durations, the hair cards' tiles, UVs and winding, and the material order
   matching `characters.hpp`.
-- `victus_asset_tests` "starter characters" cases: zero importer warnings, seven materials in the
+- `gamut_asset_tests` "starter characters" cases: zero importer warnings, seven materials in the
   fixed order with albedo, normal and ORM textures (Hair alpha-masked, double-sided and anisotropic;
   Skin with diffuse transmission), 140k-260k triangles per variant, 26 blend shapes on
   every part, 60 joints
   with the original 21 first, the per-character height, the original seven clips with their
   lengths, every socket under its parent, and the shared controller driving Idle, Walk, Jump,
   Fall, Land and Interact on the imported model.
-- `victus_asset_tests` "starter characters: helmet and bare-head variants (ADR-0247)": the
+- `gamut_asset_tests` "starter characters: helmet and bare-head variants (ADR-0247)": the
   per-character default, `set_character_helmet` toggling five renderers of one instance only, and
   the `--helmet` template option.
-- `victus_asset_tests` "character validation": both starters pass `project::validate_character`
+- `gamut_asset_tests` "character validation": both starters pass `project::validate_character`
   with no errors or warnings; a renamed core joint, reordered skin joints, a missing socket, a
   missing controller clip and centimetre units are each reported.
-- `victus_scene_tests` "find_descendant and attach_to_socket" and `victus_script_tests` "scene,
+- `gamut_scene_tests` "find_descendant and attach_to_socket" and `gamut_script_tests` "scene,
   entity and input API": nested socket lookup and attachment from C++ and Luau.
-- `victus_gpu_tests` "gpu character lods": Orion rendered by the VICTUS renderer in four poses at
+- `gamut_gpu_tests` "gpu character lods": Orion rendered by the Gamut renderer in four poses at
   2.5, 8 and 20 m, LOD image against LOD 0 image.
 
 ### Renders
 
 Blender render (Cycles, the shipped GLBs imported into Blender 5.0, studio lighting; not the
-VICTUS renderer). Bodies: Orion front and three-quarter, Nova bare-headed front and
+Gamut renderer). Bodies: Orion front and three-quarter, Nova bare-headed front and
 three-quarter, Nova with the helmet. Heads: Orion with and without the helmet, Nova without and
 with it.
 
@@ -272,15 +272,15 @@ with it.
 
 ![Blender render: Orion and Nova heads](images/characters/blender_render_heads.jpg)
 
-VICTUS runtime (these two screenshots predate ADR-0247 and still show the previous white Frame look; the engine's own renderer: `victus run --frames 40 --quality ultra --screenshot` on a fresh 3D template, with the follow camera replaced by a fixed camera 2.6 m in front, the HUD removed and the brazier moved out of frame; lavapipe):
+Gamut runtime (these two screenshots predate ADR-0247 and still show the previous white Frame look; the engine's own renderer: `gamut run --frames 40 --quality ultra --screenshot` on a fresh 3D template, with the follow camera replaced by a fixed camera 2.6 m in front, the HUD removed and the brazier moved out of frame; lavapipe):
 
-![VICTUS runtime: Orion in the 3D template](images/characters/victus_runtime_orion.jpg)
+![Gamut runtime: Orion in the 3D template](images/characters/gamut_runtime_orion.jpg)
 
-![VICTUS runtime: Nova in the 3D template](images/characters/victus_runtime_nova.jpg)
+![Gamut runtime: Nova in the 3D template](images/characters/gamut_runtime_nova.jpg)
 
 ### Validating a character
 
-`victus character-check <model>` imports a `.glb`, `.gltf` or `.fbx` (or `orion` / `nova`, the
+`gamut character-check <model>` imports a `.glb`, `.gltf` or `.fbx` (or `orion` / `nova`, the
 embedded starters) and checks that it can replace a starter character without script, controller
 or template changes:
 
@@ -300,11 +300,11 @@ any issue with `--strict`); `--json` prints the same report as JSON for CI. The 
 ### Generated humans
 
 The same rig can be built in the engine for any body made with MakeHuman's sliders (ADR-0423,
-ADR-0425). `victus human [file.mhm] --out body.gltf [--height 1.75] [--gender 0..1]` reads a
+ADR-0425). `gamut human [file.mhm] --out body.gltf [--height 1.75] [--gender 0..1]` reads a
 MakeHuman or MPFB2 save (or uses the average human), fits MakeHuman's CC0 skeleton and skin
 weights onto the 60-joint Humanoid, fits the eyes through their `.mhclo` proxy, places the eight
 sockets as the starter pipeline does and copies Orion's clips (retargeted by joint name), so the
-result passes `victus character-check` and plays the shared controller. In C++ the same path is
+result passes `gamut character-check` and plays the shared controller. In C++ the same path is
 `assets::build_human_model(spec, makehuman_dir, options)`. Materials are plain colours (skin tone
 from the ethnicity mix) and there are no LODs yet. The body carries all 52 ARKit face shapes from
 MakeHuman's CC0 "Faceunits 01" pack (`browDownLeft` ... `tongueOut`, ADR-0427), and the copied
@@ -314,7 +314,7 @@ face clips are mapped onto them by name.
 
 Both characters ship both heads in one GLB; switching is per instance and costs nothing at load.
 
-- CLI: `victus new MyGame --template 3d --character nova --helmet on` (`auto`, the default, gives
+- CLI: `gamut new MyGame --template 3d --character nova --helmet on` (`auto`, the default, gives
   Orion the helmet and Nova the bare head; `on` or `off` forces either).
 - C++: `project::instantiate_starter_character(..., project::CharacterHelmet::On)`, or
   `project::set_character_helmet(scene, root, false)` on a placed character (returns how many
@@ -334,7 +334,7 @@ end
 
 ## Choosing a character
 
-- CLI: `victus new MyGame --template 3d --character nova` (`orion`, `nova`, `mannequin_m`,
+- CLI: `gamut new MyGame --template 3d --character nova` (`orion`, `nova`, `mannequin_m`,
   `mannequin_f` or `none`). With a mannequin as the player, the companion is the other mannequin.
 - Launcher: the New Project form shows a Character choice (Orion, Nova, None) for templates that
   have a player character.
@@ -349,6 +349,6 @@ from MakeHuman's asset library, released under CC0 1.0 (vendored unmodified, gzi
 `third_party/makehuman`, commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`; see its README). The
 MakeHuman application code (AGPL-3.0) is not used or included. Everything else - the mannequin
 geometry, armour, visor, materials, textures, sockets, clips and the pipeline - is original
-VICTUS work, Apache-2.0.
+Gamut work, Apache-2.0.
 Blender (`bpy`, GPL) is a build-time tool for the AO bake only; its output belongs to the user
 ([Blender license](https://www.blender.org/about/license/)). See ADR-0069, ADR-0121, ADR-0179, ADR-0198 and ADR-0204.

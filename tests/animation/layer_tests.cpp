@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Animation controller layers (ADR-0074): override and additive layers, bone masks with
 // exclusions, empty states, layer weights (authored, parameter-driven, runtime) and status.
-#include "victus/animation/animation.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/core/json.hpp"
 
 #include <doctest.h>
 
@@ -10,8 +10,8 @@
 #include <map>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;

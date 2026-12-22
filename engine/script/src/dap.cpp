@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Debug Adapter Protocol session over the Luau source debugger (ADR-0099).
-#include "victus/script/dap.hpp"
+#include "gamut/script/dap.hpp"
 
-#include "victus/script/script.hpp"
+#include "gamut/script/script.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <format>
 #include <system_error>
 
-namespace victus::script {
+namespace gamut::script {
 
 namespace {
 
@@ -453,4 +453,4 @@ StepAction DapSession::on_stop(DebugStop& stop) {
     return action;
 }
 
-} // namespace victus::script
+} // namespace gamut::script

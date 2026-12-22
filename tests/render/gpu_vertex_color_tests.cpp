@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Vertex colours, distance fog and the coverage (snow) layer reach the screen.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 struct Shot {
@@ -53,7 +53,7 @@ TEST_CASE("vertex colour packing round trips") {
 }
 
 TEST_CASE("gpu: vertex colours tint, fog hides distance, coverage whitens masked faces") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     Material m;
     m.base_color = {1, 1, 1, 1};
     m.roughness = 0.9f;

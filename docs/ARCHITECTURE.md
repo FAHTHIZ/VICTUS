@@ -1,23 +1,23 @@
-# VICTUS Architecture
+# Gamut Architecture
 
 ## Product boundary
-VICTUS is a general-purpose engine for complete 2D/3D games, real-time rendering, simulation, visualization and dedicated server workloads. It owns its engine architecture and creator workflow. Specialist libraries may be integrated behind VICTUS interfaces after technical, maintenance, platform and license review. Another complete engine must never provide the core runtime.
+Gamut is a general-purpose engine for complete 2D/3D games, real-time rendering, simulation, visualization and dedicated server workloads. It owns its engine architecture and creator workflow. Specialist libraries may be integrated behind Gamut interfaces after technical, maintenance, platform and license review. Another complete engine must never provide the core runtime.
 
 ## System layers
 ~~~text
 Creator experience: Studio | CLI | Graph editors | Debuggers | Profilers
 Project/build services: Project model | Asset database | Import/cook | Package | Test
-VICTUS APIs: Gameplay | World/ECS | Tasks | Simulation | Physics | Navigation | AI
+Gamut APIs: Gameplay | World/ECS | Tasks | Simulation | Physics | Navigation | AI
              Rendering/RHI | 2D | Animation | Audio | Input | UI | Networking | Scripting
 Platform adapters + audited specialist dependencies
 Windows | Linux | macOS | Android | iOS | optional XR/Web/console targets
 ~~~
 
-Dependencies point inward toward VICTUS-owned contracts. Public APIs should not expose third-party types without a documented architectural decision.
+Dependencies point inward toward Gamut-owned contracts. Public APIs should not expose third-party types without a documented architectural decision.
 
 ## Module map
 
-Every engine module is a static library `victus_<name>` (alias `VICTUS::<Name>`) under `engine/<name>/`, with public headers in `include/victus/<name>/`. Layers are enforced by `cmake/VictusTargets.cmake` (`VICTUS_MODULE_LAYERS`): a module may link only modules on a strictly lower layer, so the configure fails on an upward dependency or a cycle. Third-party libraries are linked privately unless a public header needs them (SDL3, Luau, Jolt, Box2D, miniaudio, Recast, ENet, cgltf, ufbx, zstd, Monocypher, glslang, SPIRV-Cross, meshoptimizer, xatlas, bc7enc and astcenc are all private). Two are public by design: `render` exposes stb's image headers and `ui` exposes Dear ImGui to the editor.
+Every engine module is a static library `gamut_<name>` (alias `GAMUT::<Name>`) under `engine/<name>/`, with public headers in `include/gamut/<name>/`. Layers are enforced by `cmake/GamutTargets.cmake` (`GAMUT_MODULE_LAYERS`): a module may link only modules on a strictly lower layer, so the configure fails on an upward dependency or a cycle. Third-party libraries are linked privately unless a public header needs them (SDL3, Luau, Jolt, Box2D, miniaudio, Recast, ENet, cgltf, ufbx, zstd, Monocypher, glslang, SPIRV-Cross, meshoptimizer, xatlas, bc7enc and astcenc are all private). Two are public by design: `render` exposes stb's image headers and `ui` exposes Dear ImGui to the editor.
 
 | Layer | Modules | Owns |
 |---|---|---|
@@ -29,28 +29,28 @@ Every engine module is a static library `victus_<name>` (alias `VICTUS::<Name>`)
 | 1 | `graph` | Typed node-graph documents, validation, serialization, compilers to Luau source and GLSL surface functions (no Luau or GPU dependency) |
 | 1 | `compute` | Remote and local compute jobs: job store, scheduler, local and Kaggle providers, image QA (ADR-0508, docs/REMOTE_COMPUTE.md) |
 | 2 | `rhi` | Device, resources, pipelines, swapchain on SDL_GPU |
-| 2 | `human` | VICTUS MIMIC human generator: MakeHuman-compatible macro and detail targets on the hm08 base mesh, `.mhm` and `.target` files (ADR-0423) |
+| 2 | `human` | Gamut MIMIC human generator: MakeHuman-compatible macro and detail targets on the hm08 base mesh, `.mhm` and `.target` files (ADR-0423) |
 | 2 | `scene` | Entities with UUIDs, hierarchy, transforms, reflection and serialization |
 | 3 | `render` | Render graph, SceneRenderer (3D), SpriteBatch (2D), built-in shaders |
 | 3 | `gameplay` | Fixed-step Simulation, systems, input sources, gameplay components |
 | 3 | `world` | World streaming: `.vworld` descriptors, cells loaded additively around streaming sources on background jobs, cell state persistence, scene partitioning (6h, ADR-0090) |
 | 4 | `ui` | Dear ImGui on the RHI (editor and debug UI) |
 | 4 | `physics`, `animation`, `particles`, `audio`, `gameui` | Jolt/Box2D bodies and characters; clips and skinning; CPU emitters; miniaudio; in-game UI components |
-| 4 | `groom` | VICTUS MIMIC Groom: strand hair for every region (scalp, brows, lashes, beard, body) from one representation: guides grown on a mesh, interpolated render strands, LOD by strand prefix, `.vgroom` (ADR-0367); the `Groom` scene component (depends on `scene`, ADR-0370) |
-| 4 | `plugin` | Native plugin host: `.vplugin` manifests, dependency resolution, versioned C ABI (`victus_plugin.h`), lifecycle (ADR-0078) |
+| 4 | `groom` | Gamut MIMIC Groom: strand hair for every region (scalp, brows, lashes, beard, body) from one representation: guides grown on a mesh, interpolated render strands, LOD by strand prefix, `.vgroom` (ADR-0367); the `Groom` scene component (depends on `scene`, ADR-0370) |
+| 4 | `plugin` | Native plugin host: `.vplugin` manifests, dependency resolution, versioned C ABI (`gamut_plugin.h`), lifecycle (ADR-0078) |
 | 5 | `navigation`, `traffic`, `tilemap`, `terrain`, `sequencer`, `net` | Navmesh (single or tiled) and agents; lane-graph road traffic with signals and IDM drivers (ADR-0167); tile sets and colliders; heightfields and foliage; timeline playback with curves and property tracks; transport, replication, sessions |
 | 6 | `ai` | Behaviour trees, blackboard, perception |
 | 6 | `procgen` | Procedural cities from a seed: road grid, blocks, lots, building massing, street furniture, per-cell meshes, static colliders, a traffic lane graph and sidewalk pedestrians (ADR-0202) |
 | 6 | `assets` | Asset database, importers, cooker, GPU-ready model/texture data; providers that hand cooked data to lower layers (animation sets, tilesets, height fields, collision meshes for physics) |
 | 7 | `script` | Luau ScriptHost and the scripting API over every gameplay system; loads `.vgraph` through `graph` |
-| 7 | `library` | Asset Store: licence-checked search and install from open asset providers (Poly Haven, ambientCG, Sketchfab and others) into `assets/library/`, provenance and `CREDITS.md` (ADR-0174). Host tools only: built with `VICTUS_BUILD_TOOLS` and linked by the Studio and the CLI, never by shipped games |
+| 7 | `library` | Asset Store: licence-checked search and install from open asset providers (Poly Haven, ambientCG, Sketchfab and others) into `assets/library/`, provenance and `CREDITS.md` (ADR-0174). Host tools only: built with `GAMUT_BUILD_TOOLS` and linked by the Studio and the CLI, never by shipped games |
 | 8 | `runtime` | Scene to renderer extraction, SceneView, GPU asset cache, surface shaders (material graphs through `graph`), hot reload |
 | 8 | `project` | Project manifest, templates, component registration for every module |
-| 9 | `player` | Game loop for `victus run`, the exported player and Android; export; project validation (`victus check`, editor Problems panel); diagnostics bundles (`victus diagnose`) |
+| 9 | `player` | Game loop for `gamut run`, the exported player and Android; export; project validation (`gamut check`, editor Problems panel); diagnostics bundles (`gamut diagnose`) |
 
-Above the engine: `editor/` (VICTUS Studio, links `player`-level modules, `ui` and `library`), `tools/cli` (`victus`), `apps/player`, and `apps/android` (the Android activity and game shared library).
+Above the engine: `editor/` (Gamut Studio, links `player`-level modules, `ui` and `library`), `tools/cli` (`gamut`), `apps/player`, and `apps/android` (the Android activity and game shared library).
 
-`VICTUS_WITH_GRAPHICS=OFF` configures the headless core: layers 0-7 without `platform`, `rhi`, `render`, `shadercompiler`, `ui` and everything that needs them (`assets`, `runtime`, `project`, `player`, `library`, the editor and the CLI). It is the build for simulation libraries and servers that must not pull in SDL or a GPU stack. Rule of thumb: put code in the lowest module that has everything it needs; integration code that wires several systems together belongs in `script`, `runtime`, `project` or `player`, not in a system module.
+`GAMUT_WITH_GRAPHICS=OFF` configures the headless core: layers 0-7 without `platform`, `rhi`, `render`, `shadercompiler`, `ui` and everything that needs them (`assets`, `runtime`, `project`, `player`, `library`, the editor and the CLI). It is the build for simulation libraries and servers that must not pull in SDL or a GPU stack. Rule of thumb: put code in the lowest module that has everything it needs; integration code that wires several systems together belongs in `script`, `runtime`, `project` or `player`, not in a system module.
 
 ## Runtime modes and lifetimes
 Separate editor, game runtime, headless simulation, dedicated server, asset cooker, test runner and benchmark targets. Headless/server builds must not initialize graphics, windowing or audio devices. Editor dependencies and authoring metadata must not leak into shipped game binaries. Define startup/shutdown order and ownership explicitly.
@@ -64,10 +64,10 @@ Gameplay systems consume authoritative world state. Editor tools operate through
 Authoritative simulation must not depend on camera visibility, render frame rate or editor viewport. Simulation uses controlled time and explicit overload policy; rendering consumes safe snapshots. LOD may change detail/frequency only under declared invariants. Distant regions may use aggregates/event-driven progression. Save data includes schema version, random seeds, authoritative state and pending events. Headless and graphical runtime share simulation rules.
 
 ## Data-oriented execution
-Benchmark archetype ECS, sparse-set ECS, SoA and hybrid layouts on VICTUS workloads. Scheduler expresses dependencies, read/write access, affinity, cancellation and priorities. Keep data ownership and synchronization visible; do not add abstractions without measurable benefit.
+Benchmark archetype ECS, sparse-set ECS, SoA and hybrid layouts on Gamut workloads. Scheduler expresses dependencies, read/write access, affinity, cancellation and priorities. Keep data ownership and synchronization visible; do not add abstractions without measurable benefit.
 
 ## Rendering architecture
-A VICTUS-owned RHI abstracts devices, queues, resources, descriptors, synchronization, surfaces and capabilities. Render graph owns resource lifetimes and transient allocation. Keep backend selection explicit and testable. Renderer layers include:
+A Gamut-owned RHI abstracts devices, queues, resources, descriptors, synchronization, surfaces and capabilities. Render graph owns resource lifetimes and transient allocation. Keep backend selection explicit and testable. Renderer layers include:
 - Shared scene extraction, visibility, materials, lights, cameras and render features.
 - 3D pipeline: mesh rendering, PBR, lighting, shadows, reflections, post-processing, terrain and large-world streaming.
 - 2D pipeline: sprites, atlases, batching, tilemaps, sorting/layers, 2D cameras, lighting and 2D effects.
@@ -77,7 +77,7 @@ A VICTUS-owned RHI abstracts devices, queues, resources, descriptors, synchroniz
 Do not promise parity across devices. A feature is supported only on validated backend/device combinations.
 
 ## Gameplay subsystems
-Physics, navigation, animation, audio, UI, input, AI, scripting, visual scripting and save/load have VICTUS-owned interfaces, explicit ownership and testable contracts. Scripting (implemented, `engine/script`) runs Luau inside a `ScriptHost` that is registered as Simulation systems; scripts reach the world only through the scene, serializer registry and `gameplay::InputSource`, so the same scripts run in the editor, the player and headless `victus simulate` (servers, CI). Inside `engine/script/src`, `script.cpp` owns `ScriptHost` (VM lifetime, instances, per-frame dispatch) and `open_victus_libs`, the one table that registers the whole Lua API; `script_lua.cpp` holds VM helpers, JSON <-> Lua conversion and the Entity userdata; each `bind_<area>.cpp` (scene/input, physics, render/UI/animation, mesh, net, world = terrain/nav/AI/sequencer, audio, save, bridge) owns one subsystem's bindings. `script_internal.hpp` (not installed) defines `ScriptHost::Impl` and declares only the helpers used across those files. Gameplay AI (decision-making/perception) is distinct from simulation agents (large-scale autonomous population behavior).
+Physics, navigation, animation, audio, UI, input, AI, scripting, visual scripting and save/load have Gamut-owned interfaces, explicit ownership and testable contracts. Scripting (implemented, `engine/script`) runs Luau inside a `ScriptHost` that is registered as Simulation systems; scripts reach the world only through the scene, serializer registry and `gameplay::InputSource`, so the same scripts run in the editor, the player and headless `gamut simulate` (servers, CI). Inside `engine/script/src`, `script.cpp` owns `ScriptHost` (VM lifetime, instances, per-frame dispatch) and `open_gamut_libs`, the one table that registers the whole Lua API; `script_lua.cpp` holds VM helpers, JSON <-> Lua conversion and the Entity userdata; each `bind_<area>.cpp` (scene/input, physics, render/UI/animation, mesh, net, world = terrain/nav/AI/sequencer, audio, save, bridge) owns one subsystem's bindings. `script_internal.hpp` (not installed) defines `ScriptHost::Impl` and declares only the helpers used across those files. Gameplay AI (decision-making/perception) is distinct from simulation agents (large-scale autonomous population behavior).
 
 ## Networking
 Networking is server-authoritative by default for competitive/shared-state games. Separate transport, serialization, replication, prediction, reconciliation, interpolation, relevancy, session services and game-specific rules. Headless server uses the same authoritative gameplay/simulation code as the client. Online service providers are replaceable integrations, not engine dependencies.

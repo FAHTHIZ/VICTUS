@@ -3,14 +3,14 @@
 // joint 1 "Spine" at y = 1) with clips "Bend" (Spine rotates +90 degrees about Z over 1 s, so the
 // upper segment points to -X) and "Lift" (Hip rises 1 m over 2 s, step keys at 0/1/2 s).
 #pragma once
-#include "victus/assets/cooked.hpp"
+#include "gamut/assets/cooked.hpp"
 
 #include <numbers>
 
-namespace victus::test {
+namespace gamut::test {
 
 inline assets::CookedModel make_skinned_column(bool unlit = false) {
-    using namespace victus::math;
+    using namespace gamut::math;
     assets::CookedModel m;
     assets::ModelMaterial mat;
     mat.name = "Column";
@@ -55,4 +55,4 @@ inline assets::CookedModel make_skinned_column(bool unlit = false) {
     return m;
 }
 
-} // namespace victus::test
+} // namespace gamut::test

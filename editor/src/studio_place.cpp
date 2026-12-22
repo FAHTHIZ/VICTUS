@@ -3,10 +3,10 @@
 // grouped by what it is for. Every tile runs an existing undoable Studio command
 // (create_entity, add_character, add_effect, create_terrain, make_role, add_component), so
 // nothing here bypasses undo or the scene format.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/particles/effects.hpp"
+#include "gamut/particles/effects.hpp"
 
 #include <imgui.h>
 
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -258,4 +258,4 @@ void Editor::draw_place_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

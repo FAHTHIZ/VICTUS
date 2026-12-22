@@ -1,12 +1,12 @@
 # Script API versioning
 
-VICTUS game scripts (Luau; every function, member and callback with its arguments is listed in the
+Gamut game scripts (Luau; every function, member and callback with its arguments is listed in the
 [Luau script reference](SCRIPT_REFERENCE.md)) are written against a **script API version** `MAJOR.MINOR`, separate from the engine
 version. Decision record: ADR-0155 in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md).
 
 ## What counts as the API
 
-- Globals VICTUS adds to the sandbox and the functions in them (`scene.find`, `input.action`,
+- Globals Gamut adds to the sandbox and the functions in them (`scene.find`, `input.action`,
   `save.checkpoint`, `require`, ...). Standard Luau libraries (`math`, `string`, `vector`, ...)
   follow the Luau version and are not included.
 - Methods of `Entity` and `Bridge` (`entity:get`, `bridge:request`, ...).
@@ -29,28 +29,28 @@ symbols) or `2.x` (the scripts must be ported).
 
 ## In a project
 
-`victus.project` holds `"script_api": "1.0"`. New projects get the engine's current version.
+`gamut.project` holds `"script_api": "1.0"`. New projects get the engine's current version.
 Projects saved before versioning existed have no key and are read as `1.0`. When the engine
 cannot run the project's scripts:
 
-- `victus check` reports a project error naming both versions;
-- the player, `victus run`/`simulate` and Studio's play mode refuse to start scripts
+- `gamut check` reports a project error naming both versions;
+- the player, `gamut run`/`simulate` and Studio's play mode refuse to start scripts
   (`ScriptHost::create` returns `VersionMismatch`).
 
-`victus info <project>` and `victus version` print the versions.
+`gamut info <project>` and `gamut version` print the versions.
 
 ## Autocomplete in external editors
 
-New projects contain `victus.d.luau`, a Luau definition file declaring every global, library
+New projects contain `gamut.d.luau`, a Luau definition file declaring every global, library
 function and Entity/Bridge member of this API (ADR-0434), plus `.vscode/settings.json` that
 loads it into [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and
 `.vscode/extensions.json` recommending that extension. Open the project folder in VS Code,
 install luau-lsp when asked, and scripts get completion for `scene.`, `self.entity:` and the
 rest, with misspelt engine names underlined. Other editors with luau-lsp (Neovim, Zed, Helix)
 use the same file through `luau-lsp.types.definitionFiles`, and `luau-analyze
---definitions=victus.d.luau script.luau` checks scripts from the command line.
+--definitions=gamut.d.luau script.luau` checks scripts from the command line.
 
-After upgrading the engine, refresh the file with `victus script-api --luau-defs <project>`
+After upgrading the engine, refresh the file with `gamut script-api --luau-defs <project>`
 (existing `.vscode` files are kept). The snapshot has no argument lists, so functions accept
 any arguments and return `any`: completion and unknown-name checks work, argument checks do not.
 
@@ -58,23 +58,23 @@ any arguments and return `any`: completion and unknown-name checks work, argumen
 
 | Version | Added | Snapshot |
 |---|---|---|
-| 1.0 | First frozen API (ADR-0155) | `victus_script_api_1.0.json` |
-| 1.1 | `entity:ragdoll_get_up` (ADR-0158); `entity:set_vehicle_input`, `entity:vehicle_state` (ADR-0166); `entity:ui_value`, `entity:set_ui_value` and the `on_value_changed` and `on_submit` callbacks (ADR-0169); `entity:find_descendant`, `entity:attach` (ADR-0181); `entity:cloth_state`, `entity:cloth_impulse`, `entity:set_wind` (ADR-0205) | `victus_script_api_1.1.json` |
-| 1.2 | `net.rewind_raycast` and the `rewinds` and `rewinds_clamped` fields of `net.stats()` (ADR-0271); `audio.set_reverb_damping`, `audio.reverb_damping` and the `damping` field of `audio.acoustics()` (ADR-0273); `audio.set_ducking` and `audio.ducking` (ADR-0281); `entity:set_render_layer`, `entity:render_layer` (ADR-0282); `entity:set_peripheral`, `entity:peripheral` (ADR-0284); `entity.world_forward`, `world_right`, `world_up` (ADR-0285); `loc.plural`, `loc.plural_category` (ADR-0286); `loc.ordinal`, `loc.ordinal_category` (ADR-0294); `entity:set_hand_pose`, `entity:set_hand_curl`, `entity:hand_pose` (hand poses); `entity:set_body`, `entity:body` (ADR-0352); `entity:set_gaze`, `entity:blink`, `entity:gaze` (ADR-0362); `entity:set_emotion`, `entity:emotion`, `entity:react` (ADR-0364); `entity:talk`, `entity:is_talking`, `dialogue.get`, `dialogue.set`, `dialogue.active`, `dialogue.stop`, `dialogue.check` (ADR-0351); `entity:set_text_count`, `entity:shown_text` (ADR-0296); `entity:anim_events` (ADR-0321); `input.capture_mouse`, `input.mouse_captured` (ADR-0343); `game.add_score`, `game.score`, `game.win`, `game.lose`, `entity:hurt`, `entity:heal` (ADR-0344); `graphics.quality`, `graphics.set_quality`, `graphics.render_scale`, `graphics.set_render_scale`, `graphics.fps`, `graphics.set_draw_world`, `graphics.draw_world`, `game.quit` (ADR-0404); `audio.microphone_start`, `audio.microphone_stop`, `audio.microphone` (ADR-0393); `terrain.brush`, `terrain.reset` (ADR-0406); `ai.query` (ADR-0460); `world.available`, `world.name`, `world.cells`, `world.state`, `world.is_loaded`, `world.cell_at`, `world.cell_of`, `world.stats` and the `on_cell_loaded`, `on_cell_unloaded` callbacks (ADR-0472); `traffic.available`, `traffic.stats`, `traffic.nearest_road`, `traffic.route_time` (ADR-0473); `physics.layer`, `physics.mask`, `physics.layer_name` (ADR-0505); the `send_kbps`, `relevant` and `deferred` fields of server-side `net.clients()` entries and the `entities_deferred` field of `net.stats()` (ADR-0506); `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec`, `cvar.list` (ADR-0513) | `victus_script_api_1.2.json` |
+| 1.0 | First frozen API (ADR-0155) | `gamut_script_api_1.0.json` |
+| 1.1 | `entity:ragdoll_get_up` (ADR-0158); `entity:set_vehicle_input`, `entity:vehicle_state` (ADR-0166); `entity:ui_value`, `entity:set_ui_value` and the `on_value_changed` and `on_submit` callbacks (ADR-0169); `entity:find_descendant`, `entity:attach` (ADR-0181); `entity:cloth_state`, `entity:cloth_impulse`, `entity:set_wind` (ADR-0205) | `gamut_script_api_1.1.json` |
+| 1.2 | `net.rewind_raycast` and the `rewinds` and `rewinds_clamped` fields of `net.stats()` (ADR-0271); `audio.set_reverb_damping`, `audio.reverb_damping` and the `damping` field of `audio.acoustics()` (ADR-0273); `audio.set_ducking` and `audio.ducking` (ADR-0281); `entity:set_render_layer`, `entity:render_layer` (ADR-0282); `entity:set_peripheral`, `entity:peripheral` (ADR-0284); `entity.world_forward`, `world_right`, `world_up` (ADR-0285); `loc.plural`, `loc.plural_category` (ADR-0286); `loc.ordinal`, `loc.ordinal_category` (ADR-0294); `entity:set_hand_pose`, `entity:set_hand_curl`, `entity:hand_pose` (hand poses); `entity:set_body`, `entity:body` (ADR-0352); `entity:set_gaze`, `entity:blink`, `entity:gaze` (ADR-0362); `entity:set_emotion`, `entity:emotion`, `entity:react` (ADR-0364); `entity:talk`, `entity:is_talking`, `dialogue.get`, `dialogue.set`, `dialogue.active`, `dialogue.stop`, `dialogue.check` (ADR-0351); `entity:set_text_count`, `entity:shown_text` (ADR-0296); `entity:anim_events` (ADR-0321); `input.capture_mouse`, `input.mouse_captured` (ADR-0343); `game.add_score`, `game.score`, `game.win`, `game.lose`, `entity:hurt`, `entity:heal` (ADR-0344); `graphics.quality`, `graphics.set_quality`, `graphics.render_scale`, `graphics.set_render_scale`, `graphics.fps`, `graphics.set_draw_world`, `graphics.draw_world`, `game.quit` (ADR-0404); `audio.microphone_start`, `audio.microphone_stop`, `audio.microphone` (ADR-0393); `terrain.brush`, `terrain.reset` (ADR-0406); `ai.query` (ADR-0460); `world.available`, `world.name`, `world.cells`, `world.state`, `world.is_loaded`, `world.cell_at`, `world.cell_of`, `world.stats` and the `on_cell_loaded`, `on_cell_unloaded` callbacks (ADR-0472); `traffic.available`, `traffic.stats`, `traffic.nearest_road`, `traffic.route_time` (ADR-0473); `physics.layer`, `physics.mask`, `physics.layer_name` (ADR-0505); the `send_kbps`, `relevant` and `deferred` fields of server-side `net.clients()` entries and the `entities_deferred` field of `net.stats()` (ADR-0506); `cvar.get`, `cvar.set`, `cvar.add`, `cvar.exec`, `cvar.list` (ADR-0513) | `gamut_script_api_1.2.json` |
 The repository has no release tag yet, so 1.1 was extended in place by four commits after it was first frozen (2c44a8b, 4d0b22b, f3194ce and the ADR-0205 cloth commit). That is allowed while no engine with 1.1 has been released. After the first release, every addition needs a new minor version.
 
 ## For engine developers
 
-Each released API version is frozen as `engine/script/api/victus_script_api_<version>.json`.
-`victus_script_tests` ("script api: the bindings match the frozen snapshots") fails when the
+Each released API version is frozen as `engine/script/api/gamut_script_api_<version>.json`.
+`gamut_script_tests` ("script api: the bindings match the frozen snapshots") fails when the
 bindings differ from the newest snapshot, and lists the added (`+`) and removed (`-`) symbols and
 the version the change needs. To change the API:
 
 1. Add or change the binding.
-2. Raise `kScriptApiVersion` in `engine/script/include/victus/script/api.hpp` as the table above
+2. Raise `kScriptApiVersion` in `engine/script/include/gamut/script/api.hpp` as the table above
    says.
-3. Run `victus script-api --write engine/script/api` to freeze the new version (older snapshots
+3. Run `gamut script-api --write engine/script/api` to freeze the new version (older snapshots
    stay; they prove each step followed the rules).
-4. `victus script-api --check engine/script/api` (or the test) must pass.
+4. `gamut script-api --check engine/script/api` (or the test) must pass.
 
 Removing a symbol is a major version: also document the port in the CHANGELOG.

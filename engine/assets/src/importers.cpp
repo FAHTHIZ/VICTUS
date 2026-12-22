@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/importers.hpp"
-#include "victus/assets/correctives.hpp"
-#include "victus/assets/ies.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/render/environment_map.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/correctives.hpp"
+#include "gamut/assets/ies.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/render/environment_map.hpp"
 
 #include "cgltf.h"
 #include "meshoptimizer.h"
@@ -19,7 +19,7 @@
 #include <set>
 #include <utility>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 // ---- settings ----------------------------------------------------------------------------------
 
@@ -695,7 +695,7 @@ private:
         return index;
     }
 
-    // glTF occlusion (ADR-0139): VICTUS reads ambient occlusion from the red channel of the
+    // glTF occlusion (ADR-0139): Gamut reads ambient occlusion from the red channel of the
     // metallic-roughness texture, glTF's packed ORM layout. A shared ORM image is used as it is;
     // a separate occlusion image is merged into the metallic-roughness one (or, without one, into
     // a texture whose roughness and metallic channels are 1, leaving the factors unchanged).
@@ -886,7 +886,7 @@ private:
         return out;
     }
 
-    // KHR_texture_transform (ADR-0465): VICTUS model materials have one UV set and no per-texture
+    // KHR_texture_transform (ADR-0465): Gamut model materials have one UV set and no per-texture
     // transform, so the transform is baked into the primitive's TEXCOORD_0 at import. The base
     // colour's transform wins; a different transform on another texture of the material is reported.
     const cgltf_texture_transform* material_uv_transform(const cgltf_material* m, const std::string& mesh_name) {
@@ -1394,4 +1394,4 @@ Result<CookedModel> import_gltf_memory(std::span<const std::uint8_t> bytes, std:
     return model;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

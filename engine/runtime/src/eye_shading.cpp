@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/runtime/eye_shading.hpp"
+#include "gamut/runtime/eye_shading.hpp"
 
-#include "victus/assets/cooked.hpp"
+#include "gamut/assets/cooked.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::runtime {
+namespace gamut::runtime {
 
 bool is_eye_joint_name(std::string_view name) noexcept {
     std::string n;
@@ -184,4 +184,4 @@ void surface(SurfaceInput i, inout Surface s) {
 )glsl";
 }
 
-} // namespace victus::runtime
+} // namespace gamut::runtime

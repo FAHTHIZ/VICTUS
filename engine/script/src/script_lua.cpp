@@ -14,7 +14,7 @@
 #include <time.h>
 #endif
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 
@@ -515,11 +515,11 @@ int entity_tostring(lua_State* L) {
 
 
 namespace {
-// VICTUS_SCRIPT_SLOW_CALLS=<ms>: every native function exposed to scripts logs a warning when
+// GAMUT_SCRIPT_SLOW_CALLS=<ms>: every native function exposed to scripts logs a warning when
 // one call takes longer than <ms>, naming it (diagnoses "exceeded its time budget" errors).
 double slow_call_threshold() {
     static const double t = [] {
-        const char* v = std::getenv("VICTUS_SCRIPT_SLOW_CALLS");
+        const char* v = std::getenv("GAMUT_SCRIPT_SLOW_CALLS");
         return v && *v ? std::atof(v) / 1000.0 : 0.0;
     }();
     return t;
@@ -531,7 +531,7 @@ int timed_native(lua_State* L) {
     const double start = now_seconds();
     const int n = fn(L);
     const double spent = now_seconds() - start;
-    if (spent > slow_call_threshold()) VICTUS_LOG_WARN("script", "slow native call {}: {:.1f} ms", name, spent * 1000.0);
+    if (spent > slow_call_threshold()) GAMUT_LOG_WARN("script", "slow native call {}: {:.1f} ms", name, spent * 1000.0);
     return n;
 }
 } // namespace
@@ -579,4 +579,4 @@ bool editable(lua_State* L, int idx) {
     return t == LUA_TNUMBER || t == LUA_TBOOLEAN || t == LUA_TSTRING || t == LUA_TVECTOR;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

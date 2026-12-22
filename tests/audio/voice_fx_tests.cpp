@@ -4,9 +4,9 @@
 // path for entity sources and one-shots through the real miniaudio mixer without a device.
 #include "doctest.h"
 #include "../../engine/audio/src/voice_fx.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,8 +14,8 @@
 #include <numbers>
 #include <vector>
 
-using victus::audio::detail::VoiceFx;
-using victus::audio::detail::VoiceFxParams;
+using gamut::audio::detail::VoiceFx;
+using gamut::audio::detail::VoiceFxParams;
 namespace sfs = std::filesystem;
 
 namespace {
@@ -68,9 +68,9 @@ TEST_CASE("voice fx: all off is the identity, exactly") {
     const auto ref = x;
     fx.process(x.data(), x.data(), 4800, 2);
     CHECK(x == ref);
-    CHECK_FALSE(victus::audio::detail::active({}, kRate));
-    CHECK_FALSE(victus::audio::detail::active({5.0f, 30000.0f, 0.0f}, kRate)); // below 10 Hz, above 20 kHz: off
-    CHECK(victus::audio::detail::active({300.0f, 0.0f, 0.0f}, kRate));
+    CHECK_FALSE(gamut::audio::detail::active({}, kRate));
+    CHECK_FALSE(gamut::audio::detail::active({5.0f, 30000.0f, 0.0f}, kRate)); // below 10 Hz, above 20 kHz: off
+    CHECK(gamut::audio::detail::active({300.0f, 0.0f, 0.0f}, kRate));
 }
 
 TEST_CASE("voice fx: high-pass and low-pass make a telephone band") {
@@ -122,7 +122,7 @@ TEST_CASE("voice fx: drive adds harmonics without getting louder") {
 }
 
 TEST_CASE("voice fx: bad parameters are made safe") {
-    const auto p = victus::audio::detail::sanitize({NAN, -5.0f, 7.0f}, kRate);
+    const auto p = gamut::audio::detail::sanitize({NAN, -5.0f, 7.0f}, kRate);
     CHECK(p.highpass == 0.0f);
     CHECK(p.lowpass == 0.0f);
     CHECK(p.distortion == 1.0f);
@@ -160,7 +160,7 @@ TEST_CASE("voice fx: parameters change between blocks, channels stay independent
 namespace {
 
 sfs::path fx_dir() {
-    const auto d = sfs::temp_directory_path() / "victus_audio_voice_fx";
+    const auto d = sfs::temp_directory_path() / "gamut_audio_voice_fx";
     std::error_code ec;
     sfs::remove_all(d, ec);
     sfs::create_directories(d);
@@ -169,10 +169,10 @@ sfs::path fx_dir() {
 
 void write_tone(const sfs::path& file, float hz) {
     const auto pcm = sine(hz, 0.5f, kRate);
-    REQUIRE(victus::audio::write_wav(file, pcm.data(), pcm.size(), 1, kRate).ok());
+    REQUIRE(gamut::audio::write_wav(file, pcm.data(), pcm.size(), 1, kRate).ok());
 }
 
-float mix_rms(victus::audio::AudioEngine& a, std::size_t frames) {
+float mix_rms(gamut::audio::AudioEngine& a, std::size_t frames) {
     std::vector<float> buf(frames * 2);
     REQUIRE(a.render(buf.data(), frames) == frames);
     double e = 0;
@@ -180,11 +180,11 @@ float mix_rms(victus::audio::AudioEngine& a, std::size_t frames) {
     return static_cast<float>(std::sqrt(e / static_cast<double>(buf.size())));
 }
 
-std::unique_ptr<victus::audio::AudioEngine> engine_at(const sfs::path& root) {
-    victus::audio::EngineOptions o;
+std::unique_ptr<gamut::audio::AudioEngine> engine_at(const sfs::path& root) {
+    gamut::audio::EngineOptions o;
     o.assets_root = root;
     o.null_device = true;
-    auto a = victus::audio::AudioEngine::create(o);
+    auto a = gamut::audio::AudioEngine::create(o);
     REQUIRE(a.ok());
     return std::move(a).value();
 }
@@ -192,7 +192,7 @@ std::unique_ptr<victus::audio::AudioEngine> engine_at(const sfs::path& root) {
 } // namespace
 
 TEST_CASE("voice fx: one-shots and entity sources are filtered in the mixer") {
-    using namespace victus;
+    using namespace gamut;
     const auto dir = fx_dir();
     write_tone(dir / "low.wav", 120.0f);
     write_tone(dir / "mid.wav", 1000.0f);

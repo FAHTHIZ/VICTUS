@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Blended materials draw after opaque geometry, far to near, without writing depth.
 #include "gpu_fixture.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/runtime/surface_shader.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/runtime/surface_shader.hpp"
 
 #include <algorithm>
 
-using namespace victus;
-using namespace victus::render;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using namespace gamut::render;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
 namespace {
 struct Quad {
@@ -71,7 +71,7 @@ TEST_CASE("material blend names round trip") {
 }
 
 TEST_CASE("gpu: alpha materials blend over opaque geometry and do not hide what is behind") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     // Opaque red behind, half-transparent blue in front: the result mixes both.
     const auto mixed = draw({{flat({1, 0, 0, 1}, MaterialBlend::Opaque), -1.0f}, {flat({0, 0, 1, 0.5f}, MaterialBlend::Alpha), 1.0f}});
     const auto c = pixel(mixed, 64, 32, 32);
@@ -95,7 +95,7 @@ TEST_CASE("gpu: alpha materials blend over opaque geometry and do not hide what 
 }
 
 TEST_CASE("gpu: blended surface shaders read the vertex colour") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& dev = gpu().ctx->device();
     // Data in the vertex colour (here: white everywhere) drives colour and opacity.
     auto compiled = runtime::compile_surface_shader(

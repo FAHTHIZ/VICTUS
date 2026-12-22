@@ -5,9 +5,9 @@
 // as the importer does, so these run in the headless build: every clip validates, has the
 // documented length and loop flag, loops seamlessly, plays on an Animator, drives the shared
 // starter controller (blend, one-shots, layers), retargets onto Orion and extracts root motion.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/retarget.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/retarget.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cgltf.h>
 #include <doctest.h>
@@ -23,8 +23,8 @@
 #include <unordered_map>
 #include <vector>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using math::Quat;
 using math::Vec3;
 using scene::Entity;
@@ -32,7 +32,7 @@ using scene::Scene;
 
 namespace {
 
-const std::string kRoot = VICTUS_SOURCE_DIR;
+const std::string kRoot = GAMUT_SOURCE_DIR;
 
 struct ClipMeta {
     std::string name;
@@ -43,7 +43,7 @@ struct ClipMeta {
 
 struct LoadedModel {
     std::shared_ptr<AnimationSet> set;
-    std::vector<ClipMeta> meta; // extras.victus.clips
+    std::vector<ClipMeta> meta; // extras.gamut.clips
     std::size_t weight_channels{0};
     std::string error;
 };
@@ -120,7 +120,7 @@ LoadedModel load_glb(const std::string& path) {
     }
     if (data->extras.data) {
         if (auto doc = json::parse(data->extras.data); doc) {
-            if (const json::Value* v = doc->find("victus"))
+            if (const json::Value* v = doc->find("gamut"))
                 if (const json::Value* clips = v->find("clips"); clips && clips->is_array())
                     for (const json::Value& c : clips->as_array())
                         out.meta.push_back({c["name"].as_string_or(""), c["seconds"].as_float(), c["loop"].as_bool(),
@@ -140,12 +140,12 @@ const LoadedModel& model(const std::string& relative) {
 }
 
 const std::vector<std::string> kCharacters = {
-    "engine/project/data/characters/victus_orion.glb", "engine/project/data/characters/victus_nova.glb",
-    "engine/project/data/characters/victus_mannequin_m.glb", "engine/project/data/characters/victus_mannequin_f.glb"};
+    "engine/project/data/characters/gamut_orion.glb", "engine/project/data/characters/gamut_nova.glb",
+    "engine/project/data/characters/gamut_mannequin_m.glb", "engine/project/data/characters/gamut_mannequin_f.glb"};
 const std::vector<std::string> kPacks = {
-    "library/animations/victus_anim_combat.glb", "library/animations/victus_anim_emotes.glb",
-    "library/animations/victus_anim_interaction.glb", "library/animations/victus_anim_locomotion.glb",
-    "library/animations/victus_anim_reactions.glb"};
+    "library/animations/gamut_anim_combat.glb", "library/animations/gamut_anim_emotes.glb",
+    "library/animations/gamut_anim_interaction.glb", "library/animations/gamut_anim_locomotion.glb",
+    "library/animations/gamut_anim_reactions.glb"};
 
 // The shared starter controller, read from the engine source that embeds it
 // (project::starter_character_controller, engine/project/src/characters.cpp).
@@ -319,15 +319,15 @@ TEST_CASE("clip pipeline: the shared starter controller drives the real clips en
     REQUIRE(m.set);
     const std::string text = starter_controller_text();
     REQUIRE_FALSE(text.empty());
-    auto parsed = Controller::parse(text, "anim/characters/victus_locomotion.vanim");
+    auto parsed = Controller::parse(text, "anim/characters/gamut_locomotion.vanim");
     REQUIRE(parsed);
     for (const std::string& clip : (*parsed)->clip_names()) {
         CAPTURE(clip);
         CHECK(m.set->find_clip(clip) >= 0);
     }
     Puppet p(m.set);
-    p.system.add_controller("anim/characters/victus_locomotion.vanim", *parsed);
-    p.animator().controller = "anim/characters/victus_locomotion.vanim";
+    p.system.add_controller("anim/characters/gamut_locomotion.vanim", *parsed);
+    p.animator().controller = "anim/characters/gamut_locomotion.vanim";
     auto weight_of = [&](std::string_view clip) {
         for (const auto& w : p.system.controller_status(p.scene, p.root).weights)
             if (w.clip == clip) return w.weight;

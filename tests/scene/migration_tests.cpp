@@ -2,14 +2,14 @@
 // Versioned scene/prefab data: component versions, renamed components, newer data kept,
 // pre-migration copies (ADR-0100).
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/scene/prefab.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/prefab.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 
 namespace {
@@ -69,7 +69,7 @@ Value scene_with(const char* key, Value component) {
     Value entities = Value::array();
     entities.push(e);
     Value doc = Value::object();
-    doc.set("format", "victus.scene");
+    doc.set("format", "gamut.scene");
     doc.set("version", 1);
     doc.set("name", "Old");
     doc.set("entities", entities);
@@ -135,7 +135,7 @@ TEST_CASE("scene migration: data from a newer build is kept unread and round-tri
 
 TEST_CASE("scene migration: saving keeps the original once as .premigration; prefabs migrate too") {
     register_torch();
-    const auto dir = std::filesystem::temp_directory_path() / ("victus_mig_" + Uuid::generate().to_string().substr(0, 8));
+    const auto dir = std::filesystem::temp_directory_path() / ("gamut_mig_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(dir);
     const auto path = dir / "old.vscene";
     Value v1 = Value::object();
@@ -154,7 +154,7 @@ TEST_CASE("scene migration: saving keeps the original once as .premigration; pre
     CHECK(reread.migrations().empty());
 
     Value pdoc = scene_with("Lantern", v1);
-    pdoc.set("format", "victus.prefab");
+    pdoc.set("format", "gamut.prefab");
     auto prefab = parse_prefab(pdoc);
     REQUIRE(prefab);
     CHECK(prefab->migrations.size() == 3);

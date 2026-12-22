@@ -2,7 +2,7 @@
 // Subject segmentation for photo_to_mesh (ADR-0264): GrabCut (Rother, Kolmogorov, Blake,
 // SIGGRAPH 2004) with the Boykov-Kolmogorov max-flow (PAMI 2004). Classical: colour mixture
 // models and a graph cut, no trained model.
-#include "victus/assets/photo_mesh.hpp"
+#include "gamut/assets/photo_mesh.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <limits>
 #include <vector>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 // ---- Boykov-Kolmogorov max-flow on an explicit graph -----------------------------------------
@@ -487,4 +487,4 @@ std::vector<std::uint8_t> segment_subject(const render::Image& photo, std::uint3
     return out;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

@@ -6,10 +6,10 @@
 // Graph files are project assets, not scene data: their edits have their own undo history (JSON
 // snapshots of the graph) and are written to disk by Save, which hot-reloads every ScriptHost that
 // runs the graph. The edit API is public so tests drive it without a window.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
-#include "victus/runtime/surface_shader.hpp"
-#include "victus/graph/material_graph.hpp"
+#include "gamut/runtime/surface_shader.hpp"
+#include "gamut/graph/material_graph.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -27,7 +27,7 @@
 #include <map>
 #include <set>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 namespace sfs = std::filesystem;
@@ -266,7 +266,7 @@ Result<Uuid> Editor::create_graph_file(std::string_view relative_path, graph::Gr
     if (sfs::exists(db_->assets_dir() / *clean)) return make_error(ErrorCode::AlreadyExists, *clean + " already exists");
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean,
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->assets_dir() / *clean,
                                             graph::serialize_graph(material ? graph::starter_material_graph() : starter_graph())));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -325,7 +325,7 @@ Status Editor::save_graph() {
     if (!rec) return make_error(ErrorCode::NotFound, "no graph open");
     const std::string path = rec->path; // records move when the hot reloader refreshes the database
     const std::string text = graph::serialize_graph(graph_);
-    VICTUS_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), text));
+    GAMUT_TRY_STATUS(fs::write_text_atomic(db_->source_path(*rec), text));
     graph_disk_hash_ = fnv1a64(std::string_view(text));
     graph_dirty_ = false;
     std::size_t errors = 0;
@@ -787,7 +787,7 @@ math::Vec2 pin_offset(const graph::ScriptGraph& g, const graph::GraphNode& n, st
     return {output ? kNodeWidth : 0.0f, kTitleHeight + kRowHeight * (static_cast<float>(row) + 0.5f) + 3.0f};
 }
 
-constexpr std::string_view kClipboardKey = "victus_graph_clipboard";
+constexpr std::string_view kClipboardKey = "gamut_graph_clipboard";
 
 } // namespace
 
@@ -1674,7 +1674,7 @@ void Editor::draw_graph_side_panel() {
             bool edited = false;
             ImGui::Button("::");
             if (ImGui::BeginDragDropSource()) {
-                ImGui::SetDragDropPayload("VICTUS_GRAPH_VAR", var.name.data(), var.name.size());
+                ImGui::SetDragDropPayload("GAMUT_GRAPH_VAR", var.name.data(), var.name.size());
                 ImGui::Text("%s  (drop: Get, Ctrl: Get, Alt: Set)", var.name.c_str());
                 ImGui::EndDragDropSource();
             }
@@ -2047,7 +2047,7 @@ void Editor::draw_graph_canvas() {
     const ImVec2 mouse = io.MousePos;
     // A variable dragged from the side panel: Ctrl drops a Get, Alt a Set, otherwise a menu asks.
     if (ImGui::BeginDragDropTarget()) {
-        if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("VICTUS_GRAPH_VAR")) {
+        if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("GAMUT_GRAPH_VAR")) {
             const std::string name(static_cast<const char*>(pl->Data), static_cast<std::size_t>(pl->DataSize));
             const float gx = (mouse.x - p0.x - graph_scroll_.x) / graph_zoom_, gy = (mouse.y - p0.y - graph_scroll_.y) / graph_zoom_;
             if (io.KeyCtrl) (void)graph_add_variable_node(name, false, gx, gy);
@@ -2849,4 +2849,4 @@ void Editor::draw_graph_canvas() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

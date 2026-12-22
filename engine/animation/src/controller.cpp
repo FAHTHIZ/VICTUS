@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/animation/controller.hpp"
+#include "gamut/animation/controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <utility>
 
-namespace victus::animation {
+namespace gamut::animation {
 namespace {
 
 struct ParamTypeName {
@@ -728,4 +728,4 @@ void blend_weights_2d(std::span<const math::Vec2> pts, math::Vec2 p, std::span<f
     w[best] = 1;
 }
 
-} // namespace victus::animation
+} // namespace gamut::animation

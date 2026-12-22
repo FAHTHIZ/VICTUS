@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/gameui/localization_exchange.hpp"
+#include "gamut/gameui/localization_exchange.hpp"
 
 #include "doctest.h"
 
 #include <string>
 
-using namespace victus;
-using namespace victus::gameui;
+using namespace gamut;
+using namespace gamut::gameui;
 
 namespace {
 StringTable table(std::string_view json) {

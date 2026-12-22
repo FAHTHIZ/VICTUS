@@ -4,13 +4,13 @@
 // modelling modifiers, read from the vendored CC0 data. Saving writes a MakeHuman `.mhm` into the
 // project's assets, which the asset database cooks into a rigged Humanoid (ADR-0431), so the
 // same file opens in MakeHuman or MPFB2 and stays editable here.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/assets/human_model.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/human/human.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/human_model.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/human/human.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 using namespace scene;
 
@@ -54,7 +54,7 @@ void load_data(CreatorState& s) {
     s.loaded_modifiers = true;
     s.data_dir = assets::default_makehuman_dir();
     if (s.data_dir.empty()) {
-        s.data_error = "MakeHuman data not found (set VICTUS_MAKEHUMAN_DIR, or use a release that ships data/makehuman)";
+        s.data_error = "MakeHuman data not found (set GAMUT_MAKEHUMAN_DIR, or use a release that ships data/makehuman)";
         return;
     }
     auto text = human::read_text_maybe_gz(s.data_dir / "modeling_modifiers.json");
@@ -324,4 +324,4 @@ void Editor::draw_character_creator() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

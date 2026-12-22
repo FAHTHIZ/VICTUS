@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "victus/core/json.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace victus::bench {
+namespace gamut::bench {
 
 struct Options {
     int warmup{3};
@@ -55,4 +55,4 @@ inline void do_not_optimize(const T& value) {
 }
 json::Value machine_metadata();
 
-} // namespace victus::bench
+} // namespace gamut::bench

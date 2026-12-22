@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/cooked.hpp"
+#include "gamut/assets/cooked.hpp"
 
 #include <cmath>
 
 #include <cstring>
 #include <string>
 
-#include "victus/assets/binary.hpp"
-#include "victus/assets/skeleton.hpp"
+#include "gamut/assets/binary.hpp"
+#include "gamut/assets/skeleton.hpp"
 
 #include <format>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 namespace {
 constexpr char kMagic[5] = {'V', 'C', 'O', 'O', 'K'};
@@ -696,4 +696,4 @@ Result<render::Image> rgba8_level(const CookedTexture& t, std::size_t level) {
     return make_error(ErrorCode::ParseError, std::format("{}: mip {} has no RGBA8 pixels and no decodable variant", t.name, level));
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

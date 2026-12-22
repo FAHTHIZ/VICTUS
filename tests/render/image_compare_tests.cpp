@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/render/image_compare.hpp"
+#include "gamut/render/image_compare.hpp"
 
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
-using namespace victus;
-using namespace victus::render;
+using namespace gamut;
+using namespace gamut::render;
 
 namespace {
 // Smooth gradient with some structure (a soft ring), so blur and noise change it measurably.

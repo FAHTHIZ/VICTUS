@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 find_package(Git QUIET)
-set(VICTUS_GIT_REVISION "unknown")
+set(GAMUT_GIT_REVISION "unknown")
 if(GIT_FOUND)
     execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short=12 HEAD
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} OUTPUT_VARIABLE rev OUTPUT_STRIP_TRAILING_WHITESPACE
         RESULT_VARIABLE rev_result ERROR_QUIET)
     if(rev_result EQUAL 0)
-        set(VICTUS_GIT_REVISION ${rev})
+        set(GAMUT_GIT_REVISION ${rev})
     endif()
 endif()
 if(CMAKE_CONFIGURATION_TYPES)
-    set(VICTUS_BUILD_TYPE_NAME "multi-config")
+    set(GAMUT_BUILD_TYPE_NAME "multi-config")
 else()
-    set(VICTUS_BUILD_TYPE_NAME "${CMAKE_BUILD_TYPE}")
+    set(GAMUT_BUILD_TYPE_NAME "${CMAKE_BUILD_TYPE}")
 endif()
 configure_file(src/build_info.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/build_info.cpp @ONLY)
 
 find_package(Threads REQUIRED)
-victus_add_module(core
+gamut_add_module(core
     SOURCES
         src/cli.cpp
         src/cvar.cpp
@@ -42,15 +42,15 @@ victus_add_module(core
         src/profiler.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/build_info.cpp
     DEPS Threads::Threads ${CMAKE_DL_LIBS}
-    PRIVATE_DEPS victus_zstd victus_monocypher)
+    PRIVATE_DEPS gamut_zstd gamut_monocypher)
 if(WIN32)
-    target_link_libraries(victus_core PRIVATE bcrypt) # BCryptGenRandom (os_random.cpp)
+    target_link_libraries(gamut_core PRIVATE bcrypt) # BCryptGenRandom (os_random.cpp)
 endif()
 if(ANDROID)
-    target_link_libraries(victus_core PUBLIC log)
+    target_link_libraries(gamut_core PUBLIC log)
 endif()
 
 # Opt-in global operator new/delete tracking, linked only into executables that want it.
-add_library(victus_alloc_tracking OBJECT src/alloc_tracking.cpp)
-target_link_libraries(victus_alloc_tracking PRIVATE victus_core)
-victus_configure_target(victus_alloc_tracking)
+add_library(gamut_alloc_tracking OBJECT src/alloc_tracking.cpp)
+target_link_libraries(gamut_alloc_tracking PRIVATE gamut_core)
+gamut_configure_target(gamut_alloc_tracking)

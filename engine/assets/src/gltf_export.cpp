@@ -3,8 +3,8 @@
 // JOINTS_0/WEIGHTS_0), material factors, node hierarchy, skins and animations, with one
 // base64-embedded buffer. Textures are not exported. Used for round-trip tests and generated
 // template content; the output re-imports through import_gltf.
-#include "victus/assets/importers.hpp"
-#include "victus/core/hash.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/core/hash.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -12,7 +12,7 @@
 #include <format>
 #include <map>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 namespace {
 
@@ -186,7 +186,7 @@ Result<std::string> export_gltf_json(const CookedModel& model) {
     json::Value doc = json::Value::object();
     json::Value asset = json::Value::object();
     asset.set("version", "2.0");
-    asset.set("generator", "VICTUS export_gltf");
+    asset.set("generator", "Gamut export_gltf");
     doc.set("asset", std::move(asset));
 
     json::Value materials = json::Value::array();
@@ -380,4 +380,4 @@ Status export_gltf(const CookedModel& model, const fs::Path& path) {
     return fs::write_text_atomic(path, *text);
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

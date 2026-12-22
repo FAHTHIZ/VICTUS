@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The VICTUS Frame undersuit's panel layout (mannequin_materials.frame_maps, docs/CHARACTERS.md).
+"""The Gamut Frame undersuit's panel layout (mannequin_materials.frame_maps, docs/CHARACTERS.md).
 
 The undersuit is a moulded graphite bodysuit. Its panels follow the muscles they cover, after the
 ORION & NOVA design sheet's undersuit layer: the pectorals, a rectus grid, the obliques and

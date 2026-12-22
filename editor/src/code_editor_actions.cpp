@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio's code loop (ADR-0504): New Script, Open in Code Editor (with file:line jumps from the
 // Console and Problems) and Show in Folder.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/process.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/script/script.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/process.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/script/script.hpp"
 
 #include <cctype>
 #include <filesystem>
 #include <format>
 #include <system_error>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 
@@ -118,7 +118,7 @@ Result<Uuid> Editor::create_script(std::string_view relative_path, scene::Entity
     std::error_code ec;
     sfs::create_directories((db_->assets_dir() / *clean).parent_path(), ec);
     const std::string text = script_template(script_class_name(fs::Path(*clean).stem().string()));
-    VICTUS_TRY_STATUS(fs::write_atomic(db_->assets_dir() / *clean,
+    GAMUT_TRY_STATUS(fs::write_atomic(db_->assets_dir() / *clean,
                                        std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size())));
     (void)db_->refresh();
     const assets::AssetRecord* rec = db_->find_path(*clean);
@@ -136,4 +136,4 @@ Result<Uuid> Editor::create_script(std::string_view relative_path, scene::Entity
     return id;
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

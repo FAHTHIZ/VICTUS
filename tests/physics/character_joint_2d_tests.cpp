@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // 2D character mover, one-way platform and 2D joint tests (Slice 14). All scenarios run on the real
 // Box2D backend at 60 Hz; tolerances account for the mover's collision skin and solver softness.
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
@@ -10,8 +10,8 @@
 #include <cmath>
 #include <numbers>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

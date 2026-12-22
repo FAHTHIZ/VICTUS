@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Photo to mesh (ADR-0264). See photo_mesh.hpp for what the method recovers and what it guesses.
-#include "victus/assets/photo_mesh.hpp"
+#include "gamut/assets/photo_mesh.hpp"
 
-#include "victus/core/json.hpp"
-#include "victus/render/mesh.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include <format>
 #include <limits>
 
-namespace victus::assets {
+namespace gamut::assets {
 namespace {
 
 constexpr std::uint32_t kMaxTexture = 4096;
@@ -757,7 +757,7 @@ Result<std::vector<std::uint8_t>> encode_textured_glb(const CookedModel& model) 
     json::Value doc = json::Value::object();
     json::Value asset = json::Value::object();
     asset.set("version", "2.0");
-    asset.set("generator", "VICTUS photo_mesh");
+    asset.set("generator", "Gamut photo_mesh");
     doc.set("asset", std::move(asset));
     if (any_unlit) {
         json::Value used = json::Value::array();
@@ -820,4 +820,4 @@ Status save_textured_glb(const CookedModel& model, const fs::Path& path) {
     return fs::write_atomic(path, glb.value());
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

@@ -3,16 +3,16 @@
 // glTF export -> import round trip (targets, names, default and node weights, weight channels,
 // optimisation remap) and the animation set built from them.
 #include "doctest.h"
-#include "victus/assets/cooked.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/core/fs.hpp"
+#include "gamut/assets/cooked.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 
 namespace {
 
@@ -110,7 +110,7 @@ TEST_CASE("assets: cooked models keep morph targets and weight channels and reje
 }
 
 TEST_CASE("assets: glTF export -> import round trip with morph targets and weight animation") {
-    TempDir dir("victus_morph_rt");
+    TempDir dir("gamut_morph_rt");
     CookedModel model = make_face();
     model.nodes[0].morph_weights = {0.25f, 1.0f}; // node.weights override the mesh defaults
     const fs::Path file = dir.path / "face.gltf";
@@ -243,7 +243,7 @@ TEST_CASE("assets: skeleton-only and geometry-only decoders match the full decod
 }
 
 TEST_CASE("fs: map_file maps loose files and falls back for empty ones") {
-    TempDir dir("victus_map_file");
+    TempDir dir("gamut_map_file");
     const fs::Path file = dir.path / "data.bin";
     const std::vector<std::uint8_t> payload = {1, 2, 3, 4, 5, 250};
     REQUIRE(fs::write_atomic(file, payload).ok());

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Viewport camera bookmarks (ADR-0420): Ctrl+Shift+1..9 stores the editor camera, Ctrl+1..9 brings
-// it back, like Unreal's viewport bookmarks. Kept per scene in the project's .victus folder (local
+// it back, like Unreal's viewport bookmarks. Kept per scene in the project's .gamut folder (local
 // to this computer, not part of the game).
-#include "victus/editor/editor.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/editor/editor.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <imgui.h>
 
 #include <filesystem>
 #include <string>
 
-namespace victus::editor {
+namespace gamut::editor {
 namespace {
 
-fs::Path bookmarks_file(const project::Project& p) { return p.root() / ".victus" / "camera_bookmarks.json"; }
+fs::Path bookmarks_file(const project::Project& p) { return p.root() / ".gamut" / "camera_bookmarks.json"; }
 
 json::Value vec3(math::Vec3 v) {
     json::Value a = json::Value::array();
@@ -32,7 +32,7 @@ json::Value read_root(const project::Project& p) {
     if (auto text = fs::read_text(bookmarks_file(p)))
         if (auto doc = json::parse(*text); doc && doc->is_object()) return std::move(doc).value();
     json::Value root = json::Value::object();
-    root.set("format", "victus.camera_bookmarks");
+    root.set("format", "gamut.camera_bookmarks");
     root.set("version", 1);
     return root;
 }
@@ -110,4 +110,4 @@ void Editor::camera_bookmark_shortcuts() {
     }
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

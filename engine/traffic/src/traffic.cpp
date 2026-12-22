@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Traffic (ADR-0167, GAP-22). See traffic.hpp for the model and file format.
-#include "victus/traffic/traffic.hpp"
+#include "gamut/traffic/traffic.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/gameplay/framework.hpp"
-#include "victus/gameplay/sim_lod.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +20,7 @@
 #include <queue>
 #include <unordered_map>
 
-namespace victus::traffic {
+namespace gamut::traffic {
 
 using math::Vec3;
 
@@ -141,8 +141,8 @@ RoadNetwork grid_network(std::uint32_t columns, std::uint32_t rows, float block,
 
 Result<RoadNetwork> parse_road_network(const json::Value& doc) {
     if (!doc.is_object()) return make_error(ErrorCode::ParseError, "road network: expected a JSON object");
-    if (doc["format"].as_string_or("") != "victus.roads")
-        return make_error(ErrorCode::ParseError, "road network: format must be \"victus.roads\"");
+    if (doc["format"].as_string_or("") != "gamut.roads")
+        return make_error(ErrorCode::ParseError, "road network: format must be \"gamut.roads\"");
     if (doc["version"].as_int(0) != 1)
         return make_error(ErrorCode::VersionMismatch, "road network: unsupported version " +
                                                           std::to_string(doc["version"].as_int(0)));
@@ -188,7 +188,7 @@ Result<RoadNetwork> parse_road_network(std::string_view text) {
 
 json::Value road_network_to_json(const RoadNetwork& net) {
     json::Value doc = json::Value::object();
-    doc.set("format", "victus.roads");
+    doc.set("format", "gamut.roads");
     doc.set("version", 1);
     json::Value nodes = json::Value::array();
     for (const RoadNode& n : net.nodes) {
@@ -428,7 +428,7 @@ void build_curved_lanes(LaneGraph& g, const Road& r, std::uint32_t ri, int dir, 
 } // namespace
 
 LaneGraph build_lane_graph(const RoadNetwork& net, const LaneGraphSettings& settings) {
-    VICTUS_PROFILE_SCOPE("traffic.build_lane_graph");
+    GAMUT_PROFILE_SCOPE("traffic.build_lane_graph");
     LaneGraph g;
     g.settings = settings;
     const auto node_count = static_cast<std::uint32_t>(net.nodes.size());
@@ -1000,7 +1000,7 @@ std::vector<Entity> spawn_traffic(scene::Scene& scene, std::uint32_t count, std:
 }
 
 void update_traffic(scene::Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("traffic.update");
+    GAMUT_PROFILE_SCOPE("traffic.update");
     auto& w = scene.world();
     auto* twp = w.resource<TrafficWorld>();
     if (!twp || !twp->graph) return;
@@ -1480,17 +1480,17 @@ bool build_authored_network(scene::Scene& scene, const NetworkLoader& loader) {
     RoadNetwork net;
     if (!net_c->network.empty()) {
         if (!loader) {
-            VICTUS_LOG_WARN("traffic", "no loader for network '{}'", net_c->network);
+            GAMUT_LOG_WARN("traffic", "no loader for network '{}'", net_c->network);
             return false;
         }
         auto text = loader(net_c->network);
         if (!text) {
-            VICTUS_LOG_WARN("traffic", "cannot read '{}': {}", net_c->network, text.error().message);
+            GAMUT_LOG_WARN("traffic", "cannot read '{}': {}", net_c->network, text.error().message);
             return false;
         }
         auto parsed = parse_road_network(std::string_view(*text));
         if (!parsed) {
-            VICTUS_LOG_WARN("traffic", "'{}': {}", net_c->network, parsed.error().message);
+            GAMUT_LOG_WARN("traffic", "'{}': {}", net_c->network, parsed.error().message);
             return false;
         }
         net = std::move(parsed).value();
@@ -1535,4 +1535,4 @@ void add_traffic_systems(gameplay::Simulation& sim, NetworkLoader loader) {
     });
 }
 
-} // namespace victus::traffic
+} // namespace gamut::traffic

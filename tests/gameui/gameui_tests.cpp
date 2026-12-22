@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // In-game UI tests (Slice 15): layout, scaling, visibility, interaction, navigation, draw lists.
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameui/localization.hpp"
-#include "victus/core/json.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/localization.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 
-using namespace victus;
-using namespace victus::gameui;
+using namespace gamut;
+using namespace gamut::gameui;
 using math::Vec2;
 using scene::Entity;
 using scene::Scene;

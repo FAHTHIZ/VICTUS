@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/memory_snapshot.hpp"
+#include "gamut/core/memory_snapshot.hpp"
 
-using namespace victus;
-using namespace victus::memory;
+using namespace gamut;
+using namespace gamut::memory;
 
 TEST_CASE("memory snapshot: categories, sorting and truncation (ADR-0565)") {
     MemorySnapshot s;

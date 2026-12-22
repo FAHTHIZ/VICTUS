@@ -3,13 +3,13 @@
 // with their status, a structural summary of what changed in a scene or asset since the last
 // commit (entities added, removed and edited, by name; scene::diff_documents), commit of the
 // checked files, a fast-forward-only pull in the background, discard with confirmation, and
-// one-click set-up of git and of the VICTUS scene merge driver (ADR-0578). It runs the `git`
+// one-click set-up of git and of the Gamut scene merge driver (ADR-0578). It runs the `git`
 // program; credentials stay with git.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 namespace sfs = std::filesystem;
@@ -30,11 +30,11 @@ namespace {
 constexpr auto kRefreshEvery = std::chrono::seconds(5);
 
 std::string cli_executable() {
-    if (const char* v = std::getenv("VICTUS_CLI"); v && *v) return v;
+    if (const char* v = std::getenv("GAMUT_CLI"); v && *v) return v;
 #if defined(_WIN32)
-    const char* name = "victus.exe";
+    const char* name = "gamut.exe";
 #else
-    const char* name = "victus";
+    const char* name = "gamut";
 #endif
     const fs::Path next = fs::executable_dir() / name;
     std::error_code ec;
@@ -92,7 +92,7 @@ Status Editor::vcs_refresh() {
 Result<scene::DocumentDiff> Editor::vcs_file_diff(std::string_view repo_path) {
     if (!project_ || !vcs_ || !vcs_->repository) return make_error(ErrorCode::InvalidArgument, "no repository");
     if (auto it = vcs_diffs_.find(std::string(repo_path)); it != vcs_diffs_.end()) return it->second;
-    if (!structured(repo_path)) return make_error(ErrorCode::Unsupported, "not a VICTUS document");
+    if (!structured(repo_path)) return make_error(ErrorCode::Unsupported, "not a Gamut document");
     auto top = project::run_git(project_->root(), {"rev-parse", "--show-toplevel"}, 10000);
     if (!top || !top->ok()) return make_error(ErrorCode::IoError, "git rev-parse failed");
     std::string root = top->output;
@@ -123,7 +123,7 @@ Result<scene::DocumentDiff> Editor::vcs_file_diff(std::string_view repo_path) {
 
 Result<std::string> Editor::vcs_commit(std::string_view message, const std::vector<std::string>& repo_paths) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
-    if (dirty() && !scene_path_.empty()) VICTUS_TRY_STATUS(save_scene());
+    if (dirty() && !scene_path_.empty()) GAMUT_TRY_STATUS(save_scene());
     auto r = project::vcs_commit(project_->root(), message, repo_paths);
     if (!r) {
         vcs_message_ = r.error().message;
@@ -178,10 +178,10 @@ bool Editor::vcs_pull_finished(int wait_ms) {
 Status Editor::vcs_discard(const std::vector<std::string>& repo_paths) {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
     const std::string scene_file = vcs_scene_path();
-    VICTUS_TRY_STATUS(project::vcs_discard(project_->root(), repo_paths));
+    GAMUT_TRY_STATUS(project::vcs_discard(project_->root(), repo_paths));
     if (!scene_file.empty() && std::find(repo_paths.begin(), repo_paths.end(), scene_file) != repo_paths.end()) {
         const std::string rel = scene_path_;
-        if (auto p = project_->resolve(rel); p && sfs::exists(*p)) VICTUS_TRY_STATUS(open_scene(rel));
+        if (auto p = project_->resolve(rel); p && sfs::exists(*p)) GAMUT_TRY_STATUS(open_scene(rel));
     }
     vcs_message_ = std::format("Discarded {} file{}", repo_paths.size(), repo_paths.size() == 1 ? "" : "s");
     vcs_message_is_error_ = false;
@@ -192,7 +192,7 @@ Status Editor::vcs_discard(const std::vector<std::string>& repo_paths) {
 
 Status Editor::vcs_start() {
     if (!project_) return make_error(ErrorCode::InvalidArgument, "no project open");
-    VICTUS_TRY_STATUS(project::vcs_init(project_->root(), cli_executable()));
+    GAMUT_TRY_STATUS(project::vcs_init(project_->root(), cli_executable()));
     vcs_message_ = "Version control started. Commit to save the first version.";
     vcs_message_is_error_ = false;
     return vcs_refresh();
@@ -284,7 +284,7 @@ void Editor::draw_version_control_panel() {
             vcs_message_is_error_ = true;
         }
     }
-    kit::tooltip("Registers `victus merge` for this clone so two people's edits to one scene merge object by object (ADR-0578). "
+    kit::tooltip("Registers `gamut merge` for this clone so two people's edits to one scene merge object by object (ADR-0578). "
                  "Each clone runs this once.");
     message();
     ImGui::Separator();
@@ -297,7 +297,7 @@ void Editor::draw_version_control_panel() {
     } else {
         ImGui::Text("%zu changed file%s", st.files.size(), st.files.size() == 1 ? "" : "s");
         if (conflicts)
-            ImGui::TextColored(tk::kDanger, "%zu file%s with merge conflicts: fix them (scenes: `victus merge`), then commit.", conflicts,
+            ImGui::TextColored(tk::kDanger, "%zu file%s with merge conflicts: fix them (scenes: `gamut merge`), then commit.", conflicts,
                                conflicts == 1 ? "" : "s");
         ImGui::SameLine();
         if (ImGui::SmallButton("All")) vcs_unchecked_.clear();
@@ -329,7 +329,7 @@ void Editor::draw_version_control_panel() {
     const auto sel = std::find_if(st.files.begin(), st.files.end(), [&](const project::VcsFile& f) { return f.path == vcs_selected_; });
     if (sel != st.files.end() && ImGui::CollapsingHeader(("Changes: " + sel->path + "###vcsdiff").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
         if (!structured(sel->path)) {
-            ImGui::TextColored(tk::kTextMuted, "Not a VICTUS document; compare it with your diff tool.");
+            ImGui::TextColored(tk::kTextMuted, "Not a Gamut document; compare it with your diff tool.");
         } else if (auto d = vcs_file_diff(sel->path); !d) {
             ImGui::TextColored(tk::kWarning, "%s", d.error().message.c_str());
         } else {
@@ -393,4 +393,4 @@ void Editor::draw_version_control_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

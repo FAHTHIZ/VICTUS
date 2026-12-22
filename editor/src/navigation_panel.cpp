@@ -3,7 +3,7 @@
 // (built from static colliders by navigation::NavigationSystem, ADR-0417), the NavMeshSurface
 // agent size with presets, a rebuild button, a path tester drawn in the viewport, every NavAgent
 // (with live state during Play) and plain-language problems.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -342,4 +342,4 @@ void Editor::draw_navigation_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

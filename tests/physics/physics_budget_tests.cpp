@@ -3,7 +3,7 @@
 // game scene could plausibly have, measures the physics step on the real Jolt backend and checks
 // loose limits that Debug and sanitizer builds also meet. The Release numbers are recorded in
 // docs/KNOWN_LIMITATIONS.md; the MESSAGE lines print them for each run.
-#include "victus/physics/physics.hpp"
+#include "gamut/physics/physics.hpp"
 
 #include <doctest.h>
 
@@ -12,8 +12,8 @@
 #include <cmath>
 #include <vector>
 
-using namespace victus;
-using namespace victus::physics;
+using namespace gamut;
+using namespace gamut::physics;
 using scene::Scene;
 using scene::Transform;
 

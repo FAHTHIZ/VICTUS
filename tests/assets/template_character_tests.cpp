@@ -4,14 +4,14 @@
 // first) and the clip library, carry the facial blend shapes, PBR texture sets and sockets, meet
 // the triangle budget, match the template scene's hierarchy, and the shared controller drives them.
 #include "doctest.h"
-#include "victus/animation/animation.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/instantiate.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/json.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/project/project.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/instantiate.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/project/project.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +20,7 @@
 #include <optional>
 #include <set>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -49,7 +49,7 @@ math::Vec3 model_space(scene::Scene& s, scene::Entity root, scene::Entity e) {
 } // namespace
 
 TEST_CASE("starter characters: Orion, Nova and the mannequins import cleanly with one shared skeleton and clip library") {
-    TempDir dir("victus_tpl_chars");
+    TempDir dir("gamut_tpl_chars");
     project::register_components();
     auto p = project::Project::create(dir.path, "Mannequins", "3d");
     if (!p.ok()) MESSAGE(p.error().message);
@@ -192,7 +192,7 @@ TEST_CASE("starter characters: Orion, Nova and the mannequins import cleanly wit
 
     // Same joint names, order and hierarchy in both variants: clips and scripts are shared. The
     // bind poses differ (each character has its own proportions - skeleton profiles
-    // VictusHumanoid.Orion / VictusHumanoid.Nova); clips store rotations plus the Hips translation.
+    // GamutHumanoid.Orion / GamutHumanoid.Nova); clips store rotations plus the Hips translation.
     const auto& a = models[0];
     const auto& b = models[1];
     REQUIRE(a.skins[0].joints.size() == b.skins[0].joints.size());
@@ -227,7 +227,7 @@ TEST_CASE("starter characters: Orion, Nova and the mannequins import cleanly wit
 }
 
 TEST_CASE("starter characters: template scene mirrors the model and the shared controller drives it") {
-    TempDir dir("victus_tpl_chars_scene");
+    TempDir dir("gamut_tpl_chars_scene");
     project::register_components();
     auto p = project::Project::create(dir.path, "Mannequins", "3d");
     REQUIRE(p.ok());
@@ -457,7 +457,7 @@ TEST_CASE("starter characters: helmet and bare-head variants (ADR-0247)") {
 
     // The template option reaches the player character (and survives the scene file).
     project::register_components();
-    TempDir dir("victus_tpl_helmet");
+    TempDir dir("gamut_tpl_helmet");
     project::TemplateOptions opt;
     opt.character = "nova";
     opt.helmet = "on";
@@ -473,7 +473,7 @@ TEST_CASE("starter characters: helmet and bare-head variants (ADR-0247)") {
 TEST_CASE("starter characters: template options pick Nova or no character") {
     project::register_components();
     {
-        TempDir dir("victus_tpl_nova");
+        TempDir dir("gamut_tpl_nova");
         project::TemplateOptions o;
         o.character = "nova";
         auto p = project::Project::create(dir.path, "NovaGame", "3d", o);
@@ -486,10 +486,10 @@ TEST_CASE("starter characters: template options pick Nova or no character") {
               project::find_starter_character("nova")->uuid);
         CHECK_FALSE(s.find_by_name("Nova_Body[0]").is_null());
         CHECK(project::character_helmet(s, robot) == false); // Nova's default: her bare head
-        CHECK(fs::exists(dir.path / "assets/models/characters/victus_orion.glb")); // swap target ships too
+        CHECK(fs::exists(dir.path / "assets/models/characters/gamut_orion.glb")); // swap target ships too
     }
     {
-        TempDir dir("victus_tpl_nochar");
+        TempDir dir("gamut_tpl_nochar");
         project::TemplateOptions o;
         o.character = std::string(project::kNoCharacter);
         auto p = project::Project::create(dir.path, "Plain", "3d", o);
@@ -505,7 +505,7 @@ TEST_CASE("starter characters: template options pick Nova or no character") {
         CHECK_FALSE(fs::exists(dir.path / project::kCharacterControllerPath));
     }
     {
-        TempDir dir("victus_tpl_badchar");
+        TempDir dir("gamut_tpl_badchar");
         project::TemplateOptions o;
         o.character = "v03";
         auto p = project::Project::create(dir.path, "Bad", "3d", o);
@@ -514,13 +514,13 @@ TEST_CASE("starter characters: template options pick Nova or no character") {
     }
     {
         // The multiplayer arena's player template uses the same character; 2D does not get one.
-        TempDir mp("victus_tpl_mp");
+        TempDir mp("gamut_tpl_mp");
         auto p = project::Project::create(mp.path, "Arena", "multiplayer");
         REQUIRE(p.ok());
         scene::Scene s;
         REQUIRE(s.load_file(*p->startup_scene_path()).ok());
         CHECK_FALSE(s.find_by_name("Orion_Body[0]").is_null());
-        TempDir d2("victus_tpl_2d");
+        TempDir d2("gamut_tpl_2d");
         REQUIRE(project::Project::create(d2.path, "Flat", "2d").ok());
         CHECK_FALSE(fs::exists(d2.path / "assets/models/characters"));
     }

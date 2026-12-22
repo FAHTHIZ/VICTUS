@@ -4,18 +4,18 @@
 // are culled, and Light2DComponent drives it all from a scene through SceneView. Normal-mapped
 // sprites and 2D shadow casters (ADR-0255) shade and block the lights.
 #include "gpu_fixture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/render/sprite_batch.hpp"
-#include "victus/runtime/scene_rendering.hpp"
-#include "victus/runtime/scene_view.hpp"
-#include "victus/scene/scene.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/render/sprite_batch.hpp"
+#include "gamut/runtime/scene_rendering.hpp"
+#include "gamut/runtime/scene_view.hpp"
+#include "gamut/scene/scene.hpp"
 
 #include <cmath>
 #include <functional>
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
 
 namespace {
 
@@ -84,7 +84,7 @@ int brightest(const std::vector<std::uint8_t>& px, int x, int y_a, int y_b, int 
 } // namespace
 
 TEST_CASE("gpu: 2d light - without lighting lit sprites draw unchanged") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const Frame f = draw([](render::SpriteBatch& b) { b.draw(full_white(true)); }, "light2d_off");
     CHECK_FALSE(f.stats.lighting);
     CHECK(f.stats.lights == 0);
@@ -93,7 +93,7 @@ TEST_CASE("gpu: 2d light - without lighting lit sprites draw unchanged") {
 }
 
 TEST_CASE("gpu: 2d light - ambient darkens lit sprites only") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const Frame f = draw(
         [](render::SpriteBatch& b) {
             b.set_lighting({0.25f, 0.25f, 0.25f, 1});
@@ -116,7 +116,7 @@ TEST_CASE("gpu: 2d light - ambient darkens lit sprites only") {
 }
 
 TEST_CASE("gpu: 2d light - point light falls off to zero at its radius") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const Frame f = draw(
         [](render::SpriteBatch& b) {
             b.set_lighting({0, 0, 0, 1});
@@ -152,7 +152,7 @@ TEST_CASE("gpu: 2d light - point light falls off to zero at its radius") {
 }
 
 TEST_CASE("gpu: 2d light - spot cone, additive and unlit sprites, culling") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const Frame f = draw(
         [](render::SpriteBatch& b) {
             b.set_lighting({0, 0, 0, 1});
@@ -190,7 +190,7 @@ TEST_CASE("gpu: 2d light - spot cone, additive and unlit sprites, culling") {
 }
 
 TEST_CASE("gpu: 2d light - Light2DComponent lights a scene through SceneView") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameplay::register_components();
@@ -280,7 +280,7 @@ TEST_CASE("gpu: 2d light - Light2DComponent lights a scene through SceneView") {
 }
 
 TEST_CASE("gpu: 2d light - normal-mapped sprites shade by N.L") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const rhi::TextureHandle right = flat_normal_map({1, 0, 0}); // every texel faces +X
     const auto scene = [&](bool mapped, bool flip) {
         return [=](render::SpriteBatch& b) {
@@ -314,7 +314,7 @@ TEST_CASE("gpu: 2d light - normal-mapped sprites shade by N.L") {
 }
 
 TEST_CASE("gpu: 2d light - shadow casters block shadowed lights only") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const math::Vec2 box[4] = {{-0.1f, -0.1f}, {0.1f, -0.1f}, {0.1f, 0.1f}, {-0.1f, 0.1f}};
     struct Opt {
         bool shadows{true}, self_shadow{false};
@@ -384,7 +384,7 @@ TEST_CASE("gpu: 2d light - shadow casters block shadowed lights only") {
 }
 
 TEST_CASE("gpu: 2d light - soft shadows widen behind the caster (ADR-0422)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     const math::Vec2 box[4] = {{-0.1f, -0.1f}, {0.1f, -0.1f}, {0.1f, 0.1f}, {-0.1f, 0.1f}};
     const auto scene = [&](float softness) {
         return [=](render::SpriteBatch& b) {
@@ -430,7 +430,7 @@ TEST_CASE("gpu: 2d light - soft shadows widen behind the caster (ADR-0422)") {
 }
 
 TEST_CASE("gpu: 2d light - ShadowCaster2D and sprite normal maps through SceneView") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     gameplay::register_components();
@@ -521,7 +521,7 @@ TEST_CASE("gpu: 2d light - ShadowCaster2D and sprite normal maps through SceneVi
 }
 
 TEST_CASE("gpu: sprite batch - radix-sorted order keeps layers, then submission order") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     // 600 overlapping full-target sprites over layers -1, 0 and 1: the visible one is the last
     // submitted sprite of layer 1 (the sort keys carry the submission index, ADR-0255).
     constexpr int kCount = 600;

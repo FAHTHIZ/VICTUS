@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/library/library.hpp"
+#include "gamut/library/library.hpp"
 
-#include "victus/core/build_info.hpp"
+#include "gamut/core/build_info.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <format>
 
-namespace victus::library {
+namespace gamut::library {
 
 namespace {
 constexpr std::array<const char*, static_cast<std::size_t>(AssetType::Count)> kTypeNames = {
@@ -84,7 +84,7 @@ Licence licence_cc_by(std::string_view version) {
     l.name = std::format("Creative Commons Attribution {}", version);
     l.url = std::format("https://creativecommons.org/licenses/by/{}/", version);
     l.attribution_required = true;
-    l.notes = "Credit the author, link the licence and say if you changed the asset. VICTUS writes this to CREDITS.md.";
+    l.notes = "Credit the author, link the licence and say if you changed the asset. Gamut writes this to CREDITS.md.";
     return l;
 }
 
@@ -115,9 +115,9 @@ Licence licence_from_cc_label(std::string_view label) {
     l.modification = by && !nd;
     l.share_alike = sa;
     l.redistribute_in_game = by && !nc && !nd;
-    l.notes = nc ? "Non-commercial licence: VICTUS does not install it, because a game made with it could not be sold."
-                 : nd ? "No-derivatives licence: VICTUS does not install it, because games modify and re-encode assets."
-                      : "Unrecognised licence: VICTUS does not install it automatically. Check the asset page.";
+    l.notes = nc ? "Non-commercial licence: Gamut does not install it, because a game made with it could not be sold."
+                 : nd ? "No-derivatives licence: Gamut does not install it, because games modify and re-encode assets."
+                      : "Unrecognised licence: Gamut does not install it automatically. Check the asset page.";
     if (nc && nd) l.commercial_use = l.modification = false;
     return l;
 }
@@ -184,7 +184,7 @@ Result<LibraryAsset> LibraryAsset::from_json(const json::Value& v) {
 
 std::vector<std::unique_ptr<Provider>> make_all_providers() {
     std::vector<std::unique_ptr<Provider>> out;
-    out.push_back(make_victus());
+    out.push_back(make_gamut());
     out.push_back(make_polyhaven());
     out.push_back(make_ambientcg());
     out.push_back(make_kenney());
@@ -195,7 +195,7 @@ std::vector<std::unique_ptr<Provider>> make_all_providers() {
     return out;
 }
 
-std::string user_agent() { return std::format("VICTUS-Studio/{} (+https://github.com/FAHTHIZ/VICTUS)", build::version()); }
+std::string user_agent() { return std::format("Gamut-Studio/{} (+https://github.com/FAHTHIZ/VICTUS)", build::version()); }
 
 std::string url_encode(std::string_view s) {
     std::string out;
@@ -281,4 +281,4 @@ std::string format_bytes(std::uint64_t bytes) {
     return std::format("{} B", bytes);
 }
 
-} // namespace victus::library
+} // namespace gamut::library

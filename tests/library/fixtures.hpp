@@ -2,9 +2,9 @@
 // Offline fixtures for the Asset Store tests: an HttpClient that serves canned responses by URL
 // (no network in CI) and a temporary project folder.
 #pragma once
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/library/http.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/library/http.hpp"
 
 #include "stb_image_write.h"
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::library::test {
+namespace gamut::library::test {
 
 class FixtureHttp final : public HttpClient {
 public:
@@ -74,4 +74,4 @@ inline std::string png(int w, int h, int channels, std::uint8_t value) {
     return out;
 }
 
-} // namespace victus::library::test
+} // namespace gamut::library::test

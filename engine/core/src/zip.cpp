@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/zip.hpp"
+#include "gamut/core/zip.hpp"
 
 #include <algorithm>
 #include <array>
 #include <ctime>
 #include <set>
 
-namespace victus::zip {
+namespace gamut::zip {
 
 namespace {
 
@@ -206,4 +206,4 @@ Result<std::vector<Entry>> read(std::span<const std::uint8_t> b, const ReadOptio
     return out;
 }
 
-} // namespace victus::zip
+} // namespace gamut::zip

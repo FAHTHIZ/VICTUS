@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/assets/import_queue.hpp"
+#include "gamut/assets/import_queue.hpp"
 
-#include "victus/assets/database.hpp"
-#include "victus/core/log.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/log.hpp"
 
 #include <algorithm>
 #include <utility>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 const char* import_state_name(ImportState s) noexcept {
     switch (s) {
@@ -85,7 +85,7 @@ std::size_t ImportQueue::enqueue_all() {
     {
         std::unique_lock db_lock(db_mutex_);
         const auto report = db_->refresh();
-        for (const auto& e : report.errors) VICTUS_LOG_WARN("assets", "import queue: {}", e);
+        for (const auto& e : report.errors) GAMUT_LOG_WARN("assets", "import queue: {}", e);
         for (const auto& r : db_->records())
             if (is_importable(r)) requests.push_back({r.uuid, r.path});
     }
@@ -208,7 +208,7 @@ void ImportQueue::refresh_if_needed() {
     }
     std::unique_lock db_lock(db_mutex_);
     const auto report = db_->refresh();
-    for (const auto& e : report.errors) VICTUS_LOG_WARN("assets", "import queue: {}", e);
+    for (const auto& e : report.errors) GAMUT_LOG_WARN("assets", "import queue: {}", e);
 }
 
 void ImportQueue::worker() {
@@ -260,4 +260,4 @@ void ImportQueue::worker() {
     }
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

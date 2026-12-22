@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/irradiance_bake.hpp"
+#include "gamut/render/irradiance_bake.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 
 void IrradianceBaker::reset() noexcept {
     pass_ = 0;
@@ -25,7 +25,7 @@ float IrradianceBaker::progress(const IrradianceVolume& volume, const Irradiance
 
 Status IrradianceBaker::step(GpuContext& ctx, SceneRenderer& renderer, IrradianceVolume& volume, const CaptureFill& fill,
                              const IrradianceBakeSettings& settings, std::uint32_t max_probes) {
-    VICTUS_PROFILE_SCOPE("IrradianceBaker::step");
+    GAMUT_PROFILE_SCOPE("IrradianceBaker::step");
     if (done_) return {};
     const std::uint32_t passes = std::clamp(settings.bounces, 1u, 4u);
     const std::uint32_t face = std::clamp(settings.face_size, 16u, 128u);
@@ -47,7 +47,7 @@ Status IrradianceBaker::step(GpuContext& ctx, SceneRenderer& renderer, Irradianc
         --budget;
         if (++next_ >= count) {
             next_ = 0;
-            VICTUS_TRY_STATUS(volume.upload()); // the next pass reads this one
+            GAMUT_TRY_STATUS(volume.upload()); // the next pass reads this one
             if (++pass_ >= passes) done_ = true;
         }
     }
@@ -56,7 +56,7 @@ Status IrradianceBaker::step(GpuContext& ctx, SceneRenderer& renderer, Irradianc
 
 Status IrradianceRefresher::step(GpuContext& ctx, SceneRenderer& renderer, IrradianceVolume& volume, const CaptureFill& fill,
                                  const IrradianceBakeSettings& settings, std::uint32_t max_probes, float blend) {
-    VICTUS_PROFILE_SCOPE("IrradianceRefresher::step");
+    GAMUT_PROFILE_SCOPE("IrradianceRefresher::step");
     const std::uint32_t count = volume.grid().probe_count();
     if (count == 0) return {};
     const std::uint32_t face = std::clamp(settings.face_size, 16u, 128u);
@@ -94,4 +94,4 @@ Status bake_irradiance_volume(GpuContext& ctx, SceneRenderer& renderer, Irradian
     return baker.step(ctx, renderer, volume, fill, settings, 0);
 }
 
-} // namespace victus::render
+} // namespace gamut::render

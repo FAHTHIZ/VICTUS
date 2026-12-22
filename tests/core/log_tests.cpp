@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/log.hpp"
+#include "gamut/core/log.hpp"
 
 #include <thread>
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("log: ring sink captures records and filters by level") {
     log::Logger logger;

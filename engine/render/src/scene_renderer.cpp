@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/scene_renderer.hpp"
-#include "victus/render/white_balance.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/render/white_balance.hpp"
 
-#include "victus/render/image.hpp"
+#include "gamut/render/image.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/render/builtin_shaders.hpp"
-#include "victus/render/light_clusters.hpp"
-#include "victus/render/temporal.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/render/builtin_shaders.hpp"
+#include "gamut/render/light_clusters.hpp"
+#include "gamut/render/temporal.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -21,7 +21,7 @@
 #include <format>
 #include <type_traits>
 
-namespace victus::render {
+namespace gamut::render {
 using namespace math;
 
 namespace {
@@ -1384,7 +1384,7 @@ rhi::PipelineHandle SceneRenderer::blend_pipeline(MaterialBlend blend, std::uint
         d.color_targets = {{hdr_format_, blend == MaterialBlend::Additive ? rhi::BlendMode::Additive : rhi::BlendMode::Alpha}};
         auto p = ctx_.device().create_pipeline(d);
         if (!p) {
-            VICTUS_LOG_ERROR("render", "blend pipeline: {}", p.error().message);
+            GAMUT_LOG_ERROR("render", "blend pipeline: {}", p.error().message);
             return {};
         }
         blend_pipelines_[i] = *p;
@@ -1436,7 +1436,7 @@ rhi::PipelineHandle SceneRenderer::surface_pipeline(rhi::ShaderHandle fragment, 
         }
         auto p = ctx_.device().create_pipeline(d);
         if (!p) {
-            VICTUS_LOG_ERROR("render", "surface shader pipeline: {}", p.error().message);
+            GAMUT_LOG_ERROR("render", "surface shader pipeline: {}", p.error().message);
             surface_failed_.insert(key);
             return {};
         }
@@ -1453,7 +1453,7 @@ const SurfaceVertexStage* SceneRenderer::strand_vertex_stage() {
     auto shadow = ctx_.shader("strand.vert#shadow");
     auto motion = ctx_.shader("strand.vert#motion");
     if (!forward || !shadow || !motion) {
-        VICTUS_LOG_WARN("render", "groom strands unavailable: {}",
+        GAMUT_LOG_WARN("render", "groom strands unavailable: {}",
                         !forward ? forward.error().message : !shadow ? shadow.error().message : motion.error().message);
         strand_stage_failed_ = true;
         return nullptr;
@@ -1502,7 +1502,7 @@ rhi::PipelineHandle SceneRenderer::surface_shadow_pipeline(const SurfaceVertexSt
         d.attributes = forward.attributes;
         auto p = ctx_.device().create_pipeline(d);
         if (!p) {
-            VICTUS_LOG_ERROR("render", "surface shader shadow pipeline: {}", p.error().message);
+            GAMUT_LOG_ERROR("render", "surface shader shadow pipeline: {}", p.error().message);
             surface_failed_.insert(key ^ 1ull);
             return {};
         }
@@ -1571,7 +1571,7 @@ rhi::PipelineHandle SceneRenderer::surface_depth_pipeline(const SurfaceVertexSta
         d.cull = double_sided ? rhi::CullMode::None : rhi::CullMode::Back;
         auto p = ctx_.device().create_pipeline(d);
         if (!p) {
-            VICTUS_LOG_ERROR("render", "surface shader {} pipeline: {}", motion ? "motion vector" : "depth pre-pass", p.error().message);
+            GAMUT_LOG_ERROR("render", "surface shader {} pipeline: {}", motion ? "motion vector" : "depth pre-pass", p.error().message);
             surface_failed_.insert(fail_key);
             return {};
         }
@@ -1627,7 +1627,7 @@ rhi::PipelineHandle SceneRenderer::multisampled(rhi::PipelineHandle base, std::u
         desc.alpha_to_coverage = alpha_to_coverage;
         auto p = ctx_.device().create_pipeline(desc);
         if (p) made = *p;
-        else VICTUS_LOG_ERROR("render", "multisampled pipeline: {}", p.error().message);
+        else GAMUT_LOG_ERROR("render", "multisampled pipeline: {}", p.error().message);
     }
     msaa_pipelines_.emplace(key, made); // failures are cached too (logged once)
     return made;
@@ -1723,7 +1723,7 @@ bool SceneRenderer::ensure_occlusion_pipelines() {
     auto reduce = depth ? create_builtin_compute_pipeline(d, "hiz_reduce.comp") : Result<rhi::ComputePipelineHandle>(depth.error());
     auto cull = reduce ? create_builtin_compute_pipeline(d, "occlusion_cull.comp") : Result<rhi::ComputePipelineHandle>(reduce.error());
     if (!cull) {
-        VICTUS_LOG_WARN("render", "GPU occlusion culling disabled: {}", cull.error().message);
+        GAMUT_LOG_WARN("render", "GPU occlusion culling disabled: {}", cull.error().message);
         if (depth) d.destroy(depth.value());
         if (reduce) d.destroy(reduce.value());
         occlusion_failed_ = true;
@@ -1742,7 +1742,7 @@ bool SceneRenderer::ensure_fog_pipelines() {
     auto inject = create_builtin_compute_pipeline(d, "fog_inject.comp");
     auto integrate = inject ? create_builtin_compute_pipeline(d, "fog_integrate.comp") : Result<rhi::ComputePipelineHandle>(inject.error());
     if (!integrate) {
-        VICTUS_LOG_WARN("render", "volumetric fog disabled: {}", integrate.error().message);
+        GAMUT_LOG_WARN("render", "volumetric fog disabled: {}", integrate.error().message);
         if (inject) d.destroy(inject.value());
         fog_failed_ = true;
         return false;
@@ -1757,13 +1757,13 @@ bool SceneRenderer::ensure_gpu_particle_pipeline() {
     if (particle_sim_failed_) return false;
     auto pl = create_builtin_compute_pipeline(ctx_.device(), "particle_sim.comp");
     if (!pl) {
-        VICTUS_LOG_WARN("render", "GPU particles disabled: {}", pl.error().message);
+        GAMUT_LOG_WARN("render", "GPU particles disabled: {}", pl.error().message);
         particle_sim_failed_ = true;
         return false;
     }
     particle_sim_ = pl.value();
     if (auto sort = create_builtin_compute_pipeline(ctx_.device(), "particle_sort.comp")) particle_sort_ = sort.value();
-    else VICTUS_LOG_WARN("render", "GPU particle sorting disabled: {}", sort.error().message);
+    else GAMUT_LOG_WARN("render", "GPU particle sorting disabled: {}", sort.error().message);
     return true;
 }
 
@@ -1878,7 +1878,7 @@ bool SceneRenderer::ensure_motion_pipelines() {
         }
     }
     if (failure) {
-        VICTUS_LOG_WARN("render", "object motion vectors disabled: {}", failure->message);
+        GAMUT_LOG_WARN("render", "object motion vectors disabled: {}", failure->message);
         for (auto p : made)
             if (p) d.destroy(p);
         motion_failed_ = true;
@@ -3032,7 +3032,7 @@ void SceneRenderer::compute_cascades(float aspect, std::uint32_t resolution) {
 
 Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target, std::uint32_t width, std::uint32_t height,
                              rhi::Format target_format) {
-    VICTUS_PROFILE_SCOPE("SceneRenderer::render");
+    GAMUT_PROFILE_SCOPE("SceneRenderer::render");
     std::optional<profiler::ScopedZone> stage; // sequential CPU stages, each closes the previous
     stage.emplace("render.cpu.setup");
     if (width == 0 || height == 0) return {};
@@ -3877,13 +3877,13 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             }
         }
         const auto hiz_bytes = static_cast<std::uint32_t>(hiz_levels[hiz_level_count - 1].offset + 1) * 4u;
-        VICTUS_TRY_STATUS(ensure_buffer(hiz_buffer_, hiz_capacity_, hiz_bytes, rhi::BufferUsageStorageWrite, "hiz_pyramid"));
-        VICTUS_TRY_STATUS(ensure_buffer(occl_bounds_, occl_bounds_capacity_, static_cast<std::uint32_t>(bounds.size() * sizeof(Vec4)),
+        GAMUT_TRY_STATUS(ensure_buffer(hiz_buffer_, hiz_capacity_, hiz_bytes, rhi::BufferUsageStorageWrite, "hiz_pyramid"));
+        GAMUT_TRY_STATUS(ensure_buffer(occl_bounds_, occl_bounds_capacity_, static_cast<std::uint32_t>(bounds.size() * sizeof(Vec4)),
                                         rhi::BufferUsageComputeRead, "occlusion_bounds"));
-        VICTUS_TRY_STATUS(ensure_buffer(occl_args_, occl_args_capacity_,
+        GAMUT_TRY_STATUS(ensure_buffer(occl_args_, occl_args_capacity_,
                                         static_cast<std::uint32_t>(args.size() * sizeof(rhi::IndexedIndirectCommand)),
                                         rhi::BufferUsageIndirect | rhi::BufferUsageStorageWrite, "occlusion_args"));
-        VICTUS_TRY_STATUS(ensure_buffer(occl_instances_, occl_instances_capacity_, occl_instance_count * kInstanceStride,
+        GAMUT_TRY_STATUS(ensure_buffer(occl_instances_, occl_instances_capacity_, occl_instance_count * kInstanceStride,
                                         rhi::BufferUsageVertex | rhi::BufferUsageStorageWrite, "occlusion_instances"));
         cmd.upload_buffer(occl_bounds_, 0, {reinterpret_cast<const std::uint8_t*>(bounds.data()), bounds.size() * sizeof(Vec4)}, true);
         cmd.upload_buffer(occl_args_, 0,
@@ -4094,14 +4094,14 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             light_data.push_back(record);
         }
         if (cookies_dirty_ || !cookie_buffer_) {
-            VICTUS_TRY_STATUS(upload(cookie_buffer_, cookie_capacity_, "light_cookies", cookie_texels_.data(),
+            GAMUT_TRY_STATUS(upload(cookie_buffer_, cookie_capacity_, "light_cookies", cookie_texels_.data(),
                                      cookie_texels_.size() * sizeof(std::uint32_t)));
             cookies_dirty_ = false;
         }
         static_assert(sizeof(GpuLight) == sizeof(Mat4));
-        VICTUS_TRY_STATUS(upload(light_buffer_, light_capacity_, "local_lights", light_data.data(),
+        GAMUT_TRY_STATUS(upload(light_buffer_, light_capacity_, "local_lights", light_data.data(),
                                  light_data.size() * sizeof(GpuLight)));
-        VICTUS_TRY_STATUS(upload(cluster_buffer_, cluster_capacity_, "light_clusters", clusters.data.data(),
+        GAMUT_TRY_STATUS(upload(cluster_buffer_, cluster_capacity_, "light_clusters", clusters.data.data(),
                                  clusters.data.size() * sizeof(std::uint32_t)));
     }
 
@@ -4579,7 +4579,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     facts_.auto_exposure = auto_exposure;
     facts_.linear_output = linear_out;
     facts_.fxaa = fxaa;
-    if (auto_exposure) VICTUS_TRY_STATUS(ensure_exposure_textures());
+    if (auto_exposure) GAMUT_TRY_STATUS(ensure_exposure_textures());
 
     const std::uint32_t atlas_tiles = cascade_count_ > 1 ? 2u : 1u;
     const std::uint32_t atlas_size = shadow_res * atlas_tiles;
@@ -4751,11 +4751,11 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         fog_dims = {std::clamp((rw + tile - 1) / tile, 1u, 160u), std::clamp((rh + tile - 1) / tile, 1u, 90u), S.volumetric_fog_slices};
         fog_far = std::min(std::isfinite(vf.distance) ? std::clamp(vf.distance, 8.0f, 1000.0f) : 80.0f, std::max(camera_.z_far, 1.0f));
         const std::uint32_t bytes = fog_dims[0] * fog_dims[1] * fog_dims[2] * static_cast<std::uint32_t>(sizeof(Vec4));
-        VICTUS_TRY_STATUS(ensure_buffer(fog_froxels_[0], fog_froxel_capacity_[0], bytes,
+        GAMUT_TRY_STATUS(ensure_buffer(fog_froxels_[0], fog_froxel_capacity_[0], bytes,
                                         rhi::BufferUsageStorageWrite | rhi::BufferUsageComputeRead, "fog_froxels_a"));
-        VICTUS_TRY_STATUS(ensure_buffer(fog_froxels_[1], fog_froxel_capacity_[1], bytes,
+        GAMUT_TRY_STATUS(ensure_buffer(fog_froxels_[1], fog_froxel_capacity_[1], bytes,
                                         rhi::BufferUsageStorageWrite | rhi::BufferUsageComputeRead, "fog_froxels_b"));
-        VICTUS_TRY_STATUS(ensure_buffer(fog_integrated_, fog_integrated_capacity_, bytes,
+        GAMUT_TRY_STATUS(ensure_buffer(fog_integrated_, fog_integrated_capacity_, bytes,
                                         rhi::BufferUsageStorageWrite | rhi::BufferUsageComputeRead | rhi::BufferUsageStorageRead,
                                         "fog_integrated"));
         if (fog_dims != fog_dims_ || fog_far != fog_far_) fog_history_valid_ = false;
@@ -4885,7 +4885,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         auto apply = march ? post_pipeline("clouds_apply.frag", hdr_format_, rhi::BlendMode::PremultipliedAlpha)
                            : Result<rhi::PipelineHandle>(march.error());
         if (!apply) {
-            VICTUS_LOG_WARN("render", "volumetric clouds disabled: {}", apply.error().message);
+            GAMUT_LOG_WARN("render", "volumetric clouds disabled: {}", apply.error().message);
             clouds_failed_ = true;
         } else {
             cloud_march_pl = march.value();
@@ -4994,7 +4994,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         if (precip_count > 0) {
             auto pl = precipitation_pipeline();
             if (!pl) {
-                VICTUS_LOG_WARN("render", "precipitation disabled: {}", pl.error().message);
+                GAMUT_LOG_WARN("render", "precipitation disabled: {}", pl.error().message);
                 precipitation_failed_ = true;
                 precip_count = 0;
             } else precip_pl = pl.value();
@@ -5038,7 +5038,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             if (splash_count > 0) {
                 auto pl = precipitation_pipeline(true);
                 if (!pl) {
-                    VICTUS_LOG_WARN("render", "rain splashes disabled: {}", pl.error().message);
+                    GAMUT_LOG_WARN("render", "rain splashes disabled: {}", pl.error().message);
                     splash_failed_ = true;
                     splash_count = 0;
                 } else splash_pl = pl.value();
@@ -5761,7 +5761,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         const auto use = [&](Result<rhi::PipelineHandle> pl, rhi::PipelineHandle& slot) {
             if (!reactive) return;
             if (!pl) {
-                VICTUS_LOG_WARN("render", "TAA reactive mask disabled: {}", pl.error().message);
+                GAMUT_LOG_WARN("render", "TAA reactive mask disabled: {}", pl.error().message);
                 reactive_failed_ = true;
                 reactive = false;
             } else slot = pl.value();
@@ -5799,7 +5799,7 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
             reactive_w_[cur] = t ? rw : 0;
             reactive_h_[cur] = t ? rh : 0;
             if (!t) {
-                VICTUS_LOG_WARN("render", "TAA reactive mask disabled: {}", t.error().message);
+                GAMUT_LOG_WARN("render", "TAA reactive mask disabled: {}", t.error().message);
                 reactive_failed_ = true;
                 reactive = false;
             }
@@ -6251,8 +6251,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     if (taa) {
         const std::uint32_t cur = history_index_ ^ 1u, prev = history_index_;
         const std::uint32_t hw = upscale ? width : rw, hh = upscale ? height : rh;
-        VICTUS_TRY_STATUS(ensure_history(cur, hw, hh));
-        if (!history_[prev]) VICTUS_TRY_STATUS(ensure_history(prev, hw, hh)); // steady texture count from frame one
+        GAMUT_TRY_STATUS(ensure_history(cur, hw, hh));
+        if (!history_[prev]) GAMUT_TRY_STATUS(ensure_history(prev, hw, hh)); // steady texture count from frame one
         const bool have_prev = history_valid_ && history_[prev];
         auto taa_pl = post_pipeline(upscale ? "taa_upscale.frag" : "taa.frag", hdr_format_, rhi::BlendMode::Opaque, depth_history_format_);
         if (!taa_pl) return std::move(taa_pl).error();
@@ -6409,8 +6409,8 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
         // tiers without TAA.
         const std::uint32_t cur = history_index_ ^ 1u, prev = history_index_;
         const std::uint32_t cw = std::max(rw / 2u, 1u), ch = std::max(rh / 2u, 1u);
-        VICTUS_TRY_STATUS(ensure_history(cur, cw, ch));
-        if (!history_[prev]) VICTUS_TRY_STATUS(ensure_history(prev, cw, ch)); // steady texture count from frame one
+        GAMUT_TRY_STATUS(ensure_history(cur, cw, ch));
+        if (!history_[prev]) GAMUT_TRY_STATUS(ensure_history(prev, cw, ch)); // steady texture count from frame one
         auto cap_pl = post_pipeline("ssr_history.frag", hdr_format_, rhi::BlendMode::Opaque, depth_history_format_);
         if (!cap_pl) return std::move(cap_pl).error();
         const float p22 = proj_unjittered[2].z, p23 = proj_unjittered[3].z;
@@ -6643,9 +6643,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
                 ctx.pass->draw(3);
             });
         stage.reset();
-        VICTUS_TRY_STATUS(graph.compile());
-        VICTUS_TRY_STATUS(prepare_frame_capture(graph, width, height));
-        VICTUS_TRY_STATUS(graph.execute(dev, cmd, pool_));
+        GAMUT_TRY_STATUS(graph.compile());
+        GAMUT_TRY_STATUS(prepare_frame_capture(graph, width, height));
+        GAMUT_TRY_STATUS(graph.execute(dev, cmd, pool_));
         graph_info_ = graph.info();
         overdraw_valid_ = true;
         // Temporal state was not advanced; start TAA and eye adaptation fresh when the view returns.
@@ -6764,9 +6764,9 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     stats_.sharpened = sharpen_pass;
 
     stage.reset();
-    VICTUS_TRY_STATUS(graph.compile());
-    VICTUS_TRY_STATUS(prepare_frame_capture(graph, width, height));
-    VICTUS_TRY_STATUS(graph.execute(dev, cmd, pool_));
+    GAMUT_TRY_STATUS(graph.compile());
+    GAMUT_TRY_STATUS(prepare_frame_capture(graph, width, height));
+    GAMUT_TRY_STATUS(graph.execute(dev, cmd, pool_));
     graph_info_ = graph.info();
     if (taa || ssr_capture) {
         history_index_ ^= 1u;
@@ -6838,4 +6838,4 @@ Status SceneRenderer::render(rhi::CommandBuffer& cmd, rhi::TextureHandle target,
     return {};
 }
 
-} // namespace victus::render
+} // namespace gamut::render

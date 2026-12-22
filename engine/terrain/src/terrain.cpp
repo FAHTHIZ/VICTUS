@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Terrain component, chunk meshes with LODs and skirts, the runtime system and height queries.
-#include "victus/terrain/terrain.hpp"
+#include "gamut/terrain/terrain.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <mutex>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 
 using scene::Entity;
 using scene::Scene;
@@ -344,7 +344,7 @@ float collision_height(const Heightfield& hf, std::size_t i, float height) noexc
 } // namespace
 
 void TerrainSystem::update(Scene& scene) {
-    VICTUS_PROFILE_SCOPE("terrain.update");
+    GAMUT_PROFILE_SCOPE("terrain.update");
     stats_.terrains = 0;
     stats_.missing_data = 0;
     stats_.chunks = 0;
@@ -392,7 +392,7 @@ void TerrainSystem::update(Scene& scene) {
             if (rt->chunk_built[c] == hf->chunk_revisions[c] && rt->chunks[c]) continue;
             auto mesh = build_chunk(*hf, size, static_cast<std::uint32_t>(c % cps), static_cast<std::uint32_t>(c / cps));
             if (!mesh) {
-                VICTUS_LOG_ERROR("terrain", "chunk {}: {}", c, mesh.error().message);
+                GAMUT_LOG_ERROR("terrain", "chunk {}: {}", c, mesh.error().message);
                 continue;
             }
             rt->chunks[c] = std::move(*mesh);
@@ -499,4 +499,4 @@ std::optional<float> height_at(Scene& scene, float x, float z) {
     return out;
 }
 
-} // namespace victus::terrain
+} // namespace gamut::terrain

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Version-control helpers (ADR-0578 attributes, ADR-0580 status/commit/pull/discard).
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/core/process.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/project/vcs.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/process.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/project/vcs.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::project;
+using namespace gamut;
+using namespace gamut::project;
 namespace sfs = std::filesystem;
 
 namespace {
 sfs::path fresh(const char* tag) {
-    const sfs::path p = sfs::temp_directory_path() / (std::string("victus_vcs_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
+    const sfs::path p = sfs::temp_directory_path() / (std::string("gamut_vcs_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
     sfs::create_directories(p);
     return p;
 }
@@ -43,8 +43,8 @@ TEST_CASE("vcs: .gitattributes block is added once and keeps other lines") {
     auto text = fs::read_text(dir / ".gitattributes");
     REQUIRE(text);
     CHECK(text->starts_with("*.png binary\n"));
-    CHECK(text->find("*.vscene merge=victus") != std::string::npos);
-    CHECK(merge_driver_command("/opt/victus/victus").find("merge %O %A %B") != std::string::npos);
+    CHECK(text->find("*.vscene merge=gamut") != std::string::npos);
+    CHECK(merge_driver_command("/opt/gamut/gamut").find("merge %O %A %B") != std::string::npos);
     sfs::remove_all(dir);
 }
 
@@ -94,15 +94,15 @@ TEST_CASE("vcs: init, status, commit, head text, discard and pull against a real
     CHECK(none->git_found);
     CHECK_FALSE(none->repository);
 
-    REQUIRE(vcs_init(dir, "/usr/bin/victus"));
-    git_ok(dir, {"config", "user.name", "VICTUS Test"});
+    REQUIRE(vcs_init(dir, "/usr/bin/gamut"));
+    git_ok(dir, {"config", "user.name", "Gamut Test"});
     git_ok(dir, {"config", "user.email", "test@example.invalid"});
     git_ok(dir, {"config", "commit.gpgsign", "false"});
-    auto driver = run_git(dir, {"config", "merge.victus.driver"});
+    auto driver = run_git(dir, {"config", "merge.gamut.driver"});
     REQUIRE(driver);
     CHECK(driver->output.find("merge %O %A %B") != std::string::npos);
 
-    REQUIRE(fs::write_text_atomic(dir / "main.vscene", "{\"format\":\"victus.scene\",\"entities\":[]}\n"));
+    REQUIRE(fs::write_text_atomic(dir / "main.vscene", "{\"format\":\"gamut.scene\",\"entities\":[]}\n"));
     auto st = vcs_status(dir);
     REQUIRE(st);
     CHECK(st->repository);
@@ -123,10 +123,10 @@ TEST_CASE("vcs: init, status, commit, head text, discard and pull against a real
     CHECK_FALSE(st->no_commits);
     auto head = vcs_head_text(dir, "main.vscene");
     REQUIRE(head);
-    CHECK(head->find("victus.scene") != std::string::npos);
+    CHECK(head->find("gamut.scene") != std::string::npos);
 
     // Commit only the chosen file; the other stays changed.
-    REQUIRE(fs::write_text_atomic(dir / "main.vscene", "{\"format\":\"victus.scene\",\"entities\":[{\"uuid\":\"a\",\"name\":\"Hero\"}]}\n"));
+    REQUIRE(fs::write_text_atomic(dir / "main.vscene", "{\"format\":\"gamut.scene\",\"entities\":[{\"uuid\":\"a\",\"name\":\"Hero\"}]}\n"));
     REQUIRE(fs::write_text_atomic(dir / "notes.txt", "todo\n"));
     st = vcs_status(dir);
     REQUIRE(st);

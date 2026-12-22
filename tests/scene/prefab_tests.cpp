@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/fs.hpp"
-#include "victus/scene/prefab.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/scene/prefab.hpp"
 
 #include <algorithm>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::scene;
+using namespace gamut;
+using namespace gamut::scene;
 using json::Value;
 using math::Vec3;
 
@@ -50,7 +50,7 @@ TEST_CASE("prefab: make, save, load, validate") {
     CHECK(p.entities[0]["components"]["Transform"]["scale"][0].as_float() == 2.0f);
     CHECK(p.entities[0].find("parent") == nullptr);
 
-    const auto dir = std::filesystem::temp_directory_path() / "victus_prefab_tests";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_prefab_tests";
     std::filesystem::remove_all(dir);
     REQUIRE(save_prefab_file(p, dir / "turret.vprefab").ok());
     auto loaded = load_prefab_file(dir / "turret.vprefab");
@@ -60,7 +60,7 @@ TEST_CASE("prefab: make, save, load, validate") {
 
     // Validation errors.
     json::Value doc = prefab_to_json(p);
-    doc.set("format", "victus.scene");
+    doc.set("format", "gamut.scene");
     CHECK_FALSE(parse_prefab(doc));
     doc = prefab_to_json(p);
     doc.set("version", 99);

@@ -1,6 +1,6 @@
 # Visibility and world residency
 
-How VICTUS avoids rendering, simulating and keeping in memory world content the player does not need right now, with phones as a first-class target. This is the audit asked for in issue #5: what exists on `main`, how the parts connect, what was missing, and what was changed. Each decision is recorded in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md); the limits that remain are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+How Gamut avoids rendering, simulating and keeping in memory world content the player does not need right now, with phones as a first-class target. This is the audit asked for in issue #5: what exists on `main`, how the parts connect, what was missing, and what was changed. Each decision is recorded in [TECHNOLOGY_DECISIONS.md](TECHNOLOGY_DECISIONS.md); the limits that remain are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Audit of `main` (2026-12-18)
 
@@ -11,12 +11,12 @@ Every area the issue lists already had an implementation. None of them was dupli
 | Frustum culling | `engine/render/src/scene_renderer.cpp`, `engine/runtime/src/scene_rendering.cpp` | Per-draw bounds against the camera frustum, two-phase on the job system for large frames; receiver-aware shadow cascade culling; tilemap and sprite camera culling | ADR-0228, ADR-0124, ADR-0256 |
 | Occlusion culling | `engine/render/src/scene_renderer.cpp` | GPU Hi-Z depth pyramid from the previous frame and indirect draws (conservative: a draw is culled only when its bounds are behind the pyramid; needs compute) | ADR-0051 |
 | Mesh LOD | `engine/render/src/mesh_optimize.cpp`, `scene_renderer.cpp` | meshoptimizer discrete LODs, screen-size selection with hysteresis per motion id, dithered cross-fade, per-cascade shadow LOD, retained instance groups with cluster culling and LOD | ADR-0049, ADR-0077, ADR-0184, ADR-0132, ADR-0162, ADR-0251 |
-| Asset loading | `engine/assets/include/victus/assets/async_loader.hpp` | Background decode with priorities, bounded decodes in flight, per-frame upload byte budget | ADR-0087 |
-| Residency and eviction | `engine/runtime/include/victus/runtime/scene_rendering.hpp` (`GpuAssetCache`) | Byte budget over resident textures and models, idle-LRU eviction (assets used in the last `min_idle_frames` are never evicted), mip streaming by projected footprint, budget-forced mip drops | ADR-0088, ADR-0089, ADR-0092 |
-| World streaming | `engine/world/include/victus/world/world.hpp` (`WorldStreamer`) | Grid cells around streaming sources with an unload margin (hysteresis), background reads, activation gated on cell assets with a bounded wait, cancelled loads, cell state kept across unloads and in save games | ADR-0090 |
-| Simulation relevance | `engine/gameplay/include/victus/gameplay/sim_lod.hpp` | Four distance tiers with hysteresis and staggering; skipped frames are given back as summed delta, so simulated time stays exact. Used by AI trees, animators, Rotator, Oscillator and traffic | ADR-0165 |
+| Asset loading | `engine/assets/include/gamut/assets/async_loader.hpp` | Background decode with priorities, bounded decodes in flight, per-frame upload byte budget | ADR-0087 |
+| Residency and eviction | `engine/runtime/include/gamut/runtime/scene_rendering.hpp` (`GpuAssetCache`) | Byte budget over resident textures and models, idle-LRU eviction (assets used in the last `min_idle_frames` are never evicted), mip streaming by projected footprint, budget-forced mip drops | ADR-0088, ADR-0089, ADR-0092 |
+| World streaming | `engine/world/include/gamut/world/world.hpp` (`WorldStreamer`) | Grid cells around streaming sources with an unload margin (hysteresis), background reads, activation gated on cell assets with a bounded wait, cancelled loads, cell state kept across unloads and in save games | ADR-0090 |
+| Simulation relevance | `engine/gameplay/include/gamut/gameplay/sim_lod.hpp` | Four distance tiers with hysteresis and staggering; skipped frames are given back as summed delta, so simulated time stays exact. Used by AI trees, animators, Rotator, Oscillator and traffic | ADR-0165 |
 | Other budgets | `engine/particles`, `engine/animation`, `engine/audio` | Particle simulation LOD and budget, skeleton LOD, audio voice budget with virtual voices | ADR-0210, ADR-0213, ADR-0221 |
-| Device policy | `engine/render/include/victus/render/device_class.hpp` | Quality tier from GPU family, RAM and compute ("auto") | ADR-0127 |
+| Device policy | `engine/render/include/gamut/render/device_class.hpp` | Quality tier from GPU family, RAM and compute ("auto") | ADR-0127 |
 
 Physics is not scheduled by relevance on purpose: Jolt and Box2D put resting bodies to sleep themselves, and skipping steps of awake bodies would change outcomes. Navigation tiles are not streamed with cells (see KNOWN_LIMITATIONS).
 
@@ -60,13 +60,13 @@ These numbers are conservative engineering defaults, not measurements: the budge
 
 ## Validation
 
-Tests (headless build, `cmake -S . -B build/h -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_WITH_GRAPHICS=OFF`):
+Tests (headless build, `cmake -S . -B build/h -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_WITH_GRAPHICS=OFF`):
 
-- `victus_world_tests`: prefetch ahead of a moving source and ordering after current cells, prefetch off, unload of prefetched cells when the source stops; pressure shrinking radii, keeping the source's cell even at a zero scale, cells and their state returning when pressure ends, clamping; the pressure curve; source velocity estimation and the fallback velocity. A seeded stress case runs 600 updates of teleports, fast movement in random directions and flapping pressure with cells read on two worker threads, and checks after every update that each cell is wholly present or absent, nothing is duplicated, an edited prop keeps its edit, and leaving the world leaves no entities behind.
+- `gamut_world_tests`: prefetch ahead of a moving source and ordering after current cells, prefetch off, unload of prefetched cells when the source stops; pressure shrinking radii, keeping the source's cell even at a zero scale, cells and their state returning when pressure ends, clamping; the pressure curve; source velocity estimation and the fallback velocity. A seeded stress case runs 600 updates of teleports, fast movement in random directions and flapping pressure with cells read on two worker threads, and checks after every update that each cell is wholly present or absent, nothing is duplicated, an edited prop keeps its edit, and leaving the world leaves no entities behind.
 
 Tests (graphics build, `-DSDL_UNIX_CONSOLE_BUILD=ON` on machines without X11 or Wayland headers):
 
-- `victus_render_tests` (`residency policy: ...`): budgets per RAM size and tier, 64 MB steps, desktop unchanged.
-- `victus_project_tests`: auto is the default, an explicit 0 is saved and kept, values below -1 are rejected.
+- `gamut_render_tests` (`residency policy: ...`): budgets per RAM size and tier, 64 MB steps, desktop unchanged.
+- `gamut_project_tests`: auto is the default, an explicit 0 is saved and kept, values below -1 are rejected.
 
 No CPU, GPU or memory measurements were taken for this change; there is no phone in the test environment and the policy does not alter desktop frames. Profiling methodology for future captures: on the device, play the same recorded input (`--replay`) twice, once with `asset_budget_mb` at -1 (auto) and once at 0, with `--profile`; compare frame times, `resident_bytes`, `evicted` and `budget_drops` (`GpuAssetCache::residency()`) and the streamer's `pressure_unloads`, `prefetching` and `dependency_timeouts` (`WorldStreamer::stats()`), and record the device, OS build and RAM with the numbers.

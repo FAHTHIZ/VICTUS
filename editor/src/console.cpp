@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Console panel: engine and script log output with severity toggles, search, merged repeats,
 // copy, and a "jump to latest" control when the user has scrolled up.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/platform/platform.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -14,7 +14,7 @@
 #include <ctime>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -257,4 +257,4 @@ void Editor::draw_console() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

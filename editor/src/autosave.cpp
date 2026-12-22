@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Autosave and crash recovery: unsaved scene edits are written periodically to
-// <project>/.victus/autosave/<scene>.vscene; a copy newer than its scene file is offered for
+// <project>/.gamut/autosave/<scene>.vscene; a copy newer than its scene file is offered for
 // recovery when the scene is opened again.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/project/project.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/project/project.hpp"
 
 #include <imgui.h>
 
 #include <chrono>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 
@@ -22,7 +22,7 @@ fs::Path Editor::autosave_path(std::string_view scene_path) const {
     for (char& c : key)
         if (c == '/' || c == '\\' || c == ':') c = '~';
     if (!key.ends_with(project::kSceneExtension)) key += project::kSceneExtension;
-    return project_->root() / ".victus" / "autosave" / key;
+    return project_->root() / ".gamut" / "autosave" / key;
 }
 
 Status Editor::autosave_now() {
@@ -30,7 +30,7 @@ Status Editor::autosave_now() {
     const fs::Path path = autosave_path(scene_path_);
     std::error_code ec;
     sfs::create_directories(path.parent_path(), ec);
-    VICTUS_TRY_STATUS(scene_->save_file(path));
+    GAMUT_TRY_STATUS(scene_->save_file(path));
     autosaved_revision_ = undo_.revision();
     autosave_written_ = true;
     autosave_scene_ = scene_path_;
@@ -39,7 +39,7 @@ Status Editor::autosave_now() {
 }
 
 std::string Editor::save_for_fatal_error(std::string_view reason) {
-    VICTUS_LOG_ERROR("editor", "{}", reason);
+    GAMUT_LOG_ERROR("editor", "{}", reason);
     std::string summary = "no unsaved edits";
     if (project_ && scene_ && dirty()) {
         if (auto st = autosave_now(); st.ok())
@@ -48,7 +48,7 @@ std::string Editor::save_for_fatal_error(std::string_view reason) {
         else
             summary = "autosave failed: " + st.error().message;
     }
-    VICTUS_LOG_ERROR("editor", "{}", summary);
+    GAMUT_LOG_ERROR("editor", "{}", summary);
     return summary;
 }
 
@@ -77,7 +77,7 @@ void Editor::update_autosave(float dt) {
         autosave_timer_ = 0; // retry after another interval
         notify("autosave failed: " + st.error().message, true);
     } else {
-        VICTUS_LOG_INFO("editor", "autosaved {}", scene_path_.empty() ? std::string("untitled scene") : scene_path_);
+        GAMUT_LOG_INFO("editor", "autosaved {}", scene_path_.empty() ? std::string("untitled scene") : scene_path_);
     }
 }
 
@@ -139,7 +139,7 @@ void Editor::draw_recovery_modal() {
                              : age < 90 ? std::format("{} seconds ago", age)
                              : age < 5400 ? std::format("{} minutes ago", age / 60)
                                           : std::format("{} hours ago", age / 3600);
-    ImGui::Text("VICTUS found unsaved changes to %s (autosaved %s).",
+    ImGui::Text("Gamut found unsaved changes to %s (autosaved %s).",
                 recovery_->scene.empty() ? "an untitled scene" : recovery_->scene.c_str(), when.c_str());
     ImGui::TextDisabled("The editor closed without saving them (crash or forced quit).");
     ImGui::Spacing();
@@ -155,4 +155,4 @@ void Editor::draw_recovery_modal() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

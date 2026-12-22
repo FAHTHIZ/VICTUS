@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/editor/redraw.hpp"
+#include "gamut/editor/redraw.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 const char* redraw_mode_name(RedrawMode m) noexcept {
     switch (m) {
@@ -45,4 +45,4 @@ double redraw_wait_seconds(const RedrawInput& in) noexcept {
     return std::max(0.0, idle - since_frame);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -2,7 +2,7 @@
 // Script bindings: net.* and entity networking methods.
 #include "script_internal.hpp"
 
-namespace victus::script::detail {
+namespace gamut::script::detail {
 
 
 // ---- networking (net.* and entity network methods) ----
@@ -218,4 +218,4 @@ int entity_owner(lua_State* L) {
     return 1;
 }
 
-} // namespace victus::script::detail
+} // namespace gamut::script::detail

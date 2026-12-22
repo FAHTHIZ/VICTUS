@@ -3,12 +3,12 @@
 // project and add commands (each run is one undo step); the Plugins panel lists every manifest
 // with its Studio and last-Play state, errors, systems, functions and commands, and can enable,
 // disable, reload and create plugins.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/json.hpp"
-#include "victus/editor/undo.hpp"
-#include "victus/ui/style.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/editor/undo.hpp"
+#include "gamut/ui/style.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 
@@ -159,8 +159,8 @@ void Editor::draw_plugins_panel() {
         return;
     }
     const bool editing = play_state_ == PlayState::Editing;
-    ImGui::TextDisabled("Plugin API %u.%u, %s. Plugins are native code with full access to this computer.", VICTUS_PLUGIN_API_MAJOR,
-                        VICTUS_PLUGIN_API_MINOR, std::string(plugin::platform_key()).c_str());
+    ImGui::TextDisabled("Plugin API %u.%u, %s. Plugins are native code with full access to this computer.", GAMUT_PLUGIN_API_MAJOR,
+                        GAMUT_PLUGIN_API_MINOR, std::string(plugin::platform_key()).c_str());
     if (safe_mode_) ImGui::TextColored(tk::kWarning, "Safe mode: plugins are listed but not loaded.");
     if (kit::icon_text_button("Reload", kit::Icon::Rotate, false, editing && !safe_mode_)) reload_plugins();
     kit::tooltip("Unload the editor plugins and load them again, picking up rebuilt libraries");
@@ -182,7 +182,7 @@ void Editor::draw_plugins_panel() {
     for (const auto& i : plugin_issues_) ImGui::TextColored(tk::kDanger, "%s: %s", i.path.filename().string().c_str(), i.message.c_str());
     if (plugin_manifests_.empty()) {
         ImGui::Spacing();
-        ImGui::TextWrapped("No plugins in %s. Create one above or with `victus plugins <project> --new NAME`.",
+        ImGui::TextWrapped("No plugins in %s. Create one above or with `gamut plugins <project> --new NAME`.",
                            (project_->root() / "plugins").string().c_str());
         ImGui::End();
         return;
@@ -200,7 +200,7 @@ void Editor::draw_plugins_panel() {
         if (ImGui::Checkbox("##enabled", &enabled))
             if (auto st = set_plugin_enabled(m.name, enabled); !st.ok()) notify(st.error().message, true);
         ImGui::EndDisabled();
-        kit::tooltip("Enabled: written to the manifest, so exported games and `victus run` follow it too");
+        kit::tooltip("Enabled: written to the manifest, so exported games and `gamut run` follow it too");
         ImGui::SameLine();
         kit::heading(m.name.c_str(), tk::kTypeBody);
         ImGui::SameLine();
@@ -266,4 +266,4 @@ void Editor::draw_plugins_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

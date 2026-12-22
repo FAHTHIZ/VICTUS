@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Skeleton inspection, extension, migration and compatibility checks (skeleton.hpp, ADR-0205).
-#include "victus/assets/skeleton.hpp"
-#include "victus/assets/importers.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/assets/importers.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <set>
 #include <unordered_map>
 
-namespace victus::assets {
+namespace gamut::assets {
 
 using math::Mat4;
 using math::Quat;
@@ -399,7 +399,7 @@ std::vector<Mat4> bind_transforms(const CookedModel& model, std::uint32_t skin) 
 
 std::uint64_t skeleton_layout_hash(const CookedModel& model, std::uint32_t skin) {
     if (skin >= model.skins.size()) return 0;
-    std::uint64_t h = fnv1a64("victus.skeleton.v1");
+    std::uint64_t h = fnv1a64("gamut.skeleton.v1");
     for (const std::uint32_t j : model.skins[skin].joints) {
         if (j >= model.nodes.size()) continue;
         const ModelNode& n = model.nodes[j];
@@ -750,7 +750,7 @@ bool read_floats(const json::Value* v, float* out, std::size_t n) {
 
 json::Value SkeletonMigration::to_json() const {
     json::Value v = json::Value::object();
-    v.set("format", "victus.skeleton_migration");
+    v.set("format", "gamut.skeleton_migration");
     v.set("profile", profile);
     v.set("from_version", from_version);
     v.set("to_version", to_version);
@@ -785,7 +785,7 @@ json::Value SkeletonMigration::to_json() const {
 Result<SkeletonMigration> SkeletonMigration::from_json(const json::Value& v) {
     const auto bad = [](std::string m) { return make_error(ErrorCode::ParseError, "skeleton migration: " + std::move(m)); };
     if (!v.is_object()) return bad("not an object");
-    if (const auto* f = v.find("format"); f && f->as_string_or("") != "victus.skeleton_migration") return bad("unknown format");
+    if (const auto* f = v.find("format"); f && f->as_string_or("") != "gamut.skeleton_migration") return bad("unknown format");
     SkeletonMigration m;
     m.profile = v["profile"].as_string_or("");
     m.from_version = static_cast<std::uint32_t>(std::clamp<std::int64_t>(v["from_version"].as_int(1), 0, 1 << 30));
@@ -1014,4 +1014,4 @@ std::size_t auto_skin_weights(CookedModel& model, const AutoWeightSettings& s) {
     return changed;
 }
 
-} // namespace victus::assets
+} // namespace gamut::assets

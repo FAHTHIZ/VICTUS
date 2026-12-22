@@ -4,7 +4,7 @@
 // P(k) = exp(-1 / (k L)^2) / k^4 |k^ . w^|^2 exp(-k^2 l^2). Eight real fields (height, the two
 // horizontal displacements, the two slopes and three displacement derivatives) are packed in
 // pairs into four complex inverse FFTs.
-#include "victus/core/ocean.hpp"
+#include "gamut/core/ocean.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -12,7 +12,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace victus::ocean {
+namespace gamut::ocean {
 
 namespace {
 
@@ -261,4 +261,4 @@ Sample sample(const Field& f, math::Vec2 xz) noexcept {
     return s;
 }
 
-} // namespace victus::ocean
+} // namespace gamut::ocean

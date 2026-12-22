@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace victus::rhi::detail {
+namespace gamut::rhi::detail {
 
 template <typename T>
 struct SlotMap {
@@ -54,4 +54,4 @@ struct SlotMap {
     }
 };
 
-} // namespace victus::rhi::detail
+} // namespace gamut::rhi::detail

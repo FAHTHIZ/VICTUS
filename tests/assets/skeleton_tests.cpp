@@ -3,13 +3,13 @@
 // the real Orion and Nova models: extending them must not change a single deformed vertex of any
 // existing pose, keep joint indices, sockets and clips, and pass character validation.
 #include "doctest.h"
-#include "victus/assets/importers.hpp"
-#include "victus/assets/reference_rigs.hpp"
-#include "victus/assets/skeleton.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/hash.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/skinning.hpp"
+#include "gamut/assets/importers.hpp"
+#include "gamut/assets/reference_rigs.hpp"
+#include "gamut/assets/skeleton.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/hash.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/skinning.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,8 +17,8 @@
 #include <filesystem>
 #include <map>
 
-using namespace victus;
-using namespace victus::assets;
+using namespace gamut;
+using namespace gamut::assets;
 using math::Mat4;
 using math::Quat;
 using math::Vec3;
@@ -160,7 +160,7 @@ TEST_CASE("skeleton: versioned migrations round-trip as JSON, apply to Orion and
     const CookedModel& orion = starter("orion");
     const CookedModel& nova = starter("nova");
     SkeletonMigration mig;
-    mig.profile = "VictusHumanoid";
+    mig.profile = "GamutHumanoid";
     mig.from_version = 1;
     mig.to_version = 2;
     mig.requires_layout = skeleton_layout_hash(orion);
@@ -327,7 +327,7 @@ TEST_CASE("skeleton: Orion deforms under extreme poses without collapsing with d
 TEST_CASE("skeleton: model import settings apply migrations from files and fail loudly on a mismatch") {
     const project::StarterCharacter* c = project::find_starter_character("orion");
     REQUIRE(c);
-    const fs::Path dir = std::filesystem::temp_directory_path() / ("victus_skel_mig_" + Uuid::generate().to_string().substr(0, 8));
+    const fs::Path dir = std::filesystem::temp_directory_path() / ("gamut_skel_mig_" + Uuid::generate().to_string().substr(0, 8));
     std::filesystem::create_directories(dir / "rigs");
     struct Cleanup {
         fs::Path p;
@@ -339,7 +339,7 @@ TEST_CASE("skeleton: model import settings apply migrations from files and fail 
     const auto glb = project::starter_character_glb(*c);
     REQUIRE(fs::write_atomic(dir / "orion.glb", glb).ok());
     SkeletonMigration mig;
-    mig.profile = "VictusHumanoid";
+    mig.profile = "GamutHumanoid";
     mig.requires_layout = skeleton_layout_hash(starter("orion"));
     mig.edits = extension_edits();
     REQUIRE(fs::write_text_atomic(dir / "rigs" / "orion_v2.json", write_skeleton_migration(mig)).ok());

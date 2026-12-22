@@ -3,16 +3,16 @@
 // sidebar layout, written for someone opening a game engine for the first time: friendly
 // template cards, live validation of the project name and folder, samples copied before they
 // open, and a short "first ten minutes" guide.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
-#include "victus/core/build_info.hpp"
-#include "victus/core/json.hpp"
-#include "victus/platform/platform.hpp"
-#include "victus/project/characters.hpp"
-#include "victus/render/gpu_context.hpp"
-#include "victus/render/image.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/core/build_info.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/platform/platform.hpp"
+#include "gamut/project/characters.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/render/image.hpp"
+#include "gamut/ui/ui.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -26,7 +26,7 @@
 #include <span>
 #include <system_error>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace embedded {
 // Generated from editor/data/template_previews/<id>.jpg (editor/CMakeLists.txt).
@@ -40,7 +40,7 @@ std::span<const std::uint8_t> kPreview_multiplayer();
 std::span<const std::uint8_t> kPreview_horror();
 std::span<const std::uint8_t> kPreview_firstperson();
 std::span<const std::uint8_t> kPreview_bodycam();
-// Generated from editor/data/brand/victus_mark.png.
+// Generated from editor/data/brand/gamut_mark.png.
 std::span<const std::uint8_t> kMascot_vix();
 } // namespace embedded
 
@@ -345,7 +345,7 @@ std::string Editor::new_project_problem(const fs::Path& location, std::string_vi
 std::string startup_error_text(std::string_view stage, const Error& error) {
     std::string what, help;
     if (stage == "gpu" || stage == "swapchain" || stage == "renderer") {
-        what = "VICTUS Studio could not start the graphics card.";
+        what = "Gamut Studio could not start the graphics card.";
 #if defined(__APPLE__)
         help = "The Studio needs Metal (macOS 13 or later on Apple silicon or a Metal-capable Mac).";
 #else
@@ -354,15 +354,15 @@ std::string startup_error_text(std::string_view stage, const Error& error) {
                "Remote desktop sessions and some virtual machines have no Vulkan driver.";
 #endif
     } else if (stage == "platform" || stage == "window") {
-        what = "VICTUS Studio could not open its window.";
+        what = "Gamut Studio could not open its window.";
         help = "Check that you are signed in to a desktop session with a display, then open the Studio again.";
     } else if (stage == "open project" || stage == "create project") {
-        what = stage == "open project" ? "VICTUS Studio could not open the project." : "VICTUS Studio could not create the project.";
+        what = stage == "open project" ? "Gamut Studio could not open the project." : "Gamut Studio could not create the project.";
         help = "Check that the folder exists and that you can write to it. Starting the Studio without a project "
                "shows the launcher, where you can pick or create another one.";
     } else {
-        what = "VICTUS Studio could not start.";
-        help = "Open the Studio again. If this keeps happening, report it on the VICTUS issue tracker "
+        what = "Gamut Studio could not start.";
+        help = "Open the Studio again. If this keeps happening, report it on the Gamut issue tracker "
                "(github.com/FAHTHIZ/VICTUS/issues) with the detail below.";
     }
     return what + "\n\n" + help + "\n\nDetail (" + std::string(stage) + "): " + error.message;
@@ -387,7 +387,7 @@ const std::vector<SampleInfo>& Editor::samples() const {
         SampleInfo info;
         info.dir = entry.path();
         info.name = entry.path().filename().string();
-        if (auto text = fs::read_text(entry.path() / "victus.project", 1u << 20))
+        if (auto text = fs::read_text(entry.path() / "gamut.project", 1u << 20))
             if (auto v = json::parse(*text))
                 if (const json::Value* n = v->find("name")) info.name = n->as_string_or(info.name);
         info.summary = readme_summary(entry.path() / "README.md");
@@ -427,7 +427,7 @@ Status Editor::open_sample_copy(const fs::Path& sample, const fs::Path& location
     sfs::create_directories(target, ec);
     for (const auto& entry : sfs::directory_iterator(sample, ec)) {
         const std::string name = entry.path().filename().string();
-        if (name == ".victus" || name == "build") continue; // caches and local build output
+        if (name == ".gamut" || name == "build") continue; // caches and local build output
         sfs::copy(entry.path(), target / name, sfs::copy_options::recursive, ec);
         if (ec) return make_error(ErrorCode::IoError, std::format("copying {} failed: {}", name, ec.message()));
     }
@@ -474,7 +474,7 @@ void Editor::draw_launcher() {
         ImGui::BeginGroup();
     }
     ImGui::PushFont(kit::bold_font(), ImGui::GetStyle().FontSizeBase * tk::kTypeTitle);
-    ImGui::TextColored(tk::kAccent, "VICTUS");
+    ImGui::TextColored(tk::kAccent, "Gamut");
     ImGui::PopFont();
     ImGui::TextColored(tk::kTextMuted, "Studio %s", build::version());
     if (mascot) {
@@ -781,7 +781,7 @@ void Editor::draw_launcher_recent() {
     if (!recent_ || recent_->entries().empty()) {
         if (kit::empty_state(kit::Icon::FolderOpen, "No recent projects yet",
                              "Projects you create or open appear here. Start with a template, or open a sample to see "
-                             "what VICTUS can do.",
+                             "what Gamut can do.",
                              "Create a project"))
             set_launcher_page(LauncherPage::New);
         return;
@@ -868,9 +868,9 @@ void Editor::draw_launcher_samples() {
     const auto& list = samples();
     if (list.empty()) {
         (void)kit::empty_state(kit::Icon::Rocket, "No samples found",
-                               "Samples ship in the samples folder of the VICTUS source and release packages, which "
+                               "Samples ship in the samples folder of the Gamut source and release packages, which "
                                "the Studio finds next to its bin folder. If you moved the Studio, set "
-                               "VICTUS_SAMPLES_DIR to that samples folder.");
+                               "GAMUT_SAMPLES_DIR to that samples folder.");
         return;
     }
     const float width = std::min(ImGui::GetContentRegionAvail().x, 980.0f);
@@ -908,7 +908,7 @@ void Editor::draw_launcher_learn() {
     ImGui::SameLine();
     if (kit::icon_text_button("Watch it first", kit::Icon::Play))
         (void)open_url("https://fahthiz.github.io/VICTUS/learn/first-2d-game.html");
-    kit::tooltip("Opens the narrated video of the 2D lesson on the VICTUS website");
+    kit::tooltip("Opens the narrated video of the 2D lesson on the Gamut website");
     if (!launcher_error_.empty()) ImGui::TextColored(tk::kDanger, "%s", launcher_error_.c_str());
     ImGui::Dummy(ImVec2(0, tk::kSpace6));
     kit::heading("Your first ten minutes", tk::kTypeTitle);
@@ -954,9 +954,9 @@ void Editor::draw_launcher_learn() {
         ImGui::EndTable();
     }
     ImGui::Dummy(ImVec2(0, tk::kSpace4));
-    ImGui::TextColored(tk::kTextMuted, "The full guide is docs/USER_GUIDE.md in the VICTUS folder.");
+    ImGui::TextColored(tk::kTextMuted, "The full guide is docs/USER_GUIDE.md in the Gamut folder.");
     ImGui::Dummy(ImVec2(0, tk::kSpace4));
     if (kit::icon_text_button("Create my first project", kit::Icon::Plus, true)) set_launcher_page(LauncherPage::New);
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

@@ -6,14 +6,14 @@
 // trademarks, privacy and publicity rights of depicted people or brands are not covered, which
 // Studio shows with the licence.
 //
-// The search returns one row per file; files of the same model share `model_url`. VICTUS installs
+// The search returns one row per file; files of the same model share `model_url`. Gamut installs
 // the "Download3D" GLB that is not Draco-compressed (the importer has no Draco decoder).
 #include "provider_util.hpp"
 
 #include <format>
 #include <unordered_map>
 
-namespace victus::library {
+namespace gamut::library {
 namespace {
 
 using namespace detail;
@@ -110,4 +110,4 @@ private:
 
 std::unique_ptr<Provider> make_smithsonian() { return std::make_unique<Smithsonian>(); }
 
-} // namespace victus::library
+} // namespace gamut::library

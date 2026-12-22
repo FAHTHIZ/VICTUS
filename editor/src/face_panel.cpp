@@ -3,7 +3,7 @@
 // (animation::ExpressionComponent, ADR-0364), reactions, eye gaze and blinking (EyesComponent,
 // ADR-0362) and typed lip-sync lines (LipSyncComponent, ADR-0349), previewed live while
 // editing through the Animation preview, with what the face is doing now.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
 #include <imgui.h>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace tk = ui::tokens;
 using namespace scene;
@@ -351,4 +351,4 @@ void Editor::draw_face_panel() {
     ImGui::End();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

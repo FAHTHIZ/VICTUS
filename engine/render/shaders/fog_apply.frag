@@ -9,7 +9,7 @@ layout(location = 0) out vec4 out_color;
 
 layout(set = 2, binding = 0) uniform sampler2D u_depth;
 // SPIR-V: after the one sampler in set 2; MSL: after the one uniform buffer. Both are binding 1.
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00: the RHI mirrors the storage buffer into an RGBA32UI texture (1024 texels per row).
 layout(set = 2, binding = 20) uniform highp usampler2D vx_storage0;
 vec4 vx_texel0(uint t) { return uintBitsToFloat(texelFetch(vx_storage0, ivec2(int(t & 1023u), int(t >> 10u)), 0)); }

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // UI layer on the GPU: an offscreen ImGui frame (font atlas creation, text, widgets, a user
-// texture via ImGui::Image, scissor clipping) rendered through the VICTUS RHI and pixel-probed.
+// texture via ImGui::Image, scissor clipping) rendered through the Gamut RHI and pixel-probed.
 #include "gpu_fixture.hpp"
-#include "victus/ui/ui.hpp"
+#include "gamut/ui/ui.hpp"
 
-using namespace victus;
-using victus::test::channel;
-using victus::test::gpu;
-using victus::test::pixel;
+using namespace gamut;
+using gamut::test::channel;
+using gamut::test::gpu;
+using gamut::test::pixel;
 
-TEST_CASE("gpu: ImGui frame renders through the VICTUS RHI") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+TEST_CASE("gpu: ImGui frame renders through the Gamut RHI") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto& ctx = *gpu().ctx;
     auto& dev = ctx.device();
     constexpr std::uint32_t W = 320, H = 200;
@@ -27,7 +27,7 @@ TEST_CASE("gpu: ImGui frame renders through the VICTUS RHI") {
         ImGui::SetNextWindowPos(ImVec2(10, 10));
         ImGui::SetNextWindowSize(ImVec2(200, 150));
         ImGui::Begin("Inspector", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-        ImGui::TextUnformatted("VICTUS editor UI");
+        ImGui::TextUnformatted("Gamut editor UI");
         ImGui::Button("Run", ImVec2(80, 24));
         ImGui::Image(ImTextureRef(ui::UiContext::texture_id(*image)), ImVec2(40, 40));
         ImGui::End();

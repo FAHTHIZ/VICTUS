@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Turn the module+offset frames of a VICTUS crash report into function names and lines.
+"""Turn the module+offset frames of a Gamut crash report into function names and lines.
 
-    python3 tools/crash/symbolize.py crash-1795007111-31174-victus.txt [--symbols DIR ...]
+    python3 tools/crash/symbolize.py crash-1795007111-31174-gamut.txt [--symbols DIR ...]
 
 A report frame looks like
-    #3 0x561057937271 /path/bin/victus+0x162a271 [build-id c3bb1d...]
+    #3 0x561057937271 /path/bin/gamut+0x162a271 [build-id c3bb1d...]
 and is resolved with llvm-symbolizer or addr2line against, in order:
   1. DIR/.build-id/<aa>/<rest>.debug   (the layout `objcopy --only-keep-debug` + GDB use)
   2. DIR/<module file name>.debug, DIR/<module file name>
@@ -131,7 +131,7 @@ def resolve(tool: list[str], obj: str, offset: int) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("report", help="crash report (.txt) written by VICTUS")
+    ap.add_argument("report", help="crash report (.txt) written by Gamut")
     ap.add_argument("--symbols", action="append", default=[], help="folder with debug files (repeatable)")
     args = ap.parse_args()
     tool = symbolizer()

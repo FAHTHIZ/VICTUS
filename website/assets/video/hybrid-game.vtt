@@ -1,7 +1,7 @@
 WEBVTT
 
 00:00:00.000 --> 00:00:03.968
-This is the Hybrid 2.5D template in VICTUS.
+This is the Hybrid 2.5D template in Gamut.
 
 00:00:03.968 --> 00:00:08.432
 Flat, hand-drawn characters, standing in a lit 3D world.
@@ -13,7 +13,7 @@ No code anywhere.
 The player is a Sprite, the same component a 2D game uses.
 
 00:00:14.014 --> 00:00:17.508
-In a 3D scene, VICTUS draws it as a card that turns
+In a 3D scene, Gamut draws it as a card that turns
 
 00:00:17.508 --> 00:00:21.002
 toward the camera. The sun lights it, and its shadow falls on

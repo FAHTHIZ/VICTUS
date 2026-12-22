@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Editor core is a library so tests and tools can drive it without a window.
-add_library(victus_editor_core STATIC
+add_library(gamut_editor_core STATIC
     src/undo.cpp
     src/redraw.cpp
     src/code_editor.cpp
@@ -84,47 +84,47 @@ add_library(victus_editor_core STATIC
     src/asset_labels.cpp
     src/bt_document.cpp
     src/bt_editor.cpp)
-add_library(VICTUS::EditorCore ALIAS victus_editor_core)
+add_library(GAMUT::EditorCore ALIAS gamut_editor_core)
 
-# Template preview pictures for the New Project page (captured with `victus run --screenshot`,
+# Template preview pictures for the New Project page (captured with `gamut run --screenshot`,
 # see editor/data/template_previews/README.md), embedded like the starter characters (ADR-0069).
 if(MSVC)
-    set(_victus_preview_mode hex)
+    set(_gamut_preview_mode hex)
 else()
-    set(_victus_preview_mode incbin)
+    set(_gamut_preview_mode incbin)
 endif()
-set(_victus_previews ${CMAKE_CURRENT_SOURCE_DIR}/data/template_previews)
+set(_gamut_previews ${CMAKE_CURRENT_SOURCE_DIR}/data/template_previews)
 foreach(_t 3d 2d nocode nocode3d hybrid simulation multiplayer horror firstperson bodycam)
     set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/template_preview_${_t}.cpp)
     add_custom_command(OUTPUT ${_out}
-        COMMAND ${CMAKE_COMMAND} -DINPUT=${_victus_previews}/${_t}.jpg -DOUTPUT=${_out}
-                -DSYMBOL=kPreview_${_t} -DNAMESPACE=victus::editor::embedded -DMODE=${_victus_preview_mode}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_previews}/${_t}.jpg -DOUTPUT=${_out}
+                -DSYMBOL=kPreview_${_t} -DNAMESPACE=gamut::editor::embedded -DMODE=${_gamut_preview_mode}
                 -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
-        DEPENDS ${_victus_previews}/${_t}.jpg ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+        DEPENDS ${_gamut_previews}/${_t}.jpg ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
         COMMENT "Embedding template preview ${_t}.jpg"
         VERBATIM)
-    set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_victus_previews}/${_t}.jpg)
-    target_sources(victus_editor_core PRIVATE ${_out})
+    set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_previews}/${_t}.jpg)
+    target_sources(gamut_editor_core PRIVATE ${_out})
 endforeach()
-# The VICTUS mark beside the wordmark on the start screen (rendered from assets/brand/victus-mark.svg).
-set(_victus_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/victus_mark.png)
+# The Gamut mark beside the wordmark on the start screen (rendered from assets/brand/gamut-mark.svg).
+set(_gamut_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/gamut_mark.png)
 set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/mascot_vix.cpp)
 add_custom_command(OUTPUT ${_out}
-    COMMAND ${CMAKE_COMMAND} -DINPUT=${_victus_vix} -DOUTPUT=${_out}
-            -DSYMBOL=kMascot_vix -DNAMESPACE=victus::editor::embedded -DMODE=${_victus_preview_mode}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_vix} -DOUTPUT=${_out}
+            -DSYMBOL=kMascot_vix -DNAMESPACE=gamut::editor::embedded -DMODE=${_gamut_preview_mode}
             -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    DEPENDS ${_victus_vix} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    COMMENT "Embedding brand mark victus_mark.png"
+    DEPENDS ${_gamut_vix} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    COMMENT "Embedding brand mark gamut_mark.png"
     VERBATIM)
-set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_victus_vix})
-target_sources(victus_editor_core PRIVATE ${_out})
-target_include_directories(victus_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(victus_editor_core PUBLIC VICTUS::Scene VICTUS::Project VICTUS::Runtime VICTUS::Ui VICTUS::Gameplay VICTUS::Player VICTUS::Script VICTUS::Physics VICTUS::Audio VICTUS::Net VICTUS::Tilemap VICTUS::Library)
-victus_configure_target(victus_editor_core)
+set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_vix})
+target_sources(gamut_editor_core PRIVATE ${_out})
+target_include_directories(gamut_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library)
+gamut_configure_target(gamut_editor_core)
 
-add_executable(victus_editor app/main.cpp)
-target_link_libraries(victus_editor PRIVATE victus_editor_core VICTUS::Platform)
-# Development builds find the bundled samples in the source tree (VICTUS_SAMPLES_DIR overrides).
-target_compile_definitions(victus_editor PRIVATE VICTUS_SOURCE_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
-victus_configure_target(victus_editor)
-victus_windows_gui_app(victus_editor "VICTUS Studio")
+add_executable(gamut_editor app/main.cpp)
+target_link_libraries(gamut_editor PRIVATE gamut_editor_core GAMUT::Platform)
+# Development builds find the bundled samples in the source tree (GAMUT_SAMPLES_DIR overrides).
+target_compile_definitions(gamut_editor PRIVATE GAMUT_SOURCE_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
+gamut_configure_target(gamut_editor)
+gamut_windows_gui_app(gamut_editor "Gamut Studio")

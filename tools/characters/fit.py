@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Fits the MakeHuman base (mh.py) into a VICTUS character body (docs/CHARACTERS.md, ADR-0179).
+"""Fits the MakeHuman base (mh.py) into a Gamut character body (docs/CHARACTERS.md, ADR-0179).
 
 Steps, all deterministic NumPy:
   1. macro targets shape the identity (gender, muscle, weight, ethnicity mix);
   2. facial pose units are evaluated on the shaped mesh and stored as blend-shape deltas;
-  3. the arms are reposed from MakeHuman's bent rest pose into the VICTUS A-pose (straight arms
+  3. the arms are reposed from MakeHuman's bent rest pose into the Gamut A-pose (straight arms
      40 degrees from vertical, palms toward the thighs), by skinning with the reference weights;
-  4. the result is converted to VICTUS authoring space (metres, Z up, -Y forward, feet on Z = 0)
+  4. the result is converted to Gamut authoring space (metres, Z up, -Y forward, feet on Z = 0)
      and scaled to the character's height;
-  5. the 163-bone reference rig is collapsed onto the VICTUS Humanoid skeleton: the 21 core joints
+  5. the 163-bone reference rig is collapsed onto the Gamut Humanoid skeleton: the 21 core joints
      of the original starter rig (same names, order and hierarchy) followed by twist, finger, jaw
-     and eye joints; each VICTUS joint sums the weights of the reference bones it absorbs.
+     and eye joints; each Gamut joint sums the weights of the reference bones it absorbs.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ FINGERS = (("Thumb", 1), ("Index", 2), ("Middle", 3), ("Ring", 4), ("Pinky", 5))
 
 
 def skeleton_layout():
-    """(name, parent) of every VICTUS Humanoid joint: CORE first (indices 0..20 unchanged), then
+    """(name, parent) of every Gamut Humanoid joint: CORE first (indices 0..20 unchanged), then
     per side the twist joints and three joints per finger, then Jaw and the eyes."""
     out = [("Hips", None), ("Spine", "Hips"), ("Chest", "Spine"), ("Neck", "Chest"), ("Head", "Neck")]
     for t in ("L", "R"):
@@ -52,7 +52,7 @@ def skeleton_layout():
     return out
 
 
-# Reference bone -> VICTUS joint. Unlisted face bones go to Head; the jaw subtree to Jaw.
+# Reference bone -> Gamut joint. Unlisted face bones go to Head; the jaw subtree to Jaw.
 def bone_map(rig: mh.MhRig):
     m = {"root": "Hips", "spine05": "Hips", "pelvis.L": "Hips", "pelvis.R": "Hips",
          "spine04": "Spine", "spine03": "Spine", "spine02": "Chest", "spine01": "Chest",
@@ -96,7 +96,7 @@ class Spec:
     skull_top: float  # metres, top of the scalp (hair adds to it)
     profile: str
     # Facial identity: extra MakeHuman detail targets are not vendored; identity comes from the
-    # macro mix plus these proportional tweaks applied in VICTUS space (see _identity).
+    # macro mix plus these proportional tweaks applied in Gamut space (see _identity).
     tweaks: dict = field(default_factory=dict)
     # Heroic proportions (the ORION & NOVA design sheet): the head is scaled about the base of the
     # skull before the height is normalised, so the body grows to fill the freed height (about
@@ -112,10 +112,10 @@ class Spec:
 
 
 ORION = Spec("orion", "Orion", mh.Macro(gender=1.0, muscle=0.92, weight=0.46, african=0.0, asian=0.05, caucasian=0.95),
-             skull_top=1.785, profile="VictusHumanoid.Orion", head_scale=0.86,
+             skull_top=1.785, profile="GamutHumanoid.Orion", head_scale=0.86,
              leg_scale=1.04, neck_scale=0.86)
 NOVA = Spec("nova", "Nova", mh.Macro(gender=0.0, muscle=0.52, weight=0.15, african=0.0, asian=0.85, caucasian=0.15),
-            skull_top=1.695, profile="VictusHumanoid.Nova", head_scale=0.88, leg_scale=1.09,
+            skull_top=1.695, profile="GamutHumanoid.Nova", head_scale=0.88, leg_scale=1.09,
             neck_scale=0.84,
             curves={"bust": 1.34, "bust_lift": 0.10, "waist": 0.86, "hips": 1.10, "glutes": 1.22, "thighs": 1.07})
 SPECS = {"orion": ORION, "nova": NOVA}
@@ -146,14 +146,14 @@ def axis_angle(axis, ang):
     return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
 
 
-def to_victus(p):
-    """MakeHuman (dm, Y up, +Z forward) -> VICTUS authoring (m, Z up, -Y forward)."""
+def to_gamut(p):
+    """MakeHuman (dm, Y up, +Z forward) -> Gamut authoring (m, Z up, -Y forward)."""
     p = np.asarray(p)
     return np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1) * 0.1
 
 
 def arm_rest_rotations(v, rig: mh.MhRig):
-    """World-aligned rotations straightening each arm into the VICTUS A-pose."""
+    """World-aligned rotations straightening each arm into the Gamut A-pose."""
     rots = {}
     for t, side in (("L", 1.0), ("R", -1.0)):
         s, _ = rig.head_tail(v, f"upperarm01.{t}")
@@ -201,18 +201,18 @@ def arm_rest_rotations(v, rig: mh.MhRig):
 class Body:
     spec: Spec
     obj: mh.ObjMesh
-    v: np.ndarray  # VICTUS space, all base vertices (body + helpers)
-    eyes_v: np.ndarray  # high-poly eye proxy vertices, VICTUS space
+    v: np.ndarray  # Gamut space, all base vertices (body + helpers)
+    eyes_v: np.ndarray  # high-poly eye proxy vertices, Gamut space
     eyes: mh.ObjMesh
-    morphs: dict  # name -> (N, 3) deltas over self.v (VICTUS space)
+    morphs: dict  # name -> (N, 3) deltas over self.v (Gamut space)
     eye_morphs: dict
-    joints: list  # (name, parent, head, tail) VICTUS space
+    joints: list  # (name, parent, head, tail) Gamut space
     weights: np.ndarray  # (N, J) dense skin weights over joints (normalised)
     eye_weights: np.ndarray
     scale: float
 
 
-# Facial pose units kept as blend shapes (VICTUS name <- MakeHuman unit). Eye rotation and jaw
+# Facial pose units kept as blend shapes (Gamut name <- MakeHuman unit). Eye rotation and jaw
 # drop are driven by the Eye.L/R and Jaw joints instead.
 FACE_UNITS = (
     ("browDown_L", "LeftBrowDown"), ("browDown_R", "RightBrowDown"),
@@ -383,7 +383,7 @@ def build(spec: Spec) -> Body:
     eye0 = mh.fit_proxy(v0, clo)
 
     # Facial blend shapes on the shaped, MakeHuman-rest mesh; the head is untouched by the arm
-    # repose, so the deltas carry over unchanged (only rotated into VICTUS axes and scaled).
+    # repose, so the deltas carry over unchanged (only rotated into Gamut axes and scaled).
     bvh = mh.load_bvh()
     units = mh.face_unit_names()
     morphs_mh = {}
@@ -409,10 +409,10 @@ def build(spec: Spec) -> Body:
     def conv(p):
         q = np.asarray(p, float).copy()
         q[..., 1] -= ground
-        return to_victus(q) * s
+        return to_gamut(q) * s
 
     def conv_d(d):
-        return to_victus(d) * s
+        return to_gamut(d) * s
 
     v = conv(v1)
     eyes_v = conv(eye1)
@@ -458,7 +458,7 @@ def build(spec: Spec) -> Body:
     layout = skeleton_layout()
     joints = [(n, p, P[n][0], P[n][1]) for n, p in layout]
 
-    # Skin weights: each VICTUS joint sums its reference bones.
+    # Skin weights: each Gamut joint sums its reference bones.
     jidx = {n: i for i, (n, _) in enumerate(layout)}
     bmap = bone_map(rig)
     W = np.zeros((len(v), len(layout)))

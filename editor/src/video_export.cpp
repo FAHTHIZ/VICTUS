@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Sequencer > Export Video (ADR-0462): records the open scene with `victus run --video`
+// Sequencer > Export Video (ADR-0462): records the open scene with `gamut run --video`
 // (ADR-0436) in a child process and reports its progress in the Sequencer panel.
-#include "victus/editor/editor.hpp"
+#include "gamut/editor/editor.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -12,7 +12,7 @@
 #include <filesystem>
 #include <format>
 
-namespace victus::editor {
+namespace gamut::editor {
 
 namespace sfs = std::filesystem;
 
@@ -27,11 +27,11 @@ bool video_extension(std::string ext) {
 }
 
 std::string default_cli() {
-    if (const char* v = std::getenv("VICTUS_CLI"); v && *v) return v;
+    if (const char* v = std::getenv("GAMUT_CLI"); v && *v) return v;
 #if defined(_WIN32)
-    const char* name = "victus.exe";
+    const char* name = "gamut.exe";
 #else
-    const char* name = "victus";
+    const char* name = "gamut";
 #endif
     const fs::Path next = fs::executable_dir() / name;
     std::error_code ec;
@@ -155,7 +155,7 @@ void Editor::draw_video_export_popup() {
     }
     if (!ImGui::BeginPopupModal(kVideoPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     VideoExportOptions& o = video_options_;
-    ImGui::TextWrapped("Records %s from its start with the game's audio, using `victus run --video` (needs ffmpeg).",
+    ImGui::TextWrapped("Records %s from its start with the game's audio, using `gamut run --video` (needs ffmpeg).",
                        scene_path_.empty() ? "the scene" : scene_path_.c_str());
     ImGui::SetNextItemWidth(320);
     ImGui::InputText("File", &o.output);
@@ -208,4 +208,4 @@ void Editor::draw_video_export_popup() {
     ImGui::EndPopup();
 }
 
-} // namespace victus::editor
+} // namespace gamut::editor

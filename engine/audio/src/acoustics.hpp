@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Acoustic maths shared by the audio engine and its tests (ADR-0096). Pure functions, no miniaudio.
 #pragma once
-#include "victus/audio/audio.hpp"
+#include "gamut/audio/audio.hpp"
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 
 inline constexpr float kBandLowHz = 400.0f;   // Steam Audio band centres
 inline constexpr float kBandMidHz = 2500.0f;
@@ -23,4 +23,4 @@ inline constexpr float kMinOcclusionCutoffHz = 150.0f;
 // Exponential smoothing factor for time constant `tau` seconds over `dt`.
 [[nodiscard]] float smoothing(float dt, float tau) noexcept;
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

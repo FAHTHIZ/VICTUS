@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/core/json.hpp"
+#include "gamut/core/json.hpp"
 
 #include <cstdint>
 #include <limits>
 
-using namespace victus;
+using namespace gamut;
 
 TEST_CASE("json: parse and access nested values") {
     auto r = json::parse(R"({"name":"Hero","hp":100,"pos":[1.5,-2,3e2],"tags":{"a":true,"b":null}})");
@@ -79,7 +79,7 @@ TEST_CASE("json: line comments tolerated") {
 }
 
 TEST_CASE("json: as_int saturates out-of-range numbers instead of overflowing") {
-    using victus::json::Value;
+    using gamut::json::Value;
     CHECK(Value(1e300).as_int() == INT64_MAX);
     CHECK(Value(-1e300).as_int() == INT64_MIN);
     CHECK(Value(9.3e18).as_int() == INT64_MAX);
@@ -87,7 +87,7 @@ TEST_CASE("json: as_int saturates out-of-range numbers instead of overflowing") 
     CHECK(Value(42.0).as_int(7) == 42);
     CHECK(Value(std::numeric_limits<double>::quiet_NaN()).as_int(7) == 7);
     CHECK(Value("12").as_int(7) == 7);
-    auto parsed = victus::json::parse("[1e400, -1e400]");
+    auto parsed = gamut::json::parse("[1e400, -1e400]");
     if (parsed.ok()) { // whatever the parser does with overflowing literals, as_int stays defined
         (void)(*parsed)[0].as_int();
         (void)(*parsed)[1].as_int();

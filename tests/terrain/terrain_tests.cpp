@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Heightmap terrain (ADR-0063): .vterrain files, generation, chunk meshes with LODs, the
 // TerrainSystem (incremental rebuilds) and height-field collision.
-#include "victus/core/math.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/terrain/terrain.hpp"
+#include "gamut/core/math.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/terrain/terrain.hpp"
 
 #include <doctest.h>
 
 #include <cmath>
 #include <filesystem>
 
-using namespace victus;
-using namespace victus::terrain;
+using namespace gamut;
+using namespace gamut::terrain;
 using scene::Entity;
 using scene::Scene;
 using scene::Transform;
@@ -80,7 +80,7 @@ TEST_CASE("terrain: .vterrain round trip and corrupt input rejection") {
     magic[0] = 'X';
     CHECK_FALSE(deserialize(magic).ok());
 
-    const auto dir = std::filesystem::temp_directory_path() / "victus_terrain_test";
+    const auto dir = std::filesystem::temp_directory_path() / "gamut_terrain_test";
     std::filesystem::create_directories(dir);
     REQUIRE(save_file(dir / "t.vterrain", hf).ok());
     auto loaded = load_file(dir / "t.vterrain");

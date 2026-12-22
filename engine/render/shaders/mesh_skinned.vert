@@ -19,7 +19,7 @@ layout(location = 11) in uvec4 in_joints;
 layout(location = 12) in vec4 in_weights;
 // SDL_GPU: SPIR-V vertex storage buffers live in set 0 after textures (binding 0 here); MSL
 // buffers are uniform buffers first, then storage buffers ([[buffer(1)]] after one uniform).
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00 has no storage buffers: the RHI mirrors the palette into an RGBA32UI texture
 // (1024 texels of 16 bytes per row, four texels per matrix).
 layout(set = 0, binding = 15) uniform highp usampler2D vx_storage0;
@@ -29,7 +29,7 @@ mat4 joint_matrix(uint i) {
     return mat4(joint_column(t), joint_column(t + 1u), joint_column(t + 2u), joint_column(t + 3u));
 }
 #define JOINT(i) joint_matrix(i)
-#elif defined(VICTUS_MSL)
+#elif defined(GAMUT_MSL)
 layout(std430, set = 0, binding = 1) readonly buffer Joints { mat4 joints[]; } palette;
 #define JOINT(i) palette.joints[i]
 #else
@@ -40,7 +40,7 @@ layout(std430, set = 0, binding = 0) readonly buffer Joints { mat4 joints[]; } p
 // method: affine LBS matrices have column 3 w = 1; dual quaternion entries (render/skinning.hpp)
 // store real, dual and scale in columns 0-2 and w = -1. The branch is uniform per draw.
 // Kept identical in every skinned stage (invariant depth between passes).
-mat4 victus_skin(uint base, uvec4 j, vec4 w) {
+mat4 gamut_skin(uint base, uvec4 j, vec4 w) {
     mat4 m0 = JOINT(base + j.x);
     mat4 m1 = JOINT(base + j.y);
     mat4 m2 = JOINT(base + j.z);
@@ -82,7 +82,7 @@ layout(location = 6) out vec4 v_object; // xyz: rest position in object metres, 
 invariant gl_Position;
 void main() {
     uint base = uint(in_normal0.w + 0.5);
-    mat4 skin = victus_skin(base, in_joints, in_weights);
+    mat4 skin = gamut_skin(base, in_joints, in_weights);
     mat4 model = mat4(in_model0, in_model1, in_model2, in_model3);
     mat3 normal_matrix = mat3(in_normal0.xyz, in_normal1.xyz, in_normal2.xyz);
     vec4 world = model * (skin * vec4(in_pos, 1.0));

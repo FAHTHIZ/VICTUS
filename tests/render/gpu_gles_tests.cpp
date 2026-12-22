@@ -6,8 +6,8 @@
 // from the equivalent SPIR-V.
 #include "../assets/skinned_model.hpp"
 #include "gpu_fixture.hpp"
-#include "victus/render/gpu_context.hpp"
-#include "victus/render/scene_renderer.hpp"
+#include "gamut/render/gpu_context.hpp"
+#include "gamut/render/scene_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <cstring>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 
 namespace {
 
@@ -55,7 +55,7 @@ bool gles_required() {
 #endif
 }
 
-#define VICTUS_REQUIRE_GLES_OR_SKIP()                                                       \
+#define GAMUT_REQUIRE_GLES_OR_SKIP()                                                       \
     do {                                                                                    \
         if (!gles().device) {                                                               \
             if (gles_required()) FAIL("GLES required but unavailable: " << gles().failure); \
@@ -220,7 +220,7 @@ std::uint16_t half_bits(const std::vector<std::uint8_t>& px, std::size_t index) 
 } // namespace
 
 TEST_CASE("gles: device reports the GLES backend without compute") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     const auto& caps = gles().device->capabilities();
     CHECK(caps.backend == rhi::Backend::GLES);
     CHECK_FALSE(caps.compute);
@@ -234,7 +234,7 @@ TEST_CASE("gles: device reports the GLES backend without compute") {
 }
 
 TEST_CASE("gles: clear and draw land with row 0 at the top of the target") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     const auto rt = target(4, 4, rhi::Format::RGBA8_UNORM);
     Draw d;
@@ -264,7 +264,7 @@ TEST_CASE("gles: clear and draw land with row 0 at the top of the target") {
 }
 
 TEST_CASE("gles: sampled texture keeps upload row order") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     rhi::TextureDesc td;
     td.name = "gles_test_texture";
@@ -304,7 +304,7 @@ TEST_CASE("gles: sampled texture keeps upload row order") {
 }
 
 TEST_CASE("gles: depth test keeps the nearer surface") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     const auto rt = target(2, 2, rhi::Format::RGBA8_UNORM);
     const auto depth = target(2, 2, rhi::Format::D32_FLOAT);
@@ -334,7 +334,7 @@ TEST_CASE("gles: depth test keeps the nearer surface") {
 }
 
 TEST_CASE("gles: RGBA16F targets read back as half floats") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     if (!dev.supports_format(rhi::Format::RGBA16_FLOAT, rhi::TextureUsageColorTarget)) {
         MESSAGE("skipping: no EXT_color_buffer_half_float / float");
@@ -365,7 +365,7 @@ TEST_CASE("gles: RGBA16F targets read back as half floats") {
 }
 
 TEST_CASE("gles: indexed instanced draws honour vertex_offset and first_instance") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     const auto rt = target(4, 2, rhi::Format::RGBA8_UNORM);
     Draw d;
@@ -402,7 +402,7 @@ TEST_CASE("gles: indexed instanced draws honour vertex_offset and first_instance
 }
 
 TEST_CASE("gles: alpha blending over the clear colour") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     const auto rt = target(2, 2, rhi::Format::RGBA8_UNORM);
     Draw d;
@@ -429,7 +429,7 @@ TEST_CASE("gles: alpha blending over the clear colour") {
 
 // ---- Built-in shaders through the generated GLSL ES (ADR-0144 phase 2) ----------------------
 
-#include "victus/render/builtin_shaders.hpp"
+#include "gamut/render/builtin_shaders.hpp"
 
 namespace {
 
@@ -505,7 +505,7 @@ std::vector<std::uint8_t> fxaa_on(rhi::Device& dev, std::uint32_t size) {
 } // namespace
 
 TEST_CASE("gles: every built-in shader with GLSL ES compiles on the device") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     int compiled = 0, without = 0;
     for (const auto& s : render::builtin_shaders()) {
@@ -526,8 +526,8 @@ TEST_CASE("gles: every built-in shader with GLSL ES compiles on the device") {
 }
 
 TEST_CASE("gles: built-in fullscreen pass matches the SDL_GPU backend") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     constexpr std::uint32_t kSize = 24;
     const auto ref = fxaa_on(*test::gpu().device, kSize);
     const auto got = fxaa_on(*gles().device, kSize);
@@ -624,8 +624,8 @@ float half_to_float(std::uint16_t h) {
 } // namespace
 
 TEST_CASE("gles: sky with compact-HDR rounding matches the SDL_GPU backend") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     if (!gles().device->supports_format(rhi::Format::RGBA16_FLOAT, rhi::TextureUsageColorTarget)) return;
     constexpr std::uint32_t kW = 32, kH = 32;
     const auto ref = sky_on(*test::gpu().device, kW, kH);
@@ -650,7 +650,7 @@ TEST_CASE("gles: sky with compact-HDR rounding matches the SDL_GPU backend") {
 }
 
 TEST_CASE("gles: skinned vertices read the joint palette from a storage buffer") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     auto& dev = *gles().device;
     auto vs = render::create_builtin_shader(dev, "mesh_skinned.vert");
     REQUIRE_MESSAGE(vs.ok(), (vs.ok() ? "" : vs.error().message));
@@ -820,8 +820,8 @@ std::vector<std::uint8_t> render_low_scene(render::GpuContext& ctx, std::uint32_
 } // namespace
 
 TEST_CASE("gles: the scene renderer draws the Low tier like Vulkan") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     constexpr std::uint32_t W = 192, H = 128;
     auto c = render::GpuContext::create(*gles().device);
     REQUIRE_MESSAGE(c.ok(), (c.ok() ? "" : c.error().message));
@@ -865,10 +865,10 @@ TEST_CASE("gles: the scene renderer draws the Low tier like Vulkan") {
 // ADR-0144 phase 3: the player asks for the SDL_GPU backends with gles_fallback, then creates its
 // window with SDL_WINDOW_OPENGL when the device came back on GLES, and presents through it.
 TEST_CASE("gles: device creation falls back to GLES and presents to an OpenGL window") {
-    VICTUS_REQUIRE_GLES_OR_SKIP();
+    GAMUT_REQUIRE_GLES_OR_SKIP();
     rhi::DeviceDesc dd;
     dd.headless = true;
-    dd.preferred_driver = "victus-no-such-driver"; // no SDL_GPU backend has this name
+    dd.preferred_driver = "gamut-no-such-driver"; // no SDL_GPU backend has this name
     {
         auto strict = rhi::Device::create(dd);
         CHECK_FALSE(strict.ok());

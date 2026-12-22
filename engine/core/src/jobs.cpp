@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/jobs.hpp"
+#include "gamut/core/jobs.hpp"
 
 #include <algorithm>
 
-namespace victus::jobs {
+namespace gamut::jobs {
 
 namespace {
 thread_local const JobSystem* t_owner = nullptr;
@@ -227,4 +227,4 @@ bool TaskGraph::run(JobSystem& jobs) {
     return true;
 }
 
-} // namespace victus::jobs
+} // namespace gamut::jobs

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Clip markers and animation events (ADR-0321): marker validation, controller "markers", events
 // from plain clips, controller states, blend spaces, cross-fades, one-shots, layers and LOD.
-#include "victus/animation/animation.hpp"
-#include "victus/animation/retarget.hpp"
-#include "victus/gameplay/sim_lod.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/animation/retarget.hpp"
+#include "gamut/gameplay/sim_lod.hpp"
 
 #include <doctest.h>
 
@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-using namespace victus;
-using namespace victus::animation;
+using namespace gamut;
+using namespace gamut::animation;
 using scene::Entity;
 using scene::Scene;
 

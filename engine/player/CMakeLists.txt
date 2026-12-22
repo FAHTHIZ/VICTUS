@@ -5,11 +5,11 @@ include(FetchContent)
 # player, collected at configure time from the pinned dependency sources and embedded in the binary.
 set(_notices_txt "${CMAKE_CURRENT_BINARY_DIR}/THIRD_PARTY_NOTICES.txt")
 file(WRITE ${_notices_txt}
-    "Third-party software in this game (VICTUS engine runtime)\n"
+    "Third-party software in this game (Gamut engine runtime)\n"
     "=========================================================\n\n"
-    "This game was made with VICTUS, licensed under the Apache License 2.0.\n"
+    "This game was made with Gamut, licensed under the Apache License 2.0.\n"
     "The runtime includes the following third-party components.\n")
-function(victus_add_notice title file)
+function(gamut_add_notice title file)
     if(EXISTS "${file}")
         file(READ "${file}" _text)
         file(APPEND ${_notices_txt} "\n------------------------------------------------------------\n${title}\n------------------------------------------------------------\n${_text}\n")
@@ -20,31 +20,31 @@ endfunction()
 foreach(dep sdl3 luau joltphysics box2d recastnavigation enet monocypher noise_c zstd libdeflate miniaudio glslang spirv_cross bc7enc_rdo astcenc meshoptimizer xatlas harfbuzz sheenbidi)
     FetchContent_GetProperties(${dep})
 endforeach()
-victus_add_notice("VICTUS (Apache-2.0)" "${PROJECT_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Gamut (Apache-2.0)" "${PROJECT_SOURCE_DIR}/LICENSE")
 if(sdl3_SOURCE_DIR)
-    victus_add_notice("SDL3 3.4.22 (zlib)" "${sdl3_SOURCE_DIR}/LICENSE.txt")
+    gamut_add_notice("SDL3 3.4.22 (zlib)" "${sdl3_SOURCE_DIR}/LICENSE.txt")
 else()
     file(APPEND ${_notices_txt} "\n------------------------------------------------------------\nSDL3 (zlib)\n------------------------------------------------------------\nSystem-provided SDL3; see its distribution for the license text.\n")
 endif()
-victus_add_notice("Humanoit spectral skin model, adapted (MIT)" "${PROJECT_SOURCE_DIR}/third_party/humanoit/LICENSE")
-victus_add_notice("Luau 0.747 (MIT)" "${luau_SOURCE_DIR}/LICENSE.txt")
-victus_add_notice("Lua 5.1 (MIT, included in Luau)" "${luau_SOURCE_DIR}/lua_LICENSE.txt")
-victus_add_notice("Jolt Physics 5.7.0 (MIT)" "${joltphysics_SOURCE_DIR}/LICENSE")
-victus_add_notice("Box2D 3.2.0 (MIT)" "${box2d_SOURCE_DIR}/LICENSE")
-victus_add_notice("Recast & Detour 1.6.0 (zlib)" "${recastnavigation_SOURCE_DIR}/License.txt")
-victus_add_notice("ENet 1.3.18 (MIT)" "${enet_SOURCE_DIR}/LICENSE")
-victus_add_notice("Monocypher 4.0.3 (CC0-1.0, alternatively BSD-2-Clause)" "${monocypher_SOURCE_DIR}/LICENCE.md")
-victus_add_notice("noise-c cfe25410 (MIT)" "${noise_c_SOURCE_DIR}/COPYING")
-victus_add_notice("Zstandard 1.6.0 (BSD-3-Clause)" "${zstd_SOURCE_DIR}/LICENSE")
-victus_add_notice("libdeflate 1.27 (MIT)" "${libdeflate_SOURCE_DIR}/COPYING")
-victus_add_notice("miniaudio 0.11.26 (public domain or MIT-0)" "${miniaudio_SOURCE_DIR}/LICENSE")
-victus_add_notice("glslang 16.6.0 (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0)" "${glslang_SOURCE_DIR}/LICENSE.txt")
-victus_add_notice("SPIRV-Cross vulkan-sdk-1.4.363.0 (Apache-2.0)" "${spirv_cross_SOURCE_DIR}/LICENSE")
-victus_add_notice("bc7enc_rdo b9438627 (MIT, alternatively public domain)" "${bc7enc_rdo_SOURCE_DIR}/LICENSE")
-victus_add_notice("Arm ASTC Encoder 5.7.1 (Apache-2.0)" "${astcenc_SOURCE_DIR}/LICENSE.txt")
-victus_add_notice("meshoptimizer 1.3 (MIT)" "${meshoptimizer_SOURCE_DIR}/LICENSE.md")
-victus_add_notice("xatlas f700c779 (MIT)" "${xatlas_SOURCE_DIR}/LICENSE")
-victus_add_notice("NVIDIA FLIP d3ab02a (BSD-3-Clause)" "${PROJECT_SOURCE_DIR}/third_party/flip/LICENSE")
+gamut_add_notice("Humanoit spectral skin model, adapted (MIT)" "${PROJECT_SOURCE_DIR}/third_party/humanoit/LICENSE")
+gamut_add_notice("Luau 0.747 (MIT)" "${luau_SOURCE_DIR}/LICENSE.txt")
+gamut_add_notice("Lua 5.1 (MIT, included in Luau)" "${luau_SOURCE_DIR}/lua_LICENSE.txt")
+gamut_add_notice("Jolt Physics 5.7.0 (MIT)" "${joltphysics_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Box2D 3.2.0 (MIT)" "${box2d_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Recast & Detour 1.6.0 (zlib)" "${recastnavigation_SOURCE_DIR}/License.txt")
+gamut_add_notice("ENet 1.3.18 (MIT)" "${enet_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Monocypher 4.0.3 (CC0-1.0, alternatively BSD-2-Clause)" "${monocypher_SOURCE_DIR}/LICENCE.md")
+gamut_add_notice("noise-c cfe25410 (MIT)" "${noise_c_SOURCE_DIR}/COPYING")
+gamut_add_notice("Zstandard 1.6.0 (BSD-3-Clause)" "${zstd_SOURCE_DIR}/LICENSE")
+gamut_add_notice("libdeflate 1.27 (MIT)" "${libdeflate_SOURCE_DIR}/COPYING")
+gamut_add_notice("miniaudio 0.11.26 (public domain or MIT-0)" "${miniaudio_SOURCE_DIR}/LICENSE")
+gamut_add_notice("glslang 16.6.0 (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0)" "${glslang_SOURCE_DIR}/LICENSE.txt")
+gamut_add_notice("SPIRV-Cross vulkan-sdk-1.4.363.0 (Apache-2.0)" "${spirv_cross_SOURCE_DIR}/LICENSE")
+gamut_add_notice("bc7enc_rdo b9438627 (MIT, alternatively public domain)" "${bc7enc_rdo_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Arm ASTC Encoder 5.7.1 (Apache-2.0)" "${astcenc_SOURCE_DIR}/LICENSE.txt")
+gamut_add_notice("meshoptimizer 1.3 (MIT)" "${meshoptimizer_SOURCE_DIR}/LICENSE.md")
+gamut_add_notice("xatlas f700c779 (MIT)" "${xatlas_SOURCE_DIR}/LICENSE")
+gamut_add_notice("NVIDIA FLIP d3ab02a (BSD-3-Clause)" "${PROJECT_SOURCE_DIR}/third_party/flip/LICENSE")
 if(ANDROID)
     # Android apps also ship SDL's Java glue (compiled into classes.dex, zlib like the rest of SDL,
     # covered above) and the NDK's libc++_shared.so.
@@ -54,15 +54,15 @@ if(ANDROID)
         "Licensed under the Apache License v2.0 with LLVM Exceptions (https://llvm.org/LICENSE.txt).\n"
         "The LLVM Exceptions waive attribution requirements for compiled forms; listed for completeness.\n")
 endif()
-victus_add_notice("stb (stb_image, stb_image_write, stb_truetype; MIT or public domain)" "${PROJECT_SOURCE_DIR}/third_party/stb/LICENSE")
+gamut_add_notice("stb (stb_image, stb_image_write, stb_truetype; MIT or public domain)" "${PROJECT_SOURCE_DIR}/third_party/stb/LICENSE")
 file(APPEND ${_notices_txt} "\nstb_vorbis (bundled with miniaudio, MIT or public domain): Copyright (c) 2017 Sean Barrett.\n")
-victus_add_notice("cgltf 1.15 (MIT)" "${PROJECT_SOURCE_DIR}/third_party/cgltf/LICENSE")
-victus_add_notice("Dear ImGui 1.93.0 (MIT)" "${PROJECT_SOURCE_DIR}/third_party/imgui/LICENSE.txt")
-victus_add_notice("Inter font 5.2.8 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/inter/LICENSE.txt")
-victus_add_notice("HarfBuzz 15.2.0 (MIT)" "${harfbuzz_SOURCE_DIR}/COPYING")
-victus_add_notice("SheenBidi 3.0.0 (Apache-2.0)" "${sheenbidi_SOURCE_DIR}/LICENSE")
-victus_add_notice("Noto Sans Bengali 3.011 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/noto/OFL-Bengali.txt")
-victus_add_notice("Noto Sans Arabic 2.013 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/noto/OFL-Arabic.txt")
+gamut_add_notice("cgltf 1.15 (MIT)" "${PROJECT_SOURCE_DIR}/third_party/cgltf/LICENSE")
+gamut_add_notice("Dear ImGui 1.93.0 (MIT)" "${PROJECT_SOURCE_DIR}/third_party/imgui/LICENSE.txt")
+gamut_add_notice("Inter font 5.2.8 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/inter/LICENSE.txt")
+gamut_add_notice("HarfBuzz 15.2.0 (MIT)" "${harfbuzz_SOURCE_DIR}/COPYING")
+gamut_add_notice("SheenBidi 3.0.0 (Apache-2.0)" "${sheenbidi_SOURCE_DIR}/LICENSE")
+gamut_add_notice("Noto Sans Bengali 3.011 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/noto/OFL-Bengali.txt")
+gamut_add_notice("Noto Sans Arabic 2.013 (SIL Open Font License 1.1)" "${PROJECT_SOURCE_DIR}/third_party/fonts/noto/OFL-Arabic.txt")
 
 file(READ ${_notices_txt} _hex HEX)
 string(LENGTH "${_hex}" _hex_len)
@@ -71,13 +71,13 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _array "${_hex}")
 set(_notices_cpp "${CMAKE_CURRENT_BINARY_DIR}/notices.cpp")
 file(WRITE ${_notices_cpp}.tmp
     "// Generated by engine/player/CMakeLists.txt from the dependency license files. Do not edit.\n"
-    "#include \"victus/player/export.hpp\"\n"
+    "#include \"gamut/player/export.hpp\"\n"
     "namespace {\nconst unsigned char kNotices[] = {${_array}0x00};\n}\n"
-    "std::string_view victus::player::third_party_notices() noexcept {\n"
+    "std::string_view gamut::player::third_party_notices() noexcept {\n"
     "    return {reinterpret_cast<const char*>(kNotices), ${_bytes}};\n}\n")
 file(COPY_FILE ${_notices_cpp}.tmp ${_notices_cpp} ONLY_IF_DIFFERENT)
 
-victus_add_module(player
+gamut_add_module(player
     SOURCES
         src/player.cpp
         src/icon.cpp
@@ -90,4 +90,4 @@ victus_add_module(player
         src/mobile.cpp
         src/bake_lighting.cpp
         ${_notices_cpp}
-    DEPS VICTUS::Runtime VICTUS::Project VICTUS::Gameplay VICTUS::Script VICTUS::Platform VICTUS::Audio VICTUS::Net VICTUS::Plugin VICTUS::World)
+    DEPS GAMUT::Runtime GAMUT::Project GAMUT::Gameplay GAMUT::Script GAMUT::Platform GAMUT::Audio GAMUT::Net GAMUT::Plugin GAMUT::World)

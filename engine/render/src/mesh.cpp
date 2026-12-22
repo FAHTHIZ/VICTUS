@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/mesh.hpp"
+#include "gamut/render/mesh.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <utility>
 
-namespace victus::render {
+namespace gamut::render {
 using namespace math;
 
 namespace {
@@ -346,4 +346,4 @@ MeshData make_cylinder(float radius, float height, std::uint32_t segments) {
     return m;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

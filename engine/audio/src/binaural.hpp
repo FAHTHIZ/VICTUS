@@ -16,7 +16,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace victus::audio::detail {
+namespace gamut::audio::detail {
 
 constexpr double kHeadRadius = 0.0875; // m, average adult
 constexpr double kSpeedOfSound = 343.0;
@@ -72,4 +72,4 @@ private:
     std::array<EarState, 2> target_{};
 };
 
-} // namespace victus::audio::detail
+} // namespace gamut::audio::detail

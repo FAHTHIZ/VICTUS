@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Local provider and built-in CPU workloads (ADR-0508).
-#include "victus/compute/compute.hpp"
-#include "victus/compute/image_qa.hpp"
-#include "victus/core/process.hpp"
+#include "gamut/compute/compute.hpp"
+#include "gamut/compute/image_qa.hpp"
+#include "gamut/core/process.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <mutex>
 #include <thread>
 
-namespace victus::compute {
+namespace gamut::compute {
 
 namespace {
 struct Running {
@@ -258,4 +258,4 @@ void register_builtin_workloads(LocalProvider& local) {
     local.register_workload("image.compare", image_compare);
 }
 
-} // namespace victus::compute
+} // namespace gamut::compute

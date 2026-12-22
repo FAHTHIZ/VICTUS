@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/render/white_balance.hpp"
+#include "gamut/render/white_balance.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace victus::render {
+namespace gamut::render {
 namespace {
 
 using M3 = std::array<double, 9>;
@@ -114,4 +114,4 @@ WhiteBalanceMatrix white_balance_matrix(float kelvin, float tint) noexcept {
     return out;
 }
 
-} // namespace victus::render
+} // namespace gamut::render

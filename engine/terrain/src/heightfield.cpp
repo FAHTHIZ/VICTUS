@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Terrain data: the .vterrain format, sampling, generation and auto painting.
-#include "victus/terrain/terrain.hpp"
+#include "gamut/terrain/terrain.hpp"
 
-#include "victus/core/fs.hpp"
+#include "gamut/core/fs.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <format>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 
 namespace {
 
@@ -358,4 +358,4 @@ bool local_hole(const Heightfield& hf, math::Vec3 size, float x, float z) noexce
     return hf.hole_at((x / size.x + 0.5f) * last, (z / size.z + 0.5f) * last);
 }
 
-} // namespace victus::terrain
+} // namespace gamut::terrain

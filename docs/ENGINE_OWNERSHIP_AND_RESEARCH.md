@@ -3,44 +3,44 @@
 **Status:** Strategic engineering policy  
 **Baseline reviewed:** `main` at `2c6d16a71824bdfda9bf58905afed4167592c725` (2026-12-19)
 
-This document sets the direction for long-term VICTUS development: build and own the capabilities that define VICTUS, understand every engine subsystem deeply, and avoid becoming permanently dependent on another project's data model, authoring workflow or product roadmap.
+This document sets the direction for long-term Gamut development: build and own the capabilities that define Gamut, understand every engine subsystem deeply, and avoid becoming permanently dependent on another project's data model, authoring workflow or product roadmap.
 
-This is an independence strategy, not a rule to rewrite every dependency. A first-party implementation is valuable only when it gives VICTUS better control, integration, performance, portability, safety or product differentiation at a maintainable cost.
+This is an independence strategy, not a rule to rewrite every dependency. A first-party implementation is valuable only when it gives Gamut better control, integration, performance, portability, safety or product differentiation at a maintainable cost.
 
 ## 1. Strategic direction
 
-VICTUS should increasingly own its complete game-development experience: engine architecture, project and asset formats, runtime integration, Studio workflows, and the high-value systems that make the engine distinct.
+Gamut should increasingly own its complete game-development experience: engine architecture, project and asset formats, runtime integration, Studio workflows, and the high-value systems that make the engine distinct.
 
 For each subsystem, ask:
 
-> We currently rely on this external project, library, dataset, format or workflow. What would it take to build a VICTUS-native system that serves our requirements better and remains maintainable over the long term?
+> We currently rely on this external project, library, dataset, format or workflow. What would it take to build a Gamut-native system that serves our requirements better and remains maintainable over the long term?
 
-Do not accept an upstream implementation as the permanent design simply because it is already integrated. Study it, understand its trade-offs, identify what is genuinely excellent, then decide whether VICTUS should adopt the approach, wrap it, extend it, replace it, or build an original system.
+Do not accept an upstream implementation as the permanent design simply because it is already integrated. Study it, understand its trade-offs, identify what is genuinely excellent, then decide whether Gamut should adopt the approach, wrap it, extend it, replace it, or build an original system.
 
-The goal is not to copy Unreal, Unity, Godot or any other engine. Study strong systems to learn their architecture, workflows, algorithms, failure modes and measurable results. VICTUS must develop its own architecture and product identity.
+The goal is not to copy Unreal, Unity, Godot or any other engine. Study strong systems to learn their architecture, workflows, algorithms, failure modes and measurable results. Gamut must develop its own architecture and product identity.
 
 ## 2. Immediate example: MIMIC and MakeHuman
 
-The current `engine/human` implementation uses MakeHuman's CC0 hm08 base mesh, macro/detail targets, modifier data, rig/weights and facial pose assets. It also supports MakeHuman-style `.mhm` configuration and maps generated characters into the VICTUS Humanoid skeleton.
+The current `engine/human` implementation uses MakeHuman's CC0 hm08 base mesh, macro/detail targets, modifier data, rig/weights and facial pose assets. It also supports MakeHuman-style `.mhm` configuration and maps generated characters into the Gamut Humanoid skeleton.
 
 This is a useful foundation and the asset licensing is recorded in [THIRD_PARTY_AND_LICENSES.md](THIRD_PARTY_AND_LICENSES.md). The MakeHuman application code is AGPL-3.0 and is not included. The bundled assets are recorded as CC0-1.0. This is not an identified licence violation or a reason to discard the current implementation.
 
-The long-term limitation is architectural and strategic: MIMIC's current generation path is coupled to MakeHuman's base topology, target library, modifier semantics and rig data. That constrains how freely VICTUS can evolve its own topology, deformation model, authoring experience and character pipeline.
+The long-term limitation is architectural and strategic: MIMIC's current generation path is coupled to MakeHuman's base topology, target library, modifier semantics and rig data. That constrains how freely Gamut can evolve its own topology, deformation model, authoring experience and character pipeline.
 
 ### First-party MIMIC direction
 
-Research and design a VICTUS-owned digital-human creation stack, with original, documented data contracts and a migration path:
+Research and design a Gamut-owned digital-human creation stack, with original, documented data contracts and a migration path:
 
-1. **Original base body and topology:** a production-suitable VICTUS base mesh/topology strategy, with predictable edge flow, UVs, material regions and deformation across a useful range of body and facial forms.
-2. **Parametric phenotype model:** VICTUS-owned parameters, constraints, presets and a stable mapping from user-facing controls to deformation data. Do not make MakeHuman modifier names the permanent internal API.
+1. **Original base body and topology:** a production-suitable Gamut base mesh/topology strategy, with predictable edge flow, UVs, material regions and deformation across a useful range of body and facial forms.
+2. **Parametric phenotype model:** Gamut-owned parameters, constraints, presets and a stable mapping from user-facing controls to deformation data. Do not make MakeHuman modifier names the permanent internal API.
 3. **Morph and deformation system:** original shape targets and/or a researched procedural deformation approach, corrective shapes, collision-aware constraints where needed, and predictable CPU/GPU cost.
-4. **Rig and skinning:** VICTUS-owned skeleton definitions, retargeting rules, skin-weight generation, twist/corrective handling, validation and versioned rig profiles.
+4. **Rig and skinning:** Gamut-owned skeleton definitions, retargeting rules, skin-weight generation, twist/corrective handling, validation and versioned rig profiles.
 5. **Face and expression:** original facial topology and expression controls, FACS/ARKit interoperability where useful, corrective deformation, jaw/teeth/tongue integration, eye sockets and animation-ready facial data.
-6. **Materials and surface detail:** skin, eyes, teeth, tongue and related shading/material workflows that work across VICTUS quality tiers.
-7. **Hair and grooming:** integration with the VICTUS Groom system for scalp hair, brows, lashes and other supported regions, including authoring, simulation, LOD and mobile fallbacks.
+6. **Materials and surface detail:** skin, eyes, teeth, tongue and related shading/material workflows that work across Gamut quality tiers.
+7. **Hair and grooming:** integration with the Gamut Groom system for scalp hair, brows, lashes and other supported regions, including authoring, simulation, LOD and mobile fallbacks.
 8. **Clothing and attachments:** a documented way to fit, skin, simulate and author garments/accessories without tying them to one external character package.
-9. **Studio creation workflow:** a VICTUS-native character workbench with previews, presets, validation, undo, project assets and clear quality/performance controls.
-10. **Import compatibility:** retain MakeHuman `.mhm` and related import as an optional compatibility path while it is useful. It must not remain the source of truth for the future VICTUS-native character format.
+9. **Studio creation workflow:** a Gamut-native character workbench with previews, presets, validation, undo, project assets and clear quality/performance controls.
+10. **Import compatibility:** retain MakeHuman `.mhm` and related import as an optional compatibility path while it is useful. It must not remain the source of truth for the future Gamut-native character format.
 
 Do not attempt a risky all-at-once replacement. First research the best current approaches, write an ADR and acceptance criteria, then build a small original-character vertical slice. Compare it against the current MakeHuman-backed path for shape quality, deformation, animation, memory, generation time, runtime cost, portability and workflow. Migrate only when the first-party path is demonstrably useful. Keep existing projects and characters loading throughout the transition.
 
@@ -54,7 +54,7 @@ The audit must cover the full repository, not only MIMIC or the most visible ren
 | Graphics and content | `rhi`, `render`, `shadercompiler`, materials/shaders, `assets`, import/cook/cache/streaming |
 | Characters and simulation | `human`, `groom`, `animation`, `physics`, `navigation`, `ai`, `gameplay`, `traffic`, `world`, `procgen`, `terrain`, `tilemap`, `particles` |
 | Interaction and media | `audio`, `text`, `ui`, `gameui`, `sequencer`, `net` |
-| Authoring and extensibility | `editor` / VICTUS Studio, `graph`, `script`, `plugin`, `library` / asset catalogue |
+| Authoring and extensibility | `editor` / Gamut Studio, `graph`, `script`, `plugin`, `library` / asset catalogue |
 | Product and delivery | `apps`, `platforms`, `tools`, `cmake`, CI, tests, benchmarks, packaging, documentation, samples and starter assets |
 
 The current tree contains 34 directories under `engine/`. Re-read the actual tree before beginning: modules may be added, removed or split. Inspect each module's public headers, implementation, tests, benchmarks, serialization, script bindings, editor integration, platform paths and dependencies. A directory name alone is not evidence that a subsystem is complete.
@@ -80,7 +80,7 @@ For research and architecture analysis, use the strongest/highest-capability rea
 
 For each workstream:
 
-1. Start with VICTUS source, tests, ADRs, known limitations, roadmap and the exact dependency versions currently pinned.
+1. Start with Gamut source, tests, ADRs, known limitations, roadmap and the exact dependency versions currently pinned.
 2. Research current upstream documentation, implementation/source, release notes, issue trackers and maintenance status. For relevant engineering questions, read the original papers or technical references rather than relying on secondary summaries.
 3. Compare the most relevant mature implementations. Include Unreal, Unity and Godot where applicable, but also evaluate focused projects and middleware that may be better technical references for a specific system.
 4. Record URLs, exact versions/commits, publication or release dates, access date, licence, and the claim supported by each source. Prefer official and primary sources. Treat community posts as leads, not authoritative evidence.
@@ -93,8 +93,8 @@ Research must be current as of the date it is performed. Do not assume a model's
 
 Classify each external dependency or subsystem into one of these strategies:
 
-- **Own:** VICTUS's differentiating behavior, user experience, formats, integration layer and product-specific systems. Prefer first-party implementations where they provide clear control or value.
-- **Own the interface; retain the implementation:** use a replaceable VICTUS abstraction and adapter around a proven library. Keep third-party types and assumptions out of public VICTUS APIs and project formats wherever practical.
+- **Own:** Gamut's differentiating behavior, user experience, formats, integration layer and product-specific systems. Prefer first-party implementations where they provide clear control or value.
+- **Own the interface; retain the implementation:** use a replaceable Gamut abstraction and adapter around a proven library. Keep third-party types and assumptions out of public Gamut APIs and project formats wherever practical.
 - **Extend upstream:** contribute fixes or maintain a small, clearly documented patch when that is lower risk than a fork. Track patch anchors and rebase costs.
 - **Retain intentionally:** keep a mature external implementation when replacing it would create disproportionate maintenance, security, compatibility or performance risk. Document why, how it is isolated, and what would trigger reconsideration.
 - **Replace:** only after a measured first-party or alternative implementation demonstrates a material advantage and a migration plan exists.
@@ -103,9 +103,9 @@ Evaluate dependencies against: strategic importance, licence and redistribution 
 
 ### Important boundary
 
-Do not rewrite low-level systems merely to claim they are first-party. In particular, do not invent cryptography, authentication protocols, GPU drivers, operating-system interfaces, compression formats or security-sensitive parsers as a branding exercise. Use vetted implementations, keep them pinned and audited, isolate them behind VICTUS-owned contracts, and replace them only with a strong engineering case and appropriate specialist review.
+Do not rewrite low-level systems merely to claim they are first-party. In particular, do not invent cryptography, authentication protocols, GPU drivers, operating-system interfaces, compression formats or security-sensitive parsers as a branding exercise. Use vetted implementations, keep them pinned and audited, isolate them behind Gamut-owned contracts, and replace them only with a strong engineering case and appropriate specialist review.
 
-Similarly, SDL, physics solvers, audio backends, scripting VMs, Unicode shaping, shader compilers and import libraries may remain sensible dependencies. Their use is not automatically a weakness. The goal is to control VICTUS's architecture, data contracts and user experience, and to retain a credible exit path for important dependencies.
+Similarly, SDL, physics solvers, audio backends, scripting VMs, Unicode shaping, shader compilers and import libraries may remain sensible dependencies. Their use is not automatically a weakness. The goal is to control Gamut's architecture, data contracts and user experience, and to retain a credible exit path for important dependencies.
 
 ## 6. Implementation discipline
 

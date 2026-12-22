@@ -9,7 +9,7 @@
 #   - the machine (CPU, RAM, GPU, driver, Vulkan device list) and the exact revision,
 #   - the whole ctest suite and the GPU suite on the machine's real Vulkan driver,
 #   - the GPU suite on the OpenGL ES backend, a windowed player run and its screenshot,
-#   - victus.bench.v1 JSON from every benchmark executable (compare with tools/perf/compare_bench.py).
+#   - gamut.bench.v1 JSON from every benchmark executable (compare with tools/perf/compare_bench.py).
 # It refuses to call a run "hardware" when Vulkan only reports a software device (lavapipe,
 # llvmpipe, SwiftShader), unless --allow-software is passed; then the summary says so.
 # Nothing is uploaded: copy the results folder (or the .tar.gz next to it) wherever you keep them.
@@ -104,43 +104,43 @@ if [ "$skip_build" -eq 0 ]; then
     launcher=()
     command -v ccache >/dev/null && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
     step "Configure (Release, tests, benchmarks)" configure.log \
-        cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DVICTUS_BUILD_TESTS=ON \
-        -DVICTUS_BUILD_BENCHMARKS=ON -DVICTUS_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
+        cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=ON \
+        -DGAMUT_BUILD_BENCHMARKS=ON -DGAMUT_WARNINGS_AS_ERRORS=ON "${launcher[@]}"
     start=$(date +%s)
     step "Build" build.log cmake --build "$build" --parallel "$(nproc)"
     echo "build_seconds: $(( $(date +%s) - start ))" >> "$out/machine.txt"
 fi
 bin="$build/bin"
-[ -x "$bin/victus_gpu_tests" ] || { note "victus_gpu_tests not built in $bin"; failures=$((failures + 1)); }
+[ -x "$bin/gamut_gpu_tests" ] || { note "gamut_gpu_tests not built in $bin"; failures=$((failures + 1)); }
 
 export SDL_VIDEO_DRIVER=offscreen
-step "GPU suite on Vulkan" gpu-vulkan.log env VICTUS_REQUIRE_GPU=1 "$bin/victus_gpu_tests"
-grep '\[victus\]' "$out/gpu-vulkan.log" > "$out/gpu-backend.txt" || true
-step "GPU suite on OpenGL ES" gpu-gles.log env VICTUS_REQUIRE_GPU=1 VICTUS_GPU_DRIVER=gles "$bin/victus_gpu_tests"
-step "Full test suite" ctest.log env VICTUS_REQUIRE_GPU=1 ctest --test-dir "$build" --output-on-failure --parallel "$(( $(nproc) / 2 > 1 ? $(nproc) / 2 : 1 ))"
+step "GPU suite on Vulkan" gpu-vulkan.log env GAMUT_REQUIRE_GPU=1 "$bin/gamut_gpu_tests"
+grep '\[gamut\]' "$out/gpu-vulkan.log" > "$out/gpu-backend.txt" || true
+step "GPU suite on OpenGL ES" gpu-gles.log env GAMUT_REQUIRE_GPU=1 GAMUT_GPU_DRIVER=gles "$bin/gamut_gpu_tests"
+step "Full test suite" ctest.log env GAMUT_REQUIRE_GPU=1 ctest --test-dir "$build" --output-on-failure --parallel "$(( $(nproc) / 2 > 1 ? $(nproc) / 2 : 1 ))"
 unset SDL_VIDEO_DRIVER
 
 if command -v xvfb-run >/dev/null; then
     rm -rf "$out/smoke3d"
-    step "Create 3D starter project" smoke-new.log "$bin/victus" new "$out/smoke3d" --template 3d
+    step "Create 3D starter project" smoke-new.log "$bin/gamut" new "$out/smoke3d" --template 3d
     step "Windowed player, 300 frames" smoke-run.log \
-        xvfb-run -a "$bin/victus" run "$out/smoke3d" --frames 300 --screenshot "$out/player.png"
+        xvfb-run -a "$bin/gamut" run "$out/smoke3d" --frames 300 --screenshot "$out/player.png"
     step "Render showcase, 300 frames at 1920x1080" showcase.log \
-        xvfb-run -a "$bin/victus_render_showcase" --frames 300 --width 1920 --height 1080 --screenshot "$out/showcase.png"
+        xvfb-run -a "$bin/gamut_render_showcase" --frames 300 --width 1920 --height 1080 --screenshot "$out/showcase.png"
     rm -rf "$out/smoke3d"
 fi
 mkdir -p "$out/test_output"
 cp "$build"/test_output/*.png "$out/test_output/" 2>/dev/null || true
 
 mkdir -p "$out/bench"
-for exe in "$bin"/victus_bench_*; do
+for exe in "$bin"/gamut_bench_*; do
     [ -x "$exe" ] || continue
     name="$(basename "$exe")"
     step "Benchmark $name" "bench/$name.log" "$exe" --reps "$bench_reps" --json "$out/bench/$name.json"
 done
 
 {
-    echo "# VICTUS hardware validation: $stamp"
+    echo "# Gamut hardware validation: $stamp"
     echo
     if [ "$hardware_gpu" -eq 1 ]; then
         echo "Hardware Vulkan device present (see \`vulkaninfo.txt\`)."

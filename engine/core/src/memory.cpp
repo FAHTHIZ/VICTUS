@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/memory.hpp"
+#include "gamut/core/memory.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 
-namespace victus::memory {
+namespace gamut::memory {
 
 namespace {
 std::atomic<std::uint64_t> g_allocs{0};
@@ -78,4 +78,4 @@ std::size_t LinearArena::bytes_reserved() const noexcept {
     return total;
 }
 
-} // namespace victus::memory
+} // namespace gamut::memory

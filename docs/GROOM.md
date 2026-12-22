@@ -1,6 +1,6 @@
-# VICTUS MIMIC Groom
+# Gamut MIMIC Groom
 
-Strand hair for every region from one system (ADR-0367). Part of [VICTUS MIMIC](DIGITAL_HUMANS.md).
+Strand hair for every region from one system (ADR-0367). Part of [Gamut MIMIC](DIGITAL_HUMANS.md).
 
 ## Audit (2026-12-18)
 
@@ -93,7 +93,7 @@ Masks come from `region_mask(surface, region, head_sphere, forward)` until heads
 
 ## Format
 
-`.vgroom` is JSON: `{"format": "victus.groom", "version": 1, "layers": [{"region", "style", "seed", "guides"}]}`. Render strands are not stored; they are cooked from the mesh and seed, deterministically.
+`.vgroom` is JSON: `{"format": "gamut.groom", "version": 1, "layers": [{"region", "style", "seed", "guides"}]}`. Render strands are not stored; they are cooked from the mesh and seed, deterministically.
 
 ## Performance
 

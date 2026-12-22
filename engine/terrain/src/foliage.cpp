@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Foliage scatter over terrains (ADR-0063): deterministic jittered-grid placement driven by the
 // splat map, slope and height, kept per terrain chunk and rebuilt only where the terrain changed.
-#include "victus/terrain/terrain.hpp"
+#include "gamut/terrain/terrain.hpp"
 
-#include "victus/core/profiler.hpp"
+#include "gamut/core/profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace victus::terrain {
+namespace gamut::terrain {
 
 using scene::Entity;
 using scene::Scene;
@@ -145,7 +145,7 @@ std::vector<math::Mat4> scatter_chunk(const Heightfield& hf, math::Vec3 size, co
 }
 
 void TerrainSystem::update_foliage(Scene& scene) {
-    VICTUS_PROFILE_SCOPE("terrain.foliage");
+    GAMUT_PROFILE_SCOPE("terrain.foliage");
     stats_.foliage = 0;
     stats_.foliage_instances = 0;
     auto& world = scene.world();
@@ -199,4 +199,4 @@ void TerrainSystem::update_foliage(Scene& scene) {
     }
 }
 
-} // namespace victus::terrain
+} // namespace gamut::terrain

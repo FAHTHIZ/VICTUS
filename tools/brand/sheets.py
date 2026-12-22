@@ -103,18 +103,19 @@ def nested(inner: str, x: float, y: float, size: float, uid: str, box: int = 512
             f'{vix.defs(uid)}{inner}</svg>')
 
 
-MARK = (f'<path fill="{ORANGE}" d="{vix.MARK_STEPS}"/><path fill="{EMBER}" d="{vix.MARK_DEPTH}"/>'
-        f'<path fill="{DEEP_EMBER}" d="{vix.MARK_BOTTOM}"/><path fill="{ORANGE}" d="{vix.MARK_SLAB}"/>')
-WORDMARK = ('<path d="M0 0h5.5L10 14.9 14.5 0H20l-7.25 24h-5.5z"/><path d="M24 0h5v24h-5z"/>'
-            '<path d="M38 0h13v5H40l-2 2v10l2 2h11v5H38l-5-5V5z"/><path d="M54 0h20v5h-7.5v19h-5V5H54z"/>'
-            '<path d="M77 0h5v17l2 2h6l2-2V0h5v19l-5 5H82l-5-5z"/>'
-            '<path d="M106 0h13v5h-11l-2 2v2.5h8l5 5V19l-5 5h-13v-5h11l2-2v-2.5h-8l-5-5V5z"/>')
-WORD_W, WORD_H = 119.0, 24.0
+import gamut_mark as gm  # noqa: E402  (the identity mark and wordmark live there)
+
+WORDMARK = gm.WORDMARK
+WORD_W, WORD_H = gm.WORDMARK_W, gm.WORDMARK_H
 INK_TEXT = "#16181D"
+_uid = [0]
 
 
 def mark(x: float, y: float, s: float) -> str:
-    return f'<g transform="translate({f(x)} {f(y)}) scale({f(s)})">{MARK}</g>'
+    """The Gamut mark filling the height of the old 51 x 39 mark box at scale s."""
+    _uid[0] += 1
+    size = 39 * s
+    return gm.place(gm.mark_body(f"sm{_uid[0]}"), x + (51 * s - size) / 2, y, size)
 
 
 def wordmark(x: float, y: float, s: float, colour: str) -> str:
@@ -122,10 +123,11 @@ def wordmark(x: float, y: float, s: float, colour: str) -> str:
 
 
 def logo(x: float, y: float, h: float, colour: str) -> str:
-    """Horizontal logo exactly as in victus-logo-*.svg (173 x 32 units), scaled to height h."""
-    s = h / 32
-    return (f'<g transform="translate({f(x)} {f(y)}) scale({f(s)})"><g transform="scale(.82)">{MARK}</g>'
-            f'<g fill="{colour}" transform="translate(53 2.75)">{WORDMARK}</g></g>')
+    """Horizontal logo exactly as in gamut-logo-*.svg: mark h tall, wordmark 0.44 h tall."""
+    _uid[0] += 1
+    ws = 0.4375 * h / WORD_H
+    return (gm.place(gm.mark_body(f"lo{_uid[0]}"), x, y, h)
+            + wordmark(x + 1.3125 * h, y + 0.28125 * h, ws, colour))
 
 
 def svg(w: float, h: float, body: str, title: str, desc: str) -> str:
@@ -141,7 +143,7 @@ def character_sheet() -> str:
     # header
     b.append(mark(64, 52, 1.7))
     b.append(label("VIX", 170, 54, 48, INK_TEXT, weight=0.18))
-    b.append(label("THE VICTUS MASCOT - CHARACTER SHEET", 172, 120, 18, SLATE_DARK))
+    b.append(label("THE Gamut MASCOT - CHARACTER SHEET", 172, 120, 18, SLATE_DARK))
     b.append(label("FINS = THE TWO ARMS OF THE V", W - 64, 62, 18, INK_TEXT, "end"))
     b.append(label("4 STEPS (2D) + 1 SOLID SLAB (3D)", W - 64, 96, 18, SLATE_DARK, "end"))
     b.append(f'<path d="M64 160 H{W - 64}" stroke="{INK}" stroke-opacity="0.15" stroke-width="2"/>')
@@ -283,7 +285,7 @@ def stacked(dark: bool) -> str:
     H = 9 + mh + 9 + WORD_H + 9
     col = PAPER if dark else INK_TEXT
     body = mark((W - mw) / 2 + 1.5 * s, 9, s) + wordmark(9, 9 + mh + 9, 1, col)
-    return svg(W, H, body, "VICTUS", "VICTUS stacked logo").replace(
+    return svg(W, H, body, "Gamut", "Gamut stacked logo").replace(
         f'width="{f(W)}" height="{f(H)}"', f'width="{f(W * 3)}" height="{f(H * 3)}"')
 
 
@@ -292,8 +294,8 @@ def vix_lockup(dark: bool) -> str:
     col = PAPER if dark else INK_TEXT
     b = [nested(vix.front("happy", "L"), 30, 20, 360, "L"),
          f'<path d="M420 110 V290" stroke="{SLATE}" stroke-opacity="0.5" stroke-width="3"/>',
-         logo(470, 152, 96 * 32 / 32 * 0.98, col)]
-    return svg(W, H, "\n  ".join(b), "VICTUS with Vix", "Vix, the VICTUS mascot, beside the VICTUS logo")
+         logo(470, 140, 120, col)]
+    return svg(W, H, "\n  ".join(b), "Gamut with Vix", "Vix, the Gamut mascot, beside the Gamut logo")
 
 
 def splash() -> str:
@@ -303,15 +305,15 @@ def splash() -> str:
     for i in range(10):
         b.append(f'<rect x="{-40 + i * 44}" y="{i * 66}" width="132" height="99" fill="{GRAPHITE}"/>')
     b.append(nested(vix.front("building", "S"), 790, 150, 420, "S"))
-    b.append(logo(120, 270, 84, PAPER))
-    b.append(label("STUDIO", 120 + 53 * 84 / 32, 380, 34, ORANGE, weight=0.17))
+    b.append(logo(120, 250, 110, PAPER))
+    b.append(label("STUDIO", 120 + 1.3125 * 110, 380, 34, ORANGE, weight=0.17))
     b.append(label("ONE ENGINE, FROM NO-CODE TO NATIVE C++", 122, 470, 18, SLATE))
     # loading bar made of four steps
     for i in range(4):
         fill = ORANGE if i < 3 else GRAPHITE
         b.append(f'<rect x="{122 + i * 64}" y="{560 - i * 0}" width="56" height="12" rx="2" fill="{fill}"/>')
     b.append(label("OPEN-SOURCE, APACHE-2.0", W - 64, H - 54, 14, SLATE, "end"))
-    return svg(W, H, "\n  ".join(b), "VICTUS Studio", "VICTUS Studio splash screen with Vix building")
+    return svg(W, H, "\n  ".join(b), "Gamut Studio", "Gamut Studio splash screen with Vix building")
 
 
 def readme_hero() -> str:
@@ -319,11 +321,11 @@ def readme_hero() -> str:
     b = [f'<rect width="{W}" height="{H}" rx="24" fill="{INK}"/>']
     for i in range(7):
         b.append(f'<rect x="{830 + i * 52}" y="{-30 + i * 72}" width="156" height="110" fill="{GRAPHITE}"/>')
-    b.append(logo(80, 116, 92, PAPER))
+    b.append(logo(80, 96, 120, PAPER))
     b.append(label("MAKE A WHOLE GAME, 2D OR 3D, WITHOUT WRITING CODE.", 84, 262, 18, PAPER))
     b.append(label("THEN GROW INTO LUAU AND C++ ON THE SAME ENGINE.", 84, 298, 18, SLATE))
     b.append(nested(vix.front("happy", "H"), 900, 20, 380, "H"))
-    return svg(W, H, "\n  ".join(b), "VICTUS", "VICTUS logo with Vix the mascot waving")
+    return svg(W, H, "\n  ".join(b), "Gamut", "Gamut logo with Vix the mascot waving")
 
 
 def main() -> None:
@@ -331,10 +333,8 @@ def main() -> None:
     brand = root / "assets/brand"
     (brand / "vix/vix-character-sheet.svg").write_text(character_sheet(), encoding="utf-8")
     (brand / "vix/vix-dos-and-donts.svg").write_text(dos_donts(), encoding="utf-8")
-    (brand / "victus-logo-stacked-light.svg").write_text(stacked(False), encoding="utf-8")
-    (brand / "victus-logo-stacked-dark.svg").write_text(stacked(True), encoding="utf-8")
-    (brand / "victus-vix-lockup-light.svg").write_text(vix_lockup(False), encoding="utf-8")
-    (brand / "victus-vix-lockup-dark.svg").write_text(vix_lockup(True), encoding="utf-8")
+    (brand / "gamut-vix-lockup-light.svg").write_text(vix_lockup(False), encoding="utf-8")
+    (brand / "gamut-vix-lockup-dark.svg").write_text(vix_lockup(True), encoding="utf-8")
     (brand / "studio-splash.svg").write_text(splash(), encoding="utf-8")
     (brand / "readme-hero.svg").write_text(readme_hero(), encoding="utf-8")
     if "--png" in sys.argv:
@@ -347,10 +347,8 @@ RENDERS = [
     ("assets/brand/vix/vix-small.svg", "assets/brand/png/vix-small-64.png", 64),
     ("assets/brand/vix/vix-character-sheet.svg", "assets/brand/png/vix-character-sheet.png", 1800),
     ("assets/brand/vix/vix-dos-and-donts.svg", "assets/brand/png/vix-dos-and-donts.png", 1800),
-    ("assets/brand/victus-vix-lockup-light.svg", "assets/brand/png/victus-vix-lockup-light.png", 1200),
-    ("assets/brand/victus-vix-lockup-dark.svg", "assets/brand/png/victus-vix-lockup-dark.png", 1200),
-    ("assets/brand/victus-logo-stacked-light.svg", "assets/brand/png/victus-logo-stacked-light.png", 600),
-    ("assets/brand/victus-logo-stacked-dark.svg", "assets/brand/png/victus-logo-stacked-dark.png", 600),
+    ("assets/brand/gamut-vix-lockup-light.svg", "assets/brand/png/gamut-vix-lockup-light.png", 1200),
+    ("assets/brand/gamut-vix-lockup-dark.svg", "assets/brand/png/gamut-vix-lockup-dark.png", 1200),
     ("assets/brand/studio-splash.svg", "assets/brand/png/studio-splash.png", 1280),
     ("assets/brand/readme-hero.svg", "assets/brand/png/readme-hero.png", 1280),
 ]

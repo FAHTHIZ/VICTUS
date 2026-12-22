@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/navigation/navigation.hpp"
+#include "gamut/navigation/navigation.hpp"
 
-#include "victus/core/log.hpp"
-#include "victus/core/profiler.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/scene/reflect.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/core/profiler.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/scene/reflect.hpp"
 
 #include <DetourCommon.h>
 #include <DetourCrowd.h>
@@ -27,7 +27,7 @@
 #include <random>
 #include <unordered_map>
 
-namespace victus::navigation {
+namespace gamut::navigation {
 
 using scene::Scene;
 
@@ -703,7 +703,7 @@ NavigationSystem::~NavigationSystem() = default;
 bool NavigationSystem::valid() const noexcept { return impl_->mesh != nullptr; }
 
 Status NavigationSystem::build(Scene& scene) {
-    VICTUS_PROFILE_SCOPE("navigation.build");
+    GAMUT_PROFILE_SCOPE("navigation.build");
     Impl& im = *impl_;
     im.discard_pending(); // a synchronous build supersedes a background one
     stats_.building = false;
@@ -1175,13 +1175,13 @@ Status NavigationSystem::ensure_built_async(Scene& scene) {
         auto c = im.pending.get();
         stats_.building = false;
         const Status st = install(scene, std::move(c));
-        if (st) VICTUS_LOG_INFO("navigation", "navmesh built in the background: {} polygons in {:.0f} ms", stats_.polygons, stats_.build_ms);
+        if (st) GAMUT_LOG_INFO("navigation", "navmesh built in the background: {} polygons in {:.0f} ms", stats_.polygons, stats_.build_ms);
         return st;
     }
     const NavMeshSurfaceComponent* found = surface_of(scene);
     const NavMeshSurfaceComponent s = found ? *found : NavMeshSurfaceComponent{};
     if (stats_.builds > 0 && geometry_signature(scene, s) == im.signature) return {};
-    VICTUS_PROFILE_SCOPE("navigation.build");
+    GAMUT_PROFILE_SCOPE("navigation.build");
     BuildJob job = gather(scene);
     const rcConfig cfg = make_grid_config(*job.geo, job.surface);
     if (job.geo->tris.empty() || static_cast<double>(cfg.width) * cfg.height < im.settings.async_min_cells)
@@ -1322,7 +1322,7 @@ AgentState NavigationSystem::agent_state(Entity agent) const {
 }
 
 void NavigationSystem::update(Scene& scene, float dt) {
-    VICTUS_PROFILE_SCOPE("navigation.update");
+    GAMUT_PROFILE_SCOPE("navigation.update");
     nav2d_.update(scene, dt);
     Impl& im = *impl_;
     ecs::World& w = scene.world();
@@ -1337,7 +1337,7 @@ void NavigationSystem::update(Scene& scene, float dt) {
     im.check_timer -= dt;
     if (stats_.builds == 0 || im.pending.valid() || (im.surface.auto_rebuild && im.check_timer <= 0)) {
         im.check_timer = im.settings.rebuild_check_interval;
-        if (auto st = ensure_built_async(scene); !st) VICTUS_LOG_WARN("navigation", "{}", st.error().message);
+        if (auto st = ensure_built_async(scene); !st) GAMUT_LOG_WARN("navigation", "{}", st.error().message);
     }
     if (!im.crowd) return;
 
@@ -1589,4 +1589,4 @@ void add_navigation_systems(gameplay::Simulation& sim, NavigationSystem& nav) {
     });
 }
 
-} // namespace victus::navigation
+} // namespace gamut::navigation

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run-time shader compilation (glslang + SPIRV-Cross): every built-in shader compiles and
 // reflects to the same resource counts the offline generator embedded, errors carry line numbers.
-#include "victus/core/fs.hpp"
-#include "victus/render/builtin_shaders.hpp"
-#include "victus/render/scene_renderer.hpp"
-#include "victus/shadercompiler/shader_compiler.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/render/builtin_shaders.hpp"
+#include "gamut/render/scene_renderer.hpp"
+#include "gamut/shadercompiler/shader_compiler.hpp"
 
 #include "doctest.h"
 
@@ -16,8 +16,8 @@
 #include <string_view>
 #include <vector>
 
-using namespace victus;
-namespace sc = victus::shadercompiler;
+using namespace gamut;
+namespace sc = gamut::shadercompiler;
 
 namespace {
 // Sorted slot numbers of every `[[buffer(N)]]` / `[[texture(N)]]` attribute in MSL source.
@@ -41,10 +41,10 @@ std::vector<std::string> essl_slots(std::string_view essl) {
 TEST_CASE("shader compiler: built-in shaders compile with the generator's resource counts") {
     int compiled = 0;
     for (const auto& b : render::builtin_shaders()) {
-        // "<file>#fp16" is the file compiled with VICTUS_FP16 (ADR-0137).
+        // "<file>#fp16" is the file compiled with GAMUT_FP16 (ADR-0137).
         const std::string_view base = b.name.substr(0, b.name.find('#'));
         const bool fp16 = base.size() != b.name.size();
-        const std::filesystem::path file = std::filesystem::path(VICTUS_SHADER_SOURCE_DIR) / std::string(base);
+        const std::filesystem::path file = std::filesystem::path(GAMUT_SHADER_SOURCE_DIR) / std::string(base);
         auto text = fs::read_text(file);
         REQUIRE_MESSAGE(text.ok(), std::string(b.name));
         if (b.stage == rhi::ShaderStage::Compute) {
@@ -62,7 +62,7 @@ TEST_CASE("shader compiler: built-in shaders compile with the generator's resour
         const sc::Stage stage = b.stage == rhi::ShaderStage::Vertex ? sc::Stage::Vertex : sc::Stage::Fragment;
         sc::CompileOptions o;
         o.name = std::string(b.name);
-        if (fp16) o.defines.push_back({"VICTUS_FP16", "1"});
+        if (fp16) o.defines.push_back({"GAMUT_FP16", "1"});
         o.want_essl = !b.glsl_es.empty();
         auto r = sc::compile_glsl(*text, stage, o);
         REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
@@ -148,8 +148,8 @@ TEST_CASE("shader compiler: surface shaders splice into pbr.frag with their own 
 
     // Code after the splice keeps the base file's numbering (errors there would point at pbr.frag).
     const std::string src = render::surface_shader_source("");
-    CHECK(src.find("#define VICTUS_SURFACE_SHADER 1") != std::string::npos);
-    CHECK(render::pbr_fragment_source().find("// VICTUS_SURFACE_CODE") != std::string_view::npos);
+    CHECK(src.find("#define GAMUT_SURFACE_SHADER 1") != std::string::npos);
+    CHECK(render::pbr_fragment_source().find("// GAMUT_SURFACE_CODE") != std::string_view::npos);
     // A surface function is required once the hook is enabled.
     CHECK_FALSE(sc::compile_glsl(src, sc::Stage::Fragment, o).ok());
 }
@@ -193,7 +193,7 @@ TEST_CASE("shader compiler: built-in shaders carry validated DXIL for their stag
 // rejected and recompiled; failures are never stored.
 TEST_CASE("shader compiler: disk cache hits on reload, keys on every input, survives damage") {
     const std::filesystem::path previous = sc::cache_directory();
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "victus_shader_cache_test";
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gamut_shader_cache_test";
     std::filesystem::remove_all(dir);
     sc::set_cache_directory(dir);
     sc::reset_cache_stats();
@@ -228,7 +228,7 @@ TEST_CASE("shader compiler: disk cache hits on reload, keys on every input, surv
     sc::CompileOptions no_msl = o;
     no_msl.want_msl = false;
     sc::CompileOptions defined = o;
-    defined.defines = {{"VICTUS_TEST_DEFINE", "1"}};
+    defined.defines = {{"GAMUT_TEST_DEFINE", "1"}};
     for (const sc::CompileOptions* v : {&no_essl, &no_msl, &defined}) {
         const auto before = sc::cache_stats().compiles;
         auto r = sc::compile_glsl(src, sc::Stage::Fragment, *v);

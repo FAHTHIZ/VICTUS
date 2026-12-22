@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <string>
 
-using namespace victus;
+using namespace gamut;
 using rhi::GpuFailure;
 
 namespace {
@@ -22,7 +22,7 @@ std::uint32_t run_of(const rhi::Device& dev, GpuFailure k) { return dev.health()
 } // namespace
 
 TEST_CASE("rhi device loss: a run of failed submissions marks the device lost; a success resets the run") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto dev = fresh_device();
     CHECK_FALSE(dev->lost());
     CHECK(dev->lost_reason().empty());
@@ -54,7 +54,7 @@ TEST_CASE("rhi device loss: a run of failed submissions marks the device lost; a
 }
 
 TEST_CASE("rhi device loss: failed command buffer acquisition is safe to use and detected") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto dev = fresh_device();
     dev->inject_failure(GpuFailure::CommandBuffer);
     for (std::uint32_t i = 0; i < rhi::kDeviceLostAfterFailures; ++i) {
@@ -70,7 +70,7 @@ TEST_CASE("rhi device loss: failed command buffer acquisition is safe to use and
 }
 
 TEST_CASE("rhi submit: headless submits are bounded to kMaxSubmitsInFlight (ADR-0249)") {
-    VICTUS_REQUIRE_GPU_OR_SKIP();
+    GAMUT_REQUIRE_GPU_OR_SKIP();
     auto dev = fresh_device();
     if (dev->capabilities().driver_name.starts_with("gles")) return; // GLES has no fence queue
     const std::uint64_t waits0 = dev->stats().submit_throttle_waits;

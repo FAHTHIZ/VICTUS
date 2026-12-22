@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/player/bake_lighting.hpp"
+#include "gamut/player/bake_lighting.hpp"
 
-#include "victus/animation/animation.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/core/log.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/project/project.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
-#include "victus/sequencer/sequencer.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/core/log.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/sequencer/sequencer.hpp"
 
 #include <chrono>
 #include <filesystem>
 
-namespace victus::player {
+namespace gamut::player {
 
 namespace {
 
@@ -63,7 +63,7 @@ Result<BakeLightingReport> bake_project_lighting(const project::Project& project
     auto db = assets::AssetDatabase::open(project.root());
     if (!db) return std::move(db).error();
     const auto imported = (*db)->import_all();
-    for (const auto& m : imported.messages) VICTUS_LOG_WARN("bake", "{}", m);
+    for (const auto& m : imported.messages) GAMUT_LOG_WARN("bake", "{}", m);
     if (options.mark_static) report.marked = mark_static_lighting(s);
     s.update_transforms();
     const auto t0 = std::chrono::steady_clock::now();
@@ -114,10 +114,10 @@ Result<bool> bake_template_lighting(const project::Project& project, jobs::JobSy
     o.jobs = jobs;
     auto r = bake_project_lighting(project, o);
     if (!r) return std::move(r).error();
-    for (const auto& warning : r->bake.warnings) VICTUS_LOG_WARN("bake", "{}", warning);
-    VICTUS_LOG_INFO("bake", "baked template lighting for {} renderers and {} light probes into {} in {:.1f} s", r->bake.receivers,
+    for (const auto& warning : r->bake.warnings) GAMUT_LOG_WARN("bake", "{}", warning);
+    GAMUT_LOG_INFO("bake", "baked template lighting for {} renderers and {} light probes into {} in {:.1f} s", r->bake.receivers,
                     r->bake.stats.probes, r->out, r->seconds);
     return true;
 }
 
-} // namespace victus::player
+} // namespace gamut::player

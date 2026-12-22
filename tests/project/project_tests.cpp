@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "doctest.h"
-#include "victus/gameui/gameui.hpp"
-#include "victus/gameplay/capture.hpp"
-#include "victus/gameplay/gameplay.hpp"
-#include "victus/project/project.hpp"
-#include "victus/project/starter_materials.hpp"
-#include "victus/procgen/tree.hpp"
-#include "victus/assets/material.hpp"
-#include "victus/core/json.hpp"
-#include "victus/core/jobs.hpp"
-#include "victus/audio/audio.hpp"
-#include "victus/animation/animation.hpp"
-#include "victus/ai/ai.hpp"
-#include "victus/sequencer/sequencer.hpp"
-#include "victus/navigation/navigation.hpp"
-#include "victus/particles/particles.hpp"
-#include "victus/assets/database.hpp"
-#include "victus/assets/texture_compression.hpp"
-#include "victus/core/fs.hpp"
-#include "victus/physics/physics.hpp"
-#include "victus/script/behaviours.hpp"
-#include "victus/script/script.hpp"
-#include "victus/net/net.hpp"
+#include "gamut/gameui/gameui.hpp"
+#include "gamut/gameplay/capture.hpp"
+#include "gamut/gameplay/gameplay.hpp"
+#include "gamut/project/project.hpp"
+#include "gamut/project/starter_materials.hpp"
+#include "gamut/procgen/tree.hpp"
+#include "gamut/assets/material.hpp"
+#include "gamut/core/json.hpp"
+#include "gamut/core/jobs.hpp"
+#include "gamut/audio/audio.hpp"
+#include "gamut/animation/animation.hpp"
+#include "gamut/ai/ai.hpp"
+#include "gamut/sequencer/sequencer.hpp"
+#include "gamut/navigation/navigation.hpp"
+#include "gamut/particles/particles.hpp"
+#include "gamut/assets/database.hpp"
+#include "gamut/assets/texture_compression.hpp"
+#include "gamut/core/fs.hpp"
+#include "gamut/physics/physics.hpp"
+#include "gamut/script/behaviours.hpp"
+#include "gamut/script/script.hpp"
+#include "gamut/net/net.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -30,12 +30,12 @@
 #include <functional>
 #include <set>
 
-using namespace victus;
+using namespace gamut;
 namespace sfs = std::filesystem;
 
 namespace {
 sfs::path temp_dir(const char* tag) {
-    return sfs::temp_directory_path() / (std::string("victus_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
+    return sfs::temp_directory_path() / (std::string("gamut_") + tag + "_" + Uuid::generate().to_string().substr(0, 8));
 }
 } // namespace
 
@@ -87,7 +87,7 @@ TEST_CASE("project: create from every template, reopen, sandboxing") {
         CHECK(project::Project::is_project_dir(dir));
         CHECK(sfs::is_directory(dir / "assets"));
         CHECK(sfs::is_regular_file(dir / ".gitignore"));
-        auto reopened = project::Project::open(dir / "victus.project");
+        auto reopened = project::Project::open(dir / "gamut.project");
         REQUIRE(reopened.ok());
         CHECK(reopened->settings().name == "My Game");
         CHECK(reopened->settings().template_id == tpl.id);
@@ -118,14 +118,14 @@ TEST_CASE("project: unknown settings keys survive a save") {
     const auto dir = temp_dir("keys");
     auto p = project::Project::create(dir, "Keys", "2d");
     REQUIRE(p.ok());
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     auto doc = json::parse(*text);
     REQUIRE(doc.ok());
     json::Value plugin = json::Value::object();
     plugin.set("x", 5);
     doc->set("plugin_settings", std::move(plugin));
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     auto q = project::Project::open(dir);
     REQUIRE(q.ok());
     q->settings().name = "Renamed";
@@ -145,7 +145,7 @@ TEST_CASE("project: collision layer names and matrix round-trip and validate (AD
     CHECK(s.physics_layer_names[0] == "Default");
     CHECK(project::physics_layers_collide(s, 3, 7));
     {
-        auto text = fs::read_text(dir / "victus.project");
+        auto text = fs::read_text(dir / "gamut.project");
         REQUIRE(text.ok());
         CHECK(text->find("\"physics\"") == std::string::npos); // defaults are not written
     }
@@ -174,7 +174,7 @@ TEST_CASE("project: collision layer names and matrix round-trip and validate (AD
     CHECK_FALSE(q->settings().extra.find("physics"));
 
     // Hand-edited files: a one-sided matrix entry means "do not collide"; bad values are refused.
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     auto doc = json::parse(*text);
     REQUIRE(doc.ok());
@@ -183,7 +183,7 @@ TEST_CASE("project: collision layer names and matrix round-trip and validate (AD
     for (int i = 0; i < 16; ++i) rows.push(json::Value(std::string(i == 1 ? "1101111111111111" : "1111111111111111")));
     physics.set("collision_matrix", std::move(rows));
     doc->set("physics", physics);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     auto r = project::Project::open(dir);
     REQUIRE(r.ok());
     CHECK_FALSE(project::physics_layers_collide(r->settings(), 1, 2));
@@ -193,7 +193,7 @@ TEST_CASE("project: collision layer names and matrix round-trip and validate (AD
     bad_rows.push(json::Value("11"));
     physics.set("collision_matrix", std::move(bad_rows));
     doc->set("physics", physics);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     json::Value dup = json::Value::array();
     dup.push(json::Value("Default"));
@@ -201,7 +201,7 @@ TEST_CASE("project: collision layer names and matrix round-trip and validate (AD
     json::Value ph2 = json::Value::object();
     ph2.set("layers", std::move(dup));
     doc->set("physics", std::move(ph2));
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     sfs::remove_all(dir);
 }
@@ -251,29 +251,29 @@ TEST_CASE("project: rendering quality settings round-trip and validate") {
     CHECK(m->settings().asset_budget_mb == 512);
     CHECK(m->settings().texture_streaming);
 
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     auto doc = json::parse(*text);
     REQUIRE(doc.ok());
     json::Value bad = json::Value::object();
     bad.set("quality", "cinematic");
     doc->set("rendering", bad);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     bad.set("quality", "medium");
     bad.set("render_scale", 9.0);
     doc->set("rendering", bad);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     bad.set("render_scale", 1.0);
     bad.set("target_fps", -5);
     doc->set("rendering", bad);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     bad.set("target_fps", 0);
     bad.set("asset_budget_mb", -2);
     doc->set("rendering", bad);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     sfs::remove_all(dir);
 }
@@ -899,7 +899,7 @@ TEST_CASE("templates: 3D player moves with WASD and the camera follows") {
     CHECK(c1.z < c0.z - 2.0f); // smoothed follow
     // The robot walks while moving and faces the direction of travel (-Z: yaw 180 degrees).
     const scene::Entity robot = r->scene.find_by_name("Robot");
-    // Its controller (assets/anim/characters/victus_locomotion.vanim) blends Locomotion by
+    // Its controller (assets/anim/characters/gamut_locomotion.vanim) blends Locomotion by
     // ground speed: 5 m/s is a run.
     const auto walking = r->animation->status(r->scene, robot);
     CHECK(walking.valid);
@@ -1047,7 +1047,7 @@ TEST_CASE("templates: quick save and quick load restore the 2D and 3D games") {
         CHECK(r->text("Coin Counter") == "Coins 1 / 3");
         press(*r, "F5");
         CHECK(toast(*r) == "Game saved");
-        CHECK(sfs::exists(dir / ".victus" / "saves" / "quick.vsave"));
+        CHECK(sfs::exists(dir / ".gamut" / "saves" / "quick.vsave"));
         const float saved_x = r->pos("Player").x;
         r->input.set_key("A", true);
         r->frames(90);
@@ -1101,7 +1101,7 @@ TEST_CASE("project: save_version is saved and validated") {
     auto p = project::Project::create(dir, "Saves", "simulation");
     REQUIRE(p.ok());
     CHECK(p->settings().save_version == 1);
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     CHECK(text->find("save_version") == std::string::npos); // the default is not written
     p->settings().save_version = 4;
@@ -1110,11 +1110,11 @@ TEST_CASE("project: save_version is saved and validated") {
     REQUIRE(q.ok());
     CHECK(q->settings().save_version == 4);
     CHECK_FALSE(q->settings().extra.find("save_version"));
-    CHECK(q->dev_save_directory() == q->root() / ".victus" / "saves");
-    auto doc = json::parse(*fs::read_text(dir / "victus.project"));
+    CHECK(q->dev_save_directory() == q->root() / ".gamut" / "saves");
+    auto doc = json::parse(*fs::read_text(dir / "gamut.project"));
     REQUIRE(doc.ok());
     doc->set("save_version", 0);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     std::error_code ec;
     sfs::remove_all(dir, ec);
@@ -1125,17 +1125,17 @@ TEST_CASE("project: default_locale is saved and validated") {
     auto p = project::Project::create(dir, "Locale", "simulation");
     REQUIRE(p.ok());
     CHECK(p->settings().default_locale == "en");
-    CHECK(fs::read_text(dir / "victus.project")->find("default_locale") == std::string::npos);
+    CHECK(fs::read_text(dir / "gamut.project")->find("default_locale") == std::string::npos);
     p->settings().default_locale = "pt-BR";
     REQUIRE(p->save().ok());
     auto q = project::Project::open(dir);
     REQUIRE(q.ok());
     CHECK(q->settings().default_locale == "pt-BR");
     CHECK_FALSE(q->settings().extra.find("default_locale"));
-    auto doc = json::parse(*fs::read_text(dir / "victus.project"));
+    auto doc = json::parse(*fs::read_text(dir / "gamut.project"));
     REQUIRE(doc.ok());
     doc->set("default_locale", "../en");
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
     std::error_code ec;
     sfs::remove_all(dir, ec);
@@ -1171,21 +1171,21 @@ TEST_CASE("project: input actions are saved, rebindable in the file and validate
     r.reset();
 
     // A project without an "input" section gets the defaults; a broken one fails to open.
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     auto doc = json::parse(*text);
     REQUIRE(doc.ok());
     json::Object without;
     for (const auto& [k, v] : doc->as_object())
         if (k != "input") without.emplace_back(k, v);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(json::Value(without))).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(json::Value(without))).ok());
     auto d = project::Project::open(dir);
     REQUIRE(d.ok());
     CHECK(d->settings().input == gameplay::default_input_map());
     auto broken = json::parse(R"({"actions": [{"name": "jump", "bindings": ["Pad.Nope"]}]})");
     REQUIRE(broken.ok());
     doc->set("input", *broken);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     auto e = project::Project::open(dir);
     REQUIRE_FALSE(e.ok());
     CHECK(e.error().message.find("Pad.Nope") != std::string::npos);
@@ -1485,16 +1485,16 @@ TEST_CASE("project: bridges section resolves helper process launches") {
     const auto dir = temp_dir("bridges");
     auto p = project::Project::create(dir, "Bridges", "3d");
     REQUIRE(p.ok());
-    auto doc = json::parse(R"({"sim": {"command": ["${env:VICTUS_TEST_BRIDGE_PROGRAM:-tools/sim}", "serve", "--saves", "${saves}/sim",
-                                                  "${project}", "${env:VICTUS_TEST_UNSET_VAR:-fallback}"],
+    auto doc = json::parse(R"({"sim": {"command": ["${env:GAMUT_TEST_BRIDGE_PROGRAM:-tools/sim}", "serve", "--saves", "${saves}/sim",
+                                                  "${project}", "${env:GAMUT_TEST_UNSET_VAR:-fallback}"],
                                       "working_directory": "data", "discard_stderr": true},
                               "bare": {"command": ["dotnet", "x.dll"]},
                               "broken": {"command": ["${nope}"]},
-                              "unset": {"command": ["${env:VICTUS_TEST_UNSET_VAR}"]},
+                              "unset": {"command": ["${env:GAMUT_TEST_UNSET_VAR}"]},
                               "empty": {"command": []}})");
     REQUIRE(doc.ok());
     p->settings().extra.set("bridges", std::move(*doc));
-    const sfs::path saves = dir / ".victus" / "saves";
+    const sfs::path saves = dir / ".gamut" / "saves";
     auto sim = project::bridge_launch(*p, "sim", saves);
     REQUIRE(sim.ok());
     REQUIRE(sim->args.size() == 6);
@@ -1523,7 +1523,7 @@ TEST_CASE("project: script_api is stamped on new projects, defaults to 1.0 and i
     auto p = project::Project::create(dir, "Api", "simulation");
     REQUIRE(p.ok());
     CHECK(p->settings().script_api == script::kScriptApiVersion);
-    auto doc = json::parse(*fs::read_text(dir / "victus.project"));
+    auto doc = json::parse(*fs::read_text(dir / "gamut.project"));
     REQUIRE(doc.ok());
     CHECK((*doc)["script_api"].as_string_or("") == script::to_string(script::kScriptApiVersion));
 
@@ -1532,7 +1532,7 @@ TEST_CASE("project: script_api is stamped on new projects, defaults to 1.0 and i
     legacy.as_object().erase(std::remove_if(legacy.as_object().begin(), legacy.as_object().end(),
                                             [](const auto& kv) { return kv.first == "script_api"; }),
                              legacy.as_object().end());
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(legacy)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(legacy)).ok());
     auto q = project::Project::open(dir);
     REQUIRE(q.ok());
     CHECK(q->settings().script_api == script::ApiVersion{1, 0});
@@ -1540,16 +1540,16 @@ TEST_CASE("project: script_api is stamped on new projects, defaults to 1.0 and i
 
     for (const char* bad : {"", "x", "1.", "0.3", "1.2.3", "-1"}) {
         doc->set("script_api", bad);
-        REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+        REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
         CHECK_FALSE(project::Project::open(dir).ok());
     }
     doc->set("script_api", 7);
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     CHECK_FALSE(project::Project::open(dir).ok());
 
     // A newer API than this build opens (so the developer can read it) but `check` reports it.
     doc->set("script_api", std::format("{}.{}", script::kScriptApiVersion.major, script::kScriptApiVersion.minor + 1));
-    REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(*doc)).ok());
+    REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(*doc)).ok());
     auto newer = project::Project::open(dir);
     REQUIRE(newer.ok());
     CHECK_FALSE(script::check_api_requirement(newer->settings().script_api).ok());
@@ -1758,7 +1758,7 @@ TEST_CASE("templates: Body Cam Night Shift wins after logging three pieces of ev
 // mip level, and no ASTC (an Android export adds that).
 TEST_CASE("templates: starter material maps import as BC7") {
     const auto files = project::template_files("3d");
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "victus_starter_bc7_test";
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gamut_starter_bc7_test";
     std::filesystem::remove_all(dir);
     for (const auto& f : files) {
         if (!f.path.starts_with("assets/textures/starter/rock_normal.jpg") && !f.path.starts_with("assets/textures/starter/rock_color.jpg")) continue;
@@ -1854,7 +1854,7 @@ TEST_CASE("project: multiplayer settings round-trip, validate and reach ServerOp
     auto p = project::Project::create(dir, "Net", "3d");
     REQUIRE(p.ok());
     {
-        auto text = fs::read_text(dir / "victus.project");
+        auto text = fs::read_text(dir / "gamut.project");
         REQUIRE(text.ok());
         CHECK(text->find("\"network\"") == std::string::npos); // defaults are not written
     }
@@ -1882,7 +1882,7 @@ TEST_CASE("project: multiplayer settings round-trip, validate and reach ServerOp
     CHECK(o.priority_distance == doctest::Approx(25.0f));
 
     // Hand-edited out-of-range values are refused rather than silently clamped.
-    auto text = fs::read_text(dir / "victus.project");
+    auto text = fs::read_text(dir / "gamut.project");
     REQUIRE(text.ok());
     auto doc = json::parse(*text);
     REQUIRE(doc.ok());
@@ -1891,7 +1891,7 @@ TEST_CASE("project: multiplayer settings round-trip, validate and reach ServerOp
         json::Value net = json::Value::object();
         net.set(key, json::Value(value));
         d.set("network", net);
-        REQUIRE(fs::write_text_atomic(dir / "victus.project", json::stringify(d)).ok());
+        REQUIRE(fs::write_text_atomic(dir / "gamut.project", json::stringify(d)).ok());
         CHECK_FALSE(project::Project::open(dir).ok());
     };
     refuse("snapshot_rate", 0.0);

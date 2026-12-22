@@ -3,7 +3,7 @@
 
 Used by .github/workflows/studio.yml; also runs locally:
 
-    python3 tools/website/ci_shots.py --editor build/dev/bin/victus_editor --out /tmp/shots [name ...]
+    python3 tools/website/ci_shots.py --editor build/dev/bin/gamut_editor --out /tmp/shots [name ...]
 
 Each shot is `name:template:extra args`, extra args separated by commas. The LAYOUTS environment
 variable (space-separated shots) overrides the default list.

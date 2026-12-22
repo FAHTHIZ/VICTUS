@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "victus/core/memory_snapshot.hpp"
+#include "gamut/core/memory_snapshot.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <format>
 #include <map>
 
-namespace victus::memory {
+namespace gamut::memory {
 
 void MemorySnapshot::add(std::string_view category, std::string_view item, std::uint64_t bytes) {
     auto it = std::find_if(categories.begin(), categories.end(), [&](const MemoryCategory& c) { return c.name == category; });
@@ -79,7 +79,7 @@ std::vector<MemoryDelta> diff(const MemorySnapshot& before, const MemorySnapshot
 
 json::Value to_json(const MemorySnapshot& s) {
     json::Value root = json::Value::object();
-    root.set("format", "victus.memory_snapshot");
+    root.set("format", "gamut.memory_snapshot");
     root.set("version", 1);
     root.set("label", s.label);
     root.set("frame", s.frame);
@@ -105,8 +105,8 @@ json::Value to_json(const MemorySnapshot& s) {
 }
 
 Result<MemorySnapshot> snapshot_from_json(const json::Value& v) {
-    if (!v.is_object() || v["format"].as_string_or("") != "victus.memory_snapshot")
-        return make_error(ErrorCode::ParseError, "not a victus.memory_snapshot document");
+    if (!v.is_object() || v["format"].as_string_or("") != "gamut.memory_snapshot")
+        return make_error(ErrorCode::ParseError, "not a gamut.memory_snapshot document");
     const auto version = v["version"].as_int(0);
     if (version != 1)
         return make_error(ErrorCode::VersionMismatch, std::format("memory snapshot version {} is not supported (1)", version));
@@ -143,4 +143,4 @@ std::string format_bytes(double bytes) {
     return std::format("{}{:.1f} {}", neg ? "-" : "", b, units[u]);
 }
 
-} // namespace victus::memory
+} // namespace gamut::memory

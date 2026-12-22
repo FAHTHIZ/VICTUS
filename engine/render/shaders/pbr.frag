@@ -6,17 +6,17 @@
 // or the analytic sky (diffuse + split-sum specular approximation), screen-space ambient
 // occlusion and emissive.
 //
-// Project surface shaders (.vshader, ADR-0035) are spliced in at VICTUS_SURFACE_CODE: they
+// Project surface shaders (.vshader, ADR-0035) are spliced in at GAMUT_SURFACE_CODE: they
 // define `void surface(SurfaceInput i, inout Surface s)`, which runs after the material's
 // textures were sampled and before lighting. The interface below is a stable contract.
 // per-vertex colour, a weather coverage layer (snow, dust, ash) on
 // upward faces and distance fog.
 //
-// VICTUS_FP16_VARIANT: compile_shaders.py also builds this shader with VICTUS_FP16 defined
+// GAMUT_FP16_VARIANT: compile_shaders.py also builds this shader with GAMUT_FP16 defined
 // (pbr.frag#fp16, ADR-0137). That variant evaluates the BRDF terms in explicit half precision
 // (float16_t) for GPUs with shaderFloat16; positions, directions, dot products, shadow and fog
 // maths and light radiance stay FP32. `mfloat`/`mvec3` are float/vec3 in the default build.
-#ifdef VICTUS_FP16
+#ifdef GAMUT_FP16
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #define mfloat float16_t
 #define mvec2 f16vec2
@@ -63,7 +63,7 @@ layout(set = 2, binding = 11) uniform sampler2D u_lightmap_dir;
 struct LocalLight { vec4 position_range; vec4 color_intensity; vec4 direction_cos_outer; vec4 spot; };
 // SDL_GPU: SPIR-V fragment storage buffers follow the 11 textures in set 2; MSL buffers are the
 // 3 uniform buffers first, then storage buffers ([[buffer(3)]], [[buffer(4)]]).
-#if defined(VICTUS_ESSL)
+#if defined(GAMUT_ESSL)
 // GLSL ES 3.00 has no storage buffers: the RHI mirrors each into an RGBA32UI texture
 // (1024 texels of 16 bytes per row; a light is four texels, a cluster word one component).
 layout(set = 2, binding = 20) uniform highp usampler2D vx_storage0;
@@ -83,7 +83,7 @@ uint cookie_word(uint i) { return texelFetch(vx_storage3, ivec2(int((i >> 2u) & 
 #define CLUSTER(i) cluster_word(i)
 #define FOG_GRID(i) vx_texel2(i)
 #define COOKIE(i) cookie_word(i)
-#elif defined(VICTUS_MSL)
+#elif defined(GAMUT_MSL)
 layout(std430, set = 2, binding = 3) readonly buffer Lights { LocalLight local_lights[]; };
 layout(std430, set = 2, binding = 4) readonly buffer Clusters { uint cluster_data[]; };
 layout(std430, set = 2, binding = 5) readonly buffer FogGrid { vec4 fog_grid[]; }; // ADR-0119
@@ -96,14 +96,14 @@ layout(std430, set = 2, binding = 15 + VX_CUSTOM_TEXTURES) readonly buffer Clust
 layout(std430, set = 2, binding = 16 + VX_CUSTOM_TEXTURES) readonly buffer FogGrid { vec4 fog_grid[]; }; // ADR-0119
 layout(std430, set = 2, binding = 17 + VX_CUSTOM_TEXTURES) readonly buffer Cookies { uint cookie_data[]; }; // ADR-0195
 #endif
-#if !defined(VICTUS_ESSL)
+#if !defined(GAMUT_ESSL)
 // ADR-0199: last frame's TAA-resolved HDR colour and linear depth history, for screen-space
 // reflections on opaque glossy surfaces. GLSL ES has no spare texture units for them.
 #define VX_SSR 1
 layout(set = 2, binding = 12 + VX_CUSTOM_TEXTURES) uniform sampler2D u_ssr_color;
 layout(set = 2, binding = 13 + VX_CUSTOM_TEXTURES) uniform sampler2D u_ssr_depth;
 #endif
-#if !defined(VICTUS_ESSL)
+#if !defined(GAMUT_ESSL)
 #define LOCAL_LIGHT(i) local_lights[i]
 #define CLUSTER(i) cluster_data[i]
 #define FOG_GRID(i) fog_grid[i]
@@ -161,7 +161,7 @@ vec3 hdr_quantize(vec3 c, float frame) {
     vec3 n = vec3(fract(52.9829189 * fract(dot(p, k))), fract(52.9829189 * fract(dot(p + vec2(17.0, 59.0), k))),
                   fract(52.9829189 * fract(dot(p + vec2(83.0, 31.0), k))));
     c = clamp(c, vec3(0.0), vec3(64512.0));
-#ifdef VICTUS_ESSL
+#ifdef GAMUT_ESSL
     // GLSL ES 3.00 has no frexp/ldexp: the exponent comes from the float bits, and the scales are
     // exact powers of two built from bits, so the products are exact as with ldexp.
     ivec3 e = ((floatBitsToInt(max(c, vec3(1e-30))) >> 23) & 0xff) - 126;
@@ -275,14 +275,14 @@ struct SurfaceInput {
     vec4 vertex_color;   // interpolated vertex colour (rgb linear; alpha as stored)
 };
 
-// VICTUS_SURFACE_CODE
+// GAMUT_SURFACE_CODE
 
 float distribution_ggx(float NdotH, float a) {
     float a2 = a * a;
     float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
     return a2 / (PI * d * d + 1e-7);
 }
-#ifdef VICTUS_FP16
+#ifdef GAMUT_FP16
 // Half-precision GGX (Filament's mobile form): 1 - NdotH^2 = |N x H|^2 is computed in FP32,
 // where it does not cancel out, and the perceptual roughness is clamped to 0.089 so that the
 // specular peak (1 / (pi a^2)) stays far below the half-float maximum.
@@ -542,7 +542,7 @@ vec3 brdf(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, fl
     float NdotL = max(dot(N, L), 0.0);
     float NdotV = max(dot(N, V), 1e-4);
     float NdotH = max(dot(N, H), 0.0);
-#ifdef VICTUS_FP16
+#ifdef GAMUT_FP16
     // Half-precision terms (ADR-0137); the result is multiplied by the FP32 radiance, so bright
     // lights cannot overflow.
     vec3 NxH = cross(N, H);
@@ -1147,7 +1147,7 @@ vec3 distance_fog(vec3 color) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Strand hair (ADR-0369, VICTUS MIMIC Groom). A hair fibre is a rough dielectric cylinder; light
+// Strand hair (ADR-0369, Gamut MIMIC Groom). A hair fibre is a rough dielectric cylinder; light
 // leaves it in three lobes (Marschner et al. 2003): R reflects off the cuticle (white, shifted
 // towards the root), TT passes through the fibre (coloured, strong when backlit) and TRT reflects
 // once inside (coloured, shifted towards the tip). Each lobe is a longitudinal Gaussian M around
@@ -1342,7 +1342,7 @@ void main() {
     }
     s.normal = N;
     vec3 V = normalize(lighting.camera_pos.xyz - v_world_pos);
-#ifdef VICTUS_SURFACE_SHADER
+#ifdef GAMUT_SURFACE_SHADER
     SurfaceInput si;
     si.uv = uv;
     si.mesh_uv = v_uv;
