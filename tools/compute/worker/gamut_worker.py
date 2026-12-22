@@ -17,6 +17,8 @@ import hashlib
 import json
 import os
 import platform
+import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -354,9 +356,149 @@ def workload_texture_upscale(ctx):
             ctx.add_output(r["output"])
 
 
+# ---------------------------------------------------------------------------------------------
+# engine.test: build the engine at a pinned commit and run its GPU test suites on the NVIDIA
+# Vulkan driver (docs/REMOTE_COMPUTE.md, "Vulkan rendering on Kaggle"). The container has the
+# kernel module but no Vulkan ICD, so the matching user-space libraries are extracted from
+# NVIDIA's installer; SDL gets an Xvfb display and GAMUT_HEADLESS_GPU=1 replaces presentation.
+
+NV_LIBS = ("libGLX_nvidia", "libnvidia-glcore", "libnvidia-glvkspirv", "libnvidia-gpucomp", "libnvidia-tls",
+           "libEGL_nvidia", "libnvidia-eglcore", "libnvidia-glsi")
+
+
+def _run_logged(ctx, cmd, log, timeout, env=None, cwd=None):
+    """Runs `cmd` (a shell string), appending output to `log`; returns (rc, seconds)."""
+    t = time.time()
+    with open(log, "ab") as f:
+        f.write(("\n$ %s\n" % cmd).encode())
+        f.flush()
+        try:
+            rc = subprocess.run(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT, timeout=timeout,
+                                env=env, cwd=cwd).returncode
+        except subprocess.TimeoutExpired:
+            f.write(b"\n[gamut] timed out\n")
+            rc = 124
+    dt = round(time.time() - t, 1)
+    ctx.log("%s -> %d (%.0f s)" % (cmd[:100], rc, dt))
+    return rc, dt
+
+
+def _tail(path, n=200):
+    try:
+        with open(path, "rb") as f:
+            return b"\n".join(f.read().splitlines()[-n:])
+    except OSError:
+        return b""
+
+
+def _setup_nvidia_vulkan(ctx, log):
+    """Installs the NVIDIA Vulkan ICD for the running kernel driver; returns the ICD JSON path or None."""
+    ver = sh("nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1")
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)+", ver or ""):
+        ctx.log("no NVIDIA driver version (%r)" % ver)
+        return None
+    root = "/tmp/nv"
+    lib = os.path.join(root, "lib")
+    os.makedirs(lib, exist_ok=True)
+    run = os.path.join(root, "nv.run")
+    url = "https://us.download.nvidia.com/tesla/%s/NVIDIA-Linux-x86_64-%s.run" % (ver, ver)
+    if _run_logged(ctx, "curl -fsSL --retry 3 -o %s %s" % (run, url), log, 900)[0] != 0:
+        return None
+    if _run_logged(ctx, "cd %s && sh nv.run -x --target ex >/dev/null" % root, log, 600)[0] != 0:
+        return None
+    ex = os.path.join(root, "ex")
+    for name in os.listdir(ex):
+        if name.startswith(NV_LIBS) and ".so." in name:
+            shutil.copy2(os.path.join(ex, name), os.path.join(lib, name))
+            base = name.split(".so.")[0] + ".so.0" if name.startswith(("libGLX_nvidia", "libEGL_nvidia")) else None
+            if base and not os.path.exists(os.path.join(lib, base)):
+                os.symlink(name, os.path.join(lib, base))
+    icd = os.path.join(root, "nvidia_icd.json")
+    with open(icd, "w", encoding="utf-8") as f:
+        json.dump({"file_format_version": "1.0.1",
+                   "ICD": {"library_path": os.path.join(lib, "libGLX_nvidia.so.0"), "api_version": "1.3"}}, f)
+    ctx.metrics["nvidia_driver"] = ver
+    return icd
+
+
+def workload_engine_test(ctx):
+    repo = ctx.params.get("repo", "https://github.com/FAHTHIZ/gamut.git")
+    commit = ctx.params.get("commit", "")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise ValueError("commit must be a git SHA (params.commit)")
+    if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?", repo):
+        raise ValueError("repo must be a public GitHub HTTPS URL")
+    tests = ctx.params.get("tests", "gamut_gpu_tests|gamut_editor_tests")
+    targets = ctx.params.get("targets", "gamut_gpu_tests gamut_editor_tests")
+    if not re.fullmatch(r"[A-Za-z0-9_| .*-]+", tests) or not re.fullmatch(r"[A-Za-z0-9_ -]+", targets):
+        raise ValueError("tests / targets contain unexpected characters")
+    test_timeout = int(ctx.params.get("test_timeout", 1800))
+    jobs = int(ctx.params.get("jobs", os.cpu_count() or 4))
+    log = os.path.join(ctx.outputs, "engine_test.log")
+    ctx.add_output("engine_test.log")
+    src, build = "/tmp/gamut_src", "/tmp/gamut_build"
+    m = ctx.metrics
+    m["commit"] = commit
+    m["gpus"] = sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>&1")
+
+    apt = ("DEBIAN_FRONTEND=noninteractive apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "
+           "ninja-build xvfb libvulkan1 vulkan-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev "
+           "libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev "
+           "libudev-dev libdbus-1-dev >/dev/null")
+    m["apt_seconds"] = _run_logged(ctx, apt, log, 1200)[1]
+    _run_logged(ctx, "%s -m pip install -q 'cmake>=3.28'" % sys.executable, log, 600)
+    rc, m["clone_seconds"] = _run_logged(
+        ctx, "rm -rf %s && git init -q %s && cd %s && git remote add origin %s && git fetch -q --depth 1 origin %s "
+             "&& git checkout -q FETCH_HEAD" % (src, src, src, repo, commit), log, 900)
+    if rc != 0:
+        raise RuntimeError("could not fetch %s at %s (see engine_test.log)" % (repo, commit))
+    icd = _setup_nvidia_vulkan(ctx, log)
+    m["vulkan_icd"] = bool(icd)
+    if not icd:
+        raise RuntimeError("NVIDIA Vulkan driver setup failed (see engine_test.log); not running on a CPU fallback")
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = "/tmp/nv/lib:" + env.get("LD_LIBRARY_PATH", "")
+    env["VK_ICD_FILENAMES"] = icd
+    env["VK_DRIVER_FILES"] = icd
+    env["DISPLAY"] = ":99"
+    env["GAMUT_HEADLESS_GPU"] = "1"
+    subprocess.Popen("Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp", shell=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    vk = sh("VK_ICD_FILENAMES=%s VK_DRIVER_FILES=%s LD_LIBRARY_PATH=/tmp/nv/lib vulkaninfo --summary 2>&1 | "
+            "grep -E 'deviceName|driverVersion|apiVersion' | head -6" % (icd, icd), timeout=60)
+    m["vulkaninfo"] = vk
+    if "Tesla" not in vk and "NVIDIA" not in vk:
+        raise RuntimeError("Vulkan does not see the NVIDIA GPU: %s" % vk)
+
+    rc, m["configure_seconds"] = _run_logged(
+        ctx, "cmake -S %s -B %s -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMUT_BUILD_TESTS=ON "
+             "-DGAMUT_BUILD_BENCHMARKS=OFF" % (src, build), log, 1800, env=env)
+    if rc != 0:
+        raise RuntimeError("configure failed (see engine_test.log)")
+    rc, m["build_seconds"] = _run_logged(ctx, "cmake --build %s -j%d --target %s" % (build, jobs, targets), log,
+                                         int(ctx.params.get("build_timeout", 5400)), env=env)
+    if rc != 0:
+        ctx.write_output("build_tail.log", _tail(log, 300))
+        raise RuntimeError("build failed (see build_tail.log)")
+    junit = os.path.join(ctx.outputs, "ctest.xml")
+    rc, m["test_seconds"] = _run_logged(
+        ctx, "ctest --test-dir %s -R '%s' --timeout %d --output-on-failure --output-junit %s"
+             % (build, tests, test_timeout, junit), log, test_timeout * 4, env=env)
+    if os.path.exists(junit):
+        ctx.add_output("ctest.xml")
+    m["ctest_rc"] = rc
+    summary = sh("grep -E 'tests passed|tests failed|\\*\\*\\*Failed|Timeout|\\[doctest\\] (test cases|assertions)' %s "
+                 "| tail -40" % log, timeout=30)
+    m["summary"] = summary
+    ctx.write_output("ctest_tail.log", _tail(log, 400))
+    ctx.write_output("summary.json", json.dumps(m, indent=2).encode())
+
+
 WORKLOADS = {
     "probe": workload_probe,
     "texture.upscale": workload_texture_upscale,
+    "engine.test": workload_engine_test,
 }
 
 

@@ -133,7 +133,7 @@ Capabilities KaggleProvider::capabilities(bool refresh) {
     c.provider = "kaggle";
     c.remote = true;
     c.max_concurrent = impl_->options.max_concurrent;
-    c.workloads = {"probe", "texture.upscale"};
+    c.workloads = {"probe", "texture.upscale", "engine.test"};
     auto u = impl_->user();
     if (!u) {
         c.available = false;
