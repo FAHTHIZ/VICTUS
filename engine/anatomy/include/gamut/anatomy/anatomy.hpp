@@ -150,12 +150,13 @@ void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions
 // starter character GLB whose animations are copied across (they target joints by name).
 // `pose_clips` adds one single-key clip per pose preset ("Pose_TPose", ...); `display_pose`
 // writes that pose into the joint nodes, so viewers without animation show it (the bind pose
-// stays the rest pose).
+// stays the rest pose). `face_shapes` adds the expression morph targets; `face_weights` (one
+// per expression_names() entry, see expression_weights) is the mesh's default mix, 0 if absent.
 [[nodiscard]] std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name,
                                                   std::span<const std::uint8_t> clips_from = {},
                                                   math::Vec3 base_color = {0.62f, 0.60f, 0.58f},
                                                   bool pose_clips = true, std::string_view display_pose = {},
-                                                  bool face_shapes = true);
+                                                  bool face_shapes = true, std::span<const float> face_weights = {});
 
 // Face expressions (ADR-0606): ARKit-named blend shapes made for this body's face. Each is a
 // sparse set of vertex offsets at full weight. The template has no eyeballs, lids, mouth opening

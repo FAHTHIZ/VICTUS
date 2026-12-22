@@ -360,6 +360,12 @@ set_tests_properties(gamut_cli_body PROPERTIES FIXTURES_SETUP anatomy_body)
 add_test(NAME gamut_cli_body_face COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/heroic.glb --json)
 set_tests_properties(gamut_cli_body_face PROPERTIES LABELS "cli" FIXTURES_REQUIRED anatomy_body
     PASS_REGULAR_EXPRESSION "\"ok\": true.*\"lods\": [1-9].*\"morph_targets\": 43")
+# `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight
+# outside 0..1 is an error, not a silently neutral face.
+add_test(NAME gamut_cli_body_expression COMMAND gamut_cli body --preset average_female --expression jawOpen=0.4,mouthSmileLeft=1 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/smile.glb)
+set_tests_properties(gamut_cli_body_expression PROPERTIES LABELS "cli" PASS_REGULAR_EXPRESSION "smile\\.glb: 60 joints")
+add_test(NAME gamut_cli_body_expression_bad COMMAND gamut_cli body --expression jawOpen=2 --out ${CMAKE_BINARY_DIR}/test_output/bad.glb)
+set_tests_properties(gamut_cli_body_expression_bad PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 
 add_test(NAME gamut_cli_skeleton_quadruped COMMAND gamut_cli skeleton quadruped --deformation)
 set_tests_properties(gamut_cli_skeleton_quadruped PROPERTIES LABELS "cli"
