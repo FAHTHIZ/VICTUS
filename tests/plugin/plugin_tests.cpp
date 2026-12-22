@@ -4,6 +4,7 @@
 #include "gamut/plugin/plugin.hpp"
 #include "gamut/scene/scene.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -370,4 +371,77 @@ TEST_CASE("plugin: scaffold writes a buildable template and set_enabled edits on
     CHECK(parsed->libraries.size() == 3);
     CHECK(parsed->targets.size() == 2);
     CHECK_FALSE(pl::set_enabled(dir.root / "nope.vplugin", true).ok());
+}
+
+// ---- automatic hot reload (ADR-0707) -----------------------------------------------------
+
+TEST_CASE("plugin: watcher reports a settled library change once") {
+    PluginDir dir("watcher");
+    dir.add("alpha", GAMUT_TEST_PLUGIN_OK);
+    pl::PluginWatcher w(dir.root, 0.5);
+    CHECK_FALSE(w.changed(0.0));
+    CHECK_FALSE(w.changed(1.0)); // nothing changed
+    const fs::Path lib = dir.root / "alpha" / "bin" / fs::Path(GAMUT_TEST_PLUGIN_OK).filename();
+    const auto before = std::filesystem::last_write_time(lib);
+    std::filesystem::copy_file(GAMUT_TEST_PLUGIN_FAIL_INIT, lib, std::filesystem::copy_options::overwrite_existing);
+    // Coarse filesystem clocks can give two writes milliseconds apart the same time; a real
+    // rebuild takes far longer, so model it with a later timestamp.
+    std::filesystem::last_write_time(lib, before + std::chrono::seconds(2));
+    CHECK_FALSE(w.changed(2.0)); // first sighting: wait for it to settle
+    CHECK_FALSE(w.changed(2.3));
+    CHECK(w.changed(2.6));
+    CHECK_FALSE(w.changed(3.0)); // reported once
+    // A new plugin folder and a removed one are changes too.
+    dir.add("beta", GAMUT_TEST_PLUGIN_OK);
+    CHECK_FALSE(w.changed(4.0));
+    CHECK(w.changed(5.0));
+    std::filesystem::remove_all(dir.root / "beta");
+    CHECK_FALSE(w.changed(6.0));
+    CHECK(w.changed(7.0));
+    // reset() adopts the current state without reporting it.
+    dir.add("gamma", GAMUT_TEST_PLUGIN_OK);
+    w.reset();
+    CHECK_FALSE(w.changed(8.0));
+    CHECK_FALSE(w.changed(9.0));
+    // A missing directory is no plugins, not an error.
+    pl::PluginWatcher none(dir.root / "nope");
+    CHECK_FALSE(none.changed(10.0));
+}
+
+TEST_CASE("plugin: shadow copies let a loaded library be rebuilt and reloaded") {
+    PluginDir dir("shadow");
+    dir.add("alpha", GAMUT_TEST_PLUGIN_OK);
+    const fs::Path shadow = dir.root / ".shadow";
+    const fs::Path lib = dir.root / "alpha" / "bin" / fs::Path(GAMUT_TEST_PLUGIN_OK).filename();
+    const auto shadow_files = [&] {
+        std::size_t n = 0;
+        std::error_code ec;
+        for ([[maybe_unused]] const auto& e : std::filesystem::directory_iterator(shadow, ec)) ++n;
+        return n;
+    };
+    {
+        pl::PluginManager first(pl::HostOptions{.shadow_dir = shadow});
+        first.load_directory(dir.root);
+        REQUIRE(first.status("alpha")->state == pl::State::Loaded);
+        CHECK(first.status("alpha")->library == lib); // reported path is the original
+        CHECK(first.call("alpha.greet", "null").value() == "\"hello\"");
+        CHECK(shadow_files() == 1);
+        // "Rebuild" the library while it is loaded: the mapped copy is untouched.
+        std::filesystem::copy_file(GAMUT_TEST_PLUGIN_FAIL_INIT, lib, std::filesystem::copy_options::overwrite_existing);
+        CHECK(first.call("alpha.greet", "null").value() == "\"hello\"");
+        // A second manager (the reload) maps the new build alongside, under another name.
+        pl::PluginManager second(pl::HostOptions{.shadow_dir = shadow});
+        second.load_directory(dir.root);
+        CHECK(second.status("alpha")->state == pl::State::Failed);
+        CHECK(shadow_files() == 1); // the failed load's copy is unloaded and removed
+        first.shutdown();
+        CHECK(shadow_files() == 0);
+        // And back to a good build.
+        std::filesystem::copy_file(GAMUT_TEST_PLUGIN_OK, lib, std::filesystem::copy_options::overwrite_existing);
+        pl::PluginManager third(pl::HostOptions{.shadow_dir = shadow});
+        third.load_directory(dir.root);
+        CHECK(third.status("alpha")->state == pl::State::Loaded);
+        CHECK(third.call("alpha.greet", "null").value() == "\"hello\"");
+    }
+    CHECK(shadow_files() == 0);
 }

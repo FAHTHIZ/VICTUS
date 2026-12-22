@@ -53,7 +53,17 @@ ImVec4 state_color(plugin::State s) {
 
 void Editor::unload_plugins() {
     editor_plugins_.reset();
+    plugin_watcher_.reset(); // a deliberate unload (to rebuild a locked library) is not undone
     plugins_suspended_ = false;
+}
+
+bool Editor::check_plugin_changes(double now_seconds) {
+    if (!auto_reload_plugins_ || !plugin_watcher_ || play_state_ != PlayState::Editing || safe_mode_) return false;
+    if (!plugin_watcher_->changed(now_seconds)) return false;
+    reload_plugins();
+    std::size_t loaded = editor_plugins_ ? editor_plugins_->loaded_count() : 0;
+    notify(std::format("Plugins reloaded after a change on disk ({} loaded)", loaded));
+    return true;
 }
 
 void Editor::reload_plugins() {
@@ -65,7 +75,10 @@ void Editor::reload_plugins() {
     const fs::Path dir = project_->root() / "plugins";
     plugin_manifests_ = plugin::discover(dir, &plugin_issues_);
     if (safe_mode_) return; // listed, never loaded
+    if (!plugin_watcher_ || plugin_watcher_->dir() != dir) plugin_watcher_ = std::make_unique<plugin::PluginWatcher>(dir);
+    else plugin_watcher_->reset();
     plugin::HostOptions options{.target = "editor"};
+    options.shadow_dir = project_->root() / ".gamut" / "cache" / "plugins";
     options.notify = [this](std::string_view name, std::string_view message, bool error) {
         notify(std::format("{}: {}", name, message), error);
     };

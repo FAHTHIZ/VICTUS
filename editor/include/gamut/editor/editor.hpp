@@ -516,6 +516,13 @@ public:
     // manifests and reloads the editor plugins (picks up rebuilt libraries); no-op while playing.
     void reload_plugins();
     void unload_plugins(); // unloads the editor plugins (e.g. so a rebuild can replace a locked .dll)
+    // Automatic hot reload (ADR-0707): while editing, a settled change to a plugin manifest or
+    // library under plugins/ reloads the editor plugins. Libraries load from shadow copies in
+    // .gamut/cache/plugins, so rebuilding a loaded plugin is safe. Called from the editor's
+    // once-a-second poll with a monotonic clock in seconds; returns true when it reloaded.
+    bool check_plugin_changes(double now_seconds);
+    void set_auto_reload_plugins(bool on) noexcept { auto_reload_plugins_ = on; }
+    [[nodiscard]] bool auto_reload_plugins() const noexcept { return auto_reload_plugins_; }
     [[nodiscard]] plugin::PluginManager* editor_plugins() noexcept { return editor_plugins_.get(); }
     [[nodiscard]] plugin::PluginManager* play_plugins() noexcept { return play_plugins_.get(); }
     [[nodiscard]] const std::vector<plugin::Manifest>& plugin_manifests() const noexcept { return plugin_manifests_; }
@@ -2364,6 +2371,8 @@ private:
     std::unique_ptr<plugin::PluginManager> play_plugins_;   // "player" target, during Play
     std::vector<plugin::Manifest> plugin_manifests_;
     std::vector<plugin::DiscoveryIssue> plugin_issues_;
+    std::unique_ptr<plugin::PluginWatcher> plugin_watcher_; // ADR-0707, while editing a project
+    bool auto_reload_plugins_{true};
     std::vector<plugin::PluginStatus> play_plugin_statuses_;
     bool plugins_suspended_{false}; // editor plugins unloaded for Play; reload on Stop
     bool show_plugins_{false};

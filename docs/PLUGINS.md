@@ -201,8 +201,13 @@ static int init(void* user) {
   registered, an Enabled checkbox (rewrites `enabled` in the manifest and reloads), a Run button
   per command, the CMake build command for plugins whose library is not built yet, and a
   New Plugin field that writes the same template as `gamut plugins --new`.
-- **Reload** rescans `plugins/` and reloads the editor plugins, picking up rebuilt libraries.
-  **Unload** releases them; on Windows a loaded `.dll` is locked, so unload before rebuilding.
+- **Automatic hot reload** (ADR-0707): while you edit, the Studio checks `plugins/` once a
+  second. When a manifest or this platform's library changes (or a plugin folder appears or
+  goes away) and stays unchanged for half a second, the editor plugins reload by themselves
+  and a notification says so. Libraries are loaded from copies in `.gamut/cache/plugins/`, so
+  you can rebuild a plugin while it is loaded, on Windows too. Play/Stop uses the same copies.
+- **Reload** rescans `plugins/` and reloads the editor plugins at once. **Unload** releases
+  them and pauses automatic reloading until the next Reload.
 - **Play** unloads the editor plugins and loads the `"player"` plugins fresh, like `gamut run`:
   their systems tick, `plugins.call` reaches their functions, and failures appear as
   notifications. **Stop** unloads them and reloads the editor plugins, so each Play starts from
@@ -224,9 +229,11 @@ static int init(void* user) {
 
 - No sandbox: plugins are native code with full process access. A crash in a plugin crashes the
   game (and writes a crash report, docs/DIAGNOSTICS.md).
-- No hot reload: plugins load once at startup; restart to pick up a rebuilt library.
-- Reload is manual (Reload in the Plugins panel or Play/Stop); the Studio does not watch the
-  library for changes, and state inside a plugin does not survive a reload.
+- `gamut run` and exported games load plugins once at startup; restart to pick up a rebuilt
+  library. Only the Studio reloads automatically, and only while editing (not during Play).
+- State inside a plugin does not survive a reload: it gets `shutdown` then a fresh `init`.
+- Changes are found by file size and modification time; a rewrite that keeps both (within the
+  filesystem's clock resolution) is missed until the next change or a manual Reload.
 - Editor commands receive the whole scene but not the selection, and cannot add panels,
   inspectors or viewport drawing.
 - No custom components, renderer hooks, asset importers or physics callbacks through the C ABI

@@ -263,6 +263,7 @@ void Editor::close_project() {
     import_model_error_.clear();
     unload_plugins();
     plugin_manifests_.clear();
+    plugin_watcher_.reset();
     plugin_issues_.clear();
     play_plugin_statuses_.clear();
     close_sequence();
@@ -1709,7 +1710,8 @@ void Editor::start_play(std::uint64_t seed, bool networked) {
     play_plugins_.reset();
     play_plugin_statuses_.clear();
     if (project_) {
-        play_plugins_ = std::make_unique<plugin::PluginManager>(plugin::HostOptions{.target = "player"});
+        play_plugins_ = std::make_unique<plugin::PluginManager>(
+            plugin::HostOptions{.target = "player", .shadow_dir = project_->root() / ".gamut" / "cache" / "plugins"});
         play_plugins_->load_directory(project_->root() / "plugins");
         for (const auto& st : play_plugins_->statuses())
             if (st.state == plugin::State::Failed || st.state == plugin::State::Rejected || st.state == plugin::State::Skipped)

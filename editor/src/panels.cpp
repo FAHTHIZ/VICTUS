@@ -621,6 +621,7 @@ void Editor::frame(float dt) {
         script_poll_ = 0;
         if (edit_scripts_) (void)edit_scripts_->reload_changed();
         (void)check_asset_changes(); // textures, models and audio edited outside the editor
+        (void)check_plugin_changes(ImGui::GetTime()); // rebuilt plugin libraries (ADR-0707)
         sync_graph_from_disk();
     }
     if (!project_) draw_launcher();
