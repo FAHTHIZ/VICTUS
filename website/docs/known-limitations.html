@@ -285,6 +285,12 @@
 <td>Numbers and vectors are atomic (no per-axis merge); arrays of objects without an identity field conflict as a whole; formatting is the engine's (hand-formatted JSON is re-indented when merged); no Studio conflict-resolution view yet (conflicts are reviewed in the terminal output or <code>--report</code> JSON); line endings follow the engine writer, not the original file</td>
 </tr>
 <tr>
+<td>Game CI recipe (ADR-0604)</td>
+<td>Usable</td>
+<td><code>gamut ci</code> writes a GitHub Actions or GitLab CI workflow: builds <code>gamut</code> from source at a pinned ref (ccache), then import, check, headless simulate, <code>tests/*.vcapture</code> replays and a Linux export uploaded as an artifact</td>
+<td>Builds the engine on the runner (no release binaries yet); Linux only; no GPU screenshot tests, other platforms or store publishing</td>
+</tr>
+<tr>
 <td>Studio keyboard shortcuts (ADR-0582)</td>
 <td>Usable</td>
 <td>Edit &gt; Preferences &gt; Keyboard Shortcuts rebinds 20 global Studio commands (two chords each: play, save, undo/redo, duplicate, delete, frame, drop to floor, hide, gizmo tools, interface size, help, command search) by pressing the keys; clashes are listed; menus and the command search show the current keys; saved per user in <code>studio_preferences.json</code></td>
