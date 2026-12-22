@@ -157,6 +157,7 @@ Result<std::unique_ptr<PhysicsWorld>> PhysicsWorld::create(const PhysicsSettings
     impl->settings = settings;
     impl->w3 = detail::World3D::create(settings, &impl->meshes);
     impl->w2 = detail::World2D::create(settings);
+    impl->destruction.decomposition_cache = settings.decomposition_cache;
     return std::unique_ptr<PhysicsWorld>(new PhysicsWorld(std::move(impl)));
 }
 

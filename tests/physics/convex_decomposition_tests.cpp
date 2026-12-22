@@ -6,6 +6,7 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -295,4 +296,97 @@ TEST_CASE("decompositions are cached by content in memory and on disk (ADR-0705)
     CHECK(convex_decomposition_cache_stats().computed == 1);
     CHECK(convex_decomposition_cache_stats().memory_hits == 1);
     sfs::remove_all(dir, ec);
+}
+
+TEST_CASE("fracture_concave cuts every decomposed piece and keeps the notch open (ADR-0706)") {
+    const auto mesh = u_collision_mesh();
+    clear_convex_decomposition_cache();
+    const auto t0 = std::chrono::steady_clock::now();
+    auto a = fracture_concave(*mesh, {12, 3}, 8);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    REQUIRE(a.ok());
+    MESSAGE("concave fracture: " << a->pieces.size() << " fragments, volume " << a->volume << " m^3, " << ms
+                                 << " ms including the decomposition");
+    CHECK(a->pieces.size() >= 12);
+    // The U's volume is 3.0 m^3 (its hull's is 6.0); V-HACD's voxel pieces approximate it.
+    CHECK(a->volume == doctest::Approx(3.0f).epsilon(0.12));
+    float sum = 0;
+    for (const FracturePiece& p : a->pieces) {
+        sum += p.volume;
+        CHECK(p.volume > 0.0f);
+        for (const math::Vec3 v : p.positions) {
+            const bool in_notch = v.x > -0.9f && v.x < 0.9f && v.y > 0.65f && v.y < 1.9f;
+            CHECK_FALSE(in_notch);
+        }
+    }
+    CHECK(sum == doctest::Approx(a->volume).epsilon(1e-4));
+    // The neighbour graph joins the fragments of both pillars through the base.
+    std::vector<bool> seen(a->pieces.size(), false);
+    std::vector<std::uint32_t> stack{0};
+    seen[0] = true;
+    while (!stack.empty()) {
+        const std::uint32_t i = stack.back();
+        stack.pop_back();
+        for (const std::uint32_t n : a->pieces[i].neighbours)
+            if (!seen[n]) seen[n] = true, stack.push_back(n);
+    }
+    CHECK(std::count(seen.begin(), seen.end(), true) == static_cast<std::ptrdiff_t>(a->pieces.size()));
+    // Deterministic.
+    auto b = fracture_concave(*mesh, {12, 3}, 8);
+    REQUIRE(b.ok());
+    REQUIRE(b->pieces.size() == a->pieces.size());
+    for (std::size_t i = 0; i < a->pieces.size(); ++i) {
+        CHECK(b->pieces[i].centroid.x == a->pieces[i].centroid.x);
+        CHECK(b->pieces[i].neighbours == a->pieces[i].neighbours);
+    }
+    // The convex fracture of the same mesh fills the notch.
+    auto hull = fracture_convex(mesh->positions, mesh->indices, {12, 3});
+    REQUIRE(hull.ok());
+    CHECK(hull->volume == doctest::Approx(6.0f).epsilon(0.02));
+}
+
+TEST_CASE("a concave destructible breaks into fragments that keep its opening and support (ADR-0706)") {
+    Scene scene;
+    auto created = PhysicsWorld::create();
+    REQUIRE(created.ok());
+    PhysicsWorld& w = *created.value();
+    const Entity ground = scene.create("Ground");
+    scene.world().get<Transform>(ground)->position = {0, -0.5f, 0};
+    ColliderComponent gc;
+    gc.size = {40, 1, 40};
+    scene.world().add<ColliderComponent>(ground, gc);
+    const Entity u = u_entity(scene, ColliderComponent::Shape::Convex, true, {0, 0, 0}, false);
+    RigidBodyComponent rb;
+    rb.type = BodyType::Static;
+    scene.world().add<RigidBodyComponent>(u, rb);
+    DestructibleComponent d;
+    d.pieces = 16;
+    d.seed = 5;
+    d.strength = 10.0f;
+    d.damage_radius = 0.4f;
+    d.concave = true;
+    scene.world().add<DestructibleComponent>(u, d);
+    w.step(scene, 1.0f / 60.0f);
+    REQUIRE(w.has_body(u));
+    // Knock the top off the left pillar.
+    w.damage(u, {-1.25f, 1.9f, 0}, 50.0f);
+    w.step(scene, 1.0f / 60.0f);
+    REQUIRE(scene.world().get<DestructibleComponent>(u)->broken);
+    std::size_t total = 0, dynamic = 0, right_static = 0;
+    scene.update_transforms();
+    scene.world().each<DestructibleFragmentComponent>([&](Entity e, DestructibleFragmentComponent&) {
+        ++total;
+        const auto* frb = scene.world().get<RigidBodyComponent>(e);
+        if (frb->type == BodyType::Dynamic) ++dynamic;
+        else if (scene.world().get<Transform>(e)->position.x > 1.0f) ++right_static;
+    });
+    CHECK(total >= 16);
+    CHECK(dynamic >= 1);
+    CHECK(dynamic < total);
+    CHECK(right_static >= 1); // the untouched pillar stands on the base
+    for (int i = 0; i < 5; ++i) w.step(scene, 1.0f / 60.0f);
+    // Down the middle of the notch the first fragment hit is on the base, not a lid at y = 2.
+    const auto hit = w.raycast({0, 5, 0}, {0, -1, 0}, 20);
+    REQUIRE(hit.has_value());
+    CHECK(hit->point.y < 0.7f);
 }

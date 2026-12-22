@@ -530,7 +530,9 @@ void register_components();
 // its velocity. A static or kinematic original (walls, pillars) only frees the fragments within
 // `damage_radius` of the impact; with `support`, fragments no longer connected through shared
 // faces to a fragment resting on the original's base fall as well, and the rest stay static
-// until hit again.
+// until hit again. With `concave`, the mesh is first split into up to `max_hulls` convex pieces
+// (decompose_convex, ADR-0705) and every piece is cut by the same Voronoi cells (ADR-0706), so an
+// arch, a U-shaped wall or a hollow crate breaks into fragments that keep its openings.
 struct DestructibleComponent {
     std::uint32_t pieces{12};      // 2..256 Voronoi cells
     std::uint32_t seed{1};
@@ -542,6 +544,8 @@ struct DestructibleComponent {
     std::uint32_t max_debris{64};  // freed fragments kept per destructible; the oldest go first
     bool support{true};            // static originals: unsupported fragments fall
     bool broken{false};            // saved: the fragments replace this entity
+    bool concave{false};           // fracture the convex decomposition instead of the hull
+    std::uint32_t max_hulls{8};    // concave: decomposition pieces, 1..64
 };
 // One fragment of a broken destructible (a child entity of `owner`). The fragment geometry is not
 // saved: it is regenerated deterministically from the owner's settings on load.
@@ -579,6 +583,13 @@ struct Fracture {
 [[nodiscard]] Result<Fracture> fracture_convex(const std::vector<math::Vec3>& points,
                                                const std::vector<std::uint32_t>& indices,
                                                const FractureSettings& settings);
+// Fractures a concave mesh (ADR-0706): decomposes it into up to `max_hulls` convex pieces
+// (decompose_convex_cached, optionally persisted in `cache_dir`) and cuts every piece by the same
+// Voronoi cells, seeded inside the pieces. A cell crossing several pieces gives one fragment per
+// piece, so there can be more fragments than `settings.pieces`. Fragments of one piece are
+// neighbours across their cut faces, fragments of different pieces where they touch.
+[[nodiscard]] Result<Fracture> fracture_concave(const CollisionMesh& mesh, const FractureSettings& settings,
+                                                std::uint32_t max_hulls = 8, const std::filesystem::path& cache_dir = {});
 
 // ---- queries and events ----------------------------------------------------------------------
 
