@@ -172,3 +172,178 @@ TEST_CASE("spline follower: moves at its speed, loops, clamps and ping-pongs, an
     CHECK(t.world().get<SplineComponent>(track2)->points.size() == 3);
     CHECK(t.world().get<SplineComponent>(track2)->type == SplineType::Linear);
 }
+
+TEST_CASE("spline mesh: every profile sweeps a closed, outward-facing surface (ADR-0597)") {
+    register_components();
+    SplineComponent s;
+    s.points = {{0, 0, 0}, {10, 0, 0}, {10, 0, 10}};
+    s.type = SplineType::Linear;
+    SplineMeshComponent m;
+    m.width = 2;
+    m.height = 0.5f;
+    const auto check_outward = [](const scene::ProceduralMesh& mesh) {
+        REQUIRE(mesh.indices.size() % 3 == 0);
+        REQUIRE(mesh.normals.size() == mesh.positions.size());
+        REQUIRE(mesh.uvs.size() == mesh.positions.size());
+        for (std::size_t i = 0; i < mesh.indices.size(); i += 3) {
+            const math::Vec3 a = mesh.positions[mesh.indices[i]], b = mesh.positions[mesh.indices[i + 1]],
+                             c = mesh.positions[mesh.indices[i + 2]];
+            const math::Vec3 n = math::cross(b - a, c - a);
+            if (math::length(n) < 1e-8f) continue;
+            const math::Vec3 want = mesh.normals[mesh.indices[i]] + mesh.normals[mesh.indices[i + 1]] + mesh.normals[mesh.indices[i + 2]];
+            CHECK(math::dot(n, want) > 0);
+        }
+    };
+    // Flat on a 3-corner Linear spline: 3 rings x 2 vertices, 2 quads, no caps.
+    m.profile = SplineProfile::Flat;
+    auto flat = build_spline_mesh(s, m);
+    REQUIRE(flat.ok());
+    CHECK(flat->positions.size() == 6);
+    CHECK(flat->indices.size() == 12);
+    for (const math::Vec3& n : flat->normals) CHECK(n.y == doctest::Approx(1.0f));
+    for (const math::Vec3& p : flat->positions) CHECK(p.y == doctest::Approx(0.0f));
+    check_outward(*flat);
+    // The mitred corner keeps the road its full width: the corner vertices sit sqrt(2) out.
+    CHECK(math::length(flat->positions[2] - flat->positions[3]) == doctest::Approx(2 * std::sqrt(2.0f)).epsilon(1e-3));
+    // UV v runs with distance (uv_length 4 m).
+    CHECK(flat->uvs[4].y == doctest::Approx(20.0f / 4.0f));
+
+    // Box: 4 sides, plus two caps on the open spline.
+    m.profile = SplineProfile::Box;
+    auto box = build_spline_mesh(s, m);
+    REQUIRE(box.ok());
+    CHECK(box->positions.size() == 3 * 8 + 2 * (1 + 8));
+    CHECK(box->indices.size() == (2 * 4 * 2 + 2 * 4) * 3);
+    check_outward(*box);
+    float lo = 1e9f, hi = -1e9f;
+    for (const math::Vec3& p : box->positions) lo = std::min(lo, p.y), hi = std::max(hi, p.y);
+    CHECK(lo == doctest::Approx(-0.5f));
+    CHECK(hi == doctest::Approx(0.0f));
+    m.caps = false;
+    CHECK(build_spline_mesh(s, m)->positions.size() == 3 * 8);
+    m.caps = true;
+
+    // Wall stands on the curve.
+    m.profile = SplineProfile::Wall;
+    m.width = 0.2f;
+    m.height = 3;
+    auto wall = build_spline_mesh(s, m);
+    REQUIRE(wall.ok());
+    check_outward(*wall);
+    hi = -1e9f;
+    for (const math::Vec3& p : wall->positions) hi = std::max(hi, p.y);
+    CHECK(hi == doctest::Approx(3.0f));
+
+    // Tube on a smooth closed ring: rings every segment_length, radial normals, no caps.
+    const SplineComponent ring = circle(8, 5);
+    m.profile = SplineProfile::Tube;
+    m.radius = 0.5f;
+    m.sides = 6;
+    m.segment_length = 1;
+    auto tube = build_spline_mesh(ring, m);
+    REQUIRE(tube.ok());
+    CHECK(tube->positions.size() % (6 * 2) == 0);
+    const std::size_t rings = tube->positions.size() / 12;
+    CHECK(rings >= 31); // ~31.4 m around
+    CHECK(rings <= 34);
+    check_outward(*tube);
+    for (const math::Vec3& p : tube->positions) {
+        const float flat_r = std::sqrt(p.x * p.x + p.z * p.z);
+        CHECK(std::sqrt((flat_r - 5) * (flat_r - 5) + p.y * p.y) == doctest::Approx(0.5f).epsilon(0.08));
+    }
+    // The seam closes: the last ring sits on the first.
+    CHECK(math::length(tube->positions.front() - tube->positions[(rings - 1) * 12]) < 1e-3f);
+
+    // Bad input fails instead of making garbage.
+    m.radius = 0;
+    CHECK_FALSE(build_spline_mesh(ring, m).ok());
+    SplineComponent one;
+    one.points = {{0, 0, 0}};
+    m.radius = 1;
+    CHECK_FALSE(build_spline_mesh(one, m).ok());
+}
+
+TEST_CASE("spline scatter: copies every spacing, aligned, deterministic jitter (ADR-0597)") {
+    SplineComponent s;
+    s.points = {{0, 0, 0}, {0, 0, -10}};
+    s.type = SplineType::Linear;
+    SplineScatterComponent c;
+    c.spacing = 2;
+    auto pts = spline_scatter_points(s, c);
+    REQUIRE(pts.size() == 6); // 0, 2, ..., 10
+    CHECK(pts[5].position.z == doctest::Approx(-10.0f));
+    c.start = 1;
+    c.offset = {1, 0.5f, 0};
+    pts = spline_scatter_points(s, c);
+    REQUIRE(pts.size() == 5);
+    CHECK(pts[0].position.z == doctest::Approx(-1.0f));
+    CHECK(pts[0].position.x == doctest::Approx(1.0f)); // right of travel along -Z is +X
+    CHECK(pts[0].position.y == doctest::Approx(0.5f));
+    c.max_count = 3;
+    CHECK(spline_scatter_points(s, c).size() == 3);
+    c.max_count = 1000;
+    c.jitter = 0.3f;
+    c.scale_jitter = 0.2f;
+    const auto a = spline_scatter_points(s, c), b = spline_scatter_points(s, c);
+    REQUIRE(a.size() == b.size());
+    bool moved = false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        CHECK(math::length(a[i].position - b[i].position) == 0.0f);
+        moved = moved || std::abs(a[i].position.x - 1.0f) > 1e-4f;
+        CHECK(a[i].scale.x >= 0.8f - 1e-4f);
+        CHECK(a[i].scale.x <= 1.2f + 1e-4f);
+    }
+    CHECK(moved);
+    // Closed loops do not put two copies on the seam.
+    SplineScatterComponent d;
+    d.spacing = 10;
+    SplineComponent sq;
+    sq.points = {{0, 0, 0}, {10, 0, 0}, {10, 0, 10}, {0, 0, 10}};
+    sq.type = SplineType::Linear;
+    sq.closed = true;
+    CHECK(spline_scatter_points(sq, d).size() == 4);
+}
+
+TEST_CASE("spline geometry: builds once, rebuilds on change, cleans up and is never saved (ADR-0597)") {
+    register_components();
+    scene::Scene s;
+    const scene::Entity road = s.create("Road");
+    auto& sp = s.world().add<SplineComponent>(road);
+    sp.points = {{0, 0, 0}, {0, 0, -8}};
+    sp.type = SplineType::Linear;
+    s.world().add<SplineMeshComponent>(road);
+    s.world().add<SplineScatterComponent>(road).spacing = 4;
+    CHECK(build_spline_geometry(s) == 2);
+    REQUIRE(s.world().has<scene::ProceduralMeshComponent>(road));
+    CHECK(s.world().has<scene::MeshRendererComponent>(road));
+    CHECK(s.children(road).size() == 3);
+    const auto first = s.world().get<scene::ProceduralMeshComponent>(road)->mesh;
+    CHECK(build_spline_geometry(s) == 0); // unchanged: nothing rebuilt
+    CHECK(s.world().get<scene::ProceduralMeshComponent>(road)->mesh == first);
+
+    s.world().get<SplineComponent>(road)->points.push_back({0, 0, -16});
+    CHECK(build_spline_geometry(s) == 2);
+    CHECK(s.world().get<scene::ProceduralMeshComponent>(road)->mesh != first);
+    CHECK(s.children(road).size() == 5);
+    const scene::Entity mine = s.create("Mine", road); // a hand-made child is left alone
+    s.world().get<SplineScatterComponent>(road)->spacing = 8;
+    build_spline_geometry(s);
+    CHECK(s.children(road).size() == 4);
+
+    // Saved scenes carry the settings, not the generated output.
+    const json::Value saved = s.save();
+    scene::Scene t;
+    REQUIRE(t.load(saved).ok());
+    const scene::Entity road2 = t.find_by_name("Road");
+    CHECK(t.world().has<SplineMeshComponent>(road2));
+    CHECK(t.world().has<SplineScatterComponent>(road2));
+    CHECK_FALSE(t.world().has<scene::ProceduralMeshComponent>(road2));
+    CHECK(t.children(road2).size() == 1);
+
+    // Removing the components removes what they made.
+    s.world().remove<SplineMeshComponent>(road);
+    s.world().remove<SplineScatterComponent>(road);
+    build_spline_geometry(s);
+    CHECK_FALSE(s.world().has<scene::ProceduralMeshComponent>(road));
+    CHECK(s.children(road) == std::vector<scene::Entity>{mine});
+}

@@ -700,6 +700,7 @@ SystemOptions parallel_access(std::vector<std::string> reads, std::vector<std::s
 void add_builtin_systems(Simulation& sim) {
     sim.add_system("gameplay.events", Phase::PreUpdate, [](scene::Scene& s, const FrameTime&) { begin_event_tick(s); });
     sim.add_system("simlod.assign", Phase::PreUpdate, [](scene::Scene& s, const FrameTime& t) { update_simulation_lod(s, t); });
+    sim.add_system("builtin.spline_build", Phase::PreUpdate, [](scene::Scene& s, const FrameTime&) { (void)build_spline_geometry(s); });
     sim.add_system("gameplay.water", Phase::FixedUpdate, [](scene::Scene& s, const FrameTime& t) { advance_water_time(s, t.dt); });
     sim.add_system("gameplay.timers", Phase::FixedUpdate, [](scene::Scene& s, const FrameTime& t) { update_timers(s, static_cast<float>(t.dt)); });
     sim.add_system("gameplay.attributes", Phase::FixedUpdate,
