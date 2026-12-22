@@ -13,6 +13,7 @@ Before substantial engine work, read:
 - [Engine ownership and component research programme](docs/ENGINE_OWNERSHIP_AND_RESEARCH.md)
 - [Engine component inventory and ownership matrix](docs/ENGINE_COMPONENT_MATRIX.md) (first deliverable, 2026-12-19)
 - [Gamut VAST — Virtualized Geometry](docs/VAST.md) (canonical working name and engineering direction; preserve and independently document existing named systems such as A.R.C.)
+- [First-party technology registry](docs/TECHNOLOGY_REGISTRY.md) (canonical names, proposals, scope and evidence; read before naming or renaming systems)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [Third-party software, assets and licensing](docs/THIRD_PARTY_AND_LICENSES.md)
 - [Technology decisions](docs/TECHNOLOGY_DECISIONS.md)
