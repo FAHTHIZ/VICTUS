@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0592: Probe backface weighting and bake probe bounds
+
+**Status:** Accepted (2026-12-22). Extends ADR-0056 and ADR-0133.
+
+**Context.** The baked irradiance probes are capped at 32 x 16 x 32. Over a whole street they stand about 2 m apart, so a lamp outside a house lights the dynamic props inside it. A denser grid around the house alone fixes the spacing, but trilinear interpolation still mixes in probes on the far side of a wall. The normal offset (0.2 x spacing, at most 0.25 m) is smaller than the cell, and probes embedded in a wall are dilated from both sides. In MARY the streetlight leaked through the front wall onto chairs, curtains and door faces.
+
+**Decision.**
+- `victus bake-lighting --probe-bounds x0,y0,z0,x1,y1,z1` sets the probe box (`LightmapSettings::probe_bounds`) instead of using the bounds of the whole baked scene. Outside the box, dynamic objects fall back to the sky ambient, as they already did outside any volume.
+- `pbr.frag` weighs each of the eight corner probes by trilinear x (((dot(dir, n) + 1) / 2)^2 + 0.05), with dir the direction from the shaded point to the probe. This is the smooth backface term from DDGI (Majercik et al. 2019) without its depth (Chebyshev) test, which would need a per-probe distance atlas. The weights are normalised, so the validity mix is unchanged.
+- Medium and higher tiers only: the eight explicit fetches per coefficient (72 instead of 18) replace two hardware-filtered ones. Low keeps the L1 path with 8 fetches.
+
+**Consequences.**
+- A surface facing into a room barely sees probes behind it. Leaks through thin walls drop by roughly the ratio of 1.05 to 0.05 for probes exactly behind it. Probes at grazing angles still count.
+- Without a visibility test, a probe in front of the surface but behind an occluder (for example around a corner) still leaks. A DDGI-style distance atlas is the next step if this matters.
+- The fetch cost applies only to pixels that use probes (non-lightmapped objects), not to lightmapped walls.
+
 ### ADR-0591: Asset labels and saved searches
 
 **Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0589. Closes Studio gap audit E12.
