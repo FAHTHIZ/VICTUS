@@ -467,7 +467,7 @@ TEST_CASE("MIMIC: the GLB carries the model, its expressions and the starter cli
     // and, as glTF requires, the same morph targets.
     const auto& prims = (*doc.find("meshes")).as_array()[0].find("primitives")->as_array();
     REQUIRE(prims.size() == b.parts.size());
-    REQUIRE(prims.size() == 15);
+    REQUIRE(prims.size() == 16);
     const json::Value& prim = prims[0];
     const std::size_t pos = std::size_t(prim.find("attributes")->find("POSITION")->as_number());
     CHECK(doc.find("accessors")->as_array()[pos].find("count")->as_number() == double(b.positions.size()));
@@ -544,11 +544,11 @@ TEST_CASE("MIMIC: eyes are open, rigged to the eye joints, and the lids clear th
         const auto issues = validate(b); // the socket keeps the whole surface closed
         for (const auto& m : issues) MESSAGE(m);
         CHECK(issues.empty());
-        REQUIRE(b.parts.size() == 15);
-        const char* names[] = {"skin",      "eye_socket",  "eye_sclera",  "eye_iris",  "eye_pupil", "eye_cornea", "mouth_bag",  "teeth_upper",
-                               "teeth_lower", "gum_upper", "gum_lower", "tongue",   "eye_lashes", "eye_tearline", "eye_caruncle"};
+        REQUIRE(b.parts.size() == 16);
+        const char* names[] = {"skin",       "eye_socket", "eye_sclera", "eye_iris",   "eye_pupil",    "eye_cornea",   "mouth_bag", "teeth_upper",
+                               "teeth_lower", "gum_upper", "gum_lower",  "tongue",     "eye_lashes", "eye_tearline", "eye_caruncle", "eye_brows"};
         std::uint32_t at = 0;
-        for (std::size_t k = 0; k < 15; ++k) {
+        for (std::size_t k = 0; k < 16; ++k) {
             CHECK(b.parts[k].name == names[k]);
             CHECK(b.parts[k].first_index == at); // contiguous, covering every index once
             CHECK(b.parts[k].index_count % 3 == 0);
@@ -715,7 +715,7 @@ TEST_CASE("MIMIC: the mouth has teeth, gums and a tongue that stay out of the li
     for (const std::uint64_t seed : {0ull, 19ull}) {
         INFO("seed " << seed);
         const Body b = mimic::generate((seed ? mimic::random(seed) : mimic::Design{}).resolve());
-        REQUIRE(b.parts.size() == 15);
+        REQUIRE(b.parts.size() == 16);
         const int head = joint(b, "Head"), jaw = joint(b, "Jaw");
         // Rigid binding: upper teeth/gum to the head, lower teeth/gum and tongue to the jaw.
         for (std::size_t pi = 7; pi < 12; ++pi)
@@ -1606,7 +1606,6 @@ TEST_CASE("MIMIC: tear line and caruncle sit on the eye, clear it and follow the
         const auto [t0, t1] = range(*tear);
         const auto [k0, k1] = range(*car);
         CHECK(t1 + 1 == k0);
-        CHECK(k1 + 1 == b.positions.size());
         CHECK(k1 + 1 - k0 == 2u * 49u);
         Vec3 c[2]{};
         float r[2]{};
@@ -1658,5 +1657,70 @@ TEST_CASE("MIMIC: tear line and caruncle sit on the eye, clear it and follow the
             CHECK(rows > 40);
             CHECK(count(moved, t0, t1, 0.0f, 0.006f) == 0);
         }
+    }
+}
+
+TEST_CASE("MIMIC: eyebrow hairs are planted on the brow skin, lie along it and move with it") {
+    for (const std::uint64_t seed : {0ull, 19ull}) {
+        CAPTURE(seed);
+        const Body b = mimic::generate(seed ? mimic::random(seed).resolve() : mimic::Design{}.resolve());
+        const BodyPart *brows = nullptr, *sclera = nullptr;
+        for (const BodyPart& p : b.parts) {
+            if (p.name == "eye_brows") brows = &p;
+            if (p.name == "eye_sclera") sclera = &p;
+        }
+        REQUIRE(brows);
+        REQUIRE(sclera);
+        CHECK(brows->double_sided);
+        CHECK(brows->index_count == 2u * 650u * 6u * 3u);
+        CHECK(validate(b).empty());
+        std::uint32_t v0 = ~0u, v1 = 0;
+        for (std::uint32_t i = 0; i < brows->index_count; ++i)
+            v0 = std::min(v0, b.indices[brows->first_index + i]), v1 = std::max(v1, b.indices[brows->first_index + i]);
+        CHECK(v1 + 1 == b.positions.size());
+        CHECK(v1 + 1 - v0 == 2u * 650u * 8u);
+        Vec3 eye[2]{};
+        int n[2]{};
+        for (std::uint32_t i = 0; i < sclera->index_count; ++i) {
+            const Vec3 p = b.positions[b.indices[sclera->first_index + i]];
+            eye[p.x >= 0 ? 0 : 1] = eye[p.x >= 0 ? 0 : 1] + p, ++n[p.x >= 0 ? 0 : 1];
+        }
+        eye[0] = eye[0] / float(n[0]), eye[1] = eye[1] / float(n[1]);
+        const float mm = std::abs(eye[0].x - eye[1].x) / 63.0f;
+        // Roots (vertex pairs 0/1 of each hair) sit 8-26 mm above the eye centre, within the arc
+        // from 22 mm medial to 30 mm lateral, and on the skin: the nearest skin vertex within 3 mm.
+        const BodyPart& skin = b.parts[0];
+        std::vector<Vec3> skin_v;
+        for (std::uint32_t i = 0; i < skin.index_count; ++i) skin_v.push_back(b.positions[b.indices[skin.first_index + i]]);
+        int off = 0, far = 0, flat = 0, hairs = 0;
+        for (std::uint32_t v = v0; v + 7 <= v1; v += 8, ++hairs) {
+            const Vec3 r = (b.positions[v] + b.positions[v + 1]) * 0.5f, tip = (b.positions[v + 6] + b.positions[v + 7]) * 0.5f;
+            const int side = r.x >= 0 ? 0 : 1;
+            const float xl = (r.x - eye[side].x) * (side == 0 ? 1.0f : -1.0f) / mm, yl = (r.y - eye[side].y) / mm;
+            off += xl < -22 || xl > 30 || yl < 8 || yl > 26;
+            if (hairs % 25 == 0) {
+                float best = 1e9f;
+                for (const Vec3& s : skin_v) best = std::min(best, math::length(s - r));
+                far += best > 0.003f;
+            }
+            // Hairs lie along the skin: the tip is no more than 3 mm further forward than the root.
+            flat += tip.z - r.z > 0.003f;
+        }
+        CHECK(hairs == 1300);
+        CHECK(off == 0);
+        CHECK(far == 0);
+        CHECK(flat == 0);
+        const std::vector<Expression> ex = expressions(b);
+        const Expression* up = nullptr;
+        for (const Expression& e : ex)
+            if (e.name == "browInnerUp") up = &e;
+        REQUIRE(up);
+        CHECK(std::is_sorted(up->indices.begin(), up->indices.end()));
+        int rows = 0;
+        float rise = 0;
+        for (std::size_t i = 0; i < up->indices.size(); ++i)
+            if (up->indices[i] >= v0) ++rows, rise += up->position_deltas[i].y;
+        CHECK(rows > 500);
+        CHECK(rise > 0); // raising the inner brows lifts the hairs
     }
 }
