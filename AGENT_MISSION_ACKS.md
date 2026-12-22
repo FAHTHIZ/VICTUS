@@ -20,6 +20,11 @@ The coordinator must reconcile this ledger against the actual active-session lis
 - Acknowledged at (UTC): 2026-12-22T11:43:10Z
 - Assigned role: coordinator. The only session that submits Kaggle jobs; owns every workload in the ledger below.
 
+- Session: proposals-review (Perplexity Computer task 34803bdb-2b69-4bad-a696-a295a16ba75d; Dependabot merges, language research)
+- Read commit: 41f975ffe5e25491d0d4737619d89fc126c52dd0
+- Acknowledged at (UTC): 2026-12-22T12:03:50Z
+- Assigned role: review. Not the coordinator and submits no Kaggle jobs. Read-only check at 2026-12-22T12:03:50Z: job 25652169796d556b5a4a77d5 reports RUNNING via GetKernelSessionStatus; GPU quota used 7.1 h of 30 h this week (resets 2026-12-26T00:00Z).
+
 ## How other sessions use the Kaggle credential
 
 The owner stored it in the Perplexity credential vault as "Kaggle API (username + key)" (host www.kaggle.com).
