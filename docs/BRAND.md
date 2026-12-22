@@ -11,15 +11,45 @@ This page describes the Gamut name, mark, colours and how to use them. All brand
 
 ## The mark
 
-The mark is an abstract, faceted glass hexagonal cube with a luminous amber core. Six amber ribbons fold over each other around a dark central cavity, and the cube's glass facets catch the light around them. It contains no letters, initials or glyphs: the mark is a signature, not a letter. The approved reference is the owner-supplied logo sheet, committed as [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png). That sheet is a presentation board; the production files below are the vector masters rebuilt from it.
+The mark is an abstract, faceted glass hexagonal cube with a luminous amber core: amber ribbons fold over each other around a dark central cavity, and the cube's glass facets catch the light around them. It contains no letters, initials or glyphs: the mark is a signature, not a letter. It is the sole identity mark for Gamut.
 
-Every mark file is generated from one geometry in [`tools/brand/gamut_mark.py`](../tools/brand/gamut_mark.py), on a 200 x 200 grid centred at (100, 100):
+The owner-supplied logo sheet, [`docs/branding/GAMUT-LOGO-SHEET.png`](branding/GAMUT-LOGO-SHEET.png) (1536 x 1024), is the single source of truth. The mark is never redrawn or approximated: [`tools/brand/identity_mark.py`](../tools/brand/identity_mark.py) cuts every variant pixel for pixel from the sheet, then only resamples, pads to a square with clear space, or removes the background into an alpha channel. All other files that show the mark (logos, icons, favicons, the Studio start screen, the README hero, the website) embed those exact pixels.
 
-- Outer glass hexagon, circumradius 96; inner glass edge, circumradius 74. The band between them is cut into twelve triangular facets.
-- Amber ribbons between circumradius 58 and the cavity at 30. Each ribbon's inner edge is rotated 22 degrees ahead of its outer edge, which gives the interwoven fold.
-- The cavity is the dark hexagon at the centre.
+<p align="center">
+  <img src="../assets/brand/identity/gamut_identitymark_1024.png" alt="The Gamut identity mark on black" width="260">
+  <img src="../assets/brand/identity/gamut_identitymark_whitebg.png" alt="The Gamut identity mark on white" width="260">
+</p>
 
-Do not alter, recolour, rotate or add effects to the mark, and do not place it inside other shapes or containers except the provided app icons. Edit the script, not the SVGs, then run `python3 tools/brand/gamut_mark.py --png`.
+Usage rules from the sheet:
+
+- Do not alter, recolour or add effects to the mark.
+- Use the provided dark or light variant to suit the background.
+- Keep clear space around the mark; place no text or objects inside it.
+- Do not place the mark inside shapes or containers (the provided app icons are the only exception).
+- Minimum digital size 16 px; 24 px recommended; 32 px and up ideal.
+
+To refresh everything after the sheet changes:
+
+```bash
+python3 tools/brand/identity_mark.py      # cut the mark, variants, icons, favicons, Studio mark from the sheet
+python3 tools/brand/gamut_mark.py --png   # logos, stacked logos, avatar, social preview, website og image
+python3 tools/brand/sheets.py --png       # Vix sheets, Vix lockups, Studio splash, README hero
+python3 tools/brand/embed_icon.py         # default window icon compiled into the player
+```
+
+## Identity files
+
+These are the files listed on the sheet, in [`assets/brand/identity/`](../assets/brand/identity/):
+
+| File | Use |
+|---|---|
+| [`gamut_identitymark_1024.png`](../assets/brand/identity/gamut_identitymark_1024.png), [`.webp`](../assets/brand/identity/gamut_identitymark_1024.webp), [`.svg`](../assets/brand/identity/gamut_identitymark_1024.svg) | Primary mark on black, 1024 x 1024. The SVG wraps the exact raster (no vector redraw) |
+| [`gamut_identitymark_transparent.png`](../assets/brand/identity/gamut_identitymark_transparent.png) | Primary mark with alpha, for dark backgrounds |
+| [`gamut_identitymark_whitebg.png`](../assets/brand/identity/gamut_identitymark_whitebg.png) | The sheet's light-background variant on white |
+| [`gamut_identitymark_light_transparent.png`](../assets/brand/identity/gamut_identitymark_light_transparent.png) | Light-background variant with alpha, for light UIs |
+| [`gamut_identitymark_native.png`](../assets/brand/identity/gamut_identitymark_native.png) | Primary mark at the sheet's native resolution (no resampling) |
+| [`gamut_mark_mono_light.png`](../assets/brand/identity/gamut_mark_mono_light.png), [`gamut_mark_mono_dark.png`](../assets/brand/identity/gamut_mark_mono_dark.png), [`gamut_mark_amber_solid.png`](../assets/brand/identity/gamut_mark_amber_solid.png), [`gamut_mark_outline.png`](../assets/brand/identity/gamut_mark_outline.png) | Mono and special variants |
+| [`gamut_app_icon_light.png`](../assets/brand/identity/gamut_app_icon_light.png), [`gamut_app_icon_dark.png`](../assets/brand/identity/gamut_app_icon_dark.png) | App icons: the mark on a white or ink rounded tile |
 
 ## Files
 
@@ -28,8 +58,8 @@ Do not alter, recolour, rotate or add effects to the mark, and do not place it i
 | [`gamut-logo-light.svg`](../assets/brand/gamut-logo-light.svg) | Mark and wordmark for light backgrounds |
 | [`gamut-logo-dark.svg`](../assets/brand/gamut-logo-dark.svg) | Mark and wordmark for dark backgrounds |
 | [`gamut-mark.svg`](../assets/brand/gamut-mark.svg) | The mark on its own, transparent background |
-| [`gamut-mark-flat.svg`](../assets/brand/gamut-mark-flat.svg) | The mark without the glow filter, for renderers that do not support SVG filters and for small sizes |
-| [`gamut-mark-mono.svg`](../assets/brand/gamut-mark-mono.svg) | Single-colour mark (uses `currentColor`), for print, stamps and one-colour UI |
+| [`gamut-mark-flat.svg`](../assets/brand/gamut-mark-flat.svg) | The mark on its own (same pixels as `gamut-mark.svg`; kept for existing links) |
+| [`gamut-mark-mono.svg`](../assets/brand/gamut-mark-mono.svg) | Mono light variant, for one-colour UI |
 | [`gamut-mark-mono-light.svg`](../assets/brand/gamut-mark-mono-light.svg), [`gamut-mark-mono-dark.svg`](../assets/brand/gamut-mark-mono-dark.svg) | Mono light (paper) and mono dark (ink) variants |
 | [`gamut-mark-amber-solid.svg`](../assets/brand/gamut-mark-amber-solid.svg) | Amber solid variant |
 | [`gamut-mark-outline.svg`](../assets/brand/gamut-mark-outline.svg) | Outline variant |
@@ -37,8 +67,8 @@ Do not alter, recolour, rotate or add effects to the mark, and do not place it i
 | [`gamut-icon-light.svg`](../assets/brand/gamut-icon-light.svg) | App icon on a white rounded square |
 | [`gamut-icon.svg`](../assets/brand/gamut-icon.svg) | App icon: the mark on an ink rounded square |
 | [`gamut-avatar.svg`](../assets/brand/gamut-avatar.svg) | Full-bleed square for avatars that get cropped to a circle (GitHub, social accounts) |
-| [`favicon.svg`](../assets/brand/favicon.svg), [`favicon.ico`](../assets/brand/favicon.ico) | Browser tab icon; the mark is cropped tighter so the steps survive at 16 px |
-| [`social-preview.svg`](../assets/brand/social-preview.svg), [`social-preview.png`](../assets/brand/social-preview.png) | 1280 x 640 repository social preview. Its text uses system sans fonts, so ship the PNG |
+| [`favicon.svg`](../assets/brand/favicon.svg), [`favicon.ico`](../assets/brand/favicon.ico) | Browser tab icon: the dark app icon, so it reads on light and dark browser chrome |
+| [`social-preview.svg`](../assets/brand/social-preview.svg), [`social-preview.png`](../assets/brand/social-preview.png) | 1280 x 640 repository social preview (also the website's `og.jpg`). Its text uses system sans fonts, so ship the PNG |
 | [`gamut-logo-stacked-light.svg`](../assets/brand/gamut-logo-stacked-light.svg), [`gamut-logo-stacked-dark.svg`](../assets/brand/gamut-logo-stacked-dark.svg) | Stacked logo: the mark centred over the wordmark, for square spaces (stickers, title cards, booth panels) |
 | [`gamut-vix-lockup-light.svg`](../assets/brand/gamut-vix-lockup-light.svg), [`gamut-vix-lockup-dark.svg`](../assets/brand/gamut-vix-lockup-dark.svg) | Vix beside the logo, separated by a rule. The only approved way to show Vix and the logo together |
 | [`readme-hero.svg`](../assets/brand/readme-hero.svg) | README banner (1280 x 420): logo, one line of copy and Vix waving, on an ink panel so it reads in GitHub light and dark themes |
@@ -46,15 +76,7 @@ Do not alter, recolour, rotate or add effects to the mark, and do not place it i
 | [`vix/`](../assets/brand/vix/) | Vix, the mascot: views, poses, small variant, character sheet and do/don't panel (see below) |
 | [`png/`](../assets/brand/png/) | Rendered PNGs: icon at 1024, 512 and 192 px, avatar at 512 px, Apple touch icon at 180 px, both logos, both stacked logos, both Vix lockups, the README hero, the Studio splash, Vix at 512 px, the small Vix at 64 px, the character sheet and the do/don't panel |
 
-The same files are used by the website (`website/assets/img/gamut-mark.svg`, `website/assets/img/favicon.svg`, `website/assets/img/og.jpg`) and by the Studio start screen (`editor/data/brand/gamut_mark.png`, embedded at build time). When the mark changes, re-render those copies from `assets/brand/`:
-
-```bash
-rsvg-convert -w 1280 -h 640 assets/brand/social-preview.svg -o assets/brand/social-preview.png
-rsvg-convert -w 1024 assets/brand/gamut-icon.svg -o assets/brand/png/gamut-icon-1024.png
-cp assets/brand/gamut-mark.svg assets/brand/favicon.svg website/assets/img/
-```
-
-`editor/data/brand/gamut_mark.png` is the mark rendered 150 px wide and centred on a transparent 160 x 160 canvas.
+The same files are used by the website (`website/assets/img/gamut-mark.svg`, `gamut-mark.png`, `favicon.svg`, `og.jpg`), by the Studio start screen (`editor/data/brand/gamut_mark.png`, 256 px, embedded at build time), by the player's default window icon (`engine/player/src/gamut_icon_png.inc`) and by the Windows executables (`assets/brand/gamut.ico`). The scripts above write all of them.
 
 Vix, the lockups, the splash and the README hero are generated by two scripts, so the character stays consistent across every file. Edit the scripts, not the SVGs, then re-render and copy Vix to the docs and the website:
 
