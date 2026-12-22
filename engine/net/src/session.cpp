@@ -2125,11 +2125,11 @@ struct NetClient::Impl {
     // A character left this client's relevancy (ADR-0703): like a despawn, but its id comes back.
     void handle_cull(ByteReader& r) {
         const auto net_id = static_cast<std::uint32_t>(r.varuint());
-        const std::uint32_t seq = r.u32();
+        const std::uint32_t cull_seq = r.u32();
         if (!r.done() || net_id == 0) return;
-        culled_at[net_id] = seq;
+        culled_at[net_id] = cull_seq;
         for (auto& [s, v] : views)
-            if (s <= seq) v.erase(std::remove_if(v.begin(), v.end(), [&](const auto& e) { return e.first == net_id; }), v.end());
+            if (s <= cull_seq) v.erase(std::remove_if(v.begin(), v.end(), [&](const auto& e) { return e.first == net_id; }), v.end());
         const auto it = entities.find(net_id);
         if (it == entities.end() || it->second.local) return; // never our own
         for (auto& c : roster)
