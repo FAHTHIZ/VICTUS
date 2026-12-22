@@ -10,6 +10,7 @@
 
 #include "gamut/core/fs.hpp"
 #include "gamut/core/json.hpp"
+#include "gamut/project/ci.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -286,6 +287,22 @@ void Editor::draw_version_control_panel() {
     }
     kit::tooltip("Registers `gamut merge` for this clone so two people's edits to one scene merge object by object (ADR-0578). "
                  "Each clone runs this once.");
+    ImGui::SameLine();
+    if (ImGui::Button("Add CI Workflow")) {
+        // ADR-0604: the same file as `gamut ci`; an existing workflow is kept.
+        project::CiOptions o;
+        o.artifact = project::ci_artifact_name(project_->settings().name);
+        auto w = project::write_ci_recipe(project_->root(), o);
+        vcs_message_is_error_ = !w;
+        vcs_message_ = !w           ? w.error().message
+                       : w->written ? std::format("Wrote {}: every push checks, simulates, replays tests/*.vcapture and exports the game. "
+                                                  "Commit it to turn it on.",
+                                                  w->file.string())
+                                    : std::format("{} already exists; `gamut ci --force` replaces it.", w->file.string());
+        (void)vcs_refresh();
+    }
+    kit::tooltip("Writes .github/workflows/gamut.yml: GitHub Actions builds Gamut, then imports, checks, simulates, replays recorded "
+                 "sessions and exports the game on every push (ADR-0604). For GitLab, run `gamut ci <project> --provider gitlab`.");
     message();
     ImGui::Separator();
 

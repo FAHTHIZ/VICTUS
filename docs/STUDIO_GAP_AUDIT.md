@@ -173,7 +173,7 @@ How to read the tables:
 | P3 | Export for other OSes from one machine | Yes (with modules) | Partial | Yes | **Missing** (KNOWN_LIMITATIONS Packaging row; `export_dialog.cpp` "For other systems, export on that system") | P2 | L |
 | P4 | Content bundles, DLC and patches | Yes ([Addressables](https://docs.unity3d.com/Packages/com.unity.addressables@2.3/manual/index.html)) | Yes | Yes (PCK patches) | **Missing.** One signed `.vpak` per export; "no patching" (KNOWN_LIMITATIONS Packaging row) | P2 | L |
 | P5 | OS code signing and installers | Partial | Yes | Partial | **Missing** (KNOWN_LIMITATIONS Packaging row) | P2 | M |
-| P6 | CI recipe for game projects (check, test, export headless) | Yes | Yes | Yes | **Partial.** Headless `gamut check` and `gamut export` exist; a ready-made workflow for user projects was not found (not verified in templates) | P2 | S |
+| P6 | CI recipe for game projects (check, test, export headless) | Yes | Yes | Yes | **Done.** `gamut ci <project>` and Version Control > Add CI Workflow write a GitHub Actions (or `--provider gitlab`) workflow that builds Gamut at a pinned ref, then imports, checks, simulates, replays `tests/*.vcapture` and exports, uploading the game (`engine/project/src/ci.cpp`, ADR-0604) | P2 | S |
 | — | Already in Gamut | | Yes ([Data Validation](https://dev.epicgames.com/documentation/en-us/unreal-engine/data-validation-in-unreal-engine)) | | Validated, reproducible, optionally signed packs; per-target texture profiles (`engine/assets/include/gamut/assets/export_profile.hpp`); Problems panel (`editor/src/problems.cpp`); texture preview "as shipped" (`editor/src/panels.cpp:902`) | | |
 
 ### Version control and collaboration

@@ -41,6 +41,7 @@
 #include "gamut/plugin/plugin.hpp"
 #include "gamut/project/project.hpp"
 #include "gamut/project/characters.hpp"
+#include "gamut/project/ci.hpp"
 #include "gamut/project/vcs.hpp"
 #include "gamut/scene/merge.hpp"
 #include "gamut/core/process.hpp"
@@ -139,6 +140,7 @@ constexpr const char* kUsage =
     "  photo <image> --out MODEL.glb [--resolution N] [--width M] [--inflation X] [--detail M] [--unlit] ...  3D model from one photo (ADR-0264)\n"
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
+    "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow (ADR-0604)\n"
     "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files (ADR-0578)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
@@ -2519,6 +2521,44 @@ int cmd_debug_adapter(const std::vector<std::string>& a) {
 // `gamut merge` (ADR-0578): three-way merge of Gamut JSON documents, usable as a git merge
 // driver. Exit 0 when clean, 1 with conflicts (merged file written, ours kept at each conflict
 // unless --prefer theirs), 2 when the inputs cannot be merged structurally.
+// `gamut ci` (ADR-0604): a ready-made workflow that checks, simulates, replays and exports the game.
+int cmd_ci(const std::vector<std::string>& a) {
+    cli::Parser p("gamut ci", "Write a CI workflow that builds Gamut and checks, simulates, replays and exports this game");
+    p.positional("project", "project folder", true)
+        .option("provider", "github (.github/workflows/gamut.yml) or gitlab (.gitlab-ci.yml)", "github")
+        .option("engine-repo", "Gamut repository to build the tool from", "https://github.com/FAHTHIZ/gamut.git")
+        .option("engine-ref", "Gamut commit, tag or branch (pin a commit so builds repeat)", "main")
+        .option("frames", "headless gameplay frames for `gamut simulate` (0 skips it)", "600")
+        .option("artifact", "export folder and artifact name (default: from the project name)")
+        .flag("no-export", "check and simulate only")
+        .flag("force", "replace an existing workflow file")
+        .flag("print", "print the workflow instead of writing it");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    auto provider = project::parse_ci_provider(p.get("provider"));
+    if (!provider) return error(provider.error().message);
+    project::CiOptions o;
+    o.provider = *provider;
+    o.engine_repo = p.get("engine-repo");
+    o.engine_ref = p.get("engine-ref");
+    o.simulate_frames = static_cast<int>(p.get_number("frames", 600));
+    o.export_game = !p.has("no-export");
+    if (p.has("artifact")) o.artifact = p.get("artifact");
+    else if (auto proj = project::Project::open(p.get("project"))) o.artifact = project::ci_artifact_name(proj->settings().name);
+    if (p.has("print")) {
+        auto t = project::ci_recipe_text(o);
+        if (!t) return error(t.error().message);
+        return std::printf("%s", t->c_str()), 0;
+    }
+    auto w = project::write_ci_recipe(p.get("project"), o, p.has("force"));
+    if (!w) return error(w.error().message);
+    if (!w->written) return error(w->file.string() + " already exists (--force replaces it)");
+    std::printf("wrote %s\nproject folder in the repository: %s\nengine: %s at %s\n", w->file.string().c_str(), w->project_dir.c_str(),
+                o.engine_repo.c_str(), o.engine_ref.c_str());
+    if (!w->in_git) std::printf("note: not inside a git repository; the workflow assumes the project is the repository root\n");
+    return 0;
+}
+
 int cmd_merge_install(const std::vector<std::string>& a) {
     cli::Parser p("gamut merge install", "Route Gamut files to `gamut merge` in this project's git repository");
     p.positional("project", "project folder (default: current folder)");
@@ -2662,6 +2702,7 @@ int main(int argc, char** argv) {
     if (cmd == "library") return cmd_library(args);
     if (cmd == "crash-test") return cmd_crash_test(args);
     if (cmd == "merge") return cmd_merge(args);
+    if (cmd == "ci") return cmd_ci(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "body") return cmd_body(args);
