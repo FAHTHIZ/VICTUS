@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC material review (ADR-0613): generates a MIMIC body, bakes its materials and renders a
+// textured, normal-mapped, lit image (perspective software rasteriser, GGX specular, wrapped
+// diffuse) so skin, eye and mouth materials can be judged without the editor.
+//
+//   mimic_look OUT.ppm [seed=N] [tone=F] [warmth=F] [freckles=F] [size=2048] [yaw=DEG]
+//                      [dist=M] [expr=name:w,...] [maps=DIR]
+//
+// `maps=DIR` also writes the baked textures there as PPM. Not part of the build; compile with
+//   g++ -std=c++23 -O2 -pthread -Iengine/anatomy/include -Iengine/core/include -I<build>/engine/core/include \
+//       tools/anatomy/review/mimic_look.cpp <build>/engine/anatomy/libgamut_anatomy.a <build>/engine/core/libgamut_core.a
+#include "gamut/anatomy/anatomy.hpp"
+#include "gamut/anatomy/mimic.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace gamut;
+using namespace gamut::anatomy;
+using math::Vec3;
+
+namespace {
+
+void write_ppm(const std::string& path, int w, int h, const std::vector<std::uint8_t>& rgb, int channels) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; ++i) std::fwrite(&rgb[std::size_t(i * channels)], 1, 3, f);
+    std::fclose(f);
+}
+
+float s2l(std::uint8_t c) {
+    const float x = float(c) / 255.0f;
+    return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+}
+
+struct Tex {
+    const Texture* t{nullptr};
+    // Bilinear sample, returns 4 channels (raw 0..1).
+    std::array<float, 4> at(float u, float v) const {
+        const float x = u * float(t->width) - 0.5f, y = v * float(t->height) - 0.5f;
+        const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+        const float fx = x - float(x0), fy = y - float(y0);
+        std::array<float, 4> r{};
+        for (int k = 0; k < 4; ++k) {
+            const int xx = std::clamp(x0 + (k & 1), 0, int(t->width) - 1), yy = std::clamp(y0 + (k >> 1), 0, int(t->height) - 1);
+            const float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
+            const std::uint8_t* p = &t->rgba[(std::size_t(yy) * t->width + std::size_t(xx)) * 4];
+            for (int c = 0; c < 4; ++c) r[std::size_t(c)] += w * float(p[c]) / 255.0f;
+        }
+        return r;
+    }
+};
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) return std::fprintf(stderr, "usage: mimic_look OUT.ppm [key=value...]\n"), 2;
+    const std::string out = argv[1];
+    mimic::SkinLook look;
+    mimic::BakeOptions opt;
+    float yaw = 0, dist = 0.55f, pitch = 0;
+    std::string exprs, maps;
+    std::uint64_t seed = 0;
+    int W = 640, H = 800;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        const auto e = a.find('=');
+        const std::string k = a.substr(0, e), v = e == std::string::npos ? "" : a.substr(e + 1);
+        const float f = std::strtof(v.c_str(), nullptr);
+        if (k == "seed") seed = std::strtoull(v.c_str(), nullptr, 10);
+        else if (k == "tone") look.tone = f;
+        else if (k == "warmth") look.warmth = f;
+        else if (k == "freckles") look.freckles = f;
+        else if (k == "flush") look.flush = f;
+        else if (k == "size") opt.skin_size = std::uint32_t(f);
+        else if (k == "yaw") yaw = f;
+        else if (k == "pitch") pitch = f;
+        else if (k == "dist") dist = f;
+        else if (k == "expr") exprs = v;
+        else if (k == "maps") maps = v;
+        else if (k == "w") W = int(f);
+        else if (k == "h") H = int(f);
+        else return std::fprintf(stderr, "unknown option %s\n", k.c_str()), 2;
+    }
+    mimic::Design d = seed ? mimic::random(seed) : mimic::Design{};
+    Body body = mimic::generate(d.resolve());
+    if (!exprs.empty()) {
+        const std::vector<Expression> ex = expressions(body);
+        std::size_t at = 0;
+        while (at < exprs.size()) {
+            const std::size_t comma = std::min(exprs.find(',', at), exprs.size());
+            const std::string kv = exprs.substr(at, comma - at);
+            const auto c = kv.find(':');
+            const float w = c == std::string::npos ? 1.0f : std::strtof(kv.c_str() + c + 1, nullptr);
+            for (const Expression& x : ex)
+                if (x.name == kv.substr(0, c))
+                    for (std::size_t i = 0; i < x.indices.size(); ++i) {
+                        body.positions[x.indices[i]] = body.positions[x.indices[i]] + x.position_deltas[i] * w;
+                        body.normals[x.indices[i]] = math::normalize(body.normals[x.indices[i]] + x.normal_deltas[i] * w);
+                    }
+            at = comma + 1;
+        }
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    if (!mimic::bake_materials(body, look, opt)) return std::fprintf(stderr, "bake failed\n"), 1;
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(stderr, "bake %.0f ms (%u px)\n", ms, opt.skin_size);
+    if (!maps.empty())
+        for (const Texture& t : body.textures) write_ppm(maps + "/" + t.name + ".ppm", int(t.width), int(t.height), t.rgba, 4);
+
+    // Camera: orbit the face centre (between the eyes, a little lower).
+    Vec3 eyes{};
+    int ne = 0;
+    for (const BodyPart& p : body.parts)
+        if (p.name == "eye_sclera")
+            for (std::uint32_t i = 0; i < p.index_count; ++i) eyes = eyes + body.positions[body.indices[p.first_index + i]], ++ne;
+    const Vec3 target = eyes / float(std::max(ne, 1)) + Vec3{0, -0.03f, 0};
+    const float ya = yaw * 3.14159265f / 180.0f, pa = pitch * 3.14159265f / 180.0f;
+    const Vec3 fwd = math::normalize(Vec3{-std::sin(ya) * std::cos(pa), -std::sin(pa), -std::cos(ya) * std::cos(pa)});
+    const Vec3 eye = target - fwd * dist;
+    const Vec3 right = math::normalize(math::cross(fwd, Vec3{0, 1, 0})), up = math::cross(right, fwd);
+    const float focal = 1.0f / std::tan(0.5f * 24.0f * 3.14159265f / 180.0f); // 24 degree vertical fov
+    std::vector<float> depth(std::size_t(W * H), 1e9f);
+    std::vector<Vec3> col(std::size_t(W * H), Vec3{0.08f, 0.085f, 0.09f});
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) col[std::size_t(y * W + x)] = Vec3{0.10f, 0.105f, 0.11f} * (1.0f - 0.5f * float(y) / float(H));
+    const Vec3 key = math::normalize(Vec3{0.55f, 0.55f, 0.65f}), fill = math::normalize(Vec3{-0.7f, 0.1f, 0.5f}),
+               rim = math::normalize(Vec3{-0.3f, 0.4f, -0.9f});
+    const auto project = [&](Vec3 p, float& sx, float& sy, float& z) {
+        const Vec3 r = p - eye;
+        z = math::dot(r, fwd);
+        sx = float(W) * 0.5f + math::dot(r, right) / z * focal * float(H) * 0.5f;
+        sy = float(H) * 0.5f - math::dot(r, up) / z * focal * float(H) * 0.5f;
+    };
+    for (const BodyPart& part : body.parts) {
+        if (part.name == "eye_cornea") continue; // drawn as a highlight-only layer would need blending
+        const Tex tc{part.base_color_texture >= 0 ? &body.textures[std::size_t(part.base_color_texture)] : nullptr};
+        const Tex tn{part.normal_texture >= 0 ? &body.textures[std::size_t(part.normal_texture)] : nullptr};
+        const Tex to{part.orm_texture >= 0 ? &body.textures[std::size_t(part.orm_texture)] : nullptr};
+        const bool skin = part.name == "skin";
+        for (std::uint32_t t = 0; t + 2 < part.index_count; t += 3) {
+            const std::uint32_t id[3] = {body.indices[part.first_index + t], body.indices[part.first_index + t + 1], body.indices[part.first_index + t + 2]};
+            float sx[3], sy[3], sz[3];
+            for (int k = 0; k < 3; ++k) project(body.positions[id[k]], sx[k], sy[k], sz[k]);
+            if (sz[0] < 0.05f || sz[1] < 0.05f || sz[2] < 0.05f) continue;
+            const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+            if (std::abs(area) < 1e-8f) continue;
+            const Vec3 P0 = body.positions[id[0]], e1 = body.positions[id[1]] - P0, e2 = body.positions[id[2]] - P0;
+            const auto& U0 = body.uvs[id[0]];
+            const float du1 = body.uvs[id[1]][0] - U0[0], dv1 = body.uvs[id[1]][1] - U0[1], du2 = body.uvs[id[2]][0] - U0[0], dv2 = body.uvs[id[2]][1] - U0[1];
+            const float det = du1 * dv2 - du2 * dv1;
+            const Vec3 dPdu = std::abs(det) > 1e-12f ? (e1 * dv2 - e2 * dv1) / det : Vec3{1, 0, 0};
+            const Vec3 dPdv = std::abs(det) > 1e-12f ? (e2 * du1 - e1 * du2) / det : Vec3{0, 1, 0};
+            const int x0 = std::max(0, int(std::min({sx[0], sx[1], sx[2]}))), x1 = std::min(W - 1, int(std::max({sx[0], sx[1], sx[2]})) + 1);
+            const int y0 = std::max(0, int(std::min({sy[0], sy[1], sy[2]}))), y1 = std::min(H - 1, int(std::max({sy[0], sy[1], sy[2]})) + 1);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+                    float b0 = ((sx[1] - px) * (sy[2] - py) - (sx[2] - px) * (sy[1] - py)) / area;
+                    float b1 = ((sx[2] - px) * (sy[0] - py) - (sx[0] - px) * (sy[2] - py)) / area;
+                    float b2 = 1 - b0 - b1;
+                    if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+                    // Perspective-correct weights.
+                    float w0 = b0 / sz[0], w1 = b1 / sz[1], w2 = b2 / sz[2];
+                    const float ws = w0 + w1 + w2;
+                    w0 /= ws, w1 /= ws, w2 /= ws;
+                    const float z = 1.0f / ws;
+                    float& zb = depth[std::size_t(y * W + x)];
+                    if (z >= zb) continue;
+                    Vec3 n = math::normalize(body.normals[id[0]] * w0 + body.normals[id[1]] * w1 + body.normals[id[2]] * w2);
+                    const Vec3 p = body.positions[id[0]] * w0 + body.positions[id[1]] * w1 + body.positions[id[2]] * w2;
+                    const float u = body.uvs[id[0]][0] * w0 + body.uvs[id[1]][0] * w1 + body.uvs[id[2]][0] * w2;
+                    const float v = body.uvs[id[0]][1] * w0 + body.uvs[id[1]][1] * w1 + body.uvs[id[2]][1] * w2;
+                    Vec3 alb{part.base_color[0], part.base_color[1], part.base_color[2]};
+                    if (tc.t) {
+                        const auto c = tc.at(u, v);
+                        alb = Vec3{s2l(std::uint8_t(c[0] * 255)), s2l(std::uint8_t(c[1] * 255)), s2l(std::uint8_t(c[2] * 255))};
+                    }
+                    float rough = part.roughness, ao = 1;
+                    if (to.t) {
+                        const auto o = to.at(u, v);
+                        ao = o[0], rough = o[1];
+                    }
+                    if (tn.t) {
+                        const auto m = tn.at(u, v);
+                        const Vec3 T = math::normalize(dPdu - n * math::dot(n, dPdu));
+                        Vec3 B = math::cross(n, T);
+                        if (math::dot(B, dPdv) > 0) B = B * -1.0f;
+                        n = math::normalize(T * (2 * m[0] - 1) + B * (2 * m[1] - 1) + n * (2 * m[2] - 1));
+                    }
+                    const Vec3 V = math::normalize(eye - p);
+                    if (math::dot(n, V) < 0 && !skin) n = n * -1.0f;
+                    Vec3 c{};
+                    const auto light = [&](Vec3 L, Vec3 rad) {
+                        const float nl = math::dot(n, L);
+                        // Wrapped diffuse with a red-shifted wrap for skin (cheap subsurface look).
+                        Vec3 diff;
+                        if (skin) {
+                            const float wr = 0.45f, wg = 0.22f, wb = 0.16f;
+                            diff = Vec3{std::max(0.0f, (nl + wr) / (1 + wr)), std::max(0.0f, (nl + wg) / (1 + wg)), std::max(0.0f, (nl + wb) / (1 + wb))};
+                        } else {
+                            const float d = std::max(0.0f, nl);
+                            diff = Vec3{d, d, d};
+                        }
+                        Vec3 r{alb.x * diff.x * rad.x, alb.y * diff.y * rad.y, alb.z * diff.z * rad.z};
+                        if (nl > 0) {
+                            const Vec3 Hh = math::normalize(L + V);
+                            const float a = std::max(0.02f, rough * rough), a2 = a * a;
+                            const float nh = std::max(0.0f, math::dot(n, Hh)), nv = std::max(1e-3f, math::dot(n, V));
+                            const float dd = nh * nh * (a2 - 1) + 1;
+                            const float D = a2 / (3.14159f * dd * dd);
+                            const float k = a * 0.5f;
+                            const float G = nl / (nl * (1 - k) + k) * nv / (nv * (1 - k) + k);
+                            const float F = 0.028f + (1 - 0.028f) * std::pow(1 - std::max(0.0f, math::dot(Hh, V)), 5.0f);
+                            const float spec = D * G * F / (4 * nl * nv) * nl;
+                            r = r + rad * (spec * 0.9f);
+                        }
+                        return r;
+                    };
+                    c = light(key, Vec3{2.6f, 2.5f, 2.35f}) + light(fill, Vec3{0.55f, 0.6f, 0.7f}) + light(rim, Vec3{0.9f, 0.9f, 1.0f});
+                    c = c + alb * 0.12f * ao;
+                    c = c * ao;
+                    zb = z;
+                    col[std::size_t(y * W + x)] = c;
+                }
+        }
+    }
+    std::vector<std::uint8_t> rgb(std::size_t(W * H * 3));
+    for (std::size_t i = 0; i < col.size(); ++i) {
+        const Vec3 c = col[i];
+        const float ch[3] = {c.x, c.y, c.z};
+        for (int k = 0; k < 3; ++k) {
+            float x = ch[k] / (1 + ch[k] * 0.35f); // soft tone map
+            x = x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1 / 2.4f) - 0.055f;
+            rgb[i * 3 + std::size_t(k)] = std::uint8_t(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f);
+        }
+    }
+    write_ppm(out, W, H, rgb, 3);
+    return 0;
+}

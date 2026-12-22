@@ -231,7 +231,7 @@ Design notes from the M3 survey (2026-12-22):
 - [ ] Sparse expression evaluation of all 52 ARKit channels < 1 ms per frame on CPU.
 
 ### M5. Materials
-- [ ] Skin material profile with procedurally generated base colour (tone, melanin/haemoglobin
+- [x] Skin material profile with procedurally generated base colour (tone, melanin/haemoglobin
       variation, lips, cheeks), normal (pores) and roughness maps in the MHR UV layout.
 - [ ] Eye (cornea/iris/sclera), teeth, gum, tongue and lash material profiles exported in glTF
       (with KHR extensions where the importer supports them).
@@ -336,3 +336,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   pass had 3-20 % of gum vertices in flesh on jaw shapes; the cavity's cheek wall now has four
   conformed vestibule rings. 39 anatomy cases pass (833,026 assertions). Generation 8.5 ms,
   43 expressions 229 ms (was 5.3 / 120 on this run). `render.py` gained `cut_x` (sagittal sections).
+- 2026-12-23: M5 part 1 (ADR-0613): `mimic::bake_materials` bakes skin colour, tangent-space pore
+  normal and ORM maps (tone bands after Humanoit, flush, lips, under-eye, freckles, painted brows)
+  and an iris/sclera map; `write_glb` embeds PNG textures; `gamut body --textures/--look`;
+  `mimic_look` textured review renderer. 40 anatomy cases, 833,072 assertions green. Next: teeth,
+  gum, tongue and socket maps, then M3 lashes/tear line.

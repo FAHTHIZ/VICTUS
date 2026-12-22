@@ -1354,3 +1354,141 @@ TEST_CASE("MIMIC: generation and expressions fit the interactive budget") {
     CHECK(expr_ms < 400.0);
 #endif
 }
+
+TEST_CASE("MIMIC: baked materials texture the skin and eyes and embed in the GLB") {
+    Body b = mimic::generate(mimic::Design{}.resolve());
+    mimic::BakeOptions small;
+    small.skin_size = 512;
+    small.eye_size = 128;
+    // Rejects bad sizes and non-MIMIC bodies, leaving the body untouched.
+    mimic::BakeOptions bad = small;
+    bad.skin_size = 500;
+    CHECK_FALSE(mimic::bake_materials(b, {}, bad));
+    CHECK(b.textures.empty());
+    Body mannequin = generate(find_preset("average_female")->params);
+    CHECK_FALSE(mimic::bake_materials(mannequin, {}, small));
+
+    REQUIRE(mimic::bake_materials(b, {}, small));
+    REQUIRE(b.textures.size() == 4);
+    for (const Texture& t : b.textures) CHECK(t.rgba.size() == std::size_t(t.width) * t.height * 4);
+    CHECK(b.textures[0].width == 512);
+    CHECK(b.textures[3].width == 128);
+    const BodyPart& skin = b.parts[0];
+    CHECK(skin.base_color_texture == 0);
+    CHECK(skin.normal_texture == 1);
+    CHECK(skin.orm_texture == 2);
+    int eye_parts = 0;
+    for (const BodyPart& p : b.parts)
+        if (p.name == "eye_iris" || p.name == "eye_sclera") eye_parts += p.base_color_texture == 3;
+    CHECK(eye_parts == 2);
+
+    // Every skin texel the triangles touch is filled (no black holes in the atlas): sample at
+    // each skin vertex's UV.
+    const Texture& col = b.textures[0];
+    const auto texel = [&](const Texture& t, std::array<float, 2> uv) {
+        const std::uint32_t x = std::min(t.width - 1, std::uint32_t(uv[0] * float(t.width)));
+        const std::uint32_t y = std::min(t.height - 1, std::uint32_t(uv[1] * float(t.height)));
+        const std::uint8_t* p = &t.rgba[(std::size_t(y) * t.width + x) * 4];
+        return std::array<int, 4>{p[0], p[1], p[2], p[3]};
+    };
+    int black = 0, checked = 0;
+    for (std::uint32_t i = 0; i < skin.index_count; i += 97) {
+        const auto c = texel(col, b.uvs[b.indices[skin.first_index + i]]);
+        black += c[0] + c[1] + c[2] < 30;
+        ++checked;
+    }
+    CHECK(black == 0);
+    CHECK(checked > 500);
+
+    // Lips are redder than the forehead: compare red/green at the mouth rim with a skin point
+    // well above the eyes near the midline.
+    const BodyPart* bag = nullptr;
+    const BodyPart* sclera = nullptr;
+    for (const BodyPart& p : b.parts) {
+        if (p.name == "mouth_bag") bag = &p;
+        if (p.name == "eye_sclera") sclera = &p;
+    }
+    REQUIRE(bag);
+    REQUIRE(sclera);
+    float eye_y = -1e9f;
+    for (std::uint32_t i = 0; i < sclera->index_count; ++i) eye_y = std::max(eye_y, b.positions[b.indices[sclera->first_index + i]].y);
+    std::vector<std::uint8_t> is_skin(b.positions.size(), 0);
+    for (std::uint32_t i = 0; i < skin.index_count; ++i) is_skin[b.indices[skin.first_index + i]] = 1;
+    double lip_ratio = 0;
+    int lip_n = 0;
+    for (std::uint32_t i = 0; i < bag->index_count; ++i) {
+        const std::uint32_t v = b.indices[bag->first_index + i];
+        if (!is_skin[v]) continue;
+        const auto c = texel(col, b.uvs[v]);
+        lip_ratio += double(c[0]) / std::max(1, c[1]);
+        ++lip_n;
+    }
+    REQUIRE(lip_n > 8);
+    lip_ratio /= lip_n;
+    double brow_ratio = 0;
+    int brow_n = 0;
+    for (std::size_t v = 0; v < b.positions.size(); ++v) {
+        const Vec3 p = b.positions[v];
+        if (!is_skin[v] || std::abs(p.x) > 0.01f || p.y < eye_y + 0.045f || p.y > eye_y + 0.06f || b.normals[v].z < 0.5f) continue;
+        const auto c = texel(col, b.uvs[v]);
+        brow_ratio += double(c[0]) / std::max(1, c[1]);
+        ++brow_n;
+    }
+    REQUIRE(brow_n > 0);
+    brow_ratio /= brow_n;
+    CHECK(lip_ratio > brow_ratio * 1.12);
+
+    // Normal map is a valid tangent-space map (z up, near-flat on average).
+    const Texture& nrm = b.textures[1];
+    double nz = 0;
+    for (std::size_t i = 0; i < nrm.rgba.size(); i += 4) nz += nrm.rgba[i + 2];
+    CHECK(nz / double(nrm.rgba.size() / 4) > 240);
+
+    // Deterministic for the same look; a different seed changes the pattern.
+    Body b2 = mimic::generate(mimic::Design{}.resolve());
+    REQUIRE(mimic::bake_materials(b2, {}, small));
+    CHECK(b2.textures[0].rgba == b.textures[0].rgba);
+    CHECK(b2.textures[1].rgba == b.textures[1].rgba);
+    mimic::SkinLook other;
+    other.seed = 7;
+    REQUIRE(mimic::bake_materials(b2, other, small));
+    CHECK(b2.textures[1].rgba != b.textures[1].rgba);
+    // A deeper tone is darker overall.
+    mimic::SkinLook deep;
+    deep.tone = 0.8f;
+    REQUIRE(mimic::bake_materials(b2, deep, small));
+    const auto mean = [](const Texture& t) {
+        double s = 0;
+        for (std::size_t i = 0; i < t.rgba.size(); i += 4) s += t.rgba[i] + t.rgba[i + 1] + t.rgba[i + 2];
+        return s;
+    };
+    CHECK(mean(b2.textures[0]) < 0.7 * mean(b.textures[0]));
+
+    // GLB: images, textures and material slots, PNG payloads, skin factor left white.
+    const std::vector<std::uint8_t> glb = write_glb(b, "Tex", {}, {0.62f, 0.60f, 0.58f}, false, {}, false);
+    std::uint32_t jl = 0;
+    std::memcpy(&jl, glb.data() + 12, 4);
+    const auto doc = json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl));
+    REQUIRE(doc);
+    const json::Value* images = doc->find("images");
+    REQUIRE(images);
+    REQUIRE(images->as_array().size() == 4);
+    const std::uint8_t* bin = glb.data() + 20 + jl + 8;
+    const json::Value* views = doc->find("bufferViews");
+    REQUIRE(views);
+    for (const json::Value& img : images->as_array()) {
+        const json::Value& view = views->as_array()[std::size_t(img.find("bufferView")->as_int())];
+        const std::size_t off = std::size_t(view.find("byteOffset")->as_int());
+        CHECK(std::memcmp(bin + off, "\x89PNG", 4) == 0);
+    }
+    REQUIRE(doc->find("textures"));
+    CHECK(doc->find("textures")->as_array().size() == 4);
+    const json::Value& m0 = doc->find("materials")->as_array()[0];
+    const json::Value* pbr = m0.find("pbrMetallicRoughness");
+    REQUIRE(pbr);
+    CHECK(pbr->find("baseColorTexture"));
+    CHECK(pbr->find("metallicRoughnessTexture"));
+    CHECK(m0.find("normalTexture"));
+    CHECK(m0.find("occlusionTexture"));
+    CHECK(pbr->find("baseColorFactor")->as_array()[0].as_float() == doctest::Approx(1.0f));
+}

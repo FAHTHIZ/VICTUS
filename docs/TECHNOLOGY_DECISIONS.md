@@ -6699,6 +6699,24 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Every MIMIC body gains 7,825 vertices and 15,526 triangles (29,528 and 56,748) and six parts (twelve). The CLI CTests' triangle counts change. Expressions remain linear morph targets: conformance holds at full weight; `jawOpen` + `mouthClose` together can push the lower lip a few millimetres into the lower gum. The tongue does not move yet (tongueOut is M4); materials are flat colours until M5; no saliva or teeth occlusion shading yet.
 
+### ADR-0613: MIMIC materials, part 1: procedural skin and eye textures
+
+**Status:** Accepted (2026-12-23). MIMIC roadmap M5 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** MIMIC bodies exported flat colours (a single skin albedo and roughness), the largest visible gap to MetaHuman and Humanoit. MetaHuman ships scanned skin maps and Humanoit uses Epic's skin tiles; neither may be copied. MHR's UV atlas is stable across identities, so maps baked on any body line up with every body.
+
+**Decision:**
+- `anatomy::Texture` (RGBA8, row 0 = v 0) and `Body::textures`; `BodyPart` gains `base_color_texture`, `normal_texture`, `orm_texture`. `write_glb` embeds them as PNG (file-local stb_image_write) with one trilinear sampler, binds ORM as both occlusion and metallic-roughness, and leaves a textured skin's factor white. Untextured bodies are unchanged.
+- `mimic::bake_materials(Body&, SkinLook, BakeOptions)` rasterises every skin triangle in UV space and shades each texel from 3D fields at its surface point (seams do not show in the pattern): tone from Humanoit's five rose-to-gold bands (MIT) by depth and warmth, melanin mottling and hue drift, haemoglobin flush (cheeks, nose, ears, chin, weaker on deep tones), under-eye and lid tint, optional freckles, a vermilion mask from the mouth rim (upper lip with a Cupid's bow, tapering to the corners), and a painted brow under the future groom. Landmarks (eyes, rim, nose tip, cheeks, ears) are found on the body and scaled by its interpupillary distance.
+- Relief: pores (0.6 mm), crossing lines (2.4 mm) and soft undulation (9 mm) as a height field; detail finer than about two texels fades out (Humanoit fades its micro-normal by footprint the same way). The tangent-space normal uses per-triangle T = dP/du and B along -v (glTF), central differences over one texel. ORM: occlusion from pores, roughness lower on the T-zone and lips, higher on the brows.
+- Eyes: one shared map in the eye parts' planar UVs: iris stroma (radial fibres, collarette, crypts, limbal ring, pupillary zone) inside the limbus, sclera with fine vessels and a shaded limbus edge outside.
+- Rows are split into bands processed in two phases on up to 8 threads (no two concurrent bands touch adjacent rows); 8 dilation passes pad UV islands.
+- `gamut body --model mimic --textures N [--look tone=..,warmth=..,flush=..,freckles=..,brows=..,pores=..,seed=..]`; `tools/anatomy/review/mimic_look.cpp` renders a textured, normal-mapped, GGX-lit view for review.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** a new case in `tests/anatomy/mimic_tests.cpp` (40 in all, 833,072 assertions): bad sizes and mannequin bodies are rejected untouched; skin samples at skin-vertex UVs are never black; lips are at least 12 % redder (R/G) than the forehead; the normal map averages z > 240/255; bakes are deterministic, a new seed changes the relief and a deep tone is under 70 % of the light tone's brightness; the GLB has four PNG images, four textures and all four skin slots. Bake time: 1.1 s at 1024², 3.2 s at 2048², 8.7 s at 4096². Visual review at 2048² and 4096² (front, three-quarter, light and deep tones). `tools/cli/main.cpp` passes a syntax-only compile; its new CTests run in CI.
+
+**Consequences:** A 2048² textured GLB is several MB larger. Teeth, gums, tongue, socket and cornea stay flat colours (part 2), so character-check still warns about their missing maps. The face gets about 0.4 mm per texel at 2048², so pores only resolve at 4096². No wrinkle or animated maps, no subsurface or specular-occlusion extensions in the export yet, and the brows are painted, not groomed (M9).
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

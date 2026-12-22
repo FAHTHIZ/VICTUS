@@ -471,6 +471,8 @@ int cmd_body(const std::vector<std::string>& a) {
         .option("pose", "show this pose in the file's joint nodes (see --list; the bind pose stays the rest pose)")
         .option("expression", "default face expression: a preset (see --list) or shape=weight,... (ARKit names)")
         .flag("no-face", "do not add the expression blend shapes")
+        .option("textures", "MIMIC: bake skin/eye textures at this size (power of two, 256..8192; ADR-0613)")
+        .option("look", "MIMIC skin look for --textures, e.g. tone=0.6,warmth=0.4,flush=0.5,freckles=0.3,brows=0.7,pores=1,seed=3")
         .flag("list", "print the presets, poses, expressions and sliders, then exit")
         .flag("no-clips", "do not copy the starter clip library")
         .flag("no-poses", "do not add the Pose_* clips");
@@ -685,7 +687,34 @@ int cmd_body(const std::vector<std::string>& a) {
         }
         mimic_params = design.resolve();
     }
-    const anatomy::Body body = mimic_model ? anatomy::mimic::generate(mimic_params) : anatomy::generate(params);
+    anatomy::Body body = mimic_model ? anatomy::mimic::generate(mimic_params) : anatomy::generate(params);
+    if ((p.has("textures") || p.has("look")) && !mimic_model) return error("--textures and --look need --model mimic");
+    if (p.has("look") && !p.has("textures")) return error("--look needs --textures");
+    if (p.has("textures")) {
+        anatomy::mimic::SkinLook look;
+        anatomy::mimic::BakeOptions bake;
+        bake.skin_size = std::uint32_t(std::strtoul(p.get("textures").c_str(), nullptr, 10));
+        const std::string spec = p.has("look") ? p.get("look") : std::string{};
+        std::size_t at = 0;
+        while (at < spec.size()) {
+            const std::size_t comma = std::min(spec.find(',', at), spec.size());
+            const std::string kv = spec.substr(at, comma - at);
+            const auto e = kv.find('=');
+            const std::string key = kv.substr(0, e);
+            const float v = e == std::string::npos ? 0.0f : std::strtof(kv.c_str() + e + 1, nullptr);
+            if (key == "tone") look.tone = v;
+            else if (key == "warmth") look.warmth = v;
+            else if (key == "flush") look.flush = v;
+            else if (key == "freckles") look.freckles = v;
+            else if (key == "brows") look.brows = v;
+            else if (key == "pores") look.pores = v;
+            else if (key == "seed") look.seed = std::strtoull(kv.c_str() + e + 1, nullptr, 10);
+            else return error(std::format("unknown --look key '{}'", key));
+            at = comma + 1;
+        }
+        if (!anatomy::mimic::bake_materials(body, look, bake))
+            return error("--textures needs a power of two in 256..8192");
+    }
     for (const auto& issue : anatomy::validate(body)) std::fprintf(stderr, "warning: %s\n", issue.c_str());
     if (p.has("measure")) {
         const std::string csv = anatomy::measurements_csv(anatomy::measure(body));
