@@ -1748,6 +1748,77 @@ float gizmo_length(editor::Editor& ed, math::Vec3 p) {
 }
 } // namespace
 
+TEST_CASE("editor: spline points drag, insert, delete and cancel in the viewport with undo (ADR-0598)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Harness h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "SplinePts", "SplinePts", "3d").ok());
+    editor::Editor& ed = *h.ed;
+    const math::Vec2 vs{float(Harness::VW), float(Harness::VH)};
+    Scene& s = ed.edit_scene();
+    const Entity road = s.create("Road");
+    const Uuid road_id = s.uuid(road);
+    auto& sp = s.world().add<gameplay::SplineComponent>(road);
+    sp.points = {{-4, 0, 0}, {0, 0, 0}, {4, 0, 0}};
+    sp.type = gameplay::SplineType::Linear;
+    s.world().get<Transform>(road)->position = {0, 0, -1};
+    s.update_transforms();
+    ed.camera().target = {0, 0, -1};
+    ed.camera().distance = 14.0f;
+    ed.select(road);
+    h.frames(1);
+    const auto points = [&]() { return s.world().get<gameplay::SplineComponent>(s.find(road_id))->points; };
+    const std::size_t depth = ed.undo_stack().size();
+
+    // Grab point 3 (world (4, 0, -1)) and drag it 2 m along -Z on the ground.
+    CHECK(ed.spline_point_hover(gizmo_px(ed, {4, 0, -1}), vs) == 2);
+    CHECK(ed.spline_point_hover(gizmo_px(ed, {2, 0, 3}), vs) == -1);
+    REQUIRE(ed.spline_point_press(gizmo_px(ed, {4, 0, -1}), vs));
+    CHECK(ed.spline_point_dragging());
+    ed.spline_point_drag(gizmo_px(ed, {4, 0, -2}), vs);
+    ed.spline_point_drag(gizmo_px(ed, {4, 0, -3}), vs);
+    ed.spline_point_release();
+    CHECK_FALSE(ed.spline_point_dragging());
+    CHECK(points()[2].x == doctest::Approx(4.0f).epsilon(0.02));
+    CHECK(std::abs(points()[2].y) < 0.01f);
+    CHECK(points()[2].z == doctest::Approx(-2.0f).epsilon(0.02)); // local: the entity sits at z = -1
+    REQUIRE(ed.undo_stack().size() == depth + 1);
+    ed.undo();
+    CHECK(points()[2] == math::Vec3{4, 0, 0});
+    ed.redo();
+    CHECK(points()[2].z == doctest::Approx(-2.0f).epsilon(0.02));
+
+    // Upright plane: the point rises instead.
+    REQUIRE(ed.spline_point_press(gizmo_px(ed, {0, 0, -1}), vs));
+    ed.spline_point_drag(gizmo_px(ed, {0, 0, -1}), vs, false, true);
+    ed.spline_point_drag(gizmo_px(ed, {0, 1.5f, -1}), vs, false, true);
+    ed.spline_point_release();
+    CHECK(points()[1].y == doctest::Approx(1.5f).epsilon(0.03));
+    CHECK(std::abs(points()[1].x) < 0.01f);
+
+    // Cancel puts it back and records nothing.
+    const std::size_t before_cancel = ed.undo_stack().size();
+    const math::Vec3 p0 = points()[0];
+    REQUIRE(ed.spline_point_press(gizmo_px(ed, {-4, 0, -1}), vs));
+    ed.spline_point_drag(gizmo_px(ed, {-6, 0, -1}), vs);
+    ed.spline_point_cancel();
+    CHECK(points()[0] == p0);
+    CHECK(ed.undo_stack().size() == before_cancel);
+
+    // Insert on the first segment, then delete it again.
+    const math::Vec3 mid = s.world_matrix(s.find(road_id)).transform_point(gameplay::spline_point(*s.world().get<gameplay::SplineComponent>(s.find(road_id)), 0.5f));
+    REQUIRE(ed.spline_point_press(gizmo_px(ed, mid), vs, editor::Editor::SplinePointClick::Insert));
+    ed.spline_point_release();
+    REQUIRE(points().size() == 4);
+    CHECK(math::length(points()[1] - (mid - math::Vec3{0, 0, -1})) < 0.1f);
+    REQUIRE(ed.spline_point_press(gizmo_px(ed, mid), vs, editor::Editor::SplinePointClick::Delete));
+    CHECK(points().size() == 3);
+    ed.undo();
+    CHECK(points().size() == 4);
+    ed.undo();
+    CHECK(points().size() == 3);
+}
+
 TEST_CASE("editor: transform gizmo moves, rotates and scales the selection with undo, snapping and cancel") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Harness h;

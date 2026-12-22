@@ -41,6 +41,7 @@
 #include "gamut/editor/code_editor.hpp"
 #include "gamut/assets/references.hpp"
 #include "gamut/editor/gizmo.hpp"
+#include "gamut/editor/spline_edit.hpp"
 #include "gamut/editor/redraw.hpp"
 #include "gamut/editor/thumbnails.hpp"
 #include "gamut/editor/undo.hpp"
@@ -2192,6 +2193,20 @@ public:
     void gizmo_release();
     void gizmo_cancel();
     [[nodiscard]] bool gizmo_dragging() const noexcept { return gizmo_active_.has_value(); }
+    // Spline control points of the selected entity in the viewport (spline_edit.cpp, ADR-0598).
+    // hover() returns the point under the pointer or -1. press() with Move starts dragging that
+    // point on a horizontal plane (vertical = a camera-facing upright plane), Insert adds a point
+    // where the curve is under the pointer and drags it, Delete removes the point; each is one
+    // undo step. drag() follows the pointer (snapping as the gizmo does); release() records the
+    // undo entry; cancel() puts the point back.
+    enum class SplinePointClick : std::uint8_t { Move, Insert, Delete };
+    [[nodiscard]] int spline_point_hover(math::Vec2 pixel, math::Vec2 viewport_size);
+    bool spline_point_press(math::Vec2 pixel, math::Vec2 viewport_size, SplinePointClick click = SplinePointClick::Move);
+    void spline_point_drag(math::Vec2 pixel, math::Vec2 viewport_size, bool invert_snap = false, bool vertical = false);
+    void spline_point_release();
+    void spline_point_cancel();
+    [[nodiscard]] bool spline_point_dragging() const noexcept { return spline_drag_.has_value(); }
+    [[nodiscard]] int spline_point_selected() const noexcept { return spline_point_selected_; }
 
     [[nodiscard]] const std::vector<std::string>& messages() const noexcept { return status_messages_; }
     void notify(std::string message, bool error = false);
@@ -3229,6 +3244,20 @@ private:
     gizmo::DrawList gizmo_draw_;
     void apply_gizmo_delta(const gizmo::Delta& d);
     void gizmo_viewport(math::Vec2 origin, math::Vec2 size, bool hovered, bool painting);
+    struct SplineDrag {
+        Uuid entity;
+        int index{0};
+        math::Vec3 original; // the point in entity space when the drag began
+        math::Vec3 grab;     // world offset from the point to where the plane was grabbed
+        spline_edit::Plane plane;
+        bool vertical{false};
+        bool inserted{false};
+        std::vector<EntityState> before;
+    };
+    std::optional<SplineDrag> spline_drag_;
+    int spline_point_selected_{-1};
+    // Handles the viewport pointer for spline points; true when it took the click.
+    bool spline_point_viewport(math::Vec2 origin, math::Vec2 size, bool usable);
     // Height of the tool bar above the viewport image and width of its gizmo strip (ADR-0402).
     float viewport_bar_height() const;
     float gizmo_strip_width() const;

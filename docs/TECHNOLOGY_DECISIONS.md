@@ -3047,6 +3047,20 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0598: Editing spline points in the viewport
+
+**Status:** Accepted (2026-12-22). Completes audit T5 with ADR-0596 and ADR-0597.
+
+**Context:** Control points could only be typed into the Inspector's list. Every engine with splines lets you drag them on screen and add or remove them there.
+
+**Decision:**
+- `editor::spline_edit` (`editor/include/gamut/editor/spline_edit.hpp`) holds the math over `gizmo::View`, so it is tested without a GPU: `pick_point` (nearest within 10 px, nearer to the camera on ties), `pick_insert` (the closest of 24 samples per segment, giving the insert index and the point on the curve), `drag_plane` (horizontal through the point, using the curve's world up; upright and facing the camera when the view looks within about 11 degrees of the horizon or Shift is held) and `drag_to` (ray-plane hit, optionally snapped and kept on the plane).
+- In Studio, when the selected entity has a Spline, each point gets a round handle. The transform gizmo keeps priority over its own handles; otherwise a left drag moves a point, Shift+click on the curve adds a point there and drags it, Ctrl+click deletes a point, Shift during a drag switches to the upright plane, Ctrl inverts gizmo snapping, and Esc or a right click puts the point back. A label shows the point number and its local position. Each action is one undo step ("Move Spline Point", "Add Spline Point", "Delete Spline Point") and marks prefab overrides like the gizmo.
+- Editor API (for tests and tools): `spline_point_hover`, `spline_point_press` (Move, Insert, Delete), `spline_point_drag`, `spline_point_release`, `spline_point_cancel`.
+
+**Consequences:**
+- Points of one spline at a time (the active selection); a SplineMesh or SplineScatter on it rebuilds as the point moves.
+- Not yet: selecting several points, moving a point with the full axis gizmo, and snapping points to terrain or other surfaces.
 ### ADR-0597: SplineMesh and SplineScatter
 
 **Status:** Accepted (2026-12-22). Extends ADR-0596 (audit T5).
@@ -3079,7 +3093,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Lengths are those of the polyline: a 32-point circle of radius 10 m measures within 0.2 % of 2 pi r in the tests.
 - The path is rebuilt each frame for every spline with a follower; scenes with very long splines and many followers on separate splines pay that each frame. A cached path keyed by the component's contents would remove it.
 - Luau: `spline.length`, `spline.sample` and `spline.closest` (script API 1.2, extended in place as allowed before the first release); followers are driven through their component fields.
-- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, and meshes extruded or instanced along a spline (ADR-0597 adds the last two).
+- Not yet: dragging control points in the viewport (added by ADR-0598), Bezier handles, per-point roll and width, and meshes extruded or instanced along a spline (ADR-0597 adds the last two).
 ### ADR-0595: Decorrelated noise for the screen-space marches
 
 **Status:** Accepted (2026-12-22). Amends ADR-0199 (opaque SSR) and ADR-0564 (SSGI) in `pbr.frag`.
