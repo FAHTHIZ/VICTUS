@@ -41,7 +41,7 @@ std::span<const std::uint8_t> kPreview_horror();
 std::span<const std::uint8_t> kPreview_firstperson();
 std::span<const std::uint8_t> kPreview_bodycam();
 // Generated from editor/data/brand/gamut_mark.png.
-std::span<const std::uint8_t> kMascot_vix();
+std::span<const std::uint8_t> kBrandMark();
 } // namespace embedded
 
 namespace sfs = std::filesystem;
@@ -72,7 +72,7 @@ std::span<const std::uint8_t> template_preview_bytes(std::string_view id) {
     if (id == "horror") return embedded::kPreview_horror();
     if (id == "firstperson") return embedded::kPreview_firstperson();
     if (id == "bodycam") return embedded::kPreview_bodycam();
-    if (id == "vix") return embedded::kMascot_vix(); // the brand mark, drawn in the sidebar
+    if (id == "brand_mark") return embedded::kBrandMark(); // the brand mark, drawn in the sidebar
     return {};
 }
 
@@ -464,22 +464,22 @@ void Editor::draw_launcher() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tk::kSpace5, tk::kSpace6));
     ImGui::BeginChild("##side", ImVec2(side_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     // The brand mark beside the wordmark; without the picture the wordmark stands alone.
-    const float vix = 52.0f * ui_scale_;
-    const TemplatePreview* mascot = template_preview("vix");
+    const float mark_px = 52.0f * ui_scale_;
+    const TemplatePreview* brand = template_preview("brand_mark");
     const ImVec2 head = ImGui::GetCursorScreenPos();
-    if (mascot) {
-        ImGui::GetWindowDrawList()->AddImage(ImTextureRef(ui::UiContext::texture_id(mascot->texture)), head,
-                                             ImVec2(head.x + vix, head.y + vix));
-        ImGui::SetCursorScreenPos(ImVec2(head.x + vix + tk::kSpace3, head.y + vix * 0.08f));
+    if (brand) {
+        ImGui::GetWindowDrawList()->AddImage(ImTextureRef(ui::UiContext::texture_id(brand->texture)), head,
+                                             ImVec2(head.x + mark_px, head.y + mark_px));
+        ImGui::SetCursorScreenPos(ImVec2(head.x + mark_px + tk::kSpace3, head.y + mark_px * 0.08f));
         ImGui::BeginGroup();
     }
     ImGui::PushFont(kit::bold_font(), ImGui::GetStyle().FontSizeBase * tk::kTypeTitle);
     ImGui::TextColored(tk::kAccent, "Gamut");
     ImGui::PopFont();
     ImGui::TextColored(tk::kTextMuted, "Studio %s", build::version());
-    if (mascot) {
+    if (brand) {
         ImGui::EndGroup();
-        ImGui::SetCursorScreenPos(ImVec2(head.x, std::max(ImGui::GetCursorScreenPos().y, head.y + vix)));
+        ImGui::SetCursorScreenPos(ImVec2(head.x, std::max(ImGui::GetCursorScreenPos().y, head.y + mark_px)));
         ImGui::Dummy(ImVec2(0, 0));
     }
     ImGui::Dummy(ImVec2(0, tk::kSpace6));

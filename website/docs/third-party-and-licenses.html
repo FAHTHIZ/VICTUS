@@ -72,7 +72,7 @@
 <tbody>
 <tr>
 <td>SDL3</td>
-<td>3.4.22, release tarball SHA-256 <code>60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427</code></td>
+<td>3.4.22, release tarball SHA-256 <code>60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427</code>; opt-in <code>GAMUT_SDL_PREVIEW=ON</code> builds use the SDL 3.6 beta tag preview-3.5.2 instead (tarball SHA-256 <code>344e93814dc2cb5b64af5f7e5c239e6e20330c088f921a1813bb863ac4c43350</code>, for GPU pass timestamps, ADR-0500; not used by release builds)</td>
 <td>Zlib</td>
 <td>Platform, input, SDL_GPU RHI backend; on Android also the Java glue <code>org.libsdl.app</code> (<code>android-project/app/src/main/java</code> of the same tarball, extracted and hash-checked by the Gradle task <code>gamutSdlJava</code>, unmodified)</td>
 <td>Statically linked on desktop; shared <code>libSDL3.so</code> plus the Java glue in <code>classes.dex</code> in Android APKs (Slice 50, ADR-0048); notice must ship with binaries</td>
@@ -139,6 +139,13 @@
 <td>CC0-1.0 (every entry of <code>faceunits01.json</code> states <code>&quot;license&quot;: &quot;CC0&quot;</code>)</td>
 <td>ARKit blend shapes on generated MIMIC humans (<code>assets::build_human_model</code>, ADR-0427)</td>
 <td>Baked into generated character meshes; no attribution required, credited in docs/CHARACTERS.md</td>
+</tr>
+<tr>
+<td>Humanoit (adapted code: spectral skin model)</td>
+<td>commit <code>7c9c8984a696cb7cc65d9bc0a5bf421b79cc6da4</code> of https://github.com/azakhary/humanoit; <code>src/skin/spectrum.js</code> ported to C++ in <code>engine/human/src/skin.cpp</code>; the skin diffusion profile of <code>src/skin/diffusion.js</code> refit as the <code>pbr.frag</code> skin subsurface profile (modifications recorded in <code>third_party/humanoit/GAMUT_VENDOR.md</code>). No Humanoit models, rigs, textures, artwork, media or third-party components are used (its <code>LICENSES.md</code> excludes them from the MIT grant)</td>
+<td>MIT (<code>third_party/humanoit/LICENSE</code>, Copyright (c) 2026 Avetis Zakharyan and Humanoit contributors). Embedded data: hemoglobin extinction tables compiled by Scott Prahl (OMLC), published CIE and melanin fits</td>
+<td>MIMIC skin complexion (ADR-0584); skin subsurface profile (ADR-0587)</td>
+<td>Compiled into <code>engine/human</code>; notice ships in exported games' <code>THIRD_PARTY_NOTICES.txt</code></td>
 </tr>
 <tr>
 <td>doctest</td>
@@ -522,7 +529,7 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>

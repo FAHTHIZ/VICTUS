@@ -107,16 +107,16 @@ foreach(_t 3d 2d nocode nocode3d hybrid simulation multiplayer horror firstperso
     target_sources(gamut_editor_core PRIVATE ${_out})
 endforeach()
 # The Gamut identity mark beside the wordmark on the start screen (cut from the logo sheet by tools/brand/identity_mark.py).
-set(_gamut_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/gamut_mark.png)
-set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/mascot_vix.cpp)
+set(_gamut_brand_mark ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/gamut_mark.png)
+set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/brand_mark.cpp)
 add_custom_command(OUTPUT ${_out}
-    COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_vix} -DOUTPUT=${_out}
-            -DSYMBOL=kMascot_vix -DNAMESPACE=gamut::editor::embedded -DMODE=${_gamut_preview_mode}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_brand_mark} -DOUTPUT=${_out}
+            -DSYMBOL=kBrandMark -DNAMESPACE=gamut::editor::embedded -DMODE=${_gamut_preview_mode}
             -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    DEPENDS ${_gamut_vix} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    DEPENDS ${_gamut_brand_mark} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
     COMMENT "Embedding brand mark gamut_mark.png"
     VERBATIM)
-set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_vix})
+set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_brand_mark})
 target_sources(gamut_editor_core PRIVATE ${_out})
 target_include_directories(gamut_editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(gamut_editor_core PUBLIC GAMUT::Scene GAMUT::Project GAMUT::Runtime GAMUT::Ui GAMUT::Gameplay GAMUT::Player GAMUT::Script GAMUT::Physics GAMUT::Audio GAMUT::Net GAMUT::Tilemap GAMUT::Library)

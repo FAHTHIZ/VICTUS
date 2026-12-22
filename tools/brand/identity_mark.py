@@ -203,7 +203,7 @@ def derive(mark1024: Image.Image, transparent: Image.Image) -> None:
     if web.is_dir():
         (web / "gamut-mark.svg").write_text(mark_svg)
         (web / "favicon.svg").write_text(fav_svg)
-        transparent.resize((256, 256), Image.LANCZOS).save(web / "gamut-mark.png", optimize=True)
+        transparent.resize((512, 512), Image.LANCZOS).save(web / "gamut-mark.png", optimize=True)
     sq = {"gamut-mark-mono-light.svg": "mono_light", "gamut-mark-mono-dark.svg": "mono_dark",
           "gamut-mark-amber-solid.svg": "amber_solid", "gamut-mark-outline.svg": "outline"}
     for svg_name, variant in sq.items():

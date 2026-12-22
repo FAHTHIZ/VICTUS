@@ -125,7 +125,11 @@
 </tr>
 <tr>
 <td><code>loop</code></td>
-<td><code>true</code> (default) loops; <code>false</code> holds the last frame and marks the state finished.</td>
+<td><code>true</code> loops; <code>false</code> holds the last frame and marks the state finished. When left out, a <code>clip</code> state takes the clip's own loop flag from its model's import settings (Loop or Once, ADR-0588) and otherwise loops; blend states loop.</td>
+</tr>
+<tr>
+<td><code>graph</code></td>
+<td><code>[x, y]</code>: where Studio's controller graph draws the state (ADR-0492). Editor layout only, ignored by the game. States without it are laid out on a grid. A machine can also carry <code>&quot;any_state_graph&quot;: [x, y]</code> for its Any State node.</td>
 </tr>
 <tr>
 <td><code>root_motion</code></td>
@@ -1043,7 +1047,7 @@ Disabling the component hands the character back to its clip or controller.</p>
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games; Vix's portraits are artwork.</span>
+    <span>Gamut is open source under the Apache-2.0 licence. Every screenshot and video on this site is a real capture from Gamut Studio and its games.</span>
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>
