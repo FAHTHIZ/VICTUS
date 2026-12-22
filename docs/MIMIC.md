@@ -189,7 +189,7 @@ reference") covers six proportions, including a finger segment and a hand scale.
 
 ### Unit tests
 
-`gamut_anatomy_tests` (20 MIMIC cases): topology and names; the default body passes
+`gamut_anatomy_tests` (21 MIMIC cases): topology and names; the default body passes
 `anatomy::validate` with a closed surface, is floored and has its eyes in the sockets; parity
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
