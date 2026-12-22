@@ -69,7 +69,8 @@ struct Slicer {
 
     // Perimeter (metres) of the convex hull of the cross-section loop through the plane
     // (point o, normal n) that encloses `o`; 0 when no loop does.
-    double girth(V3 o, V3 n) const {
+    // `tris` limits the slice to candidate triangles (first-index offsets); null = all.
+    double girth(V3 o, V3 n, const std::vector<std::uint32_t>* tris = nullptr) const {
         n = norm(n);
         const V3 helper = std::abs(n.y) < 0.9 ? V3{0, 1, 0} : V3{1, 0, 0};
         const V3 u = norm(cross(helper, n)), w = cross(n, u);
@@ -94,7 +95,9 @@ struct Slicer {
             }
             return it->second;
         };
-        for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
+        const std::size_t count = tris ? tris->size() : body.indices.size() / 3;
+        for (std::size_t c = 0; c < count; ++c) {
+            const std::size_t t = tris ? (*tris)[c] : c * 3;
             const std::uint32_t v[3] = {body.indices[t], body.indices[t + 1], body.indices[t + 2]};
             double d[3];
             for (int k = 0; k < 3; ++k) d[k] = dot(sub(of(body.positions[v[k]]), o), n);
@@ -133,9 +136,19 @@ struct Slicer {
 
     // Largest (or smallest) girth across `steps` planes between a and b, perpendicular to `n`.
     double extreme(V3 a, V3 b, V3 n, bool largest, int steps = 10) const {
+        // Only triangles spanning part of the band can cross any of its planes.
+        n = norm(n);
+        const double da = dot(a, n), db = dot(b, n), lo = std::min(da, db), hi = std::max(da, db);
+        std::vector<std::uint32_t> tris;
+        tris.reserve(body.indices.size() / 12);
+        for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
+            const double d0 = dot(of(body.positions[body.indices[t]]), n), d1 = dot(of(body.positions[body.indices[t + 1]]), n),
+                         d2 = dot(of(body.positions[body.indices[t + 2]]), n);
+            if (std::max({d0, d1, d2}) >= lo && std::min({d0, d1, d2}) <= hi) tris.push_back(std::uint32_t(t));
+        }
         double best = largest ? 0.0 : 1e30;
         for (int i = 0; i <= steps; ++i) {
-            const double g = girth(lerp(a, b, double(i) / steps), n);
+            const double g = girth(lerp(a, b, double(i) / steps), n, &tris);
             if (g <= 0) continue;
             best = largest ? std::max(best, g) : std::min(best, g);
         }
