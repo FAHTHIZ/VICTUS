@@ -52,6 +52,7 @@ concurrent sessions and they are shared with the owner's notebooks.
 | 3b5e0900a240db494857483d | characters-anatomy | engine.test @ 9dba8c88 (libglvnd added, ldd + VK_LOADER_DEBUG logged) | kaggle, NvidiaTeslaT4 | submitted | 2026-12-22T13:42Z | resubmission of f042ad6b |
 | 7e07b30bc4b8bac8fcd78998 | engine-core | engine.test @ 0e186e75 (gamut_gpu_tests, gamut_editor_tests; worker Vulkan check now uses the tests' environment) | kaggle, NvidiaTeslaT4 | failed | 2026-12-22T15:52Z | Completed on Kaggle after 100 s: the Vulkan check passed this time (both Tesla T4s, discrete, driver 580.178.04), then CMake configure failed because SDL needs XTest (`libxtst-dev`) and the worker's apt list was shorter than CI's `LINUX_DEPS`; the worker now installs CI's set. No tests ran. Earlier: 3b5e0900 completed on Kaggle but failed the worker's check: its logged `vulkaninfo` listed both Tesla T4s (driver 580.178.04, Vulkan 1.4.312) and the check re-ran it without DISPLAY/XDG_RUNTIME_DIR. Fixed in 0e186e75 |
 | 8f2c368ad7550a3ce605a919 | engine-core | engine.test @ 2f3c90e5 (gamut_gpu_tests, gamut_editor_tests; worker installs CI's Linux deps) | kaggle, NvidiaTeslaT4 | submitted | 2026-12-22 | resubmission of 7e07b30b after the configure fix |
+| 14a5aa803e0d7b72480d30b6 | engine-core-2 | engine.test @ 264e920b3ff12b1d0c850a8be351349bca873a23 (gamut_gpu_tests, gamut_editor_tests) | kaggle, NvidiaTeslaT4; quota 22.3 h left | submitting | 2026-12-22T23:33Z | first physical-GPU run of the full GPU and editor suites at a green-candidate commit |
 
 - Session: mimic-pipeline (Perplexity Computer task 07dc124e-4b00-474c-adbb-ae2b0b777cde; owner-assigned exclusive MIMIC scope: anatomy, Character Creator, face, eyes, teeth, groom, materials, export)
 - Read commit: 3dcb51ab07a42b78525b9cae233415d4c2ea970b
@@ -62,3 +63,8 @@ concurrent sessions and they are shared with the owner's notebooks.
 - Read commit: 117ee4c2
 - Acknowledged at (UTC): 2026-12-22T23:30:00Z
 - Assigned role: workload (MIMIC), continuing the previous mimic-pipeline session's work and rules: adds a ledger row before any MIMIC GPU job, never submits duplicates, uses the owner's vault entry through `pplx credentials run`, stores no credential material in the repository.
+
+- Session: engine-core-2 (Perplexity Computer task 2623fd6d-7f0d-4335-b075-da771e2ca7dc; shared engine systems excluding MIMIC)
+- Read commit: 117ee4c29feb450f033b3486f9206bdba9c6ea11
+- Acknowledged at (UTC): 2026-12-22T23:33:16Z
+- Assigned role: engine work on main plus engine.test GPU validation jobs, each with a ledger row added before submission. Not the coordinator. Note for the MIMIC session: the ASan lane reports `engine/anatomy/src/mimic.cpp:88:20: null pointer passed as argument 1` (gamut_anatomy_tests, gamut_cli_body_mimic, gamut_cli_body_mimic_design); not edited by engine-core.
