@@ -3047,6 +3047,24 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0594: Spatial grid for networking interest queries
+
+**Status:** Accepted (2026-12-22). Amends ADR-0506.
+
+**Context:** ADR-0506 decided relevancy per client and entity with a linear scan: every snapshot visited every replicated entity and looked up its `NetworkIdentityComponent` and `Transform`, and the variable, component and catch-up passes repeated the lookups. With 100 clients and 400 entities that is 40,000 component lookups per snapshot round. KNOWN_LIMITATIONS listed "no spatial grid".
+
+**Decision:**
+- Once per server tick, after new entities are scanned, `refresh_interest()` caches each tracked entity's position, relevancy radius, priority and whether it replicates its transform, and each client's player position. `relevant()` reads only the cache.
+- Entities with a positive radius are bucketed by position in a uniform hash grid on the x-z plane. The cell size is `ServerOptions::interest_cell`; 0 (default) uses the median radius, at least 1 m. Entities with a radius larger than two cells, or non-finite values, go to a short list that is tested directly. Entities without a radius or transform are on an "always" list; owned entities are indexed per owner.
+- A client's snapshot visits the always list, its own entities, the wide list and the cells within the largest gridded radius of its player, then tests the exact 3D distance as before. Results are sorted by net id, so candidate order and every snapshot byte match the linear scan. A client without a player falls back to the scan.
+- `relevant_to` (used for per-client catch-up) is kept by diffing each client's relevant ids with the previous snapshot's.
+- `NetDiagnostics` reports `interest_cell` and `interest_tests` (distance tests made by queries).
+
+**Consequences:**
+- A test compares the relevant-entity count with a brute-force scan for radii 0, 4, 7.5, 12, 30 and 500 m, auto, 3 m and 40 m cells, and player positions inside, at the edge of, above and outside the world. All 44 networking tests pass unchanged.
+- The 100-client, 400-entity in-memory soak measured 7.8 ms mean server tick (was 8.6 ms; Release, 2-core sandbox). The gain is small because most of the tick is snapshot encoding and the in-memory transport, not relevancy; the grid matters more as entity counts grow.
+- Interest still limits state, not existence: spawns and despawns still go to every client.
+
 ### ADR-0593: Striping-free screen-space ambient occlusion
 
 **Status:** Accepted (2026-12-22). Amends the SSAO pass (`ssao.frag`, `ssao_blur.frag`).

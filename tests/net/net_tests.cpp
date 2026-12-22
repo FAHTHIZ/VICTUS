@@ -2640,6 +2640,57 @@ TEST_CASE("interest: a per-client bandwidth cap holds, and nearby entities updat
     CHECK(near_updates > far_updates * 3); // but distance decides the share
 }
 
+TEST_CASE("interest grid: queries match a brute-force scan for mixed radii and cell sizes (ADR-0594)") {
+    for (const float cell : {0.0f, 3.0f, 40.0f}) {
+        CAPTURE(cell);
+        ServerOptions so;
+        so.spawn_spacing = 0;
+        so.interest_cell = cell;
+        so.snapshot_budget = 60000;
+        // 20 x 20 markers 5 m apart; radii cycle through always (0), small, medium and huge.
+        Session s(interest_file("grid", 20, 5.0f, 10.0f), so);
+        s.add_client("viewer");
+        s.step(60);
+        Scene& srv = s.server_peer.scene;
+        const Entity player = s.server_player(1);
+        REQUIRE(player != scene::kNullEntity);
+        const float radii[] = {0.0f, 4.0f, 12.0f, 30.0f, 500.0f, 7.5f};
+        std::vector<Entity> markers;
+        for (int i = 0; i < 400; ++i) {
+            const Entity m = s.server_peer.find("Marker " + std::to_string(i));
+            REQUIRE(m != scene::kNullEntity);
+            srv.world().get<NetworkIdentityComponent>(m)->relevancy_radius = radii[i % 6];
+            markers.push_back(m);
+        }
+        auto expected_markers = [&](math::Vec3 at) {
+            std::uint32_t n = 0;
+            for (const Entity m : markers) {
+                const float r = srv.world().get<NetworkIdentityComponent>(m)->relevancy_radius;
+                n += r <= 0 || math::length(srv.world().get<Transform>(m)->position - at) <= r;
+            }
+            return n;
+        };
+        // Far away only the always-relevant markers and the non-marker entities count.
+        srv.world().get<Transform>(player)->position = {10000, 1, 10000};
+        s.step(3);
+        const std::uint32_t others = s.server->client_diagnostics()[0].relevant_entities - expected_markers({10000, 1, 10000});
+        const math::Vec3 path[] = {{0, 1, 0}, {-47.5f, 1, -47.5f}, {13.1f, 1, -22.7f}, {48, 1, 3}, {-200, 1, 60}, {2.5f, 9, 2.5f}};
+        const auto tests_before = s.server->diagnostics().interest_tests;
+        for (const math::Vec3& at : path) {
+            CAPTURE(at.x);
+            CAPTURE(at.z);
+            srv.world().get<Transform>(player)->position = at;
+            s.step(3);
+            CHECK(s.server->client_diagnostics()[0].relevant_entities == others + expected_markers(at));
+        }
+        const auto d = s.server->diagnostics();
+        CHECK(d.interest_cell >= 1.0f);
+        if (cell > 0) CHECK(d.interest_cell == doctest::Approx(cell));
+        // The grid visits fewer entities than testing all 400 markers on every tick would.
+        if (cell == 0) CHECK(d.interest_tests - tests_before < 400u * 3u * std::size(path));
+    }
+}
+
 TEST_CASE("interest soak: 100 clients over a 200 m world stay within budget and converge (ADR-0506)") {
     const char* env = std::getenv("GAMUT_NET_SOAK_SECONDS"); // NOLINT(concurrency-mt-unsafe)
     const int seconds = env != nullptr && *env != '\0' ? std::max(3, std::atoi(env)) : 6;
