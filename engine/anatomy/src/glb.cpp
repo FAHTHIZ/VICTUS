@@ -167,7 +167,9 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
         const int iv = w.view(body.indices.data(), body.indices.size() * 4, 34963);
         ia = w.accessor(iv, 5125, body.indices.size(), "SCALAR");
     } else {
-        std::vector<std::uint16_t> i16(body.indices.begin(), body.indices.end());
+        std::vector<std::uint16_t> i16(body.indices.size());
+        std::transform(body.indices.begin(), body.indices.end(), i16.begin(),
+                       [](std::uint32_t i) { return static_cast<std::uint16_t>(i); }); // < 65536: `wide` is false
         const int iv = w.view(i16.data(), i16.size() * 2, 34963);
         ia = w.accessor(iv, 5123, i16.size(), "SCALAR");
     }

@@ -163,7 +163,7 @@ Rig build_rig(const BodyParams& in, bool scaled) {
     // Bone-frame scales (children translations and profile axes).
     f.scale.assign(kLayoutJoints, Vec3{1, 1, 1});
     auto& S = f.scale;
-    const float F = p.frame, M = p.muscle;
+    const float F = p.frame;
     bone_scale(S, "Hips", {1 + 0.06f * F + 0.12f * p.hips, 1 + 0.05f * p.torso_length, 1 + 0.12f * p.torso_depth});
     bone_scale(S, "Spine", {1 + 0.04f * F, 1 + 0.10f * p.torso_length, 1 + 0.12f * p.torso_depth});
     bone_scale(S, "Chest", {1 + 0.07f * F, 1 + 0.10f * p.torso_length, 1 + 0.12f * p.torso_depth});
@@ -723,7 +723,7 @@ Body generate(const BodyParams& params, const GenerateOptions& options) {
             int best = -1;
             for (int d = 0; d < kBins && best < 0; ++d) {
                 if (b - d >= 0 && f.cw[std::size_t(b - d)] > 0) best = b - d;
-                else if (b + d < kBins && f.cw[std::size_t(b + d)] > 0) best = b + d;
+                else if (b + d < kBins && f.cw[std::size_t(b) + std::size_t(d)] > 0) best = b + d;
             }
             if (best >= 0) {
                 x[std::size_t(b)] = f.cx[std::size_t(best)] / f.cw[std::size_t(best)];
@@ -757,8 +757,8 @@ Body generate(const BodyParams& params, const GenerateOptions& options) {
             const float u = std::clamp((tt + 0.2f) / 1.4f * float(kBins) - 0.5f, 0.0f, float(kBins - 1));
             const int b0 = std::min(int(u), kBins - 2);
             const float fb = u - float(b0);
-            const float cx = f.cx[std::size_t(b0)] + (f.cx[std::size_t(b0 + 1)] - f.cx[std::size_t(b0)]) * fb;
-            const float cz = f.cz[std::size_t(b0)] + (f.cz[std::size_t(b0 + 1)] - f.cz[std::size_t(b0)]) * fb;
+            const float cx = f.cx[std::size_t(b0)] + (f.cx[std::size_t(b0) + 1] - f.cx[std::size_t(b0)]) * fb;
+            const float cz = f.cz[std::size_t(b0)] + (f.cz[std::size_t(b0) + 1] - f.cz[std::size_t(b0)]) * fb;
             const float dx = q.x - cx, dz = q.z - cz;
             const float g = girth(p, names[std::size_t(j)], std::clamp(tt, -0.2f, 1.2f), std::atan2(dz, dx));
             const Vec3 q2{(cx + dx * g) * f.s.x, q.y * f.s.y, (cz + dz * g) * f.s.z};

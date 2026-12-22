@@ -10,6 +10,7 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 - Gamut Anatomy expression shapes are about three times faster to make (11 ms to 3.4 ms for all 43, ADR-0606): each shape re-accumulates normals only on the triangles around the face instead of the whole body. The saved GLB is byte-identical.
 
 ### Added
+- MIMIC Human base model (ADR-0610, experimental C++ API): `gamut::anatomy::mimic` generates a scan-derived body from Meta's Apache-2.0 Momentum Human Rig (19,455 render vertices, 45 identity components for body, head and hands, 72 facial shapes) on the 60-joint Gamut skeleton, so the starter clips, sockets, expressions and the GLB writer work unchanged. The identity also moves the skeleton. `tools/anatomy/bake_mimic.py` bakes it reproducibly, and `tools/anatomy/verify_mimic_mhr.py` checks it against MHR's own runtime (worst error 0.0004 mm). See docs/MIMIC.md.
 - `gamut body --expression <preset | shape=weight,...>` saves a facial expression as the body's default blend-shape weights (ADR-0606), `--no-face` leaves the 43 shapes out, and `--list` prints the expression presets and shape names. `anatomy::write_glb` takes the default weights.
 
 ### Fixed

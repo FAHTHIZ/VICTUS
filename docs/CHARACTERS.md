@@ -217,6 +217,16 @@ From the command line, `gamut body --expression smile` (any preset from `gamut b
 
 The Character Creator's Preview card, at the top of the panel, shows the body being edited in 3D. It is rendered with the engine's own renderer into a 384×512 image, with a key light and shadows, the scene's environment and a floor disc. Drag the image to orbit and use the mouse wheel to zoom. Front, Side, Back, 3/4 and Face jump to fixed views (zooming in moves the aim up to the face), Clay shows the body in neutral grey instead of the chosen skin, and Expression previews a named mix of the face shapes. The preview follows the sliders, presets and the shown pose. It renders again only when something changes, so an idle panel costs nothing. The pose is applied by CPU skinning (`anatomy::skin(body, pose)`, linear blend, about 0.5 ms per body). `gamut_editor <project> --show character-creator` opens Studio with the panel shown; `GAMUT_CREATOR_PREVIEW=face,smile` starts the preview on a view and an expression, for screenshots.
 
+### MIMIC Human
+
+`gamut::anatomy::mimic::generate` makes a second kind of body (ADR-0610): a scan-derived human from
+Meta's Momentum Human Rig with a sculpted face, eyelids and a mouth cavity, 45 identity components
+and 72 FACS expression shapes. It is rigged on the same 60-joint skeleton, in the same A-pose, so
+every clip, pose preset, socket and `write_glb` option above works on it, and `expressions(body)`
+returns the same 43 ARKit-named shapes. It has no eyeballs, teeth or tongue yet and is not yet in
+the Character Creator or `gamut body`. See [MIMIC](MIMIC.md) for the API, the bake and its
+verification.
+
 ## Choosing a character
 
 - CLI: `gamut new MyGame --template 3d --character mannequin_f` (`mannequin_m`, `mannequin_f` or

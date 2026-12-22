@@ -38,4 +38,7 @@ void sculpt_face(std::vector<math::Vec3>& positions, const BodyParams& p);
 void build_normals(const std::vector<math::Vec3>& positions, const std::vector<std::uint32_t>& indices,
                    std::vector<math::Vec3>& normals);
 
+// ARKit-named expressions of a MIMIC body (mimic.cpp), in expression_names() order.
+[[nodiscard]] std::vector<Expression> mimic_expressions(const Body& body);
+
 } // namespace gamut::anatomy::detail

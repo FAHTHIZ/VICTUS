@@ -6647,6 +6647,23 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 **Consequences:** The filter does not touch the 3D frame (that needs a post-process pass in the renderer). Announcements are not yet routed to operating-system screen readers or speech. Subtitle boxes are sized from a character-count estimate because the UI module has no font metrics.
 
 
+### ADR-0610: MIMIC Human base model from Meta's Momentum Human Rig
+
+**Status:** Accepted (2026-12-22). MIMIC roadmap M1 ([docs/MIMIC_ROADMAP.md](MIMIC_ROADMAP.md)).
+
+**Context:** Gamut Anatomy bodies (ADR-0600, ADR-0606) are one hand-built template deformed by sliders: a smooth, stylised face with about 7 mm between vertices, no lids or mouth opening, and body shape spread only by artist fields. A production digital human needs a scan-derived shape space, a sculpted face with lids and a mouth cavity, and FACS expressions. MetaHuman's assets cannot be redistributed, and Humanoit's models and rig data are excluded from its MIT grant. Meta's Momentum Human Rig (MHR v1.2.2, Apache-2.0) ships a closed, manifold body with UVs, 45 identity components, 72 expression shapes, skin weights and pose correctives.
+
+**Decision:**
+- An offline bake (`tools/anatomy/bake_mimic.py`, NumPy only) is the only code that reads MHR data. It checks pinned SHA-256 digests, reposes MHR LOD1 into the starter A-pose with MHR's linear blend skinning (hinge axes from the starter clips, hand and fingers by the knuckle line, thumb by chained minimum rotations), remaps the 127-joint skin to the 60-joint starter layout (4 influences, 8 bits), fits a minimum-norm affine joint regressor per joint, splits UV seams and writes the engine-native GMIM v1 file `engine/anatomy/data/mimic_lod1.bin` (5.7 MB, byte-deterministic). MHR's layout is therefore not a Gamut contract and another source could replace it.
+- `gamut/anatomy/mimic.hpp`: `mimic::generate(Params{identity[45], height_cm})` returns an ordinary `anatomy::Body` with `model = Model::Mimic` and `model_scale`; joints come from the regressor (MHR's own skeleton ignores identity), the body is floored, scaled to the requested height and given the starter rest rotations and refitted sockets. `anatomy::expressions` dispatches on the model and builds the same 43 ARKit-named shapes from FACS recipes, with normals recomputed locally. `skin`, `pose`, `measure`, `validate` and `write_glb` are unchanged.
+- The asset is embedded (`EmbedBinary`, symbol `kMimicLod1`); the loader bounds-checks every section.
+- Eyeballs, teeth, gums, tongue and lashes will be original Gamut geometry (M3), not MHR or MetaHuman data.
+
+**Evidence (local, GCC 15 Release, 2-core sandbox):** `tests/anatomy/mimic_tests.cpp`, 9 cases: validation with a closed surface; joints inside the mesh for random ±2σ identities; parity with the bake's float64 reference to 0.02 mm; GLB with 19,455 vertices, 43 morph targets, 60 joints and the starter clips; every starter pose skins finitely. Generation about 0.8 ms, 43 expressions about 85 ms. Independently, `tools/anatomy/verify_mimic_mhr.py` runs MHR's reference PyTorch runtime on the bake's transforms: rest skeleton exact, neutral body and 8 random identities within 0.0004 mm. clang-tidy 18 with the CI profile reports nothing for `engine/anatomy`.
+
+**Consequences:** One 5.7 MB asset is added to every build that links `gamut_anatomy`. Pose correctives are not baked yet, so deep bends lose volume (M6); only LOD1 is baked (M7); identity is raw components until measurement sliders land (M2); `mouthClose` is approximated by lips-toward, and eye-look and tongue shapes wait for eyeballs and a tongue (M3). The Character Creator and `gamut body` do not offer the model yet (M8). Attribution and the modification notice are in `third_party/mhr/NOTICE`.
+
+
 ### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.

@@ -104,7 +104,12 @@ struct GenerateStats {
     double milliseconds{0};
 };
 
+// Which base model a Body was generated from. Mannequin = the parametric template above;
+// Mimic = MIMIC Human (gamut/anatomy/mimic.hpp, ADR-0610). Both share the 60-joint layout.
+enum class Model : std::uint8_t { Mannequin = 0, Mimic = 1 };
+
 struct Body {
+    Model model{Model::Mannequin};
     std::vector<Joint> joints; // the 60-joint layout, in starter order
     std::vector<math::Vec3> positions, normals;
     std::vector<std::array<float, 2>> uvs;    // the template's UV layout (stable across bodies)
@@ -114,6 +119,7 @@ struct Body {
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
     BodyParams params;                              // the (clamped) parameters it was made from
     float height_m{0};
+    float model_scale{1.0f}; // uniform scale applied to the base model's units (MIMIC height fit)
     GenerateStats stats;
 };
 
@@ -167,7 +173,8 @@ struct Expression {
     std::vector<std::uint32_t> indices; // ascending vertex indices
     std::vector<math::Vec3> position_deltas, normal_deltas;
 };
-// Names of the shapes expressions() makes, in its order (43 of ARKit's 52).
+// Names of the shapes expressions() makes, in its order (43 of ARKit's 52). The list is the same
+// for every Model; MIMIC bodies build each name from their FACS shapes (mimic::arkit_recipe).
 [[nodiscard]] std::span<const std::string_view> expression_names() noexcept;
 [[nodiscard]] std::vector<Expression> expressions(const Body& body);
 // Positions and normals of `body` with expression weights applied (weights[i] for

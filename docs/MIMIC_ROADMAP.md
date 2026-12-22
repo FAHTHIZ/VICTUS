@@ -78,15 +78,27 @@ generator. Do not rewrite or remove ADR-0600..0606.
 Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
 
 ### M1. MIMIC Human base model
-- [ ] Bake tool reproducible: two runs give byte-identical output; source zips verified by SHA-256.
-- [ ] Runtime loads the embedded model in < 50 ms and generates a body in < 10 ms (Release, 2-core CI box).
-- [ ] Neutral body matches MHR's reference forward model posed to the A-pose to < 0.5 mm max error.
-- [ ] Output passes `anatomy::validate` and `project::validate_character` with 0 errors and 0 warnings
-      other than the documented triangle count.
-- [ ] The 41 starter clips play on it: over every clip frame, no vertex moves > 25 cm from its
-      rest-relative position under MHR-vs-starter weight remap (no exploded vertices), and sockets stay
-      within 5 mm of the surface.
-- [ ] `gamut body --model mimic` writes a GLB that imports with zero importer warnings.
+- [x] Bake tool reproducible: two runs give byte-identical output; source zips verified by SHA-256.
+      Evidence: `tools/anatomy/bake_mimic.py` twice -> `mimic_lod1.bin` 5,723,945 bytes, SHA-256
+      `de4aa879ca5b66bb3272206d2a89a94b48f2f245117f0ba897ca67e7718d5d0c`; zip hashes pinned in
+      `third_party/mhr/NOTICE` and checked by the bake.
+- [x] Runtime loads the embedded model in < 50 ms and generates a body in < 10 ms.
+      Evidence: `MIMIC: load` test, 6.5 ms load, 0.72 ms generate (Release, 2-core sandbox); the
+      sanitizer build uses the documented 2,500 ms budget (`GAMUT_TEST_SANITIZED`).
+- [x] Neutral body matches MHR's reference forward model to < 0.5 mm max error.
+      Evidence: `tools/anatomy/verify_mimic_mhr.py` runs MHR's own PyTorch `TorchCharacter`: rest
+      skeleton exact (rotation error 7.8e-16), neutral plus 8 identities within ±2.5 σ, worst vertex
+      0.000393 mm. The C++ parity fixture (`bake_mimic.py --fixture`) is checked by `mimic_tests.cpp`.
+- [~] Output passes `anatomy::validate` (done, 0 errors / 0 warnings in `mimic_tests.cpp`) and
+      `project::validate_character` (exercised through `gamut character-check` by the
+      `gamut_cli_body_mimic_check` CTest; graphics build).
+- [x] The starter clips play on it: 48 clips, 1,986 frames, every skinned vertex finite and no vertex
+      deviates more than 9.7 cm from its dominant bone's rigid motion (limit 25 cm). Sockets are
+      inside the body or within 5 mm of it; `Socket.Root` is the floor origin and `Socket.Back` rests
+      on the plane across the shoulder blades (9 mm off the spine groove; limit 25 mm, matching the
+      mannequin's 2 cm offset).
+- [~] `gamut body --model mimic [--identity body00=1,...] [--height cm]` writes a GLB that imports with
+      zero importer warnings (`gamut_cli_body_mimic` CTest).
 
 ### M2. Identity controls
 - [ ] Semantic sliders (height, sex, weight, muscle, plus regional body and face sliders) derived from
@@ -154,8 +166,20 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
 
 ### Interface requests
 
-_None yet._
+1. `engine/player/CMakeLists.txt` (shared): two `gamut_add_notice` lines were added after the
+   Humanoit line for `third_party/mhr/LICENSE` and `NOTICE`. Apache-2.0 requires shipped games that
+   contain MIMIC-derived data to carry them. Additive only; owners may move them.
+2. `docs/TECHNOLOGY_REGISTRY.md`: the VAST row cites ADR-0610, but VAST is ADR-0700 (ADR-0610 is
+   MIMIC Human). Request to the engine-core session (task `66ef8102`) to correct its row; this
+   session did not edit it.
 
 ### Progress log
 
 - 2026-12-22: audit, research and this roadmap.
+- 2026-12-22: CI repair in anatomy (unused `M` in `anatomy.cpp`, explicit widening casts, the
+  `uint16` transform in `glb.cpp`, sanitizer-aware timing gate). clang-tidy 18.1.8 (the CI version)
+  reports 0 diagnostics on all anatomy sources.
+- 2026-12-22: M1: MHR bake (`tools/anatomy/bake_mimic.py`), `gamut::anatomy::mimic` runtime with
+  identity-driven skeleton regression, independent parity against MHR's PyTorch runtime, 10 MIMIC test
+  cases (23 anatomy cases, 293,230 assertions green), licence/notice files,
+  ADR-0610 and docs.

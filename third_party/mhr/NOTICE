@@ -1,0 +1,28 @@
+Gamut MIMIC Human base model: notice for MHR-derived data
+=========================================================
+
+engine/anatomy/data/mimic_lod1.bin is a derived work of the Momentum Human Rig (MHR),
+Copyright (c) Meta Platforms, Inc. and affiliates, licensed under the Apache License,
+Version 2.0 (LICENSE in this directory).
+
+Upstream:   https://github.com/facebookresearch/MHR
+Release:    v1.2.2 assets (source commit eaa6b64da221e15cded4d0141bd85870beb5969d)
+Inputs:     common/rig.npz  SHA-256 58edb549bda280c0f42a991b5d7f623cf5193c95afc524b252bf0c546de276b7
+            lod1/lod1.npz   SHA-256 c49cbd7cb05938c9c650b8f52a267769b23eb3a901c4eba272a66336eedebef4
+            (from mhr-assets-v1-common.zip SHA-256 e8fa874ccdaa12a87ee830d5aac84581c68bde6dceb919836d75c39671c05724
+             and mhr-assets-v1-lod1.zip SHA-256 2ce8cb91de90873ec80813a0c587344738496819ba3f09fefbc5393c40dc6e2e)
+Tool:       tools/anatomy/bake_mimic.py (deterministic; same inputs give the same bytes)
+
+No MHR source code is included in Gamut. No MHR file is redistributed unmodified.
+
+Modifications made by the Gamut project (2026-12-22):
+  1. Reposed with MHR's linear blend skinning from MHR's rest pose into Gamut's starter A-pose,
+     with elbow, knee and finger hinge axes aligned to the axes of Gamut's starter clips.
+  2. The 127-joint MHR skin weights remapped onto Gamut's 60-joint starter skeleton, pruned to
+     4 influences per vertex and quantised to 8 bits.
+  3. A new linear joint regressor fitted so the 60 Gamut joints follow identity changes.
+  4. Units converted from centimetres to metres; vertices split at UV seams.
+  5. The 45 identity shapes and 72 facial expression shapes stored as sparse 16-bit deltas.
+  6. MHR's pose-corrective blendshapes and corrective network are not included.
+  7. Gamut's own data (sockets, ARKit expression recipes built from the FACS shapes) is added at
+     run time by engine/anatomy/src/mimic.cpp and is original Gamut work.
