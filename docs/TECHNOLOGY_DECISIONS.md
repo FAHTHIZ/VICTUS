@@ -6694,3 +6694,17 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 **Evidence (local, Mesa lavapipe software Vulkan through SDL_GPU, GCC 15 Release, 2-core sandbox):** `tests/render/gpu_virtual_geometry_tests.cpp` on a 16,384-triangle sphere: with LODs off the cut is exactly the original triangles and the image matches the plain mesh (mean difference under 0.05 of 255); within the default 1 px budget it draws fewer triangles and stays within 0.5 of 255 both near and at 40 m (where it draws under 5 % of the triangles), shadow cascades draw the same cut, `force_lod` reaches both ends, two copies at different distances draw separately with occlusion culling and the depth pre-pass on, and `update_mesh` drops the hierarchy. The neighbouring LOD, instancing, occlusion and terrain GPU tests and all 100 render CPU test cases still pass.
 
 **Consequences:** Meshes with virtual geometry render correctly in every pass, but the cut still costs a linear CPU scan per draw per frame and is not view-culled. Next: per-view culling for the main pass (separate cut for shadows), cooking the hierarchy with imported meshes and a Studio import toggle, then the GPU compute cut with hierarchical culling and indirect multi-draw. Not validated on any physical GPU.
+
+### ADR-0702: Virtualised geometry, part 3: cooked with imported models
+
+**Status:** Accepted (2026-12-22). Follows ADR-0701.
+
+**Context:** ADR-0701 draws a cluster cut for any mesh carrying a hierarchy, but only code that called `build_virtual_geometry` could produce one; imported models, which is how every real project gets its geometry, never had it.
+
+**Decision:**
+- `ModelImportSettings::virtual_geometry` (off by default) and `virtual_geometry_min_triangles` (8,192). The glTF and FBX importers call `render::attach_virtual_geometry` after optimising each mesh; it builds only for static meshes (no skin, no morph targets) at or above the threshold, and a mesh the builder refuses keeps its LODs. The LOD chain is still cooked, so tools and paths that read LODs are unaffected.
+- Cooked format 18 stores the hierarchy (`serialize_virtual_geometry`) after each mesh's morph weights, empty when absent. Loading validates it and rejects it when its vertex count differs from the mesh's; the skeleton-only reader skips it. Older cooked files report a version mismatch and are re-imported, as for every format change.
+- Studio's model import panel has a Virtual geometry checkbox and the triangle threshold, applied to multi-selections like the other settings.
+- It stays opt-in until the cut runs on the GPU with view culling and has been measured on physical GPUs: today each such draw costs a linear CPU scan per frame.
+
+**Evidence (local, GCC 15 Release):** `tests/assets/mesh_lod_asset_tests.cpp` "virtual geometry is cooked with static meshes on request": off by default, the threshold is honoured, the imported hierarchy is valid and survives a cooked round trip byte for byte, every truncation is rejected, a hierarchy that no longer matches its mesh is rejected, the skeleton-only reader still loads, and the settings round-trip through JSON without writing defaults. All 134 asset test cases pass.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/assets/importers.hpp"
+#include "gamut/render/virtual_geometry.hpp"
 #include "gamut/assets/correctives.hpp"
 #include "gamut/assets/ies.hpp"
 #include "gamut/assets/skeleton.hpp"
@@ -100,6 +101,9 @@ json::Value ModelImportSettings::to_json() const {
     if (!optimize_meshes) v.set("optimize_meshes", false);
     if (lods != ModelImportSettings{}.lods) v.set("lods", lods);
     if (lod_error != ModelImportSettings{}.lod_error) v.set("lod_error", lod_error);
+    if (virtual_geometry) v.set("virtual_geometry", true);
+    if (virtual_geometry_min_triangles != ModelImportSettings{}.virtual_geometry_min_triangles)
+        v.set("virtual_geometry_min_triangles", static_cast<std::int64_t>(virtual_geometry_min_triangles));
     if (!import_lights) v.set("import_lights", false);
     if (!import_cameras) v.set("import_cameras", false);
     if (light_intensity_scale != ModelImportSettings{}.light_intensity_scale) v.set("light_intensity_scale", light_intensity_scale);
@@ -140,6 +144,9 @@ ModelImportSettings ModelImportSettings::from_json(const json::Value& v) {
     s.lod_error = v["lod_error"].as_float(s.lod_error);
     if (!(s.lod_error > 0.0f)) s.lod_error = 0.05f;
     s.lod_error = std::min(s.lod_error, 1.0f);
+    s.virtual_geometry = v["virtual_geometry"].as_bool(s.virtual_geometry);
+    s.virtual_geometry_min_triangles = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
+        v["virtual_geometry_min_triangles"].as_int(s.virtual_geometry_min_triangles), 0, std::int64_t{1} << 30));
     s.import_lights = v["import_lights"].as_bool(s.import_lights);
     s.import_cameras = v["import_cameras"].as_bool(s.import_cameras);
     s.light_intensity_scale = v["light_intensity_scale"].as_float(s.light_intensity_scale);
@@ -568,6 +575,8 @@ public:
                     lod.max_error = settings_.lod_error;
                     render::generate_lods(r->data, lod);
                     render::optimize_mesh(r->data);
+                    if (settings_.virtual_geometry)
+                        render::attach_virtual_geometry(r->data, settings_.virtual_geometry_min_triangles);
                 }
                 mesh_map_[mi].push_back(static_cast<std::uint32_t>(model_.meshes.size()));
                 model_.meshes.push_back(std::move(r).value());

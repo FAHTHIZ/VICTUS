@@ -79,6 +79,11 @@ struct VirtualGeometrySettings {
 [[nodiscard]] Result<VirtualGeometry> build_virtual_geometry(const MeshData& mesh,
                                                              const VirtualGeometrySettings& settings = {});
 
+// Builds and attaches `mesh.virtual_geometry` when the mesh is eligible: static (not skinned, no
+// morph targets) and at least `min_triangles` triangles. Returns whether it was attached; a mesh
+// the builder refuses keeps rendering through its LODs. Call after optimize_mesh (which drops it).
+bool attach_virtual_geometry(MeshData& mesh, std::size_t min_triangles = 0, const VirtualGeometrySettings& settings = {});
+
 // Internal consistency of a built or loaded hierarchy (ranges, monotonic errors and spheres,
 // matching parents inside each group). Empty string when valid.
 [[nodiscard]] std::string validate_virtual_geometry(const VirtualGeometry& vg);
