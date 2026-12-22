@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/project/vcs.hpp"
 
+#include "gamut/core/json.hpp"
 #include "gamut/core/process.hpp"
 
 #include <algorithm>
@@ -359,6 +360,129 @@ Status vcs_discard(const fs::Path& root, const std::vector<std::string>& paths) 
         if (ec) return make_error(ErrorCode::IoError, "could not delete " + f.string() + ": " + ec.message());
     }
     return {};
+}
+
+// ---- Git LFS locks (ADR-0608) ----------------------------------------------------------------
+
+namespace {
+
+void read_locks(const json::Value& arr, bool ours, std::vector<VcsLock>& out) {
+    if (!arr.is_array()) return;
+    for (std::size_t i = 0; i < arr.size(); ++i) {
+        const json::Value& l = arr[i];
+        if (!l.is_object()) continue;
+        VcsLock k;
+        k.id = l["id"].is_number() ? std::to_string(l["id"].as_int()) : l["id"].as_string_or("");
+        k.path = l["path"].as_string_or("");
+        if (k.path.empty()) continue;
+        k.owner = l["owner"]["name"].as_string_or("");
+        k.locked_at = l["locked_at"].as_string_or("");
+        k.ours = ours;
+        out.push_back(std::move(k));
+    }
+}
+
+Status check_lock_path(std::string_view p) {
+    if (p.empty() || p.starts_with("-") || p.starts_with("/") || p.find("..") != std::string_view::npos ||
+        p.find('\n') != std::string_view::npos || p.find('\\') != std::string_view::npos)
+        return make_error(ErrorCode::InvalidArgument, std::format("bad lock path: {}", p));
+    return {};
+}
+
+// git-lfs prints its own messages; the last non-empty line is the useful one.
+std::string last_line(const std::string& text) {
+    std::string t = trim(text);
+    const std::size_t nl = t.rfind('\n');
+    return nl == std::string::npos ? t : t.substr(nl + 1);
+}
+
+Result<fs::Path> repo_top(const fs::Path& root) {
+    auto top = run_git(root, {"rev-parse", "--show-toplevel"}, 10000);
+    if (!top) return std::move(top).error();
+    if (!top->ok()) return make_error(ErrorCode::InvalidArgument, "not inside a git repository");
+    return fs::Path(trim(top->output));
+}
+
+} // namespace
+
+std::vector<VcsLock> parse_lfs_locks(std::string_view json_text) {
+    std::vector<VcsLock> out;
+    auto v = json::parse(json_text);
+    if (!v) return out;
+    if (v->is_array()) read_locks(*v, false, out);
+    else if (v->is_object()) {
+        read_locks((*v)["ours"], true, out);
+        read_locks((*v)["theirs"], false, out);
+    }
+    std::sort(out.begin(), out.end(), [](const VcsLock& a, const VcsLock& b) { return a.path < b.path; });
+    return out;
+}
+
+bool lfs_available(const fs::Path& root) {
+    auto r = run_git(root, {"lfs", "version"}, 10000);
+    return r && r->ok();
+}
+
+Result<std::vector<VcsLock>> vcs_locks(const fs::Path& root, int timeout_ms) {
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    if (!lfs_available(*top)) return make_error(ErrorCode::NotFound, "Git LFS is not installed (https://git-lfs.com)");
+    // --verify splits ours/theirs but needs push access; fall back to the plain list.
+    if (auto r = run_git(*top, {"lfs", "locks", "--verify", "--json"}, timeout_ms); r && r->ok()) {
+        const std::size_t b = r->output.find('{');
+        if (b != std::string::npos) return parse_lfs_locks(std::string_view(r->output).substr(b));
+    }
+    auto r = run_git(*top, {"lfs", "locks", "--json"}, timeout_ms);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, "could not list locks: " + last_line(r->output));
+    const std::size_t b = r->output.find('[');
+    return parse_lfs_locks(b == std::string::npos ? std::string_view{} : std::string_view(r->output).substr(b));
+}
+
+Result<VcsLock> vcs_lock(const fs::Path& root, std::string_view path, int timeout_ms) {
+    if (auto ok = check_lock_path(path); !ok) return std::move(ok).error();
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    if (!lfs_available(*top)) return make_error(ErrorCode::NotFound, "Git LFS is not installed (https://git-lfs.com)");
+    auto r = run_git(*top, {"lfs", "lock", "--json", "--", std::string(path)}, timeout_ms);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, std::format("could not lock {}: {}", path, last_line(r->output)));
+    // git-lfs prints a one-element array (older versions an object).
+    const std::size_t b = r->output.find_first_of("[{");
+    std::vector<VcsLock> one;
+    if (b != std::string::npos) {
+        const std::string_view text = std::string_view(r->output).substr(b);
+        if (text.front() == '[') one = parse_lfs_locks(text);
+        else if (auto v = json::parse(text); v && v->is_object()) {
+            json::Value arr = json::Value::array();
+            arr.push(*v);
+            read_locks(arr, true, one);
+        }
+    }
+    for (VcsLock& l : one) l.ours = true;
+    if (one.empty()) return VcsLock{.path = std::string(path), .ours = true};
+    return one.front();
+}
+
+Status vcs_unlock(const fs::Path& root, std::string_view path, bool force, int timeout_ms) {
+    if (auto ok = check_lock_path(path); !ok) return ok;
+    auto top = repo_top(root);
+    if (!top) return std::move(top).error();
+    if (!lfs_available(*top)) return make_error(ErrorCode::NotFound, "Git LFS is not installed (https://git-lfs.com)");
+    std::vector<std::string> args{"lfs", "unlock"};
+    if (force) args.emplace_back("--force");
+    args.emplace_back("--");
+    args.emplace_back(path);
+    auto r = run_git(*top, args, timeout_ms);
+    if (!r) return std::move(r).error();
+    if (!r->ok()) return make_error(ErrorCode::IoError, std::format("could not unlock {}: {}", path, last_line(r->output)));
+    return {};
+}
+
+const VcsLock* find_lock(const std::vector<VcsLock>& locks, std::string_view path) noexcept {
+    for (const VcsLock& l : locks)
+        if (l.path == path) return &l;
+    return nullptr;
 }
 
 } // namespace gamut::project

@@ -193,3 +193,40 @@ TEST_CASE("vcs: init, status, commit, head text, discard and pull against a real
     sfs::remove_all(remote, ec);
     sfs::remove_all(other, ec);
 }
+
+TEST_CASE("vcs: Git LFS lock lists parse from both JSON shapes (ADR-0608)") {
+    const auto plain = parse_lfs_locks(R"([
+        {"id":"7","path":"assets/textures/hero.png","owner":{"name":"Rafi"},"locked_at":"2026-12-22T10:00:00Z"},
+        {"id":3,"path":"assets/models/car.glb","owner":{"name":"Ali"},"locked_at":"2026-12-21T09:00:00Z"},
+        {"id":"9","owner":{"name":"nobody"}}, 5])");
+    REQUIRE(plain.size() == 2);
+    CHECK(plain[0].path == "assets/models/car.glb"); // sorted by path
+    CHECK(plain[0].id == "3");                      // numeric ids become text
+    CHECK(plain[1].owner == "Rafi");
+    CHECK(plain[1].locked_at == "2026-12-22T10:00:00Z");
+    CHECK_FALSE(plain[1].ours);
+
+    const auto verified = parse_lfs_locks(R"({"ours":[{"id":"1","path":"b.wav","owner":{"name":"me"}}],
+                                             "theirs":[{"id":"2","path":"a.png","owner":{"name":"Rafi"}}]})");
+    REQUIRE(verified.size() == 2);
+    CHECK(verified[0].path == "a.png");
+    CHECK_FALSE(verified[0].ours);
+    CHECK(verified[1].ours);
+    CHECK(find_lock(verified, "b.wav") == &verified[1]);
+    CHECK(find_lock(verified, "c.png") == nullptr);
+
+    CHECK(parse_lfs_locks("").empty());
+    CHECK(parse_lfs_locks("not json").empty());
+    CHECK(parse_lfs_locks(R"({"locks":3})").empty());
+}
+
+TEST_CASE("vcs: LFS lock and unlock refuse unsafe paths and folders outside git (ADR-0608)") {
+    const sfs::path dir = fresh("locks");
+    for (const char* bad : {"", "-f", "/etc/passwd", "../x.png", "a/../../b", "a\\b.png", "a\nb"}) {
+        CHECK_FALSE(vcs_lock(dir, bad));
+        CHECK_FALSE(vcs_unlock(dir, bad));
+    }
+    if (!run_git(dir, {"--version"})) return; // no git on this machine
+    CHECK_FALSE(vcs_lock(dir, "assets/hero.png"));   // not a repository
+    CHECK_FALSE(vcs_locks(dir));
+}

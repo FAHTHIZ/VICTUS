@@ -4,7 +4,9 @@
 // commit (entities added, removed and edited, by name; scene::diff_documents), commit of the
 // checked files, a fast-forward-only pull in the background, discard with confirmation, and
 // one-click set-up of git and of the Gamut scene merge driver (ADR-0578). It runs the `git`
-// program; credentials stay with git.
+// program; credentials stay with git. File Locks (ADR-0608, audit V4) lists, takes and releases
+// Git LFS locks so two people do not edit the same texture or model; the server calls run in the
+// background and changed files locked by someone else are marked.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
@@ -18,6 +20,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <format>
+#include <functional>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -59,6 +63,55 @@ ImVec4 change_color(project::VcsChange c) {
     case project::VcsChange::Copied: return tk::kWarning;
     default: return tk::kTextMuted;
     }
+}
+
+// Git LFS lock state for the panel (one Studio window). Server calls run on a worker thread.
+struct LockState {
+    fs::Path root;
+    bool loaded{false}, lfs{true};
+    std::vector<project::VcsLock> locks;
+    std::string message;
+    bool message_error{false};
+    std::string path_input;
+    std::future<std::pair<Result<std::vector<project::VcsLock>>, std::string>> job; // list after an action
+};
+
+LockState& lock_state(const fs::Path& root) {
+    static LockState st;
+    if (st.root != root) {
+        if (st.job.valid()) st.job.wait();
+        st = LockState{};
+        st.root = root;
+    }
+    return st;
+}
+
+// Runs `action` (lock / unlock, may be empty) then re-lists the locks, in the background.
+void start_lock_job(LockState& ls, std::function<Status()> action) {
+    if (ls.job.valid()) return;
+    ls.job = std::async(std::launch::async, [root = ls.root, action = std::move(action)] {
+        std::string note;
+        if (action)
+            if (Status s = action(); !s) note = s.error().message;
+        return std::make_pair(project::vcs_locks(root), note);
+    });
+}
+
+void poll_lock_job(LockState& ls) {
+    if (!ls.job.valid() || ls.job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    auto [list, note] = ls.job.get();
+    ls.loaded = true;
+    if (list) {
+        ls.locks = std::move(*list);
+        ls.lfs = true;
+    } else {
+        ls.lfs = list.error().code != ErrorCode::NotFound;
+        if (note.empty()) note = list.error().message;
+    }
+    if (!note.empty()) {
+        ls.message = note;
+        ls.message_error = true;
+    } else if (ls.message_error) ls.message.clear();
 }
 
 } // namespace
@@ -335,7 +388,11 @@ void Editor::draw_version_control_panel() {
                 ImGui::SameLine();
                 std::string label = f.from.empty() ? f.path : f.from + " -> " + f.path;
                 if (f.path == scene_file) label += dirty() ? "  (open, unsaved)" : "  (open)";
+                const project::VcsLock* held = project::find_lock(lock_state(project_->root()).locks, f.path);
+                if (held) label += held->ours ? "  (locked by you)" : std::format("  (locked by {})", held->owner.empty() ? "someone" : held->owner);
+                if (held && !held->ours) ImGui::PushStyleColor(ImGuiCol_Text, tk::kWarning);
                 if (ImGui::Selectable(label.c_str(), vcs_selected_ == f.path)) vcs_selected_ = f.path;
+                if (held && !held->ours) ImGui::PopStyleColor();
                 ImGui::PopID();
             }
         }
@@ -404,6 +461,73 @@ void Editor::draw_version_control_panel() {
             ImGui::SameLine();
             if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
+        }
+    }
+
+    // --- File locks (Git LFS) ------------------------------------------------------------------
+    LockState& ls = lock_state(project_->root());
+    poll_lock_job(ls);
+    if (ImGui::CollapsingHeader("File Locks (Git LFS)")) {
+        if (!ls.loaded && !ls.job.valid()) start_lock_job(ls, {});
+        ImGui::TextColored(tk::kTextMuted, "Lock a texture, model or sound before editing it so nobody else changes it at the same "
+                                           "time; binary files cannot be merged. Locks are kept by your remote's LFS server.");
+        if (!ls.lfs) {
+            ImGui::TextColored(tk::kWarning, "Git LFS is not installed. Get it from git-lfs.com, then run `git lfs install`.");
+        } else {
+            const bool busy = ls.job.valid();
+            ImGui::BeginDisabled(busy);
+            if (ImGui::Button(busy ? "Working..." : "Refresh Locks")) start_lock_job(ls, {});
+            if (!vcs_selected_.empty()) {
+                const project::VcsLock* held = project::find_lock(ls.locks, vcs_selected_);
+                ImGui::SameLine();
+                if (!held) {
+                    if (ImGui::Button("Lock Selected File"))
+                        start_lock_job(ls, [root = ls.root, p = vcs_selected_]() -> Status {
+                            auto r = project::vcs_lock(root, p);
+                            return r ? Status{} : Status(std::move(r).error());
+                        });
+                } else if (held->ours && ImGui::Button("Unlock Selected File")) {
+                    start_lock_job(ls, [root = ls.root, p = vcs_selected_] { return project::vcs_unlock(root, p); });
+                }
+            }
+            ImGui::SetNextItemWidth(-90);
+            ImGui::InputTextWithHint("##lockpath", "path in the repository, e.g. assets/hero.png", &ls.path_input);
+            ImGui::SameLine();
+            if (ImGui::Button("Lock") && !ls.path_input.empty())
+                start_lock_job(ls, [root = ls.root, p = ls.path_input]() -> Status {
+                    auto r = project::vcs_lock(root, p);
+                    return r ? Status{} : Status(std::move(r).error());
+                });
+            ImGui::EndDisabled();
+            if (!ls.message.empty()) ImGui::TextColored(ls.message_error ? tk::kDanger : tk::kSuccess, "%s", ls.message.c_str());
+            if (ls.loaded && ls.locks.empty()) ImGui::TextColored(tk::kTextMuted, "No files are locked.");
+            for (const project::VcsLock& l : ls.locks) {
+                ImGui::PushID(l.path.c_str());
+                ImGui::TextColored(l.ours ? tk::kSuccess : tk::kWarning, "%s", l.ours ? "yours" : "theirs");
+                ImGui::SameLine();
+                ImGui::TextUnformatted(l.path.c_str());
+                ImGui::SameLine();
+                ImGui::TextColored(tk::kTextMuted, "%s", std::format("{} {}", l.owner, l.locked_at.substr(0, 10)).c_str());
+                ImGui::SameLine();
+                ImGui::BeginDisabled(busy);
+                if (l.ours) {
+                    if (ImGui::SmallButton("Unlock")) start_lock_job(ls, [root = ls.root, p = l.path] { return project::vcs_unlock(root, p); });
+                } else if (ImGui::SmallButton("Force Unlock")) {
+                    ImGui::OpenPopup("Force unlock?");
+                }
+                ImGui::EndDisabled();
+                if (ImGui::BeginPopupModal("Force unlock?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::Text("Take %s's lock on %s away? Their unpushed edits may then conflict.", l.owner.c_str(), l.path.c_str());
+                    if (ImGui::Button("Force Unlock")) {
+                        start_lock_job(ls, [root = ls.root, p = l.path] { return project::vcs_unlock(root, p, true); });
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                    ImGui::EndPopup();
+                }
+                ImGui::PopID();
+            }
         }
     }
     ImGui::PopTextWrapPos();

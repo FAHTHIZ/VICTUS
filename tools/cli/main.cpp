@@ -141,6 +141,7 @@ constexpr const char* kUsage =
     "  sprites pack <folder> --out ATLAS.png | import <export.json> --out SHEET.vsheet [--project P]  packed sprite atlases (ADR-0496)\n"
     "  merge <base> <ours> <theirs> [--output F] [--prefer ours|theirs] [--report F.json]  three-way merge of scenes and JSON assets\n"
     "  ci <project> [--provider github|gitlab] [--engine-ref REF] [--frames N] [--no-export] [--force] [--print]  write a CI workflow (ADR-0604)\n"
+    "  lock <project> [path] [--unlock] [--force] [--json]  list, take or release Git LFS file locks (ADR-0608)\n"
     "  merge install [project]                                    use `gamut merge` as git's merge driver for Gamut files (ADR-0578)\n"
     "  script-api [--out FILE] [--write DIR] [--check DIR]        print, freeze or check the versioned Luau API\n"
     "  version                                                    print the engine version\n"
@@ -2559,6 +2560,47 @@ int cmd_ci(const std::vector<std::string>& a) {
     return 0;
 }
 
+int cmd_lock(const std::vector<std::string>& a) {
+    cli::Parser p("gamut lock", "List the Git LFS locks on the project's remote, or lock / unlock one file");
+    p.positional("project", "project folder", true)
+        .positional("path", "repository-relative file to lock (omit to list every lock)")
+        .flag("unlock", "release the lock on `path` instead")
+        .flag("force", "with --unlock: release someone else's lock (the server decides)")
+        .flag("json", "print the lock list as JSON");
+    if (wants_help(a)) return std::printf("%s", p.help().c_str()), 0;
+    if (auto st = p.parse(a); !st) return error(st.error().message + "\n" + p.help());
+    const fs::Path root = p.get("project");
+    if (p.has("path")) {
+        if (p.has("unlock")) {
+            if (auto st = project::vcs_unlock(root, p.get("path"), p.has("force")); !st) return error(st.error().message);
+            return std::printf("unlocked %s\n", p.get("path").c_str()), 0;
+        }
+        auto l = project::vcs_lock(root, p.get("path"));
+        if (!l) return error(l.error().message);
+        return std::printf("locked %s%s\n", l->path.c_str(), l->id.empty() ? "" : (" (id " + l->id + ")").c_str()), 0;
+    }
+    if (p.has("unlock")) return error("--unlock needs a path");
+    auto locks = project::vcs_locks(root);
+    if (!locks) return error(locks.error().message);
+    if (p.has("json")) {
+        json::Value arr = json::Value::array();
+        for (const auto& l : *locks) {
+            json::Value o = json::Value::object();
+            o.set("id", json::Value(l.id));
+            o.set("path", json::Value(l.path));
+            o.set("owner", json::Value(l.owner));
+            o.set("locked_at", json::Value(l.locked_at));
+            o.set("ours", json::Value(l.ours));
+            arr.push(std::move(o));
+        }
+        return std::printf("%s\n", json::stringify(arr, true).c_str()), 0;
+    }
+    if (locks->empty()) return std::printf("no files are locked\n"), 0;
+    for (const auto& l : *locks)
+        std::printf("%-6s %-40s %s %s\n", l.ours ? "yours" : "theirs", l.path.c_str(), l.owner.c_str(), l.locked_at.c_str());
+    return 0;
+}
+
 int cmd_merge_install(const std::vector<std::string>& a) {
     cli::Parser p("gamut merge install", "Route Gamut files to `gamut merge` in this project's git repository");
     p.positional("project", "project folder (default: current folder)");
@@ -2703,6 +2745,7 @@ int main(int argc, char** argv) {
     if (cmd == "crash-test") return cmd_crash_test(args);
     if (cmd == "merge") return cmd_merge(args);
     if (cmd == "ci") return cmd_ci(args);
+    if (cmd == "lock") return cmd_lock(args);
     if (cmd == "script-api") return cmd_script_api(args);
     if (cmd == "character-check") return cmd_character_check(args);
     if (cmd == "body") return cmd_body(args);
