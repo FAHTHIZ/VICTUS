@@ -3,6 +3,7 @@
 #include "gamut/compute/compute.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <format>
 #include <map>
@@ -37,8 +38,11 @@ Status ingest_result(Job& job, const JobStore& store) {
             job.outputs.push_back(std::move(out));
         }
     const bool fallback = job.metrics["fallback"].as_bool();
+    const json::Value before = job.metrics; // scheduler-side observations (queue time) survive
     job.metrics = (*v)["metrics"].is_object() ? (*v)["metrics"] : json::Value{json::Object{}};
     job.metrics.set("fallback", fallback);
+    for (const char* k : {"queue_seconds", "remote_running_unix"})
+        if (before.find(k)) job.metrics.set(k, before[k]);
     job.metrics.set("worker_seconds", (*v)["seconds"].as_number());
     return store.verify_outputs(job);
 }
@@ -143,7 +147,25 @@ std::size_t Scheduler::tick(std::int64_t now) {
         }
         if (pr->state == JobState::Running) {
             ++busy[j.provider];
-            if (j.started_unix && now - j.started_unix > static_cast<std::int64_t>(j.spec.requirements.max_runtime_s) + 600) {
+            // Remote phase (Kaggle: queued -> running). Queue time is not run time: the limit
+            // counts from the first poll that saw the session running.
+            std::string phase = pr->message;
+            for (char& c : phase) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (!phase.empty() && j.metrics["remote_status"].as_string_or("") != phase) {
+                const bool was_queued = j.metrics["remote_status"].as_string_or("") == "queued";
+                j.metrics.set("remote_status", phase);
+                // Only a session seen queued first has a known start; otherwise it may have been
+                // running since submission, and the limit keeps counting from there.
+                if (phase == "running" && was_queued && !j.metrics.find("remote_running_unix")) {
+                    j.metrics.set("remote_running_unix", now);
+                    if (j.started_unix) j.metrics.set("queue_seconds", now - j.started_unix);
+                }
+                store_.append_log(j.id, std::format("{}: {}", j.provider, phase));
+                (void)store_.save(j);
+            }
+            const std::int64_t run_from = j.metrics.find("remote_running_unix") ? j.metrics["remote_running_unix"].as_int()
+                                          : phase == "queued" ? now : j.started_unix;
+            if (run_from && now - run_from > static_cast<std::int64_t>(j.spec.requirements.max_runtime_s) + 600) {
                 (void)p->cancel(j);
                 if (j.spec.idempotent && j.attempts < j.spec.max_attempts) requeue(j, "timed out", true);
                 else fail(j, "timed out");
