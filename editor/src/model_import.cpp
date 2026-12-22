@@ -513,6 +513,7 @@ void Editor::draw_model_import_settings() {
                                            ? std::string("Also apply to other models")
                                            : std::format("Also apply to {} other model{}", import_model_also_.size(),
                                                          import_model_also_.size() == 1 ? "" : "s");
+            if (!import_model_also_.empty()) ImGui::SetNextItemOpen(true, ImGuiCond_Appearing); // opened for a selection
             if (ImGui::CollapsingHeader((header + "###also").c_str())) {
                 char filter[128];
                 std::snprintf(filter, sizeof(filter), "%s", import_model_also_filter_.c_str());

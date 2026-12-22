@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0589: Multi-selection in the Assets panel
+
+**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0576. Closes ROADMAP adoption gap 3.
+
+**Context.** The Assets panel selected one asset at a time. Moving or deleting a pack of files meant one drag or one confirmation per file, and ADR-0576 made users tick the other models inside the import dialog instead of selecting them in the panel. Every mainstream editor and file manager selects with Ctrl/Cmd+click, Shift+click and Ctrl+A.
+
+**Decision.**
+- The Editor keeps an ordered selection next to the focused asset. Plain click replaces it, Ctrl/Cmd+click toggles, Shift+click selects the rows shown between the last clicked asset and this one (a new Shift+click replaces the previous range and keeps Ctrl picks), Ctrl+A selects every row shown, Escape keeps only the focused asset. The focused asset is always selected; setting only the focus (`focus_asset`, older code paths) collapses the selection to it, so single-asset features are unchanged.
+- Right-click inside the selection keeps it. With two or more selected the menu adds Import Settings for N Models, Delete N Assets and Copy Paths.
+- Dragging a selected asset onto a folder moves the whole selection through the existing single-asset move (IDs kept, users rewritten). Delete opens one "Delete Assets" confirmation listing the other files that use any of them; each goes to the Trash as before.
+- Import Settings for the selection opens the focused model and pre-ticks the others under "Also apply to other models" (ADR-0576), with that section open.
+- API: `select_asset`, `select_all_assets`, `selected_assets`, `asset_selected`, `move_assets_to_folder`, `delete_assets`, `begin_delete_assets`, `open_model_import_settings_for_selection`.
+
+**Consequences.**
+- Bulk operations are loops over the single-asset ones, so a scene that uses several moved assets is rewritten and reloaded once per asset. Partial failures are reported with a count and the first error.
+- The selection is not persisted and Shift ranges follow the rows shown (folder, search and type filter), not the folder tree.
+
 ### ADR-0588: Clip loop flag
 
 **Status:** Accepted (2026-12-22). Extends ADR-0574.

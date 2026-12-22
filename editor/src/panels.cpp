@@ -2697,8 +2697,10 @@ void Editor::draw_inspector() {
 // ---- assets & console ---------------------------------------------------------------------------
 
 void Editor::draw_asset_item(const assets::AssetRecord& r) {
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) asset_focus_ = r.uuid;
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) click_asset(r, false);
+    else if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) click_asset(r, true);
     if (ImGui::BeginPopupContextItem("##assetctx")) {
+        draw_asset_selection_items(r); // bulk actions when several assets are selected (ADR-0589)
         if (r.kind == assets::AssetKind::Model && db_ && !db_->packaged()) {
             if (ImGui::MenuItem("Import Settings...")) (void)open_model_import_settings(r.uuid);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scale, LODs, texture compression, lights and cameras of this model");
@@ -2746,6 +2748,8 @@ void Editor::draw_asset_item(const assets::AssetRecord& r) {
         kit::icon(kit::icon_for(r.kind), kit::tint_for(r.kind));
         ImGui::SameLine();
         ImGui::TextUnformatted(r.path.c_str());
+        if (const std::size_t n = selected_assets().size(); n > 1 && asset_selected(r.uuid))
+            ImGui::TextDisabled("and %zu more (drop on a folder to move all)", n - 1);
         ImGui::EndDragDropSource();
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -2823,6 +2827,8 @@ void Editor::draw_assets() {
     std::vector<assets::AssetRecord> recs;
     for (const auto& r : all)
         if (asset_visible(r)) recs.push_back(r);
+    asset_visible_.clear();
+    for (const auto& r : recs) asset_visible_.push_back(r.uuid);
 
     // ---- toolbar: search, type, view, reimport, help ----
     {
@@ -2944,7 +2950,7 @@ void Editor::draw_assets() {
                 if (col > 0) ImGui::SameLine();
                 ImGui::BeginGroup();
                 const ImVec2 p0 = ImGui::GetCursorPos();
-                ImGui::Selectable("##tile", asset_focus_ == r.uuid, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap,
+                ImGui::Selectable("##tile", asset_selected(r.uuid), ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap,
                                   ImVec2(cell, cell + label_h));
                 draw_asset_item(r);
                 ImGui::SetCursorPos(p0);
@@ -2970,7 +2976,7 @@ void Editor::draw_assets() {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::PushID(r.path.c_str());
-            ImGui::Selectable("##row", asset_focus_ == r.uuid,
+            ImGui::Selectable("##row", asset_selected(r.uuid),
                               ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap,
                               ImVec2(0, row));
             draw_asset_item(r);

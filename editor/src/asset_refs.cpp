@@ -151,11 +151,15 @@ Status Editor::purge_trashed(std::string_view id) {
 }
 
 void Editor::handle_asset_shortcuts() {
-    if (!db_ || asset_focus_.is_nil() || !db_->find(asset_focus_)) return;
+    if (!db_) return;
     if (ImGui::GetIO().WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
     if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    if ((io.KeyCtrl || io.KeySuper) && ImGui::IsKeyPressed(ImGuiKey_A, false)) select_all_assets(asset_visible_);
+    if (asset_focus_.is_nil() || !db_->find(asset_focus_)) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && selected_assets().size() > 1) select_asset(asset_focus_, AssetSelect::Replace);
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) begin_rename_asset(asset_focus_);
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) begin_delete_asset(asset_focus_);
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) begin_delete_assets(selected_assets());
     if (ImGui::GetIO().KeyShift && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F, false)) open_asset_references(asset_focus_);
 }
 
@@ -489,6 +493,7 @@ void Editor::draw_asset_dialogs() {
         ImGui::EndPopup();
     }
 
+    draw_delete_assets_dialog(); // several assets at once (ADR-0589)
     // ---- Delete ----
     if (!delete_target_.is_nil()) ImGui::OpenPopup(kDeletePopup);
     if (ImGui::BeginPopupModal(kDeletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {

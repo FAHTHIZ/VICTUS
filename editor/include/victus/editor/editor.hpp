@@ -2121,6 +2121,25 @@ public:
     // The asset last clicked in the Assets panel (F2 renames it, Delete trashes it).
     [[nodiscard]] const Uuid& focused_asset() const noexcept { return asset_focus_; }
     void focus_asset(const Uuid& asset) noexcept { asset_focus_ = asset; }
+    // Multi-selection in the Assets panel (ADR-0589). Replace = plain click, Toggle = Ctrl/Cmd+click,
+    // Range = Shift+click from the last plainly clicked or toggled asset through `asset`, in
+    // `visible` order (the panel passes the rows it shows). The focused asset is always selected.
+    enum class AssetSelect : std::uint8_t { Replace, Toggle, Range };
+    void select_asset(const Uuid& asset, AssetSelect mode, std::span<const Uuid> visible = {});
+    void select_all_assets(std::span<const Uuid> visible); // Ctrl+A in the panel
+    // Selected assets that still exist, focused one included, in selection order. Setting the
+    // focus alone (focus_asset) collapses the selection to it.
+    [[nodiscard]] std::vector<Uuid> selected_assets() const;
+    [[nodiscard]] bool asset_selected(const Uuid& asset) const;
+    // Bulk actions on several assets; each returns how many succeeded and appends failures to `errors`.
+    std::size_t move_assets_to_folder(std::span<const Uuid> assets, std::string_view folder, std::vector<std::string>* errors = nullptr);
+    std::size_t delete_assets(std::span<const Uuid> assets, std::vector<std::string>* errors = nullptr);
+    void begin_delete_assets(std::span<const Uuid> assets); // one confirmation for all of them
+    [[nodiscard]] const std::vector<Uuid>& pending_asset_deletes() const noexcept { return delete_many_; }
+    // Model Import Settings on the focused (or first) selected model with the other selected models
+    // already ticked under "Also apply to other models" (ADR-0576). False without a model.
+    bool open_model_import_settings_for_selection();
+    [[nodiscard]] const std::vector<Uuid>& model_import_also() const noexcept { return import_model_also_; }
     void open_asset_references(const Uuid& asset); // the References window
     void begin_rename_asset(const Uuid& asset);    // the Rename Asset dialog
     void begin_delete_asset(const Uuid& asset);    // the Delete Asset confirmation
@@ -2706,6 +2725,14 @@ private:
     void draw_scene_versions();
     bool confirm_empty_trash_{false};
     Uuid asset_focus_;
+    std::vector<Uuid> asset_selection_; // ADR-0589; ignored unless it contains asset_focus_
+    Uuid asset_anchor_;                 // start of Shift+click ranges
+    std::vector<Uuid> asset_range_;     // what the last Shift+click added (replaced by the next one)
+    void draw_delete_assets_dialog();
+    std::vector<Uuid> asset_visible_;   // rows the Assets panel showed last frame, in order
+    std::vector<Uuid> delete_many_;     // Delete N Assets confirmation
+    void click_asset(const assets::AssetRecord& r, bool right);
+    void draw_asset_selection_items(const assets::AssetRecord& r);
     void draw_trash();
     void handle_asset_shortcuts();
     bool refs_stale_{true};

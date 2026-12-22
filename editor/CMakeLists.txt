@@ -80,6 +80,7 @@ add_library(victus_editor_core STATIC
     src/safe_mode.cpp
     src/asset_store.cpp
     src/asset_refs.cpp
+    src/asset_selection.cpp
     src/bt_document.cpp
     src/bt_editor.cpp)
 add_library(VICTUS::EditorCore ALIAS victus_editor_core)
