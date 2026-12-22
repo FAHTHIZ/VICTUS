@@ -792,7 +792,7 @@ Every item can be verified on Linux with no GPU: lavapipe for Vulkan, Xvfb (or `
   - add `actions/attest@v4` with `id-token: write` and `attestations: write` to the `publish` job;
   - rewrite `website/learn/install.html` and the README "Getting started" so the first route is the downloadable archive, with Gatekeeper/SmartScreen instructions (already drafted in RELEASE_PROCESS.md), and move build-from-source below it.
 - **Verify:**
-  - `gh attestation verify gamut-*.tar.gz -R FAHTHIZ/VICTUS`;
+  - `gh attestation verify gamut-*.tar.gz -R FAHTHIZ/gamut`;
   - the release.yml "Packaged CLI runs" step already runs `gamut version`, `new` and `check`;
   - extend it to `gamut run dist/smoke --frames 60` on Linux with lavapipe (`GAMUT_REQUIRE_GPU=1` already set);
   - `gamut_docs_lint` passes.

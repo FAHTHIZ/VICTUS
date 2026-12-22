@@ -5,7 +5,7 @@ type: software
 authors:
   - name: "Fahim Hussain"
     alias: FAHTHIZ
-repository-code: "https://github.com/FAHTHIZ/VICTUS"
+repository-code: "https://github.com/FAHTHIZ/gamut"
 abstract: >-
   Independent, open-source C++20 game engine and editor for complete 2D and 3D games. Gamut Studio
   builds whole games from no-code Behaviours, Luau scripts, visual graphs or C++, on an engine with

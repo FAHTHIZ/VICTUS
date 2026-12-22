@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://fahthiz.github.io/VICTUS/">
+  <a href="https://fahthiz.github.io/gamut/">
     <img src="assets/brand/readme-hero.svg" alt="Gamut, with Vix the mascot waving" width="880">
   </a>
 </p>
@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FAHTHIZ/VICTUS/actions/workflows/ci.yml"><img src="https://github.com/FAHTHIZ/VICTUS/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml"><img src="https://github.com/FAHTHIZ/gamut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-C2410C" alt="License: Apache-2.0"></a>
   <a href="docs/PLATFORM_SUPPORT.md"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-3A3D45" alt="Platforms: Linux, Windows, macOS, Android"></a>
 </p>
 
 <p align="center">
-  <a href="https://fahthiz.github.io/VICTUS/">Learn</a> ·
+  <a href="https://fahthiz.github.io/gamut/">Learn</a> ·
   <a href="docs/GETTING_STARTED.md">Getting started</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
   <a href="docs/KNOWN_LIMITATIONS.md">Known limitations</a> ·
@@ -44,7 +44,7 @@ Gamut is pre-release software. No version has been tagged and no externally ship
 
 ## Learn with videos
 
-The [Gamut website](https://fahthiz.github.io/VICTUS/learn/videos.html) has narrated video courses recorded in the real Studio. Each one opens an **empty** project (no template content) and builds a complete, winnable game step by step. The [2D platformer course](https://fahthiz.github.io/VICTUS/learn/video-2d.html) is up; hybrid 2.5D and 3D courses, built the same way, are being recorded. Every click in the videos is replayed by the Studio itself from a timeline in [`tools/website/demos/`](tools/website/demos/), so a course can be re-recorded with one command when the Studio changes. The written lessons beside them cover installing, a Studio tour and exporting a game.
+The [Gamut website](https://fahthiz.github.io/gamut/learn/videos.html) has narrated video courses recorded in the real Studio. Each one opens an **empty** project (no template content) and builds a complete, winnable game step by step. The [2D platformer course](https://fahthiz.github.io/gamut/learn/video-2d.html) is up; hybrid 2.5D and 3D courses, built the same way, are being recorded. Every click in the videos is replayed by the Studio itself from a timeline in [`tools/website/demos/`](tools/website/demos/), so a course can be re-recorded with one command when the Studio changes. The written lessons beside them cover installing, a Studio tour and exporting a game.
 
 ## Four ways to build, one runtime
 
@@ -60,7 +60,7 @@ Every Behaviour sends events (`collected`, `died`, `triggered`, `game_won` and o
 ### Build from source
 
 ```bash
-git clone https://github.com/FAHTHIZ/VICTUS.git && cd VICTUS
+git clone https://github.com/FAHTHIZ/gamut.git && cd gamut
 tools/setup/install_deps.sh          # Linux/macOS toolchain (Windows: Visual Studio 2022, see the guide)
 python3 tools/setup/check_env.py     # verify the toolchain
 cmake --preset release && cmake --build --preset release
@@ -168,9 +168,9 @@ Gamut builds on Linux, Windows and macOS, and the Android player is packaged in 
 
 ## Documentation
 
-All documents are also browsable on the [website's documentation pages](https://fahthiz.github.io/VICTUS/docs/).
+All documents are also browsable on the [website's documentation pages](https://fahthiz.github.io/gamut/docs/).
 
-- Learning: the [video courses and lessons](https://fahthiz.github.io/VICTUS/) (source in [`website/`](website/)), [Getting started](docs/GETTING_STARTED.md) and the [User guide](docs/USER_GUIDE.md).
+- Learning: the [video courses and lessons](https://fahthiz.github.io/gamut/) (source in [`website/`](website/)), [Getting started](docs/GETTING_STARTED.md) and the [User guide](docs/USER_GUIDE.md).
 - Making games: [Luau script reference](docs/SCRIPT_REFERENCE.md), [Script API versioning](docs/SCRIPT_API.md), [Plugins](docs/PLUGINS.md), [Gameplay AI](docs/AI.md), [Animation](docs/ANIMATION.md), [Sequencer](docs/SEQUENCER.md), [Dialogue](docs/DIALOGUE.md), [Characters](docs/CHARACTERS.md), [Digital humans](docs/DIGITAL_HUMANS.md), [Groom](docs/GROOM.md), [Vegetation](docs/VEGETATION.md), [Photo to mesh](docs/PHOTO_MESH.md), [Android](docs/ANDROID.md) and [Diagnostics](docs/DIAGNOSTICS.md).
 - Engine internals: [Architecture](docs/ARCHITECTURE.md), [Performance](docs/PERFORMANCE_STRATEGY.md), [Visibility and residency](docs/VISIBILITY_AND_RESIDENCY.md), [Hardware validation](docs/HARDWARE_VALIDATION.md), [Release process](docs/RELEASE_PROCESS.md), [Engine ownership and component research](docs/ENGINE_OWNERSHIP_AND_RESEARCH.md) with its [component matrix](docs/ENGINE_COMPONENT_MATRIX.md), and the [decision records](docs/TECHNOLOGY_DECISIONS.md) cited as ADR numbers in the code.
 

@@ -21,7 +21,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-RAW = 'https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/'
+RAW = 'https://raw.githubusercontent.com/FAHTHIZ/gamut/main/'
 
 # (group, [(source, title, summary)]). Very large logs (decision records, changelog) stay on GitHub.
 DOCS = [

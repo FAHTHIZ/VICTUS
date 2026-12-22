@@ -31,7 +31,7 @@ This Code of Conduct applies in all project spaces and when an individual offici
 
 ## Enforcement
 
-Report unacceptable behaviour privately to the maintainers through the repository's [security advisory form](https://github.com/FAHTHIZ/VICTUS/security/advisories/new) or by contacting a maintainer directly. All complaints are reviewed promptly and fairly, and the reporter's privacy is respected.
+Report unacceptable behaviour privately to the maintainers through the repository's [security advisory form](https://github.com/FAHTHIZ/gamut/security/advisories/new) or by contacting a maintainer directly. All complaints are reviewed promptly and fairly, and the reporter's privacy is respected.
 
 Maintainers may respond with a correction, a warning, a temporary ban or a permanent ban, depending on severity and history.
 

@@ -23,7 +23,7 @@
   <div class="wrap">
     <a class="brand" href="../index.html"><img src="../assets/img/gamut-mark.svg" alt="" width="34" height="34">Gamut <small>Learn</small></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/VICTUS">GitHub</a></nav>
+    <nav class="nav" id="nav" aria-label="Main"><a href="../learn/install.html">Install</a><a href="../learn/videos.html">Videos</a><a href="../learn/first-2d-game.html">2D</a><a href="../learn/first-3d-game.html">3D</a><a href="../learn/hybrid-game.html">Hybrid</a><a href="../learn/ship-your-game.html">Ship</a><a href="../docs/index.html">Docs</a><a class="gh" href="https://github.com/FAHTHIZ/gamut">GitHub</a></nav>
   </div>
 </header>
 <main id="main">
@@ -83,7 +83,7 @@ end
 function Kai:load_state(state)
     self.driving = state.driving
     self.mission = state.mission
-end</code></pre></div><p>Quick save (<kbd>F5</kbd>) stores every object and calls <code>save_state</code>; <code>save.write</code>/<code>save.read</code> make named slots for a menu.</p></section><section class="step" id="multi"><h2><span class="n">14</span>A second player</h2><ul class="do"><li>Open the <strong>Multiplayer</strong> template once to see a networked arena: <strong>Play as Host</strong> in the toolbar runs a listen server.</li><li>Mark Kai and the car for replication (Expert level shows the Network component's fields); <code>entity:has_authority()</code> and <code>entity:is_local()</code> decide who reads input.</li><li>The <strong>Network</strong> panel in the Debug workspace shows bandwidth and latency.</li></ul></section><section class="step" id="ship"><h2><span class="n">15</span>Ship the district</h2><ul class="do"><li>Profile at night in the rain with 30 cars: the Profiler and Systems panels show physics, traffic and render costs.</li><li><code>gamut check NeonDistrict</code> and <strong>File › Export Game...</strong>. Streamed cells are packed with the game.</li><li>Read <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/CHARACTERS.md">Characters</a>, <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/ANIMATION.md">Animation</a> and <a href="https://github.com/FAHTHIZ/VICTUS/blob/main/docs/AI.md">AI</a> for every field used here.</li></ul></section>
+end</code></pre></div><p>Quick save (<kbd>F5</kbd>) stores every object and calls <code>save_state</code>; <code>save.write</code>/<code>save.read</code> make named slots for a menu.</p></section><section class="step" id="multi"><h2><span class="n">14</span>A second player</h2><ul class="do"><li>Open the <strong>Multiplayer</strong> template once to see a networked arena: <strong>Play as Host</strong> in the toolbar runs a listen server.</li><li>Mark Kai and the car for replication (Expert level shows the Network component's fields); <code>entity:has_authority()</code> and <code>entity:is_local()</code> decide who reads input.</li><li>The <strong>Network</strong> panel in the Debug workspace shows bandwidth and latency.</li></ul></section><section class="step" id="ship"><h2><span class="n">15</span>Ship the district</h2><ul class="do"><li>Profile at night in the rain with 30 cars: the Profiler and Systems panels show physics, traffic and render costs.</li><li><code>gamut check NeonDistrict</code> and <strong>File › Export Game...</strong>. Streamed cells are packed with the game.</li><li>Read <a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/CHARACTERS.md">Characters</a>, <a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/ANIMATION.md">Animation</a> and <a href="https://github.com/FAHTHIZ/gamut/blob/main/docs/AI.md">AI</a> for every field used here.</li></ul></section>
     <nav class="pager" aria-label="Next and previous"><a href="../learn/course-fps.html"><span>Previous</span>Blackout: a first-person game</a></nav>
   </article>
 </div>
@@ -94,8 +94,8 @@ end</code></pre></div><p>Quick save (<kbd>F5</kbd>) stores every object and call
     <nav aria-label="Footer">
       <a href="../learn/install.html">Install</a>
       <a href="../docs/index.html">Documentation</a>
-      <a href="https://github.com/FAHTHIZ/VICTUS">Source code</a>
-      <a href="https://github.com/FAHTHIZ/VICTUS/issues">Report a problem</a>
+      <a href="https://github.com/FAHTHIZ/gamut">Source code</a>
+      <a href="https://github.com/FAHTHIZ/gamut/issues">Report a problem</a>
     </nav>
   </div>
 </footer>
