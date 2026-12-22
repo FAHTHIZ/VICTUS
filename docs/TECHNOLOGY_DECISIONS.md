@@ -6647,7 +6647,7 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 **Consequences:** The filter does not touch the 3D frame (that needs a post-process pass in the renderer). Announcements are not yet routed to operating-system screen readers or speech. Subtitle boxes are sized from a character-count estimate because the UI module has no font metrics.
 
 
-### ADR-0610: Virtualised geometry, part 1: cluster hierarchy and per-view cut
+### ADR-0700: Virtualised geometry, part 1: cluster hierarchy and per-view cut
 
 **Status:** Accepted (2026-12-22). Completion matrix "virtualised geometry"; audit R4.
 

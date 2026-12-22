@@ -68,7 +68,7 @@ The subsystem table also records strategic dependencies, not just missing featur
 
 ## Cross-cutting limitations
 
-- **Virtualised geometry (ADR-0610):** the cluster hierarchy and per-view cut exist and are tested on the CPU, but the renderer does not draw them yet; the cut is a linear scan over every cluster (about 0.8 ms for 30,000 clusters on two cores), not a GPU pass with hierarchical culling; skinned and morphing meshes are refused; simplification near complex vertices can fold a triangle pair.
+- **Virtualised geometry (ADR-0700):** the cluster hierarchy and per-view cut exist and are tested on the CPU, but the renderer does not draw them yet; the cut is a linear scan over every cluster (about 0.8 ms for 30,000 clusters on two cores), not a GPU pass with hierarchical culling; skinned and morphing meshes are refused; simplification near complex vertices can fold a triangle pair.
 - **Skin subsurface profile (ADR-0587):** the curvature is estimated per pixel from mesh normals (faceted on low-poly meshes, blind to normal maps). It is a fitted per-channel wrap, not texture-space or screen-space diffusion; Humanoit's oil film, lip coating and shadow-edge diffusion are not ported. Only checked on lavapipe.
 - **Play From Here (ADR-0586):** spawns at the viewport orbit target, dropped onto terrain only (not meshes); scripts that move the player in `on_start` override it.
 - **Output dither (ADR-0572, ADR-0583, ADR-0585):** with TAA or film grain the one-step dither changes every frame, so exact comparisons of TAA frames need renderers with the same frame count. Without TAA and grain the pattern is fixed. Exact black and full white are never dithered.

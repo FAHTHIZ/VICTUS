@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Cluster hierarchy build and per-view cluster selection (ADR-0610). See virtual_geometry.hpp.
+// Cluster hierarchy build and per-view cluster selection (ADR-0700). See virtual_geometry.hpp.
 #include "gamut/render/virtual_geometry.hpp"
 
 #include <meshoptimizer.h>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Virtualised geometry (ADR-0610): a mesh split into small clusters of triangles that form a
+// Virtualised geometry (ADR-0700): a mesh split into small clusters of triangles that form a
 // hierarchy of detail levels (a DAG, not a tree), and the per-view selection of the clusters to
 // draw so that every part of the surface is drawn at the coarsest level whose geometric error
 // projects below a pixel budget.
