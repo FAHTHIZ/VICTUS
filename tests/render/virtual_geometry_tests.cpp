@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Virtualised geometry (ADR-0610): cluster hierarchy build and the per-view cluster cut.
+// Virtualised geometry (ADR-0700): cluster hierarchy build and the per-view cluster cut.
 #include "doctest.h"
 #include "gamut/render/virtual_geometry.hpp"
 
@@ -87,7 +87,7 @@ ClusterView view_from(Vec3 eye, float error_pixels = 1.0f) {
 
 } // namespace
 
-TEST_CASE("virtual geometry: hierarchy of a closed mesh is valid and coarsens level by level (ADR-0610)") {
+TEST_CASE("virtual geometry: hierarchy of a closed mesh is valid and coarsens level by level (ADR-0700)") {
     const MeshData mesh = make_icosphere(6); // 81,920 triangles
     auto built = build_virtual_geometry(mesh);
     REQUIRE(built);
@@ -108,7 +108,7 @@ TEST_CASE("virtual geometry: hierarchy of a closed mesh is valid and coarsens le
                 vg.memory_bytes() / 1024);
 }
 
-TEST_CASE("virtual geometry: a zero budget draws every original triangle, a far view only the roots (ADR-0610)") {
+TEST_CASE("virtual geometry: a zero budget draws every original triangle, a far view only the roots (ADR-0700)") {
     const MeshData mesh = make_icosphere(5);
     auto vg = build_virtual_geometry(mesh);
     REQUIRE(vg);
@@ -137,7 +137,7 @@ TEST_CASE("virtual geometry: a zero budget draws every original triangle, a far 
     for (std::uint32_t id : sel) CHECK(vg->clusters[id].root());
 }
 
-TEST_CASE("virtual geometry: every cut is watertight and detail falls with distance (ADR-0610)") {
+TEST_CASE("virtual geometry: every cut is watertight and detail falls with distance (ADR-0700)") {
     const MeshData mesh = make_icosphere(6);
     auto vg = build_virtual_geometry(mesh);
     REQUIRE(vg);
@@ -163,7 +163,7 @@ TEST_CASE("virtual geometry: every cut is watertight and detail falls with dista
     CHECK(open_edges(mesh, idx) == 0);
 }
 
-TEST_CASE("virtual geometry: open meshes and uv seams stay crack-free (ADR-0610)") {
+TEST_CASE("virtual geometry: open meshes and uv seams stay crack-free (ADR-0700)") {
     // A UV sphere has duplicated seam vertices (u = 0 and u = 1) and pole fans. make_uv_sphere's
     // copies differ in the last bits (sin(2 pi) != 0), which makes them separate borders rather
     // than a seam; snap them so they share positions exactly, as an importer's welded mesh would.
@@ -208,7 +208,7 @@ TEST_CASE("virtual geometry: open meshes and uv seams stay crack-free (ADR-0610)
     }
 }
 
-TEST_CASE("virtual geometry: frustum and backface culling reject clusters without touching the cut (ADR-0610)") {
+TEST_CASE("virtual geometry: frustum and backface culling reject clusters without touching the cut (ADR-0700)") {
     const MeshData mesh = make_icosphere(5);
     auto vg = build_virtual_geometry(mesh);
     REQUIRE(vg);
@@ -252,7 +252,7 @@ TEST_CASE("virtual geometry: frustum and backface culling reject clusters withou
     CHECK(a == b);
 }
 
-TEST_CASE("virtual geometry: binary form round-trips and rejects damage (ADR-0610)") {
+TEST_CASE("virtual geometry: binary form round-trips and rejects damage (ADR-0700)") {
     auto vg = build_virtual_geometry(make_icosphere(4));
     REQUIRE(vg);
     const auto bytes = serialize_virtual_geometry(*vg);
@@ -279,7 +279,7 @@ TEST_CASE("virtual geometry: binary form round-trips and rejects damage (ADR-061
     CHECK(serialize_virtual_geometry(*again) == bytes);
 }
 
-TEST_CASE("virtual geometry: refuses unusable input (ADR-0610)") {
+TEST_CASE("virtual geometry: refuses unusable input (ADR-0700)") {
     MeshData empty;
     CHECK_FALSE(build_virtual_geometry(empty));
     MeshData skinned = make_icosphere(1);
@@ -299,7 +299,7 @@ TEST_CASE("virtual geometry: refuses unusable input (ADR-0610)") {
     CHECK(validate_virtual_geometry(*tiny).empty());
 }
 
-TEST_CASE("virtual geometry: build and selection budget on a 1.3M-triangle mesh (ADR-0610)") {
+TEST_CASE("virtual geometry: build and selection budget on a 1.3M-triangle mesh (ADR-0700)") {
     const MeshData mesh = make_icosphere(8); // 1,310,720 triangles
     const auto t0 = std::chrono::steady_clock::now();
     auto vg = build_virtual_geometry(mesh);
