@@ -216,7 +216,10 @@ TEST_CASE("decompositions build on the job system and are shared by colliders wi
     w.step(scene, 1.0f / 60.0f);
     CHECK_FALSE(w.has_body(es[0]));
     CHECK(w.stats().mesh_shapes_pending == 1); // one build for the shared mesh and budget
-    for (int i = 0; i < 2000 && !w.has_body(es[2]); ++i) {
+    // Bounded by wall time, not a step count: V-HACD on the job system takes well under a second
+    // in Release but tens of seconds under Debug, ASan or TSan on a two-core CI runner.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+    while (!w.has_body(es[2]) && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
         w.step(scene, 1.0f / 60.0f);
     }

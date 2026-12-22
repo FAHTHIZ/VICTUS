@@ -5,6 +5,7 @@
 #include <meshoptimizer.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -24,6 +25,69 @@ struct Pending {
 };
 
 Vec4 sphere_of(const meshopt_Bounds& b) { return {b.center[0], b.center[1], b.center[2], b.radius}; }
+
+// Removes folded triangles from a simplified group (ADR-0710). On flat or nearly flat regions the
+// simplifier can collapse a strip into a triangle and its mirror image over the same three
+// positions: a zero-volume fold whose edges are shared by four triangles and which z-fights.
+// Pairs of opposite winding cancel (both are dropped); same-winding copies keep one. Positions are
+// compared through `remap`, so attribute seams count as one vertex. Zero-area slivers over three
+// collinear locked border vertices are kept: dropping one side's sliver opens a T-junction when the
+// other side kept the border vertex. Returns the triangles removed.
+std::size_t remove_folds(std::vector<std::uint32_t>& tris, const std::vector<unsigned int>& remap) {
+    struct Key {
+        std::array<unsigned int, 3> v;
+        bool odd; // winding parity relative to the sorted order
+        std::size_t tri;
+    };
+    const std::size_t n = tris.size() / 3;
+    std::vector<Key> keys;
+    keys.reserve(n);
+    for (std::size_t t = 0; t < n; ++t) {
+        std::array<unsigned int, 3> v{remap[tris[t * 3]], remap[tris[t * 3 + 1]], remap[tris[t * 3 + 2]]};
+        if (v[0] == v[1] || v[1] == v[2] || v[0] == v[2]) {
+            keys.push_back({{0, 0, 0}, false, t}); // degenerate: dropped below
+            continue;
+        }
+        // Rotate so the smallest id leads; the order of the other two gives the winding.
+        while (v[0] > v[1] || v[0] > v[2]) v = {v[1], v[2], v[0]};
+        const bool odd = v[1] > v[2];
+        if (odd) std::swap(v[1], v[2]);
+        keys.push_back({v, odd, t});
+    }
+    std::vector<char> drop(n, 0);
+    std::size_t removed = 0;
+    for (const Key& k : keys)
+        if (k.v[0] == k.v[1] || k.v[1] == k.v[2] || k.v[0] == k.v[2]) {
+            drop[k.tri] = 1;
+            ++removed;
+        }
+    std::sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) { return a.v != b.v ? a.v < b.v : a.tri < b.tri; });
+    for (std::size_t i = 0; i < keys.size();) {
+        std::size_t j = i;
+        while (j < keys.size() && keys[j].v == keys[i].v) ++j;
+        if (j - i > 1 && !drop[keys[i].tri]) {
+            std::vector<std::size_t> even, odd;
+            for (std::size_t k = i; k < j; ++k) (keys[k].odd ? odd : even).push_back(keys[k].tri);
+            const std::size_t pairs = std::min(even.size(), odd.size());
+            // Keep at most one survivor: the windings that remain after cancelling pairs.
+            std::vector<std::size_t> rest(even.begin() + static_cast<std::ptrdiff_t>(pairs), even.end());
+            rest.insert(rest.end(), odd.begin() + static_cast<std::ptrdiff_t>(pairs), odd.end());
+            for (std::size_t k = 0; k < pairs; ++k) drop[even[k]] = drop[odd[k]] = 1;
+            for (std::size_t k = 1; k < rest.size(); ++k) drop[rest[k]] = 1;
+            removed += 2 * pairs + (rest.empty() ? 0 : rest.size() - 1);
+        }
+        i = j;
+    }
+    if (removed == 0) return 0;
+    std::size_t w = 0;
+    for (std::size_t t = 0; t < n; ++t)
+        if (!drop[t]) {
+            for (int e = 0; e < 3; ++e) tris[w * 3 + e] = tris[t * 3 + e];
+            ++w;
+        }
+    tris.resize(w * 3);
+    return removed;
+}
 
 // Adds one cluster from a triangle list (mesh vertex ids) at `level`.
 std::uint32_t add_cluster(VirtualGeometry& vg, const MeshData& mesh, const std::uint32_t* idx, std::size_t count,
@@ -188,7 +252,9 @@ Result<VirtualGeometry> build_virtual_geometry(const MeshData& mesh, const Virtu
                                                      kStride, nullptr, 0, nullptr, 0, locks.data(), target,
                                                      std::numeric_limits<float>::max(), options, &error);
             simplified.resize(out);
-            if (out == 0 || static_cast<float>(out) > static_cast<float>(merged.size()) * s.min_reduction) {
+            vg.folds_removed += remove_folds(simplified, remap);
+            const std::size_t kept = simplified.size();
+            if (kept == 0 || static_cast<float>(kept) > static_cast<float>(merged.size()) * s.min_reduction) {
                 for (std::uint32_t id : group) next.push_back({id}); // stays a root unless a later level succeeds
                 continue;
             }

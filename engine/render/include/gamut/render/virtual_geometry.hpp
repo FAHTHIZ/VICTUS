@@ -55,6 +55,7 @@ struct VirtualGeometry {
     std::uint32_t level_count{0};
     std::uint32_t group_count{0};
     math::Aabb bounds;
+    std::size_t folds_removed{0}; // build diagnostic (ADR-0710): folded simplifier triangles dropped; not serialized
     [[nodiscard]] bool empty() const noexcept { return clusters.empty(); }
     [[nodiscard]] std::size_t triangle_count(std::uint32_t level) const noexcept;
     [[nodiscard]] std::size_t root_triangle_count() const noexcept;
