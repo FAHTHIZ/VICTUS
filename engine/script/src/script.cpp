@@ -316,6 +316,10 @@ void open_gamut_libs(lua_State* L) {
                                {"focus", ui_focus},             {"focused", ui_focused},
                                {"click", ui_click},             {nullptr, nullptr}};
     register_lib(L, "ui", ui_fns);
+    const luaL_Reg access_fns[] = {{"settings", access_settings}, {"set", access_set},           {"subtitle", access_subtitle},
+                                   {"clear_subtitles", access_clear_subtitles}, {"announce", access_announce}, {"name", access_name},
+                                   {nullptr, nullptr}};
+    register_lib(L, "accessibility", access_fns);
     const luaL_Reg loc_fns[] = {{"text", loc_text},           {"has", loc_has},         {"locale", loc_locale},
                                 {"set_locale", loc_set_locale}, {"locales", loc_locales}, {"name", loc_name},
                                 {"plural", loc_plural},         {"plural_category", loc_plural_category},

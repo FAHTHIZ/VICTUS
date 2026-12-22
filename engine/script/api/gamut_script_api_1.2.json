@@ -2,6 +2,14 @@
   "format": "gamut.script_api",
   "version": "1.2",
   "globals": {
+    "accessibility": {
+      "announce": "function",
+      "clear_subtitles": "function",
+      "name": "function",
+      "set": "function",
+      "settings": "function",
+      "subtitle": "function"
+    },
     "ai": {
       "available": "function",
       "query": "function",

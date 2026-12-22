@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Script bindings: In-game UI (ui.*), materials, colours, sprites, tilemaps, animation and particle entity methods.
 #include "script_internal.hpp"
+#include "gamut/gameui/accessibility.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/animation/hand_pose.hpp"
 #include "gamut/animation/body_shape.hpp"
@@ -482,6 +483,93 @@ int ui_focused(lua_State* L) {
 int ui_click(lua_State* L) {
     auto& s = scene_of(L);
     lua_pushboolean(L, gameui::click(s, check_live(L, 1, s)));
+    return 1;
+}
+
+// ---- accessibility (ADR-0609) ----
+// accessibility.settings() -> table of the player's options (see gameui::settings_to_json).
+int access_settings(lua_State* L) {
+    const json::Value v = gameui::settings_to_json(gameui::accessibility(scene_of(L)));
+    lua_createtable(L, 0, static_cast<int>(v.size()));
+    for (const auto& [k, f] : v.as_object()) {
+        if (f.is_bool()) lua_pushboolean(L, f.as_bool());
+        else if (f.is_number()) lua_pushnumber(L, f.as_number());
+        else lua_pushstring(L, f.as_string_or("").c_str());
+        lua_setfield(L, -2, k.c_str());
+    }
+    return 1;
+}
+
+// accessibility.set{text_scale = 1.25, color_vision = "deuteranopia", ...}: changes only the
+// keys given; unknown keys and bad values raise an error. Returns the settings now in force.
+int access_set(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    auto& sc = scene_of(L);
+    json::Value v = gameui::settings_to_json(gameui::accessibility(sc));
+    lua_pushnil(L);
+    while (lua_next(L, 1) != 0) {
+        if (lua_type(L, -2) != LUA_TSTRING) luaL_error(L, "accessibility.set: keys are option names");
+        const std::string key = lua_tostring(L, -2);
+        const json::Value* cur = v.find(key);
+        if (!cur) luaL_error(L, "accessibility.set: unknown option '%s'", key.c_str());
+        if (cur->is_bool()) {
+            if (!lua_isboolean(L, -1)) luaL_error(L, "accessibility.set: %s must be true or false", key.c_str());
+            v.set(key, json::Value(static_cast<bool>(lua_toboolean(L, -1))));
+        } else if (cur->is_number()) {
+            if (lua_type(L, -1) != LUA_TNUMBER) luaL_error(L, "accessibility.set: %s must be a number", key.c_str());
+            v.set(key, json::Value(static_cast<double>(lua_tonumber(L, -1))));
+        } else {
+            if (lua_type(L, -1) != LUA_TSTRING) luaL_error(L, "accessibility.set: %s must be a string", key.c_str());
+            const std::string val = lua_tostring(L, -1);
+            gameui::ColorVision cv;
+            if (key == "color_vision" && !gameui::parse_color_vision(val, cv))
+                luaL_error(L, "accessibility.set: color_vision is none, protanopia, deuteranopia, tritanopia or achromatopsia");
+            if (key == "color_filter" && val != "correct" && val != "simulate")
+                luaL_error(L, "accessibility.set: color_filter is correct or simulate");
+            v.set(key, json::Value(val));
+        }
+        lua_pop(L, 1);
+    }
+    gameui::set_accessibility(sc, gameui::settings_from_json(v));
+    return access_settings(L);
+}
+
+// accessibility.subtitle(text, seconds?, speaker?) -> id
+int access_subtitle(lua_State* L) {
+    std::size_t n = 0;
+    const char* text = luaL_checklstring(L, 1, &n);
+    const double secs = luaL_optnumber(L, 2, 0.0);
+    std::size_t sn = 0;
+    const char* speaker = luaL_optlstring(L, 3, "", &sn);
+    lua_pushinteger(L, static_cast<int>(gameui::show_subtitle(scene_of(L), {text, n}, static_cast<float>(secs), {speaker, sn})));
+    return 1;
+}
+
+// accessibility.clear_subtitles(id?): one line, or every line without an id.
+int access_clear_subtitles(lua_State* L) {
+    auto& sc = scene_of(L);
+    if (lua_isnoneornil(L, 1)) {
+        gameui::clear_subtitles(sc);
+        lua_pushboolean(L, 1);
+    } else {
+        lua_pushboolean(L, gameui::remove_subtitle(sc, static_cast<std::uint32_t>(luaL_checkinteger(L, 1))));
+    }
+    return 1;
+}
+
+// accessibility.announce(text): queued for the screen reader / speech output.
+int access_announce(lua_State* L) {
+    std::size_t n = 0;
+    const char* text = luaL_checklstring(L, 1, &n);
+    gameui::announce(scene_of(L), {text, n});
+    return 0;
+}
+
+// accessibility.name(entity) -> the element's spoken name with its state.
+int access_name(lua_State* L) {
+    auto& sc = scene_of(L);
+    const std::string n = gameui::accessible_name(sc, check_live(L, 1, sc));
+    lua_pushlstring(L, n.data(), n.size());
     return 1;
 }
 

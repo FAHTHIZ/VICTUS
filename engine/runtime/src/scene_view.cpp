@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/runtime/scene_view.hpp"
+#include "gamut/gameui/accessibility.hpp"
 
 #include <cmath>
 
@@ -118,7 +119,8 @@ Result<SceneViewStats> SceneView::render(rhi::CommandBuffer& cmd, Scene& scene, 
 
 Status SceneView::render_ui(rhi::CommandBuffer& cmd, Scene& scene, GpuAssetCache& assets, rhi::TextureHandle target,
                             std::uint32_t width, std::uint32_t height, const SceneViewOptions& options, SceneViewStats& stats) {
-    if (!options.draw_ui || scene.world().count<gameui::UiCanvasComponent>() == 0) return {};
+    // Subtitles (ADR-0609) draw even in scenes without a canvas.
+    if (!options.draw_ui || (scene.world().count<gameui::UiCanvasComponent>() == 0 && gameui::subtitles(scene).empty())) return {};
     if (!ui_) {
         auto r = GameUiRenderer::create(*gpu_, format_);
         if (!r) return std::move(r).error();

@@ -15,6 +15,7 @@
 #include "gamut/gameplay/spline.hpp"
 #include "gamut/gameplay/water.hpp"
 #include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/accessibility.hpp"
 #include "gamut/navigation/navigation.hpp"
 #include "gamut/physics/physics.hpp"
 #include "gamut/script/script.hpp"
@@ -3304,4 +3305,50 @@ return st.agents == 1 and st.routed == 1
 )lua", &s);
     REQUIRE(q.ok());
     CHECK(q->as_bool());
+}
+
+TEST_CASE("script: accessibility settings, subtitles, announcements and names (ADR-0609)") {
+    gameui::register_components();
+    TempDir d("gamut_script_access");
+    auto host = make_host(d);
+    Scene s;
+    const Entity c = s.create("Canvas");
+    s.world().add<gameui::UiCanvasComponent>(c);
+    const Entity b = s.create("Play", c);
+    s.world().add<gameui::UiRectComponent>(b);
+    s.world().add<gameui::UiButtonComponent>(b);
+    s.world().add<gameui::UiAccessibleComponent>(b).name = "Start";
+    auto q = host->eval(R"lua(
+local before = accessibility.settings()
+local now = accessibility.set{ text_scale = 1.5, color_vision = "deuteranopia", subtitles = false }
+local bad_key = pcall(accessibility.set, { colour = 1 })
+local bad_mode = pcall(accessibility.set, { color_vision = "purple" })
+local bad_type = pcall(accessibility.set, { text_scale = "big" })
+local clamped = accessibility.set{ text_scale = 10 }.text_scale
+local id = accessibility.subtitle("Over here!", 3, "Mira")
+accessibility.subtitle("Second")
+local removed = accessibility.clear_subtitles(id)
+accessibility.announce("Checkpoint")
+return { before = before.text_scale, scale = now.text_scale, mode = now.color_vision, subs = now.subtitles,
+         filter = now.color_filter, bad_key = bad_key, bad_mode = bad_mode, bad_type = bad_type,
+         clamped = clamped, removed = removed, name = accessibility.name(scene.find("Play")) }
+)lua",
+                        &s);
+    REQUIRE(q.ok());
+    const auto& v = q.value();
+    CHECK(v["before"].as_number() == doctest::Approx(1.0));
+    CHECK(v["scale"].as_number() == doctest::Approx(1.5));
+    CHECK(v["mode"].as_string() == "deuteranopia");
+    CHECK_FALSE(v["subs"].as_bool(true));
+    CHECK(v["filter"].as_string() == "correct");
+    CHECK_FALSE(v["bad_key"].as_bool(true));
+    CHECK_FALSE(v["bad_mode"].as_bool(true));
+    CHECK_FALSE(v["bad_type"].as_bool(true));
+    CHECK(v["clamped"].as_number() == doctest::Approx(3.0));
+    CHECK(v["removed"].as_bool());
+    CHECK(v["name"].as_string() == "Start, button");
+    CHECK(gameui::accessibility(s).color_vision == gameui::ColorVision::Deuteranopia);
+    REQUIRE(gameui::subtitles(s).size() == 1);
+    CHECK(gameui::subtitles(s)[0].text == "Second");
+    CHECK(gameui::take_announcements(s) == std::vector<std::string>{"Checkpoint"});
 }
