@@ -1512,11 +1512,13 @@ TEST_CASE("editor: Material Editor edits have their own undo and redo (audit E13
         ImGuiWindow* win = ImGui::FindWindowByName("Material Editor");
         REQUIRE(win);
         ImGui::FocusWindow(win);
-        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        // With macOS behaviours ImGui swaps raw Ctrl and Cmd, so the shortcut's Ctrl is Cmd there.
+        const ImGuiKey shortcut_mod = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+        io.AddKeyEvent(shortcut_mod, true);
         io.AddKeyEvent(ImGuiKey_Z, true);
         h.frames(1);
         io.AddKeyEvent(ImGuiKey_Z, false);
-        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        io.AddKeyEvent(shortcut_mod, false);
         h.frames(1);
         CHECK_FALSE(ed.editing_material_values().unlit);
         CHECK(ed.undo_stack().position() == scene_steps);
@@ -4165,7 +4167,9 @@ TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
     const Entity a = ed.create_entity(editor::Primitive::PointLight);
     const Entity b = ed.create_entity(editor::Primitive::PointLight);
     const Entity cube = ed.create_entity(editor::Primitive::Cube);
-    const float default_intensity = s.world().get<LightComponent>(b)->intensity;
+    const float b_intensity = s.world().get<LightComponent>(b)->intensity;
+    // Reset restores the component's own defaults, not the Point Light preset's.
+    const float default_intensity = LightComponent{}.intensity;
     s.world().get<LightComponent>(a)->intensity = 7.5f;
     s.world().get<LightComponent>(a)->range = 3.25f;
     s.world().get<LightComponent>(a)->color = {1.0f, 0.2f, 0.1f, 1.0f};
@@ -4191,7 +4195,7 @@ TEST_CASE("editor: copy, paste and reset component values (audit E4)") {
     {
         const Entity b2 = s.find(s.uuid(b));
         REQUIRE_FALSE(b2.is_null());
-        CHECK(s.world().get<LightComponent>(b2)->intensity == doctest::Approx(default_intensity));
+        CHECK(s.world().get<LightComponent>(b2)->intensity == doctest::Approx(b_intensity));
     }
 
     // Pasting onto an entity without the component adds it, as one undo step.
