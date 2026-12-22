@@ -208,6 +208,8 @@ std::size_t Editor::copy_changed_model_settings(const assets::ModelImportSetting
     copy(&S::optimize_meshes);
     copy(&S::lods);
     copy(&S::lod_error);
+    copy(&S::virtual_geometry);
+    copy(&S::virtual_geometry_min_triangles);
     copy(&S::import_lights);
     copy(&S::import_cameras);
     copy(&S::light_intensity_scale);
@@ -479,6 +481,16 @@ void Editor::draw_model_import_settings() {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Coarser copies drawn at a distance; 0 = none");
     ImGui::SliderFloat("LOD error", &e.lod_error, 0.005f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Largest simplification error, relative to the mesh size");
+    ImGui::Checkbox("Virtual geometry", &e.virtual_geometry);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Dense static meshes get a cluster hierarchy: detail is chosen per cluster for each view\n"
+                          "instead of per mesh (skinned and morphing meshes keep their LODs)");
+    ImGui::BeginDisabled(!e.virtual_geometry);
+    int vg_min = static_cast<int>(e.virtual_geometry_min_triangles);
+    if (ImGui::InputInt("Min triangles", &vg_min, 1024))
+        e.virtual_geometry_min_triangles = static_cast<std::uint32_t>(std::clamp(vg_min, 0, 1 << 30));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Smaller meshes keep plain LODs");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SeparatorText("Textures");
     ImGui::Checkbox("Import textures", &e.import_textures);

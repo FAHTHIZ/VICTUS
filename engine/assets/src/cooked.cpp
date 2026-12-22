@@ -8,6 +8,7 @@
 
 #include "gamut/assets/binary.hpp"
 #include "gamut/assets/skeleton.hpp"
+#include "gamut/render/virtual_geometry.hpp"
 
 #include <format>
 
@@ -285,6 +286,8 @@ std::vector<std::uint8_t> serialize(const CookedHeader& header, const CookedMode
             w.array(t.normals);
         }
         w.array(m.data.morph_weights);
+        // Virtual geometry (version 18): its serialized form, empty when the mesh has none.
+        w.array(m.data.virtual_geometry ? render::serialize_virtual_geometry(*m.data.virtual_geometry) : std::vector<std::uint8_t>{});
     }
     w.u32(static_cast<std::uint32_t>(model.nodes.size()));
     for (const auto& n : model.nodes) {
@@ -540,6 +543,7 @@ Result<CookedModel> deserialize_model_impl(std::span<const std::uint8_t> bytes, 
                     return corrupt("mesh morph target");
             }
             if (!r.array(mesh.data.morph_weights, render::kMaxMorphTargets)) return corrupt("mesh morph weights");
+            if (!r.skip_array<std::uint8_t>(kMaxItems * 1024)) return corrupt("mesh virtual geometry");
             continue;
         }
         if (!r.str(mesh.name) || !r.u32(mesh.material) || !r.array(mesh.data.vertices) || !r.array(mesh.data.indices) ||
@@ -567,6 +571,14 @@ Result<CookedModel> deserialize_model_impl(std::span<const std::uint8_t> bytes, 
                 return corrupt("mesh morph target");
         if (!r.array(mesh.data.morph_weights, render::kMaxMorphTargets)) return corrupt("mesh morph weights");
         if (const std::string e = render::validate_morphs(mesh.data); !e.empty()) return corrupt(std::format("mesh '{}': {}", mesh.name, e));
+        std::vector<std::uint8_t> vg_bytes;
+        if (!r.array(vg_bytes, kMaxItems * 1024)) return corrupt("mesh virtual geometry");
+        if (!vg_bytes.empty()) {
+            auto vg = render::deserialize_virtual_geometry(vg_bytes);
+            if (!vg || vg->vertex_count != mesh.data.vertices.size())
+                return corrupt(std::format("mesh '{}': virtual geometry", mesh.name));
+            mesh.data.virtual_geometry = std::make_shared<const render::VirtualGeometry>(std::move(vg).value());
+        }
     }
     if (!r.u32(n) || n > kMaxItems) return corrupt("node count");
     m.nodes.resize(n);

@@ -5,6 +5,7 @@
 // importer produces: meshes split per material, materials, textures, nodes, skins, morph
 // targets, baked animation clips, lights and cameras.
 #include "gamut/assets/importers.hpp"
+#include "gamut/render/virtual_geometry.hpp"
 #include "gamut/assets/correctives.hpp"
 #include "gamut/assets/skeleton.hpp"
 
@@ -539,6 +540,8 @@ private:
                 lod.max_error = settings_.lod_error;
                 render::generate_lods(out.data, lod);
                 render::optimize_mesh(out.data);
+                if (settings_.virtual_geometry)
+                    render::attach_virtual_geometry(out.data, settings_.virtual_geometry_min_triangles);
             }
             if (const std::string e = render::validate_morphs(out.data); !e.empty()) return make_error(ErrorCode::ParseError, out.name + ": " + e);
             parts.push_back(static_cast<std::uint32_t>(model_.meshes.size()));

@@ -6,6 +6,9 @@
 #include "gamut/assets/database.hpp"
 #include "gamut/assets/importers.hpp"
 #include "gamut/core/json.hpp"
+#include "gamut/render/virtual_geometry.hpp"
+
+#include <algorithm>
 
 #include <filesystem>
 
@@ -115,4 +118,54 @@ TEST_CASE("assets: the glTF importer optimises meshes and builds LODs") {
     auto clamped = ModelImportSettings::from_json(json::parse(R"({"lods": 99, "lod_error": -3})").value());
     CHECK(clamped.lods == render::kMaxMeshLods - 1);
     CHECK(clamped.lod_error == doctest::Approx(0.05f));
+}
+
+TEST_CASE("assets: virtual geometry is cooked with static meshes on request (ADR-0702)") {
+    TempDir dir("gamut_vg_import");
+    const fs::Path file = dir.path / "ball.gltf";
+    REQUIRE(export_gltf(dense_ball(), file).ok());
+    const std::size_t full = dense_ball().meshes[0].data.triangle_count();
+
+    // Off by default; on, a mesh below the triangle threshold is left alone.
+    auto plain = import_gltf(file, {}, dir.path);
+    REQUIRE(plain.ok());
+    CHECK(plain->meshes[0].data.virtual_geometry == nullptr);
+    ModelImportSettings vgs;
+    vgs.virtual_geometry = true;
+    vgs.virtual_geometry_min_triangles = static_cast<std::uint32_t>(full + 1);
+    auto small = import_gltf(file, vgs, dir.path);
+    REQUIRE(small.ok());
+    CHECK(small->meshes[0].data.virtual_geometry == nullptr);
+    vgs.virtual_geometry_min_triangles = 64;
+    auto imported = import_gltf(file, vgs, dir.path);
+    REQUIRE(imported.ok());
+    const render::MeshData& mesh = imported->meshes[0].data;
+    REQUIRE(mesh.virtual_geometry != nullptr);
+    CHECK(mesh.virtual_geometry->vertex_count == mesh.vertices.size());
+    CHECK(render::validate_virtual_geometry(*mesh.virtual_geometry).empty());
+    CHECK(mesh.lods.size() == 3); // the LOD chain stays as the fallback
+
+    // Cooked round trip: identical hierarchy; the skeleton-only reader skips it.
+    CookedHeader h;
+    const auto bytes = serialize(h, *imported);
+    auto back = deserialize_model(bytes);
+    REQUIRE(back.ok());
+    const auto& vg = back->meshes[0].data.virtual_geometry;
+    REQUIRE(vg != nullptr);
+    CHECK(render::serialize_virtual_geometry(*vg) == render::serialize_virtual_geometry(*mesh.virtual_geometry));
+    CHECK(deserialize_model_skeleton(bytes).ok());
+    for (std::size_t n = 0; n < bytes.size(); n += 1201) CHECK_FALSE(deserialize_model(std::span(bytes.data(), n)).ok());
+
+    // A hierarchy that does not describe the mesh's vertices is rejected.
+    CookedModel bad = *imported;
+    bad.meshes[0].data.vertices.pop_back();
+    for (auto& i : bad.meshes[0].data.indices) i = std::min<std::uint32_t>(i, static_cast<std::uint32_t>(bad.meshes[0].data.vertices.size() - 1));
+    for (auto& l : bad.meshes[0].data.lods) l.indices = {0, 1, 2};
+    CHECK_FALSE(deserialize_model(serialize(h, bad)).ok());
+
+    // Settings round trip; defaults are not written.
+    CHECK(ModelImportSettings{}.to_json().find("virtual_geometry") == nullptr);
+    const auto parsed = ModelImportSettings::from_json(vgs.to_json());
+    CHECK(parsed.virtual_geometry);
+    CHECK(parsed.virtual_geometry_min_triangles == 64);
 }

@@ -87,6 +87,11 @@ struct ModelImportSettings {
     bool optimize_meshes{true};
     std::uint32_t lods{3};      // coarser levels per mesh (0..7); needs optimize_meshes
     float lod_error{0.05f};     // largest simplification error, relative to the mesh size
+    // Virtualised geometry (ADR-0702): static meshes with at least virtual_geometry_min_triangles
+    // triangles also get a cluster hierarchy, and the renderer draws a per-view cluster cut for
+    // them instead of the LODs (which stay in the cooked file). Needs optimize_meshes.
+    bool virtual_geometry{false};
+    std::uint32_t virtual_geometry_min_triangles{8192};
     bool import_lights{true};   // glTF KHR_lights_punctual / FBX lights -> ModelLight
     bool import_cameras{true};  // glTF / FBX cameras -> ModelCamera
     // Multiplies light intensities on import. glTF lights are photometric (lux, candela); the

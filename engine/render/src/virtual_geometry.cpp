@@ -317,6 +317,14 @@ void select_clusters(const VirtualGeometry& vg, const ClusterView& view, std::ve
     if (stats) *stats = st;
 }
 
+bool attach_virtual_geometry(MeshData& mesh, std::size_t min_triangles, const VirtualGeometrySettings& settings) {
+    if (mesh.skinned() || !mesh.morphs.empty() || mesh.triangle_count() < std::max<std::size_t>(min_triangles, 1)) return false;
+    auto vg = build_virtual_geometry(mesh, settings);
+    if (!vg) return false;
+    mesh.virtual_geometry = std::make_shared<const VirtualGeometry>(std::move(vg).value());
+    return true;
+}
+
 std::size_t cluster_runs(const VirtualGeometry& vg, std::span<const std::uint32_t> selection, std::uint32_t index_base,
                          std::vector<ClusterRun>& out) {
     std::size_t triangles = 0;
