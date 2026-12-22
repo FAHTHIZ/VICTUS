@@ -41,7 +41,7 @@ namespace gamut::net {
 using scene::Entity;
 
 // 2: gamepad state in input frames; 3: delta snapshots against acknowledged baselines
-inline constexpr std::uint32_t kProtocolVersion = 6; // 4: reconnect tokens; 5: view time in input (ADR-0271); 6: kCull (ADR-0703)
+inline constexpr std::uint32_t kProtocolVersion = 7; // 4: reconnect tokens; 5: view time in input (ADR-0271); 6: kCull (ADR-0703); 7: spawned entities (ADR-0709)
 inline constexpr std::uint16_t kDefaultPort = 27960;
 inline constexpr std::uint16_t kServerId = 0;      // sender id of messages from the server
 inline constexpr std::uint16_t kAllClients = 0xFFFF;
@@ -405,6 +405,10 @@ struct ServerOptions {
     // - level entities with a radius exist on every client (they come from the level file), but
     //   joining sends only the variables/components of relevant ones; the rest catch up when
     //   they become relevant, as with changes made while out of range.
+    // - entities spawned at run time (ADR-0709: networked entities that were not in the level
+    //   when the session began, e.g. a prefab a server script instantiated) are scoped like
+    //   characters: built on a client from their subtree on entering, removed on leaving.
+    // Spawned entities are replicated either way; this option only scopes them.
     bool scoped_existence{false};
     // Extra fraction of the radius a scoped character must move beyond before it despawns, so
     // walking along the edge does not spawn and despawn it every tick.
