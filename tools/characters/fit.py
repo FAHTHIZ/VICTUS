@@ -98,27 +98,21 @@ class Spec:
     # Facial identity: extra MakeHuman detail targets are not vendored; identity comes from the
     # macro mix plus these proportional tweaks applied in Gamut space (see _identity).
     tweaks: dict = field(default_factory=dict)
-    # Heroic proportions (the ORION & NOVA design sheet): the head is scaled about the base of the
+    # Heroic proportions: the head is scaled about the base of the
     # skull before the height is normalised, so the body grows to fill the freed height (about
     # eight heads tall instead of MakeHuman's seven).
     head_scale: float = 1.0
     # Leg length factor (hip joint to sole, applied through the leg skin weights).
     leg_scale: float = 1.0
-    # The sheet's slim neck column: the neck is narrowed radially by this factor.
+    # A slim neck column: the neck is narrowed radially by this factor.
     neck_scale: float = 1.0
-    # The sheet's figure (ADR-0252): bust, waist, hip, glute and thigh shaping applied in
+    # Figure shaping: bust, waist, hip, glute and thigh shaping applied in
     # MakeHuman space before the rest pose (see `curves`); empty keeps the macro body.
     curves: dict = field(default_factory=dict)
 
 
-ORION = Spec("orion", "Orion", mh.Macro(gender=1.0, muscle=0.92, weight=0.46, african=0.0, asian=0.05, caucasian=0.95),
-             skull_top=1.785, profile="GamutHumanoid.Orion", head_scale=0.86,
-             leg_scale=1.04, neck_scale=0.86)
-NOVA = Spec("nova", "Nova", mh.Macro(gender=0.0, muscle=0.52, weight=0.15, african=0.0, asian=0.85, caucasian=0.15),
-            skull_top=1.695, profile="GamutHumanoid.Nova", head_scale=0.88, leg_scale=1.09,
-            neck_scale=0.84,
-            curves={"bust": 1.34, "bust_lift": 0.10, "waist": 0.86, "hips": 1.10, "glutes": 1.22, "thighs": 1.07})
-SPECS = {"orion": ORION, "nova": NOVA}
+SPECS: dict = {}  # starter specs live in basic.py
+
 
 
 # ---- geometry helpers ------------------------------------------------------------------------

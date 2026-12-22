@@ -5,7 +5,7 @@
     gamut new /tmp/arena_template --template 3d
     python3 samples/arena/tools/generate_arena.py /tmp/arena_template samples/arena
 
-Copies the template's art (the Orion and Nova starter characters, ground texture and material, energy shader, impact
+Copies the template's art (the Mannequin M and Mannequin F starter characters, ground texture and material, energy shader, impact
 sound, HUD script) with their .meta files so asset UUIDs stay stable, reuses the template's
 Player, Sun, Environment and HUD entities, and writes the arena level, the enemy robot and
 health orb prefabs, scenes/main.vscene, scenes/autoplay.vscene and gamut.project. The
@@ -138,7 +138,7 @@ def main():
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
     a_src, a_dst = src / "assets", dst / "assets"
 
-    for rel in ["models/characters/gamut_orion.glb", "models/characters/gamut_nova.glb", "materials/ground.vmat", "shaders/energy.vshader", "textures/ground_grid.png",
+    for rel in ["models/characters/gamut_mannequin_m.glb", "models/characters/gamut_mannequin_f.glb", "materials/ground.vmat", "shaders/energy.vshader", "textures/ground_grid.png",
                 "audio/impact.wav", "scripts/hud.luau"]:
         for suffix in ["", ".meta"]:
             # Newer templates leave some .meta files to the editor: keep the sample's own then.
@@ -285,7 +285,7 @@ def main():
     cc = root["components"]["CharacterController"]
     cc.update({"radius": 0.45, "height": 1.1, "layer": 2})
     root["components"]["NavAgent"].update({"speed": 3.1, "radius": 0.45, "height": 1.1, "stopping_distance": 1.0})
-    # The template's companion (Nova), 1.28 m tall to fit the 1.1 m controller, tinted red.
+    # The template's companion (Mannequin F), 1.28 m tall to fit the 1.1 m controller, tinted red.
     by_name(enemy, "Robot")["components"]["Transform"]["scale"] = [0.75, 0.75, 0.75]
     plain_clips(enemy)
     for e in enemy:

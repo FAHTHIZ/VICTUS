@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Skeleton LOD (ADR-0221): detail nodes of Orion, the reference rigs and the face morphs are
+// Skeleton LOD (ADR-0221): detail nodes of Mannequin M, the reference rigs and the face morphs are
 // tagged by role; an animator past its detail tier eases them to rest without a pop, stops
 // sampling them, keeps every body joint identical to a full-detail animator, and eases them back.
 #include "doctest.h"
@@ -26,9 +26,9 @@ using math::Vec3;
 
 namespace {
 
-const CookedModel& orion_model() {
+const CookedModel& mannequin_model() {
     static const CookedModel model = [] {
-        const project::StarterCharacter* c = project::find_starter_character("orion");
+        const project::StarterCharacter* c = project::find_starter_character("mannequin_m");
         REQUIRE(c);
         ModelImportSettings s;
         s.import_textures = false;
@@ -55,11 +55,11 @@ struct Rig {
     Uuid id;
 };
 
-// `n` Orions under the shared controller, walking-to-running; `tier` = detail_lod_tier of each.
+// `n` Mannequin Ms under the shared controller, walking-to-running; `tier` = detail_lod_tier of each.
 void build(Rig& r, int n, std::int32_t tier, bool eyes = false) {
-    const auto* c = project::find_starter_character("orion");
+    const auto* c = project::find_starter_character("mannequin_m");
     REQUIRE(Uuid::parse(c->uuid, r.id));
-    r.set = std::make_shared<animation::AnimationSet>(make_animation_set(orion_model()));
+    r.set = std::make_shared<animation::AnimationSet>(make_animation_set(mannequin_model()));
     for (int i = 0; i < n; ++i) {
         auto e = project::instantiate_starter_character(r.scene, *c, "Robot", scene::kNullEntity);
         REQUIRE(e.ok());
@@ -103,8 +103,8 @@ std::vector<Quat> rotations(Rig& r, std::size_t i, const std::vector<std::string
 
 } // namespace
 
-TEST_CASE("skeleton lod: detail nodes are tagged by role on Orion, the face morphs and the reference rigs") {
-    const animation::AnimationSet set = make_animation_set(orion_model());
+TEST_CASE("skeleton lod: detail nodes are tagged by role on Mannequin M, the face morphs and the reference rigs") {
+    const animation::AnimationSet set = make_animation_set(mannequin_model());
     std::size_t morphs = 0, joints = 0;
     auto lod_of = [&](std::string_view name) {
         for (const auto& n : set.nodes)
@@ -117,7 +117,7 @@ TEST_CASE("skeleton lod: detail nodes are tagged by role on Orion, the face morp
         else
             joints += n.lod;
     }
-    MESSAGE("Orion: " << set.nodes.size() << " animation nodes, " << joints << " detail joints, " << morphs
+    MESSAGE("Mannequin M: " << set.nodes.size() << " animation nodes, " << joints << " detail joints, " << morphs
                       << " detail morph weights");
     CHECK(lod_of("Hand.R") == 0);
     CHECK(lod_of("Hips") == 0);
@@ -129,7 +129,7 @@ TEST_CASE("skeleton lod: detail nodes are tagged by role on Orion, the face morp
     CHECK(lod_of("Index1.R") == 1);
     CHECK(lod_of("Toe.L") == 1);
     CHECK(joints >= 30); // 30 finger joints, toes, jaw, eyes
-    CHECK(morphs >= 26); // the face display's ARKit shapes
+    CHECK(morphs == 0);  // the mannequins carry no face shapes
     // Quadruped: the jaw and the jiggle belly are detail; ears and the tail carry the silhouette.
     const animation::AnimationSet quad = make_animation_set(make_reference_rig(ReferenceRig::Quadruped));
     std::size_t qd = 0;
@@ -146,7 +146,7 @@ TEST_CASE("skeleton lod: detail nodes are tagged by role on Orion, the face morp
     CHECK(md == 0);
 }
 
-TEST_CASE("skeleton lod: Orion's detail joints ease to rest without a pop, stop sampling, and the body is unchanged") {
+TEST_CASE("skeleton lod: Mannequin M's detail joints ease to rest without a pop, stop sampling, and the body is unchanged") {
     Rig full, lod;
     build(full, 1, -1);
     build(lod, 1, 0); // reduced from tier 0: always, for the test
@@ -242,7 +242,7 @@ TEST_CASE("skeleton lod: the simulation LOD tier drives it, and the vertex error
     }
     CHECK(r.sys->stats().detail_reduced == 0);
 
-    // How far do the vertices move when the detail is at rest instead of animated? Skin Orion with
+    // How far do the vertices move when the detail is at rest instead of animated? Skin Mannequin M with
     // a full and a reduced pose taken from the same moment of the walk-run blend.
     Rig full, lod;
     build(full, 1, -1);
@@ -251,7 +251,7 @@ TEST_CASE("skeleton lod: the simulation LOD tier drives it, and the vertex error
         full.sys->update(full.scene, 1.0f / 60);
         lod.sys->update(lod.scene, 1.0f / 60);
     }
-    const CookedModel& m = orion_model();
+    const CookedModel& m = mannequin_model();
     auto pose_of = [&](Rig& rig) {
         std::vector<std::string> names;
         for (const auto& n : m.nodes)
@@ -282,7 +282,7 @@ TEST_CASE("skeleton lod: the simulation LOD tier drives it, and the vertex error
     CHECK(moved < total / 4); // only hands, feet and face
     CHECK(max_move < 0.10f);
 
-    // CPU: 64 Orions, full against reduced (median of 15 updates each).
+    // CPU: 64 Mannequin Ms, full against reduced (median of 15 updates each).
     auto time_update = [](Rig& rig) {
         std::vector<double> v;
         for (int i = 0; i < 15; ++i) {
@@ -301,13 +301,13 @@ TEST_CASE("skeleton lod: the simulation LOD tier drives it, and the vertex error
         many_lod.sys->update(many_lod.scene, 1.0f / 60);
     }
     const double ms_full = time_update(many_full), ms_lod = time_update(many_lod);
-    MESSAGE("64 Orions, animation update: full detail " << ms_full << " ms, reduced " << ms_lod << " ms; channels "
+    MESSAGE("64 Mannequin Ms, animation update: full detail " << ms_full << " ms, reduced " << ms_lod << " ms; channels "
                                                         << many_full.sys->stats().channels_sampled << " -> "
                                                         << many_lod.sys->stats().channels_sampled);
     CHECK(many_lod.sys->stats().channels_sampled < many_full.sys->stats().channels_sampled);
 }
 
-TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and step aside at distance") {
+TEST_CASE("skeleton lod: Mannequin M's Eyes blink and look around at full detail and step aside at distance") {
     Rig r;
     build(r, 1, -1, true);
     const scene::Entity root = r.roots[0];
@@ -337,7 +337,7 @@ TEST_CASE("skeleton lod: Orion's Eyes blink and look around at full detail and s
     }
     CHECK(turned > 0.5f * 3.14159265f / 180.0f); // idle glances moved the eyes
     CHECK(closed > 0.9f);                       // a full blink
-    CHECK(weights >= 2);                        // eyeBlink_L/R on the face
+    CHECK(weights == 0);                        // eye joints only: no blink shapes on the mannequins
     CHECK(animation::eyes_status(r.scene, root).blinks >= 1);
     // Distant: detail joints ease to rest and the eyes go with them.
     r.scene.world().get<animation::AnimatorComponent>(root)->detail_lod_tier = 0;

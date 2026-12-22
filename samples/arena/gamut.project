@@ -77,6 +77,21 @@
         ]
       },
       {
+        "name": "crouch",
+        "bindings": [
+          "C",
+          "LeftCtrl",
+          "Pad.RightStick"
+        ]
+      },
+      {
+        "name": "flashlight",
+        "bindings": [
+          "F",
+          "Pad.North"
+        ]
+      },
+      {
         "name": "help",
         "bindings": [
           "H",
@@ -115,5 +130,5 @@
       }
     ]
   },
-  "script_api": "1.1"
+  "script_api": "1.2"
 }

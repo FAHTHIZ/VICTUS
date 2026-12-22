@@ -29,7 +29,7 @@ Ranked by how many developer workflows a gap blocks and how much it erodes trust
 
 ## Characters and animation
 
-- [~] **Orion and Nova fidelity:** closer match to the model sheet in every view (plates, helmet, faces), more facial shapes for the bare heads.
+- [~] **the starter mannequins fidelity:** closer match to the model sheet in every view (plates, helmet, faces), more facial shapes for the bare heads.
 - [~] **Animation depth:** weighted layer masks per bone, full-body IK solver for reach and look-at in one pass, motion matching (first version: ADR-0366).
 - [~] **Finger animation:** hand pose library and per-finger curl and spread controls in Studio.
 - [ ] **Digital humans and character fidelity:** a major engine initiative covering strand-based hair and simulation, complete facial rigs and morph deformation, natural blinking and eyelids, eye rendering and gaze behaviour, expressive reactions, skin shading, dialogue performance, artist tooling, and scalable quality tiers. This is substantial engine work, not a small polish task. See [docs/DIGITAL_HUMANS.md](docs/DIGITAL_HUMANS.md).

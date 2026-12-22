@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Deformation verified in the runtime renderer (ADR-0207): the reference quadruped and mech
-// rigs, Orion under extreme poses and the complex humanoid (Orion plus 19 extension bones) are
+// rigs, Mannequin M under extreme poses and the complex humanoid (Mannequin M plus 19 extension bones) are
 // drawn GPU-skinned (linear and dual quaternion palettes, lit, with shadows) and compared with
 // the same pose skinned on the CPU and drawn as a static mesh. Importers accepting a skeleton
 // prove nothing; these images are what a player sees.
@@ -142,9 +142,9 @@ std::uint32_t node_of(const assets::CookedModel& m, std::string_view name) {
     return 0;
 }
 
-const assets::CookedModel& orion() {
+const assets::CookedModel& mannequin_m() {
     static assets::CookedModel model = [] {
-        const project::StarterCharacter* c = project::find_starter_character("orion");
+        const project::StarterCharacter* c = project::find_starter_character("mannequin_m");
         REQUIRE(c);
         assets::ModelImportSettings s;
         s.import_textures = false;
@@ -180,9 +180,9 @@ TEST_CASE("gpu rig deformation: the mech stays rigid and matches the CPU referen
     CHECK(r.lbs_vs_dqs.mismatch_fraction() < 0.01);
 }
 
-TEST_CASE("gpu rig deformation: Orion under extreme poses and the complex humanoid match the CPU reference") {
+TEST_CASE("gpu rig deformation: Mannequin M under extreme poses and the complex humanoid match the CPU reference") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
-    const assets::CookedModel& o = orion();
+    const assets::CookedModel& o = mannequin_m();
     const std::pair<std::uint32_t, math::Quat> pose[4] = {
         {node_of(o, "LowerArm.R"), math::Quat::axis_angle({0, 1, 0}, 2.6f) * math::Quat::axis_angle({1, 0, 0}, 2.4f)},
         {node_of(o, "Hand.R"), math::Quat::axis_angle({0, 1, 0}, 1.4f)},
@@ -190,7 +190,7 @@ TEST_CASE("gpu rig deformation: Orion under extreme poses and the complex humano
         {node_of(o, "UpperArm.L"), math::Quat::axis_angle({0, 1, 0}, 2.6f)},
     };
     const math::Vec3 eye{0.0f, 1.0f, 2.3f}, at{0, 0.9f, 0};
-    verify(o, assets::pose_world(o, nullptr, 0, pose), eye, at, "rig_orion_extreme");
+    verify(o, assets::pose_world(o, nullptr, 0, pose), eye, at, "rig_mannequin_extreme");
 
     // Complex humanoid: the extension's new joints posed (roll joints twisted, jaw/tongue/lip and
     // antenna bent) on top of an animated clip.

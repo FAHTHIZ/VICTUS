@@ -328,17 +328,23 @@ add_test(NAME gamut_cli_merge
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/merge_smoke.cmake)
 set_tests_properties(gamut_cli_merge PROPERTIES LABELS "cli")
 
-# `gamut skeleton` on the embedded Orion (ADR-0206): bone list, layout hash and the LBS/DQS
+# `gamut skeleton` on the embedded Mannequin M (ADR-0206): bone list, layout hash and the LBS/DQS
 # deformation check. No GPU needed.
-add_test(NAME gamut_cli_skeleton COMMAND gamut_cli skeleton orion --deformation)
+add_test(NAME gamut_cli_skeleton COMMAND gamut_cli skeleton mannequin_m --deformation)
 set_tests_properties(gamut_cli_skeleton PROPERTIES LABELS "cli"
-    PASS_REGULAR_EXPRESSION "orion: [0-9]+ bones, 60 joints, 8 sockets.*Hand\\.R  \\[hand\\] joint 12.*collapsed triangles LBS [0-9]+, DQS [0-9]+")
+    PASS_REGULAR_EXPRESSION "mannequin_m: [0-9]+ bones, 60 joints, 8 sockets.*Hand\\.R  \\[hand\\] joint 12.*collapsed triangles LBS [0-9]+, DQS [0-9]+")
 
-# Baking a forearm twist corrective on Orion (ADR-0220): LBS with the corrective collapses no
+# Baking a forearm twist corrective on Mannequin M (ADR-0220): LBS with the corrective collapses no
 # triangles beyond what dual-quaternion skinning (its target) collapses at 150 degrees.
-add_test(NAME gamut_cli_skeleton_corrective COMMAND gamut_cli skeleton orion --corrective LowerArm.R:y:150)
+add_test(NAME gamut_cli_skeleton_corrective COMMAND gamut_cli skeleton mannequin_m --corrective LowerArm.R:y:150)
 set_tests_properties(gamut_cli_skeleton_corrective PROPERTIES LABELS "cli"
     PASS_REGULAR_EXPRESSION "corrective Corrective\\.LowerArm\\.R\\.150 \\(3 shapes\\).*LBS [1-9][0-9]*, LBS\\+corrective [0-9]+, DQS [0-9]+ \\(corrective matches DQS\\)")
+
+# `gamut body` (ADR-0600, ADR-0601): a Gamut Anatomy preset builds, passes the character checks
+# (sockets, clips) and reports its tape measurements.
+add_test(NAME gamut_cli_body COMMAND gamut_cli body --preset heroic --set waist=0.2 --out ${CMAKE_BINARY_DIR}/test_output/heroic.glb --measure -)
+set_tests_properties(gamut_cli_body PROPERTIES LABELS "cli"
+    PASS_REGULAR_EXPRESSION "measurement,cm.*waist,[0-9]+.*heroic\\.glb: 60 joints, [0-9]+ triangles, 41 clips, 1\\.900 m tall")
 
 add_test(NAME gamut_cli_skeleton_quadruped COMMAND gamut_cli skeleton quadruped --deformation)
 set_tests_properties(gamut_cli_skeleton_quadruped PROPERTIES LABELS "cli"
@@ -487,6 +493,11 @@ gamut_add_test(gamut_animation_tests
     DEPS GAMUT::Animation GAMUT::Core gamut_cgltf ${_gamut_anim_extra_deps}
     LABELS animation)
 target_compile_definitions(gamut_animation_tests PRIVATE GAMUT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
+gamut_add_test(gamut_anatomy_tests
+    SOURCES anatomy/anatomy_tests.cpp
+    DEPS GAMUT::Anatomy
+    LABELS anatomy)
 
 gamut_add_test(gamut_human_tests
     SOURCES human/human_tests.cpp human/rig_tests.cpp

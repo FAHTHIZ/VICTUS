@@ -28,7 +28,7 @@ enum class ReferenceRig : std::uint8_t { Quadruped, Mech };
 // "quadruped" / "hound", "mech" / "loader"; false when unknown.
 [[nodiscard]] bool parse_reference_rig(std::string_view name, ReferenceRig& out) noexcept;
 
-// The "complex humanoid" reference: 19 bones added to a Gamut humanoid (Orion, Nova or any
+// The "complex humanoid" reference: 19 bones added to a Gamut humanoid (Mannequin M, Mannequin F or any
 // skeleton with Head, Jaw, Toe.L/R, LowerArm.L/R, Shoulder.R and Hips) through the safe
 // extension path: brows, upper lids, lip corners and upper lip, a tongue, second toe segments,
 // forearm roll joints taking half of each forearm's weights toward the wrist, a two-joint

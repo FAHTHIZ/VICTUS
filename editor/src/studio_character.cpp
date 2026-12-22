@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// Character Creator panel (ADR-0455): makes MIMIC humans (ADR-0423) inside the Studio. Body
-// sliders are MakeHuman's macros (human::Phenotype) and the detail sliders are MakeHuman's own
-// modelling modifiers, read from the vendored CC0 data. Saving writes a MakeHuman `.mhm` into the
-// project's assets, which the asset database cooks into a rigged Humanoid (ADR-0431), so the
-// same file opens in MakeHuman or MPFB2 and stays editable here.
+// Character Creator panel: shapes Gamut Anatomy bodies (ADR-0600) inside the Studio. The layout
+// follows Humanoit's body panel: grouped sliders (Body, Torso, Legs, Arms, Head) with a filter,
+// a reset arrow on every edited slider, presets and a random button. Saving writes the
+// parameters as `characters/<name>.gbody` (plain "id value" text) next to the generated, rigged
+// `characters/<name>.glb`, which carries the starter clips, so the result animates at once.
+// MakeHuman `.mhm` files still import through the asset database (ADR-0431) and `gamut human`.
 #include "gamut/editor/editor.hpp"
 #include "widgets.hpp"
 
+#include "gamut/anatomy/anatomy.hpp"
 #include "gamut/assets/database.hpp"
-#include "gamut/assets/human_model.hpp"
 #include "gamut/core/fs.hpp"
-#include "gamut/human/human.hpp"
+#include "gamut/project/characters.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <format>
-#include <map>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -30,18 +32,35 @@ using namespace scene;
 
 namespace {
 
+struct Swatch {
+    const char* name;
+    math::Vec3 color; // linear
+};
+
+// Skin tones from light to deep, plus the neutral mannequin grey.
+const Swatch kSwatches[] = {
+    {"Mannequin", {0.62f, 0.60f, 0.58f}}, {"Porcelain", {0.80f, 0.62f, 0.52f}}, {"Light", {0.72f, 0.50f, 0.38f}},
+    {"Medium", {0.56f, 0.36f, 0.24f}},    {"Tan", {0.42f, 0.25f, 0.15f}},       {"Brown", {0.26f, 0.14f, 0.08f}},
+    {"Deep", {0.13f, 0.07f, 0.045f}},
+};
+
+constexpr const char* kGroups[] = {"Body", "Torso", "Legs", "Arms", "Head"};
+
 struct CreatorState {
-    human::HumanSpec spec;
+    anatomy::BodyParams params;
     std::string name{"Hero"};
-    bool loaded_modifiers{false};
-    std::string data_error;
-    fs::Path data_dir;
-    std::vector<human::Modifier> modifiers;
-    std::vector<std::string> groups;
-    int group{0};
     std::string filter;
-    std::vector<std::string> files; // existing characters/*.mhm in the project
+    math::Vec3 color{kSwatches[0].color};
+    std::vector<std::string> files; // existing characters/*.gbody in the project
     bool files_scanned{false};
+    bool auto_update{false};
+    std::string last_saved; // asset path of the last save (for auto-update)
+    // Cached preview statistics, refreshed when the parameters change.
+    std::optional<anatomy::BodyParams> measured_for;
+    float height_m{0};
+    double generate_ms{0};
+    anatomy::Measurements measurements;
+    std::size_t issues{0};
 };
 
 CreatorState& state() {
@@ -49,79 +68,61 @@ CreatorState& state() {
     return s;
 }
 
-void load_data(CreatorState& s) {
-    if (s.loaded_modifiers) return;
-    s.loaded_modifiers = true;
-    s.data_dir = assets::default_makehuman_dir();
-    if (s.data_dir.empty()) {
-        s.data_error = "MakeHuman data not found (set GAMUT_MAKEHUMAN_DIR, or use a release that ships data/makehuman)";
-        return;
-    }
-    auto text = human::read_text_maybe_gz(s.data_dir / "modeling_modifiers.json");
-    if (!text) {
-        s.data_error = text.error().message;
-        return;
-    }
-    auto mods = human::parse_modifiers(*text);
-    if (!mods) {
-        s.data_error = mods.error().message;
-        return;
-    }
-    s.modifiers = std::move(*mods);
-    for (const auto& m : s.modifiers)
-        if (std::find(s.groups.begin(), s.groups.end(), m.group) == s.groups.end()) s.groups.push_back(m.group);
-}
-
-struct Preset {
-    const char* name;
-    human::Phenotype p;
-};
-
-const Preset kPresets[] = {
-    {"Average", {}},
-    {"Athletic Man", {.gender = 1.0f, .age = 0.5f, .muscle = 0.85f, .weight = 0.45f, .height = 0.6f, .proportions = 0.8f}},
-    {"Athletic Woman", {.gender = 0.0f, .age = 0.5f, .muscle = 0.75f, .weight = 0.4f, .height = 0.55f, .proportions = 0.8f}},
-    {"Heavy", {.gender = 0.8f, .age = 0.55f, .muscle = 0.4f, .weight = 0.95f}},
-    {"Elder", {.gender = 0.5f, .age = 0.92f, .muscle = 0.3f, .weight = 0.55f, .height = 0.4f}},
-    {"Teen", {.gender = 0.5f, .age = 0.25f, .muscle = 0.45f, .weight = 0.4f}},
-    {"Child", {.gender = 0.5f, .age = 0.12f, .muscle = 0.4f, .weight = 0.45f}},
-};
-
 std::string safe_name(std::string n) {
     for (char& c : n)
         if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_')) c = '_';
     return n.empty() ? std::string("Character") : n;
 }
 
-std::string pretty_modifier(const human::Modifier& m) {
-    // "nose/nose-trans-down|up" -> "Nose trans down / up"
-    std::string t = m.name.substr(m.name.find('/') == std::string::npos ? 0 : m.name.find('/') + 1);
-    std::replace(t.begin(), t.end(), '-', ' ');
-    const auto bar = t.find('|');
-    if (bar != std::string::npos) t.replace(bar, 1, " / ");
-    if (!t.empty()) t[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[0])));
-    return t;
+ImVec4 display(math::Vec3 c) {
+    return ImVec4(std::pow(c.x, 1 / 2.2f), std::pow(c.y, 1 / 2.2f), std::pow(c.z, 1 / 2.2f), 1);
+}
+
+// One slider row; returns true when an edit finished (mouse released or reset).
+bool param_row(anatomy::BodyParams& p, const anatomy::ParamInfo& info) {
+    float& v = p.*info.field;
+    bool done = false;
+    const bool edited = std::abs(v - info.neutral) > 1e-4f;
+    ImGui::PushID(info.id.data(), info.id.data() + info.id.size());
+    const std::string label(info.label);
+    const char* fmt = "%.2f";
+    std::string sex_fmt;
+    if (info.id == "height") fmt = "%.0f cm";
+    else if (info.id == "sex") {
+        sex_fmt = v < 0.35f ? "Female %.2f" : v > 0.65f ? "Male %.2f" : "%.2f";
+        fmt = sex_fmt.c_str();
+    }
+    ImGui::SliderFloat(kit::prop(label.c_str()), &v, info.min, info.max, fmt);
+    done |= ImGui::IsItemDeactivatedAfterEdit();
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) v = info.neutral, done = true;
+    if (edited) {
+        ImGui::SameLine(0, 2);
+        if (ImGui::SmallButton("<")) v = info.neutral, done = true;
+        kit::tooltip("Reset to average");
+    }
+    ImGui::PopID();
+    return done;
 }
 
 } // namespace
 
 void Editor::draw_character_creator() {
     if (!show_character_creator_) return;
-    ImGui::SetNextWindowSize(ImVec2(420, 680), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(420, 720), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(panel_title(Panel::CharacterCreator), &show_character_creator_)) {
         ImGui::End();
         return;
     }
     namespace tk = ui::tokens;
     CreatorState& s = state();
-    load_data(s);
-    human::Phenotype& p = s.spec.phenotype;
+    anatomy::BodyParams& p = s.params;
 
     ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(tk::kTextMuted, "Shape a realistic human, then save it as a rigged character that plays every Humanoid animation.");
+    ImGui::TextColored(tk::kTextMuted,
+                       "Shape a body with Gamut Anatomy, then save it as a rigged character that plays every starter clip.");
     ImGui::PopTextWrapPos();
 
-    // Name and existing characters.
+    // Name and existing bodies.
     kit::begin_props();
     ImGui::InputText(kit::prop("Name"), &s.name);
     if (db_) {
@@ -129,19 +130,29 @@ void Editor::draw_character_creator() {
             s.files_scanned = true;
             s.files.clear();
             for (const auto& r : db_->records())
-                if (r.path.size() > 4 && r.path.ends_with(".mhm")) s.files.push_back(r.path);
+                if (r.path.ends_with(".gbody")) s.files.push_back(r.path);
+            // .gbody is not a cooked asset type; also look on disk.
+            std::error_code ec;
+            const fs::Path dir = db_->assets_dir() / "characters";
+            for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+                if (e.path().extension() == ".gbody") {
+                    const std::string rel = "characters/" + e.path().filename().string();
+                    if (std::find(s.files.begin(), s.files.end(), rel) == s.files.end()) s.files.push_back(rel);
+                }
+            std::sort(s.files.begin(), s.files.end());
         }
-        if (ImGui::BeginCombo(kit::prop("Open"), "Saved characters...")) {
-            if (s.files.empty()) ImGui::TextDisabled("No .mhm characters in this project yet");
+        if (ImGui::BeginCombo(kit::prop("Open"), "Saved bodies...")) {
+            if (s.files.empty()) ImGui::TextDisabled("No .gbody files in this project yet");
             for (const std::string& f : s.files)
                 if (ImGui::Selectable(f.c_str())) {
                     auto text = fs::read_text(db_->assets_dir() / f);
-                    auto spec = text ? human::parse_mhm(*text) : Result<human::HumanSpec>(text.error());
-                    if (spec) {
-                        s.spec = std::move(*spec);
+                    if (text) {
+                        auto parsed = anatomy::parse_params(*text);
+                        p = parsed.params;
                         s.name = std::filesystem::path(f).stem().string();
+                        for (const auto& w : parsed.warnings) notify("Open body: " + w, true);
                     } else {
-                        notify("Open character: " + spec.error().message, true);
+                        notify("Open body: " + text.error().message, true);
                     }
                 }
             if (ImGui::Selectable("Rescan")) s.files_scanned = false;
@@ -150,156 +161,149 @@ void Editor::draw_character_creator() {
     }
     kit::end_props();
 
+    bool committed = false; // an edit finished this frame (drives auto-update)
+
     // Presets.
     kit::section_label("Start from");
     const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    for (std::size_t i = 0; i < std::size(kPresets); ++i) {
-        // Wrap: stay on the line only while the next button fits before the panel's right edge.
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const float bw = ImGui::CalcTextSize(kPresets[i].name).x + style.FramePadding.x * 2;
-        if (i > 0) {
-            const float line_end = ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw;
-            if (line_end <= right_edge) ImGui::SameLine();
-        }
-        if (ImGui::Button(kPresets[i].name)) {
-            const auto eth = std::array{p.african, p.asian, p.caucasian};
-            p = kPresets[i].p;
-            p.african = eth[0], p.asian = eth[1], p.caucasian = eth[2];
-        }
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const auto wrap = [&](const char* text, bool first) {
+        const float bw = ImGui::CalcTextSize(text).x + style.FramePadding.x * 2;
+        if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + bw <= right_edge) ImGui::SameLine();
+    };
+    bool first = true;
+    for (const anatomy::Preset& pr : anatomy::presets()) {
+        const std::string label(pr.label);
+        wrap(label.c_str(), first);
+        first = false;
+        if (ImGui::Button(label.c_str())) p = pr.params, committed = true;
     }
+    wrap("Randomize", false);
     if (ImGui::Button("Randomize")) {
         static std::mt19937 rng{std::random_device{}()};
-        std::uniform_real_distribution<float> u(0.0f, 1.0f), mid(0.25f, 0.75f);
-        p.gender = u(rng) < 0.5f ? mid(rng) * 0.4f : 0.6f + mid(rng) * 0.4f;
-        p.age = 0.35f + u(rng) * 0.4f;
-        p.muscle = mid(rng);
-        p.weight = mid(rng);
-        p.height = mid(rng);
-        p.proportions = 0.4f + u(rng) * 0.5f;
-        p.african = u(rng), p.asian = u(rng), p.caucasian = u(rng);
+        std::normal_distribution<float> n(0.0f, 0.35f);
+        std::uniform_real_distribution<float> u(0.0f, 1.0f);
+        const float sex = u(rng) < 0.5f ? 0.0f : 1.0f;
+        anatomy::BodyParams r;
+        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+            float& v = r.*info.field;
+            if (info.id == "height") v = (sex > 0.5f ? 176.0f : 163.0f) + n(rng) * 20.0f;
+            else if (info.id == "sex") v = sex;
+            else v = n(rng);
+            v = std::clamp(v, info.min, info.max);
+        }
+        p = r;
+        committed = true;
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Reset details")) s.spec.modifiers.clear();
+    wrap("Reset", false);
+    if (ImGui::Button("Reset")) p = {}, committed = true;
 
-    // Body.
-    if (kit::component_card("Body", kit::Icon::Entity, tk::kAccent, nullptr, {}, true)) {
+    // Sliders, grouped like Humanoit's body panel.
+    (void)kit::search_input("##bodyfilter", "Filter controls", s.filter, -1);
+    for (const char* group : kGroups) {
+        int edited = 0, shown = 0;
+        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+            if (info.group != group) continue;
+            if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) && !kit::contains_icase(info.id, s.filter)) continue;
+            ++shown;
+            edited += std::abs(p.*info.field - info.neutral) > 1e-4f && info.id != "height" && info.id != "sex";
+        }
+        if (shown == 0) continue;
+        const std::string badge = edited ? std::format("{} edited", edited) : std::string{};
+        if (!kit::component_card(group, kit::Icon::Entity, tk::kAccent, nullptr, badge, !s.filter.empty() || group == kGroups[0]))
+            continue;
         kit::begin_props();
-        ImGui::SliderFloat(kit::prop("Gender"), &p.gender, 0.0f, 1.0f, p.gender < 0.35f ? "Female %.2f" : p.gender > 0.65f ? "Male %.2f" : "%.2f");
-        float years = human::age_years(p.age);
-        if (ImGui::SliderFloat(kit::prop("Age"), &years, 1.0f, 90.0f, "%.0f years")) p.age = human::age_from_years(years);
-        ImGui::SliderFloat(kit::prop("Muscle"), &p.muscle, 0.0f, 1.0f);
-        ImGui::SliderFloat(kit::prop("Weight"), &p.weight, 0.0f, 1.0f);
-        ImGui::SliderFloat(kit::prop("Height"), &p.height, 0.0f, 1.0f);
-        ImGui::SliderFloat(kit::prop("Proportions"), &p.proportions, 0.0f, 1.0f);
-        if (p.gender < 0.65f) {
-            ImGui::SliderFloat(kit::prop("Breast Size"), &p.breast_size, 0.0f, 1.0f);
-            ImGui::SliderFloat(kit::prop("Breast Firmness"), &p.breast_firmness, 0.0f, 1.0f);
+        for (const anatomy::ParamInfo& info : anatomy::parameters()) {
+            if (info.group != group) continue;
+            if (!s.filter.empty() && !kit::contains_icase(info.label, s.filter) && !kit::contains_icase(info.id, s.filter)) continue;
+            committed |= param_row(p, info);
         }
         kit::end_props();
     }
-    if (kit::component_card("Ancestry", kit::Icon::Globe, tk::kSuccess, nullptr, {}, false)) {
-        ImGui::TextDisabled("Mixed and normalised; also sets the skin tone.");
-        kit::begin_props();
-        ImGui::SliderFloat(kit::prop("African"), &p.african, 0.0f, 1.0f);
-        ImGui::SliderFloat(kit::prop("Asian"), &p.asian, 0.0f, 1.0f);
-        ImGui::SliderFloat(kit::prop("Caucasian"), &p.caucasian, 0.0f, 1.0f);
-        kit::end_props();
-        const math::Color skin = assets::human_skin_color(p);
-        ImGui::ColorButton("##skin", ImVec4(std::pow(skin.r, 1 / 2.2f), std::pow(skin.g, 1 / 2.2f), std::pow(skin.b, 1 / 2.2f), 1),
-                           ImGuiColorEditFlags_NoTooltip, ImVec2(48, 18));
-        ImGui::SameLine();
-        ImGui::TextDisabled("Base tone");
-    }
+    p = anatomy::clamp(p);
 
-    // Spectral complexion (ADR-0584): pigment and blood on top of the ancestry tone.
-    human::SkinComplexion& c = s.spec.skin;
-    const bool skin_edited = c != human::SkinComplexion{};
-    if (kit::component_card("Skin", kit::Icon::Material, tk::kAccent, nullptr, skin_edited ? std::string_view("edited") : std::string_view{},
-                            false)) {
-        ImGui::TextDisabled("Colour from melanin and blood, relative to the base tone.");
-        kit::begin_props();
-        ImGui::SliderFloat(kit::prop("Melanin"), &c.melanin, -1.0f, 1.0f, "%.2f");
-        kit::tooltip("Lighter or deeper pigment in the outer skin layer.");
-        ImGui::SliderFloat(kit::prop("Pheomelanin"), &c.pheomelanin, 0.0f, 1.0f, "%.2f");
-        kit::tooltip("Shifts the pigment from brown-black toward red-yellow.");
-        ImGui::SliderFloat(kit::prop("Epidermis"), &c.epidermis_mm, 0.035f, 0.16f, "%.3f mm");
-        kit::tooltip("Thickness of the pigment layer.");
-        ImGui::SliderFloat(kit::prop("Blood"), &c.blood, 0.0f, 1.0f, "%.2f");
-        kit::tooltip("Hemoglobin in the skin: pale at 0, flushed toward 1.");
-        ImGui::SliderFloat(kit::prop("Oxygenation"), &c.oxygenation, 0.0f, 1.0f, "%.2f");
-        kit::tooltip("Bluish (venous) at 0, rosy at 1.");
-        ImGui::SliderFloat(kit::prop("Warmth"), &c.warmth, -1.0f, 1.0f, "%.2f");
-        ImGui::SliderFloat(kit::prop("Olive"), &c.olive, -1.0f, 1.0f, "%.2f");
-        kit::end_props();
-        c = human::clamp_complexion(c);
-        const math::Color final_skin = assets::human_skin_color(s.spec);
-        ImGui::ColorButton("##skinfinal",
-                           ImVec4(std::pow(final_skin.r, 1 / 2.2f), std::pow(final_skin.g, 1 / 2.2f), std::pow(final_skin.b, 1 / 2.2f), 1),
-                           ImGuiColorEditFlags_NoTooltip, ImVec2(48, 18));
-        ImGui::SameLine();
-        ImGui::TextDisabled("Skin colour");
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reset skin")) c = {};
-    }
-
-    // Face and body detail (MakeHuman modifiers).
-    if (kit::component_card("Face & Detail", kit::Icon::Model, tk::kWarning, nullptr,
-                            s.spec.modifiers.empty() ? std::string_view{} : std::string_view("edited"), experience_ != Experience::Guided)) {
-        if (!s.data_error.empty()) {
-            ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(tk::kWarning, "%s", s.data_error.c_str());
-            ImGui::PopTextWrapPos();
-        } else {
-            ImGui::SetNextItemWidth(150);
-            if (ImGui::BeginCombo("##group", s.groups.empty() ? "" : s.groups[static_cast<std::size_t>(s.group)].c_str())) {
-                for (int i = 0; i < static_cast<int>(s.groups.size()); ++i)
-                    if (ImGui::Selectable(s.groups[static_cast<std::size_t>(i)].c_str(), i == s.group)) s.group = i;
-                ImGui::EndCombo();
-            }
-            ImGui::SameLine();
-            (void)kit::search_input("##modsearch", "Search all details", s.filter, -1);
-            ImGui::BeginChild("##mods", ImVec2(0, 260), ImGuiChildFlags_Borders);
-            kit::begin_props();
-            int shown = 0;
-            for (const human::Modifier& m : s.modifiers) {
-                const bool match = s.filter.empty() ? (!s.groups.empty() && m.group == s.groups[static_cast<std::size_t>(s.group)])
-                                                    : kit::contains_icase(m.name, s.filter);
-                if (!match) continue;
-                ++shown;
-                float v = 0.0f;
-                if (const auto it = s.spec.modifiers.find(m.name); it != s.spec.modifiers.end()) v = it->second;
-                const std::string label = pretty_modifier(m) + "###" + m.name;
-                if (ImGui::SliderFloat(kit::prop(label.c_str()), &v, m.bipolar() ? -1.0f : 0.0f, 1.0f, "%.2f")) {
-                    if (std::abs(v) < 1e-4f) s.spec.modifiers.erase(m.name);
-                    else s.spec.modifiers[m.name] = v;
-                }
-                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) s.spec.modifiers.erase(m.name);
-            }
-            kit::end_props();
-            if (shown == 0) ImGui::TextDisabled("No matching details");
-            ImGui::EndChild();
-            ImGui::TextDisabled("%zu details changed. Double-click a slider to reset it.", s.spec.modifiers.size());
+    // Skin.
+    if (kit::component_card("Skin", kit::Icon::Material, tk::kSuccess, nullptr, {}, false)) {
+        for (std::size_t i = 0; i < std::size(kSwatches); ++i) {
+            if (i > 0) ImGui::SameLine(0, 4);
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::ColorButton(kSwatches[i].name, display(kSwatches[i].color), ImGuiColorEditFlags_NoAlpha, ImVec2(26, 26)))
+                s.color = kSwatches[i].color, committed = true;
+            ImGui::PopID();
         }
+        kit::begin_props();
+        float rgb[3] = {s.color.x, s.color.y, s.color.z};
+        if (ImGui::ColorEdit3(kit::prop("Colour"), rgb, ImGuiColorEditFlags_Float)) s.color = {rgb[0], rgb[1], rgb[2]};
+        committed |= ImGui::IsItemDeactivatedAfterEdit();
+        kit::end_props();
     }
+
+    // Measurements: regenerate when the parameters change (a body takes a few milliseconds).
+    if (!s.measured_for || !(*s.measured_for == p)) {
+        const anatomy::Body body = anatomy::generate(p);
+        s.height_m = body.height_m;
+        s.generate_ms = body.stats.milliseconds;
+        s.issues = anatomy::validate(body).size();
+        s.measurements = anatomy::measure(body);
+        s.measured_for = p;
+    }
+    if (kit::component_card("Measure", kit::Icon::Model, tk::kWarning, nullptr, {}, false)) {
+        ImGui::TextDisabled("Tape measurements; circumferences are taken like a tape pulled round the body.");
+        if (ImGui::BeginTable("##measure", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            for (const auto& [id, cm] : s.measurements.rows()) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                std::string label(id);
+                std::replace(label.begin(), label.end(), '_', ' ');
+                label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+                ImGui::TextUnformatted(label.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%.1f cm", cm);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::BeginDisabled(!db_);
+        if (ImGui::SmallButton("Export CSV")) {
+            const std::string rel = "characters/" + safe_name(s.name) + "_measurements.csv";
+            std::error_code ec;
+            std::filesystem::create_directories(db_->assets_dir() / "characters", ec);
+            if (auto st = fs::write_text_atomic(db_->assets_dir() / rel, anatomy::measurements_csv(s.measurements)); !st.ok())
+                notify("Export measurements: " + st.error().message, true);
+            else
+                notify("Wrote assets/" + rel);
+        }
+        ImGui::EndDisabled();
+    }
+    ImGui::TextDisabled("Height %.1f cm  |  %u vertices  |  built in %.1f ms%s", s.height_m * 100.0f, anatomy::template_vertex_count(),
+                        s.generate_ms, s.issues ? "  |  check failed" : "");
 
     // Save.
     ImGui::Separator();
-    const bool can_save = db_ && play_state_ == PlayState::Editing && s.data_error.empty();
-    const std::string rel = "characters/" + safe_name(s.name) + ".mhm";
+    const bool can_save = db_ && play_state_ == PlayState::Editing;
+    const std::string base = "characters/" + safe_name(s.name);
     const auto save = [&](bool place) {
-        s.spec.name = s.name;
-        const fs::Path out = db_->assets_dir() / rel;
+        const fs::Path dir = db_->assets_dir() / "characters";
         std::error_code ec;
-        std::filesystem::create_directories(out.parent_path(), ec);
-        if (auto st = fs::write_text_atomic(out, human::write_mhm(s.spec)); !st.ok()) {
-            notify("Save character: " + st.error().message, true);
+        std::filesystem::create_directories(dir, ec);
+        const anatomy::Body body = anatomy::generate(p);
+        std::span<const std::uint8_t> clips;
+        if (const project::StarterCharacter* c = project::find_starter_character(p.sex >= 0.5f ? "mannequin_m" : "mannequin_f"))
+            clips = project::starter_character_glb(*c);
+        const auto glb = anatomy::write_glb(body, safe_name(s.name), clips, s.color);
+        if (auto st = fs::write_text_atomic(db_->assets_dir() / (base + ".gbody"), anatomy::write_params(p)); !st.ok()) {
+            notify("Save body: " + st.error().message, true);
+            return;
+        }
+        if (auto st = fs::write_atomic(db_->assets_dir() / (base + ".glb"), glb); !st.ok()) {
+            notify("Save body: " + st.error().message, true);
             return;
         }
         (void)db_->refresh();
         s.files_scanned = false;
-        const assets::AssetRecord* r = db_->find_path(rel);
+        s.last_saved = base;
+        const assets::AssetRecord* r = db_->find_path(base + ".glb");
         if (!r) {
-            notify("Saved " + rel + ", but the asset database did not pick it up", true);
+            notify("Saved " + base + ".glb, but the asset database did not pick it up", true);
             return;
         }
         const Uuid id = r->uuid;
@@ -311,16 +315,19 @@ void Editor::draw_character_creator() {
             const Entity e = instantiate_asset(id);
             if (!e.is_null()) select(e);
         }
-        notify(std::format("Saved {} as a rigged character{}", rel, place ? " and placed it in the scene" : ""));
+        if (!(s.auto_update && !place))
+            notify(std::format("Saved {}.glb ({:.1f} cm){}", base, body.height_m * 100.0f, place ? " and placed it in the scene" : ""));
     };
     ImGui::BeginDisabled(!can_save);
     if (kit::icon_text_button("Save & Place", kit::Icon::Plus, true)) save(true);
     ImGui::SameLine();
     if (kit::icon_text_button("Save", kit::Icon::Save)) save(false);
+    ImGui::SameLine();
+    ImGui::Checkbox("Live update", &s.auto_update);
+    kit::tooltip("Rebuild the saved character whenever a slider is released, so placed copies follow the edit.");
     ImGui::EndDisabled();
-    ImGui::TextDisabled("Saves assets/%s (opens in MakeHuman and MPFB2 too)", rel.c_str());
-    if (experience_ != Experience::Guided)
-        ImGui::TextDisabled("To animate it, set its Animator's clip source to a starter character (Orion or Nova).");
+    if (can_save && s.auto_update && committed && s.last_saved == base) save(false);
+    ImGui::TextDisabled("Saves assets/%s.gbody and .glb", base.c_str());
     ImGui::End();
 }
 

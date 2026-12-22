@@ -38,7 +38,7 @@ Gamut is pre-release software. No version has been tagged and no externally ship
   <tr>
     <td width="33%"><img src="docs/images/nocode_platformer.png" alt="The No-Code Platformer template running: player, slime, heart, coins, spikes and a HUD"><br><sub>No-Code Platformer, built only from Behaviours</sub></td>
     <td width="33%"><img src="docs/images/template_hybrid.jpg" alt="The Hybrid 2.5D template: a 2D sprite player, coins and a slime on lit 3D islands with trees, casting shadows"><br><sub>Hybrid 2.5D: sprites lit and shadowed in 3D</sub></td>
-    <td width="33%"><img src="docs/images/nocode_3d.jpg" alt="The No-Code 3D Adventure: Orion on grassy islands over glowing lava, with coins, a guard and a HUD"><br><sub>No-Code 3D Adventure</sub></td>
+    <td width="33%"><img src="docs/images/nocode_3d.jpg" alt="The No-Code 3D Adventure: Mannequin M on grassy islands over glowing lava, with coins, a guard and a HUD"><br><sub>No-Code 3D Adventure</sub></td>
   </tr>
 </table>
 
@@ -99,7 +99,7 @@ Prefer a blank page? Pick **Empty 2D** or **Empty 3D** and follow the video cour
 | Horror Hallway | `--template horror` | A dark first-person hallway with failing lamps, volumetric fog, film grain and a flashlight battery |
 | Body Cam Night Shift | `--template bodycam` | A rainy night through a distorted body camera with a REC overlay; find three pieces of evidence |
 | 2D Game | `--template 2d` | A Box2D platformer whose gameplay is written in Luau |
-| 3D Scene | `--template 3d` | A third-person Orion or Nova starter character, a navmesh companion, physics crates, a gate, particles, prefabs and save games |
+| 3D Scene | `--template 3d` | A third-person a starter mannequin starter character, a navmesh companion, physics crates, a gate, particles, prefabs and save games |
 | Simulation | `--template simulation` | 576 entities driven by native systems |
 | Multiplayer Arena | `--template multiplayer` | A networked coin arena: host with `gamut serve`, join with `gamut run --connect` |
 
@@ -112,7 +112,7 @@ Each command is `gamut new MyGame --template ...`. The sample games in [`samples
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/sample_arena.jpg" alt="Robot Arena: Orion fights crimson Nova androids in a third-person arena with pillars and a wave HUD"><br><sub><a href="samples/arena/README.md">Robot Arena</a></sub></td>
+    <td width="50%"><img src="docs/images/sample_arena.jpg" alt="Robot Arena: Mannequin M fights crimson Mannequin F androids in a third-person arena with pillars and a wave HUD"><br><sub><a href="samples/arena/README.md">Robot Arena</a></sub></td>
     <td width="50%"><img src="docs/images/sample_dungeon.png" alt="Dungeon Crawler: a pixel-art hero and slime in a stone maze"><br><sub><a href="samples/dungeon_crawler/README.md">Dungeon Crawler</a></sub></td>
   </tr>
 </table>
@@ -126,7 +126,7 @@ The engine is 34 modules under [`engine/`](engine/), each with its own public he
 - **Gameplay** (`ecs`, `scene`, `gameplay`, `gameui`, `ui`, `text`). Archetype ECS with ordered systems and simulation LOD, scenes with stable IDs, prefabs with overrides, nested prefabs and variants, input actions with gamepad and touch, save games with checkpoints, attributes and tags, localisation with shaped bidirectional text, and an in-game UI toolkit (canvases, layout, buttons, sliders, toggles, text fields, scroll views).
 - **Physics** (`physics`). Jolt for 3D and Box2D for 2D: rigid bodies, triggers, queries, joints, character controllers, convex and mesh colliders, terrain heightfields, ragdolls, cloth, destruction and vehicles.
 - **AI and navigation** (`ai`, `navigation`, `traffic`). Recast/Detour navmeshes, agents with avoidance and off-mesh links, behaviour trees with perception and a visual editor, and a lane-graph traffic system (experimental).
-- **Animation and characters** (`animation`, `human`, `groom`, `sequencer`). GPU skinning, `.vanim` state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. Orion and Nova are ready-made starter characters ([Characters](docs/CHARACTERS.md)).
+- **Animation and characters** (`animation`, `human`, `groom`, `sequencer`). GPU skinning, `.vanim` state machines with blend spaces, layers, IK and foot placement, retargeting, morph targets, spring bones, motion matching, procedural eyes and facial expression, lip sync, a body-shape creator, the MIMIC parametric human generator, strand hair grooms and a timeline sequencer for cutscenes. the starter mannequins are ready-made starter characters ([Characters](docs/CHARACTERS.md)).
 - **Worlds** (`terrain`, `procgen`, `world`). Heightmap terrain with sculpt and paint tools and foliage scatter, procedural trees and a seeded procedural city, and world streaming in cells (all experimental).
 - **Audio** (`audio`). miniaudio with 3D spatialisation, streaming, buses, voice budgets, reverb zones and acoustic materials.
 - **Dialogue** (`script`). `.vdlg` screenplays with choices, conditions, variables and events, played by the Conversation Behaviour ([Dialogue](docs/DIALOGUE.md)).

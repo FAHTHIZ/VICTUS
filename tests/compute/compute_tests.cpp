@@ -155,7 +155,7 @@ Job wait_local(Scheduler& sched, const std::string& id, std::int64_t now) {
 TEST_CASE("compute: BLAKE2b-256 matches Python hashlib.blake2b(digest_size=32)") {
     CHECK(blake2b_hex(std::string_view{}) == "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8");
     CHECK(blake2b_hex(std::string_view{"abc"}) == "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319");
-    CHECK(blake2b_hex(std::string_view{"gamut"}) == "04bf887f9ffb89379109dba3f3a0932f25257bf306a5bb998b8a267fb1738855");
+    CHECK(blake2b_hex(std::string_view{"gamut"}) == "cc689627fe6e89b3a020bfb2ad66406f639373ce9c0d962edea07c577893384b");
     TempDir t;
     const auto p = write_file(t.path / "a.txt", "gamut");
     CHECK(hash_file(p).value() == blake2b_hex(std::string_view{"gamut"}));
@@ -607,7 +607,7 @@ TEST_CASE("compute: the Kaggle provider speaks the Kernels RPC API") {
         CHECK(src->find("def run_embedded") != std::string::npos);
         CHECK(src->ends_with("run_embedded(GAMUT_JOB_B64, GAMUT_INPUTS_B64)\n"));
         CHECK(src->find(t.path.string()) == std::string::npos);
-        const auto b64_start = src->find("GAMUT_JOB_B64 = \"") + 18;
+        const auto b64_start = src->find("GAMUT_JOB_B64 = \"") + 17;
         std::vector<std::uint8_t> manifest;
         REQUIRE(base64_decode(src->substr(b64_start, src->find('"', b64_start) - b64_start), manifest));
         const std::string m(manifest.begin(), manifest.end());

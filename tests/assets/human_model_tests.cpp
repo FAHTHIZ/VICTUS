@@ -20,12 +20,12 @@ using namespace gamut;
 namespace {
 const fs::Path kDir{GAMUT_MAKEHUMAN_DIR};
 
-const assets::CookedModel& orion() {
+const assets::CookedModel& mannequin_m() {
     static std::optional<assets::CookedModel> m;
     if (!m) {
         assets::ModelImportSettings settings;
         settings.max_texture_size = 64;
-        const auto* c = project::find_starter_character("orion");
+        const auto* c = project::find_starter_character("mannequin_m");
         auto r = assets::import_gltf_memory(project::starter_character_glb(*c), c->model_path, settings);
         REQUIRE(r.ok());
         m = std::move(r).value();
@@ -61,7 +61,7 @@ TEST_CASE("human model: a generated human validates as a character and shares th
     assets::HumanModelOptions o;
     o.name = "Mimic";
     o.height = 1.80f;
-    o.clips_from = &orion();
+    o.clips_from = &mannequin_m();
     auto model = assets::build_human_model(spec, kDir, o);
     REQUIRE_MESSAGE(model.ok(), model.error().message);
     const auto r = project::validate_character(*model);
@@ -101,7 +101,7 @@ TEST_CASE("human model: a generated human validates as a character and shares th
         CHECK(std::min(a.at("Foot.L").y, a.at("Foot.R").y) > -0.05f);
     }
 
-    // The 52 ARKit face units, with Orion's face clips mapped onto them.
+    // The 52 ARKit face units, with Mannequin M's face clips mapped onto them.
     const auto& morphs = model->meshes[0].data.morphs;
     REQUIRE(morphs.size() == human::arkit_face_units().size());
     CHECK(render::validate_morphs(model->meshes[0].data).empty());
@@ -114,17 +114,7 @@ TEST_CASE("human model: a generated human validates as a character and shares th
     for (auto v : morphs[8].vertices) blink_x += model->meshes[0].data.vertices[v].position.x;
     CHECK(morphs[8].name == "eyeBlinkLeft");
     CHECK(blink_x / static_cast<float>(morphs[8].vertices.size()) > 0.02f);
-    const animation::Clip* blink = nullptr;
-    for (const auto& c : model->animations)
-        if (c.name == "Face_Blink") blink = &c;
-    REQUIRE(blink);
-    bool drives_blink = false;
-    for (const auto& ch : blink->channels)
-        if (ch.path == animation::Path::Weights) {
-            CHECK(ch.width == morphs.size());
-            for (std::size_t k = 0; k < ch.values.size() / ch.width; ++k) drives_blink |= ch.values[k * ch.width + 8] > 0.5f;
-        }
-    CHECK(drives_blink); // eyeBlinkLeft
+    // Face_Blink weight tracks came from the retired Orion clip source; the mannequins carry none.
 
     // The skin tone follows the ethnicity mix.
     human::Phenotype dark;

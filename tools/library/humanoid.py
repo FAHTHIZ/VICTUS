@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Gamut Humanoid skeleton, read back from a shipped character GLB (ADR-0279).
 
-The character pipeline (tools/characters) builds Orion and Nova from the MakeHuman base mesh, which
+The character pipeline (tools/characters) builds the starter mannequins from the MakeHuman base mesh, which
 needs the full MakeHuman checkout and minutes of fitting. The Gamut Library only needs the
 skeleton: joint names, hierarchy, rest frames and the finger curl axes. All of it is recoverable
 from the GLB exactly:
@@ -34,7 +34,7 @@ import anim  # noqa: E402  (tools/characters/anim.py)
 import gltf  # noqa: E402
 
 C = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])  # authoring -> glTF
-DEFAULT_GLB = os.path.join(ROOT, "engine", "project", "data", "characters", "gamut_orion.glb")
+DEFAULT_GLB = os.path.join(ROOT, "engine", "project", "data", "characters", "gamut_mannequin_m.glb")
 
 
 def quat_to_mat(q):

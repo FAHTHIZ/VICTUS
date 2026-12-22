@@ -212,9 +212,9 @@ TEST_CASE("editor: 3D project workflow end to end") {
         if (!e.is_null()) picked.insert(s.world().get<Name>(e)->value);
     }
     CHECK(picked.count("Spinning Cube") == 1);
-    // The player's skinned Orion (its body primitives are the Orion_Body[0..3] parts).
-    CHECK((picked.count("Orion_Body[0]") + picked.count("Orion_Body[1]") + picked.count("Orion_Body[2]") +
-           picked.count("Orion_Body[3]")) >= 1);
+    // The player's skinned Mannequin M (its body primitives are the MannequinM_Body[0..3] parts).
+    CHECK((picked.count("MannequinM_Body[0]") + picked.count("MannequinM_Body[1]") + picked.count("MannequinM_Body[2]") +
+           picked.count("MannequinM_Body[3]")) >= 1);
 
     // Create, undo, redo.
     const Entity cube = h.ed->create_entity(editor::Primitive::Cube);
@@ -2043,7 +2043,7 @@ TEST_CASE("editor: asset thumbnails render models, materials and prefabs and ref
     editor::Editor& ed = *h.ed;
     REQUIRE(ed.thumbnails() != nullptr);
     auto& db = *ed.assets();
-    const auto* robot = db.find_path("models/characters/gamut_orion.glb");
+    const auto* robot = db.find_path("models/characters/gamut_mannequin_m.glb");
     const auto* ground = db.find_path("materials/ground.vmat");
     const auto* energy = db.find_path("materials/energy_cube.vmat");
     const auto* crate = db.find_path("prefabs/crate.vprefab");

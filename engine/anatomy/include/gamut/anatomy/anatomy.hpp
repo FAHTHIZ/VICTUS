@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut Anatomy (ADR-0600): Gamut's own parametric human generator.
+//
+// One embedded template (engine/anatomy/data/template.bin, baked by tools/anatomy/bake_template.py)
+// holds Mannequin M's skinned surface and a Mannequin F target carried onto the same topology.
+// generate() blends the two by `sex`, then deforms every vertex through its own skin weights:
+// each influencing bone widens the vertex about its cross-section centre (frame, fullness,
+// muscle and regional bells), stretches it by the bone's length/width scales and maps it back
+// through the scaled skeleton. Topology, UVs and skin weights are the template's, so every body
+// is a drop-in for the starter clips, controllers, sockets and ragdolls, and one body costs a
+// single pass over ~13.5k vertices (well under a millisecond per thousand vertices).
+//
+// Provenance: the mannequins are Gamut's own builds (tools/characters) whose proportions were
+// fitted from MakeHuman's CC0 asset library. No MakeHuman code or data is read at runtime;
+// MakeHuman stays an optional import/export format (gamut::human), not the internal model.
+#pragma once
+#include "gamut/core/math.hpp"
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace gamut::anatomy {
+
+// Every slider is -1 .. 1 (0 = average) except height (centimetres) and sex (0 .. 1).
+struct BodyParams {
+    float height_cm{175.0f};
+    float sex{1.0f}; // 0 = the female profile set, 1 = the male one; values between blend them
+    // Body
+    float frame{0}, fullness{0}, muscle{0};
+    // Torso
+    float shoulders{0}, chest{0}, bust{0}, waist{0}, hips{0}, seat{0}, torso_depth{0}, torso_length{0}, belly{0};
+    // Legs
+    float leg_length{0}, thigh_length{0}, thighs{0}, knees{0}, calves{0}, ankles{0}, foot_length{0}, foot_width{0};
+    // Arms
+    float arm_length{0}, upper_arms{0}, forearms{0}, wrists{0}, hand_size{0}, finger_length{0};
+    // Head and neck
+    float neck_length{0}, neck_width{0}, head_size{0}, head_width{0}, jaw{0};
+
+    [[nodiscard]] bool operator==(const BodyParams&) const noexcept = default;
+};
+
+struct ParamInfo {
+    std::string_view id;    // stable key used by .gbody files, the CLI and Luau ("leg_length")
+    std::string_view label; // "Leg length"
+    std::string_view group; // "Body", "Torso", "Legs", "Arms", "Head"
+    float min{-1}, max{1}, neutral{0};
+    float BodyParams::*field{nullptr};
+};
+
+// All sliders in display order.
+[[nodiscard]] std::span<const ParamInfo> parameters() noexcept;
+[[nodiscard]] const ParamInfo* find_parameter(std::string_view id) noexcept;
+// Every field clamped to its range; non-finite values take the neutral value.
+[[nodiscard]] BodyParams clamp(const BodyParams& p) noexcept;
+
+// Named starting points (Average male, Average female, Athletic, Heavy, Slender, Child-like ...).
+struct Preset {
+    std::string_view id, label;
+    BodyParams params;
+};
+[[nodiscard]] std::span<const Preset> presets() noexcept;
+[[nodiscard]] const Preset* find_preset(std::string_view id) noexcept;
+
+// Text form: one "id value" pair per line, '#' comments; unknown ids are reported.
+[[nodiscard]] std::string write_params(const BodyParams& p);
+struct ParseResult {
+    BodyParams params;
+    std::vector<std::string> warnings;
+};
+[[nodiscard]] ParseResult parse_params(std::string_view text);
+
+struct Joint {
+    std::string name;
+    int parent{-1};
+    math::Vec3 translation; // local, metres
+    math::Quat rotation;    // local rest rotation (identical to the starter layout's)
+    math::Vec3 world_position;
+    math::Quat world_rotation;
+};
+
+// Equipment attachment point (Socket.Hand.R ...), local to a joint; parent -1 = the character root.
+struct Socket {
+    std::string name;
+    int parent{-1};
+    math::Vec3 translation;
+    math::Quat rotation;
+};
+
+struct GenerateOptions {
+    int offset_smoothing{12}; // passes over the deformation offsets (0 = raw per-bone result)
+};
+
+struct GenerateStats {
+    std::uint32_t vertices{0};
+    double milliseconds{0};
+};
+
+struct Body {
+    std::vector<Joint> joints; // the 60-joint layout, in starter order
+    std::vector<math::Vec3> positions, normals;
+    std::vector<std::array<float, 2>> uvs;    // the template's UV layout (stable across bodies)
+    std::vector<std::uint32_t> indices;       // triangles, counter-clockwise from outside
+    std::vector<std::array<std::uint8_t, 4>> skin_joints;
+    std::vector<std::array<float, 4>> skin_weights; // sum 1
+    std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
+    float height_m{0};
+    GenerateStats stats;
+};
+
+// Rest skeleton only (cheap): joint transforms for `params`.
+[[nodiscard]] std::vector<Joint> skeleton(const BodyParams& params);
+// Vertices of the embedded template; every body shares its topology and UVs.
+[[nodiscard]] std::uint32_t template_vertex_count();
+
+[[nodiscard]] Body generate(const BodyParams& params, const GenerateOptions& options = {});
+
+// Self-checks a body: watertight edge use, finite data, weight sums, joint bounds.
+[[nodiscard]] std::vector<std::string> validate(const Body& body);
+
+// glTF 2.0 binary with one skinned primitive, the joint hierarchy (node names match the
+// starter layout), inverse bind matrices and a single PBR material. `clips_from` may hold a
+// starter character GLB whose animations are copied across (they target joints by name).
+[[nodiscard]] std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name,
+                                                  std::span<const std::uint8_t> clips_from = {},
+                                                  math::Vec3 base_color = {0.62f, 0.60f, 0.58f});
+
+// Tape measurements in centimetres (circumferences are convex-hull perimeters of a slice).
+struct Measurements {
+    float height_cm{0}, chest_cm{0}, waist_cm{0}, hips_cm{0}, neck_cm{0}, shoulder_width_cm{0};
+    float upper_arm_cm{0}, wrist_cm{0}, thigh_cm{0}, calf_cm{0}, ankle_cm{0};
+    float arm_length_cm{0}, inside_leg_cm{0}, torso_length_cm{0};
+    // (name, value) pairs in display order, as written by measurements_csv.
+    [[nodiscard]] std::vector<std::pair<std::string_view, float>> rows() const;
+};
+[[nodiscard]] Measurements measure(const Body& body);
+// "measurement,cm" CSV, one row per measurement.
+[[nodiscard]] std::string measurements_csv(const Measurements& m);
+
+} // namespace gamut::anatomy

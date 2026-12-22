@@ -6,7 +6,7 @@
 // chest and waist girth, and MakeHuman-style muscle and weight macros. It works on any rig whose
 // joints use the Gamut humanoid names (Hips, Spine, Chest, Neck, Head, Shoulder/UpperArm/
 // LowerArm/Hand.<L|R>, UpperLeg/LowerLeg/Foot/Toe.<L|R>, the twist joints and the fingers;
-// docs/CHARACTERS.md#skeleton), so Orion, Nova and imported Mixamo-style characters retargeted
+// docs/CHARACTERS.md#skeleton), so Mannequin M, Mannequin F and imported Mixamo-style characters retargeted
 // to that layout all take it, and every clip, layer, hand pose and IK target keeps working.
 //
 // Two things change per joint, both after the controller, layers and hand poses and before

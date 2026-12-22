@@ -26,7 +26,7 @@ end
 function State.body_parts(robot)
     if not robot then return {} end
     local rig = robot:find_child("Rig") or robot
-    local body = rig:find_child("Orion_Body") or rig:find_child("Nova_Body") or rig:find_child("Body")
+    local body = rig:find_child("MannequinM_Body") or rig:find_child("MannequinF_Body") or rig:find_child("Body")
     return if body then body:children() else {}
 end
 

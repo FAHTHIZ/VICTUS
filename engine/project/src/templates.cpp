@@ -468,9 +468,7 @@ void add_character_files(std::vector<TemplateFile>& files, const TemplateOptions
 // The other starter character (the 3D template's companion is the player's counterpart).
 std::string companion_character(const std::string& player) {
     if (player == kNoCharacter) return player;
-    if (player == "mannequin_m") return "mannequin_f";
-    if (player == "mannequin_f") return "mannequin_m";
-    return player == "nova" ? "orion" : "nova";
+    return player == "mannequin_f" ? "mannequin_m" : "mannequin_f";
 }
 
 // The visible body under a gameplay root (origin at the feet), scaled so the 1.70 m character is
@@ -1265,7 +1263,7 @@ void build_simulation(Scene& s) {
 constexpr const char* kPlayer3d = R"lua(-- Walks the character with the "move_x"/"move_y" actions (WASD, arrows, left stick) and jumps
 -- with "jump" (Space, gamepad A). The entity has a
 -- CharacterController (it slides along walls, climbs steps and pushes physics bodies); the
--- child "Robot" (an Orion or Nova starter character) faces the direction of travel; its animation
+-- child "Robot" (an Mannequin M or Mannequin F starter character) faces the direction of travel; its animation
 -- controller (assets/anim/characters/gamut_locomotion.vanim) blends Idle/Walk/Run from the
 -- "speed" parameter, plays Jump, Fall and Land from the "jump" trigger and "grounded", and
 -- Interact from the "interact" trigger. Its child "Dust" particle emitter puffs on jumps and
@@ -2874,7 +2872,7 @@ void build_bodycam(Scene& s) {
 
 const std::vector<TemplateInfo>& templates() {
     static const std::vector<TemplateInfo> list = {
-        {"3d", "3D Scene", "An Orion starter character you walk with WASD/arrow keys, jump with Space and interact with E (Luau + CharacterController) that climbs steps, swings a hinged gate and shoves a stack of physics crates with positional impact sounds, Nova as a companion that follows you over an automatic navmesh, a follow camera, sun shadows, PBR primitives and a point light.", true},
+        {"3d", "3D Scene", "An Mannequin M starter character you walk with WASD/arrow keys, jump with Space and interact with E (Luau + CharacterController) that climbs steps, swings a hinged gate and shoves a stack of physics crates with positional impact sounds, Mannequin F as a companion that follows you over an automatic navmesh, a follow camera, sun shadows, PBR primitives and a point light.", true},
         {"2d", "2D Game", "A playable platformer on Box2D physics with music and sound effects: a CharacterController2D you run with A/D or arrows and jump with Space, a one-way ledge you jump through and drop off with S/Down, a lantern swinging on a joint and coins to collect. Gameplay is in Luau scripts."},
         {"nocode", "No-Code Platformer",
          "A complete side-scrolling level made without a single line of code: run, double jump, collect coins, stomp patrolling slimes, dodge spikes and pits, reach a checkpoint and the goal flag, with score, lives and a timer on screen. Every piece is a Behaviour component you can click on and change in the Inspector."},
@@ -2897,7 +2895,7 @@ const std::vector<TemplateInfo>& templates() {
         {"simulation", "Simulation",
          "576 entities animated by native systems, with a scripted orbiting camera: a starting point for simulation work."},
         {"multiplayer", "Multiplayer Arena",
-         "A networked coin-collecting arena: host it with `gamut serve` and join with `gamut run --connect` (or play it offline). Each client gets its own predicted Orion character from the player template, coins and scores are replicated server state, and the HUD shows the session status and scoreboard.", true},
+         "A networked coin-collecting arena: host it with `gamut serve` and join with `gamut run --connect` (or play it offline). Each client gets its own predicted Mannequin M character from the player template, coins and scores are replicated server state, and the HUD shows the session status and scoreboard.", true},
     };
     return list;
 }

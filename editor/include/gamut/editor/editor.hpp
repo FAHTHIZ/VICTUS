@@ -1774,7 +1774,7 @@ public:
     [[nodiscard]] bool vcs_error() const noexcept { return vcs_message_is_error_; }
     // The open scene's file as a repository path ("" without a scene or repository).
     [[nodiscard]] std::string vcs_scene_path() const;
-    // Starter characters (Orion "orion", Nova "nova"): copies the model into the project
+    // Starter characters (Mannequin M "mannequin_m", Mannequin F "mannequin_f"): copies the model into the project
     // when missing and adds it, optionally as a ragdoll in `mode`. One undo step when `record`.
     Result<Uuid> ensure_starter_character(std::string_view id);
     // Adds a ready-made particle effect (particles::create_effect, ADR-0348) as one undo step.
@@ -1782,7 +1782,7 @@ public:
     scene::Entity add_character(std::string_view id, scene::Entity parent, math::Vec3 position, bool ragdoll = false,
                                 physics::RagdollComponent::Mode mode = physics::RagdollComponent::Mode::Passive,
                                 bool record = true);
-    // Orion and Nova on a floor at the camera focus: Orion floppy, Nova powered. One undo step.
+    // Mannequin M and Mannequin F on a floor at the camera focus: Mannequin M floppy, Mannequin F powered. One undo step.
     scene::Entity add_ragdoll_lab();
 
     [[nodiscard]] float ui_scale() const noexcept { return ui_scale_; }
