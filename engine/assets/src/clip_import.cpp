@@ -16,6 +16,7 @@ json::Value ClipImportSettings::to_json() const {
     if (start != 0.0f) v.set("start", start);
     if (end >= 0.0f) v.set("end", end);
     if (skip) v.set("skip", true);
+    if (loop) v.set("loop", *loop);
     return v;
 }
 
@@ -30,6 +31,7 @@ Result<ClipImportSettings> ClipImportSettings::from_json(const json::Value& v) {
     if (!std::isfinite(c.start) || c.start < 0.0f) c.start = 0.0f;
     if (!std::isfinite(c.end)) c.end = -1.0f;
     c.skip = v["skip"].as_bool(false);
+    if (v["loop"].is_bool()) c.loop = v["loop"].as_bool();
     return c;
 }
 
@@ -150,6 +152,7 @@ Result<void> apply_import_clips(CookedModel& model, std::span<const ClipImportSe
         } else {
             out.push_back(cut_clip(src, e.start, end, name));
         }
+        if (e.loop) out.back().loop = *e.loop ? animation::ClipLoop::Loop : animation::ClipLoop::Once;
     }
     model.animations = std::move(out);
     return {};

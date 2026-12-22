@@ -66,12 +66,22 @@ struct ClipMarker {
     friend bool operator==(const ClipMarker&, const ClipMarker&) = default;
 };
 
+// Whether a clip loops when played (ADR-0588), set on model import from the clip list.
+// Default leaves it to the player: AnimatorComponent::loop, or a controller state's loop.
+enum class ClipLoop : std::uint8_t { Default, Loop, Once };
+[[nodiscard]] std::string_view clip_loop_name(ClipLoop loop) noexcept; // "default", "loop", "once"
+
 struct Clip {
     std::string name;
     float duration{0}; // seconds (last key time)
     std::vector<Channel> channels;
     std::vector<ClipMarker> markers; // any order; validate() checks names and times
+    ClipLoop loop{ClipLoop::Default};
 };
+// The loop a player uses for `clip`: the clip's own flag when set, else `fallback`.
+[[nodiscard]] inline bool clip_loops(const Clip& clip, bool fallback) noexcept {
+    return clip.loop == ClipLoop::Default ? fallback : clip.loop == ClipLoop::Loop;
+}
 
 struct NodePose {
     math::Vec3 translation;

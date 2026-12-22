@@ -7,6 +7,7 @@
 #include "victus/core/fs.hpp"
 #include "victus/core/json.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,8 @@ struct ClipImportSettings {
     float start{0.0f};
     float end{-1.0f};
     bool skip{false};
+    // Loop flag of the resulting clip (ADR-0588): unset leaves it to the player.
+    std::optional<bool> loop;
     [[nodiscard]] json::Value to_json() const;
     static Result<ClipImportSettings> from_json(const json::Value& v);
     bool operator==(const ClipImportSettings&) const = default;
@@ -124,7 +127,7 @@ struct ImportResult {
 };
 
 inline constexpr std::uint32_t kTextureImporterVersion = 5; // v5: IES profiles; v2: HDR (.hdr) sources keep linear float data; v3: BC/ASTC variants; v4: alpha_coverage_cutoff
-inline constexpr std::uint32_t kModelImporterVersion = 13; // v13: clip list (rename, split, skip; ADR-0574); v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
+inline constexpr std::uint32_t kModelImporterVersion = 14; // v14: clip loop flag (ADR-0588); v13: clip list (rename, split, skip; ADR-0574); v12: glTF meshopt compression and KHR_texture_transform (ADR-0465); v11: corrective shapes; v10: skeleton migrations; v9: glTF keyframe reduction; v8: node lights and cameras; v2: skins and animations; v3: COLOR_0 vertex colours; v4: BC/ASTC textures; v5: mesh optimisation + LODs; v6: coverage-preserving base colour mips for MASK materials; v7: card LODs for leaf canopies
 
 [[nodiscard]] Result<CookedTexture> import_texture(const fs::Path& path, const TextureImportSettings& settings);
 // HDR (.hdr) sources: half-float pixels (limited to max_size x max_size/2), SH9 irradiance and a

@@ -260,3 +260,38 @@ TEST_CASE("assets: the database re-imports a model with its clip list (ADR-0574)
     CHECK(set->clips[0].name == "Rise");
     CHECK(set->clips[0].duration == doctest::Approx(1.0f));
 }
+
+TEST_CASE("assets: the clip list sets a loop flag that survives cooking (ADR-0588)") {
+    ModelImportSettings s;
+    s.clips = {{"Lift", "Rise", 0.0f, 1.0f, false, false}, {"Bend", "Lean", 0.0f, -1.0f, false, true}, {"Lift", "Hold", 1.0f, -1.0f, false}};
+    const auto back = ModelImportSettings::from_json(s.to_json());
+    CHECK(back.clips == s.clips);
+    CHECK(back.clips[0].loop == std::optional<bool>{false});
+    CHECK(back.clips[1].loop == std::optional<bool>{true});
+    CHECK_FALSE(back.clips[2].loop.has_value());
+    CHECK(s.clips[2].to_json().find("loop") == nullptr); // unset is not written
+    CHECK_FALSE(ClipImportSettings::from_json(*json::parse(R"({"source":"Lift","loop":1})"))->loop.has_value());
+
+    CookedModel m = test::make_skinned_column();
+    REQUIRE(apply_import_clips(m, s.clips).ok());
+    REQUIRE(m.animations.size() == 3);
+    CHECK(m.animations[0].name == "Rise");
+    CHECK(m.animations[0].loop == animation::ClipLoop::Once);
+    CHECK(m.animations[1].name == "Lean"); // whole clip copied exactly, flag still applied
+    CHECK(m.animations[1].loop == animation::ClipLoop::Loop);
+    CHECK(m.animations[2].loop == animation::ClipLoop::Default);
+    CHECK(animation::clip_loop_name(m.animations[0].loop) == "once");
+
+    CookedHeader h;
+    h.key = 7;
+    const auto bytes = serialize(h, m);
+    auto cooked = deserialize_model(bytes);
+    REQUIRE(cooked.ok());
+    REQUIRE(cooked->animations.size() == 3);
+    CHECK(cooked->animations[0].loop == animation::ClipLoop::Once);
+    CHECK(cooked->animations[1].loop == animation::ClipLoop::Loop);
+    CHECK(cooked->animations[2].loop == animation::ClipLoop::Default);
+    auto skeleton = deserialize_model_skeleton(bytes);
+    REQUIRE(skeleton.ok());
+    CHECK(skeleton->animations[0].loop == animation::ClipLoop::Once);
+}

@@ -3047,6 +3047,21 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0588: Clip loop flag
+
+**Status:** Accepted (2026-12-22). Extends ADR-0574.
+
+**Context.** Clips had no loop field. Whether a clip looped came from the Animator's `loop` or the controller state's `loop` (default true), so a one-shot attack imported with a model looped unless every user set it, and Studio's clip list had nowhere to say so.
+
+**Decision.**
+- `animation::Clip` gets `loop` (`ClipLoop::Default`, `Loop`, `Once`). The model clip list (`.meta` `clips[].loop`, true or false; absent is Default) sets it, Model Import Settings > Clips shows it as a Loop column, and cooked models store it (cooked format 17, model importer 14; older caches recook through the versioned cache path). Retargeting and MIMIC humans copy it.
+- An Animator playing a clip directly uses the clip's flag when it is not Default, else its own `loop`.
+- A controller state that plays one clip and has no `loop` key takes the clip's flag; an explicit `loop` in the `.vanim` (or ticking Loop in the controller editor, which writes it) wins. Blend states keep looping. Files written before keep their meaning: a state that said `"loop": false` still says it, and states without the key used the default true, which only changes for clips marked Once.
+
+**Consequences.**
+- Marking a clip Once in its model fixes every controller state that leaves `loop` out; states that need the opposite set it explicitly.
+- No ping-pong or loop count. Motion matching still infers looping from clip names (ADR-0366).
+
 ### ADR-0587: Skin subsurface profile
 
 **Status:** Accepted (2026-12-22). Extends ADR-0233. Adapted from Humanoit (MIT, `src/skin/diffusion.js`).

@@ -303,6 +303,7 @@ Result<std::shared_ptr<const Controller>> parse_machine(const json::Value& doc, 
         if (const json::Value* l = sv.find("loop")) {
             if (!l->is_bool()) return fail(where, "\"loop\" must be true or false");
             s.loop = l->as_bool();
+            s.loop_explicit = s.loop;
         }
         if (const json::Value* rm = sv.find("root_motion")) {
             if (!rm->is_bool()) return fail(where, "\"root_motion\" must be true or false");
@@ -579,6 +580,7 @@ json::Value Controller::to_json() const {
         if (s.speed != 1.0f) o.set("speed", s.speed);
         if (!s.speed_parameter.empty()) o.set("speed_parameter", s.speed_parameter);
         if (!s.loop) o.set("loop", false);
+        else if (s.loop_explicit) o.set("loop", true);
         if (s.root_motion) o.set("root_motion", true);
         if (s.graph) o.set("graph", graph_pos(*s.graph));
         ss.push(std::move(o));

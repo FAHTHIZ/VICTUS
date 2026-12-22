@@ -73,6 +73,9 @@ struct ControllerState {
     float speed{1.0f};               // playback rate of the state
     std::string speed_parameter;     // optional float parameter multiplied into the rate
     bool loop{true};
+    // The file says "loop": true (ADR-0588). A looping state without it takes its clip's import
+    // flag (Clip::loop), so a clip imported as play-once plays once unless the state insists.
+    bool loop_explicit{false};
     // Root motion: the root node's horizontal (XZ) travel and yaw are taken out of the pose and
     // moved onto the Animator's entity instead (or reported to scripts), see docs/ANIMATION.md.
     bool root_motion{false};

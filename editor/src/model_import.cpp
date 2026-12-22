@@ -50,11 +50,12 @@ void draw_clip_list(std::vector<assets::ClipImportSettings>& list, const std::ve
     };
     std::optional<std::size_t> remove, split;
     const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
-    if (ImGui::BeginTable("##clips", 6, flags)) {
+    if (ImGui::BeginTable("##clips", 7, flags)) {
         ImGui::TableSetupColumn("From");
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 150.0f);
         ImGui::TableSetupColumn("Start (s)", ImGuiTableColumnFlags_WidthFixed, 70.0f);
         ImGui::TableSetupColumn("End (s)", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+        ImGui::TableSetupColumn("Loop", ImGuiTableColumnFlags_WidthFixed, 72.0f);
         ImGui::TableSetupColumn("Skip");
         ImGui::TableSetupColumn("");
         ImGui::TableHeadersRow();
@@ -88,6 +89,18 @@ void draw_clip_list(std::vector<assets::ClipImportSettings>& list, const std::ve
             } else {
                 ImGui::InputFloat("##end", &c.end, 0.0f, 0.0f, "%.3f");
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("A negative end runs to the end of the file's clip");
+            }
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1.0f);
+            {
+                // ADR-0588: Default leaves looping to the Animator or controller state that plays it.
+                static constexpr const char* kLoop[] = {"Default", "Loop", "Once"};
+                int mode = !c.loop ? 0 : *c.loop ? 1 : 2;
+                if (ImGui::Combo("##loop", &mode, kLoop, 3))
+                    c.loop = mode == 0 ? std::optional<bool>{} : std::optional<bool>{mode == 1};
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Loop or Once is saved on the clip and wins over the Animator's Loop and\n"
+                                      "controller states that do not set Loop themselves");
             }
             ImGui::EndDisabled();
             ImGui::TableNextColumn();
