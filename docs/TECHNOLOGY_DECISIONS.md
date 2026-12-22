@@ -6563,3 +6563,16 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** About 61 small channels per pose add roughly 30 KB per character. The poses are joint-space only: there is no IK, so hands do not touch the body and contacts are not solved. Twist joints are not turned.
 
+### ADR-0604: CI recipe for game projects
+
+**Status:** Accepted (2026-12-22). Audit P6.
+
+**Context:** Every check a game needs already ran headless (`gamut import`, `check`, `simulate`, `simulate --replay`, `export`), but each team had to work out how to get the `gamut` tool onto a CI runner and string the commands together. Unity has Unity Build Automation and game-ci; Godot projects use community export actions. Gamut has no release binaries yet, so the tool has to be built from source.
+
+**Decision:**
+- `project::ci_recipe_text(CiOptions)` produces a workflow for GitHub Actions (`.github/workflows/gamut.yml`) or GitLab CI (`.gitlab-ci.yml`). It checks out the game (with LFS), clones Gamut at `engine_ref`, installs the engine's Linux build dependencies, builds only `gamut_cli` (which also builds the player that `export` ships) through ccache with the cache keyed on the resolved engine commit, then runs import, check, `simulate --frames N` (exit 3 on a script error), a replay of every `tests/*.vcapture` (exit 5 on divergence) and `export`, and uploads the export as `<artifact>-linux`.
+- `write_ci_recipe(project_root, options, force)` puts the file at git's top level when the project is inside a work tree and records the project's folder inside it, so a game in a subfolder of a monorepo works. Existing files are kept unless forced.
+- Repository URL, ref, folder and artifact are limited to plain characters (no quotes, spaces, `$`, `;`, newlines, leading `-`, `..`), so options cannot inject YAML or shell.
+- `gamut ci <project>` (`--provider`, `--engine-repo`, `--engine-ref`, `--frames`, `--artifact`, `--no-export`, `--force`, `--print`) and a Version Control panel button (GitHub, defaults) write it.
+
+**Consequences:** The first run compiles the engine (tens of minutes); cached runs are much faster. Only Linux exports are built; Windows, macOS and Android lanes, GPU screenshot tests and publishing to stores are left to the team. When release binaries exist, the recipe should download them instead of building.

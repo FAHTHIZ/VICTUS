@@ -83,6 +83,7 @@ gamut_add_test(gamut_project_tests
     SOURCES
         project/project_tests.cpp
         project/vcs_tests.cpp
+        project/ci_tests.cpp
     DEPS GAMUT::Project GAMUT::Assets
     LABELS project)
 
@@ -327,6 +328,14 @@ add_test(NAME gamut_cli_merge
         -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_merge
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/merge_smoke.cmake)
 set_tests_properties(gamut_cli_merge PROPERTIES LABELS "cli")
+
+# `gamut ci` (ADR-0604): the game-project CI workflow. No GPU needed.
+add_test(NAME gamut_cli_ci
+    COMMAND ${CMAKE_COMMAND}
+        -DGAMUT_CLI=$<TARGET_FILE:gamut_cli>
+        -DWORK=${CMAKE_BINARY_DIR}/test_output/cli_ci
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/ci_smoke.cmake)
+set_tests_properties(gamut_cli_ci PROPERTIES LABELS "cli")
 
 # `gamut skeleton` on the embedded Mannequin M (ADR-0206): bone list, layout hash and the LBS/DQS
 # deformation check. No GPU needed.
