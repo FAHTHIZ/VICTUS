@@ -195,6 +195,7 @@ gamut_add_test(gamut_gpu_tests
         render/gpu_light_tests.cpp
         render/gpu_texture_compression_tests.cpp
         render/gpu_lod_tests.cpp
+        render/gpu_virtual_geometry_tests.cpp
         render/gpu_compact_hdr_tests.cpp
         render/gpu_fp16_tests.cpp
         render/gpu_orm_tests.cpp

@@ -51,9 +51,9 @@ def blake2b_file(path):
     return h.hexdigest()
 
 
-def sh(cmd, timeout=60):
+def sh(cmd, timeout=60, env=None):
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout.strip()
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout, env=env).stdout.strip()
     except Exception as e:  # noqa: BLE001 - diagnostics only
         return "error: %s" % e
 
@@ -489,7 +489,10 @@ def workload_engine_test(ctx):
     _run_logged(ctx, "vulkaninfo --summary", log, 120, env=env)
     vk_env = dict(env, VK_LOADER_DEBUG="error,driver")
     _run_logged(ctx, "vulkaninfo --summary 2>&1 | head -60", log, 120, env=vk_env)
-    vk = sh("vulkaninfo --summary 2>&1 | grep -E 'deviceName|driverVersion|apiVersion|ERROR' | head -8", timeout=60)
+    # The check runs in the tests' environment (DISPLAY, XDG_RUNTIME_DIR): without it the NVIDIA ICD
+    # fails "vk_icdGetInstanceProcAddr" even though the logged run above lists both T4s.
+    vk = sh("vulkaninfo --summary 2>&1 | grep -E 'deviceName|driverVersion|apiVersion|ERROR' | head -8", timeout=60,
+            env=env)
     m["vulkaninfo"] = vk
     if "Tesla" not in vk and "NVIDIA" not in vk:
         raise RuntimeError("Vulkan does not see the NVIDIA GPU: %s" % vk)

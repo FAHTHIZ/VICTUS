@@ -106,6 +106,7 @@ void MeshData::append(const MeshData& other, const Mat4& transform) {
     lods.clear();
     morphs.clear();
     morph_weights.clear();
+    virtual_geometry.reset();
 }
 
 std::string validate_morphs(const MeshData& mesh) {

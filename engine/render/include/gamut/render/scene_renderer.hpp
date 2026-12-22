@@ -10,6 +10,7 @@
 #include "gamut/render/irradiance_volume.hpp"
 #include "gamut/render/render_graph.hpp"
 #include "gamut/render/render_path.hpp"
+#include "gamut/render/virtual_geometry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1028,6 +1029,9 @@ struct SceneStats {
     // Retained instance groups (ADR-0162): clusters submitted / clusters passing the main-view
     // frustum test / instances those clusters draw in the main pass.
     std::uint32_t group_clusters{0}, group_clusters_visible{0}, group_instances_drawn{0};
+    // Virtual geometry (ADR-0701): draws drawn from a cluster cut, and the index ranges they used
+    // (one draw call per range and pass).
+    std::uint32_t virtual_geometry_draws{0}, virtual_geometry_runs{0};
     // Retained static draws (ADR-0230): objects drawn from their retained group this frame,
     // retained groups, and groups rebuilt this frame (objects joined, changed or went away).
     std::uint32_t static_retained{0}, static_groups{0}, static_rebuilds{0};
@@ -1340,11 +1344,21 @@ private:
         math::Vec2 lightmap_offset{};  // lightmapped meshes: per-instance atlas uv shift (ADR-0135)
         std::int32_t group{-1};   // retained instance group slot (ADR-0162); world_bounds holds the cluster bounds
         std::uint32_t cluster_first{0}, cluster_count{0}; // its instances in the group buffer
+        // Virtual geometry (ADR-0701): slot in vg_runs_ holding this frame's cluster cut, and its
+        // triangle count. -1 = draw `lod` from the LOD chain.
+        std::int32_t vg{-1};
+        std::uint32_t vg_triangles{0};
         bool has_bounds() const noexcept { return skinned || group >= 0; }
         // World bounds for culling: mesh bounds * model or world_bounds, grown by the material's
         // max_vertex_offset for vertex functions (ADR-0245; group clusters are grown when built).
         [[nodiscard]] math::Aabb culling_bounds() const noexcept;
     };
+    // Index ranges of each virtual-geometry draw's cluster cut this frame (Draw::vg indexes it).
+    // Inner vectors keep their capacity across frames.
+    std::vector<std::vector<ClusterRun>> vg_runs_;
+    [[nodiscard]] const std::vector<ClusterRun>* vg_runs_of(const Draw& d) const noexcept {
+        return d.vg >= 0 ? &vg_runs_[static_cast<std::size_t>(d.vg)] : nullptr;
+    }
     // Storage buffer a skinned draw's palette offsets index: its baked palette or this frame's.
     [[nodiscard]] rhi::BufferHandle palette_of(const Draw& d) const noexcept { return d.palette_src ? d.palette_src : palette_buffer_; }
     // Previous-frame state of a tracked object (motion vectors).

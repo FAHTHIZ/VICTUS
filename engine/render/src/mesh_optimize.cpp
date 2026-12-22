@@ -124,6 +124,7 @@ std::uint32_t generate_card_lods(MeshData& mesh, const LodSettings& settings, st
 void optimize_mesh(MeshData& mesh) {
     const std::size_t vc = mesh.vertices.size();
     if (vc == 0 || mesh.indices.size() < 3) return;
+    mesh.virtual_geometry.reset(); // vertices get reordered; rebuild the hierarchy afterwards
     auto cache_order = [&](std::vector<std::uint32_t>& idx) {
         if (idx.size() < 3) return;
         meshopt_optimizeVertexCache(idx.data(), idx.data(), idx.size(), vc);
