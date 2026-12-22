@@ -115,6 +115,7 @@ Clip retarget_clip(const AnimationSet& source, const Clip& clip, const Animation
     Clip out;
     out.name = clip.name;
     out.duration = clip.duration;
+    out.loop = clip.loop;
     out.markers = clip.markers; // markers are timing, not bone data: they carry over unchanged
     const std::size_t ns = source.nodes.size(), nt = target.nodes.size();
     if (map.size() != nt || ns == 0 || nt == 0) return out;

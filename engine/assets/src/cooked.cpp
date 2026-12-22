@@ -318,6 +318,7 @@ std::vector<std::uint8_t> serialize(const CookedHeader& header, const CookedMode
     for (const auto& clip : model.animations) {
         w.str(clip.name);
         w.f32(clip.duration);
+        w.u8(static_cast<std::uint8_t>(clip.loop));
         w.u32(static_cast<std::uint32_t>(clip.channels.size()));
         for (const auto& ch : clip.channels) {
             w.u32(ch.node);
@@ -593,7 +594,10 @@ Result<CookedModel> deserialize_model_impl(std::span<const std::uint8_t> bytes, 
     m.animations.resize(n);
     for (auto& clip : m.animations) {
         std::uint32_t channels = 0;
-        if (!r.str(clip.name) || !r.f32(clip.duration) || !r.u32(channels) || channels > kMaxItems) return corrupt("animation");
+        std::uint8_t loop = 0;
+        if (!r.str(clip.name) || !r.f32(clip.duration) || !r.u8(loop) || loop > 2 || !r.u32(channels) || channels > kMaxItems)
+            return corrupt("animation");
+        clip.loop = static_cast<animation::ClipLoop>(loop);
         clip.channels.resize(channels);
         for (auto& ch : clip.channels) {
             std::uint8_t path = 0, interp = 0;

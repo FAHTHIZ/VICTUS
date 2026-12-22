@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Animation clip sampling, blending and Animator playback tests (Slice 12).
 #include "victus/animation/animation.hpp"
+#include "victus/animation/controller.hpp"
 #include "victus/core/jobs.hpp"
 #include "victus/core/json.hpp"
 
@@ -388,4 +389,76 @@ TEST_CASE("skeleton lines connect bound parents and children") {
         CHECK(near(to, {0, 0, 0}));
     });
     CHECK(lines == 1);
+}
+
+TEST_CASE("a clip's import loop flag wins over the Animator's loop (ADR-0588)") {
+    auto set = make_set();
+    set->clips[0].loop = ClipLoop::Once; // Move, 1 s
+    Scene scene;
+    AnimationSystem system;
+    const Uuid model = Uuid::generate();
+    system.add_set(model, set);
+    const Entity root = scene.create("Character");
+    const Entity hips = scene.create("Hips", root);
+    scene.create("Arm", hips);
+    auto& a = scene.world().add<AnimatorComponent>(root);
+    a.model = model;
+    a.clip = "Move";
+    REQUIRE(a.loop); // the component asks to loop ...
+    system.update(scene, 0.25f);
+    CHECK_FALSE(system.status(scene, root).looping);
+    system.update(scene, 1.5f); // ... but the clip plays once and holds its last pose
+    CHECK(near(scene.world().get<Transform>(hips)->position, {2, 0, 0}));
+    CHECK(system.status(scene, root).finished);
+
+    // Loop on the clip loops even when the component says no.
+    set->clips[0].loop = ClipLoop::Loop;
+    AnimationSystem looping;
+    looping.add_set(model, set);
+    scene.world().get<AnimatorComponent>(root)->loop = false;
+    scene.world().get<AnimatorComponent>(root)->time = 0;
+    looping.update(scene, 1.25f);
+    CHECK(near(scene.world().get<AnimatorComponent>(root)->time, 0.25f));
+    CHECK(looping.status(scene, root).looping);
+}
+
+TEST_CASE("controller states without an explicit loop take the clip's flag (ADR-0588)") {
+    auto set = make_set();
+    set->clips[0].loop = ClipLoop::Once;
+    const Uuid model = Uuid::generate();
+    const auto run = [&](const char* doc) {
+        auto ctrl = Controller::parse(doc);
+        REQUIRE(ctrl);
+        Scene scene;
+        AnimationSystem system;
+        system.add_set(model, set);
+        system.add_controller("c.vanim", *ctrl);
+        const Entity root = scene.create("Character");
+        const Entity hips = scene.create("Hips", root);
+        scene.create("Arm", hips);
+        auto& a = scene.world().add<AnimatorComponent>(root);
+        a.model = model;
+        a.controller = "c.vanim";
+        system.update(scene, 0.25f);
+        system.update(scene, 1.0f);
+        return system.status(scene, root);
+    };
+    const AnimatorStatus inherit = run(R"({"version":1,"states":[{"name":"Move","clip":"Move"}]})");
+    CHECK_FALSE(inherit.looping);
+    CHECK(inherit.finished);
+    const AnimatorStatus forced = run(R"({"version":1,"states":[{"name":"Move","clip":"Move","loop":true}]})");
+    CHECK(forced.looping);
+    CHECK_FALSE(forced.finished);
+
+    // "loop": true survives a save; an implicit loop is not written.
+    auto explicit_loop = Controller::parse(R"({"version":1,"states":[{"name":"Move","clip":"Move","loop":true}]})");
+    REQUIRE(explicit_loop);
+    CHECK((*explicit_loop)->states[0].loop_explicit);
+    auto again = Controller::parse(json::stringify((*explicit_loop)->to_json()));
+    REQUIRE(again);
+    CHECK((*again)->states[0].loop_explicit);
+    auto implicit = Controller::parse(R"({"version":1,"states":[{"name":"Move","clip":"Move"}]})");
+    REQUIRE(implicit);
+    CHECK_FALSE((*implicit)->states[0].loop_explicit);
+    CHECK((*implicit)->to_json()["states"][0].find("loop") == nullptr);
 }

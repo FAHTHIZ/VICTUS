@@ -497,8 +497,12 @@ void Editor::draw_controller_editor(Entity e, const std::string& path) {
         if (ImGui::Checkbox("Loop", &loop))
             apply([&](Controller& x) {
                 x.states[static_cast<std::size_t>(si)].loop = loop;
+                x.states[static_cast<std::size_t>(si)].loop_explicit = loop;
                 return Status{};
             });
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(st.loop && !st.loop_explicit ? "Follows the clip's Loop import setting; click twice to always loop"
+                                                           : "Set on this state; overrides the clip's Loop import setting");
         ImGui::SameLine();
         if (ImGui::Checkbox("Root Motion", &root))
             apply([&](Controller& x) {

@@ -395,6 +395,7 @@ Result<CookedModel> build_human_model(const human::HumanSpec& spec, const fs::Pa
             c.name = clip.name;
             c.duration = clip.duration;
             c.markers = clip.markers;
+            c.loop = clip.loop;
             for (const animation::Channel& ch : clip.channels) {
                 if (ch.node >= src.nodes.size()) continue;
                 if (ch.path == animation::Path::Weights) {

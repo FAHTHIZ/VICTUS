@@ -90,6 +90,15 @@ void expand_morph_weights(AnimationSet& set, std::span<const MorphNode> morphs) 
     }
 }
 
+std::string_view clip_loop_name(ClipLoop loop) noexcept {
+    switch (loop) {
+    case ClipLoop::Loop: return "loop";
+    case ClipLoop::Once: return "once";
+    case ClipLoop::Default: break;
+    }
+    return "default";
+}
+
 float wrap_time(float time, float duration, bool loop) noexcept {
     if (!(duration > 0.0f)) return 0.0f;
     if (!loop) return std::clamp(time, 0.0f, duration);
