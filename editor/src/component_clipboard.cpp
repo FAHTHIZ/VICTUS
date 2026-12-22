@@ -53,11 +53,12 @@ bool Editor::copy_component(Entity e, std::string_view type) {
     component_clipboard_type_ = ser->name;
     component_clipboard_ = ser->save(comp);
     if (ImGui::GetCurrentContext()) {
-        // Also as text, so values can be pasted into a bug report or another Studio.
+        // Also as text, so values can be pasted into a bug report or another Studio. Compact, so
+        // it stays one line in chat and issue trackers.
         json::Value doc = json::Value::object();
         doc.set("victus_component", json::Value(ser->name));
         doc.set("data", component_clipboard_);
-        ImGui::SetClipboardText(json::stringify(doc).c_str());
+        ImGui::SetClipboardText(json::stringify(doc, false).c_str());
     }
     return true;
 }
