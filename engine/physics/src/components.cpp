@@ -141,6 +141,9 @@ void register_components() {
             .field(&DestructibleComponent::max_debris, "max_debris", {.min = 0, .max = 4096, .tooltip = "Freed fragments kept; oldest go first"})
             .field(&DestructibleComponent::support, "support", {.tooltip = "Static: fragments cut off from the base fall"})
             .field(&DestructibleComponent::broken, "broken")
+            .field(&DestructibleComponent::concave, "concave",
+                   {.tooltip = "Fracture the convex decomposition so openings and cavities survive (slower to prepare)"})
+            .field(&DestructibleComponent::max_hulls, "max_hulls", {.min = 1, .max = 64, .tooltip = "concave: convex pieces"})
             .commit();
         scene::Schema<DestructibleFragmentComponent>("DestructibleFragment", "Physics 3D")
             .field(&DestructibleFragmentComponent::owner, "owner", {.hint = "entity"})

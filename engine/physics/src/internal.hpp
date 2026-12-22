@@ -72,6 +72,7 @@ struct DestructionState {
     std::vector<Damage> pending;
     std::unordered_map<Uuid, Cached, UuidHash> cache;
     std::unordered_set<Uuid, UuidHash> warned;
+    std::filesystem::path decomposition_cache; // PhysicsSettings::decomposition_cache (concave fractures)
     // The owner's fracture, recomputed when its geometry or settings changed; null on failure.
     const Cached* fracture_of(scene::Scene& scene, Entity owner, CollisionMeshCache& meshes);
 };

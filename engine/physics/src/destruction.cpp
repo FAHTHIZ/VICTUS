@@ -237,6 +237,189 @@ FracturePiece to_piece(const Poly& poly) {
 
 } // namespace
 
+namespace {
+
+// One convex region of the fractured volume: the whole hull, or one piece of a convex
+// decomposition (fracture_concave).
+struct Region {
+    Poly poly;
+    std::vector<Plane> planes;
+};
+
+bool inside_planes(const std::vector<Plane>& planes, Vec3 p, float margin) {
+    for (const Plane& pl : planes)
+        if (math::dot(pl.n, p) > pl.d - margin) return false;
+    return true;
+}
+
+// Planes of the convex hull of a point set (brute force over point triples; meant for the at
+// most 64-point hulls of a convex decomposition). Empty when the points are (nearly) flat.
+std::vector<Plane> hull_planes(std::vector<Vec3> pts, float tol) {
+    dedupe(pts, tol);
+    std::vector<Plane> planes;
+    const std::size_t n = pts.size();
+    if (n < 4 || n > 512) return planes;
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = i + 1; j < n; ++j)
+            for (std::size_t k = j + 1; k < n; ++k) {
+                const Vec3 cr = math::cross(pts[j] - pts[i], pts[k] - pts[i]);
+                const float len = math::length(cr);
+                if (len <= tol * tol) continue;
+                Vec3 nrm = cr / len;
+                float d = math::dot(nrm, pts[i]);
+                bool above = false, below = false;
+                for (const Vec3& q : pts) {
+                    const float sd = math::dot(nrm, q) - d;
+                    above |= sd > tol;
+                    below |= sd < -tol;
+                    if (above && below) break;
+                }
+                if (above && below) continue;
+                if (above) nrm = nrm * -1.0f, d = -d; // keep the points on the inside
+                bool dup = false;
+                for (const Plane& pl : planes)
+                    if (math::dot(pl.n, nrm) > 1.0f - 1e-4f && std::abs(pl.d - d) <= tol) {
+                        dup = true;
+                        break;
+                    }
+                if (!dup) planes.push_back({nrm, d});
+            }
+    return planes.size() >= 4 ? planes : std::vector<Plane>{};
+}
+
+// Cuts every region by the Voronoi cells of seeds spread over the union of the regions. Each
+// non-empty (cell, region) intersection is one piece; pieces of one region are neighbours across
+// their shared bisector faces, pieces of different regions when they touch.
+Result<Fracture> fracture_regions(std::vector<Region> regions, const math::Aabb& bounds, float scale, float eps,
+                                  const FractureSettings& settings) {
+    Fracture result;
+    Vec3 first_centroid;
+    for (std::size_t r = 0; r < regions.size(); ++r) {
+        float v = 0;
+        Vec3 c;
+        volume_and_centroid(regions[r].poly, v, c);
+        if (r == 0) first_centroid = c;
+        result.volume += std::max(0.0f, v);
+    }
+    if (!(result.volume > 0.0f)) return Error{ErrorCode::InvalidArgument, "fracture: hull has no volume"};
+
+    // Seeds: rejection-sampled inside the volume with a deterministic PCG stream.
+    const std::uint32_t wanted = std::clamp<std::uint32_t>(settings.pieces, 1u, 256u);
+    std::vector<Vec3> seeds;
+    Random rng(0x9e3779b97f4a7c15ull ^ settings.seed, 0x5DE57u);
+    const float spacing = scale * 1e-3f;
+    for (std::uint32_t attempt = 0; seeds.size() < wanted && attempt < wanted * 400u; ++attempt) {
+        const Vec3 p{rng.range_float(bounds.min.x, bounds.max.x), rng.range_float(bounds.min.y, bounds.max.y),
+                     rng.range_float(bounds.min.z, bounds.max.z)};
+        bool inside = false;
+        for (const Region& reg : regions)
+            if (inside_planes(reg.planes, p, spacing)) {
+                inside = true;
+                break;
+            }
+        for (const Vec3& sd : seeds)
+            if (inside && math::length(sd - p) < spacing) inside = false;
+        if (inside) seeds.push_back(p);
+    }
+    if (seeds.empty()) seeds.push_back(first_centroid);
+
+    const std::size_t ns = seeds.size();
+    std::vector<Poly> cells(ns * regions.size()); // [region * ns + seed]
+    std::vector<std::uint32_t> order(ns);
+    for (std::size_t i = 0; i < ns; ++i) {
+        for (std::uint32_t j = 0; j < order.size(); ++j) order[j] = j;
+        std::sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) {
+            const float da = math::length(seeds[a] - seeds[i]), db = math::length(seeds[b] - seeds[i]);
+            return da != db ? da < db : a < b;
+        });
+        for (std::size_t r = 0; r < regions.size(); ++r) {
+            Poly cell = regions[r].poly;
+            float reach = max_distance(cell, seeds[i]);
+            for (std::uint32_t j : order) {
+                if (j == i) continue;
+                const Vec3 delta = seeds[j] - seeds[i];
+                const float dist = math::length(delta);
+                if (dist * 0.5f >= reach) break; // every farther bisector misses the cell
+                const Vec3 n = delta / dist;
+                cell = clip(cell, {n, math::dot(n, (seeds[i] + seeds[j]) * 0.5f)}, static_cast<std::int32_t>(j), eps);
+                if (cell.empty()) break;
+                reach = max_distance(cell, seeds[i]);
+            }
+            if (!cell.empty()) {
+                float v = 0;
+                Vec3 c;
+                volume_and_centroid(cell, v, c);
+                if (!(v > scale * scale * scale * 1e-7f)) cell.clear(); // slivers at region seams
+            }
+            cells[r * ns + i] = std::move(cell);
+        }
+    }
+
+    // Drop empty cells and remap neighbour tags to piece indices.
+    std::vector<std::int32_t> remap(cells.size(), -1);
+    for (std::size_t c = 0; c < cells.size(); ++c)
+        if (!cells[c].empty()) {
+            remap[c] = static_cast<std::int32_t>(result.pieces.size());
+            result.pieces.push_back(to_piece(cells[c]));
+        }
+    if (regions.size() > 1) {
+        // Fragment volumes differ slightly from the regions' (slivers dropped): report their sum.
+        result.volume = 0;
+        for (const FracturePiece& p : result.pieces) result.volume += p.volume;
+    }
+    const float min_face = scale * scale * 1e-6f;
+    for (std::size_t c = 0; c < cells.size(); ++c) {
+        if (remap[c] < 0) continue;
+        const std::size_t base = c - c % ns;
+        for (const Face& f : cells[c]) {
+            if (f.tag < 0 || remap[base + static_cast<std::size_t>(f.tag)] < 0 || polygon_area(f.v) <= min_face) continue;
+            const auto a = static_cast<std::uint32_t>(remap[c]);
+            const auto b = static_cast<std::uint32_t>(remap[base + static_cast<std::size_t>(f.tag)]);
+            result.pieces[a].neighbours.push_back(b);
+            result.pieces[b].neighbours.push_back(a);
+        }
+    }
+    if (regions.size() > 1) {
+        // Across regions: pieces touch when a vertex of one lies within `tol` of the other's
+        // polytope (V-HACD pieces meet along shared or near-shared faces).
+        const float tol = scale * 2e-3f;
+        std::vector<std::vector<Plane>> piece_planes(cells.size());
+        for (std::size_t c = 0; c < cells.size(); ++c)
+            for (const Face& f : cells[c]) piece_planes[c].push_back({f.n, math::dot(f.n, f.v[0])});
+        for (std::size_t a = 0; a < cells.size(); ++a) {
+            if (remap[a] < 0) continue;
+            for (std::size_t b = a + 1; b < cells.size(); ++b) {
+                if (remap[b] < 0 || a / ns == b / ns) continue;
+                const FracturePiece& pa = result.pieces[static_cast<std::size_t>(remap[a])];
+                const FracturePiece& pb = result.pieces[static_cast<std::size_t>(remap[b])];
+                if (pa.bounds.min.x > pb.bounds.max.x + tol || pb.bounds.min.x > pa.bounds.max.x + tol ||
+                    pa.bounds.min.y > pb.bounds.max.y + tol || pb.bounds.min.y > pa.bounds.max.y + tol ||
+                    pa.bounds.min.z > pb.bounds.max.z + tol || pb.bounds.min.z > pa.bounds.max.z + tol)
+                    continue;
+                std::size_t touching = 0;
+                for (const Face& f : cells[a])
+                    for (const Vec3& v : f.v)
+                        if (inside_planes(piece_planes[b], v, -tol)) ++touching;
+                for (const Face& f : cells[b])
+                    for (const Vec3& v : f.v)
+                        if (inside_planes(piece_planes[a], v, -tol)) ++touching;
+                if (touching >= 3) { // a shared patch, not a single grazing corner
+                    const auto ia = static_cast<std::uint32_t>(remap[a]), ib = static_cast<std::uint32_t>(remap[b]);
+                    result.pieces[ia].neighbours.push_back(ib);
+                    result.pieces[ib].neighbours.push_back(ia);
+                }
+            }
+        }
+    }
+    for (FracturePiece& p : result.pieces) {
+        std::sort(p.neighbours.begin(), p.neighbours.end());
+        p.neighbours.erase(std::unique(p.neighbours.begin(), p.neighbours.end()), p.neighbours.end());
+    }
+    return result;
+}
+
+} // namespace
+
 Result<Fracture> fracture_convex(const std::vector<Vec3>& points, const std::vector<std::uint32_t>& indices,
                                  const FractureSettings& settings) {
     math::Aabb bounds;
@@ -258,77 +441,45 @@ Result<Fracture> fracture_convex(const std::vector<Vec3>& points, const std::vec
         hull = clip(hull, p, -1, eps);
         if (hull.empty()) return Error{ErrorCode::InvalidArgument, "fracture: degenerate hull"};
     }
-    Fracture result;
-    Vec3 hull_centroid;
-    volume_and_centroid(hull, result.volume, hull_centroid);
-    if (!(result.volume > 0.0f)) return Error{ErrorCode::InvalidArgument, "fracture: hull has no volume"};
+    std::vector<Region> regions(1);
+    regions[0].poly = std::move(hull);
+    regions[0].planes = std::move(planes);
+    return fracture_regions(std::move(regions), bounds, scale, eps, settings);
+}
 
-    // Seeds: rejection-sampled inside the hull with a deterministic PCG stream.
-    const std::uint32_t wanted = std::clamp<std::uint32_t>(settings.pieces, 1u, 256u);
-    std::vector<Vec3> seeds;
-    Random rng(0x9e3779b97f4a7c15ull ^ settings.seed, 0x5DE57u);
-    const float spacing = scale * 1e-3f;
-    for (std::uint32_t attempt = 0; seeds.size() < wanted && attempt < wanted * 400u; ++attempt) {
-        const Vec3 p{rng.range_float(bounds.min.x, bounds.max.x), rng.range_float(bounds.min.y, bounds.max.y),
-                     rng.range_float(bounds.min.z, bounds.max.z)};
-        bool inside = true;
-        for (const Plane& pl : planes)
-            if (math::dot(pl.n, p) > pl.d - spacing) {
-                inside = false;
-                break;
-            }
-        for (const Vec3& s : seeds)
-            if (inside && math::length(s - p) < spacing) inside = false;
-        if (inside) seeds.push_back(p);
-    }
-    if (seeds.empty()) seeds.push_back(hull_centroid);
-
-    std::vector<Poly> cells(seeds.size());
-    std::vector<std::uint32_t> order(seeds.size());
-    for (std::size_t i = 0; i < seeds.size(); ++i) {
-        for (std::uint32_t j = 0; j < order.size(); ++j) order[j] = j;
-        std::sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) {
-            const float da = math::length(seeds[a] - seeds[i]), db = math::length(seeds[b] - seeds[i]);
-            return da != db ? da < db : a < b;
-        });
-        Poly cell = hull;
-        float reach = max_distance(cell, seeds[i]);
-        for (std::uint32_t j : order) {
-            if (j == i) continue;
-            const Vec3 delta = seeds[j] - seeds[i];
-            const float dist = math::length(delta);
-            if (dist * 0.5f >= reach) break; // every farther bisector misses the cell
-            const Vec3 n = delta / dist;
-            cell = clip(cell, {n, math::dot(n, (seeds[i] + seeds[j]) * 0.5f)}, static_cast<std::int32_t>(j), eps);
-            if (cell.empty()) break;
-            reach = max_distance(cell, seeds[i]);
+Result<Fracture> fracture_concave(const CollisionMesh& mesh, const FractureSettings& settings, std::uint32_t max_hulls,
+                                  const std::filesystem::path& cache_dir) {
+    const math::Aabb bounds = mesh.bounds;
+    if (mesh.positions.size() < 4 || !bounds.valid()) return Error{ErrorCode::InvalidArgument, "fracture: needs at least four points"};
+    const Vec3 ext = bounds.max - bounds.min;
+    const float scale = std::max({ext.x, ext.y, ext.z});
+    if (!(scale > 0.0f) || std::min({ext.x, ext.y, ext.z}) <= scale * 1e-4f)
+        return Error{ErrorCode::InvalidArgument, "fracture: the points are (nearly) coplanar"};
+    const float eps = scale * 1e-5f;
+    ConvexDecompositionSettings ds;
+    ds.max_hulls = std::clamp(max_hulls, 1u, 64u);
+    auto pieces = decompose_convex_cached(mesh, ds, cache_dir);
+    if (!pieces) return std::move(pieces).error();
+    std::vector<Region> regions;
+    math::Aabb all;
+    for (const auto& piece : **pieces) {
+        std::vector<Plane> planes = hull_planes(piece, scale * 1e-4f);
+        if (planes.empty()) continue;
+        math::Aabb pb;
+        for (const Vec3& p : piece) pb.expand(p), all.expand(p);
+        const Vec3 pe = pb.max - pb.min;
+        pb.min -= pe * 0.01f + Vec3{eps, eps, eps};
+        pb.max += pe * 0.01f + Vec3{eps, eps, eps};
+        Poly poly = box_poly(pb);
+        for (const Plane& pl : planes) {
+            poly = clip(poly, pl, -1, eps);
+            if (poly.empty()) break;
         }
-        cells[i] = std::move(cell);
+        if (poly.empty()) continue;
+        regions.push_back({std::move(poly), std::move(planes)});
     }
-
-    // Drop empty cells and remap neighbour tags to piece indices.
-    std::vector<std::int32_t> remap(cells.size(), -1);
-    for (std::size_t i = 0; i < cells.size(); ++i)
-        if (!cells[i].empty()) {
-            remap[i] = static_cast<std::int32_t>(result.pieces.size());
-            result.pieces.push_back(to_piece(cells[i]));
-        }
-    const float min_face = scale * scale * 1e-6f;
-    for (std::size_t i = 0; i < cells.size(); ++i) {
-        if (remap[i] < 0) continue;
-        for (const Face& f : cells[i]) {
-            if (f.tag < 0 || remap[static_cast<std::size_t>(f.tag)] < 0 || polygon_area(f.v) <= min_face) continue;
-            const auto a = static_cast<std::uint32_t>(remap[i]);
-            const auto b = static_cast<std::uint32_t>(remap[static_cast<std::size_t>(f.tag)]);
-            result.pieces[a].neighbours.push_back(b);
-            result.pieces[b].neighbours.push_back(a);
-        }
-    }
-    for (FracturePiece& p : result.pieces) {
-        std::sort(p.neighbours.begin(), p.neighbours.end());
-        p.neighbours.erase(std::unique(p.neighbours.begin(), p.neighbours.end()), p.neighbours.end());
-    }
-    return result;
+    if (regions.empty()) return Error{ErrorCode::InvalidArgument, "fracture: the convex decomposition has no solid piece"};
+    return fracture_regions(std::move(regions), all, scale, eps, settings);
 }
 
 // ---- runtime -------------------------------------------------------------------------------------
@@ -380,7 +531,7 @@ void shape_points(const ColliderComponent& col, std::vector<Vec3>& pts) {
 std::uint64_t fingerprint(const std::vector<Vec3>& pts, const std::vector<std::uint32_t>& idx, const DestructibleComponent& d) {
     std::uint64_t h = fnv1a64(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(pts.data()), pts.size() * sizeof(Vec3)));
     h = fnv1a64(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(idx.data()), idx.size() * sizeof(std::uint32_t)), h);
-    const std::uint32_t s[2] = {d.pieces, d.seed};
+    const std::uint32_t s[4] = {d.pieces, d.seed, d.concave ? 1u : 0u, d.concave ? d.max_hulls : 0u};
     return fnv1a64(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(s), sizeof(s)), h);
 }
 
@@ -423,7 +574,19 @@ const DestructionState::Cached* DestructionState::fracture_of(scene::Scene& scen
     const std::uint64_t key = fingerprint(pts, idx, *d);
     Cached& slot = cache[id];
     if (slot.key == key && slot.fracture) return &slot;
-    auto made = fracture_convex(pts, idx, {d->pieces, d->seed});
+    Result<Fracture> made = Error{ErrorCode::InvalidArgument, "fracture: no geometry"};
+    if (d->concave && idx.size() >= 12) {
+        // Concave destructibles (ADR-0706) cut every piece of their convex decomposition.
+        auto mesh = make_collision_mesh(pts, idx);
+        if (mesh) made = fracture_concave(**mesh, {d->pieces, d->seed}, d->max_hulls, decomposition_cache);
+        if (!made) {
+            if (warned.insert(id).second)
+                GAMUT_LOG_WARN("physics", "destructible '{}': {}; fracturing its convex hull", id.to_string(), made.error().message);
+            made = fracture_convex(pts, idx, {d->pieces, d->seed});
+        }
+    } else {
+        made = fracture_convex(pts, idx, {d->pieces, d->seed});
+    }
     if (!made) {
         if (warned.insert(id).second)
             GAMUT_LOG_WARN("physics", "destructible '{}': {}", id.to_string(), made.error().message);
