@@ -49,6 +49,7 @@ FORMAT_VERSION = 2
 # MHR model parameters 136..203: skeletal proportions (bone lengths, widths, hand scale,
 # per-phalanx finger lengths and knuckle offsets).
 PROPORTION_FIRST, PROPORTION_COUNT = 136, 68
+OPEN_RANGES = {"scale_ankle_height": (-0.1, 0.1)}  # see bake(): Gamut extensions to MHR limits
 PROPORTION_NAMES: list[str] = []  # filled by bake()
 
 # MHR face expression coefficient names (mhr/face_expression.py, v1.x order).
@@ -525,6 +526,12 @@ def bake(assets: pathlib.Path, report: bool = False) -> bytes:
             prop_j[k] = np.zeros_like(prop_j[k])
     limits = {int(i): (float(a), float(b)) for i, a, b in zip(rig["limit_parameter_index"], rig["limit_min"], rig["limit_max"])}
     prop_range = [limits.get(PROPORTION_FIRST + k, (0.0, 0.0)) for k in range(PROPORTION_COUNT)]
+    # Gamut extension: MHR locks scale_ankle_height at 0, but its foot_length channel also moves
+    # the ankle vertically. Opening ankle_height lets the foot-length slider keep the ankle in
+    # place (Humanoit's compensation, MIT). The basis is MHR's own skinning derivative.
+    for k, n in enumerate(pnames):
+        if n in OPEN_RANGES:
+            prop_range[k] = OPEN_RANGES[n]
 
     floor = V[:, 1].min()
     V[:, 1] -= floor

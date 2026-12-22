@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+// MIMIC Human (ADR-0610): creator presets, seeded Generate and the .gbody text form.
+#include "gamut/anatomy/mimic.hpp"
+#include "gamut/core/charconv.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <vector>
+
+namespace gamut::anatomy::mimic {
+
+namespace {
+
+constexpr std::string_view kGirthNames[kGirthCount] = {"neck", "upper_arm", "forearm", "wrist", "thigh", "calf", "ankle"};
+
+struct SliderValue {
+    Slider s;
+    float v;
+};
+Design make(float height_cm, std::initializer_list<SliderValue> values) {
+    Design d;
+    d.raw.height_cm = height_cm;
+    for (const SliderValue& x : values) d.sliders.value[std::size_t(x.s)] = x.v;
+    return d;
+}
+
+std::vector<Preset> build_presets() {
+    using S = Slider;
+    return {
+        {"mean", "Mean (MHR average)", make(0, {})},
+        {"average_male", "Average male", make(177, {{S::Frame, 0.6f}})},
+        {"average_female", "Average female", make(164, {{S::Frame, -0.6f}})},
+        {"athletic_male", "Athletic male", make(183, {{S::Frame, 0.7f}, {S::Muscle, 0.8f}, {S::Fullness, -0.3f}, {S::ShoulderWidth, 2}})},
+        {"athletic_female", "Athletic female", make(170, {{S::Frame, -0.6f}, {S::Muscle, 0.6f}, {S::Fullness, -0.3f}})},
+        {"heavy_male", "Heavy male", make(176, {{S::Frame, 0.5f}, {S::Fullness, 0.7f}})},
+        {"heavy_female", "Heavy female", make(163, {{S::Frame, -0.5f}, {S::Fullness, 0.7f}, {S::Hips, 4}})},
+        {"slim_male", "Slim male", make(181, {{S::Frame, 0.5f}, {S::Fullness, -0.6f}})},
+        {"slim_female", "Slim female", make(167, {{S::Frame, -0.6f}, {S::Fullness, -0.6f}})},
+        {"bodybuilder", "Bodybuilder",
+         make(180, {{S::Frame, 0.9f}, {S::Muscle, 1}, {S::Fullness, 0.1f}, {S::UpperArm, 6}, {S::Thigh, 6}, {S::Neck, 3}})},
+        {"tall_lean", "Tall and lean", make(196, {{S::Frame, 0.3f}, {S::Fullness, -0.4f}, {S::InsideLeg, 5}, {S::ArmLength, 3}})},
+        {"petite", "Petite", make(152, {{S::Frame, -0.7f}, {S::Fullness, -0.2f}, {S::HandSize, -6}, {S::FootLength, -0.5f}})},
+        {"stocky", "Stocky", make(168, {{S::Frame, 0.8f}, {S::Fullness, 0.4f}, {S::Muscle, 0.4f}, {S::InsideLeg, -4}, {S::Neck, 2}})},
+        {"long_limbed", "Long-limbed", make(185, {{S::ArmLength, 6}, {S::InsideLeg, 6}, {S::TorsoLength, -3}, {S::HandSize, 8}})},
+    };
+}
+
+// splitmix64: fixed, portable stream (std:: distributions are implementation-defined).
+struct Rng {
+    std::uint64_t s;
+    std::uint64_t next() {
+        std::uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    double uniform() { return double(next() >> 11) * (1.0 / 9007199254740992.0); } // [0, 1)
+    double normal() {                                                                // Box-Muller
+        const double u = 1.0 - uniform(), v = uniform();
+        return std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+};
+
+std::string_view trim(std::string_view v) {
+    while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.remove_prefix(1);
+    while (!v.empty() && (v.back() == ' ' || v.back() == '\t' || v.back() == '\r')) v.remove_suffix(1);
+    return v;
+}
+
+// Shortest text that reads back to the same float.
+std::string number(float v) {
+    char buf[32];
+    const auto r = std::to_chars(buf, buf + sizeof buf, v);
+    return std::string(buf, r.ptr);
+}
+
+} // namespace
+
+std::span<const std::string_view> girth_names() noexcept { return kGirthNames; }
+
+std::span<const Preset> presets() {
+    static const std::vector<Preset> list = build_presets();
+    return list;
+}
+
+const Preset* find_preset(std::string_view id) noexcept {
+    for (const Preset& p : presets())
+        if (p.id == id) return &p;
+    return nullptr;
+}
+
+Design random(std::uint64_t seed, float spread) {
+    Design d;
+    if (!std::isfinite(spread) || spread <= 0.0f) return d;
+    spread = std::min(spread, 2.0f);
+    Rng rng{seed};
+    for (float& c : d.raw.identity) c = float(std::clamp(rng.normal() * 0.8 * spread, -2.5, 2.5));
+    // Symmetric bone-length offsets within an eighth of each validated range (both sides alike).
+    static constexpr std::string_view kGroups[][2] = {
+        {"spine_length", ""}, {"neck_length", ""}, {"shoulder_width", ""}, {"uparms", ""}, {"lowarms", ""},
+        {"l_hands", "r_hands"}, {"hip_width", ""}, {"uplegs", ""}, {"lowlegs", ""},
+    };
+    const auto list = proportions();
+    for (const auto& g : kGroups) {
+        const int a = proportion_index(g[0]);
+        if (a < 0) continue;
+        const ProportionInfo& pi = list[std::size_t(a)];
+        const float v = std::clamp(float(rng.normal() * 0.125 * spread) * (pi.max - pi.min) * 0.5f, pi.min, pi.max);
+        d.raw.proportions[std::size_t(a)] = v;
+        if (const int b = g[1].empty() ? -1 : proportion_index(g[1]); b >= 0) d.raw.proportions[std::size_t(b)] = v;
+    }
+    return d;
+}
+
+bool is_mimic_text(std::string_view text) noexcept {
+    while (!text.empty()) {
+        const std::size_t nl = text.find('\n');
+        std::string_view line = text.substr(0, nl);
+        text = nl == std::string_view::npos ? std::string_view{} : text.substr(nl + 1);
+        if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
+        line = trim(line);
+        if (line.empty()) continue;
+        if (!line.starts_with("model")) return false;
+        return trim(line.substr(5)) == "mimic";
+    }
+    return false;
+}
+
+std::string write_text(const Design& d) {
+    std::string out = "# Gamut character design (MIMIC Human, docs/MIMIC.md)\nmodel mimic\n";
+    const Params& p = d.raw;
+    if (p.height_cm != 0.0f) out += "height " + number(p.height_cm) + "\n";
+    const auto ids = identity_names();
+    for (std::size_t i = 0; i < kIdentityCount; ++i)
+        if (p.identity[i] != 0.0f) out += std::format("identity.{} {}\n", ids[i], number(p.identity[i]));
+    const auto props = proportions();
+    for (std::size_t i = 0; i < kProportionCount; ++i)
+        if (p.proportions[i] != 0.0f) out += std::format("proportion.{} {}\n", props[i].name, number(p.proportions[i]));
+    for (std::size_t i = 0; i < kGirthCount; ++i)
+        if (p.girth[i] != 0.0f) out += std::format("girth.{} {}\n", kGirthNames[i], number(p.girth[i]));
+    const auto sl = sliders();
+    for (std::size_t i = 0; i < kSliderCount; ++i)
+        if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
+    return out;
+}
+
+TextResult parse_text(std::string_view text) {
+    TextResult r;
+    std::size_t line_no = 0;
+    bool saw_model = false;
+    while (!text.empty()) {
+        const std::size_t nl = text.find('\n');
+        std::string_view line = text.substr(0, nl);
+        text = nl == std::string_view::npos ? std::string_view{} : text.substr(nl + 1);
+        ++line_no;
+        if (const std::size_t hash = line.find('#'); hash != std::string_view::npos) line = line.substr(0, hash);
+        line = trim(line);
+        if (line.empty()) continue;
+        const auto warn = [&](const std::string& m) { r.warnings.push_back(std::format("line {}: {}", line_no, m)); };
+        const std::size_t sp = line.find_first_of(" \t");
+        const std::string_view key = line.substr(0, sp);
+        const std::string_view val = sp == std::string_view::npos ? std::string_view{} : trim(line.substr(sp + 1));
+        if (key == "model") {
+            if (val != "mimic") warn(std::format("model '{}' is not mimic", val));
+            saw_model = true;
+            continue;
+        }
+        if (key == "preset") {
+            if (const Preset* pr = find_preset(val)) r.design = pr->design;
+            else warn(std::format("unknown preset '{}'", val));
+            continue;
+        }
+        double dv = 0;
+        const auto [ptr, ec] = gamut::from_chars_double(val.data(), val.data() + val.size(), dv);
+        const float v = float(dv);
+        if (val.empty() || ec != std::errc{} || ptr != val.data() + val.size() || !std::isfinite(v)) {
+            warn(std::format("'{}' needs a number", key));
+            continue;
+        }
+        const auto set = [&](float& field, float lo, float hi) {
+            if (v < lo || v > hi) warn(std::format("'{}' clamped to {} .. {}", key, lo, hi));
+            field = std::clamp(v, lo, hi);
+        };
+        const auto find = [](const auto& names, std::string_view n, const auto& name_of) -> int {
+            for (std::size_t i = 0; i < names.size(); ++i)
+                if (name_of(names[i]) == n) return int(i);
+            return -1;
+        };
+        const auto dot = key.find('.');
+        const std::string_view group = key.substr(0, dot), name = dot == std::string_view::npos ? std::string_view{} : key.substr(dot + 1);
+        int i = -1;
+        if (key == "height") {
+            if (v != 0.0f) set(r.design.raw.height_cm, 50.0f, 250.0f);
+            else r.design.raw.height_cm = 0;
+            continue;
+        }
+        if (group == "identity" && (i = find(identity_names(), name, [](std::string_view n) { return n; })) >= 0) {
+            set(r.design.raw.identity[std::size_t(i)], -5.0f, 5.0f);
+        } else if (group == "proportion" && (i = find(proportions(), name, [](const ProportionInfo& n) { return n.name; })) >= 0) {
+            const ProportionInfo& pi = proportions()[std::size_t(i)];
+            set(r.design.raw.proportions[std::size_t(i)], pi.min, pi.max);
+        } else if (group == "girth" && (i = find(girth_names(), name, [](std::string_view n) { return n; })) >= 0) {
+            set(r.design.raw.girth[std::size_t(i)], -0.3f, 0.5f);
+        } else if (group == "slider" && (i = slider_index(name)) >= 0) {
+            const SliderInfo& si = sliders()[std::size_t(i)];
+            set(r.design.sliders.value[std::size_t(i)], si.min, si.max);
+        } else {
+            warn(std::format("unknown parameter '{}'", key));
+        }
+    }
+    if (!saw_model) r.warnings.emplace_back("missing 'model mimic' line");
+    return r;
+}
+
+} // namespace gamut::anatomy::mimic

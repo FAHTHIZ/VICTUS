@@ -31,6 +31,6 @@ add_custom_command(OUTPUT ${_gamut_mimic_embedded}
 set_source_files_properties(${_gamut_mimic_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_mimic_asset})
 
 gamut_add_module(anatomy
-    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp src/mimic_solve.cpp
+    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp src/mimic_solve.cpp src/mimic_creator.cpp
             ${_gamut_anatomy_embedded} ${_gamut_mimic_embedded}
     DEPS GAMUT::Core)

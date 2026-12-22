@@ -7,11 +7,13 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <string>
 
 using namespace gamut;
 
@@ -688,6 +690,244 @@ TEST_CASE("MIMIC: pinned measurements solve like MetaHuman's body params") {
     mimic::SolveOptions keep;
     keep.anchor_to_start = true;
     CHECK(mimic::solve({}, start, keep).params == start);
+}
+
+TEST_CASE("MIMIC: measurement sliders move their own tape measurement and hold the rest") {
+    mimic::prepare_sliders();
+    const Measurements m0 = measure(mimic::generate());
+    const auto list = mimic::sliders();
+    REQUIRE(list.size() == mimic::kSliderCount);
+    for (std::size_t m = 1; m < mimic::kMeasureCount; ++m) {
+        const auto which = mimic::Measure(m);
+        const int si = mimic::slider_index(mimic::measure_name(which));
+        REQUIRE(si >= 0);
+        CHECK(list[std::size_t(si)].unit == "cm");
+        const bool height_follows = which == mimic::Measure::InsideLeg || which == mimic::Measure::TorsoLength;
+        for (const float sign : {1.0f, -1.0f}) {
+            const float cm = sign * std::min(5.0f, list[std::size_t(si)].max);
+            mimic::Sliders sl;
+            sl.value[std::size_t(si)] = cm;
+            const Body b = mimic::generate(mimic::from_sliders(sl));
+            const Measurements mb = measure(b);
+            INFO(mimic::measure_name(which) << " " << cm << " cm");
+            const float own = mimic::measurement(mb, which) - mimic::measurement(m0, which);
+            CHECK(std::fabs(own - cm) <= 0.06f * std::fabs(cm)); // documented amount
+            for (std::size_t k = 0; k < mimic::kMeasureCount; ++k) {
+                if (k == m) continue;
+                const float d = mimic::measurement(mb, mimic::Measure(k)) - mimic::measurement(m0, mimic::Measure(k));
+                INFO("other " << mimic::measure_name(mimic::Measure(k)) << " moved " << d);
+                if (height_follows && mimic::Measure(k) == mimic::Measure::Height)
+                    CHECK(std::fabs(d - cm) < 0.05f); // a longer leg or torso makes a taller body
+                else
+                    CHECK(std::fabs(d) < 0.15f * std::fabs(cm));
+            }
+            CHECK(validate(b).empty());
+        }
+    }
+}
+
+TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
+    const Body base = mimic::generate();
+    for (std::size_t g = 0; g < mimic::kGirthCount; ++g) {
+        mimic::Params p;
+        p.girth[g] = 0.3f;
+        const Body b = mimic::generate(p);
+        INFO("girth " << g);
+        CHECK(validate(b).empty());
+        for (std::size_t j = 0; j < b.joints.size(); ++j)
+            CHECK(dist(b.joints[j].world_position, base.joints[j].world_position) < 1e-5f);
+        // Vertices with no weight on the limb chain do not move; the far side of the body stays put.
+        std::size_t moved = 0, far_moved = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v) {
+            const float d = dist(b.positions[v], base.positions[v]);
+            if (d > 1e-5f) ++moved;
+            const Vec3 q = base.positions[v];
+            const bool far = g == std::size_t(mimic::Girth::Neck) ? q.y < 1.2f : g <= std::size_t(mimic::Girth::Wrist) ? q.y < 0.7f : q.y > 1.1f;
+            if (far && d > 1e-5f) ++far_moved;
+        }
+        CHECK(moved > 50);
+        CHECK(far_moved == 0);
+    }
+    mimic::Params p;
+    p.girth[std::size_t(mimic::Girth::Calf)] = 9.0f; // clamped to 0.5
+    mimic::Params q;
+    q.girth[std::size_t(mimic::Girth::Calf)] = 0.5f;
+    CHECK(mimic::generate(p).positions == mimic::generate(q).positions);
+}
+
+TEST_CASE("MIMIC: length sliders are positive-is-longer in centimetres") {
+    const Body base = mimic::generate();
+    const auto reach = [](const Body& b, std::string_view from, std::string_view tip_joint) {
+        const int a = joint(b, from), d = joint(b, tip_joint);
+        float best = 0;
+        for (std::size_t v = 0; v < b.positions.size(); ++v) {
+            std::size_t k = 0;
+            for (std::size_t s = 1; s < 4; ++s)
+                if (b.skin_weights[v][s] > b.skin_weights[v][k]) k = s;
+            if (int(b.skin_joints[v][k]) == d) best = std::max(best, dist(b.positions[v], b.joints[std::size_t(a)].world_position));
+        }
+        return best * 100.0f;
+    };
+    const auto slider = [](std::string_view n, float v) {
+        mimic::Sliders s;
+        s.value[std::size_t(mimic::slider_index(n))] = v;
+        return mimic::generate(mimic::from_sliders(s));
+    };
+    for (const char* finger : {"Thumb", "Index", "Middle", "Ring", "Pinky"}) {
+        std::string name = finger;
+        name[0] = char(std::tolower(name[0]));
+        name += "_length";
+        const Body b = slider(name, 0.6f);
+        for (const char* side : {".L", ".R"}) {
+            const std::string root = std::string(finger) + "1" + side, tip = std::string(finger) + "3" + side;
+            INFO(name << side);
+            CHECK(reach(b, root, tip) - reach(base, root, tip) == doctest::Approx(0.6f).epsilon(0.25));
+            const std::string other = std::string(finger) == "Index" ? "Middle" : "Index";
+            CHECK(std::fabs(reach(b, other + "1" + side, other + "3" + side) - reach(base, other + "1" + side, other + "3" + side)) < 0.02f);
+        }
+    }
+    {
+        const Body b = slider("hand_size", 10.0f);
+        for (const char* side : {".L", ".R"}) {
+            const int w = joint(b, std::string("Hand") + side), t = joint(b, std::string("Middle3") + side);
+            const float before = dist(base.joints[std::size_t(t)].world_position, base.joints[std::size_t(w)].world_position);
+            const float after = dist(b.joints[std::size_t(t)].world_position, b.joints[std::size_t(w)].world_position);
+            CHECK(after / before == doctest::Approx(1.10f).epsilon(0.002));
+        }
+    }
+    {
+        const auto foot = [](const Body& b) {
+            float lo = 1e9f, hi = -1e9f;
+            for (const Vec3& q : b.positions)
+                if (q.x > 0.03f && q.y < 0.12f) {
+                    lo = std::min(lo, q.z);
+                    hi = std::max(hi, q.z);
+                }
+            return (hi - lo) * 100.0f;
+        };
+        for (const float cm : {0.8f, -0.8f}) {
+            const Body b = slider("foot_length", cm);
+            INFO("foot " << cm);
+            CHECK(foot(b) - foot(base) == doctest::Approx(cm).epsilon(0.15));
+            const int ankle = joint(b, "Foot.L");
+            CHECK(std::fabs(b.joints[std::size_t(ankle)].world_position.y - base.joints[std::size_t(ankle)].world_position.y) < 0.001f);
+        }
+    }
+}
+
+TEST_CASE("MIMIC: body sliders follow their meaning and every slider extreme is valid") {
+    const auto at = [](std::string_view n, float v) {
+        mimic::Sliders s;
+        s.value[std::size_t(mimic::slider_index(n))] = v;
+        return measure(mimic::generate(mimic::from_sliders(s)));
+    };
+    const Measurements fem = at("frame", -1), masc = at("frame", 1);
+    CHECK(masc.shoulder_width_cm > fem.shoulder_width_cm + 5.0f);
+    CHECK(fem.hips_cm > masc.hips_cm + 10.0f);
+    const Measurements thin = at("fullness", -1), full = at("fullness", 1);
+    CHECK(full.waist_cm > thin.waist_cm + 50.0f);
+    CHECK(full.thigh_cm > thin.thigh_cm + 20.0f);
+    const Measurements weak = at("muscle", -1), strong = at("muscle", 1);
+    CHECK(strong.waist_cm < weak.waist_cm);
+    CHECK(strong.shoulder_width_cm > weak.shoulder_width_cm);
+
+    CHECK(mimic::from_sliders({}) == mimic::Params{});
+    mimic::Params base;
+    base.height_cm = 190;
+    base.identity[3] = 1;
+    CHECK(mimic::from_sliders({}, base) == base);
+    mimic::Sliders nan;
+    nan.value.fill(std::nanf(""));
+    CHECK(mimic::from_sliders(nan) == mimic::Params{});
+
+    // Every slider at both ends at once (a hard case) and each alone stays a valid, closed body.
+    const auto list = mimic::sliders();
+    for (const bool high : {true, false}) {
+        mimic::Sliders all;
+        for (std::size_t i = 0; i < list.size(); ++i) all.value[i] = high ? list[i].max : list[i].min;
+        const Body b = mimic::generate(mimic::from_sliders(all));
+        INFO((high ? "all max" : "all min"));
+        const auto issues = validate(b);
+        for (const auto& s : issues) MESSAGE(s);
+        CHECK(issues.empty());
+    }
+    for (std::size_t i = 0; i < list.size(); ++i)
+        for (const bool high : {true, false}) {
+            mimic::Sliders one;
+            one.value[i] = high ? list[i].max : list[i].min;
+            INFO(list[i].name << (high ? " max" : " min"));
+            CHECK(validate(mimic::generate(mimic::from_sliders(one))).empty());
+        }
+}
+
+TEST_CASE("MIMIC: presets and seeded Generate give valid, distinct bodies") {
+    const auto list = mimic::presets();
+    REQUIRE(list.size() >= 10);
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        INFO(list[i].id);
+        CHECK(mimic::find_preset(list[i].id) == &list[i]);
+        for (std::size_t j = 0; j < i; ++j) CHECK(list[j].id != list[i].id);
+        const Body b = mimic::generate(list[i].design.resolve());
+        const auto issues = validate(b);
+        for (const auto& m : issues) MESSAGE(m);
+        CHECK(issues.empty());
+        if (list[i].design.raw.height_cm > 0) CHECK(b.height_m * 100.0f == doctest::Approx(list[i].design.raw.height_cm).epsilon(1e-4));
+    }
+    CHECK(mimic::find_preset("nope") == nullptr);
+    const Measurements m = measure(mimic::generate(mimic::find_preset("average_male")->design.resolve()));
+    const Measurements f = measure(mimic::generate(mimic::find_preset("average_female")->design.resolve()));
+    CHECK(m.shoulder_width_cm > f.shoulder_width_cm);
+    const Measurements heavy = measure(mimic::generate(mimic::find_preset("heavy_male")->design.resolve()));
+    const Measurements slim = measure(mimic::generate(mimic::find_preset("slim_male")->design.resolve()));
+    CHECK(heavy.waist_cm > slim.waist_cm + 20.0f);
+
+    CHECK(mimic::random(7) == mimic::random(7));
+    CHECK(!(mimic::random(7) == mimic::random(8)));
+    CHECK(mimic::random(7, 0.0f) == mimic::Design{});
+    // Platform-independent stream: pin the first draws.
+    const mimic::Design r = mimic::random(42);
+    CHECK(r.raw.identity[0] == doctest::Approx(0.705799f).epsilon(1e-5));
+    CHECK(r.raw.proportions[std::size_t(mimic::proportion_index("uparms"))] == doctest::Approx(0.0435961f).epsilon(1e-5));
+    float spread = 0;
+    for (std::uint64_t seed = 1; seed <= 24; ++seed) {
+        const mimic::Design d = mimic::random(seed);
+        INFO("seed " << seed);
+        for (const float c : d.raw.identity) CHECK(std::fabs(c) <= 2.5f);
+        spread += std::fabs(d.raw.identity[0]);
+        const auto ri = mimic::proportion_index("r_hands"), li = mimic::proportion_index("l_hands");
+        CHECK(d.raw.proportions[std::size_t(ri)] == d.raw.proportions[std::size_t(li)]);
+        CHECK(validate(mimic::generate(d.resolve())).empty());
+    }
+    CHECK(spread / 24.0f > 0.3f); // actually random, not the mean
+}
+
+TEST_CASE("MIMIC: .gbody text round-trips every parameter exactly") {
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        mimic::Design d = mimic::random(seed);
+        d.raw.height_cm = 160.0f + float(seed) * 3.3f;
+        d.raw.girth[std::size_t(mimic::Girth::Calf)] = 0.123f;
+        d.raw.proportions[std::size_t(mimic::proportion_index("l_index2_length"))] = -0.2f;
+        const auto sl = mimic::sliders();
+        for (std::size_t i = 0; i < sl.size(); ++i) d.sliders.value[i] = sl[i].min + (sl[i].max - sl[i].min) * float((i * 7 + seed) % 11) / 10.0f;
+        const std::string text = mimic::write_text(d);
+        CHECK(mimic::is_mimic_text(text));
+        const mimic::TextResult back = mimic::parse_text(text);
+        INFO(text);
+        CHECK(back.warnings.empty());
+        CHECK(back.design == d);
+        CHECK(mimic::write_text(back.design) == text);
+    }
+    CHECK(mimic::parse_text(mimic::write_text({})).design == mimic::Design{});
+    const mimic::TextResult bad = mimic::parse_text("# x\nmodel mimic\nidentity.body99 1\nslider.waist 99\nheight tall\npreset petite\nproportion.uparms 0.5\n");
+    CHECK(bad.warnings.size() == 3);
+    CHECK(bad.design.sliders.value[std::size_t(mimic::Slider::HandSize)] == mimic::find_preset("petite")->design.sliders.value[std::size_t(mimic::Slider::HandSize)]);
+    CHECK(bad.design.raw.proportions[std::size_t(mimic::proportion_index("uparms"))] == 0.5f);
+    CHECK(mimic::parse_text("slider.waist 99\nmodel mimic").design.sliders.value[std::size_t(mimic::Slider::Waist)] == 15.0f);
+    // Mannequin .gbody files are not MIMIC files and still parse as before.
+    CHECK(!mimic::is_mimic_text("# body\nheight 180\nmuscle 0.3\n"));
+    CHECK(!mimic::is_mimic_text(write_params(BodyParams{})));
+    CHECK(parse_params(write_params(BodyParams{})).warnings.empty());
+    CHECK(mimic::parse_text("height 180\n").warnings.size() == 1); // missing model line
 }
 
 TEST_CASE("MIMIC: generation and expressions fit the interactive budget") {

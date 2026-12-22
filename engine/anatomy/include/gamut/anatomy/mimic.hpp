@@ -34,6 +34,11 @@ inline constexpr std::size_t kFacsCount = 72;
 // upper/lower arm and leg, foot, hand scale, and every finger phalanx's length plus the knuckle
 // offsets), in MHR order. See proportions() for names and ranges.
 inline constexpr std::size_t kProportionCount = 68;
+// Local girth controls (Gamut, not MHR): a smooth radial scale about one bone's axis, weighted
+// by that limb's skin weights, both sides together. MHR's identity space cannot change these
+// girths alone, so they complement it like MetaHuman's regional body controls.
+enum class Girth : std::uint8_t { Neck, UpperArm, Forearm, Wrist, Thigh, Calf, Ankle };
+inline constexpr std::size_t kGirthCount = 7;
 
 struct Params {
     // Raw identity coefficients (roughly unit variance; -3 .. 3 covers the population).
@@ -41,6 +46,9 @@ struct Params {
     // Skeletal proportions in MHR units (translation channels in centimetres per unit times
     // MHR's channel weight, hand scale as log2), clamped to proportions()[i].min .. max.
     std::array<float, kProportionCount> proportions{};
+    // Local girths as a fraction of the radius (0.1 = 10 % thicker), indexed by Girth, clamped to
+    // -0.3 .. 0.5. Joints do not move.
+    std::array<float, kGirthCount> girth{};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -114,6 +122,81 @@ struct SolveResult {
 };
 // Infeasible pins (outside the space MHR spans) return the closest body with converged = false.
 [[nodiscard]] SolveResult solve(std::span<const Constraint> pinned, const Params& start = {}, const SolveOptions& options = {});
+
+// ---- Character Creator sliders ----------------------------------------------------------
+// Semantic controls layered on Params, in the units a user thinks in. Each slider is a fixed
+// direction in identity/proportion space, so from_sliders() is instant and linear:
+//  - "Body" globals (-1 .. 1): frame, fullness, muscle, plus bust, seat, torso depth and knees.
+//    Identity directions follow Humanoit's hand-tuned MHR mapping (MIT, third_party/humanoit).
+//  - "Measurements" (centimetres at the mean body): chest, waist and hips are minimum-change
+//    identity directions that move their own tape measurement 1 cm while holding the other 13,
+//    height included; shoulder width, arm length, inside leg and torso length are skeletal
+//    directions that hold the other lengths and let height follow. Both are derived once from
+//    the measurement Jacobian at the mean body (about 0.6 s on first use; prepare_sliders() does
+//    it up front). Neck, upper arm, forearm (%), wrist, thigh, calf and ankle set Params::girth.
+//  - "Lengths" (positive is longer): hand size in percent, foot length and per-finger length in
+//    centimetres, both sides together. Raw per-side, per-phalanx control stays in proportions.
+// Values are clamped to SliderInfo::min .. max; the resulting identity is clamped to +/-5 and
+// proportions to MHR's limits.
+enum class Slider : std::uint8_t {
+    Frame, Fullness, Muscle, Bust, Seat, TorsoDepth, Knees,
+    Chest, Waist, Hips, Neck, ShoulderWidth, UpperArm, Wrist, Thigh, Calf, Ankle, ArmLength, InsideLeg, TorsoLength,
+    HandSize, FootLength, ThumbLength, IndexLength, MiddleLength, RingLength, PinkyLength, Forearm,
+};
+inline constexpr std::size_t kSliderCount = 28;
+struct SliderInfo {
+    std::string_view name;  // "frame", "waist", "index_length", ...
+    std::string_view label; // "Frame", "Waist", "Index finger length", ...
+    std::string_view group; // "Body", "Measurements", "Lengths"
+    std::string_view unit;  // "", "cm" or "%"
+    float min{0};
+    float max{0};
+};
+[[nodiscard]] std::span<const SliderInfo> sliders() noexcept;
+// Index into Sliders::value, or -1.
+[[nodiscard]] int slider_index(std::string_view name) noexcept;
+struct Sliders {
+    std::array<float, kSliderCount> value{}; // 0 = no change
+    [[nodiscard]] bool operator==(const Sliders&) const noexcept = default;
+};
+// base + the slider offsets. base.height_cm is kept.
+[[nodiscard]] Params from_sliders(const Sliders& sliders, const Params& base = {});
+// Derives the measurement directions now instead of on first use. Thread-safe.
+void prepare_sliders();
+
+// ---- Presets, Generate and the .gbody text form ----------------------------------------
+// A creator design: raw parameters plus the sliders on top (final = from_sliders(sliders, raw)).
+struct Design {
+    Params raw;
+    Sliders sliders;
+    [[nodiscard]] Params resolve() const { return from_sliders(sliders, raw); }
+    [[nodiscard]] bool operator==(const Design&) const noexcept = default;
+};
+struct Preset {
+    std::string_view id, label;
+    Design design;
+};
+// Named starting points (average, athletic, heavy, slim, ... for both frames).
+[[nodiscard]] std::span<const Preset> presets();
+[[nodiscard]] const Preset* find_preset(std::string_view id) noexcept;
+// A random but plausible body, the same for the same seed on every platform: identity
+// components drawn from N(0, (0.8 * spread)^2) within +/-2.5 sigma, small symmetric proportion
+// offsets and a natural height. spread 0 gives the mean body.
+[[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
+
+// .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
+// "height", "identity.<name>", "proportion.<name>", "girth.<name>" and "slider.<name>", with
+// '#' comments; zero values are omitted and floats round-trip exactly.
+[[nodiscard]] std::string write_text(const Design& d);
+struct TextResult {
+    Design design;
+    std::vector<std::string> warnings; // unknown names, bad numbers, clamped values
+};
+[[nodiscard]] TextResult parse_text(std::string_view text);
+// True when the text's first non-comment line is "model mimic".
+[[nodiscard]] bool is_mimic_text(std::string_view text) noexcept;
+// Names of the local girths ("neck", "upper_arm", ...), indexed by Girth.
+[[nodiscard]] std::span<const std::string_view> girth_names() noexcept;
 
 // The 72 FACS shapes for this body (sparse position and normal offsets at full weight).
 [[nodiscard]] std::vector<Expression> facs(const Body& body);

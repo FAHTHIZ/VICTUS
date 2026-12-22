@@ -260,3 +260,276 @@ SolveResult solve(std::span<const Constraint> pinned, const Params& start, const
 }
 
 } // namespace gamut::anatomy::mimic
+
+// ---- Character Creator sliders ----------------------------------------------------------
+
+namespace gamut::anatomy::mimic {
+
+namespace {
+
+constexpr SliderInfo kSliders[kSliderCount] = {
+    {"frame", "Frame (feminine to masculine)", "Body", "", -1, 1},
+    {"fullness", "Fullness", "Body", "", -1, 1},
+    {"muscle", "Muscle", "Body", "", -1, 1},
+    {"bust", "Bust", "Body", "", -1, 1},
+    {"seat", "Seat", "Body", "", -1, 1},
+    {"torso_depth", "Torso depth", "Body", "", -1, 1},
+    {"knees", "Knees", "Body", "", -1, 1},
+    {"chest", "Chest", "Measurements", "cm", -15, 15},
+    {"waist", "Waist", "Measurements", "cm", -15, 15},
+    {"hips", "Hips", "Measurements", "cm", -15, 15},
+    {"neck", "Neck", "Measurements", "cm", -5, 5},
+    {"shoulder_width", "Shoulder width", "Measurements", "cm", -4, 4},
+    {"upper_arm", "Upper arm", "Measurements", "cm", -8, 8},
+    {"wrist", "Wrist", "Measurements", "cm", -3, 3},
+    {"thigh", "Thigh", "Measurements", "cm", -10, 10},
+    {"calf", "Calf", "Measurements", "cm", -6, 6},
+    {"ankle", "Ankle", "Measurements", "cm", -4, 4},
+    {"arm_length", "Arm length", "Measurements", "cm", -8, 8},
+    {"inside_leg", "Inside leg", "Measurements", "cm", -8, 8},
+    {"torso_length", "Torso length", "Measurements", "cm", -6, 6},
+    {"hand_size", "Hand size", "Lengths", "%", -12, 14},
+    {"foot_length", "Foot length", "Lengths", "cm", -0.95f, 0.95f},
+    {"thumb_length", "Thumb length", "Lengths", "cm", -0.75f, 0.75f},
+    {"index_length", "Index finger length", "Lengths", "cm", -0.75f, 0.75f},
+    {"middle_length", "Middle finger length", "Lengths", "cm", -0.75f, 0.75f},
+    {"ring_length", "Ring finger length", "Lengths", "cm", -0.75f, 0.75f},
+    {"pinky_length", "Little finger length", "Lengths", "cm", -0.75f, 0.75f},
+    {"forearm", "Forearm", "Measurements", "%", -20, 20},
+};
+constexpr std::size_t kFirstMeasureSlider = std::size_t(Slider::Chest);
+
+struct Term {
+    int index;
+    float weight;
+};
+// Humanoit's identity mapping for the Body sliders (third_party/humanoit, MIT:
+// src/body/parameters.js, configure()). Fullness is asymmetric there (2.48 when thinner).
+constexpr Term kFrame[] = {{1, -1.74f}, {4, 0.68f}, {20, 0.8f}, {21, -0.25f}, {22, -0.21f}, {23, 0.3f}};
+constexpr Term kFullness[] = {{7, -0.19f}, {20, 0.25f}, {21, -0.14f}, {24, 0.31f}};
+constexpr Term kMuscle[] = {{0, -0.2f}, {1, -0.39f}, {2, -0.64f}, {3, -0.32f}, {5, 0.49f},
+                            {6, -0.71f}, {9, 0.19f}, {11, 0.36f}, {20, 0.16f}};
+constexpr Term kBust[] = {{2, 0.27f}, {4, -0.46f}};
+constexpr Term kSeat[] = {{3, -0.46f}, {12, 0.21f}};
+constexpr Term kDepth[] = {{2, 0.39f}, {5, -0.28f}};
+constexpr Term kKnees[] = {{8, 0.39f}};
+
+struct Direction {
+    std::array<float, kIdentityCount> identity{};
+    std::array<float, kProportionCount> proportions{};
+};
+
+struct Directions {
+    std::array<Direction, kMeasureCount> measure; // index by Measure; Height unused
+};
+
+bool uses_local_girth(Measure m) {
+    return m == Measure::Neck || m == Measure::UpperArm || m == Measure::Wrist || m == Measure::Thigh ||
+           m == Measure::Calf || m == Measure::Ankle;
+}
+
+bool is_length(std::size_t m) {
+    const auto x = Measure(m);
+    return x == Measure::ShoulderWidth || x == Measure::ArmLength || x == Measure::InsideLeg || x == Measure::TorsoLength;
+}
+
+// d(measurement)/d(variable) at the mean body (natural height), central differences. Then, per
+// measurement, the minimum-norm whitened change that moves it 1 cm and holds the others:
+//  - girths (chest .. ankle) move only identity components and hold all 13 other measurements,
+//    height included, so a girth slider never changes a bone length;
+//  - lengths (shoulder width, arm, inside leg, torso) move only the skeletal proportions and
+//    hold the other lengths; height follows (Params::height_cm still pins it). Shoulder width
+//    also uses identity to hold the girths.
+Directions derive_directions() {
+    const std::vector<Var> vars = variables(true);
+    const std::size_t n = vars.size(), k = kMeasureCount;
+    std::vector<double> J(k * n);
+    constexpr double h = 0.25; // in sigma; the tape measurements are piecewise smooth
+    for (std::size_t i = 0; i < n; ++i) {
+        Params a, b;
+        const double step = std::min(h, double(vars[i].hi / vars[i].sigma));
+        set(a, vars[i], float(step * vars[i].sigma));
+        set(b, vars[i], float(-step * vars[i].sigma));
+        const Measurements ma = measure(generate(a)), mb = measure(generate(b));
+        for (std::size_t c = 0; c < k; ++c)
+            J[c * n + i] = (double(measurement(ma, Measure(c))) - double(measurement(mb, Measure(c)))) / (2 * step);
+    }
+    Directions out;
+    for (std::size_t m = 1; m < k; ++m) {
+        if (uses_local_girth(Measure(m))) continue; // see from_sliders()
+        const bool length = is_length(m);
+        std::vector<std::size_t> cols, rows{m};
+        for (std::size_t i = 0; i < n; ++i)
+            if ((vars[i].identity < 0) == length || Measure(m) == Measure::ShoulderWidth) cols.push_back(i);
+        for (std::size_t c = 0; c < k; ++c) {
+            if (c == m) continue;
+            // Shoulder width also holds the girths, using identity as well (wider clavicles push
+            // the chest loop out and no bone length can pull it back).
+            const bool held = !length || is_length(c) || (Measure(m) == Measure::ShoulderWidth && Measure(c) != Measure::Height);
+            if (held) rows.push_back(c);
+        }
+        const std::size_t r = rows.size();
+        std::vector<double> A(r * r);
+        for (std::size_t c = 0; c < r; ++c)
+            for (std::size_t d = 0; d < r; ++d) {
+                double sum = 0;
+                for (const std::size_t i : cols) sum += J[rows[c] * n + i] * J[rows[d] * n + i];
+                A[c * r + d] = sum + (c == d ? 1e-3 : 0.0);
+            }
+        std::vector<double> e(r, 0.0);
+        e[0] = 1.0;
+        const std::vector<double> lam = solve_dense(A, e);
+        Direction& dir = out.measure[m];
+        for (const std::size_t i : cols) {
+            double y = 0;
+            for (std::size_t c = 0; c < r; ++c) y += J[rows[c] * n + i] * lam[c];
+            const float x = float(y * vars[i].sigma);
+            if (vars[i].identity >= 0) dir.identity[std::size_t(vars[i].identity)] += x;
+            for (const int pi : vars[i].props) dir.proportions[std::size_t(pi)] += x;
+        }
+    }
+    return out;
+}
+
+// The mean body's measurements and, per local girth, the measured change per unit of
+// Params::girth relative to the mean girth (about 1; less where the tape crosses vertices shared
+// with a neighbouring joint, e.g. the neck). Six generate + measure calls on first use.
+struct LocalCalibration {
+    Measurements mean;
+    std::array<float, kGirthCount> gain{};
+};
+const LocalCalibration& local_calibration() {
+    static const LocalCalibration cal = [] {
+        LocalCalibration c;
+        c.mean = measure(generate());
+        static constexpr std::pair<Measure, Girth> kMeasured[] = {
+            {Measure::Neck, Girth::Neck},   {Measure::UpperArm, Girth::UpperArm}, {Measure::Wrist, Girth::Wrist},
+            {Measure::Thigh, Girth::Thigh}, {Measure::Calf, Girth::Calf},         {Measure::Ankle, Girth::Ankle},
+        };
+        c.gain.fill(1.0f);
+        for (const auto& [m, g] : kMeasured) {
+            constexpr float k = 0.1f;
+            Params q;
+            q.girth[std::size_t(g)] = k;
+            const float before = measurement(c.mean, m), after = measurement(measure(generate(q)), m);
+            const float gain = before > 1.0f ? (after - before) / (k * before) : 0.0f;
+            c.gain[std::size_t(g)] = gain > 0.2f ? gain : 1.0f;
+        }
+        return c;
+    }();
+    return cal;
+}
+
+const Directions& directions() {
+    static const Directions d = derive_directions(); // thread-safe static init
+    return d;
+}
+
+void add(Params& p, std::span<const Term> terms, float v) {
+    for (const Term& t : terms) p.identity[std::size_t(t.index)] += t.weight * v;
+}
+void add_prop(Params& p, std::string_view name, float v) {
+    const int i = proportion_index(name);
+    if (i >= 0) p.proportions[std::size_t(i)] += v;
+}
+
+} // namespace
+
+std::span<const SliderInfo> sliders() noexcept { return kSliders; }
+
+int slider_index(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kSliderCount; ++i)
+        if (kSliders[i].name == name) return int(i);
+    return -1;
+}
+
+void prepare_sliders() {
+    (void)directions();
+    (void)local_calibration();
+}
+
+Params from_sliders(const Sliders& sliders, const Params& base) {
+    Params p = base;
+    std::array<float, kSliderCount> v{};
+    bool any_measure = false;
+    for (std::size_t i = 0; i < kSliderCount; ++i) {
+        const float x = sliders.value[i];
+        v[i] = std::isfinite(x) ? std::clamp(x, kSliders[i].min, kSliders[i].max) : 0.0f;
+        if (i >= kFirstMeasureSlider && i < kFirstMeasureSlider + (kMeasureCount - 1) && v[i] != 0.0f) any_measure = true;
+    }
+    const auto at = [&](Slider s) { return v[std::size_t(s)]; };
+
+    const float frame = at(Slider::Frame), full = at(Slider::Fullness), muscle = at(Slider::Muscle);
+    add(p, kFrame, frame);
+    p.identity[0] += full * (full < 0 ? 2.48f : 1.87f);
+    add(p, kFullness, full);
+    add(p, kMuscle, muscle);
+    add(p, kBust, at(Slider::Bust));
+    add(p, kSeat, at(Slider::Seat));
+    add(p, kDepth, at(Slider::TorsoDepth));
+    add(p, kKnees, at(Slider::Knees));
+    // Humanoit's skeletal terms for frame and muscle (MHR units).
+    add_prop(p, "spine_length", 0.06f * frame);
+    add_prop(p, "neck_length", -0.033f * muscle);
+    add_prop(p, "shoulder_width", 0.151f * frame + 0.032f * muscle);
+    add_prop(p, "uparms", 0.025f * frame);
+    add_prop(p, "lowarms", 0.016f * frame);
+    add_prop(p, "l_hands", 0.022f * frame);
+    add_prop(p, "r_hands", 0.022f * frame);
+    add_prop(p, "hip_width", -0.041f * frame);
+
+    // Girths MHR's identity cannot isolate use the local girth controls: cm at the mean body
+    // become a fraction of the radius (circumference scales with it).
+    static constexpr std::pair<Measure, Girth> kLocal[] = {
+        {Measure::Neck, Girth::Neck},   {Measure::UpperArm, Girth::UpperArm}, {Measure::Wrist, Girth::Wrist},
+        {Measure::Thigh, Girth::Thigh}, {Measure::Calf, Girth::Calf},         {Measure::Ankle, Girth::Ankle},
+    };
+    for (const auto& [m, g] : kLocal) {
+        const float cm = v[kFirstMeasureSlider + std::size_t(m) - 1];
+        if (cm == 0.0f) continue;
+        const LocalCalibration& cal = local_calibration();
+        const float mean = measurement(cal.mean, m) * cal.gain[std::size_t(g)];
+        if (mean > 1.0f) p.girth[std::size_t(g)] += cm / mean;
+    }
+    p.girth[std::size_t(Girth::Forearm)] += at(Slider::Forearm) * 0.01f;
+
+    if (any_measure) {
+        const Directions& d = directions();
+        for (std::size_t m = 1; m < kMeasureCount; ++m) {
+            if (uses_local_girth(Measure(m))) continue;
+            const float cm = v[kFirstMeasureSlider + m - 1];
+            if (cm == 0.0f) continue;
+            for (std::size_t i = 0; i < kIdentityCount; ++i) p.identity[i] += cm * d.measure[m].identity[i];
+            for (std::size_t i = 0; i < kProportionCount; ++i) p.proportions[i] += cm * d.measure[m].proportions[i];
+        }
+    }
+
+    // Lengths, positive is longer. Hand scale is 2^s about the wrist.
+    const float hand = std::log2(1.0f + at(Slider::HandSize) * 0.01f);
+    add_prop(p, "l_hands", hand);
+    add_prop(p, "r_hands", hand);
+    // MHR foot_length: +1 is about 10.2 cm shorter and lifts the ankle; ankle_height cancels the lift.
+    const float foot = -at(Slider::FootLength) / 10.2f;
+    add_prop(p, "foot_length", foot);
+    add_prop(p, "ankle_height", 0.931f * foot);
+    // Finger channels: +1 shortens a phalanx by 1 cm; spread over the three distal channels.
+    static constexpr std::string_view fingers[] = {"thumb", "index", "middle", "ring", "pinky"};
+    for (std::size_t f = 0; f < 5; ++f) {
+        const float cm = v[std::size_t(Slider::ThumbLength) + f];
+        if (cm == 0.0f) continue;
+        for (const std::string_view side : {std::string_view{"l_"}, std::string_view{"r_"}}) {
+            const std::string root = std::string(side) + std::string(fingers[f]);
+            add_prop(p, root + "2_length", -cm / 3.0f);
+            add_prop(p, root + "3_length", -cm / 3.0f);
+            add_prop(p, root + "_null_tx", -cm / 3.0f);
+        }
+    }
+
+    for (float& c : p.identity) c = std::clamp(c, -5.0f, 5.0f);
+    for (float& g : p.girth) g = std::clamp(g, -0.3f, 0.5f);
+    const auto list = proportions();
+    for (std::size_t i = 0; i < kProportionCount; ++i) p.proportions[i] = std::clamp(p.proportions[i], list[i].min, list[i].max);
+    return p;
+}
+
+} // namespace gamut::anatomy::mimic

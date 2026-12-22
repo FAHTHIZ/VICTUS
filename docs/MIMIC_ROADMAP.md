@@ -111,12 +111,19 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
       others within 0.25 cm in the tested cases) while unpinned measurements follow. Evidence:
       "pinned measurements solve like MetaHuman's body params" (4 solves, 2.45 s).
 - [ ] Interactive solve (< 50 ms per slider drag).
-- [ ] Semantic sliders (height, sex, weight, muscle, plus regional body and face sliders) derived from
+- [x] Semantic sliders (height, sex, weight, muscle, plus regional body sliders) derived from
       the identity space by measurement regression; each moves its own measurement by its documented
-      amount while others change < 15 % of that.
-- [ ] Raw component sliders (Body 1-20, Head 1-20, Hands 1-5) exposed under Advanced.
-- [ ] 10+ presets; random-but-plausible "Generate" with seed (identity coefficients within ±2.5 σ).
-- [ ] Text format (`.gbody`) round-trips every MIMIC parameter; old files still load.
+      amount while others change < 15 % of that. Evidence: 28 sliders; measurement sliders within 6 %
+      of target, worst other 14 % (arm length), local girths 0-1 %; "measurement sliders",
+      "local girths", "length sliders", "body sliders" cases. Face sliders move to M4.
+- [x] Raw component sliders (Body 1-20, Head 1-20, Hands 1-5) exposed: `--identity`/`--proportion`
+      in the CLI and `Params` in C++; the Advanced panel in the Character Creator is M8.
+- [x] 10+ presets; random-but-plausible "Generate" with seed (identity coefficients within ±2.5 σ).
+      Evidence: 14 presets and `mimic::random`, "presets and Generate" case, CLI test
+      `gamut_cli_body_mimic_design`.
+- [x] Text format (`.gbody`) round-trips every MIMIC parameter; old files still load. Evidence:
+      ".gbody round-trip" case, CLI tests `_design`, `_design_load`; mannequin `.gbody` tests unchanged.
+- [ ] Stronger sex/bust control (bust moves the chest about 1 cm today) and per-side girths.
 
 ### M3. Eyes, mouth interior, teeth, tongue
 - [ ] Eyeballs (sclera, iris, pupil, cornea bulge) on the eye joints; lid aperture opened in the skin;
@@ -197,3 +204,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   `mimic::solve` with Broyden updates, `gamut body --model mimic` with `--identity`/`--proportion`,
   limb girths measured on limb triangles only (MIMIC upper arm read 141.9 cm, now 37.7). 28 anatomy
   cases green, 8 CLI body CTests green, clang-tidy 18.1.8 clean on changed sources.
+- 2026-12-22: M2 part 2: 28 creator sliders (humanoit body recipes, Jacobian-held measurement
+  directions, local limb girths with C1 windows, length sliders), 14 presets, seeded Generate,
+  `.gbody` text, CLI `--slider/--seed/--spread/--save-design/--preset`. Asset SHA-256 `471f6dad…`
+  (ankle height opened to ±0.1; verifier still 0.1869 mm). 34 anatomy cases (568,349 assertions)
+  and 11 CLI body CTests green, clang-tidy 18 clean. Visual review of every slider extreme found a
+  knee ledge and ankle ring from the first girth window; fixed before commit.
