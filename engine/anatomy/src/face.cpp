@@ -258,6 +258,7 @@ const Region& face_region(const std::vector<std::uint32_t>& indices) {
 } // namespace
 
 std::vector<Expression> expressions(const Body& body) {
+    if (body.model == Model::Mimic) return detail::mimic_expressions(body);
     std::vector<Expression> out;
     if (body.positions.size() != template_vertex_count()) return out;
     const detail::FaceFrame& f = detail::face_frame();

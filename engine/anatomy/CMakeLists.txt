@@ -17,6 +17,20 @@ add_custom_command(OUTPUT ${_gamut_anatomy_embedded}
     VERBATIM)
 set_source_files_properties(${_gamut_anatomy_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_anatomy_template})
 
+# MIMIC Human (ADR-0610): the MHR-derived base model (data/mimic_lod1.bin, baked by
+# tools/anatomy/bake_mimic.py; MHR is Apache-2.0, see third_party/mhr).
+set(_gamut_mimic_asset ${CMAKE_CURRENT_SOURCE_DIR}/data/mimic_lod1.bin)
+set(_gamut_mimic_embedded ${CMAKE_CURRENT_BINARY_DIR}/generated/anatomy_mimic_lod1.cpp)
+add_custom_command(OUTPUT ${_gamut_mimic_embedded}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${_gamut_mimic_asset} -DOUTPUT=${_gamut_mimic_embedded}
+            -DSYMBOL=kMimicLod1 -DNAMESPACE=gamut::anatomy::embedded -DMODE=${_gamut_anatomy_embed}
+            -P ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    DEPENDS ${_gamut_mimic_asset} ${PROJECT_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    COMMENT "Embedding the MIMIC Human base model"
+    VERBATIM)
+set_source_files_properties(${_gamut_mimic_embedded} PROPERTIES OBJECT_DEPENDS ${_gamut_mimic_asset})
+
 gamut_add_module(anatomy
-    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp ${_gamut_anatomy_embedded}
+    SOURCES src/anatomy.cpp src/face.cpp src/glb.cpp src/measure.cpp src/pose.cpp src/mimic.cpp
+            ${_gamut_anatomy_embedded} ${_gamut_mimic_embedded}
     DEPS GAMUT::Core)
