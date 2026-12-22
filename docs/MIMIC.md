@@ -66,6 +66,14 @@ limb (smoothly saturated) times a window along the bone (a raised-cosine bump ov
 or for the neck a plateau with cosine ramps), so the surface stays smooth and the joints do not
 move. A girth moves its own tape by the requested amount and every other measurement by 0-1 %.
 
+`p.girth_side[g]` makes the two sides differ: the left limb (+x) uses `girth + girth_side` and the
+right one `girth - girth_side`. Each side is clamped to −0.3 to +0.5, and `girth_side` itself to
+±0.2. In `.gbody` it is `girth_side.<name>`. Each side matches a symmetric body at that girth
+exactly (under 1e-6 m), except that groin vertices skinned to both legs blend the two thighs (up to
+1.2 cm). The bust's two mounds follow it too; the neck ignores it. MHR's arm and leg lengths are one
+parameter for both sides, so lengths stay symmetric, apart from the per-side hand and finger
+proportions.
+
 `Girth::Bust` (`girth.bust` in `.gbody`) is not radial. MHR's 20 body components change bust
 projection by at most 1.7 cm over ±2σ, so Gamut adds two mounds, each centred on the body's own
 bust point (the most forward point 5-14 cm off the midline, 2-16 cm above the Chest joint). The
@@ -78,7 +86,7 @@ side of `frame` (−1 is about 2.4 cm). Generation with a bust takes about 1.5 m
 
 ### Sliders, presets and Generate
 
-`mimic::Sliders` holds 28 creator sliders (`mimic::sliders()` lists name, label, group, unit and
+`mimic::Sliders` holds 33 creator sliders (`mimic::sliders()` lists name, label, group, unit and
 range; positive is always bigger or longer). `mimic::from_sliders(sliders, base)` adds them to a
 raw `Params`:
 
@@ -87,6 +95,7 @@ raw `Params`:
 | Body (−1..1) | `frame` (feminine to masculine), `fullness`, `muscle`, `bust`, `seat`, `torso_depth`, `knees`: humanoit's identity recipes (`third_party/humanoit`, MIT) |
 | Measurements (cm) | `chest`, `waist`, `hips` (identity only, the other measurements and height held), `shoulder_width` (identity and proportions, everything but height held), `arm_length`, `inside_leg`, `torso_length` (proportions only, the other lengths held, height follows), `neck`, `upper_arm`, `wrist`, `thigh`, `calf`, `ankle` (local girths, calibrated on the mean body) |
 | Lengths | `hand_size` (%), `foot_length` (cm, ankle height held), `thumb_length` ... `pinky_length` (cm, both sides); `forearm` (% girth) |
+| Asymmetry (left minus right) | `upper_arm_side`, `thigh_side`, `calf_side` (cm of tape, half to each side through `girth_side`), `forearm_side` (% girth), `hand_side` (% hand size through `l_hands`/`r_hands`) |
 
 Directions for the measurement sliders are a central-difference Jacobian at the mean body, worked out
 once on first use (about 0.7 s); after that `from_sliders` is microseconds. Measured on the mean

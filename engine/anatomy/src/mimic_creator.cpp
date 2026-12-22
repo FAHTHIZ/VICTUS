@@ -142,6 +142,8 @@ std::string write_text(const Design& d) {
         if (p.proportions[i] != 0.0f) out += std::format("proportion.{} {}\n", props[i].name, number(p.proportions[i]));
     for (std::size_t i = 0; i < kGirthCount; ++i)
         if (p.girth[i] != 0.0f) out += std::format("girth.{} {}\n", kGirthNames[i], number(p.girth[i]));
+    for (std::size_t i = 0; i < kGirthCount; ++i)
+        if (p.girth_side[i] != 0.0f) out += std::format("girth_side.{} {}\n", kGirthNames[i], number(p.girth_side[i]));
     const auto sl = sliders();
     for (std::size_t i = 0; i < kSliderCount; ++i)
         if (d.sliders.value[i] != 0.0f) out += std::format("slider.{} {}\n", sl[i].name, number(d.sliders.value[i]));
@@ -205,6 +207,8 @@ TextResult parse_text(std::string_view text) {
             set(r.design.raw.proportions[std::size_t(i)], pi.min, pi.max);
         } else if (group == "girth" && (i = find(girth_names(), name, [](std::string_view n) { return n; })) >= 0) {
             set(r.design.raw.girth[std::size_t(i)], -0.3f, 0.5f);
+        } else if (group == "girth_side" && (i = find(girth_names(), name, [](std::string_view n) { return n; })) >= 0) {
+            set(r.design.raw.girth_side[std::size_t(i)], -0.2f, 0.2f);
         } else if (group == "slider" && (i = slider_index(name)) >= 0) {
             const SliderInfo& si = sliders()[std::size_t(i)];
             set(r.design.sliders.value[std::size_t(i)], si.min, si.max);

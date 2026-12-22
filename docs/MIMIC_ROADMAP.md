@@ -10,6 +10,40 @@ This document is the plan of record. Every milestone has measurable acceptance c
 is ticked only when its criteria pass on the stated evidence (test name, benchmark, render or hardware
 run). Nothing here claims production readiness until the [release gate](#release-gate) passes.
 
+## 0. Handoff (read this first when picking the work up)
+
+Where things stand: M1 and M2 are done. The next milestone is M3. The [progress log](#progress-log)
+is the history, newest last.
+
+- **Code.** `engine/anatomy/src/mimic.cpp` (asset load, `generate`, girths, bust),
+  `mimic_solve.cpp` (measurement solve, sliders), `mimic_creator.cpp` (presets, Generate,
+  `.gbody`), `measure.cpp` and `measure_internal.hpp` (tape measurements, masked rows for the
+  solver). Public API: `engine/anatomy/include/gamut/anatomy/mimic.hpp`. User docs: `docs/MIMIC.md`.
+- **Data.** The baked MHR asset comes from `tools/anatomy/bake_mimic.py`. Its provenance and
+  licences are in `LICENSES.md`. MHR is Apache-2.0. Humanoit's code is MIT, but its head, eye,
+  teeth and lash meshes are Epic MetaHuman data under Unreal terms. **Never copy those meshes.**
+- **Build and test.** For a Release build without graphics:
+  `cmake --build build/rel --target gamut_anatomy_tests && ./build/rel/bin/gamut_anatomy_tests`
+  (36 cases). For the CLI: build `gamut_cli` in a graphics build, then `ctest -R gamut_cli_body`
+  (11 tests). For lint: `python3 tools/lint/run_clang_tidy.py -p <build> <files>` and
+  `python3 tools/lint/check_docs.py`.
+- **Exactness against MHR.**
+  `python3 tools/anatomy/verify_mimic_mhr.py --assets <mhr assets> --mhr-src <MHR repo>`, with
+  torch installed (worst vertex about 0.19 mm).
+- **Visual review.** Follow `tools/anatomy/review/README.md`: dump bodies, render contact sheets
+  and compare them with the mean body. Many earlier defects (a knee ledge, an ankle ring, bust
+  folds) were caught only by eye, so review every shape change this way.
+- **Remote GPU.** `docs/REMOTE_COMPUTE.md` covers the Kaggle setup. The token lives in the
+  Perplexity credential vault, never in the repo. Add a row to the ledger in
+  `AGENT_MISSION_ACKS.md` before submitting a job.
+- **Commits.** Push straight to `main`, as the owner asked. Pull with `--rebase` first, because
+  other sessions push often and their pushes cancel CI runs. Touch only MIMIC and anatomy files;
+  request shared-engine changes under [Interface requests](#interface-requests).
+- **Pitfalls found so far.** A limb tape that crosses vertices shared with the next joint needs
+  a plateau window. The solver must hold variables at their bounds (active set). The local girth
+  variables are free only when their own tape is pinned. Old review renders drew false slivers
+  (painter's sort) and false seam lines (unwelded normals).
+
 ## 1. Audit (2026-12-22, commit 3dcb51ab)
 
 What exists and works (verified by building `gamut_anatomy_tests`: 13 cases, 80,156 assertions pass):
@@ -113,7 +147,7 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
 - [x] Interactive solve (< 50 ms per slider drag): drag steps take at most 18 ms and typical solves 8 to 20 ms. Seven far-off pins take 0.18 s, which is documented as a limit.
 - [x] Semantic sliders (height, sex, weight, muscle, plus regional body sliders) derived from
       the identity space by measurement regression; each moves its own measurement by its documented
-      amount while others change < 15 % of that. Evidence: 28 sliders; measurement sliders within 6 %
+      amount while others change < 15 % of that. Evidence: 28 sliders (33 with Asymmetry); measurement sliders within 6 %
       of target, worst other 14 % (arm length), local girths 0-1 %; "measurement sliders",
       "local girths", "length sliders", "body sliders" cases. Face sliders move to M4.
 - [x] Raw component sliders (Body 1-20, Head 1-20, Hands 1-5) exposed: `--identity`/`--proportion`
@@ -126,7 +160,11 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
 - [x] Stronger sex/bust control. Evidence: `Girth::Bust` mounds (+0.5 is about 6 cm of projection,
       sides within 2 mm, arms unchanged), the bust slider and feminine frame drive it; "the bust control
       projects two symmetric mounds" case; visual review with a depth-buffered smooth render.
-- [ ] Per-side girths.
+- [x] Per-side girths. Evidence: `Params::girth_side` and five Asymmetry sliders. Each side
+      matches the symmetric body at girth ± girth_side within 1e-6 m (the thigh's groin blend within
+      1.5 cm), and the sliders give left − right within 0.15 cm of the request (measured 3.00 cm). Covered
+      by the "girth_side makes the left and right limbs differ" case and the `.gbody` round-trip; the
+      groin was reviewed visually.
 
 ### M3. Eyes, mouth interior, teeth, tongue
 - [ ] Eyeballs (sclera, iris, pupil, cornea bulge) on the eye joints; lid aperture opened in the skin;
@@ -223,3 +261,8 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   and uses active-set bounds. Typical solves fell from about 0.6 s to 8 to 20 ms. The 7-pin case had
   stalled at its identity limits and now converges. 35 anatomy cases (2 new solve checks), 11 CLI
   body CTests and clang-tidy are clean.
+- 2026-12-22: M2 per-side girths. `Params::girth_side`, `girth_side.<name>` in `.gbody`, and
+  five Asymmetry sliders (upper arm, forearm, thigh, calf, hand). Each side is exact against the
+  symmetric body, and left − right measures 3.00 cm for 3 cm sliders. Added the
+  `tools/anatomy/review` dump and renderer, with seam welding, and this handoff section. 36 anatomy
+  cases and 11 CLI body CTests are clean.

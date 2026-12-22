@@ -776,6 +776,62 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
     CHECK(mimic::generate(p).positions == mimic::generate(q).positions);
 }
 
+TEST_CASE("MIMIC: girth_side makes the left and right limbs differ") {
+    mimic::prepare_sliders();
+    // Each side matches a symmetric body at girth +/- girth_side (+x is the body's left). The
+    // thighs share groin vertices skinned to both legs, so there the two sides blend.
+    for (std::size_t g = 1; g < mimic::kGirthCount; ++g) {
+        mimic::Params a, left, right;
+        a.girth[g] = 0.1f;
+        a.girth_side[g] = 0.08f;
+        left.girth[g] = 0.18f;
+        right.girth[g] = 0.02f;
+        const Body ba = mimic::generate(a), bl = mimic::generate(left), br = mimic::generate(right);
+        float dev_left = 0, dev_right = 0;
+        for (std::size_t v = 0; v < ba.positions.size(); ++v) {
+            const Vec3 q = ba.positions[v];
+            if (q.x > 0.0f) dev_left = std::max(dev_left, dist(q, bl.positions[v]));
+            else dev_right = std::max(dev_right, dist(q, br.positions[v]));
+        }
+        INFO(mimic::girth_names()[g]);
+        const float tol = g == std::size_t(mimic::Girth::Thigh) ? 0.015f : 1e-6f;
+        CHECK(dev_left < tol);
+        CHECK(dev_right < tol);
+        CHECK(validate(ba).empty());
+    }
+    // The neck has no sides; girth_side is clamped to +/-0.2 and each side to -0.3 .. 0.5.
+    mimic::Params neck;
+    neck.girth_side[std::size_t(mimic::Girth::Neck)] = 0.2f;
+    CHECK(mimic::generate(neck).positions == mimic::generate().positions);
+    mimic::Params big, clamped;
+    big.girth[std::size_t(mimic::Girth::Calf)] = 0.45f;
+    big.girth_side[std::size_t(mimic::Girth::Calf)] = 5.0f;
+    clamped.girth[std::size_t(mimic::Girth::Calf)] = 0.45f;
+    clamped.girth_side[std::size_t(mimic::Girth::Calf)] = 0.2f;
+    CHECK(mimic::generate(big).positions == mimic::generate(clamped).positions);
+    // The asymmetry sliders give their left-minus-right difference (the right side's tape is the
+    // left tape of the mirrored setting).
+    using mimic::Measure;
+    for (const auto& [name, which] : {std::pair{"upper_arm_side", Measure::UpperArm}, std::pair{"thigh_side", Measure::Thigh},
+                                      std::pair{"calf_side", Measure::Calf}}) {
+        const int si = mimic::slider_index(name);
+        REQUIRE(si >= 0);
+        CHECK(mimic::sliders()[std::size_t(si)].group == "Asymmetry");
+        mimic::Sliders s;
+        s.value[std::size_t(si)] = 3.0f;
+        const float l = mimic::measurement(measure(mimic::generate(mimic::from_sliders(s))), which);
+        s.value[std::size_t(si)] = -3.0f;
+        const float r = mimic::measurement(measure(mimic::generate(mimic::from_sliders(s))), which);
+        INFO(name);
+        CHECK(std::fabs((l - r) - 3.0f) < 0.15f);
+    }
+    mimic::Sliders hs;
+    hs.value[std::size_t(mimic::Slider::HandSide)] = 8.0f;
+    const mimic::Params hp = mimic::from_sliders(hs);
+    CHECK(std::exp2(hp.proportions[std::size_t(mimic::proportion_index("l_hands"))]) == doctest::Approx(1.04f));
+    CHECK(std::exp2(hp.proportions[std::size_t(mimic::proportion_index("r_hands"))]) == doctest::Approx(0.96f));
+}
+
 TEST_CASE("MIMIC: the bust control projects two symmetric mounds") {
     const Body base = mimic::generate();
     const Measurements m0 = measure(base);
@@ -964,6 +1020,7 @@ TEST_CASE("MIMIC: .gbody text round-trips every parameter exactly") {
         mimic::Design d = mimic::random(seed);
         d.raw.height_cm = 160.0f + float(seed) * 3.3f;
         d.raw.girth[std::size_t(mimic::Girth::Calf)] = 0.123f;
+        d.raw.girth_side[std::size_t(mimic::Girth::Thigh)] = -0.0625f;
         d.raw.proportions[std::size_t(mimic::proportion_index("l_index2_length"))] = -0.2f;
         const auto sl = mimic::sliders();
         for (std::size_t i = 0; i < sl.size(); ++i) d.sliders.value[i] = sl[i].min + (sl[i].max - sl[i].min) * float((i * 7 + seed) % 11) / 10.0f;

@@ -617,6 +617,8 @@ int cmd_body(const std::vector<std::string>& a) {
                 if (f.raw.proportions[i] != 0.0f) design.raw.proportions[i] = f.raw.proportions[i];
             for (std::size_t i = 0; i < f.raw.girth.size(); ++i)
                 if (f.raw.girth[i] != 0.0f) design.raw.girth[i] = f.raw.girth[i];
+            for (std::size_t i = 0; i < f.raw.girth_side.size(); ++i)
+                if (f.raw.girth_side[i] != 0.0f) design.raw.girth_side[i] = f.raw.girth_side[i];
             for (std::size_t i = 0; i < f.sliders.value.size(); ++i)
                 if (f.sliders.value[i] != 0.0f) design.sliders.value[i] = f.sliders.value[i];
             if (f.raw.height_cm != 0.0f) design.raw.height_cm = f.raw.height_cm;
