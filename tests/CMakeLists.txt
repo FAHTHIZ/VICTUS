@@ -140,6 +140,7 @@ gamut_add_test(gamut_render_tests
         render/atmosphere_tests.cpp
         render/light_clusters_tests.cpp
         render/mesh_lod_tests.cpp
+        render/virtual_geometry_tests.cpp
         render/image_compare_tests.cpp
         render/render_path_tests.cpp
         render/lightmap_tests.cpp
