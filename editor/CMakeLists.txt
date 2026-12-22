@@ -106,7 +106,7 @@ foreach(_t 3d 2d nocode nocode3d hybrid simulation multiplayer horror firstperso
     set_source_files_properties(${_out} PROPERTIES OBJECT_DEPENDS ${_gamut_previews}/${_t}.jpg)
     target_sources(gamut_editor_core PRIVATE ${_out})
 endforeach()
-# The Gamut mark beside the wordmark on the start screen (rendered from assets/brand/gamut-mark.svg).
+# The Gamut identity mark beside the wordmark on the start screen (cut from the logo sheet by tools/brand/identity_mark.py).
 set(_gamut_vix ${CMAKE_CURRENT_SOURCE_DIR}/data/brand/gamut_mark.png)
 set(_out ${CMAKE_CURRENT_BINARY_DIR}/generated/mascot_vix.cpp)
 add_custom_command(OUTPUT ${_out}

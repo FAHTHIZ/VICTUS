@@ -6,6 +6,9 @@ Platform and hardware limits are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMIT
 
 ## [Unreleased]
 
+### Changed
+- Brand identity: the Gamut identity mark is now the owner's exact artwork, cut pixel for pixel from the full-resolution logo sheet (`docs/branding/GAMUT-LOGO-SHEET.png`, 1536 x 1024) by `tools/brand/identity_mark.py`, replacing the procedurally redrawn approximation. The files the sheet lists are in `assets/brand/identity/` (`gamut_identitymark_1024.png/.webp/.svg`, `_transparent.png`, `_whitebg.png`, mono, amber solid, outline and app-icon variants). Logos, app icons, favicons, the Studio start screen, the player window icon, the Windows `.ico`, the README hero, the Studio splash and the website use it. The repository social preview and website `og.jpg`, which still showed the old V mark and wordmark, now show the Gamut mark and wordmark.
+
 ### Added
 - Probe backface weighting and probe bounds for baked lighting (ADR-0592): each probe's weight now depends on whether it faces the shaded surface, so light stops leaking through walls (Medium tier and up; Low keeps the fast path). `gamut bake-lighting --probe-bounds x0,y0,z0,x1,y1,z1` limits the 32 x 16 x 32 probe grid to the interior that needs it.
 - Asset labels and saved searches (ADR-0591): right-click an asset (or a selection) > Labels... to tag it; labels are saved in the `.meta`, so they move with the file and are shared through version control. Type `l:enemy` in the Assets search (or pick a label from the toolbar's label button) to filter by label, and save the current search, type and folder under a name. Engine API: `assets::AssetRecord::labels`, `AssetDatabase::set_labels`, `AssetDatabase::labels`, `normalize_asset_label(s)`.
