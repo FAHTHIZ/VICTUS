@@ -3047,6 +3047,27 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0595: Decorrelated noise for the screen-space marches
+
+**Status:** Accepted (2026-12-22). Amends ADR-0199 (opaque SSR) and ADR-0564 (SSGI) in `pbr.frag`.
+
+**Context.** In MARY the claw-foot tub, pedestal basin and toilet (curved, glossy, unlightmapped) wore a fixed crosshatch about 3 screen pixels across, on a 960x540 software render and on a 1920x1080 T4 alike. The porcelain textures were clean. The SSGI gather drew its disc angle, disc radius and march offset from interleaved gradient noise at three integer pixel shifts. Those three numbers are almost the same function of the pixel, so each pixel's rays hit and missed on one lattice. TAA's variance clip kept the lattice, because it is part of every frame's neighbourhood.
+
+**Decision.**
+- Add `march_noise()`: a per-pixel integer hash (lowbias32) that gives three independent numbers, each advanced along the R2 sequence every frame.
+- SSGI takes its angle, radius and march offset from it, and opaque SSR takes its march offset from it.
+
+**Rejected.**
+- Sharing the ray directions across the screen within a frame. This left blotches where rays hit or missed thin geometry.
+- Pooling SSGI over each 2x2 quad with fine derivatives. This cut grain by 20-30 %, but it put the mesh's triangle edges into the result, where quads straddle two triangles.
+
+**Consequences.**
+- The lattice is gone. What remains is unstructured grain of the same energy, which TAA averages over time.
+- The mean is unchanged: MARY's Mary close-up differs from the old build by 0.08 grey levels on average.
+- The cost is about 12 integer ops per pixel on SSGI/SSR-lit surfaces.
+- GLSL ES never compiles these paths (no VX_SSR).
+- Residual SSGI grain needs a proper denoise (half-resolution gather with a bilateral filter), which is still open.
+
 ### ADR-0594: Spatial grid for networking interest queries
 
 **Status:** Accepted (2026-12-22). Amends ADR-0506.
