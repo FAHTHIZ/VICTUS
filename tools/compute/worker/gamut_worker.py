@@ -463,9 +463,13 @@ def workload_engine_test(ctx):
            "libudev-dev libdbus-1-dev libglvnd0 libgl1 libegl1 libgles2 xauth >/dev/null")
     m["apt_seconds"] = _run_logged(ctx, apt, log, 1200)[1]
     _run_logged(ctx, "%s -m pip install -q 'cmake>=3.28'" % sys.executable, log, 600)
+    # GitHub serves a shallow fetch only for a full SHA; an abbreviated one needs the history
+    # (blobless, so it stays small) to be resolved.
+    fetch = ("git fetch -q --depth 1 origin %s && git checkout -q FETCH_HEAD" % commit if len(commit) == 40 else
+             "git fetch -q --filter=blob:none origin && git checkout -q %s" % commit)
     rc, m["clone_seconds"] = _run_logged(
-        ctx, "rm -rf %s && git init -q %s && cd %s && git remote add origin %s && git fetch -q --depth 1 origin %s "
-             "&& git checkout -q FETCH_HEAD" % (src, src, src, repo, commit), log, 900)
+        ctx, "rm -rf %s && git init -q %s && cd %s && git remote add origin %s && %s" % (src, src, src, repo, fetch),
+        log, 900)
     if rc != 0:
         raise RuntimeError("could not fetch %s at %s (see engine_test.log)" % (repo, commit))
     nvlib = _setup_nvidia_vulkan(ctx, log)
