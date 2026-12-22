@@ -8,6 +8,8 @@
 #include "gamut/scene/reflect.hpp"
 
 #include <algorithm>
+#include <array>
+#include <string>
 #include <cmath>
 #include <mutex>
 #include <unordered_map>
@@ -216,6 +218,353 @@ math::Quat spline_rotation(math::Vec3 tangent, math::Vec3 up) noexcept {
     return math::normalize(q);
 }
 
+
+// ---- swept meshes and scatter (ADR-0597) ----
+namespace {
+
+// Tags (runtime only): an entity whose ProceduralMesh came from its SplineMesh, and the copies
+// a SplineScatter made.
+struct SplineMeshOutput {};
+struct SplineScatterCopy {};
+
+struct Fnv {
+    std::uint64_t h{1469598103934665603ull};
+    void bytes(const void* p, std::size_t n) {
+        const auto* b = static_cast<const unsigned char*>(p);
+        for (std::size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
+    }
+    template <class T> void add(const T& v) { bytes(&v, sizeof(T)); }
+    void str(const std::string& v) { add(v.size()); bytes(v.data(), v.size()); }
+};
+
+void hash_spline(Fnv& f, const SplineComponent& s) {
+    f.add(s.points.size());
+    for (const math::Vec3& p : s.points) f.add(p);
+    f.add(s.closed);
+    f.add(s.type);
+    f.add(s.up);
+}
+
+std::uint64_t fingerprint(const SplineComponent& s, const SplineMeshComponent& m) {
+    Fnv f;
+    hash_spline(f, s);
+    f.add(m.profile);
+    f.add(m.width);
+    f.add(m.height);
+    f.add(m.radius);
+    f.add(m.sides);
+    f.add(m.segment_length);
+    f.add(m.uv_length);
+    f.add(m.offset_up);
+    f.add(m.caps);
+    return f.h | 1; // never 0 (0 = not built)
+}
+
+std::uint64_t fingerprint(const SplineComponent& s, const SplineScatterComponent& c) {
+    Fnv f;
+    hash_spline(f, s);
+    f.add(c.mesh_asset);
+    f.add(c.mesh_index);
+    f.str(c.primitive);
+    f.add(c.material_asset);
+    f.add(c.base_color);
+    f.add(c.spacing);
+    f.add(c.start);
+    f.add(c.offset);
+    f.add(c.scale);
+    f.add(c.yaw);
+    f.add(c.align);
+    f.add(c.jitter);
+    f.add(c.scale_jitter);
+    f.add(c.seed);
+    f.add(c.max_count);
+    f.add(c.cast_shadows);
+    return f.h | 1;
+}
+
+struct Ring {
+    math::Vec3 pos, tangent, right, up;
+    float distance{0};
+    float miter{1};
+};
+
+// Frames along the curve in entity space: every corner of a Linear spline (mitred), or evenly
+// spaced rings no more than `step` apart on smooth curves.
+std::vector<Ring> rings_of(const SplineComponent& spline, float step, std::size_t max_rings) {
+    std::vector<Ring> rings;
+    const SplinePath path = build_spline_path(spline, math::Mat4::identity());
+    if (path.empty() || path.length() <= 0) return rings;
+    const auto make = [&](math::Vec3 pos, math::Vec3 t, float d, float miter) {
+        SplineSample sm;
+        sm.tangent = math::normalize(t);
+        frame(sm, path.up);
+        rings.push_back({pos, sm.tangent, sm.right, sm.up, d, miter});
+    };
+    if (spline.type == SplineType::Linear) {
+        const std::size_t m = path.points.size();
+        for (std::size_t j = 0; j < m; ++j) {
+            const bool first = j == 0, last = j + 1 == m;
+            math::Vec3 in{}, out{};
+            if (!first) in = math::normalize(path.points[j] - path.points[j - 1]);
+            else if (path.closed) in = math::normalize(path.points[m - 1] - path.points[m - 2]);
+            if (!last) out = math::normalize(path.points[j + 1] - path.points[j]);
+            else if (path.closed) out = math::normalize(path.points[1] - path.points[0]);
+            math::Vec3 t = in + out;
+            if (math::length(t) < 1e-4f) t = math::length(out) > 0 ? out : in;
+            t = math::normalize(t);
+            float miter = 1;
+            if (math::length(in) > 0 && math::length(out) > 0) miter = 1.0f / std::max(0.25f, math::dot(t, out));
+            make(path.points[j], t, path.along[j], miter);
+        }
+    } else {
+        const float len = path.length();
+        const float st = std::isfinite(step) && step > 0.01f ? step : 0.5f;
+        std::size_t n = static_cast<std::size_t>(std::ceil(len / st));
+        n = std::clamp<std::size_t>(n, 1, std::max<std::size_t>(1, max_rings - 1));
+        for (std::size_t i = 0; i <= n; ++i) {
+            const float d = len * static_cast<float>(i) / static_cast<float>(n);
+            const SplineSample sm = sample_spline(path, i == n && path.closed ? 0.0f : d);
+            make(sm.position, sm.tangent, d, 1.0f);
+        }
+    }
+    return rings;
+}
+
+struct ProfileVertex {
+    math::Vec2 p, n;
+    float u{0};
+};
+using ProfileEdge = std::array<ProfileVertex, 2>;
+
+std::vector<ProfileEdge> profile_of(const SplineMeshComponent& m) {
+    std::vector<ProfileEdge> edges;
+    const float lift = std::isfinite(m.offset_up) ? m.offset_up : 0.0f;
+    const auto poly = [&](std::initializer_list<math::Vec2> pts, std::initializer_list<math::Vec2> normals) {
+        std::vector<math::Vec2> p(pts), n(normals);
+        float perimeter = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) perimeter += math::length(p[(i + 1) % p.size()] - p[i]);
+        float u = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) {
+            const math::Vec2 a = p[i], b = p[(i + 1) % p.size()];
+            const float du = math::length(b - a) / std::max(perimeter, 1e-6f);
+            edges.push_back({ProfileVertex{{a.x, a.y + lift}, n[i], u}, ProfileVertex{{b.x, b.y + lift}, n[i], u + du}});
+            u += du;
+        }
+    };
+    const float w = std::isfinite(m.width) ? std::max(0.0f, m.width) : 0.0f;
+    const float h = std::isfinite(m.height) ? std::max(0.0f, m.height) : 0.0f;
+    switch (m.profile) {
+    case SplineProfile::Flat:
+        if (w > 0) edges.push_back({ProfileVertex{{-w / 2, lift}, {0, 1}, 0}, ProfileVertex{{w / 2, lift}, {0, 1}, 1}});
+        break;
+    case SplineProfile::Box:
+        if (w > 0 && h > 0) poly({{-w / 2, 0}, {w / 2, 0}, {w / 2, -h}, {-w / 2, -h}}, {{0, 1}, {1, 0}, {0, -1}, {-1, 0}});
+        break;
+    case SplineProfile::Wall:
+        if (w > 0 && h > 0) poly({{w / 2, 0}, {w / 2, h}, {-w / 2, h}, {-w / 2, 0}}, {{1, 0}, {0, 1}, {-1, 0}, {0, -1}});
+        break;
+    case SplineProfile::Tube: {
+        const float r = std::isfinite(m.radius) ? std::max(0.0f, m.radius) : 0.0f;
+        const int sides = std::clamp(m.sides, 3, 64);
+        if (r <= 0) break;
+        for (int i = 0; i < sides; ++i) {
+            const float a0 = 2 * 3.14159265f * static_cast<float>(i) / static_cast<float>(sides);
+            const float a1 = 2 * 3.14159265f * static_cast<float>(i + 1) / static_cast<float>(sides);
+            const math::Vec2 n0{std::cos(a0), std::sin(a0)}, n1{std::cos(a1), std::sin(a1)};
+            edges.push_back({ProfileVertex{{n0.x * r, n0.y * r + lift}, n0, static_cast<float>(i) / static_cast<float>(sides)},
+                             ProfileVertex{{n1.x * r, n1.y * r + lift}, n1, static_cast<float>(i + 1) / static_cast<float>(sides)}});
+        }
+        break;
+    }
+    }
+    return edges;
+}
+
+// Appends triangle (a, b, c) wound so its face points along `want`.
+void triangle(std::vector<std::uint32_t>& idx, const std::vector<math::Vec3>& pos, std::uint32_t a, std::uint32_t b,
+              std::uint32_t c, math::Vec3 want) {
+    const math::Vec3 n = math::cross(pos[b] - pos[a], pos[c] - pos[a]);
+    if (math::dot(n, want) < 0) std::swap(b, c);
+    idx.insert(idx.end(), {a, b, c});
+}
+
+float unit_random(std::uint32_t seed, std::uint32_t i, std::uint32_t salt) {
+    std::uint32_t x = seed * 0x9E3779B1u ^ (i + 0x7F4A7C15u) * 0x85EBCA77u ^ salt * 0xC2B2AE3Du;
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return static_cast<float>(x >> 8) / static_cast<float>(1u << 24); // [0, 1)
+}
+
+} // namespace
+
+Result<scene::ProceduralMesh> build_spline_mesh(const SplineComponent& spline, const SplineMeshComponent& m) {
+    const std::vector<ProfileEdge> profile = profile_of(m);
+    if (profile.empty()) return Error{ErrorCode::InvalidArgument, "spline mesh: the profile has no size"};
+    constexpr std::size_t kMaxVertices = 1u << 20;
+    const std::size_t per_ring = profile.size() * 2;
+    const std::vector<Ring> rings = rings_of(spline, m.segment_length, std::max<std::size_t>(2, kMaxVertices / per_ring));
+    if (rings.size() < 2) return Error{ErrorCode::InvalidArgument, "spline mesh: the spline needs two or more points"};
+    scene::ProceduralMesh out;
+    const float uv_len = std::isfinite(m.uv_length) && m.uv_length > 0.01f ? m.uv_length : 1.0f;
+    out.positions.reserve(rings.size() * per_ring);
+    for (const Ring& r : rings)
+        for (const ProfileEdge& e : profile)
+            for (const ProfileVertex& v : e) {
+                out.positions.push_back(r.pos + r.right * (v.p.x * r.miter) + r.up * v.p.y);
+                out.normals.push_back(math::normalize(r.right * v.n.x + r.up * v.n.y));
+                out.uvs.push_back({v.u, r.distance / uv_len});
+            }
+    for (std::size_t k = 0; k + 1 < rings.size(); ++k)
+        for (std::size_t e = 0; e < profile.size(); ++e) {
+            const auto a0 = static_cast<std::uint32_t>(k * per_ring + e * 2), b0 = a0 + 1;
+            const auto a1 = static_cast<std::uint32_t>((k + 1) * per_ring + e * 2), b1 = a1 + 1;
+            const math::Vec3 want = out.normals[a0] + out.normals[b0] + out.normals[a1] + out.normals[b1];
+            triangle(out.indices, out.positions, a0, b0, b1, want);
+            triangle(out.indices, out.positions, a0, b1, a1, want);
+        }
+    const bool open = !(spline.closed && spline_segments(spline) >= 3);
+    if (open && m.caps && m.profile != SplineProfile::Flat) {
+        for (const bool end : {false, true}) {
+            const Ring& r = end ? rings.back() : rings.front();
+            const math::Vec3 n = end ? r.tangent : r.tangent * -1.0f;
+            math::Vec2 c{0, 0};
+            for (const ProfileEdge& e : profile) c = c + e[0].p;
+            c = c * (1.0f / static_cast<float>(profile.size()));
+            const auto at = [&](math::Vec2 p) { return r.pos + r.right * (p.x * r.miter) + r.up * p.y; };
+            const auto centre = static_cast<std::uint32_t>(out.positions.size());
+            out.positions.push_back(at(c));
+            out.normals.push_back(n);
+            out.uvs.push_back({c.x, c.y});
+            for (const ProfileEdge& e : profile) {
+                const auto i = static_cast<std::uint32_t>(out.positions.size());
+                for (const ProfileVertex& v : e) {
+                    out.positions.push_back(at(v.p));
+                    out.normals.push_back(n);
+                    out.uvs.push_back({v.p.x, v.p.y});
+                }
+                triangle(out.indices, out.positions, centre, i, i + 1, n);
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<SplineInstance> spline_scatter_points(const SplineComponent& spline, const SplineScatterComponent& c) {
+    std::vector<SplineInstance> out;
+    const SplinePath path = build_spline_path(spline, math::Mat4::identity());
+    if (path.empty() || path.length() <= 0) return out;
+    const float len = path.length();
+    const float spacing = std::isfinite(c.spacing) ? std::max(c.spacing, 0.05f) : 1.0f;
+    const float start = std::isfinite(c.start) ? std::clamp(c.start, 0.0f, len) : 0.0f;
+    std::size_t n = static_cast<std::size_t>(std::floor((len - start) / spacing + 1e-4f)) + 1;
+    if (path.closed && n > 1 && start + static_cast<float>(n - 1) * spacing >= len - 1e-3f) --n; // no copy on the seam twice
+    n = std::min<std::size_t>(n, std::min<std::uint32_t>(c.max_count, 100000));
+    const auto fin = [](math::Vec3 v, math::Vec3 d) { return finite(v) ? v : d; };
+    const math::Vec3 offset = fin(c.offset, {}), scale = fin(c.scale, {1, 1, 1});
+    const float yaw = std::isfinite(c.yaw) ? c.yaw : 0.0f;
+    const float jitter = std::isfinite(c.jitter) ? std::max(0.0f, c.jitter) : 0.0f;
+    const float sj = std::isfinite(c.scale_jitter) ? std::clamp(c.scale_jitter, 0.0f, 0.95f) : 0.0f;
+    out.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto ui = static_cast<std::uint32_t>(i);
+        const SplineSample sm = sample_spline(path, start + static_cast<float>(i) * spacing);
+        const float jx = jitter > 0 ? (unit_random(c.seed, ui, 1) * 2 - 1) * jitter : 0.0f;
+        const float jz = jitter > 0 ? (unit_random(c.seed, ui, 2) * 2 - 1) * jitter : 0.0f;
+        SplineInstance inst;
+        inst.position = sm.position + sm.right * (offset.x + jx) + sm.up * offset.y - sm.tangent * (offset.z + jz);
+        const math::Quat turn = math::Quat::axis_angle({0, 1, 0}, yaw * 3.14159265f / 180.0f);
+        inst.rotation = c.align ? math::normalize(spline_rotation(sm.tangent, sm.up) * turn) : turn;
+        const float k = sj > 0 ? 1.0f + (unit_random(c.seed, ui, 3) * 2 - 1) * sj : 1.0f;
+        inst.scale = scale * k;
+        out.push_back(inst);
+    }
+    return out;
+}
+
+std::uint32_t build_spline_geometry(scene::Scene& scene) {
+    auto& w = scene.world();
+    std::uint32_t built = 0;
+    // Output whose source component is gone.
+    if (w.count<SplineMeshOutput>() > 0) {
+        std::vector<scene::Entity> orphans;
+        w.each<SplineMeshOutput>([&](scene::Entity e, const SplineMeshOutput&) {
+            if (!w.has<SplineMeshComponent>(e) || !w.has<SplineComponent>(e)) orphans.push_back(e);
+        });
+        for (const scene::Entity e : orphans) {
+            w.remove<SplineMeshOutput>(e);
+            if (w.has<scene::ProceduralMeshComponent>(e)) w.remove<scene::ProceduralMeshComponent>(e);
+        }
+    }
+    if (w.count<SplineScatterCopy>() > 0) {
+        std::vector<scene::Entity> orphans;
+        w.each<SplineScatterCopy>([&](scene::Entity e, const SplineScatterCopy&) {
+            const scene::Entity p = scene.parent(e);
+            if (p.is_null() || !w.alive(p) || !w.has<SplineScatterComponent>(p) || !w.has<SplineComponent>(p)) orphans.push_back(e);
+        });
+        for (const scene::Entity e : orphans) scene.destroy(e);
+    }
+    if (w.count<SplineMeshComponent>() > 0) {
+        std::vector<std::pair<scene::Entity, std::uint64_t>> stale;
+        w.each<SplineMeshComponent, SplineComponent>([&](scene::Entity e, const SplineMeshComponent& m, const SplineComponent& sc) {
+            const std::uint64_t fp = fingerprint(sc, m);
+            if (m.built != fp) stale.emplace_back(e, fp);
+        });
+        for (const auto& [e, fp] : stale) {
+            auto mesh = build_spline_mesh(*w.get<SplineComponent>(e), *w.get<SplineMeshComponent>(e));
+            std::shared_ptr<const scene::ProceduralMesh> published;
+            if (mesh) {
+                if (auto p = scene::publish_mesh(std::move(*mesh))) published = std::move(*p);
+            }
+            if (published) {
+                if (auto* pm = w.get<scene::ProceduralMeshComponent>(e)) pm->mesh = std::move(published);
+                else w.add<scene::ProceduralMeshComponent>(e).mesh = std::move(published);
+                if (!w.has<SplineMeshOutput>(e)) w.add<SplineMeshOutput>(e);
+                if (!w.has<scene::MeshRendererComponent>(e)) w.add<scene::MeshRendererComponent>(e); // so it draws
+            } else if (w.has<SplineMeshOutput>(e)) {
+                w.remove<SplineMeshOutput>(e);
+                if (w.has<scene::ProceduralMeshComponent>(e)) w.remove<scene::ProceduralMeshComponent>(e);
+            }
+            w.get<SplineMeshComponent>(e)->built = fp;
+            ++built;
+        }
+    }
+    if (w.count<SplineScatterComponent>() > 0) {
+        std::vector<std::pair<scene::Entity, std::uint64_t>> stale;
+        w.each<SplineScatterComponent, SplineComponent>([&](scene::Entity e, const SplineScatterComponent& c, const SplineComponent& sc) {
+            const std::uint64_t fp = fingerprint(sc, c);
+            if (c.built != fp) stale.emplace_back(e, fp);
+        });
+        for (const auto& [owner, fp] : stale) {
+            for (const scene::Entity child : scene.children(owner))
+                if (w.has<SplineScatterCopy>(child)) scene.destroy(child);
+            const SplineScatterComponent c = *w.get<SplineScatterComponent>(owner); // copy: creating entities moves components
+            const std::vector<SplineInstance> points = spline_scatter_points(*w.get<SplineComponent>(owner), c);
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                const scene::Entity e = scene.create("Spline Copy " + std::to_string(i + 1), owner);
+                w.add<scene::TransientComponent>(e);
+                w.add<SplineScatterCopy>(e);
+                auto* tr = w.get<scene::Transform>(e);
+                tr->position = points[i].position;
+                tr->rotation = points[i].rotation;
+                tr->scale = points[i].scale;
+                auto& mr = w.add<scene::MeshRendererComponent>(e);
+                mr.mesh_asset = c.mesh_asset;
+                mr.mesh_index = c.mesh_index;
+                mr.primitive = c.mesh_asset.is_nil() ? c.primitive : std::string{};
+                mr.material_asset = c.material_asset;
+                mr.base_color = c.base_color;
+                mr.cast_shadows = c.cast_shadows;
+            }
+            w.get<SplineScatterComponent>(owner)->built = fp;
+            ++built;
+        }
+    }
+    return built;
+}
+
 void update_spline_followers(scene::Scene& scene, float dt) {
     GAMUT_PROFILE_SCOPE("gameplay.spline_follow");
     auto& w = scene.world();
@@ -294,6 +643,38 @@ void register_spline_components() {
             .enumeration(&S::type, "type", {"catmull_rom", "linear"},
                          {.tooltip = "Catmull-Rom: smooth curve through every point; Linear: straight lines"})
             .field(&S::up, "up", {.speed = 0.01f, .tooltip = "Up direction followers keep while they face along the curve"})
+            .commit();
+        using M = SplineMeshComponent;
+        scene::Schema<M>("SplineMesh", "Gameplay")
+            .enumeration(&M::profile, "profile", {"flat", "box", "wall", "tube"},
+                         {.tooltip = "Flat: a road or river surface; Box: a slab with sides; Wall: a wall or fence panel; Tube: a pipe, cable or rail"})
+            .field(&M::width, "width", {.min = 0, .max = 1000, .speed = 0.05f, .tooltip = "Flat and Box: width across the curve; Wall: thickness (m)"})
+            .field(&M::height, "height", {.min = 0, .max = 1000, .speed = 0.02f, .tooltip = "Box: thickness below the surface; Wall: height (m)"})
+            .field(&M::radius, "radius", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "Tube radius (m)"})
+            .field(&M::sides, "sides", {.min = 3, .max = 64, .tooltip = "Tube: faces around the ring"})
+            .field(&M::segment_length, "segment_length", {.min = 0.02f, .max = 100, .speed = 0.01f, .tooltip = "Metres between rings along smooth curves; smaller is smoother"})
+            .field(&M::uv_length, "uv_length", {.min = 0.01f, .max = 1000, .speed = 0.05f, .tooltip = "Metres along the curve per texture repeat"})
+            .field(&M::offset_up, "offset_up", {.min = -100, .max = 100, .speed = 0.01f, .tooltip = "Raises the shape above the curve (m)"})
+            .field(&M::caps, "caps", {.tooltip = "Close the ends of an open spline"})
+            .commit();
+        using SC = SplineScatterComponent;
+        scene::Schema<SC>("SplineScatter", "Gameplay")
+            .field(&SC::mesh_asset, "mesh_asset", {.tooltip = "Model to place; empty = the primitive", .hint = "model"})
+            .field(&SC::mesh_index, "mesh_index")
+            .field(&SC::primitive, "primitive", {.tooltip = "cube, sphere, plane or cylinder when no model is set"})
+            .field(&SC::material_asset, "material_asset", {.hint = "material"})
+            .field(&SC::base_color, "base_color")
+            .field(&SC::spacing, "spacing", {.min = 0.05f, .max = 10000, .speed = 0.05f, .tooltip = "Metres between copies"})
+            .field(&SC::start, "start", {.min = 0, .max = 10000, .speed = 0.05f, .tooltip = "Metres along the curve before the first copy"})
+            .field(&SC::offset, "offset", {.speed = 0.05f, .tooltip = "Offset in the curve's frame: x right, y up, z back"})
+            .field(&SC::scale, "scale", {.speed = 0.01f})
+            .field(&SC::yaw, "yaw", {.min = -360, .max = 360, .speed = 1, .tooltip = "Degrees each copy is turned about its up axis", .hint = "degrees"})
+            .field(&SC::align, "align", {.tooltip = "Copies face along the curve"})
+            .field(&SC::jitter, "jitter", {.min = 0, .max = 100, .speed = 0.01f, .tooltip = "Random shift along and across the curve (m)"})
+            .field(&SC::scale_jitter, "scale_jitter", {.min = 0, .max = 0.95f, .speed = 0.01f, .tooltip = "Random size change (fraction)"})
+            .field(&SC::seed, "seed")
+            .field(&SC::max_count, "max_count", {.min = 0, .max = 100000})
+            .field(&SC::cast_shadows, "cast_shadows")
             .commit();
         using F = SplineFollowerComponent;
         scene::Schema<F>("SplineFollower", "Gameplay")

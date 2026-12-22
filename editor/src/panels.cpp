@@ -10,6 +10,7 @@
 #include "gamut/core/build_info.hpp"
 #include "gamut/gameplay/framework.hpp"
 #include "gamut/gameplay/gameplay.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/platform/platform.hpp"
 #include "gamut/procgen/tree.hpp"
 #include "gamut/scene/reflect.hpp"
@@ -592,6 +593,7 @@ void Editor::frame(float dt) {
         if (terrains_) terrains_->update(active_scene());                   // terrain chunks in edit mode
         if (tilemaps_) tilemaps_->update(active_scene());                   // tile sets for drawing
         (void)procgen::build_trees(active_scene());                         // tree meshes (ADR-0243)
+        (void)gameplay::build_spline_geometry(active_scene());              // spline meshes and copies (ADR-0597)
     }
     {
         // Mouse-look games (ADR-0343) lock the cursor while Play has the viewport; Escape gives it back.

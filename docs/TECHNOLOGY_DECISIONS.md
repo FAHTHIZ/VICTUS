@@ -3047,6 +3047,22 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0597: SplineMesh and SplineScatter
+
+**Status:** Accepted (2026-12-22). Extends ADR-0596 (audit T5).
+
+**Context:** A spline on its own draws nothing. Roads, rivers, kerbs, walls, fences, pipes, cables and rows of lamps or posts are all a shape swept along a curve or copies placed along it. Unreal's Spline Mesh component, Unity's Spline Extrude and Spline Instantiate, and Godot's CSGPolygon3D in path mode cover this.
+
+**Decision:**
+- `SplineMeshComponent` ("SplineMesh"), on the entity that has the `Spline`: `profile` Flat (a surface `width` wide, normals up), Box (a slab `width` by `height` below the curve), Wall (`width` thick, `height` tall above the curve) or Tube (`radius`, `sides`), plus `segment_length` (ring spacing on smooth curves), `uv_length` (metres per texture repeat; u runs across the profile), `offset_up` and `caps` (close the ends of open splines). `build_spline_mesh` sweeps the profile in entity space with hard edges between flat faces and smooth tube normals. Linear splines put one ring on each corner, turned to the average of the two directions and widened by the miter (clamped at 4x), so roads keep their width round corners. Each triangle is wound to face its vertex normals, so every profile renders with back-face culling. The mesh goes into the entity's `ProceduralMeshComponent` (a `MeshRenderer` is added if missing, for the material); meshes are capped at about 1 M vertices.
+- `SplineScatterComponent` ("SplineScatter"): a model (or primitive), material, colour and shadows, `spacing`, `start`, an `offset` in the curve's frame, `scale`, `yaw`, `align`, `jitter`, `scale_jitter`, `seed` and `max_count`. `spline_scatter_points` gives the copies' local transforms; random values come from an integer hash of the seed and index, so a scene looks the same every time. Closed loops do not put a copy on the seam twice. The copies are transient child entities (`SplineScatterCopy` tag), so hand-made children are left alone and nothing generated is saved.
+- `build_spline_geometry` rebuilds only when a 64-bit FNV fingerprint of the spline and the settings changes, and removes the output when its component is removed. It runs in the `builtin.spline_build` PreUpdate system and in Studio's edit mode next to the tree builder, so changes in the Inspector show at once.
+
+**Consequences:**
+- Built in entity space: moving or turning the spline entity moves the mesh and the copies without a rebuild.
+- Rebuilds are on the main thread; a 1 km road at 0.5 m rings builds in well under a millisecond.
+- Physics: a `Collider` with `shape = mesh` on the spline entity uses the generated mesh once it is built, so the road can be driven on; edits during Play do not update the collider.
+- Not yet: deforming a model along the curve (Unreal-style bent meshes), per-point width and roll, terrain conforming and junctions.
 ### ADR-0596: Spline and SplineFollower components
 
 **Status:** Accepted (2026-12-22). Closes the component part of audit T5.
@@ -3063,7 +3079,7 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - Lengths are those of the polyline: a 32-point circle of radius 10 m measures within 0.2 % of 2 pi r in the tests.
 - The path is rebuilt each frame for every spline with a follower; scenes with very long splines and many followers on separate splines pay that each frame. A cached path keyed by the component's contents would remove it.
 - Luau: `spline.length`, `spline.sample` and `spline.closest` (script API 1.2, extended in place as allowed before the first release); followers are driven through their component fields.
-- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, and meshes extruded or instanced along a spline.
+- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, and meshes extruded or instanced along a spline (ADR-0597 adds the last two).
 ### ADR-0595: Decorrelated noise for the screen-space marches
 
 **Status:** Accepted (2026-12-22). Amends ADR-0199 (opaque SSR) and ADR-0564 (SSGI) in `pbr.frag`.
