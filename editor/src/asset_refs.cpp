@@ -265,6 +265,10 @@ void Editor::draw_asset_context_items(const assets::AssetRecord& r) {
     if (ImGui::MenuItem("Find References")) open_asset_references(r.uuid);
     if (ImGui::MenuItem("Rename or Move...", "F2")) begin_rename_asset(r.uuid);
     if (ImGui::MenuItem("Delete...", "Delete")) begin_delete_asset(r.uuid);
+    if (db_ && !db_->packaged()) {
+        const std::string labels = r.labels.empty() ? std::string("Labels...") : std::format("Labels ({})...", r.labels.size());
+        if (ImGui::MenuItem(labels.c_str())) begin_edit_asset_labels(std::span<const Uuid>(&r.uuid, 1));
+    }
     if (r.kind == assets::AssetKind::Prefab) {
         const bool has = !file_versions(r.path).empty();
         if (ImGui::MenuItem("Previous Versions...", nullptr, false, has)) open_file_versions(r.path);
@@ -494,6 +498,7 @@ void Editor::draw_asset_dialogs() {
     }
 
     draw_delete_assets_dialog(); // several assets at once (ADR-0589)
+    draw_asset_labels_dialog();  // ADR-0591
     // ---- Delete ----
     if (!delete_target_.is_nil()) ImGui::OpenPopup(kDeletePopup);
     if (ImGui::BeginPopupModal(kDeletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {

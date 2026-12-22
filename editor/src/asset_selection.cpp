@@ -182,6 +182,10 @@ void Editor::draw_asset_selection_items(const assets::AssetRecord& r) {
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Edit one model's settings and apply the changed fields to every selected model");
     }
+    if (!db_->packaged()) {
+        const std::string lbl = std::format("Labels for {} Assets...", sel.size());
+        if (ImGui::MenuItem(lbl.c_str())) begin_edit_asset_labels(sel);
+    }
     const std::string del = std::format("Delete {} Assets...", sel.size());
     if (ImGui::MenuItem(del.c_str(), "Delete")) begin_delete_assets(sel);
     if (ImGui::MenuItem("Copy Paths")) {

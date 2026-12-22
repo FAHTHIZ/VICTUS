@@ -77,8 +77,8 @@ const char* Editor::asset_kind_label(assets::AssetKind kind) noexcept {
 bool Editor::asset_visible(const assets::AssetRecord& r) const {
     if (asset_kind_filter_ && r.kind != *asset_kind_filter_) return false;
     if (!in_folder(r.path, asset_folder_)) return false;
-    return asset_search_.empty() || kit::contains_icase(r.path, asset_search_) ||
-           kit::contains_icase(asset_kind_label(r.kind), asset_search_);
+    if (asset_search_.empty()) return true;
+    return asset_matches_query(r, parse_asset_query(asset_search_), asset_kind_label(r.kind)); // l:label terms (ADR-0591)
 }
 
 std::size_t Editor::asset_rows() const {

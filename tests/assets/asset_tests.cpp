@@ -1197,3 +1197,59 @@ TEST_CASE("material skin subsurface profile round trips, clamps, inherits and co
     CHECK(cooked->materials[0].subsurface_skin);
     CHECK(cooked->materials[0].subsurface_radius == doctest::Approx(1.5f));
 }
+
+TEST_CASE("assets: labels are normalised, saved in the .meta and kept out of the import key (ADR-0591)") {
+    CHECK(normalize_asset_label("  Enemy  ") == std::optional<std::string>("enemy"));
+    CHECK(normalize_asset_label("Boss Fight") == std::optional<std::string>("boss-fight"));
+    CHECK(normalize_asset_label("v1.2_final") == std::optional<std::string>("v1.2_final"));
+    CHECK_FALSE(normalize_asset_label(""));
+    CHECK_FALSE(normalize_asset_label("   "));
+    CHECK_FALSE(normalize_asset_label("a,b"));
+    CHECK_FALSE(normalize_asset_label("l:x"));
+    CHECK_FALSE(normalize_asset_label(std::string(33, 'a')));
+    CHECK(normalize_asset_labels({"b", "A", "a", "bad/one", "b"}) == std::vector<std::string>{"a", "b"});
+    std::vector<std::string> many;
+    for (int i = 0; i < 20; ++i) many.push_back(std::format("l{:02}", i));
+    CHECK(normalize_asset_labels(many).size() == kMaxAssetLabels);
+
+    TempDir project("victus_labels");
+    const fs::Path assets = project.path / "assets";
+    write_text(assets / "scripts" / "enemy.luau", "return {}\n");
+    write_bytes(assets / "textures" / "wall.png", png(8, 0xff0000ff, 0xffffffff));
+    auto opened = AssetDatabase::open(project.path);
+    REQUIRE(opened.ok());
+    AssetDatabase& db = **opened;
+    (void)db.refresh();
+    (void)db.import_all();
+    const Uuid script = db.find_path("scripts/enemy.luau")->uuid;
+    const Uuid wall = db.find_path("textures/wall.png")->uuid;
+    CHECK(db.find(script)->labels.empty());
+    // No labels: the .meta has no "labels" key, so existing projects' files do not change.
+    CHECK(fs::read_text(assets / "scripts" / "enemy.luau.meta")->find("labels") == std::string::npos);
+
+    REQUIRE(db.set_labels(script, {"Enemy", "AI", "enemy"}).ok());
+    CHECK(db.find(script)->labels == std::vector<std::string>{"ai", "enemy"});
+    REQUIRE(db.set_labels(wall, {"enemy", "level-1"}).ok());
+    CHECK(*db.is_up_to_date(wall)); // labels do not re-cook
+    using LabelCounts = std::vector<std::pair<std::string, std::size_t>>;
+    CHECK(db.labels() == LabelCounts{{"ai", 1}, {"enemy", 2}, {"level-1", 1}});
+    { auto st = db.set_labels(Uuid::generate(), {"x"}); REQUIRE_FALSE(st.ok()); CHECK(st.error().code == ErrorCode::NotFound); }
+
+    // Reopened (as after a git pull): labels come from the .meta; bad entries there are dropped.
+    write_text(assets / "scripts" / "enemy.luau.meta",
+               std::format("{{\"victus_meta\": 1, \"uuid\": \"{}\", \"importer\": \"\", \"settings\": {{}}, "
+                           "\"labels\": [\"enemy\", 3, \"has space ok\", \"no/slash\"]}}\n",
+                           script.to_string()));
+    auto again = AssetDatabase::open(project.path);
+    REQUIRE(again.ok());
+    (void)(*again)->refresh();
+    CHECK((*again)->find(script)->labels == std::vector<std::string>{"enemy", "has-space-ok"});
+    CHECK((*again)->find(wall)->labels == std::vector<std::string>{"enemy", "level-1"});
+
+    // Exported games keep them in the asset index.
+    const json::Value index = (*again)->index_json();
+    bool found = false;
+    for (const json::Value& a : index["assets"].as_array())
+        if (a["path"].as_string_or("") == "textures/wall.png") found = a["labels"].size() == 2;
+    CHECK(found);
+}

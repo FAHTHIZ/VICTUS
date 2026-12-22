@@ -7,6 +7,8 @@
 #include "victus/core/profiler.hpp"
 
 #include <algorithm>
+#include <optional>
+#include <map>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
@@ -197,7 +199,19 @@ fs::Path shared_cooked_cache_dir() {
 }
 
 namespace {
-
+// Labels from a .meta or index entry (ADR-0591); anything malformed is dropped.
+std::vector<std::string> read_labels(const json::Value& v) {
+    std::vector<std::string> out;
+    if (!v.is_array()) return out;
+    for (const json::Value& l : v.as_array())
+        if (l.is_string()) out.push_back(l.as_string());
+    return normalize_asset_labels(out);
+}
+json::Value labels_json(const std::vector<std::string>& labels) {
+    json::Value a = json::Value::array();
+    for (const auto& l : labels) a.push(l);
+    return a;
+}
 } // namespace
 
 bool is_importable(const AssetRecord& r) noexcept { return r.importer == "texture" || r.importer == "gltf"; }
@@ -258,12 +272,43 @@ Result<std::unique_ptr<AssetDatabase>> AssetDatabase::open_packaged(const fs::Pa
         r.kind = kind_for_extension(fs::Path(r.path).extension().string());
         r.importer = a["importer"].as_string_or("");
         r.settings = a["settings"].is_object() ? a["settings"] : json::Value::object();
+        r.labels = read_labels(a["labels"]);
         if (db->by_uuid_.contains(r.uuid)) return make_error(ErrorCode::ParseError, "duplicate UUID in asset index");
         db->by_uuid_.emplace(r.uuid, db->records_.size());
         db->by_path_.emplace(r.path, db->records_.size());
         db->records_.push_back(std::move(r));
     }
     return db;
+}
+
+
+std::optional<std::string> normalize_asset_label(std::string_view label) {
+    std::string out;
+    bool space = false;
+    for (const char c0 : label) {
+        const auto c = static_cast<unsigned char>(c0);
+        if (c == ' ' || c == '\t') {
+            space = !out.empty();
+            continue;
+        }
+        if (space) out += '-';
+        space = false;
+        if (std::isalnum(c)) out += static_cast<char>(std::tolower(c));
+        else if (c == '-' || c == '_' || c == '.') out += static_cast<char>(c);
+        else return std::nullopt;
+    }
+    if (out.empty() || out.size() > kMaxAssetLabelLength) return std::nullopt;
+    return out;
+}
+
+std::vector<std::string> normalize_asset_labels(const std::vector<std::string>& labels) {
+    std::vector<std::string> out;
+    for (const auto& l : labels)
+        if (auto n = normalize_asset_label(l)) out.push_back(std::move(*n));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    if (out.size() > kMaxAssetLabels) out.resize(kMaxAssetLabels);
+    return out;
 }
 
 json::Value AssetDatabase::index_json() const {
@@ -274,6 +319,7 @@ json::Value AssetDatabase::index_json() const {
         a.set("path", r.path);
         a.set("importer", r.importer);
         a.set("settings", r.settings);
+        if (!r.labels.empty()) a.set("labels", labels_json(r.labels));
         assets.push(std::move(a));
     }
     json::Value doc = json::Value::object();
@@ -294,6 +340,7 @@ std::string meta_text(const AssetRecord& r, int version) {
     meta.set("uuid", r.uuid.to_string());
     meta.set("importer", r.importer);
     meta.set("settings", r.settings);
+    if (!r.labels.empty()) meta.set("labels", labels_json(r.labels));
     return json::stringify(meta, true) + "\n";
 }
 } // namespace
@@ -346,6 +393,7 @@ RefreshReport AssetDatabase::refresh() {
             }
             r.importer = (*doc)["importer"].as_string_or(default_importer(r.kind));
             r.settings = (*doc)["settings"].is_object() ? (*doc)["settings"] : default_settings(r.importer, rel);
+            r.labels = read_labels((*doc)["labels"]);
         } else {
             r.uuid = Uuid::generate();
             r.importer = default_importer(r.kind);
@@ -369,6 +417,7 @@ RefreshReport AssetDatabase::refresh() {
                     r.uuid = theirs;
                     r.importer = (*doc)["importer"].as_string_or(default_importer(r.kind));
                     r.settings = (*doc)["settings"].is_object() ? (*doc)["settings"] : default_settings(r.importer, rel);
+                    r.labels = read_labels((*doc)["labels"]);
                 } else {
                     report.errors.push_back(std::format("{}.meta is invalid; asset ignored until fixed", rel));
                     continue;
@@ -656,6 +705,29 @@ Status AssetDatabase::set_settings(const Uuid& uuid, json::Value settings) {
         copy = records_[it->second];
     }
     return write_meta(copy);
+}
+
+Status AssetDatabase::set_labels(const Uuid& uuid, const std::vector<std::string>& labels) {
+    if (packaged_) return make_error(ErrorCode::Unsupported, "exported games are read-only");
+    AssetRecord copy;
+    {
+        std::lock_guard lock(mutex_);
+        const auto it = by_uuid_.find(uuid);
+        if (it == by_uuid_.end()) return make_error(ErrorCode::NotFound, "unknown asset " + uuid.to_string());
+        records_[it->second].labels = normalize_asset_labels(labels);
+        copy = records_[it->second];
+    }
+    return write_meta(copy);
+}
+
+std::vector<std::pair<std::string, std::size_t>> AssetDatabase::labels() const {
+    std::map<std::string, std::size_t> counts;
+    {
+        std::lock_guard lock(mutex_);
+        for (const auto& r : records_)
+            for (const auto& l : r.labels) ++counts[l];
+    }
+    return {counts.begin(), counts.end()};
 }
 
 animation::SetProvider animation_provider(AssetDatabase& db) {

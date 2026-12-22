@@ -415,6 +415,22 @@ struct EditorCamera {
     [[nodiscard]] render::Camera2D camera2d(float viewport_height) const;
 };
 
+// Assets panel search (ADR-0591): `l:name` / `label:name` terms must all be labels of the asset;
+// the remaining words, joined by single spaces, must appear in its path, type or one of its labels.
+struct AssetQuery {
+    std::vector<std::string> labels;     // normalised
+    std::vector<std::string> bad_labels; // `l:` terms that are not valid labels (match nothing)
+    std::string text;
+};
+[[nodiscard]] AssetQuery parse_asset_query(std::string_view text);
+[[nodiscard]] bool asset_matches_query(const assets::AssetRecord& r, const AssetQuery& q, std::string_view kind_label);
+
+// A saved Assets panel search: text, folder and type (kind -1 = all types).
+struct SavedAssetSearch {
+    std::string name, search, folder;
+    int kind{-1};
+};
+
 class Editor {
 public:
     [[nodiscard]] static Result<std::unique_ptr<Editor>> create(render::GpuContext& gpu, ui::UiContext& ui,
@@ -2139,6 +2155,19 @@ public:
     // Model Import Settings on the focused (or first) selected model with the other selected models
     // already ticked under "Also apply to other models" (ADR-0576). False without a model.
     bool open_model_import_settings_for_selection();
+    // Asset labels and saved searches (ADR-0591). Labels are stored in each asset's .meta.
+    [[nodiscard]] std::vector<std::pair<std::string, std::size_t>> asset_labels() const;
+    [[nodiscard]] Status set_asset_labels(const Uuid& asset, const std::vector<std::string>& labels);
+    std::size_t add_asset_label(std::span<const Uuid> assets, std::string_view label, std::string* error = nullptr);
+    std::size_t remove_asset_label(std::span<const Uuid> assets, std::string_view label);
+    void begin_edit_asset_labels(std::span<const Uuid> assets); // the Labels dialog
+    [[nodiscard]] const std::vector<Uuid>& asset_labels_targets() const noexcept { return labels_targets_; }
+    [[nodiscard]] std::vector<SavedAssetSearch> saved_asset_searches() const;
+    [[nodiscard]] Status save_asset_search(std::string_view name); // the current text, type and folder
+    bool apply_saved_asset_search(std::string_view name);
+    [[nodiscard]] Status delete_saved_asset_search(std::string_view name);
+    [[nodiscard]] const std::string& asset_filter() const noexcept { return asset_search_; }
+    [[nodiscard]] std::optional<assets::AssetKind> asset_kind_filter() const noexcept { return asset_kind_filter_; }
     [[nodiscard]] const std::vector<Uuid>& model_import_also() const noexcept { return import_model_also_; }
     void open_asset_references(const Uuid& asset); // the References window
     void begin_rename_asset(const Uuid& asset);    // the Rename Asset dialog
@@ -2729,6 +2758,10 @@ private:
     Uuid asset_anchor_;                 // start of Shift+click ranges
     std::vector<Uuid> asset_range_;     // what the last Shift+click added (replaced by the next one)
     void draw_delete_assets_dialog();
+    std::vector<Uuid> labels_targets_; // the Labels dialog's assets (ADR-0591)
+    std::string labels_input_, labels_error_;
+    void draw_asset_labels_dialog();
+    void draw_asset_labels_button();
     std::vector<Uuid> asset_visible_;   // rows the Assets panel showed last frame, in order
     std::vector<Uuid> delete_many_;     // Delete N Assets confirmation
     void click_asset(const assets::AssetRecord& r, bool right);

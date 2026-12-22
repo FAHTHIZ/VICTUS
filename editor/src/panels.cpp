@@ -2837,7 +2837,7 @@ void Editor::draw_assets() {
         const float import_w =
             ImGui::CalcTextSize(import_label).x + ImGui::GetTextLineHeight() + ImGui::GetStyle().FramePadding.x * 2 + tk::kSpace2;
         const float tools_w =
-            ImGui::GetFrameHeight() * 4 + tk::kSpace2 * 5 + import_w + (asset_grid_ ? 110 + tk::kSpace2 : 0);
+            ImGui::GetFrameHeight() * 5 + tk::kSpace2 * 6 + import_w + (asset_grid_ ? 110 + tk::kSpace2 : 0);
         const float avail = ImGui::GetContentRegionAvail().x;
         const float type_w = std::clamp(avail * 0.22f, 110.0f, 170.0f);
         (void)kit::search_input("##asset_search", "Search assets", asset_search_,
@@ -2874,6 +2874,8 @@ void Editor::draw_assets() {
             asset_grid_ = false;
         ImGui::SameLine(0, tk::kSpace2);
         if (kit::icon_button("##grid", kit::Icon::Texture, "Grid: large thumbnails", asset_grid_)) asset_grid_ = true;
+        ImGui::SameLine(0, tk::kSpace2);
+        draw_asset_labels_button(); // labels and saved searches (ADR-0591)
         ImGui::SameLine(0, tk::kSpace2);
         if (kit::icon_button("##reimport", kit::Icon::Rotate, "Reimport every asset (after changing files outside VICTUS)"))
             (void)reimport_assets();
@@ -2992,6 +2994,11 @@ void Editor::draw_assets() {
                     ImGui::SameLine(0, ui::tokens::kSpace3);
                     ImGui::SetCursorPosY(text_y);
                     ImGui::TextColored(ui::tokens::kTextDisabled, "%s", folder.c_str());
+                }
+                for (const auto& l : r.labels) { // labels as #tags after the name (ADR-0591)
+                    ImGui::SameLine(0, ui::tokens::kSpace2);
+                    ImGui::SetCursorPosY(text_y);
+                    ImGui::TextColored(ui::tokens::kAccent, "#%s", l.c_str());
                 }
             }
             ImGui::TableNextColumn();
