@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace gamut::anatomy::mimic {
@@ -372,6 +373,11 @@ constexpr SliderInfo kSliders[kSliderCount] = {
     {"ring_length", "Ring finger length", "Lengths", "cm", -0.75f, 0.75f},
     {"pinky_length", "Little finger length", "Lengths", "cm", -0.75f, 0.75f},
     {"forearm", "Forearm", "Measurements", "%", -20, 20},
+    {"upper_arm_side", "Upper arm, left minus right", "Asymmetry", "cm", -4, 4},
+    {"forearm_side", "Forearm, left minus right", "Asymmetry", "%", -10, 10},
+    {"thigh_side", "Thigh, left minus right", "Asymmetry", "cm", -5, 5},
+    {"calf_side", "Calf, left minus right", "Asymmetry", "cm", -4, 4},
+    {"hand_side", "Hand size, left minus right", "Asymmetry", "%", -8, 8},
 };
 constexpr std::size_t kFirstMeasureSlider = std::size_t(Slider::Chest);
 
@@ -578,6 +584,20 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
         if (mean > 1.0f) p.girth[std::size_t(g)] += cm / mean;
     }
     p.girth[std::size_t(Girth::Forearm)] += at(Slider::Forearm) * 0.01f;
+    // Asymmetry: half the left-minus-right difference goes to each side, in opposite directions.
+    static constexpr std::tuple<Slider, Measure, Girth> kSide[] = {
+        {Slider::UpperArmSide, Measure::UpperArm, Girth::UpperArm},
+        {Slider::ThighSide, Measure::Thigh, Girth::Thigh},
+        {Slider::CalfSide, Measure::Calf, Girth::Calf},
+    };
+    for (const auto& [sl, m, g] : kSide) {
+        const float cm = at(sl);
+        if (cm == 0.0f) continue;
+        const LocalCalibration& cal = local_calibration();
+        const float mean = measurement(cal.mean, m) * cal.gain[std::size_t(g)];
+        if (mean > 1.0f) p.girth_side[std::size_t(g)] += 0.5f * cm / mean;
+    }
+    p.girth_side[std::size_t(Girth::Forearm)] += at(Slider::ForearmSide) * 0.005f;
 
     if (any_measure) {
         const Directions& d = directions();
@@ -594,6 +614,10 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
     const float hand = std::log2(1.0f + at(Slider::HandSize) * 0.01f);
     add_prop(p, "l_hands", hand);
     add_prop(p, "r_hands", hand);
+    if (const float hs = at(Slider::HandSide); hs != 0.0f) {
+        add_prop(p, "l_hands", std::log2(1.0f + hs * 0.005f));
+        add_prop(p, "r_hands", std::log2(1.0f - hs * 0.005f));
+    }
     // MHR foot_length: +1 is about 10.2 cm shorter and lifts the ankle; ankle_height cancels the lift.
     const float foot = -at(Slider::FootLength) / 10.2f;
     add_prop(p, "foot_length", foot);
@@ -613,6 +637,7 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
 
     for (float& c : p.identity) c = std::clamp(c, -5.0f, 5.0f);
     for (float& g : p.girth) g = std::clamp(g, -0.3f, 0.5f);
+    for (float& g : p.girth_side) g = std::clamp(g, -0.2f, 0.2f);
     const auto list = proportions();
     for (std::size_t i = 0; i < kProportionCount; ++i) p.proportions[i] = std::clamp(p.proportions[i], list[i].min, list[i].max);
     return p;

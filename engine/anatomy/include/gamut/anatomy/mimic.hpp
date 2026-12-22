@@ -51,6 +51,10 @@ struct Params {
     // Local girths as a fraction of the radius (0.1 = 10 % thicker), indexed by Girth, clamped to
     // -0.3 .. 0.5. Joints do not move.
     std::array<float, kGirthCount> girth{};
+    // Left-right asymmetry per girth (Gamut): the left limb (or mound) uses girth + girth_side
+    // and the right one girth - girth_side, each clamped to -0.3 .. 0.5; girth_side itself is
+    // clamped to -0.2 .. 0.2. The neck has no sides and ignores it.
+    std::array<float, kGirthCount> girth_side{};
     // Standing height in centimetres after identity; 0 keeps the identity's natural height.
     float height_cm{0};
 
@@ -144,8 +148,10 @@ enum class Slider : std::uint8_t {
     Frame, Fullness, Muscle, Bust, Seat, TorsoDepth, Knees,
     Chest, Waist, Hips, Neck, ShoulderWidth, UpperArm, Wrist, Thigh, Calf, Ankle, ArmLength, InsideLeg, TorsoLength,
     HandSize, FootLength, ThumbLength, IndexLength, MiddleLength, RingLength, PinkyLength, Forearm,
+    // Asymmetry, left minus right: limb girths in cm (forearm in %) and hand size in %.
+    UpperArmSide, ForearmSide, ThighSide, CalfSide, HandSide,
 };
-inline constexpr std::size_t kSliderCount = 28;
+inline constexpr std::size_t kSliderCount = 33;
 struct SliderInfo {
     std::string_view name;  // "frame", "waist", "index_length", ...
     std::string_view label; // "Frame", "Waist", "Index finger length", ...
@@ -187,7 +193,8 @@ struct Preset {
 [[nodiscard]] Design random(std::uint64_t seed, float spread = 1.0f);
 
 // .gbody text, sharing the mannequin's "id value" lines: a "model mimic" line, then
-// "height", "identity.<name>", "proportion.<name>", "girth.<name>" and "slider.<name>", with
+// "height", "identity.<name>", "proportion.<name>", "girth.<name>", "girth_side.<name>" and
+// "slider.<name>", with
 // '#' comments; zero values are omitted and floats round-trip exactly.
 [[nodiscard]] std::string write_text(const Design& d);
 struct TextResult {

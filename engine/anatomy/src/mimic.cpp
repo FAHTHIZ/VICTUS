@@ -547,8 +547,16 @@ namespace {
 // effect wherever the limb clearly owns the vertex) and window(t) a window over the tape
 // measurement's span (a raised-cosine bump, or a plateau with cosine ramps). Both factors are C1, so the surface has no ledges; the cm
 // sliders calibrate the resulting gain. Both sides, joints unchanged.
-void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, std::vector<Vec3>& P,
-                  const std::array<Vec3, kLayoutJoints>& J) {
+// Params::girth for one side (0 left, 1 right, -1 unsided), with girth_side applied and clamped.
+float side_girth(const std::array<float, kGirthCount>& girth, const std::array<float, kGirthCount>& girth_side, std::size_t g,
+                 int side) {
+    const float k = std::isfinite(girth[g]) ? girth[g] : 0.0f;
+    const float s = side < 0 || !std::isfinite(girth_side[g]) ? 0.0f : std::clamp(girth_side[g], -0.2f, 0.2f);
+    return std::clamp(side == 1 ? k - s : k + s, -0.3f, 0.5f);
+}
+
+void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, const std::array<float, kGirthCount>& girth_side,
+                  std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
     struct Spec {
         const char* a;
         const char* b;
@@ -569,11 +577,11 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, s
         return x * x * (3.0f - 2.0f * x);
     };
     for (std::size_t g = 0; g < std::size(kSpecs); ++g) {
-        const float k = std::isfinite(girth[g]) ? std::clamp(girth[g], -0.3f, 0.5f) : 0.0f;
-        if (k == 0.0f) continue;
         const Spec& sp = kSpecs[g];
         const bool sided = g != std::size_t(Girth::Neck);
         for (int side = 0; side < (sided ? 2 : 1); ++side) {
+            const float k = side_girth(girth, girth_side, g, sided ? side : -1);
+            if (k == 0.0f) continue;
             const auto name = [&](const char* n) {
                 return sided ? std::string(n) + (side == 0 ? ".L" : ".R") : std::string(n);
             };
@@ -610,10 +618,11 @@ void apply_girths(const Asset& A, const std::array<float, kGirthCount>& girth, s
 // pushes forward with a little lift-and-fall and outward spread. Only the front of the torso
 // moves: vertices skinned to the arms or the neck, or behind the Chest joint, fade out smoothly.
 // Negative values push the same field back, more gently, to flatten the chest.
-void apply_bust(const Asset& A, float k, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
-    k = std::isfinite(k) ? std::clamp(k, -0.3f, 0.5f) : 0.0f;
-    if (k == 0.0f) return;
+// kside is {left, right}, already clamped (side_girth).
+void apply_bust(const Asset& A, std::array<float, 2> kside, std::vector<Vec3>& P, const std::array<Vec3, kLayoutJoints>& J) {
+    if (kside[0] == 0.0f && kside[1] == 0.0f) return;
     const Vec3 chest = J[std::size_t(layout_index("Chest"))];
+    const bool left_is_plus_x = J[std::size_t(layout_index("UpperArm.L"))].x > chest.x;
     const auto smooth = [](float x) {
         x = std::clamp(x, 0.0f, 1.0f);
         return x * x * (3.0f - 2.0f * x);
@@ -627,6 +636,8 @@ void apply_bust(const Asset& A, float k, std::vector<Vec3>& P, const std::array<
     position_normals(A, P, n);
     for (int side = 0; side < 2; ++side) {
         const float sx = side == 0 ? 1.0f : -1.0f;
+        const float k = kside[std::size_t((sx > 0.0f) == left_is_plus_x ? 0 : 1)];
+        if (k == 0.0f) continue;
         std::uint32_t ci = A.np;
         for (std::uint32_t p = 0; p < A.np; ++p) {
             const float ax = (P[p].x - chest.x) * sx;
@@ -748,8 +759,10 @@ Body generate(const Params& params) {
                 J[std::size_t(j)] = wrist + (J[std::size_t(j)] - wrist) * (1.0f + k);
         }
     }
-    apply_girths(A, params.girth, P, J);
-    apply_bust(A, params.girth[std::size_t(Girth::Bust)], P, J);
+    apply_girths(A, params.girth, params.girth_side, P, J);
+    apply_bust(A, {side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 0),
+                   side_girth(params.girth, params.girth_side, std::size_t(Girth::Bust), 1)},
+               P, J);
     float ymin = kInf, ymax = -kInf;
     for (const Vec3& p : P) {
         ymin = std::min(ymin, p.y);
