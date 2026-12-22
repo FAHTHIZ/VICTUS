@@ -15,7 +15,7 @@ namespace gamut::anatomy::mimic {
 
 namespace {
 
-constexpr std::string_view kGirthNames[kGirthCount] = {"neck", "upper_arm", "forearm", "wrist", "thigh", "calf", "ankle"};
+constexpr std::string_view kGirthNames[kGirthCount] = {"neck", "upper_arm", "forearm", "wrist", "thigh", "calf", "ankle", "bust"};
 
 struct SliderValue {
     Slider s;

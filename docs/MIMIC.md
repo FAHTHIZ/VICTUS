@@ -66,6 +66,16 @@ limb (smoothly saturated) times a window along the bone (a raised-cosine bump ov
 or for the neck a plateau with cosine ramps), so the surface stays smooth and the joints do not
 move. A girth moves its own tape by the requested amount and every other measurement by 0-1 %.
 
+`Girth::Bust` (`girth.bust` in `.gbody`) is not radial. MHR's 20 body components change bust
+projection by at most 1.7 cm over ±2σ, so Gamut adds two mounds, each centred on the body's own
+bust point (the most forward point 5-14 cm off the midline, 2-16 cm above the Chest joint). The
+profile is C1 \((1-r^2)^2\) over an ellipse scaled to the body, longer above than below. It is
+masked away from the arms, neck and back, and fades on surfaces that face down. A surface distance
+(Dijkstra on mesh edges) gates it, so skin behind a fold, such as the belly under a full bust,
+never moves through it. +0.5 (the clamp) projects about 6 cm and adds about 7 cm of chest; −0.3
+flattens about 1.8 cm. The `bust` slider drives it (+1 is about 5.4 cm) and so does the feminine
+side of `frame` (−1 is about 2.4 cm). Generation with a bust takes about 1.5 ms instead of 0.7 ms.
+
 ### Sliders, presets and Generate
 
 `mimic::Sliders` holds 28 creator sliders (`mimic::sliders()` lists name, label, group, unit and
@@ -189,7 +199,7 @@ reference") covers six proportions, including a finger segment and a hand scale.
 
 ### Unit tests
 
-`gamut_anatomy_tests` (21 MIMIC cases): topology and names; the default body passes
+`gamut_anatomy_tests` (22 MIMIC cases): topology and names; the default body passes
 `anatomy::validate` with a closed surface, is floored and has its eyes in the sockets; parity
 fixture; exact height scaling, with every joint inside the mesh for random ±2σ identities; identity
 components move the regions they name; the ARKit shapes move the right side and region and keep the
@@ -198,7 +208,7 @@ floor and the hands within 8 cm of the forearm height; the GLB carries 19,455 ve
 starter clips; proportions lengthen the bones they name, per finger and per side; extreme
 proportions stay valid, closed and skinnable; tape measurements are plausible on the scan body;
 pinned measurements solve within tolerance; measurement sliders hit their own tape with little leak;
-local girths move only their limb; length sliders lengthen what they name; body sliders at both
+local girths move only their limb; the bust projects two symmetric mounds and the arms stay put; length sliders lengthen what they name; body sliders at both
 extremes stay valid; presets and seeded Generate are valid and reproducible; `.gbody` round-trips
 every parameter; and generation and expressions stay inside their time budgets (skipped under
 sanitizers).
@@ -210,8 +220,8 @@ sanitizers).
 - `mouthClose` is approximated by MHR's lips-toward shape.
 - No pose correctives, so deep bends lose volume (visible in a squat) (M6).
 - LOD1 only (M7). The importer still builds LODs for exported GLBs.
-- `bust` is weak (about 1 cm of chest across its range) and the mean body leans male; a stronger
-  sex/bust control is still M2 work. Girths are symmetric (no per-side girth yet).
+- Girths and the bust are symmetric (no per-side control yet). The bust is a sculpted mound, not
+  MHR scan data, so it has no ptosis or volume preservation under pose (pose correctives are M6).
 - Every slider at its extreme at once leaves the plausible range: MHR's identity extremes give an
   under-chest crease and a groin bulge. Single sliders at their limits stay plausible.
 - `mimic::solve` is too slow for live dragging (about 0.6 s per solve); the sliders are the

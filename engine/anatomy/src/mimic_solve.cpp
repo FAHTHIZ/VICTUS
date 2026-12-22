@@ -465,6 +465,10 @@ Params from_sliders(const Sliders& sliders, const Params& base) {
     add(p, kFullness, full);
     add(p, kMuscle, muscle);
     add(p, kBust, at(Slider::Bust));
+    // MHR cannot shape a bust (see apply_bust): the bust slider and the feminine side of frame
+    // drive the local mounds (bust +1 about 5.4 cm of projection, frame -1 about 2.4 cm).
+    const float bust = at(Slider::Bust);
+    p.girth[std::size_t(Girth::Bust)] += (bust > 0 ? 0.45f : 0.3f) * bust + 0.2f * std::max(0.0f, -frame);
     add(p, kSeat, at(Slider::Seat));
     add(p, kDepth, at(Slider::TorsoDepth));
     add(p, kKnees, at(Slider::Knees));

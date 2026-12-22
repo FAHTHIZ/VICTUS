@@ -742,7 +742,10 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
             const float d = dist(b.positions[v], base.positions[v]);
             if (d > 1e-5f) ++moved;
             const Vec3 q = base.positions[v];
-            const bool far = g == std::size_t(mimic::Girth::Neck) ? q.y < 1.2f : g <= std::size_t(mimic::Girth::Wrist) ? q.y < 0.7f : q.y > 1.1f;
+            const bool far = g == std::size_t(mimic::Girth::Bust)  ? q.y < 0.95f || q.y > 1.45f || q.z < 0.0f
+                             : g == std::size_t(mimic::Girth::Neck) ? q.y < 1.2f
+                             : g <= std::size_t(mimic::Girth::Wrist) ? q.y < 0.7f
+                                                                     : q.y > 1.1f;
             if (far && d > 1e-5f) ++far_moved;
         }
         CHECK(moved > 50);
@@ -753,6 +756,43 @@ TEST_CASE("MIMIC: local girths are local and leave the skeleton alone") {
     mimic::Params q;
     q.girth[std::size_t(mimic::Girth::Calf)] = 0.5f;
     CHECK(mimic::generate(p).positions == mimic::generate(q).positions);
+}
+
+TEST_CASE("MIMIC: the bust control projects two symmetric mounds") {
+    const Body base = mimic::generate();
+    const Measurements m0 = measure(base);
+    mimic::Params p;
+    p.girth[std::size_t(mimic::Girth::Bust)] = 0.5f;
+    const Body b = mimic::generate(p);
+    const Measurements m = measure(b);
+    CHECK(validate(b).empty());
+    CHECK(m.chest_cm - m0.chest_cm > 4.0f);                   // MHR's identity manages about 1 cm
+    CHECK(std::fabs(m.waist_cm - m0.waist_cm) < 0.5f);
+    CHECK(std::fabs(m.upper_arm_cm - m0.upper_arm_cm) < 0.2f); // the arms are masked out
+    // The most forward point moves forward 4-7 cm, and the two sides match within 2 mm.
+    const auto front = [](const Body& body, float sx) {
+        float z = -1;
+        for (const Vec3& q : body.positions)
+            if (q.x * sx > 0.05f && q.x * sx < 0.14f && q.y > 1.19f && q.y < 1.33f) z = std::max(z, q.z);
+        return z;
+    };
+    for (float sx : {1.0f, -1.0f}) {
+        const float d = front(b, sx) - front(base, sx);
+        CHECK(d > 0.04f);
+        CHECK(d < 0.07f);
+    }
+    CHECK(std::fabs(front(b, 1.0f) - front(b, -1.0f)) < 0.002f);
+    // Negative flattens; the slider and the feminine side of frame drive it.
+    p.girth[std::size_t(mimic::Girth::Bust)] = -0.3f;
+    CHECK(front(mimic::generate(p), 1.0f) < front(base, 1.0f));
+    mimic::Sliders s;
+    s.value[mimic::slider_index("bust")] = 1;
+    CHECK(mimic::from_sliders(s).girth[std::size_t(mimic::Girth::Bust)] > 0.4f);
+    s = {};
+    s.value[mimic::slider_index("frame")] = -1;
+    CHECK(mimic::from_sliders(s).girth[std::size_t(mimic::Girth::Bust)] > 0.1f);
+    s.value[mimic::slider_index("frame")] = 1;
+    CHECK(mimic::from_sliders(s).girth[std::size_t(mimic::Girth::Bust)] == 0.0f);
 }
 
 TEST_CASE("MIMIC: length sliders are positive-is-longer in centimetres") {
