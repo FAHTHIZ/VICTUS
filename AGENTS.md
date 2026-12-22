@@ -1,8 +1,8 @@
 # Gamut agent instructions
 
-## Immediate adoption-focused mission
+## Temporary urgent mission handoff
 
-**If `AGENT_MISSION.md` exists, read it in full before doing any other work.** It is a one-time instruction for the current agent session. After reading and understanding it, delete `AGENT_MISSION.md` in your first implementation commit, then continue the mission. Do not stop after deleting the note.
+**If `AGENT_MISSION.md` exists, every active agent session must immediately sync the latest `main`, read that file in full, and acknowledge it in `AGENT_MISSION_ACKS.md` before doing unrelated work.** The coordinator must notify every active session through the available orchestration controls and reconcile acknowledgements against the active-session list. Do not delete the mission after only one session reads it. Delete `AGENT_MISSION.md`, `AGENT_MISSION_ACKS.md`, and this temporary hook only after every active session has acknowledged and the first real Kaggle NVIDIA T4 workload is verified running, as directed by the mission. If sessions cannot be enumerated or notified, leave the mission in place and report the limitation.
 
 The durable priority is adoption, not feature count: continuously identify and close the highest-impact gaps that prevent serious developers from building complete, complex and visually demanding games with Gamut. Inspect the actual engine and workflows, implement integrated vertical slices, validate them with meaningful tests and real hardware where required, update limitations honestly, and commit/push focused work to `main`. Reassess and repeat; do not wait for another user prompt after finishing one task. Never overstate maturity or claim production readiness without evidence.
 
