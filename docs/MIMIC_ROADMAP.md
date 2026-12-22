@@ -341,3 +341,6 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   and an iris/sclera map; `write_glb` embeds PNG textures; `gamut body --textures/--look`;
   `mimic_look` textured review renderer. 40 anatomy cases, 833,072 assertions green. Next: teeth,
   gum, tongue and socket maps, then M3 lashes/tear line.
+- 2026-12-23: M5 part 2: teeth, gum (+ normal), tongue (+ normal) and cavity maps; the cavity's
+  UVs follow rim and depth. Ten textures per baked body. 40 anatomy cases green. Open in M5: lash
+  material (needs the lashes, M3) and KHR material extensions in the export.

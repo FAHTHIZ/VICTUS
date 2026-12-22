@@ -293,8 +293,9 @@ sanitizers).
 - The mouth is checked at full expression weights. Blends of `jawOpen` with lip shapes (for
   example `jawOpen` + `mouthClose`) are not re-conformed, so the lower lip can pass into the lower
   gum by a few millimetres. Teeth have no wear, gaps or individual variation.
-- Skin and eye textures are procedural (`mimic::bake_materials`, ADR-0613); teeth, gums, tongue
-  and the socket are still flat colours, and the brows are painted into the skin map. Lids are conformed to the eye at full expression weights, but
+- Skin and eye textures are procedural (`mimic::bake_materials`, ADR-0613); so are the teeth,
+  gums, tongue and mouth cavity. The socket is a flat colour, and the brows are painted into the
+  skin map. Lids are conformed to the eye at full expression weights, but
   blends of several expressions are not re-checked. Identities with a low lower lid (scleral show)
   keep up to about 3 mm between the lower lid and the eye, which shows more of the pink socket.
 - `mouthClose` is approximated by MHR's lips-toward shape.
@@ -307,6 +308,6 @@ sanitizers).
 - `mimic::solve` drags live for a few pins (under 20 ms per step), but many far-off pins take up to
   about 0.2 s. The sliders (a few microseconds) stay the fastest path.
 - Without `--textures`, exported MIMIC GLBs have no textures, so character-check reports two
-  warnings for each of the twelve materials; with it, the skin and eye materials are textured and
-  the mouth and socket materials still warn.
+  warnings for each of the twelve materials; with it, the skin, eye and mouth materials are
+  textured, and the socket, pupil, cornea and the parts without normal maps still warn.
 - Selectable in `gamut body --model mimic`, not yet in the Character Creator (M8).

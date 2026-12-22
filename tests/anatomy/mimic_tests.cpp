@@ -1369,7 +1369,7 @@ TEST_CASE("MIMIC: baked materials texture the skin and eyes and embed in the GLB
     CHECK_FALSE(mimic::bake_materials(mannequin, {}, small));
 
     REQUIRE(mimic::bake_materials(b, {}, small));
-    REQUIRE(b.textures.size() == 4);
+    REQUIRE(b.textures.size() == 10);
     for (const Texture& t : b.textures) CHECK(t.rgba.size() == std::size_t(t.width) * t.height * 4);
     CHECK(b.textures[0].width == 512);
     CHECK(b.textures[3].width == 128);
@@ -1472,7 +1472,7 @@ TEST_CASE("MIMIC: baked materials texture the skin and eyes and embed in the GLB
     REQUIRE(doc);
     const json::Value* images = doc->find("images");
     REQUIRE(images);
-    REQUIRE(images->as_array().size() == 4);
+    REQUIRE(images->as_array().size() == 10);
     const std::uint8_t* bin = glb.data() + 20 + jl + 8;
     const json::Value* views = doc->find("bufferViews");
     REQUIRE(views);
@@ -1482,7 +1482,7 @@ TEST_CASE("MIMIC: baked materials texture the skin and eyes and embed in the GLB
         CHECK(std::memcmp(bin + off, "\x89PNG", 4) == 0);
     }
     REQUIRE(doc->find("textures"));
-    CHECK(doc->find("textures")->as_array().size() == 4);
+    CHECK(doc->find("textures")->as_array().size() == 10);
     const json::Value& m0 = doc->find("materials")->as_array()[0];
     const json::Value* pbr = m0.find("pbrMetallicRoughness");
     REQUIRE(pbr);

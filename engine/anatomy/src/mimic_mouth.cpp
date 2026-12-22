@@ -593,6 +593,12 @@ void mimic_add_mouth(Body& body, const MouthRim& R) {
     std::array<std::uint8_t, 4> hj{std::uint8_t(head), 0, 0, 0}, jj{std::uint8_t(jaw), 0, 0, 0};
     const std::array<float, 4> one{1, 0, 0, 0};
     const std::uint32_t pole = add(F.world(pole_local), Vec3{0, 0, 1}, hj, one);
+    // The cavity's UVs run around the rim (u) and inward by ring (v = 0 at the lips, 1 at the
+    // pole), so its material can darken with depth (ADR-0613).
+    for (int r = 0; r < kBagRings; ++r)
+        for (std::size_t i = 0; i < n; ++i)
+            body.uvs[b0 + std::uint32_t(r) * std::uint32_t(n) + std::uint32_t(i)] = {float(i) / float(n), float(r + 1) / float(kBagRings + 1)};
+    body.uvs[pole] = {0.5f, 1.0f};
     const auto ring = [&](int r, std::size_t i) { return r < 0 ? R.rim[i % n] : b0 + std::uint32_t(r) * std::uint32_t(n) + std::uint32_t(i % n); };
     for (int r = -1; r + 1 < kBagRings; ++r)
         for (std::size_t i = 0; i < n; ++i) {
