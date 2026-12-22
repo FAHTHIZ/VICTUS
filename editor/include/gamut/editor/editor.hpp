@@ -645,6 +645,13 @@ public:
     [[nodiscard]] bool animation_previewing() const noexcept { return anim_backup_.has_value(); }
     [[nodiscard]] scene::Entity animation_preview_target();
     void set_animation_preview_paused(bool paused) noexcept { anim_preview_paused_ = paused; }
+    // Clip scrubbing (ADR-0607): an Animation preview that poses one clip outside the controller,
+    // paused at `time` seconds. `clip` empty keeps the Animator's clip (else the first one). False
+    // without clips, an Animator or while playing. The Animator and pose are restored when the
+    // preview ends.
+    bool begin_clip_scrub(scene::Entity e, std::string_view clip = {});
+    bool scrub_clip(std::string_view clip, float time);
+    [[nodiscard]] bool clip_scrubbing() const noexcept { return anim_backup_.has_value() && anim_backup_->target == clip_scrub_for_; }
     // The system the Animation window reads: the play session's, else the edit preview's (or null).
     [[nodiscard]] animation::AnimationSystem* animation_inspected();
     bool set_animation_parameter(scene::Entity e, std::string_view name, float value);
@@ -3120,6 +3127,7 @@ private:
     std::optional<AnimBackup> anim_backup_;
     std::unique_ptr<animation::AnimationSystem> edit_animation_; // edit-mode preview of one Animator
     bool anim_preview_paused_{false};
+    Uuid clip_scrub_for_; // the Animator being scrubbed (ADR-0607)
     bool show_animation_{false};
     void draw_controller_editor(scene::Entity e, const std::string& path);
     void draw_animation_inspect(scene::Entity e);

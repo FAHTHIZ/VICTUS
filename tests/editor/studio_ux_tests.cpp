@@ -4027,6 +4027,68 @@ TEST_CASE("studio controller editor: edit the robot's .vanim, undo, refuse inval
     CHECK(s.world().get<animation::AnimatorComponent>(robot)->controller.empty());
 }
 
+TEST_CASE("studio animation: scrub one clip on the selected character and restore it (ADR-0607)") {
+    GAMUT_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    REQUIRE(h.ed->create_project(h.dir / "ClipScrub", "ClipScrub", "3d").ok());
+    h.frames(2);
+    scene::Scene& s = h.ed->edit_scene();
+    const scene::Entity robot = s.find_by_name("Robot");
+    REQUIRE_FALSE(robot.is_null());
+    const animation::AnimatorComponent before = *s.world().get<animation::AnimatorComponent>(robot);
+    REQUIRE_FALSE(before.controller.empty());
+    h.ed->select(robot);
+    h.ed->set_show_animation(true);
+    CHECK_FALSE(h.ed->begin_clip_scrub(robot, "No Such Clip"));
+    CHECK_FALSE(h.ed->animation_previewing());
+
+    REQUIRE(h.ed->begin_clip_scrub(robot, "Walk"));
+    CHECK(h.ed->clip_scrubbing());
+    auto* live = s.world().get<animation::AnimatorComponent>(robot);
+    CHECK(live->controller.empty());
+    CHECK(live->clip == "Walk");
+    h.frames(2); // the panel draws the scrub controls
+    CHECK(live->time == doctest::Approx(0.0f)); // paused
+
+    // Two different times give two different poses of some bone.
+    auto pose = [&] {
+        std::vector<math::Quat> out;
+        s.world().each<scene::Transform>([&](ecs::Entity, const scene::Transform& t) { out.push_back(t.rotation); });
+        return out;
+    };
+    REQUIRE(h.ed->scrub_clip("", 0.1f));
+    const auto a0 = pose();
+    REQUIRE(h.ed->scrub_clip("", 0.5f));
+    const auto a1 = pose();
+    CHECK(live->time == doctest::Approx(0.5f));
+    REQUIRE(a0.size() == a1.size());
+    bool moved = false;
+    for (std::size_t i = 0; i < a0.size(); ++i)
+        moved = moved || std::abs(a0[i].x - a1[i].x) + std::abs(a0[i].y - a1[i].y) + std::abs(a0[i].z - a1[i].z) > 1e-3f;
+    CHECK(moved);
+    REQUIRE(h.ed->scrub_clip("", 0.1f));
+    const auto a2 = pose();
+    bool same = true;
+    for (std::size_t i = 0; i < a0.size(); ++i) same = same && std::abs(a0[i].x - a2[i].x) + std::abs(a0[i].w - a2[i].w) < 1e-4f;
+    CHECK(same); // scrubbing back gives the same pose
+
+    REQUIRE(h.ed->scrub_clip("", 1e6f)); // clamped to the clip's length
+    CHECK(live->time > 0.5f);
+    CHECK(live->time < 100.0f);
+    CHECK(h.ed->scrub_clip("Idle", 0.0f)); // switch clips
+    CHECK(live->clip == "Idle");
+    CHECK_FALSE(h.ed->scrub_clip("No Such Clip", 0.0f));
+    h.frames(2);
+
+    h.ed->end_animation_preview();
+    CHECK_FALSE(h.ed->clip_scrubbing());
+    const auto* restored = s.world().get<animation::AnimatorComponent>(robot);
+    CHECK(restored->controller == before.controller);
+    CHECK(restored->clip == before.clip);
+    CHECK_FALSE(h.ed->dirty());
+}
+
 TEST_CASE("studio controller editor: the Events section adds, moves and deletes clip markers and saves them (ADR-0579)") {
     GAMUT_REQUIRE_GPU_OR_SKIP();
     Studio h;

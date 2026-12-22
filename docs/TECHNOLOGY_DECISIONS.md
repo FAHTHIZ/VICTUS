@@ -6604,3 +6604,30 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 - The Character Creator gains a Face slider group, a Face view and an Expression picker in its live preview.
 
 **Consequences:** Generating a body still takes about 4.6 ms. The 43 shapes take about 11 ms to make and add roughly 400 KB to a saved GLB. The template has no eyeballs, lids, mouth opening or tongue, so the eye-look shapes and tongueOut are not made. eyeBlink fills the eye socket instead of closing a lid, and jawOpen stretches the closed mouth instead of parting the lips. With about 7 mm between vertices on the face, the features are smooth and stylised, with no nostrils, lip edges or creases. Replacing the head with a denser template that has a mouth cavity and eyes is the next step for realistic faces.
+### ADR-0607: Scrub a single clip in Studio
+
+**Status:** Accepted (2026-12-22). Audit A4.
+
+**Context:** The Animation window's Preview ran the whole controller, so checking one clip at a given frame (a foot contact, an event marker) meant building a controller state for it.
+
+**Decision:**
+- Scrubbing reuses the Animation preview (ADR-0488 restore path): `Editor::begin_clip_scrub(entity, clip)` starts a preview, clears the live Animator's controller, sets the clip, pauses at time 0 and gives the preview a fresh `AnimationSystem` so no controller state carries over.
+- `Editor::scrub_clip(clip, time)` switches clips (only names the model has) and poses the clip at `time`, clamped to its length. Paused Animators sample at their time, so no animation code changed.
+- The panel shows a clip picker, a time slider with the frame at 30 fps, frame step and jump buttons, Play/Pause with speed -2..2 and Loop, and End Clip Preview, which restores the controller, clip and transforms. The scene is never marked dirty.
+
+**Consequences:** Scrubbing poses one clip on the whole skeleton; controller layers and transitions do not run while scrubbing. Frame numbers assume 30 fps whatever the source file's rate.
+
+### ADR-0608: Git LFS file locks in Studio and the CLI
+
+**Status:** Accepted (2026-12-22). Audit V4.
+
+**Context:** Scenes and JSON assets merge (ADR-0578), but textures, models and audio do not: two people editing the same file means one loses their work. Git LFS already has a lock API on GitHub, GitLab, Gitea and Bitbucket.
+
+**Decision:**
+- Run the `git lfs` program like the rest of version control (ADR-0580): `git lfs locks --verify --json` (falls back to `git lfs locks --json` without push access), `git lfs lock --json -- <path>` and `git lfs unlock [--force] -- <path>`, at the repository's top level with a timeout. Credentials stay with git.
+- `project::parse_lfs_locks` reads both JSON shapes into `VcsLock {id, path, owner, locked_at, ours}` sorted by path; paths that are empty, absolute, start with `-`, contain `..`, backslashes or newlines are refused before git runs.
+- Studio's Version Control panel gets a File Locks section (list, Lock Selected File, lock a typed path, Unlock, Force Unlock with confirmation) whose server calls run on a worker thread; changed files locked by someone else show their owner in amber.
+- `gamut lock <project> [path] [--unlock] [--force] [--json]`.
+
+**Consequences:** Nothing is made read-only (`lockable` attributes are left to teams that want them), so a lock is a shared signal rather than enforcement. Tests cover parsing and refusals; the server round trip was checked by hand against a local LFS lock server, not in CI.
+

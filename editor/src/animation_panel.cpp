@@ -2,7 +2,8 @@
 // Animation window (View > Animation): the selected Animator's controller (.vanim, ADR-0068) —
 // current state, cross-fade, clip weights and parameter controls. During play it shows and drives
 // the live session; while editing, Preview runs the controller on the selected character in place
-// and restores its transforms when the preview ends (never saved, autosaved or played).
+// and restores its transforms when the preview ends (never saved, autosaved or played). "Scrub a
+// Clip" (ADR-0607) is the same preview with the controller set aside: one clip posed at any time.
 #include "gamut/editor/editor.hpp"
 
 #include <imgui.h>
@@ -84,6 +85,7 @@ bool Editor::begin_animation_preview(Entity e) {
 }
 
 void Editor::end_animation_preview() {
+    clip_scrub_for_ = {};
     if (!anim_backup_) {
         edit_animation_.reset();
         return;
@@ -112,6 +114,52 @@ void Editor::update_animation_preview(float dt) {
         return;
     }
     (void)edit_animation_->update_entity(edit_scene(), e, anim_preview_paused_ ? 0.0f : dt);
+}
+
+bool Editor::begin_clip_scrub(Entity e, std::string_view clip) {
+    if (!begin_animation_preview(e)) return false;
+    Scene& s = edit_scene();
+    auto* live = s.world().get<animation::AnimatorComponent>(e);
+    const std::vector<std::string> names = edit_animation_->clips(s, e);
+    if (!live || names.empty() || (!clip.empty() && std::find(names.begin(), names.end(), clip) == names.end())) {
+        end_animation_preview();
+        return false;
+    }
+    live->controller.clear();
+    if (!clip.empty()) live->clip = std::string(clip);
+    else if (std::find(names.begin(), names.end(), live->clip) == names.end()) live->clip = names.front();
+    live->time = 0.0f;
+    live->playing = false;
+    live->crossfade = 0.0f;
+    live->speed = 1.0f;
+    // A fresh system: the controller this Animator ran is not carried into clip mode.
+    edit_animation_ = std::make_unique<animation::AnimationSystem>(animation::AnimationSettings{
+        .provider = db_ ? assets::animation_provider(*db_) : animation::SetProvider{},
+        .controllers = db_ ? animation::directory_loader(db_->assets_dir()) : animation::ControllerLoader{},
+    });
+    (void)edit_animation_->update_entity(s, e, 0.0f);
+    clip_scrub_for_ = s.uuid(e);
+    return true;
+}
+
+bool Editor::scrub_clip(std::string_view clip, float time) {
+    if (!clip_scrubbing() || !edit_animation_) return false;
+    Scene& s = edit_scene();
+    const Entity e = animation_preview_target();
+    auto* live = e.is_null() ? nullptr : s.world().get<animation::AnimatorComponent>(e);
+    if (!live) return false;
+    if (!clip.empty() && clip != live->clip) {
+        const std::vector<std::string> names = edit_animation_->clips(s, e);
+        if (std::find(names.begin(), names.end(), clip) == names.end()) return false;
+        live->clip = std::string(clip);
+        live->time = 0.0f;
+        (void)edit_animation_->update_entity(s, e, 0.0f); // switch clips so the duration is the new one's
+    }
+    const float duration = std::max(edit_animation_->status(s, e).duration, 0.0f);
+    // Just short of the end: a looping clip sampled at exactly its length wraps to frame 0.
+    live->time = std::clamp(time, 0.0f, std::max(duration - 1e-4f, 0.0f));
+    live->playing = false;
+    return edit_animation_->update_entity(s, e, 0.0f);
 }
 
 bool Editor::set_animation_parameter(Entity e, std::string_view name, float value) {
@@ -179,6 +227,76 @@ void Editor::draw_animation_panel() {
     }
     const Name* nm = s.world().get<Name>(e);
     ImGui::Text("%s", nm ? nm->value.c_str() : "(entity)");
+    // Clip scrubbing (ADR-0607): one clip on this character, paused at any time, outside the
+    // controller. It is an Animation preview, so the pose and the Animator are restored after.
+    if (!play_scene_ && !clip_scrubbing()) {
+        if (ImGui::Button("Scrub a Clip") && !begin_clip_scrub(e)) notify("This character's model has no animation clips", true);
+        ImGui::SameLine();
+        ImGui::TextDisabled("pose one clip at any frame; restored afterwards");
+    }
+    if (clip_scrubbing() && !play_scene_) {
+        auto* live = s.world().get<animation::AnimatorComponent>(e);
+        if (live && edit_animation_) {
+            bool repose = false;
+            const std::vector<std::string> names = edit_animation_->clips(s, e);
+            if (ImGui::BeginCombo("Clip", live->clip.c_str())) {
+                for (const std::string& n : names)
+                    if (ImGui::Selectable(n.c_str(), n == live->clip)) {
+                        live->clip = n;
+                        live->time = 0.0f;
+                        repose = true;
+                    }
+                ImGui::EndCombo();
+            }
+            animation::AnimatorStatus st = edit_animation_->status(s, e);
+            const float duration = std::max(st.duration, 0.0f);
+            float t = live->time;
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderFloat("##scrub", &t, 0.0f, std::max(duration, 1e-3f),
+                                   std::format("{:.2f} / {:.2f} s  (frame {})", t, duration, static_cast<int>(t * 30.0f + 0.5f)).c_str())) {
+                (void)scrub_clip("", t);
+            }
+            if (ImGui::Button("|<")) {
+                live->time = 0.0f;
+                live->playing = false;
+                repose = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("<")) {
+                (void)scrub_clip("", live->time - 1.0f / 30.0f);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Back one frame (1/30 s)");
+            ImGui::SameLine();
+            if (ImGui::Button(live->playing ? "Pause" : "Play")) {
+                live->playing = !live->playing;
+                if (live->playing && !live->loop && live->time >= duration - 1e-3f) live->time = 0.0f;
+                repose = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(">")) {
+                (void)scrub_clip("", live->time + 1.0f / 30.0f);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Forward one frame (1/30 s)");
+            ImGui::SameLine();
+            if (ImGui::Button(">|")) {
+                (void)scrub_clip("", duration);
+            }
+            ImGui::SameLine();
+            ImGui::Checkbox("Loop", &live->loop);
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("Speed", &live->speed, -2.0f, 2.0f, "%.2fx");
+            ImGui::SameLine();
+            if (ImGui::Button("End Clip Preview")) {
+                end_animation_preview();
+                ImGui::End();
+                return;
+            }
+            if (repose) (void)edit_animation_->update_entity(s, e, 0.0f);
+            ImGui::TextDisabled("%u of %u bones animated", st.animated_nodes, st.bound_nodes);
+            ImGui::End();
+            return;
+        }
+    }
     if (a->controller.empty()) {
         ImGui::TextDisabled("No controller: set the Animator's controller to a .vanim asset");
         ImGui::TextDisabled("(drag one from the Assets panel onto the field), or make one:");

@@ -95,4 +95,31 @@ struct VcsStatus {
 // among `paths`. Destructive: Studio asks first.
 [[nodiscard]] Status vcs_discard(const fs::Path& root, const std::vector<std::string>& paths);
 
+// ---- Git LFS file locks for binary assets (ADR-0608) -----------------------------------------
+// `git lfs lock` tells everyone sharing the remote that you are editing a file nobody can merge
+// (textures, models, audio). Locks live on the LFS server (GitHub, GitLab, Gitea...), not in git.
+
+struct VcsLock {
+    std::string id;
+    std::string path;  // repository-relative, forward slashes
+    std::string owner; // the server's name for whoever holds it
+    std::string locked_at; // RFC 3339 as the server sent it
+    bool ours{false};  // held by the current user (from `git lfs locks --verify`)
+};
+
+// Parses `git lfs locks --json` (an array) or `--verify --json` ({"ours":[...],"theirs":[...]}).
+// Malformed text gives an empty list.
+[[nodiscard]] std::vector<VcsLock> parse_lfs_locks(std::string_view json_text);
+// True when `git lfs` is installed (`git lfs version` runs).
+[[nodiscard]] bool lfs_available(const fs::Path& root);
+// Every lock on the remote, `ours` filled in. NotFound without git-lfs; IoError with the server's
+// message when the remote has no lock API or cannot be reached.
+[[nodiscard]] Result<std::vector<VcsLock>> vcs_locks(const fs::Path& root, int timeout_ms = 30000);
+// Locks or unlocks one repository-relative path. `force` unlocks someone else's lock (the server
+// decides whether you may). Refuses empty paths, leading '-' and "..".
+[[nodiscard]] Result<VcsLock> vcs_lock(const fs::Path& root, std::string_view path, int timeout_ms = 30000);
+[[nodiscard]] Status vcs_unlock(const fs::Path& root, std::string_view path, bool force = false, int timeout_ms = 30000);
+// The lock on `path` in `locks`, or nullptr.
+[[nodiscard]] const VcsLock* find_lock(const std::vector<VcsLock>& locks, std::string_view path) noexcept;
+
 } // namespace gamut::project
