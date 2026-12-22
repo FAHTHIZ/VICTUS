@@ -120,7 +120,8 @@ std::string pose_clip_name(std::string_view id) {
 }
 
 std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std::span<const std::uint8_t> clips_from,
-                                    math::Vec3 base_color, bool pose_clips, std::string_view display_pose) {
+                                    math::Vec3 base_color, bool pose_clips, std::string_view display_pose,
+                                    bool face_shapes) {
     Writer w;
     std::optional<Pose> shown;
     if (!display_pose.empty()) shown = pose(body.joints, display_pose);
@@ -358,11 +359,60 @@ std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name, std
     prim.set("attributes", std::move(attrs));
     prim.set("indices", ia);
     prim.set("material", 0);
+    // Face expressions as sparse morph targets (only the moved vertices are stored).
+    Value target_names = Value::array(), target_weights = Value::array();
+    if (face_shapes) {
+        const std::vector<Expression> shapes = expressions(body);
+        Value targets = Value::array();
+        const auto sparse = [&](const std::vector<std::uint32_t>& idx, const std::vector<math::Vec3>& d, bool bounds) {
+            const int iv = w.view(idx.data(), idx.size() * 4);
+            const int dv = w.view(d.data(), d.size() * 12);
+            Value a = Value::object();
+            a.set("componentType", 5126);
+            a.set("count", std::uint64_t(nv));
+            a.set("type", "VEC3");
+            Value sp = Value::object(), si = Value::object(), sv = Value::object();
+            sp.set("count", std::uint64_t(idx.size()));
+            si.set("bufferView", iv);
+            si.set("componentType", 5125);
+            sv.set("bufferView", dv);
+            sp.set("indices", std::move(si));
+            sp.set("values", std::move(sv));
+            a.set("sparse", std::move(sp));
+            if (bounds) { // glTF requires min/max on POSITION; untouched vertices count as 0
+                math::Vec3 l{0, 0, 0}, h{0, 0, 0};
+                for (const auto& x : d) {
+                    l = math::min(l, x);
+                    h = math::max(h, x);
+                }
+                a.set("min", vec({l.x, l.y, l.z}));
+                a.set("max", vec({h.x, h.y, h.z}));
+            }
+            w.accessors.push(std::move(a));
+            return int(w.accessors.size() - 1);
+        };
+        for (const Expression& e : shapes) {
+            if (e.indices.empty()) continue;
+            Value t = Value::object();
+            t.set("POSITION", sparse(e.indices, e.position_deltas, true));
+            if (e.normal_deltas.size() == e.indices.size()) t.set("NORMAL", sparse(e.indices, e.normal_deltas, false));
+            targets.push(std::move(t));
+            target_names.push(std::string(e.name));
+            target_weights.push(0.0);
+        }
+        if (targets.size()) prim.set("targets", std::move(targets));
+    }
     Value prims = Value::array();
     prims.push(std::move(prim));
     Value mesh = Value::object();
     mesh.set("name", base + "_Body");
     mesh.set("primitives", std::move(prims));
+    if (target_names.size()) {
+        mesh.set("weights", std::move(target_weights));
+        Value extras = Value::object();
+        extras.set("targetNames", std::move(target_names)); // read by cgltf, Blender and Gamut's importer
+        mesh.set("extras", std::move(extras));
+    }
     Value meshes = Value::array();
     meshes.push(std::move(mesh));
     doc.set("meshes", std::move(meshes));

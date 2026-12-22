@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gamut Anatomy face (ADR-0606): sculpted features and ARKit-named expression shapes.
+//
+// Everything is a smooth field over face coordinates (u across, v up, both in face heights; see
+// face_internal.hpp), so it fits every body, keeps UV seams closed (twins share u, v and
+// position) and costs one pass over the ~2k head-front vertices. Features move vertices along
+// the direction from the head centre; expressions are offsets in body space.
+#include "gamut/anatomy/anatomy.hpp"
+#include "face_internal.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace gamut::anatomy {
+
+using math::Vec3;
+
+namespace {
+
+inline float gauss(float u, float v, float cu, float cv, float su, float sv) {
+    const float a = (u - cu) / su, b = (v - cv) / sv;
+    return std::exp(-0.5f * (a * a + b * b));
+}
+inline float smoothstep(float e0, float e1, float x) {
+    const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// Slider -> multiplier on a feature's base strength.
+inline float k(float slider, float range) { return 1.0f + range * slider; }
+
+struct Feature {
+    float mouth_width, nose_tip_v;
+};
+Feature feature_layout(const BodyParams& p) {
+    return {k(p.mouth_width, 0.25f), 0.32f - 0.04f * p.nose_length};
+}
+
+// Height of the feature field (in face heights) at (u, v): positive raises the surface.
+float feature_height(const BodyParams& p, float u, float v) {
+    const float au = std::fabs(u);
+    const Feature f = feature_layout(p);
+    float d = 0;
+    d += -0.044f * k(p.eye_depth, 0.6f) * gauss(au, v, 0.16f, 0.50f, 0.075f, 0.05f);  // eye sockets
+    d += 0.018f * k(p.brow_ridge, 0.8f) * gauss(au, v, 0.15f, 0.605f, 0.11f, 0.03f); // brow ridge
+    // Nose: a dorsum rising from the bridge to the tip, with the wings (alae) beside the tip.
+    const float tip = f.nose_tip_v;
+    const float t = std::clamp((0.56f - v) / (0.56f - tip), 0.0f, 1.0f);
+    const float nw = k(p.nose_width, 0.35f);
+    const float w = (0.028f + 0.022f * t) * nw;
+    float amp = 0.010f * k(p.nose_bridge, 0.8f) + 0.066f * std::pow(t, 1.8f) * k(p.nose_bridge, 0.3f);
+    if (v < tip) amp *= std::exp(-0.5f * ((v - tip) / 0.022f) * ((v - tip) / 0.022f));
+    if (v > 0.56f) amp *= std::exp(-0.5f * ((v - 0.56f) / 0.03f) * ((v - 0.56f) / 0.03f));
+    d += amp * std::exp(-0.5f * (u / w) * (u / w));
+    d += 0.022f * gauss(au, v, 0.062f * nw, tip - 0.01f, 0.03f, 0.025f);
+    d += 0.016f * k(p.cheekbones, 0.8f) * gauss(au, v, 0.26f, 0.42f, 0.085f, 0.055f);
+    // Mouth: a forward muzzle, both lips, the lip line, its corners and the groove under the lip.
+    const float mw = f.mouth_width, lips = k(p.lip_fullness, 0.7f);
+    d += 0.040f * gauss(au, v, 0, 0.17f, 0.17f, 0.09f);
+    d += 0.020f * lips * gauss(au, v, 0, 0.215f, 0.10f * mw, 0.024f);
+    d += 0.022f * lips * gauss(au, v, 0, 0.163f, 0.085f * mw, 0.022f);
+    d += -0.014f * gauss(au, v, 0, 0.19f, 0.115f * mw, 0.009f);
+    d += -0.010f * gauss(au, v, 0.12f * mw, 0.19f, 0.02f, 0.02f);
+    d += -0.009f * gauss(au, v, 0, 0.118f, 0.07f, 0.014f);
+    d += 0.034f * k(p.chin, 0.8f) * gauss(au, v, 0, 0.05f, 0.08f, 0.04f);
+    d += -0.010f * gauss(au, v, 0.40f, 0.56f, 0.06f, 0.07f); // temples
+    return d;
+}
+
+// ---- expressions ----------------------------------------------------------------------------
+
+constexpr std::array<std::string_view, 43> kNames = {
+    "browDownLeft",      "browDownRight",      "browInnerUp",      "browOuterUpLeft",   "browOuterUpRight",
+    "cheekPuff",         "cheekSquintLeft",    "cheekSquintRight", "eyeBlinkLeft",      "eyeBlinkRight",
+    "eyeSquintLeft",     "eyeSquintRight",     "eyeWideLeft",      "eyeWideRight",      "jawForward",
+    "jawLeft",           "jawOpen",            "jawRight",         "mouthClose",        "mouthDimpleLeft",
+    "mouthDimpleRight",  "mouthFrownLeft",     "mouthFrownRight",  "mouthFunnel",       "mouthLeft",
+    "mouthLowerDownLeft", "mouthLowerDownRight", "mouthPressLeft",  "mouthPressRight",   "mouthPucker",
+    "mouthRight",        "mouthRollLower",     "mouthRollUpper",   "mouthShrugLower",   "mouthShrugUpper",
+    "mouthSmileLeft",    "mouthSmileRight",    "mouthStretchLeft", "mouthStretchRight", "mouthUpperUpLeft",
+    "mouthUpperUpRight", "noseSneerLeft",      "noseSneerRight",
+};
+
+struct Point {
+    float u, v, au, mask;
+    Vec3 p, radial; // rest position, unit direction from the head centre
+};
+
+struct Rig {
+    detail::BodyFace face;
+    float mw;
+    Vec3 pivot; // jaw hinge
+};
+
+// Lower face that moves with the jaw (lower lip, chin, under the chin).
+float jaw_weight(const Point& q) {
+    return (1.0f - smoothstep(0.165f, 0.205f, q.v)) * (1.0f - smoothstep(0.30f, 0.45f, q.au));
+}
+float upper_lip(const Rig& r, const Point& q) { return gauss(q.au, q.v, 0, 0.215f, 0.11f * r.mw, 0.028f); }
+float lower_lip(const Rig& r, const Point& q) { return gauss(q.au, q.v, 0, 0.163f, 0.10f * r.mw, 0.026f); }
+float lips(const Rig& r, const Point& q) { return std::max(upper_lip(r, q), lower_lip(r, q)); }
+// side = +1 for the character's left (+X), -1 for the right.
+float corner(const Rig& r, const Point& q, float side) {
+    return gauss(q.u * side, q.v, 0.115f * r.mw, 0.19f, 0.04f, 0.035f);
+}
+float half(const Point& q, float side) { return smoothstep(-0.06f, 0.06f, q.u * side); }
+
+Vec3 jaw_open(const Rig& r, const Point& q) {
+    const float w = jaw_weight(q);
+    if (w <= 0) return {0, 0, 0};
+    constexpr float kAngle = 0.24f;
+    const Vec3 d = q.p - r.pivot;
+    const float c = std::cos(kAngle), s = std::sin(kAngle);
+    const Vec3 rot{d.x, d.y * c - d.z * s, d.y * s + d.z * c};
+    return (rot - d) * w;
+}
+
+// Offset of `q` for shape `i` (metres).
+Vec3 shape(int i, const Rig& r, const Point& q) {
+    const float h = r.face.h;
+    const auto V = [h](float x, float y, float z) { return Vec3{x * h, y * h, z * h}; };
+    const float L = 1.0f, R = -1.0f;
+    const std::string_view n = kNames[std::size_t(i)];
+    const float side = n.ends_with("Left") ? L : R;
+    if (n.starts_with("browDown")) {
+        const float g = gauss(q.u * side, q.v, 0.13f, 0.61f, 0.10f, 0.05f);
+        return V(-0.010f * side, -0.022f, 0.004f) * g;
+    }
+    if (n == "browInnerUp") return V(0, 0.026f, 0) * gauss(q.au, q.v, 0.06f, 0.61f, 0.06f, 0.05f);
+    if (n.starts_with("browOuterUp")) return V(0, 0.024f, 0) * gauss(q.u * side, q.v, 0.21f, 0.61f, 0.07f, 0.05f);
+    if (n == "cheekPuff") return q.radial * (0.035f * h * gauss(q.au, q.v, 0.20f, 0.24f, 0.10f, 0.09f));
+    if (n.starts_with("cheekSquint")) return V(0, 0.018f, 0.004f) * gauss(q.u * side, q.v, 0.22f, 0.38f, 0.08f, 0.06f);
+    if (n.starts_with("eyeBlink")) // no lids: the socket fills in
+        return q.radial * (0.030f * h * gauss(q.u * side, q.v, 0.16f, 0.50f, 0.06f, 0.04f));
+    if (n.starts_with("eyeSquint")) return V(0, 0.013f, 0.003f) * gauss(q.u * side, q.v, 0.16f, 0.45f, 0.065f, 0.03f);
+    if (n.starts_with("eyeWide")) return V(0, 0.013f, 0) * gauss(q.u * side, q.v, 0.16f, 0.57f, 0.07f, 0.035f);
+    if (n == "jawOpen") return jaw_open(r, q);
+    if (n == "jawForward") return V(0, 0, 0.04f) * jaw_weight(q);
+    if (n == "jawLeft") return V(0.04f, 0, 0) * jaw_weight(q);
+    if (n == "jawRight") return V(-0.04f, 0, 0) * jaw_weight(q);
+    if (n == "mouthClose") // used with jawOpen: brings the lower lip back up to the upper one
+        return jaw_open(r, q) * (-lower_lip(r, q));
+    if (n.starts_with("mouthDimple")) return V(0.008f * side, 0, -0.015f) * corner(r, q, side);
+    if (n.starts_with("mouthFrown")) return V(0.004f * side, -0.030f, 0) * corner(r, q, side);
+    if (n == "mouthFunnel") {
+        const float m = lips(r, q);
+        const float up = upper_lip(r, q), lo = lower_lip(r, q);
+        return V(-q.u * 0.20f, 0.012f * up - 0.015f * lo, 0.025f) * m;
+    }
+    if (n == "mouthLeft") return V(0.04f, 0, 0) * std::max(lips(r, q), std::max(corner(r, q, L), corner(r, q, R)));
+    if (n == "mouthRight") return V(-0.04f, 0, 0) * std::max(lips(r, q), std::max(corner(r, q, L), corner(r, q, R)));
+    if (n.starts_with("mouthLowerDown")) return V(0, -0.025f, 0) * (lower_lip(r, q) * half(q, side));
+    if (n.starts_with("mouthPress")) return V(0, 0, -0.010f) * (lips(r, q) * half(q, side));
+    if (n == "mouthPucker") return V(-q.u * 0.35f, 0, 0.035f) * lips(r, q);
+    if (n == "mouthRollLower") return V(0, 0.008f, -0.015f) * lower_lip(r, q);
+    if (n == "mouthRollUpper") return V(0, -0.008f, -0.015f) * upper_lip(r, q);
+    if (n == "mouthShrugLower")
+        return V(0, 0.015f, 0.010f) * std::max(lower_lip(r, q), gauss(q.au, q.v, 0, 0.06f, 0.08f, 0.05f));
+    if (n == "mouthShrugUpper") return V(0, 0.012f, 0.005f) * upper_lip(r, q);
+    if (n.starts_with("mouthSmile")) {
+        const Vec3 c = V(0.034f * side, 0.050f, -0.026f) * corner(r, q, side);
+        return c + V(0, 0.012f, 0.006f) * gauss(q.u * side, q.v, 0.24f, 0.36f, 0.08f, 0.07f);
+    }
+    if (n.starts_with("mouthStretch")) return V(0.030f * side, -0.012f, -0.008f) * corner(r, q, side);
+    if (n.starts_with("mouthUpperUp")) return V(0, 0.020f, 0) * (upper_lip(r, q) * half(q, side));
+    if (n.starts_with("noseSneer")) return V(0, 0.015f, 0) * gauss(q.u * side, q.v, 0.06f, 0.33f, 0.035f, 0.04f);
+    return {0, 0, 0};
+}
+
+} // namespace
+
+namespace detail {
+
+void sculpt_face(std::vector<Vec3>& positions, const BodyParams& p) {
+    const FaceFrame& f = face_frame();
+    const BodyFace b = body_face(positions);
+    for (const FaceVertex& fv : f.verts) {
+        const float d = feature_height(p, fv.u, fv.v) * b.h * fv.mask;
+        if (d == 0) continue;
+        Vec3 r = positions[fv.index] - b.centre;
+        const float l = std::sqrt(math::dot(r, r));
+        if (l < 1e-6f) continue;
+        positions[fv.index] = positions[fv.index] + r * (d / l);
+    }
+}
+
+} // namespace detail
+
+std::span<const std::string_view> expression_names() noexcept { return kNames; }
+
+namespace {
+struct Mix {
+    std::string_view preset, shape;
+    float weight;
+};
+constexpr ExpressionPreset kPresets[] = {
+    {"neutral", "Neutral"}, {"smile", "Smile"},   {"open", "Open mouth"}, {"surprise", "Surprise"}, {"frown", "Frown"},
+    {"angry", "Angry"},     {"pucker", "Pucker"}, {"blink", "Blink"},     {"puff", "Cheek puff"},
+};
+constexpr Mix kMixes[] = {
+    {"smile", "mouthSmileLeft", 0.9f},     {"smile", "mouthSmileRight", 0.9f},   {"smile", "cheekSquintLeft", 0.5f},
+    {"smile", "cheekSquintRight", 0.5f},   {"smile", "eyeSquintLeft", 0.3f},     {"smile", "eyeSquintRight", 0.3f},
+    {"open", "jawOpen", 1.0f},             {"surprise", "jawOpen", 0.6f},        {"surprise", "browInnerUp", 1.0f},
+    {"surprise", "browOuterUpLeft", 0.8f}, {"surprise", "browOuterUpRight", 0.8f}, {"surprise", "eyeWideLeft", 1.0f},
+    {"surprise", "eyeWideRight", 1.0f},    {"frown", "mouthFrownLeft", 1.0f},    {"frown", "mouthFrownRight", 1.0f},
+    {"frown", "browDownLeft", 0.6f},       {"frown", "browDownRight", 0.6f},     {"angry", "browDownLeft", 1.0f},
+    {"angry", "browDownRight", 1.0f},      {"angry", "noseSneerLeft", 0.7f},     {"angry", "noseSneerRight", 0.7f},
+    {"angry", "mouthPressLeft", 0.6f},     {"angry", "mouthPressRight", 0.6f},   {"angry", "jawForward", 0.3f},
+    {"pucker", "mouthPucker", 1.0f},       {"blink", "eyeBlinkLeft", 1.0f},      {"blink", "eyeBlinkRight", 1.0f},
+    {"puff", "cheekPuff", 1.0f},
+};
+} // namespace
+
+std::span<const ExpressionPreset> expression_presets() noexcept { return kPresets; }
+
+std::vector<float> expression_weights(std::string_view preset) {
+    std::vector<float> w(kNames.size(), 0.0f);
+    for (const Mix& m : kMixes) {
+        if (m.preset != preset) continue;
+        for (std::size_t i = 0; i < kNames.size(); ++i)
+            if (kNames[i] == m.shape) w[i] = m.weight;
+    }
+    return w;
+}
+
+std::vector<Expression> expressions(const Body& body) {
+    std::vector<Expression> out;
+    if (body.positions.size() != template_vertex_count()) return out;
+    const detail::FaceFrame& f = detail::face_frame();
+    Rig rig;
+    rig.face = detail::body_face(body.positions);
+    rig.mw = feature_layout(body.params).mouth_width;
+    rig.pivot = Vec3{rig.face.centre.x, rig.face.chin_y + 0.42f * rig.face.h, rig.face.centre.z - 0.05f * rig.face.h};
+    std::vector<Point> pts(f.verts.size());
+    for (std::size_t i = 0; i < f.verts.size(); ++i) {
+        const auto& fv = f.verts[i];
+        Point& q = pts[i];
+        q.u = fv.u;
+        q.v = fv.v;
+        q.au = std::fabs(fv.u);
+        q.mask = fv.mask;
+        q.p = body.positions[fv.index];
+        Vec3 r = q.p - rig.face.centre;
+        const float l = std::sqrt(math::dot(r, r));
+        q.radial = l > 1e-6f ? r * (1.0f / l) : Vec3{0, 0, 1};
+    }
+    const float eps = 1e-5f * rig.face.h;
+    std::vector<Vec3> moved = body.positions, normals;
+    out.reserve(kNames.size());
+    for (int i = 0; i < int(kNames.size()); ++i) {
+        Expression e;
+        e.name = kNames[std::size_t(i)];
+        for (std::size_t k = 0; k < pts.size(); ++k) {
+            const Vec3 d = shape(i, rig, pts[k]) * pts[k].mask;
+            if (std::fabs(d.x) + std::fabs(d.y) + std::fabs(d.z) <= eps) continue;
+            e.indices.push_back(f.verts[k].index);
+            e.position_deltas.push_back(d);
+        }
+        // Normal offsets: rebuild the normals of the moved surface and keep the ones that change.
+        for (std::size_t k = 0; k < e.indices.size(); ++k) moved[e.indices[k]] = body.positions[e.indices[k]] + e.position_deltas[k];
+        detail::build_normals(moved, body.indices, normals);
+        for (std::size_t k = 0; k < e.indices.size(); ++k) moved[e.indices[k]] = body.positions[e.indices[k]];
+        // Normals change on the moved vertices and their neighbours; the neighbours are not in
+        // `indices`, so the moved set is grown to every vertex whose normal changes.
+        std::vector<std::uint32_t> idx;
+        std::vector<Vec3> dp, dn;
+        std::size_t m = 0;
+        for (std::uint32_t v = 0; v < body.positions.size(); ++v) {
+            const Vec3 dnv = normals[v] - body.normals[v];
+            const bool moved_v = m < e.indices.size() && e.indices[m] == v;
+            if (!moved_v && std::fabs(dnv.x) + std::fabs(dnv.y) + std::fabs(dnv.z) < 1e-4f) continue;
+            idx.push_back(v);
+            dp.push_back(moved_v ? e.position_deltas[m] : Vec3{0, 0, 0});
+            dn.push_back(dnv);
+            if (moved_v) ++m;
+        }
+        e.indices = std::move(idx);
+        e.position_deltas = std::move(dp);
+        e.normal_deltas = std::move(dn);
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+
+void apply_expressions(const Body& body, std::span<const Expression> shapes, std::span<const float> weights,
+                       std::vector<Vec3>& positions, std::vector<Vec3>& normals) {
+    positions = body.positions;
+    normals = body.normals;
+    bool any = false;
+    for (std::size_t s = 0; s < shapes.size() && s < weights.size(); ++s) {
+        const float w = weights[s];
+        if (w == 0) continue;
+        any = true;
+        const Expression& e = shapes[s];
+        for (std::size_t k = 0; k < e.indices.size(); ++k) {
+            positions[e.indices[k]] = positions[e.indices[k]] + e.position_deltas[k] * w;
+            if (k < e.normal_deltas.size()) normals[e.indices[k]] = normals[e.indices[k]] + e.normal_deltas[k] * w;
+        }
+    }
+    if (!any) return;
+    for (Vec3& n : normals) {
+        const float l = std::sqrt(math::dot(n, n));
+        n = l > 1e-12f ? n * (1.0f / l) : Vec3{0, 1, 0};
+    }
+}
+
+} // namespace gamut::anatomy

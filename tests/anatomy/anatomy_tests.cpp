@@ -296,3 +296,125 @@ TEST_CASE("Anatomy: CPU skinning reproduces the rest pose and stands posed bodie
     CHECK(hi < 0.7f * ymax(body));           // the squat is well below standing height
     for (const Vec3& n : nrm) CHECK(std::abs(math::length(n) - 1.0f) < 1e-3f);
 }
+
+TEST_CASE("Anatomy: face sliders sculpt only the face and keep the body valid") {
+    const Body base = generate(BodyParams{});
+    const float top = ymax(base);
+    // The neutral face is mirror-symmetric: every face vertex has a twin at -x.
+    float worst = 0;
+    for (const Vec3& p : base.positions) {
+        if (p.y < top - 0.25f || p.z < 0.06f) continue;
+        float best = 1e9f;
+        for (const Vec3& q : base.positions)
+            if (std::fabs(q.y - p.y) < 0.004f)
+                best = std::min(best, std::fabs(q.x + p.x) + std::fabs(q.y - p.y) + std::fabs(q.z - p.z));
+        worst = std::max(worst, best);
+    }
+    CHECK(worst < 0.004f);
+    for (const ParamInfo& info : parameters()) {
+        if (info.group != "Face") continue;
+        for (const float x : {-1.0f, 1.0f}) {
+            BodyParams p;
+            p.*info.field = x;
+            const Body b = generate(p);
+            CAPTURE(info.id);
+            CHECK(validate(b).empty());
+            float moved = 0, outside = 0;
+            for (std::size_t v = 0; v < b.positions.size(); ++v) {
+                const Vec3 d = b.positions[v] - base.positions[v];
+                const float l = std::sqrt(math::dot(d, d));
+                moved = std::max(moved, l);
+                if (b.positions[v].y < top - 0.30f) outside = std::max(outside, l);
+            }
+            CHECK(moved > 0.0005f); // every slider does something
+            CHECK(moved < 0.02f);   // and stays a facial change
+            CHECK(outside == 0.0f); // nothing below the head moves
+        }
+    }
+    BodyParams nose;
+    nose.nose_bridge = 1;
+    float front0 = -1e9f, front1 = -1e9f;
+    for (const Vec3& p : base.positions)
+        if (p.y > top - 0.25f) front0 = std::max(front0, p.z);
+    for (const Vec3& p : generate(nose).positions)
+        if (p.y > top - 0.25f) front1 = std::max(front1, p.z);
+    CHECK(front1 > front0 + 0.001f); // a higher bridge sticks out further
+}
+
+TEST_CASE("Anatomy: expression shapes are ARKit-named, mirrored and local to the face") {
+    const Body b = generate(find_preset("average_female")->params);
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::vector<Expression> shapes = expressions(b);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    MESSAGE("anatomy: " << shapes.size() << " expression shapes in " << ms << " ms");
+    REQUIRE(shapes.size() == expression_names().size());
+    REQUIRE(shapes.size() == 43);
+    const float top = ymax(b);
+    auto find = [&](std::string_view n) -> const Expression* {
+        for (const Expression& e : shapes)
+            if (e.name == n) return &e;
+        return nullptr;
+    };
+    for (const Expression& e : shapes) {
+        CAPTURE(e.name);
+        REQUIRE(!e.indices.empty());
+        CHECK(e.indices.size() == e.position_deltas.size());
+        CHECK(e.indices.size() == e.normal_deltas.size());
+        CHECK(std::is_sorted(e.indices.begin(), e.indices.end()));
+        float big = 0;
+        for (std::size_t k = 0; k < e.indices.size(); ++k) {
+            const Vec3 d = e.position_deltas[k];
+            CHECK(std::isfinite(d.x + d.y + d.z));
+            big = std::max(big, std::sqrt(math::dot(d, d)));
+            if (big > 0) CHECK(b.positions[e.indices[k]].y > top - 0.32f);
+        }
+        CHECK(big > 0.001f);
+        CHECK(big < 0.03f);
+        // Left shapes mirror their Right twin.
+        if (e.name.ends_with("Left")) {
+            const std::string twin = std::string(e.name.substr(0, e.name.size() - 4)) + "Right";
+            const Expression* r = find(twin);
+            REQUIRE(r);
+            Vec3 sl{0, 0, 0}, sr{0, 0, 0};
+            for (const Vec3& d : e.position_deltas) sl = sl + d;
+            for (const Vec3& d : r->position_deltas) sr = sr + d;
+            CHECK(sl.x == doctest::Approx(-sr.x).epsilon(0.05).scale(1e-3));
+            CHECK(sl.y == doctest::Approx(sr.y).epsilon(0.05).scale(1e-3));
+            // and act on the character's left (+X): jawLeft and mouthLeft move the whole jaw or
+            // mouth towards it, the others move that side.
+            CHECK((e.name == "jawLeft" || e.name == "mouthLeft" ? sl.x > 0 : true));
+            if (e.name == "jawLeft" || e.name == "mouthLeft") continue;
+            float lx = 0;
+            for (std::size_t k = 0; k < e.indices.size(); ++k)
+                lx += b.positions[e.indices[k]].x * std::sqrt(math::dot(e.position_deltas[k], e.position_deltas[k]));
+            CHECK(lx > 0);
+        }
+    }
+    // jawOpen lowers the chin; the smile lifts the mouth corner.
+    const Expression* jaw = find("jawOpen");
+    REQUIRE(jaw);
+    float drop = 0;
+    for (const Vec3& d : jaw->position_deltas) drop = std::min(drop, d.y);
+    CHECK(drop < -0.008f);
+    std::vector<float> w(shapes.size(), 0.0f);
+    std::vector<Vec3> pos, nrm;
+    apply_expressions(b, shapes, w, pos, nrm);
+    CHECK(pos == b.positions);
+    w[std::size_t(jaw - shapes.data())] = 1.0f;
+    apply_expressions(b, shapes, w, pos, nrm);
+    CHECK(pos != b.positions);
+    for (const Vec3& n : nrm) CHECK(std::fabs(math::dot(n, n) - 1.0f) < 1e-3f);
+    // The GLB carries them as named, sparse morph targets.
+    const std::vector<std::uint8_t> glb = write_glb(b, "Face", {}, {0.8f, 0.7f, 0.6f}, false);
+    std::uint32_t jl = 0;
+    std::memcpy(&jl, glb.data() + 12, 4);
+    const auto doc = json::parse(std::string_view(reinterpret_cast<const char*>(glb.data() + 20), jl));
+    REQUIRE(doc);
+    const json::Value& mesh = (*doc)["meshes"][0];
+    CHECK(mesh["extras"]["targetNames"].size() == 43);
+    CHECK(mesh["extras"]["targetNames"][16].as_string() == "jawOpen");
+    const json::Value& t0j = (*doc)["accessors"][std::size_t(mesh["primitives"][0]["targets"][0]["POSITION"].as_int())];
+    CHECK(t0j.find("sparse"));
+    CHECK(!t0j.find("bufferView"));
+    CHECK(write_glb(b, "Face", {}, {0.8f, 0.7f, 0.6f}, false, {}, false).size() < glb.size());
+}

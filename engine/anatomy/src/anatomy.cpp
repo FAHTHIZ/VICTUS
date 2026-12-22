@@ -9,6 +9,7 @@
 // maps it back through the scaled skeleton. Topology, UVs and skin weights never change, so a
 // body costs one pass over ~13.5k vertices.
 #include "gamut/anatomy/anatomy.hpp"
+#include "face_internal.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -71,6 +72,15 @@ constexpr ParamInfo kParams[] = {
     GAMUT_P(head_size, "Head size", "Head"),
     GAMUT_P(head_width, "Head width", "Head"),
     GAMUT_P(jaw, "Jaw", "Head"),
+    GAMUT_P(nose_length, "Nose length", "Face"),
+    GAMUT_P(nose_width, "Nose width", "Face"),
+    GAMUT_P(nose_bridge, "Nose bridge", "Face"),
+    GAMUT_P(brow_ridge, "Brow ridge", "Face"),
+    GAMUT_P(cheekbones, "Cheekbones", "Face"),
+    GAMUT_P(eye_depth, "Eye depth", "Face"),
+    GAMUT_P(lip_fullness, "Lip fullness", "Face"),
+    GAMUT_P(mouth_width, "Mouth width", "Face"),
+    GAMUT_P(chin, "Chin", "Face"),
 };
 #undef GAMUT_P
 
@@ -368,6 +378,95 @@ const Template& tmpl() {
 
 } // namespace
 
+namespace detail {
+
+// The face plate spans the top 95% of the head shell; its fields fade out towards the sides
+// (by the direction from the head centre) and just under the chin.
+constexpr float kFaceChin = 0.05f, kFaceSpan = 0.95f;
+
+namespace {
+BodyFace face_from(const std::vector<Vec3>& positions, std::uint32_t crown_v, std::uint32_t chin_v) {
+    const Vec3 crown = positions[crown_v], chin = positions[chin_v];
+    const float head = crown.y - chin.y;
+    BodyFace b;
+    b.h = head * kFaceSpan;
+    b.chin_y = chin.y + head * kFaceChin;
+    b.centre = Vec3{crown.x, b.chin_y + 0.5f * b.h, crown.z};
+    return b;
+}
+} // namespace
+
+BodyFace body_face(const std::vector<Vec3>& positions) {
+    const FaceFrame& f = face_frame();
+    return face_from(positions, f.crown, f.chin);
+}
+
+const FaceFrame& face_frame() {
+    static const FaceFrame frame = [] {
+        const Template& T = tmpl();
+        FaceFrame f;
+        const int head = joint_index("Head"), jaw = joint_index("Jaw");
+        std::vector<char> in_head(T.vertices, 0);
+        float top = -kInf;
+        for (std::uint32_t v = 0; v < T.vertices; ++v) {
+            int best = 0;
+            for (int k = 1; k < 4; ++k)
+                if (T.weights[v][std::size_t(k)] > T.weights[v][std::size_t(best)]) best = k;
+            const int j = T.joints[v][std::size_t(best)];
+            in_head[v] = j == head || j == jaw;
+            if (in_head[v] && T.pos[v].y > top) {
+                top = T.pos[v].y;
+                f.crown = v;
+            }
+        }
+        const Vec3 crown = T.pos[f.crown];
+        float low = kInf;
+        for (std::uint32_t v = 0; v < T.vertices; ++v)
+            if (in_head[v] && T.pos[v].z > crown.z + 0.06f && std::fabs(T.pos[v].x) < 0.05f && T.pos[v].y < low) {
+                low = T.pos[v].y;
+                f.chin = v;
+            }
+        const BodyFace b = face_from(T.pos, f.crown, f.chin);
+        for (std::uint32_t v = 0; v < T.vertices; ++v) {
+            const Vec3 q = T.pos[v];
+            const float u = q.x / b.h, vv = (q.y - b.chin_y) / b.h;
+            if (vv < -0.03f || vv > 1.1f) continue;
+            Vec3 d = q - b.centre;
+            const float l = std::sqrt(math::dot(d, d));
+            if (l > 0.9f * b.h || l < 1e-6f) continue;
+            const float front = std::clamp((d.z / l - 0.1f) / 0.4f, 0.0f, 1.0f);
+            const float neck = std::clamp((vv + 0.02f) / 0.05f, 0.0f, 1.0f);
+            const float m = front * neck;
+            if (m > 0) f.verts.push_back({v, u, vv, m});
+        }
+        return f;
+    }();
+    return frame;
+}
+
+const std::vector<std::uint32_t>& weld_map() { return tmpl().weld; }
+
+void build_normals(const std::vector<Vec3>& positions, const std::vector<std::uint32_t>& indices, std::vector<Vec3>& normals) {
+    const auto& weld = tmpl().weld;
+    const std::size_t nv = positions.size();
+    std::vector<Vec3> acc(nv, Vec3{0, 0, 0});
+    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const std::uint32_t a = indices[i], b = indices[i + 1], c = indices[i + 2];
+        const Vec3 n = math::cross(positions[b] - positions[a], positions[c] - positions[a]);
+        acc[weld[a]] = acc[weld[a]] + n;
+        acc[weld[b]] = acc[weld[b]] + n;
+        acc[weld[c]] = acc[weld[c]] + n;
+    }
+    normals.resize(nv);
+    for (std::size_t v = 0; v < nv; ++v) {
+        const Vec3 n = acc[weld[v]];
+        const float l = std::sqrt(math::dot(n, n));
+        normals[v] = l > 1e-12f ? n * (1.0f / l) : Vec3{0, 1, 0};
+    }
+}
+
+} // namespace detail
+
 std::span<const ParamInfo> parameters() noexcept { return kParams; }
 
 const ParamInfo* find_parameter(std::string_view id) noexcept {
@@ -612,21 +711,9 @@ Body generate(const BodyParams& params, const GenerateOptions& options) {
         j.world_position = Vec3{j.world_position.x * s, (j.world_position.y - ymin) * s, j.world_position.z * s};
     }
 
-    // Area-weighted normals, shared across UV seams.
-    std::vector<Vec3> acc(nv, Vec3{0, 0, 0});
-    for (std::size_t i = 0; i + 2 < body.indices.size(); i += 3) {
-        const std::uint32_t a = body.indices[i], b = body.indices[i + 1], c = body.indices[i + 2];
-        const Vec3 n = math::cross(body.positions[b] - body.positions[a], body.positions[c] - body.positions[a]);
-        acc[T.weld[a]] = acc[T.weld[a]] + n;
-        acc[T.weld[b]] = acc[T.weld[b]] + n;
-        acc[T.weld[c]] = acc[T.weld[c]] + n;
-    }
-    body.normals.resize(nv);
-    for (std::size_t v = 0; v < nv; ++v) {
-        const Vec3 n = acc[T.weld[v]];
-        const float l = std::sqrt(math::dot(n, n));
-        body.normals[v] = l > 1e-12f ? n * (1.0f / l) : Vec3{0, 1, 0};
-    }
+    // Sculpted face features, then area-weighted normals shared across UV seams.
+    detail::sculpt_face(body.positions, p);
+    detail::build_normals(body.positions, body.indices, body.normals);
     // Sockets: the mannequins' offsets, sex-blended and scaled with their joint.
     const float sx = std::clamp(p.sex, 0.0f, 1.0f);
     for (const SocketSpec& spec : kSocketSpecs) {
@@ -646,6 +733,7 @@ Body generate(const BodyParams& params, const GenerateOptions& options) {
         body.sockets.push_back(std::move(sock));
     }
     body.height_m = target;
+    body.params = p;
     body.stats.vertices = std::uint32_t(nv);
     body.stats.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return body;

@@ -41,6 +41,9 @@ struct BodyParams {
     float arm_length{0}, upper_arms{0}, forearms{0}, wrists{0}, hand_size{0}, finger_length{0};
     // Head and neck
     float neck_length{0}, neck_width{0}, head_size{0}, head_width{0}, jaw{0};
+    // Face (ADR-0606): sculpted features on the head's front.
+    float nose_length{0}, nose_width{0}, nose_bridge{0}, brow_ridge{0}, cheekbones{0}, eye_depth{0};
+    float lip_fullness{0}, mouth_width{0}, chin{0};
 
     [[nodiscard]] bool operator==(const BodyParams&) const noexcept = default;
 };
@@ -48,7 +51,7 @@ struct BodyParams {
 struct ParamInfo {
     std::string_view id;    // stable key used by .gbody files, the CLI and Luau ("leg_length")
     std::string_view label; // "Leg length"
-    std::string_view group; // "Body", "Torso", "Legs", "Arms", "Head"
+    std::string_view group; // "Body", "Torso", "Legs", "Arms", "Head", "Face"
     float min{-1}, max{1}, neutral{0};
     float BodyParams::*field{nullptr};
 };
@@ -109,6 +112,7 @@ struct Body {
     std::vector<std::array<std::uint8_t, 4>> skin_joints;
     std::vector<std::array<float, 4>> skin_weights; // sum 1
     std::vector<Socket> sockets;                    // the eight starter sockets, fitted to this body
+    BodyParams params;                              // the (clamped) parameters it was made from
     float height_m{0};
     GenerateStats stats;
 };
@@ -150,7 +154,33 @@ void skin(const Body& body, const Pose& pose, std::vector<math::Vec3>& positions
 [[nodiscard]] std::vector<std::uint8_t> write_glb(const Body& body, std::string_view name,
                                                   std::span<const std::uint8_t> clips_from = {},
                                                   math::Vec3 base_color = {0.62f, 0.60f, 0.58f},
-                                                  bool pose_clips = true, std::string_view display_pose = {});
+                                                  bool pose_clips = true, std::string_view display_pose = {},
+                                                  bool face_shapes = true);
+
+// Face expressions (ADR-0606): ARKit-named blend shapes made for this body's face. Each is a
+// sparse set of vertex offsets at full weight. The template has no eyeballs, lids, mouth opening
+// or tongue, so the eye-look shapes and tongueOut are not made, a blink fills the eye socket and
+// jawOpen stretches the closed mouth with the jaw instead of parting the lips.
+struct Expression {
+    std::string_view name;            // "jawOpen", "mouthSmileLeft" (Left = the character's left, +X)
+    std::vector<std::uint32_t> indices; // ascending vertex indices
+    std::vector<math::Vec3> position_deltas, normal_deltas;
+};
+// Names of the shapes expressions() makes, in its order (43 of ARKit's 52).
+[[nodiscard]] std::span<const std::string_view> expression_names() noexcept;
+[[nodiscard]] std::vector<Expression> expressions(const Body& body);
+// Positions and normals of `body` with expression weights applied (weights[i] for
+// expression_names()[i]; missing entries are 0). Normals are renormalised.
+void apply_expressions(const Body& body, std::span<const Expression> shapes, std::span<const float> weights,
+                       std::vector<math::Vec3>& positions, std::vector<math::Vec3>& normals);
+
+// Named mixes of the shapes for previews and tests ("smile", "surprise" ...).
+struct ExpressionPreset {
+    std::string_view id, label;
+};
+[[nodiscard]] std::span<const ExpressionPreset> expression_presets() noexcept;
+// One weight per expression_names() entry for a preset id (all 0 for "neutral" or an unknown id).
+[[nodiscard]] std::vector<float> expression_weights(std::string_view preset);
 
 // Tape measurements in centimetres (circumferences are convex-hull perimeters of a slice).
 struct Measurements {
