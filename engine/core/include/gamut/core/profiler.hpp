@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <utility>
 #include <string>
 #include <string_view>
@@ -37,6 +38,27 @@ void set_thread_name(const char* name);
 // A stable `const char*` for a runtime zone name (system names, render passes). Interned names
 // live for the rest of the process; use it for a bounded set of names only.
 [[nodiscard]] const char* intern(std::string_view name);
+
+// ---- Custom counters (ADR-0602) ----
+// Named numbers that game code and scripts publish for the Profiler: enemies alive, pathfinding
+// requests, pooled bullets. A Value counter keeps the last number set; a PerFrame counter sums
+// what is added during a frame and goes back to 0 at each FrameProfiler::frame(). Thread-safe;
+// at most kMaxCounters names (more are ignored, counter_set/add return false).
+enum class CounterKind : std::uint8_t { Value, PerFrame };
+inline constexpr std::size_t kMaxCounters = 256;
+bool counter_set(std::string_view name, double value);
+bool counter_add(std::string_view name, double delta = 1.0);
+[[nodiscard]] std::optional<double> counter_get(std::string_view name);
+void counter_remove(std::string_view name);
+void counters_clear();
+struct CounterValue {
+    std::string name;
+    double value{0};
+    CounterKind kind{CounterKind::Value};
+};
+[[nodiscard]] std::vector<CounterValue> counters_snapshot(); // sorted by name
+// Samples nothing; resets PerFrame counters to 0. FrameProfiler::frame() calls it.
+void counters_end_frame();
 
 // Chrome/Perfetto trace-event JSON (open in https://ui.perfetto.dev or chrome://tracing).
 [[nodiscard]] Status write_chrome_trace(const std::filesystem::path& path, const std::vector<Zone>& zones);
@@ -78,6 +100,13 @@ private:
     double last_{0.0};
 };
 
+// A custom counter over the frame window (ADR-0602).
+struct CounterStats {
+    std::string name;
+    CounterKind kind{CounterKind::Value};
+    double mean{0}, min{0}, max{0}, last{0};
+};
+
 // Per-scope statistics over the frame window: time is the scope's total per frame (all calls,
 // all threads; nested zones of the same name are counted once).
 struct ScopeStats {
@@ -97,6 +126,8 @@ struct FrameReport {
     std::vector<ScopeStats> gpu_passes;
     // Extra counters the host attaches (memory, GPU resources, draw calls), written as-is.
     std::vector<std::pair<std::string, double>> counters;
+    // Custom counters from game code and scripts (ADR-0602), sorted by name.
+    std::vector<CounterStats> custom;
 };
 
 // Continuous frame profiler (ADR-0061): keeps a capture running, drains it once per frame and
@@ -146,6 +177,7 @@ private:
     SampleWindow frame_ms_;
     std::map<std::string, Scope, std::less<>> scopes_;
     std::map<std::string, Scope, std::less<>> gpu_scopes_;
+    std::map<std::string, std::pair<SampleWindow, CounterKind>, std::less<>> custom_;
     std::map<std::string, std::pair<double, double>, std::less<>> gpu_pending_; // name -> ms, calls
     SampleWindow gpu_total_;
     std::uint64_t last_ns_{0};

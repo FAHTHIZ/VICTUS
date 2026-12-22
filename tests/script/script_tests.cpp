@@ -8,6 +8,7 @@
 #include "gamut/audio/audio.hpp"
 #include "gamut/audio/microphone.hpp"
 #include "gamut/core/fs.hpp"
+#include "gamut/core/profiler.hpp"
 #include "gamut/core/hash.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameplay/framework.hpp"
@@ -2980,6 +2981,38 @@ return { len = spline.length(t), ax = a.position.x, ay = a.position.y, az = a.po
     CHECK(q.value()["cd"].as_number() == doctest::Approx(14.0));
     CHECK(q.value()["uy"].as_number() == doctest::Approx(1.0));
     CHECK(q.value()["none"].as_bool());
+}
+
+TEST_CASE("script: profiler.set, add, get and scope (ADR-0602)") {
+    profiler::counters_clear();
+    TempDir d("gamut_script_profiler");
+    {
+        auto host = make_host(d);
+        auto q = host->eval(R"lua(
+profiler.set("enemies", 12)
+profiler.add("spawns")
+profiler.add("spawns", 2)
+local a, b = profiler.scope("ai", function(x, y) return x + y, x * y end, 3, 4)
+local bad = pcall(profiler.set, "", 1)
+local inf = pcall(profiler.set, "x", math.huge)
+return { e = profiler.get("enemies"), s = profiler.get("spawns"), a = a, b = b,
+         none = profiler.get("missing") == nil, bad = bad, inf = inf }
+)lua");
+        REQUIRE(q.ok());
+        CHECK(q.value()["e"].as_number() == doctest::Approx(12));
+        CHECK(q.value()["s"].as_number() == doctest::Approx(3));
+        CHECK(q.value()["a"].as_number() == doctest::Approx(7));
+        CHECK(q.value()["b"].as_number() == doctest::Approx(12));
+        CHECK(q.value()["none"].as_bool());
+        CHECK_FALSE(q.value()["bad"].as_bool());
+        CHECK_FALSE(q.value()["inf"].as_bool());
+        CHECK(profiler::counter_get("enemies"));
+        auto err = host->eval(R"lua(profiler.scope("boom", function() error("x") end))lua");
+        CHECK_FALSE(err.ok()); // errors pass through and the zone still closes
+    }
+    // The host removes its counters when it goes.
+    CHECK_FALSE(profiler::counter_get("enemies"));
+    CHECK_FALSE(profiler::counter_get("spawns"));
 }
 
 TEST_CASE("script: lip sync (speak, is_speaking, speech, stop_speaking)") {

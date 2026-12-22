@@ -456,6 +456,17 @@ Curves made with the Spline component (ADR-0596). `entity` is the entity with th
 - `spline.sample(entity, distance) -> {position, tangent, right, up, distance}?`: the point `distance` metres from the start (wrapped on closed splines, clamped on open ones), the unit direction of travel and the right and up directions around it.
 - `spline.closest(entity, position) -> {position, tangent, right, up, distance}?`: the nearest point of the curve to `position`; `distance` is where it lies along the curve.
 
+## profiler
+
+Custom counters and timed scopes for the Profiler panel (ADR-0602). Names are 1 to 64 characters. Counters show under Counters in Studio's Profiler and in `--profile` JSON reports (`custom_counters`); they are removed when the script host goes (Play stops). At most 256 counters exist at once across the process.
+
+- `profiler.set(name, value) -> boolean`: a value counter that keeps the last number set (enemies alive, queue length). False when the counter limit is reached.
+- `profiler.add(name, delta = 1) -> boolean`: a per-frame counter: everything added in a frame is summed, sampled at the end of the frame, then reset to 0 (spawns per frame, raycasts per frame).
+- `profiler.get(name) -> number?`: the current value (for per-frame counters, the sum so far this frame).
+- `profiler.scope(name, fn, ...) -> ...`: calls `fn(...)` and returns its results, timing it as the CPU scope `script:<name>`. Errors pass through. A host times at most 128 distinct scope names; calls with further names run untimed.
+
+The last write decides a counter's kind: `set` after `add` makes it a value counter.
+
 ## world
 
 For scenes that stream a `.vworld` ([Known limitations](KNOWN_LIMITATIONS.md) lists what scripts cannot do yet).

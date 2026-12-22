@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <format>
 #include <mutex>
 #include <numeric>
@@ -202,6 +203,70 @@ std::vector<double> SampleWindow::ordered() const {
 
 // ---- FrameProfiler --------------------------------------------------------------------------------
 
+namespace {
+struct CounterTable {
+    std::mutex mutex;
+    std::map<std::string, CounterValue, std::less<>> values;
+};
+CounterTable& counter_table() {
+    static CounterTable t;
+    return t;
+}
+bool counter_write(std::string_view name, double v, CounterKind kind) {
+    if (name.empty() || name.size() > 128 || !std::isfinite(v)) return false;
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    auto it = t.values.find(name);
+    if (it == t.values.end()) {
+        if (t.values.size() >= kMaxCounters) return false;
+        it = t.values.emplace(std::string(name), CounterValue{std::string(name), 0.0, kind}).first;
+    }
+    it->second.kind = kind;
+    if (kind == CounterKind::Value) it->second.value = v;
+    else it->second.value += v;
+    return true;
+}
+} // namespace
+
+bool counter_set(std::string_view name, double value) { return counter_write(name, value, CounterKind::Value); }
+bool counter_add(std::string_view name, double delta) { return counter_write(name, delta, CounterKind::PerFrame); }
+
+std::optional<double> counter_get(std::string_view name) {
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    const auto it = t.values.find(name);
+    if (it == t.values.end()) return std::nullopt;
+    return it->second.value;
+}
+
+void counter_remove(std::string_view name) {
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    if (const auto it = t.values.find(name); it != t.values.end()) t.values.erase(it);
+}
+
+void counters_clear() {
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    t.values.clear();
+}
+
+std::vector<CounterValue> counters_snapshot() {
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    std::vector<CounterValue> out;
+    out.reserve(t.values.size());
+    for (const auto& [name, v] : t.values) out.push_back(v);
+    return out;
+}
+
+void counters_end_frame() {
+    auto& t = counter_table();
+    std::lock_guard lock(t.mutex);
+    for (auto& [name, v] : t.values)
+        if (v.kind == CounterKind::PerFrame) v.value = 0;
+}
+
 FrameProfiler::FrameProfiler(std::size_t window_frames)
     : window_(std::max<std::size_t>(window_frames, 1)), frame_ms_(window_), gpu_total_(window_) {
     if (!capturing()) begin_capture();
@@ -217,6 +282,7 @@ void FrameProfiler::reset() {
     gpu_scopes_.clear();
     gpu_pending_.clear();
     gpu_total_.clear();
+    custom_.clear();
     frames_ = 0;
     last_ns_ = 0;
 }
@@ -234,7 +300,23 @@ void FrameProfiler::frame() {
     }
     if (paused_ || !have_frame) {
         gpu_pending_.clear();
+        counters_end_frame();
         return;
+    }
+    {
+        // Custom counters: one sample per frame; names that went away leave the report.
+        const std::vector<CounterValue> now_values = counters_snapshot();
+        counters_end_frame();
+        for (auto it = custom_.begin(); it != custom_.end();) {
+            const bool live = std::any_of(now_values.begin(), now_values.end(), [&](const CounterValue& c) { return c.name == it->first; });
+            it = live ? std::next(it) : custom_.erase(it);
+        }
+        for (const CounterValue& c : now_values) {
+            auto it = custom_.find(c.name);
+            if (it == custom_.end()) it = custom_.emplace(c.name, std::pair{SampleWindow(window_), c.kind}).first;
+            it->second.second = c.kind;
+            it->second.first.add(c.value);
+        }
     }
     if (!gpu_pending_.empty()) {
         double total = 0;
@@ -317,6 +399,8 @@ FrameReport FrameProfiler::report() const {
     for (const auto& [name, sc] : scopes_)
         r.scopes.push_back({name, sc.ms.mean(), sc.ms.percentile(95), sc.ms.max(), sc.ms.last(), sc.calls.mean()});
     std::stable_sort(r.scopes.begin(), r.scopes.end(), [](const ScopeStats& a, const ScopeStats& b) { return a.mean_ms > b.mean_ms; });
+    for (const auto& [name, w] : custom_)
+        r.custom.push_back({name, w.second, w.first.mean(), w.first.min(), w.first.max(), w.first.last()});
     r.gpu_frames = gpu_total_.count();
     if (r.gpu_frames > 0) {
         r.gpu_mean_ms = gpu_total_.mean();
@@ -382,6 +466,20 @@ std::string report_json(const FrameReport& report) {
         }
         gpu.set("passes", std::move(passes));
         root.set("gpu", std::move(gpu));
+    }
+    if (!report.custom.empty()) {
+        json::Value custom = json::Value::array();
+        for (const auto& c : report.custom) {
+            json::Value v = json::Value::object();
+            v.set("name", c.name);
+            v.set("kind", c.kind == CounterKind::PerFrame ? "per_frame" : "value");
+            v.set("mean", c.mean);
+            v.set("min", c.min);
+            v.set("max", c.max);
+            v.set("last", c.last);
+            custom.push(std::move(v));
+        }
+        root.set("custom_counters", std::move(custom));
     }
     if (!report.counters.empty()) {
         json::Value counters = json::Value::object();

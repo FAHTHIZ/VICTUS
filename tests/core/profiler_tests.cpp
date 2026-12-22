@@ -5,6 +5,8 @@
 #include "gamut/core/profiler.hpp"
 
 #include <chrono>
+#include <limits>
+#include <string>
 #include <filesystem>
 #include <thread>
 
@@ -219,4 +221,57 @@ TEST_CASE("profiler: GPU pass times form per-frame GPU samples and appear in the
     fp.reset();
     CHECK(fp.report().gpu_frames == 0);
     CHECK(fp.report().gpu_passes.empty());
+}
+
+TEST_CASE("profiler: custom counters (ADR-0602)") {
+    profiler::counters_clear();
+    CHECK(profiler::counter_set("enemies", 4));
+    CHECK(profiler::counter_add("spawns"));
+    CHECK(profiler::counter_add("spawns", 2));
+    CHECK_FALSE(profiler::counter_set("bad", std::numeric_limits<double>::infinity()));
+    CHECK_FALSE(profiler::counter_set("", 1));
+    REQUIRE(profiler::counter_get("enemies"));
+    CHECK(*profiler::counter_get("enemies") == 4);
+    CHECK(*profiler::counter_get("spawns") == 3);
+    CHECK_FALSE(profiler::counter_get("missing"));
+    CHECK(profiler::counter_set("kind", 1)); // the last write decides the kind
+    CHECK(profiler::counter_add("kind", 1));
+    CHECK(profiler::counters_snapshot().size() == 3);
+    profiler::counter_remove("kind");
+
+    profiler::FrameProfiler fp;
+    fp.frame(); // the first frame only starts timing; per-frame counters still reset
+    CHECK(*profiler::counter_get("spawns") == 0);
+    profiler::counter_add("spawns", 3);
+    fp.frame();
+    CHECK(*profiler::counter_get("spawns") == 0); // per-frame counters reset each frame
+    CHECK(*profiler::counter_get("enemies") == 4);
+    profiler::counter_set("enemies", 8);
+    profiler::counter_add("spawns", 5);
+    fp.frame();
+
+    const auto r = fp.report();
+    REQUIRE(r.custom.size() == 2);
+    CHECK(r.custom[0].name == "enemies");
+    CHECK(r.custom[0].kind == profiler::CounterKind::Value);
+    CHECK(r.custom[0].mean == doctest::Approx(6));
+    CHECK(r.custom[0].min == doctest::Approx(4));
+    CHECK(r.custom[0].max == doctest::Approx(8));
+    CHECK(r.custom[0].last == doctest::Approx(8));
+    CHECK(r.custom[1].name == "spawns");
+    CHECK(r.custom[1].kind == profiler::CounterKind::PerFrame);
+    CHECK(r.custom[1].mean == doctest::Approx(4));
+    CHECK(r.custom[1].last == doctest::Approx(5));
+    CHECK(profiler::report_json(r).find("custom_counters") != std::string::npos);
+
+    profiler::counter_remove("enemies");
+    fp.frame();
+    CHECK(fp.report().custom.size() == 1);
+
+    profiler::counters_clear();
+    for (std::size_t i = 0; i < profiler::kMaxCounters; ++i) CHECK(profiler::counter_set("c" + std::to_string(i), 1));
+    CHECK_FALSE(profiler::counter_set("one too many", 1));
+    CHECK(profiler::counter_set("c0", 2)); // existing names still update
+    profiler::counters_clear();
+    CHECK(profiler::counters_snapshot().empty());
 }

@@ -200,6 +200,39 @@ void Editor::draw_profiler() {
         ImGui::PopStyleColor();
     }
 
+    if (ImGui::CollapsingHeader("Counters", ImGuiTreeNodeFlags_DefaultOpen)) {
+        // Custom counters from game code and scripts (ADR-0602): profiler.set / profiler.add.
+        if (r.custom.empty()) {
+            ImGui::TextDisabled("No counters. Scripts publish them with profiler.set(name, value) or profiler.add(name).");
+        } else if (ImGui::BeginTable("##counters", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
+                                     ImVec2(0, std::min(220.0f, 24.0f * static_cast<float>(r.custom.size() + 1) + 8.0f)))) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Counter", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Now", ImGuiTableColumnFlags_WidthFixed, 72);
+            ImGui::TableSetupColumn("Mean", ImGuiTableColumnFlags_WidthFixed, 72);
+            ImGui::TableSetupColumn("Min", ImGuiTableColumnFlags_WidthFixed, 64);
+            ImGui::TableSetupColumn("Max", ImGuiTableColumnFlags_WidthFixed, 64);
+            ImGui::TableHeadersRow();
+            for (const auto& c : r.custom) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(c.name.c_str());
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", c.kind == profiler::CounterKind::PerFrame ? "Per frame: the sum of what was added each frame"
+                                                                                     : "Value: the last number set");
+                ImGui::TableNextColumn();
+                ImGui::Text("%.6g", c.last);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.4g", c.mean);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.4g", c.min);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.4g", c.max);
+            }
+            ImGui::EndTable();
+        }
+    }
+
     if (ImGui::CollapsingHeader("GPU Passes", ImGuiTreeNodeFlags_DefaultOpen)) {
         rhi::Device& dev = gpu_.device();
         bool timing = dev.gpu_timing();
