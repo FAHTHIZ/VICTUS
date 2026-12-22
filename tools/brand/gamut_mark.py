@@ -162,7 +162,7 @@ def social_preview(w: int = 1280, h: int = 640) -> str:
             f'<text x="120" y="296" fill="{PAPER}" font-size="40" font-weight="600">One engine, from no-code to native C++.</text>'
             '<text x="120" y="344" fill="#A3A9B5" font-size="26">Open-source C++20 game engine and editor for 2D, 3D and 2.5D games.</text>'
             '<g font-size="21" font-weight="600">' + "".join(blocks) + "</g>"
-            '<text x="120" y="620" fill="#7D8390" font-size="20">github.com/FAHTHIZ/VICTUS</text>'
+            '<text x="120" y="620" fill="#7D8390" font-size="20">github.com/FAHTHIZ/gamut</text>'
             '<text x="1160" y="620" fill="#7D8390" font-size="20" text-anchor="end">Apache-2.0</text></g>')
     del sx
     return svg(1280, 640, body, title="Gamut", px=(w, h))

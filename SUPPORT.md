@@ -8,8 +8,8 @@
 | Extend the engine or Studio | [Plugins](docs/PLUGINS.md) · [Architecture](docs/ARCHITECTURE.md) |
 | Know what works today | [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Platform support](docs/PLATFORM_SUPPORT.md) |
 | Diagnose a crash | [Diagnostics](docs/DIAGNOSTICS.md) |
-| Report a bug | [Bug report](https://github.com/FAHTHIZ/VICTUS/issues/new?template=bug_report.yml) |
-| Suggest a feature | [Feature idea](https://github.com/FAHTHIZ/VICTUS/issues/new?template=feature_request.yml) |
+| Report a bug | [Bug report](https://github.com/FAHTHIZ/gamut/issues/new?template=bug_report.yml) |
+| Suggest a feature | [Feature idea](https://github.com/FAHTHIZ/gamut/issues/new?template=feature_request.yml) |
 | Report a vulnerability | Privately, as described in [SECURITY.md](SECURITY.md) |
 
 Crash reports and diagnostics bundles stay on your machine unless you send them. They can contain file paths and project names, so read [Diagnostics](docs/DIAGNOSTICS.md) before attaching one to a public issue.

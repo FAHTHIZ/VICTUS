@@ -44,7 +44,7 @@ Dry run: Actions → "Gamut release" → Run workflow with a tag name builds and
 
 ## Release history
 
-No version has been tagged yet. Two dry runs were made on 2026-11-18: [44313240171](https://github.com/FAHTHIZ/VICTUS/actions/runs/44313240171) found the Windows crash-log and exception-reason problems fixed in 25314ce. In [44321781036](https://github.com/FAHTHIZ/VICTUS/actions/runs/44321781036) the check job and the Linux and Windows packaging jobs passed, but the macOS job was cancelled after 15 minutes with no failing step. A complete dry run on all three platforms is still needed before the first tag.
+No version has been tagged yet. Two dry runs were made on 2026-11-18: [44313240171](https://github.com/FAHTHIZ/gamut/actions/runs/44313240171) found the Windows crash-log and exception-reason problems fixed in 25314ce. In [44321781036](https://github.com/FAHTHIZ/gamut/actions/runs/44321781036) the check job and the Linux and Windows packaging jobs passed, but the macOS job was cancelled after 15 minutes with no failing step. A complete dry run on all three platforms is still needed before the first tag.
 
 ## Not done by the pipeline
 

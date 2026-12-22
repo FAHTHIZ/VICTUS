@@ -10,7 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import courses  # noqa: E402  (the long courses, ADR-0456)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "website"
-REPO = 'https://github.com/FAHTHIZ/VICTUS'
+REPO = 'https://github.com/FAHTHIZ/gamut'
 BLOB = REPO + '/blob/main/'
 
 PAGES = [  # (path, nav label)
@@ -181,8 +181,8 @@ tutorial('learn/install.html', 'Install Gamut', 'Build Gamut Studio from source 
 </table></div>
 <p>The first build needs about 5.5 GB of free disk space. Later builds only recompile what changed.</p>'''),
     ('get', 'Get the code', '<p>Open a terminal (on Windows, the <strong>Developer PowerShell for VS 2022</strong>) and download GAMUT:</p>' + code('''
-git clone https://github.com/FAHTHIZ/VICTUS.git
-cd VICTUS''') + note('tip', 'No Git?', f'<p>On the <a href="{REPO}">GitHub page</a>, press <strong>Code › Download ZIP</strong> and unzip it. Then open a terminal in that folder.</p>')),
+git clone https://github.com/FAHTHIZ/gamut.git
+cd gamut''') + note('tip', 'No Git?', f'<p>On the <a href="{REPO}">GitHub page</a>, press <strong>Code › Download ZIP</strong> and unzip it. Then open a terminal in that folder.</p>')),
     ('tools', 'Install the tools', '<p>On Linux and macOS, one script installs everything, then a checker confirms it worked:</p>' + code('''
 tools/setup/install_deps.sh        # Linux and macOS
 python3 tools/setup/check_env.py   # lists anything still missing''') +
@@ -465,7 +465,7 @@ home = head('Gamut · Learn to make 2D, 3D and hybrid games', 'Step-by-step less
       <h2>The mascot, ready to drop into a scene</h2>
       <p>Vix is the Gamut mascot, a small scout drone whose fins are the two arms of the logo. It ships in the Gamut Library as an animated 3D character, free to use under CC0: hover, bounce, wave, think, celebrate, droop, shake, fly and turn, ten clips in all.</p>
       <p>The Hello Vix sample puts it on a stage with a camera and a light: Vix hovers, and pressing 1 or 2 makes it wave or celebrate through an animation controller.</p>
-      <a class="btn btn-ghost" href="https://github.com/FAHTHIZ/VICTUS/blob/main/samples/hello_vix/README.md">Open the Hello Vix sample</a>
+      <a class="btn btn-ghost" href="https://github.com/FAHTHIZ/gamut/blob/main/samples/hello_vix/README.md">Open the Hello Vix sample</a>
     </div>
     <figure style="margin: 0">
       <div class="frame"><img class="zoom" style="display: block; width: 100%; height: auto" src="assets/img/vix-3d.webp" width="512" height="512" alt="Vix, a white drone with an orange V for fins and one cyan eye, hovering on its thruster" loading="lazy" data-full="assets/img/vix-3d-clips.webp"></div>

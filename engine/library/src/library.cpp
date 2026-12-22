@@ -195,7 +195,7 @@ std::vector<std::unique_ptr<Provider>> make_all_providers() {
     return out;
 }
 
-std::string user_agent() { return std::format("Gamut-Studio/{} (+https://github.com/FAHTHIZ/VICTUS)", build::version()); }
+std::string user_agent() { return std::format("Gamut-Studio/{} (+https://github.com/FAHTHIZ/gamut)", build::version()); }
 
 std::string url_encode(std::string_view s) {
     std::string out;

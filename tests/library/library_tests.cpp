@@ -336,7 +336,7 @@ TEST_CASE("library: assets round-trip through JSON (provenance records)") {
 
 TEST_CASE("library: first-party vegetation OBJ assets are searchable and installable") {
     FixtureHttp http;
-    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
+    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/gamut/main/library/";
     http.responses[base + "catalogue.json"] = R"j({"format":"gamut-library","version":1,"assets":[
         {"id":"gamut_veg_grass_tuft","name":"Grass Tuft (Starter)","type":"model","category":"Vegetation",
          "description":"CC0 grass starter mesh.","tags":["vegetation","foliage","grass"],"author":"Gamut","licence":"CC0-1.0",
@@ -369,7 +369,7 @@ TEST_CASE("library: first-party vegetation OBJ assets are searchable and install
 
 TEST_CASE("library: Gamut first-party catalogue search and plan") {
     FixtureHttp http;
-    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/VICTUS/main/library/";
+    const std::string base = "https://raw.githubusercontent.com/FAHTHIZ/gamut/main/library/";
     http.responses[base + "catalogue.json"] = R"({"format": "gamut-library", "version": 1, "assets": [
         {"id": "gamut_anim_interaction", "name": "Gamut Animations: Interaction", "type": "animation", "category": "Animation",
          "description": "Doors and levers.", "tags": ["door", "interaction"], "author": "Gamut", "licence": "CC0-1.0",
