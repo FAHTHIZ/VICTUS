@@ -4,8 +4,10 @@
 #include "script_internal.hpp"
 
 #include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/gameplay/water.hpp"
 
+#include <optional>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -372,6 +374,68 @@ int entity_water_state(lua_State* L) {
     lua_setfield(L, -2, "submerged");
     lua_pushnumber(L, c.surface);
     lua_setfield(L, -2, "surface");
+    return 1;
+}
+
+} // namespace gamut::script::detail
+
+namespace gamut::script::detail {
+
+// ---- spline (ADR-0596) ----
+namespace {
+
+// The world-space path of the Spline on argument 1, or nullopt (with nil pushed by the caller).
+std::optional<gameplay::SplinePath> spline_arg(lua_State* L, scene::Scene& s) {
+    const Entity e = check_live(L, 1, s);
+    const auto* sc = s.world().get<gameplay::SplineComponent>(e);
+    if (!sc) return std::nullopt;
+    gameplay::SplinePath path = gameplay::build_spline_path(*sc, s.world_matrix(e));
+    if (path.empty()) return std::nullopt;
+    return path;
+}
+
+void push_spline_sample(lua_State* L, const gameplay::SplineSample& sm) {
+    lua_createtable(L, 0, 5);
+    push_vec3(L, sm.position);
+    lua_setfield(L, -2, "position");
+    push_vec3(L, sm.tangent);
+    lua_setfield(L, -2, "tangent");
+    push_vec3(L, sm.right);
+    lua_setfield(L, -2, "right");
+    push_vec3(L, sm.up);
+    lua_setfield(L, -2, "up");
+    lua_pushnumber(L, sm.distance);
+    lua_setfield(L, -2, "distance");
+}
+
+} // namespace
+
+// spline.length(entity) -> metres along the curve, or nil without a usable Spline.
+int spline_length(lua_State* L) {
+    auto& s = scene_of(L);
+    const auto path = spline_arg(L, s);
+    if (path) lua_pushnumber(L, path->length());
+    else lua_pushnil(L);
+    return 1;
+}
+
+// spline.sample(entity, distance) -> {position, tangent, right, up, distance} or nil.
+int spline_sample(lua_State* L) {
+    auto& s = scene_of(L);
+    const auto d = static_cast<float>(luaL_checknumber(L, 2));
+    const auto path = spline_arg(L, s);
+    if (path) push_spline_sample(L, gameplay::sample_spline(*path, d));
+    else lua_pushnil(L);
+    return 1;
+}
+
+// spline.closest(entity, position) -> {position, tangent, right, up, distance} or nil.
+int spline_closest(lua_State* L) {
+    auto& s = scene_of(L);
+    const math::Vec3 at = check_vec3(L, 2);
+    const auto path = spline_arg(L, s);
+    if (path) push_spline_sample(L, gameplay::closest_on_spline(*path, at));
+    else lua_pushnil(L);
     return 1;
 }
 
