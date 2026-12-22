@@ -6631,3 +6631,18 @@ Consequences: Refactoring is one click and keeps behavior; graphs stay readable 
 
 **Consequences:** Nothing is made read-only (`lockable` attributes are left to teams that want them), so a lock is a shared signal rather than enforcement. Tests cover parsing and refusals; the server round trip was checked by hand against a local LFS lock server, not in CI.
 
+### ADR-0609: Game accessibility kit
+
+**Status:** Accepted (2026-12-22). Audit U6.
+
+**Context:** Games built on Gamut had rebindable input but no subtitles, text scaling, colour-blind options or names a screen reader could speak, which players and platform guidelines expect.
+
+**Decision:**
+- `gamut/gameui/accessibility.hpp` keeps `AccessibilitySettings` per scene (text scale 0.5..3, subtitles with size, background and speaker names, colour vision and filter mode with strength, high contrast, focus announcements), clamped on set and saved by games through `settings_to_json` / `settings_from_json`.
+- `build_draw_list` ends with `apply_accessibility`: text items are scaled, high contrast raises panel alpha to 0.92 and text shadows to 0.9, subtitle boxes are appended at the bottom (newest lowest, three at most, rich text for the speaker), and the colour filter maps every item colour. The runtime renderer filters explicit `<color>` runs and draws the UI when subtitles show even without a canvas.
+- Colour vision uses the Machado, Oliveira and Fernandes (2009) severity-1 matrices on linear RGB for simulation; correction is daltonization (the error a viewer cannot see is moved into the channels they can), and for achromatopsia a luminance contrast stretch.
+- `UiAccessible {name, description, hidden}` and `accessible_name` (name or text, then state: on/off, percent, text field, button, unavailable). `update_accessibility` (system `ui.accessibility`, PostUpdate) ages subtitles and queues the focused element's name when focus moves; hosts take them with `take_announcements`.
+- Luau `accessibility.settings/set/subtitle/clear_subtitles/announce/name`; `set` rejects unknown keys and wrong types.
+
+**Consequences:** The filter does not touch the 3D frame (that needs a post-process pass in the renderer). Announcements are not yet routed to operating-system screen readers or speech. Subtitle boxes are sized from a character-count estimate because the UI module has no font metrics.
+

@@ -196,7 +196,7 @@ How to read the tables:
 
 | # | Feature | Unity | Unreal | Godot | Gamut status + evidence | Pri | Effort |
 |---|---|---|---|---|---|---|---|
-| U6 | Game accessibility kit: screen-reader names, subtitles, colour-vision filters, text scale | Yes (screen reader APIs; page not fetched) | Yes | Yes ([Godot 4.5 screen reader](https://godotengine.org/releases/4.5/)) | **Missing.** No accessibility, subtitle or colour-blind code in `engine/gameui`, `engine/ui` (`rg -i "accessib\|subtitle\|colou?r ?blind"` only hits Studio help text); input actions are rebindable (`engine/gameplay/include/gamut/gameplay/input_map.hpp:2-5`) | P2 | M |
+| U6 | Game accessibility kit: screen-reader names, subtitles, colour-vision filters, text scale | Yes (screen reader APIs; page not fetched) | Yes | Yes ([Godot 4.5 screen reader](https://godotengine.org/releases/4.5/)) | **Partial (ADR-0609, 2026-12-22).** `gamut/gameui/accessibility.hpp`: text scale, subtitles, colour-vision correction and simulation, high contrast, `UiAccessible` names with focus announcements, Luau `accessibility`; left: a bridge to OS screen readers and the colour filter on the 3D frame | P2 | M |
 | U7 | Editor accessibility: screen reader, high-contrast theme | No | Partial | Partial (4.5: Project Manager, inspector, standard controls) | **Partial.** Interface Size scaling (`editor.hpp`, `editor/src/guide.cpp:56`); one dark theme (`engine/ui/include/gamut/ui/ui.hpp:97`) | P2 | M |
 
 ### Notable others

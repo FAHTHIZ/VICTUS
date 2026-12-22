@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/gameui/gameui.hpp"
+#include "gamut/gameui/accessibility.hpp"
 #include "gamut/gameui/localization.hpp"
 
 #include "gamut/core/profiler.hpp"
@@ -766,6 +767,7 @@ math::Color with_opacity(math::Color c, float opacity) {
 void register_components() {
     static std::once_flag once;
     std::call_once(once, [] {
+        register_accessibility_components();
         scene::Schema<UiCanvasComponent>("UiCanvas", "UI")
             .field(&UiCanvasComponent::visible, "visible")
             .enumeration(&UiCanvasComponent::scale_mode, "scale_mode", {"constant_pixel_size", "scale_with_screen"})
@@ -1073,6 +1075,8 @@ void add_ui_systems(gameplay::Simulation& sim) {
     register_components();
     const gameplay::Simulation* s = &sim;
     sim.add_system("ui.update", gameplay::Phase::PreUpdate, [s](Scene& scene, const gameplay::FrameTime&) { update(scene, s->input); });
+    sim.add_system("ui.accessibility", gameplay::Phase::PostUpdate,
+                   [](Scene& scene, const gameplay::FrameTime& t) { update_accessibility(scene, t.dt); });
 }
 
 const std::vector<ClickEvent>& events(Scene& scene) { return frame_of(scene).events; }
@@ -1400,6 +1404,7 @@ void build_draw_list(Scene& scene, std::vector<DrawItem>& out) {
             if (d.color.a > 0 || d.rich) out.push_back(std::move(d));
         }
     }
+    apply_accessibility(scene, out); // text scale, subtitles, colour-vision filter (ADR-0609)
 }
 
 std::string format_count(float count) {

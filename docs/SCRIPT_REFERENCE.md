@@ -456,6 +456,17 @@ Curves made with the Spline component (ADR-0596). `entity` is the entity with th
 - `spline.sample(entity, distance) -> {position, tangent, right, up, distance}?`: the point `distance` metres from the start (wrapped on closed splines, clamped on open ones), the unit direction of travel and the right and up directions around it.
 - `spline.closest(entity, position) -> {position, tangent, right, up, distance}?`: the nearest point of the curve to `position`; `distance` is where it lies along the curve.
 
+## accessibility
+
+Player accessibility options for the in-game UI (ADR-0609). Games usually wire these to a settings menu and save them with `save`.
+
+- `accessibility.settings() -> table`: the options in force: `text_scale` (0.5..3), `subtitles`, `subtitle_size` (pixels at 720 lines), `subtitle_background` (0..1), `subtitle_speaker`, `color_vision` (`"none"`, `"protanopia"`, `"deuteranopia"`, `"tritanopia"`, `"achromatopsia"`), `color_filter` (`"correct"` adjusts colours for the player, `"simulate"` shows how a HUD looks to them), `color_strength` (0..1), `high_contrast`, `announce_focus`.
+- `accessibility.set(options) -> table`: changes only the keys given (`accessibility.set{text_scale = 1.5, color_vision = "deuteranopia"}`), clamping numbers into range; unknown keys or wrong types raise an error. Returns the settings now in force.
+- `accessibility.subtitle(text, seconds?, speaker?) -> integer`: shows a subtitle line at the bottom of the screen (without `seconds`, 1.5 s plus 60 ms per character, at most 10 s). At most three lines show; the oldest goes first. Returns its id.
+- `accessibility.clear_subtitles(id?) -> boolean`: removes one line, or every line without an id.
+- `accessibility.announce(text)`: queues text for the screen reader or speech output.
+- `accessibility.name(entity) -> string`: what a screen reader says for a UI element: its `UiAccessible` name (or its text), its state (", on", ", 40 percent", ", button") and description.
+
 ## profiler
 
 Custom counters and timed scopes for the Profiler panel (ADR-0602). Names are 1 to 64 characters. Counters show under Counters in Studio's Profiler and in `--profile` JSON reports (`custom_counters`); they are removed when the script host goes (Play stops). At most 256 counters exist at once across the process.

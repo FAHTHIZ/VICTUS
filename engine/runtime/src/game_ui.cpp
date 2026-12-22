@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "gamut/runtime/game_ui.hpp"
+#include "gamut/gameui/accessibility.hpp"
 #include "gamut/runtime/builtin_fonts.hpp"
 
 #include "gamut/core/fs.hpp"
@@ -32,6 +33,16 @@ std::shared_ptr<text::Font> builtin(std::span<const unsigned char> data, const c
         return nullptr;
     }
     return std::move(f).value();
+}
+
+// Rich-text runs with the colour-vision filter (ADR-0609) on their explicit <color> tags: the
+// base colour arrives filtered already.
+std::vector<gameui::TextRun> rich_runs(scene::Scene& scene, const gameui::DrawItem& d) {
+    std::vector<gameui::TextRun> runs = gameui::parse_rich_text(d.text, d.color, d.bold, d.opacity);
+    if (gameui::accessibility(scene).color_vision != gameui::ColorVision::None)
+        for (gameui::TextRun& r : runs)
+            if (r.color.r != d.color.r || r.color.g != d.color.g || r.color.b != d.color.b) r.color = gameui::filter_color(scene, r.color);
+    return runs;
 }
 
 text::Direction to_text(gameui::TextDirection d) {
@@ -431,7 +442,7 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
         if (d.kind != gameui::DrawItem::Kind::Text) continue;
         const gameui::Rect clip = d.clip.intersect({0, 0, size.x, size.y});
         if (clip.w <= 0 || clip.h <= 0) continue;
-        if (d.rich) runs_ = gameui::parse_rich_text(d.text, d.color, d.bold, d.opacity);
+        if (d.rich) runs_ = rich_runs(scene, d);
         const text::Layout& layout = layout_for(d, scratch);
         for (const text::Line& line : layout.lines)
             for (const text::Glyph& g : line.glyphs) (void)atlas_.glyph(*layout.faces[g.face], g.id, layout.em);
@@ -513,7 +524,7 @@ Result<GameUiStats> GameUiRenderer::render(rhi::CommandBuffer& cmd, scene::Scene
             std::vector<std::uint32_t> colors;
             std::vector<std::uint8_t> decor;
             if (d.rich) {
-                runs_ = gameui::parse_rich_text(d.text, d.color, d.bold, d.opacity);
+                runs_ = rich_runs(scene, d);
                 colors.reserve(runs_.size());
                 bool any = false;
                 for (const gameui::TextRun& r : runs_) {
