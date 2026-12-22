@@ -347,8 +347,10 @@ struct SampleRect {
 };
 
 // Plant and Clear raise and lower the foliage density mask (ADR-0409); Hole cuts and Fill closes
-// holes where the brush weight is at least one half (ADR-0411).
-enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill };
+// holes where the brush weight is at least one half (ADR-0411). Noise adds fractal bumps
+// `scale` metres across, Erode runs water droplets and slope collapse (ridges, gullies and
+// fans of sediment), Terrace pulls heights onto flat steps `step` metres apart (ADR-0599).
+enum class BrushMode : std::uint8_t { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear, Hole, Fill, Noise, Erode, Terrace };
 [[nodiscard]] std::string_view brush_mode_name(BrushMode mode) noexcept;
 
 struct Brush {
@@ -358,6 +360,9 @@ struct Brush {
     float falloff{0.5f};    // fraction of the radius that fades out (0 = hard edge)
     std::uint32_t layer{0}; // Paint
     float target{0.5f};     // Flatten: normalized height
+    float scale{8.0f};      // Noise: feature size (metres)
+    float step{2.0f};       // Terrace: step height (metres)
+    std::uint32_t seed{1};  // Noise pattern and Erode droplets
 };
 
 // Brush influence (0..1) at `distance` metres from its centre.

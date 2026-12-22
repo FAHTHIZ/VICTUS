@@ -880,3 +880,106 @@ TEST_CASE("terrain: holes cut the mesh, collision, rays, heights and foliage, an
     CHECK(closed->point.y == doctest::Approx(8.0f).epsilon(0.01));
     CHECK(brush_mode_name(BrushMode::Hole) == "Hole");
 }
+
+TEST_CASE("terrain: noise, erode and terrace brushes (ADR-0599)") {
+    const math::Vec3 size{64, 16, 64}; // 1 m between samples at 65
+    const auto field = [](float (*h)(int, int)) {
+        auto made = make_flat(65, 0.5f);
+        REQUIRE(made.ok());
+        Heightfield hf = std::move(*made);
+        for (std::uint32_t z = 0; z < 65; ++z)
+            for (std::uint32_t x = 0; x < 65; ++x) hf.heights[hf.index(x, z)] = h(static_cast<int>(x), static_cast<int>(z));
+        hf.touch_all();
+        return hf;
+    };
+    const auto outside_unchanged = [](const Heightfield& a, const Heightfield& b, float radius) {
+        for (std::uint32_t z = 0; z < 65; ++z)
+            for (std::uint32_t x = 0; x < 65; ++x) {
+                const float dx = static_cast<float>(x) - 32, dz = static_cast<float>(z) - 32;
+                if (std::sqrt(dx * dx + dz * dz) > radius + 1.5f) CHECK(a.heights[a.index(x, z)] == b.heights[b.index(x, z)]);
+            }
+    };
+    CHECK(brush_mode_name(BrushMode::Noise) == "Noise");
+    CHECK(brush_mode_name(BrushMode::Erode) == "Erode");
+    CHECK(brush_mode_name(BrushMode::Terrace) == "Terrace");
+
+    // Noise: bumps both ways around the old height, the same pattern every time, nothing outside.
+    {
+        Heightfield a = field([](int, int) { return 0.5f; }), b = a;
+        const Heightfield orig = a;
+        const Brush noise{.mode = BrushMode::Noise, .radius = 12, .strength = 1, .falloff = 0.3f, .scale = 6};
+        REQUIRE_FALSE(apply_brush(a, size, noise, 0, 0, 1.0f).empty());
+        (void)apply_brush(b, size, noise, 0, 0, 1.0f);
+        float lo = 1, hi = 0;
+        for (std::size_t i = 0; i < a.heights.size(); ++i) {
+            CHECK(a.heights[i] == b.heights[i]);
+            lo = std::min(lo, a.heights[i]);
+            hi = std::max(hi, a.heights[i]);
+        }
+        CHECK(lo < 0.5f - 0.01f);
+        CHECK(hi > 0.5f + 0.01f);
+        outside_unchanged(a, orig, 12);
+        Brush other = noise;
+        other.seed = 7;
+        Heightfield c = orig;
+        (void)apply_brush(c, size, other, 0, 0, 1.0f);
+        CHECK(c.heights[c.index(32, 32)] != a.heights[a.index(32, 32)]);
+    }
+
+    // Terrace: a ramp becomes flat treads 2 m (1/8 of the 16 m height) apart.
+    {
+        Heightfield hf = field([](int x, int) { return 0.2f + static_cast<float>(x) / 64.0f * 0.5f; });
+        const Heightfield orig = hf;
+        const Brush terrace{.mode = BrushMode::Terrace, .radius = 14, .strength = 1, .falloff = 0.2f, .step = 2};
+        for (int i = 0; i < 20; ++i) (void)apply_brush(hf, size, terrace, 0, 0, 0.25f);
+        int on_tread = 0, total = 0;
+        for (std::uint32_t x = 24; x <= 40; ++x) {
+            const float metres = hf.heights[hf.index(x, 32)] * 16.0f;
+            const float off = std::abs(metres / 2.0f - std::round(metres / 2.0f)) * 2.0f;
+            ++total;
+            if (off < 0.05f) ++on_tread;
+        }
+        CHECK(on_tread >= total * 3 / 4); // most samples sit on a tread; the rest are risers
+        outside_unchanged(hf, orig, 14);
+        Brush none = terrace;
+        none.step = 0;
+        CHECK(apply_brush(hf, size, none, 0, 0, 1.0f).empty());
+    }
+
+    // Erode: carves a rough slope, eases a cliff, stays in 0..1 and inside the brush, and is
+    // deterministic.
+    {
+        Heightfield a = field([](int x, int z) {
+            const float bumps = 0.02f * std::sin(static_cast<float>(x) * 1.7f) * std::cos(static_cast<float>(z) * 1.3f);
+            return std::clamp(0.15f + static_cast<float>(x) / 64.0f * 0.7f + bumps, 0.0f, 1.0f);
+        });
+        Heightfield b = a;
+        const Heightfield orig = a;
+        const Brush erode{.mode = BrushMode::Erode, .radius = 14, .strength = 1, .falloff = 0.3f};
+        SampleRect changed;
+        for (int i = 0; i < 10; ++i) changed.merge(apply_brush(a, size, erode, 0, 0, 0.25f));
+        for (int i = 0; i < 10; ++i) (void)apply_brush(b, size, erode, 0, 0, 0.25f);
+        REQUIRE_FALSE(changed.empty());
+        float moved = 0;
+        for (std::size_t i = 0; i < a.heights.size(); ++i) {
+            CHECK(a.heights[i] == b.heights[i]);
+            CHECK(a.heights[i] >= 0.0f);
+            CHECK(a.heights[i] <= 1.0f);
+            moved = std::max(moved, std::abs(a.heights[i] - orig.heights[i]) * 16.0f);
+        }
+        CHECK(moved > 0.01f);  // something visible happened
+        CHECK(moved < 4.0f);   // but no spikes or pits
+        outside_unchanged(a, orig, 14);
+
+        // A 6 m cliff: slope collapse lowers its steepest step.
+        Heightfield cliff = field([](int x, int) { return x < 32 ? 0.2f : 0.2f + 6.0f / 16.0f; });
+        const auto steepest = [](const Heightfield& hf) {
+            float m = 0;
+            for (std::uint32_t x = 20; x < 44; ++x) m = std::max(m, std::abs(hf.heights[hf.index(x + 1, 32)] - hf.heights[hf.index(x, 32)]));
+            return m * 16.0f;
+        };
+        const float before = steepest(cliff);
+        for (int i = 0; i < 20; ++i) (void)apply_brush(cliff, size, erode, 0, 0, 0.25f);
+        CHECK(steepest(cliff) < before * 0.8f);
+    }
+}
