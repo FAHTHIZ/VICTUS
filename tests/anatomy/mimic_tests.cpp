@@ -202,6 +202,123 @@ TEST_CASE("MIMIC: the C++ generator matches the float64 bake reference") {
     CHECK(b.height_m == doctest::Approx(1.743988f).epsilon(1e-4));
 }
 
+TEST_CASE("MIMIC: proportions match the float64 bake reference") {
+    // tools/anatomy/bake_mimic.py --fixture, "proportion fixture": linear bases plus the exact
+    // hand scale on top of the identity above (docs/MIMIC.md "Parity fixture").
+    mimic::Params p;
+    p.identity[0] = 1.5f;
+    p.identity[3] = -1.0f;
+    p.identity[20] = 2.0f;
+    p.identity[41] = 1.0f;
+    const auto set = [&](std::string_view n, float v) {
+        const int i = mimic::proportion_index(n);
+        REQUIRE(i >= 0);
+        p.proportions[std::size_t(i)] = v;
+    };
+    set("uparms", 0.5f);
+    set("uplegs", -0.3f);
+    set("shoulder_width", 0.1f);
+    set("l_index2_length", 0.2f);
+    set("r_thumb1_length", -0.3f);
+    set("r_hands", 0.15f);
+    const Body b = mimic::generate(p);
+    struct Ref {
+        std::uint32_t i;
+        Vec3 p;
+    };
+    const Ref verts[] = {
+        {0, {0.079998f, 1.552346f, 0.037062f}},     {1234, {0.055534f, 1.623409f, 0.112773f}},
+        {5000, {-0.007976f, 1.58285f, 0.147258f}},  {9876, {0.613387f, 0.881266f, -0.045841f}},
+        {12000, {0.146935f, 0.56005f, -0.026092f}}, {15555, {-0.576414f, 0.892737f, -0.03435f}},
+        {19000, {-0.135515f, 0.008122f, 0.156463f}},
+    };
+    for (const Ref& r : verts) CHECK(dist(b.positions[r.i], r.p) < 3e-5f);
+    const Ref joints[] = {
+        {7, {0.386853f, 1.162318f, -0.033656f}},  {12, {-0.556782f, 0.955829f, -0.032201f}},
+        {14, {0.091424f, 0.494776f, 0.041008f}},  {28, {0.618759f, 0.854639f, -0.005933f}},
+        {43, {-0.53872f, 0.893404f, 0.023879f}},  {48, {-0.615193f, 0.88596f, -0.03209f}},
+    };
+    for (const Ref& r : joints) CHECK(dist(b.joints[r.i].world_position, r.p) < 3e-5f);
+    CHECK(b.height_m == doctest::Approx(1.714063f).epsilon(1e-4));
+}
+
+TEST_CASE("MIMIC: proportion controls lengthen the bones they name, per finger and per side") {
+    const auto list = mimic::proportions();
+    REQUIRE(list.size() == mimic::kProportionCount);
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        CHECK(list[i].min <= 0.0f);
+        CHECK(list[i].max >= 0.0f);
+        CHECK(mimic::proportion_index(list[i].name) == int(i));
+    }
+    CHECK(mimic::proportion_index("nope") == -1);
+    const auto info = [&](std::string_view n) { return list[std::size_t(mimic::proportion_index(n))]; };
+    CHECK(info("eye_width").max == 0.0f); // MHR fixes these
+    CHECK(info("uparms").max == doctest::Approx(1.0f));
+    CHECK(info("r_index1_length").max == doctest::Approx(0.5f));
+
+    const Body base = mimic::generate();
+    const auto bone = [](const Body& b, std::string_view a, std::string_view c) {
+        return dist(b.joints[std::size_t(joint(b, a))].world_position, b.joints[std::size_t(joint(b, c))].world_position);
+    };
+    const auto with = [](std::string_view n, float v) {
+        mimic::Params p;
+        p.proportions[std::size_t(mimic::proportion_index(n))] = v;
+        return mimic::generate(p);
+    };
+    // Upper arm: MHR moves the elbow 10 cm per unit along the bone.
+    const Body arms = with("uparms", 1.0f);
+    CHECK(bone(arms, "UpperArm.L", "LowerArm.L") - bone(base, "UpperArm.L", "LowerArm.L") == doctest::Approx(0.10f).epsilon(0.02));
+    CHECK(bone(arms, "UpperArm.R", "LowerArm.R") - bone(base, "UpperArm.R", "LowerArm.R") == doctest::Approx(0.10f).epsilon(0.02));
+    CHECK(bone(arms, "LowerArm.L", "Hand.L") == doctest::Approx(bone(base, "LowerArm.L", "Hand.L")).epsilon(1e-4));
+    // Clamped to MHR's limit.
+    const Body over = with("uparms", 10.0f);
+    CHECK(dist(over.joints[std::size_t(joint(over, "Hand.L"))].world_position,
+               arms.joints[std::size_t(joint(arms, "Hand.L"))].world_position) < 1e-6f);
+    // One phalanx of one finger on one side. MHR's "<finger>2_length" translates joint 2 along
+    // its own axis, which points back toward the knuckle: +1 shortens the proximal phalanx
+    // (knuckle 1 -> 2) by 1 cm and nothing else moves.
+    const Body finger = with("l_index2_length", 0.25f);
+    CHECK(bone(base, "Index1.L", "Index2.L") - bone(finger, "Index1.L", "Index2.L") == doctest::Approx(0.0025f).epsilon(0.02));
+    CHECK(bone(finger, "Index2.L", "Index3.L") == doctest::Approx(bone(base, "Index2.L", "Index3.L")).epsilon(1e-4));
+    CHECK(bone(finger, "Middle2.L", "Middle3.L") == doctest::Approx(bone(base, "Middle2.L", "Middle3.L")).epsilon(1e-4));
+    CHECK(bone(finger, "Index2.R", "Index3.R") == doctest::Approx(bone(base, "Index2.R", "Index3.R")).epsilon(1e-4));
+    float far = 0;
+    for (std::size_t v = 0; v < base.positions.size(); ++v)
+        if (base.positions[v].x < 0.3f) far = std::max(far, dist(base.positions[v], finger.positions[v]));
+    CHECK(far < 1e-4f); // the other hand and the trunk are untouched (floor shift aside)
+    // Hand scale is 2^s about the wrist, exactly.
+    const Body hand = with("r_hands", 0.2f);
+    CHECK(bone(hand, "Hand.R", "Middle1.R") / bone(base, "Hand.R", "Middle1.R") == doctest::Approx(std::exp2(0.2f)).epsilon(1e-4));
+    CHECK(bone(hand, "Middle2.R", "Middle3.R") / bone(base, "Middle2.R", "Middle3.R") == doctest::Approx(std::exp2(0.2f)).epsilon(1e-4));
+    CHECK(bone(hand, "Hand.L", "Middle1.L") == doctest::Approx(bone(base, "Hand.L", "Middle1.L")).epsilon(1e-4));
+}
+
+TEST_CASE("MIMIC: extreme proportions stay valid, closed and skinnable") {
+    for (const bool high : {true, false}) {
+        mimic::Params p;
+        const auto list = mimic::proportions();
+        for (std::size_t i = 0; i < list.size(); ++i) p.proportions[i] = high ? list[i].max : list[i].min;
+        p.identity[0] = high ? 2.0f : -2.0f;
+        const Body b = mimic::generate(p);
+        INFO((high ? "all at max" : "all at min"));
+        const auto issues = validate(b);
+        for (const auto& s : issues) MESSAGE(s);
+        CHECK(issues.empty());
+        for (const Joint& j : b.joints) {
+            if (j.name.starts_with("Eye")) continue;
+            INFO("joint " << j.name);
+            CHECK(inside(b, j.world_position));
+        }
+        for (const PoseInfo& pi : poses()) {
+            const auto P = pose(b.joints, pi.id);
+            REQUIRE(P.has_value());
+            std::vector<Vec3> pos, nrm;
+            skin(b, *P, pos, nrm);
+            for (const Vec3& q : pos) CHECK(std::isfinite(q.x + q.y + q.z));
+        }
+    }
+}
+
 TEST_CASE("MIMIC: height scaling is exact and identities stay valid with joints inside") {
     for (const float h : {150.0f, 172.0f, 195.0f}) {
         mimic::Params p;
@@ -483,6 +600,94 @@ TEST_CASE("MIMIC: every exported clip frame skins without exploding and sockets 
     MESSAGE(anims.size() << " clips, " << frames << " frames, worst deviation from the dominant bone " << worst * 100 << " cm");
     CHECK(frames > 500 / step);
     CHECK(worst < 0.25f);
+}
+
+TEST_CASE("MIMIC: tape measurements are plausible on the scan body") {
+    const Measurements m = measure(mimic::generate());
+    const auto rows = m.rows();
+    REQUIRE(rows.size() == mimic::kMeasureCount);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        CHECK(rows[i].first == mimic::measure_name(mimic::Measure(i)));
+        CHECK(rows[i].second == mimic::measurement(m, mimic::Measure(i)));
+    }
+    // Adult ranges (ISO 8559-1 style tape measurements). The limb girths only see the limb's own
+    // triangles: before that the upper-arm slice merged with the torso at the armpit (142 cm).
+    CHECK(m.chest_cm > 80.0f);
+    CHECK(m.chest_cm < 130.0f);
+    CHECK(m.waist_cm > 60.0f);
+    CHECK(m.waist_cm < m.chest_cm);
+    CHECK(m.hips_cm > 80.0f);
+    CHECK(m.hips_cm < 130.0f);
+    CHECK(m.neck_cm > 28.0f);
+    CHECK(m.neck_cm < 48.0f);
+    CHECK(m.upper_arm_cm > 22.0f);
+    CHECK(m.upper_arm_cm < 45.0f);
+    CHECK(m.wrist_cm > 12.0f);
+    CHECK(m.wrist_cm < 22.0f);
+    CHECK(m.thigh_cm > 40.0f);
+    CHECK(m.thigh_cm < 75.0f);
+    CHECK(m.calf_cm > 28.0f);
+    CHECK(m.calf_cm < m.thigh_cm);
+    CHECK(m.ankle_cm > 17.0f);
+    CHECK(m.ankle_cm < m.calf_cm);
+    CHECK(m.inside_leg_cm > 0.45f * m.height_cm);
+    CHECK(m.inside_leg_cm < 0.6f * m.height_cm);
+}
+
+TEST_CASE("MIMIC: pinned measurements solve like MetaHuman's body params") {
+    using mimic::Measure;
+    const Measurements base = measure(mimic::generate());
+    const auto t0 = std::chrono::steady_clock::now();
+    // One pin: the solve meets it and correlated measurements follow it.
+    {
+        const mimic::Constraint pins[] = {{Measure::Waist, base.waist_cm + 8.0f}};
+        const auto r = mimic::solve(pins);
+        CHECK(r.converged);
+        CHECK(std::fabs(r.achieved.waist_cm - (base.waist_cm + 8.0f)) < 0.25f);
+        CHECK(r.achieved.hips_cm > base.hips_cm + 1.0f);
+        CHECK(r.achieved.chest_cm > base.chest_cm + 1.0f);
+        CHECK(std::fabs(r.achieved.height_cm - base.height_cm) < 3.0f);
+        const auto issues = validate(mimic::generate(r.params));
+        CHECK(issues.empty());
+    }
+    // Several pins with an exact height.
+    {
+        const mimic::Constraint pins[] = {{Measure::Height, 165.0f}, {Measure::Chest, 90.0f}, {Measure::Waist, 70.0f}, {Measure::Hips, 100.0f}};
+        const auto r = mimic::solve(pins);
+        CHECK(r.converged);
+        CHECK(r.worst_error_cm < 0.25f);
+        CHECK(r.achieved.height_cm == doctest::Approx(165.0f).epsilon(1e-4));
+        CHECK(r.params.height_cm == 165.0f);
+    }
+    // A pin holds a measurement still while another one moves (Muscularity changes Fat unless
+    // Fat is pinned, in MetaHuman's words).
+    {
+        const mimic::Constraint pins[] = {{Measure::Waist, base.waist_cm + 8.0f}, {Measure::Hips, base.hips_cm}};
+        const auto r = mimic::solve(pins);
+        CHECK(r.converged);
+        CHECK(std::fabs(r.achieved.hips_cm - base.hips_cm) < 0.25f);
+        CHECK(std::fabs(r.achieved.waist_cm - (base.waist_cm + 8.0f)) < 0.25f);
+    }
+    // Out of the space MHR spans: the closest valid body, reported as not converged.
+    {
+        const mimic::Constraint pins[] = {{Measure::Waist, 300.0f}};
+        const auto r = mimic::solve(pins);
+        CHECK_FALSE(r.converged);
+        CHECK(r.achieved.waist_cm > base.waist_cm);
+        for (const float c : r.params.identity) CHECK(std::fabs(c) <= 3.0f);
+        CHECK(validate(mimic::generate(r.params)).empty());
+    }
+    MESSAGE("four MIMIC measurement solves "
+            << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() << " ms");
+    // No pins: the mean body; anchored to the start, the start is kept as is.
+    mimic::Params start;
+    start.identity[0] = 1.0f;
+    start.identity[20] = 2.0f;
+    CHECK(mimic::solve({}, start).params.identity[0] == 0.0f);
+    CHECK(mimic::solve({}, start).params.identity[20] == 2.0f); // the head is not a solve variable
+    mimic::SolveOptions keep;
+    keep.anchor_to_start = true;
+    CHECK(mimic::solve({}, start, keep).params == start);
 }
 
 TEST_CASE("MIMIC: generation and expressions fit the interactive budget") {

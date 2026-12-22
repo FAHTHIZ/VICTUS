@@ -362,6 +362,20 @@ set_tests_properties(gamut_cli_body PROPERTIES FIXTURES_SETUP anatomy_body)
 add_test(NAME gamut_cli_body_face COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/heroic.glb --json)
 set_tests_properties(gamut_cli_body_face PROPERTIES LABELS "cli" FIXTURES_REQUIRED anatomy_body
     PASS_REGULAR_EXPRESSION "\"ok\": true.*\"lods\": [1-9].*\"morph_targets\": 43")
+# MIMIC Human (ADR-0610): the scan-derived body through the same writer, importer and checks.
+add_test(NAME gamut_cli_body_mimic COMMAND gamut_cli body --model mimic --identity body00=1,head02=-1
+    --proportion uparms=0.3,r_hands=0.1,l_index2_length=-0.2 --height 181
+    --expression smile --out ${CMAKE_BINARY_DIR}/test_output/mimic.glb)
+set_tests_properties(gamut_cli_body_mimic PROPERTIES LABELS "cli" FIXTURES_SETUP mimic_body
+    PASS_REGULAR_EXPRESSION "mimic\\.glb: 60 joints, 36874 triangles, 48 clips, 1\\.810 m tall"
+    FAIL_REGULAR_EXPRESSION "warning|\\[error\\]|\\[warning\\]")
+add_test(NAME gamut_cli_body_mimic_check COMMAND gamut_cli character-check ${CMAKE_BINARY_DIR}/test_output/mimic.glb --json)
+set_tests_properties(gamut_cli_body_mimic_check PROPERTIES LABELS "cli" FIXTURES_REQUIRED mimic_body
+    PASS_REGULAR_EXPRESSION "\"ok\": true.*\"morph_targets\": 43")
+add_test(NAME gamut_cli_body_mimic_bad_identity COMMAND gamut_cli body --model mimic --identity body99=1 --out x.glb)
+set_tests_properties(gamut_cli_body_mimic_bad_identity PROPERTIES LABELS "cli" WILL_FAIL TRUE)
+add_test(NAME gamut_cli_body_mimic_bad_proportion COMMAND gamut_cli body --model mimic --proportion uparms=3 --out x.glb)
+set_tests_properties(gamut_cli_body_mimic_bad_proportion PROPERTIES LABELS "cli" WILL_FAIL TRUE)
 # `--expression` sets the mesh's default blend-shape weights; an unknown shape or a weight
 # outside 0..1 is an error, not a silently neutral face.
 add_test(NAME gamut_cli_body_expression COMMAND gamut_cli body --preset average_female --expression jawOpen=0.4,mouthSmileLeft=1 --no-clips --out ${CMAKE_BINARY_DIR}/test_output/smile.glb)
