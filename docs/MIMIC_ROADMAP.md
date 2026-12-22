@@ -110,7 +110,7 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` passed (with evidence).
 - [x] MetaHuman-style pinned measurements: `mimic::solve` hits pinned cm targets (height exact,
       others within 0.25 cm in the tested cases) while unpinned measurements follow. Evidence:
       "pinned measurements solve like MetaHuman's body params" (4 solves, 2.45 s).
-- [ ] Interactive solve (< 50 ms per slider drag).
+- [x] Interactive solve (< 50 ms per slider drag): drag steps take at most 18 ms and typical solves 8 to 20 ms. Seven far-off pins take 0.18 s, which is documented as a limit.
 - [x] Semantic sliders (height, sex, weight, muscle, plus regional body sliders) derived from
       the identity space by measurement regression; each moves its own measurement by its documented
       amount while others change < 15 % of that. Evidence: 28 sliders; measurement sliders within 6 %
@@ -217,3 +217,9 @@ All of M1-M8 ticked, `gamut_anatomy_tests` and the new MIMIC tests green in Rele
   with a fold-safe surface-distance gate was added. The bust slider and frame −1 drive it. 35 anatomy
   cases, 11 CLI body CTests and clang-tidy are clean. The review renderer now depth-tests per pixel; the
   old painter's sort drew false slivers at folds.
+- 2026-12-22: M2 interactive solve. measure() is 6.7 to 4.5 ms with bit-identical output on 8 bodies
+  (per-band projection, a sorted edge list in place of a hash map, triangles bucketed per slice). The
+  solve measures only the pinned rows, seeds from the mean Jacobian, adds local limb and neck girths,
+  and uses active-set bounds. Typical solves fell from about 0.6 s to 8 to 20 ms. The 7-pin case had
+  stalled at its identity limits and now converges. 35 anatomy cases (2 new solve checks), 11 CLI
+  body CTests and clang-tidy are clean.

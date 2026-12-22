@@ -679,7 +679,25 @@ TEST_CASE("MIMIC: pinned measurements solve like MetaHuman's body params") {
         for (const float c : r.params.identity) CHECK(std::fabs(c) <= 3.0f);
         CHECK(validate(mimic::generate(r.params)).empty());
     }
-    MESSAGE("four MIMIC measurement solves "
+    // Limb tapes beyond what identity spans are met by the local girths; the full measure of the
+    // result agrees with the masked one the solver iterates on.
+    {
+        const mimic::Constraint pins[] = {{Measure::UpperArm, base.upper_arm_cm + 6.0f}, {Measure::Thigh, base.thigh_cm - 5.0f}, {Measure::Calf, base.calf_cm + 4.0f}};
+        const auto r = mimic::solve(pins);
+        CHECK(r.converged);
+        for (const auto& c : pins) CHECK(std::fabs(mimic::measurement(r.achieved, c.measure) - c.target_cm) < 0.25f);
+        CHECK(validate(mimic::generate(r.params)).empty());
+    }
+    // Many pins far from the mean, some identity components ending at their limit (the step holds
+    // a variable at a limit instead of letting the clamp cancel it).
+    {
+        const mimic::Constraint pins[] = {{Measure::Height, 195.0f}, {Measure::Chest, 120.0f}, {Measure::Waist, 90.0f}, {Measure::Hips, 105.0f},
+                                          {Measure::Neck, 42.0f},    {Measure::ArmLength, 66.0f}, {Measure::InsideLeg, 90.0f}};
+        const auto r = mimic::solve(pins);
+        CHECK(r.converged);
+        for (const auto& c : pins) CHECK(std::fabs(mimic::measurement(r.achieved, c.measure) - c.target_cm) < 0.25f);
+    }
+    MESSAGE("six MIMIC measurement solves "
             << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() << " ms");
     // No pins: the mean body; anchored to the start, the start is kept as is.
     mimic::Params start;

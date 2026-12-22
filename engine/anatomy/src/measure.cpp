@@ -3,6 +3,7 @@
 // mesh with a plane, keeps the cross-section loop around the landmark, and takes the perimeter
 // of its convex hull, which is what a tape pulled around the body reads.
 #include "gamut/anatomy/anatomy.hpp"
+#include "measure_internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -55,7 +56,11 @@ struct Slicer {
     const Body& body;
     std::vector<std::uint32_t> weld; // vertex -> welded id (UV seams split positions)
 
-    explicit Slicer(const Body& b) : body(b) {
+    Slicer(const Body& b, std::span<const std::uint32_t> given) : body(b) {
+        if (given.size() == b.positions.size()) {
+            weld.assign(given.begin(), given.end());
+            return;
+        }
         weld.resize(b.positions.size());
         std::unordered_map<std::uint64_t, std::uint32_t> seen;
         seen.reserve(b.positions.size());
@@ -70,46 +75,62 @@ struct Slicer {
     // Perimeter (metres) of the convex hull of the cross-section loop through the plane
     // (point o, normal n) that encloses `o`; 0 when no loop does.
     // `tris` limits the slice to candidate triangles (first-index offsets); null = all.
-    double girth(V3 o, V3 n, const std::vector<std::uint32_t>* tris = nullptr) const {
+    // `proj` (optional) holds dot(position, n) per vertex for this n, computed once per band.
+    double girth(V3 o, V3 n, const std::vector<std::uint32_t>* tris = nullptr, const std::vector<double>* proj = nullptr) const {
         n = norm(n);
+        const double on = dot(o, n);
         const V3 helper = std::abs(n.y) < 0.9 ? V3{0, 1, 0} : V3{1, 0, 0};
         const V3 u = norm(cross(helper, n)), w = cross(n, u);
-        // Each crossing edge is a node; a triangle joins its two crossing edges.
-        std::unordered_map<std::uint64_t, int> node;
-        std::vector<int> parent;
-        std::vector<std::array<double, 2>> pts;
-        const auto find = [&](int a) {
-            while (parent[std::size_t(a)] != a) a = parent[std::size_t(a)] = parent[std::size_t(parent[std::size_t(a)])];
-            return a;
+        // Each crossing edge is a node; a triangle joins its two crossing edges. Edges are keyed
+        // by their welded end points; a stable sort keeps each edge's first occurrence, so the
+        // node points are the ones a first-seen hash lookup would make.
+        struct Cross {
+            std::uint64_t key;
+            std::uint32_t a, b;
+            double da, db;
         };
-        const auto edge_node = [&](std::uint32_t a, std::uint32_t b, double da, double db) {
-            const std::uint32_t wa = weld[a], wb = weld[b];
-            const std::uint64_t key = (std::uint64_t(std::min(wa, wb)) << 32) | std::max(wa, wb);
-            auto [it, fresh] = node.try_emplace(key, int(pts.size()));
-            if (fresh) {
-                const double t = da / (da - db);
-                const V3 p = lerp(of(body.positions[a]), of(body.positions[b]), t);
-                const V3 r = sub(p, o);
-                pts.push_back({dot(r, u), dot(r, w)});
-                parent.push_back(it->second);
-            }
-            return it->second;
-        };
+        std::vector<Cross> cross;
+        std::vector<std::array<std::uint32_t, 2>> links; // per crossing triangle: its two entries in `cross`
         const std::size_t count = tris ? tris->size() : body.indices.size() / 3;
         for (std::size_t c = 0; c < count; ++c) {
             const std::size_t t = tris ? (*tris)[c] : c * 3;
             const std::uint32_t v[3] = {body.indices[t], body.indices[t + 1], body.indices[t + 2]};
             double d[3];
-            for (int k = 0; k < 3; ++k) d[k] = dot(sub(of(body.positions[v[k]]), o), n);
-            int hit[2], h = 0;
+            for (int k = 0; k < 3; ++k) d[k] = proj ? (*proj)[v[k]] - on : dot(sub(of(body.positions[v[k]]), o), n);
+            std::uint32_t hit[2];
+            int h = 0;
             for (int k = 0; k < 3 && h < 2; ++k) {
                 const int k2 = (k + 1) % 3;
-                if ((d[k] < 0) != (d[k2] < 0)) hit[h++] = edge_node(v[k], v[k2], d[k], d[k2]);
+                if ((d[k] < 0) != (d[k2] < 0)) {
+                    const std::uint32_t wa = weld[v[k]], wb = weld[v[k2]];
+                    hit[h++] = std::uint32_t(cross.size());
+                    cross.push_back({(std::uint64_t(std::min(wa, wb)) << 32) | std::max(wa, wb), v[k], v[k2], d[k], d[k2]});
+                }
             }
-            if (h == 2) {
-                const int a = find(hit[0]), b = find(hit[1]);
-                if (a != b) parent[std::size_t(a)] = b;
+            if (h == 2) links.push_back({hit[0], hit[1]});
+        }
+        std::vector<std::uint32_t> order(cross.size());
+        for (std::uint32_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::ranges::stable_sort(order, [&](std::uint32_t x, std::uint32_t y) { return cross[x].key < cross[y].key; });
+        std::vector<int> node(cross.size()), parent;
+        std::vector<std::array<double, 2>> pts;
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            const Cross& e = cross[order[i]];
+            if (i == 0 || e.key != cross[order[i - 1]].key) {
+                const double t = e.da / (e.da - e.db);
+                const V3 r = sub(lerp(of(body.positions[e.a]), of(body.positions[e.b]), t), o);
+                parent.push_back(int(pts.size()));
+                pts.push_back({dot(r, u), dot(r, w)});
             }
+            node[order[i]] = int(pts.size()) - 1;
+        }
+        const auto find = [&](int x) {
+            while (parent[std::size_t(x)] != x) x = parent[std::size_t(x)] = parent[std::size_t(parent[std::size_t(x)])];
+            return x;
+        };
+        for (const auto& [x, y] : links) {
+            const int ra = find(node[x]), rb = find(node[y]);
+            if (ra != rb) parent[std::size_t(ra)] = rb;
         }
         if (pts.size() < 3) return 0;
         // Hull of every loop; keep the largest loop that encloses the landmark (the origin).
@@ -149,11 +170,12 @@ struct Slicer {
         // Only triangles spanning part of the band can cross any of its planes.
         n = norm(n);
         const double da = dot(a, n), db = dot(b, n), lo = std::min(da, db), hi = std::max(da, db);
+        std::vector<double> proj(body.positions.size());
+        for (std::size_t v = 0; v < proj.size(); ++v) proj[v] = dot(of(body.positions[v]), n);
         std::vector<std::uint32_t> tris;
         tris.reserve(body.indices.size() / 12);
         for (std::size_t t = 0; t + 2 < body.indices.size(); t += 3) {
-            const double d0 = dot(of(body.positions[body.indices[t]]), n), d1 = dot(of(body.positions[body.indices[t + 1]]), n),
-                         d2 = dot(of(body.positions[body.indices[t + 2]]), n);
+            const double d0 = proj[body.indices[t]], d1 = proj[body.indices[t + 1]], d2 = proj[body.indices[t + 2]];
             if (!(std::max({d0, d1, d2}) >= lo && std::min({d0, d1, d2}) <= hi)) continue;
             if (limb) {
                 bool on = true;
@@ -163,9 +185,21 @@ struct Slicer {
             }
             tris.push_back(std::uint32_t(t));
         }
+        // Bucket the band's triangles by the slices they cross, with girth()'s own predicate
+        // (some vertex below the plane, some on or above it), keeping triangle order.
+        const V3 gn = norm(n); // the normal girth() uses
+        std::vector<double> plane(std::size_t(steps) + 1);
+        for (int i = 0; i <= steps; ++i) plane[std::size_t(i)] = dot(lerp(a, b, double(i) / steps), gn);
+        std::vector<std::vector<std::uint32_t>> bucket(plane.size());
+        for (const std::uint32_t t : tris) {
+            const double d0 = proj[body.indices[t]], d1 = proj[body.indices[t + 1]], d2 = proj[body.indices[t + 2]];
+            const double mn = std::min({d0, d1, d2}), mx = std::max({d0, d1, d2});
+            for (std::size_t i = 0; i < plane.size(); ++i)
+                if (mn - plane[i] < 0 && mx - plane[i] >= 0) bucket[i].push_back(t);
+        }
         double best = largest ? 0.0 : 1e30;
         for (int i = 0; i <= steps; ++i) {
-            const double g = girth(lerp(a, b, double(i) / steps), n, &tris);
+            const double g = girth(lerp(a, b, double(i) / steps), n, &bucket[std::size_t(i)], &proj);
             if (g <= 0) continue;
             best = largest ? std::max(best, g) : std::min(best, g);
         }
@@ -175,27 +209,28 @@ struct Slicer {
 
 } // namespace
 
-Measurements measure(const Body& body) {
+Measurements detail::measure_rows(const Body& body, std::uint32_t mask, std::span<const std::uint32_t> weld) {
     Measurements m;
-    m.height_cm = body.height_m * 100.0f;
+    if (mask & 1u) m.height_cm = body.height_m * 100.0f;
     if (body.positions.empty() || body.joints.empty()) return m;
+    const auto want = [&](int row) { return (mask >> row) & 1u; };
     const auto J = [&](std::string_view name) -> V3 {
         for (const Joint& j : body.joints)
             if (j.name == name) return of(j.world_position);
         return {0, 0, 0};
     };
-    const Slicer s(body);
+    const Slicer s(body, weld);
     const V3 up{0, 1, 0};
     const V3 hips = J("Hips"), chest = J("Chest"), neck = J("Neck"), head = J("Head");
     const V3 spine_axis{0, 0, (hips.z + chest.z) * 0.5}; // torso loops are centred near x = 0
     const auto on_axis = [&](double y) { return V3{0, y, spine_axis.z}; };
     const double cm = 100.0;
 
-    m.chest_cm = float(s.extreme(on_axis(chest.y), on_axis(chest.y + (neck.y - chest.y) * 0.45), up, true) * cm);
-    m.waist_cm = float(s.extreme(on_axis(hips.y + (chest.y - hips.y) * 0.35), on_axis(chest.y), up, false) * cm);
+    if (want(1)) m.chest_cm = float(s.extreme(on_axis(chest.y), on_axis(chest.y + (neck.y - chest.y) * 0.45), up, true) * cm);
+    if (want(2)) m.waist_cm = float(s.extreme(on_axis(hips.y + (chest.y - hips.y) * 0.35), on_axis(chest.y), up, false) * cm);
     const V3 leg_l = J("UpperLeg.L");
-    m.hips_cm = float(s.extreme(on_axis(leg_l.y - 0.02), on_axis(hips.y + 0.02), up, true) * cm);
-    m.neck_cm = float(s.extreme(lerp(neck, head, 0.2), lerp(neck, head, 0.8), sub(head, neck), false, 6) * cm);
+    if (want(3)) m.hips_cm = float(s.extreme(on_axis(leg_l.y - 0.02), on_axis(hips.y + 0.02), up, true) * cm);
+    if (want(4)) m.neck_cm = float(s.extreme(lerp(neck, head, 0.2), lerp(neck, head, 0.8), sub(head, neck), false, 6) * cm);
 
     const auto joints_of = [&](std::initializer_list<std::string_view> names) {
         std::vector<int> v;
@@ -209,20 +244,22 @@ Measurements measure(const Body& body) {
     const std::vector<int> arm_j = joints_of({"UpperArm.L", "UpperArmTwist.L"});
     const std::vector<int> forearm_j = joints_of({"LowerArm.L", "LowerArmTwist.L", "Hand.L"});
     const V3 knee = J("LowerLeg.L"), ankle = J("Foot.L");
-    m.thigh_cm = float(s.extreme(lerp(leg_l, knee, 0.3), lerp(leg_l, knee, 0.55), sub(knee, leg_l), true, 6, &thigh_j) * cm);
-    m.calf_cm = float(s.extreme(lerp(knee, ankle, 0.15), lerp(knee, ankle, 0.5), sub(ankle, knee), true, 6, &shin_j) * cm);
-    m.ankle_cm = float(s.extreme(lerp(knee, ankle, 0.78), lerp(knee, ankle, 0.95), sub(ankle, knee), false, 6, &shin_j) * cm);
+    if (want(8)) m.thigh_cm = float(s.extreme(lerp(leg_l, knee, 0.3), lerp(leg_l, knee, 0.55), sub(knee, leg_l), true, 6, &thigh_j) * cm);
+    if (want(9)) m.calf_cm = float(s.extreme(lerp(knee, ankle, 0.15), lerp(knee, ankle, 0.5), sub(ankle, knee), true, 6, &shin_j) * cm);
+    if (want(10)) m.ankle_cm = float(s.extreme(lerp(knee, ankle, 0.78), lerp(knee, ankle, 0.95), sub(ankle, knee), false, 6, &shin_j) * cm);
 
     const V3 shoulder = J("UpperArm.L"), elbow = J("LowerArm.L"), wrist = J("Hand.L");
-    m.upper_arm_cm = float(s.extreme(lerp(shoulder, elbow, 0.3), lerp(shoulder, elbow, 0.7), sub(elbow, shoulder), true, 6, &arm_j) * cm);
-    m.wrist_cm = float(s.extreme(lerp(elbow, wrist, 0.85), lerp(elbow, wrist, 0.97), sub(wrist, elbow), false, 4, &forearm_j) * cm);
+    if (want(6)) m.upper_arm_cm = float(s.extreme(lerp(shoulder, elbow, 0.3), lerp(shoulder, elbow, 0.7), sub(elbow, shoulder), true, 6, &arm_j) * cm);
+    if (want(7)) m.wrist_cm = float(s.extreme(lerp(elbow, wrist, 0.85), lerp(elbow, wrist, 0.97), sub(wrist, elbow), false, 4, &forearm_j) * cm);
 
-    m.shoulder_width_cm = float(len(sub(J("UpperArm.R"), shoulder)) * cm);
-    m.arm_length_cm = float((len(sub(elbow, shoulder)) + len(sub(wrist, elbow))) * cm);
-    m.inside_leg_cm = float(leg_l.y * cm);
-    m.torso_length_cm = float((neck.y - hips.y) * cm);
+    if (want(5)) m.shoulder_width_cm = float(len(sub(J("UpperArm.R"), shoulder)) * cm);
+    if (want(11)) m.arm_length_cm = float((len(sub(elbow, shoulder)) + len(sub(wrist, elbow))) * cm);
+    if (want(12)) m.inside_leg_cm = float(leg_l.y * cm);
+    if (want(13)) m.torso_length_cm = float((neck.y - hips.y) * cm);
     return m;
 }
+
+Measurements measure(const Body& body) { return detail::measure_rows(body, detail::kAllMeasurements); }
 
 std::string measurements_csv(const Measurements& m) {
     std::string out = "measurement,cm\n";
