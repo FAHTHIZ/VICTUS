@@ -448,6 +448,14 @@ The navmesh is built on first use from static colliders and terrain.
 - `water.query(position) -> {surface, depth, normal, current, water}?`
 - `water.height(x, z) -> number?`
 
+## spline
+
+Curves made with the Spline component (ADR-0596). `entity` is the entity with the Spline; distances are metres along the curve, in world space. All return nil when the entity has no Spline or it has fewer than two points.
+
+- `spline.length(entity) -> number?`
+- `spline.sample(entity, distance) -> {position, tangent, right, up, distance}?`: the point `distance` metres from the start (wrapped on closed splines, clamped on open ones), the unit direction of travel and the right and up directions around it.
+- `spline.closest(entity, position) -> {position, tangent, right, up, distance}?`: the nearest point of the curve to `position`; `distance` is where it lies along the curve.
+
 ## world
 
 For scenes that stream a `.vworld` ([Known limitations](KNOWN_LIMITATIONS.md) lists what scripts cannot do yet).

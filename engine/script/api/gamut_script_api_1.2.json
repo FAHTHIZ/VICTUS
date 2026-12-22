@@ -185,6 +185,11 @@
     "sequencer": {
       "available": "function"
     },
+    "spline": {
+      "closest": "function",
+      "length": "function",
+      "sample": "function"
+    },
     "terrain": {
       "brush": "function",
       "height": "function",

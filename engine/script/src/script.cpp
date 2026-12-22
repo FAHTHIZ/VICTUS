@@ -276,6 +276,8 @@ void open_gamut_libs(lua_State* L) {
     register_lib(L, "events", events_fns);
     const luaL_Reg water_fns[] = {{"query", water_query}, {"height", water_height}, {nullptr, nullptr}};
     register_lib(L, "water", water_fns);
+    const luaL_Reg spline_fns[] = {{"length", spline_length}, {"sample", spline_sample}, {"closest", spline_closest}, {nullptr, nullptr}};
+    register_lib(L, "spline", spline_fns);
     const luaL_Reg log_fns[] = {{"info", log_info}, {"warn", log_warn}, {"error", log_error}, {nullptr, nullptr}};
     register_lib(L, "log", log_fns);
     const luaL_Reg physics_fns[] = {{"available", physics_available},

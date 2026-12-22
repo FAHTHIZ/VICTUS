@@ -3062,7 +3062,8 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 **Consequences:**
 - Lengths are those of the polyline: a 32-point circle of radius 10 m measures within 0.2 % of 2 pi r in the tests.
 - The path is rebuilt each frame for every spline with a follower; scenes with very long splines and many followers on separate splines pay that each frame. A cached path keyed by the component's contents would remove it.
-- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, meshes extruded or instanced along a spline, and Luau bindings.
+- Luau: `spline.length`, `spline.sample` and `spline.closest` (script API 1.2, extended in place as allowed before the first release); followers are driven through their component fields.
+- Not yet: dragging control points in the viewport (they are edited in the Inspector), Bezier handles, per-point roll and width, and meshes extruded or instanced along a spline.
 ### ADR-0595: Decorrelated noise for the screen-space marches
 
 **Status:** Accepted (2026-12-22). Amends ADR-0199 (opaque SSR) and ADR-0564 (SSGI) in `pbr.frag`.

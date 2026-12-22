@@ -11,6 +11,7 @@
 #include "gamut/core/hash.hpp"
 #include "gamut/gameplay/gameplay.hpp"
 #include "gamut/gameplay/framework.hpp"
+#include "gamut/gameplay/spline.hpp"
 #include "gamut/gameplay/water.hpp"
 #include "gamut/gameui/gameui.hpp"
 #include "gamut/navigation/navigation.hpp"
@@ -2942,6 +2943,39 @@ return { surface = q.surface, depth = q.depth, ny = q.normal.y, cx = q.current.x
     CHECK(q.value()["none"].as_bool());
     CHECK(q.value()["sub"].as_number() == doctest::Approx(0.5).epsilon(0.2));
     CHECK(q.value()["sw"].as_string() == "Pool");
+}
+
+TEST_CASE("script: spline.length, spline.sample and spline.closest (ADR-0596)") {
+    TempDir d("gamut_script_spline");
+    auto host = make_host(d);
+    Scene s;
+    const Entity track = s.create("Track");
+    auto& sc = s.world().add<gameplay::SplineComponent>(track);
+    sc.points = {{0, 0, 0}, {0, 0, -10}, {10, 0, -10}};
+    sc.type = gameplay::SplineType::Linear;
+    s.world().get<Transform>(track)->position = {0, 2, 0};
+    s.create("Plain");
+    s.update_transforms();
+    auto q = host->eval(R"lua(
+local t = scene.find("Track")
+local a = spline.sample(t, 13)
+local c = spline.closest(t, vector.create(4, 7, -14))
+return { len = spline.length(t), ax = a.position.x, ay = a.position.y, az = a.position.z, tx = a.tangent.x,
+         ad = a.distance, cx = c.position.x, cz = c.position.z, cd = c.distance, uy = c.up.y,
+         none = spline.length(scene.find("Plain")) == nil and spline.sample(scene.find("Plain"), 1) == nil }
+)lua", &s);
+    REQUIRE(q.ok());
+    CHECK(q.value()["len"].as_number() == doctest::Approx(20.0));
+    CHECK(q.value()["ax"].as_number() == doctest::Approx(3.0));
+    CHECK(q.value()["ay"].as_number() == doctest::Approx(2.0));
+    CHECK(q.value()["az"].as_number() == doctest::Approx(-10.0));
+    CHECK(q.value()["tx"].as_number() == doctest::Approx(1.0));
+    CHECK(q.value()["ad"].as_number() == doctest::Approx(13.0));
+    CHECK(q.value()["cx"].as_number() == doctest::Approx(4.0));
+    CHECK(q.value()["cz"].as_number() == doctest::Approx(-10.0));
+    CHECK(q.value()["cd"].as_number() == doctest::Approx(14.0));
+    CHECK(q.value()["uy"].as_number() == doctest::Approx(1.0));
+    CHECK(q.value()["none"].as_bool());
 }
 
 TEST_CASE("script: lip sync (speak, is_speaking, speech, stop_speaking)") {
