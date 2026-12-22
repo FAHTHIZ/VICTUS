@@ -21,6 +21,9 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -36,7 +39,18 @@ struct AssetRecord {
     AssetKind kind{AssetKind::Unknown};
     std::string importer; // "texture", "gltf", "scene", "" (copied verbatim / not imported)
     json::Value settings;
+    // Labels for searching and grouping (ADR-0591): normalised (normalize_asset_label), sorted and
+    // unique. Saved in the `.meta` as "labels" (left out when empty); not part of the import key.
+    std::vector<std::string> labels;
 };
+
+inline constexpr std::size_t kMaxAssetLabelLength = 32;
+inline constexpr std::size_t kMaxAssetLabels = 16;
+// Lowercases, trims and turns runs of spaces into one '-'; letters, digits, '-', '_' and '.' are
+// kept. Empty, too long or with other characters: nullopt.
+[[nodiscard]] std::optional<std::string> normalize_asset_label(std::string_view label);
+// Normalised, sorted and unique; invalid entries are dropped, at most kMaxAssetLabels.
+[[nodiscard]] std::vector<std::string> normalize_asset_labels(const std::vector<std::string>& labels);
 
 struct RefreshReport {
     std::vector<std::string> added;          // new sources that received a .meta
@@ -123,6 +137,10 @@ public:
 
     // Changes import settings (writes the .meta); the next import re-cooks.
     [[nodiscard]] Status set_settings(const Uuid& uuid, json::Value settings);
+    // Replaces an asset's labels (normalised) and writes the .meta. Does not re-import.
+    [[nodiscard]] Status set_labels(const Uuid& uuid, const std::vector<std::string>& labels);
+    // Every label in use with how many assets carry it, sorted by name.
+    [[nodiscard]] std::vector<std::pair<std::string, std::size_t>> labels() const;
 
     [[nodiscard]] const fs::Path& project_root() const noexcept { return root_; }
     [[nodiscard]] fs::Path assets_dir() const { return root_ / "assets"; }

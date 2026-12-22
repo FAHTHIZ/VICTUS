@@ -3047,6 +3047,23 @@ The axis is drawn from the emitter's random stream only for mesh emitters, so ot
 - The one-cell pad covers rotated tiles and filtering at the edges. Tiles larger than their cell are not supported by the pad.
 - Culling assumes the map lies in the batch's z = 0 plane, as all 2D tilemaps do.
 
+### ADR-0591: Asset labels and saved searches
+
+**Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0589. Closes Studio gap audit E12.
+
+**Context.** The Assets panel filtered by folder, type and name only. Projects with hundreds of assets need a second axis that cuts across folders (everything for level 1, every enemy, work in progress), and the same few searches get typed again and again. Unity has asset labels and saved searches, Unreal has collections, Godot has favourites; VICTUS had none.
+
+**Decision.**
+- Labels are part of the asset, stored as a sorted `"labels"` array in its `.meta` (written only when non-empty, so existing `.meta` files do not change). They travel with the file under version control, survive rename and move (the `.meta` moves with it) and are copied into exported games' asset index. They are not part of the import key, so labelling never re-cooks an asset.
+- A label is 1 to 32 characters, lower-cased, inner spaces become `-`; only letters, digits, `-`, `_` and `.` are allowed. An asset has at most 16. Malformed entries read from disk are dropped, not fatal. API: `AssetRecord::labels`, `normalize_asset_label(s)`, `AssetDatabase::set_labels`, `AssetDatabase::labels()` (each label with its asset count).
+- The search box takes `l:name` (or `label:name`) terms: every label term must be on the asset, the rest of the text matches name, folder, type and labels. An invalid label term matches nothing rather than being ignored, so a typo shows an empty list and not everything.
+- Studio: right-click > Labels... (or Labels for N Assets... on a multi-selection) opens one dialog that adds a label to every target and removes one from every target, with the project's labels as suggestions. The toolbar's label button lists every label (click to toggle its `l:` term in the search) and the saved searches.
+- Saved searches keep the search text, type and folder under a name, per project, in `.victus/asset_searches.json` (on this computer, not in the game or version control), up to 32. Saving an existing name replaces it.
+
+**Consequences.**
+- Labels are per asset, not per folder, and have no colours or hierarchy. Renaming a label means removing and adding it on each asset (one dialog for the selection).
+- Saved searches are personal; teams that want shared groupings use labels, which are in the `.meta`.
+
 ### ADR-0589: Multi-selection in the Assets panel
 
 **Status:** Accepted (2026-12-22). Extends ADR-0177 and ADR-0576. Closes ROADMAP adoption gap 3.

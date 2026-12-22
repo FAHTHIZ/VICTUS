@@ -5110,3 +5110,91 @@ TEST_CASE("studio assets panel: multi-selection with bulk move, delete and impor
     CHECK(h.ed->model_import_also() == std::vector<Uuid>{ma});
     h.frames(2);
 }
+
+TEST_CASE("assets panel query: l: terms and text (ADR-0591)") {
+    const auto q = editor::parse_asset_query("  l:Enemy  boss   label:level-1 room l:bad/one");
+    CHECK(q.labels == std::vector<std::string>{"enemy", "level-1"});
+    CHECK(q.bad_labels == std::vector<std::string>{"bad/one"});
+    CHECK(q.text == "boss room");
+    assets::AssetRecord r;
+    r.path = "enemies/boss room.prefab";
+    r.labels = {"enemy", "level-1"};
+    CHECK_FALSE(editor::asset_matches_query(r, q, "Prefab")); // the bad label matches nothing
+    CHECK(editor::asset_matches_query(r, editor::parse_asset_query("l:enemy l:level-1 boss room"), "Prefab"));
+    CHECK_FALSE(editor::asset_matches_query(r, editor::parse_asset_query("l:enemy l:hero"), "Prefab"));
+    CHECK(editor::asset_matches_query(r, editor::parse_asset_query("level"), "Prefab"));   // text finds labels too
+    CHECK(editor::asset_matches_query(r, editor::parse_asset_query("PREFAB"), "Prefab"));  // and the type
+    CHECK(editor::asset_matches_query(r, editor::parse_asset_query(""), "Prefab"));
+}
+
+TEST_CASE("studio assets panel: labels for the selection and saved searches (ADR-0591)") {
+    using Sel = editor::Editor::AssetSelect;
+    VICTUS_REQUIRE_GPU_OR_SKIP();
+    Studio h;
+    REQUIRE(h.init());
+    ImGui::SetCurrentContext(h.ui->imgui());
+    REQUIRE(h.ed->create_project(h.dir / "Labels", "Labels", "3d").ok());
+    const sfs::path root = h.ed->project()->root();
+    sfs::create_directories(root / "assets" / "scripts");
+    for (const char* n : {"goblin", "orc", "door"}) std::ofstream(root / "assets" / "scripts" / (std::string(n) + ".luau")) << "return {}\n";
+    REQUIRE(h.ed->reimport_assets().ok());
+    const Uuid goblin = h.ed->assets()->find_path("scripts/goblin.luau")->uuid;
+    const Uuid orc = h.ed->assets()->find_path("scripts/orc.luau")->uuid;
+    const Uuid door = h.ed->assets()->find_path("scripts/door.luau")->uuid;
+
+    // Label the selection in one go, from the Labels dialog's API.
+    h.ed->select_asset(goblin, Sel::Replace);
+    h.ed->select_asset(orc, Sel::Toggle);
+    const auto sel = h.ed->selected_assets();
+    h.ed->begin_edit_asset_labels(sel);
+    CHECK(h.ed->asset_labels_targets().size() == 2);
+    std::string err;
+    CHECK(h.ed->add_asset_label(sel, "Enemy", &err) == 2);
+    CHECK(err.empty());
+    CHECK(h.ed->add_asset_label(sel, "enemy", &err) == 0); // already there
+    CHECK(h.ed->add_asset_label(sel, "no/slash", &err) == 0);
+    CHECK(err.find("not a label") != std::string::npos);
+    CHECK(h.ed->add_asset_label(std::vector<Uuid>{door}, "level-1") == 1);
+    h.frames(2); // the dialog and the #labels in the list draw
+    using LabelCounts = std::vector<std::pair<std::string, std::size_t>>;
+    CHECK(h.ed->asset_labels() == LabelCounts{{"enemy", 2}, {"level-1", 1}});
+    CHECK(h.ed->assets()->find(goblin)->labels == std::vector<std::string>{"enemy"});
+    CHECK(h.ed->remove_asset_label(std::vector<Uuid>{orc}, "enemy") == 1);
+    CHECK(h.ed->add_asset_label(std::vector<Uuid>{orc}, "enemy") == 1);
+
+    // The search box filters by label.
+    h.ed->set_asset_filter("l:enemy");
+    CHECK(h.ed->asset_rows() == 2);
+    h.ed->set_asset_filter("l:enemy orc");
+    CHECK(h.ed->asset_rows() == 1);
+    h.ed->set_asset_filter("l:nothing");
+    CHECK(h.ed->asset_rows() == 0);
+    h.frames(2);
+
+    // Saved searches keep the text, type and folder, per project on this computer.
+    h.ed->set_asset_filter("l:enemy");
+    h.ed->set_asset_kind_filter(assets::AssetKind::Script);
+    REQUIRE(h.ed->save_asset_search("Enemies").ok());
+    CHECK_FALSE(h.ed->save_asset_search("   ").ok());
+    h.ed->set_asset_filter("");
+    h.ed->set_asset_kind_filter(std::nullopt);
+    CHECK_FALSE(h.ed->save_asset_search("Empty").ok()); // nothing to save
+    REQUIRE(h.ed->saved_asset_searches().size() == 1);
+    CHECK(h.ed->apply_saved_asset_search("Enemies"));
+    CHECK(h.ed->asset_filter() == "l:enemy");
+    CHECK(h.ed->asset_kind_filter() == assets::AssetKind::Script);
+    CHECK(h.ed->asset_rows() == 2);
+    CHECK(sfs::exists(root / ".victus" / "asset_searches.json"));
+    CHECK_FALSE(h.ed->apply_saved_asset_search("Nope"));
+    REQUIRE(h.ed->delete_saved_asset_search("Enemies").ok());
+    CHECK(h.ed->saved_asset_searches().empty());
+
+    // Labels are in the .meta, so they survive a rename and a reopen.
+    REQUIRE(h.ed->rename_asset(goblin, "scripts/goblin_king.luau").ok());
+    CHECK(h.ed->assets()->find(goblin)->labels == std::vector<std::string>{"enemy"});
+    REQUIRE(h.ed->reimport_assets().ok());
+    CHECK(h.ed->assets()->find(goblin)->labels == std::vector<std::string>{"enemy"});
+    h.ed->set_asset_filter("");
+    h.ed->set_asset_kind_filter(std::nullopt);
+    h.frames(2);
+}
