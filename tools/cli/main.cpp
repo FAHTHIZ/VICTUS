@@ -8,6 +8,8 @@
 #include "victus/compute/compute.hpp"
 #include "victus/core/build_info.hpp"
 #include "victus/core/cli.hpp"
+#include <cmath>
+#include <cstdlib>
 #include "victus/core/crash.hpp"
 #include "victus/core/log.hpp"
 #include "victus/core/json.hpp"
@@ -2080,6 +2082,8 @@ int cmd_bake_lighting(const std::vector<std::string>& a) {
         .option("threads", "worker threads (0 = all cores)", "0")
         .flag("direct", "also bake direct light from the scene's lights (otherwise only sky and bounce light)")
         .option("probe-spacing", "metres between baked light probes for dynamic objects", "2")
+        .option("probe-bounds", "x0,y0,z0,x1,y1,z1: the box the baked light probes cover (default: the whole scene, padded); "
+                                "a smaller box packs the capped probe grid closer, so less light leaks through walls", "")
         .flag("no-probes", "do not bake light probes (dynamic objects keep sky ambient)")
         .flag("mark-static", "first mark every mesh that cannot move (no dynamic/kinematic body, character, animator or script) as Static Lighting")
         .flag("dry-run", "bake and report without writing files");
@@ -2102,6 +2106,28 @@ int cmd_bake_lighting(const std::vector<std::string>& a) {
         return error("--samples, --bounces, --density, --max-size, --threads and --probe-spacing must be numbers");
     }
     if (!(ls.probe_spacing >= 0.25f) || !std::isfinite(ls.probe_spacing)) return error("--probe-spacing must be at least 0.25");
+    if (const std::string pb = p.get("probe-bounds"); !pb.empty()) {
+        float v[6];
+        int n = 0;
+        std::size_t at = 0;
+        bool whole = false; // the sixth number ended the string
+        while (n < 6 && at <= pb.size()) {
+            const std::size_t comma = pb.find(',', at);
+            const std::string part = pb.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            char* end = nullptr;
+            v[n] = std::strtof(part.c_str(), &end);
+            if (part.empty() || end == part.c_str() || *end != '\0' || !std::isfinite(v[n])) break;
+            ++n;
+            if (comma == std::string::npos) {
+                whole = true;
+                break;
+            }
+            at = comma + 1;
+        }
+        if (n != 6 || !whole || !(v[3] > v[0] && v[4] > v[1] && v[5] > v[2]))
+            return error("--probe-bounds must be six numbers x0,y0,z0,x1,y1,z1 with x1 > x0, y1 > y0 and z1 > z0");
+        ls.probe_bounds = {math::Vec3{v[0], v[1], v[2]}, math::Vec3{v[3], v[4], v[5]}};
+    }
     ls.probes = !p.has("no-probes");
     if (!(ls.texels_per_unit > 0.0f) || !std::isfinite(ls.texels_per_unit)) return error("--density must be positive");
     ls.include_direct = p.has("direct");

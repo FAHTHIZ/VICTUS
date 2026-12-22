@@ -338,6 +338,7 @@ vec3 volume_irradiance(vec3 p, vec3 n, vec3 fallback, out float sun_vis) {
     if (lighting.gi_min.w < 0.5) return fallback;
     vec3 counts = lighting.gi_counts.xyz;
     vec3 lo = lighting.gi_min.xyz, hi = lighting.gi_max.xyz;
+    vec3 surface = p;
     p += n * lighting.gi_counts.w; // offset off the surface: fewer probes from behind walls
     vec3 eps = (hi - lo) * 1e-4;
     if (any(lessThan(p, lo - eps)) || any(greaterThan(p, hi + eps))) return fallback;
@@ -347,7 +348,33 @@ vec3 volume_irradiance(vec3 p, vec3 n, vec3 fallback, out float sun_vis) {
     vec4 c[9];
     // gi_min.w = 2: L1 only (Low, ADR-0138), the four band 0-1 rows, 8 fetches instead of 18.
     int bands = lighting.gi_min.w > 1.5 ? 4 : 9;
-    for (int k = 0; k < 9; ++k) c[k] = k < bands ? mix(gi_fetch(k, y0, f.xz), gi_fetch(k, y0 + 1.0, f.xz), ty) : vec4(0.0);
+    if (bands == 9) {
+        // Backface weighting (ADR-0592, after DDGI's smooth backface term): each of the eight
+        // corner probes weighs (trilinear) * (((dot(dir, n) + 1) / 2)^2 + 0.05), dir from the
+        // surface to the probe, so a probe on the far side of a wall or door the surface faces
+        // away from (the street outside a front door's inner face) barely lights it. 72 fetches
+        // instead of 18, Medium and up only; Low keeps the hardware-filtered path below.
+        vec3 cell = (hi - lo) / max(counts - 1.0, vec3(1.0));
+        vec3 base = min(floor(f), counts - 2.0);
+        vec3 t = f - base;
+        for (int k = 0; k < 9; ++k) c[k] = vec4(0.0);
+        float wsum = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1));
+            vec3 tri = mix(vec3(1.0) - t, t, o);
+            vec3 dir = lo + (base + o) * cell - surface;
+            float len = length(dir);
+            float facing = len > 1e-4 ? (dot(dir / len, n) + 1.0) * 0.5 : 1.0;
+            float w = tri.x * tri.y * tri.z * (facing * facing + 0.05);
+            if (w <= 0.0) continue;
+            wsum += w;
+            for (int k = 0; k < 9; ++k) c[k] += gi_fetch(k, base.y + o.y, base.xz + o.xz) * w;
+        }
+        // Normalised by the summed weight so validity stays a 0..1 fraction as on the fast path.
+        for (int k = 0; k < 9; ++k) c[k] /= max(wsum, 1e-6);
+    } else {
+        for (int k = 0; k < 9; ++k) c[k] = k < bands ? mix(gi_fetch(k, y0, f.xz), gi_fetch(k, y0 + 1.0, f.xz), ty) : vec4(0.0);
+    }
     float valid = c[0].a;
     if (valid < 1e-3) return fallback;
     for (int k = 0; k < 9; ++k) c[k].rgb /= valid;
